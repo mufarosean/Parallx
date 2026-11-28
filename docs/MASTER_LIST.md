@@ -2957,7 +2957,11 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   76/76, 41/41); the branch then took core commits from another session
   (620e17ca, af01b222, 54579758: the column chrome, a database table, the
   canvas ribbon), and on the tip f043ee88 they gave 23/23, 30/30, 59/59, 114/114, 78/78,
-  76/76, 41/41.
+  76/76, 41/41. Two Gmail sync commits from another session (b59f440d,
+  674cb6be, in Budget's `main.js`, now 8976 lines) came in after; on the
+  merged tip f7059409 typecheck exit 0, Build complete, the Budget, Gmail,
+  ratchet and compliance unit tests (38 files) pass, and the acceptance
+  probe 97/97, 0 page errors.
   Typecheck (exit 0), `node scripts/build.mjs` (Build complete) and vitest
   (760 files passed, 3 skipped) on f4a5d6e5, each logged; vitest also gave 759 files passed, 3
   skipped, twice before (the tree near 979fba6f and on 771c34f7). With
