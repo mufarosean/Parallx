@@ -209,6 +209,7 @@ function injectStyles() {
   color: var(--vscode-foreground);
   transition: background 80ms ease;
   user-select: none;
+  width: 100%; border: 0; background: none; font-family: inherit; text-align: start; /* a button, drawn as a row */
 }
 .tg-nav-item:hover { background: var(--vscode-list-hoverBackground); }
 .tg-nav-item .tg-icon { color: var(--vscode-descriptionForeground); }
@@ -1869,7 +1870,8 @@ function injectStyles() {
   white-space: nowrap;
 }
 .tg-cc-row-actions { display: none; align-items: center; gap: 2px; }
-.tg-cc-row:hover .tg-cc-row-actions { display: inline-flex; }
+.tg-cc-row:hover .tg-cc-row-actions, .tg-cc-row:focus-within .tg-cc-row-actions, [data-input-modality="touch"] .tg-cc-row .tg-cc-row-actions { display: inline-flex; }
+.tg-cc-row:focus-visible, .tg-chat-row:focus-visible { outline: none; box-shadow: var(--px-ring); }
 .tg-cc-row-action {
   display: inline-flex;
   align-items: center;
@@ -4887,6 +4889,7 @@ function renderSidebar(container, parallx) {
     for (const th of filtered) {
       const row = el('div', 'tg-chat-row');
       row.dataset.thread = th.id;
+      keyRow(row, th.title || 'Untitled', () => row.click());
       const info = el('div', 'tg-chat-row-info');
       info.appendChild(el('div', 'tg-chat-row-title', { text: th.title || 'Untitled' }));
       const charLabel = (th.characters || [])
@@ -4957,6 +4960,14 @@ function renderSidebar(container, parallx) {
       watcher?.dispose?.();
     },
   };
+}
+
+/** A row that opens what it names: reached by Tab, named, Enter or Space presses it. */
+function keyRow(row, name, open) {
+  row.tabIndex = 0;
+  row.setAttribute('role', 'button');
+  row.setAttribute('aria-label', `Open ${name}`);
+  row.addEventListener('keydown', (e) => { if (e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } });
 }
 
 function capitalize(str) {
@@ -10831,8 +10842,8 @@ export function activate(parallx, context) {
     settings: (c) => renderSettingsPage(c, parallx),
     chatSettings: (c, threadId) => renderChatSettingsPage(c, parallx, { instanceId: threadId }),
     chat: (c, input) => renderChatEditor(c, parallx, input),
-    stories: (c, input, nav) => renderStoriesPage(c, parallx, input, studioDeps(), nav),
-    tables: (c, input, nav) => renderTablesPage(c, parallx, input, studioDeps(), nav),
+    stories: (c, input, nav) => renderStoriesPage(c, parallx, input, { ...studioDeps(), keyRow }, nav),
+    tables: (c, input, nav) => renderTablesPage(c, parallx, input, { ...studioDeps(), keyRow }, nav),
     story: (c, ctx) => renderStoryPane(c, parallx, { fs: parallx.workspace?.fs, workspaceUri: parallx.workspace?.workspaceFolders?.[0]?.uri, ...ctx }, studioDeps()),
     table: (c, name) => renderTablePane(c, parallx, { fs: parallx.workspace?.fs, workspaceUri: parallx.workspace?.workspaceFolders?.[0]?.uri, name }, studioDeps()),
     newTable: () => promptNewTable(parallx, studioDeps()),

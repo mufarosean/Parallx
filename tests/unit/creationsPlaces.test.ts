@@ -172,4 +172,39 @@ describe('Creations places', () => {
     expect(drawn.filter((d) => d[0] === 'cast')).toHaveLength(1); // not drawn again
     expect(thingDrawn!.querySelector('.px-page-header__title')!.textContent).toBe('Morwen');
   });
+
+  it('the field he was typing in keeps the keys when the draft moves to its own tab', async () => {
+    const { contribution, api, providers, drawn } = setup();
+    const placeC = document.createElement('div');
+    document.body.appendChild(placeC);
+    const view = contribution.createView(placeC, { go: vi.fn(), replace: vi.fn(), editorId: 'x:creations.place:main' });
+    view.show({ place: 'studio' });
+    const field = document.createElement('input');
+    placeC.querySelector('.cr-thing-body')!.appendChild(field);
+    field.value = 'Morw';
+    field.focus();
+    field.setSelectionRange(4, 4);
+    api.editors.openEditor.mockImplementation(async (o: any) => {
+      const c = document.createElement('div');
+      document.body.appendChild(c);
+      providers.get(o.typeId).createEditorPane(c, { id: `x:${o.typeId}:${o.instanceId}`, instanceId: o.instanceId, name: o.title });
+    });
+    drawn.find((d) => d[0] === 'cast')[1].onCreated('character-1.json', 'Morw');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(placeC.contains(field)).toBe(false);
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionStart).toBe(4);
+  });
+
+  it('New Table refreshes the Tables list that is showing', async () => {
+    const { contribution, commands, drawn } = setup();
+    const view = contribution.createView(document.createElement('div'), { go: vi.fn(), replace: vi.fn(), editorId: 'x' });
+    const refresh = vi.fn();
+    view.show({ place: 'stories' });
+    view.show({ place: 'tables' });
+    expect(drawn.some((d) => d[0] === 'tables')).toBe(true);
+    (view as any)._page.refresh = refresh;
+    await commands.get('textGenerator.newTable')!();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });

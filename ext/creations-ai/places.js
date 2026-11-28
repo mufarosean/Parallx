@@ -57,6 +57,8 @@ let _pendingStudio = null;
 /** A draft that just got a name, handed from its place tab to the thing's own tab: { type, key, frame, page, nav, setTitle }. */
 let _handoff = null;
 const _chatTitles = new Map();
+/** The place views drawn now, so a list a command changed (a new table) is read again. */
+const _views = new Set();
 
 const clean = (params) => {
   const out = {};
@@ -195,6 +197,7 @@ class CreationsPlaceView {
     this._loc = null;
     this._page = null;
     this._typing = null;
+    _views.add(this);
   }
 
   show(location) {
@@ -293,7 +296,11 @@ class CreationsPlaceView {
     this._page = null;
   }
 
+  /** A list on this place changed elsewhere (a table made by the command): read it again. */
+  refreshList(place) { if (this._loc && this._loc.place === place) try { this._page && this._page.refresh && this._page.refresh(); } catch { /* drawn as it is */ } }
+
   dispose() {
+    _views.delete(this);
     this._close();
     this._c.replaceChildren();
   }
@@ -313,7 +320,13 @@ function thingPane(type, container, input, draw) {
     ({ frame: f, nav } = _handoff);
     f.page = _handoff.page;
     _handoff = null;
+    // Moved as it is; the field he was typing in keeps the keys (a move out of the page drops them).
+    const typing = f.root.contains(document.activeElement) ? document.activeElement : null;
+    const sel = typing && typeof typing.selectionStart === 'number' ? [typing.selectionStart, typing.selectionEnd] : null;
     container.appendChild(f.root);
+    if (typing && document.activeElement !== typing) {
+      try { typing.focus({ preventScroll: true }); if (sel) typing.setSelectionRange(sel[0], sel[1]); } catch { /* the keys stay where they fell */ }
+    }
   } else {
     f = frame(container, name || ' ');
     nav = {};
@@ -406,8 +419,13 @@ export function creationsPlacesActivate(api, h) {
   command('textGenerator.openStories', () => openCreationsPlace('stories'));
   command('textGenerator.newStory', () => openCreationsPlace('new-story'));
   command('textGenerator.openTables', () => openCreationsPlace('tables'));
-  command('textGenerator.newTable', async () => { const name = await h.newTable(); if (name) await openTable(name); });
+  command('textGenerator.newTable', async () => {
+    const name = await h.newTable();
+    if (!name) return;
+    for (const v of _views) v.refreshList('tables');
+    await openTable(name);
+  });
   command('textGenerator.openSettings', () => openCreationsPlace('settings'));
-  out.push({ dispose: () => { _api = null; _h = null; _handoff = null; _pendingStudio = null; _chatTitles.clear(); } });
+  out.push({ dispose: () => { _api = null; _h = null; _handoff = null; _pendingStudio = null; _chatTitles.clear(); _views.clear(); } });
   return out;
 }

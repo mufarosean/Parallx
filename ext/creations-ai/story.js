@@ -163,6 +163,7 @@ export function renderStoriesPage(container, parallx, input, deps, nav = null) {
       acts.appendChild(del);
       row.appendChild(acts);
       row.addEventListener('click', () => open(fileName));
+      deps.keyRow?.(row, story.title || 'Untitled', () => open(fileName));
       list.appendChild(row);
     }
     markActive();
@@ -198,7 +199,7 @@ export function renderStoriesPage(container, parallx, input, deps, nav = null) {
     else if (rawInstance && rawInstance.endsWith('.json')) open(rawInstance);
     else showEmpty();
   }).catch((err) => console.warn('[Creations] Stories rail failed:', err));
-  return { dispose() { clearPane(); container.innerHTML = ''; } };
+  return { refresh: () => refreshRail(), dispose() { clearPane(); container.innerHTML = ''; } };
 }
 
 // ── The pane ───────────────────────────────────────────────────────────────

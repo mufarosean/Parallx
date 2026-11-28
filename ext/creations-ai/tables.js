@@ -201,6 +201,7 @@ export function renderTablesPage(container, parallx, input, deps, nav = null) {
       acts.appendChild(del);
       row.appendChild(acts);
       row.addEventListener('click', () => open(t.name));
+      deps.keyRow?.(row, t.name, () => open(t.name));
       list.appendChild(row);
     }
     markActive();
@@ -236,7 +237,7 @@ export function renderTablesPage(container, parallx, input, deps, nav = null) {
     else if (rowByName.size) open([...rowByName.keys()][0]);
     else showEmpty();
   }).catch((err) => console.warn('[Creations] Tables rail failed:', err));
-  return { dispose() { clearPane(); container.innerHTML = ''; } };
+  return { refresh: () => refreshRail(), dispose() { clearPane(); container.innerHTML = ''; } };
 }
 
 // ── The pane ───────────────────────────────────────────────────────────────
