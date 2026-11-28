@@ -1585,6 +1585,8 @@ export interface PlaceViewHost {
   go(location: PlaceLocation): void;
   /** The page moved by itself (a list chosen on it): record where it is now without drawing it again. */
   replace(location: PlaceLocation): void;
+  /** The id of the tab this view draws in: give it to `editors.openEditor({ replace })` when a draft on this place becomes a thing (a new character that got a name), so the thing takes this tab's spot. */
+  readonly editorId: string;
 }
 
 /** A tool's drawing of its places in one tab. */
@@ -1595,6 +1597,9 @@ export interface PlaceView extends IDisposable {
   saveViewState?(): unknown;
   restoreViewState?(state: unknown): void;
 }
+
+/** An older editor type of a tool, and the place each of its saved tabs was (undefined: not a place; it restores as saved). A tool whose older build had several screen types lists one each. */
+export interface FormerTabs { readonly editorType: string; placeOf(instanceId: string): PlaceLocation | undefined }
 
 /** What a tool registers with {@link places.register}. */
 export interface PlacesContribution {
@@ -1614,7 +1619,7 @@ export interface PlacesContribution {
    * it) comes back at startup as that place in the tool's one tab; two such
    * tabs make one. Its other tabs of that type are left to it.
    */
-  readonly formerTabs?: { readonly editorType: string; placeOf(instanceId: string): PlaceLocation | undefined };
+  readonly formerTabs?: FormerTabs | readonly FormerTabs[];
   /** The tab's name for a location; defaults to the place's title. */
   titleOf?(location: PlaceLocation): string;
   /** The trail after the tool; defaults to the place alone. The last step is where the tab is. */
@@ -1653,6 +1658,19 @@ export namespace places {
 
   /** A location's address: `parallx://place/<tool>/<place>?<params>`. */
   export function addressOf(tool: string, location: PlaceLocation): string;
+
+  /**
+   * The trail of one of the tool's own things (a tab of its own, opened with
+   * `editors.openEditor`; a character, a chat): in the bar under the tabs, the
+   * tool's crumb (its places' title and icon, going to its first place), then
+   * `steps`, the last being the thing (a step with neither `location` nor
+   * `open` is only a name). A step's place goes there in the tool's tab;
+   * Ctrl+click or the crumb's menu, a tab of its own. Name the tab by the id
+   * its pane was given, or by its type and instance; `undefined` clears it.
+   * Set it when the pane is drawn (again after a restart). False when that tab
+   * is not open, is a place tab, or the tool has no places.
+   */
+  export function setTrail(editor: string | { readonly typeId: string; readonly instanceId: string }, steps: readonly PlaceStep[] | undefined): boolean;
 
   /** Fires when a tool's current place changes: a move, or another of its tabs came to the front. */
   export const onDidMove: Event<{ readonly tool: string; readonly location: PlaceLocation }>;

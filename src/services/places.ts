@@ -54,6 +54,8 @@ export interface PlaceViewHost {
   go(location: PlaceLocation): void;
   /** The page moved by itself (a list chosen on it): record where it is now, without drawing it again. */
   replace(location: PlaceLocation): void;
+  /** The id of the tab this view draws in (for `editors.openEditor({ replace })`: a draft that became a thing takes this tab's spot). */
+  readonly editorId: string;
 }
 
 /** A tool's drawing of its places in one tab. */
@@ -64,6 +66,9 @@ export interface PlaceView extends IDisposable {
   saveViewState?(): unknown;
   restoreViewState?(state: unknown): void;
 }
+
+/** One older editor type of a tool and which place each of its saved tabs was (undefined: not a place, restored as saved). */
+export interface FormerTabs { readonly editorType: string; placeOf(instanceId: string): PlaceLocation | undefined }
 
 export interface PlacesContribution {
   /** The tool's segment in the address: lower-case letters, digits and dashes ('planner'). */
@@ -81,7 +86,7 @@ export interface PlacesContribution {
    * one per screen: each whose instance names a place comes back, at
    * startup, as that place in the tool's one tab (two such tabs, one tab).
    */
-  readonly formerTabs?: { readonly editorType: string; placeOf(instanceId: string): PlaceLocation | undefined };
+  readonly formerTabs?: FormerTabs | readonly FormerTabs[];
   /** The tab's name for a location; defaults to the place's title. */
   titleOf?(location: PlaceLocation): string;
   /** The trail after the tool; defaults to the place alone. The last step is where the tab is. */
@@ -445,6 +450,7 @@ export class PlacesService {
     const host: PlaceViewHost = {
       go: (loc) => { void this._move(theTab, this._normalize(entry, loc), true); },
       replace: (loc) => { this._record(theTab, this._normalize(entry, loc)); },
+      editorId: input.id,
     };
     theTab.location = location;
     theTab.view = entry.contribution.createView(container, host);
@@ -494,23 +500,42 @@ export class PlacesService {
     if (changed || force) this._onDidMoveTab.fire(tab.input.id);
   }
 
+  /**
+   * The trail of one of a tool's things (a tab of its own, not a place): the
+   * tool's crumb, then `steps`, the last being the thing. A step's place goes
+   * there in the tool's tab (Ctrl+click: a tab of its own); a step with
+   * `open` runs it. Undefined when the tool has no places.
+   */
+  thingTrail(tool: string, steps: readonly PlaceStep[]): IEditorTrailCrumb[] | undefined {
+    const entry = this._entries.get(tool);
+    if (!entry || !steps.length) return undefined;
+    return this._crumbs(entry, steps, (loc) => (o) => { void this.open(tool, loc, o.newTab ? { newTab: true } : {}); }, undefined);
+  }
+
   private _trailOf(entry: Entry, tab: Tab): IEditorTrailCrumb[] {
+    const steps = entry.contribution.trailOf?.(tab.location) ?? [{ label: this._titleOf(entry, tab.location), location: tab.location }];
+    return this._crumbs(entry, steps, (loc) => (o) => {
+      void this.open(entry.contribution.id, loc, o.newTab ? { newTab: true } : { tabId: tab.input.id });
+    }, tab.location);
+  }
+
+  private _crumbs(entry: Entry, steps: readonly PlaceStep[], go: (loc: PlaceLocation) => (o: { readonly newTab: boolean }) => void, here: PlaceLocation | undefined): IEditorTrailCrumb[] {
     const c = entry.contribution;
     const tool = c.id;
-    const steps = c.trailOf?.(tab.location) ?? [{ label: this._titleOf(entry, tab.location), location: tab.location }];
-    const go = (loc: PlaceLocation) => (o: { readonly newTab: boolean }) => {
-      void this.open(tool, loc, o.newTab ? { newTab: true } : { tabId: tab.input.id });
-    };
     const first: PlaceLocation = { place: c.places[0].id };
     const crumbs: IEditorTrailCrumb[] = [{ label: c.title, icon: hasIcon(c.icon) ? c.icon : 'layout-dashboard', address: placeAddress(tool, first), open: go(first) }];
     steps.forEach((s, i) => {
       const last = i === steps.length - 1 ? { current: true } : {};
+      if (!s.open && !s.location && !here) {
+        crumbs.push({ label: s.label, ...last }); // a thing's own name: where its tab is, nowhere to go
+        return;
+      }
       if (s.open && !s.location) {
         const open = s.open.bind(s);
         crumbs.push({ label: s.label, open: (o: { readonly newTab: boolean }) => { try { open({ newTab: o.newTab }); } catch (err) { console.warn('[Places] a crumb failed to open:', err); } }, ...last });
         return;
       }
-      const loc = this._normalize(entry, s.location ?? tab.location);
+      const loc = this._normalize(entry, s.location ?? here ?? { place: c.places[0].id });
       crumbs.push({ label: s.label, address: placeAddress(tool, loc), open: s.open ? (o: { readonly newTab: boolean }) => s.open!({ newTab: o.newTab }) : go(loc), ...last });
     });
     return crumbs;

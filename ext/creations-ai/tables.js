@@ -126,7 +126,25 @@ function slug(name) {
 
 // ── The page: rail + pane ──────────────────────────────────────────────────
 
-export function renderTablesPage(container, parallx, input, deps) {
+/** Ask a name and make a table from the starter; its name, or null when he left it. */
+export async function promptNewTable(parallx, deps) {
+  const fs = parallx.workspace?.fs;
+  const workspaceUri = parallx.workspace?.workspaceFolders?.[0]?.uri;
+  if (!fs || !workspaceUri) return null;
+  let name = null;
+  try { name = await parallx.window.showInputBox({ prompt: 'A name for the table', placeholder: 'names' }); } catch { name = null; }
+  if (!name || !name.trim()) return null;
+  const base = slug(name);
+  const existing = new Set((await listTables(fs, workspaceUri, deps)).map((t) => t.name));
+  let final = base;
+  let i = 2;
+  while (existing.has(final)) final = `${base}-${i++}`;
+  await writeTable(fs, workspaceUri, deps, final, STARTER_TABLE);
+  return final;
+}
+
+// With `nav` (places.js) this is the Tables place: the list, a table opening in its own tab (nav.openTable).
+export function renderTablesPage(container, parallx, input, deps, nav = null) {
   deps.injectStyles?.();
   injectTablesStyles();
   const { el, icon } = deps;
@@ -188,6 +206,7 @@ export function renderTablesPage(container, parallx, input, deps) {
     markActive();
   }
   function showEmpty() {
+    if (nav) parallx.ui.createPageHeader(pane, { title: 'Tables', primary: { label: 'New Table', icon: 'plus', command: 'textGenerator.newTable' } });
     const empty = el('div', 'tg-cc-empty px-empty');
     empty.appendChild(el('div', null, { html: icon('dices', 32) }));
     empty.appendChild(el('div', 'px-empty__headline', { text: 'Nothing open' }));
@@ -195,6 +214,7 @@ export function renderTablesPage(container, parallx, input, deps) {
     pane.appendChild(empty);
   }
   function open(name) {
+    if (nav) { nav.openTable(name); return; }
     if (selected === name && paneEditor) return;
     clearPane();
     selected = name;
@@ -202,21 +222,16 @@ export function renderTablesPage(container, parallx, input, deps) {
     paneEditor = renderTablePane(pane, parallx, { fs, workspaceUri, name }, deps);
   }
   async function createTable() {
-    let name = null;
-    try { name = await parallx.window.showInputBox({ prompt: 'A name for the table', placeholder: 'names' }); } catch { name = null; }
-    if (!name || !name.trim()) return;
-    let base = slug(name);
-    const existing = new Set((await listTables(fs, workspaceUri, deps)).map((t) => t.name));
-    let final = base;
-    let i = 2;
-    while (existing.has(final)) final = `${base}-${i++}`;
-    await writeTable(fs, workspaceUri, deps, final, STARTER_TABLE);
+    const final = await promptNewTable(parallx, deps);
+    if (!final) return;
     await refreshRail();
     open(final);
   }
   newBtn.addEventListener('click', () => void createTable());
+  if (nav) showEmpty(); // the place's header at once: the keys land on its title
   refreshRail().then(() => {
-    if (rawInstance === 'new') void createTable();
+    if (nav) return;
+    else if (rawInstance === 'new') void createTable();
     else if (rawInstance && rawInstance !== 'tables') open(tableName(rawInstance));
     else if (rowByName.size) open([...rowByName.keys()][0]);
     else showEmpty();

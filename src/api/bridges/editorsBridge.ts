@@ -489,6 +489,21 @@ export class EditorsBridge {
   }
 
   /**
+   * Set or clear the trail of one of this tool's own open tabs (every copy of
+   * it, in any group). False when none is open.
+   */
+  setOwnEditorTrail(editorId: string, trail: readonly IEditorTrailCrumb[] | undefined): boolean {
+    if (!editorId.startsWith(`${this._toolId}:`)) return false; // a tool speaks for its own tabs only
+    let found = false;
+    for (const group of this._editorGroupService?.groups ?? []) {
+      for (const editor of group.model.editors) {
+        if (editor.id === editorId && editor instanceof ToolEditorInput) { editor.setTrail(trail); found = true; }
+      }
+    }
+    return found;
+  }
+
+  /**
    * Close an editor by its ID across all groups.
    * Returns true if an editor was found and closed.
    */

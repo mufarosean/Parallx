@@ -362,7 +362,7 @@ const reg = api.places.register({
   formerTabs: {                       // optional: your older build opened a tab per screen under another editor type;
     editorType: 'mytool.screen',      // each saved one whose instanceId names a place comes back as that place in
     placeOf: (instanceId) => ({ place: instanceId }), // the one tab (two make one); undefined: restored as saved
-  },
+  },                                  // several older types (a type per screen): give a list of these, one each
   titleOf: (loc) => undefined,        // optional: the tab's name for a location (default: the place's title)
   trailOf: (loc) => [                 // optional: the steps after the tool, last = where the tab is
     { label: 'Stats', location: { place: 'stats' } },
@@ -377,6 +377,9 @@ const reg = api.places.register({
     };
     // host.go({ place, params })      a link on your page moves the tab (named, trailed, keys on the title)
     // host.replace({ place, params }) your page changed where it is by itself: record it, no redraw
+    // host.editorId                   this tab's id: a draft on a place that became a thing (a new character
+    //                                 that got a name) opens with api.editors.openEditor({ ..., replace: host.editorId })
+    //                                 and takes this tab's spot
   },
 });
 context.subscriptions.push(reg);
@@ -386,6 +389,12 @@ api.places.open('parallx://place/mytool/stats', { newTab: true });              
 api.places.addressOf('mytool', { place: 'stats' })   // → 'parallx://place/mytool/stats'
 api.places.current('mytool')                         // → where your tab in front is, { place, params } | undefined
 api.places.onDidMove(({ tool, location }) => { /* mark your column */ })
+
+// A thing's tab (yours, opened with api.editors.openEditor) gets its trail from you, set when its pane is drawn:
+api.places.setTrail(input.id, [                      // → false when that tab is not open, is a place tab, or you have no places
+  { label: 'Characters', location: { place: 'cast' } }, // a place goes there in your tool's tab (Ctrl+click: its own)
+  { label: 'Ada' },                                  // the last is the thing; a step with no location and no open is only a name
+]);                                                  // undefined clears it. The bar shows `My Tool › Characters › Ada`.
 ```
 
 What the core does for you: the tab is named for the place (with your icon);

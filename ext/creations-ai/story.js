@@ -104,7 +104,9 @@ async function saveStoryFile(fs, workspaceUri, deps, fileName, story) {
 
 // ── The page: rail + pane ──────────────────────────────────────────────────
 
-export function renderStoriesPage(container, parallx, input, deps) {
+// With `nav` (places.js) this is the Stories place: the list, a story opening
+// in its own tab (nav.openStory) and New Story on its place (nav.openNew).
+export function renderStoriesPage(container, parallx, input, deps, nav = null) {
   deps.injectStyles?.();
   injectStoryStyles();
   const { el, icon } = deps;
@@ -166,6 +168,7 @@ export function renderStoriesPage(container, parallx, input, deps) {
     markActive();
   }
   function showEmpty() {
+    if (nav) parallx.ui.createPageHeader(pane, { title: 'Stories', primary: { label: 'New Story', icon: 'plus', command: 'textGenerator.newStory' } });
     const empty = el('div', 'tg-cc-empty px-empty');
     empty.appendChild(el('div', null, { html: icon('book-open', 32) }));
     empty.appendChild(el('div', 'px-empty__headline', { text: 'Nothing open' }));
@@ -173,6 +176,7 @@ export function renderStoriesPage(container, parallx, input, deps) {
     pane.appendChild(empty);
   }
   function open(fileName) {
+    if (nav) { nav.openStory(fileName); return; }
     if (selected === fileName && paneEditor) return;
     clearPane();
     selected = fileName;
@@ -180,14 +184,17 @@ export function renderStoriesPage(container, parallx, input, deps) {
     paneEditor = renderStoryPane(pane, parallx, { fs, workspaceUri, fileName, onCreated: async (f) => { selected = f; await refreshRail(); deps.refreshSidebar?.(); } }, deps);
   }
   function openNew() {
+    if (nav) { nav.openNew(); return; }
     clearPane();
     selected = null;
     markActive();
     paneEditor = renderStoryPane(pane, parallx, { fs, workspaceUri, fileName: null, onCreated: async (f) => { selected = f; await refreshRail(); deps.refreshSidebar?.(); } }, deps);
   }
   newBtn.addEventListener('click', () => openNew());
+  if (nav) showEmpty(); // the place's header at once: the keys land on its title
   refreshRail().then(() => {
-    if (rawInstance === 'new') openNew();
+    if (nav) return;
+    else if (rawInstance === 'new') openNew();
     else if (rawInstance && rawInstance.endsWith('.json')) open(rawInstance);
     else showEmpty();
   }).catch((err) => console.warn('[Creations] Stories rail failed:', err));

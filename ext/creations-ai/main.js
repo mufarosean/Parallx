@@ -9,9 +9,10 @@
 //   - History trimming       ← openclawContextEngine.ts
 
 import { renderStudioPane } from './studio.js';
+import { creationsPlacesActivate, creationsColumnPlaces, openCreationsPlace, openStudioWith, bindCreationsPlaceLink, onCreationsWhere } from './places.js';
 import { el, setSceneUi, tgDeclare, tgDeclareField, tgSlug, tgSurface } from './dom.js';
-import { renderStoriesPage, listStories } from './story.js';
-import { renderTablesPage, attachTableRoll, listTables, loadTable, loadTableByName, rollList, shipCharacterSeeds } from './tables.js';
+import { renderStoriesPage, renderStoryPane, listStories } from './story.js';
+import { renderTablesPage, renderTablePane, promptNewTable, attachTableRoll, listTables, loadTable, loadTableByName, rollList, shipCharacterSeeds } from './tables.js';
 import { CHARACTER_SEEDS_NAME } from './tables-core.js';
 import { roll as rollTable } from './tables-core.js';
 import { storyWords } from './story-core.js';
@@ -2147,8 +2148,13 @@ ${CREATIONS_PARTS_CSS}
 .cr-lore-text { flex: 1; min-width: 0; }
 .cr-lore-text .cr-card-name { font-size: var(--px-text-base); }
 .cr-detail-host { min-height: 0; }
-.cr-back { display: inline-flex; align-items: center; gap: 2px; margin: var(--px-space-4) 0 0 var(--px-space-5); border: 0; background: none; padding: 0; color: var(--px-text-muted); font: inherit; font-size: var(--px-text-sm); cursor: pointer; }
-.cr-back:hover { color: var(--px-text); }
+/* A screen whose drawing has no header of its own (places.js): the kit's header over the body. */
+.cr-thing { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cr-thing-head { flex: none; width: 100%; max-width: 1180px; margin: 0 auto; padding: var(--px-space-4) var(--px-space-5) 0; box-sizing: border-box; }
+.cr-thing-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.cr-thing-body > .tg-chat, .cr-thing-body > .tg-cc, .cr-thing-body > .cr-cast-page { height: 100%; }
+.cr-thing .tg-ce-header { display: none; }
+.cr-hero-head { margin-bottom: var(--px-space-4); }
 @container (max-width: 980px) { .cr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cr-grid--lore { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 720px) { .cr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 460px) { .cr-grid, .cr-grid--lore { grid-template-columns: minmax(0, 1fr); } .cr-search { width: 100%; } }
@@ -4813,28 +4819,30 @@ function renderSidebar(container, parallx) {
   // ── Nav links ──
   const nav = el('div', 'tg-nav');
 
-  function navItem(iconName, label, command) {
-    const item = el('div', 'tg-nav-item');
-    item.innerHTML = icon(iconName, 14);
-    const lbl = el('span', 'tg-nav-item-label', { text: label });
-    item.appendChild(lbl);
-    const chevron = el('span', 'tg-chevron');
-    chevron.innerHTML = icon('chevron-right', 12);
-    item.appendChild(chevron);
-    item.addEventListener('click', () => parallx.commands.executeCommand(command));
-    return item;
+  // Each row a link to its place (places.js): Ctrl+click or its menu, a tab of its own; the shared mark on where he is.
+  const rowsByKey = new Map();
+  for (const p of creationsColumnPlaces()) {
+    const item = el('button', 'tg-nav-item', { html: icon(p.icon, 14) });
+    item.type = 'button';
+    item.append(el('span', 'tg-nav-item-label', { text: p.title }), el('span', 'tg-chevron', { html: icon('chevron-right', 12) }));
+    item.addEventListener('click', () => void openCreationsPlace(p.id));
+    rowsByKey.set(p.id, { item, link: bindCreationsPlaceLink(item, p.id) });
+    nav.appendChild(item);
   }
-
-  nav.appendChild(navItem('home', 'Home', 'textGenerator.openHome'));
-  nav.appendChild(navItem('users', 'Characters', 'textGenerator.openCharacters'));
-  nav.appendChild(navItem('book-open', 'Stories', 'textGenerator.openStories'));
-  nav.appendChild(navItem('dices', 'Tables', 'textGenerator.openTables'));
-  nav.appendChild(navItem('settings', 'Settings', 'textGenerator.openSettings'));
   root.appendChild(nav);
+  let markedKey = null;
+  const markRows = (key) => {
+    markedKey = key;
+    for (const [k, r] of rowsByKey) parallx.ui.markCurrent?.(r.item, k === key);
+    for (const r of chatList.querySelectorAll('.tg-chat-row')) parallx.ui.markCurrent?.(r, `chat:${r.dataset.thread}` === key);
+  };
+  const offWhere = onCreationsWhere(markRows);
 
+  const chatList = el('div', 'tg-chat-list');
+  const disposeColumn = () => { offWhere.dispose(); for (const r of rowsByKey.values()) r.link.dispose(); };
   if (!fs || !workspaceUri) {
     root.appendChild(el('div', 'tg-empty', { text: 'Open a workspace to get started.' }));
-    return { dispose() { container.innerHTML = ''; } };
+    return { dispose() { disposeColumn(); container.innerHTML = ''; } };
   }
 
   // ── Chat section header ──
@@ -4845,8 +4853,6 @@ function renderSidebar(container, parallx) {
   chatHeader.append(chatLabel, chatCount);
   root.appendChild(chatHeader);
 
-  // ── Chat list ──
-  const chatList = el('div', 'tg-chat-list');
   root.appendChild(chatList);
 
   // ── New Chat button ──
@@ -4880,6 +4886,7 @@ function renderSidebar(container, parallx) {
 
     for (const th of filtered) {
       const row = el('div', 'tg-chat-row');
+      row.dataset.thread = th.id;
       const info = el('div', 'tg-chat-row-info');
       info.appendChild(el('div', 'tg-chat-row-title', { text: th.title || 'Untitled' }));
       const charLabel = (th.characters || [])
@@ -4917,6 +4924,7 @@ function renderSidebar(container, parallx) {
       });
       chatList.appendChild(row);
     }
+    markRows(markedKey);
   }
 
   searchInput.addEventListener('input', () => renderChatList(searchInput.value.trim()));
@@ -4943,6 +4951,7 @@ function renderSidebar(container, parallx) {
 
   return {
     dispose() {
+      disposeColumn();
       container.innerHTML = '';
       _refreshSidebar = null;
       watcher?.dispose?.();
@@ -8482,9 +8491,7 @@ async function loadConceptRoller(fs, workspaceUri) {
   };
 }
 
-// The Home's Make Character hands its concept to the Characters page. If that
-// page is already open it takes the concept at once; otherwise it reads it on render.
-let _pendingStudio = null;
+// The Home's Make Character opens the Studio place with its concept (places.js); the gallery open, for the chat tools' refresh.
 let _liveCharacters = null;
 /**
  * Every open Characters page, so a card the chat changes is never written
@@ -8493,9 +8500,7 @@ let _liveCharacters = null;
  */
 const _studioPages = new Set();
 function makeCharacterFrom(parallx, concept) {
-  _pendingStudio = { concept: String(concept || '').trim(), autoGenerate: !!String(concept || '').trim() };
-  if (_liveCharacters) { const p = _pendingStudio; _pendingStudio = null; _liveCharacters.openStudio(p); }
-  void parallx.commands.executeCommand('textGenerator.newCharacter');
+  void openStudioWith({ concept: String(concept || '').trim(), autoGenerate: !!String(concept || '').trim() });
 }
 
 /** The last line said in a chat, without touching the file (no migration writes). */
@@ -8516,6 +8521,12 @@ async function lastChatLine(fs, workspaceUri, threadId) {
   } catch { return { text: '', count: 0 }; }
 }
 
+/** What the tabs and the trail call a character, a chat and a story (places.js): read from their files, null when gone. */
+const creationsNames = {
+  character: async (fileName) => { const w = characterToolWorkspace(); try { return w ? String((await readCharacterFile(w.fs, w.workspaceUri, fileName))?.name || '').trim() || null : null; } catch { return null; } },
+  chat: async (threadId) => { const w = characterToolWorkspace(); try { return w ? String((await loadThread(w.fs, w.workspaceUri, threadId))?.title || '').trim() || 'Chat' : null; } catch { return null; } },
+  story: async (fileName) => { const w = characterToolWorkspace(); try { const { content } = w ? await w.fs.readFile(resolveUri(w.workspaceUri, `${EXT_ROOT}/stories/${fileName}`)) : {}; return content ? String(JSON.parse(content)?.title || '').trim() || 'Untitled' : null; } catch { return null; } },
+};
 function openCharacterTab(parallx, fileName, name) {
   return parallx.editors.openEditor({ typeId: 'text-generator-character-editor', title: name, icon: 'user', instanceId: fileName });
 }
@@ -8539,7 +8550,7 @@ function renderHomePage(container, parallx) {
   // ── Hero: who do you want to meet? ──
   const hero = el('div', 'cr-hero');
   const ask = el('div', 'cr-hero-ask');
-  ask.appendChild(el('h1', 'cr-hero-title', { text: 'Who do you want to meet?' }));
+  ui.createPageHeader(ask, { front: true, title: 'Who do you want to meet?' }).classList.add('cr-hero-head');
   const prompt = el('div', 'cr-prompt');
   prompt.appendChild(el('span', 'cr-prompt-icon', { html: icon('sparkles', 18) }));
   const conceptInput = el('input', 'cr-prompt-input'); tgDeclare(conceptInput, 'textGenerator.home.concept', { label: 'Concept' });
@@ -8776,17 +8787,16 @@ function characterTagline(data) {
   return role ? (role.length > 110 ? `${role.slice(0, 107)}…` : role) : 'No tagline yet';
 }
 
-function renderCharactersPage(container, parallx, input) {
+// The cast, drawn three ways (places.js): nav.mode 'gallery' (the Characters
+// place: cards; a card opens the character's own tab, a new one the Studio
+// place), 'character' (a character's tab: its Studio, or its Chat Behaviour),
+// 'studio' (the Studio place: a new character until it has a name).
+function renderCharactersPage(container, parallx, nav) {
   injectStyles();
   const ui = parallx.ui;
   const fs = parallx.workspace?.fs;
   const workspaceUri = parallx.workspace?.workspaceFolders?.[0]?.uri;
-  // One surface for the cast: a gallery of cards, and a character opened
-  // from it fills the page with the Studio (a back link returns). When opened
-  // via the character-editor typeId, instanceId is a character fileName to
-  // open; 'new' opens a blank Studio; anything else starts on the gallery.
-  const rawInstance = input?.instanceId || input?.id || '';
-  const preselect = /\.(md|json)$/.test(rawInstance) ? rawInstance : null;
+  const mode = nav.mode;
 
   const root = el('div', 'cr-cast-page');
   container.appendChild(root);
@@ -8799,8 +8809,8 @@ function renderCharactersPage(container, parallx, input) {
   const detailView = el('div', 'cr-detail');
   root.append(galleryView, detailView);
 
-  let view = 'characters';
-  let query = '';
+  let view = nav.params?.view === 'lorebooks' ? 'lorebooks' : 'characters';
+  let query = String(nav.params?.q || '').trim().toLowerCase();
   let paneEditor = null;
   let openFile = null;
   let disposed = false;
@@ -8811,10 +8821,9 @@ function renderCharactersPage(container, parallx, input) {
   // ── Gallery header ──
   const header = ui.createPageHeader(galleryView, {
     title: 'Characters',
-    back: { label: 'Creations', onClick: () => void parallx.commands.executeCommand('textGenerator.openHome') },
     subtitle: ' ',
-    primary: { label: 'New Character', icon: 'plus', onClick: () => openStudioNew() },
-    secondary: [{ label: 'Surprise Me', icon: 'dices', title: 'A new character from a concept rolled from your Character Seeds table', onClick: () => void loadConceptRoller(fs, workspaceUri).then((r) => openStudio({ concept: r.one(), autoGenerate: true })) }],
+    primary: { label: 'New Character', icon: 'plus', onClick: () => nav.openStudio({}) },
+    secondary: [{ label: 'Surprise Me', icon: 'dices', title: 'A new character from a concept rolled from your Character Seeds table', onClick: () => void loadConceptRoller(fs, workspaceUri).then((r) => nav.openStudio({ concept: r.one(), autoGenerate: true })) }],
   });
   const subtitleEl = header.querySelector('.px-page-header__subtitle');
   const tools = el('div', 'cr-gallery-tools');
@@ -8822,7 +8831,7 @@ function renderCharactersPage(container, parallx, input) {
     ariaLabel: 'Show',
     items: [{ value: 'characters', label: 'Characters' }, { value: 'lorebooks', label: 'Lorebooks' }],
     value: view,
-    onChange: (v) => { view = v; renderGallery(); },
+    onChange: (v) => { view = v; renderGallery(); nav.onParams?.({ view, q: searchInput.value.trim() }, false); },
   });
   const search = el('label', 'cr-search');
   search.innerHTML = icon('search', 14);
@@ -8830,7 +8839,8 @@ function renderCharactersPage(container, parallx, input) {
   searchInput.type = 'text';
   searchInput.placeholder = 'Search'; tgDeclare(searchInput, 'textGenerator.characters.search', { label: 'Search characters' });
   searchInput.setAttribute('aria-label', 'Search characters');
-  searchInput.addEventListener('input', () => { query = searchInput.value.trim().toLowerCase(); renderGallery(); });
+  searchInput.value = String(nav.params?.q || '');
+  searchInput.addEventListener('input', () => { query = searchInput.value.trim().toLowerCase(); renderGallery(); nav.onParams?.({ view, q: searchInput.value.trim() }, true); });
   search.appendChild(searchInput);
   tools.appendChild(search);
   const newLore = ui.createButton(tools, { label: 'New Lorebook', kind: 'secondary', icon: 'plus', onClick: () => void createLorebook() });
@@ -8838,12 +8848,9 @@ function renderCharactersPage(container, parallx, input) {
   const grid = el('div', 'cr-grid');
   galleryView.appendChild(grid);
 
-  // ── Detail: the Studio, full width ──
-  const back = el('button', 'cr-back', { sceneId: 'textGenerator.characters.back', sceneLabel: 'Characters', html: `${icon('chevron-left', 14)}<span>Characters</span>` });
-  back.type = 'button';
-  back.addEventListener('click', () => showGallery());
+  // ── Detail: the Studio, full width (the trail goes back) ──
   const detailHost = el('div', 'cr-detail-host');
-  detailView.append(back, detailHost);
+  detailView.append(detailHost);
 
   const clearDetail = () => {
     if (paneEditor) { try { paneEditor.dispose?.(); } catch { /* already disposed */ } paneEditor = null; }
@@ -8859,12 +8866,12 @@ function renderCharactersPage(container, parallx, input) {
   const showDetail = () => { galleryView.style.display = 'none'; detailView.style.display = ''; root.scrollTop = 0; };
   const studioCtx = (extra) => ({
     fs, workspaceUri,
-    onCreated: async (fileName) => { openFile = fileName; _refreshSidebar?.(); },
-    onSaved: () => { _refreshSidebar?.(); },
+    onCreated: async (fileName) => { openFile = fileName; _refreshSidebar?.(); nav.onCreated?.(fileName, paneEditor?.__state?.sheet?.name?.trim() || ''); },
+    onSaved: (fileName, name) => { _refreshSidebar?.(); nav.onSaved?.(fileName, name); },
     openChat: (fileName, name) => void startChatWith(parallx, fs, workspaceUri, fileName, name),
     openChatBehaviour: (fileName) => openBehaviour(fileName),
-    openCharacter: (fileName) => selectCharacter(fileName),
-    openNew: (from) => openStudioNew(from),
+    openCharacter: (fileName) => nav.openCharacter(fileName),
+    openNew: (from) => nav.openStudio({ from }),
     ...extra,
   });
   function selectCharacter(fileName) {
@@ -8873,16 +8880,16 @@ function renderCharactersPage(container, parallx, input) {
     openFile = fileName;
     showDetail();
     paneEditor = renderStudioPane(detailHost, parallx, studioCtx({ fileName }), studioDeps());
+    nav.onScreen?.('studio');
   }
   function openBehaviour(fileName) {
     clearDetail();
     openFile = fileName;
     showDetail();
-    const toStudio = ui.createButton(detailHost, { label: 'Back To Studio', kind: 'ghost', icon: 'arrow-left', onClick: () => selectCharacter(fileName) });
-    toStudio.classList.add('cs-back');
     paneEditor = renderCharacterEditor(detailHost, parallx, { instanceId: fileName });
+    nav.onScreen?.('behaviour');
   }
-  function openStudioNew(from = null) { openStudio({ from }); }
+  nav.showStudio = () => { if (openFile) selectCharacter(openFile); };
   function openStudio({ from = null, concept = '', autoGenerate = false } = {}) {
     clearDetail();
     openFile = null;
@@ -8892,7 +8899,7 @@ function renderCharactersPage(container, parallx, input) {
 
   function menuFor(ch, name) {
     return [
-      { label: 'Open', icon: 'user', onSelect: () => selectCharacter(ch.fileName) },
+      { label: 'Open', icon: 'user', onSelect: () => nav.openCharacter(ch.fileName, name) },
       { label: 'Start A Chat', icon: 'message-circle', onSelect: () => void startChatWith(parallx, fs, workspaceUri, ch.fileName, name) },
       { separator: true },
       { label: 'Duplicate', icon: 'copy', onSelect: () => void duplicate(ch) },
@@ -9009,7 +9016,7 @@ function renderCharactersPage(container, parallx, input) {
       return;
     }
     const list = chars.filter((ch) => !query || `${ch.frontmatter.name} ${characterTagline(ch.rawData)}`.toLowerCase().includes(query));
-    if (chars.length === 0) ui.createEmptyState(grid, { headline: 'No characters yet.', hint: 'New Character opens the Studio; Surprise Me makes one from a random concept.', icon: 'users', action: { label: 'New Character', onClick: () => openStudioNew() } });
+    if (chars.length === 0) ui.createEmptyState(grid, { headline: 'No characters yet.', hint: 'New Character opens the Studio; Surprise Me makes one from a random concept.', icon: 'users', action: { label: 'New Character', onClick: () => nav.openStudio({}) } });
     else if (list.length === 0) ui.createEmptyState(grid, { headline: 'Nothing matches.', hint: 'Try another word.', icon: 'search' });
     for (const ch of list) {
       const name = ch.frontmatter.name || ch.fileName.replace(/\.(md|json)$/, '');
@@ -9030,8 +9037,8 @@ function renderCharactersPage(container, parallx, input) {
       foot.appendChild(el('span', 'cr-card-meta', { text: n ? `${n} chat${n === 1 ? '' : 's'}` : 'No chats yet' }));
       ui.createButton(foot, { label: 'Chat', kind: 'secondary', size: 'sm', icon: 'message-circle', onClick: (e) => { e.stopPropagation(); void startChatWith(parallx, fs, workspaceUri, ch.fileName, name); } });
       card.appendChild(foot);
-      card.addEventListener('click', () => selectCharacter(ch.fileName));
-      card.addEventListener('keydown', (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectCharacter(ch.fileName); } });
+      card.addEventListener('click', () => nav.openCharacter(ch.fileName, name));
+      card.addEventListener('keydown', (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); nav.openCharacter(ch.fileName, name); } });
       grid.appendChild(card);
     }
   }
@@ -9054,7 +9061,7 @@ function renderCharactersPage(container, parallx, input) {
     renderGallery();
   }
 
-  _liveCharacters = { openStudio: (p) => openStudio(p), refresh: () => { if (galleryView.style.display !== 'none') void refresh(); }, __root: root };
+  if (mode === 'gallery') _liveCharacters = { refresh: () => void refresh(), __root: root };
   // The Studio or the Chat Behaviour page, whichever is open on the card.
   const studioPage = {
     studioOn: (fileName) => (paneEditor && (paneEditor.__state?.fileName === fileName || paneEditor.__fileName === fileName) ? paneEditor : null),
@@ -9065,20 +9072,15 @@ function renderCharactersPage(container, parallx, input) {
   };
   _studioPages.add(studioPage);
   detailView.style.display = 'none';
-  void refresh().then(() => {
-    if (disposed) return;
-    const pending = _pendingStudio;
-    _pendingStudio = null;
-    if (pending) openStudio(pending);
-    else if (rawInstance === 'new') openStudioNew();
-    else if (preselect) selectCharacter(preselect);
-  }).catch((err) => console.warn('[TextGenerator] Characters load failed:', err));
+  if (mode === 'gallery') void refresh().catch((err) => console.warn('[TextGenerator] Characters load failed:', err));
+  else if (mode === 'character') selectCharacter(nav.fileName);
+  else openStudio(nav.pending || {});
 
   return {
     dispose() {
       disposed = true;
       _studioPages.delete(studioPage);
-      if (_liveCharacters?.openStudio && _liveCharacters.__root === root) _liveCharacters = null;
+      if (_liveCharacters?.__root === root) _liveCharacters = null;
       clearDetail();
       container.innerHTML = '';
     },
@@ -9686,8 +9688,7 @@ function renderSettingsPage(container, parallx) {
   const headerHost = el('div', 'cr-settings-head');
   root.appendChild(headerHost);
   parallx.ui.createPageHeader(headerHost, {
-    title: 'Creations Settings',
-    back: { label: 'Creations', onClick: () => void parallx.commands.executeCommand('textGenerator.openHome') },
+    title: 'Settings',
     subtitle: 'How it feels, the defaults for new chats and stories, and the token budget.',
   });
 
@@ -10507,14 +10508,7 @@ function renderChatSettingsPage(container, parallx, input) {
     return { dispose() { container.innerHTML = ''; } };
   }
 
-  const header = el('div', 'tg-chat-settings-header');
-  const iconWrap = el('div', null, { html: icon('sliders', 24) });
-  const headerInfo = el('div', null);
-  const titleEl = el('div', 'tg-chat-settings-title', { text: 'Chat Info' });
-  const subtitleEl = el('div', 'tg-chat-settings-subtitle', { text: 'Title, participants, and model. Writing style, POV, length, and generation knobs live on the character.' });
-  headerInfo.append(titleEl, subtitleEl);
-  header.append(iconWrap, headerInfo);
-  root.appendChild(header);
+  const subtitleEl = parallx.ui.createPageHeader(root, { title: 'Chat Settings', subtitle: 'Title, participants, and model. Writing style, POV, length, and generation knobs live on the character.' }).querySelector('.px-page-header__subtitle') || {};
 
   let thread = null;
   let allCharacters = [];
@@ -10837,67 +10831,21 @@ export function activate(parallx, context) {
   });
   context.subscriptions.push(viewDisposable);
 
-  // Chat editor
-  const chatEditorDisposable = parallx.editors.registerEditorProvider('text-generator-chat', {
-    createEditorPane(container, input) {
-      return renderChatEditor(container, parallx, input);
-    },
-  });
-  context.subscriptions.push(chatEditorDisposable);
-
-  // Home page editor
-  const homeEditorDisposable = parallx.editors.registerEditorProvider('text-generator-home', {
-    createEditorPane(container) {
-      return renderHomePage(container, parallx);
-    },
-  });
-  context.subscriptions.push(homeEditorDisposable);
-
-  // Characters page editor
-  const charsEditorDisposable = parallx.editors.registerEditorProvider('text-generator-characters', {
-    createEditorPane(container) {
-      return renderCharactersPage(container, parallx);
-    },
-  });
-  context.subscriptions.push(charsEditorDisposable);
-
-  // Settings page editor
-  const settingsEditorDisposable = parallx.editors.registerEditorProvider('text-generator-settings', {
-    createEditorPane(container) {
-      return renderSettingsPage(container, parallx);
-    },
-  });
-  context.subscriptions.push(settingsEditorDisposable);
-
-  // Per-chat settings editor
-  const chatSettingsDisposable = parallx.editors.registerEditorProvider('text-generator-chat-settings', {
-    createEditorPane(container, input) {
-      return renderChatSettingsPage(container, parallx, input);
-    },
-  });
-  context.subscriptions.push(chatSettingsDisposable);
-
-  // Character editor — kept for layout/compat, but it now renders the
-  // combined Characters surface with the requested character
-  // preselected. The standalone form is the detail pane of that surface.
-  const charEditorDisposable = parallx.editors.registerEditorProvider('text-generator-character-editor', {
-    createEditorPane(container, input) {
-      return renderCharactersPage(container, parallx, input);
-    },
-  });
-  context.subscriptions.push(charEditorDisposable);
-
-  // Stories and Tables: one provider each, the rail routing on the instance id.
-  context.subscriptions.push(parallx.editors.registerEditorProvider('text-generator-story', {
-    createEditorPane(container, input) {
-      return renderStoriesPage(container, parallx, input, studioDeps());
-    },
-  }));
-  context.subscriptions.push(parallx.editors.registerEditorProvider('text-generator-tables', {
-    createEditorPane(container, input) {
-      return renderTablesPage(container, parallx, input, studioDeps());
-    },
-  }));
+  // The places (Home, Characters, the Studio, Stories, Tables, Settings) in one tab, and the things in tabs of their own: places.js.
+  for (const d of creationsPlacesActivate(parallx, {
+    home: (c) => renderHomePage(c, parallx),
+    cast: (c, nav) => renderCharactersPage(c, parallx, nav),
+    settings: (c) => renderSettingsPage(c, parallx),
+    chatSettings: (c, threadId) => renderChatSettingsPage(c, parallx, { instanceId: threadId }),
+    chat: (c, input) => renderChatEditor(c, parallx, input),
+    stories: (c, input, nav) => renderStoriesPage(c, parallx, input, studioDeps(), nav),
+    tables: (c, input, nav) => renderTablesPage(c, parallx, input, studioDeps(), nav),
+    story: (c, ctx) => renderStoryPane(c, parallx, { fs: parallx.workspace?.fs, workspaceUri: parallx.workspace?.workspaceFolders?.[0]?.uri, ...ctx }, studioDeps()),
+    table: (c, name) => renderTablePane(c, parallx, { fs: parallx.workspace?.fs, workspaceUri: parallx.workspace?.workspaceFolders?.[0]?.uri, name }, studioDeps()),
+    newTable: () => promptNewTable(parallx, studioDeps()),
+    names: creationsNames,
+    refreshSidebar: () => _refreshSidebar?.(),
+  })) context.subscriptions.push(d);
 
   // Commands
   const newChatCmd = parallx.commands.registerCommand('textGenerator.newChat', async () => {
@@ -10953,48 +10901,6 @@ export function activate(parallx, context) {
   });
   context.subscriptions.push(newChatCmd);
 
-  const openHomeCmd = parallx.commands.registerCommand('textGenerator.openHome', () => {
-    parallx.editors.openEditor({
-      typeId: 'text-generator-home',
-      title: 'Creations',
-      icon: 'px-ai-mark',
-      instanceId: 'home',
-    });
-  });
-  context.subscriptions.push(openHomeCmd);
-
-  const openCharsCmd = parallx.commands.registerCommand('textGenerator.openCharacters', () => {
-    parallx.editors.openEditor({
-      typeId: 'text-generator-characters',
-      title: 'Characters',
-      icon: 'users',
-      instanceId: 'characters',
-    });
-  });
-  context.subscriptions.push(openCharsCmd);
-
-  // Straight into the Studio with an empty sheet: Home's first launcher.
-  const newCharCmd = parallx.commands.registerCommand('textGenerator.newCharacter', () => {
-    parallx.editors.openEditor({
-      typeId: 'text-generator-character-editor',
-      title: 'Character Studio',
-      icon: 'sparkles',
-      instanceId: 'new',
-    });
-  });
-  context.subscriptions.push(newCharCmd);
-
-  const openEditorCmd = (id, typeId, title, iconName, instanceId) => {
-    const d = parallx.commands.registerCommand(id, () => {
-      parallx.editors.openEditor({ typeId, title, icon: iconName, instanceId });
-    });
-    context.subscriptions.push(d);
-  };
-  openEditorCmd('textGenerator.openStories', 'text-generator-story', 'Stories', 'book-open', 'stories');
-  openEditorCmd('textGenerator.newStory', 'text-generator-story', 'Stories', 'book-open', 'new');
-  openEditorCmd('textGenerator.openTables', 'text-generator-tables', 'Tables', 'dices', 'tables');
-  openEditorCmd('textGenerator.newTable', 'text-generator-tables', 'Tables', 'dices', 'new');
-
   // The kit buttons in a chat pane and the Studio run commands, each naming its thread.
   const paneCmd = (id, fn) => context.subscriptions.push(parallx.commands.registerCommand(id, (threadId, ...rest) => fn(threadId, ...rest)));
   paneCmd('textGenerator.chat.acts', (t) => _livePanes.get(t)?.toggleActs());
@@ -11003,16 +10909,6 @@ export function activate(parallx, context) {
   for (const id of Object.values(STYLE_COMMANDS)) paneCmd(id, (k) => runStyleCommand(id, [k]));
   for (const [action, id] of Object.entries(SINCE_THEN_COMMANDS)) paneCmd(id, (t) => sinceThenCommand(action, t));
   context.subscriptions.push(parallx.commands.registerCommand(TEST_DRIVE_COMMAND, () => runLiveTestDrive()));
-
-  const openSettingsCmd = parallx.commands.registerCommand('textGenerator.openSettings', () => {
-    parallx.editors.openEditor({
-      typeId: 'text-generator-settings',
-      title: 'Settings',
-      icon: 'settings',
-      instanceId: 'settings',
-    });
-  });
-  context.subscriptions.push(openSettingsCmd);
 
   // Characters from the chat: two tools and the link kind they return.
   registerChatCharacterTools(parallx, context);
