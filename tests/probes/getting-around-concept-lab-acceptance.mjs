@@ -231,7 +231,14 @@ async function clickAt(at, { ctrl = false, right = false, ms = 2_200 } = {}) {
   await wait(ms);
   return true;
 }
-const pressRow = async (label, opts = {}) => clickAt(await rowAt(label), opts);
+// A right-click waits for the scroll that bringing the row into view started: the core closes a menu
+// whose anchor's container scrolls, and that scroll event lands after the click otherwise.
+const pressRow = async (label, opts = {}) => {
+  if (!opts.right) return clickAt(await rowAt(label), opts);
+  if (!(await rowAt(label))) return false;
+  await wait(800);
+  return clickAt(await rowAt(label), opts);
+};
 async function enterRow(label, { ms = 2_200 } = {}) {
   const at = await rowAt(label, { focus: true });
   if (!at?.focused) return false;
