@@ -26,7 +26,7 @@
 //   • Column + ColumnList (spatial partitions — not blocks; created via slash menu or drag-and-drop)
 //   • ColumnDrop plugin (drag block to side of another to create/modify columns)
 
-import { nearest, paneOf } from './ribbonPlace.js';
+import { clearRibbons, nearest, paneOf } from './ribbonPlace.js';
 import { DisposableStore, type IDisposable } from '../../platform/lifecycle.js';
 import { escapeHtml } from '../../ui/format.js';
 import { parsePageLink } from './pageLinks.js';
@@ -241,7 +241,7 @@ export class CanvasEditorProvider {
     // laid the pane out 4px too tall so its first rows slid under the sticky
     // ribbon until the ResizeObserver re-measured a frame later.
     container.style.minHeight = `${CANVAS_RIBBON_HEIGHT}px`;
-    const mounts = this._ribbonMounts.get(pageId); mounts?.get(paneOf(container, [...(mounts?.keys() ?? [])], [...this._bars].filter((b) => b.isConnected)) as HTMLElement)?.(container); // a kept page's tab is back: its ribbon, its group's pane's
+    clearRibbons(container); const mounts = this._ribbonMounts.get(pageId); mounts?.get(paneOf(container, [...(mounts?.keys() ?? [])], [...this._bars].filter((b) => b.isConnected)) as HTMLElement)?.(container); // one page's ribbon in a bar, never two; a kept page's tab is back: its ribbon, its group's pane's
 
     return {
       dispose: () => {
@@ -800,7 +800,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
     // If an external ribbon container was provided by createRibbon(),
     // PageChromeController renders the ribbon there (editor-group level).
     const externalRibbon = this._provider.getRibbonContainer(this._pageId, this._container);
-    this._pageChrome.createChrome(externalRibbon);
+    if (externalRibbon) clearRibbons(externalRibbon); this._pageChrome.createChrome(externalRibbon); // one page's ribbon in a bar, never two
 
     // NOTE: the legacy per-page PropertyBar is retired — properties live in
     // DATABASES (Notion model). Database-row pages get their properties via

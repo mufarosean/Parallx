@@ -15,3 +15,13 @@ export function paneOf(ribbon: HTMLElement, panes: readonly HTMLElement[], ribbo
   const pane = nearest(ribbon, panes);
   return pane && nearest(pane, ribbons) === ribbon ? pane : undefined;
 }
+
+/**
+ * Empty a bar of page ribbons before one goes in. A bar shows one page's
+ * ribbon: one still there (a pane that left without taking its own) would
+ * show the trail twice. A pane whose ribbon is taken out puts it back when
+ * its tab returns (its mount).
+ */
+export function clearRibbons(bar: HTMLElement): void {
+  for (const ribbon of Array.from(bar.children)) if (ribbon.classList.contains('canvas-top-ribbon')) ribbon.remove();
+}
