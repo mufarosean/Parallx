@@ -1363,10 +1363,6 @@ export namespace editors {
   /** Rename one of your own open tabs (the thing it shows was renamed, or a restored tab's saved name is stale). By its pane's id, or its type and instance. False when it is not open. */
   export function setEditorTitle(editor: string | { typeId: string; instanceId: string }, title: string): boolean;
 
-  /**
-   * Update the display title for an already-open editor input by id.
-   */
-  export function setEditorTitle(inputId: string, title: string): boolean;
 
   /**
    * Where to take the reader when a file opens. Each editor uses what applies

@@ -335,6 +335,8 @@ api.editors.onDidChangeOpenEditors(listener)                     // → IDisposa
 api.editors.setEditorStatus({ typeId, instanceId }, 'p. 214')    // → boolean. Your open editor's live word (up to 24 characters:
                                                                  //   "24 due", "3 of 12"), shown beside it where open editors are
                                                                  //   listed. Yours only; undefined clears it; false if it is not open.
+api.editors.setEditorTitle(input.id, 'Ada Lovelace')            // → boolean. Rename your own open tab (the thing was renamed, or a
+                                                                 //   restored tab's saved name is stale). Yours only; false if not open.
 ```
 
 `instanceId` lets you open multiple panes of the same `typeId`. Same `typeId+instanceId` means the existing tab is focused, not duplicated. The id is namespaced per tool and type under the hood, so `'main'` is safe even though every other extension also uses `'main'` — you can never collide with (or be blocked by) another tool's tabs.
@@ -1821,7 +1823,7 @@ If any box is unchecked, fix the code before responding.
 ```
 api.commands.{registerCommand, executeCommand, getCommands}
 api.views.{registerViewProvider, setBadge}
-api.editors.{registerEditorProvider, openEditor, closeEditor, openFileEditor, setEditorStatus, openEditors, onDidChangeOpenEditors}
+api.editors.{registerEditorProvider, openEditor, closeEditor, openFileEditor, setEditorStatus, setEditorTitle, openEditors, onDidChangeOpenEditors}
 api.window.{showInformationMessage, showWarningMessage, showErrorMessage, showInputBox, showQuickPick,
             createOutputChannel, createStatusBarItem, activeColorTheme, onDidChangeActiveColorTheme, startDrag}
 api.workspace.{getConfiguration, onDidChangeConfiguration, workspaceFolders, getWorkspaceFolder,
