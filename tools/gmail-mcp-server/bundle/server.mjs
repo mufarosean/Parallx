@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-// src/index.ts
+// tools/gmail-mcp-server/src/index.ts
 import { setDefaultResultOrder } from "node:dns";
 
-// src/gmailClient.ts
+// tools/gmail-mcp-server/src/gmailClient.ts
 var GMAIL_API_HOST = "gmail.googleapis.com";
 var GMAIL_API_BASE = `https://${GMAIL_API_HOST}/gmail/v1`;
 var GmailClient = class {
@@ -96,6 +96,7 @@ var GmailClient = class {
     if (parsed.host !== GMAIL_API_HOST) {
       throw new Error(`GmailClient: refused egress to non-Gmail host: ${parsed.host}`);
     }
+    await waitForTurn(unitCost(url));
     const res = await fetch(url, {
       method: "GET",
       headers: {
@@ -103,13 +104,32 @@ var GmailClient = class {
         Accept: "application/json"
       }
     });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(`Gmail API error ${res.status}: ${body.slice(0, 256)}`);
-    }
-    return res;
+    if (res.ok) return res;
+    const body = await res.text().catch(() => "");
+    if (isRateLimited(res.status, body)) pausedUntil = Math.max(pausedUntil, Date.now() + RATE_LIMIT_PAUSE_MS);
+    throw new Error(`Gmail API error ${res.status}: ${body.slice(0, 256)}`);
   }
 };
+var UNITS_PER_MINUTE = 5e3;
+var RATE_LIMIT_PAUSE_MS = 6e4;
+var pausedUntil = 0;
+var nextSlot = 0;
+function isRateLimited(status, body) {
+  if (status === 429) return true;
+  return status === 403 && /rateLimitExceeded|userRateLimitExceeded|RESOURCE_EXHAUSTED|Quota exceeded/i.test(body);
+}
+function unitCost(url) {
+  const u = new URL(url);
+  if (!/\/messages\/[^/]+$/.test(u.pathname)) return 5;
+  const format = u.searchParams.get("format") ?? "full";
+  return format === "full" || format === "raw" ? 60 : 20;
+}
+async function waitForTurn(cost) {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot, pausedUntil);
+  nextSlot = at + Math.ceil(cost * 6e4 / UNITS_PER_MINUTE);
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
+}
 var MAX_BODY_BYTES = 8 * 1024;
 function decodeBase64Url(data) {
   try {
@@ -152,7 +172,7 @@ function extractPlainBody(payload) {
   return buf.subarray(0, MAX_BODY_BYTES).toString("utf8");
 }
 
-// src/oauth.ts
+// tools/gmail-mcp-server/src/oauth.ts
 import { createHash, randomBytes } from "node:crypto";
 var GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 var GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -230,7 +250,7 @@ async function refreshAccessToken(opts) {
   return json;
 }
 
-// src/loopback.ts
+// tools/gmail-mcp-server/src/loopback.ts
 import { createServer } from "node:http";
 var SUCCESS_HTML = `<!doctype html>
 <html><head><meta charset="utf-8"><title>Parallx Gmail MCP</title>
@@ -303,7 +323,7 @@ async function startLoopback() {
   };
 }
 
-// src/credStore.ts
+// tools/gmail-mcp-server/src/credStore.ts
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -344,7 +364,7 @@ async function writeCredentials(creds, path = defaultCredPath()) {
   await fs.rename(tmp, path);
 }
 
-// src/bundledOAuthClient.ts
+// tools/gmail-mcp-server/src/bundledOAuthClient.ts
 import { readFileSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { join as join2 } from "node:path";
@@ -371,7 +391,7 @@ var _bundled = loadBundledOAuthClient();
 var BUNDLED_GMAIL_OAUTH_CLIENT_ID = _bundled.clientId;
 var BUNDLED_GMAIL_OAUTH_CLIENT_SECRET = _bundled.clientSecret;
 
-// src/authCli.ts
+// tools/gmail-mcp-server/src/authCli.ts
 function out(msg) {
   process.stderr.write(msg + "\n");
 }
@@ -467,7 +487,7 @@ async function runAuth() {
   return 0;
 }
 
-// src/index.ts
+// tools/gmail-mcp-server/src/index.ts
 try {
   setDefaultResultOrder("ipv4first");
 } catch {

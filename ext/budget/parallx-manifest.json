@@ -104,10 +104,10 @@
           },
           "budget.syncMaxEmails": {
             "type": "number",
-            "default": 100,
+            "default": 30,
             "minimum": 1,
-            "maximum": 500,
-            "description": "Gmail page size for each sync batch. Gmail's API ceiling is 500. The default of 100 fetches emails in batches of 100; the sync follows Gmail nextPageToken until all matching pages are exhausted, with an internal safety cap."
+            "maximum": 30,
+            "description": "How many emails the sync asks Gmail for at a time (at most 30). Gmail allows 6,000 units per person a minute and an email with its body costs 60, so the sync reads about 80 emails a minute and follows the pages until all matching mail is in, with an internal safety cap."
           }
         }
       }

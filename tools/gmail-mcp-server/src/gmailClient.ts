@@ -173,6 +173,10 @@ export class GmailClient {
     if (parsed.host !== GMAIL_API_HOST) {
       throw new Error(`GmailClient: refused egress to non-Gmail host: ${parsed.host}`);
     }
+    // Paced by cost (see "Rate limit" below). On Gmail's "too fast" every
+    // request here waits out the minute, and this one fails: the tool call
+    // has 30 s, and the caller (Budget's sync) waits and asks again.
+    await waitForTurn(unitCost(url));
     const res = await fetch(url, {
       method: 'GET',
       headers: {
@@ -180,12 +184,54 @@ export class GmailClient {
         Accept: 'application/json',
       },
     });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error(`Gmail API error ${res.status}: ${body.slice(0, 256)}`);
-    }
-    return res;
+    if (res.ok) return res;
+    const body = await res.text().catch(() => '');
+    if (isRateLimited(res.status, body)) pausedUntil = Math.max(pausedUntil, Date.now() + RATE_LIMIT_PAUSE_MS);
+    throw new Error(`Gmail API error ${res.status}: ${body.slice(0, 256)}`);
   }
+}
+
+// ── Rate limit (per user, per minute) ─────────────────────────────────
+//
+// Gmail counts units, not requests. A Cloud project made on or after
+// 2026-05-01 has 6,000 units per user per minute (his project's quota page,
+// 2026-11-28: "Units per minute per user 6,000", 15,000 only as "Previous
+// quota"); a message fetched with its body costs 60 units, without it 20
+// (measured by others, github.com/karatektus/pl_mail/issues/90). A page of
+// 100 full emails is 6,000 units: the whole minute. So requests are paced by
+// their cost, to 5,000 units a minute; and a refusal is not retried at once
+// (a second later is the same minute): the error goes up, every request here
+// waits out a minute, and the caller asks again after it.
+
+/** Units a minute this server spends, under Gmail's 6,000 per user. */
+export const UNITS_PER_MINUTE = 5_000;
+/** How long everything waits after Gmail says "too fast": its window is a minute. */
+export const RATE_LIMIT_PAUSE_MS = 60_000;
+let pausedUntil = 0;
+let nextSlot = 0;
+/** For tests: forget any pause and the pace (the module keeps them across calls on purpose). */
+export function resetRateLimitForTests(): void { pausedUntil = 0; nextSlot = 0; }
+
+/** Gmail's "too fast": 429, or 403 with a rate-limit reason (403 is also "not allowed", which is not waited on). */
+export function isRateLimited(status: number, body: string): boolean {
+  if (status === 429) return true;
+  return status === 403 && /rateLimitExceeded|userRateLimitExceeded|RESOURCE_EXHAUSTED|Quota exceeded/i.test(body);
+}
+
+/** A request's cost in Gmail's units: a message with its body 60, without 20; a list 5. */
+export function unitCost(url: string): number {
+  const u = new URL(url);
+  if (!/\/messages\/[^/]+$/.test(u.pathname)) return 5;
+  const format = u.searchParams.get('format') ?? 'full';
+  return format === 'full' || format === 'raw' ? 60 : 20;
+}
+
+/** Wait for this request's turn: after any pause, and after the last request's cost has been spread over its share of the minute. */
+async function waitForTurn(cost: number): Promise<void> {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot, pausedUntil);
+  nextSlot = at + Math.ceil((cost * 60_000) / UNITS_PER_MINUTE);
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
 
 // ── Body extraction (M63 P0b) ─────────────────────────────────────────
