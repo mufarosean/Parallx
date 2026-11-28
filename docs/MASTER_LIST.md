@@ -2938,7 +2938,7 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   app-verifier from the request and these calls (c3d6420a), gave 13/97 on
   the app as it was (96ef397a, built in a worktree: the 13 guards); it
   passes 97/97 unedited on 979fba6f, on 771c34f7 and on the final build
-  e92df745 (GAB3), 0 page errors (seen on the real app, hidden). Pieces 1
+  e92df745, 0 page errors (seen on the real app, hidden). Pieces 1
   to 7's probes on 979fba6f: 23/23, 30/30, 59/59, 114/114, 78/78, 76/76,
   41/41 (not run again after; the later commits touch only Budget's
   drawers, its Transactions search and its Plan views). Typecheck, vitest
