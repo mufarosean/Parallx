@@ -31,6 +31,7 @@
 
 import { clDeclare, clKeyBars, clSlug, setSceneUi, svgEl } from './dom.js';
 import { clNoteProgress, clProgress, clStanding, clStandingText, setProgressStore } from './progress.js';
+import { HOME_TITLE, bindModuleLink, conceptLabPlacesActivate, onConceptLabMove, openConceptLab } from './places.js';
 
 /** Deterministic RNG — simulations must replay identically for tests. */
 function clMulberry32(seed) {
@@ -4951,34 +4952,7 @@ const CL_CSS = `
   border-bottom: 1px solid var(--px-divider);
   flex: 0 0 auto;
 }
-.cl-back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--px-radius-md);
-  background: transparent;
-  color: var(--px-text-secondary);
-  cursor: pointer;
-  transition: background var(--px-dur-fast) var(--px-ease), color var(--px-dur-fast) var(--px-ease);
-}
-.cl-back:hover { background: var(--px-surface-hover); color: var(--px-text); }
-.cl-header-titles { flex: 1 1 auto; min-width: 0; }
-.cl-title {
-  font-size: var(--px-text-md);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-.cl-subtitle {
-  font-size: var(--px-text-xs);
-  color: var(--px-text-muted);
-  margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.cl-header > .px-page-header { flex: 1 1 auto; min-width: 0; padding: 0; }
 .cl-source-chip {
   display: inline-flex;
   align-items: center;
@@ -5454,12 +5428,7 @@ const CL_CSS = `
   overflow-y: auto;
   padding: var(--px-space-8);
 }
-.cl-home-title { font-size: var(--px-text-xl); font-weight: 600; }
-.cl-home-sub {
-  font-size: var(--px-text-sm);
-  color: var(--px-text-muted);
-  margin: var(--px-space-1) 0 var(--px-space-6);
-}
+.cl-home > .px-page-header { padding: 0 0 var(--px-space-6); }
 .cl-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -6103,12 +6072,11 @@ function buildMeter(parent, leftLabel, rightLabel, linkName, linkRoot) {
 
 let _api = null;
 const _disposables = [];
-let _paneRerender = null;
 // One-shot module configuration from the chat tool, consumed on next mount.
 let _pendingConfig = null;
 
-// Pane state survives tab-switch rebuilds via module scope + view-state hooks.
-const _paneState = { route: { view: 'home', moduleId: null }, params: {} };
+// Each module's state survives tab switches and moves in module scope; which module is the place's (places.js).
+const _paneState = { params: {} };
 
 function getLabState(mod) {
   let st = _paneState.params[mod.id];
@@ -9869,50 +9837,36 @@ function buildMeyersArcScenes(stageRow, ctx) {
 
 // --- Pane shell ------------------------------------------------------------
 
-function renderPane(container) {
+// One place drawn in one tab (places.js): All Modules (moduleId null) or a module; its moves go to nav.go.
+function renderPane(container, nav) {
   injectStyles();
   container.innerHTML = '';
   const root = document.createElement('div');
   root.className = 'cl-root';
   container.appendChild(root);
-
   let cleanup = null;
-
-  function show() {
-    if (cleanup) { cleanup(); cleanup = null; }
-    root.innerHTML = '';
-    const mod = _paneState.route.view === 'module' ? clGetModule(_paneState.route.moduleId) : null;
-    cleanup = mod ? renderModuleView(root, mod) : renderHomeView(root);
-  }
-
-  _paneRerender = show;
-  show();
-
+  const scroller = () => root.querySelector('.cl-home');
   return {
+    show(moduleId) {
+      if (cleanup) { cleanup(); cleanup = null; }
+      root.innerHTML = '';
+      const mod = moduleId ? clGetModule(moduleId) : null;
+      cleanup = mod ? renderModuleView(root, mod, nav) : renderHomeView(root, nav);
+    },
+    saveScroll: () => scroller()?.scrollTop || 0,
+    restoreScroll(top) { const el = scroller(); if (el && Number.isFinite(top)) el.scrollTop = top; },
     dispose() {
       if (cleanup) cleanup();
-      if (_paneRerender === show) _paneRerender = null;
       container.innerHTML = '';
-    },
-    saveViewState() {
-      return { route: { ..._paneState.route } };
-    },
-    restoreViewState(saved) {
-      const r = saved?.route;
-      if (r?.view && (r.view !== _paneState.route.view || r.moduleId !== _paneState.route.moduleId)) {
-        _paneState.route = r;
-        show();
-      }
     },
   };
 }
 
-function renderHomeView(root) {
+function renderHomeView(root, place) {
   const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; if (text !== undefined) d.textContent = text; return d; };
-  const home = div('cl-home');
-  home.appendChild(div('cl-home-title', 'Concept Lab'));
-  home.appendChild(div('cl-home-sub', 'From coin-flip probability to Mack, Meyers and the bootstrap. Concept modules teach the statistics; exam modules apply it on the papers’ own printed numbers.'));
-  const open = (mod) => { _paneState.route = { view: 'module', moduleId: mod.id }; _paneRerender?.(); };
+  const home = div('cl-home'), links = [];
+  _api.ui.createPageHeader(home, { front: true, title: HOME_TITLE, subtitle: 'From coin-flip probability to Mack, Meyers and the bootstrap. Concept modules teach the statistics; exam modules apply it on the papers’ own printed numbers.' });
+  const open = (mod) => place.go(mod.id);
   const progress = clProgress();
 
   // Continue first: the module you were last in, on the step you left.
@@ -9956,7 +9910,7 @@ function renderHomeView(root) {
       const foot = div('cl-card-paper', mod.paper ? mod.paper.label : (feeds.length ? 'Feeds ' + feeds.join(' · ') : lvl.tagline));
       if (standing.started) foot.appendChild(div('cl-card-standing', clStandingText(standing)));
       card.appendChild(chead); card.appendChild(div('cl-card-sub', mod.subtitle)); card.appendChild(foot);
-      clDeclare(card, `conceptLab.home.${clSlug(mod.id)}`, { label: `${mod.title}. ${clStandingText(standing)}` }); card.addEventListener('click', () => open(mod));
+      clDeclare(card, `conceptLab.home.${clSlug(mod.id)}`, { label: `${mod.title}. ${clStandingText(standing)}` }); card.addEventListener('click', () => open(mod)); links.push(bindModuleLink(card, mod.id));
       cards.appendChild(card);
       i++;
     }
@@ -9985,34 +9939,18 @@ function renderHomeView(root) {
   }
   home.appendChild(guide);
   root.appendChild(home);
-  return () => {};
+  return () => { for (const l of links) l.dispose(); };
 }
 
-function renderModuleView(root, mod) {
+function renderModuleView(root, mod, place) {
   const st = getLabState(mod);
   const animator = createAnimator(() => updateAll());
-  const observers = [];
+  const observers = [], links = [];
 
-  // ── Header ──
+  // ── Header: the kit's, the module's title (the trail under the tabs is the way back) ──
   const header = document.createElement('div');
   header.className = 'cl-header';
-  const back = document.createElement('button');
-  back.className = 'cl-back';
-  back.innerHTML = clIcon('arrow-left', 16);
-  back.setAttribute('aria-label', 'Back To Modules'); clDeclare(back, 'conceptLab.back');
-  back.addEventListener('click', () => {
-    _paneState.route = { view: 'home', moduleId: null };
-    _paneRerender?.();
-  });
-  const titles = document.createElement('div');
-  titles.className = 'cl-header-titles';
-  const t = document.createElement('div');
-  t.className = 'cl-title';
-  t.textContent = mod.title;
-  const s = document.createElement('div');
-  s.className = 'cl-subtitle';
-  s.textContent = mod.subtitle;
-  titles.appendChild(t); titles.appendChild(s);
+  _api.ui.createPageHeader(header, { title: mod.title, ...(mod.subtitle ? { subtitle: mod.subtitle } : {}) });
   const chip = document.createElement('span');
   chip.className = 'cl-source-chip';
   const chipText = document.createElement('span');
@@ -10028,7 +9966,7 @@ function renderModuleView(root, mod) {
     chip.title = lvl ? lvl.tagline : '';
   }
   chip.appendChild(chipText);
-  header.appendChild(back); header.appendChild(titles); header.appendChild(chip);
+  header.appendChild(chip);
   root.appendChild(header);
 
   // ── Story strip ──
@@ -10241,10 +10179,7 @@ function renderModuleView(root, mod) {
       text.textContent = item.text;
       row.appendChild(head);
       row.appendChild(text); clDeclare(row, `conceptLab.connection.${clSlug(group.label)}.${clSlug(target.id)}`, { label: target.title });
-      row.addEventListener('click', () => {
-        _paneState.route = { view: 'module', moduleId: target.id };
-        _paneRerender?.();
-      });
+      row.addEventListener('click', () => place.go(target.id)); links.push(bindModuleLink(row, target.id));
       section.appendChild(row);
     }
     rail.appendChild(section);
@@ -10448,6 +10383,7 @@ function renderModuleView(root, mod) {
   return () => {
     animator.dispose();
     for (const o of observers) o.disconnect();
+    for (const l of links) l.dispose();
   };
 }
 
@@ -10462,9 +10398,11 @@ function renderSidebar(container) {
   root.className = 'cl-side';
   const home = document.createElement('div');
   home.className = 'cl-side-row';
-  home.innerHTML = `<span class="cl-side-icon">${clIcon('layout-grid', 15)}</span><span>All Modules</span>`;
-  clDeclare(home, 'conceptLab.side.home'); home.addEventListener('click', () => openLab(null, true));
+  home.innerHTML = `<span class="cl-side-icon">${clIcon('layout-grid', 15)}</span><span>${HOME_TITLE}</span>`;
+  clDeclare(home, 'conceptLab.side.home'); home.addEventListener('click', () => openConceptLab(null));
   root.appendChild(home);
+  // Each row a place link (Ctrl+click, its menu: a tab of its own); the shared mark on the place the tab shows.
+  const rows = new Map([['modules', home]]), links = [bindModuleLink(home, null)];
   LEVELS.forEach((lvl, li) => {
     const mods = MODULES.filter((m) => m.level === lvl.id)
       .sort((a, b) => (a.ord ?? 99) - (b.ord ?? 99));
@@ -10482,26 +10420,14 @@ function renderSidebar(container) {
       label.textContent = mod.title;
       row.appendChild(label);
       row.title = mod.subtitle;
-      clDeclare(row, `conceptLab.side.${clSlug(mod.id)}`, { label: mod.title }); row.addEventListener('click', () => openLab(mod.id));
+      clDeclare(row, `conceptLab.side.${clSlug(mod.id)}`, { label: mod.title }); row.addEventListener('click', () => openConceptLab(mod.id));
+      rows.set(mod.id, row); links.push(bindModuleLink(row, mod.id));
       root.appendChild(row);
     }
   });
   container.appendChild(root);
-  return { dispose() { container.innerHTML = ''; } };
-}
-
-async function openLab(moduleId, goHome) {
-  if (!_api) return;
-  if (moduleId) _paneState.route = { view: 'module', moduleId };
-  else if (goHome) _paneState.route = { view: 'home', moduleId: null };
-  await _api.editors.openEditor({
-    typeId: 'conceptLab',
-    title: 'Concept Lab',
-    icon: 'line-chart',
-    instanceId: 'main',
-  });
-  // The pane may already be mounted — openEditor only focuses it then.
-  _paneRerender?.();
+  const offMove = onConceptLabMove((at) => { for (const [id, row] of rows) _api?.ui?.markCurrent?.(row, id === at); });
+  return { dispose() { offMove.dispose(); for (const l of links) l.dispose(); container.innerHTML = ''; } };
 }
 
 // ============================================================================
@@ -10512,15 +10438,9 @@ export async function activate(api, context) {
   _api = api; setSceneUi(api.ui); setProgressStore(context?.workspaceState);
 
   context.subscriptions.push(
-    api.commands.registerCommand('conceptLab.open', (moduleId) => openLab(typeof moduleId === 'string' && clGetModule(moduleId) ? moduleId : null)),
-  );
-
-  context.subscriptions.push(
-    api.editors.registerEditorProvider('conceptLab', {
-      createEditorPane(container) {
-        return renderPane(container);
-      },
-    }),
+    // No module (or one that does not exist): the tab as it is, or All Modules with none.
+    api.commands.registerCommand('conceptLab.open', (moduleId) => openConceptLab(typeof moduleId === 'string' && clGetModule(moduleId) ? moduleId : undefined)),
+    conceptLabPlacesActivate(api, { modules: MODULES, getModule: clGetModule, createPage: renderPane }),
   );
 
   context.subscriptions.push(
@@ -10567,7 +10487,7 @@ export async function activate(api, context) {
           preset: preset ? preset.id : null,
           params: args.params && typeof args.params === 'object' ? args.params : null,
         };
-        await openLab(mod.id);
+        await openConceptLab(mod.id);
         return { content: `Opened "${mod.title}"${preset ? ` at the "${preset.label}" example` : ''}. The user is looking at it now.` };
       },
     }));
