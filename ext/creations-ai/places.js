@@ -238,7 +238,7 @@ class CreationsPlaceView {
       case 'new-story': {
         const f = frame(c, 'New Story');
         const nav = {};
-        f.page = _h.story(f.body, { fileName: null, onCreated: async (file) => { _h.refreshSidebar(); await this._handOff(STORY, file, await _h.names.story(file), f, nav); } });
+        f.page = _h.story(f.body, { fileName: null, focusName: false, onCreated: async (file) => { _h.refreshSidebar(); await this._handOff(STORY, file, await _h.names.story(file), f, nav); } });
         this._page = f.page;
         break;
       }
@@ -305,7 +305,7 @@ class CreationsPlaceView {
 function thingPane(type, container, input, draw) {
   const key = String((input && (input.instanceId || input.id)) || '');
   const id = input && input.id;
-  let name = (input && input.name) || '';
+  let name = type === TABLE ? key : (input && input.name) || ''; // a table is named by its file
   const setTrail = (screen, back) => { try { _api.places.setTrail(id, thingTrail(type, name, screen, back)); } catch { /* the bar shows the tab's name */ } };
   let f;
   let nav;
@@ -321,12 +321,17 @@ function thingPane(type, container, input, draw) {
   }
   let screen = 'studio';
   const titleFor = () => (type === CHAR && screen === 'behaviour' ? 'Chat Behaviour' : name);
-  const rename = (n) => { if (n) name = n; f.setTitle(titleFor()); setTrail(screen, () => nav.showStudio && nav.showStudio()); };
+  const rename = (n) => {
+    if (n && n !== name) { name = n; try { _api.editors.setEditorTitle && _api.editors.setEditorTitle(id, n); } catch { /* the tab keeps its name */ } }
+    f.setTitle(titleFor());
+    setTrail(screen, () => nav.showStudio && nav.showStudio());
+  };
   nav.onScreen = (s) => { screen = s; rename(); };
   nav.onSaved = (_file, n) => rename(n);
   nav.onCreated = undefined;
   if (!f.page) f.page = draw(f.body, nav, key);
   rename();
+  if (name && input && input.name !== name) { try { _api.editors.setEditorTitle && _api.editors.setEditorTitle(id, name); } catch { /* the tab keeps its name */ } }
   const named = type === CHAR ? _h.names.character(key) : type === STORY ? _h.names.story(key) : type === CHAT ? _h.names.chat(key) : null;
   if (named) void named.then((n) => { if (n && n !== name) rename(n); });
   return { dispose() { disposeOf(f.page); f.page = null; container.replaceChildren(); } };

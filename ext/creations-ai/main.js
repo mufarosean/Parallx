@@ -4819,6 +4819,7 @@ function renderSidebar(container, parallx) {
   // ── Nav links ──
   const nav = el('div', 'tg-nav');
 
+  const chatList = el('div', 'tg-chat-list');
   // Each row a link to its place (places.js): Ctrl+click or its menu, a tab of its own; the shared mark on where he is.
   const rowsByKey = new Map();
   for (const p of creationsColumnPlaces()) {
@@ -4838,7 +4839,6 @@ function renderSidebar(container, parallx) {
   };
   const offWhere = onCreationsWhere(markRows);
 
-  const chatList = el('div', 'tg-chat-list');
   const disposeColumn = () => { offWhere.dispose(); for (const r of rowsByKey.values()) r.link.dispose(); };
   if (!fs || !workspaceUri) {
     root.appendChild(el('div', 'tg-empty', { text: 'Open a workspace to get started.' }));
@@ -8872,6 +8872,7 @@ function renderCharactersPage(container, parallx, nav) {
     openChatBehaviour: (fileName) => openBehaviour(fileName),
     openCharacter: (fileName) => nav.openCharacter(fileName),
     openNew: (from) => nav.openStudio({ from }),
+    focusName: mode !== 'studio', // on the Studio place the keys go to its title
     ...extra,
   });
   function selectCharacter(fileName) {

@@ -752,7 +752,7 @@ export function renderStoryPane(container, parallx, ctx, deps) {
     refreshStatus();
     await loadCharacters();
     await loadEngine();
-    if (!ctx.fileName) title.focus();
+    if (!ctx.fileName && ctx.focusName !== false) title.focus();
   }
   void load();
 

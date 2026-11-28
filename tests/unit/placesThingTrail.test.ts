@@ -67,6 +67,13 @@ describe('a thing\'s tab carries the trail its tool sets', () => {
     expect(thing.trail![2].current).toBe(true);
   });
 
+  it('a tool renames its own thing\'s tab, never another tool\'s', () => {
+    expect(editors.setEditorTitle(thing.id, 'Ada Lovelace')).toBe(true);
+    expect(thing.name).toBe('Ada Lovelace');
+    expect(editors.setEditorTitle(other.id, 'Mine')).toBe(false);
+    expect(other.name).toBe('Else');
+  });
+
   it('cleared with undefined; never another tool\'s tab, nor a tab that is not open', () => {
     expect(api.setTrail(thing.id, undefined)).toBe(true);
     expect(thing.trail).toBeUndefined();

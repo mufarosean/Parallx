@@ -1684,7 +1684,7 @@ export function renderStudioPane(container, parallx, ctx, deps) {
     await renderCrumbs();
     await loadEngine();
     if (ctx.autoGenerate && !ctx.fileName && state.concept.trim() && !state.disposed) { void generate(); return; }
-    if (!ctx.fileName) title.focus();
+    if (!ctx.fileName && ctx.focusName !== false) title.focus();
   }
   function toggleLockSilently(key) {
     state.locks.add(key);

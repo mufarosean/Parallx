@@ -428,6 +428,7 @@ export class EditorsBridge {
       closeEditor: (editorId: string) => bridge.closeEditor(editorId),
       focusEditor: (editorId: string) => bridge.focusEditor(editorId),
       setEditorStatus: (editor: string | { typeId: string; instanceId: string }, status: string | undefined) => bridge.setEditorStatus(editor, status),
+      setEditorTitle: (editor: string | { typeId: string; instanceId: string }, title: string) => bridge.setEditorTitle(editor, title),
       openFileEditor: (uri: string, options?: { pinned?: boolean; reveal?: IFileRevealTarget; side?: boolean }) => bridge.openFileEditor(uri, options),
       get openEditors() { return bridge.getOpenEditors(); },
       onDidChangeOpenEditors: (listener: () => void) => bridge.onDidChangeOpenEditors(listener),
@@ -486,6 +487,18 @@ export class EditorsBridge {
     const id = typeof editor === 'string' ? editor : `${this._toolId}:${editor.typeId}:${editor.instanceId}`;
     if (!id.startsWith(`${this._toolId}:`)) return false; // a tool speaks for its own editors only
     return this._editorService?.setEditorStatus?.(id, status) ?? false;
+  }
+
+  /** Rename one of this tool's own open tabs (every copy of it): the thing it shows was renamed. False when none is open. */
+  setEditorTitle(editor: string | { typeId: string; instanceId: string }, title: string): boolean {
+    this._throwIfDisposed();
+    const id = typeof editor === 'string' ? editor : `${this._toolId}:${editor.typeId}:${editor.instanceId}`;
+    if (!id.startsWith(`${this._toolId}:`) || !title) return false;
+    let found = false;
+    for (const group of this._editorGroupService?.groups ?? []) {
+      for (const e of group.model.editors) if (e.id === id && e instanceof ToolEditorInput) { e.setName(title); found = true; }
+    }
+    return found;
   }
 
   /**
