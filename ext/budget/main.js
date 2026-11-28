@@ -6607,9 +6607,9 @@ async function evalBudgetStatus(monthKey) {
 // reasoning with room to spare.
 const BUDGET_GMAIL_HARD_PAGE_LIMIT = 50;
 /** The most emails asked for in one page (see the sync). */
-const BUDGET_GMAIL_PAGE_MAX = 20;
-/** Waits before asking Gmail for a page again after it said "too fast" (its limit is per minute). */
-const BUDGET_GMAIL_RATE_WAITS_MS = [20_000, 40_000, 60_000, 60_000, 60_000];
+const BUDGET_GMAIL_PAGE_MAX = 30;
+/** Waits before asking Gmail for a page again after it said "too fast": its window is a minute, so never less. */
+const BUDGET_GMAIL_RATE_WAITS_MS = [65_000, 65_000, 90_000, 120_000, 120_000];
 /** Gmail's "too fast" in an error's text: a 429, or a 403 for a rate or quota limit (not a 403 for access). */
 function isGmailRateLimitText(text) {
   return /\b429\b|rateLimitExceeded|userRateLimitExceeded|RESOURCE_EXHAUSTED|Quota exceeded/i.test(String(text || ''));
@@ -6971,9 +6971,8 @@ async function fetchBudgetGmailMessages(api, toolName, baseArgs, opts = {}) {
     const pageArgs = { ...baseArgs, max: pageSize };
     if (nextPageToken) pageArgs.page_token = nextPageToken;
 
-    // Gmail's per-user limit is per minute: a long catch-up can outrun it.
-    // Then this page is asked for again after a wait (the Gmail server has
-    // already tried for a few seconds inside its own call).
+    // Gmail can still say "too fast" (6,000 units per user a minute). Then
+    // this page is asked for again once the minute has passed.
     let result;
     for (let tries = 0; ; tries++) {
       result = await api.mcp.invokeTool(toolName, pageArgs);
@@ -7126,9 +7125,10 @@ async function budgetSync(api, opts = {}) {
     // Gmail's `max` is per page (Gmail API ceiling: 500). The sync follows
     // nextPageToken until Gmail is exhausted, so the default 100 is a batch
     // size, not a per-run cap.
-    // At most 20 a page: the Gmail server sends a request a second (Gmail's
-    // per-user limit is per minute), and a page must finish inside the 30 s
-    // Parallx gives one tool call (a list and 20 emails, about 21 s).
+    // At most 30 a page: Gmail gives a project made after May 2026 6,000
+    // units per user a minute and an email with its body costs 60, so the
+    // Gmail server spends about 5,000 a minute (one email every 0.72 s), and
+    // a page must finish inside the 30 s Parallx gives one tool call.
     const pageSize = Math.min(BUDGET_GMAIL_PAGE_MAX, clampSyncMax(cfg.get('syncMaxEmails', BUDGET_GMAIL_PAGE_MAX)));
 
     await syncLog(runId, 'info', 'fetch', `Asking Gmail for "${gmailQuery}" since ${sinceIso}${lastSyncedAt ? ' (the last sync)' : ' (first sync)'}, ${pageSize} a page`);
@@ -7140,7 +7140,7 @@ async function budgetSync(api, opts = {}) {
       include_body: true,
     }, {
       onPage: (page, count) => syncLog(runId, 'info', 'fetch', `Gmail page ${page}: ${count} email(s)`),
-      onWait: (ms, page) => syncLog(runId, 'warn', 'fetch', `Gmail said too many requests a minute; waiting ${Math.round(ms / 1000)} s, then asking for page ${page} again`),
+      onWait: (ms, page) => syncLog(runId, 'warn', 'fetch', `Gmail said too many requests; waiting ${Math.round(ms / 1000)} s, then asking for page ${page} again`),
     });
     const messages = fetched.messages;
     await syncLog(

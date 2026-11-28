@@ -96,46 +96,38 @@ var GmailClient = class {
     if (parsed.host !== GMAIL_API_HOST) {
       throw new Error(`GmailClient: refused egress to non-Gmail host: ${parsed.host}`);
     }
-    for (let attempt = 0; ; attempt++) {
-      await waitForPause();
-      const res = await fetch(url, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          Accept: "application/json"
-        }
-      });
-      if (res.ok) return res;
-      const body = await res.text().catch(() => "");
-      if (isRateLimited(res.status, body) && attempt < RATE_LIMIT_RETRIES) {
-        pauseFor(retryDelayMs(attempt, res.headers.get("retry-after")));
-        continue;
+    await waitForTurn(unitCost(url));
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${this.accessToken}`,
+        Accept: "application/json"
       }
-      throw new Error(`Gmail API error ${res.status}: ${body.slice(0, 256)}`);
-    }
+    });
+    if (res.ok) return res;
+    const body = await res.text().catch(() => "");
+    if (isRateLimited(res.status, body)) pausedUntil = Math.max(pausedUntil, Date.now() + RATE_LIMIT_PAUSE_MS);
+    throw new Error(`Gmail API error ${res.status}: ${body.slice(0, 256)}`);
   }
 };
-var RATE_LIMIT_RETRIES = 3;
-var MAX_RETRY_WAIT_MS = 8e3;
+var UNITS_PER_MINUTE = 5e3;
+var RATE_LIMIT_PAUSE_MS = 6e4;
 var pausedUntil = 0;
+var nextSlot = 0;
 function isRateLimited(status, body) {
   if (status === 429) return true;
   return status === 403 && /rateLimitExceeded|userRateLimitExceeded|RESOURCE_EXHAUSTED|Quota exceeded/i.test(body);
 }
-function retryDelayMs(attempt, retryAfter, random = Math.random) {
-  const asked = retryAfter !== null && /^\d+$/.test(retryAfter.trim()) ? Number(retryAfter) * 1e3 : void 0;
-  const base = asked ?? 1e3 * 2 ** attempt;
-  return Math.min(MAX_RETRY_WAIT_MS, base) + Math.floor(random() * 250);
+function unitCost(url) {
+  const u = new URL(url);
+  if (!/\/messages\/[^/]+$/.test(u.pathname)) return 5;
+  const format = u.searchParams.get("format") ?? "full";
+  return format === "full" || format === "raw" ? 60 : 20;
 }
-var MIN_GAP_MS = 1e3;
-var nextSlot = 0;
-function pauseFor(ms) {
-  pausedUntil = Math.max(pausedUntil, Date.now() + ms);
-}
-async function waitForPause() {
+async function waitForTurn(cost) {
   const now = Date.now();
   const at = Math.max(now, nextSlot, pausedUntil);
-  nextSlot = at + MIN_GAP_MS;
+  nextSlot = at + Math.ceil(cost * 6e4 / UNITS_PER_MINUTE);
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
 var MAX_BODY_BYTES = 8 * 1024;

@@ -229,7 +229,7 @@ describe('fetchBudgetGmailMessages', () => {
 
   const quotaError = { isError: true, content: [{ type: 'text', text: 'list_emails failed: Gmail API error 403: { "error": { "code": 403, "message": "Quota exceeded for quota metric \'Total Query Cost\' and limit \'Units per minute per user\'" } }' }] };
 
-  it('waits and asks for the same page again when Gmail says too many requests a minute', async () => {
+  it('waits out the minute and asks for the same page again when Gmail says too fast', async () => {
     const calls: any[] = [];
     const waits: number[] = [];
     let refused = 2;
@@ -246,8 +246,8 @@ describe('fetchBudgetGmailMessages', () => {
     });
     expect(result.messages.map((m: any) => m.id)).toEqual(['a', 'b']);
     expect(calls).toEqual([null, 'p2', 'p2', 'p2']);
-    expect(waits).toEqual([20_000, 40_000]);
-    expect(said).toEqual([[20_000, 2], [40_000, 2]]);
+    expect(waits).toEqual([65_000, 65_000]);
+    expect(said).toEqual([[65_000, 2], [65_000, 2]]);
   });
 
   it('gives up after its waits run out, with Gmail\'s words', async () => {
