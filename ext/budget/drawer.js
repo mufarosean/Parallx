@@ -31,12 +31,20 @@ export function keysBack(opener = document.activeElement) {
   const key = by ? opener.getAttribute(by) : null;
   // Its own page: with two Budget tabs side by side, the other's controls are not this one's.
   const page = opener?.closest?.('.budget-editor') || document.querySelector('.budget-editor');
+  // A row's neighbours, read now: a row confirmed or deleted is gone by the time the keys come back, and they go to the next row (else the one before).
+  const near = [];
+  if (by && opener?.parentElement) {
+    const rows = [...opener.parentElement.querySelectorAll(`[${by}]`)];
+    const at = rows.indexOf(opener);
+    if (at >= 0) near.push(...rows.slice(at + 1, at + 2), ...rows.slice(Math.max(0, at - 1), at).reverse());
+  }
+  const nearKeys = near.map((el) => el.getAttribute(by));
   return () => requestAnimationFrame(() => {
     const now = document.activeElement;
     if (now && now !== document.body && now.isConnected) return; // something else took them meanwhile
     if (opener?.isConnected) { opener.focus(); return; }
     if (!page?.isConnected) return;
-    const again = by ? page.querySelector(`[${by}="${CSS.escape(key)}"]`) : null;
+    const again = by ? [key, ...nearKeys].map((k) => page.querySelector(`[${by}="${CSS.escape(k)}"]`)).find(Boolean) : null;
     if (again) { again.focus(); return; }
     const title = page.querySelector('.px-page-header__title');
     if (title) { if (!title.hasAttribute('tabindex')) title.tabIndex = -1; title.focus({ preventScroll: true }); }
