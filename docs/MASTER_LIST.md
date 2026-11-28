@@ -2877,7 +2877,130 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   button is the keyboard's way, as before).
   *Only his machine can show:* his calendar and tasks at their real size,
   Google sync; Windows was not run.
-- *Next:* piece 8, Budget, in a new session.
+- **Piece 8 done (2026-11-28): Budget onto the places point.**
+  *What shipped:* Budget's screens are places in ONE tab named for the
+  place, with Budget's icon (`px-budget`; the tab had the wallet before)
+  (`ext/budget/places.js`, through `api.places` only, editor type
+  `budget.place`): Overview, Review, Transactions, Plan, Net Worth and
+  Goals, Merchants and Rules, Categories, and Sync Log and Import / Export.
+  Budget has no things: a transaction, an asset or debt and a goal open in
+  a drawer over the place, as before. The trail in the bar under the tabs
+  (`Budget › Transactions`, `Budget › Plan › Bills`) replaces the kit
+  header's "Overview" back link Sync Log and Import / Export had. The
+  column marks the place with the shared mark (`aria-current="page"`,
+  `px-current`), following every way in; its rows are place links
+  (Ctrl+click, their menu's Open in Its Own Tab). Every place keeps the kit
+  page header it had, with its actions (Add Transaction…, Add Asset or
+  Debt…, Add Goal…, New Rule, ⋯), and after a move the keys land on its
+  title. Addresses carry the parameters: Plan's view
+  (`parallx://place/budget/plan?view=bills`), Limits' month (`month`),
+  Reconcile's account (`account`); Transactions' filters (`view`, `month`,
+  `category`, `account`, `day`, `q`, `only`, `ai=1`; the month we are in is
+  left out); Overview's month. A change on the page (a Plan view, a chip,
+  the month, the search, the account) records the new address and trail
+  without moving the keys, and is a step of Back; a search is recorded once
+  typing settles (0.7 s), so one search is one step. Every way in lands on
+  the place: the column, the manifest's open commands and the palette-only
+  aliases (Open Bills, Open Trends, Open Reconcile land on Plan's view),
+  `budget.importCsv`, the ⋯ menu's Sync Log and Import / Export, the
+  dashboard card, `parallx://budget/account/<id>` (Net Worth and Goals) and
+  `parallx://budget/transaction/<id>` (Transactions), a place's address in a
+  page, and Overview's own links into Transactions (a category, the
+  AI-typed transfers, a Trends bar), which now carry their filter in the
+  address (`_navState` is gone). Budget has no Home card and no Home feed
+  entries (none in its code), and its chat tools move nowhere (read in
+  code). Older Budget tabs, `budget.editor` with `budget:main` (Overview: it
+  kept no section) and the section tabs from before the one-editor change
+  (`budget:dashboard`, `:transactions`, `:recurring`, `:goals`,
+  `:reviewQueue` and the rest), come back as their place through
+  `formerTabs`, several in one group as one tab on the one that was
+  showing. The drawers give the keys back when they close: to what opened
+  them, else the same control or row drawn again, else (a row confirmed or
+  deleted) its neighbour, else the page's title, in their own page; the
+  month buttons keep the keys when the month is drawn again. The old
+  routing (`openBudgetSection`'s `_livePanes`, `_navState.section`, the
+  editor provider's instance routing, the 1.5 s fold of old tabs) is gone;
+  `main.js` went from 9035 to 8950 lines. Nothing a tool other than Budget
+  owns changed; the core gained nothing.
+  *The calls the rule left, decided for him to overrule:* Sync Log and
+  Import / Export are places (screens of the tool, reached from ⋯ and their
+  commands); they have no column row, so on them no row is marked. Plan's
+  four views (Limits, Bills, Trends, Reconcile) are a parameter of Plan,
+  not places of their own: the trail always names the view (`Budget › Plan
+  › Limits`), the Plan crumb goes to Limits, the column marks Plan, and the
+  tab is named for the view ("Bills"), as Planner's Tasks on a list is named
+  for the list. Overview and Limits keep the month they were left on for a
+  way in that names none (as before), and that month goes in the address.
+  Trends' range and Bills' Show Cancelled stay in the page, not the
+  address.
+  *How it was checked:* the acceptance probe
+  `tests/probes/getting-around-budget-acceptance.mjs`, written first by the
+  app-verifier from the request and these calls (c3d6420a), gave 13/97 on
+  the app as it was (96ef397a, built in a worktree: the 13 guards); it
+  passes 97/97 unedited on 979fba6f, on 771c34f7 and on the final build
+  e92df745 (GAB3), 0 page errors (seen on the real app, hidden). Pieces 1
+  to 7's probes on 979fba6f: 23/23, 30/30, 59/59, 114/114, 78/78, 76/76,
+  41/41 (not run again after; the later commits touch only Budget's
+  drawers, its Transactions search and its Plan views). Typecheck, vitest
+  (759 files passed, 3 skipped, on 979fba6f and on 771c34f7), build (Build
+  complete); with `tests/unit/budgetPlaces.test.ts` (new: addresses, names
+  and trail, older tabs, the column's moves; it fails on the code before
+  only because `places.js` did not exist). Budget's own checks: the budget
+  unit tests pass; of its probes, on 979fba6f and on 96ef397a (the build
+  before the piece): `frame-probe` 0 problems on both; `scene-probe` the
+  same 4 problems on both, all in Search (no `search.query`,
+  `search.replace`, `search.toggleReplace`, `search.match-case`), none in
+  Budget; `extension-scenes-probe` opens Budget's two scenes on both, then
+  stops at Creations' character studio on both (the app exits; from before
+  the piece, not traced). `tests/e2e/99-budget-sync-live.spec.ts` was not
+  run (it needs Gmail and a model). The keyboard audit filtered to Budget's
+  12 screens (its places added, below), on 1d6ba6e3: 0 on every count but 4
+  popup problems, each a dropdown's list with no name (the three kind
+  dropdowns on Categories, the account dropdown on Reconcile), the same 4 on
+  96ef397a, so from before the piece; the audit's workspace has no Budget
+  data, so the screens were audited empty, and its light-mode pass does not
+  run under a filter. The touch-drag probe all ok (14 ok). The
+  visual-consistency probe one rise, Creations' title size, as before piece
+  1 ("Budget: nothing found").
+  Review by the correctness, modularity and access reviewers, each finding
+  put to the skeptic: the modularity reviewer found no breach; of nine
+  findings the skeptic reproduced (or reproduced in part) seven and judged
+  four worth fixing now (771c34f7): every pause while typing a search was a
+  step of Back; with two Budget tabs, Limits' month and Reconcile's account
+  went into the other tab's address after a Plan view switch; a transaction
+  confirmed or deleted from its drawer lost the keys; a drawer's way back
+  could land in the other Budget tab. The app-verifier then drove them on
+  the real app with its own probe,
+  `tests/probes/budget-places-review-fixes-probe.mjs` (ab5e182d): 17/20 on
+  771c34f7, 8/20 on 979fba6f; the three that failed on both were the row
+  confirmed or deleted (the list is drawn again before the drawer gives the
+  keys back, so they went to the title, not the neighbour: the reviewer's
+  "to the page" was not seen); fixed again (e92df745: the drawer reads the
+  row's neighbours when it opens), 20/20 on e92df745.
+  *Checks changed:* `tests/probes/keyboard-audit-probe.mjs`, by the
+  app-verifier, not the builder (1d6ba6e3): it gained Budget's places as
+  screens (Overview, Review, Limits, Bills, Trends, Reconcile, Net Worth and
+  Goals, Merchants and Rules, Categories, Sync Log, Import / Export); it
+  reached Budget only through Transactions. No check removed or changed, no
+  baseline raised (the raw-DOM ratchet was met by the kit's empty state for
+  the old type's fallback page); the acceptance probe never edited.
+  *Reported and left* (the skeptic judged them not worth acting on now, or
+  they are from before the piece): Budget's drawers are not modal dialogs
+  (no dialog role or name, no `keepTabInside`: Tab can leave them, a
+  screen reader is not told one opened; the same before the piece); after
+  an edited goal or asset or debt is saved, the keys go to the page title,
+  not back to its card (the cards carry no id; before the piece, to
+  nothing); the month buttons keep the keys for 60 frames, so a month
+  drawn again later than that (a slow read) still drops them; Overview's
+  category rows open Transactions but are not place links (no Ctrl+click
+  to a tab of its own); the month arrows and filter chips each make a step
+  of Back (meant: each is a change of the address); the 4 nameless dropdown
+  lists above. `parallx://budget/transaction/<id>` lands on Transactions,
+  not on the transaction (as before).
+  *Only his machine can show:* his ledger at its real size, a Gmail sync
+  and its Sync Log, the frame timing of the drawers' way back on his
+  screen; Windows was not run.
+- *Next:* piece 9, Concept Lab, in a new session.
 
 
 How the app looks and moves: new surfaces, polish of existing ones, the
@@ -5169,7 +5292,7 @@ Back and Forward, done 2026-11-27; piece 3, Worksheets onto the point,
 done 2026-11-27; piece 4, Atelier onto the point, done 2026-11-28;
 piece 5, Study onto the point, done 2026-11-28; piece 6, Flashcards onto
 the point, done 2026-11-28; piece 7, Planner, done 2026-11-28; piece 8,
-Budget, opens the next session.
+Budget, done 2026-11-28; piece 9, Concept Lab, opens the next session.
 
 **Waiting for his word (saved 2026-11-28 at his asking):** the seven
 questions on Home, under "Home: the page the app opens on", "For him to
