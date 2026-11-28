@@ -10824,14 +10824,6 @@ export function activate(parallx, context) {
     if (fs0 && ws0) void loadSettings(fs0, ws0).then(applyFeel).catch(() => {});
   }
 
-  // Sidebar view
-  const viewDisposable = parallx.views.registerViewProvider('textGenerator.home', {
-    createView(container) {
-      return renderSidebar(container, parallx);
-    },
-  });
-  context.subscriptions.push(viewDisposable);
-
   // The places (Home, Characters, the Studio, Stories, Tables, Settings) in one tab, and the things in tabs of their own: places.js.
   for (const d of creationsPlacesActivate(parallx, {
     home: (c) => renderHomePage(c, parallx),
@@ -10847,6 +10839,14 @@ export function activate(parallx, context) {
     names: creationsNames,
     refreshSidebar: () => _refreshSidebar?.(),
   })) context.subscriptions.push(d);
+
+  // Sidebar view (after the places: its rows are their links)
+  const viewDisposable = parallx.views.registerViewProvider('textGenerator.home', {
+    createView(container) {
+      return renderSidebar(container, parallx);
+    },
+  });
+  context.subscriptions.push(viewDisposable);
 
   // Commands
   const newChatCmd = parallx.commands.registerCommand('textGenerator.newChat', async () => {
