@@ -59,6 +59,9 @@ const SCREENS = [
   ['ext:budget.openAccounts'], ['ext:budget.openRules'], ['ext:budget.openCategories'], ['ext:budget.openSyncLog'], ['ext:budget.openImportExport'],
   // Concept Lab's places share its one tab (getting around piece 9): a module each of the exam and concept kinds, audited as screens too.
   ['ext:conceptLab.open', 'mcmc-watch'], ['ext:conceptLab.open', 'mack-machinery'], ['ext:conceptLab.open', 'random-variable'],
+  // Creations' places share its one tab and its things keep a tab each (getting around piece 10): Characters, Character Studio, Stories, New Story, Tables, Settings, and a character's own tab (its link, as a page opens it), audited as screens too.
+  ['ext:textGenerator.openCharacters'], ['ext:textGenerator.newCharacter'], ['ext:textGenerator.openStories'], ['ext:textGenerator.newStory'], ['ext:textGenerator.openTables'], ['ext:textGenerator.openSettings'],
+  ['canvas.openAppLink', 'parallx://creations/character?file=ada-lovelace.json'],
   // Seeded content (audit-seed.mjs): what an empty workspace never shows.
   ['seed:page'], ['seed:conceptMap'], ['seed:database'], ['seed:study.progress'], ['seed:study.subject'], ['seed:study.unit'], ['seed:study.unit.picker'], ['seed:study.unit.matches'], ['seed:study.plan'], ['seed:study.plan.sheet'], ['seed:flashcards.deck'], ['seed:flashcards.study'], ['seed:imageEditor'], ['seed:imageEditor.generate'], ['seed:imageEditor.masks'], ['seed:imageEditor.masks.subject'], ['seed:plan.masks'], ['seed:plan.masks.words'], ['seed:clipEditor'], ['seed:chat'], ['seed:chat.timing'], ['seed:chat.citation'],
   // Painting Plans (behind the art tools setting, which the seed turns on).
