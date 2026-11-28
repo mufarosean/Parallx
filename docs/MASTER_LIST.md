@@ -3057,9 +3057,12 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   `conceptLab_open` (its preset and values still applied once), a place's
   address in a page. No other tool links into Concept Lab (grep of `src/`
   and `ext/`). A Concept Lab tab saved by the older build comes back as
-  its place: on the module it showed, if it was the tab in front when the
-  app was saved (the only tab whose screen the older build kept), else on
-  All Modules. Its own router (`_paneState.route`, `_paneRerender`,
+  its place: on the module it showed, if it was the active tab of its
+  editor group when the app was saved (the only tabs whose screen the
+  older build kept), else on All Modules (seen on the real app with the
+  older save written by hand into the workspace state, in the shape the
+  older build writes, read in code; no tab was saved by running the older
+  build). Its own router (`_paneState.route`, `_paneRerender`,
   `openLab`) is gone; `main.js` went from 10665 to 10585 lines. Nothing a
   tool other than Concept Lab owns changed; the core gained nothing.
   *The call the rule left, decided for him to overrule:* the address names
@@ -3071,8 +3074,10 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   later.
   *How it was checked:* the acceptance probe
   `tests/probes/getting-around-concept-lab-acceptance.mjs`, written first
-  by the app-verifier from the request (85e0d050), gave 8/53 on the app as
-  it was (d7e241bc; the 8 guards); 52/53 on the build (6592b665), O4
+  by the app-verifier from the request (85e0d050), gave 8/53 on the app as it was (d7e241bc; the 8 guards; a draft before
+  its commit gave 7/53 there, guard K4 failing because Alt+Left had left
+  Concept Lab, and the verifier changed K4 to open its module by its row
+  first); 52/53 on the build (6592b665; no log kept), O4
   failing: the probe scrolled a column row into view and right-clicked it
   at once, and that scroll's event, arriving after, closed the row's menu
   (the core closes a menu whose anchor scrolls; traced by the builder,
@@ -3086,28 +3091,34 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   vitest 762 files passed, 3 skipped, with `tests/unit/conceptLabPlaces.test.ts`
   (new, 8 tests: places, names, addresses, the older tab, the page's moves;
   it imports `places.js`, so it cannot pass on the code before). Concept
-  Lab's own probes, on the tip and on d7e241bc: `scene-probe` finds every
-  Concept Lab control on both; it reports the same four Search problems on
+  Lab's own probes, on the tip and on d7e241bc: `scene-probe` finds the three Concept Lab ids it checks
+  (`conceptLab.home.mcmc-watch`, `.mack-machinery`, `conceptLab.side.home`)
+  on both; it reports the same four Search problems on
   both (`search.query`, `.replace`, `.toggleReplace`, `.match-case`), none
-  in Concept Lab; `extension-scenes-probe` exit 0 on both, the page now
-  opening on the kit's title "All Modules" (it opened on "Concept Lab");
+  in Concept Lab; `extension-scenes-probe` exit 0 on both (as the verifier reported; not
+  in its logs), 15 renderer errors on both, all a missing Ollama, the page
+  now opening on the kit's title "All Modules" (it opened on "Concept Lab");
   `scene-coverage-probe` the same counts on both (Concept Lab 0
   undeclared). The keyboard audit filtered to Concept Lab, with three
   modules added as screens (below): 0 on every count on its four screens,
-  on the tip and on d7e241bc. The touch-drag probe all ok (14; its seed
-  could not seed Flashcards: `flashcards.addCards` unknown; not run on
-  d7e241bc). The visual-consistency probe: one rise, Creations' title size,
+  on the tip and on d7e241bc. The touch-drag probe all ok (14; its seed could not seed Flashcards, `flashcards.addCards` unknown, nor
+  Study, "no canvas tools, or Study is off"; not run on d7e241bc). The visual-consistency probe: one rise, Creations' title size,
   on both builds (from before, as recorded since piece 1); Concept Lab
   leaves its no-header list ("Concept Lab: nothing found"; on d7e241bc
   noHeader 1); its baseline file still records Concept Lab's noHeader as
   1 (not lowered; the probe's update would also write Creations' rise in).
   Review by the correctness, modularity and access reviewers, each finding
   put to the skeptic: the modularity reviewer found no breach, the access
-  reviewer no violation (the compliance and ratchet tests, 19 files, pass);
-  the correctness reviewer two findings, both reproduced by the skeptic in
-  jsdom and judged not worth fixing now (below). Nothing was fixed after
+  reviewer no violation (the 14 compliance tests and the style, mouse-press,
+  raw-DOM, kit-handler and file-size ratchets, 19 files, pass, as it
+  reported); the correctness reviewer two findings, both reproduced by the
+  skeptic in jsdom (its tests in tests/.tmp-skeptic/, git-ignored, not kept
+  in the repo) and judged not worth fixing now (below). Nothing was fixed after
   review.
-  *Checks changed:* by the app-verifier, each in its own commit. The
+  *Checks changed:* by the app-verifier, each in its own commit (every
+  commit of the piece carries the builder's session, so git cannot tell
+  who wrote it; the O4 fault was found and traced by the builder and put to
+  the verifier, who made the change). The
   acceptance probe's O4 reading (9c8a0ed8, above). `tests/unit/conceptLabBehavior.test.ts`
   (d3484b60): its fake api has a places stand-in (and the kit's page
   header, place link and mark) in place of an editor provider; the
@@ -3116,8 +3127,12 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   `.px-page-header__title` (was `.cl-title`; 4 tests); the view-state test
   reads the place the core keeps, unchanged by the view's own state (was
   the pane's saved `route`); CHANGED DEMAND: going home opens the place
-  `modules`, as the trail's first crumb does (was a click on the "Back To
-  Modules" arrow, which his picks remove; 16 places). 31/31 on d7e241bc
+  `modules` through the stand-in's `places.open`, as the trail's first
+  crumb does (was a click on the "Back To Modules" arrow, which his picks
+  remove; 16 places; the test no longer clicks anything to go home, and its
+  commit message calls this a reading, not a changed demand); the fake's
+  `bindPlaceLink` does nothing (the acceptance probe drives the place
+  links). 31/31 on d7e241bc
   before, 0/31 on 6592b665 (activate threw); adapted, 31/31 on 6592b665
   (it cannot run on d7e241bc: that build registers an editor provider the
   fake no longer has). `tests/probes/keyboard-audit-probe.mjs` (ffb03dd1):
