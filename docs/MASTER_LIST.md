@@ -2951,14 +2951,15 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   the app as it was (96ef397a, built in a worktree; the 13 guards; from its
   commit message, that log not kept); unedited since (one commit), it
   passed 97/97 with 0 page errors on 979fba6f, on 771c34f7 and on
-  e92df745, and FINAL-BUDGET on the tip FINAL-TIP (seen on the real app,
+  e92df745, and 97/97, 0 page errors, on the tip f043ee88 (the code of f4a5d6e5) (seen on the real app,
   hidden). Pieces 1 to 7's probes ran first while Budget was at 979fba6f
   and, from Atelier on, at 771c34f7 (23/23, 30/30, 59/59, 114/114, 78/78,
   76/76, 41/41); the branch then took core commits from another session
   (620e17ca, af01b222, 54579758: the column chrome, a database table, the
-  canvas ribbon), and on the tip FINAL-TIP they gave FINAL-OTHERS.
+  canvas ribbon), and on the tip f043ee88 they gave 23/23, 30/30, 59/59, 114/114, 78/78,
+  76/76, 41/41.
   Typecheck (exit 0), `node scripts/build.mjs` (Build complete) and vitest
-  (FINAL-VITEST) on the tip FINAL-TIP; vitest also gave 759 files passed, 3
+  (760 files passed, 3 skipped) on f4a5d6e5, each logged; vitest also gave 759 files passed, 3
   skipped, twice before (the tree near 979fba6f and on 771c34f7). With
   `tests/unit/budgetPlaces.test.ts` (new: addresses, names and trail, older
   tabs, the column's moves; it imports `places.js`, so it cannot pass on the
