@@ -3030,6 +3030,115 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   and its Sync Log, the frame timing of the drawers' way back on his
   screen; Windows was not run.
 - *Next:* piece 9, Concept Lab, in a new session.
+- **Piece 9 done (2026-11-28): Concept Lab onto the places point, and a
+  title on its pages.**
+  *What shipped:* All Modules and each of the 25 modules are places in
+  Concept Lab's ONE tab, named for the place ("All Modules", "MCMC
+  Sampling"), with Concept Lab's icon (`line-chart`), through `api.places`
+  (`ext/concept-lab/places.js`); the tab keeps the older build's editor
+  type `conceptLab`, instance `main`. Concept Lab has no things. The trail
+  in the bar under the tabs (`Concept Lab › All Modules`, `Concept Lab ›
+  MCMC Sampling`; the first crumb goes to All Modules in the same tab)
+  replaces the module's own "Back To Modules" arrow, which is gone. Every
+  place has the kit's page header as its title: All Modules as the tool's
+  front page (with the line that was under "Concept Lab"), a module with
+  its title and subtitle (its paper or level chip stays beside it); after a
+  move the keys land on that title. Addresses
+  `parallx://place/concept-lab/modules` and
+  `parallx://place/concept-lab/<module id>`, with no parameters. The
+  column's rows (All Modules and each module), the cards on All Modules and
+  a module's connection rows (Builds On, Where The Exam Uses This) are
+  place links (Ctrl+click, the menu's Open in Its Own Tab); the column
+  marks the place with the shared mark (`aria-current="page"`,
+  `px-current`). A card, a connection row and Resume go through the core:
+  each is a step of Back. Every way in lands on its place: the column,
+  `conceptLab.open` with no module (the tab as it is; All Modules with
+  none), with a module, with an unknown one (as with none), the chat tool
+  `conceptLab_open` (its preset and values still applied once), a place's
+  address in a page. No other tool links into Concept Lab (grep of `src/`
+  and `ext/`). A Concept Lab tab saved by the older build comes back as
+  its place: on the module it showed, if it was the tab in front when the
+  app was saved (the only tab whose screen the older build kept), else on
+  All Modules. Its own router (`_paneState.route`, `_paneRerender`,
+  `openLab`) is gone; `main.js` went from 10665 to 10585 lines. Nothing a
+  tool other than Concept Lab owns changed; the core gained nothing.
+  *The call the rule left, decided for him to overrule:* the address names
+  the module only. What a module holds (the step of its story, the
+  predictions committed, the sliders, a preset, the pinned ghosts) stays
+  the view's own state, as before: a link to a module opens on the step he
+  left, not where the link was made. A preset is a starting point the
+  sliders leave at once, so an address naming one would be false a drag
+  later.
+  *How it was checked:* the acceptance probe
+  `tests/probes/getting-around-concept-lab-acceptance.mjs`, written first
+  by the app-verifier from the request (85e0d050), gave 8/53 on the app as
+  it was (d7e241bc; the 8 guards); 52/53 on the build (6592b665), O4
+  failing: the probe scrolled a column row into view and right-clicked it
+  at once, and that scroll's event, arriving after, closed the row's menu
+  (the core closes a menu whose anchor scrolls; traced by the builder,
+  seen to hold with the scroll left to settle). The verifier who wrote it
+  corrected that reading (9c8a0ed8: on a right-click, the row is brought
+  into view, then found again 800 ms later; O4 demands the same), 8/53 on
+  d7e241bc again and 53/53 on 6592b665 (seen on the real app, hidden).
+  Pieces 1 to 8's probes on the tip d3484b60 (the piece plus the
+  verifier's test commits): 23/23, 30/30, 59/59, 114/114, 78/78, 76/76,
+  41/41, 97/97. Typecheck exit 0, `node scripts/build.mjs` Build complete,
+  vitest 762 files passed, 3 skipped, with `tests/unit/conceptLabPlaces.test.ts`
+  (new, 8 tests: places, names, addresses, the older tab, the page's moves;
+  it imports `places.js`, so it cannot pass on the code before). Concept
+  Lab's own probes, on the tip and on d7e241bc: `scene-probe` finds every
+  Concept Lab control on both; it reports the same four Search problems on
+  both (`search.query`, `.replace`, `.toggleReplace`, `.match-case`), none
+  in Concept Lab; `extension-scenes-probe` exit 0 on both, the page now
+  opening on the kit's title "All Modules" (it opened on "Concept Lab");
+  `scene-coverage-probe` the same counts on both (Concept Lab 0
+  undeclared). The keyboard audit filtered to Concept Lab, with three
+  modules added as screens (below): 0 on every count on its four screens,
+  on the tip and on d7e241bc. The touch-drag probe all ok (14; its seed
+  could not seed Flashcards: `flashcards.addCards` unknown; not run on
+  d7e241bc). The visual-consistency probe: one rise, Creations' title size,
+  on both builds (from before, as recorded since piece 1); Concept Lab
+  leaves its no-header list ("Concept Lab: nothing found"; on d7e241bc
+  noHeader 1); its baseline file still records Concept Lab's noHeader as
+  1 (not lowered; the probe's update would also write Creations' rise in).
+  Review by the correctness, modularity and access reviewers, each finding
+  put to the skeptic: the modularity reviewer found no breach, the access
+  reviewer no violation (the compliance and ratchet tests, 19 files, pass);
+  the correctness reviewer two findings, both reproduced by the skeptic in
+  jsdom and judged not worth fixing now (below). Nothing was fixed after
+  review.
+  *Checks changed:* by the app-verifier, each in its own commit. The
+  acceptance probe's O4 reading (9c8a0ed8, above). `tests/unit/conceptLabBehavior.test.ts`
+  (d3484b60): its fake api has a places stand-in (and the kit's page
+  header, place link and mark) in place of an editor provider; the
+  registration read as a places registration on editor type `conceptLab`
+  (was `editorProviders.has('conceptLab')`); the module title read from
+  `.px-page-header__title` (was `.cl-title`; 4 tests); the view-state test
+  reads the place the core keeps, unchanged by the view's own state (was
+  the pane's saved `route`); CHANGED DEMAND: going home opens the place
+  `modules`, as the trail's first crumb does (was a click on the "Back To
+  Modules" arrow, which his picks remove; 16 places). 31/31 on d7e241bc
+  before, 0/31 on 6592b665 (activate threw); adapted, 31/31 on 6592b665
+  (it cannot run on d7e241bc: that build registers an editor provider the
+  fake no longer has). `tests/probes/keyboard-audit-probe.mjs` (ffb03dd1):
+  three screens added, `conceptLab.open mcmc-watch`, `mack-machinery`,
+  `random-variable`; it reached Concept Lab only through All Modules.
+  Nothing else changed, no baseline raised, nothing skipped.
+  *Reported and left* (reproduced by the skeptic, judged not worth acting on
+  now): two tabs on the SAME module share that module's state (a slider
+  moved in one is drawn in the other behind its own slider); partly from
+  before (Split Editor gave two panes before), now easier to reach by
+  Ctrl+click; nothing saved is lost. The column keeps its mark after the
+  last Concept Lab tab closes (the core fires no move when a place tab
+  closes; Budget and Flashcards share the gap, Atelier re-syncs on open
+  editors); the fix belongs in the core.
+  *Not run:* the chat tool from a real chat turn (it needs a model; its
+  handler was run directly); a module's answers, sliders and ghosts across
+  a move (the story step stood for them); the mouse's side buttons and the
+  trail's arrows (pieces 1 and 2 cover them).
+  *Only his machine can show:* Windows; his progress through the modules
+  as it is.
+- *Next:* piece 10, Creations, in a new session.
 
 
 How the app looks and moves: new surfaces, polish of existing ones, the
@@ -5416,7 +5525,8 @@ Back and Forward, done 2026-11-27; piece 3, Worksheets onto the point,
 done 2026-11-27; piece 4, Atelier onto the point, done 2026-11-28;
 piece 5, Study onto the point, done 2026-11-28; piece 6, Flashcards onto
 the point, done 2026-11-28; piece 7, Planner, done 2026-11-28; piece 8,
-Budget, done 2026-11-28; piece 9, Concept Lab, opens the next session.
+Budget, done 2026-11-28; piece 9, Concept Lab, done 2026-11-28;
+piece 10, Creations, opens the next session.
 
 **Waiting for his word (saved 2026-11-28 at his asking):** the seven
 questions on Home, under "Home: the page the app opens on", "For him to
