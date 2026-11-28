@@ -33,10 +33,22 @@ function wait(ms: number): Promise<void> {
 
 const commands = new Map<string, (...args: unknown[]) => unknown>();
 const chatTools = new Map<string, any>();
-const editorProviders = new Map<string, any>();
 const viewProviders = new Map<string, any>();
 let paneHost: HTMLElement | null = null;
 let paneHandle: any = null;
+// The places stand-in: what the core does with a tool's places (src/services/places.ts), for one tab.
+let placesContribution: any = null;
+let placeAt: { place: string } | undefined;
+const moveListeners: ((e: any) => void)[] = [];
+async function moveTo(location: { place: string }) {
+  placeAt = { place: location.place };
+  for (const l of moveListeners) l({ tool: placesContribution.id, location: placeAt });
+  await paneHandle.show(placeAt); // the core draws the place on every move it is asked for
+}
+const placesHost = {
+  go: (location: { place: string }) => { void moveTo(location); },
+  replace: (location: { place: string }) => { placeAt = { place: location.place }; },
+};
 
 const api = {
   commands: {
@@ -48,19 +60,28 @@ const api = {
       return commands.get(id)?.(...args);
     },
   },
-  editors: {
-    registerEditorProvider(typeId: string, provider: any) {
-      editorProviders.set(typeId, provider);
-      return { dispose() { editorProviders.delete(typeId); } };
+  places: {
+    register(contribution: any) {
+      placesContribution = contribution;
+      return { dispose() { if (placesContribution === contribution) placesContribution = null; } };
     },
-    async openEditor({ typeId, instanceId }: any) {
-      if (paneHost) return; // already open — the host just focuses it
-      paneHost = document.createElement('div');
-      document.body.appendChild(paneHost);
-      paneHandle = editorProviders.get(typeId)?.createEditorPane(paneHost, {
-        id: `tool:${typeId}:${instanceId}`,
-        instanceId,
-      });
+    /** A place (no place: the tab as it is, or the first place); the one tab made on the first open. */
+    async open(target: { tool: string; place?: string }) {
+      if (!placesContribution || target.tool !== placesContribution.id) return false;
+      const location = target.place ? { place: target.place } : (placeAt ?? { place: placesContribution.places[0].id });
+      if (!paneHost) {
+        paneHost = document.createElement('div');
+        document.body.appendChild(paneHost);
+        paneHandle = placesContribution.createView(paneHost, placesHost);
+      }
+      await moveTo(location);
+      return true;
+    },
+    addressOf: (tool: string, location: { place: string }) => `parallx://place/${tool}/${location.place}`,
+    current: (tool: string) => (placesContribution && tool === placesContribution.id ? placeAt : undefined),
+    onDidMove(listener: (e: any) => void) {
+      moveListeners.push(listener);
+      return { dispose() { moveListeners.splice(moveListeners.indexOf(listener), 1); } };
     },
   },
   views: {
@@ -76,6 +97,27 @@ const api = {
     },
   },
   ui: {
+    createPageHeader(container: HTMLElement, options: { title: string; subtitle?: string; front?: boolean }) {
+      const header = document.createElement('header');
+      header.className = 'px-page-header';
+      const title = document.createElement('h1');
+      title.className = 'px-page-header__title';
+      title.textContent = options.title;
+      header.appendChild(title);
+      if (options.subtitle) {
+        const sub = document.createElement('p');
+        sub.className = 'px-page-header__subtitle';
+        sub.textContent = options.subtitle;
+        header.appendChild(sub);
+      }
+      container.appendChild(header);
+      return header;
+    },
+    bindPlaceLink: () => ({ dispose() {} }),
+    markCurrent(element: HTMLElement, current: boolean) {
+      if (current) element.setAttribute('aria-current', 'page'); else element.removeAttribute('aria-current');
+      element.classList.toggle('px-current', current);
+    },
     rafThrottle(fn: (...args: unknown[]) => void) {
       const wrapped = (...args: unknown[]) => fn(...args);
       (wrapped as any).dispose = () => {};
@@ -105,12 +147,18 @@ afterAll(async () => {
   await deactivate();
 });
 
+/** The trail's "Concept Lab" crumb, as the core runs it: Concept Lab's first place, All Modules, in its tab. */
+async function toAllModules(): Promise<void> {
+  await api.places.open({ tool: 'concept-lab', place: 'modules' });
+}
+
 // --- The story --------------------------------------------------------------
 
 describe('concept lab pane', () => {
   it('activation registers the command, editor, and sidebar view', () => {
     expect(commands.has('conceptLab.open')).toBe(true);
-    expect(editorProviders.has('conceptLab')).toBe(true);
+    // The one tab: Concept Lab's places, drawn in a tab of the editor type conceptLab.
+    expect(placesContribution?.editorType).toBe('conceptLab');
     expect(viewProviders.has('conceptLab.modules')).toBe(true);
   });
 
@@ -135,7 +183,7 @@ describe('concept lab pane', () => {
       c.querySelector('.cl-card-title')?.textContent?.includes('Brosius'))! as HTMLElement;
     brosius.click();
     await settle();
-    expect(paneHost!.querySelector('.cl-title')?.textContent).toBe('Brosius: Least-Squares Development');
+    expect(paneHost!.querySelector('.px-page-header__title')?.textContent).toBe('Brosius: Least-Squares Development');
     expect(paneHost!.querySelectorAll('.cl-slider-row').length).toBeGreaterThan(3);
     expect(paneHost!.querySelectorAll('.cl-preset-chip').length).toBe(5);
     // The stage rendered real geometry.
@@ -196,7 +244,7 @@ describe('concept lab pane', () => {
   });
 
   it('back returns home; entering the MSE Valley renders both scenes', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     expect(paneHost!.querySelectorAll('.cl-card').length).toBe(MODULES.length);
     const valley = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
@@ -233,7 +281,7 @@ describe('concept lab pane', () => {
   });
 
   it('Prior To Posterior renders three densities and the credibility rail', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Prior To Posterior'))! as HTMLElement;
@@ -257,7 +305,7 @@ describe('concept lab pane', () => {
   });
 
   it('the Distribution Zoo switches families: curves for ranges, lattice bars for ODP', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Loss Distributions'))! as HTMLElement;
@@ -283,7 +331,7 @@ describe('concept lab pane', () => {
 
   // Real-time reveal animations put this test over the 5s default.
   it('the Validation Machine reveals samples and flips the verdict with the model defect', { timeout: 15000 }, async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Model Validation'))! as HTMLElement;
@@ -311,7 +359,7 @@ describe('concept lab pane', () => {
   });
 
   it('the CSR fan collapses at gamma zero and opens at the Table 7.1 posterior', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('CSR Model'))! as HTMLElement;
@@ -335,7 +383,7 @@ describe('concept lab pane', () => {
   });
 
   it('the MCMC watcher runs, accumulates draws, and pauses', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('MCMC Sampling'))! as HTMLElement;
@@ -362,7 +410,7 @@ describe('concept lab pane', () => {
   });
 
   it('Mack\'s Machinery reproduces the RAA numbers and stands the ribbon down off-vw', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Mack 1994'))! as HTMLElement;
@@ -383,7 +431,7 @@ describe('concept lab pane', () => {
   });
 
   it('Clark\'s curves swap families and reprice the tail', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Growth Curves'))! as HTMLElement;
@@ -403,7 +451,7 @@ describe('concept lab pane', () => {
   // The process-vs-parameter width comparison is a seeded module check;
   // here we verify the live surface: point estimate, iterations, histogram.
   it('the bootstrap surface runs and builds the histogram', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Bootstrap'))! as HTMLElement;
@@ -428,7 +476,7 @@ describe('concept lab pane', () => {
   });
 
   it('the Risk Margin Ladder consolidates to 8.7% and prices the printed flexes', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Risk Margin'))! as HTMLElement;
@@ -446,7 +494,7 @@ describe('concept lab pane', () => {
   });
 
   it('The Same Answer Twice reconciles the paper\'s cell both ways', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Taylor'))! as HTMLElement;
@@ -468,12 +516,12 @@ describe('concept lab pane', () => {
     const res = await tool.handler({ moduleId: 'mse-valley', preset: 'example1' });
     expect(res.isError).toBeFalsy();
     await settle();
-    expect(paneHost!.querySelector('.cl-title')?.textContent).toBe('Mack 2000: Benktander Credibility');
+    expect(paneHost!.querySelector('.px-page-header__title')?.textContent).toBe('Mack 2000: Benktander Credibility');
     expect(paneHost!.querySelector('.cl-preset-chip.cl-active')?.textContent).toContain('Example 1');
   });
 
   it('returning to an explored module preserves the user’s state', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const brosius = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Brosius'))! as HTMLElement;
@@ -488,7 +536,7 @@ describe('concept lab pane', () => {
 
 describe('curriculum layer', () => {
   it('home is the ladder: seven ordered levels, concept cards say what they feed', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const levels = paneHost!.querySelectorAll('.cl-level');
     expect(levels.length).toBe(7);
@@ -512,8 +560,8 @@ describe('curriculum layer', () => {
     expect(card.querySelector('.cl-card-standing')?.textContent).toMatch(/Step|Done/);
     await api.commands.executeCommand('conceptLab.open', last.id);
     await settle();
-    expect(paneHost!.querySelector('.cl-title')?.textContent).toBe(last.title);
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    expect(paneHost!.querySelector('.px-page-header__title')?.textContent).toBe(last.title);
+    await toAllModules();
     await settle();
   });
 
@@ -560,13 +608,13 @@ describe('curriculum layer', () => {
     const fan = rows.find((r) => r.textContent?.includes('Loss Development As A Process'))!;
     fan.click();
     await settle();
-    expect(paneHost!.querySelector('.cl-title')?.textContent).toBe('Loss Development As A Process');
+    expect(paneHost!.querySelector('.px-page-header__title')?.textContent).toBe('Loss Development As A Process');
     // The hero fan rendered: unconditional lives plus the conditional brush.
     expect(paneHost!.querySelectorAll('path').length).toBeGreaterThan(30);
   });
 
   it('Meyers’ ladder: Mack-incurred is rejected, CCL validates', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('CCL & CSR'))! as HTMLElement;
@@ -584,7 +632,7 @@ describe('curriculum layer', () => {
   });
 
   it('GLM anatomy: the p dial belongs to the Tweedie world only', async () => {
-    (paneHost!.querySelector('.cl-back') as HTMLElement).click();
+    await toAllModules();
     await settle();
     const card = [...paneHost!.querySelectorAll('.cl-card')].find((c) =>
       c.querySelector('.cl-card-title')?.textContent?.includes('Generalized Linear Models'))! as HTMLElement;
@@ -629,8 +677,11 @@ describe('content hygiene', () => {
   });
 
   it('pane view-state hooks round-trip the route', () => {
+    // The route is the place the core keeps: a module, kept across the view's own state saved and given back.
+    expect(api.places.current('concept-lab')?.place).not.toBe('modules');
+    const at = api.places.current('concept-lab');
     const saved = paneHandle.saveViewState();
-    expect(saved.route.view).toBe('module');
     paneHandle.restoreViewState(saved);
+    expect(api.places.current('concept-lab')).toEqual(at);
   });
 });
