@@ -210,7 +210,8 @@ const read = () => page.evaluate(({ TOOL, COLUMN, ICON_MARK, PLACE_TABS }) => {
   const title = titleEl ? (field ? field.value : titleEl.textContent ?? '').trim() : null;
   const front = !!titleEl?.closest('.px-page-header--front');
   const back = inPane('.px-page-header__back')[0];
-  const buttons = inPane('button, [role="button"], a').map((b) => norm(b.getAttribute('aria-label') || b.textContent));
+  // A choice inside a group control (the gallery's Characters / Lorebooks switch: role radio in a radiogroup) is not a back button.
+  const buttons = inPane('button, [role="button"], a').filter((b) => !b.closest('[role="radiogroup"], [role="tablist"], [role="radio"], [role="tab"]')).map((b) => norm(b.getAttribute('aria-label') || b.textContent));
   const handCrumbs = inPane('[data-px-id="textGenerator.characters.back"], .cr-back').length + buttons.filter((n) => n === 'Characters' || n === 'Back To Studio').length;
   const heroH1 = inPane('h1').filter((h) => !h.classList.contains('px-page-header__title')).map((h) => norm(h.textContent));
   const nameInput = inPane('input[aria-label="Name"]')[0];
