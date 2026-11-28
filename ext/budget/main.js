@@ -6606,6 +6606,15 @@ async function evalBudgetStatus(monthKey) {
 // chat's size (the one the model is loaded at) fits an email's prompt and
 // reasoning with room to spare.
 const BUDGET_GMAIL_HARD_PAGE_LIMIT = 50;
+/** The most emails asked for in one page (see the sync). */
+const BUDGET_GMAIL_PAGE_MAX = 20;
+/** Waits before asking Gmail for a page again after it said "too fast" (its limit is per minute). */
+const BUDGET_GMAIL_RATE_WAITS_MS = [20_000, 40_000, 60_000, 60_000, 60_000];
+/** Gmail's "too fast" in an error's text: a 429, or a 403 for a rate or quota limit (not a 403 for access). */
+function isGmailRateLimitText(text) {
+  return /\b429\b|rateLimitExceeded|userRateLimitExceeded|RESOURCE_EXHAUSTED|Quota exceeded/i.test(String(text || ''));
+}
+function budgetSleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 const BUDGET_DEFAULT_GMAIL_QUERY = 'from:chase.com';
 // Captured raw output of the first parse failure per run so we can surface
 // actionable diagnostics instead of silently classifying as "other".
@@ -6962,9 +6971,18 @@ async function fetchBudgetGmailMessages(api, toolName, baseArgs, opts = {}) {
     const pageArgs = { ...baseArgs, max: pageSize };
     if (nextPageToken) pageArgs.page_token = nextPageToken;
 
-    const result = await api.mcp.invokeTool(toolName, pageArgs);
-    if (result && result.isError) {
-      throw new Error(`Gmail MCP error: ${readToolText(result) || 'unknown'}`);
+    // Gmail's per-user limit is per minute: a long catch-up can outrun it.
+    // Then this page is asked for again after a wait (the Gmail server has
+    // already tried for a few seconds inside its own call).
+    let result;
+    for (let tries = 0; ; tries++) {
+      result = await api.mcp.invokeTool(toolName, pageArgs);
+      if (!(result && result.isError)) break;
+      const text = readToolText(result) || 'unknown';
+      const waitMs = BUDGET_GMAIL_RATE_WAITS_MS[tries];
+      if (!isGmailRateLimitText(text) || waitMs === undefined) throw new Error(`Gmail MCP error: ${text}`);
+      await opts.onWait?.(waitMs, pageCount);
+      await (opts.sleep ?? budgetSleep)(waitMs);
     }
 
     const page = parseGmailListResult(result);
@@ -6976,6 +6994,7 @@ async function fetchBudgetGmailMessages(api, toolName, baseArgs, opts = {}) {
       newInPage++;
     }
 
+    await opts.onPage?.(pageCount, page.messages.length);
     nextPageToken = page.nextPageToken;
     if (!nextPageToken || page.messages.length === 0 || newInPage === 0) break;
   }
@@ -7107,14 +7126,21 @@ async function budgetSync(api, opts = {}) {
     // Gmail's `max` is per page (Gmail API ceiling: 500). The sync follows
     // nextPageToken until Gmail is exhausted, so the default 100 is a batch
     // size, not a per-run cap.
-    const pageSize = clampSyncMax(cfg.get('syncMaxEmails', 100));
+    // At most 20 a page: the Gmail server sends a request a second (Gmail's
+    // per-user limit is per minute), and a page must finish inside the 30 s
+    // Parallx gives one tool call (a list and 20 emails, about 21 s).
+    const pageSize = Math.min(BUDGET_GMAIL_PAGE_MAX, clampSyncMax(cfg.get('syncMaxEmails', BUDGET_GMAIL_PAGE_MAX)));
 
+    await syncLog(runId, 'info', 'fetch', `Asking Gmail for "${gmailQuery}" since ${sinceIso}${lastSyncedAt ? ' (the last sync)' : ' (first sync)'}, ${pageSize} a page`);
     const fetched = await fetchBudgetGmailMessages(api, toolName, {
       since: sinceIso,
       max: pageSize,
       read_state: 'all',
       query: gmailQuery,
       include_body: true,
+    }, {
+      onPage: (page, count) => syncLog(runId, 'info', 'fetch', `Gmail page ${page}: ${count} email(s)`),
+      onWait: (ms, page) => syncLog(runId, 'warn', 'fetch', `Gmail said too many requests a minute; waiting ${Math.round(ms / 1000)} s, then asking for page ${page} again`),
     });
     const messages = fetched.messages;
     await syncLog(

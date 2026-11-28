@@ -173,19 +173,67 @@ export class GmailClient {
     if (parsed.host !== GMAIL_API_HOST) {
       throw new Error(`GmailClient: refused egress to non-Gmail host: ${parsed.host}`);
     }
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${this.accessToken}`,
-        Accept: 'application/json',
-      },
-    });
-    if (!res.ok) {
+    // Gmail's per-user limit is per minute. Requests go out a second apart;
+    // when Gmail still says "too fast", every worker waits (one shared pause)
+    // and the request is tried again, a few
+    // times, inside the 30 s Parallx gives one tool call; past that the error
+    // goes up and the caller (Budget's sync) waits longer and asks again.
+    for (let attempt = 0; ; attempt++) {
+      await waitForPause();
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${this.accessToken}`,
+          Accept: 'application/json',
+        },
+      });
+      if (res.ok) return res;
       const body = await res.text().catch(() => '');
+      if (isRateLimited(res.status, body) && attempt < RATE_LIMIT_RETRIES) {
+        pauseFor(retryDelayMs(attempt, res.headers.get('retry-after')));
+        continue;
+      }
       throw new Error(`Gmail API error ${res.status}: ${body.slice(0, 256)}`);
     }
-    return res;
   }
+}
+
+// ── Rate limit (per user, per minute) ─────────────────────────────────
+
+/** Tries after the first, within one tool call: waits of about 1, 2 and 4 s. */
+const RATE_LIMIT_RETRIES = 3;
+/** The longest one wait inside a tool call, whatever Retry-After asks. */
+const MAX_RETRY_WAIT_MS = 8_000;
+let pausedUntil = 0;
+
+/** Gmail's "too fast": 429, or 403 with a rate-limit reason (403 is also "not allowed", which is not retried). */
+export function isRateLimited(status: number, body: string): boolean {
+  if (status === 429) return true;
+  return status === 403 && /rateLimitExceeded|userRateLimitExceeded|RESOURCE_EXHAUSTED|Quota exceeded/i.test(body);
+}
+
+/** The wait before try `attempt + 1`: Retry-After when Gmail gives one, else 1, 2, 4 s; capped, with a little jitter. */
+export function retryDelayMs(attempt: number, retryAfter: string | null, random: () => number = Math.random): number {
+  const asked = retryAfter !== null && /^\d+$/.test(retryAfter.trim()) ? Number(retryAfter) * 1000 : undefined;
+  const base = asked ?? 1000 * 2 ** attempt;
+  return Math.min(MAX_RETRY_WAIT_MS, base) + Math.floor(random() * 250);
+}
+
+/**
+ * At most one request a second, whatever runs at once. Gmail's Standard tier
+ * (from 2026-11-24) refused a sync's first page at about 105 requests in a
+ * minute (his project's metrics, 2026-11-28); 60 a minute stays under it.
+ */
+const MIN_GAP_MS = 1_000;
+let nextSlot = 0;
+
+function pauseFor(ms: number): void { pausedUntil = Math.max(pausedUntil, Date.now() + ms); }
+/** Wait for this request's turn: after any pause Gmail asked for, and a second after the last request. */
+async function waitForPause(): Promise<void> {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot, pausedUntil);
+  nextSlot = at + MIN_GAP_MS;
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
 
 // ── Body extraction (M63 P0b) ─────────────────────────────────────────

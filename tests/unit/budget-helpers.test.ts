@@ -226,6 +226,46 @@ describe('fetchBudgetGmailMessages', () => {
 
     expect(result.messages.map((m: any) => m.id)).toEqual(['a', 'b']);
   });
+
+  const quotaError = { isError: true, content: [{ type: 'text', text: 'list_emails failed: Gmail API error 403: { "error": { "code": 403, "message": "Quota exceeded for quota metric \'Total Query Cost\' and limit \'Units per minute per user\'" } }' }] };
+
+  it('waits and asks for the same page again when Gmail says too many requests a minute', async () => {
+    const calls: any[] = [];
+    const waits: number[] = [];
+    let refused = 2;
+    const pages: Record<string, any> = { first: page([msg('a', 0)], 'p2'), p2: page([msg('b', 1)]) };
+    const api = { mcp: { invokeTool: async (_t: string, args: any) => {
+      calls.push(args.page_token || null);
+      if (args.page_token === 'p2' && refused > 0) { refused--; return quotaError; }
+      return pages[args.page_token || 'first'];
+    } } };
+    const said: Array<[number, number]> = [];
+    const result = await fetchBudgetGmailMessages(api, 'mcp__gmail__list_emails', { max: 100 }, {
+      sleep: async (ms: number) => { waits.push(ms); },
+      onWait: (ms: number, p: number) => { said.push([ms, p]); },
+    });
+    expect(result.messages.map((m: any) => m.id)).toEqual(['a', 'b']);
+    expect(calls).toEqual([null, 'p2', 'p2', 'p2']);
+    expect(waits).toEqual([20_000, 40_000]);
+    expect(said).toEqual([[20_000, 2], [40_000, 2]]);
+  });
+
+  it('gives up after its waits run out, with Gmail\'s words', async () => {
+    let n = 0;
+    const api = { mcp: { invokeTool: async () => { n++; return quotaError; } } };
+    await expect(fetchBudgetGmailMessages(api, 'mcp__gmail__list_emails', { max: 100 }, { sleep: async () => {} }))
+      .rejects.toThrow(/Quota exceeded/);
+    expect(n).toBe(6);
+  });
+
+  it('does not wait on an error that is not a rate limit (a 403 for access)', async () => {
+    let n = 0;
+    const denied = { isError: true, content: [{ type: 'text', text: 'Gmail API error 403: Request had insufficient authentication scopes.' }] };
+    const api = { mcp: { invokeTool: async () => { n++; return denied; } } };
+    await expect(fetchBudgetGmailMessages(api, 'mcp__gmail__list_emails', { max: 100 }, { sleep: async () => { throw new Error('should not wait'); } }))
+      .rejects.toThrow(/insufficient authentication/);
+    expect(n).toBe(1);
+  });
 });
 
 describe('inferCadence', () => {
