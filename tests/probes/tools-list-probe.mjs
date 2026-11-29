@@ -45,6 +45,21 @@ const read = () => page.evaluate(() => {
   return { title: pane.querySelector('h1')?.textContent ?? '', titleFont: pane.querySelector('h1') ? getComputedStyle(pane.querySelector('h1')).fontFamily : '', groups: Array.from(pane.querySelectorAll('.tool-gallery-group-header')).map((g) => g.textContent.trim()), groupFont: getComputedStyle(pane.querySelector('.tool-gallery-group-header')).fontFamily, rows };
 });
 const tabs = () => page.evaluate(() => Array.from(document.querySelectorAll('.editor-tab-bar .ui-tab')).filter((x) => x.getClientRects().length).length);
+/** The tab in front and what its page shows: the list, or a tool's page with its kit title and trail. */
+const front = () => page.evaluate(() => {
+  const vis = (e) => !!e && e.getClientRects().length > 0;
+  const act = Array.from(document.querySelectorAll('.editor-tab-bar .ui-tab--active')).find(vis);
+  const group = act?.closest('.editor-group');
+  const panes = group?.querySelector('.editor-pane-container');
+  const inPane = (sel) => Array.from(panes?.querySelectorAll(sel) ?? []).filter(vis);
+  const ribbon = group?.querySelector('.editor-ribbon');
+  return {
+    tab: (act?.querySelector('.ui-tab-label')?.textContent ?? '').trim(),
+    list: inPane('.tool-gallery-page').length > 0, toolPage: inPane('.tool-editor').length > 0,
+    titles: inPane('.px-page-header__title').map((e) => e.textContent.trim()),
+    crumbs: ribbon && vis(ribbon) ? Array.from(ribbon.querySelectorAll('.parallx-breadcrumb-item')).filter(vis).map((c) => c.textContent.trim()) : [],
+  };
+});
 const toolRow = (name) => page.evaluate((name) => !!Array.from(document.querySelectorAll('button.activity-bar-item')).find((b) => b.getClientRects().length && (b.getAttribute('aria-label') || b.textContent || '').includes(name)), name);
 
 try {
@@ -77,7 +92,8 @@ try {
   const moved = b.rows.find((r) => r.name === pick.name);
   check(`a press on ${pick.name}'s switch turns the tool off (read from the app)`, after === off + 1, [off, after]);
   check('its row is under Off, its switch off', moved?.group.startsWith('Off') && moved.sw?.on === 'false', moved);
-  check('the press did not open the tool\'s page', (await tabs()) === tabs0, [tabs0, await tabs()]);
+  const f0 = await front();
+  check('the press did not open the tool\'s page', (await tabs()) === tabs0 && f0.list && !f0.toolPage, [tabs0, await tabs(), f0]);
   check('its row left the sidebar\'s tools at once', inColumn0 ? !(await toolRow(pick.name)) : true, inColumn0);
   await screenshot(app, page, path.join(shots, 'tools-list-one-off.png'));
 
@@ -105,10 +121,13 @@ try {
   check('Enter on "On" folds its rows away', d.rows.filter((r) => r.group.startsWith('On')).length === 0, d.rows.length);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
-  const first = await page.evaluate(() => { const r = Array.from(document.querySelectorAll('.tool-gallery-page .tool-gallery-row-name')).find((x) => x.getClientRects().length).getBoundingClientRect(); return { x: r.x + 4, y: r.y + r.height / 2 }; });
+  const first = await page.evaluate(() => { const e = Array.from(document.querySelectorAll('.tool-gallery-page .tool-gallery-row-name')).find((x) => x.getClientRects().length); const r = e.getBoundingClientRect(); return { x: r.x + 4, y: r.y + r.height / 2, name: e.textContent.trim() }; });
+  const tabs1 = await tabs();
   await page.mouse.click(first.x, first.y);
   await page.waitForTimeout(900);
-  check('a press on a row opens the tool\'s page', (await tabs()) === tabs0 + 1, [tabs0, await tabs()]);
+  // A tool's page is a place in the list's own tab (getting around piece 11, his picks 1A and 3A): the same tab turns to the page, named for the tool, its kit title the tool's name, the trail "Tools and Extensions › <tool>".
+  const f1 = await front();
+  check('a press on a row opens the tool\'s page', (await tabs()) === tabs1 && f1.tab === first.name && f1.toolPage && !f1.list && f1.titles[0] === first.name && f1.crumbs.join(' › ') === `Tools and Extensions › ${first.name}`, [tabs1, await tabs(), first.name, f1]);
 
   // A finger gets a target of 24 px or more.
   check('the switch is at least 24 px in one direction and 16 in the other', c.rows.filter((r) => r.sw).every((r) => Math.max(r.sw.w, r.sw.h) >= 24 && Math.min(r.sw.w, r.sw.h) >= 16), c.rows.find((r) => r.sw)?.sw);
