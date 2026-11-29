@@ -3286,8 +3286,100 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   *Only his machine can show:* a real model (creations-cold-studio needs
   Ollama and a graphics card), Windows, his characters and stories at
   their real size.
-- *Next:* piece 11, Tools and Extensions, Workspace Graph and the
-  Browser's History row, in a new session.
+- **Piece 11 done (2026-11-29): Tools and Extensions as places, Workspace
+  Graph's title and tab icon, the Browser's History opened once.**
+  *What shipped:* Tools and Extensions' list and a tool's page are two
+  places of one tab (`parallx://place/tools/list`,
+  `parallx://place/tools/tool?id=<tool>`), registered through
+  `api.places` (`src/built-in/tool-gallery/toolGalleryPlaces.ts`); the tab
+  is named for the place, the trail reads "Tools and Extensions › <tool>",
+  each place's title is the kit's page header and the keys land on it
+  after a move. Every way in goes to the place: the sidebar's rows, the
+  command, Quick Open, an install, an app link. Tabs saved by the older
+  build (`tool-gallery`, `tool-detail`) come back as the place, once: the
+  older editor types stay registered only to hand their tab over. The
+  list keeps its search, scroll and folded groups across a tool's page
+  and back. A tool's page tabs (Details, Feature Contributions, Runtime
+  Status) are now the kit's tabs (they were divs a keyboard could not
+  reach; older than the piece, found by the audit's new screen).
+  Workspace Graph has the kit's page header as its title and the graph
+  icon on its tab, a restored tab included.
+  The Browser: History opens once (the row, Ctrl+H and the command bring a
+  tab already on History to the front; a second press while it opens
+  opens nothing, `ext/browser/history-once.js`), the command brings the
+  History tab to the front (before, it turned a Browser tab behind
+  another to History and left it there; with no Browser tab it now opens
+  one on History, not the homepage), and a Browser tab is named for the
+  page in it (History, the page's title) through `api.places.setTitle`
+  (`ext/browser/tab-title.js`): it called `editors.setEditorTitle`, which
+  the API does not have, so every Browser tab read "New Tab" (the fault
+  piece 10's record named). The Browser's own Back for web pages is as it
+  was.
+  *Generic core changes (named, tested):* an empty trail on a front place
+  gives the tool's crumb alone, marked current, its address the current
+  place (`src/services/places.ts`, `_crumbs`); an editor provider may give
+  an `icon`, used when a tab has none of its own, so a restored tab keeps
+  its type's icon (`src/api/bridges/editorsBridge.ts`, declared in
+  `parallx.d.ts`, the authoring guide §4.3).
+  *The call made, for him to overrule:* Workspace Graph does not use the
+  places point: it is one screen, so it needed only the title and the
+  icon.
+  *How it was checked:* the acceptance probe
+  `tests/probes/getting-around-tools-acceptance.mjs`, written by the
+  app-verifier from the request and committed (2eb674d7) before the build
+  (53f61ec5), never edited since: 14/47 on the build before the piece
+  (1948ebcc), 46/47 on the build and after the review fixes (H5 failing:
+  the History tab named "New Tab"), 47/47 on 2708be23. G5 (Workspace
+  Graph's side view) was NOT RUN: the app shows no such view (its
+  manifest puts it in "view.explorer"). H5 was kept as written, at the
+  word of the session that set the piece, and made to pass by naming the
+  Browser's tabs; nothing in it was relaxed. The probes of pieces 1–10
+  pass on the final build (core 23/23, back 30/30, worksheets 59/59,
+  atelier 114/114, study 78/78, flashcards 76/76, planner 41/41, budget
+  97/97, concept-lab 53/53, creations 69/69). Review by the correctness,
+  modularity and access reviewers, each finding put to the skeptic: no
+  modularity breach; fixed (4c81cd2a) C1 (a tool's page drawn again by its
+  switch came back over the list) and A4 (the list lost its search and
+  scroll across a tool's page), driven on the app by the verifier: 10/10
+  on the final build, both reproduced on 53f61ec5. The keyboard audit
+  filtered to the five screens (the list, a tool's page, Workspace Graph,
+  a New Tab, History): mouseOnly 0 and every other kind 0 but popups 1
+  (below). A tool's page driven by keys alone
+  (`tests/probes/tool-page-tabs-probe.mjs`, fc9ef284): 34/34 in light
+  and dark. touch-drag: all ok. visual-consistency: nothing rose; Tools
+  and Extensions and Workspace Graph measured 0 on every count, and their
+  baseline was lowered to 0 (db2cd4ad). tools-list 0 problems after its
+  change; refactor-verify and look-details as before; browser-regression
+  fails captureErasedOnClose and privateSession, as on the build before
+  the piece. `npm run typecheck` clean, `npx vitest run` 10111 passed (18
+  skipped), the build complete. New tests, each seen failing first:
+  toolGalleryPlaces, editorProviderIcon, browserHistoryOnce,
+  toolGalleryPlaceViews, browserTabTitle.
+  *Checks changed (each by the app-verifier, its own commit, CHANGED
+  DEMAND):* tools-list (5dc4b59d: a row opens the tool's page in the
+  list's own tab, not a new one; a switch press leaves the list in
+  front); piece 2's acceptance I1 (0702e258: it read the tab in front by
+  its name, which now follows the page; it reads it by its id, demanding
+  the same Browser tab in front and its page gone back; 30/30 on 1948ebcc
+  and on 2708be23, and a mutant with the app's Back in place of Alt+Left
+  fails it). The app's Back keys a step on the editor id, never the name.
+  The keyboard audit's screens (7079b406, d620a10b: added only). The
+  visual baseline (lowered only). Nothing skipped, no assertion removed.
+  *Reported and left:* C2 (a History tab not yet mounted and evicted is
+  not found as History; it cannot come back as History anyway, since only
+  web pages are remembered); C3 (Ctrl+click on a row's switch also opens
+  the tool's page); A1 (Ctrl+Enter on a row does not open the page in a
+  tab of its own; Shift+F10 does); A5 (the History button and its
+  declared command, older); A2 and A6 refuted. The audit's popups 1:
+  planner.newTask's focus does not come back to its opener, only when
+  Planner is reached after the tool-page screen (its own screen gives 0).
+  Workspace Graph's tab tooltip reads "Tool editor: workspace-graph", an
+  internal name. `parallx.d.ts` still declares `editors.setEditorTitle`,
+  which the API does not have. Settings has no link to a tool's page.
+  *Only his machine can show:* Windows; his own tools and history.
+- *Next:* piece 12, the authoring guide rewritten for the point and a
+  check that fails when a tool opens a place in a tab of its own, a tab
+  has no icon or a screen has no title, in a new session.
 
 
 How the app looks and moves: new surfaces, polish of existing ones, the
@@ -5676,7 +5768,8 @@ piece 5, Study onto the point, done 2026-11-28; piece 6, Flashcards onto
 the point, done 2026-11-28; piece 7, Planner, done 2026-11-28; piece 8,
 Budget, done 2026-11-28; piece 9, Concept Lab, done 2026-11-28;
 piece 10, Creations, done 2026-11-29; piece 11, Tools and Extensions,
-Workspace Graph and the Browser's History row, opens the next session.
+Workspace Graph and the Browser's History row, done 2026-11-29;
+piece 12, the authoring guide and its check, opens the next session.
 
 **Waiting for his word (saved 2026-11-28 at his asking):** the seven
 questions on Home, under "Home: the page the app opens on", "For him to
