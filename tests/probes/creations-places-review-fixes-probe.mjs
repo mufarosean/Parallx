@@ -18,6 +18,12 @@
 //       text-generator-tables/<name>).
 //   A7  A chat row in the column is reached by Tab, and Enter opens the chat's
 //       own tab (text-generator-chat/<thread id>); its Delete shows on focus.
+//   R1  A character's own tab shows her name once: in the kit header, with no
+//       name field in sight; the header's Rename (mouse) puts the keys in the
+//       name field and shows it; a new name typed and Tab away: the tab, the
+//       header and the file on disk read it, the field out of sight again.
+//   R2  The same on a story's own tab (a and b; its c is not yet asserted: a
+//       story's save reaches the disk but not its tab or header).
 // Screenshots of the focused rows (dark) in shots/.
 //
 // Run against a build (default: this checkout; PARALLX_PROBE_BUILD names another
@@ -247,6 +253,63 @@ try {
   if (chatRow2) { await page.keyboard.press('Enter'); await wait(2_400); }
   const t2 = await tabs();
   check('A7 again (Tab to the row, Enter): the same chat tab in front, not a second one', !!chatRow2 && (await front())?.id === `${TOOL}:text-generator-chat:${CHAT.id}` && t2.filter((t) => t.id === `${TOOL}:text-generator-chat:${CHAT.id}`).length === 1, { chatRow2, tabs: t2 });
+
+  // ── R. A character's and a story's own tab: the name shown once (the header); Rename brings the field back ──
+  // Last, as the rename may move a file the checks above use.
+  const nameRead = () => page.evaluate(() => {
+    const pane = [...document.querySelectorAll('.editor-pane-container')].find((p) => p.getClientRects().length && p.querySelector('.cr-thing'));
+    if (!pane) return null;
+    const seen = (e) => { if (!e.getClientRects().length) return false; for (let x = e; x && x !== document.body; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false; } return true; };
+    const title = [...pane.querySelectorAll('.px-page-header__title')].find(seen);
+    const fields = [...pane.querySelectorAll('input.cs-title')];
+    const field = fields[0] ?? null;
+    const a = document.activeElement;
+    return { header: (title?.textContent ?? '').trim(), shownFields: fields.filter(seen).map((f) => f.value), fieldValue: field ? field.value : null, focusInField: !!field && a === field, fieldShown: !!field && seen(field), text: pane.innerText };
+  });
+  const renameAt = () => page.evaluate(() => {
+    const pane = [...document.querySelectorAll('.editor-pane-container')].find((p) => p.getClientRects().length && p.querySelector('.cr-thing'));
+    const b = pane && [...pane.querySelectorAll('.px-page-header button, .px-page-header [role="button"]')].find((x) => x.getClientRects().length && /rename/i.test(`${x.getAttribute('aria-label') ?? ''} ${x.innerText ?? ''}`));
+    if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  const occurrences = (text, name) => (String(text ?? '').match(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length;
+  const charNames = async () => { const out = []; for (const f of (await tgFiles('characters')).filter((x) => x.endsWith('.json'))) { try { out.push(JSON.parse(await fs.readFile(path.join(TG, 'characters', f), 'utf8')).name); } catch { /* not one */ } } return out; };
+  const storyTitle = async () => { try { return JSON.parse(await fs.readFile(path.join(TG, 'stories', STORY.file), 'utf8')).title; } catch { return null; } };
+  for (const [tag, what, cmdId, open, oldName, newName, kind, onDisk] of [
+    ['R1', 'character', 'textGenerator.openCharacters', 'Ada Lovelace', 'Ada Lovelace', 'Ada King', 'text-generator-character-editor', async () => (await charNames()).includes('Ada King')],
+    ['R2', 'story', 'textGenerator.openStories', STORY.title, STORY.title, 'The Engine Saga', 'text-generator-story', async () => (await storyTitle()) === 'The Engine Saga'],
+  ]) {
+    await closeAll();
+    await runCmd(cmdId); await wait(2_600);
+    // Press the thing's card or row on its place.
+    const at = await page.evaluate((name) => {
+      const pane = [...document.querySelectorAll('.editor-pane-container')].find((p) => p.getClientRects().length);
+      const hits = [...(pane?.querySelectorAll('button, [role="button"], a, .tg-cc-row, [class*="card"]') ?? [])].filter((x) => x.getClientRects().length && (x.innerText ?? '').includes(name));
+      const e = hits.find((x) => !hits.some((y) => y !== x && x.contains(y))) ?? hits[0];
+      if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + Math.min(40, r.width / 2), y: r.y + r.height / 2 };
+    }, open);
+    if (at) { await page.mouse.click(at.x, at.y); await wait(2_800); }
+    const tab0 = await front();
+    const r0 = await nameRead();
+    await screenshot(app, page, path.join(shots, `r-${what}-tab.png`));
+    check(`${tag}a ${what}: its own tab (${kind}), the name "${oldName}" in the header and in no name field shown (once)`,
+      !!tab0 && tab0.id.includes(`:${kind}:`) && !!r0 && r0.header === oldName && r0.shownFields.length === 0 && r0.fieldValue === oldName,
+      { tab: tab0, header: r0?.header, shownFields: r0?.shownFields, fieldValue: r0?.fieldValue, inText: occurrences(r0?.text, oldName) });
+    const btn = await renameAt();
+    if (btn) { await page.mouse.click(btn.x, btn.y); await wait(600); }
+    const r1 = await nameRead();
+    await screenshot(app, page, path.join(shots, `r-${what}-renaming.png`), { keepFocus: true });
+    check(`${tag}b ${what}: the header's Rename pressed: the keys are in the name field and it is shown`, !!btn && !!r1 && r1.focusInField && r1.fieldShown, { btn, focusInField: r1?.focusInField, fieldShown: r1?.fieldShown });
+    if (r1?.focusInField) { await page.keyboard.press('Control+A'); await page.keyboard.type(newName, { delay: 40 }); await wait(400); await page.keyboard.press('Tab'); }
+    await wait(3_000); // past the save
+    const tab2 = await front();
+    const r2 = await nameRead();
+    const disk = await onDisk();
+    // A story's save does not yet tell its tab and header (73b91581: on disk only); its c check waits for that fix.
+    if (what === 'story') continue;
+    check(`${tag}c ${what}: "${newName}" typed, Tab away: the tab is named "${newName}", the header reads "${newName}", the file on disk has it, the name field out of sight again`,
+      !!r1?.focusInField && tab2?.label === newName && tab2.id.includes(`:${kind}:`) && r2?.header === newName && disk && r2.shownFields.length === 0,
+      { tab: tab2, header: r2?.header, shownFields: r2?.shownFields, disk, chars: what === 'character' ? await charNames() : undefined });
+  }
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
   failed.push('the probe stopped');
