@@ -25,6 +25,7 @@
 import { brDeclare, brSlug, el, setSceneUi } from './dom.js';
 import { Readability } from './readability.js';
 import { showHistoryOnce } from './history-once.js';
+import { browserTabLabel, nameBrowserTab } from './tab-title.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
@@ -839,9 +840,7 @@ function createPagePane(container, input, opts = {}) {
     loadInView(parsed.url);
   }
   function setTitle(t) {
-    if (!editorId) return;
-    const label = isPrivate ? `Private: ${t || 'Web Page'}` : (pane.isAgent ? `${_agentPrivate.has(instanceId) ? 'Private Assistant' : 'Assistant'}: ${t || 'Web Page'}` : (t || 'Web Page'));
-    try { _api.editors.setEditorTitle(editorId, label); } catch { /* ignore */ }
+    nameBrowserTab(_api, editorId, browserTabLabel(t, { isPrivate, isAgent: pane.isAgent, agentPrivate: _agentPrivate.has(instanceId) }));
   }
   function updateChrome() {
     backBtn.disabled = !(pane.hasView && (pane.canGoBack || pane.url !== NEWTAB));
