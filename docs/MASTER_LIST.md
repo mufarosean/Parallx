@@ -3154,6 +3154,116 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   *Only his machine can show:* Windows; his progress through the modules
   as it is.
 - *Next:* piece 10, Creations, in a new session.
+- **Piece 10 done (2026-11-29): Creations onto the places point.**
+  *What shipped:* Home, Characters (its Characters and Lorebooks views),
+  Character Studio (a new character), Stories, New Story, Tables, Settings
+  and Chat Settings are places in Creations' ONE tab, named for the place,
+  with Creations' icon (`px-storybook`), through `api.places`
+  (`ext/creations-ai/places.js`, new). A character, a chat, a story and a
+  table are things, each in a tab of its own (as before), each with a trail
+  set by Creations (`Creations › Characters › Ada Lovelace`; Chat
+  Behaviour adds a step). The trail replaces the hand-made way back: the
+  Characters back link, the `.cr-back` buttons and "Back To Studio" are
+  gone. Every place and thing has the kit's page header as its title (Home
+  as the tool's front page, "Who do you want to meet?"); after a move the
+  keys land on it. Creations' 34px title rise ends: the visual probe
+  measures Creations' title size 0 (the build before the piece rose,
+  titleSize 0 to 1). A place's parameters ride in its address
+  (`parallx://place/creations/characters?view=lorebooks&q=…`, the search
+  recorded once it settles; `chat-settings?chat=<id>`). A draft in the
+  Studio or New Story becomes its thing's own tab, in the place tab's spot,
+  once it is saved with a name, drawn once, the field being typed in
+  keeping the keys. A character's or a story's tab shows its name once, in
+  the header; the header's Rename brings the name field back with the keys
+  in it, and a rename renames the tab, the header and the trail. Tabs the
+  older build saved come back as their place (Home, Characters, Settings,
+  Chat Settings over its chat, the Studio for a new character, Stories, New
+  Story, Tables) or as their thing, one tab each. Every way in lands on its
+  place or thing: the column (its rows place links with the shared mark;
+  chat rows, story and table rows reached by keyboard), the commands
+  (`textGenerator.openHome`, `openCharacters`, `newCharacter`,
+  `openStories`, `newStory`, `openTables`, `newTable`, `openSettings`),
+  `parallx://creations/character?file=…`, a place's address. Also: every
+  Creations dropdown has a name, and a section's title opens and closes it
+  by Enter or Space. `main.js` went from 11143 to 11054 lines.
+  *Core changes, generic, each tested (`tests/unit/placesThingTrail.test.ts`):*
+  `places.setTrail` (a thing's trail, built from the tool's places; refused
+  for a place tab), `places.setTitle` (rename a thing's tab; refused for a
+  place tab and for another tool's), `formerTabs` may list several older
+  types, and the place view's host gives its tab's id (`host.editorId`).
+  `parallx.d.ts` and the authoring guide (§4.3b) say so. A first version
+  exposed the rename as `editors.setEditorTitle`; the Browser has always
+  called that (it did nothing), so the Browser's tab names began to follow
+  its page and piece 2's I1 failed; the rename moved to `places.setTitle`
+  (23d7ccbd) and the Browser is as it was.
+  *The calls the rule left, decided for him to overrule:* Stories, Tables
+  and New Story are places; a table is a thing (named by its key); Chat
+  Settings is a place over its chat; Chat Behaviour stays inside the
+  character's tab (a step of its trail); the Studio's lineage and
+  "Connected to" crumbs stay (they are content, not a way back); a concept
+  or a "from" start is not kept in the address; the tab stays "Characters"
+  in the Lorebooks view; Settings is titled "Settings" (was "Creations
+  Settings"); a thing's name field is out of sight until Rename.
+  *How it was checked:* the acceptance probe
+  `tests/probes/getting-around-creations-acceptance.mjs`, written first by
+  the app-verifier from the request (be616068), corrected twice for a fault
+  in its own reading, by the app-verifier, each in its own commit (every
+  commit of the piece carries this session, so git cannot tell who wrote
+  it): c3e89a92 (a button inside a radiogroup or tablist, the gallery's
+  Characters / Lorebooks switch, is not a hand-made back button; the
+  misreading was found by the builder and put to the verifier) and
+  d6553530 (T5: her name in the page header title counts, as well as a
+  visible Name field; the request makes the header every title). With
+  both: 5/69 on the build before the piece (20a4b1d3; the five guards),
+  69/69 on the final build (52a9dc0c). Pieces 1 to 9's probes on it: 23/23,
+  30/30 (I1 included), 59/59, 114/114, 78/78, 76/76, 41/41, 97/97, 53/53.
+  Typecheck exit 0, build complete, vitest 765 files passed, 3 skipped,
+  with `tests/unit/creationsPlaces.test.ts` (11 tests) and
+  `tests/unit/creationsSectionToggle.test.ts` (1) new. The keyboard audit
+  filtered to Creations, with its places and a character's tab added as
+  screens (7cecceb7): 0 on every count on 24 screens (before the fixes of
+  73b91581, mouseOnly 11 and popups 10; the build before the piece had
+  mouseOnly 10, tabHole 5 and a trap in Tables). Touch-drag all ok. The
+  visual-consistency probe: nothing rose; its baseline was not changed (it
+  already records Creations' title size as 0; its noHeader 1 for Creations
+  could now fall to 0, not lowered). Creations' own probes, run on 431c1afc
+  and on the build before the piece, gave the same on both:
+  creations-character-tools 28 pass, 10 fail, stopping at the same line (its
+  stand-in model returns no links); creations-directions 34/34;
+  creations-lore 16/17; extension-scenes exit 0 with every scene but
+  `creations-chat` and `creations-new-table`, which wait for a pick on
+  both; scene-probe the same four Search problems; scene-coverage
+  Creations 0 undeclared. Review by the correctness, modularity and access
+  reviewers, each finding put to the skeptic: no modularity breach; fixed
+  (f098e540) C1 (the field being typed in lost the keys when a draft
+  became its own tab), C4 (New Table left the Tables list stale), A2 (the
+  column's rows drawn as grey buttons), A6 and A7 (the story, table and
+  chat rows not reached by keyboard; their Delete shown only on hover).
+  The app-verifier drove them in
+  `tests/probes/creations-places-review-fixes-probe.mjs` (431c1afc, then
+  R1/R2 ab81acf8 and 63e5810c): 21/21 on 52a9dc0c, 20/21 on 23d7ccbd (R2c,
+  the story rename, fixed in 52a9dc0c); its first 15 checks gave 1/15 on
+  0f545f1a and 2/15 on 20a4b1d3.
+  *Checks changed:* the acceptance probe's two readings (above); the
+  keyboard audit's screens (7cecceb7, added only). Nothing else; no
+  baseline raised, nothing skipped.
+  *Reported and left:* C2 (a search typed in the last 700 ms before a move
+  is not kept in the address); C3 (a story or table deleted from its place
+  leaves its open tab showing it); A1 (the column rows are not kit buttons
+  declared to the scene); A3 (Tables' header reads "New Table", which opens
+  a dialog: "New Table…"); A4 (the header primaries have no scene id); A5
+  (Home's title words are the older ones). creations-character-tools'
+  "Back To Studio" press is never reached on either build; once its earlier
+  failure is fixed it fails, and needs a CHANGED DEMAND (the trail's
+  character crumb). The Browser still calls `editors.setEditorTitle`, which
+  does nothing, so its tab is not named for its page (as before; piece 11
+  touches the Browser's History). Whether the Explorer's Open list follows
+  a story's rename was not checked.
+  *Only his machine can show:* a real model (creations-cold-studio needs
+  Ollama and a graphics card), Windows, his characters and stories at
+  their real size.
+- *Next:* piece 11, Tools and Extensions, Workspace Graph and the
+  Browser's History row, in a new session.
 
 
 How the app looks and moves: new surfaces, polish of existing ones, the
@@ -5541,7 +5651,8 @@ done 2026-11-27; piece 4, Atelier onto the point, done 2026-11-28;
 piece 5, Study onto the point, done 2026-11-28; piece 6, Flashcards onto
 the point, done 2026-11-28; piece 7, Planner, done 2026-11-28; piece 8,
 Budget, done 2026-11-28; piece 9, Concept Lab, done 2026-11-28;
-piece 10, Creations, opens the next session.
+piece 10, Creations, done 2026-11-29; piece 11, Tools and Extensions,
+Workspace Graph and the Browser's History row, opens the next session.
 
 **Waiting for his word (saved 2026-11-28 at his asking):** the seven
 questions on Home, under "Home: the page the app opens on", "For him to
