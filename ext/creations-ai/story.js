@@ -717,7 +717,7 @@ export function renderStoryPane(container, parallx, ctx, deps) {
       if (!state.fileName) state.fileName = `${state.story.id}.json`;
       await saveStoryFile(fs, workspaceUri, deps, state.fileName, state.story);
       state.dirty = false;
-      if (created) { try { await ctx.onCreated?.(state.fileName); } catch { /* cosmetic */ } }
+      if (created) { try { await ctx.onCreated?.(state.fileName); } catch { /* cosmetic */ } } else { try { ctx.onSaved?.(state.fileName, state.story.title || ''); } catch { /* cosmetic */ } }
     } catch (err) {
       showError(`Could not save: ${err?.message || String(err)}`, () => void save());
     }

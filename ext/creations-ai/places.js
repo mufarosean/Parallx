@@ -250,7 +250,7 @@ class CreationsPlaceView {
       case 'new-story': {
         const f = frame(c, 'New Story', true);
         const nav = {};
-        f.page = _h.story(f.body, { fileName: null, focusName: false, onCreated: async (file) => { _h.refreshSidebar(); await this._handOff(STORY, file, await _h.names.story(file), f, nav); } });
+        f.page = _h.story(f.body, { fileName: null, focusName: false, onSaved: (file, n) => nav.onSaved && nav.onSaved(file, n), onCreated: async (file) => { _h.refreshSidebar(); await this._handOff(STORY, file, await _h.names.story(file), f, nav); } });
         this._page = f.page;
         break;
       }
@@ -387,7 +387,7 @@ function formerPane(container, input, place) {
 /**
  * Register Creations' places, its things' tabs and the open commands. h: {
  *   home(c), cast(c, nav), settings(c), chatSettings(c, threadId), chat(c, input),
- *   stories(c, input, nav), tables(c, input, nav), story(c, { fileName, onCreated }), table(c, name),
+ *   stories(c, input, nav), tables(c, input, nav), story(c, { fileName, onCreated, onSaved(file, title) }), table(c, name),
  *   newTable() -> name | null, names: { character, chat, story } (async, null when gone), refreshSidebar(),
  * } each drawing returning { dispose() }. Returns the disposables.
  */
@@ -414,7 +414,7 @@ export function creationsPlacesActivate(api, h) {
   reg(STORY, (container, input) => {
     const old = formerOf(STORY, input && input.instanceId);
     if (old) return formerPane(container, input, old);
-    return thingPane(STORY, container, input, (body, _nav, key) => h.story(body, { fileName: key }));
+    return thingPane(STORY, container, input, (body, nav, key) => h.story(body, { fileName: key, onSaved: (file, n) => nav.onSaved && nav.onSaved(file, n) }));
   });
   reg(TABLE, (container, input) => {
     const old = formerOf(TABLE, input && input.instanceId);

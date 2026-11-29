@@ -31,6 +31,7 @@ function setup() {
       current: vi.fn(() => undefined),
       onDidMove: () => ({ dispose() {} }),
       setTrail: vi.fn((id: string, steps: any) => { trails.push([id, steps]); return true; }),
+      setTitle: vi.fn(() => true),
     },
     editors: {
       registerEditorProvider: (t: string, p: any) => { providers.set(t, p); return { dispose() {} }; },
@@ -206,5 +207,17 @@ describe('Creations places', () => {
     (view as any)._page.refresh = refresh;
     await commands.get('textGenerator.newTable')!();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a story renamed in its own tab renames the tab, its header and its trail', async () => {
+    const { api, providers, drawn, trails } = setup();
+    const c = document.createElement('div');
+    providers.get('text-generator-story').createEditorPane(c, { id: 'x:text-generator-story:s1.json', instanceId: 's1.json', name: 'The Engine' });
+    const ctx = drawn.find((d) => d[0] === 'story')[1];
+    expect(typeof ctx.onSaved).toBe('function');
+    ctx.onSaved('s1.json', 'The Engine Saga');
+    expect(api.places.setTitle).toHaveBeenCalledWith('x:text-generator-story:s1.json', 'The Engine Saga');
+    expect(c.querySelector('.px-page-header__title')!.textContent).toBe('The Engine Saga');
+    expect(trails.at(-1)[1].at(-1).label).toBe('The Engine Saga');
   });
 });
