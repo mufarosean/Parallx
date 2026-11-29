@@ -5,8 +5,7 @@
 // HTTPS, permissions, downloads, popups) lives in electron/browserBridge.cjs
 // and is reached through window.parallxElectron.browser; nothing in this file
 // can weaken it. This file owns the UI: address bar, shield panel, bookmarks,
-// history, downloads, the New Tab page, reader mode, find, zoom.
-//
+// history (opened once, history-once.js), downloads, the New Tab page, reader mode, find, zoom.
 // Reader mode uses Mozilla's Readability, vendored as ./readability.js (the
 // same file ext/web-research carries; each extension ships its own copy).
 //
@@ -25,6 +24,7 @@
 
 import { brDeclare, brSlug, el, setSceneUi } from './dom.js';
 import { Readability } from './readability.js';
+import { showHistoryOnce } from './history-once.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
@@ -1757,7 +1757,7 @@ function createSidebar(container) {
   const historyBtn = el('button', 'br-action', { sceneId: 'browser.side.history', sceneCommand: 'browser.openHistory', type: 'button', title: 'History (Ctrl+H in a page)' });
   historyBtn.innerHTML = icon('clock', 14);
   historyBtn.setAttribute('aria-label', 'History');
-  historyBtn.addEventListener('click', () => openTab('about:history'));
+  historyBtn.addEventListener('click', () => showHistory(() => openTab('about:history')));
   top.appendChild(historyBtn);
   root.appendChild(top);
   const scroll = el('div', 'br-sidebar-scroll');
@@ -1882,14 +1882,14 @@ function createSidebar(container) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function withActive(fn) { if (_activePane && !_activePane.disposed) fn(_activePane); else openTab(); }
-
+function showHistory(open) { return showHistoryOnce({ panes: _panes, pendingUrls: _pendingUrls, editorIdOf: agentEditorId, focusEditor: (id) => _api.editors.focusEditor(id), open }); } // once: history-once.js
 function registerCommands(api, context) {
   const reg = (id, handler) => context.subscriptions.push(api.commands.registerCommand(id, handler));
   // Ctrl+T from a private tab opens a private tab; the sidebar's New Tab button stays regular.
   reg('browser.newTab', () => openTab(undefined, { private: !!(_activePane && !_activePane.disposed && _activePane.isPrivate) }));
   reg('browser.newPrivateTab', () => openTab(undefined, { private: true }));
   reg('browser.openBookmarks', () => withActive((p) => p.navigate('about:bookmarks')));
-  reg('browser.openHistory', () => withActive((p) => p.navigate('about:history')));
+  reg('browser.openHistory', () => showHistory(() => withActive((p) => p.navigate('about:history'))));
   reg('browser.openShields', () => withActive((p) => p.navigate('about:shields')));
   reg('browser.openUrl', (...args) => { const u = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url); return openTab(u || undefined); });
   reg('browser.focusAddress', () => withActive((p) => p.focusAddress()));

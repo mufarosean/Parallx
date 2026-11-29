@@ -19,7 +19,8 @@ export const TOOL_GALLERY_MANIFEST: IToolManifest = {
   contributes: {
     commands: [{ id: 'tools.showInstalled', title: 'Tools: Show Tools and Extensions',
       aiInvocable: true, aiDescription: 'Show the list of installed tools and extensions.' }],
-    // No sidebar seat: the gallery opens as an editor tab from the View menu.
-    editors: [{ typeId: 'tool-gallery', displayName: 'Tools and Extensions' }, { typeId: 'tool-detail', displayName: 'Tool Details' }],
+    // No sidebar seat: the list and a tool's page are places in one editor tab (toolGalleryPlaces.ts);
+    // the two older types are read so their saved tabs come back as those places.
+    editors: [{ typeId: 'tools.place', displayName: 'Tools and Extensions' }, { typeId: 'tool-gallery', displayName: 'Tools and Extensions' }, { typeId: 'tool-detail', displayName: 'Tool Details' }],
   },
 };

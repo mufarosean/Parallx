@@ -89,7 +89,7 @@ export interface PlacesContribution {
   readonly formerTabs?: FormerTabs | readonly FormerTabs[];
   /** The tab's name for a location; defaults to the place's title. */
   titleOf?(location: PlaceLocation): string;
-  /** The trail after the tool; defaults to the place alone. The last step is where the tab is. */
+  /** The trail after the tool; defaults to the place alone. The last step is where the tab is; none: the tool's crumb is (its front page). */
   trailOf?(location: PlaceLocation): readonly PlaceStep[];
   /** Draw the tool's places into one tab's container. */
   createView(container: HTMLElement, host: PlaceViewHost): PlaceView;
@@ -523,7 +523,9 @@ export class PlacesService {
     const c = entry.contribution;
     const tool = c.id;
     const first: PlaceLocation = { place: c.places[0].id };
-    const crumbs: IEditorTrailCrumb[] = [{ label: c.title, icon: hasIcon(c.icon) ? c.icon : 'layout-dashboard', address: placeAddress(tool, first), open: go(first) }];
+    // A trail of the tool alone (its front page, `trailOf` giving no steps): the tool's crumb is where the tab is.
+    const alone = !steps.length && here ? { current: true } : {};
+    const crumbs: IEditorTrailCrumb[] = [{ label: c.title, icon: hasIcon(c.icon) ? c.icon : 'layout-dashboard', address: placeAddress(tool, here && alone.current ? here : first), open: go(first), ...alone }];
     steps.forEach((s, i) => {
       const last = i === steps.length - 1 ? { current: true } : {};
       if (!s.open && !s.location && !here) {

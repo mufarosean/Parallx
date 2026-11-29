@@ -354,6 +354,13 @@ export interface EditorProvider {
     container: HTMLElement,
     input?: { readonly id: string; readonly instanceId?: string; readonly name?: string },
   ): IDisposable | EditorPaneHandle;
+
+  /**
+   * Registry icon id for this type's tabs. A tab whose own icon (the
+   * `icon` it was opened with, or `iconHtml`) the registry does not have,
+   * such as one saved before the tool changed its icon, shows this one.
+   */
+  readonly icon?: string;
 }
 
 /**
@@ -1623,7 +1630,7 @@ export interface PlacesContribution {
   readonly formerTabs?: FormerTabs | readonly FormerTabs[];
   /** The tab's name for a location; defaults to the place's title. */
   titleOf?(location: PlaceLocation): string;
-  /** The trail after the tool; defaults to the place alone. The last step is where the tab is. */
+  /** The trail after the tool; defaults to the place alone. The last step is where the tab is; no steps (a tool's front page): the tool's crumb is. */
   trailOf?(location: PlaceLocation): readonly PlaceStep[];
   /** Draw the tool's places into one tab's container. Called once per tab; `show` is then called for each move. */
   createView(container: HTMLElement, host: PlaceViewHost): PlaceView;

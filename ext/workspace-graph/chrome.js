@@ -43,3 +43,6 @@ export function _miniBtn(text) {
   btn.addEventListener('mouseleave', () => { btn.style.color = 'var(--vscode-descriptionForeground,#666)'; });
   return btn;
 }
+
+// The graph's one tab, wherever it is opened from: its type, name and icon (px-graph, from the manifest).
+export const GRAPH_TAB = Object.freeze({ typeId: 'workspace-graph', title: 'Workspace Graph', icon: 'px-graph', instanceId: 'main' });

@@ -12,6 +12,10 @@ import { renderDetailsTab, renderStatusTab } from './toolEditorTabs.js';
 import { pressable } from './pressable.js';
 import { registerToolQuickOpen } from './toolQuickOpen.js';
 import { declareControl, createPageHeader, createToggle } from '../../ui/kit.js';
+import { bindPlaceLink } from '../../ui/link.js';
+import { TOOLS_PLACES_ID, TOOLS_TITLE, registerFormerToolTabs, toolGalleryPlacesContribution, toolPageLocation, type ToolGalleryNav } from './toolGalleryPlaces.js';
+import type { PlacesApi } from '../../api/bridges/placesBridge.js';
+import type { PlaceLocation } from '../../services/places.js';
 import './toolGallery.css';
 import type { ToolContext } from '../../tools/toolModuleLoader.js';
 import type { IDisposable } from '../../platform/lifecycle.js';
@@ -55,10 +59,7 @@ interface ParallxApi {
     registerCommand(id: string, handler: (...args: unknown[]) => unknown): IDisposable;
     executeCommand<T = unknown>(id: string, ...args: unknown[]): Promise<T>;
   };
-  editors: {
-    registerEditorProvider(typeId: string, provider: { createEditorPane(container: HTMLElement, input?: { id: string; name: string }): IDisposable }): IDisposable;
-    openEditor(options: { typeId: string; title: string; icon?: string; instanceId?: string }): Promise<void>;
-  };
+  editors: import('./toolGalleryPlaces.js').FormerToolTabsEditors;
   window: {
     showInformationMessage(message: string, ...actions: { title: string; isCloseAffordance?: boolean }[]): Promise<{ title: string } | undefined>;
     showWarningMessage(message: string, ...actions: { title: string; isCloseAffordance?: boolean }[]): Promise<{ title: string } | undefined>;
@@ -88,6 +89,7 @@ interface ParallxApi {
     has(id: unknown): boolean;
     get<T>(id: unknown): T;
   };
+  places?: PlacesApi;
 }
 
 /** Install/download icon for the install button. */
@@ -111,29 +113,18 @@ export function activate(api: ParallxApi, context: ToolContext): void {
     ? api.services.get<import('../../services/introspectionService.js').IIntrospectionService>(IIntrospectionService)
     : undefined;
 
-  // Register the editor provider for tool detail pages
-  const editorDisposable = api.editors.registerEditorProvider('tool-detail', {
-    createEditorPane(container: HTMLElement, input?: { id: string; name: string; instanceId?: string }): IDisposable {
-      const toolId = input?.instanceId ?? input?.id;
-      if (!toolId) {
-        container.textContent = 'No tool selected.';
-        return { dispose() {} };
-      }
-      return renderToolEditor(container, api, toolId);
-    },
-  });
-  context.subscriptions.push(editorDisposable);
-
-  // The gallery is an editor tab (View > Tools and Extensions), as Settings is. Ctrl+P finds every tool (toolQuickOpen.ts).
-  context.subscriptions.push(api.editors.registerEditorProvider('tool-gallery', {
-    createEditorPane(container: HTMLElement): IDisposable {
-      container.classList.add('tool-gallery-page');
-      return renderToolSidebar(container, api);
-    },
-  }));
-  context.subscriptions.push(api.commands.registerCommand('tools.showInstalled', () =>
-    api.editors.openEditor({ typeId: 'tool-gallery', title: 'Tools and Extensions', icon: 'px-tools', instanceId: 'tool-gallery' }).then(() => _sidebarRefresh?.())));
-  context.subscriptions.push(registerToolQuickOpen(api));
+  // The list and a tool's page are places in ONE tab (toolGalleryPlaces.ts); the core keeps the tab, its name, the trail and the address.
+  const places = api.places;
+  if (places) context.subscriptions.push(places.register(toolGalleryPlacesContribution({
+    toolName: (id) => api.tools.getById(id)?.name,
+    renderList: (container, nav) => renderToolSidebar(container, api, nav),
+    renderTool: (container, id) => renderToolEditor(container, api, id),
+  }, (location) => places.addressOf(TOOLS_PLACES_ID, location))));
+  const openPlace = (location: PlaceLocation = { place: 'list' }) =>
+    places?.open({ tool: TOOLS_PLACES_ID, place: location.place, ...(location.params ? { params: location.params } : {}) }) ?? Promise.resolve(false);
+  context.subscriptions.push(api.commands.registerCommand('tools.showInstalled', () => openPlace().then(() => _sidebarRefresh?.())));
+  context.subscriptions.push(registerToolQuickOpen(api, (toolId) => openPlace(toolPageLocation(toolId))));
+  context.subscriptions.push(...registerFormerToolTabs(api.editors, openPlace));
 }
 
 export function deactivate(): void {
@@ -146,10 +137,10 @@ export function deactivate(): void {
 
 type FilterMode = 'installed' | 'enabled' | 'disabled' | 'builtin' | 'search';
 
-function renderToolSidebar(container: HTMLElement, api: ParallxApi): IDisposable {
+function renderToolSidebar(container: HTMLElement, api: ParallxApi, nav: ToolGalleryNav): IDisposable {
   container.classList.add('tool-gallery-container');
 
-  createPageHeader(container, { title: 'Tools and Extensions' });
+  createPageHeader(container, { title: TOOLS_TITLE });
 
   // ── Search bar with install action ──
   const searchWrap = $('div');
@@ -178,15 +169,7 @@ function renderToolSidebar(container: HTMLElement, api: ParallxApi): IDisposable
         await api.window.showErrorMessage(`Installation failed: ${result.error}`);
       } else {
         await api.window.showInformationMessage(`Tool installed successfully. Enable it to start using it.`);
-        const tool = api.tools.getById(result.toolId);
-        if (tool) {
-          api.editors.openEditor({
-            typeId: 'tool-detail',
-            title: tool.name,
-            icon: 'plug',
-            instanceId: tool.id,
-          }).catch(() => {});
-        }
+        if (api.tools.getById(result.toolId)) nav.openTool(result.toolId);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -309,18 +292,9 @@ function renderToolSidebar(container: HTMLElement, api: ParallxApi): IDisposable
       sw.element.addEventListener('click', (e) => e.stopPropagation());
     }
 
-    // Click → open editor
-    row.addEventListener('click', () => {
-      api.editors.openEditor({
-        typeId: 'tool-detail',
-        title: tool.name,
-        icon: tool.isBuiltin ? 'package' : 'plug',
-        instanceId: tool.id,
-      }).catch((err: unknown) => {
-        console.error(`[ToolGallery] Failed to open tool editor for "${tool.id}":`, err);
-      });
-    });
-
+    // A press goes to the tool's page in this tab; Ctrl+click or the row's menu, a tab of its own.
+    row.addEventListener('click', () => nav.openTool(tool.id));
+    bindPlaceLink(row, () => nav.addressOfTool(tool.id));
     pressable(row);
     return row;
   }
@@ -463,17 +437,10 @@ function renderToolEditor(container: HTMLElement, api: ParallxApi, toolId: strin
   const headerDetails = $('div');
   headerDetails.classList.add('tool-editor-header-details');
 
-  const nameEl = $('div');
-  nameEl.classList.add('tool-editor-header-name');
-  nameEl.textContent = tool.name;
-  headerDetails.appendChild(nameEl);
-
-  const subtitleEl = $('div');
-  subtitleEl.classList.add('tool-editor-header-subtitle');
+  // The kit's page header is the page's title (the core puts the keys on it after a move).
   const parts: string[] = [tool.id, `v${tool.version}`, tool.publisher];
   if (tool.isBuiltin) parts.push('built-in');
-  subtitleEl.textContent = parts.join(' · ');
-  headerDetails.appendChild(subtitleEl);
+  createPageHeader(headerDetails, { title: tool.name, subtitle: parts.join(' · ') });
 
   if (tool.description) {
     const descEl = $('div');

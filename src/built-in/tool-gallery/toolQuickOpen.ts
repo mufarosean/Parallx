@@ -20,7 +20,7 @@ export interface ToolQuickOpenHost {
   isEnabled(toolId: string): boolean;
   canChangeEnablement(toolId: string): boolean;
   setEnabled(toolId: string, enabled: boolean): Promise<void>;
-  /** Open the tool's page on the Tools editor. */
+  /** Open the tool's page (its place in the Tools and Extensions tab). */
   openPage(tool: QuickOpenTool): void;
 }
 
@@ -60,24 +60,19 @@ export function toolQuickOpenItems(host: ToolQuickOpenHost): QuickOpenSourceItem
 export interface ToolQuickOpenApi {
   readonly tools: Omit<ToolQuickOpenHost, 'openPage' | 'getAll'> & {
     getAll(): readonly QuickOpenTool[];
-    getById(toolId: string): { readonly isBuiltin: boolean } | undefined;
-  };
-  readonly editors: {
-    openEditor(options: { typeId: string; title: string; icon?: string; instanceId?: string }): Promise<void>;
   };
 }
 
-/** Register the tools source; it lists nothing until the user types. */
-export function registerToolQuickOpen(api: ToolQuickOpenApi): IDisposable {
+/** Register the tools source; it lists nothing until the user types. `openPage` goes to a tool's page (its place in the Tools and Extensions tab). */
+export function registerToolQuickOpen(api: ToolQuickOpenApi, openPage: (toolId: string) => Promise<unknown>): IDisposable {
   const host: ToolQuickOpenHost = {
     getAll: () => api.tools.getAll(),
     isEnabled: (id) => api.tools.isEnabled(id),
     canChangeEnablement: (id) => api.tools.canChangeEnablement(id),
     setEnabled: (id, enabled) => api.tools.setEnabled(id, enabled),
     openPage: (tool) => {
-      const icon = api.tools.getById(tool.id)?.isBuiltin ? 'package' : 'plug';
-      api.editors.openEditor({ typeId: 'tool-detail', title: tool.name, icon, instanceId: tool.id }).catch((err: unknown) => {
-        console.error(`[ToolGallery] Failed to open tool editor for "${tool.id}":`, err);
+      openPage(tool.id).catch((err: unknown) => {
+        console.error(`[ToolGallery] Failed to open the page of "${tool.id}":`, err);
       });
     },
   };

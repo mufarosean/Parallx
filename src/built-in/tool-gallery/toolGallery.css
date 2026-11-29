@@ -277,17 +277,9 @@
   min-width: 0;
 }
 
-.tool-editor-header-name {
-  font-size: var(--px-text-xl);
-  font-weight: 600;
-  color: var(--vscode-foreground);
-  margin-bottom: 4px;
-}
-
-.tool-editor-header-subtitle {
-  font-size: var(--px-text-base);
-  color: var(--vscode-descriptionForeground);
-  margin-bottom: 6px;
+/* The kit's page header is the tool's title; the header row already has the page's padding. */
+.tool-editor-header-details > .px-page-header {
+  padding: 0 0 var(--px-space-2);
 }
 
 .tool-editor-header-desc {

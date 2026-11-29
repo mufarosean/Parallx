@@ -164,6 +164,9 @@ function toolFileEditorInput(toolId: string, typeId: string, iconHtml: string | 
 export interface ToolEditorProvider {
   createEditorPane(container: HTMLElement, input?: IEditorInput): IDisposable | ToolEditorPaneHandle;
 
+  /** Registry icon id of this type's tabs: shown on one whose own icon the registry lacks (a tab saved before its icon changed), so a tab is never without one. */
+  readonly icon?: string;
+
   /**
    * Optional: provide custom ribbon content for the editor group ribbon slot.
    *
@@ -718,9 +721,11 @@ export class ToolEditorInput extends EditorInput implements IEditorTrailSource {
     return this.instanceId?.startsWith(FILE_INSTANCE_PREFIX) ? this.instanceId.slice(FILE_INSTANCE_PREFIX.length) : `Tool editor: ${this.typeId}`;
   }
 
-  /** The editor's own drawing, or the registry icon it named when it opened. */
+  /** The editor's own drawing, or the registry icon it named when it opened, else its type's (the provider's `icon`). */
   get iconHtml(): string | undefined {
-    return this._iconHtml ?? (this._icon && hasIcon(this._icon) ? getIcon(this._icon) : undefined);
+    const own = this._iconHtml ?? (this._icon && hasIcon(this._icon) ? getIcon(this._icon) : undefined);
+    const typeIcon = this.provider.icon;
+    return own ?? (typeIcon && hasIcon(typeIcon) ? getIcon(typeIcon) : undefined);
   }
 
   /**

@@ -316,6 +316,8 @@ api.views.setBadge(containerId, { count: 3 })   // or { dot: true } or undefined
 
 ```js
 api.editors.registerEditorProvider(typeId, { createEditorPane(container, input) { /* return IDisposable */ } })
+                                                                 // optional icon: 'px-graph' (registry id), shown on a tab of this type
+                                                                 // whose own icon the registry lacks (saved before the icon changed)
 api.editors.openEditor({ typeId, title, icon?, instanceId?, replace? })   // → Promise<void>; replace: an open editor's id
                                                                  // whose tab the new one takes (a page to its parent, in one tab)
 api.editors.registerFileEditor(typeId, { extensions, iconHtml? }) // while your tool runs, files with these extensions open in your editor;
@@ -364,7 +366,7 @@ const reg = api.places.register({
     placeOf: (instanceId) => ({ place: instanceId }), // the one tab (two make one); undefined: restored as saved
   },                                  // several older types (a type per screen): give a list of these, one each
   titleOf: (loc) => undefined,        // optional: the tab's name for a location (default: the place's title)
-  trailOf: (loc) => [                 // optional: the steps after the tool, last = where the tab is
+  trailOf: (loc) => [                 // optional: the steps after the tool, last = where the tab is; [] on a front page: the tool's crumb alone
     { label: 'Stats', location: { place: 'stats' } },
     // a step that is a thing, not a place (the album a photo was opened from): give open instead of location
     // { label: 'Summer', open: ({ newTab }) => api.editors.openEditor({ ... }) },

@@ -6,7 +6,7 @@
 // below can become modules beside main.js.
 
 import { EDGE_KINDS, EDGE_KIND_LABEL, EDGE_KIND_RGB, EDGE_KIND_DASH, isConceptEdge } from './edgeKinds.js';
-import { _el, _btn, _iconBtn, _setIconBtn, _miniBtn } from './chrome.js';
+import { _el, _btn, _iconBtn, _setIconBtn, _miniBtn, GRAPH_TAB } from './chrome.js';
 import { wgGraphKeys } from './keys.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1391,7 +1391,8 @@ function createGraphEditor(container, api) {
   container.style.fontFamily = 'var(--parallx-fontFamily-ui)';
   container.style.overflow = 'hidden';
 
-  // ── Toolbar ──
+  // ── The page's title (the kit's header), then the toolbar ──
+  api.ui.createPageHeader(container, { title: GRAPH_TAB.title });
   const toolbar = _el('div', 'display:flex;align-items:center;gap:4px;padding:6px 12px;background:var(--px-bg);border-bottom:1px solid var(--px-divider);flex-shrink:0;overflow:hidden;');
 
   const searchInput = document.createElement('input');
@@ -2614,7 +2615,7 @@ function createGraphSidebar(container, api) {
   expandBtn.title = 'Open full graph';
   api.ui.declareControl(expandBtn, { id: 'workspaceGraph.side.expand', label: 'Open full graph', kind: 'iconButton' });
   expandBtn.addEventListener('click', () => {
-    api.editors.openEditor({ typeId: 'workspace-graph', title: 'Workspace Graph', icon: 'codicon-graph', instanceId: 'main' });
+    api.editors.openEditor(GRAPH_TAB);
   });
   btnBar.append(refreshBtn, expandBtn);
   container.appendChild(btnBar);
@@ -2761,7 +2762,8 @@ export async function activate(api, context) {
   context.subscriptions.push(viewDisposable);
 
   // Full editor pane
-  const editorDisposable = api.editors.registerEditorProvider('workspace-graph', {
+  const editorDisposable = api.editors.registerEditorProvider(GRAPH_TAB.typeId, {
+    icon: GRAPH_TAB.icon, // a tab saved with the older, unregistered icon shows this one
     createEditorPane(container, _input) {
       return createGraphEditor(container, api);
     },
@@ -2770,7 +2772,7 @@ export async function activate(api, context) {
 
   // Commands
   const openCmd = api.commands.registerCommand('workspaceGraph.open', () => {
-    api.editors.openEditor({ typeId: 'workspace-graph', title: 'Workspace Graph', icon: 'codicon-graph', instanceId: 'main' });
+    api.editors.openEditor(GRAPH_TAB);
   });
   context.subscriptions.push(openCmd);
 
@@ -2779,7 +2781,7 @@ export async function activate(api, context) {
   const refreshCmd = api.commands.registerCommand('workspaceGraph.refresh', async () => {
     if (_model._api) await _model.refresh().catch(err => console.warn('[WorkspaceGraph] refresh failed:', err));
     _refreshWhileHidden = false;
-    api.editors.openEditor({ typeId: 'workspace-graph', title: 'Workspace Graph', icon: 'codicon-graph', instanceId: 'main' });
+    api.editors.openEditor(GRAPH_TAB);
   });
   context.subscriptions.push(refreshCmd);
 
@@ -2850,12 +2852,7 @@ export async function activate(api, context) {
             const id = parsed.pathSegments[1];
             if (!id) return false;
             try {
-              await api.editors.openEditor({
-                typeId: 'workspace-graph',
-                title: 'Workspace Graph',
-                icon: 'codicon-graph',
-                instanceId: 'main',
-              });
+              await api.editors.openEditor(GRAPH_TAB);
               return true;
             } catch { return false; }
           },
