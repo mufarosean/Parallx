@@ -1914,6 +1914,9 @@ are the authors' unless marked measured; Claude ran nothing.
 
 ### Getting around: one way to move in every tool
 
+**Finished 2026-11-29** (twelve pieces; the summary and the calls for
+him to overrule are at the end of this section).
+
 **His words (2026-11-28):** "something I want us to assess is ease of
 navigation and consistency across all tools in parallx. I know some
 tools open new editors, some reuse the same window. there is no
@@ -3384,9 +3387,224 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   tools-list, I1), not for the earlier ones (14/47, 46/47, pieces 1–10,
   C1/A4).
   *Only his machine can show:* Windows; his own tools and history.
-- *Next:* piece 12, the authoring guide rewritten for the point and a
-  check that fails when a tool opens a place in a tab of its own, a tab
-  has no icon or a screen has no title, in a new session.
+- **Piece 12 done (2026-11-29): the authoring guide rewritten for the
+  point, and the check of the rule.**
+  *What shipped:* `docs/PARALLX_EXTENSION_AUTHORING_FOR_AI.md` writes a
+  tool to the rule from the start: §4.3b leads with the places-and-things
+  test (a place is a screen of the tool and shares its one tab; a thing is
+  something the person made or opened and gets its own), says what the
+  core does so a tool does not (the tab and its name, the trail, Back and
+  Forward, the address, the keys on the title, Open in Its Own Tab and
+  Ctrl+click) and what a tool never writes (a router, a tab per screen,
+  its own tab names, breadcrumbs or back links, a history, keys for
+  Alt+Left/Right), and shows `api.places.register` with every field the
+  eleven pieces used (editorType, formerTabs, titleOf, trailOf with a step
+  that `open`s a thing, saveViewState/restoreViewState, host.go,
+  host.replace, host.editorId), things (`openEditor` with an icon,
+  `places.setTrail`, `places.setTitle`), the column (`ui.bindPlaceLink`,
+  `menu: false`, `ui.markCurrent`), forms and details as popovers that
+  take the keys and give them back, and the address against the view's
+  own state. §2 sends any tool with a screen to T3; §3.4 and §4.3 keep
+  editor types for things, and §4.3 gives each tab an icon; §5.8 opens a thing, not
+  a screen; the kit's back-link example is gone from §6.3; §6.6 puts the
+  kit's page header on every screen; §7 forbids a screen in a tab of its
+  own, keys for Alt+Left/Right and a tab without an icon; §8's T3 is a
+  complete tool with two places, a column and a command (its rows and
+  link run its own `go` command); §9 has a Moving checklist; §10 lists
+  `api.places` and the kit's calls. (1,851 lines to 1,969.) The
+  in-app build-extension skill and the chat's extension tool description
+  give the tab an icon and say several screens are places of one tab.
+  *The check:* `tests/probes/getting-around-rule-check.mjs`
+  (`npm run check:getting-around`; added to the nightly check; on Linux
+  with no display it runs itself under xvfb-run, so the same script runs
+  on Windows) boots the built app on the audit's seeded workspace with
+  every tool on, and walks what the app says is there, so a new tool is
+  covered without an edit: every place of every tool from the core's
+  place links (twice), every "Open"/"Show" command a tool's manifest
+  contributes that opens no dialog (56), the places of tools a command
+  started, then each place with what it was given whose address the app
+  showed (a place link, a link in a page, a crumb; 33 on the seed). (On
+  the seed no command brought up a tool not already on, so that step of
+  the walk found nothing to add.) It
+  prints `BREACH (a)` (a tool's places in more than one tab, or one of
+  its places in a tab of its own), `BREACH (b)` (a tab with no icon),
+  `BREACH (c)` (a place, or a tab a tool or the core draws, with no kit
+  page header title; content excepted: a file, a canvas page, a web page,
+  an editor, a PDF, a sheet, an image, or any pane holding an iframe, a
+  video or a webview), `UNCHECKED` (an address that did not open,
+  or a walk that found no places or no commands); exit 1 on any. Its form:
+  a probe, since only the running app knows which tab a place opens in;
+  it reuses the audit's launch and seed (`scene.mjs`, `audit-seed.mjs`)
+  rather than adding to the keyboard audit, whose list of screens is
+  kept by hand (894 lines), so a new tool would be missed until added.
+  *What it found on the app after pieces 1 to 11, fixed in this piece:*
+  Dashboard had no title (its own `h1`, not the kit's): by the rule it is
+  a thing a tool draws, and its header is the tool's chrome, not his
+  writing, so it needs one; its title is now the kit's page header (its
+  click to rename kept, its actions and Hide Header as they were).
+  Creations' Chat Settings with no chat named, and Atelier's photo,
+  Painting Plan and colour sheet with none named (an address cut short),
+  drew a screen with no title: they now open the list (Home, All Media,
+  Painting Plans, Colour Study), recorded so. A Browser tab's own
+  about: pages (New Tab, History) were judged content, as a web page is.
+  *The calls made, for him to overrule:* Dashboard is a thing whose
+  header is the tool's chrome, so it takes the kit's title (a long name
+  now ends in an ellipsis, as every kit title); an address cut short
+  opens the list it belongs to and is the same step of Back, not a step
+  of its own; a Browser tab's own pages (New Tab, History) are content, as
+  a web page is, so the check asks no title of them.
+  *How it was checked:* the acceptance probe
+  `tests/probes/getting-around-rule-acceptance.mjs`, written by the
+  app-verifier from the request and committed alone (7bcd6b2f) before
+  the build, never edited since: 7/32 on the app before (848de9ad, the
+  verifier's run, every pass a guard; its log was not kept), then
+  32/32 on the final build (after 4fcffc17). It holds the check to
+  failing on four mutants it wrote (a screen opened through
+  `editors.openEditor`, a second place tab from a plain command, a thing's
+  tab with no icon, a place with no kit header), each named in a BREACH
+  line of its own kind and in no other, and to passing on the app and on
+  the guide's T3 extracted from the guide's text, filled in and loaded:
+  T3 seen in the app with one tab named for the place, an icon, the trail,
+  the kit title with the keys on it, its commands and column twice, Open
+  in Its Own Tab, a restart, turned off and on. On a build from before piece 1 (16738416) the check fails, exit 1, with
+  6 breaches and 1 unchecked: no title on Dashboard, Concept Lab,
+  Flashcards, Atelier's Tag Review and Workspace Graph, no icon on
+  Workspace Graph's tab, and no places found at all. A place in a tab of
+  its own (a) cannot be named there, since no tool had places yet (Atelier's
+  tab per screen was then just tabs); the mutants show (a).
+  The probes of pieces 1 to 11 on the final build: all pass (pieces 1 to 11: 23/23, 30/30,
+  59/59, 114/114, 78/78, 76/76, 41/41, 97/97, 53/53, 69/69, 47/47; piece
+  1's H2 first failed, 22/23, because the rewrite had dropped the words
+  `parallx.places.register`; put back in be64632f, then 23/23).
+  `npm run typecheck` clean, `npx vitest run` 770 files and 10,115 tests passed (3 files and 18 tests skipped, as before), the build
+  complete. New tests, each failing on the code before its fix (the old
+  `onDidMoveTab` sent a string and the old `note()` took no option):
+  places (a place the view corrects while drawing it says so) and
+  navigationHistory (that correction takes its step).
+  *Review:* correctness, modularity and access reviewers on the diff, each
+  finding put to the skeptic. No modularity breach. Fixed: the check
+  never opened a place with what it was given (now followed from the
+  links the app shows), passed when it walked nothing, and its npm
+  script needed xvfb-run (Windows); an address cut short left a dead step
+  in Back (one press did nothing: reproduced; now a place the view
+  corrects while drawing it is the same step, `places.ts`,
+  `navigationHistory.ts`); Back to a Dashboard whose header was hidden
+  left the keys nowhere (a hidden title now leaves them to the pane,
+  `navigationWiring.ts`); the guide said nothing of moving the keys into
+  a popover when it opens; T3's rows ran handlers where a command does
+  (a tool built from it into ext/ failed the kit-handler ratchet:
+  reproduced) and padded its title twice. Also the file-size ratchet:
+  Dashboard's two files (over 800 lines) were first met by packing lines,
+  which the access reviewer named as gaming the check; unpacked, and met
+  by cutting what the kit's title already sets (and its hex colour
+  fallback) and a stale comment.
+  *Reported and left:* fixed waits in the check (1.4 s a place, 1.6 s a
+  command: a very slow draw would show as a false (c)); a long Dashboard
+  name is now cut with an ellipsis like every kit title, its tooltip
+  still "Click to rename" (rename is also F2 and the menu on its sidebar
+  row); the check's content list names two tools' classes (`.br-address`,
+  `.ws-pane__sheet`), so a new content surface would show as a false (c)
+  until added; any iframe or video in a pane makes it content; the guide
+  has no kit popover to point to (an author builds one from
+  `keepTabInside` and the rules in §4.3b); T3's Stats empty state has no
+  way out; the guide calls the Browser's Alt+Left "the one case" where the
+  core's seam is general. Things opened only from a button inside a page
+  are not opened by the check (only by their commands and links).
+  *Checks changed:* none of the older checks. `package.json` gained a
+  script; the nightly check names the new probe.
+  *Only his machine can show:* the check on Windows (its launcher is
+  written for it, not run there).
+- **Getting around finished (2026-11-29): the twelve pieces done.**
+  *What it came to:* every tool moves one way, and the core does the
+  moving. A tool's screens are places in its one tab, named for the place,
+  with a trail from the tool's name and an address
+  (`parallx://place/<tool>/<place>`); what the person made or opened is a
+  thing in a tab of its own. Back and Forward (Alt+Left/Right, the mouse's
+  side buttons, the two arrows at the trail's start, a held list) go
+  through one record across tools and tabs. After a move the keys are on
+  the new page's title; the column marks where he is; Open in Its Own Tab
+  and Ctrl+click open a second tab when he wants one. Pieces: 1, the core
+  point (proved on Planner); 2, Back and Forward; 3 to 10, Worksheets,
+  Atelier, Study, Flashcards, Planner, Budget, Concept Lab and Creations
+  onto the point, their tabs per screen, hand-made back buttons and own
+  trails gone (Creations' lineage and "Connected to" crumbs stay, as
+  content); 11, Tools and Extensions as places, Workspace Graph's title
+  and icon, the Browser's History opened once; 12, the authoring guide
+  written to the point and `npm run check:getting-around`, which fails
+  when a tool opens a place in a tab of its own, a tab has no icon or a
+  screen has no title (0 breaches on the app as it is, in the nightly
+  check). Each piece had an acceptance probe written before its build by
+  an agent that did not build it; all twelve pass on the final build.
+  *Every call recorded for him to overrule, in one list* (each piece's
+  entry above has the detail):
+  1. Planner's tab carries Planner's registered icon (`px-planner`), not
+     the calendar-check drawing it had (piece 1).
+  2. Enter on a column row moves the keys to the page title, so a keyboard
+     walk down the column goes back to the column each time (piece 1; the
+     access reviewer asked whether a row press should keep them there).
+  3. Tasks on All Tasks is named "Tasks" (piece 1).
+  4. The bar under the tabs is on every tab (Home, Dashboard, a web page
+     too), with the canvas ribbon in it, not at the page's top; on a
+     Browser tab the app's arrows sit above the Browser's own; a held
+     arrow lists after half a second; ten steps listed, fifty kept
+     (piece 2).
+  5. Worksheets: Generate Items and Settings are places; Home's tab
+     "Home" under the page title "Worksheets"; the bank opens with the
+     filters it was left with unless an address names others; the
+     snapshot heading "Papers" (piece 3).
+  6. Atelier: a plan being worked on and a colour sheet are places, their
+     inner panels trail steps; Back To Colours and Back to Rows buttons
+     gone (crumb and Back do it); Daily Study a place, a practice session
+     a thing ("Practice"); Trash, tags, folders and smart albums places;
+     Open Smart Album opens its place; a plan's tab named for the plan;
+     Back To Colours' and Back to Rows' commands kept for the palette;
+     Draw Again keeps Daily Study where it is; a grid's search and chips
+     not in the address (piece 4).
+  7. Study: a subject's place is a new page (header, plan, Progress, its
+     units as links), and its column row goes there, not to setup; Weak
+     Spots and Marked are new pages with Start Session (one more press),
+     and their commands land there too, while the dashboard widget's
+     "Study the Weakest 20" still starts at once;
+     new command Open Subject…; the sheets stay dialogs in a tab that
+     closes when done; a chapter read in Learn is a thing; a unit's tab is
+     its name ("Mack") under the title "Exam 7 · Mack"; Progress's tab
+     "Progress", its title "Exam 7 Progress" (piece 5).
+  8. Flashcards: Import, a custom deck, Find Duplicates and Coverage
+     Review are places; a deck's Browse is the deck's place
+     (`Flashcards › <deck>`); the column marks the deepest row the trail
+     passes (Custom Study with no deck marks Study); Decks' title stays
+     the day's work; a custom session's
+     filters ride in its address (piece 6).
+  9. Planner: New Task and New Event are popovers over a place, not in the
+     address; a widget's event opens Calendar on its day with it open, a
+     task Tasks with it open (new commands `planner.openTask`,
+     `planner.openEvent`, not in the palette: they need an id); the tasks
+     widget's link reads "Open Tasks", the Agenda block's Open Planner and
+     the reminder's button keep their names; Calendar's title is the
+     month (or week, or day) in view, its tab "Calendar" (piece 7).
+  10. Budget: Sync Log and Import / Export are places with no column row;
+      Plan's four views are a parameter of Plan (`Budget › Plan › Limits`,
+      the tab named for the view); Overview and Limits keep their month,
+      and it goes in the address; Trends' range and Bills' Show Cancelled
+      stay in the page (piece 8).
+  11. Concept Lab: the address names the module only; its step, sliders,
+      predictions and pins stay the view's own (piece 9).
+  12. Creations: Stories, Tables and New Story are places, a table a
+      thing; Chat Settings a place over its chat; Chat Behaviour inside
+      the character's tab; the Studio's lineage crumbs stay; Settings
+      titled "Settings"; a concept or a "from" start not kept in the
+      address; the tab stays "Characters" in the Lorebooks view; a
+      thing's name field out of sight until Rename (piece 10).
+  13. Workspace Graph does not use the places point: one screen, so only a
+      title and an icon (piece 11).
+  14. Dashboard's title is the kit's page header (a long name now cut with
+      an ellipsis, as every kit title); an address cut short (Creations'
+      Chat Settings with no chat, Atelier's photo, plan or sheet with none
+      named) opens the list it belongs to, as the same step of Back; a
+      Browser tab's own pages (New Tab, History) count as content
+      (piece 12).
+  *Left over, his to say:* the findings each piece reported and left (in
+  each entry); the check on Windows; the mouse's side buttons on Windows.
 
 
 How the app looks and moves: new surfaces, polish of existing ones, the
@@ -5776,7 +5994,11 @@ the point, done 2026-11-28; piece 7, Planner, done 2026-11-28; piece 8,
 Budget, done 2026-11-28; piece 9, Concept Lab, done 2026-11-28;
 piece 10, Creations, done 2026-11-29; piece 11, Tools and Extensions,
 Workspace Graph and the Browser's History row, done 2026-11-29;
-piece 12, the authoring guide and its check, opens the next session.
+piece 12, the authoring guide and its check, done 2026-11-29. Getting
+around is finished (the summary and every call for him to overrule are
+under "Getting around finished"). Next in the order: item 11, Study's
+plan tab (his yes of 2026-11-27, not yet done), then item 21's checks and
+the rest of 21.
 
 **Waiting for his word (saved 2026-11-28 at his asking):** the seven
 questions on Home, under "Home: the page the app opens on", "For him to
