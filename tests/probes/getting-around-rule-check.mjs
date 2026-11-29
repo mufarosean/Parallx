@@ -158,13 +158,15 @@ async function visit(address, where, report = true) {
 
 async function walkPlaces(only) {
   const all = await placeAddresses();
+  let walked = 0;
   for (const [tool, addresses] of Object.entries(all)) {
     if (only && !only(tool)) continue;
     for (const round of [1, 2]) for (const address of addresses) await visit(address, `opening ${address}${round === 2 ? ' again' : ''}`, round === 1);
     const p = placeTools.get(tool) ?? { prefix: '' };
     console.log(`[places] ${tool}: ${addresses.length} places, tab ${p.prefix || '(none)'}`);
+    walked += 1;
   }
-  return Object.keys(all).length;
+  return walked;
 }
 
 /** The commands tools contribute that open a screen or a thing: "Open …"/"Show …", no dialog. */

@@ -373,8 +373,9 @@ tab; it records every move for **Back and Forward** (Alt+Left, Alt+Right, the
 mouse's side buttons, the arrows at the trail's start); it gives every place an
 address that `api.links.open`, a link in a page and the chat open; it puts the
 keys on your page header's title after a move; it offers **Open in Its Own
-Tab** on the tab's menu and on Ctrl+click of a place link (the only ways a
-place gets a second tab); it restores the tab on its place. Turned off, your
+Tab** on the tab's menu, and a second tab on Ctrl+click of a place link or
+a crumb (or `api.places.open(…, { newTab: true })`, when he asked for one:
+a place never gets a second tab otherwise); it restores the tab on its place. Turned off, your
 places, their tabs and their addresses go.
 
 So never write: a router of your own, a tab per screen, your own tab names, a
@@ -1662,6 +1663,7 @@ export async function activate(api, context) {
 
   // Every way in goes to the place: no tab of its own.
   context.subscriptions.push(api.commands.registerCommand('<EXT_ID>.open', () => api.places.open({ tool: TOOL })));
+  // Not in the manifest: it needs a place to go to, so it is not a palette command.
   context.subscriptions.push(api.commands.registerCommand('<EXT_ID>.go', (place) => api.places.open({ tool: TOOL, place })));
 }
 
