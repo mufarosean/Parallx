@@ -10,7 +10,10 @@
 //   2. every command a tool's manifest contributes whose title (after a
 //      "Tool: " prefix) starts with "Open" or "Show" and opens no dialog (no
 //      "…"): the ways in to its screens and things;
-//   3. the places of tools that came up during 2 (a tool started by a command).
+//   3. the places of tools that came up during 2 (a tool started by a command);
+//   4. each place with what it was given (a photo, a chat, a list) whose
+//      address the app showed during 1 to 3: a place link, a link in a page,
+//      a crumb (up to 80).
 // After each step it reads the tabs and the page in front, and reports:
 //   BREACH (a)  a tool's places in more than one tab (none was asked for with
 //               Open in Its Own Tab or Ctrl+click), or a tab of the tool's own
@@ -25,15 +28,23 @@
 //               a PDF, a sheet.
 //   UNCHECKED   a place whose address did not open (a dead address)
 // The last line is `getting-around rule: <n> breaches`; exit 1 when n > 0 or
-// anything was unchecked. Page errors are listed, not counted.
+// anything was unchecked (a walk that found no places or no commands too). Page errors are listed, not counted.
 //
 // Launch and seed are the audit's (scene.mjs, audit-seed.mjs); the walk is
 // read from the app's registries, not from a list kept here.
 //
-//   node scripts/build.mjs && xvfb-run -a node tests/probes/getting-around-rule-check.mjs [outDir] [--ext=<dir> ...]
+//   node scripts/build.mjs && node tests/probes/getting-around-rule-check.mjs [outDir] [--ext=<dir> ...]
+//   (on Linux with no display it runs itself under xvfb-run)
 //   npm run check:getting-around
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+// Linux with no display (the cloud): run again under a virtual one. Windows and a desktop run as they are.
+if (process.platform === 'linux' && !process.env.DISPLAY) {
+  const r = spawnSync('xvfb-run', ['-a', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit' });
+  process.exit(r.status ?? 1);
+}
 import { PROJECT_ROOT, launchApp, cmd, cmdNoWait, toolList, setToolEnabled } from './scene.mjs';
 import { seedBeforeLaunch, seedAfterLaunch } from './audit-seed.mjs';
 
@@ -80,7 +91,10 @@ function readTabs() {
   // Content carries its own title: a canvas page, a web page (the Browser's tab, under its address field,
   // its own about: pages included), a text or code editor, a PDF, a sheet, an image.
   const content = inPane('[data-px-surface="canvas"], webview, iframe, .br-address, .cm-editor, .monaco-editor, .pdfViewer, .pdf-editor-pane, .ws-pane__sheet, .image-editor, .image-viewer, video').length > 0;
-  return { tabs, activeId: act?.id ?? null, title, content };
+  // Addresses with what a place was given (a photo, a chat, a list) that the app shows: place links, page links, crumbs.
+  const links = [...document.querySelectorAll('[data-place-address], a[href^="parallx://place/"], [data-address^="parallx://place/"]')]
+    .filter(vis).map((e) => e.dataset.placeAddress || e.getAttribute('href') || e.dataset.address || '').filter((a) => /^parallx:\/\/place\/[^?]+\?./.test(a));
+  return { tabs, activeId: act?.id ?? null, title, content, links };
 }
 const placePrefix = (id) => id.slice(0, id.lastIndexOf(':') + 1); // `<toolId>:<typeId>:`
 
@@ -102,6 +116,7 @@ const placeTools = new Map();
 
 /** The rules over the tabs as they are now; `fresh` the tabs this step opened, `where` what was done. */
 function judge(s, where, fresh = new Set()) {
+  for (const a of s.links ?? []) found.add(a);
   for (const t of s.tabs) if (t.shown && !t.icon) breach('b', t.id, `the tab "${t.name}" (${t.id}) has no icon (after ${where})`);
   for (const [tool, p] of placeTools) {
     if (!p.prefix) continue;
@@ -118,26 +133,35 @@ function judge(s, where, fresh = new Set()) {
   }
 }
 
+/** The addresses with params the walk has seen on screen, opened after the plain ones. */
+const found = new Set();
+const opened = new Set();
+const notUnchecked = (what) => { unchecked.push(what); console.log(`UNCHECKED ${what}`); };
+const toolOf = (address) => (/^parallx:\/\/place\/([^/?#]+)/.exec(address) ?? [])[1];
+
+/** Open one place by its address and hold the tabs to the rule. */
+async function visit(address, where, report = true) {
+  const p = placeTools.get(toolOf(address)) ?? { prefix: '', owner: '', names: new Set() };
+  placeTools.set(toolOf(address), p);
+  await page.keyboard.press('Escape');
+  const before = new Set((await page.evaluate(readTabs)).tabs.map((t) => t.id));
+  const ok = await openAddress(address);
+  await wait(1_400);
+  const s = await page.evaluate(readTabs);
+  opened.add(address);
+  if (ok !== true || !s.activeId) { if (report) notUnchecked(`${address}: did not open (${ok})`); return; }
+  if (!p.prefix) { p.prefix = placePrefix(s.activeId); p.owner = s.activeId.split(':')[0]; }
+  const front = s.tabs.find((t) => t.id === s.activeId);
+  if (front && s.activeId.startsWith(p.prefix)) p.names.add(front.name);
+  judge(s, where, new Set(s.tabs.map((t) => t.id).filter((id) => !before.has(id))));
+}
+
 async function walkPlaces(only) {
   const all = await placeAddresses();
   for (const [tool, addresses] of Object.entries(all)) {
     if (only && !only(tool)) continue;
-    const p = placeTools.get(tool) ?? { prefix: '', owner: '', names: new Set() };
-    placeTools.set(tool, p);
-    for (const round of [1, 2]) {
-      for (const address of addresses) {
-        await page.keyboard.press('Escape');
-        const before = new Set((await page.evaluate(readTabs)).tabs.map((t) => t.id));
-        const ok = await openAddress(address);
-        await wait(1_400);
-        const s = await page.evaluate(readTabs);
-        if (ok !== true || !s.activeId) { if (round === 1) { unchecked.push(`${address}: did not open (${ok})`); console.log(`UNCHECKED ${address}: did not open (${ok})`); } continue; }
-        if (!p.prefix) { p.prefix = placePrefix(s.activeId); p.owner = s.activeId.split(':')[0]; }
-        const front = s.tabs.find((t) => t.id === s.activeId);
-        if (front && s.activeId.startsWith(p.prefix)) p.names.add(front.name);
-        judge(s, `opening ${address}${round === 2 ? ' again' : ''}`, new Set(s.tabs.map((t) => t.id).filter((id) => !before.has(id))));
-      }
-    }
+    for (const round of [1, 2]) for (const address of addresses) await visit(address, `opening ${address}${round === 2 ? ' again' : ''}`, round === 1);
+    const p = placeTools.get(tool) ?? { prefix: '' };
     console.log(`[places] ${tool}: ${addresses.length} places, tab ${p.prefix || '(none)'}`);
   }
   return Object.keys(all).length;
@@ -183,7 +207,17 @@ try {
   }
   const known = new Set(placeTools.keys());
   const later = await walkPlaces((tool) => !known.has(tool));
-  console.log(`[walk] ${tools + later} tools with places, ${[...placeTools.values()].reduce((n, p) => n + p.names.size, 0)} place names seen, ${commands.length} commands run`);
+  // The places with what they were given (a photo, a chat, a plan) that the walk saw links to, each once.
+  let withParams = 0;
+  for (const address of [...found]) {
+    if (opened.has(address) || withParams >= 80) continue;
+    withParams += 1;
+    await visit(address, `opening ${address} (a link the app showed)`);
+  }
+  console.log(`[walk] ${tools + later} tools with places, ${[...placeTools.values()].reduce((n, p) => n + p.names.size, 0)} place names seen, ${withParams} places with what they were given, ${commands.length} commands run`);
+  // A walk that found nothing checked nothing: that is not a pass.
+  if (!tools) notUnchecked('no tool\'s places were found (the core\'s place links)');
+  if (!commands.length) notUnchecked('no tool\'s Open or Show command was found (the tool registry)');
 } finally {
   await app?.close().catch(() => {});
 }
