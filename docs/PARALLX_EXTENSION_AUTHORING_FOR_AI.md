@@ -467,9 +467,10 @@ edit: draw it as a popover over the place (an element in your container with
 `role="dialog"`, `aria-modal="true"` and an `aria-label`; `api.ui.keepTabInside`
 while it is open; Escape closes it). It is
 not a tab, not a place and not a step of Back; the tab, its name and the
-trail stay. When it opens, note what had the keys (`document.activeElement`);
-when it closes, give the keys back to it, or to the same control drawn again
-(by its scene id), or to the page header's title.
+trail stay. When it opens, note what had the keys (`document.activeElement`)
+and move them into it (its first field); when it closes, give the keys back to
+what had them, or to the same control drawn again (the element with its scene
+id, `[data-px-id="<id>"]`), or to the page header's title.
 
 **Back and Forward** belong to the core. Do not bind Alt+Left, Alt+Right or
 the mouse's side buttons, and do not keep a list of where the person has been: move
@@ -1618,22 +1619,22 @@ export async function activate(api, context) {
     title: '<DISPLAY>',
     icon: ICON,
     places: PLACES,
-    createView(container, host) {
+    createView(container) {
       let links = [];
       const clear = () => { for (const d of links) d.dispose(); links = []; container.replaceChildren(); };
       return {
         show(location) {
           clear();
+          // Every screen's title is the kit's page header (it pads itself); the page below it is padded.
+          api.ui.createPageHeader(container, { title: titleOf(location.place) });
           const page = api.ui.createBlock(container, 'div');
           page.style.padding = '0 var(--px-space-6)';
-          // Every screen's title is the kit's page header.
-          api.ui.createPageHeader(page, { title: titleOf(location.place) });
           if (location.place === 'stats') {
             api.ui.createEmptyState(page, { headline: 'Nothing counted yet.', hint: 'Stats show here once there is something to count.' });
             return;
           }
-          // A link on the page moves this tab (host.go); Ctrl+click opens the place in a tab of its own.
-          const toStats = api.ui.createButton(page, { id: '<EXT_ID>.overview.stats', label: 'See Stats', onClick: () => host.go({ place: 'stats' }) });
+          // A link on the page moves this tab (the tool's go command, as host.go would); Ctrl+click opens it in a tab of its own.
+          const toStats = api.ui.createButton(page, { id: '<EXT_ID>.overview.stats', label: 'See Stats', command: '<EXT_ID>.go', args: ['stats'] });
           links.push(api.ui.bindPlaceLink(toStats, api.places.addressOf(TOOL, { place: 'stats' })));
         },
         dispose() { clear(); },
@@ -1645,7 +1646,7 @@ export async function activate(api, context) {
   context.subscriptions.push(api.views.registerViewProvider('<EXT_ID>.column', {
     createView(container) {
       const rows = PLACES.map((p) => {
-        const row = api.ui.createButton(container, { id: `<EXT_ID>.column.${p.id}`, label: p.title, kind: 'ghost', size: 'sm', onClick: () => api.places.open({ tool: TOOL, place: p.id }) });
+        const row = api.ui.createButton(container, { id: `<EXT_ID>.column.${p.id}`, label: p.title, kind: 'ghost', size: 'sm', command: '<EXT_ID>.go', args: [p.id] });
         row.dataset.place = p.id;
         return row;
       });
@@ -1660,6 +1661,7 @@ export async function activate(api, context) {
 
   // Every way in goes to the place: no tab of its own.
   context.subscriptions.push(api.commands.registerCommand('<EXT_ID>.open', () => api.places.open({ tool: TOOL })));
+  context.subscriptions.push(api.commands.registerCommand('<EXT_ID>.go', (place) => api.places.open({ tool: TOOL, place })));
 }
 
 export async function deactivate() {}
