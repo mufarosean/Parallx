@@ -3184,18 +3184,21 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   (`textGenerator.openHome`, `openCharacters`, `newCharacter`,
   `openStories`, `newStory`, `openTables`, `newTable`, `openSettings`),
   `parallx://creations/character?file=…`, a place's address. Also: every
-  Creations dropdown has a name, and a section's title opens and closes it
-  by Enter or Space. `main.js` went from 11143 to 11054 lines.
+  Creations dropdown has a name (the chat drawer's Directions scope
+  dropdown last, in a change made after the app runs and not driven on the
+  app), and a section's title opens and closes it by Enter or Space. `main.js` went from 11143 to 11054 lines.
   *Core changes, generic, each tested (`tests/unit/placesThingTrail.test.ts`):*
   `places.setTrail` (a thing's trail, built from the tool's places; refused
   for a place tab), `places.setTitle` (rename a thing's tab; refused for a
   place tab and for another tool's), `formerTabs` may list several older
   types, and the place view's host gives its tab's id (`host.editorId`).
   `parallx.d.ts` and the authoring guide (§4.3b) say so. A first version
-  exposed the rename as `editors.setEditorTitle`; the Browser has always
-  called that (it did nothing), so the Browser's tab names began to follow
-  its page and piece 2's I1 failed; the rename moved to `places.setTitle`
-  (23d7ccbd) and the Browser is as it was.
+  exposed the rename as `editors.setEditorTitle`; the Browser has called
+  that since 18897dd2 and it was never implemented, so the Browser's tab
+  names began to follow its page and piece 2's I1 failed (29/30); the
+  rename moved to `places.setTitle` (23d7ccbd) and the Browser is as it
+  was. `parallx.d.ts` still declares `editors.setEditorTitle`, as it did
+  before the piece, though no such function exists.
   *The calls the rule left, decided for him to overrule:* Stories, Tables
   and New Story are places; a table is a thing (named by its key); Chat
   Settings is a place over its chat; Chat Behaviour stays inside the
@@ -3205,35 +3208,52 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   in the Lorebooks view; Settings is titled "Settings" (was "Creations
   Settings"); a thing's name field is out of sight until Rename.
   *How it was checked:* the acceptance probe
-  `tests/probes/getting-around-creations-acceptance.mjs`, written first by
-  the app-verifier from the request (be616068), corrected twice for a fault
-  in its own reading, by the app-verifier, each in its own commit (every
-  commit of the piece carries this session, so git cannot tell who wrote
-  it): c3e89a92 (a button inside a radiogroup or tablist, the gallery's
-  Characters / Lorebooks switch, is not a hand-made back button; the
-  misreading was found by the builder and put to the verifier) and
-  d6553530 (T5: her name in the page header title counts, as well as a
-  visible Name field; the request makes the header every title). With
+  `tests/probes/getting-around-creations-acceptance.mjs`, written by the
+  app-verifier from the request and committed (be616068) 98 seconds before
+  the build's commit (a2b9284c); no run of that first text on the build
+  before the piece was logged. Every commit of the piece carries this
+  session, so git cannot tell who wrote which. It was changed twice, each
+  in its own commit, by the app-verifier, its author, each judged by it a
+  fault in its own reading: c3e89a92 (a button inside a radiogroup or
+  tablist, the gallery's Characters / Lorebooks switch, is not a hand-made
+  back button; the builder pointed at the misreading and put it to the
+  verifier), then d6553530: after 73b91581 put a thing's name field out
+  of sight, T5 failed (68/69, having passed 69/69 before), and its reading
+  was widened so that her name in the page header title counts as well as
+  a visible Name field (the request makes the header every title). With
   both: 5/69 on the build before the piece (20a4b1d3; the five guards),
-  69/69 on the final build (52a9dc0c). Pieces 1 to 9's probes on it: 23/23,
+  69/69 on the final build (52a9dc0c; run with T5's change just before it
+  was committed). Pieces 1 to 9's probes on it: 23/23,
   30/30 (I1 included), 59/59, 114/114, 78/78, 76/76, 41/41, 97/97, 53/53.
   Typecheck exit 0, build complete, vitest 765 files passed, 3 skipped,
-  with `tests/unit/creationsPlaces.test.ts` (11 tests) and
+  with `tests/unit/placesThingTrail.test.ts` (8 tests),
+  `tests/unit/creationsPlaces.test.ts` (11) and
   `tests/unit/creationsSectionToggle.test.ts` (1) new. The keyboard audit
   filtered to Creations, with its places and a character's tab added as
-  screens (7cecceb7): 0 on every count on 24 screens (before the fixes of
-  73b91581, mouseOnly 11 and popups 10; the build before the piece had
-  mouseOnly 10, tabHole 5 and a trap in Tables). Touch-drag all ok. The
-  visual-consistency probe: nothing rose; its baseline was not changed (it
-  already records Creations' title size as 0; its noHeader 1 for Creations
-  could now fall to 0, not lowered). Creations' own probes, run on 431c1afc
-  and on the build before the piece, gave the same on both:
-  creations-character-tools 28 pass, 10 fail, stopping at the same line (its
-  stand-in model returns no links); creations-directions 34/34;
-  creations-lore 16/17; extension-scenes exit 0 with every scene but
-  `creations-chat` and `creations-new-table`, which wait for a pick on
-  both; scene-probe the same four Search problems; scene-coverage
-  Creations 0 undeclared. Review by the correctness, modularity and access
+  screens (7cecceb7): 0 on every count on its 8 Creations screens (Home,
+  Characters, the Studio, Stories, New Story, Tables, Settings, a
+  character's tab; keys, touch and popups on each; no dialog was checked
+  and the light pass did not run; Lorebooks, Chat Settings, a chat and a
+  story's or table's tab were not screens). Before the fixes of 73b91581:
+  mouseOnly 11 and popups 10; the build before the piece had mouseOnly 10,
+  tabHole 5 and a trap in Tables. Touch-drag all ok. The
+  visual-consistency probe: nothing rose; Creations' noHeader now measures
+  0; its baseline was not changed (it already records Creations' title
+  size as 0; its noHeader 1 was not lowered). Creations' own probes ran on
+  7cecceb7 (the app code of 431c1afc), before 73b91581, 23d7ccbd and
+  52a9dc0c changed Creations, and on the build before the piece; they were
+  not run again on the final build. On both: creations-character-tools 28
+  pass, 10 fail (its first failure: the stand-in model is offered no
+  tools), stopping at the same line (a TypeError on a missing
+  `.cs-chat-edit`); creations-directions 34 pass, 0 fail, with one
+  screenshot timing out; creations-lore 16/17; scene-probe the same four
+  Search problems; scene-coverage Creations 0 undeclared (on the one
+  Creations screen it visits, Home). extension-scenes timed out on both
+  builds (exit 124, the app gone after `creations-studio`); a copy without
+  `creations-chat` and `creations-new-table` ran every other scene on
+  both, every renderer error a missing Ollama. creations-redesign, a report
+  without passes, differs as meant: the hand-made back buttons gone, Tables
+  opening on its list, Settings titled "Settings". Review by the correctness, modularity and access
   reviewers, each finding put to the skeptic: no modularity breach; fixed
   (f098e540) C1 (the field being typed in lost the keys when a draft
   became its own tab), C4 (New Table left the Tables list stale), A2 (the
@@ -3241,9 +3261,13 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   chat rows not reached by keyboard; their Delete shown only on hover).
   The app-verifier drove them in
   `tests/probes/creations-places-review-fixes-probe.mjs` (431c1afc, then
-  R1/R2 ab81acf8 and 63e5810c): 21/21 on 52a9dc0c, 20/21 on 23d7ccbd (R2c,
-  the story rename, fixed in 52a9dc0c); its first 15 checks gave 1/15 on
-  0f545f1a and 2/15 on 20a4b1d3.
+  R1/R2 ab81acf8 and 63e5810c): 21/21 on 52a9dc0c; 20/21 on 23d7ccbd, as
+  the verifier reported (R2c, the story rename, fixed in 52a9dc0c; its log
+  does not show which commit the build held); its first 15 checks gave
+  1/15 on 0f545f1a and 2/15 on 20a4b1d3. One run of it in the main
+  checkout, on new extension code over an older `dist/`, gave 18/21 (C1c
+  failing); the verifier set it aside for that mismatch, and C1c passed in
+  every run on a matching build.
   *Checks changed:* the acceptance probe's two readings (above); the
   keyboard audit's screens (7cecceb7, added only). Nothing else; no
   baseline raised, nothing skipped.

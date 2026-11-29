@@ -76,6 +76,7 @@ export function mountDirectionsScope(host, { ui, textarea, select, fieldWrap, th
     area.value = own ? list.get() : '';
     area.hidden = !own;
     const scope = select({
+      label: `${list.label}, where it comes from`,
       className: 'tg-drawer-select',
       layout: 'full',
       items: [{ value: FOLLOW_SETTINGS, label: 'Follow Settings (Default)' }, { value: OWN_LIST, label: "This Chat's Own List" }],
