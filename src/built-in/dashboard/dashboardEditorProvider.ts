@@ -224,8 +224,7 @@ class DashboardEditorPane implements IDisposable {
     // still reach Add widget / Edit layout / re-expand.
     // The title is the kit's page header, as on every screen: the keys land on it after a move.
     const header = createPageHeader(null, { title: pageName });
-    header.classList.add('dashboard-header');
-    header.dataset.role = 'pane-header';
+    header.classList.add('dashboard-header'); header.dataset.role = 'pane-header';
 
     const titleEl = header.querySelector('.px-page-header__title') as HTMLElement;
     titleEl.classList.add('dashboard-header__title');
