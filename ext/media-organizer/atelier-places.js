@@ -254,6 +254,9 @@ class AtelierPlaceView {
   }
 
   async show(location) {
+    // A photo, a plan or a sheet with none named (an address cut short) has nothing to show: its list, recorded so.
+    const listOfMissing = { detail: 'all', plan: 'plans', sheet: 'colour' }[location.place];
+    if (listOfMissing && !NUM.test(String((location.params && location.params.id) || ''))) { location = { place: listOfMissing }; this._host.replace(location); }
     const seq = ++this._seq;
     const key = drawKeyOf(location);
     if (key !== this._shown || !this._pane) {

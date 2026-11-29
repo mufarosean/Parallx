@@ -210,6 +210,8 @@ class CreationsPlaceView {
   }
 
   show(location) {
+    // A chat's settings with no chat named (an address cut short) has nothing to show: Home, recorded so.
+    if (location.place === 'chat-settings' && !(location.params && location.params.chat)) { location = { place: 'home' }; this._host.replace(location); }
     const same = this._loc && this._page && this._loc.place === location.place && sameParams(this._loc.params, location.params);
     if (same && !(location.place === 'studio' && _pendingStudio)) { this._loc = location; return; }
     this._loc = location;
