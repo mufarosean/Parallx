@@ -3307,16 +3307,17 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   The Browser: History opens once (the row, Ctrl+H and the command bring a
   tab already on History to the front; a second press while it opens
   opens nothing, `ext/browser/history-once.js`), the command brings the
-  History tab to the front (before, it turned a Browser tab behind
-  another to History and left it there; with no Browser tab it now opens
-  one on History, not the homepage), and a Browser tab is named for the
+  History tab to the front (it still turns the last Browser tab's page
+  to History, as before, replacing the page it was on; before, it left
+  that tab behind another; with no Browser tab it now opens one on
+  History, not the homepage), and a Browser tab is named for the
   page in it (History, the page's title) through `api.places.setTitle`
   (`ext/browser/tab-title.js`): it called `editors.setEditorTitle`, which
   the API does not have, so every Browser tab read "New Tab" (the fault
   piece 10's record named). The Browser's own Back for web pages is as it
   was.
-  *Generic core changes (named, tested):* an empty trail on a front place
-  gives the tool's crumb alone, marked current, its address the current
+  *Generic core changes (named, tested):* an empty trail (any place whose
+  `trailOf` gives `[]`) gives the tool's crumb alone, marked current, its address the current
   place (`src/services/places.ts`, `_crumbs`); an editor provider may give
   an `icon`, used when a tab has none of its own, so a restored tab keeps
   its type's icon (`src/api/bridges/editorsBridge.ts`, declared in
@@ -3373,9 +3374,15 @@ https://claude.ai/artifact/68M5KShRnf1jTgqsM89Hsq
   declared command, older); A2 and A6 refuted. The audit's popups 1:
   planner.newTask's focus does not come back to its opener, only when
   Planner is reached after the tool-page screen (its own screen gives 0).
-  Workspace Graph's tab tooltip reads "Tool editor: workspace-graph", an
+  Workspace Graph's side view is never shown: its manifest names
+  "view.explorer" (a view, not a container) as its container. Workspace
+  Graph's tab tooltip reads "Tool editor: workspace-graph", an
   internal name. `parallx.d.ts` still declares `editors.setEditorTitle`,
   which the API does not have. Settings has no link to a tool's page.
+  The counts here come from the app-verifier's runs; the claim check
+  found logs for the final runs (47/47, the audit, touch-drag, visual,
+  tools-list, I1), not for the earlier ones (14/47, 46/47, pieces 1–10,
+  C1/A4).
   *Only his machine can show:* Windows; his own tools and history.
 - *Next:* piece 12, the authoring guide rewritten for the point and a
   check that fails when a tool opens a place in a tab of its own, a tab
