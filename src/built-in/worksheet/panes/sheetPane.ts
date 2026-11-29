@@ -145,11 +145,14 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
 
   // Sheet appearance: re-skin the live engine when the setting changes
   // (toggle on any pane) or, in 'app' mode, when the workbench theme flips.
-  let scratchThemeBtn: HTMLButtonElement | null = null;
+  // Only the header showing a theme button repaints it: the older practice
+  // item's header, or the scratch bar's. A problem's header has none (its
+  // More Actions menu reads the appearance when it opens), so it is left as
+  // it is; rebuilding the older header there replaced the problem's bar.
+  let paintThemeControl: (() => void) | null = null;
   const applyAppearance = (appearance: SheetAppearance) => {
     host?.setDarkMode(resolveSheetDark(appearance));
-    if (item) renderItemHeader();
-    else if (scratchThemeBtn) paintSheetThemeButton(scratchThemeBtn);
+    paintThemeControl?.();
   };
   appearanceListeners.add(applyAppearance);
   const applyDecimals = (decimals: number | null) => host?.setDisplayDecimals(decimals);
@@ -689,6 +692,7 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
           return;
         }
         itemStarred = (await getStarred([itemId]).catch(() => new Set<number>())).has(itemId);
+        paintThemeControl = renderItemHeader;
         renderItemHeader();
         const open = await getOpenAttempt(itemId);
         const prior = open ? null : await getLatestWork(itemId);
@@ -707,7 +711,8 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
         bar.appendChild(el('span', 'ws-scratchbar__label', 'Scratch Sheet'));
         const spacer = el('div'); spacer.style.flex = '1';
         bar.appendChild(spacer);
-        scratchThemeBtn = makeSheetThemeButton();
+        const scratchThemeBtn = makeSheetThemeButton();
+        paintThemeControl = () => paintSheetThemeButton(scratchThemeBtn);
         bar.appendChild(scratchThemeBtn);
         bar.appendChild(iconBtn('file-spreadsheet', 'Export to Excel', {
           id: 'worksheet.sheet.export',
