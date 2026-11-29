@@ -156,6 +156,8 @@ interface Tab {
   seq: number;
   /** Where a move under way is taking the tab, while its tab is brought to the front. */
   going?: PlaceLocation;
+  /** The move whose place is being drawn: a `replace` from the view meanwhile refines that move, not a new one. */
+  showing?: number;
 }
 
 export interface PlaceMove {
@@ -240,9 +242,9 @@ export class PlacesService {
   /** Fires when a tool's places are registered or go. */
   readonly onDidChange: Event<void> = this._onDidChange.event;
 
-  private readonly _onDidMoveTab = new Emitter<string>();
+  private readonly _onDidMoveTab = new Emitter<{ readonly id: string; readonly refines: boolean }>();
   /** Fires with a tab's editor id when that tab is at another place (whether or not it is in front). */
-  readonly onDidMoveTab: Event<string> = this._onDidMoveTab.event;
+  readonly onDidMoveTab: Event<{ readonly id: string; readonly refines: boolean }> = this._onDidMoveTab.event;
 
   // ── Registration ─────────────────────────────────────────────────────
 
@@ -449,7 +451,7 @@ export class PlacesService {
     input.openInOwnTab = () => { void this.open(tool, theTab.location, { newTab: true }); };
     const host: PlaceViewHost = {
       go: (loc) => { void this._move(theTab, this._normalize(entry, loc), true); },
-      replace: (loc) => { this._record(theTab, this._normalize(entry, loc)); },
+      replace: (loc) => { this._record(theTab, this._normalize(entry, loc), false, theTab.showing !== undefined); },
       editorId: input.id,
     };
     theTab.location = location;
@@ -475,7 +477,9 @@ export class PlacesService {
     const changed = !sameLocation(tab.location, location);
     this._record(tab, location, force);
     if (changed || force || focus) {
+      tab.showing = seq;
       try { await tab.view?.show(location); } catch (err) { console.error(`[Places] ${tab.toolKey} could not show ${location.place}:`, err); }
+      if (tab.showing === seq) tab.showing = undefined;
     }
     if (focus && tab.container) {
       const container = tab.container;
@@ -484,7 +488,7 @@ export class PlacesService {
   }
 
   /** Name the tab, write its trail and address, and say the tool moved. */
-  private _record(tab: Tab, location: PlaceLocation, force = false): void {
+  private _record(tab: Tab, location: PlaceLocation, force = false, refines = false): void {
     const entry = this._entries.get(tab.toolKey);
     if (!entry) return;
     const changed = !sameLocation(tab.location, location);
@@ -497,7 +501,7 @@ export class PlacesService {
       this._currentByTool.set(tab.toolKey, tab.input.id);
       this._onDidMove.fire({ tool: tab.toolKey, location });
     }
-    if (changed || force) this._onDidMoveTab.fire(tab.input.id);
+    if (changed || force) this._onDidMoveTab.fire({ id: tab.input.id, refines });
   }
 
   /**

@@ -36,7 +36,10 @@ function makeWorld() {
   history = new NavigationHistory();
   history.setHost(host);
   const thing = (id: string) => { reopenable.add(id); show({ editorId: id, label: id, reopen: { typeId: 'file', data: { id } } }); };
-  const place = (p: string, tab = 'tool:main') => show({ editorId: tab, label: p, place: `parallx://place/tool/${p}` });
+  const place = (p: string, tab = 'tool:main', note?: { refines: boolean }) => {
+    if (!note) { show({ editorId: tab, label: p, place: `parallx://place/tool/${p}` }); return; }
+    open.set(tab, { editorId: tab, label: p, place: `parallx://place/tool/${p}` }); front = tab; history.note(note);
+  };
   const close = (id: string) => { open.delete(id); if (front === id) { front = [...open.keys()].pop(); history.note(); } };
   return { history, thing, place, close, reopenable, at: () => host.current()?.label, titles: () => titleFocus };
 }
@@ -58,6 +61,18 @@ describe('NavigationHistory', () => {
     expect(w.at()).toBe('calendar');
     expect(w.history.canGoForward).toBe(false);
     expect(w.titles()).toBe(4);
+  });
+
+  it('a place corrected while it was drawn (refines) takes its step, so one Back goes where he was', async () => {
+    w.place('stats'); w.place('chat-settings');
+    // The view sent the address cut short on to Home while drawing it: the same tab, noted as refining that move.
+    w.place('home', 'tool:main', { refines: true });
+    expect(w.history.snapshot()).toEqual({ labels: ['stats', 'home'], index: 1 });
+    await w.history.back();
+    expect(w.at()).toBe('stats');
+    // Not a refinement: a move of its own, a step of its own.
+    w.place('chat-settings'); w.place('home');
+    expect(w.history.snapshot().labels).toEqual(['stats', 'chat-settings', 'home']);
   });
 
   it('does not record its own moves, and a new step drops the steps ahead', async () => {

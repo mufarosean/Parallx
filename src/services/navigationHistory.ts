@@ -83,12 +83,13 @@ export class NavigationHistory {
   }
 
   /** Where he is may have changed: a tab came to the front, or a tab moved to another place. */
-  note(): void {
+  note(options?: { readonly refines?: boolean }): void {
     if (!this._started || this._moving || !this._host) return;
     const now = this._host.current();
     if (!now) return;
     const at = this._steps[this._index];
-    if (at && keyOf(at) === keyOf(now)) {
+    // `refines`: the same tab's move, corrected while it was drawn, takes that step's place.
+    if (at && (keyOf(at) === keyOf(now) || (options?.refines && at.editorId === now.editorId))) {
       this._steps[this._index] = now; // the same step, its name or saved state brought up to date
       this._onDidChange.fire();
       return;

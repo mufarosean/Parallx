@@ -149,6 +149,29 @@ describe('places', () => {
     expect([...h2.tabs.values()][0].input.name).toBe('Stats');
   });
 
+  it('a view that corrects the place while drawing it says so (refines); a later move of its own does not', async () => {
+    const svc2 = new PlacesService();
+    const h2 = makeHost(() => svc2);
+    let later: ((loc: PlaceLocation) => void) | undefined;
+    svc2.register('tool', {
+      id: 'demo', title: 'Demo', icon: 'calendar',
+      places: [{ id: 'home', title: 'Home' }, { id: 'stats', title: 'Stats' }, { id: 'detail', title: 'Detail' }],
+      createView: (_c, host) => {
+        later = (loc) => host.replace(loc);
+        return { show(loc) { if (loc.place === 'detail' && !loc.params?.id) host.replace({ place: 'home' }); }, dispose() { /* nothing */ } };
+      },
+    }, h2.host);
+    await svc2.open('demo', { place: 'stats' });
+    const moves: { refines: boolean }[] = [];
+    svc2.onDidMoveTab((e) => moves.push({ refines: e.refines }));
+    await svc2.open('demo', { place: 'detail' });
+    expect(svc2.current('demo')).toEqual({ place: 'home' });
+    expect(moves).toEqual([{ refines: false }, { refines: true }]); // the move to Detail, then its correction to Home
+    moves.length = 0;
+    later?.({ place: 'stats' });
+    expect(moves).toEqual([{ refines: false }]);
+  });
+
   it('a place opens with what it was given (a list), carried in its address and the trail', async () => {
     await svc.open('demo', { place: 'stats', params: { list: 'overdue' } });
     const tab = [...h.tabs.values()][0].input;

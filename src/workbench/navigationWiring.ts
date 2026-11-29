@@ -62,8 +62,9 @@ export function wireNavigation(
       const group = editorPart.activeGroup;
       const container = group?.element.querySelector<HTMLElement>('.editor-pane-container');
       if (!group || !container) return;
-      // A page with the kit's header: the keys on its title (a place's move already put them there).
-      if (container.querySelector('.px-page-header__title')) { focusPageTitle(container); return; }
+      // A page with the kit's header on screen: the keys on its title (a place's move already put them there).
+      // A header the person hid (a Dashboard's) has no box: the pane takes the keys.
+      if (container.querySelector('.px-page-header__title')?.getClientRects().length) { focusPageTitle(container); return; }
       group.activePane?.focus();
     },
   });
@@ -72,7 +73,8 @@ export function wireNavigation(
   // Alt+Left moves what has the keys in a keyboard's drag; only a press nothing took goes back.
   subs.push(yieldKeysToPage(GO_BACK_COMMAND), yieldKeysToPage(GO_FORWARD_COMMAND));
   subs.push(editorService.onDidActiveEditorChange(() => navigationHistory.note()));
-  subs.push(places.onDidMoveTab((id) => { if (editorPart.activeGroup?.model.activeEditor?.id === id) navigationHistory.note(); }));
+  // A place the view corrected while drawing it (an address cut short sent to its list) is the same step, not one more.
+  subs.push(places.onDidMoveTab(({ id, refines }) => { if (editorPart.activeGroup?.model.activeEditor?.id === id) navigationHistory.note({ refines }); }));
   afterStartup(() => navigationHistory.start());
 
   // A tool turned off: its places and tabs leave the record (not only once a press stumbles on them).
