@@ -31,4 +31,11 @@ describe('History opens once', () => {
     await Promise.all([showHistoryOnce(h), showHistoryOnce(h)]);
     expect(opened).toBe(1);
   });
+
+  it('History opened in a tab behind another comes to the front', async () => {
+    const panes = new Map([['tab:5', { url: 'https://example.org' }]]);
+    const focused: string[] = [];
+    await showHistoryOnce({ panes, pendingUrls: new Map(), editorIdOf: idOf(['b:t:tab:5']), focusEditor: async (id: string) => { focused.push(id); }, open: () => { panes.get('tab:5')!.url = 'about:history'; } });
+    expect(focused).toEqual(['b:t:tab:5']);
+  });
 });

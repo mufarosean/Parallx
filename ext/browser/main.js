@@ -1889,7 +1889,7 @@ function registerCommands(api, context) {
   reg('browser.newTab', () => openTab(undefined, { private: !!(_activePane && !_activePane.disposed && _activePane.isPrivate) }));
   reg('browser.newPrivateTab', () => openTab(undefined, { private: true }));
   reg('browser.openBookmarks', () => withActive((p) => p.navigate('about:bookmarks')));
-  reg('browser.openHistory', () => showHistory(() => withActive((p) => p.navigate('about:history'))));
+  reg('browser.openHistory', () => showHistory(() => (_activePane && !_activePane.disposed ? _activePane.navigate('about:history') : openTab('about:history'))));
   reg('browser.openShields', () => withActive((p) => p.navigate('about:shields')));
   reg('browser.openUrl', (...args) => { const u = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url); return openTab(u || undefined); });
   reg('browser.focusAddress', () => withActive((p) => p.focusAddress()));
