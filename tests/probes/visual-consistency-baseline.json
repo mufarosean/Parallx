@@ -162,9 +162,9 @@
     "offRadius": 0,
     "offHeight": 0,
     "uppercase": 0,
-    "clipped": 2,
+    "clipped": 0,
     "twoPrimaries": 0,
-    "noHeader": 1,
+    "noHeader": 0,
     "titleSize": 0
   },
   "Settings": {
@@ -188,7 +188,7 @@
     "uppercase": 0,
     "clipped": 0,
     "twoPrimaries": 0,
-    "noHeader": 1,
+    "noHeader": 0,
     "titleSize": 0
   },
   "Budget": {
