@@ -158,10 +158,14 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
   const applyDecimals = (decimals: number | null) => host?.setDisplayDecimals(decimals);
   decimalsListeners.add(applyDecimals);
   const modeObserver = new MutationObserver(() => {
-    if (getSheetAppearance() === 'app') host?.setDarkMode(appIsDark());
+    if (getSheetAppearance() !== 'app') return;
+    host?.setDarkMode(appIsDark());
+    paintThemeControl?.();
   });
   modeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-px-mode'] });
 
+  /** The older item header's theme button, repainted in place so a flip keeps the header (and the keyboard's place in it). */
+  let itemThemeBtn: HTMLButtonElement | null = null;
   const renderItemHeader = () => {
     if (!item) return;
     headerHost.replaceChildren();
@@ -172,7 +176,8 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
     titleRow.appendChild(spacer);
 
     titleRow.appendChild(starBtn(item.id, itemStarred, (on) => { itemStarred = on; }, { id: 'worksheet.sheet.star' }));
-    titleRow.appendChild(makeSheetThemeButton());
+    itemThemeBtn = makeSheetThemeButton();
+    titleRow.appendChild(itemThemeBtn);
 
     if (mode === 'working') {
       titleRow.appendChild(iconBtn('file-spreadsheet', 'Export to Excel', {
@@ -692,7 +697,7 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
           return;
         }
         itemStarred = (await getStarred([itemId]).catch(() => new Set<number>())).has(itemId);
-        paintThemeControl = renderItemHeader;
+        paintThemeControl = () => { if (itemThemeBtn) paintSheetThemeButton(itemThemeBtn); };
         renderItemHeader();
         const open = await getOpenAttempt(itemId);
         const prior = open ? null : await getLatestWork(itemId);
