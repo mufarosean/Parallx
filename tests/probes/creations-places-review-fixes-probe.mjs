@@ -22,8 +22,8 @@
 //       name field in sight; the header's Rename (mouse) puts the keys in the
 //       name field and shows it; a new name typed and Tab away: the tab, the
 //       header and the file on disk read it, the field out of sight again.
-//   R2  The same on a story's own tab (a and b; its c is not yet asserted: a
-//       story's save reaches the disk but not its tab or header).
+//   R2  The same on a story's own tab.
+//   R1c and R2c also read the trail under the tabs: its last step is the new name.
 // Screenshots of the focused rows (dark) in shots/.
 //
 // Run against a build (default: this checkout; PARALLX_PROBE_BUILD names another
@@ -84,6 +84,14 @@ async function closeAll() {
 /** The tabs a person sees, and which is in front. */
 const tabs = () => page.evaluate(() => [...document.querySelectorAll('.editor-group .ui-tab')].filter((t) => !t.classList.contains('ui-tab--leaving') && t.getClientRects().length && !t.closest('.editor-pane-container')).map((t) => ({ id: t.dataset.tabId ?? '', label: (t.querySelector('.ui-tab-label')?.textContent ?? '').trim(), active: t.classList.contains('ui-tab--active') })));
 const front = async () => (await tabs()).find((t) => t.active) ?? null;
+/** The trail under the tabs of the group in front: its steps' labels. */
+const trailNow = () => page.evaluate(() => {
+  const act = [...document.querySelectorAll('.editor-group .ui-tab.ui-tab--active')].find((t) => t.getClientRects().length && !t.closest('.editor-pane-container'));
+  const group = act?.closest('.editor-group');
+  const ribbon = group?.querySelector('.editor-ribbon');
+  if (!ribbon || !ribbon.getClientRects().length || ribbon.classList.contains('hidden')) return [];
+  return [...ribbon.querySelectorAll('.parallx-breadcrumb-item')].filter((c) => c.getClientRects().length).map((c) => ((c.querySelector('.breadcrumb-label, [class*="label"]') ?? c).textContent ?? '').trim());
+});
 /** Where the keys are. */
 const focusNow = () => page.evaluate(() => { const a = document.activeElement; return a ? { tag: a.tagName, cls: String(a.className ?? ''), label: a.getAttribute('aria-label') ?? '', value: 'value' in a ? String(a.value) : null, inPane: !!a.closest('.editor-pane-container'), inColumn: !!a.closest('.view[data-view-id="textGenerator.home"]') } : null; });
 async function showColumn() {
@@ -304,11 +312,10 @@ try {
     const tab2 = await front();
     const r2 = await nameRead();
     const disk = await onDisk();
-    // A story's save does not yet tell its tab and header (73b91581: on disk only); its c check waits for that fix.
-    if (what === 'story') continue;
-    check(`${tag}c ${what}: "${newName}" typed, Tab away: the tab is named "${newName}", the header reads "${newName}", the file on disk has it, the name field out of sight again`,
-      !!r1?.focusInField && tab2?.label === newName && tab2.id.includes(`:${kind}:`) && r2?.header === newName && disk && r2.shownFields.length === 0,
-      { tab: tab2, header: r2?.header, shownFields: r2?.shownFields, disk, chars: what === 'character' ? await charNames() : undefined });
+    const trail2 = await trailNow();
+    check(`${tag}c ${what}: "${newName}" typed, Tab away: the tab is named "${newName}", the header reads "${newName}", the trail ends "${newName}", the file on disk has it, the name field out of sight again`,
+      !!r1?.focusInField && tab2?.label === newName && tab2.id.includes(`:${kind}:`) && r2?.header === newName && trail2[trail2.length - 1] === newName && !trail2.includes(oldName) && disk && r2.shownFields.length === 0,
+      { tab: tab2, header: r2?.header, trail: trail2, shownFields: r2?.shownFields, disk, chars: what === 'character' ? await charNames() : undefined });
   }
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
