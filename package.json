@@ -20,7 +20,8 @@
     "test:ai-eval:report": "node tests/ai-eval/aggregate.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test:unit": "npx vitest run",
-    "test:unit:watch": "npx vitest"
+    "test:unit:watch": "npx vitest",
+    "check:getting-around": "node scripts/build.mjs && xvfb-run -a node tests/probes/getting-around-rule-check.mjs"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.3",
