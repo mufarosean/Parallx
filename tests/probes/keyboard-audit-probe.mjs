@@ -63,7 +63,7 @@ const SCREENS = [
   ['ext:textGenerator.openCharacters'], ['ext:textGenerator.newCharacter'], ['ext:textGenerator.openStories'], ['ext:textGenerator.newStory'], ['ext:textGenerator.openTables'], ['ext:textGenerator.openSettings'],
   ['canvas.openAppLink', 'parallx://creations/character?file=ada-lovelace.json'],
   // Tools and Extensions' list and a tool's page are places in one tab (getting around piece 11): a tool's page (its address, as a page link opens it), and the Browser's History page, audited as screens too.
-  ['canvas.openAppLink', 'parallx://place/tools/tool?id=parallx.planner'], ['ext:browser.openHistory'],
+  ['canvas.openAppLink', 'parallx://place/tools/tool?id=parallx.planner'], ['ext:browser.openUrl', 'about:history'],
   // Seeded content (audit-seed.mjs): what an empty workspace never shows.
   ['seed:page'], ['seed:conceptMap'], ['seed:database'], ['seed:study.progress'], ['seed:study.subject'], ['seed:study.unit'], ['seed:study.unit.picker'], ['seed:study.unit.matches'], ['seed:study.plan'], ['seed:study.plan.sheet'], ['seed:flashcards.deck'], ['seed:flashcards.study'], ['seed:imageEditor'], ['seed:imageEditor.generate'], ['seed:imageEditor.masks'], ['seed:imageEditor.masks.subject'], ['seed:plan.masks'], ['seed:plan.masks.words'], ['seed:clipEditor'], ['seed:chat'], ['seed:chat.timing'], ['seed:chat.citation'],
   // Painting Plans (behind the art tools setting, which the seed turns on).
