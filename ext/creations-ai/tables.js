@@ -7,7 +7,7 @@
 // Table" control the Studio and the Story Writer put beside a text field
 // to drop a roll into it. Design and gates: docs/CREATIONS_AI.md, slice 4.
 
-import { injectStudioStyles } from './studio.js';
+import { injectStudioStyles } from './studio.js'; import { wireSectionToggle } from './section-toggle.js';
 import { parseTables, evaluate, roll, listNames, STARTER_TABLE, CHARACTER_SEEDS_TABLE, CHARACTER_SEEDS_NAME } from './tables-core.js';
 
 const STYLE_ID = 'creations-tables-styles';
@@ -320,10 +320,12 @@ export function renderTablePane(container, parallx, ctx, deps) {
     const sroot = el('div', 'cs-section');
     const shead = el('div', 'cs-section-head');
     const m = el('span', 'cs-section-meta', { text: meta });
-    shead.append(el('span', 'cs-section-chev', { html: icon('chevron-down', 14) }), el('span', 'cs-section-title', { text: title }), m);
+    const t = el('span', 'cs-section-title', { text: title });
+    shead.append(el('span', 'cs-section-chev', { html: icon('chevron-down', 14) }), t, m);
     const body = el('div', 'cs-section-body');
     sroot.append(shead, body);
     shead.addEventListener('click', () => sroot.classList.toggle('cs-section--closed'));
+    wireSectionToggle(sroot, t);
     return { root: sroot, body, setMeta: (t) => { m.textContent = t; } };
   }
   function showErrors(list) {
@@ -425,7 +427,7 @@ export function attachTableRoll(parallx, deps, fs, workspaceUri, textarea) {
   injectTablesStyles();
   const { el, tgSelect } = deps;
   const host = el('span', 'tb-roll');
-  const sel = tgSelect(parallx, { layout: 'inline', title: 'Drop one roll of a table into this field', items: [{ value: '', label: 'Roll A Table' }], value: '', onChange: (v) => { if (v) void insert(v); } });
+  const sel = tgSelect(parallx, { label: 'Roll A Table', layout: 'inline', title: 'Drop one roll of a table into this field', items: [{ value: '', label: 'Roll A Table' }], value: '', onChange: (v) => { if (v) void insert(v); } });
   host.appendChild(sel.element);
   let loaded = false;
   async function refresh() {

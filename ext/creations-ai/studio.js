@@ -23,7 +23,7 @@ import {
 import { pendingChatEdit, fieldListText } from './character-tool-core.js';
 import { createPortrait, updatePortrait, hueOf, PORTRAIT_HUES, createDots, CREATIONS_PARTS_CSS } from './portrait.js';
 import { latitudeItems, coerceLatitude } from './latitude.js';
-import { mountTestDrive, refreshLiveTestDrive } from './drive.js'; import { createModelRoute } from './model-route.js'; import { createShortFieldPass } from './studio-complete.js';
+import { mountTestDrive, refreshLiveTestDrive } from './drive.js'; import { createModelRoute } from './model-route.js'; import { createShortFieldPass } from './studio-complete.js'; import { wireSectionToggle } from './section-toggle.js';
 
 const STYLE_ID = 'creations-studio-styles';
 const AUTOSAVE_MS = 800;
@@ -94,7 +94,7 @@ export function injectStudioStyles() {
 .cs-error { display: flex; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); color: var(--px-danger); }
 .cs-section { border-top: 1px solid var(--px-divider); padding-top: var(--px-space-3); }
 .cs-section-head { display: flex; align-items: center; gap: var(--px-space-2); cursor: pointer; user-select: none; min-height: 24px; }
-.cs-section-title { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
+.cs-section-title { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); border-radius: var(--px-radius-sm); } .cs-section-title:focus-visible { outline: none; box-shadow: var(--px-ring); }
 .cs-section-meta { font-size: var(--px-text-xs); color: var(--px-text-muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-section-chev { color: var(--px-text-muted); display: inline-flex; transition: transform .12s; }
 .cs-section--closed .cs-section-chev { transform: rotate(-90deg); }
@@ -375,11 +375,11 @@ export function renderStudioPane(container, parallx, ctx, deps) {
 
   const engine = el('div', 'cs-engine');
   engine.appendChild(el('span', null, { text: 'Model' }));
-  const modelSelect = tgSelect(parallx, { layout: 'flex', onChange: (v) => { state.engine.modelId = v || ''; void persistEngine({ forgeModelId: v || '' }); } });
+  const modelSelect = tgSelect(parallx, { label: 'Model', layout: 'flex', onChange: (v) => { state.engine.modelId = v || ''; void persistEngine({ forgeModelId: v || '' }); } });
   engine.appendChild(modelSelect.element);
   engine.appendChild(el('span', null, { text: 'Context' }));
   const ctxSelect = tgSelect(parallx, {
-    layout: 'ctx',
+    label: 'Context', layout: 'ctx',
     title: 'Context window for Studio generations',
     items: (deps.ctxPresets || []).map((p) => ({ value: String(p.value), label: p.label })),
     onChange: (v) => { state.engine.numCtx = Number(v) || 0; void persistEngine({ forgeContextWindow: Number(v) || 0 }); },
@@ -480,7 +480,7 @@ export function renderStudioPane(container, parallx, ctx, deps) {
     head.append(chev, t, m);
     const body = el('div', 'cs-section-body');
     sroot.append(head, body);
-    head.addEventListener('click', () => sroot.classList.toggle('cs-section--closed'));
+    head.addEventListener('click', () => sroot.classList.toggle('cs-section--closed')); wireSectionToggle(sroot, t); // the mouse; the keys
     return {
       root: sroot, head, body, meta: m, title: t,
       open: () => sroot.classList.remove('cs-section--closed'),
@@ -841,7 +841,7 @@ export function renderStudioPane(container, parallx, ctx, deps) {
     const pickerRow = (label, key, options) => {
       const row = el('div', 'tg-forge-row');
       row.appendChild(el('span', 'tg-forge-row-label', { text: label }));
-      const sel = tgSelect(parallx, { layout: 'flex', items: [F.RANDOM, ...options].map((o) => ({ value: o, label: o })), value: d[key], onChange: (v) => { d[key] = v; touched(); } });
+      const sel = tgSelect(parallx, { label, layout: 'flex', items: [F.RANDOM, ...options].map((o) => ({ value: o, label: o })), value: d[key], onChange: (v) => { d[key] = v; touched(); } });
       selects[key] = sel; pickerLists[key] = options;
       row.append(sel.element, lockFor(key));
       host.appendChild(row);

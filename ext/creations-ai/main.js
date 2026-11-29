@@ -2156,6 +2156,8 @@ ${CREATIONS_PARTS_CSS}
 .cr-thing-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
 .cr-thing-body > .tg-chat, .cr-thing-body > .tg-cc, .cr-thing-body > .cr-cast-page { height: 100%; }
 .cr-thing .tg-ce-header { display: none; }
+.cr-thing:not(.cr-named) > .cr-thing-head .px-page-header__actions { display: none; }
+.cr-thing.cr-named:not(.cr-renaming) .cs-title:not(:focus):not(:placeholder-shown) { display: none; }
 .cr-hero-head { margin-bottom: var(--px-space-4); }
 @container (max-width: 980px) { .cr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cr-grid--lore { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 720px) { .cr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -4760,11 +4762,11 @@ function notifyGen(g, kind) {
  * `items` are { value, label } pairs. `layout`: 'inline' | 'flex' |
  * 'full' | 'ctx' — maps to the tg-dd-- wrapper classes.
  */
-function tgSelect(parallx, { className = '', layout = 'full', title = '', items = [], value = '', onChange = null } = {}) {
+function tgSelect(parallx, { className = '', layout = 'full', label = '', title = '', items = [], value = '', onChange = null } = {}) {
   if (parallx?.ui?.createDropdown) {
     const host = el('span', `tg-dd tg-dd--${layout}`);
     if (title) host.title = title;
-    const dd = parallx.ui.createDropdown(host, { items, selected: value });
+    const dd = parallx.ui.createDropdown(host, { items, selected: value, ...(label || title ? { ariaLabel: label || title } : {}) });
     if (onChange) dd.onDidChange(onChange);
     return {
       element: host,
@@ -4775,6 +4777,7 @@ function tgSelect(parallx, { className = '', layout = 'full', title = '', items 
   }
   const sel = el('select', className);
   if (title) sel.title = title;
+  if (label || title) sel.setAttribute('aria-label', label || title);
   const fill = (list) => {
     sel.innerHTML = '';
     for (const it of list) {
@@ -5008,7 +5011,7 @@ function renderChatEditor(container, parallx, input) {
 
   const toolbar = el('div', 'tg-chat-toolbar');
   const modelLabel = el('span', 'tg-chat-toolbar-label', { text: 'Model' });
-  const modelSelect = tgSelect(parallx, {
+  const modelSelect = tgSelect(parallx, { label: 'Model',
     className: 'tg-chat-toolbar-select',
     layout: 'inline',
     onChange: (v) => {
@@ -5033,7 +5036,7 @@ function renderChatEditor(container, parallx, input) {
     ctxSelect.value = value;
   }
   const ctxLabel = el('span', 'tg-chat-toolbar-label', { text: 'Ctx' });
-  const ctxSelect = tgSelect(parallx, {
+  const ctxSelect = tgSelect(parallx, { label: 'Context',
     className: 'tg-chat-toolbar-select',
     layout: 'inline',
     title: 'Context window for this thread: sets both the token budget and Ollama num_ctx (lower = faster, less VRAM)',
@@ -6277,7 +6280,7 @@ function renderChatEditor(container, parallx, input) {
     body.appendChild(mkField('Message text to add/send when button is clicked:', msgInput)); tgDeclare(msgInput, 'textGenerator.chat.customShortcut.message', { label: 'Message text' });
 
     // Insertion type
-    const insertSelect = tgSelect(parallx, {
+    const insertSelect = tgSelect(parallx, { label: 'Insertion type',
       layout: 'full',
       items: [
         { value: 'replace', label: 'Replace existing reply box text (if any)' },
@@ -6289,7 +6292,7 @@ function renderChatEditor(container, parallx, input) {
     body.appendChild(mkField('Insertion type (what happens when you click the shortcut):', insertSelect.element));
 
     // Auto-send
-    const autoSendSelect = tgSelect(parallx, {
+    const autoSendSelect = tgSelect(parallx, { label: 'Auto-send',
       layout: 'full',
       items: [
         { value: 'yes', label: 'Yes, Send on Click' },
@@ -6300,7 +6303,7 @@ function renderChatEditor(container, parallx, input) {
     body.appendChild(mkField('Auto-send?', autoSendSelect.element));
 
     // Clear after send
-    const clearSelect = tgSelect(parallx, {
+    const clearSelect = tgSelect(parallx, { label: 'Clear reply box after sending',
       layout: 'full',
       items: [
         { value: 'yes', label: 'Yes, Clear It' },
@@ -8052,7 +8055,7 @@ function renderChatEditor(container, parallx, input) {
     bodyEl.appendChild(fieldWrap('Your name', yourNameInput, 'Used for {{user}} substitution and your message labels.'));
 
     // ── Type as ──
-    const typeAsSelect = tgSelect(parallx, {
+    const typeAsSelect = tgSelect(parallx, { label: 'Type as',
       className: 'tg-drawer-select',
       layout: 'full',
       items: [
@@ -8256,7 +8259,7 @@ function renderChatEditor(container, parallx, input) {
     bodyEl.appendChild(el('hr', 'tg-drawer-sep'));
 
     // ── Writing preset override ──
-    const presetSel = tgSelect(parallx, {
+    const presetSel = tgSelect(parallx, { label: 'Writing style (this chat)',
       className: 'tg-drawer-select',
       layout: 'full',
       items: [
@@ -8271,7 +8274,7 @@ function renderChatEditor(container, parallx, input) {
     const drawerStylePreview = mountStylePreview(presetWrap, parallx.ui, { get value() { return presetSel.value || currentSettings?.defaultWritingPreset || 'immersive-rp'; } }, { idBase: 'textGenerator.chat.drawer.style', customText: () => currentSettings?.customWritingStyle || '' });
 
     // ── Response length override ──
-    const lenSel = tgSelect(parallx, {
+    const lenSel = tgSelect(parallx, { label: 'Response length (this chat)',
       className: 'tg-drawer-select',
       layout: 'full',
       items: [
@@ -9748,7 +9751,7 @@ function renderSettingsPage(container, parallx) {
     if (hint) group.appendChild(el('div', 'tg-form-hint', { text: hint }));
 
     if (inputType === 'select' && opts.options) {
-      const dd = tgSelect(parallx, {
+      const dd = tgSelect(parallx, { label,
         className: 'tg-form-select', layout: 'full', onChange: opts.onChange || null,
         items: opts.options.map((opt) => ({ value: opt.value, label: opt.label || opt.value })),
       });
@@ -10053,7 +10056,7 @@ function renderCharacterEditor(container, parallx, input) {
     roleInput,
   ));
 
-  const lengthSelect = tgSelect(parallx, {
+  const lengthSelect = tgSelect(parallx, { label: 'Strict message length limit',
     className: 'tg-ce-select',
     layout: 'full',
     items: [
@@ -10091,7 +10094,7 @@ function renderCharacterEditor(container, parallx, input) {
     voiceAnchorInput,
   ));
 
-  const presetSelect = tgSelect(parallx, {
+  const presetSelect = tgSelect(parallx, { label: 'Writing style',
     className: 'tg-ce-select', layout: 'full', onChange: () => void cardStylePreview.refresh(),
     items: Object.entries(WRITING_PRESETS).map(([key, p]) => ({ value: key, label: p.label })),
   });
@@ -10110,7 +10113,7 @@ function renderCharacterEditor(container, parallx, input) {
   root.appendChild(presetField);
 
   // Point of view override — stacks under the writing preset.
-  const povSelect = tgSelect(parallx, {
+  const povSelect = tgSelect(parallx, { label: 'Point of view',
     className: 'tg-ce-select',
     layout: 'full',
     items: Object.entries(POV_OPTIONS).map(([key, p]) => ({ value: key, label: p.label })),
@@ -10267,7 +10270,7 @@ function renderCharacterEditor(container, parallx, input) {
   // Lorebooks textarea removed — replaced by the checkbox list lifted to top.
 
   // Context method
-  const fitSelect = tgSelect(parallx, {
+  const fitSelect = tgSelect(parallx, { label: 'Context method',
     className: 'tg-ce-select',
     layout: 'full',
     items: [
@@ -10279,7 +10282,7 @@ function renderCharacterEditor(container, parallx, input) {
   moreSection.appendChild(field('Context-fit method', 'How to handle conversations longer than the context window. Overrides the global default.', fitSelect.element));
 
   // Extended memory
-  const memorySelect = tgSelect(parallx, {
+  const memorySelect = tgSelect(parallx, { label: 'Extended character memory',
     className: 'tg-ce-select',
     layout: 'full',
     items: [
@@ -10542,7 +10545,7 @@ function renderChatSettingsPage(container, parallx, input) {
   identitySection.appendChild(nameRow);
   const personaRow = el('div', 'tg-cs-row');
   personaRow.appendChild(el('div', 'tg-cs-label', { text: 'Type As' }));
-  const personaSelect = tgSelect(parallx, { className: 'tg-cs-select', layout: 'full' });
+  const personaSelect = tgSelect(parallx, { label: 'Type As', className: 'tg-cs-select', layout: 'full' });
   personaRow.appendChild(personaSelect.element);
   identitySection.appendChild(personaRow);
   identitySection.appendChild(el('div', 'tg-cs-hint', {
@@ -10562,7 +10565,7 @@ function renderChatSettingsPage(container, parallx, input) {
   generationSection.appendChild(el('div', 'tg-cs-section-title', { text: 'Model' }));
   const modelRow = el('div', 'tg-cs-row');
   modelRow.appendChild(el('div', 'tg-cs-label', { text: 'Model' }));
-  const modelSelect = tgSelect(parallx, { className: 'tg-cs-select', layout: 'full' });
+  const modelSelect = tgSelect(parallx, { label: 'Model', className: 'tg-cs-select', layout: 'full' });
   modelRow.appendChild(modelSelect.element);
   generationSection.appendChild(modelRow);
   generationSection.appendChild(el('div', 'tg-cs-hint', {

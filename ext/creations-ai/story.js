@@ -12,7 +12,7 @@
 // drives this file with a stubbed model and file system.
 
 import { createPortrait, hueOf } from './portrait.js';
-import { injectStudioStyles } from './studio.js';
+import { injectStudioStyles } from './studio.js'; import { wireSectionToggle } from './section-toggle.js';
 import {
   newStory, emptyBrief, POVS, TENSES, BEAT_LENGTHS, castEntryFromCharacter,
   buildBeatMessages, buildMemoryMessages, cleanBeat, storyMarkdown, storyFileName, storyWords,
@@ -275,17 +275,17 @@ export function renderStoryPane(container, parallx, ctx, deps) {
   const castField = el('div', 'cs-field');
   castField.appendChild(el('div', 'cs-label', { text: 'Cast' }));
   const castRow = el('div', 'st-cast');
-  const castAdd = tgSelect(parallx, { layout: 'inline', title: 'Add a character from your roster', items: [{ value: '', label: 'Add Character' }], value: '', onChange: (v) => { if (v) { void addCast(v); } } });
+  const castAdd = tgSelect(parallx, { label: 'Add Character', layout: 'inline', title: 'Add a character from your roster', items: [{ value: '', label: 'Add Character' }], value: '', onChange: (v) => { if (v) { void addCast(v); } } });
   castField.append(castRow);
   const castHint = el('div', 'cs-hint', { text: 'Characters from the Studio. The writer gets their portrait, voice and drives.' });
   castField.append(castHint);
   const note = textarea("Author's Note", 'Holds for every beat, e.g. "No storms until chapter three." or "Keep the dog alive."', 2, (v) => { state.story.brief.authorsNote = v; });
   const engine = el('div', 'cs-engine');
   engine.appendChild(el('span', null, { text: 'Model' }));
-  const modelSelect = tgSelect(parallx, { layout: 'flex', onChange: (v) => { state.engine.modelId = v || ''; void persistEngine({ storyModelId: v || '' }); } });
+  const modelSelect = tgSelect(parallx, { label: 'Model', layout: 'flex', onChange: (v) => { state.engine.modelId = v || ''; void persistEngine({ storyModelId: v || '' }); } });
   engine.appendChild(modelSelect.element);
   engine.appendChild(el('span', null, { text: 'Context' }));
-  const ctxSelect = tgSelect(parallx, { layout: 'ctx', title: 'Context window for story beats', items: (deps.ctxPresets || []).map((p) => ({ value: String(p.value), label: p.label })), onChange: (v) => { state.engine.numCtx = Number(v) || 0; void persistEngine({ storyContextWindow: Number(v) || 0 }); } });
+  const ctxSelect = tgSelect(parallx, { label: 'Context', layout: 'ctx', title: 'Context window for story beats', items: (deps.ctxPresets || []).map((p) => ({ value: String(p.value), label: p.label })), onChange: (v) => { state.engine.numCtx = Number(v) || 0; void persistEngine({ storyContextWindow: Number(v) || 0 }); } });
   engine.appendChild(ctxSelect.element);
   brief.body.append(premise.field, grid, selects, castField, note.field, engine);
 
@@ -355,10 +355,12 @@ export function renderStoryPane(container, parallx, ctx, deps) {
     const sroot = el('div', `cs-section${closed ? ' cs-section--closed' : ''}`);
     const shead = el('div', 'cs-section-head');
     const m = el('span', 'cs-section-meta', { text: meta });
-    shead.append(el('span', 'cs-section-chev', { html: icon('chevron-down', 14) }), el('span', 'cs-section-title', { text: name }), m);
+    const t = el('span', 'cs-section-title', { text: name });
+    shead.append(el('span', 'cs-section-chev', { html: icon('chevron-down', 14) }), t, m);
     const body = el('div', 'cs-section-body');
     sroot.append(shead, body);
     shead.addEventListener('click', () => sroot.classList.toggle('cs-section--closed'));
+    wireSectionToggle(sroot, t);
     return { root: sroot, body, meta: m, open: () => sroot.classList.remove('cs-section--closed'), close: () => sroot.classList.add('cs-section--closed'), setMeta: (t) => { m.textContent = t; } };
   }
   function autogrow(area) {
@@ -392,7 +394,7 @@ export function renderStoryPane(container, parallx, ctx, deps) {
   function selectField(label, items, value, onChange) {
     const field = el('div', 'cs-field');
     field.appendChild(el('div', 'cs-label', { text: label }));
-    const sel = tgSelect(parallx, { layout: 'full', items, value, onChange });
+    const sel = tgSelect(parallx, { label, layout: 'full', items, value, onChange });
     field.appendChild(sel.element);
     return { field, select: sel };
   }

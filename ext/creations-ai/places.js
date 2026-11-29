@@ -59,6 +59,7 @@ let _handoff = null;
 const _chatTitles = new Map();
 /** The place views drawn now, so a list a command changed (a new table) is read again. */
 const _views = new Set();
+const _things = new Map(); // frame id -> a frame whose name can be changed (a character's or a story's)
 
 const clean = (params) => {
   const out = {};
@@ -178,14 +179,22 @@ export function onCreationsWhere(listener) {
 // ─── Drawing ───────────────────────────────────────────────────────────────
 
 /** A page header over a body: the frame of a screen whose drawing has no header of its own. */
-function frame(container, title, subtitle) {
+let _frameIds = 0;
+function frame(container, title, renamable) {
+  const fid = renamable ? `frame-${++_frameIds}` : null;
   const ui = _api.ui;
   const root = ui.createBlock(container, 'div', { className: 'cr-thing' });
   const head = ui.createBlock(root, 'div', { className: 'cr-thing-head' });
-  const header = ui.createPageHeader(head, { title, ...(subtitle ? { subtitle } : {}) });
+  // A named thing's own name field stays out of sight (the header carries the name once); Rename brings it back.
+  // Shown once the frame is a thing's own tab (cr-named); a draft has its name field in sight.
+  const rename = fid ? { secondary: [{ label: 'Rename', icon: 'pencil', title: 'Change the name', command: 'textGenerator.renameThing', args: [fid] }] } : {};
+  const header = ui.createPageHeader(head, { title, ...rename });
   const body = ui.createBlock(root, 'div', { className: 'cr-thing-body' });
   const setTitle = (t) => { const el = header.querySelector('.px-page-header__title'); if (el && t) el.textContent = t; };
-  return { root, body, setTitle };
+  const f = { root, body, setTitle, fid };
+  for (const [k, old] of _things) if (!old.root.isConnected) _things.delete(k); // drawn over and never handed on
+  if (fid) _things.set(fid, f);
+  return f;
 }
 
 const disposeOf = (page) => { try { page && page.dispose && page.dispose(); } catch (err) { console.warn('[Creations] a screen failed to close:', err); } };
@@ -222,7 +231,7 @@ class CreationsPlaceView {
         });
         break;
       case 'studio': {
-        const f = frame(c, 'Character Studio');
+        const f = frame(c, 'Character Studio', true);
         const pending = _pendingStudio;
         _pendingStudio = null;
         const nav = {
@@ -239,7 +248,7 @@ class CreationsPlaceView {
         this._page = _h.stories(c, null, { openStory: (file) => void openStory(file), openNew: () => this._host.go({ place: 'new-story' }) });
         break;
       case 'new-story': {
-        const f = frame(c, 'New Story');
+        const f = frame(c, 'New Story', true);
         const nav = {};
         f.page = _h.story(f.body, { fileName: null, focusName: false, onCreated: async (file) => { _h.refreshSidebar(); await this._handOff(STORY, file, await _h.names.story(file), f, nav); } });
         this._page = f.page;
@@ -328,7 +337,7 @@ function thingPane(type, container, input, draw) {
       try { typing.focus({ preventScroll: true }); if (sel) typing.setSelectionRange(sel[0], sel[1]); } catch { /* the keys stay where they fell */ }
     }
   } else {
-    f = frame(container, name || ' ');
+    f = frame(container, name || ' ', type === CHAR || type === STORY);
     nav = {};
     f.page = null;
   }
@@ -342,12 +351,24 @@ function thingPane(type, container, input, draw) {
   nav.onScreen = (s) => { screen = s; rename(); };
   nav.onSaved = (_file, n) => rename(n);
   nav.onCreated = undefined;
+  if (f.fid) f.root.classList.add('cr-named');
   if (!f.page) f.page = draw(f.body, nav, key);
   rename();
   if (name && input && input.name !== name) { try { _api.editors.setEditorTitle && _api.editors.setEditorTitle(id, name); } catch { /* the tab keeps its name */ } }
   const named = type === CHAR ? _h.names.character(key) : type === STORY ? _h.names.story(key) : type === CHAT ? _h.names.chat(key) : null;
   if (named) void named.then((n) => { if (n && n !== name) rename(n); });
-  return { dispose() { disposeOf(f.page); f.page = null; container.replaceChildren(); } };
+  return { dispose() { if (f.fid) _things.delete(f.fid); disposeOf(f.page); f.page = null; container.replaceChildren(); } };
+}
+
+/** Rename: the thing's own name field, brought back into sight with the keys in it; it goes again when the keys leave. */
+function renameThing(fid) {
+  const f = _things.get(fid);
+  const field = f && f.body.querySelector('.cs-title');
+  if (!field) return;
+  f.root.classList.add('cr-renaming');
+  field.addEventListener('blur', () => f.root.classList.remove('cr-renaming'), { once: true });
+  field.focus();
+  field.select();
 }
 
 /** A tab of an older screen type, or an old way in, that the core did not bring back as a place: open its place, then close it. */
@@ -426,6 +447,7 @@ export function creationsPlacesActivate(api, h) {
     await openTable(name);
   });
   command('textGenerator.openSettings', () => openCreationsPlace('settings'));
-  out.push({ dispose: () => { _api = null; _h = null; _handoff = null; _pendingStudio = null; _chatTitles.clear(); _views.clear(); } });
+  command('textGenerator.renameThing', (fid) => renameThing(fid));
+  out.push({ dispose: () => { _api = null; _h = null; _handoff = null; _pendingStudio = null; _chatTitles.clear(); _views.clear(); _things.clear(); } });
   return out;
 }
