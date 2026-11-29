@@ -17,6 +17,7 @@ export interface PlacesApi {
   current(tool: string): PlaceLocation | undefined;
   addressOf(tool: string, location: PlaceLocation): string;
   setTrail(editor: string | { readonly typeId: string; readonly instanceId: string }, steps: readonly PlaceStep[] | undefined): boolean;
+  setTitle(editor: string | { readonly typeId: string; readonly instanceId: string }, title: string): boolean;
   readonly onDidMove: Event<PlaceMove>;
 }
 
@@ -78,6 +79,11 @@ export function createPlacesApi(toolId: string, editors: EditorsBridge, editorSe
       const trail = steps && tool ? places.thingTrail(tool, steps) : undefined;
       if (steps && !trail) return false;
       return editors.setOwnEditorTrail(id, trail);
+    },
+    setTitle(editor, title) {
+      const id = typeof editor === 'string' ? editor : `${toolId}:${editor.typeId}:${editor.instanceId}`;
+      if (places.placeOfTab(id)) return false; // a place tab is named for its place by the core
+      return editors.setEditorTitle(id, title);
     },
     onDidMove: (listener) => {
       const d = places.onDidMove(listener);

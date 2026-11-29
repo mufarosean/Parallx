@@ -344,7 +344,7 @@ function thingPane(type, container, input, draw) {
   let screen = 'studio';
   const titleFor = () => (type === CHAR && screen === 'behaviour' ? 'Chat Behaviour' : name);
   const rename = (n) => {
-    if (n && n !== name) { name = n; try { _api.editors.setEditorTitle && _api.editors.setEditorTitle(id, n); } catch { /* the tab keeps its name */ } }
+    if (n && n !== name) { name = n; try { _api.places.setTitle(id, n); } catch { /* the tab keeps its name */ } }
     f.setTitle(titleFor());
     setTrail(screen, () => nav.showStudio && nav.showStudio());
   };
@@ -354,7 +354,7 @@ function thingPane(type, container, input, draw) {
   if (f.fid) f.root.classList.add('cr-named');
   if (!f.page) f.page = draw(f.body, nav, key);
   rename();
-  if (name && input && input.name !== name) { try { _api.editors.setEditorTitle && _api.editors.setEditorTitle(id, name); } catch { /* the tab keeps its name */ } }
+  if (name && input && input.name !== name) { try { _api.places.setTitle(id, name); } catch { /* the tab keeps its name */ } }
   const named = type === CHAR ? _h.names.character(key) : type === STORY ? _h.names.story(key) : type === CHAT ? _h.names.chat(key) : null;
   if (named) void named.then((n) => { if (n && n !== name) rename(n); });
   return { dispose() { if (f.fid) _things.delete(f.fid); disposeOf(f.page); f.page = null; container.replaceChildren(); } };

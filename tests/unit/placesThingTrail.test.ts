@@ -67,10 +67,10 @@ describe('a thing\'s tab carries the trail its tool sets', () => {
     expect(thing.trail![2].current).toBe(true);
   });
 
-  it('a tool renames its own thing\'s tab, never another tool\'s', () => {
-    expect(editors.setEditorTitle(thing.id, 'Ada Lovelace')).toBe(true);
+  it('a tool renames its own thing\'s tab, never another tool\'s, nor a place tab', () => {
+    expect(api.setTitle(thing.id, 'Ada Lovelace')).toBe(true);
     expect(thing.name).toBe('Ada Lovelace');
-    expect(editors.setEditorTitle(other.id, 'Mine')).toBe(false);
+    expect(api.setTitle(other.id, 'Mine')).toBe(false);
     expect(other.name).toBe('Else');
   });
 
@@ -96,13 +96,15 @@ describe('a place tab\'s trail stays the core\'s', () => {
     createView: (_c, h) => { host = h; return { show() {}, dispose() {} }; },
   });
 
-  it('the view is told its tab\'s id, and a tool cannot set a place tab\'s trail', () => {
+  it('the view is told its tab\'s id, and a tool cannot set a place tab\'s trail or name', () => {
     places.createPane('placetrail', document.createElement('div'), placeTab);
     expect(host?.editorId).toBe(placeTab.id);
     const coreTrail = placeTab.trail;
     expect(coreTrail?.map((c) => c.label)).toEqual(['Place Trail', 'Home']);
     expect(api.setTrail(placeTab.id, [{ label: 'Elsewhere' }])).toBe(false);
     expect(placeTab.trail).toBe(coreTrail);
+    expect(api.setTitle(placeTab.id, 'Elsewhere')).toBe(false);
+    expect(placeTab.name).toBe('Home');
   });
 });
 

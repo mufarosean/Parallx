@@ -1360,8 +1360,10 @@ export namespace editors {
    */
   export function setEditorStatus(editor: string | { typeId: string; instanceId: string }, status: string | undefined): boolean;
 
-  /** Rename one of your own open tabs (the thing it shows was renamed, or a restored tab's saved name is stale). By its pane's id, or its type and instance. False when it is not open. */
-  export function setEditorTitle(editor: string | { typeId: string; instanceId: string }, title: string): boolean;
+  /**
+   * Update the display title for an already-open editor input by id.
+   */
+  export function setEditorTitle(inputId: string, title: string): boolean;
 
 
   /**
@@ -1670,6 +1672,14 @@ export namespace places {
    * is not open, is a place tab, or the tool has no places.
    */
   export function setTrail(editor: string | { readonly typeId: string; readonly instanceId: string }, steps: readonly PlaceStep[] | undefined): boolean;
+
+  /**
+   * Rename the tab of one of your things (every copy of it): the thing was
+   * renamed, or a restored tab's saved name is stale. By the id its pane was
+   * given, or its type and instance. False when that tab is not open, is a
+   * place tab (the core names it for its place), or is not yours.
+   */
+  export function setTitle(editor: string | { readonly typeId: string; readonly instanceId: string }, title: string): boolean;
 
   /** Fires when a tool's current place changes: a move, or another of its tabs came to the front. */
   export const onDidMove: Event<{ readonly tool: string; readonly location: PlaceLocation }>;
