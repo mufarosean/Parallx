@@ -11,7 +11,7 @@
 import { renderDetailsTab, renderStatusTab } from './toolEditorTabs.js';
 import { pressable } from './pressable.js';
 import { registerToolQuickOpen } from './toolQuickOpen.js';
-import { declareControl, createPageHeader, createToggle } from '../../ui/kit.js';
+import { declareControl, createPageHeader, createTabs, createToggle } from '../../ui/kit.js';
 import { bindPlaceLink } from '../../ui/link.js';
 import { TOOLS_PLACES_ID, TOOLS_TITLE, registerFormerToolTabs, toolGalleryPlacesContribution, toolPageLocation, type ToolGalleryNav } from './toolGalleryPlaces.js';
 import type { PlacesApi } from '../../api/bridges/placesBridge.js';
@@ -563,25 +563,12 @@ function renderToolEditor(container: HTMLElement, api: ParallxApi, toolId: strin
   type TabId = typeof tabs[number];
   let activeTab: TabId = 'Details';
 
-  const navbar = $('div');
-  navbar.classList.add('tool-editor-navbar');
-
-  const tabButtons: HTMLElement[] = [];
-  for (const tab of tabs) {
-    const btn = $('div');
-    btn.classList.add('tool-editor-tab');
-    if (tab === activeTab) btn.classList.add('tool-editor-tab-active');
-    btn.textContent = tab;
-    btn.addEventListener('click', () => {
-      activeTab = tab;
-      for (const b of tabButtons) b.classList.remove('tool-editor-tab-active');
-      btn.classList.add('tool-editor-tab-active');
-      renderTabContent();
-    });
-    navbar.appendChild(btn);
-    tabButtons.push(btn);
-  }
-  container.appendChild(navbar);
+  const navbar = createTabs(container, {
+    id: 'tools.page.tabs', label: 'About this tool', reorderable: false, active: activeTab,
+    items: tabs.map((t) => ({ id: t, label: t, closable: false })),
+    onSelect: (id) => { if (id === activeTab) return; activeTab = id as TabId; navbar.bar.setActive(id); renderTabContent(); },
+  });
+  navbar.element.classList.add('tool-editor-navbar');
 
   // ── Tab content area ──
   const content = $('div');
@@ -617,6 +604,7 @@ function renderToolEditor(container: HTMLElement, api: ParallxApi, toolId: strin
   return {
     dispose() {
       enablementListener.dispose();
+      navbar.dispose();
       redrawn?.dispose();
       container.innerHTML = '';
     },

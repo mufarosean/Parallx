@@ -70,4 +70,14 @@ describe('Tools and Extensions\' places in one container', () => {
     expect(search().value).toBe('zzz');
     expect(g.container.querySelectorAll('.tool-gallery-row').length).toBe(0);
   });
+
+  it('a tool\'s page tabs are kit tabs, reached by keys and named', async () => {
+    const g = fakeGallery();
+    await g.view.show({ place: 'tool', params: { id: 'parallx.planner' } });
+    const bar = g.container.querySelector<HTMLElement>('[role="tablist"]')!;
+    expect(bar.getAttribute('aria-label')).toBe('About this tool');
+    const tabs = [...bar.querySelectorAll<HTMLElement>('[role="tab"]')];
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Details', 'Feature Contributions', 'Runtime Status']);
+    expect(tabs.filter((t) => t.tabIndex === 0)).toHaveLength(1);
+  });
 });

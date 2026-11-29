@@ -355,26 +355,6 @@
   padding: 0 24px;
 }
 
-.tool-editor-tab {
-  padding: 8px 16px;
-  font-size: var(--px-text-base);
-  color: var(--vscode-descriptionForeground);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  user-select: none;
-  transition: color var(--px-dur-instant) var(--px-ease);
-}
-
-.tool-editor-tab:hover {
-  color: var(--vscode-foreground);
-}
-
-.tool-editor-tab-active {
-  color: var(--vscode-foreground);
-  border-bottom-color: var(--vscode-focusBorder, #9333ea);
-  font-weight: 500;
-}
-
 /* ── Tab content ── */
 .tool-editor-content {
   flex: 1;
