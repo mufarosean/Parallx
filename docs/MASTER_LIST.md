@@ -494,6 +494,72 @@ extension; how much of the Exam 7 data model (recipes, roster, campaign)
 generalizes and how much is his alone and stays in his workspace; the
 migration of his existing banks and sessions.
 
+**Bug fixed (2026-11-29): the bar above a problem changed when its sheet went light or dark.**
+His words: "I noticed an issue, changing a worksheet between light and dark
+mode, the toolbar changes."
+
+- **What changed, measured on the real app** (hidden, in the app's dark and
+  its light):
+  - Choosing Dark Sheet or Light Sheet from a Problem Bank problem's More
+    Actions menu swapped the whole bar above the sheet. The problem's
+    controls were Easy, Medium, Hard, Star Problem, Add/Edit Note and More
+    Actions, with the paper line and the clock. They were replaced by the
+    older practice-item header: Star Problem, Light Sheet, Export to Excel,
+    Reset Sheet, Reveal Solution.
+  - More Actions was then gone, so the sheet could not be flipped back from
+    the same place.
+  - The same happened to a problem inside a quiz.
+  - The app's own toolbar over the sheet (`.ws-toolbar`) and the scratch
+    sheet's bar did not change in any run.
+- **Cause.** `applyAppearance` in `panes/sheetPane.ts` rebuilt the older
+  item header whenever an item was open, and a problem counts as an item
+  too.
+- **Fix.** A flip now repaints only the theme button of the header that
+  shows one: the scratch bar's, or the older item header's, repainted in
+  place. A problem's header is left as it is; its menu reads the
+  appearance when it opens.
+- **Two older slips the review found, fixed too** (the skeptic confirmed
+  both in code):
+  - A flip rebuilt the older item header, which threw away the pressed
+    button and the keyboard's place in the header.
+  - With the sheet set to follow the app, an app flip left the theme
+    button's name and icon stale (it said "Dark Sheet" on a dark sheet).
+    Seen failing on the real app before the change and passing after. The
+    keyboard-focus part is read in code only: the older items come from
+    Generate Items and the Excel import, and the hidden run did not open
+    one.
+- **How it was checked.**
+  - `tests/probes/worksheet-theme-toolbar-acceptance.mjs` was written by the
+    verifier before the fix. It failed on the app as it was (30 ok, 18
+    FAIL) and now passes unedited (48 passed, 0 failed). It covers the
+    scratch sheet and a Problem Bank problem in the app's dark and light, a
+    problem in a quiz, and the follow-the-app setting.
+  - Typecheck and vitest pass (10115 tests). The build passes.
+  - The Worksheets probes were compared with the build before the fix:
+    - `sheet-toolbar`, `sheet-keys`, `sheet-cells`, `worksheet-menu` and
+      `getting-around-worksheets-acceptance` pass.
+    - `sheet-file` (1 FAIL), `sheet-file-fixes` (21 FAIL, timed out),
+      `worksheet-screens` (timed out) and `worksheet-dashboard` (exit 1)
+      gave the same results before the fix.
+    - `sheet-toolbar` failed once on one check ("after a choice from a
+      menu") in one run, then passed in two reruns and in the earlier run.
+      This is a timing slip, not this change.
+  - The correctness and access reviewers found no defect in the fix.
+  - Audits:
+    - The visual-consistency probe reports "nothing rose" against its
+      baseline.
+    - `npm run check:getting-around` gives 0 breaches.
+    - The keyboard audit, filtered to Worksheets, covered 33 screens and
+      found 0 in every count.
+    - The touch-drag probe reports all drags ok.
+- **Left.**
+  - Changing the sheet appearance directly in the Settings file, rather
+    than through the button or the Worksheets settings pane, may not
+    repaint an open sheet. This was seen once in a scratch run and was not
+    looked into.
+  - The `problem-bank-*` and `worksheet-quiz-flow` probes need his own
+    workbook. They were not run here; he can run them on his machine.
+
 ### Study: rework it into what it was meant to be
 
 **His words, 2026-11-16:** "I want us to focus on the study extension."
