@@ -71,7 +71,7 @@ const wait = (ms) => page.waitForTimeout(ms);
 const read = () => page.evaluate(() => {
   const vis = (e) => !!e && e.getClientRects().length > 0;
   const tabs = [...document.querySelectorAll('.editor-group .ui-tab')].filter((t) => !t.classList.contains('ui-tab--leaving') && vis(t)).map((t) => ({
-    label: (t.querySelector('.ui-tab-label')?.textContent ?? '').trim(), active: t.classList.contains('ui-tab--active'),
+    id: t.dataset.tabId ?? null, label: (t.querySelector('.ui-tab-label')?.textContent ?? '').trim(), active: t.classList.contains('ui-tab--active'),
     group: t.closest('.editor-group')?.getAttribute('data-editor-group-id') ?? null,
   }));
   const act = tabs.find((t) => t.active) ?? null;
@@ -83,7 +83,7 @@ const read = () => page.evaluate(() => {
   const ae = document.activeElement;
   const dialog = [...document.querySelectorAll('[aria-modal="true"], [role="dialog"]')].some(vis);
   return {
-    count: tabs.length, labels: tabs.map((t) => t.label), active: act?.label ?? null,
+    count: tabs.length, labels: tabs.map((t) => t.label), active: act?.label ?? null, activeId: act?.id ?? null,
     place: planner?.dataset.tab ?? null,
     canvasPage: canvas ? (canvas.getAttribute('data-px-instance') || '').split(':').pop() : null,
     browser: addr ? addr.value : null, dialog,
@@ -398,7 +398,9 @@ try {
   await key('Alt+ArrowLeft', 1_500);
   const b2 = await read();
   console.log(`[control] a Browser tab opened offline: ${b0.browser !== null ? 'yes' : 'NO'}; its History page: ${JSON.stringify(b1.browser)}`);
-  check('I1 in a Browser tab on its History page, Alt+Left is the Browser\'s own Back: the Browser tab stays in front and its page goes back', b0.browser !== null && /history/i.test(b1.browser ?? '') && b2.active === b1.active && b2.browser !== null && !/history/i.test(b2.browser), { newTab: short(b0), history: { ...short(b1), url: b1.browser }, after: { ...short(b2), url: b2.browser } });
+  // I1 reads the tab in front by its id, not its name: since the Browser names a
+  // tab for its page (2708be232), the same tab reads "History" then "New Tab".
+  check('I1 in a Browser tab on its History page, Alt+Left is the Browser\'s own Back: the Browser tab stays in front and its page goes back', b0.browser !== null && /history/i.test(b1.browser ?? '') && !!b1.activeId && b2.activeId === b1.activeId && b2.browser !== null && !/history/i.test(b2.browser), { newTab: { ...short(b0), id: b0.activeId }, history: { ...short(b1), id: b1.activeId, url: b1.browser }, after: { ...short(b2), id: b2.activeId, url: b2.browser } });
   await screenshot(app, page, path.join(shots, 'i-browser.png'));
   let how = 'arrow';
   if (!(await pressArrow('back', { wait: 1_700 }))) {
