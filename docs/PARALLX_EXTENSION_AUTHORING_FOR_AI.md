@@ -65,7 +65,7 @@ Match the user's request to **exactly one** of these templates. If no template f
 |---|---|
 | "a sidebar view that shows X" | **T1: Sidebar View** |
 | "a button in the activity bar that opens X" | **T2: Activity Bar Container + View** |
-| "a full-page editor for X", "a tab that displays X" | **T3: Editor Pane** |
+| "a page for X", "a tab that shows X", "screens for X" (anything drawn in a tab) | **T3: A Tool with Places** |
 | "a command that does X", "a command palette entry" | **T4: Command Only** |
 | "a tool the AI chat can call" | **T5: Chat Tool** |
 | "a status bar item showing X" | **T6: Status Bar Item** |
@@ -73,7 +73,9 @@ Match the user's request to **exactly one** of these templates. If no template f
 | "an extension that runs every N minutes" | **T8: Cron Job** |
 | "an extension that stores data" | **T9: Database** (combine with T1–T3) |
 
-Each template is defined in Section 8.
+Each template is defined in Section 8. A tool's screens are always places in
+its one tab (Section 4.3b); only a thing the person made or opened gets a tab
+of its own.
 
 ---
 
@@ -201,15 +203,17 @@ A **view** is rendered content inside a container. Multiple views may share a co
 
 #### `contributes.editors`
 
-Declares an editor type that opens as a tab.
+Declares an editor type that opens as a tab: a kind of **thing** (a deck, a
+character). Your screens are not editor types: they are places (Section 4.3b),
+and `api.places.register` makes their one tab itself.
 
 ```json
 "editors": [
-  { "typeId": "myExt.editor", "displayName": "My Ext" }
+  { "typeId": "myExt.deck", "displayName": "Deck" }
 ]
 ```
 
-The runtime must call `api.editors.registerEditorProvider("myExt.editor", { createEditorPane })`.
+The runtime must call `api.editors.registerEditorProvider("myExt.deck", { createEditorPane })`.
 
 #### `contributes.configuration`
 
@@ -314,6 +318,11 @@ api.views.setBadge(containerId, { count: 3 })   // or { dot: true } or undefined
 
 ### 4.3 `api.editors`
 
+For **things** only: a tab of its own for something the person made or opened
+(Section 4.3b says which is which). A screen of your tool is a place and never
+opens through `openEditor`. Give every tab an icon: `icon` on `openEditor`,
+and `icon` on the provider for a tab restored with none.
+
 ```js
 api.editors.registerEditorProvider(typeId, { createEditorPane(container, input) { /* return IDisposable */ } })
                                                                  // optional icon: 'px-graph' (registry id), shown on a tab of this type
@@ -341,77 +350,107 @@ api.editors.setEditorStatus({ typeId, instanceId }, 'p. 214')    // → boolean.
 
 `instanceId` lets you open multiple panes of the same `typeId`. Same `typeId+instanceId` means the existing tab is focused, not duplicated. The id is namespaced per tool and type under the hood, so `'main'` is safe even though every other extension also uses `'main'` — you can never collide with (or be blocked by) another tool's tabs.
 
-### 4.3b `api.places` — a tool's screens share its one tab
+### 4.3b `api.places` — how a tool moves: places in one tab, things in their own
 
-(`parallx.places.register` and the rest of the `places` namespace in
-`src/api/parallx.d.ts`.)
+(`parallx.places` in `src/api/parallx.d.ts`.) Every tool moves the same way,
+and the core does the moving. Write to this; do not add it later.
 
-A **place** is a screen of your tool (a list, a calendar, a stats page). A
-**thing** (a page, a file, a quiz being taken) gets a tab of its own through
-`api.editors`. Your places share ONE tab: you declare them and draw each, and
-the core does the rest the same way for every tool. Do not write your own
-router, tab names or trail.
+**Places and things.** Sort every screen of your tool with one test:
+
+| It is a… | Test | Where it opens |
+|---|---|---|
+| **place** | a screen of the tool: a list, a calendar, a stats page, a settings page, a module, a form with a page of its own (New Quiz) | the tool's ONE tab, named for the place; its address is `parallx://place/<tool>/<place>?<params>` |
+| **thing** | something the person made or opened: a deck, a character, a quiz being taken, a chat, a file | a tab of its own, through `api.editors.openEditor` (Section 4.3) |
+
+A form or a detail over a place (New Task, an event's details) is neither: it
+is a popover over the place (below). When in doubt, it is a place.
+
+**What the core does, so you do not:** it keeps the tool's one tab and names
+it for the place, with your icon (a tab always has one); it draws the trail in
+the bar under the tabs (`My Tool › Stats`), each crumb going there in the same
+tab; it records every move for **Back and Forward** (Alt+Left, Alt+Right, the
+mouse's side buttons, the arrows at the trail's start); it gives every place an
+address that `api.links.open`, a link in a page and the chat open; it puts the
+keys on your page header's title after a move; it offers **Open in Its Own
+Tab** on the tab's menu and on Ctrl+click of a place link (the only ways a
+place gets a second tab); it restores the tab on its place. Turned off, your
+places, their tabs and their addresses go.
+
+So never write: a router of your own, a tab per screen, your own tab names, a
+breadcrumb or a back link (the page header's `back` is not for a place: the
+trail does it), a history of your own, or keys for Alt+Left/Right.
 
 ```js
-const reg = api.places.register({
+context.subscriptions.push(api.places.register({
   id: 'mytool',                       // the address segment: lower-case letters, digits, dashes
   title: 'My Tool',                   // the trail's first crumb
-  icon: 'calendar',                   // registry icon id (yours from the manifest's contributes.icons): the tab's icon and the first crumb's
+  icon: 'calendar',                   // registry icon id (yours from contributes.icons): the tab's and the first crumb's
   places: [                           // the first is where the tool opens
-    { id: 'home', title: 'Home' },
-    { id: 'stats', title: 'Stats' },
+    { id: 'home', title: 'All Decks' },
+    { id: 'stats', title: 'Stats' },  // a place with params: { place: 'stats', params: { year: '2026' } }
   ],
-  formerTabs: {                       // optional: your older build opened a tab per screen under another editor type;
+  editorType: 'mytool',               // optional, defaults to id: a tool moving onto places keeps its old type so saved tabs open
+  formerTabs: {                       // optional: an older build opened a tab per screen under another editor type;
     editorType: 'mytool.screen',      // each saved one whose instanceId names a place comes back as that place in
-    placeOf: (instanceId) => ({ place: instanceId }), // the one tab (two make one); undefined: restored as saved
-  },                                  // several older types (a type per screen): give a list of these, one each
-  titleOf: (loc) => undefined,        // optional: the tab's name for a location (default: the place's title)
-  trailOf: (loc) => [                 // optional: the steps after the tool, last = where the tab is; [] on a front page: the tool's crumb alone
-    { label: 'Stats', location: { place: 'stats' } },
-    // a step that is a thing, not a place (the album a photo was opened from): give open instead of location
-    // { label: 'Summer', open: ({ newTab }) => api.editors.openEditor({ ... }) },
+    placeOf: (instanceId) => ({ place: instanceId }), // the one tab (two make one); undefined: restored as saved.
+  },                                  // Several older types: a list of these, one each.
+  titleOf: (loc) => loc.place === 'stats' && loc.params?.year ? `Stats ${loc.params.year}` : undefined, // optional: the tab's name (default: the place's title)
+  trailOf: (loc) => loc.place === 'home' ? [] : [ // optional: the steps after the tool, the last where the tab is;
+    { label: 'Stats', location: { place: 'stats' } }, // [] on a front page: the tool's crumb alone. Default: the place alone.
+    // a step that is a thing, not a place (the deck a card was opened from) gives open instead of location:
+    // { label: 'Spanish', open: ({ newTab }) => openDeck('spanish', { newTab }) },
   ],
-  createView(container, host) {       // once per tab; draw into container
+  createView(container, host) {       // once per tab: draw into container
     return {
-      async show(loc) { /* draw loc.place with loc.params; resolve once on screen */ },
-      dispose() { /* remove listeners */ },
-      // optional: saveViewState() / restoreViewState(state), kept by the editor area across a switch of tabs (a list's scroll)
+      async show(loc) {               // draw loc.place with loc.params; resolve once it is on screen
+        container.replaceChildren();
+        api.ui.createPageHeader(container, { title: 'Stats' }); // every place starts with the kit's page header
+      },
+      saveViewState() { return { scroll: container.scrollTop }; }, // optional: what the drawing keeps across a switch
+      restoreViewState(state) { if (state) container.scrollTop = state.scroll; }, // of tabs (not in the address)
+      dispose() { container.replaceChildren(); },
     };
-    // host.go({ place, params })      a link on your page moves the tab (named, trailed, keys on the title)
-    // host.replace({ place, params }) your page changed where it is by itself: record it, no redraw
-    // host.editorId                   this tab's id: a draft on a place that became a thing (a new character
-    //                                 that got a name) opens with api.editors.openEditor({ ..., replace: host.editorId })
-    //                                 and takes this tab's spot
+    // host.go({ place, params })      a link on your page moves this tab (named, trailed, a step of Back, keys on the title)
+    // host.replace({ place, params }) your page changed where it is by itself (a filter chosen): recorded, not redrawn
+    // host.editorId                   this tab's id: a draft on a place that became a thing (a new deck that got a
+    //                                 name) opens with api.editors.openEditor({ ..., replace: host.editorId }) in its spot
   },
-});
-context.subscriptions.push(reg);
+}));
 
-api.places.open({ tool: 'mytool', place: 'stats', params: { year: '2026' } }); // → Promise<boolean>
+api.places.open({ tool: 'mytool', place: 'stats', params: { year: '2026' } }); // → Promise<boolean>; no place: the tab as it is
 api.places.open('parallx://place/mytool/stats', { newTab: true });              // an address; newTab: a tab of its own
 api.places.addressOf('mytool', { place: 'stats' })   // → 'parallx://place/mytool/stats'
 api.places.current('mytool')                         // → where your tab in front is, { place, params } | undefined
 api.places.onDidMove(({ tool, location }) => { /* mark your column */ })
-
-// A thing's tab (yours, opened with api.editors.openEditor) gets its trail from you, set when its pane is drawn:
-api.places.setTrail(input.id, [                      // → false when that tab is not open, is a place tab, or you have no places
-  { label: 'Characters', location: { place: 'cast' } }, // a place goes there in your tool's tab (Ctrl+click: its own)
-  { label: 'Ada' },                                  // the last is the thing; a step with no location and no open is only a name
-]);                                                  // undefined clears it. The bar shows `My Tool › Characters › Ada`.
-api.places.setTitle(input.id, 'Ada Lovelace')        // → boolean. Rename your thing's tab (renamed, or a restored tab's saved
-                                                     //   name is stale). Yours only; false for a place tab or one not open.
 ```
 
-What the core does for you: the tab is named for the place (with your icon);
-the trail shows in the bar under the tabs (`My Tool › Stats`), each crumb going
-there in the same tab (Ctrl+click: a tab of its own); every place has an
-address, `parallx://place/<tool>/<place>?<params>`, that `api.links.open`, a
-link in a page and the chat all open; after a move the keys land on your page
-header's title (so every place starts with `api.ui.createPageHeader`); the
-tab's menu offers **Open in Its Own Tab**; your tab restores on the place it
-was on. Turned off, your places, their tabs and their addresses go.
+**The address and the view's state.** Put in `params` what a link should
+open on (a list's filter, a module, a day); keep in `saveViewState` what is
+only where the person left it (scroll, a step of a story). A way in that names no
+params opens the place as it was left.
 
-In your column, mark where you are with the one shared mark and make each row
-a place link:
+**Every way in goes to the place.** Your commands, column rows, Home cards,
+dashboard widgets and links all call `api.places.open` (or `host.go` from your
+own page), so each lands on the place in the one tab and is a step of Back.
+
+**Things.** Open one with `api.editors.openEditor({ typeId, title, icon, instanceId })`
+(the same `instanceId` again shows the open tab, never a second). When its
+pane is drawn (again after a restart), give it its trail and, when the name
+changes, its tab's name:
+
+```js
+api.places.setTrail(input.id, [                      // → false when that tab is not open, is a place tab, or you have no places
+  { label: 'All Decks', location: { place: 'home' } }, // a place goes there in your tool's tab (Ctrl+click: its own)
+  { label: 'Spanish' },                              // the last is the thing; a step with no location and no open is only a name
+]);                                                  // undefined clears it. The bar shows `My Tool › All Decks › Spanish`.
+api.places.setTitle(input.id, 'Spanish Verbs')       // → boolean. The thing was renamed, or a restored tab's saved name is
+                                                     //   stale. Yours only; false for a place tab or one not open.
+```
+
+A thing's page starts with the kit's page header too (its name as the title).
+
+**Your column.** Each row is a place link and the row of the place the tab is
+on carries the one shared mark:
 
 ```js
 api.ui.bindPlaceLink(row, api.places.addressOf('mytool', { place: 'stats' })); // Ctrl+click and its menu: Open in Its Own Tab
@@ -420,6 +459,22 @@ api.places.onDidMove(({ tool, location }) => {
   if (tool === 'mytool') for (const r of rows) api.ui.markCurrent(r, r.dataset.place === location.place); // aria-current="page" + px-current
 });
 ```
+
+Mark from `api.places.current('mytool')` when the column is drawn too.
+
+**Forms and details over a place.** New Task, an event's details, a quick
+edit: draw it as a popover over the place (an element in your container with
+`role="dialog"`, `aria-modal="true"` and an `aria-label`; `api.ui.keepTabInside`
+while it is open; Escape closes it). It is
+not a tab, not a place and not a step of Back; the tab, its name and the
+trail stay. When it opens, note what had the keys (`document.activeElement`);
+when it closes, give the keys back to it, or to the same control drawn again
+(by its scene id), or to the page header's title.
+
+**Back and Forward** belong to the core. Do not bind Alt+Left, Alt+Right or
+the mouse's side buttons, and do not keep a list of where the person has been: move
+through `host.go` and `api.places.open` and each move is a step. (The
+Browser's web view keeps Alt+Left for its own pages; that is the one case.)
 
 ### 4.4 `api.window`
 
@@ -843,8 +898,8 @@ the widget its click-through for free. Reference: the news-brief widget in
 Design rules for widgets:
 
 - **A widget is a door, not a poster** — clicking it should navigate into
-  your extension's own surface (`api.editors.openEditor(...)` / a command,
-  or a `parallx://` link in markdown mode).
+  the place it is about (`api.places.open(...)`, or a place's
+  `parallx://place/...` address in markdown mode).
 - **Domain-blind config**: don't hardcode a use case that config could
   express. State two unrelated instantiations in `description`.
 - Reuse the data paths your extension already has (the budget widget calls
@@ -1165,26 +1220,24 @@ context.subscriptions.push(api.chat.registerTool('myExt_count_items', {
 }));
 ```
 
-### 5.8 Open an editor pane
+### 5.8 Open a thing in its own tab
+
+A screen of your tool is a place (T3, Section 4.3b). A thing the person made or
+opened gets its own tab:
 
 ```js
-api.editors.registerEditorProvider('myExt.editor', {
+context.subscriptions.push(api.editors.registerEditorProvider('myExt.deck', {
+  icon: 'layers',                                   // a restored tab with no icon of its own shows this one
   createEditorPane(container, input) {
-    container.innerHTML = '';
-    const root = document.createElement('div');
-    api.ui.createPageHeader(root, { title: 'My Ext', primary: { label: 'Refresh', icon: 'refresh-cw', onClick: () => {} } });
-    api.ui.createEmptyState(root, { headline: 'Nothing here yet.', hint: `Input id: ${input?.id || 'none'}.` });
-    container.appendChild(root);
-    return { dispose() { container.innerHTML = ''; } };
+    container.replaceChildren();
+    const name = input?.name || 'Deck';
+    api.ui.createPageHeader(container, { title: name }); // its title: where the keys land
+    api.places.setTrail(input.id, [{ label: 'All Decks', location: { place: 'home' } }, { label: name }]);
+    return { dispose() { container.replaceChildren(); } };
   },
-});
+}));
 
-await api.editors.openEditor({
-  typeId: 'myExt.editor',
-  title: 'My Ext',
-  icon: 'wallet',
-  instanceId: 'main',
-});
+await api.editors.openEditor({ typeId: 'myExt.deck', title: 'Spanish', icon: 'layers', instanceId: 'deck-42' });
 ```
 
 ### 5.9 Status bar item
@@ -1295,8 +1348,7 @@ api.ui.createStackedBar(row, { label: 'Mack, Questions: 12 right, 3 partly, 2 wr
 api.ui.createBlock(legend, 'span', { className: 'px-stacked-bar-key', attrs: { 'data-state': 'middling', 'aria-hidden': 'true' } });
 // A bar on a surface other than the page's (a card) sets --px-bar-cut to that surface on its container: the textures are cut in it.
 
-// A sub-page links back to the page it belongs to.
-api.ui.createPageHeader(root, { title: 'Problem Bank', back: { label: 'Worksheets', onClick: openHome } });
+// No back link on a screen: the trail in the bar under the tabs is the way back (Section 4.3b).
 
 // Choices: THE dropdown, never <select>. Menus: THE context menu.
 const dd = api.ui.createDropdown(row, { items, selected: 'month', ariaLabel: 'Period' });
@@ -1393,8 +1445,8 @@ Every token has a light-mode value. Test your surface in both (Settings › Appe
 
 ### 6.6 Layout
 
-1. Every tab starts with `createPageHeader`. Content below it, padded `--px-space-6` horizontally.
-2. **Sidebar = navigation inside your tool**: its content (accounts, decks, folders, filters). Never the same destinations as your editor's own tabs, never a Settings row (settings live in the app's Settings, reached from the header's ⋯), never a full-width button at the bottom. The "new" action is a `+` icon button in the section label row.
+1. Every screen (each place, and each thing you draw) starts with `createPageHeader`: it is the screen's title, and where the keys land after a move. Content below it, padded `--px-space-6` horizontally.
+2. **Sidebar = navigation inside your tool**: its content (accounts, decks, folders, filters), each row a place link with the one shared mark (Section 4.3b). Never the same destinations as your editor's own tabs, never a Settings row (settings live in the app's Settings, reached from the header's ⋯), never a full-width button at the bottom. The "new" action is a `+` icon button in the section label row.
 3. One main column per view; side panels only when the content is a list → detail.
 4. A view with nothing in it renders `createEmptyState`, centred in the area it describes.
 
@@ -1433,12 +1485,15 @@ Reject your own output if it contains any of: a `#` colour or `rgb(` with number
 10. **Do not** open files outside the workspace. `api.workspace.fs` enforces boundary checks.
 11. **Do not** forget to dispose. Every `register*` call returns an `IDisposable` — push it onto `context.subscriptions`.
 12. **Do not** include a `package.json` or `node_modules`. Extensions are single-file ESM. Bundle any deps inline.
+13. **Do not** open a screen of your tool in a tab of its own (`api.editors.openEditor` for a list, a stats page, a settings page): screens are places in the tool's one tab (Section 4.3b). Do not write your own router, tab names, breadcrumbs, back links or history.
+14. **Do not** bind Alt+Left, Alt+Right or the mouse's side buttons: Back and Forward are the core's.
+15. **Do not** open a tab without an icon: `icon` on every `openEditor`, on the provider, and on `places.register`.
 
 ---
 
 ## 8. Templates (copy and fill the blanks)
 
-For every template, replace `<PUBLISHER>`, `<NAME>`, `<EXT_ID>` (= `<publisher>.<name>`), `<DISPLAY>`, `<DESCRIPTION>`.
+For every template, replace `<PUBLISHER>`, `<NAME>` (each lower-case letters, digits and dashes: `reading-list`), `<EXT_ID>` (= `<PUBLISHER>.<NAME>`), `<DISPLAY>` (the tool's name in Title Case), `<DESCRIPTION>` (one sentence).
 
 ### T1: Sidebar View
 
@@ -1512,7 +1567,12 @@ export async function deactivate() {
 
 `main.js`: same as T1, but the container icon now appears in the activity bar.
 
-### T3: Editor Pane
+### T3: A Tool with Places
+
+The template for any tool with a screen. Two places (Overview, Stats) share the
+tool's one tab, a column in the activity bar goes to them, and a command opens
+the tool. Add a place by adding it to `PLACES` and drawing it in `show`; add a
+thing with Section 5.8.
 
 `parallx-manifest.json`:
 ```json
@@ -1524,14 +1584,17 @@ export async function deactivate() {
   "publisher": "<PUBLISHER>",
   "description": "<DESCRIPTION>",
   "main": "main.js",
-  "activationEvents": ["onCommand:<EXT_ID>.open"],
+  "activationEvents": ["onStartupFinished"],
   "engines": { "parallx": "^0.1.0" },
   "contributes": {
     "commands": [
       { "id": "<EXT_ID>.open", "title": "Open <DISPLAY>", "category": "<DISPLAY>" }
     ],
-    "editors": [
-      { "typeId": "<EXT_ID>.editor", "displayName": "<DISPLAY>" }
+    "viewContainers": [
+      { "id": "<EXT_ID>-container", "title": "<DISPLAY>", "icon": "list", "location": "sidebar" }
+    ],
+    "views": [
+      { "id": "<EXT_ID>.column", "name": "<DISPLAY>", "defaultContainerId": "<EXT_ID>-container" }
     ]
   }
 }
@@ -1539,26 +1602,64 @@ export async function deactivate() {
 
 `main.js`:
 ```js
+const TOOL = '<NAME>'; // the address segment: parallx://place/<NAME>/<place>
+const ICON = 'list';
+const PLACES = [
+  { id: 'overview', title: 'Overview' },
+  { id: 'stats', title: 'Stats' },
+];
+const titleOf = (place) => (PLACES.find((p) => p.id === place) || PLACES[0]).title;
+
 export async function activate(api, context) {
-  context.subscriptions.push(api.editors.registerEditorProvider('<EXT_ID>.editor', {
-    createEditorPane(container, input) {
-      container.innerHTML = '';
-      const root = document.createElement('div');
-      root.style.cssText = 'padding:16px;color:var(--vscode-foreground);';
-      root.textContent = '<DISPLAY> editor';
-      container.appendChild(root);
-      return { dispose() { container.innerHTML = ''; } };
+  // The tool's screens: places in ONE tab. The core names the tab for the place, with ICON,
+  // and keeps the trail, Back and Forward, the address and where the keys land.
+  context.subscriptions.push(api.places.register({
+    id: TOOL,
+    title: '<DISPLAY>',
+    icon: ICON,
+    places: PLACES,
+    createView(container, host) {
+      let links = [];
+      const clear = () => { for (const d of links) d.dispose(); links = []; container.replaceChildren(); };
+      return {
+        show(location) {
+          clear();
+          const page = api.ui.createBlock(container, 'div');
+          page.style.padding = '0 var(--px-space-6)';
+          // Every screen's title is the kit's page header.
+          api.ui.createPageHeader(page, { title: titleOf(location.place) });
+          if (location.place === 'stats') {
+            api.ui.createEmptyState(page, { headline: 'Nothing counted yet.', hint: 'Stats show here once there is something to count.' });
+            return;
+          }
+          // A link on the page moves this tab (host.go); Ctrl+click opens the place in a tab of its own.
+          const toStats = api.ui.createButton(page, { id: '<EXT_ID>.overview.stats', label: 'See Stats', onClick: () => host.go({ place: 'stats' }) });
+          links.push(api.ui.bindPlaceLink(toStats, api.places.addressOf(TOOL, { place: 'stats' })));
+        },
+        dispose() { clear(); },
+      };
     },
   }));
 
-  context.subscriptions.push(api.commands.registerCommand('<EXT_ID>.open', () => {
-    return api.editors.openEditor({
-      typeId: '<EXT_ID>.editor',
-      title: '<DISPLAY>',
-      icon: 'wallet',
-      instanceId: 'main',
-    });
+  // The column: a row per place, each a place link; the row of the place the tab is on carries the one mark.
+  context.subscriptions.push(api.views.registerViewProvider('<EXT_ID>.column', {
+    createView(container) {
+      const rows = PLACES.map((p) => {
+        const row = api.ui.createButton(container, { id: `<EXT_ID>.column.${p.id}`, label: p.title, kind: 'ghost', size: 'sm', onClick: () => api.places.open({ tool: TOOL, place: p.id }) });
+        row.dataset.place = p.id;
+        return row;
+      });
+      const mark = (place) => { for (const r of rows) api.ui.markCurrent(r, r.dataset.place === place); };
+      const own = rows.map((r) => api.ui.bindPlaceLink(r, api.places.addressOf(TOOL, { place: r.dataset.place })));
+      own.push(api.places.onDidMove(({ tool, location }) => { if (tool === TOOL) mark(location.place); }));
+      const at = api.places.current(TOOL);
+      if (at) mark(at.place);
+      return { dispose() { for (const d of own) d.dispose(); container.replaceChildren(); } };
+    },
   }));
+
+  // Every way in goes to the place: no tab of its own.
+  context.subscriptions.push(api.commands.registerCommand('<EXT_ID>.open', () => api.places.open({ tool: TOOL })));
 }
 
 export async function deactivate() {}
@@ -1805,6 +1906,16 @@ Before responding to the user, verify each of these:
 - [ ] `activate` is `export async function activate(api, context)` and `deactivate` is `export async function deactivate()`.
 - [ ] No TypeScript-only syntax in `main.js`.
 
+**Moving (Section 4.3b):**
+- [ ] Every screen of the tool is a place in its one tab (`api.places.register`); no screen opens with `api.editors.openEditor`.
+- [ ] Only things (what the person made or opened) get a tab of their own, each with its trail (`places.setTrail`).
+- [ ] Every way in (commands, column rows, links, cards) calls `api.places.open`; a link on the page calls `host.go`.
+- [ ] Every tab has an icon: `icon` on `places.register`, on every `openEditor` and on each editor provider.
+- [ ] Every screen, place or thing, starts with `api.ui.createPageHeader` (its title).
+- [ ] No router, tab names, breadcrumb, back link or history of the tool's own; no keys for Alt+Left/Right.
+- [ ] Column rows are place links (`api.ui.bindPlaceLink`) and the current one has `api.ui.markCurrent`.
+- [ ] A form or a detail over a place is a popover that gives the keys back when it closes.
+
 **UI / Design (Section 6):**
 - [ ] Buttons, page headers, empty states, section labels come from `api.ui` (6.3); no hand-styled chrome.
 - [ ] Zero colour literals; every colour is a `--px-*` token (6.4); accent as text uses `--px-accent-text`.
@@ -1826,6 +1937,8 @@ If any box is unchecked, fix the code before responding.
 api.commands.{registerCommand, executeCommand, getCommands}
 api.views.{registerViewProvider, setBadge}
 api.editors.{registerEditorProvider, openEditor, closeEditor, openFileEditor, setEditorStatus, openEditors, onDidChangeOpenEditors}
+api.places.{register, open, current, addressOf, setTrail, setTitle, onDidMove}   // a tool's screens; things through api.editors
+api.ui.{createPageHeader, markCurrent, bindPlaceLink, keepTabInside, …}        // the kit, Section 6.3
 api.window.{showInformationMessage, showWarningMessage, showErrorMessage, showInputBox, showQuickPick,
             createOutputChannel, createStatusBarItem, activeColorTheme, onDidChangeActiveColorTheme, startDrag}
 api.workspace.{getConfiguration, onDidChangeConfiguration, workspaceFolders, getWorkspaceFolder,

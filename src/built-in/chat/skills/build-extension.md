@@ -53,7 +53,9 @@ starts with it. Send `manifest` and `files` as objects.
 
 - `api.commands.registerCommand('<id>.open', (...args) => result)`
 - `api.editors.registerEditorProvider('<typeId>', { createEditorPane(container, input) { ...; return { dispose() {} }; } })`
-  and open it with `api.editors.openEditor({ typeId: '<typeId>', title: 'Reading List', instanceId: 'main' })`.
+  and open it with `api.editors.openEditor({ typeId: '<typeId>', title: 'Reading List', icon: 'list', instanceId: 'main' })`.
+  A tab always has an icon (a registry id). One screen is one tab, as here; a tool with several screens
+  makes them places of ONE tab (`api.places.register({ id, title, icon, places, createView })`), never a tab each.
 - `api.chat.registerTool('<name>', { description, parameters: { type: 'object', properties, required }, requiresConfirmation: false, handler: async (args) => ({ content: 'text' }) })`
 - `api.canvas.registerBlock({ typeId: '<id>.<name>', label, description, icon, defaultConfig, settings: { title, fields: { key: { type: 'string' | 'number' | 'enum', label, options? } } }, render(body, ctx) { draw from ctx.config; return { update(config) {}, dispose() {} }; } })`.
   Settings fields are only `string`, `number` or `enum`; a date is a `string` like `2026-10-27`.
@@ -211,7 +213,7 @@ export function activate(api, context) {
   }));
 
   context.subscriptions.push(api.commands.registerCommand(`${ID}.open`, () =>
-    api.editors.openEditor({ typeId: `${ID}.list`, title: 'Reading List', instanceId: 'main' })));
+    api.editors.openEditor({ typeId: `${ID}.list`, title: 'Reading List', icon: 'list', instanceId: 'main' })));
 }
 
 export function deactivate() {}

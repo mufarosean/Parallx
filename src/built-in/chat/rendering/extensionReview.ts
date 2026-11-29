@@ -94,7 +94,7 @@ const TOOL_DESCRIPTION = [
   'The API, in exactly these shapes (anything else is refused):',
   'api.commands.registerCommand(\'<id>\', (...args) => result);',
   'api.editors.registerEditorProvider(\'<typeId>\', { createEditorPane(container, input) { build into container; return { dispose() {} }; } }) with',
-  '"contributes": {"editors": [{"typeId": "<typeId>", "displayName": "..."}]}, opened by api.editors.openEditor({ typeId: \'<typeId>\', title: \'...\', instanceId: \'main\' });',
+  '"contributes": {"editors": [{"typeId": "<typeId>", "displayName": "..."}]}, opened by api.editors.openEditor({ typeId: \'<typeId>\', title: \'...\', icon: \'list\', instanceId: \'main\' }) (a tab always has an icon; several screens are places of one tab, api.places.register, never a tab each);',
   'api.chat.registerTool(\'<name>\', { description: \'...\', parameters: { type: \'object\', properties: {...}, required: [...] }, requiresConfirmation: false,',
   'handler: async (args) => ({ content: \'text result\' }) });',
   'api.canvas.registerBlock({ typeId: \'<id>.<name>\', label, description, icon: \'calendar\', defaultConfig: {...}, settings: { title, fields: { key: { type: \'string\', label } } },',
