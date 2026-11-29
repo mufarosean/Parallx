@@ -498,19 +498,23 @@ migration of his existing banks and sessions.
 His words: "I noticed an issue, changing a worksheet between light and dark
 mode, the toolbar changes."
 
-- **What changed, measured on the real app** (hidden, in the app's dark and
-  its light):
-  - Choosing Dark Sheet or Light Sheet from a Problem Bank problem's More
-    Actions menu swapped the whole bar above the sheet. The problem's
-    controls were Easy, Medium, Hard, Star Problem, Add/Edit Note and More
-    Actions, with the paper line and the clock. They were replaced by the
-    older practice-item header: Star Problem, Light Sheet, Export to Excel,
-    Reset Sheet, Reveal Solution.
+- **What changed.**
+  - Seen on the real app (hidden, app dark): choosing Dark Sheet from a
+    Problem Bank problem's More Actions menu swapped the whole bar above
+    the sheet.
+    - Before, the problem's controls were Easy, Medium, Hard, Star
+      Problem, Add/Edit Note and More Actions, with the paper line and the
+      clock.
+    - After, the older practice-item header replaced them: Star Problem,
+      Light Sheet, Export to Excel, Reset Sheet, Reveal Solution.
   - More Actions was then gone, so the sheet could not be flipped back from
     the same place.
-  - The same happened to a problem inside a quiz.
-  - The app's own toolbar over the sheet (`.ws-toolbar`) and the scratch
-    sheet's bar did not change in any run.
+  - The verifier's acceptance probe, run before the fix, reports the same
+    in the app's light and for a problem inside a quiz. That run was
+    reported by the verifier and not kept as a log.
+  - The app's own toolbar over the sheet (`.ws-toolbar`) did not change in
+    any measurement. Neither did the scratch sheet's bar, measured in the
+    app's dark and light.
 - **Cause.** `applyAppearance` in `panes/sheetPane.ts` rebuilt the older
   item header whenever an item was open, and a problem counts as an item
   too.
@@ -518,47 +522,68 @@ mode, the toolbar changes."
   shows one: the scratch bar's, or the older item header's, repainted in
   place. A problem's header is left as it is; its menu reads the
   appearance when it opens.
-- **Two older slips the review found, fixed too** (the skeptic confirmed
-  both in code):
+- **Two older slips the review found, fixed too.** The skeptic confirmed
+  both by reading the code.
   - A flip rebuilt the older item header, which threw away the pressed
-    button and the keyboard's place in the header.
+    button and the keyboard's place in the header. This is read in code
+    only. Older items come from Generate Items and the Excel import, and
+    no hidden run opened one.
   - With the sheet set to follow the app, an app flip left the theme
-    button's name and icon stale (it said "Dark Sheet" on a dark sheet).
-    Seen failing on the real app before the change and passing after. The
-    keyboard-focus part is read in code only: the older items come from
-    Generate Items and the Excel import, and the hidden run did not open
-    one.
+    button's name and icon stale: it said "Dark Sheet" on a dark sheet.
+    A scratch script failed on the scratch sheet's button before the
+    change and passed after. Its output was not kept. The older item's
+    button is covered by the same code path, read only.
 - **How it was checked.**
   - `tests/probes/worksheet-theme-toolbar-acceptance.mjs` was written by the
-    verifier before the fix. It failed on the app as it was (30 ok, 18
-    FAIL) and now passes unedited (48 passed, 0 failed). It covers the
-    scratch sheet and a Problem Bank problem in the app's dark and light, a
-    problem in a quiz, and the follow-the-app setting.
-  - Typecheck and vitest pass (10115 tests). The build passes.
-  - The Worksheets probes were compared with the build before the fix:
-    - `sheet-toolbar`, `sheet-keys`, `sheet-cells`, `worksheet-menu` and
-      `getting-around-worksheets-acceptance` pass.
-    - `sheet-file` (1 FAIL), `sheet-file-fixes` (21 FAIL, timed out),
-      `worksheet-screens` (timed out) and `worksheet-dashboard` (exit 1)
-      gave the same results before the fix.
-    - `sheet-toolbar` failed once on one check ("after a choice from a
-      menu") in one run, then passed in two reruns and in the earlier run.
-      This is a timing slip, not this change.
+    verifier before the fix.
+    - Before the fix it reported 30 ok and 18 FAIL (the verifier's report).
+    - It now passes unedited: 48 passed, 0 failed.
+    - It covers the scratch sheet and a Problem Bank problem in the app's
+      dark and light, a problem in a quiz (app dark), and the
+      follow-the-app setting.
+  - Typecheck passes. Vitest passes (10115 tests). The build passes.
+  - Worksheets probes on the fixed build:
+    - `sheet-keys` (0 problems) and `getting-around-worksheets-acceptance`
+      (59/59) pass.
+    - `worksheet-roster` passes its checks; two of its screenshots timed
+      out.
+    - `sheet-cells` and `worksheet-menu` have no pass or fail of their own.
+      `sheet-cells` compares the sheet with Excel; `worksheet-menu` dumps
+      measurements. Both ran to the end.
+  - Run on both builds, before the fix (`ef731f1c`) and after:
+    - `sheet-file`: the same 1 FAIL on both.
+    - `sheet-file-fixes`: the same 21 FAIL on both. It hit a 30 s timeout
+      and the app exited, so its phases 8 to 10 (8 is the practice sheet)
+      never ran on either build.
+    - `worksheet-screens`: the app closed partway through on both builds.
+    - `sheet-toolbar`: passed on the build before the fix. On the fixed
+      build the first run failed one check (Fill Colour from its menu,
+      then typing "Go", should land in the cell); two reruns passed. That
+      check does not touch the theme code, so a timing slip is likely, but
+      it is not shown.
+  - Not run here:
+    - `worksheet-dashboard` failed to start the same way on both builds,
+      before any check.
+    - `problem-bank-render` and `problem-bank-reader` need a workbook given
+      to them, and none was given.
+    - `worksheet-quiz-flow` reads his own data file.
   - The correctness and access reviewers found no defect in the fix.
   - Audits:
     - The visual-consistency probe reports "nothing rose" against its
       baseline.
     - `npm run check:getting-around` gives 0 breaches.
-    - The keyboard audit, filtered to Worksheets, covered 33 screens and
-      found 0 in every count.
     - The touch-drag probe reports all drags ok.
+    - The keyboard audit, filtered to Worksheets, covered 11 screens and
+      found 0 in every count. A Problem Bank problem's header is not one of
+      those screens; the scratch sheet's is.
 - **Left.**
-  - Changing the sheet appearance directly in the Settings file, rather
-    than through the button or the Worksheets settings pane, may not
-    repaint an open sheet. This was seen once in a scratch run and was not
-    looked into.
-  - The `problem-bank-*` and `worksheet-quiz-flow` probes need his own
-    workbook. They were not run here; he can run them on his machine.
+  - Changing the sheet appearance through the settings service, which is
+    what a probe does rather than the button or the Worksheets settings
+    pane, did not re-skin an open sheet until the app's mode next changed.
+    This was seen once in a scratch run and not looked into.
+  - He can run these on his machine: `problem-bank-render` and
+    `problem-bank-reader` with one of his workbooks, `worksheet-quiz-flow`,
+    and `worksheet-dashboard`.
 
 ### Study: rework it into what it was meant to be
 
