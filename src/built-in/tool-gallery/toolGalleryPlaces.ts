@@ -32,15 +32,21 @@ export interface ToolGalleryPlacesHost {
   renderTool(container: HTMLElement, toolId: string): IDisposable;
 }
 
-/** How a place moves its tab, and the address a tool's page has (for a row's Ctrl+click). */
+/** How a place moves its tab, the address a tool's page has (for a row's Ctrl+click), and the list's state kept across a move. */
 export interface ToolGalleryNav {
   openTool(toolId: string): void;
   addressOfTool(toolId: string): string;
+  /** What the list was left with: its search, the groups closed, how far it was scrolled. The list reads it when drawn and writes it when it goes. */
+  readonly state: ToolGalleryListState;
 }
+
+export interface ToolGalleryListState { search: string; scrollTop: number; readonly collapsed: Set<string> }
 
 class ToolGalleryPlaceView implements PlaceView {
   private _pane: IDisposable | undefined;
   private _shown: string | undefined;
+  /** The list's search, closed groups and scroll, kept while the tab shows a tool's page. */
+  private readonly _listState: ToolGalleryListState = { search: '', scrollTop: 0, collapsed: new Set() };
 
   constructor(
     private readonly _container: HTMLElement,
@@ -66,6 +72,7 @@ class ToolGalleryPlaceView implements PlaceView {
       this._pane = this._host.renderList(this._container, {
         openTool: (id) => this._placeHost.go(toolPageLocation(id)),
         addressOfTool: (id) => this._addressOf(toolPageLocation(id)),
+        state: this._listState,
       });
     }
   }

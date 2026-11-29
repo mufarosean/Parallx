@@ -187,10 +187,10 @@ function renderToolSidebar(container: HTMLElement, api: ParallxApi, nav: ToolGal
   list.classList.add('tool-gallery-list');
   container.appendChild(list);
 
-  // ── State ──
+  // ── State (kept by the place's view across a move to a tool's page and back) ──
   let currentFilter: FilterMode = 'installed';
   let searchText = '';
-  const collapsedGroups = new Set<string>();
+  const collapsedGroups = nav.state.collapsed;
 
   // ── Parse search text ──
   function parseSearch(raw: string): { filter: FilterMode; text: string } {
@@ -392,10 +392,17 @@ function renderToolSidebar(container: HTMLElement, api: ParallxApi, nav: ToolGal
   const changeListener = api.tools.onDidChangeTools(() => { refresh(); });
 
   _sidebarRefresh = refresh;
+  if (nav.state.search) {
+    searchInput.value = nav.state.search;
+    ({ filter: currentFilter, text: searchText } = parseSearch(nav.state.search));
+  }
   refresh();
+  if (nav.state.scrollTop) requestAnimationFrame(() => { list.scrollTop = nav.state.scrollTop; });
 
   return {
     dispose() {
+      nav.state.search = searchInput.value;
+      nav.state.scrollTop = list.scrollTop;
       _sidebarRefresh = null;
       enablementListener.dispose();
       installListener.dispose();
@@ -598,18 +605,19 @@ function renderToolEditor(container: HTMLElement, api: ParallxApi, toolId: strin
 
   renderTabContent();
 
-  // Re-render on enablement change
+  // Re-render on enablement change; the page drawn again is disposed with this one (the place tab's container is reused for the list).
+  let redrawn: IDisposable | undefined;
   const enablementListener = api.tools.onDidChangeEnablement((e) => {
-    if (e.toolId === toolId) {
-      // Re-render the whole editor to reflect new state
-      container.innerHTML = '';
-      renderToolEditor(container, api, toolId);
-    }
+    if (e.toolId !== toolId) return;
+    redrawn?.dispose();
+    container.innerHTML = '';
+    redrawn = renderToolEditor(container, api, toolId);
   });
 
   return {
     dispose() {
       enablementListener.dispose();
+      redrawn?.dispose();
       container.innerHTML = '';
     },
   };
