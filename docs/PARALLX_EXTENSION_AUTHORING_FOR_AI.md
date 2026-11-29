@@ -352,7 +352,8 @@ api.editors.setEditorStatus({ typeId, instanceId }, 'p. 214')    // → boolean.
 
 ### 4.3b `api.places` — how a tool moves: places in one tab, things in their own
 
-(`parallx.places` in `src/api/parallx.d.ts`.) Every tool moves the same way,
+(`parallx.places.register` and the rest of the `places` namespace in
+`src/api/parallx.d.ts`.) Every tool moves the same way,
 and the core does the moving. Write to this; do not add it later.
 
 **Places and things.** Sort every screen of your tool with one test:
