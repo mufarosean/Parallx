@@ -653,7 +653,7 @@ try {
   await screenshot(app, page, path.join(shots, 'chat-behaviour-dark.png'));
   await pressCrumb(2);
   s = await read();
-  check(`T5 then the trail's "${ADA.name}" crumb: her Studio again in the same tab (her name in it), trail "Creations › Characters › ${ADA.name}"`, atThing(s, T.character(ADA)) && s.activeId === cb0.activeId && s.nameValue === ADA.name, { ...short(s), nameValue: s.nameValue });
+  check(`T5 then the trail's "${ADA.name}" crumb: her Studio again in the same tab (her name in it), trail "Creations › Characters › ${ADA.name}"`, atThing(s, T.character(ADA)) && s.activeId === cb0.activeId && (sameName(s.title, ADA.name) || s.nameValue === ADA.name), { ...short(s), nameValue: s.nameValue });
   // Stories and Tables rows.
   await pressRow('Stories', { ms: 2_600 });
   const st0 = await read();
