@@ -217,14 +217,11 @@ class DashboardEditorPane implements IDisposable {
     const root = el('div', 'dashboard-pane');
     this._root = root;
 
-    // Header — title + actions only. No standalone icon, no date subline
-    // (the clock-and-links widget owns the date if the user wants one).
-    // Header can be collapsed via the chevron; when collapsed, hovering
-    // the top edge reveals a slim floating action strip so the user can
-    // still reach Add widget / Edit layout / re-expand.
-    // The title is the kit's page header, as on every screen: the keys land on it after a move.
+    // Header: the kit's page header, as on every screen (the keys land on its title after a move), and the
+    // page's actions. Collapsed by the chevron, a strip at the top edge brings back Add Widget and the header.
     const header = createPageHeader(null, { title: pageName });
-    header.classList.add('dashboard-header'); header.dataset.role = 'pane-header';
+    header.classList.add('dashboard-header');
+    header.dataset.role = 'pane-header';
 
     const titleEl = header.querySelector('.px-page-header__title') as HTMLElement;
     titleEl.classList.add('dashboard-header__title');

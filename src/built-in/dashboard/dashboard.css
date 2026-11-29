@@ -50,15 +50,10 @@
   margin-bottom: 28px;
   padding-bottom: 24px;
   border-bottom: 1px solid color-mix(in srgb, var(--vscode-editor-foreground, #d4d4d4) 8%, transparent);
-}.dashboard-header.px-page-header { padding: 0 0 24px; } /* the kit's header, in the pane's own padding */ .dashboard-header__title {
-  margin: 0;
-  font-family: var(--px-font-display); font-size: var(--px-text-xl);
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
+}
+.dashboard-header.px-page-header { padding: 0 0 var(--px-space-6); } /* the kit's header, in the pane's own padding */
+.dashboard-header__title { /* the kit's title (font, size, colour); clicked, it renames */
   cursor: text;
-  color: var(--vscode-editor-foreground, #f3f3f3);
-  transition: color var(--px-dur-fast) var(--px-ease);
 }
 .dashboard-header__title:hover {
   text-decoration: underline; /* click to rename; an accent colour failed contrast in light themes */
