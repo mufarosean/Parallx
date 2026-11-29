@@ -9,7 +9,7 @@
 //   - The settings drawer overlay
 
 import { openScheduleEditor } from './dashboardScheduleEditor.js';
-import { createButton, createEmptyState, createSurface, declareControl } from '../../ui/kit.js';
+import { createButton, createEmptyState, createPageHeader, createSurface, declareControl } from '../../ui/kit.js';
 import type { IDisposable } from '../../platform/lifecycle.js';
 import { escapeHtml } from '../../ui/format.js';
 import { formatRelativeTime } from '../../ui/relativeTime.js';
@@ -222,14 +222,15 @@ class DashboardEditorPane implements IDisposable {
     // Header can be collapsed via the chevron; when collapsed, hovering
     // the top edge reveals a slim floating action strip so the user can
     // still reach Add widget / Edit layout / re-expand.
-    const header = el('header', 'dashboard-header');
+    // The title is the kit's page header, as on every screen: the keys land on it after a move.
+    const header = createPageHeader(null, { title: pageName });
+    header.classList.add('dashboard-header');
     header.dataset.role = 'pane-header';
 
-    const titleEl = el('h1', 'dashboard-header__title');
-    titleEl.textContent = pageName;
+    const titleEl = header.querySelector('.px-page-header__title') as HTMLElement;
+    titleEl.classList.add('dashboard-header__title');
     titleEl.title = 'Click to rename';
     titleEl.addEventListener('click', () => void this._promptRename());
-    header.appendChild(titleEl);
 
     const actions = el('div', 'dashboard-header__actions');
 

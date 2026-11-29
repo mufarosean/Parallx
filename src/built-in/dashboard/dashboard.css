@@ -50,7 +50,9 @@
   margin-bottom: 28px;
   padding-bottom: 24px;
   border-bottom: 1px solid color-mix(in srgb, var(--vscode-editor-foreground, #d4d4d4) 8%, transparent);
-}.dashboard-header__title {
+}
+.dashboard-header.px-page-header { padding: 0 0 24px; } /* the kit's header, in the pane's own padding */
+.dashboard-header__title {
   margin: 0;
   font-family: var(--px-font-display); font-size: var(--px-text-xl);
   font-weight: 500;
