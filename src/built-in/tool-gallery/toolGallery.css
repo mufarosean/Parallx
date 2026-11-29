@@ -355,6 +355,9 @@
   padding: 0 24px;
 }
 
+/* The kit's tabs here name sections of one page: each as wide as its name, none cut. */
+.tool-editor-navbar .ui-tab { flex: 0 0 auto; width: auto; }
+
 /* ── Tab content ── */
 .tool-editor-content {
   flex: 1;
