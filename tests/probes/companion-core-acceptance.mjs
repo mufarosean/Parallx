@@ -286,16 +286,21 @@ const control = (id) => page.evaluate((id) => {
   const el = Array.from(document.querySelectorAll(`[data-px-id="${CSS.escape(id)}"]`)).find((e) => e.getClientRects().length);
   if (!el) return null;
   const r = el.getBoundingClientRect();
-  const labelled = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => document.getElementById(i)?.textContent || '').join(' ').trim();
-  const forLabel = el.id ? (document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent || '') : '';
-  const name = (el.getAttribute('aria-label') || labelled || forLabel || el.closest('label')?.textContent || (/^(INPUT|TEXTAREA)$/.test(el.tagName) ? '' : el.textContent) || el.getAttribute('title') || '').trim();
+  // The kit declares a text field on its frame (a div) and names the input inside
+  // it: that input is what a screen reader meets, so the name is read from it.
+  const inner = /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(el.tagName) ? null : Array.from(el.querySelectorAll('input,textarea,select')).find((i) => i.closest('[data-px-id]') === el && i.getClientRects().length);
+  const met = inner ?? el;
+  const labelled = (met.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => document.getElementById(i)?.textContent || '').join(' ').trim();
+  const forLabel = met.id ? (document.querySelector(`label[for="${CSS.escape(met.id)}"]`)?.textContent || '') : '';
+  const name = (met.getAttribute('aria-label') || labelled || forLabel || met.closest('label')?.textContent || (/^(INPUT|TEXTAREA|SELECT)$/.test(met.tagName) ? '' : met.textContent) || met.getAttribute('title') || '').trim();
   return { text: el.innerText ?? el.value ?? '', value: el.value ?? null, name, tag: el.tagName, role: el.getAttribute('role'), x: r.x + r.width / 2, y: r.y + r.height / 2, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true' };
 }, id);
 const clickControl = async (id) => { const c = await control(id); if (!c) return false; await page.mouse.click(c.x, c.y); return true; };
 const feedText = async () => (await control('agents.feed.list'))?.text ?? null;
-/** Every control of the feed that takes input, with its name. */
+/** Every control of the feed that takes input: one that is such an element itself, or a kit frame that is declared for the field shown inside it. */
 const feedControls = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id^="agents.feed."]'))
-  .filter((e) => e.getClientRects().length && (/^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(e.tagName) || e.getAttribute('role') === 'button' || e.isContentEditable))
+  .filter((e) => e.getClientRects().length && (/^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(e.tagName) || e.getAttribute('role') === 'button' || e.isContentEditable
+    || Array.from(e.querySelectorAll('input,textarea,select')).some((i) => i.closest('[data-px-id]') === e && i.getClientRects().length)))
   .map((e) => e.getAttribute('data-px-id')));
 /** Tab through the window from the Agents tabs; the kit ids focus lands on, in order. */
 async function tabWalk(max = 70) {
