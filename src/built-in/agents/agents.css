@@ -486,7 +486,8 @@
   overflow-wrap: anywhere;
 }
 .agents-feed__status:empty { display: none; }
-.agents-feed__say { display: flex; align-items: center; gap: var(--px-space-2); }
+.agents-feed__say { display: flex; align-items: flex-start; gap: var(--px-space-2); }
+.agents-feed__say[hidden] { display: none; }
 .agents-feed__say > :first-child { flex: 1; min-width: 0; }
 .agents-feed__more { display: flex; }
 .agents-feed__more:empty { display: none; }

@@ -41,6 +41,12 @@ function clock(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+/** What a row says. A call names its tool: what it was called with is on the line above it. */
+function wordsOf(entry: IRecordEntry): string {
+  const tool = entry.kind === 'action' ? entry.data?.['tool'] : undefined;
+  return clip(typeof tool === 'string' && tool ? tool : entry.text);
+}
+
 function clip(text: string): string {
   return text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX - 1)}…` : text;
 }
@@ -75,6 +81,7 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
   const foot = createBlock(root, 'div', { className: 'agents-feed__foot' });
   const status = createBlock(foot, 'div', { className: 'agents-feed__status', attrs: { 'aria-live': 'polite' } });
   const say = createBlock(foot, 'div', { className: 'agents-feed__say' });
+  say.hidden = true;
   const input = createInput(say, {
     id: 'agents.feed.steerInput',
     label: 'Say something to the run',
@@ -86,7 +93,6 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     label: 'Send',
     icon: 'send',
     kind: 'secondary',
-    size: 'sm',
     title: 'Send this to the run: it reads it at its next step',
   });
   const more = createBlock(foot, 'div', { className: 'agents-feed__more' });
@@ -102,7 +108,7 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
   const draw = (entry: IRecordEntry): void => {
     if (disposed) return;
     const had = rows.get(entry.id);
-    if (had) { had.text.textContent = clip(entry.text); return; }
+    if (had) { had.text.textContent = wordsOf(entry); return; }
     const follow = stuckToEnd();
     empty?.remove();
     empty = undefined;
@@ -113,7 +119,7 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     });
     createBlock(row, 'span', { className: 'agents-feed__when', text: clock(entry.ts) });
     createBlock(row, 'span', { className: 'agents-feed__who', text: who(entry) });
-    const text = createBlock(row, 'span', { className: 'agents-feed__text', text: clip(entry.text) });
+    const text = createBlock(row, 'span', { className: 'agents-feed__text', text: wordsOf(entry) });
     rows.set(entry.id, { row, text });
     if (rows.size > SHOWN) {
       const first = rows.keys().next().value as number;
@@ -128,6 +134,8 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     const running = views.find((v) => v.running && v.attemptId);
     const unmet = [...views].reverse().find((v) => v.state === 'due' && v.attemptId && !v.running);
     target = running?.attemptId ?? unmet?.attemptId;
+    // The field is there only while there is a run to speak to.
+    say.hidden = !target;
     status.textContent = running
       ? `Running: ${running.objective}`
       : unmet

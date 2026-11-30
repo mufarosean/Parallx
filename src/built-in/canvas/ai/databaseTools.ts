@@ -278,7 +278,8 @@ export function registerRowAddedCheck(companion: CompanionService, db: IDatabase
     const when = new Date(period.start).toLocaleString();
     const n = Number(row?.n ?? 0);
     if (n > 0) {
-      return { met: true, detail: `${n === 1 ? 'A row was' : `${n} rows were`} added to ${name} since ${when}${n === 1 && row?.title ? `: "${row.title}"` : ''}.` };
+      const what = `${n === 1 ? 'A row was' : `${n} rows were`} added to ${name} since ${when}`;
+      return { met: true, detail: n === 1 && row?.title ? `${what}: "${row.title}"` : `${what}.` };
     }
     return { met: false, detail: `No row has been added to ${name} since ${when}.` };
   });
