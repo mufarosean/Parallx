@@ -56,11 +56,12 @@
   color: var(--px-bg);
 }
 :is(.sidebar-tools, .sidebar-open, .sidebar-foot):has(.column-row--dots:is(.column-row--current, .activity-bar-item.active)) > .column-section-more.px-btn:focus-visible {
+  outline-color: var(--px-bg);
   box-shadow: 0 0 0 var(--px-focus-width) var(--px-bg);
 }
 .sidebar--home-front .sidebar-tools:has(.column-row--dots.activity-bar-item.active) > .column-section-more.px-btn { color: var(--px-text-muted); }
 .sidebar--home-front .sidebar-tools:has(.column-row--dots.activity-bar-item.active) > .column-section-more.px-btn:hover { color: var(--px-text); }
-.sidebar--home-front .sidebar-tools:has(.column-row--dots.activity-bar-item.active) > .column-section-more.px-btn:focus-visible { box-shadow: var(--px-ring-accent); }
+.sidebar--home-front .sidebar-tools:has(.column-row--dots.activity-bar-item.active) > .column-section-more.px-btn:focus-visible { outline-color: var(--px-accent); box-shadow: var(--px-ring-accent); }
 /* A count at a row's end gives way to the dots while they are on it. */
 .sidebar-tools:is(:hover, :focus-within) .column-row--dots .activity-bar-badge,
 [data-input-modality="touch"] .sidebar-tools .column-row--dots .activity-bar-badge { visibility: hidden; }
