@@ -1982,13 +1982,13 @@ core names no tool.
   agent's, which the history shows only by their messages. The code was
   being written while the verifier made its first corrections, and the
   verifier ran against the app as built before any of it. **Result on
-  the final build: {FINALPROBE}.** It runs the real app with a stand-in
+  the final build: 92 ok, 0 failing, no page errors.** It runs the real app with a stand-in
   model that makes the tool calls, so it proves the plumbing, not his
   model's judgment.
 - *Unit tests*, on a real SQLite database and the real routine service
-  with the clock in the test's hands: {NEWTESTS} new tests (the loop,
+  with the clock in the test's hands: 43 new tests (the loop,
   access and refusals, the run tap, the row check, the background
-  runner). Full suite: {FINALSUITE}. Typecheck and build pass.
+  runner). Full suite: 10,158 pass, 18 skipped. Typecheck and build pass.
 - *Independent review* by three reviewers who did not see the build
   (correctness, modularity, UI), each finding then challenged by a
   skeptic. Six were confirmed and fixed: a slot that passed while a
