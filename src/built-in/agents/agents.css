@@ -423,3 +423,71 @@
 .agents-row > .px-btn { flex: none; align-self: center; }
 
 .agents-paused__text { flex: 1; min-width: 0; }
+
+/* ── The Feed tab: the companion's record, as it happens ── */
+.agents-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--px-space-2);
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+.agents-feed__list {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--px-space-1);
+  padding: var(--px-space-1);
+  border-radius: var(--px-radius-md);
+}
+.agents-feed__list:focus-visible {
+  outline: var(--px-focus-width) solid var(--px-accent);
+  outline-offset: -2px;
+}
+.agents-feed__row {
+  display: grid;
+  grid-template-columns: auto 72px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--px-space-2);
+  padding: var(--px-space-1) 0;
+}
+.agents-feed__when {
+  color: var(--px-text-muted);
+  font-size: var(--px-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.agents-feed__who {
+  color: var(--px-text-secondary);
+  font-size: var(--px-text-xs);
+  font-weight: 500;
+}
+.agents-feed__text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--px-text-sm);
+}
+.agents-feed__row--thought .agents-feed__text,
+.agents-feed__row--brief .agents-feed__text { color: var(--px-text-secondary); }
+.agents-feed__row--owner .agents-feed__who { color: var(--px-accent-text, var(--px-accent)); }
+.agents-feed__row--failed .agents-feed__who { color: var(--px-danger); }
+.agents-feed__foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--px-space-2);
+  flex: none;
+}
+.agents-feed__status {
+  color: var(--px-text-secondary);
+  font-size: var(--px-text-xs);
+  overflow-wrap: anywhere;
+}
+.agents-feed__status:empty { display: none; }
+.agents-feed__say { display: flex; align-items: flex-start; gap: var(--px-space-2); }
+.agents-feed__say[hidden] { display: none; }
+.agents-feed__say > :first-child { flex: 1; min-width: 0; }
+.agents-feed__more { display: flex; }
+.agents-feed__more:empty { display: none; }

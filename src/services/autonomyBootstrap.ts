@@ -22,6 +22,7 @@ import type { ServiceCollection } from './serviceCollection.js';
 import { CronService, ICronService } from '../openclaw/openclawCronService.js';
 import { AutonomyFeatureFlagsService, isAutonomyTriggerAllowed, FLAG_CRON_ENABLED, FLAG_PAUSED_GLOBAL } from './autonomyFeatureFlags.js';
 import { WorkflowService, IWorkflowService } from './workflows/workflowService.js';
+import { bootstrapCompanion } from './companion/companionBootstrap.js';
 import { IActivityJournalService } from './activityJournalService.js';
 import type { AutonomyLogService } from './autonomyLogService.js';
 import type { WorkflowRun } from './workflows/workflowTypes.js';
@@ -206,6 +207,9 @@ export async function bootstrapAutonomyServices(
     workflows.setPersistence(jsonFileStore(fs as Required<AutonomyFs>, `${workspaceFolder}/.parallx`, 'workflows.json') as never);
     await workflows.loadFromPersistence();
   }
+
+  // The companion: its record and what it expects, over the routines above.
+  disposables.push(...bootstrapCompanion(services));
 
   return disposables;
 }

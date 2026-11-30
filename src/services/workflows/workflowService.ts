@@ -31,6 +31,7 @@ import { describeTriggerNode, validateWorkflow } from './workflowGraph.js';
 import {
   executeWorkflowRun,
   type CooldownLedger,
+  type WorkflowCompanionContext,
   type WorkflowExecutionDeps,
 } from './workflowRunner.js';
 import { WORKFLOW_TEMPLATES, cronJobToWorkflow, instantiateTemplate } from './workflowLibrary.js';
@@ -39,6 +40,14 @@ export const WORKFLOW_CHECK_INTERVAL_MS = 60_000;
 /** Event-triggered firings per workflow are rate-limited to one a minute —
  *  a chatty journal must never turn a workflow into a machine gun. */
 const EVENT_FIRE_MIN_GAP_MS = 60_000;
+
+/** Whoever fires some routines in the service's place (the companion's loop). */
+export interface IWorkflowScheduleOwner {
+  /** True for a routine this owner fires and the service must not. */
+  owns(doc: WorkflowDoc): boolean;
+  /** Run Now on a routine it owns. */
+  runNow(doc: WorkflowDoc): Promise<WorkflowRun>;
+}
 
 // ── Persistence ─────────────────────────────────────────────────────────────
 
@@ -99,6 +108,7 @@ export class WorkflowService implements IDisposable {
   private _disposed = false;
   private _nextId = 1;
   private _deps: WorkflowExecutionDeps | undefined;
+  private _scheduleOwner: IWorkflowScheduleOwner | undefined;
   private _observers: IWorkflowObservers = {};
   private _persistence: IWorkflowPersistence | undefined;
   private _journalSub: IDisposable | undefined;
@@ -107,6 +117,9 @@ export class WorkflowService implements IDisposable {
   readonly onDidChangeWorkflows: Event<IWorkflowChangeEvent> = this._onDidChangeWorkflows.event;
   private readonly _onDidRecordRun = new Emitter<WorkflowRun>();
   readonly onDidRecordRun: Event<WorkflowRun> = this._onDidRecordRun.event;
+  private readonly _onDidStart = new Emitter<void>();
+  /** Routines can run a turn now (execution is attached and started). */
+  readonly onDidStart: Event<void> = this._onDidStart.event;
 
   // ── Late binding ──────────────────────────────────────────────────────────
 
@@ -327,6 +340,9 @@ export class WorkflowService implements IDisposable {
   async runNow(id: string): Promise<WorkflowRun> {
     const doc = this._docs.get(id);
     if (!doc) throw new Error(`Workflow not found: ${id}`);
+    // A routine the loop holds as an expectation is run through the loop, so
+    // this run counts for its period and is checked like any other.
+    if (this._scheduleOwner?.owns(doc)) return this._scheduleOwner.runNow(doc);
     const triggers = doc.nodes.filter(isTriggerNode);
     const trigger = triggers.find((t) => t.kind === 'trigger.manual') ?? triggers[0];
     if (!trigger) throw new Error(`"${doc.name}" is a draft. It has no trigger to fire.`);
@@ -336,11 +352,43 @@ export class WorkflowService implements IDisposable {
     }, { automatic: false });
   }
 
+  /**
+   * Hand the schedules of some routines to an owner (the companion's loop):
+   * those are no longer fired from here by the clock, and their Run Now goes
+   * through the owner.
+   */
+  setScheduleOwner(owner: IWorkflowScheduleOwner | undefined): void {
+    this._scheduleOwner = owner;
+  }
+
+  /** True while background work is paused for the whole app. */
+  get paused(): boolean { return this._observers.isPaused?.() === true; }
+
+  /**
+   * Run a routine for the loop, from its schedule trigger. `settle` gets the
+   * finished run before it is recorded and gives back what to record: the
+   * loop sets the status from its own check, so a run is never kept as ok on
+   * the model's word.
+   */
+  async fireForCompanion(
+    id: string,
+    companion: WorkflowCompanionContext,
+    settle: (run: WorkflowRun) => Promise<WorkflowRun>,
+    summary = 'due',
+  ): Promise<WorkflowRun> {
+    const doc = this._docs.get(id);
+    if (!doc) throw new Error(`Workflow not found: ${id}`);
+    const trigger = doc.nodes.find((n) => n.kind === 'trigger.schedule') ?? doc.nodes.find(isTriggerNode);
+    if (!trigger) throw new Error(`"${doc.name}" is a draft. It has no trigger to fire.`);
+    return this._fire(doc, trigger, { kind: trigger.kind, summary }, { automatic: true, companion, settle });
+  }
+
   // ── Scheduling ────────────────────────────────────────────────────────────
 
   start(): void {
     if (this._disposed || this._started) return;
     this._started = true;
+    this._onDidStart.fire();
     void this._checkDue(); // catch-up (coalesced at load)
     // Nothing ticks for nothing: the minute check runs only while an enabled
     // routine has a schedule, and arms or stops itself as routines change.
@@ -448,6 +496,8 @@ export class WorkflowService implements IDisposable {
         st.nextRunAt = next;
       } catch { st.nextRunAt = null; }
       if (!doc || !doc.enabled || !node || node.kind !== 'trigger.schedule') continue;
+      // Its owner fires it, by period: here the grid only moves on.
+      if (this._scheduleOwner?.owns(doc)) continue;
       await this._fire(doc, node, {
         kind: 'trigger.schedule',
         summary: describeTriggerNode(node),
@@ -488,7 +538,7 @@ export class WorkflowService implements IDisposable {
     doc: WorkflowDoc,
     trigger: WorkflowNode,
     ctx: WorkflowTriggerContext,
-    opts: { automatic: boolean },
+    opts: { automatic: boolean; companion?: WorkflowCompanionContext; settle?: (run: WorkflowRun) => Promise<WorkflowRun> },
   ): Promise<WorkflowRun> {
     if (!this._deps) throw new Error('Workflow execution is not attached yet.');
 
@@ -522,11 +572,15 @@ export class WorkflowService implements IDisposable {
     if (group) this._busyGroups.add(group);
     let run: WorkflowRun;
     try {
-      run = await executeWorkflowRun(doc, trigger, ctx, this._deps, ledger, { automatic: opts.automatic });
+      run = await executeWorkflowRun(doc, trigger, ctx, this._deps, ledger, {
+        automatic: opts.automatic,
+        ...(opts.companion ? { companion: opts.companion } : {}),
+      });
     } finally {
       if (group) this._busyGroups.delete(group);
     }
     run = { ...run, automatic: opts.automatic };
+    if (opts.settle) run = await opts.settle(run);
     this._runs.push(run);
     if (this._runs.length > MAX_RUNS_RETAINED) {
       this._runs.splice(0, this._runs.length - MAX_RUNS_RETAINED);

@@ -30,6 +30,7 @@ import { answerApproval, convertScheduledJobs, isPaused, onAnyChange, readSnapsh
 import { heartbeatActions, handledHeartbeat, isActionableHeartbeat, renderHistory } from './agentsHistory.js';
 import { renderRoutines } from './agentsRoutines.js';
 import { renderMind } from './agentsMind.js';
+import { mountFeed, sendFromFeed } from './agentsFeed.js';
 import { registerLessonCommands } from './agentsLessons.js';
 import { WorkflowEditorPane } from './workflowEditorPane.js';
 import { AGENTS_SETTINGS_GROUP, registerAgentsSettings } from './agentsSettings.js';
@@ -37,7 +38,7 @@ import { ISettingsRegistryService, ICanvasPageQueryService } from '../../service
 import { ILanguageModelToolsService, ILanguageModelsService } from '../../services/chatTypes.js';
 import type { IAutonomyLogEntry } from '../../services/autonomyLogService.js';
 
-type AgentsTab = 'now' | 'routines' | 'history' | 'mind';
+type AgentsTab = 'now' | 'feed' | 'routines' | 'history' | 'mind';
 let currentTab: AgentsTab = 'now';
 /** The mounted view's tab switch, for commands that land on a tab. */
 let _showTab: ((tab: AgentsTab) => void) | undefined;
@@ -96,6 +97,8 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   };
   context.subscriptions.push(api.commands.registerCommand('agents.showRoutines', () => showTab('routines')));
   context.subscriptions.push(api.commands.registerCommand('agents.showHistory', () => showTab('history')));
+  context.subscriptions.push(api.commands.registerCommand('companion.openFeed', () => showTab('feed')));
+  context.subscriptions.push(api.commands.registerCommand('agents.feed.send', () => sendFromFeed()));
   context.subscriptions.push(...registerLessonCommands(api, () => _showTab?.('mind')));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.markAllRead', () => { resolveServices(api); svc.log?.markRead(); }));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.clear', () => { resolveServices(api); svc.log?.clear(); }));
@@ -222,6 +225,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     value: currentTab,
     items: [
       { value: 'now', label: 'Now' },
+      { value: 'feed', label: 'Feed' },
       { value: 'routines', label: 'Routines' },
       { value: 'history', label: 'History' },
       { value: 'mind', label: 'Mind' },
@@ -246,6 +250,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     // The form belongs to Routines: the tab row says so while it is open.
     tabSwitch.value = 'routines';
     currentTab = 'routines';
+    if (feed) { feed.dispose(); feed = undefined; }
     body.replaceChildren();
     root.classList.add('agents-view--form');
     closeRoutine = renderRoutineForm(body, () => {
@@ -410,6 +415,8 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   }
 
   let shownTab: AgentsTab | undefined;
+  // The feed stays mounted while it shows: it draws its own arrivals.
+  let feed: IDisposable | undefined;
 
   // Coalesce bursts of change events into one read per frame-ish.
   function repaint(): void {
@@ -419,6 +426,11 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       pending = false;
       if (disposed) return;
       if (closeRoutine) return;
+      if (currentTab !== 'feed' && feed) { feed.dispose(); feed = undefined; }
+      if (currentTab === 'feed') {
+        if (!feed) { shownTab = 'feed'; body.replaceChildren(); feed = mountFeed(body, api); }
+        return;
+      }
       if (currentTab === 'now') {
         void readSnapshot(api).then((s) => { if (!disposed && !closeRoutine && currentTab === 'now') { shownTab = 'now'; paint(s); } });
         return;
@@ -472,6 +484,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       if (_openRoutine === openRoutine) _openRoutine = undefined;
       _showTab = undefined;
       tabSwitch.dispose();
+      feed?.dispose();
       clearTimeout(heal);
       clearInterval(tick);
       busy = new Set();

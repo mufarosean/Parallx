@@ -13,6 +13,9 @@ import type {
   ICancellationToken,
   ToolPermissionLevel,
 } from '../../../services/chatTypes.js';
+import type { IDisposable } from '../../../platform/lifecycle.js';
+import type { IDatabaseService } from '../../../services/serviceTypes.js';
+import type { CompanionService } from '../../../services/companion/companionService.js';
 import type { DatabaseDataService } from '../database/databaseDataService.js';
 import type { FilterOp, IFilterRule, ISortRule } from '../database/databaseTypes.js';
 import { TITLE_KEY } from '../database/databaseTypes.js';
@@ -242,4 +245,42 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
       },
     },
   ];
+}
+
+// ── How the app tells that a row was added ──────────────────────────────────
+//
+// The companion holds expectations and asks whoever owns the outcome to
+// check it. Canvas owns databases, so canvas registers this check: it is met
+// when a row of the named database was made at or after the period began. A
+// row from before does not count, and the model's word is not read.
+
+export const ROW_ADDED_CHECK = 'canvas.databaseRowAdded';
+
+export function registerRowAddedCheck(companion: CompanionService, db: IDatabaseService): IDisposable {
+  return companion.registerCheck(ROW_ADDED_CHECK, async (spec, period) => {
+    const databaseId = typeof spec['databaseId'] === 'string' ? spec['databaseId'].trim() : '';
+    if (!databaseId) return { met: false, detail: 'The check names no database to look in.' };
+    const database = await db.get<{ title: string | null }>(
+      'SELECT p.title AS title FROM databases d LEFT JOIN pages p ON p.id = d.id WHERE d.id = ?',
+      [databaseId],
+    );
+    if (!database) return { met: false, detail: `The database to look in is not there (${databaseId}).` };
+    const since = Math.floor(period.start / 1000);
+    const row = await db.get<{ n: number; title: string | null }>(
+      `SELECT COUNT(*) AS n, MAX(p.title) AS title
+         FROM database_pages dp JOIN pages p ON p.id = dp.page_id
+        WHERE dp.database_id = ?
+          AND CAST(strftime('%s', dp.created_at) AS INTEGER) >= ?
+          AND CAST(strftime('%s', p.created_at) AS INTEGER) >= ?`,
+      [databaseId, since, since],
+    );
+    const name = database.title?.trim() || 'the database';
+    const when = new Date(period.start).toLocaleString();
+    const n = Number(row?.n ?? 0);
+    if (n > 0) {
+      const what = `${n === 1 ? 'A row was' : `${n} rows were`} added to ${name} since ${when}`;
+      return { met: true, detail: n === 1 && row?.title ? `${what}: "${row.title}"` : `${what}.` };
+    }
+    return { met: false, detail: `No row has been added to ${name} since ${when}.` };
+  });
 }
