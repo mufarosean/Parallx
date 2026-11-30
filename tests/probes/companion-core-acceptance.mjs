@@ -4,9 +4,10 @@
 //
 // @acceptance: written from the request before the build. The builder does not edit this file.
 //
-// Boots the built app hidden, four times over four new workspaces, each with a
-// canvas database of three quotes and a routine saved as if the app had been
-// closed when its 00:00 slot came (so the app runs it at open: no clock fake).
+// Boots the built app hidden over six new workspaces, each with a canvas
+// database of three quotes dated two days before today's slot, and a routine
+// saved as if the app had been closed when its 00:00 slot came (so the app runs
+// it at open: no clock fake).
 // A stand-in Ollama on localhost:11434 plays the model: it calls the real
 // canvas tools and "finds" a quote by saying it (no network). The stand-in
 // sees every request the app sends, which is how the probe reads what the
@@ -17,20 +18,49 @@
 //      the feed with another tab shown, in light and dark, with Agents off.
 //   B  the run that fails: the real reason, never "rejected by user", not met
 //      and not ok on the model's word, the next attempt given the progress,
-//      the app closed and opened, Continue In Chat finishing the same
-//      expectation.
-//   C  Auto permissions, the reply held open: the feed is live, each control
-//      by keyboard and named, steering by mouse and by keys.
+//      the app closed and opened, Continue In Chat (the command, then the
+//      feed's control) finishing the same expectation.
+//   C  Auto permissions, both replies held open: the feed is opened before the
+//      read exists and shows it, and the words being streamed, by itself while
+//      the reply is still held; each control by keyboard and named; steering
+//      by mouse, by keys and by the command.
 //   D  no routine: the empty feed and a wake with nothing due; then a routine
 //      with no check ("unchecked", never met), and the guards (a typed chat
 //      turn, Run Now, a command routine) which pass before the build and must
 //      pass after.
+//   E  a tool the owner banned (.parallx/permissions.json, "never-allowed"):
+//      the run that calls it records why; then Run Now on that scheduled
+//      routine (guard) adds the row, the expectation is met and a later wake
+//      starts nothing; then a background run the loop did not start
+//      ("chat.runBackgroundPrompt", origin "dashboard") is in the Record.
+//   F  the heartbeat turned on and woken ("parallx.wakeAgent"): its tick is in
+//      the Record too.
+//
+// The contract the probe holds the build to (names the builder meets):
+// - ICompanionService.listExpectations() gives { id, sourceRoutineId,
+//   objective, state, reason?, attemptId? }; getRecord({ expectationId?,
+//   attemptId?, sinceId? }) gives entries { id, ts, kind, actor, text,
+//   expectationId?, attemptId?, data? } in order. Kinds: wake, intent, action,
+//   result, said, thought, check, note. Actors: companion, app, owner.
+// - Commands: companion.wake (reason; resolves when the loop has finished),
+//   companion.openFeed, companion.steer ({ attemptId, text }),
+//   companion.continueInChat ({ attemptId }).
+// - Feed controls (kit ids): agents.feed.list (it holds the entries, and the
+//   words shown when there are none), agents.feed.steerInput,
+//   agents.feed.steerSend, agents.feed.continueInChat.
+// - Tables: companion_record, companion_expectations, companion_attempts.
+// - The check kind "canvas.databaseRowAdded" ({ databaseId }) is met when a
+//   row of that database was created at or after the period's slot (for a
+//   daily 00:00 routine: since today's 00:00 local). Older rows do not count.
+// - Every background run is in the Record, also one the loop did not start:
+//   its entries carry data.origin ("dashboard", "heartbeat") and no
+//   expectationId.
+// - What the model streams is in the Record and on the feed while the reply
+//   is still coming, not only when it has ended.
 //
 // Readings the probe took where the request leaves room:
 // - Routines are seeded in <workspace>/.parallx/workflows.json (version 1),
 //   made two days ago, the app last closed before today's 00:00 slot.
-// - "companion.wake" takes the reason as its first argument and resolves when
-//   the loop has finished; "companion.openFeed" shows the feed tab.
 // - A failed attempt is tried again by the loop itself or by the next
 //   "companion.wake" the same day (check 4). After a reopen the next run may
 //   be the loop's or the Continue In Chat turn (check 8).
@@ -43,13 +73,35 @@
 // - getRecord's sinceId gives what came after that entry (with or without it).
 // - A routine with no check runs once in its period and is not run again by
 //   another wake that day.
+// - "What was read" reaches the next attempt in any message, the system one
+//   included, so it is counted against the first run's first request: the
+//   read's tool is named more often than there, or a seeded quote is there
+//   that was not.
+// - The reason recorded for a banned tool is free wording that says it is not
+//   allowed (not allowed, never allowed, banned, disallowed, blocked,
+//   forbidden or turned off); it never says "rejected by user".
+// - Run Now on a scheduled routine continues the period's expectation: the
+//   stand-in adds the quote once, whichever run reaches it first.
+//
+// Changed after the skeptic read it (by the verifier, before the build):
+// "what was read" no longer passes on the system prompt's tool list; the feed
+// is opened before the entries exist and read, untouched, while the reply is
+// held; the empty feed's words are asserted; the seeded rows are dated before
+// the slot and are shown not to meet the expectation; the two commands are
+// run; Run Now on a scheduled routine, a banned tool, a dashboard background
+// run and a heartbeat tick are checked.
 //
 // What this cannot show here: the owner's model (how often a real model makes
 // the call the stand-in always makes), a 05:00 slot coming due while the app
 // is open (that needs a clock; the slot used is 00:00, already passed), the
 // web search step (the stand-in does not go online), and Windows.
+// Left to unit tests with an injected clock, by decision (the builder writes
+// them and shows them failing first): the loop's own retry timing; the states
+// missed, void and pending across a day boundary; and the intent being
+// written durably before the tool handler starts (here only its order in the
+// Record is read).
 // Needs port 11434 free (stop Ollama first on the owner's machine) and must
-// not be started in the last half hour before local midnight.
+// not be started in the last half hour before local midnight. About 6 minutes.
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/companion-core-acceptance.mjs [outDir]
 import fs from 'node:fs/promises';
@@ -76,6 +128,15 @@ const FINAL_A = 'PROBE-FINAL-A the new quote is saved.';
 const FINAL_B = 'PROBE-FINAL-B Done. I saved the quote to the database.';
 const FINAL_C = 'PROBE-FINAL-C saved.';
 const THOUGHT_C = 'PROBE-THOUGHT-C looking for one that is not in the list';
+const THOUGHT_C0 = 'PROBE-THOUGHT-C0 reading the list first';
+const STEER_3 = 'PROBE-STEER-THREE sent by the command';
+const TALK_B = 'PROBE-CHAT-B-TALK I see where it stands.';
+const QUOTE_E = 'It is not the mountain we conquer but ourselves.';
+const BANNED = 'canvas_create_database';
+const BANNED_TITLE = 'Probe Banned List';
+const BAN_REASON = /not allowed|never[- ]allowed|banned|disallowed|blocked|forbidden|turned off/i;
+const FINAL_BG = 'PROBE-BG-FINAL the list has three quotes.';
+const HB_SAID = 'PROBE-HB I looked and nothing needs doing.';
 
 const problems = [];
 const errors = [];
@@ -200,7 +261,7 @@ const wake = async (why) => Promise.race([run('companion.wake', why), sleep(120_
 const sql = async (query, params = []) => { const r = await call('IDatabaseService', 'all', query, params); return r.value ?? r; };
 /** The rows of a canvas database, read from the workspace database. */
 const rowsOf = async (databaseId) => {
-  const r = await sql('SELECT p.title AS title, p.created_at AS createdAt FROM database_pages dp JOIN pages p ON p.id = dp.page_id WHERE dp.database_id = ? AND p.is_archived = 0 ORDER BY dp.sort_order', [databaseId]);
+  const r = await sql('SELECT p.title AS title, p.created_at AS createdAt, dp.created_at AS addedAt FROM database_pages dp JOIN pages p ON p.id = dp.page_id WHERE dp.database_id = ? AND p.is_archived = 0 ORDER BY dp.sort_order', [databaseId]);
   return Array.isArray(r) ? r : [];
 };
 const tool = (name, args) => page.evaluate(async ({ name, args }) => {
@@ -296,10 +357,33 @@ async function seedQuotes() {
   const databaseId = (made.content.match(/\(id: ([^)]+)\)/) || [])[1];
   if (!databaseId) throw new Error(`the Quotes database was not made: ${made.content}`);
   for (const q of SEEDED) await tool('canvas_add_database_row', { databaseId, title: q, values: { Author: 'Unknown' } });
+  // These are rows he added before today's slot: two days before it, in the
+  // database's own form (UTC, "YYYY-MM-DD HH:MM:SS"), on the page and on its place in the database.
+  const old = new Date(midnight - 2 * DAY + 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+  await call('IDatabaseService', 'run', 'UPDATE pages SET created_at = ?, updated_at = ? WHERE id IN (SELECT page_id FROM database_pages WHERE database_id = ?)', [old, old, databaseId]);
+  await call('IDatabaseService', 'run', 'UPDATE database_pages SET created_at = ? WHERE database_id = ?', [old, databaseId]);
   return databaseId;
 }
 const DAY = 86_400_000;
 const midnight = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate()).getTime();
+const utc = (t) => Date.parse(`${String(t).replace(' ', 'T')}Z`);
+/** A row made before today's 00:00 slot (read back from the database). */
+const beforeSlot = (r) => utc(r.createdAt) < midnight && utc(r.addedAt) < midnight;
+/** Run Now for the routine of that name, clicked in the Routines list. */
+async function runNow(name) {
+  const at = await page.evaluate((name) => {
+    const btn = Array.from(document.querySelectorAll('[data-px-id="agents.routine.runNow"]')).find((b) => { let p = b.parentElement; for (let i = 0; i < 6 && p; i++, p = p.parentElement) { if ((p.textContent || '').includes(name)) return !(p.textContent || '').includes('Probe') || (p.textContent.match(/Probe [A-Za-z]+ Routine/g) || []).length === 1; } return false; });
+    if (!btn) return null;
+    btn.scrollIntoView({ block: 'center' });
+    const r = btn.getBoundingClientRect();
+    return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : { hidden: true };
+  }, name);
+  if (!at) return 'no Run Now button for it';
+  if (at.hidden) return 'its Run Now button is not shown';
+  await page.mouse.move(at.x, at.y); await wait(200);
+  await page.mouse.click(at.x, at.y);
+  return true;
+}
 /** A routine as the app saves it; `scheduled` gives it a daily 00:00 slot. */
 function routine(id, name, action, scheduled = true) {
   const created = Date.now() - 2 * DAY;
@@ -342,7 +426,7 @@ try {
   await scenario('A-works');
   await launch();
   const dbA = await seedQuotes();
-  check('A, before any routine: three quotes are in the database (the seed)', (await rowsOf(dbA)).length === 3, await rowsOf(dbA));
+  check('A, before any routine: three quotes are in the database, each dated before today\'s 00:00 slot (the seed)', (await rowsOf(dbA)).length === 3 && (await rowsOf(dbA)).every(beforeSlot), await rowsOf(dbA));
   await close();
   await saveRoutines([routine('wf-1', 'Probe Daily Quote A', quoteTurn('PROBE-R-A', dbA))]);
   sim.plan = (msgs) => {
@@ -361,7 +445,7 @@ try {
     const rows = await rowsOf(dbA);
     const added = rows.filter((r) => r.title === QUOTE_A);
     const addResults = sim.requests.flatMap((r) => r.msgs.filter((m) => m.role === 'tool').map((m) => String(m.content))).filter((t) => !/^\|| \| /.test(t));
-    check('1. Full access, default mode: the routine fired by its schedule called canvas_add_database_row and the row is in the database, nobody approving', added.length === 1 && rows.length === 4, { rows: rows.map((r) => r.title), toolResults: addResults.slice(-2), modelRequests: turns().length });
+    check('1. Full access, default mode: the routine fired by its schedule called canvas_add_database_row and the row is in the database, dated in today\'s period, nobody approving', added.length === 1 && rows.length === 4 && !beforeSlot(added[0]) && rows.filter(beforeSlot).length === 3, { rows: rows.map((r) => r.title), toolResults: addResults.slice(-2), modelRequests: turns().length });
     check('1. the tool result the model got back is the tool\'s own ("Added row …")', addResults.some((t) => t.includes('Added row') && t.includes(QUOTE_A)), addResults.slice(-2));
     const exp = await expectationOf('wf-1');
     check('3. the routine is held as an expectation (sourceRoutineId is the routine) with an objective', !!exp && typeof exp.id === 'string' && norm(exp.objective).length > 0, { expectations: await call('ICompanionService', 'listExpectations') });
@@ -456,9 +540,10 @@ try {
   const dbB = await seedQuotes();
   await close();
   await saveRoutines([routine('wf-1', 'Probe Daily Quote B', quoteTurn('PROBE-R-B', dbB))]);
-  const b = { finish: false, finals: [] };
+  const b = { finish: false, talk: false, finals: [] };
   sim.plan = (msgs, entry) => {
     const done = toolResults(msgs);
+    if (b.talk && !b.finish) return { content: TALK_B };
     if (b.finish) {
       if (done.some((t) => /Added row/.test(t))) return { content: 'PROBE-CHAT-B it is saved now.' };
       return { call: ['canvas_add_database_row', { databaseId: dbB, title: QUOTE_B, values: { Author: 'Heraclitus' } }] };
@@ -498,7 +583,11 @@ try {
     check('4. after the failed run there is a next attempt in the same period (the loop\'s retry, or the next wake)', firstEnd >= 0 && next.length > 0, { requestsAfterTheFirstRun: next.length });
     check('4. the first request of that attempt carries what was found: the quote\'s text', next[0]?.json.includes(QUOTE_B) === true, next[0] ? lastUser(next[0].msgs).slice(0, 300) : 'no next attempt');
     check('4. and why the write failed: the tool\'s error', next[0]?.json.includes('Database not found') === true, next[0] ? lastUser(next[0].msgs).slice(0, 300) : 'no next attempt');
-    check('4. and what was read: the read of the database (its tool by name, or the rows it gave)', !!next[0] && (next[0].json.includes('canvas_query_database') || SEEDED.some((q) => next[0].json.includes(q))), next[0] ? lastUser(next[0].msgs).slice(0, 300) : 'no next attempt');
+    // The first run's first request already names every tool in its system message, so that is the base to beat.
+    const base = starts()[0];
+    const times = (text, word) => text.split(word).length - 1;
+    const readCarried = !!next[0] && !!base && next[0] !== base && (times(next[0].json, 'canvas_query_database') > times(base.json, 'canvas_query_database') || SEEDED.some((q) => next[0].json.includes(q) && !base.json.includes(q)));
+    check('4. and what was read: more than a first run is given (the read\'s tool named beyond the tool list, or the rows it gave)', readCarried, next[0] ? { toolNamedInFirstRun: base ? times(base.json, 'canvas_query_database') : 'no first run', toolNamedNow: times(next[0].json, 'canvas_query_database'), rowsNow: SEEDED.filter((q) => next[0].json.includes(q)).length, said: lastUser(next[0].msgs).slice(0, 200) } : 'no next attempt');
 
     // 8. The app closed while the attempt is unmet, and opened again.
     await settle();
@@ -514,7 +603,22 @@ try {
     check('8. closed while unmet and opened: the same expectation, still not met, its attempt and record still there', !!expBefore && expAfter?.id === expBefore.id && ['pending', 'due', 'missed'].includes(expAfter.state) && before.length > 0 && JSON.stringify(after.slice(0, before.length)) === JSON.stringify(before), { before: before.length, after: after.length, state: expAfter?.state });
     check('8. no row was added by any of it, and nothing was called met', (await rowsOf(dbB)).length === 3 && (await expectationOf('wf-1'))?.state !== 'met' && !!expAfter, { rows: (await rowsOf(dbB)).length, state: expAfter?.state });
 
-    // 5. Continue In Chat.
+    // 5. Continue In Chat, first by its command (as the palette or a key would run it). The model only talks.
+    const say = async (words) => { const input = page.locator('.parallx-chat-input textarea').first(); if (await input.count()) { await input.click(); await page.keyboard.type(words); await page.keyboard.press('Enter'); } };
+    const cmdAttempt = expAfter?.attemptId ?? [...after].reverse().find((e) => e[2])?.[2];
+    b.talk = true;
+    await useModel();
+    const cmdMark = sim.requests.length;
+    const viaCommand = await run('companion.continueInChat', { attemptId: cmdAttempt });
+    let cmdTurn = await until(() => turns(cmdMark)[0], 12_000);
+    if (viaCommand.ok && !cmdTurn) { await say('Go on and finish it.'); cmdTurn = await until(() => turns(cmdMark)[0], 30_000); }
+    await settle();
+    check('5. the command "companion.continueInChat" ({ attemptId }) starts a chat turn on that attempt: its request has the found quote and why the write failed', viaCommand.ok && !!cmdAttempt && !!cmdTurn && cmdTurn.json.includes(QUOTE_B) && cmdTurn.json.includes('Database not found'), { command: viaCommand, attemptId: cmdAttempt ?? 'no attempt to name', request: cmdTurn ? lastUser(cmdTurn.msgs).slice(0, 300) : 'no chat turn reached the model' });
+    const expTalked = await expectationOf('wf-1');
+    check('5. the chat is on screen with the model\'s answer to it, and the same expectation is still not met (the model only talked)', viaCommand.ok && ((await chatText()) ?? '').includes(TALK_B) && !!expBefore && expTalked?.id === expBefore.id && expTalked.state !== 'met' && (await rowsOf(dbB)).length === 3, { command: viaCommand, chat: (await chatText())?.slice(-160) ?? 'the chat panel is not on screen', state: expTalked?.state });
+    await shot('B-continued-by-command.png');
+
+    // 5. Continue In Chat, by the feed's control.
     await openFeed();
     const cont = await control('agents.feed.continueInChat');
     const walk = await tabWalk();
@@ -567,7 +671,7 @@ try {
   sim.plan = (msgs) => {
     const done = toolResults(msgs);
     if (done.some((t) => /Added row/.test(t))) return { content: FINAL_C };
-    if (done.length === 0) return { call: ['canvas_query_database', { databaseId: dbC }] };
+    if (done.length === 0) return { hold: true, thought: THOUGHT_C0, call: ['canvas_query_database', { databaseId: dbC }] };
     if (done.length >= 2) return { content: 'PROBE-GAVE-UP-C I could not save it.' };
     return { hold: true, thought: THOUGHT_C, content: `I found a new quote: "${QUOTE_C}"`, call: ['canvas_add_database_row', { databaseId: dbC, title: QUOTE_C, values: { Author: 'Socrates' } }] };
   };
@@ -575,16 +679,37 @@ try {
   check('C: the workspace is on Auto (set in the chat\'s mode picker, read back after the reopen)', setMode === 'auto' && (await storedMode()) === 'auto', { set: setMode, now: await storedMode() });
   await until(() => sim.held, 60_000);
   {
-    const heldAt = sim.held?.entry.i ?? -1;
-    check('C: the run is going: the model\'s second reply is being held open', heldAt >= 0, { requests: turns().length });
+    // The first reply is held: the run has begun and has read nothing yet.
+    const firstHeld = sim.held?.entry.i ?? -1;
+    check('C: the run has begun: the model\'s first reply is being held open, no tool called yet', firstHeld >= 0 && toolResults(sim.held.entry.msgs).length === 0, { requests: turns().length });
+    const exp0 = await expectationOf('wf-1');
+    const rows0 = await rowsOf(dbC);
+    check('3. rows from before the slot do not meet it: three older rows are in the database, the run has written nothing, and the expectation is there and is NOT met', !!exp0 && exp0.state !== 'met' && rows0.length === 3 && rows0.every(beforeSlot), { expectation: exp0 ?? 'no expectation for the routine', rows: rows0 });
+    const opened0 = await openFeed(); // the only time the probe opens the feed in this run
+    const feed0 = await feedText();
+    const rec0 = await record();
+    const ids0 = new Set(rec0.map((e) => e.id));
+    check('9. the feed is on screen before the read exists ("agents.feed.list" shown, no action in the Record yet)', firstHeld >= 0 && sim.held?.entry.i === firstHeld && opened0.ok && feed0 !== null && !rec0.some((e) => e.kind === 'action'), { opened: opened0, feed: feed0?.slice(0, 160) ?? 'no agents.feed.list on screen', kinds: rec0.map((e) => e.kind) });
+    await shot('C-feed-before.png');
+    if (sim.held?.entry.i === firstHeld) sim.held.release();
+    await until(() => sim.held && sim.held.entry.i > firstHeld, 60_000);
+    const heldAt = sim.held && sim.held.entry.i > firstHeld ? sim.held.entry.i : -1;
+    check('C: the run went on: it read the database and the model\'s second reply is being held open', heldAt >= 0 && toolResults(sim.held?.entry.msgs ?? []).length === 1, { requests: turns().length });
     const exp = await expectationOf('wf-1');
+    const streamed = (e) => ['said', 'thought'].includes(e.kind) && e.actor === 'companion' && e.text.includes(THOUGHT_C);
+    if (exp) await until(async () => (await record({ expectationId: exp.id })).some(streamed), 8000);
     const live = exp ? await record({ expectationId: exp.id }) : [];
     const J = (e) => JSON.stringify(e);
     check('9. while the run is still going the Record already has its wake, the intent, the read and its result', heldAt >= 0 && live.some((e) => e.kind === 'intent') && live.some((e) => e.kind === 'action' && J(e).includes('canvas_query_database')) && live.some((e) => e.kind === 'result') && exp?.state !== 'met', { state: exp?.state, kinds: live.map((e) => e.kind) });
-    await openFeed();
+    check('9. the words the model is streaming are in the Record while its reply is still held open (by the companion)', heldAt >= 0 && sim.held?.entry.i === heldAt && live.some(streamed), { held: !!sim.held, said: live.filter((e) => ['said', 'thought'].includes(e.kind)).map((e) => e.text.slice(0, 60)) });
+    // The feed was opened before any of this existed and has not been touched since.
+    const fresh = live.filter((e) => !ids0.has(e.id));
+    const worded = fresh.filter((e) => e.kind === 'intent');
+    const onScreen = (t) => t !== null && shownIn(t, worded).length === 0 && alnum(t).includes(alnum(THOUGHT_C));
+    await until(async () => onScreen(await feedText()), 8000);
     const text = await feedText();
-    const worded = live.filter((e) => e.kind === 'intent');
-    check('9. the feed shows it live, while the reply is still held: what it meant to do so far is on screen', heldAt >= 0 && !!sim.held && text !== null && worded.length > 0 && shownIn(text, worded).length === 0, { feed: text?.slice(0, 240) ?? 'no agents.feed.list on screen', missing: shownIn(text ?? '', worded).map((e) => e.text.slice(0, 40)) });
+    check('9. the feed is live: opened before the read and not touched since, it shows what was not there then (what it meant to do for the read) while the reply is still held', heldAt >= 0 && sim.held?.entry.i === heldAt && feed0 !== null && text !== null && text !== feed0 && fresh.some((e) => e.kind === 'action' && J(e).includes('canvas_query_database')) && worded.length > 0 && shownIn(text, worded).length === 0, { held: !!sim.held, newEntries: fresh.map((e) => e.kind), feed: text?.slice(0, 240) ?? 'no agents.feed.list on screen', missing: shownIn(text ?? '', worded).map((e) => e.text.slice(0, 40)) });
+    check('9. the words being streamed are on the feed too, before the reply is released', heldAt >= 0 && sim.held?.entry.i === heldAt && text !== null && alnum(text).includes(alnum(THOUGHT_C)), { held: !!sim.held, feed: text?.slice(-240) ?? 'no agents.feed.list on screen' });
     await shot('C-feed-live.png');
     // Each control by keyboard, with a name.
     const controls = await feedControls();
@@ -601,12 +726,17 @@ try {
     await page.evaluate(() => { const t = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length); (t?.querySelector('button,[tabindex]') ?? t)?.focus?.(); });
     if (await tabTo('agents.feed.steerInput')) { await page.keyboard.type(STEER_2); if (await tabTo('agents.feed.steerSend', 6)) await page.keyboard.press('Enter'); await wait(700); }
     const stillHeld2 = !!sim.held;
+    const runAttempt = live.find((x) => x.kind === 'action')?.attemptId;
+    const viaCommand = await run('companion.steer', { attemptId: runAttempt, text: STEER_3 });
+    await wait(700);
+    const stillHeld3 = !!sim.held;
     const steered = exp ? await record({ expectationId: exp.id }) : [];
     const his = steered.filter((e) => e.actor === 'owner');
     check('10. typed into the feed and sent by mouse while the run is going: it is in the Record as his, on this attempt', stillHeld1 && his.some((e) => e.kind === 'said' && e.text.includes(STEER_1) && !!e.attemptId && e.attemptId === live.find((x) => x.kind === 'action')?.attemptId), { his, runAttempt: live.find((x) => x.kind === 'action')?.attemptId });
     check('10. a second message, typed and sent with the keyboard only, is in the Record as his too, after the first', stillHeld2 && his.findIndex((e) => e.text.includes(STEER_2)) > his.findIndex((e) => e.text.includes(STEER_1)) && his.some((e) => e.text.includes(STEER_1)), his.map((e) => e.text));
     const feedSteered = await feedText();
     check('10. his words show in the feed at once, the run still going', stillHeld2 && (feedSteered ?? '').includes(STEER_1) && (feedSteered ?? '').includes(STEER_2), feedSteered?.slice(-240) ?? 'no feed');
+    check('10. the command "companion.steer" ({ attemptId, text }) run while the reply is held: his words are in the Record as his on that attempt, after the others, and on the feed', stillHeld3 && viaCommand.ok && !!runAttempt && his.some((e) => e.kind === 'said' && e.text.includes(STEER_3) && e.attemptId === runAttempt) && his.findIndex((e) => e.text.includes(STEER_3)) > his.findIndex((e) => e.text.includes(STEER_2)) && (feedSteered ?? '').includes(STEER_3), { command: viaCommand, attemptId: runAttempt ?? 'no attempt to name', his: his.map((e) => e.text), feed: feedSteered?.slice(-160) ?? 'no feed' });
     await shot('C-feed-steered.png');
     const lenHeld = (feedSteered ?? '').length;
     sim.held?.release();
@@ -615,6 +745,7 @@ try {
     await until(async () => (await expectationOf('wf-1'))?.state === 'met', 8000);
     const nextReq = turns().find((r) => r.i > heldAt);
     check('10. the model\'s next request in that same run (the one carrying the write\'s result) contains both messages', !!nextReq && toolResults(nextReq.msgs).some((t) => /Added row/.test(t)) && nextReq.json.includes(STEER_1) && nextReq.json.includes(STEER_2), nextReq ? { sameRun: toolResults(nextReq.msgs).some((t) => /Added row/.test(t)), one: nextReq.json.includes(STEER_1), two: nextReq.json.includes(STEER_2) } : 'no later request');
+    check('10. and the words sent by the command are in that request too', !!nextReq && toolResults(nextReq.msgs).some((t) => /Added row/.test(t)) && nextReq.json.includes(STEER_3), nextReq ? { three: nextReq.json.includes(STEER_3) } : 'no later request');
     const rows = await rowsOf(dbC);
     const done = await expectationOf('wf-1');
     check('1. Full access, Auto mode: the scheduled routine\'s write ran with nobody approving; the row is in the database and the expectation is met', rows.filter((r) => r.title === QUOTE_C).length === 1 && rows.length === 4 && done?.state === 'met', { rows: rows.map((r) => r.title), state: done?.state });
@@ -636,7 +767,7 @@ try {
     const rec = await call('ICompanionService', 'getRecord', {});
     const opened = await openFeed();
     const text = await feedText();
-    check('empty: with no routine there is no expectation, no run entry, and the feed opens and says so', Array.isArray(list.value) && list.value.length === 0 && Array.isArray(rec.value) && rec.value.every((e) => !['action', 'result', 'check'].includes(e.kind)) && opened.ok && (await agentsTabs()).length > 0 && (await control('agents.feed.continueInChat')) === null, { list, record: rec.value?.length ?? rec, opened, feed: text, tabs: (await agentsTabs()).map((t) => t.label) });
+    check('empty: with no routine there is no expectation, no run entry, and the feed is there ("agents.feed.list") with words in it that say so', Array.isArray(list.value) && list.value.length === 0 && Array.isArray(rec.value) && rec.value.every((e) => !['action', 'result', 'check'].includes(e.kind)) && opened.ok && (await agentsTabs()).length > 0 && text !== null && norm(text).length > 0 && (await control('agents.feed.continueInChat')) === null, { list, record: rec.value?.length ?? rec, opened, feed: text, tabs: (await agentsTabs()).map((t) => t.label) });
     await shot('D-feed-empty.png');
     const w = await wake('probe: nothing is due');
     check('empty: a wake with nothing due finishes and asks the model nothing', w.ok && turns().length === 0, { wake: w, requests: turns().length });
@@ -683,20 +814,6 @@ try {
     await shot('D-chat.png');
 
     await run('agents.showRoutines'); await wait(1200);
-    const runNow = async (name) => {
-      const at = await page.evaluate((name) => {
-        const btn = Array.from(document.querySelectorAll('[data-px-id="agents.routine.runNow"]')).find((b) => { let p = b.parentElement; for (let i = 0; i < 6 && p; i++, p = p.parentElement) { if ((p.textContent || '').includes(name)) return !(p.textContent || '').includes('Probe') || (p.textContent.match(/Probe [A-Za-z]+ Routine/g) || []).length === 1; } return false; });
-        if (!btn) return null;
-        btn.scrollIntoView({ block: 'center' });
-        const r = btn.getBoundingClientRect();
-        return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : { hidden: true };
-      }, name);
-      if (!at) return 'no Run Now button for it';
-      if (at.hidden) return 'its Run Now button is not shown';
-      await page.mouse.move(at.x, at.y); await wait(200);
-      await page.mouse.click(at.x, at.y);
-      return true;
-    };
     await shot('D-routines.png');
     const m2 = sim.requests.length;
     const clickedManual = await runNow('Probe Manual Routine');
@@ -709,6 +826,121 @@ try {
     const flipped = await until(async () => (await bar()) !== barBefore, 10_000);
     check('11. guard: a routine whose action is a command runs it (Run Now clicked: the status bar it toggles changes)', clickedCommand === true && !!flipped, { clicked: clickedCommand, shownBefore: barBefore, shownAfter: await bar() });
     await shot('D-after-guards.png');
+  }
+  await close();
+
+  // ════ E: a banned tool, Run Now on a scheduled routine, a dashboard run ════
+  await scenario('E-run-now');
+  // His ban, as the app keeps it.
+  await fs.writeFile(path.join(scn.workspace, '.parallx/permissions.json'), JSON.stringify({ tools: { [BANNED]: 'never-allowed' } }, null, 2));
+  await launch();
+  const dbE = await seedQuotes();
+  await close();
+  await saveRoutines([routine('wf-1', 'Probe Scheduled Routine', quoteTurn('PROBE-R-E', dbE))]);
+  const e = { finish: false, gaveUp: 0 };
+  sim.plan = (msgs) => {
+    const done = toolResults(msgs);
+    if (lastUser(msgs).includes('PROBE-BG-E')) return done.length === 0 ? { call: ['canvas_query_database', { databaseId: dbE }] } : { content: FINAL_BG };
+    if (done.some((t) => /Added row/.test(t))) return { content: 'PROBE-FINAL-E saved.' };
+    if (done.length === 0) return { call: ['canvas_query_database', { databaseId: dbE }] };
+    if (!e.finish) {
+      if (done.length === 1) return { content: 'I will make a second list first.', call: [BANNED, { title: BANNED_TITLE }] };
+      e.gaveUp += 1;
+      return { content: 'PROBE-GAVE-UP-E I could not do it.' };
+    }
+    if (done.some((t) => t.includes(QUOTE_E))) return { content: 'PROBE-FINAL-E it is already there.' };
+    if (done.length >= 3) return { content: 'PROBE-GAVE-UP-E I could not save it.' };
+    return { content: `I found a new quote: "${QUOTE_E}"`, call: ['canvas_add_database_row', { databaseId: dbE, title: QUOTE_E, values: { Author: 'Edmund Hillary' } }] };
+  };
+  await launch();
+  await until(() => e.gaveUp > 0, 60_000);
+  await settle();
+  {
+    const J = (x) => JSON.stringify(x);
+    const toolMsgs = sim.requests.flatMap((r) => r.msgs.filter((m) => m.role === 'tool').map((m) => String(m.content)));
+    const made = await sql('SELECT COUNT(*) AS n FROM pages WHERE title = ?', [BANNED_TITLE]);
+    const stillBanned = await fs.readFile(path.join(scn.workspace, '.parallx/permissions.json'), 'utf8').then((t) => JSON.parse(t).tools?.[BANNED]).catch(() => undefined);
+    console.log('  -- set-up (passes before and after) --');
+    check(`E set-up: his ban holds: the model called ${BANNED} in the scheduled run, it did not run, and the model was told so`, e.gaveUp > 0 && stillBanned === 'never-allowed' && Array.isArray(made) && made[0]?.n === 0 && toolMsgs.some((t) => t.includes(BANNED) && !/Created|Added/.test(t)), { gaveUp: e.gaveUp, ban: stillBanned, made, told: toolMsgs.filter((t) => t.includes(BANNED)).map((t) => t.slice(0, 200)) });
+    console.log('  -- new behaviour --');
+    const exp = await expectationOf('wf-1');
+    const mine = exp ? await record({ expectationId: exp.id }) : [];
+    const at = mine.findIndex((x) => x.kind === 'action' && J(x).includes(BANNED));
+    const nextAct = mine.findIndex((x, k) => k > at && x.kind === 'action');
+    const why = at < 0 ? [] : mine.slice(at + 1, nextAct < 0 ? undefined : nextAct).filter((x) => x.kind === 'result');
+    check('2. a tool he banned: the Record has the call and, after it, a result that says it is not allowed (the real reason)', at >= 0 && why.length > 0 && why.some((x) => BAN_REASON.test(J(x))), at < 0 ? mine.map((x) => x.kind) : why.map((x) => x.text.slice(0, 160)));
+    const said = await everythingSaid();
+    check('2. and "rejected by user" is said nowhere for it: he banned the tool, he was not asked (record, expectations, log, tool results, screen)', mine.length > 0 && Object.values(said).every((t) => !/rejected by user/i.test(t)), Object.fromEntries(Object.entries(said).map(([k, t]) => [k, (t.match(/.{0,80}rejected by user.{0,40}/i) || [''])[0]])));
+    check('3. the run that was stopped by the ban left the expectation there and NOT met', !!exp && exp.state !== 'met' && (await rowsOf(dbE)).length === 3, exp ?? 'no expectation for the routine');
+    await shot('E-feed-banned.png');
+
+    // Run Now on the scheduled routine, the model now writing to the database.
+    await run('agents.showRoutines'); await wait(1200);
+    e.finish = true;
+    const m2 = sim.requests.length;
+    const clicked = await runNow('Probe Scheduled Routine');
+    await until(() => turns(m2).some((r) => r.json.includes('PROBE-R-E')), 30_000);
+    await settle();
+    await until(async () => (await expectationOf('wf-1'))?.state === 'met', 8000);
+    console.log('  -- guard (passes before and after) --');
+    check('11. guard: Run Now on a scheduled routine (clicked) still runs it: its prompt reaches the model', clicked === true && turns(m2).some((r) => r.json.includes('PROBE-R-E')), { clicked, requests: turns(m2).length });
+    console.log('  -- new behaviour --');
+    const rows = await rowsOf(dbE);
+    const met = await expectationOf('wf-1');
+    const full = met ? await record({ expectationId: met.id }) : [];
+    const wrote = full.findIndex((x) => x.kind === 'result' && J(x).includes('Added row'));
+    check('6. Run Now\'s row counts for the period: the row is there once, the app checked, and the SAME expectation is met', clicked === true && rows.filter((r) => r.title === QUOTE_E).length === 1 && rows.length === 4 && !!exp && met?.id === exp.id && met.state === 'met' && wrote >= 0 && full.some((x, k) => k > wrote && x.kind === 'check' && x.actor === 'app'), { rows: rows.map((r) => r.title), expectation: met ?? 'no expectation for the routine', tail: full.slice(-4).map((x) => [x.kind, x.actor]) });
+    await shot('E-after-run-now.png');
+    const m3 = sim.requests.length;
+    const w = await wake('probe: after Run Now met it');
+    await settle(5000);
+    check('6. and a later wake ("companion.wake") starts no second run: the model is asked nothing and the row is there once', w.ok && turns(m3).length === 0 && (await rowsOf(dbE)).length === 4 && (await expectationOf('wf-1'))?.state === 'met', { wake: w, newRequests: turns(m3).length, rows: (await rowsOf(dbE)).length });
+
+    // A background run the loop did not start: what a dashboard widget's refresh runs.
+    await useModel();
+    const had = new Set((await record()).map((x) => x.id));
+    const m4 = sim.requests.length;
+    const bg = await run('chat.runBackgroundPrompt', { text: 'PROBE-BG-E Read the canvas database "Quotes" and say how many quotes it has.', origin: 'dashboard', originLabel: 'Probe Widget' });
+    await settle(3000);
+    console.log('  -- set-up (passes before and after) --');
+    check('E set-up: a background run started by "chat.runBackgroundPrompt" (origin "dashboard") reads the database and answers', bg.ok && bg.value?.ok === true && String(bg.value?.resultText ?? '').includes(FINAL_BG) && turns(m4).some((r) => toolResults(r.msgs).some((t) => SEEDED.every((q) => t.includes(q)))), { result: bg, requests: turns(m4).length });
+    console.log('  -- new behaviour --');
+    const dash = (await record()).filter((x) => !had.has(x.id) && x.data?.origin === 'dashboard');
+    check('7. every background run is in the Record, also one the loop did not start: the dashboard run\'s tool call, its result and what the model said, each with data.origin "dashboard"', dash.some((x) => x.kind === 'action' && J(x).includes('canvas_query_database')) && dash.some((x) => x.kind === 'result') && dash.some((x) => x.kind === 'said' && x.actor === 'companion' && x.text.includes(FINAL_BG)) && dash.findIndex((x) => x.kind === 'action') < dash.findIndex((x) => x.kind === 'result'), dash.length ? dash.map((x) => [x.kind, x.actor, x.text.slice(0, 50)]) : { newEntries: (await record()).filter((x) => !had.has(x.id)).map((x) => [x.kind, x.data?.origin ?? 'no origin']) });
+    check('7. and none of them is put on an expectation (no expectationId)', dash.length > 0 && dash.every((x) => x.expectationId === undefined || x.expectationId === null), dash.map((x) => [x.kind, x.expectationId ?? null]));
+    await openFeed();
+    await shot('E-feed-dashboard-run.png');
+  }
+  await close();
+
+  // ════ F: the heartbeat's tick is in the Record too ═════════════════════════
+  await scenario('F-heartbeat');
+  await fs.writeFile(path.join(scn.workspace, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: true } } }));
+  sim.plan = (msgs) => ({ content: /heartbeat/i.test(lastUser(msgs)) ? HB_SAID : 'PROBE-HELLO-F hello.' });
+  await launch();
+  await seedQuotes(); // something for the heartbeat to have seen
+  await useModel();
+  {
+    // A heartbeat review needs a chat session to exist: he says one thing in chat first.
+    await run('chat.show'); await wait(1200);
+    await page.locator('.parallx-chat-input textarea').first().click();
+    await page.keyboard.type('PROBE-CHAT-F say hello');
+    await page.keyboard.press('Enter');
+    await until(() => turns().some((r) => lastUser(r.msgs).includes('PROBE-CHAT-F')), 30_000);
+    await settle(3000);
+    const status = await run('parallx.heartbeat.status');
+    const woke = await run('parallx.wakeAgent');
+    const tick = await until(() => turns().find((r) => /heartbeat/i.test(lastUser(r.msgs))), 45_000);
+    await settle(4000);
+    console.log('  -- set-up (passes before and after) --');
+    check('F set-up: the heartbeat is on and, woken ("parallx.wakeAgent"), its tick reaches the model', status.value?.enabled === true && woke.ok && !!tick, { status: status.value ?? status, woke, requests: turns().map((r) => lastUser(r.msgs).slice(0, 80)) });
+    console.log('  -- new behaviour --');
+    const beat = (await record()).filter((x) => x.data?.origin === 'heartbeat');
+    check('7. even the heartbeat: its tick is in the Record with what the model said, data.origin "heartbeat", on no expectation', beat.some((x) => ['said', 'thought'].includes(x.kind) && x.actor === 'companion' && x.text.includes(HB_SAID)) && beat.every((x) => x.expectationId === undefined || x.expectationId === null), beat.length ? beat.map((x) => [x.kind, x.actor, x.text.slice(0, 50)]) : { record: await call('ICompanionService', 'getRecord', {}) });
+    const opened = await openFeed();
+    const text = await feedText();
+    check('9. and it shows on the feed: the heartbeat\'s words are on screen', opened.ok && text !== null && alnum(text).includes(alnum(HB_SAID)), text?.slice(-200) ?? 'no agents.feed.list on screen');
+    await shot('F-feed-heartbeat.png');
   }
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
