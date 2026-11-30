@@ -1871,6 +1871,159 @@ out.
 driven); a Worksheets paper matched through Also Called; a chat beside
 a PDF of the same unit; Windows; his model.
 
+### The companion: the core of autonomy
+
+**His words (2026-11-30, spelling corrected):** "this heartbeat feature
+is crucial to making the AI feel alive. Imagine having an AI companion
+that is fully adept to the whole app, who you are, your goals for the
+workspace, it learns to anticipate, learns patterns, not stupid patterns
+like, you opened this tab, no, real workflows." "What is the core of this
+idea, we build that core and we build it well, everything else is
+scaffolding around it." "Autonomy means autonomy, if I have to intervene
+to give the AI access, that is not autonomy. We give the autonomous AI
+full access." "I need to be able to see what it is thinking and seeing. I
+need to be able to steer if needed." On the build as it was: "it fails
+more than it succeeds." His go the same day: "plan the work. Put it
+through our full workflow, execute. I will review at the end."
+
+The design is `docs/AUTONOMY.md` (rewritten 2026-11-30 around one core:
+the Record, expectations, one loop; six papers read that day). Six
+pieces. Piece 1 is built; 2 to 6 are not started.
+
+| Piece | What | State |
+|---|---|---|
+| 1 | The Record, expectations and the loop; routines onto it | Built 2026-11-30 (below) |
+| 2 | The tool registration: records, events, expectations (Planner, Flashcards, Budget, Study); search and chat read every tool's records | Not started |
+| 3 | Undo of a run, or of one change in it | Not started |
+| 4 | Noticing: a missed or surprising expectation is a reason to act or speak; his reaction recorded; the widget refresh and the heartbeat's watches onto the loop | Not started |
+| 5 | Learning: repeated work becomes an expectation it infers, then a procedure it offers to take over; thinking while idle | Not started |
+| 6 | Removal of what is left of the old build | Not started |
+
+**Piece 1, built 2026-11-30.** What changed for him:
+
+- *His quote routine's failure.* A routine with a schedule and a turn
+  for the model is now run by one loop, and that run has the access Auto
+  gives a turn he starts, in any permission mode. The old autonomy level
+  no longer decides it. In the probe the row is added with nobody
+  approving, on Ask and on Auto.
+- *The truth about a failure.* A tool that fails is recorded in the
+  tool's own words. "Rejected by user" is said only when he was asked and
+  said no; a background run that needed an approval is told nobody was
+  there to ask; a tool he set to never run says so.
+- *Done is checked, not claimed.* A routine can say how the app tells it
+  did its job. One check exists so far, registered by Canvas: a row was
+  added to a named database since the period began. The routine is met
+  only when that check passes. A run whose model says it finished and
+  whose row is not there is recorded as an error, not as ok.
+- *Progress survives.* What a try read, found and tried, and why it
+  failed, is kept on that period's attempt. The next try, and Continue In
+  Chat, are handed it and told not to redo what worked. When the chat
+  turn adds the row, the same expectation becomes met and no second run
+  follows.
+- *One run a period.* "Daily at 05:00" is once per day, at or after
+  05:00. Closed at the slot, it runs once at the next open. Unmet, the
+  loop tries again by itself after 5 minutes, then 30, then waits for him
+  and says so.
+- *The Record.* Everything is in one ordered record in the workspace
+  database: why it woke, what it was told, what it means to do (on disk
+  before the tool starts), each call and result, the model's words as
+  they stream, what the app's check found, what he said. Every background
+  run is in it, also the dashboard's and the heartbeat's.
+- *The Feed.* Agents has a Feed tab that shows the Record as it happens.
+  While a run is going there is a field to speak to it: his words are
+  kept as his and put in front of the model at its next call. An
+  unfinished attempt has Continue In Chat.
+
+**Where it lives.** Core: `src/services/companion/` (the store, the
+loop, the run tap, the period reading), migration `020_companion.sql`
+(tables `companion_record`, `companion_expectations`,
+`companion_attempts`, `companion_marks`). Seams: the tools service (every
+tool call), the language models service (every model call, ahead of the
+broker's buffer), the routine service (a schedule owner; `expect` on an
+agent-turn step). Canvas registers its check; Agents owns the Feed. The
+core names no tool.
+
+**How it was checked.**
+
+- *The acceptance probe* `tests/probes/companion-core-acceptance.mjs`,
+  written by a verifier from his words before the build and committed
+  alone (`75e8d2a53`: 70 checks, 62 failing on the app as it was). A
+  skeptic found six checks that could pass without the piece working, and
+  gaps; the verifier corrected them before the build (`4a61c6ed7`: 92
+  checks, 79 failing). After the build the verifier corrected two more
+  (`f3aa8c2fb`): they looked for a text field's id on the `<input>`,
+  where the app's kit puts it on the field's frame and the name on the
+  input inside; the verifier confirmed that on the real app and showed the
+  corrected checks still fail when the name or the input is taken away.
+  The builder did not edit the probe. **Result on the final build:
+  92 ok, 0 failing, no page errors.** It runs the real app with a stand-in model that makes the
+  tool calls, so it proves the plumbing, not his model's judgment.
+- *Unit tests*, on a real SQLite database and the real routine service
+  with the clock in the test's hands: 37 new tests in four files
+  (the loop, access and refusals, the run tap, the row check). Full
+  suite: 10,152 pass (18 skipped, as before). Typecheck and build pass.
+- *Independent review* by three reviewers who did not see the build
+  (correctness, modularity, UI), each finding then challenged by a
+  skeptic. Six were confirmed and fixed, each with a test seen failing
+  first where it is logic: a slot that passed while a routine was off (or
+  before its time was changed, or before this build) was run when it
+  came back; Run Now was counted as an automatic firing; a try held back
+  before it could start was reported as out of tries and never retried;
+  a routine he marked Asks First ran without asking; the steer field
+  vanished from under the keyboard when a run ended; the record list
+  flooded a screen reader.
+- *The audits.* Keyboard audit: 605 screens, 0 on every count but three
+  light-theme contrast findings in Budget and Flashcards, which this
+  piece does not touch (below). Touch-drag probe: all ok (this piece
+  adds no drag). Visual probe: nothing rose against its baseline.
+
+**Decided, for him to overrule.**
+
+- *Full access is for runs the loop starts.* A dashboard widget's
+  scheduled refresh and the heartbeat still go by the old rules until
+  piece 4 moves them onto the loop. Their refusals now say the real
+  reason.
+- *A routine he marked Asks First still asks first.* That is his own
+  setting on that routine. With nobody there, the run is not done and the
+  reason says so.
+- *A routine made, turned back on or retimed after today's slot waits for
+  its next slot.* Run Now runs it at once.
+- *A routine with no check* is recorded as run, shows as "unchecked", and
+  is never called met. Only the quote-shaped check exists; a check for
+  other outcomes comes with piece 2.
+- *Routines are still made and edited where they were* (Agents ›
+  Routines). The `expect` field has no control in the editor yet: it is
+  set in `.parallx/workflows.json`. His quote routine needs
+  `"expect": {"kind": "canvas.databaseRowAdded", "databaseId": "<the
+  Quotes database id>"}` on its agent-turn step to be held to the check.
+- *The Feed is a fifth tab of Agents*, between Now and Routines.
+
+**Reported and left (the skeptic said these do not matter enough to
+fix now).**
+
+- The summarising call of a long run carries the run's id, so a summary
+  can be recorded as the companion's words, and his steering words can be
+  spliced into it.
+- Continue In Chat listens to that chat for 30 minutes, so an unrelated
+  turn in the same chat in that time is written to the attempt.
+- The Record is never trimmed.
+- The check seam is a method on a core service, not yet in the extension
+  API: an extension cannot register a check until piece 2.
+- The keyboard audit does not open the Feed tab; a reviewer drove it by
+  hand in the hidden app instead.
+- In a narrow Agents panel the Feed's text column is tight, and five tabs
+  crowd the strip sooner.
+- "Means to" rows show a call's raw arguments.
+- A subagent's own tool calls are not in the Record (its parent's are).
+
+**Found on the way, not from this piece.** Light theme contrast below
+4.5:1 on Budget's `$0.00` amount (2.54:1) and its Liabilities chip, and
+on Flashcards' card id (4.32:1).
+
+**Only his machine can show.** How often his local model makes the calls
+the stand-in always makes; a 05:00 slot coming due while the app is open;
+the web search step of his routine; Windows.
+
 ### AI chat: message times, model speed, dates on old chats
 
 **His words (2026-11-12, spelling corrected):** "currently AI chat does
