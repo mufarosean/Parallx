@@ -108,6 +108,13 @@ function getEffectivePermission(tool: IChatTool): ToolPermissionLevel {
 
 // ── Service implementation ──
 
+/** Told of tool calls in the sessions it follows, before and after each. */
+export interface IToolInvocationTap {
+  isBound(sessionId: string | undefined): boolean;
+  toolWillRun(sessionId: string | undefined, tool: string, args: Readonly<Record<string, unknown>>, intent?: string): Promise<void>;
+  toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }): Promise<void>;
+}
+
 export class LanguageModelToolsService extends Disposable implements ILanguageModelToolsService, ILanguageModelToolsRuntimeControl {
 
   // ── Tool registry ──
@@ -132,6 +139,7 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
   // wired yet" state cannot exist (same move as retirement Part 3.1's one
   // diagnostics engine). setPermissionService forwards the dependency.
   private readonly _pdp = new PolicyDecisionPoint();
+  private _invocationTap: IToolInvocationTap | undefined;
 
   constructor() {
     super();
@@ -357,7 +365,35 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
     return this.invokeToolWithRuntimeControl(name, args, token);
   }
 
+  /**
+   * Whoever writes tool calls down as they happen (the companion's Record).
+   * It is told what a call means to do before the call runs, and what came
+   * back after, for the sessions it is following.
+   */
+  setInvocationTap(tap: IToolInvocationTap | undefined): void {
+    this._invocationTap = tap;
+  }
+
   async invokeToolWithRuntimeControl(
+    name: string,
+    args: Record<string, unknown>,
+    token: ICancellationToken,
+    observer?: ILanguageModelToolsRuntimeObserver,
+    sessionId?: string,
+    callOptions?: { readonly resultCharBudget?: number; readonly acceptsImages?: boolean },
+  ): Promise<IToolResult> {
+    const tap = this._invocationTap;
+    if (!tap || !tap.isBound(sessionId)) {
+      return this._invokeGated(name, args, token, observer, sessionId, callOptions);
+    }
+    // Written, and on disk, before anything runs: a crash leaves the intent.
+    await tap.toolWillRun(sessionId, name, args, readToolIntent(name, args));
+    const result = await this._invokeGated(name, args, token, observer, sessionId, callOptions);
+    await tap.toolDidRun(sessionId, name, result);
+    return result;
+  }
+
+  private async _invokeGated(
     name: string,
     args: Record<string, unknown>,
     token: ICancellationToken,
@@ -421,6 +457,9 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
       if (decision.reasons.includes('autonomy-manual')) {
         return { content: `Tool "${name}" blocked: agent autonomy is manual`, isError: true };
       }
+      if (decision.reasons.includes('never-allowed')) {
+        return { content: `Tool "${name}" is not allowed: you have set it to never run.`, isError: true };
+      }
       return { content: `Tool "${name}" is not allowed`, isError: true };
     }
 
@@ -449,6 +488,13 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
       );
       observer?.onApprovalResolved?.(metadata, approved);
       if (!approved) {
+        // Nobody was asked in a run nobody is watching: say that, not that he said no.
+        if (this._permissionService.isUnattended(sessionId)) {
+          return {
+            content: `Tool "${name}" was not run: it needs your approval, and this run had nobody to ask.`,
+            isError: true,
+          };
+        }
         return { content: 'Tool execution rejected by user', isError: true };
       }
     } else {

@@ -106,6 +106,10 @@ export interface AgentTurnActionNode extends WorkflowNodeBase {
   readonly prompt: string;
   /** Recent chat messages injected as context (0-10, cron parity). */
   readonly contextMessages?: number;
+  /** How the app can tell this turn did its job, by reading itself: a check
+   *  kind some part of the app registered, with what that check needs. With
+   *  none, a run is recorded as run and never as met. */
+  readonly expect?: { readonly kind: string; readonly [key: string]: unknown };
 }
 
 export interface CommandActionNode extends WorkflowNodeBase {

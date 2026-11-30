@@ -19,7 +19,7 @@ import type { LinksApi } from '../../links/linksApi.js';
 import { IIndexingPipelineService, IVectorStoreService, IDatabaseService, IEditorService, ISettingsRegistryService } from '../../services/serviceTypes.js';
 import { ILanguageModelToolsService } from '../../services/chatTypes.js';
 import { IActivityJournalService } from '../../services/activityJournalService.js';
-import { registerCanvasAITools, canvasPageIdFromEditorId } from './ai/canvasAITools.js';
+import { registerCanvasAITools, canvasPageIdFromEditorId } from './ai/canvasAITools.js'; import { registerRowAddedCheck } from './ai/databaseTools.js'; import { ICompanionService } from '../../services/companion/companionService.js';
 import { CANVAS_AI_PAGE_FULL_WIDTH_KEY, CANVAS_AI_PAGE_SMALL_TEXT_KEY, createEditPageTool } from './ai/pageTools.js';
 import { dataServicePageWriter } from './ai/pageWriter.js';
 import { getGlobalSettingsRegistry } from '../../services/settingsRegistryService.js';
@@ -377,6 +377,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     const db = api.services.has(IDatabaseService)
       ? api.services.get<import('../../services/serviceTypes.js').IDatabaseService>(IDatabaseService)
       : undefined;
+    if (db && api.services.has(ICompanionService)) context.subscriptions.push(registerRowAddedCheck(api.services.get(ICompanionService), db)); // how the app tells a row was added
     const editorService = api.services.has(IEditorService)
       ? api.services.get<import('../../services/serviceTypes.js').IEditorService>(IEditorService)
       : undefined;

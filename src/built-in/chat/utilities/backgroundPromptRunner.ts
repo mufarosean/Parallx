@@ -18,6 +18,7 @@
 // default 'dashboard') so background work stays auditable in one place.
 
 import { extractFinalAssistantText } from '../../../openclaw/openclawSubagentExecutor.js';
+import { ICompanionService, type CompanionService } from '../../../services/companion/companionService.js';
 import type {
   IEphemeralSessionHandle,
   IEphemeralSessionSeed,
@@ -72,6 +73,13 @@ export interface IBackgroundPromptDeps {
     markUserTaskSession(sessionId: string): void;
     unmarkUserTaskSession(sessionId: string): void;
   };
+  /**
+   * The companion (the loop and its Record). Every background run is written
+   * into the Record as it happens; a run of the loop itself is marked so it
+   * has full access; and what the owner says to a run after its last step is
+   * given to it before it ends.
+   */
+  readonly companion?: IBackgroundPromptCompanion;
   /** Autonomy dial for autonomous-initiator sessions (heartbeat parity). */
   readonly getAutonomyLevel?: () => unknown;
   /**
@@ -92,6 +100,51 @@ export interface IBackgroundPromptDeps {
   };
 }
 
+export interface IBackgroundPromptCompanion {
+  mark(sessionId: string): void;
+  unmark(sessionId: string): void;
+  beginRun(sessionId: string, run: {
+    readonly origin: string;
+    readonly label?: string;
+    readonly expectationId?: string;
+    readonly attemptId?: string;
+  }): { dispose(): void };
+  /** Words from the owner that no step of this run has read; reading takes them. */
+  takeInbox(sessionId: string): readonly string[];
+}
+
+/** The companion's side of a background run, from the services that hold it. */
+export function companionRunDeps(
+  services: { has(id: unknown): boolean; get<T>(id: unknown): T },
+  permissions: { markCompanionSession(id: string): void; unmarkCompanionSession(id: string): void } | undefined,
+): { companion?: IBackgroundPromptCompanion } {
+  if (!permissions || !services.has(ICompanionService)) return {};
+  const companion = services.get<CompanionService>(ICompanionService);
+  return {
+    companion: {
+      mark: (sid) => permissions.markCompanionSession(sid),
+      unmark: (sid) => permissions.unmarkCompanionSession(sid),
+      beginRun: (sid, run) => companion.beginRun(sid, run),
+      takeInbox: (sid) => companion.tap.takeInbox(sid),
+    },
+  };
+}
+
+const _recorded = new Map<string, { dispose(): void }>();
+
+/** A run that makes its own session (the heartbeat) is in the Record from here to endRecordedRun. */
+export function recordRun(services: { has(id: unknown): boolean; get<T>(id: unknown): T }, sessionId: string, origin: string): void {
+  if (!services.has(ICompanionService) || _recorded.has(sessionId)) return;
+  try {
+    _recorded.set(sessionId, services.get<CompanionService>(ICompanionService).beginRun(sessionId, { origin, label: origin === 'heartbeat' ? 'The heartbeat' : undefined }));
+  } catch { /* the record never stops a run */ }
+}
+
+export function endRecordedRun(sessionId: string): void {
+  try { _recorded.get(sessionId)?.dispose(); } catch { /* best-effort */ }
+  _recorded.delete(sessionId);
+}
+
 export interface IBackgroundPromptRequest {
   /** The task prompt. Required, non-empty. */
   readonly text: string;
@@ -108,7 +161,9 @@ export interface IBackgroundPromptRequest {
    * (scheduled refresh): the autonomy dial governs. Default 'autonomous'
    * (safer: an unlabeled background run gets the stricter policy).
    */
-  readonly initiator?: 'user' | 'autonomous';
+  readonly initiator?: 'user' | 'autonomous' | 'companion';
+  /** Set by the companion's loop: the expectation and attempt this run is for. */
+  readonly companion?: { readonly expectationId: string; readonly attemptId: string };
   /**
    * Hard turn timeout (ms). The runner cancels the request and reports a
    * real failure instead of leaving an orphaned turn running behind a
@@ -148,6 +203,9 @@ const DEFAULT_SYSTEM_MESSAGE =
   + 'Execute the task with your normal tools. If the task names a delivery '
   + 'channel (for example the dashboard_render_widget tool), deliver the '
   + 'finished result there. Keep any final summary text short.';
+
+/** How many times a run is given words that arrived after its last step. */
+const MAX_LATE_STEERS = 3;
 
 export function createBackgroundPromptRunner(
   deps: IBackgroundPromptDeps,
@@ -192,11 +250,24 @@ export function createBackgroundPromptRunner(
     // (a Refresh click) are consented: gated tools proceed, the belt
     // defers. 'autonomous' runs follow the autonomy dial. Either way the
     // session is headless, so nothing can prompt — marking guarantees it.
-    const initiator = req.initiator === 'user' ? 'user' : 'autonomous';
+    // A run of the companion's loop has full access: it is marked as such,
+    // and no dial applies to it.
+    const initiator = req.initiator === 'user' ? 'user'
+      : req.initiator === 'companion' && deps.companion ? 'companion'
+      : 'autonomous';
     try {
       if (initiator === 'user') deps.permissionService?.markUserTaskSession(handle.sessionId);
+      else if (initiator === 'companion') deps.companion?.mark(handle.sessionId);
       else deps.permissionService?.markHeartbeatSession(handle.sessionId, deps.getAutonomyLevel?.());
     } catch { /* marking is best-effort */ }
+    let recording: { dispose(): void } | undefined;
+    try {
+      recording = deps.companion?.beginRun(handle.sessionId, {
+        origin: initiator === 'companion' ? 'companion' : origin,
+        label: typeof req.originLabel === 'string' && req.originLabel.trim() ? req.originLabel.trim() : undefined,
+        ...(req.companion ? { expectationId: req.companion.expectationId, attemptId: req.companion.attemptId } : {}),
+      });
+    } catch { /* the record never stops a run */ }
 
     // Recorded on every log entry: the model the turn engine will resolve at
     // send time. "Which model ran my refresh" must never be a mystery.
@@ -263,6 +334,15 @@ export function createBackgroundPromptRunner(
         return fail(details.message || 'The turn failed with an unknown error.');
       }
 
+      // What the owner said after the run's last step still gets a step.
+      for (let more = 0; more < MAX_LATE_STEERS; more++) {
+        const late = deps.companion?.takeInbox(handle.sessionId) ?? [];
+        if (late.length === 0) break;
+        const again = await deps.chatService.sendRequest(handle.sessionId, late.join('\n\n'));
+        const failed = (again as { errorDetails?: { message?: string } } | undefined)?.errorDetails;
+        if (failed) return fail(failed.message || 'The turn failed with an unknown error.');
+      }
+
       const session = deps.chatService.getSession(handle.sessionId);
       let resultText = '';
       if (session && session.messages.length > 0) {
@@ -281,8 +361,10 @@ export function createBackgroundPromptRunner(
     } finally {
       try {
         if (initiator === 'user') deps.permissionService?.unmarkUserTaskSession(handle.sessionId);
+        else if (initiator === 'companion') deps.companion?.unmark(handle.sessionId);
         else deps.permissionService?.unmarkHeartbeatSession(handle.sessionId);
       } catch { /* best-effort */ }
+      try { recording?.dispose(); } catch { /* best-effort */ }
       // Always purge — scratch state never leaks (cron-executor parity).
       deps.chatService.purgeEphemeralSession(handle);
       inFlight--;

@@ -25,7 +25,7 @@ import { AnthropicProvider, getAnthropicBridge } from './providers/anthropicProv
 import { createChatView } from './widgets/chatView.js';
 import type { ChatWidget } from './widgets/chatWidget.js';
 import { AUTONOMY_ACTIVITY_WIDGET } from './widgets/autonomyActivityWidget.js';
-import { backgroundTurnsInFlight, createBackgroundPromptRunner } from './utilities/backgroundPromptRunner.js';
+import { backgroundTurnsInFlight, companionRunDeps, createBackgroundPromptRunner, endRecordedRun, recordRun } from './utilities/backgroundPromptRunner.js';
 import { wireEngineBrokerPresence } from './utilities/engineBrokerPresence.js';
 import { chatContextPick, chatContextSize } from './utilities/chatContextDefault.js'; import { registerMemoryCommands, registerOffRecordCommand } from './utilities/memoryCommands.js'; import { registerChatTitleNamer } from '../../services/chatTitle.js'; import { registerAnswerTimingCommand } from './rendering/chatMessageMeta.js';
 import { registerSkillDraftCommands } from './utilities/skillDraftCommands.js';
@@ -1754,7 +1754,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
         };
 
         workflowService.attachExecution({
-          runAgentTurn: async ({ workflowName, prompt, contextMessages, initiator, model, contextWindow }) => {
+          runAgentTurn: async ({ workflowName, prompt, contextMessages, initiator, model, contextWindow, companion }) => {
             // The background prompt runner is THE headless-turn seam: it
             // falls back widget session > any session > minted session,
             // marks the ephemeral session by initiator, applies a
@@ -1772,7 +1772,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
               originLabel: workflowName,
               initiator,
               modelId: model,
-              contextWindow,
+              contextWindow, ...(companion ? { companion } : {}),
             });
             if (!result || result.ok !== true) {
               throw new Error((result && 'error' in result && result.error) || 'The agent turn failed.');
@@ -2352,8 +2352,8 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
         outputDedupWindowMs: unifiedConfigService.getEffectiveConfig().heartbeat.outputDedupWindowMs,
         permissionService: _permissionService
           ? {
-              markHeartbeatSession: (sid, level) => _permissionService!.markHeartbeatSession(sid, level),
-              unmarkHeartbeatSession: (sid) => _permissionService!.unmarkHeartbeatSession(sid),
+              markHeartbeatSession: (sid, level) => { _permissionService!.markHeartbeatSession(sid, level); recordRun(api.services, sid, 'heartbeat'); },
+              unmarkHeartbeatSession: (sid) => { _permissionService!.unmarkHeartbeatSession(sid); endRecordedRun(sid); },
             }
           : undefined,
         getAutonomyLevel: () => unifiedConfigService.getEffectiveConfig().heartbeat.autonomy,
@@ -3225,7 +3225,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   //
   // Contract: { text, origin?, originLabel?, systemMessage? }
   //        → { ok: true, resultText } | { ok: false, error }.
-  const runBackgroundPrompt = createBackgroundPromptRunner({
+  const runBackgroundPrompt = createBackgroundPromptRunner({ ...companionRunDeps(api.services, _permissionService ?? undefined),
     chatService: {
       createEphemeralSession: (parentId, seed) =>
         (chatService as unknown as import('../../services/chatService.js').ChatService).createEphemeralSession(parentId, seed),

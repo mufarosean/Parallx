@@ -32,9 +32,11 @@ export interface WorkflowExecutionDeps {
     readonly workflowName: string;
     readonly prompt: string;
     readonly contextMessages: number;
-    readonly initiator: 'user' | 'autonomous';
+    readonly initiator: 'user' | 'autonomous' | 'companion';
     readonly model?: string;
     readonly contextWindow?: number;
+    /** Set when the companion's loop runs this turn for an expectation. */
+    readonly companion?: WorkflowCompanionContext;
   }) => Promise<string>;
   /** Gather the deterministic facts bundle as one prompt block. */
   readonly gatherFacts?: (include: FactsInclude) => Promise<string>;
@@ -49,6 +51,15 @@ export interface WorkflowExecutionDeps {
   /** Ask the user to approve one action (destructive-class gate). Absent
    *  approver ⇒ destructive actions are GATED, never silently run. */
   readonly requestApproval?: (description: string, workflowName: string) => Promise<boolean>;
+}
+
+/** What the companion's loop hands a run it starts: which attempt it is
+ *  for, and what earlier tries of that attempt already did. */
+export interface WorkflowCompanionContext {
+  readonly expectationId: string;
+  readonly attemptId: string;
+  /** Put ahead of the task: the progress so far. Empty on a first try. */
+  readonly preface: string;
 }
 
 /** Cooldown ledger surface — owned by the service, consulted per run. */
@@ -68,7 +79,7 @@ export async function executeWorkflowRun(
   ctx: WorkflowTriggerContext,
   deps: WorkflowExecutionDeps,
   ledger: CooldownLedger,
-  opts: { automatic: boolean } = { automatic: true },
+  opts: { automatic: boolean; companion?: WorkflowCompanionContext } = { automatic: true },
 ): Promise<WorkflowRun> {
   const startedAt = Date.now();
   const runId = `wfrun-${startedAt}-${++_runCounter}`;
@@ -177,24 +188,27 @@ export async function executeWorkflowRun(
           if (++agentTurns > MAX_AGENT_TURNS_PER_RUN) {
             throw new Error(`agent-turn budget exceeded (${MAX_AGENT_TURNS_PER_RUN} per run)`);
           }
-          if (!(await approved(node, doc, deps))) {
+          if (!opts.companion && !(await approved(node, doc, deps))) {
             gateNode(node, id);
             break;
           }
           // COMPILE the mission: upstream context blocks, then the task.
           const blocks = upstreamContext(id);
           const mission = interpolate(node.prompt, ctx);
-          const prompt = blocks.length > 0
+          const compiled = blocks.length > 0
             ? `${blocks.join('\n\n')}\n\nTask: ${mission}`
             : mission;
+          const preface = opts.companion?.preface.trim();
+          const prompt = preface ? `${preface}\n\n${compiled}` : compiled;
           const text = await deps.runAgentTurn({
             workflowId: doc.id,
             workflowName: doc.name,
             prompt,
             contextMessages: clamp(node.contextMessages ?? 0, 0, 10),
-            initiator: opts.automatic ? 'autonomous' : 'user',
+            initiator: opts.companion ? 'companion' : opts.automatic ? 'autonomous' : 'user',
             model: doc.model,
             contextWindow: doc.contextWindow,
+            ...(opts.companion ? { companion: opts.companion } : {}),
           });
           record(node, 'ok', t0, oneLine(text) || 'turn completed');
           break;

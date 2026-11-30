@@ -184,6 +184,7 @@ export class PermissionService extends Disposable {
   // allowed except never-allowed bans and the destruction belt (which
   // DEFERS to the autonomy log — nothing can prompt headless).
   private readonly _userTaskSessions = new Set<string>();
+  private readonly _companionSessions = new Set<string>();
 
   /** Mark a headless session as USER-INITIATED (M90: gesture = consent). */
   markUserTaskSession(sessionId: string): void {
@@ -225,7 +226,37 @@ export class PermissionService extends Disposable {
 
   /** True when Auto covers this session's turn: Auto is on and the user started the turn. */
   isAutoFor(sessionId: string | undefined): boolean {
+    if (this.isCompanionRun(sessionId)) return true;
     return this._permissionMode === 'auto' && this.getSessionInitiator(sessionId) !== 'autonomous';
+  }
+
+  /**
+   * A run the companion's loop started, or a subagent of one. It has the
+   * access Auto gives a turn the user starts, whatever the mode: there is
+   * nobody to ask, and it is not held to a second setting.
+   */
+  isCompanionRun(sessionId: string | undefined): boolean {
+    const seen = new Set<string>();
+    let id = sessionId;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      if (this._companionSessions.has(id)) return true;
+      id = this._subagentSessions.has(id) ? this._subagentParents.get(id) : undefined;
+    }
+    return false;
+  }
+
+  /** Mark a session as a run of the companion's loop (unmark in finally). */
+  markCompanionSession(sessionId: string): void { this._companionSessions.add(sessionId); }
+  unmarkCompanionSession(sessionId: string): void { this._companionSessions.delete(sessionId); }
+
+  /**
+   * True for a run with nobody watching it (a background run, or a subagent
+   * of one): an approval it needs was never put to anyone.
+   */
+  isUnattended(sessionId: string | undefined): boolean {
+    if (!sessionId) return false;
+    return this._userTaskSessions.has(sessionId) || this._getCallerContext(sessionId) !== undefined;
   }
 
   /**
