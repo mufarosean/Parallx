@@ -15,6 +15,8 @@ import type { LanguageModelToolsService } from '../languageModelToolsService.js'
 import { IWorkflowService } from '../workflows/workflowService.js';
 import { setUnofferedToolHooks } from '../../openclaw/openclawUnofferedTool.js';
 import { CompanionService, ICompanionService } from './companionService.js';
+import { createCompanionTools, registerRecordsQuickOpen } from './companionReaders.js';
+import { ILinkResolverService } from '../../links/linkResolverService.js';
 
 /** How long a prompt handed to chat is waited for to start. */
 const CHAT_START_WAIT_MS = 15_000;
@@ -57,6 +59,15 @@ export function bootstrapCompanion(services: ServiceCollection): IDisposable[] {
   const models = services.tryGet(ILanguageModelsService) as LanguageModelsService | undefined;
   models?.setCallTap?.(companion.tap);
   if (models) disposables.push({ dispose: () => models.setCallTap?.(undefined) });
+
+  // What the tools that are on told it, readable by the model and by Quick Open.
+  if (tools) {
+    for (const tool of createCompanionTools(companion)) {
+      try { disposables.push(tools.registerTool({ ...tool, alwaysLoad: true } as never)); } catch (err) { console.warn('[Companion] a tool could not be registered:', err); }
+    }
+  }
+  const links = services.tryGet(ILinkResolverService);
+  disposables.push(registerRecordsQuickOpen(companion, (uri) => { void links?.open(uri); }));
 
   const commands = services.tryGet(ICommandService);
   // Continuing an attempt in chat: the turn goes in front of the owner, and

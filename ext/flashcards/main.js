@@ -34,7 +34,7 @@
 import { FC_DUP_SIM_EMBEDDING, FC_DUP_SIM_TRIGRAM, FC_EMB_DIMS, FC_SWEEP_SIM_EMBEDDING, fcCardEmbedText, fcOllamaVersionUrl, fcTrigramSimilarity, fcVecBlob } from './similarity.js';
 import { el, fcDeclare, fcDeclareToggle, fcList, fcSlug, fcSurface, setSceneUi } from './dom.js'; import { fcFitWide } from './fitWide.js';
 import { FC_DECK_VIEWS, FC_NAV_DEFS, FC_VIEW_LABELS, fcBindPlaceLink, fcCurrentRoute, fcMarkKeyOf, fcNavViewFor, fcOnPlaceMove, fcOpenPlace, fcPlaceCustomOfTag, fcPlaceMenuItems, fcPlacesActivate } from './places.js';
-import { fcWithRegistry } from './progress.js'; import { fcRegisterProviders, fcStudyWork } from './work.js'; import { fcRegisterHome } from './home.js';
+import { fcWithRegistry } from './progress.js'; import { fcRegisterProviders, fcStudyWork } from './work.js'; import { fcRegisterHome } from './home.js'; import { fcRegisterCompanion } from './companion.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: DATABASE WRAPPER
@@ -11758,6 +11758,7 @@ function registerQuestionProvider(context) {
 function registerProgressProvider(context) {
   fcRegisterProviders(_api, context, { db, isLive: () => !!_dbBridge, onData: fcOnData });
   fcRegisterHome(_api, context, { all: (sql) => db.all(sql), onData: fcOnData, openDeck: (deckId) => openFlashcards({ view: 'browse', deckId }), today: async () => { const [decks, counts] = await Promise.all([fcListDecks(), fcTodayCounts()]); return { decks: decks.length, counts, served: fcServedNow(decks, counts) }; } });
+  fcRegisterCompanion(_api, context, { all: (sql, params) => db.all(sql, params), onData: fcOnData, today: async () => { const [decks, counts] = await Promise.all([fcListDecks(), fcTodayCounts()]); return { counts, served: fcServedNow(decks, counts) }; } });
 }
 
 /**

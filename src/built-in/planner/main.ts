@@ -35,6 +35,8 @@ import { PlannerSyncOrchestrator } from './sync/plannerSyncOrchestrator.js';
 import { GoogleCalendarSyncProvider, GOOGLE_PROVIDER_ID } from './sync/googleCalendarSyncProvider.js';
 import { googleSync } from './sync/googleClient.js';
 import { IActivityJournalService } from '../../services/activityJournalService.js';
+import { ICompanionService, type CompanionService } from '../../services/companion/companionService.js';
+import { registerPlannerWithCompanion } from './plannerCompanion.js';
 import { addAppDays, startOfAppDay } from '../../services/localTime.js';
 
 // ─── API surface ────────────────────────────────────────────────────────────
@@ -382,6 +384,10 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       .map((t) => ({ id: t.id, title: t.title })),
     setDone: async (id, done) => { await _data!.updateTask(id, done ? { status: 'done', completedAt: Date.now() } : { status: 'planned', completedAt: null }); },
   }));
+  // What the companion knows of the Planner, while the Planner runs.
+  if (api.services.has(ICompanionService)) {
+    context.subscriptions.push(...registerPlannerWithCompanion(api.services.get<CompanionService>(ICompanionService), _data, (id) => { void api.commands.executeCommand('planner.openTask', id); }));
+  }
   // The Agenda block for pages: offered only while the Planner runs.
   // An item's name opens it over its place; the block's Open Planner opens the Planner.
   context.subscriptions.push(api.canvas.registerBlock(agendaBlock(_data, (item) => void api.commands.executeCommand(

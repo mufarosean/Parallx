@@ -1920,6 +1920,67 @@ export namespace work {
 }
 
 /**
+ * What a tool tells the companion (the AI that works in the background and
+ * in chat). While the tool is on: what it holds is found by search and read
+ * by the AI, what it expects is known to it, and what it does is in the
+ * record the owner watches. Turned off, all of it is gone at once; what was
+ * written to the record stays.
+ */
+export namespace companion {
+  /** One thing the tool holds: a task, a card, a transaction. */
+  export interface Record {
+    readonly id: string;
+    readonly title: string;
+    /** Up to a few hundred characters of what it says. */
+    readonly text?: string;
+    /** A `parallx://` link that opens it (see `links`). */
+    readonly uri?: string;
+    /** When it last changed, in milliseconds since the epoch. */
+    readonly updatedAt?: number;
+    /** Opens it, when the tool's records have no link. */
+    readonly open?: () => void;
+  }
+  export interface RecordSource {
+    /** The tool's own word for one record: 'task'. */
+    readonly kind: string;
+    /** What people call them: 'Tasks'. */
+    readonly label: string;
+    /** The records that match, best first. Read fresh each time: nothing is copied. */
+    search(query: string, limit: number): Promise<readonly Record[]>;
+    /** The latest ones, for a search with no words. */
+    recent?(limit: number): Promise<readonly Record[]>;
+  }
+  /** Something that should come true: a card falls due, a bill cycle ends. */
+  export interface Expectation {
+    readonly id: string;
+    /** In plain words, what should be true. */
+    readonly objective: string;
+    /** When it falls due, in milliseconds since the epoch. */
+    readonly dueAt?: number;
+    /** Say it only when the tool knows better than the clock. */
+    readonly state?: 'pending' | 'due' | 'met' | 'missed';
+    readonly detail?: string;
+    readonly uri?: string;
+  }
+  export interface ExpectationProvider {
+    list(): Promise<readonly Expectation[]>;
+    onDidChange?(listener: () => void): Disposable;
+  }
+  /** A run of the tool's own AI work, reported as it goes. */
+  export interface Run {
+    /** One line of what it is doing, reading or deciding, when it happens. */
+    report(text: string, options?: { kind?: 'note' | 'thought' | 'said' | 'action' | 'result'; isError?: boolean }): void;
+    /** How it ended: counts, or the real error. */
+    end(summary: string, outcome: { ok: boolean }): void;
+  }
+  export function registerRecords(source: RecordSource): Disposable;
+  export function registerExpectations(provider: ExpectationProvider): Disposable;
+  /** Something happened in the tool's work, in its own terms: 'synced', '14 emails', '3 need review'. */
+  export function note(event: { verb: string; object: string; detail?: string; uri?: string }): void;
+  export function beginRun(run: { label: string }): Run;
+}
+
+/**
  * Home: the page behind the Parallx icon, with everything recent from every
  * tool that is on. A tool that keeps things of its own registers a source
  * while it runs; turned off, its items leave Home.

@@ -88,6 +88,7 @@ export async function activate(api, context) {
   registerDashboardWidget(owned);
   registerHomeCard(owned);
   registerLinks(owned);
+  registerCompanion(owned);
   registerChatTools(owned);
   registerPlannerDayLoads(owned, 0, token);
 

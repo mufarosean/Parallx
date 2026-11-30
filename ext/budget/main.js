@@ -17,7 +17,7 @@
 import { BUDGET_SYNC_SKILL } from './skills/budget-sync.js';
 import { drawerField, keysBack } from './drawer.js';
 import { normalizeMerchant, loadPastChoices, pastChoicesFor, pastChoicesPrompt, PAST_CHOICE_MODEL } from './past-choices.js';
-import { budgetStageSchema } from './ai-schemas.js';
+import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterCompanion } from './companion.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
 // ─── Module-level state ────────────────────────────────────────────────────
@@ -7234,6 +7234,7 @@ async function budgetSync(api, opts = {}) {
       }
       if (cls.malformed) counts.malformed++;
       else if (!cls.is_transaction && !cls.is_balance) counts.classifiedOther++;
+      _emitSync({ kind: 'progress', runId, stage: 'classified', detail: { processed: processedCount, total: totalMessages, subject: msg.subject || '', from: msg.from || '', taken: cls.malformed ? 'unreadable' : cls.is_transaction ? 'a transaction' : cls.is_balance ? 'a balance' : 'neither a transaction nor a balance' } });
 
       await db.run(
         `INSERT INTO email_imports (gmail_message_id, received_at, raw_subject, raw_snippet, is_transaction, is_balance, classifier_model, processed_at, malformed)
@@ -8324,6 +8325,9 @@ export async function activate(api, context) {
     console.error('[Budget] Activation failed — database not ready.');
     return;
   }
+
+  // What the companion knows of Budget, and the reading of emails as it goes.
+  context.subscriptions.push(...budgetRegisterCompanion(api, { all: (sql, params) => db.all(sql, params), onSyncEvent, onLedgerChanged }));
 
   // trash purge — keep soft-deleted transactions 30 days, then drop.
   try {
