@@ -375,12 +375,13 @@ export class WorkflowService implements IDisposable {
     companion: WorkflowCompanionContext,
     settle: (run: WorkflowRun) => Promise<WorkflowRun>,
     summary = 'due',
+    automatic = true,
   ): Promise<WorkflowRun> {
     const doc = this._docs.get(id);
     if (!doc) throw new Error(`Workflow not found: ${id}`);
     const trigger = doc.nodes.find((n) => n.kind === 'trigger.schedule') ?? doc.nodes.find(isTriggerNode);
     if (!trigger) throw new Error(`"${doc.name}" is a draft. It has no trigger to fire.`);
-    return this._fire(doc, trigger, { kind: trigger.kind, summary }, { automatic: true, companion, settle });
+    return this._fire(doc, trigger, { kind: trigger.kind, summary }, { automatic, companion, settle });
   }
 
   // ── Scheduling ────────────────────────────────────────────────────────────

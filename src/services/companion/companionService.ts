@@ -43,7 +43,10 @@ export interface ICompanionRoutines {
     companion: WorkflowCompanionContext,
     settle: (run: WorkflowRun) => Promise<WorkflowRun>,
     summary?: string,
+    automatic?: boolean,
   ): Promise<WorkflowRun>;
+  /** When the routine service itself would next fire it, or null. */
+  nextRunAt(id: string): number | null;
 }
 
 /** What chat lends the companion: a way to put a turn in front of the owner. */
@@ -99,6 +102,7 @@ export class CompanionService extends Disposable {
   private readonly _checks = new Map<string, ExpectationCheck>();
   private readonly _expectations = new Map<string, IExpectation>();
   private readonly _running = new Set<string>();
+  private _overdueAtAttach = new Set<string>();
   private readonly _tap: CompanionRunTap;
 
   private _queue: Promise<unknown> = Promise.resolve();
@@ -136,11 +140,19 @@ export class CompanionService extends Disposable {
   detachDatabase(): void {
     this._db = undefined;
     this._expectations.clear();
+    this._syncTimer();
     this._onDidChangeExpectations.fire();
   }
 
   attachRoutines(routines: ICompanionRoutines): void {
     this._routines = routines;
+    // Read before the routine service moves its grid on: a routine whose slot
+    // came while the app was closed is owed that slot; one whose slot was
+    // already served is not.
+    const now = this._now();
+    this._overdueAtAttach = new Set(
+      routines.workflows.filter((d) => { const at = routines.nextRunAt(d.id); return at !== null && at <= now; }).map((d) => d.id),
+    );
     routines.setScheduleOwner({
       owns: (doc) => this._owns(doc),
       runNow: (doc) => this._runNow(doc),
@@ -305,14 +317,22 @@ export class CompanionService extends Disposable {
       seen.add(id);
       const had = this._expectations.get(id);
       const check = turn.expect && typeof turn.expect.kind === 'string' ? turn.expect as IExpectationCheckSpec : undefined;
+      const condition = { schedule: trigger.spec };
+      // Only slots from `since` on are owed. A routine first held here owes
+      // the slot it missed while the app was closed and nothing older; one
+      // turned back on, or given a new time, owes from now.
+      const now = this._now();
+      const since = !had ? (this._overdueAtAttach.has(doc.id) ? 0 : now)
+        : (!had.enabled && doc.enabled) || !sameJson(had.condition, condition) ? now
+        : typeof had.evidence['since'] === 'number' ? had.evidence['since'] as number : 0;
       const next: IExpectation = {
         id,
         objective: doc.name,
         owner: 'companion',
-        condition: { schedule: trigger.spec },
+        condition,
         recurrence: trigger.spec.kind === 'once' ? 'once' : 'each',
         ...(check ? { check } : {}),
-        evidence: { from: 'routine', routineId: doc.id },
+        evidence: { from: 'routine', routineId: doc.id, since },
         sourceRoutineId: doc.id,
         enabled: doc.enabled,
         createdAt: had?.createdAt ?? doc.createdAt ?? this._now(),
@@ -340,8 +360,9 @@ export class CompanionService extends Disposable {
     const spec = e.condition.schedule;
     if (!spec) return null;
     const period = currentPeriod(spec, this._now(), e.createdAt);
-    // A slot from before it was expected is not owed.
-    if (!period || period.start < e.createdAt) return null;
+    // A slot from before it was expected (made, turned back on, retimed) is not owed.
+    const since = typeof e.evidence['since'] === 'number' ? e.evidence['since'] as number : 0;
+    if (!period || period.start < e.createdAt || (since > 0 && period.start <= since)) return null;
     return period;
   }
 
@@ -515,7 +536,7 @@ export class CompanionService extends Disposable {
   }
 
   /** One try at an expectation: wake, brief, act, check, record. */
-  private async _try(e: IExpectation, period: IPeriod, had: IAttempt | null, reason: string): Promise<WorkflowRun | undefined> {
+  private async _try(e: IExpectation, period: IPeriod, had: IAttempt | null, reason: string, asked = false): Promise<WorkflowRun | undefined> {
     const store = this._db!;
     const routines = this._routines!;
     if (!e.sourceRoutineId) return undefined;
@@ -543,9 +564,13 @@ export class CompanionService extends Disposable {
 
     const mark = (await store.readRecord({ attemptId: attempt.id, limit: 1 }))[0]?.id ?? 0;
     let verdict: IAttempt = attempt;
+    let settled = false;
     const settle = async (run: WorkflowRun): Promise<WorkflowRun> => {
+      settled = true;
       const during = await store.readRecord({ attemptId: attempt.id, sinceId: mark });
-      const runError = run.status === 'ok' ? undefined : (run.error || `the run ended ${run.status}`);
+      const runError = run.status === 'ok' ? undefined
+        : run.status === 'gated' ? 'This routine is set to ask first, and nobody approved it.'
+        : (run.error || `the run ended ${run.status}`);
       verdict = await this._conclude(e, period, attempt, runError, lastFailure(during));
       if (verdict.state === 'met' || verdict.state === 'unchecked') {
         return { ...run, status: 'ok', error: undefined };
@@ -554,10 +579,14 @@ export class CompanionService extends Disposable {
     };
 
     try {
-      return await routines.fireForCompanion(e.sourceRoutineId, { ...ids, preface }, settle, reason);
+      const run = await routines.fireForCompanion(e.sourceRoutineId, { ...ids, preface }, settle, reason, !asked);
+      // Held back before it could start (another run holds its group, or the
+      // day's interruptions are spent): nothing was tried, so it is tried later.
+      if (!settled) verdict = await this._conclude(e, period, attempt, run.error || `the run was ${run.status}`, undefined);
+      return run;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      await this._conclude(e, period, attempt, message, undefined);
+      if (!settled) verdict = await this._conclude(e, period, attempt, message, undefined);
       return undefined;
     } finally {
       this._running.delete(e.id);
@@ -641,7 +670,7 @@ export class CompanionService extends Disposable {
       const period = this._period(e) ?? { start: now, end: null, key: `asked-${now}` };
       const had = await this._db.getAttempt(e.id, period.key);
       const done = had && had.state !== 'due' ? had : null;
-      const run = await this._try(e, period, done ? { ...done, state: 'due' } : had, 'You asked for it to run now.');
+      const run = await this._try(e, period, done ? { ...done, state: 'due' } : had, 'You asked for it to run now.', true);
       if (!run) throw new Error(`"${doc.name}" could not be run.`);
       return run;
     });

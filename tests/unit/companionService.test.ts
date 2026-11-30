@@ -352,3 +352,100 @@ describe('companion: the loop', () => {
     r.companion.dispose();
   });
 });
+
+describe('companion: what the review found', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(T0); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('does not run a slot that passed while the routine was off', async () => {
+    const r = rig({ expect: null });
+    const doc = r.workflows.addWorkflow({ ...quoteFlow({ kind: 'test.rowAdded' }), enabled: false });
+    r.companion.start();
+    vi.setSystemTime(T0 + 90 * MIN);
+    await r.companion.wake();
+    expect(r.turns).toHaveLength(0);
+    r.workflows.updateWorkflow(doc.id, { enabled: true });
+    await vi.advanceTimersByTimeAsync(31_000);
+    await r.companion.idle();
+    expect(r.turns).toHaveLength(0);
+    expect((await r.companion.listExpectations())[0].state).toBe('pending');
+    // Its next slot is owed.
+    vi.setSystemTime(T0 + 121 * MIN);
+    await r.companion.wake();
+    expect(r.turns).toHaveLength(1);
+    r.companion.dispose();
+  });
+
+  it('does not run a slot that passed before its time was changed', async () => {
+    const r = rig();
+    r.rows.n = 1;
+    vi.setSystemTime(T0 + 90 * MIN);
+    r.companion.start();
+    await r.companion.idle();
+    r.rows.n = 0;
+    const doc = r.workflows.workflows[0];
+    r.workflows.updateWorkflow(doc.id, {
+      nodes: doc.nodes.map((n) => (n.kind === 'trigger.schedule' ? { ...n, spec: { kind: 'interval' as const, every: '30m' } } : n)),
+    });
+    await vi.advanceTimersByTimeAsync(31_000);
+    await r.companion.idle();
+    expect(r.turns).toHaveLength(0);
+    r.companion.dispose();
+  });
+
+  it('runs Run Now as his own, not as an automatic firing', async () => {
+    const r = rig();
+    r.onTurn = async (act) => { await act('add_row', { content: 'Added row.' }); r.rows.n = 1; };
+    r.companion.start();
+    await r.companion.idle();
+    const run = await r.workflows.runNow(r.workflows.workflows[0].id);
+    expect(run.automatic).toBe(false);
+    expect(r.turns[0].initiator).toBe('companion');
+    r.companion.dispose();
+  });
+
+  it('tries again later when a run was held back before it could start, and does not say it is out of tries', async () => {
+    const r = rig({ expect: null });
+    r.workflows.addWorkflow({ ...quoteFlow({ kind: 'test.rowAdded' }), mutexGroup: 'g' });
+    const blocker = r.workflows.addWorkflow({
+      name: 'Blocker', class: 'quiet', enabled: true, source: 'user', mutexGroup: 'g',
+      nodes: [{ id: 't', label: 'Manual', kind: 'trigger.manual' }, { id: 'c', label: 'Wait', kind: 'action.command', commandId: 'x', args: [] }],
+      edges: [{ from: 't', to: 'c' }],
+    } as never);
+    let release: () => void = () => undefined;
+    (r.workflows as unknown as { _deps: { runCommand: () => Promise<void> } })._deps.runCommand = () => new Promise<void>((res) => { release = res; });
+    vi.setSystemTime(T0 + 61 * MIN);
+    const blocking = r.workflows.runNow(blocker.id);
+    r.companion.start();
+    await r.companion.idle();
+    expect(r.turns).toHaveLength(0);
+    const [e] = await r.companion.listExpectations();
+    expect(e.state).toBe('due');
+    expect(e.reason).toContain('busy');
+    const notes = (await r.companion.getRecord({ attemptId: e.attemptId })).filter((x) => x.kind === 'note');
+    expect(notes).toHaveLength(0);
+
+    release();
+    await blocking;
+    r.onTurn = async (act) => { await act('add_row', { content: 'Added row.' }); r.rows.n = 1; };
+    await vi.advanceTimersByTimeAsync(6 * MIN);
+    await r.companion.idle();
+    expect(r.turns).toHaveLength(1);
+    expect((await r.companion.listExpectations())[0].state).toBe('met');
+    r.companion.dispose();
+  });
+
+  it('still asks first for a routine he set to ask first, and says so when nobody answered', async () => {
+    const r = rig({ expect: null });
+    r.workflows.addWorkflow({ ...quoteFlow({ kind: 'test.rowAdded' }), class: 'destructive' as const });
+    vi.setSystemTime(T0 + 90 * MIN);
+    r.companion.start();
+    await r.companion.idle();
+    expect(r.turns).toHaveLength(0);
+    const [e] = await r.companion.listExpectations();
+    expect(e.state).toBe('due');
+    expect(e.reason).toMatch(/ask first|approv/i);
+    expect(e.reason).not.toMatch(/rejected by user/i);
+    r.companion.dispose();
+  });
+});

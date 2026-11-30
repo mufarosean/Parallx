@@ -188,7 +188,7 @@ export async function executeWorkflowRun(
           if (++agentTurns > MAX_AGENT_TURNS_PER_RUN) {
             throw new Error(`agent-turn budget exceeded (${MAX_AGENT_TURNS_PER_RUN} per run)`);
           }
-          if (!opts.companion && !(await approved(node, doc, deps))) {
+          if (!(await approved(node, doc, deps))) {
             gateNode(node, id);
             break;
           }

@@ -62,7 +62,7 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     return { dispose: () => root.remove() };
   }
 
-  const listEl = createBlock(root, 'div', { className: 'agents-feed__list', attrs: { tabindex: '0', 'aria-live': 'polite' } });
+  const listEl = createBlock(root, 'div', { className: 'agents-feed__list', attrs: { tabindex: '0' } });
   const rows = new Map<number, { row: HTMLElement; text: HTMLElement }>();
   const list = createList(listEl, {
     id: 'agents.feed.list',
@@ -70,8 +70,10 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     rows: () => [...rows.values()].map((r) => r.row),
     selected: () => [],
   });
-  // A record that grows is a log to a screen reader, not a list to pick from.
-  listEl.setAttribute('role', 'log');
+  // Rows to read, not options to pick. It is not a live region: rows arrive
+  // by the hundred and a reply's row is rewritten as it streams, which would
+  // drown a screen reader. The status line below says what changed.
+  listEl.setAttribute('role', 'list');
   let empty: HTMLElement | undefined = createEmptyState(listEl, {
     icon: 'activity',
     headline: 'Nothing Yet',
@@ -116,6 +118,7 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     const failed = entry.kind === 'result' && entry.data?.['isError'] === true;
     const row = createBlock(listEl, 'div', {
       className: `agents-feed__row agents-feed__row--${entry.kind}${mine ? ' agents-feed__row--owner' : ''}${failed ? ' agents-feed__row--failed' : ''}`,
+      attrs: { role: 'listitem' },
     });
     createBlock(row, 'span', { className: 'agents-feed__when', text: clock(entry.ts) });
     createBlock(row, 'span', { className: 'agents-feed__who', text: who(entry) });
@@ -134,8 +137,10 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     const running = views.find((v) => v.running && v.attemptId);
     const unmet = [...views].reverse().find((v) => v.state === 'due' && v.attemptId && !v.running);
     target = running?.attemptId ?? unmet?.attemptId;
-    // The field is there only while there is a run to speak to.
-    say.hidden = !target;
+    // The field is there only while there is a run to speak to. It is never
+    // taken from under someone who is in it or has words in it.
+    const inUse = say.contains(document.activeElement) || input.value.trim().length > 0;
+    if (target || !inUse) say.hidden = !target;
     status.textContent = running
       ? `Running: ${running.objective}`
       : unmet
