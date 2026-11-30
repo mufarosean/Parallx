@@ -252,8 +252,11 @@ export function createBackgroundPromptRunner(
     // session is headless, so nothing can prompt — marking guarantees it.
     // A run of the companion's loop has full access: it is marked as such,
     // and no dial applies to it.
+    // Every run nobody started by hand is the companion's: a routine's turn
+    // the loop fired, and a scheduled refresh alike. Without the companion
+    // (it is not built in this window) the older marking stands.
     const initiator = req.initiator === 'user' ? 'user'
-      : req.initiator === 'companion' && deps.companion ? 'companion'
+      : deps.companion ? 'companion'
       : 'autonomous';
     try {
       if (initiator === 'user') deps.permissionService?.markUserTaskSession(handle.sessionId);
@@ -263,7 +266,7 @@ export function createBackgroundPromptRunner(
     let recording: { dispose(): void } | undefined;
     try {
       recording = deps.companion?.beginRun(handle.sessionId, {
-        origin: initiator === 'companion' ? 'companion' : origin,
+        origin: req.companion ? 'companion' : origin,
         label: typeof req.originLabel === 'string' && req.originLabel.trim() ? req.originLabel.trim() : undefined,
         ...(req.companion ? { expectationId: req.companion.expectationId, attemptId: req.companion.attemptId } : {}),
       });

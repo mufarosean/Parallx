@@ -582,7 +582,7 @@ export class CompanionService extends Disposable {
       const run = await routines.fireForCompanion(e.sourceRoutineId, { ...ids, preface }, settle, reason, !asked);
       // Held back before it could start (another run holds its group, or the
       // day's interruptions are spent): nothing was tried, so it is tried later.
-      if (!settled) verdict = await this._conclude(e, period, attempt, run.error || `the run was ${run.status}`, undefined);
+      if (!settled) verdict = await this._heldBack(e, attempt, run.error || `the run was ${run.status}`);
       return run;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -598,6 +598,25 @@ export class CompanionService extends Disposable {
         });
       }
     }
+  }
+
+  /** A try that never started is not a try: it is put back, to be tried after a pause. */
+  private async _heldBack(e: IExpectation, attempt: IAttempt, why: string): Promise<IAttempt> {
+    const now = this._now();
+    await this._append({
+      kind: 'note', actor: 'app', expectationId: e.id, attemptId: attempt.id,
+      text: `It could not start: ${why}. It will be tried again.`,
+    });
+    const next: IAttempt = {
+      ...attempt,
+      tries: Math.max(0, attempt.tries - 1),
+      reason: why,
+      nextTryAt: now + (this._retryDelays[0] ?? 5 * 60_000),
+      updatedAt: now,
+    };
+    await this._db!.saveAttempt(next);
+    this._onDidChangeExpectations.fire();
+    return next;
   }
 
   /** After a try: the app checks, and the period's state follows the check. */

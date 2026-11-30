@@ -232,3 +232,64 @@ describe('background turn truthfulness', () => {
     }
   });
 });
+
+describe('backgroundPromptRunner and the companion', () => {
+  function companionDeps() {
+    const base = makeDeps({ finalParts: [{ content: 'Done.' }] });
+    const calls: string[] = [];
+    let late: string[] = [];
+    const permissionService = {
+      markHeartbeatSession: vi.fn(), unmarkHeartbeatSession: vi.fn(),
+      markUserTaskSession: vi.fn(), unmarkUserTaskSession: vi.fn(),
+    };
+    const companion = {
+      mark: (sid: string) => { calls.push(`mark:${sid}`); },
+      unmark: (sid: string) => { calls.push(`unmark:${sid}`); },
+      beginRun: (sid: string, run: { origin: string; attemptId?: string }) => {
+        calls.push(`begin:${sid}:${run.origin}:${run.attemptId ?? ''}`);
+        return { dispose: () => { calls.push(`end:${sid}`); } };
+      },
+      takeInbox: () => { const out = late; late = []; return out; },
+    };
+    return { ...base, calls, permissionService, companion, setLate: (words: string[]) => { late = words; } };
+  }
+
+  it('gives a scheduled run full access, like a turn of the loop, and writes it to the record under its own origin', async () => {
+    const r = companionDeps();
+    const run = createBackgroundPromptRunner({ ...r.deps, permissionService: r.permissionService, companion: r.companion });
+    await run({ text: 'refresh', origin: 'dashboard', originLabel: 'Morning brief' });
+    expect(r.calls).toEqual(['mark:eph-1', 'begin:eph-1:dashboard:', 'unmark:eph-1', 'end:eph-1']);
+    expect(r.permissionService.markHeartbeatSession).not.toHaveBeenCalled();
+  });
+
+  it('marks a turn the loop fired for an attempt as the companion\'s', async () => {
+    const r = companionDeps();
+    const run = createBackgroundPromptRunner({ ...r.deps, permissionService: r.permissionService, companion: r.companion });
+    await run({ text: 'find a quote', origin: 'workflow', initiator: 'companion', companion: { expectationId: 'e1', attemptId: 'a1' } });
+    expect(r.calls[1]).toBe('begin:eph-1:companion:a1');
+  });
+
+  it('leaves a run he started by hand as his', async () => {
+    const r = companionDeps();
+    const run = createBackgroundPromptRunner({ ...r.deps, permissionService: r.permissionService, companion: r.companion });
+    await run({ text: 'refresh', initiator: 'user' });
+    expect(r.permissionService.markUserTaskSession).toHaveBeenCalledWith('eph-1');
+    expect(r.calls.some((c) => c.startsWith('mark:'))).toBe(false);
+  });
+
+  it('gives the run a step for words that came after its last one', async () => {
+    const r = companionDeps();
+    r.setLate(['One last thing.']);
+    const run = createBackgroundPromptRunner({ ...r.deps, permissionService: r.permissionService, companion: r.companion });
+    await run({ text: 'find a quote', initiator: 'companion', companion: { expectationId: 'e1', attemptId: 'a1' } });
+    expect(r.send).toHaveBeenCalledTimes(2);
+    expect(r.send.mock.calls[1]).toEqual(['eph-1', 'One last thing.']);
+  });
+
+  it('keeps the older marking when there is no companion', async () => {
+    const r = companionDeps();
+    const run = createBackgroundPromptRunner({ ...r.deps, permissionService: r.permissionService });
+    await run({ text: 'refresh', origin: 'dashboard' });
+    expect(r.permissionService.markHeartbeatSession).toHaveBeenCalledWith('eph-1', undefined);
+  });
+});

@@ -51,11 +51,24 @@ describe('a run of the companion\'s loop', () => {
     expect(permissions.isAutoFor('run-1')).toBe(false);
   });
 
-  it('gives a subagent of the run the same access', () => {
-    const { permissions } = rig();
+  it('gives a helper of the run the same access, whatever the old dial says', async () => {
+    const { tools, permissions, tool, asked } = rig();
     permissions.markCompanionSession('run-1');
-    permissions.markSubagentSession('child-1', undefined, 'run-1');
+    permissions.markSubagentSession('child-1', 'manual' as never, 'run-1');
     expect(permissions.isCompanionRun('child-1')).toBe(true);
+    expect(permissions.isManagedSessionBlocked('child-1')).toBe(false);
+    const result = await tools.invokeToolWithRuntimeControl('add_row', {}, token, undefined, 'child-1');
+    expect(result).toEqual({ content: 'Added row.' });
+    expect(tool.handler).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('still holds a helper of some other background run to the dial', () => {
+    const { permissions } = rig();
+    permissions.markHeartbeatSession('bg-1');
+    permissions.markSubagentSession('child-2', 'manual' as never, 'bg-1');
+    expect(permissions.isCompanionRun('child-2')).toBe(false);
+    expect(permissions.isManagedSessionBlocked('child-2')).toBe(true);
   });
 });
 

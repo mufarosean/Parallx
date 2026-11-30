@@ -1892,7 +1892,7 @@ pieces. Piece 1 is built; 2 to 6 are not started.
 
 | Piece | What | State |
 |---|---|---|
-| 1 | The Record, expectations and the loop; routines onto it | Built 2026-11-30 (below) |
+| 1 | The Record, expectations and the loop; scheduled routines with a turn for the model onto it | Built 2026-11-30 (below). It removed nothing of the old build |
 | 2 | The tool registration: records, events, expectations (Planner, Flashcards, Budget, Study); search and chat read every tool's records | Not started |
 | 3 | Undo of a run, or of one change in it | Not started |
 | 4 | Noticing: a missed or surprising expectation is a reason to act or speak; his reaction recorded; the widget refresh and the heartbeat's watches onto the loop | Not started |
@@ -1901,15 +1901,24 @@ pieces. Piece 1 is built; 2 to 6 are not started.
 
 **Piece 1, built 2026-11-30.** What changed for him:
 
-- *His quote routine's failure.* A routine with a schedule and a turn
-  for the model is now run by one loop, and that run has the access Auto
-  gives a turn he starts, in any permission mode. The old autonomy level
-  no longer decides it. In the probe the row is added with nobody
-  approving, on Ask and on Auto.
+- *The failure he described.* A routine with a schedule and a turn for
+  the model is now run by one loop. That run, and every other run started
+  through the background runner that nobody started by hand (a dashboard
+  widget's scheduled refresh), has the access Auto gives a turn he
+  starts, whatever the permission mode; so does a helper it spawns. The
+  old autonomy level no longer decides them. Seen in the app on a
+  stand-in of his quote routine, on Ask and on Auto: the row is added
+  with nobody approving. Careful mode and the widget refresh are read in
+  code and unit-tested, not seen in the app. His own quote job was not
+  looked at (his workspace is not in the repo).
 - *The truth about a failure.* A tool that fails is recorded in the
-  tool's own words. "Rejected by user" is said only when he was asked and
-  said no; a background run that needed an approval is told nobody was
-  there to ask; a tool he set to never run says so.
+  tool's own words (seen in the app). A tool he set to never run says so
+  (seen in the app). A background run that needs an approval nobody is
+  there to give is told that, and no longer "rejected by user"
+  (unit-tested for the app's tools and read in code for skills run as
+  tools; not seen in the app, since the runs that used to hit it now
+  have access). One case still says "rejected by user" with nobody
+  asked: a turn he is present for when no approval dialog is wired.
 - *Done is checked, not claimed.* A routine can say how the app tells it
   did its job. One check exists so far, registered by Canvas: a row was
   added to a named database since the period began. The routine is met
@@ -1919,20 +1928,33 @@ pieces. Piece 1 is built; 2 to 6 are not started.
   failed, is kept on that period's attempt. The next try, and Continue In
   Chat, are handed it and told not to redo what worked. When the chat
   turn adds the row, the same expectation becomes met and no second run
-  follows.
+  follows. What is handed on is clipped: 1,500 characters an entry, the
+  newest 9,000 in all, the model's reasoning left out.
 - *One run a period.* "Daily at 05:00" is once per day, at or after
-  05:00. Closed at the slot, it runs once at the next open. Unmet, the
-  loop tries again by itself after 5 minutes, then 30, then waits for him
-  and says so.
-- *The Record.* Everything is in one ordered record in the workspace
-  database: why it woke, what it was told, what it means to do (on disk
-  before the tool starts), each call and result, the model's words as
-  they stream, what the app's check found, what he said. Every background
-  run is in it, also the dashboard's and the heartbeat's.
-- *The Feed.* Agents has a Feed tab that shows the Record as it happens.
-  While a run is going there is a field to speak to it: his words are
-  kept as his and put in front of the model at its next call. An
-  unfinished attempt has Continue In Chat.
+  05:00. Closed at the slot, it runs once at the next open (seen in the
+  app). Unmet, the loop tries again by itself after 5 minutes, then 30,
+  then waits for him and says so (unit-tested with the clock in the
+  test's hands; the probe only shows a second try on the next wake). It
+  looks every 30 seconds, while the app is open and not paused.
+- *The Record.* One ordered record in the workspace database: why it
+  woke, what earlier tries had done (the task itself is not recorded),
+  what it means to do (written and awaited before the tool starts; the
+  order is seen in the app, a crash was not tried), each call and result
+  (arguments kept to 2,000 characters, results to 4,000), the model's
+  words as they stream, what the app's check found, what he said. In it:
+  runs started through the background runner (routine turns, widget
+  refreshes) and heartbeat ticks. Not in it: cron jobs extensions
+  schedule, a routine's tool and command steps, a helper's own calls,
+  skills run as tools, and an extension's own AI calls (Budget's reading
+  of his emails is still unrecorded; that is piece 2).
+- *The Feed.* Agents has a Feed tab that shows the Record as it happens:
+  the newest 400 entries, each cut to 1,200 characters, with no way yet
+  to see older ones. While a routine's run is going, or one is left
+  unfinished, there is a field to speak to it: his words are kept as his
+  and put in front of the model at its next call (seen in the app), or
+  handed to the next try. An unfinished attempt has Continue In Chat. A
+  widget's or the heartbeat's run can be watched, not steered. A Run Now
+  before a routine's first slot has no field and no Continue In Chat.
 
 **Where it lives.** Core: `src/services/companion/` (the store, the
 loop, the run tap, the period reading), migration `020_companion.sql`
@@ -1953,39 +1975,59 @@ core names no tool.
   checks, 79 failing). After the build the verifier corrected two more
   (`f3aa8c2fb`): they looked for a text field's id on the `<input>`,
   where the app's kit puts it on the field's frame and the name on the
-  input inside; the verifier confirmed that on the real app and showed the
-  corrected checks still fail when the name or the input is taken away.
-  The builder did not edit the probe. **Result on the final build:
-  92 ok, 0 failing, no page errors.** It runs the real app with a stand-in model that makes the
-  tool calls, so it proves the plumbing, not his model's judgment.
+  input inside. The verifier reported confirming that on the real app
+  and that the corrected checks still fail when the name or the input is
+  taken away; that rests on its report, there is no log of it. The
+  builder did not edit the probe; all three commits are the verifier
+  agent's, which the history shows only by their messages. The code was
+  being written while the verifier made its first corrections, and the
+  verifier ran against the app as built before any of it. **Result on
+  the final build: {FINALPROBE}.** It runs the real app with a stand-in
+  model that makes the tool calls, so it proves the plumbing, not his
+  model's judgment.
 - *Unit tests*, on a real SQLite database and the real routine service
-  with the clock in the test's hands: 37 new tests in four files
-  (the loop, access and refusals, the run tap, the row check). Full
-  suite: 10,152 pass (18 skipped, as before). Typecheck and build pass.
+  with the clock in the test's hands: {NEWTESTS} new tests (the loop,
+  access and refusals, the run tap, the row check, the background
+  runner). Full suite: {FINALSUITE}. Typecheck and build pass.
 - *Independent review* by three reviewers who did not see the build
   (correctness, modularity, UI), each finding then challenged by a
-  skeptic. Six were confirmed and fixed, each with a test seen failing
-  first where it is logic: a slot that passed while a routine was off (or
-  before its time was changed, or before this build) was run when it
-  came back; Run Now was counted as an automatic firing; a try held back
-  before it could start was reported as out of tries and never retried;
-  a routine he marked Asks First ran without asking; the steer field
-  vanished from under the keyboard when a run ended; the record list
-  flooded a screen reader.
+  skeptic. Six were confirmed and fixed: a slot that passed while a
+  routine was off (or before its time was changed, or before this build)
+  was run when it came back; Run Now was counted as an automatic firing;
+  a try held back before it could start was reported as out of tries and
+  never retried; a routine he marked Asks First ran without asking; the
+  steer field vanished from under the keyboard when a run ended; the
+  record list flooded a screen reader. The four that are logic have five
+  tests, run and seen failing before the fix (no log was kept of that);
+  the "before this build" case has no test of its own; the two in the
+  Feed have none.
+- *The claim check* read this entry against the code and the logs and
+  found it overstated in some twenty places and found three gaps in the
+  code behind them, since closed: a widget's scheduled refresh did not
+  have full access; a helper a run spawns did not inherit it; a skill run
+  as a tool still said "rejected by user" with nobody asked. This text
+  is the corrected one.
 - *The audits.* Keyboard audit: 605 screens, 0 on every count but three
   light-theme contrast findings in Budget and Flashcards, which this
-  piece does not touch (below). Touch-drag probe: all ok (this piece
-  adds no drag). Visual probe: nothing rose against its baseline.
+  piece does not touch (below). Touch-drag probe: all ok on its second
+  run; the first was cut off when its time ran out (this piece adds no
+  drag). Visual probe: nothing rose against its baseline. Neither audit
+  opens the Feed tab, the one new surface: a reviewer and the verifier
+  drove and looked at it by hand in the hidden app instead.
 
 **Decided, for him to overrule.**
 
-- *Full access is for runs the loop starts.* A dashboard widget's
-  scheduled refresh and the heartbeat still go by the old rules until
-  piece 4 moves them onto the loop. Their refusals now say the real
-  reason.
+- *Full access is for a routine's turn the loop fires, a scheduled
+  widget refresh, and their helpers.* Still on the old rules until
+  pieces 4 and 6: the heartbeat (off by default), cron jobs extensions
+  schedule, a routine the loop does not hold (one fired by an event, or
+  with only command or tool steps), and a tool step inside a routine.
+- *What holds above full access:* the hard command blocklist, a tool he
+  set to never run, a tool he turned off, and Asks First on a routine.
 - *A routine he marked Asks First still asks first.* That is his own
-  setting on that routine. With nobody there, the run is not done and the
-  reason says so.
+  setting on that routine. The ask is a notification; unanswered, the
+  run is not done and the reason says so (unit-tested with no approver;
+  not seen in the app).
 - *A routine made, turned back on or retimed after today's slot waits for
   its next slot.* Run Now runs it at once.
 - *A routine with no check* is recorded as run, shows as "unchecked", and
@@ -1993,9 +2035,12 @@ core names no tool.
   other outcomes comes with piece 2.
 - *Routines are still made and edited where they were* (Agents ›
   Routines). The `expect` field has no control in the editor yet: it is
-  set in `.parallx/workflows.json`. His quote routine needs
-  `"expect": {"kind": "canvas.databaseRowAdded", "databaseId": "<the
-  Quotes database id>"}` on its agent-turn step to be held to the check.
+  set in `.parallx/workflows.json`, with the app closed (the file is
+  read at start and rewritten on every routine change). His quote routine
+  needs `"expect": {"kind": "canvas.databaseRowAdded", "databaseId":
+  "<the Quotes database id>"}` on its agent-turn step to be held to the
+  check. The check counts any new row: it does not tell a new quote from
+  a repeated one.
 - *The Feed is a fifth tab of Agents*, between Now and Routines.
 
 **Reported and left (the skeptic said these do not matter enough to
@@ -2014,15 +2059,22 @@ fix now).**
 - In a narrow Agents panel the Feed's text column is tight, and five tabs
   crowd the strip sooner.
 - "Means to" rows show a call's raw arguments.
-- A subagent's own tool calls are not in the Record (its parent's are).
+- A helper's own tool calls are not in the Record (its parent's are).
+- The first verifier's earliest draft of the probe had four more checks
+  than the one it committed (among them that every wake is in the
+  Record). A wake with nothing due writes nothing. Why they were dropped
+  is not on record.
 
-**Found on the way, not from this piece.** Light theme contrast below
-4.5:1 on Budget's `$0.00` amount (2.54:1) and its Liabilities chip, and
-on Flashcards' card id (4.32:1).
+**Found on the way, not from this piece.** The keyboard audit's light
+theme pass lists Budget's `$0.00` amount at 2.54:1, its Liabilities chip
+at 4.50:1 and Flashcards' card id at 4.32:1 (4.5 needed). The diff
+touches neither tool; there is no earlier audit log here to say when
+they began.
 
-**Only his machine can show.** How often his local model makes the calls
-the stand-in always makes; a 05:00 slot coming due while the app is open;
-the web search step of his routine; Windows.
+**Only his machine can show.** Whether his own quote job is a routine or
+a widget's refresh, and that it now writes; how often his local model
+makes the calls the stand-in always makes; a 05:00 slot coming due while
+the app is open; the web search step of his routine; Windows.
 
 ### AI chat: message times, model speed, dates on old chats
 

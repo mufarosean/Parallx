@@ -30,7 +30,7 @@ His words, 2026-11-30:
 - On the build as it is: "it fails more than it succeeds", "useless,
   clunky, poorly-designed".
 
-## What fails today, in his own example
+## What failed before piece 1, in his own example
 
 A routine runs a prompt every day at 5am, or at the first chance after it:
 read a canvas database of quotes, find a new one online, add it as a row,
@@ -48,9 +48,10 @@ show it on a dashboard widget. It triggers. Then, some days:
 
 Budget's reading of his emails has the same fault: no progress, no record.
 
-These are four symptoms of one cause. Every background run is a new chat
+These are four symptoms of one cause. Every background run was a new chat
 turn fired by a timer, with a prompt and no past. Nothing the AI is, knows or
-has taken on survives the end of a run.
+has taken on survived the end of a run. (This section describes the code
+before piece 1; what piece 1 changed is in the master list.)
 
 ## The evidence
 
@@ -75,6 +76,9 @@ heartbeat, ProAct, the rollback papers) still stand and are in this file's
 history.
 
 ## The core
+
+This is the design. Piece 1 built part of it; what is and is not built is
+said under "What piece 1 built of this" below and in the master list.
 
 **The companion is not the model.** The model is swapped, forgets everything
 between calls, and reasons unreliably. The companion is what persists between
@@ -158,12 +162,25 @@ Chat is the same companion. It reads the same Record and the same
 expectations, so at noon it knows what happened at 5am, and "continue this in
 chat" opens the attempt where it stands.
 
+### What piece 1 built of this
+
+- Built: the Record; expectations with a time condition, owned by the
+  companion, for scheduled routines with a turn for the model; one check
+  (a row was added to a database since the period began; it does not look
+  at the row's text); progress on the period's attempt; the loop for those
+  routines; the Feed.
+- Not yet: the mark of where it last looked (the store keeps one; nothing
+  reads it); the briefing of who he is and what changed; event conditions;
+  expectations owned by him or the world; a tool saying what happened in
+  its own terms. "One run at a time" is one run of the loop: a widget's
+  refresh and the heartbeat still run outside its queue.
+
 ## The rules that follow
 
 - **Full access.** A run the companion starts has the access Auto gives a
-  turn he starts. There is no second setting. What holds above it is only
-  what holds above Auto: the hard command blocklist and a tool he has banned
-  outright.
+  turn he starts. There is no second setting. What holds above it: the hard
+  command blocklist, a tool he has banned outright or turned off, and a
+  routine he set to ask first.
 - **The truth about a failure.** A run that could not do something says what
   stopped it. "Rejected by user" is said only when he rejected it.
 - **Done is checked, not claimed.** An expectation is met when its check
@@ -184,8 +201,10 @@ chat" opens the attempt where it stands.
 A run that reads the web can be steered by what it reads, with every tool
 open to it. The answer is not a prompt: it is the Record, which shows what
 was done and why, and Undo (piece 3), which takes it back. Until piece 3
-ships, a background run has what a chat turn on Auto has today: writes are
-checkpointed while the app runs, deletes go to the Recycle Bin.
+ships, a background run has what a chat turn on Auto has today: file writes
+are checkpointed in memory (the last 50, gone when the app closes), page
+edits keep a version, file deletes go to the trash. A database row, a shell
+command and other tools' writes cannot be taken back.
 
 ## Scaffolding (it can move without touching the core)
 
@@ -196,12 +215,15 @@ companion thinks; the thresholds of the credibility weighting; a presence
 ## The pieces
 
 Each ships whole, through the ship-piece order, and removes the old part it
-replaces. One piece to a session.
+replaces. One piece to a session. (Piece 1 removed nothing: the routine
+service still fires what the loop does not hold. Removal is piece 6.)
 
 1. **The Record, expectations and the loop.** Routines become recurring
    expectations the companion owns, with full access, a live feed, steering,
-   a check, and progress that survives a failed run. Proved on his quote
-   routine, as he described it failing.
+   a check, and progress that survives a failed run. Built 2026-11-30 for
+   routines with a schedule and a turn for the model. Proved on a stand-in
+   of his quote routine (a seeded routine and database, a stand-in model, no
+   web search), not on his own.
 2. **The tool registration.** Records, events, expectations. Planner,
    Flashcards, Budget and Study register; search and chat read every tool's
    records. Proved on Budget's reading of his emails reporting live into the

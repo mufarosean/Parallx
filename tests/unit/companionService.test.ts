@@ -423,7 +423,14 @@ describe('companion: what the review found', () => {
     expect(e.state).toBe('due');
     expect(e.reason).toContain('busy');
     const notes = (await r.companion.getRecord({ attemptId: e.attemptId })).filter((x) => x.kind === 'note');
-    expect(notes).toHaveLength(0);
+    expect(notes.map((x) => x.text).join(' ')).toContain('could not start');
+    expect(notes.map((x) => x.text).join(' ')).not.toContain('waits for you');
+
+    // Held back again and again, it is still not out of tries: nothing was tried.
+    for (let i = 0; i < 4; i++) { await vi.advanceTimersByTimeAsync(6 * MIN); await r.companion.idle(); }
+    expect(r.turns).toHaveLength(0);
+    const later = (await r.companion.getRecord({ attemptId: e.attemptId })).filter((x) => x.kind === 'note');
+    expect(later.map((x) => x.text).join(' ')).not.toContain('waits for you');
 
     release();
     await blocking;

@@ -342,6 +342,8 @@ export class PermissionService extends Disposable {
    * shortcut.
    */
   isManagedSessionBlocked(sessionId: string | undefined): boolean {
+    // A helper of a run of the companion's loop has that run's access: no dial applies.
+    if (this.isCompanionRun(sessionId)) return false;
     const ctx = this._getCallerContext(sessionId);
     return ctx?.autonomy === 'manual';
   }

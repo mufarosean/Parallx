@@ -1067,7 +1067,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
         : false;
       observer?.onApprovalResolved?.(metadata, approved);
       if (!approved) {
-        return { content: 'Tool execution rejected by user', isError: true };
+        return { content: _permissionService?.isUnattended(sessionId) ? `Tool "${name}" was not run: it needs your approval, and this run had nobody to ask.` : 'Tool execution rejected by user', isError: true };
       }
     } else if (metadata.autoApproved) {
       observer?.onApprovalResolved?.(metadata, true);
@@ -1866,7 +1866,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
         getParentSessionId,
         permissionService: _permissionService
           ? {
-              markSubagentSession: (sid, level) => _permissionService!.markSubagentSession(sid, level),
+              markSubagentSession: (sid, level, parent) => _permissionService!.markSubagentSession(sid, level, parent),
               unmarkSubagentSession: (sid) => _permissionService!.unmarkSubagentSession(sid),
             }
           : undefined,
