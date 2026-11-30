@@ -1084,7 +1084,7 @@ Rules:
 
 ---
 
-### 4.18 `parallx.companion`: what your tool tells the companion
+### 4.18 `api.companion` — what your tool tells the companion
 
 The companion is the AI that works in the background and in chat. It knows
 no tool. While yours is on, tell it three things and it can read your
@@ -1094,7 +1094,7 @@ disposed with your tool); what you wrote to the record stays.
 
 ```js
 // Records: what your tool holds. Read fresh on every search; nothing is copied.
-context.subscriptions.push(parallx.companion.registerRecords({
+context.subscriptions.push(api.companion.registerRecords({
   kind: 'recipe',            // your word for one
   label: 'Recipes',          // what people call them
   search: async (query, limit) => rows(query, limit).map((r) => ({
@@ -1104,16 +1104,16 @@ context.subscriptions.push(parallx.companion.registerRecords({
 }));
 
 // Expectations: things that should come true, each with when it falls due.
-context.subscriptions.push(parallx.companion.registerExpectations({
+context.subscriptions.push(api.companion.registerExpectations({
   list: async () => plans().map((p) => ({ id: String(p.id), objective: `Cook ${p.name}`, dueAt: p.when })),
   onDidChange: (listener) => onDataChanged(listener),     // optional; returns a disposable
 }));
 
 // An event, in your tool's own terms. Work, not clicks: "imported 14 recipes", never "opened a tab".
-parallx.companion.note({ verb: 'imported', object: '14 recipes', detail: '2 need a look' });
+api.companion.note({ verb: 'imported', object: '14 recipes', detail: '2 need a look' });
 
 // A run of your tool's own AI work, reported as it goes.
-const run = parallx.companion.beginRun({ label: 'Reading recipes' });
+const run = api.companion.beginRun({ label: 'Reading recipes' });
 run.report('14 pages to read.');
 run.report('Page 3 of 14: "Dal", taken to be a recipe.');
 run.end('12 recipes, 2 for review.', { ok: true });       // or the real error, { ok: false }
@@ -1122,7 +1122,7 @@ run.end('12 recipes, 2 for review.', { ok: true });       // or the real error, 
 Rules:
 
 - A record needs an `id` and a `title`. Give it a `uri` from a link kind you
-  registered (4.x links), so Quick Open and the AI can open it; without one,
+  registered (`api.links.register`), so Quick Open and the AI can open it; without one,
   give it `open: () => …`.
 - `search` and `list` must answer within four seconds or that search goes on
   without you. Throwing is treated the same way.
