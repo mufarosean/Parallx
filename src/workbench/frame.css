@@ -19,21 +19,23 @@
 /* ── Sections of the column: each is moved by taking hold of it ──
    The tools, Open and the two rows at the foot are dragged from their own
    top (or anywhere in them that is not itself dragged): to another place in
-   the sidebar, or out of it to a box of their own. Three dots show at a
-   section's top right while it is pointed at, focused in or touched, with
-   the same moves as a menu. */
+   the sidebar, or out of it to a box of their own. Three dots show while
+   a section is pointed at, focused in or touched, with the same moves as a
+   menu. They sit on the row pointed at (in Open, its own row), at its right
+   end, as part of that row: no box of their own (columnChrome.ts places
+   them through --column-dots-top and --column-dots-right). */
 .sidebar-tools, .sidebar-open, .sidebar-foot { position: relative; }
 .column-section-more.px-btn {
   position: absolute;
-  top: 2px;
-  right: 8px;
+  top: var(--column-dots-top, 3px);
+  right: var(--column-dots-right, 10px);
   z-index: 2;
   width: 22px;
   height: 22px;
   min-height: 0;
   padding: 0;
-  background: var(--px-bg-elevated);
-  box-shadow: 0 0 0 1px var(--px-border);
+  background: transparent;
+  box-shadow: none;
   color: var(--px-text-muted);
   opacity: 0;
   pointer-events: none;
@@ -45,7 +47,39 @@
   opacity: 1;
   pointer-events: auto;
 }
-.column-section-more.px-btn:hover { color: var(--px-text); }
+.column-section-more.px-btn:hover:not(:disabled) { background: transparent; color: var(--px-text); }
+.column-section-more.px-btn:focus-visible { box-shadow: var(--px-ring-accent); }
+/* On the lit row the dots take its ink. With Home in front the tool's row is not lit. */
+.column-section-more.px-btn[data-row="current"],
+.part-workbench-parts-sidebar:not(.sidebar--home-front) .column-section-more.px-btn[data-row="active"] { color: var(--px-bg); }
+/* The row keeps its highlight while the pointer is on its dots. */
+.column-section-more:hover ~ .column-row--dots.px-btn,
+.column-section-more:hover ~ * .column-row--dots,
+.column-section-more:focus-visible ~ .column-row--dots.px-btn,
+.column-section-more:focus-visible ~ * .column-row--dots {
+  background: var(--px-surface-hover);
+  color: var(--px-text);
+}
+.column-section-more:hover ~ .column-row--dots.column-row--current.px-btn,
+.column-section-more:focus-visible ~ .column-row--dots.column-row--current.px-btn {
+  background: var(--px-text);
+  color: var(--px-bg);
+}
+/* In the sidebar, the open tool's three dots show while its section (the
+   name strip or the list under it) is pointed at, focused in or touched,
+   as every section's dots do. */
+.sidebar-content > .sidebar-header .sidebar-header-action-btn {
+  opacity: 0;
+  transition: opacity var(--px-dur-fast) var(--px-ease);
+}
+.sidebar-content > .sidebar-header:hover .sidebar-header-action-btn,
+.sidebar-content > .sidebar-header:focus-within .sidebar-header-action-btn,
+.sidebar-content:has(> .sidebar-views:hover) > .sidebar-header .sidebar-header-action-btn,
+.sidebar-content:has(> .sidebar-views:focus-within) > .sidebar-header .sidebar-header-action-btn,
+.sidebar-content > .sidebar-header .sidebar-header-action-btn[aria-expanded="true"],
+[data-input-modality="touch"] .sidebar-content > .sidebar-header .sidebar-header-action-btn {
+  opacity: 1;
+}
 /* Where a dragged section would land. */
 .column-drop-before { box-shadow: inset 0 2px 0 0 var(--px-accent); }
 .column-drop-after { box-shadow: inset 0 -2px 0 0 var(--px-accent); }

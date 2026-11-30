@@ -144,6 +144,7 @@ function seatSectionMoves(sidebar: SidebarPart, services: ServiceCollection, req
     // First in the section, so the keys reach its three dots before what it holds.
     host.prepend(more);
     dots.set(section, more);
+    store.add(seatDotsOnRow(host, more, section === 'open'));
   }
 
   // The drag. A section carries the same payload a tool's list does, so the
@@ -260,4 +261,38 @@ function seatSectionMoves(sidebar: SidebarPart, services: ServiceCollection, req
     category: 'View',
     handler: restore,
   }));
+}
+
+/** The rows of a section the three dots can sit on. */
+const DOT_ROWS = '.column-row, .activity-bar-item, .column-open-label';
+
+/**
+ * A section's three dots sit on one of its rows, as part of it: at the row's
+ * right end, centred on it, with no box of their own. In the tools and the
+ * foot that is the row pointed at or holding the keys; in Open it is the
+ * Open row itself, as its tab rows carry their own close. The row keeps its
+ * highlight while the pointer is on its dots (`column-row--dots`), and on
+ * the lit row the dots take the row's ink (`data-row`).
+ */
+function seatDotsOnRow(host: HTMLElement, more: HTMLElement, headerOnly: boolean): IDisposable {
+  let row: HTMLElement | null = null;
+  const place = (to: HTMLElement | null): void => {
+    if (!to || !host.contains(to)) return;
+    if (row !== to) { row?.classList.remove('column-row--dots'); row = to; to.classList.add('column-row--dots'); }
+    const h = host.getBoundingClientRect();
+    const r = to.getBoundingClientRect();
+    if (!r.height) return;
+    const size = more.getBoundingClientRect().height || r.height;
+    more.style.setProperty('--column-dots-top', `${Math.round(r.top - h.top + (r.height - size) / 2)}px`);
+    more.style.setProperty('--column-dots-right', `${Math.round(h.right - r.right + 2)}px`);
+    more.dataset.row = to.classList.contains('column-row--current') ? 'current' : to.classList.contains('active') ? 'active' : '';
+  };
+  const first = (): HTMLElement | null => host.querySelector<HTMLElement>(DOT_ROWS);
+  const rowOf = (target: EventTarget | null): HTMLElement | null => (headerOnly ? first() : target instanceof Element ? target.closest<HTMLElement>(DOT_ROWS) : null);
+  const onOver = (e: Event): void => { const to = rowOf(e.target); if (to) place(to); };
+  // The dots are first in the section: reached by Tab before any row, they sit on the first.
+  const onFocus = (e: Event): void => { place(e.target === more ? (row && host.contains(row) ? row : first()) : rowOf(e.target)); };
+  host.addEventListener('pointerover', onOver);
+  host.addEventListener('focusin', onFocus);
+  return { dispose: () => { host.removeEventListener('pointerover', onOver); host.removeEventListener('focusin', onFocus); row?.classList.remove('column-row--dots'); } };
 }
