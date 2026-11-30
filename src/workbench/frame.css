@@ -49,9 +49,21 @@
 }
 .column-section-more.px-btn:hover:not(:disabled) { background: transparent; color: var(--px-text); }
 .column-section-more.px-btn:focus-visible { box-shadow: var(--px-ring-accent); }
-/* On the lit row the dots take its ink. With Home in front the tool's row is not lit. */
-.column-section-more.px-btn[data-row="current"],
-.part-workbench-parts-sidebar:not(.sidebar--home-front) .column-section-more.px-btn[data-row="active"] { color: var(--px-bg); }
+/* On the lit row the dots take its ink, read from the row as it is now (with
+   Home in front the tool's row is not lit), and their focus ring is drawn in
+   that ink, which reads on the lit fill in light and dark. */
+:is(.sidebar-tools, .sidebar-open, .sidebar-foot):has(.column-row--dots:is(.column-row--current, .activity-bar-item.active)) > .column-section-more.px-btn {
+  color: var(--px-bg);
+}
+:is(.sidebar-tools, .sidebar-open, .sidebar-foot):has(.column-row--dots:is(.column-row--current, .activity-bar-item.active)) > .column-section-more.px-btn:focus-visible {
+  box-shadow: 0 0 0 var(--px-focus-width) var(--px-bg);
+}
+.sidebar--home-front .sidebar-tools:has(.column-row--dots.activity-bar-item.active) > .column-section-more.px-btn { color: var(--px-text-muted); }
+.sidebar--home-front .sidebar-tools:has(.column-row--dots.activity-bar-item.active) > .column-section-more.px-btn:hover { color: var(--px-text); }
+.sidebar--home-front .sidebar-tools:has(.column-row--dots.activity-bar-item.active) > .column-section-more.px-btn:focus-visible { box-shadow: var(--px-ring-accent); }
+/* A count at a row's end gives way to the dots while they are on it. */
+.sidebar-tools:is(:hover, :focus-within) .column-row--dots .activity-bar-badge,
+[data-input-modality="touch"] .sidebar-tools .column-row--dots .activity-bar-badge { visibility: hidden; }
 /* The row keeps its highlight while the pointer is on its dots. */
 .column-section-more:hover ~ .column-row--dots.px-btn,
 .column-section-more:hover ~ * .column-row--dots,
@@ -76,7 +88,6 @@
 .sidebar-content > .sidebar-header:focus-within .sidebar-header-action-btn,
 .sidebar-content:has(> .sidebar-views:hover) > .sidebar-header .sidebar-header-action-btn,
 .sidebar-content:has(> .sidebar-views:focus-within) > .sidebar-header .sidebar-header-action-btn,
-.sidebar-content > .sidebar-header .sidebar-header-action-btn[aria-expanded="true"],
 [data-input-modality="touch"] .sidebar-content > .sidebar-header .sidebar-header-action-btn {
   opacity: 1;
 }

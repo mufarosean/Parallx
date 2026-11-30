@@ -271,11 +271,14 @@ const DOT_ROWS = '.column-row, .activity-bar-item, .column-open-label';
  * right end, centred on it, with no box of their own. In the tools and the
  * foot that is the row pointed at or holding the keys; in Open it is the
  * Open row itself, as its tab rows carry their own close. The row keeps its
- * highlight while the pointer is on its dots (`column-row--dots`), and on
- * the lit row the dots take the row's ink (`data-row`).
+ * highlight while the pointer is on its dots (`column-row--dots`); the dots'
+ * ink follows the row's own state in frame.css, so a row lit or unlit under
+ * them is read as it is. The place is measured inside the section, which
+ * scrolls, and taken again when the section's size changes.
  */
 function seatDotsOnRow(host: HTMLElement, more: HTMLElement, headerOnly: boolean): IDisposable {
   let row: HTMLElement | null = null;
+  const first = (): HTMLElement | null => host.querySelector<HTMLElement>(DOT_ROWS);
   const place = (to: HTMLElement | null): void => {
     if (!to || !host.contains(to)) return;
     if (row !== to) { row?.classList.remove('column-row--dots'); row = to; to.classList.add('column-row--dots'); }
@@ -283,16 +286,21 @@ function seatDotsOnRow(host: HTMLElement, more: HTMLElement, headerOnly: boolean
     const r = to.getBoundingClientRect();
     if (!r.height) return;
     const size = more.getBoundingClientRect().height || r.height;
-    more.style.setProperty('--column-dots-top', `${Math.round(r.top - h.top + (r.height - size) / 2)}px`);
-    more.style.setProperty('--column-dots-right', `${Math.round(h.right - r.right + 2)}px`);
-    more.dataset.row = to.classList.contains('column-row--current') ? 'current' : to.classList.contains('active') ? 'active' : '';
+    // An absolute child of a scrolling box is placed from its padding edge, in its scrolled content.
+    const top = r.top - (h.top + host.clientTop) + host.scrollTop + (r.height - size) / 2;
+    const right = h.left + host.clientLeft + host.clientWidth - r.right + 2;
+    more.style.setProperty('--column-dots-top', `${Math.round(top)}px`);
+    more.style.setProperty('--column-dots-right', `${Math.round(right)}px`);
   };
-  const first = (): HTMLElement | null => host.querySelector<HTMLElement>(DOT_ROWS);
+  /** The row they sit on now, or the first when that one has gone. */
+  const replace = (): void => place(row && host.contains(row) ? row : first());
   const rowOf = (target: EventTarget | null): HTMLElement | null => (headerOnly ? first() : target instanceof Element ? target.closest<HTMLElement>(DOT_ROWS) : null);
   const onOver = (e: Event): void => { const to = rowOf(e.target); if (to) place(to); };
   // The dots are first in the section: reached by Tab before any row, they sit on the first.
-  const onFocus = (e: Event): void => { place(e.target === more ? (row && host.contains(row) ? row : first()) : rowOf(e.target)); };
+  const onFocus = (e: Event): void => { if (e.target === more) replace(); else place(rowOf(e.target)); };
   host.addEventListener('pointerover', onOver);
   host.addEventListener('focusin', onFocus);
-  return { dispose: () => { host.removeEventListener('pointerover', onOver); host.removeEventListener('focusin', onFocus); row?.classList.remove('column-row--dots'); } };
+  const sized = new ResizeObserver(() => replace());
+  sized.observe(host);
+  return { dispose: () => { host.removeEventListener('pointerover', onOver); host.removeEventListener('focusin', onFocus); sized.disconnect(); row?.classList.remove('column-row--dots'); } };
 }
