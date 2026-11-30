@@ -50,19 +50,22 @@ export interface IModelCallTap {
   /** The messages to send: these, with anything the owner said to the run. */
   messagesFor(runId: string, messages: readonly IChatMessage[]): readonly IChatMessage[];
   onModelDelta(runId: string, delta: { content?: string; thinking?: string }): void;
-  onModelCallEnd(runId: string): void;
+  /** `cut` when the reply was stopped before it finished (it gave way, or was cancelled). */
+  onModelCallEnd(runId: string, cut?: boolean): void;
 }
 
 async function* followCall(stream: AsyncIterable<IChatResponseChunk>, tap: IModelCallTap, runId: string): AsyncIterable<IChatResponseChunk> {
+  let finished = false;
   try {
     for await (const chunk of stream) {
       if (chunk.content || chunk.thinking) {
         try { tap.onModelDelta(runId, { content: chunk.content, thinking: chunk.thinking }); } catch { /* a tap never breaks a call */ }
       }
+      if (chunk.done) finished = true;
       yield chunk;
     }
   } finally {
-    try { tap.onModelCallEnd(runId); } catch { /* a tap never breaks a call */ }
+    try { tap.onModelCallEnd(runId, !finished); } catch { /* a tap never breaks a call */ }
   }
 }
 
@@ -490,11 +493,15 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
     const tap = runId && this._callTap?.isBound(runId) ? this._callTap : undefined;
     // What the owner said to this run since its last call goes in as his.
     const sent = tap ? tap.messagesFor(runId!, messages) : messages;
-    const stream = this._broker.request(
+    // Followed at the provider, ahead of the broker: a background call's
+    // output is held back there until it is whole, and the words are wanted
+    // as they come.
+    return this._broker.request(
       { engine: provider.id, gated: provider.local === true, modelId, options, signal },
-      (opts, sig) => provider.sendChatRequest(modelId, sent, opts, sig),
+      (opts, sig) => tap
+        ? followCall(provider.sendChatRequest(modelId, sent, opts, sig), tap, runId!)
+        : provider.sendChatRequest(modelId, sent, opts, sig),
     );
-    return tap ? followCall(stream, tap, runId!) : stream;
   }
 
   private _callTap: IModelCallTap | undefined;

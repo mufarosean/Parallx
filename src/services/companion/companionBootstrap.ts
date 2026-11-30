@@ -48,10 +48,7 @@ export function bootstrapCompanion(services: ServiceCollection): IDisposable[] {
   // the Record, with the real reason when the owner's own setting is why.
   setUnofferedToolHooks({
     explain: (name) => tools?.explainUnoffered?.(name),
-    report: (sessionId, name, args, result) => {
-      if (!companion.tap.isBound(sessionId)) return;
-      void companion.tap.toolWillRun(sessionId, name, args).then(() => companion.tap.toolDidRun(sessionId, name, result));
-    },
+    report: (sessionId, name, args, result) => companion.tap.toolRefused(sessionId, name, args, result),
   });
   disposables.push({ dispose: () => setUnofferedToolHooks(undefined) });
 

@@ -28,7 +28,9 @@ interface Bound {
   readonly chat: boolean;
   readonly live: Map<'said' | 'thought', LiveEntry>;
   /** What the owner said to this run, each after the message that was last then. */
-  readonly spoken: Array<{ after: number; content: string }>;
+  readonly spoken: Array<{ after: number; content: string; sent: boolean }>;
+  /** How long the conversation was at the run's latest model call. */
+  callLength: number;
   recheck?: ReturnType<typeof setTimeout>;
 }
 
@@ -58,8 +60,6 @@ function shortArgs(args: Readonly<Record<string, unknown>>): string {
 
 export class CompanionRunTap {
   private readonly _bound = new Map<string, Bound>();
-  /** attemptId → what the owner said that no step has read yet. */
-  private readonly _inbox = new Map<string, string[]>();
 
   constructor(private readonly _host: IRunTapHost) {}
 
@@ -69,7 +69,7 @@ export class CompanionRunTap {
   }
 
   begin(sessionId: string, binding: IRunBinding, opts: { chat?: boolean; quiet?: boolean } = {}): IDisposable {
-    const bound: Bound = { binding, chat: opts.chat === true, live: new Map(), spoken: [] };
+    const bound: Bound = { binding, chat: opts.chat === true, live: new Map(), spoken: [], callLength: 0 };
     this._bound.set(sessionId, bound);
     if (!opts.quiet && !binding.attemptId) {
       // A run the loop did not start still says it began, and whose it is.
@@ -95,7 +95,6 @@ export class CompanionRunTap {
       for (const live of bound.live.values()) if (live.timer) clearTimeout(live.timer);
     }
     this._bound.clear();
-    this._inbox.clear();
   }
 
   private _ids(bound: Bound): Pick<IRecordDraft, 'expectationId' | 'attemptId'> {
@@ -126,6 +125,24 @@ export class CompanionRunTap {
       kind: 'action', actor: 'companion', ...this._ids(bound),
       text: `${tool} ${shortArgs(args)}`.trim(),
       data,
+    });
+  }
+
+  /**
+   * A call that was answered without running (the tool was not offered):
+   * the call and its answer go in together, so nothing later comes between.
+   */
+  toolRefused(sessionId: string | undefined, tool: string, args: Readonly<Record<string, unknown>>, result: { content: string; isError?: boolean }): void {
+    const bound = sessionId ? this._bound.get(sessionId) : undefined;
+    if (!bound) return;
+    this.onModelCallEnd(sessionId!);
+    const data = { tool, args: keepArgs(args), origin: bound.binding.origin };
+    void this._host.append({ kind: 'intent', actor: 'companion', ...this._ids(bound), text: `Use ${tool} with ${shortArgs(args)}`, data });
+    void this._host.append({ kind: 'action', actor: 'companion', ...this._ids(bound), text: `${tool} ${shortArgs(args)}`.trim(), data });
+    void this._host.append({
+      kind: 'result', actor: tool, ...this._ids(bound),
+      text: clip(String(result.content ?? ''), RESULT_MAX),
+      data: { tool, isError: result.isError === true, refused: true, origin: bound.binding.origin },
     });
   }
 
@@ -187,12 +204,16 @@ export class CompanionRunTap {
     void this._host.rewrite(live.entry);
   }
 
-  /** A reply ended: its words are final, and the next reply starts new entries. */
-  onModelCallEnd(sessionId: string | undefined): void {
+  /**
+   * A reply ended: its words are final, and the next reply starts new entries.
+   * `cut` when it was stopped before it finished; the entry says so.
+   */
+  onModelCallEnd(sessionId: string | undefined, cut?: boolean): void {
     const bound = sessionId ? this._bound.get(sessionId) : undefined;
     if (!bound) return;
     for (const live of bound.live.values()) {
       if (live.timer) { clearTimeout(live.timer); live.timer = undefined; }
+      if (cut && live.text.trim()) live.text = `${live.text.trimEnd()} … (stopped before it finished)`;
       if (live.creating) void live.creating.then(() => this._flush(live));
       else this._flush(live);
     }
@@ -202,15 +223,6 @@ export class CompanionRunTap {
 
   // ── What the owner says to a run ──────────────────────────────────────────
 
-  /** Keep his words for the run on this attempt, if one is going. */
-  deliver(attemptId: string, text: string): void {
-    const going = [...this._bound.values()].some((b) => b.binding.attemptId === attemptId && !b.chat);
-    if (!going) return;
-    const list = this._inbox.get(attemptId) ?? [];
-    list.push(text);
-    this._inbox.set(attemptId, list);
-  }
-
   /**
    * The messages for a model call of this run: what was given, with what the
    * owner said to the run put in as his, each where the conversation stood
@@ -219,12 +231,13 @@ export class CompanionRunTap {
   messagesFor<M extends { role: string; content: string }>(sessionId: string | undefined, messages: readonly M[]): readonly M[] {
     const bound = sessionId ? this._bound.get(sessionId) : undefined;
     if (!bound || bound.chat) return messages;
-    for (const content of this.takeInbox(sessionId)) bound.spoken.push({ after: messages.length, content });
+    bound.callLength = messages.length;
     if (bound.spoken.length === 0) return messages;
     const out: M[] = [];
     let next = 0;
     for (let i = 0; i <= messages.length; i++) {
       while (next < bound.spoken.length && Math.min(bound.spoken[next].after, messages.length) === i) {
+        bound.spoken[next].sent = true;
         out.push({ role: 'user', content: bound.spoken[next].content } as M);
         next++;
       }
@@ -233,14 +246,31 @@ export class CompanionRunTap {
     return out;
   }
 
-  /** The model's next step asks: has the owner said anything to this run? */
+  /** Keep his words for the run on this attempt, if one is going: where the conversation stands now. */
+  deliver(attemptId: string, text: string): void {
+    for (const bound of this._bound.values()) {
+      if (bound.chat || bound.binding.attemptId !== attemptId) continue;
+      bound.spoken.push({
+        // Before the run's first call there is nowhere to stand yet: after everything.
+        after: bound.callLength > 0 ? bound.callLength : Number.MAX_SAFE_INTEGER,
+        content: `A message from the owner, sent while you work on this: ${text}`,
+        sent: false,
+      });
+      return;
+    }
+  }
+
+  /**
+   * His words that no model call of this run has carried yet (the run's last
+   * call was already under way, or over, when he spoke). Taking them hands
+   * them to the caller to give the run as a step of their own.
+   */
   takeInbox(sessionId: string | undefined): readonly string[] {
     const bound = sessionId ? this._bound.get(sessionId) : undefined;
-    const attemptId = bound?.binding.attemptId;
-    if (!attemptId) return [];
-    const list = this._inbox.get(attemptId);
-    if (!list?.length) return [];
-    this._inbox.delete(attemptId);
-    return list.map((t) => `A message from the owner, sent while you work on this: ${t}`);
+    if (!bound) return [];
+    const late = bound.spoken.filter((s) => !s.sent);
+    if (late.length === 0) return [];
+    for (const s of late) bound.spoken.splice(bound.spoken.indexOf(s), 1);
+    return late.map((s) => s.content);
   }
 }

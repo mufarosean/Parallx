@@ -27,23 +27,44 @@ function tapRig() {
 const msgs = (...roles: string[]) => roles.map((role, i) => ({ role, content: `${role}-${i}` }));
 
 describe('the owner\'s words to a run', () => {
-  it('go in front of the model at its next call, as his, and stay in later calls', () => {
+  it('go in front of the model at its next call, as his, where the conversation stood when he spoke', () => {
     const { tap } = tapRig();
     tap.begin('s', { origin: 'companion', attemptId: 'a1' }, { quiet: true });
     const first = msgs('system', 'user');
     expect(tap.messagesFor('s', first)).toBe(first);
 
+    // Said while the reply to `first` is being written.
     tap.deliver('a1', 'Put Socrates as the author.');
-    const second = msgs('system', 'user', 'assistant', 'tool');
+    const second = [...first, { role: 'assistant', content: 'calling a tool' }, { role: 'tool', content: 'rows' }];
     const sent = tap.messagesFor('s', second);
-    expect(sent.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'tool', 'user']);
-    expect(sent[4].content).toContain('Put Socrates as the author.');
+    expect(sent.map((m) => m.role)).toEqual(['system', 'user', 'user', 'assistant', 'tool']);
+    expect(sent[2].content).toContain('Put Socrates as the author.');
 
-    // A later call of the same run still carries them, where they were said.
+    // A later call of the same run still carries them, in the same place.
     const third = [...second, { role: 'assistant', content: 'ok' }, { role: 'tool', content: 'done' }];
     const again = tap.messagesFor('s', third);
-    expect(again.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'tool', 'user', 'assistant', 'tool']);
-    expect(again[4].content).toContain('Put Socrates as the author.');
+    expect(again.map((m) => m.role)).toEqual(['system', 'user', 'user', 'assistant', 'tool', 'assistant', 'tool']);
+    // Carried by a call, so nothing is left for a step of its own.
+    expect(tap.takeInbox('s')).toEqual([]);
+  });
+
+  it('are handed over as a step of their own when no later call carried them', () => {
+    const { tap } = tapRig();
+    tap.begin('s', { origin: 'companion', attemptId: 'a1' }, { quiet: true });
+    tap.messagesFor('s', msgs('system', 'user'));
+    tap.deliver('a1', 'One last thing.');
+    expect(tap.takeInbox('s').join(' ')).toContain('One last thing.');
+    expect(tap.messagesFor('s', msgs('system', 'user', 'assistant')).length).toBe(3);
+  });
+
+  it('mark a reply that was stopped before it finished', async () => {
+    const { tap, entries } = tapRig();
+    tap.begin('s', { origin: 'companion', attemptId: 'a1' }, { quiet: true });
+    tap.onModelDelta('s', { content: 'Looking for' });
+    await Promise.resolve(); await Promise.resolve();
+    tap.onModelCallEnd('s', true);
+    await Promise.resolve(); await Promise.resolve();
+    expect(entries.at(-1)?.text).toBe('Looking for … (stopped before it finished)');
   });
 
   it('are not kept for a run that is not going, and are not given to another run', () => {
