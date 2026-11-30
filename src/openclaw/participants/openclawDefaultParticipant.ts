@@ -1,5 +1,4 @@
 import type { IDisposable } from '../../platform/lifecycle.js';
-import { tapTurn } from '../openclawTurnTap.js';
 import type {
   IChatParticipant,
   IChatParticipantContext,
@@ -740,7 +739,7 @@ async function buildOpenclawTurnContext(
     promptOverlay: [preprocessed?.promptOverlay, offRecordRule(context.history)].filter(Boolean).join('\n\n') || undefined,
     isSteeringTurn: preprocessed?.isSteeringTurn,
     reportSystemPromptReport: services.reportSystemPromptReport,
-    sendChatRequest: tapTurn((messages, options, signal) => services.sendChatRequest(messages, options, signal), services.runtimeHookRegistry?.getCompositeTurnTap(), context.sessionId),
+    sendChatRequest: (messages, options, signal) => services.sendChatRequest(messages, options, signal),
     fallbackModels: undefined,
     rebuildSendChatRequest: services.sendChatRequestForModel ?? undefined,
     invokeToolWithRuntimeControl: services.invokeToolWithRuntimeControl

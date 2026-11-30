@@ -7,11 +7,13 @@
 
 import type { IDisposable } from '../../platform/lifecycle.js';
 import type { ServiceCollection } from '../serviceCollection.js';
-import { ICommandService, IDatabaseService, IRuntimeHookRegistry } from '../serviceTypes.js';
-import { IChatService, ILanguageModelToolsService } from '../chatTypes.js';
+import { ICommandService, IDatabaseService } from '../serviceTypes.js';
+import { IChatService, ILanguageModelsService, ILanguageModelToolsService } from '../chatTypes.js';
+import type { LanguageModelsService } from '../languageModelsService.js';
 import type { Event } from '../../platform/events.js';
 import type { LanguageModelToolsService } from '../languageModelToolsService.js';
 import { IWorkflowService } from '../workflows/workflowService.js';
+import { setUnofferedToolHooks } from '../../openclaw/openclawUnofferedTool.js';
 import { CompanionService, ICompanionService } from './companionService.js';
 
 /** How long a prompt handed to chat is waited for to start. */
@@ -42,15 +44,22 @@ export function bootstrapCompanion(services: ServiceCollection): IDisposable[] {
   tools?.setInvocationTap?.(companion.tap);
   if (tools) disposables.push({ dispose: () => tools.setInvocationTap?.(undefined) });
 
-  // The model's loop hands over its words as they stream, and asks for the owner's.
-  const hooks = services.tryGet(IRuntimeHookRegistry);
-  if (hooks) {
-    disposables.push(hooks.registerTurnTap({
-      takeInbox: (sessionId) => companion.tap.takeInbox(sessionId),
-      onModelDelta: (sessionId, delta) => companion.tap.onModelDelta(sessionId, delta),
-      onModelCallEnd: (sessionId) => companion.tap.onModelCallEnd(sessionId),
-    }));
-  }
+  // A call for a tool the turn was not offered never runs: it is still in
+  // the Record, with the real reason when the owner's own setting is why.
+  setUnofferedToolHooks({
+    explain: (name) => tools?.explainUnoffered?.(name),
+    report: (sessionId, name, args, result) => {
+      if (!companion.tap.isBound(sessionId)) return;
+      void companion.tap.toolWillRun(sessionId, name, args).then(() => companion.tap.toolDidRun(sessionId, name, result));
+    },
+  });
+  disposables.push({ dispose: () => setUnofferedToolHooks(undefined) });
+
+  // Every model call of a run the Record follows: its words as they stream,
+  // and the owner's words to it put in front of the model.
+  const models = services.tryGet(ILanguageModelsService) as LanguageModelsService | undefined;
+  models?.setCallTap?.(companion.tap);
+  if (models) disposables.push({ dispose: () => models.setCallTap?.(undefined) });
 
   const commands = services.tryGet(ICommandService);
   // Continuing an attempt in chat: the turn goes in front of the owner, and

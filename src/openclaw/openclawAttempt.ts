@@ -45,6 +45,7 @@ import type { IResolvedAgentConfig } from './agents/openclawAgentConfig.js';
 import { resolveModelTier } from './openclawModelTier.js';
 import { validateCitations } from './openclawResponseValidation.js';
 import { executeModelStream } from './openclawModelStream.js';
+import { refuseUnoffered } from './openclawUnofferedTool.js';
 import { buildCitationCorrection, checkCitations, renderCitedAnswer, type ICitationContext } from './openclawCitationCheck.js';
 import { getSourceHandle, sessionSourceHandles, sourceHandleMark, sourceHandlesSince, wasLinkMinted } from '../services/sourceHandles.js';
 
@@ -599,10 +600,7 @@ export async function executeOpenclawAttempt(
           // below), so only then may a tool make an image for it.
           { resultCharBudget: perCallResultBudget, ...(context.supportsVision === true ? { acceptsImages: true } : {}) },
         )
-        : {
-          content: `Tool "${toolCall.function.name}" is not available in this session. Use only the tools offered to you.`,
-          isError: true,
-        };
+        : refuseUnoffered(toolCall.function.name, toolCall.function.arguments, context.sessionId);
       toolCallCount++;
 
       const toolStatus = toolResult.isError

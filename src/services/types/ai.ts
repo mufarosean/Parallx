@@ -150,17 +150,6 @@ export interface IChatRuntimeMessageObserver {
   onAfterModelCall?(messages: readonly { role: string; content: string }[], model: string, durationMs: number): void;
 }
 
-/**
- * Follows a turn from inside its loop, by session: what the owner said to it
- * since its last step, and the model's words as they stream.
- */
-export interface IChatTurnTap {
-  /** Words for this turn that no step has read yet; reading takes them. */
-  takeInbox?(sessionId: string): readonly string[];
-  onModelDelta?(sessionId: string, delta: { content?: string; thinking?: string }): void;
-  onModelCallEnd?(sessionId: string): void;
-}
-
 /** D4-4: Registry for runtime hooks — tool observers and message observers. */
 export interface IRuntimeHookRegistry {
   /** Register a tool invocation observer. Returns a disposable to unregister. */
@@ -171,10 +160,6 @@ export interface IRuntimeHookRegistry {
   getCompositeToolObserver(): import('../../services/chatRuntimeTypes.js').IChatRuntimeToolInvocationObserver;
   /** Get a composite message observer that fires all registered observers (error-isolated). */
   getCompositeMessageObserver(): IChatRuntimeMessageObserver;
-  /** Register a tap on turns, by session. Returns a disposable to unregister. */
-  registerTurnTap(tap: IChatTurnTap): IDisposable;
-  /** Get one tap that asks every registered one (error-isolated). */
-  getCompositeTurnTap(): IChatTurnTap;
 }
 
 export const IRuntimeHookRegistry = createServiceIdentifier<IRuntimeHookRegistry>('IRuntimeHookRegistry');

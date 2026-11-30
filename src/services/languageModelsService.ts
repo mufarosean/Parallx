@@ -44,6 +44,28 @@ const ACTIVE_MODEL_STORAGE_KEY = 'languageModels.activeModelId';
  * aggregates their models, tracks the user's active model selection,
  * and delegates `sendChatRequest()` to the correct provider.
  */
+/** Follows the model calls of the runs it is bound to, by run id. */
+export interface IModelCallTap {
+  isBound(runId: string | undefined): boolean;
+  /** The messages to send: these, with anything the owner said to the run. */
+  messagesFor(runId: string, messages: readonly IChatMessage[]): readonly IChatMessage[];
+  onModelDelta(runId: string, delta: { content?: string; thinking?: string }): void;
+  onModelCallEnd(runId: string): void;
+}
+
+async function* followCall(stream: AsyncIterable<IChatResponseChunk>, tap: IModelCallTap, runId: string): AsyncIterable<IChatResponseChunk> {
+  try {
+    for await (const chunk of stream) {
+      if (chunk.content || chunk.thinking) {
+        try { tap.onModelDelta(runId, { content: chunk.content, thinking: chunk.thinking }); } catch { /* a tap never breaks a call */ }
+      }
+      yield chunk;
+    }
+  } finally {
+    try { tap.onModelCallEnd(runId); } catch { /* a tap never breaks a call */ }
+  }
+}
+
 export class LanguageModelsService extends Disposable implements ILanguageModelsService {
 
   // ── Provider registry ──
@@ -464,11 +486,25 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
     options: IChatRequestOptions | undefined,
     signal: AbortSignal | undefined,
   ): AsyncIterable<IChatResponseChunk> {
-    return this._broker.request(
+    const runId = options?.engine?.runId;
+    const tap = runId && this._callTap?.isBound(runId) ? this._callTap : undefined;
+    // What the owner said to this run since its last call goes in as his.
+    const sent = tap ? tap.messagesFor(runId!, messages) : messages;
+    const stream = this._broker.request(
       { engine: provider.id, gated: provider.local === true, modelId, options, signal },
-      (opts, sig) => provider.sendChatRequest(modelId, messages, opts, sig),
+      (opts, sig) => provider.sendChatRequest(modelId, sent, opts, sig),
     );
+    return tap ? followCall(stream, tap, runId!) : stream;
   }
+
+  private _callTap: IModelCallTap | undefined;
+
+  /**
+   * Whoever follows the model calls of the runs it is bound to (the
+   * companion's Record): it may add the owner's words to a call, and is
+   * handed the model's words as they stream.
+   */
+  setCallTap(tap: IModelCallTap | undefined): void { this._callTap = tap; }
 
   private _runModelResolver: ((runId: string) => string | undefined) | undefined;
 

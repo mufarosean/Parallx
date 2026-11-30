@@ -366,6 +366,17 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
   }
 
   /**
+   * Why a tool was not offered to a turn, when the reason is the owner's own
+   * setting: the model is told that, not that the tool does not exist.
+   */
+  explainUnoffered(name: string): string | undefined {
+    const tool = this._tools.get(name);
+    if (!tool || !this._permissionService) return undefined;
+    const level = this._permissionService.checkPermission(name, getEffectivePermission(tool)).level;
+    return level === 'never-allowed' ? `Tool "${name}" is not allowed: you have set it to never run.` : undefined;
+  }
+
+  /**
    * Whoever writes tool calls down as they happen (the companion's Record).
    * It is told what a call means to do before the call runs, and what came
    * back after, for the sessions it is following.

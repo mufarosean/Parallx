@@ -3,7 +3,7 @@
 
 import type { IChatRuntimeToolInvocationObserver, IChatRuntimeToolMetadata } from './chatRuntimeTypes.js';
 import type { IToolResult } from './chatTypes.js';
-import type { IChatRuntimeMessageObserver, IChatTurnTap } from './serviceTypes.js';
+import type { IChatRuntimeMessageObserver } from './serviceTypes.js';
 import type { IDisposable } from '../platform/lifecycle.js';
 
 /**
@@ -15,7 +15,6 @@ import type { IDisposable } from '../platform/lifecycle.js';
 export class RuntimeHookRegistry {
   private readonly _toolObservers = new Set<IChatRuntimeToolInvocationObserver>();
   private readonly _messageObservers = new Set<IChatRuntimeMessageObserver>();
-  private readonly _turnTaps = new Set<IChatTurnTap>();
 
   registerToolObserver(observer: IChatRuntimeToolInvocationObserver): IDisposable {
     this._toolObservers.add(observer);
@@ -47,34 +46,6 @@ export class RuntimeHookRegistry {
       onExecuted: (metadata: IChatRuntimeToolMetadata, result: IToolResult) => {
         for (const obs of this._toolObservers) {
           try { obs.onExecuted?.(metadata, result); } catch (e) { console.warn('[RuntimeHookRegistry] Tool observer onExecuted error:', e); }
-        }
-      },
-    };
-  }
-
-  registerTurnTap(tap: IChatTurnTap): IDisposable {
-    this._turnTaps.add(tap);
-    return { dispose: () => { this._turnTaps.delete(tap); } };
-  }
-
-  /** One tap that asks every registered one, each kept from breaking the turn. */
-  getCompositeTurnTap(): IChatTurnTap {
-    return {
-      takeInbox: (sessionId: string) => {
-        const out: string[] = [];
-        for (const tap of this._turnTaps) {
-          try { out.push(...(tap.takeInbox?.(sessionId) ?? [])); } catch (e) { console.warn('[RuntimeHookRegistry] Turn tap takeInbox error:', e); }
-        }
-        return out;
-      },
-      onModelDelta: (sessionId: string, delta: { content?: string; thinking?: string }) => {
-        for (const tap of this._turnTaps) {
-          try { tap.onModelDelta?.(sessionId, delta); } catch (e) { console.warn('[RuntimeHookRegistry] Turn tap onModelDelta error:', e); }
-        }
-      },
-      onModelCallEnd: (sessionId: string) => {
-        for (const tap of this._turnTaps) {
-          try { tap.onModelCallEnd?.(sessionId); } catch (e) { console.warn('[RuntimeHookRegistry] Turn tap onModelCallEnd error:', e); }
         }
       },
     };

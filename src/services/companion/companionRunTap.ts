@@ -27,6 +27,8 @@ interface Bound {
   readonly binding: IRunBinding;
   readonly chat: boolean;
   readonly live: Map<'said' | 'thought', LiveEntry>;
+  /** What the owner said to this run, each after the message that was last then. */
+  readonly spoken: Array<{ after: number; content: string }>;
   recheck?: ReturnType<typeof setTimeout>;
 }
 
@@ -67,7 +69,7 @@ export class CompanionRunTap {
   }
 
   begin(sessionId: string, binding: IRunBinding, opts: { chat?: boolean; quiet?: boolean } = {}): IDisposable {
-    const bound: Bound = { binding, chat: opts.chat === true, live: new Map() };
+    const bound: Bound = { binding, chat: opts.chat === true, live: new Map(), spoken: [] };
     this._bound.set(sessionId, bound);
     if (!opts.quiet && !binding.attemptId) {
       // A run the loop did not start still says it began, and whose it is.
@@ -207,6 +209,28 @@ export class CompanionRunTap {
     const list = this._inbox.get(attemptId) ?? [];
     list.push(text);
     this._inbox.set(attemptId, list);
+  }
+
+  /**
+   * The messages for a model call of this run: what was given, with what the
+   * owner said to the run put in as his, each where the conversation stood
+   * when he said it. His words stay in every later call of the same run.
+   */
+  messagesFor<M extends { role: string; content: string }>(sessionId: string | undefined, messages: readonly M[]): readonly M[] {
+    const bound = sessionId ? this._bound.get(sessionId) : undefined;
+    if (!bound || bound.chat) return messages;
+    for (const content of this.takeInbox(sessionId)) bound.spoken.push({ after: messages.length, content });
+    if (bound.spoken.length === 0) return messages;
+    const out: M[] = [];
+    let next = 0;
+    for (let i = 0; i <= messages.length; i++) {
+      while (next < bound.spoken.length && Math.min(bound.spoken[next].after, messages.length) === i) {
+        out.push({ role: 'user', content: bound.spoken[next].content } as M);
+        next++;
+      }
+      if (i < messages.length) out.push(messages[i]);
+    }
+    return out;
   }
 
   /** The model's next step asks: has the owner said anything to this run? */
