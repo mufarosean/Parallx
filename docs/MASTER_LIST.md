@@ -4664,6 +4664,14 @@ corrected below.
      would have no ellipsis. The label is his and the probe fixes it.
   3. The filter words are lower case and in the mono face, from the
      drawing; no other tool's chips are. The probe fixes the words.
+     **His call (2026-11-30): capitalised.** His words: "these labels
+     should be capitalized." They read Picked Up, Pinned, This Week, This
+     Month, All (Title Case, the copy rule for actions); still the mono
+     face. The count ("5 things") is a status, not a label, and stays as
+     it is. Home's acceptance probe matches the words in any case and
+     bans only all capitals; it passes unedited (75 of 76 ok). Its one
+     FAIL, 3.9 (a Flashcards study session started from a card), fails
+     the same way on the build without this change.
   4. Should Home follow the clock while it is left in front (the
      greeting, the "5m ago" times, the Planner's next thing)? Today it
      reads again only when come back to or when a tool's data changes.

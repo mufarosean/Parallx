@@ -107,16 +107,16 @@ export function renderHome(container: HTMLElement, deps: HomePageDeps): HomePage
   let mode: Mode = 'picked';
   const saved = context.workspaceState.get<Range>(RANGE_KEY);
   let range: Range = saved === 'week' || saved === 'month' ? saved : 'all';
-  // Which things: each word is a button of its own, so the keys reach "pinned" directly; one of the two is on.
+  // Which things: each word is a button of its own, so the keys reach Pinned directly; one of the two is on.
   const modes = createBlock(filters, 'div', { className: 'home-filters__show', attrs: { role: 'group', 'aria-label': 'Show' } });
   const setMode = (to: Mode): void => { mode = to; pickedChip.pressed = to === 'picked'; pinnedChip.pressed = to === 'pinned'; drawFeed(); };
-  const pickedChip = createFilterChip(modes, { id: 'home.show.pickedUp', label: 'picked up', pressed: true, title: 'Everything you last worked on, newest first', onToggle: () => setMode('picked') });
-  const pinnedChip = createFilterChip(modes, { id: 'home.show.pinned', label: 'pinned', title: 'Only the things you pinned', onToggle: () => setMode('pinned') });
+  const pickedChip = createFilterChip(modes, { id: 'home.show.pickedUp', label: 'Picked Up', pressed: true, title: 'Everything you last worked on, newest first', onToggle: () => setMode('picked') });
+  const pinnedChip = createFilterChip(modes, { id: 'home.show.pinned', label: 'Pinned', title: 'Only the things you pinned', onToggle: () => setMode('pinned') });
   // How many things the words chosen leave: said aloud when it changes, for someone who cannot see the list change.
   const count = createBlock(filters, 'span', { className: 'home-filters__count', attrs: { role: 'status' } });
   const rangeSwitch = createSegmented(filters, {
     id: 'home.range', ariaLabel: 'From', value: range,
-    items: [{ value: 'week', label: 'this week' }, { value: 'month', label: 'this month' }, { value: 'all', label: 'all' }],
+    items: [{ value: 'week', label: 'This Week' }, { value: 'month', label: 'This Month' }, { value: 'all', label: 'All' }],
     onChange: (v) => { range = v === 'week' || v === 'month' ? v : 'all'; void context.workspaceState.update(RANGE_KEY, range); drawFeed(); },
   });
   const feed = createBlock(work, 'ul', { className: 'home-feed', attrs: { 'aria-label': 'Your work' } });
