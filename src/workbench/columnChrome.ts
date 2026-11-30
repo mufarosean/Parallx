@@ -227,7 +227,10 @@ function seatSectionMoves(sidebar: SidebarPart, services: ServiceCollection, req
       const out = (edge: 'left' | 'right' | 'bottom') => (): void => { if (!id) return; run('workbench.action.container.float', id); run('workbench.action.container.moveToEdge', id, edge); };
       const whole = (edge: 'left' | 'right' | 'bottom') => (): void => run('workbench.action.movePartToEdge', sidebar.id, edge);
       const atDefault = sidebar.sectionOrder.join() === DEFAULT_SECTION_ORDER.join() && own.every((s) => sidebar.hasSection(s));
-      createMenu(anchor, { id: 'column.section.menu', label: `${SECTION_NAMES[section]}: Move`, items: [
+      // While the menu is open its dots stay shown, and say so.
+      const opener = dots.get(section);
+      opener?.setAttribute('aria-expanded', 'true');
+      createMenu(anchor, { id: 'column.section.menu', label: `${SECTION_NAMES[section]}: Move`, menu: { onClose: () => opener?.setAttribute('aria-expanded', 'false') }, items: [
         ...(here ? [
           { label: 'Move Up', icon: 'arrow-up', disabled: at <= 0, onSelect: () => { sidebar.moveSection(section, -1); requestSave(); } },
           { label: 'Move Down', icon: 'arrow-down', disabled: at >= sidebar.sectionOrder.length - 1, onSelect: () => { sidebar.moveSection(section, 1); requestSave(); } },

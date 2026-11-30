@@ -4568,6 +4568,51 @@ reached through More Actions, the others' through dots that show on
 hover; the right-hand side (chat) is one box and still moves by its
 header as a whole.
 
+**His reply on the dots, and what changed (2026-11-30).** His words,
+spelling corrected: "There is inconsistency in the sidebar. The three
+dots that show on hover do not need their own border and background,
+they should show up as part of the selected item (highlighted item),
+the way they show up now is weird and out of place. Also the three
+dots in the main section of the sidebar that shows all the time, which
+is not the behavior I asked for. Please revise."
+- *In the row, not in a box.* A section's dots no longer sit in a
+  corner with a fill and border of their own. They sit at the right
+  end of the row being pointed at or focused (a tool's row, a row of
+  Open, a foot row; for Open with nothing pointed at, its label row),
+  with no fill, no border and no shadow, in the row's own ink: muted
+  on a plain row, the lit row's colour on the highlighted one. While
+  the dots are pointed at or focused, their row keeps its highlight.
+  A row's count is hidden while the dots sit on it, so the two do not
+  overlap. The place follows a scrolled section and a resize
+  (`seatDotsOnRow`, `src/workbench/columnChrome.ts`; the look in
+  `src/workbench/frame.css`).
+- *The open tool's dots show only on hover.* The dots on the open
+  tool's name strip were shown all the time. Now they show while that
+  section (the strip or its list) is pointed at, focused in or touched,
+  as the other sections' dots do.
+- *Focus.* Focused by keys, the dots show the kit's ring; on a lit row
+  the ring and outline are drawn in the row's ink, since the accent
+  ring measured 2.25:1 on Home's lit fill.
+- How it was checked: the acceptance probe written before the build
+  from his words (`tests/probes/sidebar-dots-acceptance.mjs`, not
+  edited since its commit) failed 79 of 163 on the app before and
+  passes 163 of 163 on the last build. `frame-probe` has no problem;
+  `touch-drag-probe` reports all ok; `visual-consistency-probe` has
+  nothing risen against the baseline. A correctness and an access
+  review that did not see the build found eight things; the skeptic
+  reproduced all eight and each was fixed (the dots invisible on hover
+  over a lit row, stale ink, the place inside a scrolled section, the
+  ring's contrast on a lit row, the count under the dots, a rule that
+  never matched, among them). `column-lists-probe` fails the same six
+  Planner and Flashcards checks on the build before this change.
+  Typecheck and the unit suite pass.
+*Not checked:* the keyboard audit ran all 162 screens with nothing
+found, then stopped partway through its touch pass when the hidden app
+exited; the build before this change stopped the same way in a later
+pass. One thing a person will meet: on touch, the dots sit on the row
+last touched, so a tap at the right end of that row opens the
+section's menu instead of the row.
+
 ### Home: the page the app opens on
 
 **Built 2026-11-27, to his picks (1A, 2A, 3B, 4A titled "Welcome to
