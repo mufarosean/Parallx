@@ -2318,7 +2318,7 @@ export class Workbench extends Layout {
       const moreBtn = $('button');
       moreBtn.classList.add('sidebar-header-action-btn');
       moreBtn.title = 'More Actions…';
-      moreBtn.setAttribute('aria-label', 'More Actions…'); this._register(declareControl(moreBtn, { id: 'sidebar.more', label: 'More Actions…', kind: 'iconButton' }));
+      moreBtn.setAttribute('aria-label', 'More Actions…'); moreBtn.setAttribute('aria-haspopup', 'menu'); this._register(declareControl(moreBtn, { id: 'sidebar.more', label: 'More Actions…', kind: 'iconButton' }));
       moreBtn.appendChild(createIconElement('ellipsis', 16));
       this._register(addDisposableListener(moreBtn, 'click', (_e) => {
         const rect = moreBtn.getBoundingClientRect();
@@ -2342,10 +2342,9 @@ export class Workbench extends Layout {
         // Every container's menu ends with what the area itself can do, so
         // no tool's More Actions is ever a button that does nothing.
         items.push({ id: 'workbench.action.moveToolListSection', label: 'Move This Section…', group: '8_section', keybinding: undefined }, { id: 'workbench.action.toggleSidebar', label: 'Hide Left Area', group: '9_area', keybinding: this._keybindingHint('workbench.action.toggleSidebar') });
-        const menu = ContextMenu.show({
-          items,
-          anchor: { x: rect.left, y: rect.bottom + 2 },
-        });
+        const menu = ContextMenu.show({ items, anchor: { x: rect.left, y: rect.bottom + 2 } });
+        // While its menu is open the button stays shown, and says so.
+        moreBtn.setAttribute('aria-expanded', 'true'); menu.onDidDismiss(() => moreBtn.setAttribute('aria-expanded', 'false'));
         menu.onDidSelect(({ item }) => {
           cmdService.executeCommandFrom('menu', item.id).catch(err => {
             console.error(`[Workbench] Sidebar action "${item.id}" failed:`, err);

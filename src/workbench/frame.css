@@ -47,7 +47,11 @@
   opacity: 1;
   pointer-events: auto;
 }
+.sidebar-tools > .column-section-more[aria-expanded="true"], .sidebar-open > .column-section-more[aria-expanded="true"], .sidebar-foot > .column-section-more[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
 .column-section-more.px-btn:hover:not(:disabled) { background: transparent; color: var(--px-text); }
+/* On a row lit by the pointer or the keys the dots take that row's ink. */
+:is(.sidebar-tools, .sidebar-open, .sidebar-foot):has(.column-row--dots:is(:hover, :focus-visible)) > .column-section-more.px-btn,
+:is(.sidebar-tools, .sidebar-open, .sidebar-foot) > .column-section-more.px-btn[aria-expanded="true"] { color: var(--px-text); }
 .column-section-more.px-btn:focus-visible { box-shadow: var(--px-ring-accent); }
 /* On the lit row the dots take its ink, read from the row as it is now (with
    Home in front the tool's row is not lit), and their focus ring is drawn in
@@ -69,12 +73,15 @@
 .column-section-more:hover ~ .column-row--dots.px-btn,
 .column-section-more:hover ~ * .column-row--dots,
 .column-section-more:focus-visible ~ .column-row--dots.px-btn,
-.column-section-more:focus-visible ~ * .column-row--dots {
+.column-section-more:focus-visible ~ * .column-row--dots,
+.column-section-more[aria-expanded="true"] ~ .column-row--dots.px-btn,
+.column-section-more[aria-expanded="true"] ~ * .column-row--dots {
   background: var(--px-surface-hover);
   color: var(--px-text);
 }
 .column-section-more:hover ~ .column-row--dots.column-row--current.px-btn,
-.column-section-more:focus-visible ~ .column-row--dots.column-row--current.px-btn {
+.column-section-more:focus-visible ~ .column-row--dots.column-row--current.px-btn,
+.column-section-more[aria-expanded="true"] ~ .column-row--dots.column-row--current.px-btn {
   background: var(--px-text);
   color: var(--px-bg);
 }
@@ -89,7 +96,8 @@
 .sidebar-content > .sidebar-header:focus-within .sidebar-header-action-btn,
 .sidebar-content:has(> .sidebar-views:hover) > .sidebar-header .sidebar-header-action-btn,
 .sidebar-content:has(> .sidebar-views:focus-within) > .sidebar-header .sidebar-header-action-btn,
-[data-input-modality="touch"] .sidebar-content > .sidebar-header .sidebar-header-action-btn {
+[data-input-modality="touch"] .sidebar-content > .sidebar-header .sidebar-header-action-btn,
+.sidebar-content > .sidebar-header .sidebar-header-action-btn[aria-expanded="true"] {
   opacity: 1;
 }
 /* Where a dragged section would land. */
