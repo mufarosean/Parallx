@@ -66,7 +66,7 @@ export function mountLearned(host: HTMLElement, api: ParallxApi): IDisposable {
         b.setAttribute('aria-label', `Forget: ${h.objective}`);
       }
     });
-    usual.hidden = habits.length === 0;
+    if (habits.length === 0) createBlock(usualBody, 'div', { className: 'agents-learned__how', text: 'None yet: a usual time shows once the same due thing was cleared on two days.' });
 
     toldBody.replaceChildren();
     const now = Date.now();
@@ -78,9 +78,12 @@ export function mountLearned(host: HTMLElement, api: ParallxApi): IDisposable {
         ? ` · Left alone until ${new Date(v.lastAt + LEFT_ALONE_MS).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : '';
       createBlock(text, 'div', { className: 'agents-learned__how', text: `Do it ${v.doIt}, Not now ${v.notNow}, Stop ${v.stop}${until}` });
     }
-    told.hidden = verdicts.length === 0;
+    if (verdicts.length === 0) createBlock(toldBody, 'div', { className: 'agents-learned__how', text: 'Nothing yet: your answers to what it tells you are counted here.' });
 
     const nothing = habits.length === 0 && verdicts.length === 0;
+    // Both sections show as soon as there is anything in either.
+    usual.hidden = nothing;
+    told.hidden = nothing;
     if (nothing && !empty) {
       empty = createEmptyState(root, {
         icon: 'activity',

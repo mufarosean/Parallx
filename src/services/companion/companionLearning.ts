@@ -125,7 +125,8 @@ export class CompanionLearning {
       const h = byId.get(id);
       // Gone altogether (the tool was turned off, the thing deleted): nothing was done.
       if (!h) continue;
-      const stillDue = (h.state === 'due' || h.state === 'missed') && (h.dueAt === undefined || h.dueAt <= now) && h.dueAt === was.dueAt;
+      // Due at another time that has also passed is still due: nothing was done.
+      const stillDue = (h.state === 'due' || h.state === 'missed') && (h.dueAt === undefined || h.dueAt <= now);
       if (!stillDue) await this._seen(id, was.objective, was.toolName, now);
     }
     const next = new Map<string, { objective: string; toolName?: string; dueAt?: number }>();
