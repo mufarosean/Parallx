@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const undoLog = require('../../electron/undoLog.cjs') as {
   begin(db: unknown, id: string): void;
   end(db: unknown, id: string): number;
-  undo(db: unknown, id: string, opts?: { force?: boolean }): { undone: number; conflicts: Array<{ table: string; row: number; why: string }> };
+  undo(db: unknown, id: string, opts?: { force?: boolean }): { undone: number; conflicts: Array<{ table: string; row: number; why: string; label?: string }> };
   describe(db: unknown, id: string): Array<{ table: string; row: number; op: string; undone: boolean }>;
   capturable(db: unknown): Array<{ name: string; columns: string[] }>;
   prune(db: unknown, beforeMs: number): number;
@@ -75,7 +75,7 @@ describe('the undo log', () => {
 
     const held = undoLog.undo(db, 'c1');
     expect(held.undone).toBe(0);
-    expect(held.conflicts).toEqual([{ table: 'quotes', row: 1, why: 'it has been changed since' }]);
+    expect(held.conflicts).toEqual([{ table: 'quotes', row: 1, why: 'it has been changed since', label: 'The obstacle is the way.' }]);
     expect(all(`SELECT id FROM quotes ORDER BY id`).map((r) => r.id)).toEqual(['q1', 'q2', 'q3']);
 
     // Forced, the rest is taken back and his edit stays.
@@ -92,9 +92,13 @@ describe('the undo log', () => {
     undoLog.end(db, 'c1');
     db.exec(`DELETE FROM quotes WHERE id = 'q3'`);
     db.exec(`INSERT INTO notes VALUES (2, 'q1', 'his own')`);
-    expect(undoLog.undo(db, 'c1').conflicts.map((c) => `${c.table}: ${c.why}`).sort()).toEqual([
+    const held = undoLog.undo(db, 'c1').conflicts;
+    expect(held.map((c) => `${c.table}: ${c.why}`).sort()).toEqual([
       'notes: something else is there now', 'quotes: it has been deleted since',
     ]);
+    // A row that is gone is still named, from the way the run left it; a table with no name column has no label.
+    expect(held.find((c) => c.table === 'quotes')?.label).toBe('A new one.');
+    expect(held.find((c) => c.table === 'notes')?.label).toBeUndefined();
   });
 
   it('keeps two captures apart, and follows a table made after it was first armed', () => {

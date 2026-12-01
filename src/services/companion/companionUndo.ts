@@ -70,7 +70,7 @@ function hash(text: string | null): string {
   return `${text.length}:${h}`;
 }
 
-interface DbUndo { undone?: number; conflicts?: Array<{ table: string; row: number; why: string }> }
+interface DbUndo { undone?: number; conflicts?: Array<{ table: string; row: number; why: string; label?: string }> }
 
 export class CompanionUndo {
   private _bridge: IUndoBridge | undefined;
@@ -260,7 +260,7 @@ export class CompanionUndo {
     }
     const res = await this._bridge!.undo('check', capture).catch(() => undefined);
     for (const { where, r } of this._dbResults(res)) {
-      for (const c of r.conflicts ?? []) out.push({ what: `${where}${c.table} row ${c.row}`, why: c.why });
+      for (const c of r.conflicts ?? []) out.push({ what: c.label ? `“${c.label}”` : `${where}${c.table} row ${c.row}`, why: c.why });
     }
     return out;
   }
@@ -272,7 +272,7 @@ export class CompanionUndo {
     if (res?.error) return { undone: 0, conflicts: [{ what: 'the database', why: res.error.message }] };
     for (const { where, r } of this._dbResults(res)) {
       undone += Number(r.undone ?? 0);
-      for (const c of r.conflicts ?? []) conflicts.push({ what: `${where}${c.table} row ${c.row}`, why: c.why });
+      for (const c of r.conflicts ?? []) conflicts.push({ what: c.label ? `“${c.label}”` : `${where}${c.table} row ${c.row}`, why: c.why });
     }
     const db = this._host.database();
     for (const f of await this._fileRows(capture)) {

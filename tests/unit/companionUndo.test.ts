@@ -129,11 +129,13 @@ describe('what a run changed', () => {
     const held = await r.companion.undo.run({ attemptId: 'a1' });
     expect(held.undone).toBe(0);
     expect(held.conflicts.map((c) => c.why)).toEqual(['it has been changed since']);
-    expect(held.conflicts[0].what).toContain('quotes');
+    // The thing is named by its own name, as it reads now.
+    expect(held.conflicts[0].what).toBe('“His wording.”');
     expect(r.files.get('notes.md')).toBe('rewritten');
     const refused = (await r.companion.getRecord({ attemptId: 'a1' })).at(-1)!;
     expect([refused.actor, refused.data?.undoRefused]).toEqual(['app', true]);
     expect(refused.data?.asked).toEqual({ attemptId: 'a1' });
+    expect(refused.text).toContain('His wording.');
 
     const forced = await r.companion.undo.run({ attemptId: 'a1' }, { force: true });
     expect(forced.undone).toBe(1);

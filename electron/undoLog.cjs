@@ -133,6 +133,28 @@ function currentImage(db, table, columns, rowid) {
   return row ? row.image : null;
 }
 
+/** The columns a thing is known by, most telling first. */
+const NAME_COLUMNS = ['title', 'name', 'label', 'subject', 'payee', 'merchant', 'description', 'question', 'front', 'text'];
+
+/**
+ * A row's own name, where it has one: read from the row as it is now, else
+ * from the way the capture left it (an image is a list of SQL literals).
+ */
+function labelOf(db, table, columns, rowid, after) {
+  const at = NAME_COLUMNS.map((n) => columns.findIndex((c) => c.toLowerCase() === n)).find((i) => i >= 0);
+  if (at === undefined) return undefined;
+  const clean = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined);
+  try {
+    const now = db.prepare(`SELECT ${q(columns[at])} AS v FROM ${q(table)} WHERE rowid = ?`).get(rowid);
+    if (now && clean(now.v)) return clean(now.v);
+  } catch { /* the table changed shape */ }
+  try {
+    if (typeof after !== 'string' || !after) return undefined;
+    const row = db.prepare(`SELECT * FROM (VALUES(${after}))`).get();
+    return row ? clean(Object.values(row)[at]) : undefined;
+  } catch { return undefined; }
+}
+
 /**
  * Take back what a capture changed, newest first. A row that no longer looks
  * the way the capture left it is a conflict: reported and left alone, unless
@@ -157,6 +179,12 @@ function conflictsOf(db, captureId, rows) {
     } else if (now !== r.after) {
       conflicts.push({ table: r.tbl, row: Number(r.row), why: 'it has been changed since' });
     }
+  }
+  for (const c of conflicts) {
+    const columns = columnsOf.get(c.table);
+    const mine = rows.find((r) => r.tbl === c.table && Number(r.row) === c.row);
+    const label = columns ? labelOf(db, c.table, columns, c.row, mine && mine.after) : undefined;
+    if (label) c.label = label;
   }
   return conflicts;
 }
