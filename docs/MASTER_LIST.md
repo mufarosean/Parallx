@@ -2183,6 +2183,28 @@ card falls due" counts decks studied apart, its due count does not. The
 doc comments of the seam use example nouns that belong to tools (a task,
 a card); the code and the model-facing text do not.
 
+**Mock-ups of the companion's surfaces, 2026-12-01 (waiting for his
+letters).** His words: "as you work, I have not seen any mock ups of the
+new UI, why is that?" None had been made: the Feed tab was built from
+his words with no bar read and no choices drawn, which is not the order
+for a surface. Drawn since, in the app's look, with what is built as
+option A: https://claude.ai/artifact/3Nv4pKfCgTabRD7wYZLkVj
+
+| Choice | Options | Claude's pick | His pick |
+|---|---|---|---|
+| 1. How a run reads in the Feed | A a line for every step (built) · B one card per run, steps in plain words · C a conversation | 1B | |
+| 2. Where he speaks to a run and takes one back | A at the foot of the Feed (built) · B on the run's card | 2B | |
+| 3. Where the companion lives | A a fifth tab of Agents (built) · B one Companion page in place of Now and Feed · C a live line in the status bar, as well | 3B | |
+| 4. How it speaks first (piece 4) | A a card in Companion · B a notice over his work · C on Home | 4C | |
+| 5. Where he sees what is expected | A Coming Up on the Companion page · B on Home only · C nowhere (built) | 5A | |
+| 6. Where he sees what it has learned (piece 5) | A a Learned page · B notes in the Feed | 6A | |
+
+The options rest on the six papers read on 2026-11-30, on measurements
+of the built Feed (13 rows for one run; each call shown twice) and on
+judgment. No product's page and no interface guideline was read: this
+environment cannot open them. Until he picks, pieces 3 to 5 build what is
+behind the screen and keep what they show to the Feed as built.
+
 ### AI chat: message times, model speed, dates on old chats
 
 **His words (2026-11-12, spelling corrected):** "currently AI chat does
