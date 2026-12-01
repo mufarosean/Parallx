@@ -1888,12 +1888,14 @@ through our full workflow, execute. I will review at the end."
 
 The design is `docs/AUTONOMY.md` (rewritten 2026-11-30 around one core:
 the Record, expectations, one loop; six papers read that day). Six
-pieces. Piece 1 is built; 2 to 6 are not started.
+pieces. Pieces 1 and 2 are built; 3 to 6 follow in the same run (his
+word of 2026-12-01: "keep going, don't stop until all six are done",
+which sets "one piece to a session" aside for this run).
 
 | Piece | What | State |
 |---|---|---|
 | 1 | The Record, expectations and the loop; scheduled routines with a turn for the model onto it | Built 2026-11-30 (below). It removed nothing of the old build |
-| 2 | The tool registration: records, events, expectations (Planner, Flashcards, Budget, Study); search and chat read every tool's records | Not started |
+| 2 | The tool registration: records, events, expectations (Planner, Flashcards, Budget, Study); search and chat read every tool's records | Built 2026-12-01 (below, after piece 1) |
 | 3 | Undo of a run, or of one change in it | Not started |
 | 4 | Noticing: a missed or surprising expectation is a reason to act or speak; his reaction recorded; the widget refresh and the heartbeat's watches onto the loop | Not started |
 | 5 | Learning: repeated work becomes an expectation it infers, then a procedure it offers to take over; thinking while idle | Not started |
@@ -2075,6 +2077,84 @@ they began.
 a widget's refresh, and that it now writes; how often his local model
 makes the calls the stand-in always makes; a 05:00 slot coming due while
 the app is open; the web search step of his routine; Windows.
+
+**Piece 2, built 2026-12-01: the tool registration.** His words: "The
+same issue exists with the classification of emails read through budget
+extension, there is no transparency, no progress report, no nothing."
+And of one index every tool feeds: "so far I like idea #2."
+
+- *One registration.* A tool that is on tells the companion four things
+  through `api.companion`: what it holds (records), what it expects
+  (things with a time), what happened in its work (an event), and a run
+  of its own AI work as it goes. Everything it registers is disposed with
+  it: turned off, its records and expectations are gone at once, with no
+  restart; what it wrote to the Record stays (seen in the app, on a tiny
+  extension the probe installs).
+- *The AI and search read every tool's records.* Two read-only tools for
+  the model, `companion_search_records` and `companion_expectations`,
+  and one Quick Open source. They read whatever is registered at that
+  moment; the typed words go to each tool's own search. With no tool on
+  they say so (seen in the app in real chat turns with a stand-in model,
+  and in Quick Open).
+- *What a tool expects.* Shown with its state: due once its time has
+  passed, pending before, or what the tool itself says. The loop does not
+  act on these yet; that is piece 4.
+- *The four tools.* Planner: tasks, a link for a task
+  (`parallx://planner/task/<id>`), and an open task with a time as
+  expected. Flashcards: cards, and the review that is due, counted as its
+  own screen counts "Due now". Budget: transactions, each recurring
+  bill's next due date. Study: sessions and subjects, and each plan's
+  exam date. All four seen in the app except Study's exam date and
+  Budget's bill conflict cases, which are unit-tested or read in code.
+- *Budget's reading of emails, live.* A sync is one run in the Record:
+  that it began, how many emails, each email as it is read with its
+  subject and what it was taken to be, what was recorded from it (a
+  purchase at which merchant, how much), and how it ended (counts, or the
+  real error). Seen in the app with a stand-in Gmail server and a
+  stand-in model, read while the model was held on the third of six
+  emails; the Feed showed it untouched.
+
+**Where it lives.** `src/api/companionApi.ts` (the API),
+`src/services/companion/companionTools.ts` (the registry) and
+`companionReaders.ts` (the two tools and the Quick Open source);
+`src/built-in/planner/plannerCompanion.ts`, `ext/flashcards/companion.js`,
+`ext/budget/companion.js`, `ext/study/src/73-companion.js`. The authoring
+guide has it as section 4.18. The core names no tool.
+
+**How piece 2 was checked.**
+
+- *The acceptance probe* `tests/probes/companion-tools-acceptance.mjs`,
+  written by a verifier from his words before the build (`816629f90`,
+  the build made meanwhile in a separate working copy the verifier did
+  not see); a skeptic found four checks that could pass wrongly and the
+  verifier tightened them before the build was run against it
+  (`365f9c0b4`: 85 checks, 73 failing on the app as it was). The builder
+  did not edit it. **On the final build: 85 ok, 0 failing.** Piece 1's
+  probe, run again after piece 2: 92 ok, 0 failing.
+- *Unit tests:* 13 new, on a real SQLite database for the Record.
+- *Independent review* (correctness and modularity; no new surface, so no
+  UI reviewer), each finding challenged by a skeptic. Three confirmed and
+  fixed: a bill's due date was UTC midnight, the day before west of UTC;
+  Quick Open saw only each tool's latest records; a Study subject did
+  nothing when chosen.
+
+**Decided in piece 2, for him to overrule.**
+
+- Records are read fresh from the tool each time; nothing is copied into
+  the index. So chat finds a tool's records by its own search (the words
+  typed), not by meaning. Indexing them for meaning is not built.
+- A source that does not answer in four seconds is left out of that
+  search.
+- Budget puts each email's subject line in the Record. It stays on this
+  machine.
+- The two reader tools are always offered to the model, whether or not
+  any tool has registered.
+
+**Reported and left from piece 2's review.** A Budget run under way when
+Budget is turned off is never closed in the Record. Flashcards' "next
+card falls due" counts decks studied apart, its due count does not. The
+doc comments of the seam use example nouns that belong to tools (a task,
+a card); the code and the model-facing text do not.
 
 ### AI chat: message times, model speed, dates on old chats
 
