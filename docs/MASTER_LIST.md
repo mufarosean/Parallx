@@ -2183,8 +2183,8 @@ card falls due" counts decks studied apart, its due count does not. The
 doc comments of the seam use example nouns that belong to tools (a task,
 a card); the code and the model-facing text do not.
 
-**Mock-ups of the companion's surfaces, 2026-12-01 (waiting for his
-letters).** His words: "as you work, I have not seen any mock ups of the
+**Mock-ups of the companion's surfaces, 2026-12-01 (picked the same
+day).** His words: "as you work, I have not seen any mock ups of the
 new UI, why is that?" None had been made: the Feed tab was built from
 his words with no bar read and no choices drawn, which is not the order
 for a surface. Drawn since, in the app's look, with what is built as
@@ -2192,18 +2192,29 @@ option A: https://claude.ai/artifact/3Nv4pKfCgTabRD7wYZLkVj
 
 | Choice | Options | Claude's pick | His pick |
 |---|---|---|---|
-| 1. How a run reads in the Feed | A a line for every step (built) · B one card per run, steps in plain words · C a conversation | 1B | |
-| 2. Where he speaks to a run and takes one back | A at the foot of the Feed (built) · B on the run's card | 2B | |
-| 3. Where the companion lives | A a fifth tab of Agents (built) · B one Companion page in place of Now and Feed · C a live line in the status bar, as well | 3B | |
-| 4. How it speaks first (piece 4) | A a card in Companion · B a notice over his work · C on Home | 4C | |
-| 5. Where he sees what is expected | A Coming Up on the Companion page · B on Home only · C nowhere (built) | 5A | |
-| 6. Where he sees what it has learned (piece 5) | A a Learned page · B notes in the Feed | 6A | |
+| 1. How a run reads in the Feed | A a line for every step (built) · B one card per run, steps in plain words · C a conversation | 1B | 1B |
+| 2. Where he speaks to a run and takes one back | A at the foot of the Feed (built) · B on the run's card | 2B | 2B |
+| 3. Where the companion lives | A a fifth tab of Agents (built) · B one Companion page in place of Now and Feed · C a live line in the status bar, as well | 3B | B and C together |
+| 4. How it speaks first (piece 4) | A a card in Companion · B a notice over his work · C on Home | 4C | 4A |
+| 5. Where he sees what is expected | A Coming Up on the Companion page · B on Home only · C nowhere (built) | 5A | 5A |
+| 6. Where he sees what it has learned (piece 5) | A a Learned page · B notes in the Feed | 6A | 6A |
 
 The options rest on the six papers read on 2026-11-30, on measurements
 of the built Feed (13 rows for one run; each call shown twice) and on
 judgment. No product's page and no interface guideline was read: this
 environment cannot open them. Until he picks, pieces 3 to 5 build what is
 behind the screen and keep what they show to the Feed as built.
+
+**His picks (2026-12-01):** "I like your picks, but for 4 I want 4A and
+for 3, I want a combination of B and C." So: a run is one card with its
+steps in plain words (1B); he speaks to a run and takes it back on its
+card (2B); the companion has one Companion page in place of Now and Feed,
+and a live line in the status bar as well (3B with 3C); it speaks first
+through a card in Companion, not on Home (4A); what is expected shows as
+Coming Up on the Companion page (5A); what it has learned has a Learned
+page (6A). The built Feed tab is option A of 1, 2 and 3: it is rebuilt to
+these picks as its own piece of work after the six, with reviewers
+holding the result to the drawings.
 
 ### AI chat: message times, model speed, dates on old chats
 
