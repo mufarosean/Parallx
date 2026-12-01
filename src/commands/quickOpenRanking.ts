@@ -80,7 +80,7 @@ export async function collectSourceRows(
   for (const source of sources) {
     if (source.onlyWhenQueried && query.trim().length === 0) continue;
     let entries: readonly QuickOpenSourceItem[];
-    try { entries = await source.listItems(); } catch { continue; }
+    try { entries = await source.listItems(query); } catch { continue; }
     const scored: { entry: QuickOpenSourceItem; match: EntryMatch }[] = [];
     entries.forEach((entry, order) => {
       if (query.length === 0) { scored.push({ entry, match: { score: order } }); return; }

@@ -226,7 +226,9 @@ describe('Flashcards and Budget, shaped for the companion', () => {
     expect(rec.text).toBe('-$43.21 on 2026-11-28. Category: Groceries. Waiting for review.');
     expect(rec.uri).toBe('parallx://budget/transaction/tx1');
     const bill = budgetCompanionBill({ id: 'r1', display_name: 'Rent', merchant_pattern: 'landlord', cadence: 'monthly', avg_amount_cents: 180000, next_due_date: '2026-12-01' });
-    expect(bill).toEqual({ id: 'r1', objective: 'Rent is due', dueAt: Date.parse('2026-12-01'), detail: 'monthly, about $1800.00' });
+    // His date, on his clock: the first of December here, whatever the zone.
+    expect(bill).toEqual({ id: 'r1', objective: 'Rent is due', dueAt: new Date(2026, 11, 1).getTime(), detail: 'monthly, about $1800.00' });
+    expect(new Date(bill.dueAt).getDate()).toBe(1);
   });
 
   it('says each email as it is read and what it was taken to be, and how the reading ended', () => {
@@ -263,6 +265,31 @@ describe('Flashcards and Budget, shaped for the companion', () => {
     expect(last.text).toContain('No Gmail server is connected.');
     for (const s of subs) s.dispose();
     expect(listeners.size).toBe(0);
+    r.companion.dispose();
+  });
+});
+
+describe('records in Quick Open', () => {
+  it('asks each tool with the typed words, so a record is found however many the tool holds', async () => {
+    const { registerRecordsQuickOpen } = await import('../../src/services/companion/companionReaders');
+    const { getQuickOpenSources } = await import('../../src/services/quickOpenSources');
+    const { collectSourceRows } = await import('../../src/commands/quickOpenRanking');
+    const r = rig();
+    const many = Array.from({ length: 1000 }, (_, i) => ({ id: `r${i}`, title: `Record ${i}` }));
+    const asked: string[] = [];
+    r.apiFor('ext.many').api.registerRecords({
+      kind: 'thing', label: 'Things',
+      search: async (q, limit) => { asked.push(q); return many.filter((m) => m.title.toLowerCase().includes(q.toLowerCase())).slice(0, limit); },
+      recent: async (limit) => many.slice(0, limit),
+    });
+    const opened: string[] = [];
+    const reg = registerRecordsQuickOpen(r.companion, (uri) => opened.push(uri));
+    const source = getQuickOpenSources().filter((s) => s.id === 'companion.records');
+    expect(await collectSourceRows('', source, 50)).toEqual([]);
+    const rows = await collectSourceRows('Record 987', source, 50);
+    expect(rows.map((x) => x.label)).toEqual(['Record 987']);
+    expect(asked).toEqual(['Record 987']);
+    reg.dispose();
     r.companion.dispose();
   });
 });
