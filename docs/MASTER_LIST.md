@@ -478,7 +478,7 @@ totally missed the point."
 - **His picks (2026-12-01): 1A 2A 3A.** "I am aligned with your picks.
   Execute all. Be efficient and do not waste tokens."
 
-**The ribbon as built (2026-12-01, on `dev`, `d74c733a` to `396aa51a`).**
+**The ribbon as built (2026-12-01, on `dev`, from `d74c733a`).**
 The one-row toolbar with More is gone. Every sheet (a sheet file, the
 Scratch Sheet, a practice problem) has the exam's ribbon.
 - *Home,* in the exam's order: Reset sheet (a practice problem only),
@@ -503,13 +503,18 @@ Scratch Sheet, a practice problem) has the exam's ribbon.
   (`worksheet.resetSheet`).
 - **Not built, his call owed:** charts (Column, Line, Pie, Bar, Scatter,
   More Charts), Shapes, and Group and Ungroup. The engine keeps all three
-  in its paid part (Univer Pro), which did not start here without its
-  licence set-up. The controls sit in the exam's places and say so when
+  in its paid part (Univer Pro; its packages are in `node_modules`). The
+  builder switched it on once in a scratch build and it threw missing
+  dependencies at start, so it was taken out again (no log kept); nothing
+  in the app loads it. The controls sit in the exam's places and say so when
   pressed. The choices: set up Univer Pro (a licence question), build
   charts of the app's own, or leave them.
 - *Decided, for him to overrule:* Trace Precedents and Dependents select
-  the cells (Excel draws arrows); Show Formulas and Headings last while
-  the sheet is open and are not saved in the file; the tab names are in
+  the cells (Excel draws arrows); Show Formulas lasts while the sheet is
+  open and is not saved; Headings put away are a heading size kept with
+  the sheet, so a sheet saved with them away is expected to open with
+  them away and the control saying so (read in the engine's code, not
+  tried); the tab names are in
   Title Case (the exam prints HOME); the ribbon keeps the app's colours;
   in a pane narrower than about 1,340 px the last groups go on to a
   second line, whole (none is hidden); the font box says Aptos Narrow 11
@@ -522,25 +527,38 @@ Scratch Sheet, a practice problem) has the exam's ribbon.
   the acceptance probe takes its place). The acceptance probe was
   corrected by its verifier, not the builder: its practice-sheet checks
   used cells the seeded 60 by 20 sheet does not have, and its descending
-  sort ran with a total touching the block (`5ec24670`).
+  sort ran with a total touching the block (`5ec24670`); and its
+  Headings and Gridlines checks now read the sheet from its top, and
+  its picture of the grid leaves out canvases outside the sheet's box
+  (`d8924916`; from the sheet's last rows, Headings away and back leaves
+  the view two rows lower, which is now not asserted and is listed
+  below). `tests/probes/sheet-cells-probe.mjs` (a comparison, no pass or
+  fail) asks for the ribbon's menus by their new names.
 - *Reviewed by agents that did not build it:* correctness and
   accessibility with modularity, then a skeptic on all 13 findings.
   Fixed (reproduced, or a real path, and it matters): Data > Sort dead
   on a practice sheet; Reset after Reveal Solution left the pane where
   work is not saved; Text to Columns split the block's first column; a
   tab opened by mouse kept the keys; a menu opened by key from the grid
-  could not take the keys; tabs and Ask small for a finger. Reported and
+  could not take the keys; tabs and Ask small for a finger. The claim
+  checker then found Headings could be saved away with the control still
+  saying they were there; the control now reads the sheet. Reported and
   left: Remove Duplicates keeps a moved row's formula text as it was;
   Trace reads the end cell of another sheet's range as this sheet's and
   does not read whole-column references; the ribbon's tabs are not in
   the scene registry; the Font Colour button's menu is named Text
   Colour; large buttons' labels carry a line break into the registry.
   Refuted: Show Formulas' on state going stale.
-- *Checked, on the last commit:* `npm run build` (typecheck and the
-  reference docs); the unit suite, 10,248 passed; the acceptance probe
-  `tests/probes/worksheet-ribbon-acceptance.mjs` on the real app, hidden:
-  107 of 115 (0 of 115 on the app before the build, in a worktree of
-  `914378fa`). The 8 that fail are the controls not built: Group,
+- *Checked:* `npm run typecheck` (the app and the tests) and
+  `npm run build`; the unit suite, 10,248 passed (run before the last two
+  engine-side fixes, Headings and the repaint after Show Formulas, which
+  no unit test covers); the acceptance probe
+  `tests/probes/worksheet-ribbon-acceptance.mjs` on the real app, hidden,
+  on the last build: 107 of 115 (the verifier reported 0 of 115 on the
+  app before the build, in a worktree of `914378fa`; no log of that run
+  is kept). Two runs before the last gave 106: Show Formulas did not
+  always paint the values back, because the repaint did not tell the
+  engine its layout was stale; it does now. The 8 that fail are the controls not built: Group,
   Ungroup, Column, Line, Pie, Bar, Scatter, Shapes.
   `worksheet-theme-toolbar-acceptance.mjs` 48 of 48 (run before the
   review fixes); the keyboard audit on the Worksheets screens 0 on every
@@ -549,6 +567,19 @@ Scratch Sheet, a practice problem) has the exam's ribbon.
   is why a tab's controls are one stop); touch drags all ok.
 - *Found by the verifier and left:* with the sheet scrolled to its last
   rows, putting Headings away and back leaves the view two rows lower.
+- *Driven on the real app by the probe:* the structure of all five tabs
+  on the three kinds of sheet; Bold, Wrap Text, Merge & Center, font and
+  size, number formats, Percent, Comma, decimals, underlines, alignment,
+  rotation, indent, borders, fill, Strikethrough, Undo and Redo, Format
+  Painter, Copy, Cut and Paste, Clear Formats, Sum, both sorts, Filter,
+  Show Formulas, Headings, Gridlines, Freeze, a function kind's menu,
+  Ask, Reset, the keys. Only "a press does something": Table, Trace,
+  Text to Columns, Remove Duplicates, Zoom, Styles, Cells, Fill, Find.
+  In code only, pressed by nobody: Paste Values, Paste Formatting, each
+  Cell Style, the Delete entries, Row Height, Column Width, AutoFit,
+  Hide and Unhide, Fill Up, Right and Left (the builder tried Fill Down,
+  Delete Rows, a cell style, row height, hide and unhide once by command
+  on a scratch run; no log kept).
 - *Not checked:* a quiz sheet; the ribbon by finger on the real app (its
   touch sizes are read from the CSS); the visual-consistency probe; his
   own bank and his machine's window width; Insert, Formulas, Data and

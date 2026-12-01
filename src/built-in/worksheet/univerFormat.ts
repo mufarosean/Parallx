@@ -152,7 +152,11 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
     try {
       const book = univerAPI.getActiveWorkbook();
       const render = book ? injector.get(IRenderManagerService).getRenderById(book.getId()) : null;
-      render?.with(SheetSkeletonManagerService).reCalculate();
+      // The engine keeps what each cell shows; told it is stale, it reads every cell again, then paints.
+      const skeleton = render?.with(SheetSkeletonManagerService).getCurrentSkeleton();
+      skeleton?.makeDirty(true);
+      skeleton?.calculate();
+      (render?.mainComponent as { makeForceDirty?: (state?: boolean) => void } | undefined)?.makeForceDirty?.(true);
       render?.mainComponent?.makeDirty(true);
     } catch { /* engine going */ }
   };
@@ -250,21 +254,26 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
     return true;
   }
 
-  // Headings: a sheet whose row and column headings are put away, with the sizes they come back to.
-  // The engine draws headings at a size; at none, they are gone. Kept while the sheet is open, not in the file.
-  const headingsOff = new Map<string, { width: number; height: number }>();
-  const headingsHidden = (): boolean => { const id = sheet()?.getSheetId(); return !!id && headingsOff.has(id); };
+  // Headings: the engine draws a sheet's row and column headings at a size, kept with the sheet; with no height
+  // they are gone. Whether they are away is read from the sheet, so a sheet saved with them away opens saying so.
+  const HEADING_SIZES = { width: 46, height: 20 };
+  const headingsWere = new Map<string, { width: number; height: number }>();
+  const headingSkeleton = () => {
+    const book = univerAPI.getActiveWorkbook();
+    return book ? injector.get(IRenderManagerService).getRenderById(book.getId())?.with(SheetSkeletonManagerService).getCurrentSkeleton() ?? null : null;
+  };
+  const headingsHidden = (): boolean => headingSkeleton()?.columnHeaderHeight === 0;
   function toggleHeadings(): boolean {
     const book = univerAPI.getActiveWorkbook();
     const s = book?.getActiveSheet();
-    const skeleton = book ? injector.get(IRenderManagerService).getRenderById(book.getId())?.with(SheetSkeletonManagerService).getCurrentSkeleton() : null;
+    const skeleton = headingSkeleton();
     if (!book || !s || !skeleton) return false;
     const ids = { unitId: book.getId(), subUnitId: s.getSheetId() };
-    const was = headingsOff.get(ids.subUnitId);
-    // One pixel wide, not none: the engine reads a width of 0 as "not set" when the headings come back, and puts the grid in the wrong place.
-    const to = was ?? { width: 1, height: 0 };
-    if (was) headingsOff.delete(ids.subUnitId);
-    else headingsOff.set(ids.subUnitId, { width: skeleton.rowHeaderWidth, height: skeleton.columnHeaderHeight });
+    const away = skeleton.columnHeaderHeight === 0;
+    // Back to the sizes they had, or the engine's own for a sheet that was opened with them away.
+    // Away is one pixel wide, not none: the engine reads a width of 0 as "not set" when they come back, and puts the grid in the wrong place.
+    const to = away ? headingsWere.get(ids.subUnitId) ?? HEADING_SIZES : { width: 1, height: 0 };
+    if (!away) headingsWere.set(ids.subUnitId, { width: skeleton.rowHeaderWidth, height: skeleton.columnHeaderHeight });
     void commands.executeCommand('sheet.command.set-row-header-width', { ...ids, size: to.width });
     void commands.executeCommand('sheet.command.set-col-header-height', { ...ids, size: to.height });
     return true;
