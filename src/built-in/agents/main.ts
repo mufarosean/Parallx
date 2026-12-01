@@ -30,7 +30,7 @@ import { answerApproval, convertScheduledJobs, isPaused, onAnyChange, readSnapsh
 import { heartbeatActions, handledHeartbeat, isActionableHeartbeat, renderHistory } from './agentsHistory.js';
 import { renderRoutines } from './agentsRoutines.js';
 import { renderMind } from './agentsMind.js';
-import { mountFeed, sendFromFeed } from './agentsFeed.js';
+import { mountFeed, sendFromFeed, undoFromFeed } from './agentsFeed.js';
 import { registerLessonCommands } from './agentsLessons.js';
 import { WorkflowEditorPane } from './workflowEditorPane.js';
 import { AGENTS_SETTINGS_GROUP, registerAgentsSettings } from './agentsSettings.js';
@@ -99,6 +99,9 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   context.subscriptions.push(api.commands.registerCommand('agents.showHistory', () => showTab('history')));
   context.subscriptions.push(api.commands.registerCommand('companion.openFeed', () => showTab('feed')));
   context.subscriptions.push(api.commands.registerCommand('agents.feed.send', () => sendFromFeed()));
+  context.subscriptions.push(api.commands.registerCommand('agents.feed.undoEntry', (id?: unknown) => undoFromFeed({ entryId: Number(id) })));
+  context.subscriptions.push(api.commands.registerCommand('agents.feed.undoRun', (a?: unknown) => undoFromFeed({ attemptId: String((a as { attemptId?: unknown } | undefined)?.attemptId ?? '') })));
+  context.subscriptions.push(api.commands.registerCommand('agents.feed.undoAnyway', () => undoFromFeed({ anyway: true })));
   context.subscriptions.push(...registerLessonCommands(api, () => _showTab?.('mind')));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.markAllRead', () => { resolveServices(api); svc.log?.markRead(); }));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.clear', () => { resolveServices(api); svc.log?.clear(); }));

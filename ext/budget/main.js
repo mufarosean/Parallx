@@ -7385,7 +7385,7 @@ async function budgetSync(api, opts = {}) {
                 categorizationSource, matchedRuleId, crossNote, 'ai',
               ],
             );
-            if (insertStatus === 'review') counts.review++; else counts.confirmed++; _emitSync({ kind: 'progress', runId, stage: 'recorded', detail: { processed: processedCount, total: totalMessages, merchant: item.merchant || '', amountCents: item.amount_cents, txType, status: insertStatus } });
+            if (insertStatus === 'review') counts.review++; else counts.confirmed++; _emitSync({ kind: 'progress', runId, stage: 'recorded', detail: { processed: processedCount, total: totalMessages, merchant: item.merchant || '', amountCents: cents, txType, status: insertStatus } });
           }
         }
       }

@@ -3,14 +3,22 @@
 // next due date as something expected, and the reading of emails as it goes,
 // email by email, into the record the owner watches. All of it leaves with
 // the extension. The shaping is pure and tested in
-// tests/unit/budgetCompanion.test.ts.
+// tests/unit/companionTools.test.ts.
 
-export const BUDGET_COMPANION_SEARCH_SQL = `
-  SELECT t.id, t.merchant, t.amount_cents, t.currency, t.transaction_date, t.status, t.notes, c.name AS category
+const like = (query) => `%${String(query).replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+
+/** Each word of the query must be somewhere in the merchant, the notes or the category. */
+export function budgetCompanionSearch(query, limit) {
+  const words = String(query).split(/\s+/).filter(Boolean).slice(0, 8);
+  const one = `(COALESCE(t.merchant,'') || ' ' || COALESCE(t.notes,'') || ' ' || COALESCE(c.name,'')) LIKE ? ESCAPE '\\'`;
+  return {
+    sql: `SELECT t.id, t.merchant, t.amount_cents, t.currency, t.transaction_date, t.status, t.notes, c.name AS category
   FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-  WHERE t.status IN ('confirmed','review')
-    AND (t.merchant LIKE ? ESCAPE '\\' OR t.notes LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')
-  ORDER BY t.transaction_date DESC LIMIT ?`;
+  WHERE t.status IN ('confirmed','review')${words.map(() => ` AND ${one}`).join('')}
+  ORDER BY t.transaction_date DESC LIMIT ?`,
+    params: [...words.map(like), limit],
+  };
+}
 
 export const BUDGET_COMPANION_RECENT_SQL = `
   SELECT t.id, t.merchant, t.amount_cents, t.currency, t.transaction_date, t.status, t.notes, c.name AS category
@@ -21,7 +29,6 @@ export const BUDGET_COMPANION_BILLS_SQL = `
   SELECT id, display_name, merchant_pattern, cadence, avg_amount_cents, next_due_date
   FROM recurring_series WHERE cancelled = 0 AND next_due_date IS NOT NULL ORDER BY next_due_date`;
 
-const like = (query) => `%${String(query).replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
 /** A stored day ('YYYY-MM-DD') as the start of that day here, not in UTC: the bill is due on his date. */
 export function budgetLocalDay(day) {
@@ -105,7 +112,7 @@ export function budgetRegisterCompanion(api, { all, onSyncEvent, onLedgerChanged
     out.push(companion.registerRecords({
       kind: 'transaction',
       label: 'Transactions',
-      search: async (query, limit) => (await all(BUDGET_COMPANION_SEARCH_SQL, [like(query), like(query), like(query), limit])).map(budgetCompanionRecord),
+      search: async (query, limit) => { const q = budgetCompanionSearch(query, limit); return (await all(q.sql, q.params)).map(budgetCompanionRecord); },
       recent: async (limit) => (await all(BUDGET_COMPANION_RECENT_SQL, [limit])).map(budgetCompanionRecord),
     }));
   }

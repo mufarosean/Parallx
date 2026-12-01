@@ -1,13 +1,22 @@
 // companion.js — what Flashcards tells the companion while it runs: its
 // cards (found by search and read by the AI) and the review that is due as
 // something expected. Both leave with the extension. The shaping is pure and
-// tested in tests/unit/flashcardsCompanion.test.ts.
+// tested in tests/unit/companionTools.test.ts.
 
-export const FC_COMPANION_SEARCH_SQL = `
-  SELECT c.id, c.front, c.back, c.due_at, c.last_reviewed_at, d.name AS deck
+const like = (query) => `%${String(query).replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+
+/** Each word of the query must be somewhere in the card's front, its back or its deck's name. */
+export function fcCompanionSearch(query, limit) {
+  const words = String(query).split(/\s+/).filter(Boolean).slice(0, 8);
+  const one = `(COALESCE(c.front,'') || ' ' || COALESCE(c.back,'') || ' ' || d.name) LIKE ? ESCAPE '\\'`;
+  return {
+    sql: `SELECT c.id, c.front, c.back, c.due_at, c.last_reviewed_at, d.name AS deck
   FROM fc_cards c JOIN fc_decks d ON d.id = c.deck_id
-  WHERE d.archived = 0 AND (c.front LIKE ? ESCAPE '\\' OR c.back LIKE ? ESCAPE '\\')
-  ORDER BY COALESCE(c.last_reviewed_at, 0) DESC LIMIT ?`;
+  WHERE d.archived = 0${words.map(() => ` AND ${one}`).join('')}
+  ORDER BY COALESCE(c.last_reviewed_at, 0) DESC LIMIT ?`,
+    params: [...words.map(like), limit],
+  };
+}
 
 export const FC_COMPANION_RECENT_SQL = `
   SELECT c.id, c.front, c.back, c.due_at, c.last_reviewed_at, d.name AS deck
@@ -19,7 +28,6 @@ export const FC_COMPANION_NEXT_DUE_SQL = `
   WHERE d.archived = 0 AND c.suspended = 0 AND c.state != 'new' AND c.due_at > ?`;
 
 const plain = (s) => String(s ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const like = (query) => `%${String(query).replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
 /** A card as a record: its front is its title, its back its text. */
 export function fcCompanionRecord(row) {
@@ -58,7 +66,7 @@ export function fcRegisterCompanion(api, context, { all, today, onData, now = ()
     context.subscriptions.push(companion.registerRecords({
       kind: 'card',
       label: 'Flashcards',
-      search: async (query, limit) => (await all(FC_COMPANION_SEARCH_SQL, [like(query), like(query), limit])).map(fcCompanionRecord),
+      search: async (query, limit) => { const q = fcCompanionSearch(query, limit); return (await all(q.sql, q.params)).map(fcCompanionRecord); },
       recent: async (limit) => (await all(FC_COMPANION_RECENT_SQL, [limit])).map(fcCompanionRecord),
     }));
   }

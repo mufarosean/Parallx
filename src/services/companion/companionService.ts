@@ -17,6 +17,7 @@ import type { IWorkflowScheduleOwner } from '../workflows/workflowService.js';
 import type { WorkflowCompanionContext } from '../workflows/workflowRunner.js';
 import { CompanionStore, type ICompanionDatabase } from './companionStore.js';
 import { CompanionRunTap } from './companionRunTap.js';
+import { CompanionUndo } from './companionUndo.js';
 import { CompanionToolRegistry, type IFoundRecord, type IRecordSearchOptions, type IToolExpectationProvider, type IToolRecordSource } from './companionTools.js';
 import { currentPeriod, type IPeriod } from './companionSchedule.js';
 import { describeProgress, lastFailure } from './companionProgress.js';
@@ -106,6 +107,20 @@ export class CompanionService extends Disposable {
   private _overdueAtAttach = new Set<string>();
   private readonly _tap: CompanionRunTap;
   private readonly _tools = new CompanionToolRegistry();
+  /** Taking back what a run did: one change, or the whole run. */
+  readonly undo = new CompanionUndo({
+    append: (draft) => this._append(draft),
+    getRecord: (query) => this.getRecord(query),
+    database: () => this._dbRaw,
+    now: () => this._now(),
+    voidAttempt: async (attemptId, why) => {
+      const attempt = await this._db?.getAttemptById(attemptId);
+      if (!attempt) return;
+      await this._db!.saveAttempt({ ...attempt, state: 'void', reason: why, updatedAt: this._now(), endedAt: this._now() });
+      this._onDidChangeExpectations.fire();
+    },
+  });
+  private _dbRaw: ICompanionDatabase | undefined;
   private _toolRuns = 0;
 
   private _queue: Promise<unknown> = Promise.resolve();
@@ -122,10 +137,13 @@ export class CompanionService extends Disposable {
       append: (draft) => this._append(draft),
       rewrite: (entry) => this._rewrite(entry),
       onChatProgress: (binding) => { void this._recheckFromChat(binding); },
+      beginCapture: () => this.undo.begin(),
+      endCapture: (id) => this.undo.end(id),
     });
     this._tools.onDidChange(() => this._onDidChangeExpectations.fire());
     this._register(toDisposable(() => {
       this._tools.dispose();
+      this.undo.dispose();
       this._stopTimer();
       this._routineSub?.dispose();
       this._routines?.setScheduleOwner(undefined);
@@ -138,12 +156,15 @@ export class CompanionService extends Disposable {
   /** The workspace database is open: the Record and expectations live there. */
   attachDatabase(db: ICompanionDatabase): void {
     this._db = new CompanionStore(db, this._now);
+    this._dbRaw = db;
     this._loaded = this._load();
+    void this.undo.prune();
   }
 
   /** The workspace database closed: the loop holds nothing until another opens. */
   detachDatabase(): void {
     this._db = undefined;
+    this._dbRaw = undefined;
     this._expectations.clear();
     this._syncTimer();
     this._onDidChangeExpectations.fire();

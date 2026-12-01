@@ -16,7 +16,7 @@ import type { IRecordDraft, IRecordEntry, IRecordQuery } from './companionTypes.
 
 /** The database layer's undo door (electron/undoLog.cjs through the bridge). */
 export interface IUndoBridge {
-  undo(op: 'begin' | 'end' | 'count' | 'undo' | 'describe' | 'prune' | 'ensure', captureId: string | number, opts?: { force?: boolean }): Promise<{
+  undo(op: 'begin' | 'end' | 'count' | 'undo' | 'check' | 'describe' | 'prune' | 'ensure', captureId: string | number, opts?: { force?: boolean }): Promise<{
     error: { message: string } | null;
     workspace?: unknown;
     extensions?: Array<{ extensionId: string; result?: unknown; error?: string }>;
@@ -183,7 +183,7 @@ export class CompanionUndo {
     const [change] = await this.list({ entryId });
     if (!change) return { undone: 0, conflicts: [{ what: `entry ${entryId}`, why: 'it changed nothing that can be taken back' }] };
     if (change.undone) return { undone: 0, conflicts: [] };
-    return this._undo([change], opts, `what ${change.tool} changed`);
+    return this._undo([change], opts, `what ${change.tool} changed`, { entryId });
   }
 
   /** Take back everything a run changed, newest first. All or nothing, unless forced. */
@@ -191,14 +191,14 @@ export class CompanionUndo {
     if (!target.attemptId && !target.runId) return { undone: 0, conflicts: [{ what: 'the run', why: 'no run was named' }] };
     const changes = (await this.list(target)).filter((c) => !c.undone).reverse();
     if (changes.length === 0) return { undone: 0, conflicts: [] };
-    const result = await this._undo(changes, opts, 'the run');
+    const result = await this._undo(changes, opts, 'the run', target.attemptId ? { attemptId: target.attemptId } : { runId: target.runId });
     if (target.attemptId && result.undone > 0) {
       await this._host.voidAttempt(target.attemptId, 'You took back what this run did.');
     }
     return result;
   }
 
-  private async _undo(changes: readonly IChange[], opts: { force?: boolean }, what: string): Promise<IUndoResult> {
+  private async _undo(changes: readonly IChange[], opts: { force?: boolean }, what: string, asked: Record<string, unknown>): Promise<IUndoResult> {
     if (!this._bridge) return { undone: 0, conflicts: [{ what, why: 'undo is not available in this window' }] };
     const force = opts.force === true;
     // Look first: with a conflict and no force, nothing at all is changed.
@@ -209,7 +209,7 @@ export class CompanionUndo {
         await this._host.append({
           kind: 'note', actor: 'app', ...(changes[0].attemptId ? { attemptId: changes[0].attemptId } : {}),
           text: `Nothing was taken back: ${conflicts.length} ${conflicts.length === 1 ? 'thing has' : 'things have'} changed since (${conflicts.slice(0, 3).map((x) => `${x.what}: ${x.why}`).join('; ')}).`,
-          data: { undoRefused: true, conflicts: conflicts.length },
+          data: { undoRefused: true, conflicts: conflicts.length, asked },
         });
         return { undone: 0, conflicts };
       }
@@ -258,9 +258,10 @@ export class CompanionUndo {
       const now = await this._files?.readFileNow(f.path) ?? null;
       if (hash(now) !== f.after) out.push({ what: f.path, why: now === null ? 'it has been deleted since' : 'it has been changed since' });
     }
-    // The database layer answers a forced-off undo with its conflicts and changes nothing when there are any.
-    const res = await this._bridge!.undo('describe', capture).catch(() => undefined);
-    void res;
+    const res = await this._bridge!.undo('check', capture).catch(() => undefined);
+    for (const { where, r } of this._dbResults(res)) {
+      for (const c of r.conflicts ?? []) out.push({ what: `${where}${c.table} row ${c.row}`, why: c.why });
+    }
     return out;
   }
 

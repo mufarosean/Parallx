@@ -2552,7 +2552,7 @@ ipcMain.handle('database:all', timedDbHandler('database:all', async (_event, sql
 // (electron/undoLog.cjs). `op` is begin, end, count, undo, describe or prune.
 ipcMain.handle('database:undo', async (_event, op, captureId, opts) => {
   try {
-    if (!['begin', 'end', 'count', 'undo', 'describe', 'prune', 'ensure'].includes(op)) {
+    if (!['begin', 'end', 'count', 'undo', 'check', 'describe', 'prune', 'ensure'].includes(op)) {
       return { error: { code: 'INVALID_OP', message: `Unknown undo step: ${op}` } };
     }
     const workspace = databaseManager.isOpen ? await databaseManager.undo(op, captureId, opts) : null;

@@ -15,8 +15,13 @@
 const LOG = 'companion_undo';
 const STATE = 'temp.companion_undo_state';
 
-/** Tables whose rows are never captured: the log itself, and the companion's own record. */
-const NEVER = /^(sqlite_|companion_|_migrations$)/;
+/**
+ * Tables whose rows are never captured: the log itself and the companion's
+ * own record, and the app's own logs, indexes, caches and histories. Those
+ * follow the work; taking a run back must not rewrite them, and a log that
+ * trims itself would read as "changed since" a day later.
+ */
+const NEVER = /^(sqlite_|companion_|_migrations$|activity_log$|chunk_metadata$|indexing_metadata$|chat_messages$|chat_sessions$|conversation_memories$|lineage_classification_cache$|refresh_history$|refresh_pass_state$|semantic_graph_|source_distinctive_terms$|concept_node|page_revisions$|user_preferences$)/;
 /** Shadow tables of virtual tables (full-text and vector indexes) follow their owner. */
 const SHADOW = /_(data|idx|content|docsize|config|chunks|rowids|info|vector_chunks\d*)$/;
 
@@ -133,12 +138,7 @@ function currentImage(db, table, columns, rowid) {
  * the way the capture left it is a conflict: reported and left alone, unless
  * `force`. All or nothing: with a conflict and no force, nothing is changed.
  */
-function undo(db, captureId, opts = {}) {
-  ensureLog(db);
-  const force = opts.force === true;
-  const rows = db.prepare(`SELECT id, tbl, row, op, undo, after FROM ${LOG} WHERE capture = ? AND undone = 0 AND tbl NOT LIKE '@%' ORDER BY id DESC`).all(String(captureId));
-  if (rows.length === 0) return { undone: 0, conflicts: [] };
-
+function conflictsOf(db, captureId, rows) {
   const columnsOf = new Map(capturable(db).map((t) => [t.name, t.columns]));
   // Only the newest change to a row says what it should look like now.
   const seen = new Set();
@@ -158,6 +158,25 @@ function undo(db, captureId, opts = {}) {
       conflicts.push({ table: r.tbl, row: Number(r.row), why: 'it has been changed since' });
     }
   }
+  return conflicts;
+}
+
+function rowsOf(db, captureId) {
+  return db.prepare(`SELECT id, tbl, row, op, undo, after FROM ${LOG} WHERE capture = ? AND undone = 0 AND tbl NOT LIKE '@%' ORDER BY id DESC`).all(String(captureId));
+}
+
+/** What stands in the way of taking a capture back. Changes nothing. */
+function check(db, captureId) {
+  ensureLog(db);
+  return { undone: 0, conflicts: conflictsOf(db, captureId, rowsOf(db, captureId)) };
+}
+
+function undo(db, captureId, opts = {}) {
+  ensureLog(db);
+  const force = opts.force === true;
+  const rows = rowsOf(db, captureId);
+  if (rows.length === 0) return { undone: 0, conflicts: [] };
+  const conflicts = conflictsOf(db, captureId, rows);
   if (conflicts.length > 0 && !force) return { undone: 0, conflicts };
 
   const skip = new Set(force ? conflicts.map((c) => `${c.table}:${c.row}`) : []);
@@ -198,6 +217,7 @@ function run(db, op, captureId, opts) {
     case 'end': return end(db, captureId);
     case 'count': return count(db, captureId);
     case 'undo': return undo(db, captureId, opts);
+    case 'check': return check(db, captureId);
     case 'describe': return describe(db, captureId);
     case 'prune': ensureLog(db); return prune(db, Number(captureId) || 0);
     case 'ensure': ensureLog(db); return null;
@@ -205,4 +225,4 @@ function run(db, op, captureId, opts) {
   }
 }
 
-module.exports = { arm, begin, end, count, undo, describe, prune, capturable, run };
+module.exports = { arm, begin, end, count, undo, check, describe, prune, capturable, run };

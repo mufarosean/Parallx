@@ -13,9 +13,9 @@ import { ICompanionService } from '../../src/services/companion/companionService
 import { registerPlannerWithCompanion } from '../../src/built-in/planner/plannerCompanion';
 import { Emitter } from '../../src/platform/events';
 // @ts-expect-error a plain JS module of the extension
-import { fcCompanionExpectations, fcCompanionRecord } from '../../ext/flashcards/companion.js';
+import { fcCompanionExpectations, fcCompanionRecord, fcCompanionSearch } from '../../ext/flashcards/companion.js';
 // @ts-expect-error a plain JS module of the extension
-import { budgetCompanionBill, budgetCompanionRecord, budgetRegisterCompanion, budgetSyncLine, budgetSyncSummary } from '../../ext/budget/companion.js';
+import { budgetCompanionBill, budgetCompanionRecord, budgetCompanionSearch, budgetRegisterCompanion, budgetSyncLine, budgetSyncSummary } from '../../ext/budget/companion.js';
 
 function database(): ICompanionDatabase {
   const { db } = realSqlite();
@@ -291,5 +291,36 @@ describe('records in Quick Open', () => {
     expect(asked).toEqual(['Record 987']);
     reg.dispose();
     r.companion.dispose();
+  });
+});
+
+describe('a tool\'s own search', () => {
+  it('finds a transaction by two words that are apart, and not by a word that is nowhere', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE categories (id TEXT PRIMARY KEY, name TEXT)`);
+    db.exec(`CREATE TABLE transactions (id TEXT PRIMARY KEY, merchant TEXT, amount_cents INTEGER, currency TEXT, transaction_date TEXT, status TEXT, notes TEXT, category_id TEXT)`);
+    db.exec(`INSERT INTO categories VALUES ('c1', 'Groceries')`);
+    db.exec(`INSERT INTO transactions VALUES ('t1', 'Trader Joe''s', -4321, 'USD', '2026-11-28', 'confirmed', 'weekly shop', 'c1'), ('t2', '100%_OFF Store', -100, 'USD', '2026-11-27', 'confirmed', NULL, NULL)`);
+    const find = (query: string) => { const q = budgetCompanionSearch(query, 10); return (db.prepare(q.sql).all(...q.params) as Array<{ id: string }>).map((r) => r.id); };
+    expect(find('trader groceries')).toEqual(['t1']);
+    expect(find('weekly joe')).toEqual(['t1']);
+    expect(find('trader pharmacy')).toEqual([]);
+    // A percent sign or an underscore in the words is itself, not a wildcard.
+    expect(find('100%_off')).toEqual(['t2']);
+    expect(find('')).toEqual(['t1', 't2']);
+  });
+
+  it('finds a card by words from its front and its back', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE fc_decks (id INTEGER PRIMARY KEY, name TEXT, archived INTEGER DEFAULT 0)`);
+    db.exec(`CREATE TABLE fc_cards (id INTEGER PRIMARY KEY, deck_id INTEGER, front TEXT, back TEXT, due_at INTEGER, last_reviewed_at INTEGER)`);
+    db.exec(`INSERT INTO fc_decks VALUES (1, 'Exam 7', 0), (2, 'Old', 1)`);
+    db.exec(`INSERT INTO fc_cards VALUES (1, 1, 'Chain ladder assumes?', 'Stable development', 0, 5), (2, 2, 'Chain ladder archived', 'x', 0, 9)`);
+    const find = (query: string) => { const q = fcCompanionSearch(query, 10); return (db.prepare(q.sql).all(...q.params) as Array<{ id: number }>).map((r) => r.id); };
+    expect(find('ladder stable')).toEqual([1]);
+    expect(find('exam chain')).toEqual([1]);
+    expect(find('ladder bornhuetter')).toEqual([]);
   });
 });
