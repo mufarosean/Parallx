@@ -239,6 +239,9 @@ service still fires what the loop does not hold. Removal is piece 6.)
    procedure it offers to take over: watched, offered, done with his review,
    done quietly. Thinking while the card is idle. The measure: recurring work
    moved to it and not undone.
+   *Pieces 3, 4 and 5 (its watching part) were built on 2026-12-01; see the
+   master list for what was seen, what was only tested, and what of piece 5
+   is not built. Piece 6 is not started; the master list holds its map.*
 6. **Removal.** What is left of the old build: the cron service, the
    heartbeat's files, the mind folder, the autonomy level and its dial, the
    extra gates, three of the four logs.
