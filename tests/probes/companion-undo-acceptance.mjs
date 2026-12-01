@@ -8,7 +8,7 @@
 //
 // @acceptance: written from the request before the build. The builder does not edit this file.
 //
-// Boots the built app hidden over three new workspaces. Each has canvas
+// Boots the built app hidden over four new workspaces. Each has canvas
 // databases of three quotes dated two days before today's slot, and routines
 // saved as if the app had been closed when their 00:00 slot came, so the app
 // runs them at open with nobody clicking (the pattern of
@@ -36,6 +36,14 @@
 //   W3  one routine (a row, a file, a page). He renames the row in the
 //       database. Undo This Run clicked in the Feed is refused and says so;
 //       Undo Anyway, by Tab and Enter, takes back the rest and leaves his row.
+//   W4  an extension that keeps its own database file (Budget,
+//       <workspace>/.parallx/extensions/budget/data.db; the repo's ext/ is
+//       linked into the app root and Budget turned on). He sets a limit
+//       himself; a background run changes that limit, sets a second one and
+//       adds a rule (Budget's chat tools budget_setBudget and budget_addRule,
+//       none of which uses the network). The run is taken back by its runId
+//       and Budget's tables, read through the app's own bridge to that file,
+//       are as they were; again after the app was closed and opened.
 //
 // The contract the probe holds the build to (names the builder meets):
 // - Record: the "result" entry of a tool call in a followed run carries
@@ -52,12 +60,18 @@
 // - After an undo the Record has a "note", actor "owner", data.undid (the
 //   capture ids taken back) and data.undone (how many changes). After a
 //   refused one a "note", actor "app", data.undoRefused true.
-// - After run() on an attempt its expectation is "void" for the period.
+// - After run() on an attempt its expectation is "void" for the period, and
+//   for the period only: the routine stays enabled.
 // - Feed controls (kit ids): one button per undoable row whose id starts
 //   "agents.feed.undoEntry"; "agents.feed.undoRun" for the latest finished
 //   run that changed something; "agents.feed.undoAnyway" after a refusal.
-// - Covered: rows in the workspace database and in a tool's own tables, files
-//   written or deleted by the AI's file tools. Not offered: shell commands.
+// - Covered: rows in the workspace database (a built-in tool's tables too),
+//   rows in every extension's own database file, files written or deleted by
+//   the AI's file tools. Not offered: shell commands.
+// - A conflict's `what` names the thing by its own name where it has one (a
+//   row's title, a file's path), `why` says it was changed or deleted since;
+//   the refusal's note in the Record carries those words in its text.
+// - An Undo control's accessible name says what it undoes.
 //
 // Readings the probe took where the request leaves room:
 // - entryId is the id of a Record entry of that run that names the call's
@@ -74,7 +88,24 @@
 // - A conflict is named when the answer's what/why contains the file's name,
 //   or the row's title (the run's or his).
 // - "Said in the Feed": the words of the Record's refusal note are on screen,
-//   and "agents.feed.undoAnyway" is there.
+//   the row's own title (his, or the run's) is in the Feed's text on screen
+//   because of that refusal (it is on screen more often than before Undo was
+//   pressed, or in more feed rows that hold the refusal's words), and
+//   "agents.feed.undoAnyway" is there.
+// - "Void for the period" and not switched off for good: the expectation's
+//   view has state "void" AND carries that attempt's id (one switched off has
+//   no attempt), AND IWorkflowService.getWorkflow(id).enabled is true.
+// - A name "says what it undoes" when it holds the tool's id as the model
+//   sees it (canvas_add_database_row), or that id's words in any case or
+//   spacing (Add Database Row), or the plain word for the thing: "row",
+//   "file" (or the file's name), "page" (or the page's title); and it is not
+//   only "Undo" and a number. Each of the three names must say its own tool:
+//   the one its feed row shows where the row shows one, else the three names
+//   must pair off with the three tools.
+// - An extension's database is read through the bridge the app itself uses
+//   (window.parallxElectron.extensionDatabase.all('budget', sql, params));
+//   "as it was" is every column of every row of Budget's `budgets` and
+//   `categorization_rules`, ids and dates too.
 // - The Feed's controls act at once. If a dialog asks first, the probe
 //   presses its confirming button and goes on.
 // - A control hidden until its row is pointed at is allowed: the probe points
@@ -90,11 +121,14 @@
 // What this cannot show here: the owner's model (the stand-in always makes
 // the calls it is told to); a real day passing (the probe closes the app and
 // opens it again: the check is that Undo works from what is stored on disk;
-// the day itself is for a unit test with an injected clock); web and MCP
+// the day itself is for a unit test with an injected clock); that the routine
+// is owed again the next day (the same: it needs a clock; what is checked is
+// that it is void with its attempt, still enabled, and not run on a wake, now
+// and after the app was closed and opened); web and MCP
 // calls (no network: the shell's `echo` stands for what left the machine);
 // the system trash holding the file; Windows.
 // Needs port 11434 free (stop Ollama first on the owner's machine) and must
-// not be started in the last 40 minutes before local midnight. About 6 minutes.
+// not be started in the last 40 minutes before local midnight. About 8 minutes.
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/companion-undo-acceptance.mjs [outDir]
 import fs from 'node:fs/promises';
@@ -225,7 +259,7 @@ async function settle(quiet = 6000, max = 150_000) {
 
 // ── The app ─────────────────────────────────────────────────────────────────
 let app; let page; let scn;
-async function scenario(name, files = {}) {
+async function scenario(name, files = {}, ext = false) {
   const dir = path.join(root, name);
   scn = { name, appRoot: path.join(dir, 'app'), workspace: path.join(dir, 'workspace') };
   for (const d of [path.join(scn.appRoot, 'data/chromium-cache'), path.join(scn.workspace, '.parallx')]) await fs.mkdir(d, { recursive: true });
@@ -234,6 +268,8 @@ async function scenario(name, files = {}) {
   await fs.writeFile(path.join(scn.workspace, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: false } } }));
   // His files, as they were before any run.
   for (const [rel, text] of Object.entries(files)) { await fs.mkdir(path.dirname(path.join(scn.workspace, rel)), { recursive: true }); await fs.writeFile(path.join(scn.workspace, rel), text); }
+  // The repo's extensions, where the app looks for them (<appRoot>/ext), for the workspace that needs one.
+  if (ext) { try { await fs.symlink(path.join(repo, 'ext'), path.join(scn.appRoot, 'ext'), 'junction'); } catch { /* there already */ } }
   sim.requests.length = 0; sim.lastAt = Date.now(); sim.scripts = {};
   console.log(`\n[${name}] workspace ${scn.workspace}`);
 }
@@ -286,6 +322,17 @@ const sql = async (query, params = []) => { const r = await call('IDatabaseServi
 /** The titles of a canvas database's rows, read from the workspace database. */
 const rowsOf = async (databaseId) => (await sql('SELECT p.title AS title FROM database_pages dp JOIN pages p ON p.id = dp.page_id WHERE dp.database_id = ? AND p.is_archived = 0 ORDER BY dp.sort_order', [databaseId])).map((r) => r.title);
 const pageTitles = async () => (await sql('SELECT title FROM pages WHERE is_archived = 0 ORDER BY title, id')).map((r) => r.title);
+/** An extension's own database file, read through the bridge the app itself uses: rows, or { error }. */
+const extRows = (extension, query, params = []) => page.evaluate(async ({ extension, query, params }) => {
+  const b = window.parallxElectron?.extensionDatabase;
+  if (!b?.all) return { error: 'window.parallxElectron.extensionDatabase is not there' };
+  try { const r = await b.all(extension, query, params); return r?.error ? { error: r.error.message ?? String(r.error) } : JSON.parse(JSON.stringify(r?.rows ?? [])); } catch (e) { return { error: String(e?.message || e).slice(0, 200) }; }
+}, { extension, query, params });
+const hasTool = (name) => page.evaluate((name) => !!window.__parallx_workbench__._services.get({ id: 'ILanguageModelToolsService' }).getTool(name), name);
+/** The routine as the app holds it. */
+const routineDoc = async (id) => (await call('IWorkflowService', 'getWorkflow', id)).value ?? null;
+/** Void for this period and not switched off: the view is "void" with that attempt, and the routine is enabled. */
+const voidForPeriod = async (routineId, attemptId) => { const e = await expectationOf(routineId); return e?.state === 'void' && typeof attemptId === 'string' && e.attemptId === attemptId && (await routineDoc(routineId))?.enabled === true; };
 const tasks = async () => (await sql('SELECT title, status FROM planner_tasks ORDER BY title, id')).map((r) => [r.title, r.status]);
 const tool = (name, args) => page.evaluate(async ({ name, args }) => {
   const tools = window.__parallx_workbench__._services.get({ id: 'ILanguageModelToolsService' });
@@ -351,6 +398,30 @@ const control = (id) => page.evaluate((id) => {
 }, id);
 const clickControl = async (id) => { const c = await control(id); if (!c) return false; await page.mouse.click(c.x, c.y); return true; };
 const feedText = async () => (await control('agents.feed.list'))?.text ?? null;
+/** The words of each row of the Feed, as on screen. */
+const feedRows = () => page.evaluate(() => { const list = Array.from(document.querySelectorAll('[data-px-id="agents.feed.list"]')).find((e) => e.getClientRects().length); return Array.from(list?.querySelectorAll('[role="listitem"]') ?? []).map((r) => r.innerText ?? ''); });
+const timesIn = (text, word) => norm(text).split(norm(word)).length - 1;
+/**
+ * What an Undo control's name must say, by tool: the id as the model sees it
+ * (or its words, any case or spacing), or the plain word for the thing.
+ */
+const NAME_SAYS = {
+  canvas_add_database_row: { words: /\brows?\b/i, own: [Q4] },
+  fs_write_file: { words: /\bfiles?\b/i, own: ['feed-new.md'] },
+  canvas_create_page: { words: /\bpages?\b/i, own: [FEED_PAGE] },
+};
+const nameSays = (name, toolId) => alnum(name).includes(alnum(toolId)) || alnum(name).includes(alnum(toolId.replace(/^[a-z]+_/, ''))) || NAME_SAYS[toolId].words.test(name) || NAME_SAYS[toolId].own.some((w) => norm(name).includes(norm(w)));
+/** Only "Undo" and a number (or nothing more than that) says nothing. */
+const saysOnlyUndo = (name) => alnum(name).replace(/undo/g, '').replace(/[0-9]/g, '').length === 0;
+/** The tool a feed row shows, when it shows exactly one of the three. */
+const toolOfRow = (row) => { const hit = Object.keys(NAME_SAYS).filter((t) => alnum(row).includes(alnum(t)) || NAME_SAYS[t].own.some((w) => norm(row).includes(norm(w)))); return hit.length === 1 ? hit[0] : null; };
+/** Each name says its own tool: the one its row shows, else the names pair off with the tools one to one. */
+function namesSayTheirTools(controls) {
+  const toolIds = Object.keys(NAME_SAYS);
+  if (controls.length !== toolIds.length || controls.some((c) => saysOnlyUndo(c.name))) return false;
+  const perms = (a) => (a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])));
+  return perms(toolIds).some((p) => controls.every((c, i) => nameSays(c.name, p[i]) && (toolOfRow(c.row) === null || toolOfRow(c.row) === p[i])));
+}
 const openFeed = async () => { const r = await run('companion.openFeed'); await wait(900); return r; };
 /**
  * The Feed's undo controls, in document order: { n, id, name, tag, live, row }.
@@ -678,7 +749,7 @@ try {
     check('3. the page it created is gone, and the page it rewrote is back to his words exactly', whole.ok && !(await pageTitles()).includes(AI_PAGE) && (await pageWords(planId)) === planBefore && !(await pageWords(planId)).includes(NEW_PLAN), { made: (await pageTitles()).includes(AI_PAGE), plan: await pageWords(planId), was: planBefore });
     check('4. the file it overwrote is back to exactly its earlier content, byte for byte (journal.md, read from disk)', files['notes/journal.md'] === OLD_J, files['notes/journal.md']);
     check('4. the file it created is gone from the workspace (new-by-ai.md), and the file it deleted is back with its content (old-list.md)', whole.ok && files['notes/new-by-ai.md'] === undefined && files['notes/old-list.md'] === OLD_L, { files: Object.keys(files), oldList: files['notes/old-list.md'] ?? null });
-    check('5. a tool\'s own data: the Planner task the run made is gone, his task the run completed is "planned" again, and the Planner no longer holds the run\'s task as an expectation', same(await tasks(), [[OWNER_TASK, 'planned']]) && !(await aiTaskHeld()), { tasks: await tasks(), held: await aiTaskHeld() });
+    check('5. a built-in tool\'s own tables (they are in the workspace database; an extension\'s own database file is W4): the Planner task the run made is gone, his task the run completed is "planned" again, and the Planner no longer holds the run\'s task as an expectation', same(await tasks(), [[OWNER_TASK, 'planned']]) && !(await aiTaskHeld()), { tasks: await tasks(), held: await aiTaskHeld() });
     const expectFiles = { ...filesRun, 'notes/journal.md': OLD_J, 'notes/old-list.md': OLD_L };
     delete expectFiles['notes/new-by-ai.md']; delete expectFiles['notes/third.md'];
     const expectTitles = titlesRun.filter((t) => ![Q1, Q2, Q3, AI_PAGE].includes(t));
@@ -689,6 +760,7 @@ try {
     // 7. Not owed again.
     const exp2 = await expectationOf('wf-2');
     check('7. after the whole run was taken back its expectation is "void" for the period, not due', exp2?.state === 'void', exp2);
+    check('7. void for this period only, not switched off for good: the expectation still carries that run\'s attempt (its view has attemptId, which one switched off has not) and the routine is still enabled (IWorkflowService.getWorkflow("wf-2").enabled true)', exp2?.state === 'void' && !!a2 && exp2.attemptId === a2 && (await routineDoc('wf-2'))?.enabled === true, { expectation: exp2, attempt: a2, routineEnabled: (await routineDoc('wf-2'))?.enabled ?? 'no routine' });
     await wait(8000); // the loop is left to itself
     const m7 = sim.requests.length;
     const w1 = await wake('probe: after the run was undone');
@@ -734,6 +806,22 @@ try {
   }
   await close();
 
+  // 7 again, after the app was closed and opened: still void for the period, still enabled, still not run.
+  {
+    const m7 = sim.requests.length;
+    await launch();
+    await settle(8000);
+    const w1 = await wake('probe: after the undo and a restart');
+    const w2 = await wake('probe: and once more');
+    await settle(5000);
+    const exp2 = await expectationOf('wf-2');
+    const asked = turns(m7).filter((r) => r.json.includes('PROBE-U2')).length;
+    console.log('  -- new behaviour --');
+    check('7. after the app was closed and opened the undone routine is still void for this period only: state "void", the same attempt on its view, the routine still enabled', exp2?.state === 'void' && !!a2 && exp2.attemptId === a2 && (await routineDoc('wf-2'))?.enabled === true, { expectation: exp2, attempt: a2, routineEnabled: (await routineDoc('wf-2'))?.enabled ?? 'no routine' });
+    check('7. and after that restart the loop still does not run it: the open itself and two "companion.wake" ask the model nothing for it, no row is added, it stays void and enabled', await voidForPeriod('wf-2', a2) && w1.ok && w2.ok && u2.reruns === 0 && u2.started === 1 && asked === 0 && same(await rowsOf(db2), SEEDED), { state: (await expectationOf('wf-2'))?.state, w1, w2, reruns: u2.reruns, started: u2.started, requestsNamingIt: asked, rows: await rowsOf(db2) });
+    await close();
+  }
+
   // ════ W2: from the Feed ════════════════════════════════════════════════════
   await scenario('W2-feed', { 'notes/untouched.md': KEEP });
   await launch();
@@ -768,7 +856,8 @@ try {
     const runCtl = () => liveOf(ctl, 'agents.feed.undoRun');
     await shot('W2-feed-undo-dark.png');
     check('10. after the reopen the Feed has one Undo control for each call that changed something (three: ids start "agents.feed.undoEntry"), each a button inside a row of the feed', entryCtl().length === 3 && entryCtl().every((c) => (c.tag === 'BUTTON' || c.role === 'button') && c.row.length > 0), ctl);
-    check('10. each has an accessible name, and the three names differ (each says what it undoes)', entryCtl().length === 3 && entryCtl().every((c) => c.name.length > 0) && new Set(entryCtl().map((c) => norm(c.name))).size === 3, entryCtl().map((c) => c.name));
+    check('10. each has an accessible name and the three names differ', entryCtl().length === 3 && entryCtl().every((c) => c.name.length > 0) && new Set(entryCtl().map((c) => norm(c.name))).size === 3, entryCtl().map((c) => c.name));
+    check('10. each name says what it undoes: it holds its own call\'s tool (canvas_add_database_row, fs_write_file, canvas_create_page: the id, its words, or the plain word row / file / page) and is not only "Undo" and a number', entryCtl().length === 3 && namesSayTheirTools(entryCtl()), entryCtl().map((c) => ({ name: c.name, rowShows: toolOfRow(c.row), onlyUndo: saysOnlyUndo(c.name) })));
     check('10. the finished run that changed something has "agents.feed.undoRun", one button, named', runCtl().length === 1 && runCtl()[0].name.length > 0 && (runCtl()[0].tag === 'BUTTON' || runCtl()[0].role === 'button'), ctl.filter((c) => c.id.startsWith('agents.feed.undoRun')));
     check('11. no Undo is offered on the shell call or on the read: no undo control sits in a row of `echo` or of canvas_query_database, while the three others are there', entryCtl().length === 3 && !ctl.some((c) => c.id.startsWith('agents.feed.undoEntry') && (c.row.includes(SHELL) || c.row.includes('terminal_run_command') || c.row.includes('canvas_query_database') || SEEDED.every((q) => c.row.includes(q)))), ctl.map((c) => [c.id, c.row.slice(0, 60)]));
     const reached = await tabReach();
@@ -827,7 +916,7 @@ try {
     await wait(1200);
     check('10. Undo This Run, by Tab and Enter only: what was left of the run is taken back (the row, the file and the page are all gone now), his row and the three older rows stay, untouched.md is as it was', !!keyedRun && same(await state4(), { row: false, file: false, page: false, his: true, rows: 4 }) && (await fileText('notes/untouched.md')) === KEEP, { keyed: keyedRun, state: await state4() });
     note = ownerNote(await notesAfter(mark));
-    check('10. it did what the command does: his note in the Record with the one capture id that was left, every change of the run listed as undone, and the routine\'s expectation "void"', !!keyedRun && !!note && note.data.undid.length === 1 && ((await undoList({ attemptId: a4 })) ?? []).length === 3 && (await undoList({ attemptId: a4 })).every((i) => i.undone) && (await expectationOf('wf-1'))?.state === 'void', { note: note ?? (await notesAfter(mark)), state: (await expectationOf('wf-1'))?.state });
+    check('10. it did what the command does: his note in the Record with the one capture id that was left, every change of the run listed as undone, and the routine\'s expectation "void" for this period (its attempt on the view, the routine still enabled)', !!keyedRun && !!note && note.data.undid.length === 1 && ((await undoList({ attemptId: a4 })) ?? []).length === 3 && (await undoList({ attemptId: a4 })).every((i) => i.undone) && (await expectationOf('wf-1'))?.state === 'void' && await voidForPeriod('wf-1', a4), { note: note ?? (await notesAfter(mark)), expectation: await expectationOf('wf-1'), attempt: a4, routineEnabled: (await routineDoc('wf-1'))?.enabled ?? 'no routine' });
     await shot('W2-feed-all-undone.png');
 
     // Twice, from the Feed: nothing is left to take back.
@@ -877,6 +966,9 @@ try {
     await wait(600);
     let ctl = await feedUndo();
     mark = await lastId();
+    // What the Feed says before Undo is asked for here (the command's refusal above is already in it).
+    const feedWas = (await feedText()) ?? '';
+    const rowsWere = await feedRows();
     const runBtn = liveOf(ctl, 'agents.feed.undoRun')[0];
     const clicked = runBtn ? await clickFeedUndo(runBtn.n) : 'no "agents.feed.undoRun" to click';
     await wait(1000);
@@ -885,7 +977,17 @@ try {
     const anyway = liveOf(ctl, 'agents.feed.undoAnyway');
     check('10. Undo This Run, clicked in the Feed, is refused the same way: nothing changed, and the Record has a new refusal note', clicked === true && same(await state5(), kept5) && !!no && !ownerNote(await notesAfter(mark)), { clicked, state: await state5(), notes: await notesAfter(mark) });
     const feed = (await feedText()) ?? '';
-    check('10. the conflict is said in the Feed: the refusal\'s own words are on screen, and they name the row', clicked === true && !!no && norm(no.text).length > 0 && alnum(feed).includes(alnum(no.text).slice(0, 16)) && (JSON.stringify(no).includes(HIS_TITLE) || JSON.stringify(no).includes(Q5)), { note: no, feedTail: feed.slice(-300) });
+    check('10. the conflict is said in the Feed: the refusal\'s own words are on screen', clicked === true && !!no && norm(no.text).length > 0 && alnum(feed).includes(alnum(no.text).slice(0, 16)), { note: no, feedTail: feed.slice(-300) });
+    {
+      // The row's own title, in the Feed's text on screen, there because of this refusal.
+      const rowsNow = await feedRows();
+      const opening = no ? alnum(no.text).slice(0, 16) : null;
+      const said = [HIS_TITLE, Q5].map((title) => {
+        const inRefusalRow = (rows) => (opening ? rows.filter((r) => norm(r).includes(norm(title)) && alnum(r).includes(opening)).length : 0);
+        return { title, onScreenBefore: timesIn(feedWas, title), onScreenNow: timesIn(feed, title), refusalRowsBefore: inRefusalRow(rowsWere), refusalRowsNow: inRefusalRow(rowsNow) };
+      });
+      check('10. and the Feed names the row there, on screen: the row\'s own title (his, or the run\'s) is in the Feed\'s text because of this refusal (more often than before Undo was pressed, or in one more feed row that holds the refusal\'s words)', clicked === true && !!no && said.some((t) => t.onScreenNow > 0 && (t.onScreenNow > t.onScreenBefore || t.refusalRowsNow > t.refusalRowsBefore)), { said, note: no?.text ?? null, feedTail: feed.slice(-300) });
+    }
     const reached = await tabReach();
     const hit = anyway[0] ? await page.evaluate((n) => { const el = document.querySelectorAll('[data-px-id^="agents.feed.undo"]')[n]; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 0 && !!h && (h === el || el.contains(h)); }, anyway[0].n) : false;
     check('10. with a way to do it anyway: "agents.feed.undoAnyway", one button, named, reached by Tab and open to a click', anyway.length === 1 && anyway[0].name.length > 0 && (anyway[0].tag === 'BUTTON' || anyway[0].role === 'button') && reached.includes(anyway[0].n) && hit, { controls: ctl.map((c) => [c.n, c.id, c.name, c.live]), reachedByTab: reached, hit });
@@ -901,6 +1003,67 @@ try {
     check('6. the Record has his note of it with the two capture ids taken back (the file\'s and the page\'s), and the row\'s change is still listed as not undone', !!keyed && !!note && note.data.undid.length === 2 && list5.length === 3 && same(list5.map((i) => i.undone), [false, true, true]) && same([...note.data.undid].sort(), list5.filter((i) => i.undone).map((i) => i.capture).sort()), { note: note ?? (await notesAfter(mark)), list: list5.map((i) => [i.tool, i.undone]) });
     check('10. and Undo Anyway is no longer offered', !!keyed && liveOf(await feedUndo(), 'agents.feed.undoAnyway').length === 0, (await feedUndo()).map((c) => [c.id, c.live]));
     await shot('W3-feed-forced.png');
+  }
+  await close();
+
+  // ════ W4: an extension that keeps its own database file ════════════════════
+  await scenario('W4-extension', { 'notes/untouched.md': KEEP }, true);
+  await launch();
+  await useModel();
+  await call('IToolEnablementService', 'setEnablement', 'parallx.budget', true);
+  const budgetOn = await until(async () => (await hasTool('budget_setBudget')) && (await hasTool('budget_addRule')) && (await hasTool('budget_listCategories')) && Array.isArray(await extRows('budget', 'SELECT id FROM categories')), 40_000, 500);
+  const BUDGETS = 'SELECT b.*, c.name AS category FROM budgets b JOIN categories c ON c.id = b.category_id ORDER BY c.name, b.month_key, b.id';
+  const RULES = 'SELECT * FROM categorization_rules ORDER BY pattern, id';
+  const budgetState = async () => ({ budgets: await extRows('budget', BUDGETS), rules: await extRows('budget', RULES), categories: await extRows('budget', 'SELECT id, name, archived, monthly_limit_cents FROM categories ORDER BY id') });
+  const limits = (st) => (Array.isArray(st.budgets) ? st.budgets.map((b) => [b.category, b.limit_cents]) : st.budgets);
+  // His own limit, set before any run (the tool's handler called by the probe is not a followed run).
+  const his = await tool('budget_setBudget', { category: 'Groceries', amount: 400 });
+  await wait(500);
+  const budgetWas = await budgetState();
+  const titlesWere = await pageTitles();
+  const budgetFile = path.join(scn.workspace, '.parallx/extensions/budget/data.db');
+  const inWorkspaceDb = await sql("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('budgets', 'categorization_rules')");
+  console.log('  -- set-up (passes before and after) --');
+  check('W4 set-up: Budget is on and keeps its own database file (.parallx/extensions/budget/data.db; the workspace database has no `budgets` table); in it, his Groceries limit of $400 and no rule', !!budgetOn && !his.isError && !!(await fs.stat(budgetFile).catch(() => null)) && inWorkspaceDb.length === 0 && same(limits(budgetWas), [['Groceries', 40000]]) && same(budgetWas.rules, []) && Array.isArray(budgetWas.categories) && budgetWas.categories.length > 5, { on: !!budgetOn, his: his.content.slice(0, 160), file: !!(await fs.stat(budgetFile).catch(() => null)), inWorkspaceDb, budgets: limits(budgetWas), rules: budgetWas.rules });
+  {
+    script('PROBE-EXT', [
+      ['budget_listCategories', {}],
+      ['budget_setBudget', { category: 'Groceries', amount: 555 }],
+      ['budget_setBudget', { category: 'Dining', amount: 77 }],
+      ['budget_addRule', { merchant: 'PROBEMART', category: 'Groceries' }],
+    ], 'PROBE-EXT-FINAL the budget is set.');
+    const WRITES = ['budget_setBudget', 'budget_setBudget', 'budget_addRule'];
+    const markX = await lastId();
+    const known = new Set(((await undoList({})) ?? []).map((i) => i.entryId));
+    const bg = await run('chat.runBackgroundPrompt', { text: 'PROBE-EXT Set the budget.', origin: 'dashboard', originLabel: 'Probe Widget' });
+    await until(() => sim.scripts['PROBE-EXT'].finals > 0, 60_000);
+    await settle(3000);
+    const ran = await budgetState();
+    const recX = (await record()).filter((e) => e.id > markX);
+    const callsX = callsOf(recX);
+    const writesX = callsX.filter((c) => WRITES.includes(c.tool));
+    check('W4 set-up: a background run ("chat.runBackgroundPrompt", origin "dashboard") called Budget\'s tools with nobody approving and Budget\'s own database changed: Groceries is $555, Dining $77, a rule for PROBEMART; the Record has the three calls and their results', bg.ok && same(limits(ran), [['Dining', 7700], ['Groceries', 55500]]) && Array.isArray(ran.rules) && ran.rules.length === 1 && ran.rules[0].pattern === 'PROBEMART' && same(writesX.map((c) => c.tool), WRITES) && writesX.every((c) => !!c.result && c.result.data?.isError !== true), { bg, budgets: limits(ran), rules: Array.isArray(ran.rules) ? ran.rules.map((r) => r.pattern) : ran.rules, calls: callsX.map((c) => [c.tool, c.result?.data?.isError, String(c.result?.text ?? '').slice(0, 60)]) });
+    console.log('  -- new behaviour --');
+    check('5. an extension\'s own database: each of the three Budget calls that wrote says so in its "result" entry (data.changes > 0, data.capture a string, three different ones), and the read (budget_listCategories) carries neither', writesX.length === 3 && writesX.every(saysChanged) && new Set(writesX.map((c) => c.result.data.capture)).size === 3 && callsX.filter((c) => c.tool === 'budget_listCategories').length === 1 && callsX.filter((c) => c.tool === 'budget_listCategories').every(saysNothing), brief(callsX));
+    const fresh = ((await undoList({})) ?? []).filter((i) => !known.has(i.entryId));
+    const runId = fresh[0]?.runId ?? recX.find((e) => typeof e.data?.runId === 'string')?.data.runId;
+    check('5. undo.list lists those three changes with the run\'s runId, oldest first, with the Record\'s capture ids, none undone', listMatches(fresh, writesX, recX, undefined) && fresh.every((i) => i.undone === false && typeof i.runId === 'string' && i.runId === fresh[0].runId), fresh.length ? fresh : await undo('list', {}));
+    const markU = await lastId();
+    const back = await undo('run', { runId });
+    await wait(800);
+    const after = await budgetState();
+    check('5. undo.run({ runId }) answers { undone > 0, conflicts: [] }', answer(back)?.undone > 0 && answer(back).conflicts.length === 0, back);
+    check('5. and Budget\'s own tables are what they were before the run, every column of every row: his Groceries limit is $400 again (the same row, its dates too), the Dining limit is gone, the rule is gone, the categories are untouched', answer(back)?.undone > 0 && same(after, budgetWas) && same(limits(after), [['Groceries', 40000]]), { budgets: limits(after), rules: Array.isArray(after.rules) ? after.rules.map((r) => r.pattern) : after.rules, sameRows: same(after.budgets, budgetWas.budgets), sameCategories: same(after.categories, budgetWas.categories) });
+    const noteX = ownerNote(await notesAfter(markU));
+    check('5. the Record has his note of it with the three capture ids, and the list says all three are undone', !!noteX && writesX.every(saysChanged) && same([...noteX.data.undid].sort(), writesX.map((c) => c.result.data.capture).sort()) && noteX.data.undone === answer(back)?.undone && ((await undoList({ runId })) ?? []).length === 3 && (await undoList({ runId })).every((i) => i.undone === true), noteX ?? (await notesAfter(markU)));
+    check('5. nothing outside Budget was changed by it: the workspace\'s file is as it was and no page was made', answer(back)?.undone > 0 && same(await filesOf(), { 'notes/untouched.md': KEEP }) && same(await pageTitles(), titlesWere), { files: Object.keys(await filesOf()), pages: await pageTitles() });
+    // Closed and opened: what Budget's file holds is the undone state.
+    await close();
+    await launch();
+    await call('IToolEnablementService', 'setEnablement', 'parallx.budget', true);
+    await until(async () => (await hasTool('budget_setBudget')) && Array.isArray(await extRows('budget', 'SELECT id FROM categories')), 40_000, 500);
+    const reopened = await budgetState();
+    check('5. after the app was closed and opened Budget\'s database file still holds that: his $400 limit alone, no rule, the change still listed as undone', answer(back)?.undone > 0 && same(reopened, budgetWas) && ((await undoList({ runId })) ?? []).length === 3 && (await undoList({ runId })).every((i) => i.undone === true), { budgets: limits(reopened), rules: Array.isArray(reopened.rules) ? reopened.rules.map((r) => r.pattern) : reopened.rules, list: (await undoList({ runId }))?.map((i) => [i.tool, i.undone]) ?? 'no list' });
   }
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
