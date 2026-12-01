@@ -7234,7 +7234,7 @@ async function budgetSync(api, opts = {}) {
       }
       if (cls.malformed) counts.malformed++;
       else if (!cls.is_transaction && !cls.is_balance) counts.classifiedOther++;
-      _emitSync({ kind: 'progress', runId, stage: 'classified', detail: { processed: processedCount, total: totalMessages, subject: msg.subject || '', from: msg.from || '', taken: cls.malformed ? 'unreadable' : cls.is_transaction ? 'a transaction' : cls.is_balance ? 'a balance' : 'neither a transaction nor a balance' } });
+      _emitSync({ kind: 'progress', runId, stage: 'classified', detail: { processed: processedCount, total: totalMessages, subject: msg.subject || '', from: msg.from || '', taken: cls.malformed ? 'unreadable' : cls.is_transaction ? 'a transaction' : cls.is_balance ? 'a balance' : 'something else (not a transaction or a balance)' } });
 
       await db.run(
         `INSERT INTO email_imports (gmail_message_id, received_at, raw_subject, raw_snippet, is_transaction, is_balance, classifier_model, processed_at, malformed)
