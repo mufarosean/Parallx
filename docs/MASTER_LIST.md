@@ -2045,6 +2045,36 @@ Modularity, for the build: Study asks each tool through a contribution
 point (a tool says which kinds of file it takes in for a subject and
 what it made), so a tool that is off is a line that is not there.
 
+**His word on version 3 (2026-12-01):** "I don't think it matters when
+exams are scoped, let the user choose. Sure task whatever. You are worried
+about the wrong things. The core is what we should focus on." "One of the
+things I did for Exam 7 was generate 15 or so quizzes with randomized
+questions aimed at full exam coverage; these were super helpful in the
+second to last phase of study." So: practice exams are placed by him; a
+task not done stays on Today until he moves it (Claude's call, his "sure").
+
+**The core, in the order it is built (Claude's, 2026-12-01):**
+1. *A subject from its syllabus.* The syllabus read by his model into a
+   Papers database (section, paper, source link); a notes database with a
+   page per paper; his folders matched file by file to papers (guide,
+   recipes, source) and to the whole exam (workbook, cookbook, cards,
+   practice exams). Study's Units become these papers.
+2. *The materials brought into the tools, by paper,* through a contribution
+   point each tool registers (Worksheets: the Problems Workbook and the
+   Cookbook through its existing import; Flashcards: the cards PDF through
+   its existing import). Each tool's items carry their paper.
+3. *The plan places the work.* Phases as rules over each paper's material
+   (read the guide, notes, recipes and problems, everything mixed, the hard
+   ones, practice exams where he puts them), sized from what was brought
+   in, making each day's tasks.
+4. *Today.* The tasks, each opening its tool at the right place; done
+   writes back to the plan and the Work Log.
+5. *Coverage quizzes.* About 15 quizzes of randomized problems that
+   together cover the whole bank, every paper in each, drawn without
+   repeats until the bank is used; placed in the second-to-last phase and
+   worked in Worksheets' quizzes. Worksheets today shuffles a set filtered
+   by paper (`practiceSession.ts`); a series built for coverage is new.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
