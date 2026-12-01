@@ -635,11 +635,27 @@ try {
     const all = await expectations();
     const routine = all.find((e) => e.sourceRoutineId === 'wf-guard');
     check('4. beside them the routine\'s expectation keeps sourceRoutineId and has no toolId, and no tool-held one has a sourceRoutineId', mine.length === 3 && !!routine && (routine.toolId === undefined || routine.toolId === null) && mine.every((e) => e.sourceRoutineId === undefined || e.sourceRoutineId === null), all);
-    const from = sim.requests.length;
+    // Rewritten by the verifier after piece 4 (Noticing, which the owner asked for: "A missed or surprising
+    // expectation is a reason to act or speak"): a past-due tool-held expectation now gets exactly one noticing
+    // turn, where piece 2 had none. What the check protected is kept: the loop starts no attempt at the tool's
+    // work and does not settle the tool's expectation.
+    const pastId = `tool:${GIZMOS}:x-past`;
+    const pastObjective = GIZMO_DATA.expectations[0].objective;
+    const askedFor = () => turns().filter((r) => r.json.includes(pastObjective));
+    const noticed = async () => (await record()).filter((e) => e.kind === 'wake' && e.data?.noticing === true && Array.isArray(e.data?.reasons) && J(e.data.reasons).includes(pastId));
+    const attempted = async () => (await record()).filter((e) => (e.kind === 'wake' && typeof e.data?.tries === 'number' && (e.expectationId === pastId || String(e.attemptId ?? '').startsWith(`${pastId}@`))) || String(e.attemptId ?? '').startsWith(`${pastId}@`));
     const woke = await wake('probe: is anything due?');
     await settle(3000);
-    const after = (await heldBy(GIZMOS)).find((e) => e.id === `tool:${GIZMOS}:x-past`);
-    check('4. the loop woken ("companion.wake") runs no model turn for a tool-held expectation: it is still "due" and the model was not asked', woke.ok && after?.state === 'due' && turns(from).length === 0, { woke, state: after?.state ?? 'not listed', modelRequests: turns(from).length });
+    const after = (await heldBy(GIZMOS)).find((e) => e.id === pastId);
+    const asked1 = askedFor().length; const noticed1 = await noticed(); const attempted1 = await attempted();
+    const from2 = sim.requests.length;
+    const woke2 = await wake('probe: is anything due, again?');
+    await settle(3000);
+    const after2 = (await heldBy(GIZMOS)).find((e) => e.id === pastId);
+    check('4. the loop woken ("companion.wake") gives a past-due tool-held expectation exactly one noticing turn and does none of the tool\'s work: the model is asked once for it, the Record has one "wake" with data.noticing true naming it in data.reasons and no "wake" with data.tries (no attempt) for it, it is still "due" and still the tool\'s; a second wake asks the model nothing more',
+      woke.ok && asked1 === 1 && noticed1.length === 1 && attempted1.length === 0 && after?.state === 'due' && after?.toolId === GIZMOS
+      && woke2.ok && turns(from2).length === 0 && askedFor().length === 1 && (await noticed()).length === 1 && (await attempted()).length === 0 && after2?.state === 'due' && after2?.toolId === GIZMOS,
+      { woke, woke2, askedOnce: asked1, noticingWakes: noticed1.map((e) => [e.id, e.data?.reasons]), attemptEntries: attempted1.map((e) => [e.id, e.kind, e.attemptId]), state: after?.state ?? 'not listed', heldBy: after?.toolId, afterSecondWake: { newRequests: turns(from2).length, asked: askedFor().length, noticingWakes: (await noticed()).length, state: after2?.state ?? 'not listed' }, wakes: (await record()).filter((e) => e.kind === 'wake').slice(-4).map((e) => [e.id, e.text.slice(0, 60), e.data]) });
   }
   const chat2 = await ask('PROBE-ASK-EXPECT-ONE what is due?');
   check('4. a typed chat turn: the model is offered `companion_expectations`, calls it, and gets back the due one and the pending one with which tool holds them', chat2.offered.includes('companion_expectations') && chat2.results.some((t) => t.includes('PROBE-EXP-PAST') && t.includes('PROBE-EXP-FUTURE') && /\bdue\b/i.test(t) && /pending/i.test(t) && (t.includes(NAMES[GIZMOS]) || t.includes(GIZMOS))), { reached: chat2.reached, offered: chat2.offered.filter((n) => /companion/.test(n)), results: chat2.results });
