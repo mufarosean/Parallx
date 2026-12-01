@@ -365,6 +365,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `worksheet.quizPaper` | Worksheets: Quiz a Paper… | worksheet |  |  |  |
 | `worksheet.quizzes` | Worksheets: Open Quizzes | worksheet |  |  |  |
 | `worksheet.removeTag` | Worksheets: Remove Tag From Problem | worksheet |  |  |  |
+| `worksheet.resetSheet` | Worksheets: Reset Sheet | worksheet |  |  |  |
 | `worksheet.reviewPaper` | Worksheets: Review a Paper | worksheet |  |  |  |
 | `worksheet.settings` | Worksheets: Settings | worksheet |  |  |  |
 | `worksheet.showSheetMenu` | Worksheets: Open a Toolbar Menu | worksheet |  |  |  |
