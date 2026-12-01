@@ -1,38 +1,43 @@
 <title>Mock-up Kit</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: one column of decisions. Each decision is a short question, then its
    options as app windows drawn in Parallx's own tokens, one under the other. */
 :root {
+  /* The Studio look (src/theme/px-tokens.css), the app's default since 2026-11-25:
+     Payne's grey by night, linen and indigo by day; viridian right, ochre half,
+     vermilion wrong, ultramarine new or now. Titles in Newsreader, text in Hanken Grotesk. */
   color-scheme: dark;
-  --window: #121315; --bg: #16171a; --b05: #1a1c1f; --b10: #1f2125; --b15: #24262b; --b20: #2b2e34; --b25: #33363d; --b30: #41454d;
-  --faint: #838893; --muted: #9ea3ad; --sec: #c0c4cc; --text: #e8eaee;
-  --accent: hsl(205 64% 60%); --accent-soft: hsl(205 64% 60% / .16); --accent-faint: hsl(205 64% 60% / .08); --accent-text: hsl(205 64% 67%); --on-accent: #14161a;
-  --red: rgb(224 108 102); --green: rgb(108 191 143); --yellow: rgb(220 170 90); --violet: rgb(190 140 210);
-  --red-soft: rgb(224 108 102 / .15); --green-soft: rgb(108 191 143 / .15); --yellow-soft: rgb(220 170 90 / .15);
-  --shadow: 0 4px 14px -3px rgb(0 0 0 / .42), 0 1px 3px rgb(0 0 0 / .3);
-  --ui: 'Inter', -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --mono: 'Cascadia Code', 'Fira Code', Consolas, ui-monospace, monospace;
+  --window: #161a21; --bg: #1d222b; --b05: #1a1f27; --b10: #222834; --b15: #222834; --b20: #2a303c; --b25: #2e3542; --b30: #414a5a;
+  --faint: #8f95a0; --muted: #a2a7b0; --sec: #b4b8c0; --text: #ebe9e2;
+  --accent: rgb(143 165 236); --accent-soft: rgb(143 165 236 / .16); --accent-faint: rgb(143 165 236 / .08); --accent-text: rgb(143 165 236); --on-accent: #12151c;
+  --red: rgb(238 138 108); --green: rgb(108 192 162); --yellow: rgb(220 174 90); --violet: rgb(190 140 210);
+  --red-soft: rgb(238 138 108 / .15); --green-soft: rgb(108 192 162 / .15); --yellow-soft: rgb(220 174 90 / .15);
+  --shadow: 0 1px 2px rgb(0 0 0 / .30), 0 8px 24px -8px rgb(0 0 0 / .55);
+  --ui: 'Hanken Grotesk', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --mono: 'IBM Plex Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
 }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
   color-scheme: light;
-  --window: #e6e8ec; --bg: #f4f5f7; --b05: #eceef1; --b10: #ffffff; --b15: #eaecf0; --b20: #e2e5ea; --b25: #d6dae1; --b30: #c3c9d2;
-  --faint: #656c78; --muted: #555b64; --sec: #3c414a; --text: #1b1d21;
-  --accent-text: hsl(205 64% 33%); --accent-soft: hsl(205 64% 50% / .16); --accent-faint: hsl(205 64% 50% / .08);
-  --red: rgb(194 60 54); --green: rgb(33 122 80); --yellow: rgb(142 100 21); --violet: rgb(128 74 158);
-  --red-soft: rgb(194 60 54 / .12); --green-soft: rgb(33 122 80 / .12); --yellow-soft: rgb(142 100 21 / .14);
-  --shadow: 0 4px 14px -3px rgb(0 0 0 / .12), 0 1px 3px rgb(0 0 0 / .08);
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
 } }
 :root[data-theme="light"] {
   color-scheme: light;
-  --window: #e6e8ec; --bg: #f4f5f7; --b05: #eceef1; --b10: #ffffff; --b15: #eaecf0; --b20: #e2e5ea; --b25: #d6dae1; --b30: #c3c9d2;
-  --faint: #656c78; --muted: #555b64; --sec: #3c414a; --text: #1b1d21;
-  --accent-text: hsl(205 64% 33%); --accent-soft: hsl(205 64% 50% / .16); --accent-faint: hsl(205 64% 50% / .08);
-  --red: rgb(194 60 54); --green: rgb(33 122 80); --yellow: rgb(142 100 21); --violet: rgb(128 74 158);
-  --red-soft: rgb(194 60 54 / .12); --green-soft: rgb(33 122 80 / .12); --yellow-soft: rgb(142 100 21 / .14);
-  --shadow: 0 4px 14px -3px rgb(0 0 0 / .12), 0 1px 3px rgb(0 0 0 / .08);
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
 }
+h1, h2, .doc h4, .study-h h4 { font-family: var(--display); font-weight: 500; }
 * { box-sizing: border-box; }
 body { background: var(--window); color: var(--text); font: 14px/1.55 var(--ui); padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .page { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }

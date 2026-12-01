@@ -15,6 +15,7 @@ A surface is drawn before it is built, as a page of choices. Each choice shows i
 
 - Start from [mockup-kit.html](mockup-kit.html): the tokens from `src/theme/px-tokens.css` for both modes, the window frame (title bar, activity bar, sidebar, tabs, pane), kit-like controls (`.btn`, `.ib`, `.chip`, `.seg`, `.pill`), a spreadsheet grid, a page, lists, and the builders `win()`, `grid()`, `row()`, `opt()`, `put()`.
 - Icons come from the app's registry: `node .claude/skills/mockups/icons.mjs <names…>` prints the object to paste in place of `__ICONS__`.
+- One job per screen, in the Studio look he picked (2026-11-25: air, 15 px reading text, Newsreader titles, colour only where it means something). His words on 2026-12-01, of a page that filled every edge: "you flood the pages with an insane amount of information." A screen shows what its job needs; totals, alternatives and what comes next sit one click away, and the page says so in a line. Captions are a sentence, not a paragraph.
 - Real content: his kind of data, real numbers that add up, today's date. No lorem ipsum.
 - Copy follows the house rules: Title Case for actions and titles, sentence case for labels and hints, no uppercase micro-labels, no em dashes in labels, `…` when an action opens a dialog.
 - Two to three options per choice, each a letter (1A, 1B). Mark one "Claude's pick" and say in one line what the pick rests on: a product, a guideline, a measurement, or judgment where no evidence was found.

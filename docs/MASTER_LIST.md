@@ -1946,6 +1946,19 @@ levels, nothing critical at the bottom). Not read: CA's and RF's help
 centres and UWorld's planner (refused or 404), Material 3 (JavaScript
 only), TIA's setup (not public).
 
+**His word on the first drawing (2026-12-01):** "Your picks are fine
+directionally, but you are doing this thing where you flood the pages
+with an insane amount of information. Do you remember the UI redesign
+done recently to follow this claude-like theming?" Why: the mock-up kit
+still held the old blue-grey and Inter look, not Studio, and every screen
+carried totals, ranges and next steps at its edges. Redrawn the same day
+at the same link (version 2): the picks only (1A, 2A, 3A, 4A with Fill
+From Description, 5B), in Studio, one job per screen; Floor and Stretch,
+phase totals and what comes next moved to Plan and Progress. The kit is
+now Studio and the mockups skill has a rule against filling the edges.
+Waiting on: his go, and the one question (missed work kept on Today
+marked "from Monday", or moved on by itself and said).
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
