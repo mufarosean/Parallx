@@ -2212,9 +2212,75 @@ card (2B); the companion has one Companion page in place of Now and Feed,
 and a live line in the status bar as well (3B with 3C); it speaks first
 through a card in Companion, not on Home (4A); what is expected shows as
 Coming Up on the Companion page (5A); what it has learned has a Learned
-page (6A). The built Feed tab is option A of 1, 2 and 3: it is rebuilt to
-these picks as its own piece of work after the six, with reviewers
-holding the result to the drawings.
+page (6A). The Feed tab was option A of 1, 2 and 3: piece 4 replaced it
+with the Companion page drawn in 1B, 2B, 3B with 3C, 4A and 5A.
+
+**Piece 3, built 2026-12-01: Undo.** What changed for him: what a
+background run changed can be taken back, one call or the whole run, from
+the run's card.
+
+- *Seen in the real app (probe `companion-undo-acceptance.mjs`, 79
+  checks, a stand-in model):* rows in the workspace database, a tool's own
+  database (Budget's), pages, and files written or deleted are put back;
+  a thing he changed since is named by its own title or path and nothing
+  is touched unless he says Undo Anyway, which then leaves that whole call
+  alone; a routine's run taken back is void for its period, stays
+  enabled, and is not run again, also after a restart; a shell command is
+  not offered.
+- *Unit-tested only:* a row a call replaced is restored, not deleted; a
+  change kept by a tool that is off now is said and stays listed; a change
+  older than 30 days says so; a call's changes are noted from when it is
+  allowed, not while it waits for his approval.
+- *Found by the probe on the real build, not by my tests:* the app's
+  SQLite refused two things the tests' SQLite allowed, so nothing was
+  captured at first; the editor saves a page a moment after it is written,
+  which read as "changed since" (the canvas now finishes that save before
+  a call's changes are counted; `api.companion.registerSettle` gives any
+  tool the same).
+- *Reported and left:* web and MCP calls and shell commands cannot be
+  taken back; the Record is never trimmed.
+
+**Piece 4, built 2026-12-01: Noticing, and the Companion page.** What
+changed for him: the Agents view opens on Companion (Noticed, Now, Coming
+up, Earlier); something past due is looked at once and he is told only if
+the model judges it worth it; he answers with Do It, Not Now or Stop
+Telling Me This; scheduled dashboard refreshes run when the app opens if
+their time passed while it was closed.
+
+- *Seen in the real app (probe `companion-noticing-acceptance.mjs`, 94
+  checks, a stand-in model):* one noticing turn for a late thing a tool
+  holds, briefed with it, what tools reported since, and his watch list
+  (the bullets under Watch in `.parallx/HEARTBEAT.md`); what it tells him
+  is a card with a count on the icon and "1 to read" in the status bar,
+  no toast; Do It runs the offer and can be taken back; Stop holds after a
+  restart; a question does not stop the run and his answer is in the next
+  try's brief; a scheduled widget and a scheduled page are refreshed once
+  at open; run cards, Every Step, speaking to a run and Undo on its card,
+  by keyboard too.
+- *Unit-tested only:* the nine things the review found (jobs that come
+  round more often than hourly are written down only when they fail; a
+  failed look is tried again; two presses act once; and the rest in the
+  commit `0ae4dc0a7`).
+- *Read in code only:* the status line for a tool's own run; pausing the
+  agents leaving plain refreshes running.
+- *Not provable here:* whether his model judges well what is worth
+  saying. The stand-in proves the plumbing. Its prompt says "most of the
+  time, nothing is the right answer".
+- *Checks changed, by the verifier who owns them:* the three older
+  probes' screen checks now drive the Companion page (his picks replaced
+  the Feed tab); tools check 4 now expects one noticing turn for a late
+  tool-held thing and still proves the loop does none of the tool's work.
+- *Reported and left:* jobs and routines share one queue, so a long AI
+  refresh makes the others wait; the heartbeat's own timer and its
+  deterministic watchers are untouched until piece 6; no product's page
+  was read for the look (this environment cannot open them).
+
+**Chat reads what the background did (2026-12-01).** His report: a
+routine and a widget refresh ran cleanly, then chat, asked about an
+article in the news brief, could not find the brief and searched the web.
+Chat had no tool to read a widget (only to write one) and none to read
+the Record. Added `dashboard_read_widgets` and `companion_runs`.
+Unit-tested; not tried on his model.
 
 ### AI chat: message times, model speed, dates on old chats
 
