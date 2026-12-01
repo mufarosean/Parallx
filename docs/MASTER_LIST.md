@@ -477,6 +477,65 @@ totally missed the point."
   `docs/mockups/worksheets-toolbar.html`.
 - **His picks (2026-12-01): 1A 2A 3A.** "I am aligned with your picks.
   Execute all. Be efficient and do not waste tokens."
+
+**The ribbon as built (2026-12-01, on `dev`, `d74c733a` to `396aa51a`).**
+The one-row toolbar with More is gone. Every sheet (a sheet file, the
+Scratch Sheet, a practice problem) has the exam's ribbon.
+- *Home,* in the exam's order: Reset sheet (a practice problem only),
+  Undo, Clipboard, Fonts, Alignment, Numbers, Styles, Cells, Editing.
+  Wrap Text and Merge & Center are words; the font, its size and the
+  number format are boxes that show what the cell has; nothing is behind
+  a More button. *Insert:* Tables, Charts, Illustrations. *Formulas:* the
+  function library by kind (the engine's own lists) and Formula auditing.
+  *Data:* Sort and filter, Data tools, Outline. *View:* Show, Zoom,
+  Window. Ask is at the end of the tab row on every tab.
+- *New acts:* Cut, Copy, Paste, Paste Values, Paste Formatting, Double
+  Underline, Indent, Comma Style, Cell Styles (ten), Conditional Format
+  (the engine's rule panel), Format Table, Delete rows, columns and
+  cells, Row Height, Column Width, AutoFit, Hide and Unhide, Fill Down,
+  Right, Up and Left, Trace Precedents and Trace Dependents, Show
+  Formulas, Text to Columns, Remove Duplicates, Headings, Gridlines,
+  Zoom. A practice sheet now has Sort and Filter (the exam's ribbon has
+  both; the earlier note that "the exam tool has neither" was wrong).
+- *How:* a ribbon is new in the kit (`createRibbon` in
+  `src/ui/toolbar.ts`: a tablist, each tab a toolbar of named groups and
+  one Tab stop, the arrows walking it). Reset Sheet is a command
+  (`worksheet.resetSheet`).
+- **Not built, his call owed:** charts (Column, Line, Pie, Bar, Scatter,
+  More Charts), Shapes, and Group and Ungroup. The engine keeps all three
+  in its paid part (Univer Pro), which did not start here without its
+  licence set-up. The controls sit in the exam's places and say so when
+  pressed. The choices: set up Univer Pro (a licence question), build
+  charts of the app's own, or leave them.
+- *Decided, for him to overrule:* Trace Precedents and Dependents select
+  the cells (Excel draws arrows); Show Formulas and Headings last while
+  the sheet is open and are not saved in the file; the tab names are in
+  Title Case (the exam prints HOME); the ribbon keeps the app's colours;
+  in a pane narrower than about 1,340 px the last groups go on to a
+  second line, whole (none is hidden); the font box says Aptos Narrow 11
+  for a cell with no font of its own, though the grid's own default face
+  was not changed; Picture, Picture in Cell, Text to Number and Protect
+  Cells are kept (the old toolbar had them) though the exam has none.
+- *Checks changed, with the reason:* `tests/unit/sheetToolbar.test.ts`
+  rewritten (it described the toolbar he rejected);
+  `tests/probes/sheet-toolbar-probe.mjs` deleted (it drove that toolbar;
+  the acceptance probe takes its place). The acceptance probe was
+  corrected by its verifier, not the builder: its practice-sheet checks
+  used cells the seeded 60 by 20 sheet does not have, and its descending
+  sort ran with a total touching the block (`5ec24670`).
+- *Reviewed by agents that did not build it:* correctness and
+  accessibility with modularity, then a skeptic on all 13 findings.
+  Fixed (reproduced, or a real path, and it matters): Data > Sort dead
+  on a practice sheet; Reset after Reveal Solution left the pane where
+  work is not saved; Text to Columns split the block's first column; a
+  tab opened by mouse kept the keys; a menu opened by key from the grid
+  could not take the keys; tabs and Ask small for a finger. Reported and
+  left: Remove Duplicates keeps a moved row's formula text as it was;
+  Trace reads the end cell of another sheet's range as this sheet's and
+  does not read whole-column references; the ribbon's tabs are not in
+  the scene registry; the Font Colour button's menu is named Text
+  Colour; large buttons' labels carry a line break into the registry.
+  Refuted: Show Formulas' on state going stale.
 - Not handled yet: the file changed by something else while it is open
   (the tab goes on showing its own version; an untouched tab leaves the
   other program's version alone, an edited one saves over it); a text
