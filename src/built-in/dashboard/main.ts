@@ -26,6 +26,7 @@ import type { ToolContext } from '../../tools/toolModuleLoader.js';
 import { DashboardDataService } from './dashboardDataService.js';
 import { DashboardWidgetRegistry } from './dashboardWidgetRegistry.js';
 import { DashboardRefreshScheduler, validateRefreshPolicy } from './dashboardRefreshScheduler.js';
+import { holdRefreshesOnTheLoop } from './dashboardLoop.js';
 import { DashboardEditorProvider } from './dashboardEditorProvider.js';
 import { activeDashboardEditorId } from './dashboardCommandTarget.js';
 import { DashboardSidebar } from './dashboardSidebar.js';
@@ -135,6 +136,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     }
   });
   context.subscriptions.push(_scheduler);
+  holdRefreshesOnTheLoop(_scheduler, api.services);
 
   // 3. Editor provider for `typeId: 'dashboard'`.
   const provider = new DashboardEditorProvider(
@@ -254,7 +256,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       if (!row) return;
       const typeReg = _registry!.getWidgetType(row.widgetTypeId);
       if (!typeReg) return;
-      _scheduler!.schedule(id, typeReg, row.refreshPolicy, () => _headlessWidgetRefresh(api, id));
+      _scheduler!.schedule(id, typeReg, row.refreshPolicy, () => _headlessWidgetRefresh(api, id), { title: row.appearance.title ?? undefined, lastDoneAt: async () => (await _dataService!.getWidget(id))?.cachedAt ?? undefined });
     },
     cancelSchedule: (id) => _scheduler?.cancel(id),
     api: {
@@ -515,7 +517,7 @@ function _setupPageSchedules(api: ParallxApi, context: ToolContext): void {
         defaultConfig: {},
         createWidget: () => ({ dispose() { /* never mounted */ } }),
       };
-      const d = _scheduler.schedule(key, pseudoType, page.refreshPolicy, () => refreshWholePage(page.id));
+      const d = _scheduler.schedule(key, pseudoType, page.refreshPolicy, () => refreshWholePage(page.id), { title: page.name });
       pageDisposables.set(key, d);
     }
     for (const [key, d] of [...pageDisposables]) {

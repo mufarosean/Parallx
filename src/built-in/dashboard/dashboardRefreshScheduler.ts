@@ -42,6 +42,19 @@ export interface ScheduledRefresh {
   readonly invoke: () => Promise<void>;
 }
 
+/** A scheduled refresh as something else can hold it (the loop that keeps every schedule). */
+export interface HeldRefresh {
+  readonly id: string;
+  readonly objective: string;
+  readonly policy: Exclude<WidgetRefreshPolicy, { kind: 'manual' }>;
+  /** When what it refreshes was last refreshed, where that is known. */
+  readonly lastDoneAt?: () => number | undefined | Promise<number | undefined>;
+  run(): Promise<{ ok: boolean; detail: string }>;
+}
+
+/** Takes a scheduled refresh over. Undefined when it cannot: the scheduler then keeps its own timer. */
+export type RefreshHolder = (job: HeldRefresh) => IDisposable | undefined;
+
 // ─── Scheduler ───────────────────────────────────────────────────────────────
 
 export class DashboardRefreshScheduler extends Disposable {
@@ -53,6 +66,10 @@ export class DashboardRefreshScheduler extends Disposable {
   private readonly _aiQueue: { invoke: () => Promise<void>; resolve: () => void; reject: (e: unknown) => void }[] = [];
   /** Currently active AI refresh count. */
   private _aiInFlight = 0;
+
+  /** Who keeps the schedules, when it is not this class's own timers. */
+  private _holder: RefreshHolder | undefined;
+  private readonly _held = new Map<string, IDisposable>();
 
   /** Map instanceId → registration kind (so we know whether AI-cap applies). */
   private readonly _instanceTypeMap = new Map<string, WidgetTypeRegistration<unknown>>();
@@ -66,6 +83,13 @@ export class DashboardRefreshScheduler extends Disposable {
     super();
   }
 
+  /**
+   * Hand the schedules to a holder: it decides when each is due (also when
+   * the time passed while the app was closed) and runs one at a time. Set
+   * before anything is scheduled.
+   */
+  setHolder(holder: RefreshHolder | undefined): void { this._holder = holder; }
+
   private _aiCap(): number {
     const raw = this._getAiConcurrency?.();
     const v = typeof raw === 'number' && Number.isFinite(raw)
@@ -77,6 +101,8 @@ export class DashboardRefreshScheduler extends Disposable {
   override dispose(): void {
     for (const t of this._timers.values()) clearTimeout(t);
     this._timers.clear();
+    for (const held of this._held.values()) held.dispose();
+    this._held.clear();
     this._inFlight.clear();
     this._aiQueue.length = 0;
     super.dispose();
@@ -92,6 +118,7 @@ export class DashboardRefreshScheduler extends Disposable {
     typeReg: WidgetTypeRegistration<unknown>,
     policy: WidgetRefreshPolicy,
     invoke: () => Promise<void>,
+    about?: { readonly title?: string; readonly lastDoneAt?: HeldRefresh['lastDoneAt'] },
   ): IDisposable {
     this.cancel(instanceId);
     this._instanceTypeMap.set(instanceId, typeReg);
@@ -100,6 +127,33 @@ export class DashboardRefreshScheduler extends Disposable {
       // Nothing to schedule — manual refresh fires via runOnce() from the
       // mounted UI button.
       return toDisposable(() => { this.cancel(instanceId); });
+    }
+
+    if (this._holder) {
+      const lastDoneAt = about?.lastDoneAt;
+      const held = this._holder({
+        id: instanceId,
+        objective: `Refresh ${about?.title?.trim() || typeReg.displayName}`,
+        policy,
+        ...(lastDoneAt ? { lastDoneAt } : {}),
+        run: async () => {
+          const began = Date.now();
+          try {
+            await this.runOnce(instanceId, invoke);
+          } catch (err) {
+            return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+          }
+          // A refresh that ran without throwing but left nothing new was not done.
+          const done = lastDoneAt ? await lastDoneAt() : began;
+          return typeof done === 'number' && done >= began
+            ? { ok: true, detail: 'It was refreshed.' }
+            : { ok: false, detail: 'The refresh ran, and nothing new was shown.' };
+        },
+      });
+      if (held) {
+        this._held.set(instanceId, held);
+        return toDisposable(() => { this.cancel(instanceId); });
+      }
     }
 
     if (policy.kind === 'interval') {
@@ -145,6 +199,8 @@ export class DashboardRefreshScheduler extends Disposable {
 
   /** Cancel any scheduled refreshes for an instance. */
   cancel(instanceId: string): void {
+    this._held.get(instanceId)?.dispose();
+    this._held.delete(instanceId);
     const t = this._timers.get(instanceId);
     if (t) {
       clearTimeout(t);

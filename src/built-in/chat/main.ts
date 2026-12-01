@@ -3225,7 +3225,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   //
   // Contract: { text, origin?, originLabel?, systemMessage? }
   //        → { ok: true, resultText } | { ok: false, error }.
-  const runBackgroundPrompt = createBackgroundPromptRunner({ ...companionRunDeps(api.services, _permissionService ?? undefined),
+  const runBackgroundPrompt = createBackgroundPromptRunner({ ...companionRunDeps(api.services, _permissionService ?? undefined, (p) => dataService.readFileRelative(p)),
     chatService: {
       createEphemeralSession: (parentId, seed) =>
         (chatService as unknown as import('../../services/chatService.js').ChatService).createEphemeralSession(parentId, seed),

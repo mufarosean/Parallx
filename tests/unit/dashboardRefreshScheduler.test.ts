@@ -5,7 +5,8 @@
 // live `dashboard.aiRefreshConcurrency` setting, FIFO queue for the rest.
 
 import { describe, it, expect, vi } from 'vitest';
-import { DashboardRefreshScheduler } from '../../src/built-in/dashboard/dashboardRefreshScheduler.js';
+import { DashboardRefreshScheduler, type HeldRefresh } from '../../src/built-in/dashboard/dashboardRefreshScheduler.js';
+import { scheduleOfPolicy } from '../../src/built-in/dashboard/dashboardLoop.js';
 import type { WidgetTypeRegistration } from '../../src/built-in/dashboard/dashboardTypes.js';
 
 function makeType(category: 'static' | 'query' | 'ai'): WidgetTypeRegistration<Record<string, unknown>> {
@@ -179,5 +180,63 @@ describe('DashboardRefreshScheduler — AI refreshes keep their own time', () =>
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('DashboardRefreshScheduler — schedules kept by a holder (the companion\'s loop)', () => {
+  it('hands a scheduled refresh to the holder with its name and schedule, keeps no timer of its own, and takes it back on cancel', async () => {
+    vi.useFakeTimers();
+    try {
+      const scheduler = new DashboardRefreshScheduler(() => 2);
+      const jobs: HeldRefresh[] = [];
+      let released = 0;
+      scheduler.setHolder((job) => { jobs.push(job); return { dispose: () => { released++; } }; });
+      let ran = 0;
+      let cachedAt: number | undefined;
+      scheduler.schedule('w1', makeType('query'), { kind: 'cron', cron: '0 5 * * *' }, async () => { ran++; cachedAt = Date.now(); },
+        { title: 'Quote Of The Day', lastDoneAt: () => cachedAt });
+      scheduler.schedule('w2', makeType('query'), { kind: 'manual' }, async () => { ran++; });
+      expect(jobs.map((j) => [j.id, j.objective, j.policy])).toEqual([['w1', 'Refresh Quote Of The Day', { kind: 'cron', cron: '0 5 * * *' }]]);
+      // No timer of the scheduler's own fires it.
+      await vi.advanceTimersByTimeAsync(3 * 24 * 3_600_000);
+      expect(ran).toBe(0);
+      expect(await jobs[0].run()).toEqual({ ok: true, detail: 'It was refreshed.' });
+      expect(ran).toBe(1);
+      scheduler.cancel('w1');
+      expect(released).toBe(1);
+      scheduler.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('says a refresh was not done when it threw, or ran and showed nothing new', async () => {
+    const scheduler = new DashboardRefreshScheduler(() => 2);
+    const jobs: HeldRefresh[] = [];
+    scheduler.setHolder((job) => { jobs.push(job); return { dispose: () => undefined }; });
+    scheduler.schedule('bad', makeType('query'), { kind: 'interval', ms: 3_600_000 }, async () => { throw new Error('no model'); });
+    scheduler.schedule('quiet', makeType('query'), { kind: 'interval', ms: 3_600_000 }, async () => undefined, { lastDoneAt: () => 5 });
+    expect(await jobs[0].run()).toEqual({ ok: false, detail: 'no model' });
+    expect(await jobs[1].run()).toEqual({ ok: false, detail: 'The refresh ran, and nothing new was shown.' });
+    expect(jobs[0].objective).toBe('Refresh Test');
+    scheduler.dispose();
+  });
+
+  it('keeps its own timer when the holder cannot take a refresh', async () => {
+    vi.useFakeTimers();
+    try {
+      const scheduler = new DashboardRefreshScheduler(() => 2);
+      scheduler.setHolder(() => undefined);
+      let ran = 0;
+      scheduler.schedule('w', makeType('query'), { kind: 'interval', ms: 60_000 }, async () => { ran++; });
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(ran).toBe(1);
+      scheduler.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('a refresh policy as the loop reads it', () => {
+  it('is the same cron, or the interval in minutes', () => {
+    expect(scheduleOfPolicy({ kind: 'cron', cron: '0 5 * * *' })).toEqual({ kind: 'cron', expr: '0 5 * * *' });
+    expect(scheduleOfPolicy({ kind: 'interval', ms: 4 * 3_600_000 })).toEqual({ kind: 'interval', every: '240m' });
   });
 });
