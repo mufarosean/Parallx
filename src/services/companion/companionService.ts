@@ -300,8 +300,10 @@ export class CompanionService extends Disposable {
    * the Record when it is made, and the end says how it ended.
    */
   beginToolRun(toolId: string, label: string): IToolRun {
-    return beginToolRun((draft) => { void this._append(draft); }, `${toolId}:${this._now()}:${++this._toolRuns}`, toolId, label);
+    return beginToolRun((draft) => { void this._append(draft); }, `${toolId}:${this._now()}:${++this._toolRuns}`, toolId, label, (id, name) => this._tools.trackRun(id, name));
   }
+  /** Every run going now: the ones followed in chat sessions, and the tools' own. */
+  liveRuns(): Array<{ label?: string; attemptId?: string; runId?: string; sessionId?: string }> { return [...this._tap.live(), ...this._tools.liveRuns()]; }
 
   listNotices(): Promise<INotice[]> { return this.noticing.listNotices(); }
   react(noticeId: number, verdict: NoticeVerdict): Promise<void> { return this.noticing.react(noticeId, verdict); }

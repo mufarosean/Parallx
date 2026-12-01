@@ -32,7 +32,7 @@ const view = (over: Partial<IExpectationView> = {}): IExpectationView => ({ id: 
 
 describe('a run as a card', () => {
   it('is one card with its name, how it ended and its steps in plain words, never raw arguments', () => {
-    const [card, ...rest] = buildRuns(quoteRun(), [view()], [], T0 + 60_000);
+    const [card, ...rest] = buildRuns(quoteRun(), [view()], []);
     expect(rest).toEqual([]);
     expect([card.name, card.state, card.attemptId, card.n]).toEqual(['Daily Quote', 'done', A, 1]);
     expect(card.steps.map((s) => [s.kind, s.text])).toEqual([
@@ -49,12 +49,12 @@ describe('a run as a card', () => {
 
   it('says running while it runs, with what it is doing now, and not done with the reason when it failed', () => {
     const going = quoteRun().slice(0, 7);
-    const [live] = buildRuns(going, [view({ state: 'due', running: true })], [], T0 + 60_000);
+    const [live] = buildRuns(going, [view({ state: 'due', running: true })], []);
     expect(live.state).toBe('running');
     expect(live.steps.at(-1)).toMatchObject({ kind: 'now', text: 'Add database row…' });
 
     const failed = [...quoteRun().slice(0, 7), e('result', 'canvas_add_database_row', 'Database not found: 7f', { ...at, data: { tool: 'canvas_add_database_row', isError: true } }), e('check', 'app', 'Not done: no row was added.', at)];
-    const [bad] = buildRuns(failed, [view({ state: 'due', reason: 'No row has been added to Quotes.' })], [], T0 + 60_000);
+    const [bad] = buildRuns(failed, [view({ state: 'due', reason: 'No row has been added to Quotes.' })], []);
     expect([bad.state, bad.canContinue, bad.outcome]).toEqual(['not-done', true, 'No row has been added to Quotes.']);
     expect(bad.steps.map((s) => s.kind)).toContain('failed');
     expect(bad.steps.find((s) => s.kind === 'failed')!.text).toBe('Could not: Database not found: 7f');
@@ -62,10 +62,10 @@ describe('a run as a card', () => {
 
   it('is taken back once everything it changed was, and carries a refusal only while it stands', () => {
     const refused = [...quoteRun(), e('note', 'app', 'Nothing was taken back: 1 thing has changed since (“His title”: it has been changed since).', { attemptId: A, data: { undoRefused: true } })];
-    const [held] = buildRuns(refused, [view()], [], T0 + 60_000);
+    const [held] = buildRuns(refused, [view()], []);
     expect([held.state, held.undoable, held.refusal]).toEqual(['done', ['cap-1'], refused.at(-1)!.text]);
     const undone = [...refused, e('note', 'owner', 'Took back the run: 3 changes undone.', { attemptId: A, data: { undid: ['cap-1'], undone: 3 } })];
-    const [gone] = buildRuns(undone, [view({ state: 'void' })], [], T0 + 60_000);
+    const [gone] = buildRuns(undone, [view({ state: 'void' })], []);
     expect([gone.state, gone.undoable, gone.refusal]).toEqual(['taken-back', [], undefined]);
     // The app's own notes are not steps.
     expect(gone.steps.some((s) => s.text.includes('Took back') || s.text.includes('Nothing was taken back'))).toBe(false);
@@ -82,16 +82,16 @@ describe('a run as a card', () => {
       e('note', 'parallx.budget', '"Your Netflix receipt": a purchase at Netflix, $15.49', { data: { runId: 'parallx.budget:1:1' } }),
     ];
     const loose = e('note', 'app', 'Not part of any run.');
-    const cards = buildRuns([...bg, ...tool, loose], [], [{ runId: 'run:s1:a:1' }], T0 + 200_000);
+    const cards = buildRuns([...bg, ...tool, loose], [], [{ runId: 'run:s1:a:1' }, { runId: 'parallx.budget:1:1' }]);
     expect(cards.map((c) => [c.name, c.state, c.runId])).toEqual([
       ['Reading Emails For The Budget', 'running', 'parallx.budget:1:1'],
       ['Probe Widget', 'running', 'run:s1:a:1'],
     ]);
     const ended = [...tool, e('check', 'parallx.budget', 'Reading Emails For The Budget: 6 read.', { data: { runId: 'parallx.budget:1:1', ok: true } })];
-    expect(buildRuns(ended, [], [], T0 + 200_000)[0].state).toBe('done');
-    // A tool's run that never said how it ended is not shown as running for ever.
-    expect(buildRuns(tool, [], [], T0 + 3_600_000)[0].state).toBe('done');
-    expect(buildRuns(bg, [], [], T0 + 200_000)[0].state).toBe('done');
+    expect(buildRuns(ended, [], [])[0].state).toBe('done');
+    // Nothing is running that is not live: after a restart a run that never said how it ended is not shown as going.
+    expect(buildRuns(tool, [], [])[0].state).toBe('done');
+    expect(buildRuns(bg, [], [])[0].state).toBe('done');
   });
 });
 

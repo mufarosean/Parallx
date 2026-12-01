@@ -40,8 +40,6 @@ export interface IRunCard {
 }
 
 const STEP_MAX = 160;
-/** A tool's run that has said nothing for this long is no longer shown as running. */
-const TOOL_RUN_QUIET_MS = 10 * 60_000;
 
 function firstLine(text: string): string {
   const line = text.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
@@ -110,7 +108,6 @@ export function buildRuns(
   entries: readonly IRecordEntry[],
   views: readonly IExpectationView[],
   live: ReadonlyArray<{ attemptId?: string; runId?: string }>,
-  now: number,
 ): IRunCard[] {
   const groups = new Map<string, IRecordEntry[]>();
   for (const e of entries) {
@@ -144,10 +141,7 @@ export function buildRuns(
     const checks = list.filter((e) => e.kind === 'check');
     const lastCheck = checks[checks.length - 1];
     const toolEnded = lastCheck && typeof lastCheck.data?.['ok'] === 'boolean' ? lastCheck.data['ok'] as boolean : undefined;
-    // A tool's own run is going until it says how it ended; one that never said is not waited for forever.
-    const toolRun = !attemptId && list[0].kind === 'wake' && list[0].actor !== 'app';
-    const running = view?.running === true || liveKeys.has(key)
-      || (toolRun && toolEnded === undefined && now - list[list.length - 1].ts < TOOL_RUN_QUIET_MS);
+    const running = view?.running === true || liveKeys.has(key);
     const allTaken = captures.length > 0 && undoable.length === 0;
 
     let state: RunState;
