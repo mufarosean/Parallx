@@ -572,7 +572,7 @@ try {
     const byFeed = await openCompanion('companion.openFeed');
     const tabs = await agentsTabs();
     const p0 = await companion();
-    check('F. the Agents view\'s tabs are Companion, Routines, History, Mind, in that order: Now and Feed are gone', same((tabs ?? []).map((t) => t.label), ['Companion', 'Routines', 'History', 'Mind']), tabs?.map((t) => t.label) ?? 'no agents.tab on screen');
+    check('F. the Agents view\'s tabs are Companion, Routines, Learned, History, Mind, in that order: Now and Feed are gone', same((tabs ?? []).map((t) => t.label), ['Companion', 'Routines', 'Learned', 'History', 'Mind']), tabs?.map((t) => t.label) ?? 'no agents.tab on screen');
     check('F. "companion.openFeed" opens the Companion page: the tab chosen is Companion and "agents.companion" is on screen', byFeed.ok && (await chosenTab()) === 'Companion' && p0 !== null, { command: byFeed, chosen: await chosenTab(), page: p0 === null ? 'no agents.companion on screen' : 'shown' });
     const awayOk = await clickTab('Routines');
     const gone = await companion();
