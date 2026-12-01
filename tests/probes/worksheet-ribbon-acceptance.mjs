@@ -189,8 +189,12 @@ const install = () => {
     pixels() {
       const sh = sheet(); if (!sh) return null;
       let h = 0; let n = 0;
+      const box = sh.getBoundingClientRect();
       for (const cv of sh.querySelectorAll('canvas')) {
         if (!cv.width || !cv.height || !cv.getClientRects().length) continue;
+        // Only a canvas a person can see: the engine parks its cell editor's canvas off screen and redraws it there.
+        const q = cv.getBoundingClientRect();
+        if (Math.min(q.right, box.right) - Math.max(q.left, box.left) <= 0 || Math.min(q.bottom, box.bottom) - Math.max(q.top, box.top) <= 0) continue;
         try { const ctx = cv.getContext('2d'); const d = ctx ? ctx.getImageData(0, 0, cv.width, cv.height).data : new TextEncoder().encode(cv.toDataURL()); h = (Math.imul(h, 31) + hash(d, ctx ? 4 * 3 + 1 : 1)) >>> 0; n += 1; } catch { /* a canvas that cannot be read */ }
       }
       return n ? `${n}:${h}` : null;
@@ -617,7 +621,9 @@ try {
 
   // ── View ──
   for (const n of ['Headings', 'Gridlines']) await step(`[file] View, ${n} is on; pressed, the grid is drawn without them and it is off; pressed again, they are back`, async () => {
-    await goTab('View'); await select(18, 1);
+    // The top of the sheet in view: by now an earlier check has left the view at the sheet's last rows, where
+    // taking the headings away changes how far the sheet can scroll, and the rows come back two lower.
+    await goTab('View'); await host('scrollToCell', 0, 0); await wait(400); await select(18, 1);
     const c = await at(n, 'Show'); if (!c) throw new Error(`no ribbon control named ${n}`);
     await page.mouse.move(c.x, c.y); await wait(500);
     const base = await pixels();
