@@ -18,6 +18,7 @@ import type { AutomationScheduleSpec } from '../../openclaw/cronScheduleSpec.js'
 import { currentPeriod } from './companionSchedule.js';
 import type { ICompanionDatabase } from './companionStore.js';
 import type { IExpectationView, IRecordDraft, IRecordEntry, IRecordQuery, PeriodState } from './companionTypes.js';
+import { CompanionLearning, type IHeldNow } from './companionLearning.js';
 
 export type NoticeKind = 'notice' | 'question';
 export type NoticeVerdict = 'do-it' | 'not-now' | 'stop';
@@ -66,6 +67,8 @@ export interface INoticingHost {
   setMark(name: string, recordId: number): Promise<void>;
   /** The reasons there are now, from what tools hold and what the loop itself could not do. */
   reasons(): Promise<INoticeReason[]>;
+  /** Everything tools hold now, whatever its state: what it learns from. */
+  held?(): Promise<readonly IHeldNow[]>;
   /** Is a run of the loop going? */
   busy(): boolean;
   /** Put work on the loop: one thing at a time. */
@@ -130,7 +133,12 @@ export class CompanionNoticing {
   /** Notices being closed now: a second press while the first is under way does nothing. */
   private readonly _closing = new Set<number>();
 
-  constructor(private readonly _host: INoticingHost) {}
+  /** What it has learned from watching: his usual times, and what he said back. */
+  readonly learning: CompanionLearning;
+
+  constructor(private readonly _host: INoticingHost) {
+    this.learning = new CompanionLearning({ now: () => _host.now(), database: () => _host.database(), kept: (n) => this._kept(n), keep: (n, v) => this._keep(n, v) });
+  }
 
   dispose(): void {
     this._duties.clear();
@@ -303,15 +311,24 @@ export class CompanionNoticing {
    * itself the loop looks no more than once in NOTICING_EVERY_MS; asked, now.
    */
   async notice(asked: boolean): Promise<void> {
+    // Watching comes first, and needs no model: what he cleared since the last look is one more day seen.
+    if (this._host.held) { try { await this.learning.observe(await this._host.held()); } catch { /* not learned from this time */ } }
     const turn = this._turn;
     if (!turn || this._host.busy() || this._noticingNow) return;
     const now = this._host.now();
+    const habits = await this.learning.listHabits();
+    const verdicts = await this.learning.listVerdicts();
+    const known = new Map<string, string>();
     const fresh: INoticeReason[] = [];
     // What he has been told about and not yet answered is not raised a second time.
     const told = new Set((await this.listNotices()).map((n) => n.about));
     for (const r of await this._host.reasons()) {
       if (told.has(r.id) || await this._kept(`stop:${r.id}`)) continue;
       if (await this._kept(`looked:${r.id}`) === r.periodKey) continue;
+      // Not before he is past his own usual time for it, nor while he keeps saying not now.
+      const weighed = await this.learning.weigh(r.id, habits, verdicts);
+      if (weighed.wait) continue;
+      if (weighed.words) known.set(r.id, weighed.words);
       fresh.push(r);
     }
     if (fresh.length === 0) return;
@@ -333,7 +350,7 @@ export class CompanionNoticing {
     for (const r of fresh) {
       const by = r.toolName ? ` (held by ${r.toolName})` : ' (a routine of yours that was not done)';
       const when = r.dueAt !== undefined ? `, due ${new Date(r.dueAt).toLocaleString()}` : '';
-      lines.push(`- [${r.id}] ${r.objective}${by}: ${r.state}${when}${r.detail ? `. ${r.detail}` : ''}`);
+      lines.push(`- [${r.id}] ${r.objective}${by}: ${r.state}${when}${r.detail ? `. ${r.detail}` : ''}${known.has(r.id) ? ` ${known.get(r.id)}` : ''}`);
     }
     lines.push('', since.length ? 'What changed since you last looked:' : 'Nothing was reported as changed since you last looked.');
     for (const e of since.slice(-CHANGES_SHOWN)) lines.push(`- ${e.actor}: ${clip(e.text, 240)}`);

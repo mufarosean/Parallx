@@ -124,7 +124,7 @@ export class CompanionService extends Disposable {
   /** Noticing, what it tells him and what he answers, and jobs of code on the loop. */
   readonly noticing = new CompanionNoticing({
     now: () => this._now(), database: () => this._dbRaw, append: (d) => this._append(d), getRecord: (q) => this.getRecord(q),
-    getMark: (n) => this.getMark(n), setMark: (n, id) => this.setMark(n, id), reasons: () => this._reasons(),
+    getMark: (n) => this.getMark(n), setMark: (n, id) => this.setMark(n, id), reasons: () => this._reasons(), held: () => this._tools.listExpectations(this._now()),
     busy: () => this._running.size > 0, enqueue: (work) => this._enqueue(work), changed: () => { this._syncTimer(); this._onDidChangeExpectations.fire(); },
     get retryDelaysMs() { return DEFAULT_RETRY_DELAYS_MS; },
   });
