@@ -1,0 +1,633 @@
+<title>Study Redesign Choices</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one column of decisions. Each decision is a short question, then its
+   options as app windows drawn in Parallx's own tokens, one under the other. */
+:root {
+  color-scheme: dark;
+  --window: #121315; --bg: #16171a; --b05: #1a1c1f; --b10: #1f2125; --b15: #24262b; --b20: #2b2e34; --b25: #33363d; --b30: #41454d;
+  --faint: #838893; --muted: #9ea3ad; --sec: #c0c4cc; --text: #e8eaee;
+  --accent: hsl(205 64% 60%); --accent-soft: hsl(205 64% 60% / .16); --accent-faint: hsl(205 64% 60% / .08); --accent-text: hsl(205 64% 67%); --on-accent: #14161a;
+  --red: rgb(224 108 102); --green: rgb(108 191 143); --yellow: rgb(220 170 90); --violet: rgb(190 140 210);
+  --red-soft: rgb(224 108 102 / .15); --green-soft: rgb(108 191 143 / .15); --yellow-soft: rgb(220 170 90 / .15);
+  --shadow: 0 4px 14px -3px rgb(0 0 0 / .42), 0 1px 3px rgb(0 0 0 / .3);
+  --ui: 'Inter', -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Cascadia Code', 'Fira Code', Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --window: #e6e8ec; --bg: #f4f5f7; --b05: #eceef1; --b10: #ffffff; --b15: #eaecf0; --b20: #e2e5ea; --b25: #d6dae1; --b30: #c3c9d2;
+  --faint: #656c78; --muted: #555b64; --sec: #3c414a; --text: #1b1d21;
+  --accent-text: hsl(205 64% 33%); --accent-soft: hsl(205 64% 50% / .16); --accent-faint: hsl(205 64% 50% / .08);
+  --red: rgb(194 60 54); --green: rgb(33 122 80); --yellow: rgb(142 100 21); --violet: rgb(128 74 158);
+  --red-soft: rgb(194 60 54 / .12); --green-soft: rgb(33 122 80 / .12); --yellow-soft: rgb(142 100 21 / .14);
+  --shadow: 0 4px 14px -3px rgb(0 0 0 / .12), 0 1px 3px rgb(0 0 0 / .08);
+} }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --window: #e6e8ec; --bg: #f4f5f7; --b05: #eceef1; --b10: #ffffff; --b15: #eaecf0; --b20: #e2e5ea; --b25: #d6dae1; --b30: #c3c9d2;
+  --faint: #656c78; --muted: #555b64; --sec: #3c414a; --text: #1b1d21;
+  --accent-text: hsl(205 64% 33%); --accent-soft: hsl(205 64% 50% / .16); --accent-faint: hsl(205 64% 50% / .08);
+  --red: rgb(194 60 54); --green: rgb(33 122 80); --yellow: rgb(142 100 21); --violet: rgb(128 74 158);
+  --red-soft: rgb(194 60 54 / .12); --green-soft: rgb(33 122 80 / .12); --yellow-soft: rgb(142 100 21 / .14);
+  --shadow: 0 4px 14px -3px rgb(0 0 0 / .12), 0 1px 3px rgb(0 0 0 / .08);
+}
+* { box-sizing: border-box; }
+body { background: var(--window); color: var(--text); font: 14px/1.55 var(--ui); padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; }
+p { margin: 0; max-width: 68ch; color: var(--sec); }
+a { color: var(--accent-text); }
+.lede { font-size: 16px; color: var(--sec); }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.stack-lg { display: flex; flex-direction: column; gap: 28px; }
+.kicker { font-size: 12px; color: var(--accent-text); font-weight: 600; }
+code { font: 12px var(--mono); background: var(--b15); padding: 1px 5px; border-radius: 4px; color: var(--sec); }
+
+/* numbers strip */
+.tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--b25); border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; }
+.tally div { background: var(--bg); padding: 14px 16px; }
+.tally b { display: block; font-size: 26px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tally span { font-size: 12px; color: var(--muted); }
+.tally .same b { color: var(--green); } .tally .diff b { color: var(--yellow); } .tally .miss b { color: var(--red); }
+
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.finding { border: 1px solid var(--b25); background: var(--bg); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.finding h3 { display: flex; gap: 8px; align-items: baseline; }
+.finding ul { margin: 0; padding-left: 18px; color: var(--sec); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+.dot.y { background: var(--yellow); } .dot.r { background: var(--red); } .dot.g { background: var(--green); } .dot.a { background: var(--accent); }
+details { border: 1px solid var(--b25); border-radius: 10px; background: var(--bg); }
+summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 13px; }
+summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.tablewrap { overflow-x: auto; border-top: 1px solid var(--b25); }
+table.checks { border-collapse: collapse; width: 100%; font-size: 12px; min-width: 720px; }
+table.checks th, table.checks td { text-align: left; vertical-align: top; padding: 7px 12px; border-bottom: 1px solid var(--b20); }
+table.checks th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--bg); }
+table.checks td.g { color: var(--muted); white-space: nowrap; }
+table.checks td.got { font-family: var(--mono); font-size: 11px; color: var(--sec); word-break: break-word; max-width: 320px; }
+.v { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.v.same { background: var(--green-soft); color: var(--green); } .v.differs { background: var(--yellow-soft); color: var(--yellow); } .v.missing { background: var(--red-soft); color: var(--red); } .v.note { background: var(--b20); color: var(--muted); }
+
+/* a decision */
+.decision { display: flex; flex-direction: column; gap: 22px; }
+.decision > header { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--b30); padding-top: 22px; }
+.opt { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.opt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tag { font: 600 12px var(--mono); padding: 2px 8px; border-radius: 6px; background: var(--b20); color: var(--text); }
+.pick { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+.opt-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 28px; font-size: 13px; color: var(--sec); }
+.opt-notes b { color: var(--text); font-weight: 600; }
+.scroller { overflow-x: auto; padding-bottom: 6px; }
+
+/* the app window */
+.win { width: 968px; border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; background: var(--bg); box-shadow: var(--shadow); font-size: 12px; line-height: 1.4; color: var(--text); }
+.win-bar { height: 26px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--window); color: var(--muted); font-size: 11.5px; border-bottom: 1px solid var(--b20); }
+.win-bar i { width: 12px; height: 10px; border-radius: 2px; background: var(--accent); transform: skewX(-12deg); display: inline-block; }
+.win-body { display: flex; height: var(--h, 400px); }
+.act { width: 40px; flex: none; background: var(--window); border-right: 1px solid var(--b20); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; color: var(--faint); }
+.act span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; }
+.act span.on { color: var(--accent-text); background: var(--accent-faint); box-shadow: inset 2px 0 0 var(--accent); }
+.side { position: relative; width: 190px; flex: none; background: var(--bg); border-right: 1px solid var(--b20); padding: 10px 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.side-h { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 6px; font-weight: 600; font-size: 12px; }
+.side-h .ib { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 6px; padding: 3px 12px; color: var(--sec); white-space: nowrap; overflow: hidden; }
+.row.i1 { padding-left: 26px; } .row.i2 { padding-left: 40px; }
+.row.on { background: var(--accent-soft); color: var(--text); }
+.row .c { color: var(--faint); margin-left: auto; font-size: 11px; }
+.row svg, .tab svg { flex: none; }
+.side-l { padding: 10px 12px 3px; font-size: 11px; color: var(--faint); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tabs { display: flex; height: 30px; flex: none; background: var(--b05); border-bottom: 1px solid var(--b20); }
+.tab { display: flex; align-items: center; gap: 6px; padding: 0 14px; color: var(--muted); border-right: 1px solid var(--b20); }
+.tab.on { background: var(--bg); color: var(--text); font-weight: 500; }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+.ico { display: inline-flex; }
+
+/* kit-like controls */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--b30); background: var(--b10); color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--sec); }
+.btn.sm { height: 22px; padding: 0 8px; font-size: 11.5px; }
+.ib { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--sec); }
+.ib.on { background: var(--accent-soft); color: var(--accent-text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--b25); color: var(--sec); font-size: 11.5px; white-space: nowrap; }
+.chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.chip b { font-weight: 600; color: var(--text); }
+.seg { display: inline-flex; border: 1px solid var(--b30); border-radius: 6px; overflow: hidden; height: 26px; }
+.seg span { padding: 0 10px; display: grid; place-items: center; color: var(--sec); border-right: 1px solid var(--b30); }
+.seg span:last-child { border-right: 0; } .seg span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.sep { width: 1px; height: 18px; background: var(--b25); flex: none; }
+.dd { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--sec); }
+.grow { flex: 1; }
+.muted { color: var(--muted); } .faint { color: var(--faint); }
+
+/* the sheet */
+.toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--b20); flex: none; background: var(--bg); }
+.ribbon-tabs { display: flex; gap: 2px; padding: 5px 8px 0; flex: none; }
+.ribbon-tabs span { padding: 3px 10px; border-radius: 6px; color: var(--sec); } .ribbon-tabs span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.fbar { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-bottom: 1px solid var(--b20); flex: none; font-family: var(--mono); font-size: 11.5px; }
+.fbar .name { width: 62px; color: var(--sec); display: flex; justify-content: space-between; align-items: center; }
+.fbar .fx { color: var(--faint); font-style: italic; font-family: var(--ui); }
+.fbar .ref1 { color: var(--accent-text); } .fbar .ref2 { color: var(--violet); }
+.gridwrap { flex: 1; min-height: 0; overflow: hidden; position: relative; background: var(--b10); }
+table.grid { border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+table.grid td, table.grid th { height: 23px; border-right: 1px solid var(--b20); border-bottom: 1px solid var(--b20); padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: clip; font-weight: 400; }
+table.grid th { background: var(--b05); color: var(--muted); text-align: center; font-size: 11px; }
+table.grid th.rn { width: 34px; }
+table.grid th.hot { background: var(--accent-soft); color: var(--accent-text); }
+table.grid td.n { text-align: right; } table.grid td.b { font-weight: 600; } table.grid td.h { color: var(--muted); font-weight: 600; }
+table.grid td.rng { background: var(--accent-faint); }
+table.grid td.sel { box-shadow: inset 0 0 0 2px var(--accent); background: var(--b10); }
+table.grid td.f { color: var(--accent-text); }
+table.grid td.q { background: var(--b15); color: var(--sec); white-space: normal; vertical-align: top; padding: 6px 8px; line-height: 1.45; }
+table.grid td.given { box-shadow: inset 0 0 0 1px var(--b30); }
+table.grid td.sol { background: var(--green-soft); }
+.sfoot { display: flex; align-items: center; gap: 10px; height: 28px; flex: none; padding: 0 8px; border-top: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; }
+.stab { padding: 3px 10px; border-radius: 6px; } .stab.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.stats { display: flex; gap: 14px; font-variant-numeric: tabular-nums; } .stats b { color: var(--text); font-weight: 600; }
+.float { position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); }
+.menu { z-index: 5; position: absolute; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; width: 190px; }
+.menu div { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 5px; color: var(--sec); } .menu div.on { background: var(--b20); color: var(--text); }
+.menu kbd { margin-left: auto; font: 10.5px var(--ui); color: var(--faint); }
+
+/* page mock */
+.doc { padding: 22px 44px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.doc h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.doc p { font-size: 13px; color: var(--sec); max-width: none; }
+.embed { border: 1px solid var(--b25); border-radius: 8px; overflow: hidden; background: var(--b10); }
+.embed-h { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; background: var(--b05); }
+.live { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 6px; border-radius: 5px; background: var(--accent-faint); color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; box-shadow: inset 0 -1px 0 var(--accent); }
+.live small { font: 10.5px var(--mono); color: var(--accent-text); font-weight: 400; }
+.card { border: 1px solid var(--b25); background: var(--b10); border-radius: 10px; padding: 12px 14px; }
+
+/* study */
+.study { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.study-h { display: flex; align-items: center; gap: 10px; }
+.study-h h4 { margin: 0; font-size: 18px; font-weight: 650; }
+.ptabs { display: flex; gap: 2px; border-bottom: 1px solid var(--b20); }
+.ptabs span { padding: 5px 12px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; } .ptabs span.on { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.cols { display: grid; gap: 12px; }
+.bar { height: 6px; border-radius: 99px; background: var(--b20); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.lst { display: flex; flex-direction: column; }
+.li { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--b20); } .li:last-child { border-bottom: 0; }
+.li .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.r { background: var(--red-soft); color: var(--red); } .pill.y { background: var(--yellow-soft); color: var(--yellow); } .pill.g { background: var(--green-soft); color: var(--green); } .pill.n { background: var(--b20); color: var(--muted); }
+table.bank { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.bank th { text-align: left; color: var(--muted); font-weight: 500; padding: 5px 8px; border-bottom: 1px solid var(--b25); font-size: 11.5px; }
+table.bank td { padding: 5px 8px; border-bottom: 1px solid var(--b20); white-space: nowrap; }
+table.bank td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--sec); }
+.day { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--b20); }
+.day .d { color: var(--muted); } .day.today .d { color: var(--accent-text); font-weight: 600; }
+.blocks { display: flex; gap: 6px; flex-wrap: wrap; }
+.blk { padding: 2px 8px; border-radius: 5px; background: var(--b15); color: var(--sec); font-size: 11.5px; } .blk.done { background: var(--green-soft); color: var(--green); } .blk.late { background: var(--yellow-soft); color: var(--yellow); }
+.sbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); flex: none; }
+.sbar .ttl { font-weight: 600; font-size: 13px; }
+.prompt { width: 300px; flex: none; border-right: 1px solid var(--b20); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.prompt p { font-size: 12.5px; max-width: none; }
+.split { flex: 1; display: flex; min-height: 0; }
+.examlight { --bg: #ffffff; --b05: #f3f4f6; --b10: #ffffff; --b15: #eef0f3; --b20: #e3e6ea; --b25: #d6dae1; --b30: #c3c9d2; --text: #1b1d21; --sec: #3c414a; --muted: #555b64; --faint: #656c78; --accent-text: hsl(205 64% 33%); --accent-faint: hsl(205 64% 50% / .08); --accent-soft: hsl(205 64% 50% / .16); color: var(--text); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--muted); }
+.asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ask { border: 1px solid var(--b25); border-radius: 10px; padding: 12px 14px; background: var(--bg); display: flex; flex-direction: column; gap: 4px; }
+.ask b { font-size: 13px; } .ask span { font-size: 12.5px; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 18px; color: var(--sec); display: flex; flex-direction: column; gap: 6px; max-width: 72ch; }
+@media (max-width: 560px) { h1 { font-size: 24px; } h2 { font-size: 19px; } .page { gap: 40px; } }
+/* Study redesign */
+.td { padding: 18px 26px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; flex: 1; min-height: 0; min-width: 0; }
+.td-h { display: flex; align-items: flex-end; gap: 16px; }
+.td-h h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+.td-h .sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.td-h .meta { margin-left: auto; text-align: right; color: var(--muted); font-size: 11.5px; }
+.td-h .meta b { display: block; color: var(--text); font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.phase { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 600; }
+.phase.p1 { background: var(--b20); color: var(--sec); }
+.phase.p3 { background: var(--yellow-soft); color: var(--yellow); }
+.phase.br { background: var(--green-soft); color: var(--green); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 22px; min-height: 0; }
+.tasks { display: flex; flex-direction: column; border: 1px solid var(--b25); border-radius: 10px; background: var(--b10); overflow: hidden; }
+.tk { display: grid; grid-template-columns: 18px 18px 1fr auto auto; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--b20); }
+.tk:last-child { border-bottom: 0; }
+.tk .tt { font-weight: 550; color: var(--text); }
+.tk .td2 { color: var(--muted); font-size: 11.5px; }
+.tk .mins { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.tk.done .tt { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--b30); }
+.tk.carry { background: var(--yellow-soft); }
+.tk .kind { color: var(--faint); }
+.cb { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--b30); display: grid; place-items: center; color: var(--on-accent); }
+.cb.on { background: var(--green); border-color: var(--green); }
+.grp { padding: 7px 12px 5px; font-size: 11px; color: var(--faint); background: var(--b05); border-bottom: 1px solid var(--b20); display: flex; gap: 8px; }
+.grp b { color: var(--sec); font-weight: 600; }
+.rail { display: flex; flex-direction: column; gap: 14px; font-size: 12px; }
+.rail h5 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--sec); }
+.wkstrip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.wkstrip div { border-radius: 6px; padding: 4px 0 5px; text-align: center; background: var(--b15); color: var(--muted); font-size: 10.5px; line-height: 1.25; }
+.wkstrip div b { display: block; font-size: 12px; color: var(--text); font-weight: 600; }
+.wkstrip .ok { background: var(--green-soft); color: var(--green); }
+.wkstrip .now { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-faint); }
+.wkstrip .off { background: transparent; border: 1px dashed var(--b30); }
+.hrs { display: flex; flex-direction: column; gap: 5px; }
+.hrs .bar { height: 8px; position: relative; }
+.hrs .bar i { background: var(--green); }
+.hrs .tick { position: absolute; top: -2px; width: 2px; height: 12px; background: var(--sec); }
+.kv { display: flex; justify-content: space-between; color: var(--muted); } .kv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.blockh { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; }
+.blockh .when { color: var(--muted); font-size: 11.5px; padding-top: 9px; text-align: right; }
+.blockh .when b { display: block; color: var(--text); font-weight: 600; font-size: 12px; }
+.nowline { border-top: 2px solid var(--accent); position: relative; margin: 2px 0; }
+.nowline span { position: absolute; left: 0; top: -9px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; padding: 0 6px; border-radius: 99px; }
+.focus { border: 1px solid var(--b25); border-radius: 12px; background: var(--b10); padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; }
+.focus .lbl { font-size: 11.5px; color: var(--accent-text); font-weight: 600; }
+.focus h5 { margin: 0; font-size: 20px; font-weight: 700; }
+.agenda .dayrow { display: grid; grid-template-columns: 110px 1fr 70px; gap: 12px; align-items: start; padding: 8px 4px; border-bottom: 1px solid var(--b20); }
+.agenda .dayrow .dn { color: var(--muted); } .agenda .dayrow .dn b { display: block; color: var(--text); font-weight: 600; }
+.agenda .dayrow.today { background: var(--accent-faint); border-radius: 6px; } .agenda .dayrow.today .dn b { color: var(--accent-text); }
+.agenda .dayrow .h { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mat { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.matc { border: 1px solid var(--b25); border-radius: 10px; padding: 10px 12px; background: var(--b10); display: flex; flex-direction: column; gap: 4px; }
+.matc h6 { margin: 0 0 2px; font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.matc .row { padding: 2px 0; }
+.steps { width: 190px; flex: none; border-right: 1px solid var(--b20); padding: 16px 10px; display: flex; flex-direction: column; gap: 2px; background: var(--b05); }
+.step { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; color: var(--muted); }
+.step .n { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; background: var(--b20); color: var(--sec); flex: none; }
+.step.ok .n { background: var(--green); color: var(--on-accent); }
+.step.on { background: var(--accent-soft); color: var(--text); font-weight: 600; } .step.on .n { background: var(--accent); color: var(--on-accent); }
+.step small { display: block; color: var(--faint); font-weight: 400; font-size: 10.5px; }
+.wz { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.wz-b { flex: 1; padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+.wz-b h5 { margin: 0; font-size: 17px; font-weight: 700; }
+.wz-f { border-top: 1px solid var(--b20); padding: 10px 24px; display: flex; align-items: center; gap: 10px; background: var(--b05); }
+.wz-f .tot { font-size: 12px; color: var(--muted); } .wz-f .tot b { color: var(--text); font-variant-numeric: tabular-nums; }
+.months { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+.mo h6 { margin: 0 0 6px; font-size: 12.5px; font-weight: 650; }
+.mo .g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
+.mo .g span { height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--sec); }
+.mo .g .hd { color: var(--faint); font-size: 10.5px; height: 18px; }
+.mo .g .x { color: transparent; }
+.mo .g .fri { color: var(--faint); background: repeating-linear-gradient(135deg, transparent 0 4px, var(--b20) 4px 5px); }
+.mo .g .brk { background: var(--green-soft); color: var(--green); font-weight: 600; }
+.mo .g .brk.s { box-shadow: inset 2px 0 0 var(--green); }
+.mo .g .ex { background: var(--red-soft); color: var(--red); font-weight: 700; }
+.mo .g .st { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent-text); font-weight: 700; }
+.brkl { display: flex; flex-direction: column; border: 1px solid var(--b25); border-radius: 10px; background: var(--b10); }
+.brkl .li { padding: 7px 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.inp { height: 26px; border: 1px solid var(--b30); border-radius: 6px; background: var(--b10); display: flex; align-items: center; padding: 0 8px; color: var(--text); font-size: 12px; gap: 6px; }
+.tl { display: flex; height: 26px; border-radius: 6px; overflow: hidden; font-size: 10.5px; font-weight: 600; }
+.tl span { display: grid; place-items: center; color: var(--text); white-space: nowrap; overflow: hidden; border-right: 1px solid var(--bg); }
+.chat { width: 300px; flex: none; border-left: 1px solid var(--b20); display: flex; flex-direction: column; background: var(--b05); }
+.chat .msgs { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.bub { background: var(--accent-soft); color: var(--text); padding: 8px 10px; border-radius: 10px; align-self: flex-end; max-width: 90%; font-size: 12px; }
+.ans { font-size: 12px; color: var(--sec); display: flex; flex-direction: column; gap: 8px; }
+.prop { border: 1px solid var(--b25); border-radius: 10px; background: var(--b10); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.prop h6 { margin: 0; font-size: 12.5px; font-weight: 650; }
+.sheet { position: absolute; z-index: 4; right: 24px; top: 46px; width: 360px; background: var(--b10); border: 1px solid var(--b30); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.sheet h6 { margin: 0; font-size: 14px; font-weight: 700; }
+.radio { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--b25); }
+.radio.on { border-color: var(--accent); background: var(--accent-faint); }
+.radio i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--b30); margin-top: 2px; } .radio.on i { border: 4px solid var(--accent); }
+.radio b { display: block; font-weight: 600; color: var(--text); font-size: 12px; } .radio span { color: var(--muted); font-size: 11.5px; }
+.flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.flow .card { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--sec); }
+.flow .card b { color: var(--text); font-size: 13px; }
+.flow .card .k { font-size: 11px; color: var(--accent-text); font-weight: 600; }
+.mcal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.mcal div { min-width: 0; }
+.mcal div { border: 1px solid var(--b20); border-radius: 6px; min-height: 52px; padding: 3px 5px; font-size: 10.5px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; background: var(--b10); }
+.mcal div b { color: var(--text); font-weight: 600; font-size: 11px; }
+.mcal div.sel { background: var(--accent-faint); border-color: var(--accent); }
+.mcal div.rest { background: transparent; border-style: dashed; }
+.mcal div.hd { min-height: 0; border: 0; background: none; text-align: center; color: var(--faint); }
+.mcal .t { border-radius: 3px; padding: 0 3px; background: var(--b15); color: var(--sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) { .flow { grid-template-columns: 1fr 1fr; } }
+</style>
+
+<main class="page">
+  <header class="stack">
+    <span class="kicker">Parallx · mock-ups · December 1, 2026</span>
+    <h1>Study, rebuilt around the day</h1>
+    <p class="lede">You open Study and it tells you where you are (Week 5, Day 2, Read and notes) and what today holds, as a task list made from your plan. You set the plan once, breaks included, and from then on you only work through it. Five choices, each drawn with your Spring 2027 plan. Nothing is built until you pick.</p>
+    <p>Drawn from your notes of today, the plan we worked out on November 17 and 18 (Dec 7 start, Dec 21 to Jan 3 off, rest Fridays, April 20 exam), Study's code as it is, and <a href="#bar">what study tools and task lists do</a>, read from their own pages today.</p>
+  </header>
+
+  <section class="stack-lg">
+    <div class="stack"><span class="kicker">What changes, whichever letters you pick</span><h2>Where the day's tasks come from</h2>
+      <p>Study today plans <i>hours</i>: every day has 3 or 5 hours and a phase, but nothing says what those hours are for, so Home fills them with weak spots. That's why it reads as information and not as a routine. The rebuild adds the missing link: the plan places your material on the days.</p></div>
+    <div class="flow">
+      <div class="card"><span class="k">1 · You set it once</span><b>The plan</b>Exam and start date, your week and its hours, breaks and PTO, phases, and the papers in order.</div>
+      <div class="card"><span class="k">2 · Study works it out</span><b>Every day's list</b>Early phases: the next pages of the next paper, sized to the day's hours at your pace. Later phases: a share of what is left (problems, the hard ones).</div>
+      <div class="card"><span class="k">3 · You do it</span><b>Today</b>Each task opens its tool already set up: the PDF at its page, the paper's notes page, the due cards, the questions.</div>
+      <div class="card"><span class="k">4 · It counts itself</span><b>Progress</b>Ticking a task, or the tool reporting the work, writes the Work Log. Missed work comes back to you (the last question below).</div>
+    </div>
+  </section>
+
+  <section class="decision" id="d1">
+    <header><span class="kicker">Choice 1 of 5</span><h2>What Study opens on</h2>
+      <p>The same day in each option: Tuesday, January 19, 2027, study day 26 of 97, Standard plan, 5 hours (3 of yours, 2 of work study, the first week of it).</p></header>
+    <div id="m1"></div>
+  </section>
+
+  <section class="decision" id="d2">
+    <header><span class="kicker">Choice 2 of 5</span><h2>What the sidebar holds</h2>
+      <p>Today the sidebar holds Home, subjects with units, plan and progress, materials with chapters, sessions and banks. In every option below, subjects and sessions move to the pages they belong to, and the sidebar only moves you between places.</p></header>
+    <div id="m2"></div>
+  </section>
+
+  <section class="decision" id="d3">
+    <header><span class="kicker">Choice 3 of 5</span><h2>A week, opened</h2>
+      <p>What you see when you open Week 5: its phase, its days and tasks, and the material the week covers.</p></header>
+    <div id="m3"></div>
+  </section>
+
+  <section class="decision" id="d4">
+    <header><span class="kicker">Choice 4 of 5</span><h2>Making a plan</h2>
+      <p>The form today asks for dates, weekday hours and "Days off before the exam", then says "Rest, holidays and phases are rows you add after." Every option here asks for breaks before anything is made, and shows every day and its hours before Create.</p></header>
+    <div id="m4"></div>
+  </section>
+
+  <section class="decision" id="d5">
+    <header><span class="kicker">Choice 5 of 5</span><h2>Changing the plan once it runs</h2>
+      <p>Two cases that will happen: you add a break after the plan exists, and a task from yesterday wasn't done. In every option a change is shown before it applies, a day you changed by hand is never redone, and a short guide, "Changing your plan", sits in Study's Help with the database edits for anything the views do not cover.</p></header>
+    <div id="m5"></div>
+  </section>
+
+  <section class="stack-lg" id="bar">
+    <div class="stack"><h2>What the choices rest on</h2><p>Read from each source's own pages on December 1, 2026.</p></div>
+    <div id="barlist" class="findings"></div>
+  </section>
+
+  <section class="stack-lg">
+    <div class="stack"><h2>What I need from you</h2><p>A letter for each choice is enough. "Your picks" works too.</p></div>
+    <div class="asks" id="asks"></div>
+  </section>
+
+  <section class="stack">
+    <h2>Considered and set aside</h2>
+    <ul class="plain" id="aside"></ul>
+  </section>
+</main>
+<script>
+window.BAR = [
+  ['The Infinite Actuary (Clear)', [
+    '"Open Clear and you\'ll know exactly what to do today": one plan for every day to the exam.',
+    'Today shows "Exam in 49 days", the date and the day\'s minutes, a strip of days ("Tap a day to see its plan"), and tasks each with a size: a lesson 18 min, "3 practice problems 15 min", "4 flashcards 8 min".',
+    'Exam 7 sample: "A.2.2 Hurlimann Video 1 · 8 min", "Flashcards Due cards · 10 min". The syllabus is a tree by section and paper.',
+    '"Miss a day? Today automatically redistributes your remaining tasks." Read from marketing screens only; no help pages are public.']],
+  ['Coaching Actuaries (CheckPoints)', [
+    'Setup: "Set your exam date", "Choose your Study Days", "Choose your Rest Days … like weekends or vacation time." It works backward from the exam.',
+    'Daily Goals in points (50,000 a course), weighted by time and importance; a graph of how far ahead or behind you are.',
+    '"Miss a Study Day? Decide to Study on a Rest Day? … CheckPoints recalculates instantly." No prompt shown.',
+    'Help center refused by the network: the rest-day picker and any preview before commit are unread.']],
+  ['Rising Fellow', [
+    'Hours, not tasks: logged in quarter hours, shown as surplus or deficit against the plan.',
+    'Setup is by week: exam date, 16 to 24 weeks, hours per week.',
+    'Phases for an upper exam: first pass learning, second pass practice and review, final month exam strategy; first practice exam about 4 weeks out.']],
+  ['Todoist and Things', [
+    'Todoist Today: everything dated today; overdue in its own section with Reschedule.',
+    'Things Today: order it, "pick whatever is at the top"; This Evening is its own section at the bottom; Upcoming lists the next days one under another; drag a to-do to another day.',
+    'Things has no Overdue: unfinished items stay, and you reschedule them.']],
+  ['Duolingo', [
+    'Home is "a path that you\'ll follow step by step"; practice is built into the daily lessons.',
+    'Streak Freeze: a little slack "can actually be more motivating than having a rigid set of rules"; two freezes at once raised active learners.']],
+  ['Platform guidelines', [
+    'Windows: a left pane for 5 to 10 top-level places; two levels of nesting is ideal; CalendarView to pick several dates, with blackout days.',
+    'Apple: no more than two levels in a sidebar; group with disclosure; avoid hiding the sidebar; avoid critical items at its bottom.',
+    'Not read: Material 3 (pages need JavaScript), UWorld\'s planner (refused or 404).']],
+];
+window.ASIDE = [
+  'Points instead of hours or tasks (Coaching Actuaries). Your plan, your goal and your three plans are in hours, and the fall dashboard that drove you counted questions. Minutes on each task carry the same information.',
+  'A path with no dates (Duolingo). Your plan is dated to the exam and has breaks; a path hides both.',
+  'Grouping the sidebar by paper. You named weeks and days as what makes tasks possible; papers stay one click away in Library and in each week.',
+  'A separate written guide in place of editing in Study. The guide stays, short, for the databases; the common changes are in the views (choice 5).',
+  'A dashboard. You said Study keeps its own views (November 18).',
+];
+</script>
+<script>
+const ICONS = {"files":"<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","layout-dashboard":"<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />","square-check-big":"<path d=\"M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344\" /> <path d=\"m9 11 3 3L22 4\" />","table":"<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","calendar":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" />","calendar-check":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" /> <path d=\"m9 16 2 2 4-4\" />","calendar-days":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M16 14h.01\" /> <path d=\"M8 18h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M16 18h.01\" />","calendar-range":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M16 2v4\" /> <path d=\"M3 10h18\" /> <path d=\"M8 2v4\" /> <path d=\"M17 14h-6\" /> <path d=\"M13 18H7\" /> <path d=\"M7 14h.01\" /> <path d=\"M17 18h.01\" />","calendar-off":"<path d=\"M4.2 4.2A2 2 0 0 0 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.82-1.18\" /> <path d=\"M21 15.5V6a2 2 0 0 0-2-2H9.5\" /> <path d=\"M16 2v4\" /> <path d=\"M3 10h7\" /> <path d=\"M21 10h-5.5\" /> <path d=\"m2 2 20 20\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","circle":"<circle cx=\"12\" cy=\"12\" r=\"10\" />","circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m9 12 2 2 4-4\" />","circle-dot":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <circle cx=\"12\" cy=\"12\" r=\"1\" />","book-open":"<path d=\"M12 7v14\" /> <path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\" />","notebook-pen":"<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\" /> <path d=\"M2 6h4\" /> <path d=\"M2 10h4\" /> <path d=\"M2 14h4\" /> <path d=\"M2 18h4\" /> <path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\" />","layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" />","list-checks":"<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />","message-square":"<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\" />","home":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />","bar-chart-3":"<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" /> <path d=\"M18 17V9\" /> <path d=\"M13 17V5\" /> <path d=\"M8 17v-3\" />","chevron-right":"<path d=\"m9 18 6-6-6-6\" />","chevron-left":"<path d=\"m15 18-6-6 6-6\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","clock":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 6v6l4 2\" />","sunrise":"<path d=\"M12 2v8\" /> <path d=\"m4.93 10.93 1.41 1.41\" /> <path d=\"M2 18h2\" /> <path d=\"M20 18h2\" /> <path d=\"m19.07 10.93-1.41 1.41\" /> <path d=\"M22 22H2\" /> <path d=\"m8 6 4-4 4 4\" /> <path d=\"M16 18a4 4 0 0 0-8 0\" />","sun":"<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 2v2\" /> <path d=\"M12 20v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"m17.66 17.66 1.41 1.41\" /> <path d=\"M2 12h2\" /> <path d=\"M20 12h2\" /> <path d=\"m6.34 17.66-1.41 1.41\" /> <path d=\"m19.07 4.93-1.41 1.41\" />","moon":"<path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\" />","briefcase":"<path d=\"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16\" /> <rect width=\"20\" height=\"14\" x=\"2\" y=\"6\" rx=\"2\" />","play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />","flag":"<path d=\"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528\" />","target":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <circle cx=\"12\" cy=\"12\" r=\"6\" /> <circle cx=\"12\" cy=\"12\" r=\"2\" />","sparkles":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /> <path d=\"M20 2v4\" /> <path d=\"M22 4h-4\" /> <circle cx=\"4\" cy=\"20\" r=\"2\" />","arrow-right":"<path d=\"M5 12h14\" /> <path d=\"m12 5 7 7-7 7\" />","folder":"<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />","pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />","ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />","palmtree":"<path d=\"M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4\" /> <path d=\"M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3\" /> <path d=\"M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35\" /> <path d=\"M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14\" />","undo-2":"<path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" />","redo-2":"<path d=\"m15 14 5-5-5-5\" /> <path d=\"M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13\" />","percent":"<line x1=\"19\" x2=\"5\" y1=\"5\" y2=\"19\" /> <circle cx=\"6.5\" cy=\"6.5\" r=\"2.5\" /> <circle cx=\"17.5\" cy=\"17.5\" r=\"2.5\" />","bold":"<path d=\"M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8\" />","italic":"<line x1=\"19\" x2=\"10\" y1=\"4\" y2=\"4\" /> <line x1=\"14\" x2=\"5\" y1=\"20\" y2=\"20\" /> <line x1=\"15\" x2=\"9\" y1=\"4\" y2=\"20\" />","underline":"<path d=\"M6 4v6a6 6 0 0 0 12 0V4\" /> <line x1=\"4\" x2=\"20\" y1=\"20\" y2=\"20\" />","baseline":"<path d=\"M4 20h16\" /> <path d=\"m6 16 6-12 6 12\" /> <path d=\"M8 12h8\" />","paint-bucket":"<path d=\"M11 7 6 2\" /> <path d=\"M18.992 12H2.041\" /> <path d=\"M21.145 18.38A3.34 3.34 0 0 1 20 16.5a3.3 3.3 0 0 1-1.145 1.88c-.575.46-.855 1.02-.855 1.595A2 2 0 0 0 20 22a2 2 0 0 0 2-2.025c0-.58-.285-1.13-.855-1.595\" /> <path d=\"m8.5 4.5 2.148-2.148a1.205 1.205 0 0 1 1.704 0l7.296 7.296a1.205 1.205 0 0 1 0 1.704l-7.592 7.592a3.615 3.615 0 0 1-5.112 0l-3.888-3.888a3.615 3.615 0 0 1 0-5.112L5.67 7.33\" />","grid-3x3":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" /> <path d=\"M9 3v18\" /> <path d=\"M15 3v18\" />","align-left":"<path d=\"M21 5H3\" /> <path d=\"M15 12H3\" /> <path d=\"M17 19H3\" />","wrap-text":"<path d=\"m16 16-3 3 3 3\" /> <path d=\"M3 12h14.5a1 1 0 0 1 0 7H13\" /> <path d=\"M3 19h6\" /> <path d=\"M3 5h18\" />","merge":"<path d=\"m8 6 4-4 4 4\" /> <path d=\"M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22\" /> <path d=\"m20 22-5-5\" />","sigma":"<path d=\"M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2\" />","arrow-up-down":"<path d=\"m21 16-4 4-4-4\" /> <path d=\"M17 20V4\" /> <path d=\"m3 8 4-4 4 4\" /> <path d=\"M7 4v16\" />","funnel":"<path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z\" />","snowflake":"<path d=\"m10 20-1.25-2.5L6 18\" /> <path d=\"M10 4 8.75 6.5 6 6\" /> <path d=\"m14 20 1.25-2.5L18 18\" /> <path d=\"m14 4 1.25 2.5L18 6\" /> <path d=\"m17 21-3-6h-4\" /> <path d=\"m17 3-3 6 1.5 3\" /> <path d=\"M2 12h6.5L10 9\" /> <path d=\"m20 10-1.5 2 1.5 2\" /> <path d=\"M22 12h-6.5L14 15\" /> <path d=\"m4 10 1.5 2L4 14\" /> <path d=\"m7 21 3-6-1.5-3\" /> <path d=\"m7 3 3 6h4\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","info":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 16v-4\" /> <path d=\"M12 8h.01\" />","triangle-alert":"<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /> <path d=\"M12 9v4\" /> <path d=\"M12 17h.01\" />","library":"<path d=\"m16 6 4 14\" /> <path d=\"M12 6v14\" /> <path d=\"M8 8v12\" /> <path d=\"M4 4v16\" />","calculator":"<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\" /> <line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\" /> <path d=\"M16 10h.01\" /> <path d=\"M12 10h.01\" /> <path d=\"M8 10h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M8 18h.01\" />","send":"<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\" /> <path d=\"m21.854 2.147-10.94 10.939\" />"};
+const ic = (n, s = 14) => `<span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] ?? ''}</svg></span>`;
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// ── builders ───────────────────────────────────────────────────────────────
+const win = ({ act = 0, side = '', tabs = [], pane = '', h = 400, cls = '' }) => {
+  const acts = ['files', 'file-text', 'layout-dashboard', 'square-check-big', 'table', 'graduation-cap'];
+  return `<div class="scroller"><div class="win ${cls}" style="--h:${h}px"><div class="win-bar"><i></i><span>File</span><span>Edit</span><span>View</span><span>Tools</span><span>Help</span></div><div class="win-body">
+    <div class="act">${acts.map((a, i) => `<span class="${i === act ? 'on' : ''}">${ic(a, 17)}</span>`).join('')}</div>
+    ${side ? `<div class="side">${side}</div>` : ''}
+    <div class="main"><div class="tabs">${tabs.map((t, i) => `<div class="tab ${i === (tabs.on ?? tabs.length - 1) ? 'on' : ''}">${ic(t[0], 13)}${t[1]}</div>`).join('')}</div><div class="pane">${pane}</div></div>
+  </div></div></div>`;
+};
+const opt = ({ tag, name, pick, mock, get, cost }) => `<div class="opt"><div class="opt-head"><span class="tag">${tag}</span><h3>${name}</h3>${pick ? `<span class="pick">Claude's pick</span>` : ''}</div>${mock}<div class="opt-notes"><div><b>You get.</b> ${get}</div><div><b>It costs.</b> ${cost}</div></div></div>`;
+const put = (id, opts) => { document.getElementById(id).innerHTML = `<div class="stack-lg">${opts.map(opt).join('')}</div>`; };
+const row = (icon, text, cls = '', count = '') => `<div class="row ${cls}">${ic(icon, 13)}<span>${text}</span>${count ? `<span class="c">${count}</span>` : ''}</div>`;
+
+// ── content: his Spring 2027 plan, Tuesday January 19, 2027 ────────────────
+const CHK = (on) => `<span class="cb ${on ? 'on' : ''}">${on ? ic('check', 11) : ''}</span>`;
+const KIND = { read: 'book-open', notes: 'notebook-pen', cards: 'layers', quiz: 'message-square', prob: 'calculator' };
+const tk = ({ k, t, d, m, done = false, carry = false, open = true }) => `<div class="tk ${done ? 'done' : ''} ${carry ? 'carry' : ''}">${CHK(done)}<span class="kind">${ic(KIND[k], 15)}</span><div style="min-width:0"><div class="tt">${t}</div><div class="td2">${d}</div></div><span class="mins">${m}</span>${open ? `<span class="btn sm ${done ? 'ghost' : ''}">${done ? 'Open' : 'Start'}</span>` : '<span></span>'}</div>`;
+const T = {
+  carry: { k: 'notes', t: 'Notes on Siewert (1996), §3', d: 'Left from Monday · Siewert notes page', m: '25 min', carry: true },
+  shR: { k: 'read', t: 'Read Shapland (2016), §4 and §5', d: 'Pages 22 to 41 · opens the PDF at page 22', m: '65 min', done: true },
+  shN: { k: 'notes', t: 'Notes on Shapland, §4 and §5', d: 'Shapland notes page, under §4', m: '40 min' },
+  meR: { k: 'read', t: 'Read Meyers (2015), §1 to §3', d: 'Pages 1 to 20 · opens the PDF at page 1', m: '70 min' },
+  meN: { k: 'notes', t: 'Notes on Meyers, §1 to §3', d: 'Meyers notes page (made when you start)', m: '40 min' },
+  cards: { k: 'cards', t: '38 cards due', d: 'Mack (1994), Venter, Clark (2003) · Flashcards', m: '25 min' },
+  quiz: { k: 'quiz', t: '10 conceptual questions, Clark (2003)', d: 'From your questions database · last right 6 of 10', m: '20 min' },
+};
+const hdr = (extra = '') => `<div class="td-h"><div><div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span class="phase">Phase 2 · Read and notes</span><span class="faint" style="font-size:11.5px">Last week of the phase · Thursday is catch-up</span></div><h4>Week 5, Day 2</h4><div class="sub">Tuesday, January 19 · study day 26 of 97 · 91 days to the exam</div></div><div class="meta"><b>1 of 7 done</b>1.1 of 5 h · Standard</div>${extra}</div>`;
+const rail = () => `<div class="rail"><div><h5>Week 5</h5><div class="wkstrip"><div class="ok">Mon<b>18</b>5.2 h</div><div class="now">Tue<b>19</b>1.1 h</div><div>Wed<b>20</b>5 h</div><div>Thu<b>21</b>Catch-up</div><div class="off">Fri<b>22</b>Rest</div><div class="off">Sat<b>23</b>Rest</div><div class="off">Sun<b>24</b>Rest</div></div></div>
+  <div class="hrs"><h5 style="margin:0">Hours this week</h5><div class="bar"><i style="width:26%"></i><span class="tick" style="left:80%" title="Floor"></span></div><div class="kv"><span>Done</span><b>6.3 h</b></div><div class="kv"><span>Floor to Stretch</span><b>16 to 24 h</b></div></div>
+  <div><h5>Phase 2</h5><div class="kv"><span>Papers read and noted</span><b>15 of 18</b></div><div class="bar" style="margin-top:5px"><i style="width:83%"></i></div></div>
+  <div><h5>Next</h5><div class="muted">Mon Jan 25: Phase 3, read with problems and recipes. Starts with Mack (1994), 42 problems.</div></div></div>`;
+const SIDE_OUTLINE = (on = 'today') => `<div class="side-h"><span>Study</span><span class="ib">${ic('plus', 14)}</span></div>
+  <div class="row" style="color:var(--text);font-weight:600">${ic('graduation-cap', 13)}<span>Exam 7 · Spring 2027</span><span class="c">${ic('chevron-down', 12)}</span></div>
+  ${row('sun', 'Today', on === 'today' ? 'on' : '', 'Jan 19')}${row('calendar-days', 'Plan', on === 'plan' ? 'on' : '')}${row('bar-chart-3', 'Progress')}${row('library', 'Library', '', '18')}
+  <div class="side-l">Phase 1 · Read only</div>${row('circle-check', 'Week 1 · Dec 7', 'i1')}${row('circle-check', 'Week 2 · Dec 14', 'i1')}
+  ${row('palmtree', 'Break · Dec 21 to Jan 3', 'i1')}
+  <div class="side-l">Phase 2 · Read and notes</div>${row('circle-check', 'Week 3 · Jan 4', 'i1')}${row('circle-check', 'Week 4 · Jan 11', 'i1')}${row('circle-dot', 'Week 5 · Jan 18', 'i1 ' + (on === 'w5' ? 'on' : ''))}
+  <div class="side-l">Phase 3 · Problems and recipes</div>${row('circle', 'Week 6 · Jan 25', 'i1')}${row('circle', 'Week 7 · Feb 1', 'i1')}
+  <div class="side-l">4 more phases, 9 weeks</div>`;
+
+// ── Choice 1 ────────────────────────────────────────────────────────────────
+const today1A = `<div class="td">${hdr()}<div class="two"><div class="stack" style="gap:10px">
+  <div class="blockh"><div class="when"><b>Morning</b>5:30 to 7:30<br>yours, 2 h</div><div class="tasks">${tk(T.shR)}${tk(T.shN)}</div></div>
+  <div class="nowline"><span>Now 7:31</span></div>
+  <div class="blockh"><div class="when"><b>Work study</b>7:30 to 9:30<br>2 h</div><div class="tasks">${tk(T.carry)}${tk(T.meR)}${tk(T.meN)}</div></div>
+  <div class="blockh"><div class="when"><b>Evening</b>1 h</div><div class="tasks">${tk(T.cards)}${tk(T.quiz)}</div></div>
+  </div>${rail()}</div></div>`;
+const today1B = `<div class="td">${hdr()}<div class="two"><div class="stack" style="gap:10px"><div class="tasks"><div class="grp"><b>Left from Monday</b></div>${tk(T.carry)}<div class="grp"><b>Today</b><span>6 tasks · 4 h 20 min of 5 h</span></div>${tk(T.shR)}${tk(T.shN)}${tk(T.meR)}${tk(T.meN)}${tk(T.cards)}${tk(T.quiz)}</div>
+  <div class="row" style="padding:2px 4px;color:var(--muted)">${ic('plus', 13)}<span>Add a Task for Today</span></div></div>${rail()}</div></div>`;
+const today1C = `<div class="td">${hdr()}<div class="two"><div class="stack" style="gap:12px">
+  <div class="focus"><span class="lbl">Next · 2 of 7</span><h5>Notes on Shapland, §4 and §5</h5><div class="muted">You read pages 22 to 41 this morning. The notes page opens beside the PDF, at §4.</div><div style="display:flex;gap:8px;align-items:center"><span class="btn pri">${ic('play', 13)} Start · 40 min</span><span class="btn ghost">Skip for Today</span><span class="grow"></span><span class="faint">Then: Read Meyers (2015), §1 to §3</span></div></div>
+  <div class="tasks">${tk({ ...T.shR })}${tk({ ...T.carry, open: false })}${tk({ ...T.meR, open: false })}${tk({ ...T.meN, open: false })}<div class="grp"><span>2 more · cards and questions, evening</span></div></div></div>${rail()}</div></div>`;
+put('m1', [
+  { tag: '1A', name: 'Today as your day, in its blocks', pick: true,
+    mock: win({ act: 5, h: 660, side: SIDE_OUTLINE(), tabs: [['sun', 'Today']], pane: today1A }),
+    get: 'The plan already knows your blocks (morning, work study, evening), so the list follows the day as you live it. You see what belongs where without thinking about it, and what you did last night (the carried task) sits in the block with room for it.',
+    cost: 'Blocks are set once in the plan (step 2 of choice 4). A day you study at other times still works: a block is a group, not an alarm. <b>Rests on:</b> your own week as we planned it; Things\' This Evening section; TIA\'s Today (task, size in minutes, day total).' },
+  { tag: '1B', name: 'Today as one checklist',
+    mock: win({ act: 5, h: 590, side: SIDE_OUTLINE(), tabs: [['sun', 'Today']], pane: today1B }),
+    get: 'The plainest form: one ordered list, leftovers on top, a line to add your own task. Closest to Todoist\'s and Things\' Today.',
+    cost: 'Six to eight tasks with no structure on a heavy day; it does not tell you that the reading belongs in the work block. <b>Rests on:</b> TIA Today, Todoist Today, Things Today.' },
+  { tag: '1C', name: 'One task at a time, the rest below',
+    mock: win({ act: 5, h: 520, side: SIDE_OUTLINE(), tabs: [['sun', 'Today']], pane: today1C }),
+    get: 'No choosing at all: Study says the next thing and one button starts it. The full list is still there.',
+    cost: 'Hides the shape of the day; reordering is a step further away. Better as a Start button on 1A or 1B than as the page. <b>Rests on:</b> Duolingo\'s path, Things\' "pick whatever is at the top".' },
+]);
+
+// ── Choice 2 ────────────────────────────────────────────────────────────────
+const miniToday = `<div class="td">${hdr()}<div class="tasks">${tk(T.carry)}${tk(T.shR)}${tk(T.shN)}${tk(T.meR)}</div></div>`;
+const SIDE_PLACES = `<div class="side-h"><span>Study</span><span class="ib">${ic('plus', 14)}</span></div>
+  <div class="row" style="color:var(--text);font-weight:600">${ic('graduation-cap', 13)}<span>Exam 7 · Spring 2027</span><span class="c">${ic('chevron-down', 12)}</span></div>
+  ${row('sun', 'Today', 'on', '7')}${row('calendar-range', 'This Week', '', 'Week 5')}${row('calendar-days', 'Plan')}${row('bar-chart-3', 'Progress')}${row('library', 'Library', '', '18')}${row('list-checks', 'Sessions', '', '41')}`;
+put('m2', [
+  { tag: '2A', name: 'Your plan as an outline: Today, then the weeks by phase', pick: true,
+    mock: win({ act: 5, h: 400, side: SIDE_OUTLINE(), tabs: [['sun', 'Today']], pane: miniToday }),
+    get: 'The plan is the navigation: you see the phase you are in, what is done (ticked weeks) and what is next, and any week opens in one click. Today is always first. Plan, Progress and Library sit under Today (Apple: nothing critical at a sidebar\'s foot). Sessions and subjects leave the sidebar: sessions are under their week and task, subjects in the switcher at the top.',
+    cost: 'A long plan is many rows, so past phases fold to one line each and later phases show only their next two weeks. <b>Rests on:</b> TIA\'s syllabus tree and day strip; Apple and Windows: two levels at most, grouped with disclosure.' },
+  { tag: '2B', name: 'Six places, no outline',
+    mock: win({ act: 5, h: 400, side: SIDE_PLACES, tabs: [['sun', 'Today']], pane: miniToday }),
+    get: 'Short and steady: the same six rows whatever the plan holds. Weeks are reached from This Week and Plan.',
+    cost: 'Opening last week, or seeing what the next phase holds, takes two steps. Sessions as a top-level place is the list you called a dump. <b>Rests on:</b> Windows NavigationView (5 to 10 top-level places).' },
+  { tag: '2C', name: 'No sidebar: Study is one page with tabs',
+    mock: win({ act: 5, h: 400, tabs: [['sun', 'Study']], pane: `<div class="td" style="gap:10px"><div class="ptabs"><span class="on">Today</span><span>Weeks</span><span>Plan</span><span>Progress</span><span>Library</span><span class="grow"></span></div>${miniToday.replace('<div class="td">', '<div style="display:flex;flex-direction:column;gap:14px">')}</div>` }),
+    get: 'The most room for the day. Nothing to look past.',
+    cost: 'Every other tool in Parallx keeps its places in the sidebar; Study alone would not. The weeks are a tab away instead of in view. <b>Rests on:</b> nothing read; Apple says avoid hiding the sidebar by default.' },
+]);
+
+// ── Choice 3 ────────────────────────────────────────────────────────────────
+const day = (dn, d, chips, h, cls = '') => `<div class="dayrow ${cls}"><div class="dn"><b>${dn}</b>${d}</div><div class="blocks">${chips}</div><div class="h">${h}</div></div>`;
+const chip = (t, s = '') => `<span class="blk ${s}">${t}</span>`;
+const week3A = `<div class="td"><div class="td-h"><div><div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span class="phase">Phase 2 · Read and notes</span><span class="faint" style="font-size:11.5px">Week 3 of 3 in the phase</span></div><h4>Week 5</h4><div class="sub">January 18 to 24 · 4 study days, a catch-up day, a rest weekend</div></div><div class="meta"><b>6.3 of 20 h</b>Standard · Floor 16, Stretch 24</div></div>
+  <div class="agenda">${day('Mon 18', 'Day 1', chip('✓ Read Siewert §1 to §3', 'done') + chip('Notes on Siewert §3', 'late') + chip('✓ Read Shapland §1 to §3', 'done') + chip('✓ 41 cards', 'done'), '5.2 h')}
+  ${day('Tue 19', 'Day 2 · today', chip('✓ Read Shapland §4, §5', 'done') + chip('Notes on Shapland §4, §5') + chip('Read Meyers §1 to §3') + chip('Notes on Meyers §1 to §3') + chip('38 cards') + chip('10 questions, Clark'), '1.1 of 5 h', 'today')}
+  ${day('Wed 20', 'Day 3', chip('Read Meyers §4 to §6') + chip('Notes on Meyers §4 to §6') + chip('Read Teng and Perkins') + chip('Cards'), '5 h')}
+  ${day('Thu 21', 'Catch-up', chip('Whatever is left of the week') + chip('Phase 2 check: 20 questions, mixed'), '5 h')}
+  ${day('Fri 22', 'to Sun 24', '<span class="muted">Rest weekend before Phase 3</span>', '')}</div>
+  <div class="stack" style="gap:8px"><h5 style="margin:0;font-size:13px">This week's papers</h5><div class="mat">
+  <div class="matc"><h6>${ic('file-text', 14)} Siewert (1996)<span class="pill g">Read</span></h6>${row('book-open', 'Study guide · 18 pages')}${row('notebook-pen', 'Siewert notes · 1 section to go')}${row('message-square', '14 questions · 9 right last time')}</div>
+  <div class="matc"><h6>${ic('file-text', 14)} Shapland (2016)<span class="pill y">Reading</span></h6>${row('book-open', 'Study guide · 64 pages, at page 41')}${row('notebook-pen', 'Shapland notes')}${row('message-square', '22 questions · not tried')}</div>
+  </div></div></div>`;
+const col = (d, items, cls = '') => `<div class="${cls}"><b>${d}</b>${items.map((x) => `<span class="t">${x}</span>`).join('')}</div>`;
+const week3B = `<div class="split"><div class="td" style="padding-right:16px"><div class="td-h"><div><span class="phase">Phase 2 · Read and notes</span><h4 style="margin-top:4px">Week 5</h4><div class="sub">January 18 to 24 · 6.3 of 20 h</div></div></div>
+  <div class="mcal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="hd">${d}</div>`).join('')}
+  ${col('18', ['✓ Siewert §1–3', 'Siewert notes', '✓ Shapland §1–3', '✓ 41 cards'])}${col('19', ['✓ Shapland §4–5', 'Shapland notes', 'Meyers §1–3', 'Meyers notes', '38 cards'], 'sel')}${col('20', ['Meyers §4–6', 'Meyers notes', 'Teng and Perkins', 'Cards'])}${col('21', ['Catch-up', 'Phase 2 check'])}${col('22', ['Rest'], 'rest')}${col('23', ['Rest'], 'rest')}${col('24', ['Rest'], 'rest')}</div></div>
+  <div class="prompt" style="border-right:0;border-left:1px solid var(--b20);width:250px"><h3>Material this week</h3>${row('file-text', 'Siewert (1996)')}${row('file-text', 'Shapland (2016)')}${row('file-text', 'Meyers (2015)')}${row('file-text', 'Teng and Perkins (1998)')}<p class="faint" style="font-size:11.5px">Each opens its guide, notes and questions.</p></div></div>`;
+put('m3', [
+  { tag: '3A', name: 'The week\'s days, then its papers', pick: true,
+    mock: win({ act: 5, h: 640, side: SIDE_OUTLINE('w5'), tabs: [['sun', 'Today'], ['calendar-range', 'Week 5']], pane: week3A }),
+    get: 'Read top to bottom like the plan reads: the phase, each day with its tasks (done in green, left over in yellow), then every paper the week touches with its guide, notes and questions, and how far you are in each.',
+    cost: 'A long day wraps to two lines of tasks. The week\'s material is below the fold on a small window. <b>Rests on:</b> Things\' Upcoming (days listed one under another), TIA\'s paper tree; your words: open a week and see its material, questions and notes.' },
+  { tag: '3B', name: 'The week as a calendar, material beside it',
+    mock: win({ act: 5, h: 430, side: SIDE_OUTLINE('w5'), tabs: [['sun', 'Today'], ['calendar-range', 'Week 5']], pane: week3B }),
+    get: 'The week at a glance, like a calendar app, the papers in a column at the side.',
+    cost: 'Seven narrow columns cut task names short; the material column is names only. <b>Rests on:</b> calendar apps (memory, not read today).' },
+]);
+
+// ── Choice 4 ────────────────────────────────────────────────────────────────
+const monthG = (name, firstWd, days, mark) => {
+  let h = `<div class="mo"><h6>${name}</h6><div class="g">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => `<span class="hd">${d}</span>`).join('')}`;
+  for (let i = 0; i < firstWd; i++) h += '<span class="x">.</span>';
+  for (let d = 1; d <= days; d++) { const wd = (firstWd + d - 1) % 7; h += `<span class="${mark(d, wd)}">${d}</span>`; }
+  return h + '</div></div>';
+};
+const decMark = (d, wd) => (d >= 21 ? 'brk' : d === 7 ? 'st' : d < 7 ? 'faint' : wd === 4 ? 'fri' : '');
+const janMark = (d, wd) => (d <= 3 ? 'brk' : d >= 22 && d <= 24 ? 'brk' : wd === 4 ? 'fri' : '');
+const STEPS = (on) => `<div class="steps">${[['Exam and dates', 'Apr 20, from Dec 7'], ['Your week', 'Mon to Thu, weekends'], ['Breaks', '14 days and Fridays'], ['Phases', '6 passes'], ['Papers and pace', '18 papers'], ['Check every day', '134 days']].map(([t, s], i) => `<div class="step ${i < on ? 'ok' : i === on ? 'on' : ''}"><span class="n">${i < on ? '✓' : i + 1}</span><div>${t}<small>${s}</small></div></div>`).join('')}</div>`;
+const FOOT = (next, extra = '') => `<div class="wz-f"><span class="tot"><b>97</b> study days · Floor <b>385 h</b> · Standard <b>486 h</b> · Stretch <b>557 h</b> · your goal 500 h</span>${extra}<span class="grow"></span><span class="btn ghost">Back</span><span class="btn pri">${next}</span></div>`;
+const wizBreaks = `<div class="split">${STEPS(2)}<div class="wz"><div class="wz-b"><div><h5>Breaks: the days you will not study</h5><p class="muted" style="font-size:12.5px;max-width:none">Pick days on the calendar, or type a range. Hours are planned around them, so nothing has to move later.</p></div>
+  <div class="months">${monthG('December 2026', 1, 31, decMark)}${monthG('January 2027', 4, 31, janMark)}</div>
+  <div class="brkl"><div class="li">${ic('palmtree', 14)}<span class="t"><b>PTO, second half of December</b> · Mon Dec 21 to Sun Jan 3 · 14 days</span><span class="ib">${ic('x', 13)}</span></div>
+  <div class="li">${ic('calendar-off', 14)}<span class="t"><b>Every Friday</b> · from your week</span><span class="faint">Change in Your week</span></div>
+  <div class="li">${ic('calendar-range', 14)}<span class="t"><b>A rest weekend after each phase</b> · Friday to Sunday</span><span class="chip on">On</span></div>
+  <div class="li">${ic('flag', 14)}<span class="t"><b>Before the exam</b> · last week off work, the week before on half days</span><span class="chip on">On</span></div></div>
+  <div style="display:flex;gap:8px"><span class="btn">${ic('plus', 13)} Add a Break…</span></div></div>${FOOT('Next: Phases')}</div></div>`;
+const prow = (o, p, pg, pr, cd, h) => `<tr><td class="num">${o}</td><td>${p}</td><td class="num">${pg}</td><td class="num">${pr}</td><td class="num">${cd}</td><td class="num">${h}</td></tr>`;
+const wizPapers = `<div class="split">${STEPS(4)}<div class="wz"><div class="wz-b"><div><h5>Papers and pace: what each day will hold</h5><p class="muted" style="font-size:12.5px;max-width:none">Study proposed these from your sources folder and the Units database. The order is the order you read in; drag a row or use Move Up and Move Down.</p></div>
+  <div style="display:flex;gap:14px;align-items:flex-end"><div class="field">Reading pace, to start<span class="inp">4 pages in 10 min</span></div><div class="field">Notes, for each page read<span class="inp">2 min</span></div><span class="muted" style="font-size:11.5px;padding-bottom:5px">Study corrects both from your Work Log after the first week.</span></div>
+  <table class="bank"><tr><th style="width:30px">#</th><th>Paper</th><th style="text-align:right">Guide pages</th><th style="text-align:right">Problems</th><th style="text-align:right">Cards</th><th style="text-align:right">One read</th></tr>
+  ${prow(1, 'Mack (1994)', 46, 42, 38, '1.9 h')}${prow(2, 'Venter (1998)', 28, 25, 22, '1.2 h')}${prow(3, 'Clark (2003)', 52, 48, 41, '2.2 h')}${prow(4, 'Hürlimann (2009)', 22, 19, 17, '0.9 h')}${prow(5, 'Brosius (1993)', 30, 27, 24, '1.3 h')}<tr><td></td><td class="muted">13 more papers</td><td class="num">474</td><td class="num">389</td><td class="num">312</td><td class="num">19.8 h</td></tr></table>
+  <div class="card" style="display:flex;gap:10px;align-items:flex-start;background:var(--yellow-soft);border-color:transparent">${ic('triangle-alert', 15)}<div style="font-size:12px;color:var(--text)"><b>Phase 3, read with problems and recipes, does not fit.</b> A read of the 18 papers (27.3 h) and their 550 problems at 9 min each (82.5 h) is 110 h; Phase 3 has 76 h on Standard. Do half of each paper\'s problems there and the rest in Phase 4 (152 h), or lengthen Phase 3 by a week.</div></div></div>${FOOT('Next: Check Every Day')}</div></div>`;
+const minim = (name, cells) => `<div class="mo"><h6>${name}</h6><div class="g" style="gap:1px">${cells}</div></div>`;
+const cellsFor = (first, days, f) => { let h = ''; for (let i = 0; i < first; i++) h += '<span class="x" style="height:12px">.</span>'; for (let d = 1; d <= days; d++) { const wd = (first + d - 1) % 7; const c = f(d, wd); h += `<span style="height:12px;border-radius:2px;background:${c}"></span>`; } return h; };
+const C = { p1: 'var(--b25)', p2: 'var(--accent-soft)', p3: 'var(--yellow-soft)', p4: 'var(--red-soft)', brk: 'var(--green)', fri: 'transparent', none: 'transparent', ex: 'var(--red)' };
+const live4B = `<div class="split"><div class="prompt" style="width:330px"><h3>New Plan</h3>
+  <div class="field">Subject<span class="inp">Exam 7</span></div><div style="display:flex;gap:8px"><div class="field" style="flex:1">Start<span class="inp">${ic('calendar', 13)} Dec 7, 2026</span></div><div class="field" style="flex:1">Exam<span class="inp">${ic('calendar', 13)} Apr 20, 2027</span></div></div>
+  <div class="field">Your week<span class="inp">Mon to Thu 3 h · Fri off · Sat, Sun 4 h</span></div>
+  <div class="field">Breaks<span class="inp">${ic('palmtree', 13)} Dec 21 to Jan 3 · rest weekends · 1 more</span></div>
+  <div class="field">Phases<span class="inp">6 · Read only to Practice exams</span></div>
+  <div class="field">Papers<span class="inp">18, in syllabus order · 27.3 h a read</span></div>
+  <div class="field">Work study<span class="inp">130 h · 2 h Mon to Thu from Jan 14</span></div>
+  <span class="btn pri" style="align-self:flex-start;margin-top:4px">Create Plan</span></div>
+  <div class="td"><h5 style="margin:0;font-size:13px">Your plan, as you type</h5><div class="months" style="grid-template-columns:repeat(3,1fr);gap:14px">
+  ${minim('Dec', cellsFor(1, 31, (d, wd) => (d < 7 ? C.none : d >= 21 ? C.brk : wd === 4 ? C.fri : C.p1)))}${minim('Jan', cellsFor(4, 31, (d, wd) => (d <= 3 || (d >= 22 && d <= 24) ? C.brk : wd === 4 ? C.fri : d < 25 ? C.p2 : C.p3)))}${minim('Feb', cellsFor(0, 28, (d, wd) => (d >= 12 && d <= 14 ? C.brk : wd === 4 ? C.fri : d < 15 ? C.p3 : C.p4)))}
+  ${minim('Mar', cellsFor(0, 31, (d, wd) => (d >= 19 && d <= 21 ? C.brk : wd === 4 ? C.fri : d < 22 ? C.p4 : C.p3)))}${minim('Apr', cellsFor(3, 30, (d, wd) => (d === 3 ? C.brk : d === 20 ? C.ex : d > 20 ? C.none : wd === 4 && d < 5 ? C.fri : C.p2)))}</div>
+  <div class="legend"><span><span class="dot" style="display:inline-block;background:var(--green)"></span> Break</span><span>Phases shaded by colour</span><span><span class="dot r" style="display:inline-block"></span> Exam</span></div>
+  <div class="tally"><div><b>97</b><span>study days</span></div><div><b>486 h</b><span>Standard</span></div><div class="diff"><b>14 h</b><span>short of 500</span></div></div></div></div>`;
+const chat4C = `<div class="split"><div class="td"><div class="td-h"><div><h4>New Plan</h4><div class="sub">Filled from what you wrote. Check each part, then Create.</div></div></div>
+  <div class="brkl"><div class="li">${ic('calendar', 14)}<span class="t"><b>Dates</b> · Mon Dec 7, 2026 to the exam, Tue Apr 20, 2027</span><span class="pill g">From you</span></div>
+  <div class="li">${ic('clock', 14)}<span class="t"><b>Your week</b> · Mon to Thu 5:30 to 7:30 and an evening hour, Fri off, weekends 4 h</span><span class="pill g">From you</span></div>
+  <div class="li">${ic('palmtree', 14)}<span class="t"><b>Breaks</b> · Dec 21 to Jan 3, rest weekend after each phase</span><span class="pill g">From you</span></div>
+  <div class="li">${ic('briefcase', 14)}<span class="t"><b>Work study</b> · 130 h, 2 h Mon to Thu, last two weeks 4 h a day</span><span class="pill y">Check</span></div>
+  <div class="li">${ic('layers', 14)}<span class="t"><b>Phases</b> · 6, from your fall plan</span><span class="pill y">Check</span></div></div>
+  <span class="btn pri" style="align-self:flex-start">Check Every Day</span></div>
+  <div class="chat"><div class="msgs"><div class="bub">Plan Exam 7 for April 20. Start Dec 7. I'm on PTO from Dec 21 through New Year. Fridays off, 4 hours on weekends, mornings 5:30 to 7:30. Work study like last time.</div>
+  <div class="ans">I filled the New Plan form from that. Two parts came from your last plan, not from what you wrote, so they're marked Check: work study and phases.</div></div><div class="sbar" style="border-top:1px solid var(--b20);border-bottom:0"><span class="faint">Ask about the plan…</span><span class="grow"></span>${ic('send', 14)}</div></div></div>`;
+put('m4', [
+  { tag: '4A', name: 'Six steps, breaks before phases, a check before Create', pick: true,
+    mock: win({ act: 5, h: 560, tabs: [['sun', 'Today'], ['calendar-days', 'New Plan']], pane: wizBreaks }) + '<div style="height:10px"></div>' + win({ act: 5, h: 540, tabs: [['sun', 'Today'], ['calendar-days', 'New Plan']], pane: wizPapers }),
+    get: 'Every rule we worked out has a home, in the order it matters: dates, your week, breaks, phases, papers and pace, then every day with its hours and tasks. The totals at the foot update with each answer. Step 5 is what turns hours into tasks, and it tells you when a phase does not fit before the plan exists.',
+    cost: 'Six screens the first time (a few minutes). Fill From Description… (4C) can sit on step 1 to answer most of them for you. <b>Rests on:</b> Coaching Actuaries\' order (exam date, study days, then rest days, vacations included); Windows: pick several dates on a calendar view; the fit check is ours (no product read does it).' },
+  { tag: '4B', name: 'One form, the whole plan drawn beside it',
+    mock: win({ act: 5, h: 430, tabs: [['sun', 'Today'], ['calendar-days', 'New Plan']], pane: live4B }),
+    get: 'All of it on one screen, and the five months redraw as you type: you see the break and the phases land.',
+    cost: 'Each field is a summary that opens its own editor, so breaks and pace are a step deeper; nothing leads you through the parts you have not set. <b>Rests on:</b> judgment; no product read shows its setup this way.' },
+  { tag: '4C', name: 'Describe it, check what was filled',
+    mock: win({ act: 5, h: 400, tabs: [['sun', 'Today'], ['calendar-days', 'New Plan']], pane: chat4C }),
+    get: 'You say it the way you said it to me; your model fills the form and marks what it took from you and what it guessed. Uses Study\'s own tools in the chat, on your machine.',
+    cost: 'Needs the model running. On its own it hides the rules; best as a button on step 1 of 4A, which is how I would build it. <b>Rests on:</b> no product does this; it is what your models make possible.' },
+]);
+
+// ── Choice 5 ────────────────────────────────────────────────────────────────
+const febCal = `<div class="mcal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="hd">${d}</div>`).join('')}
+  ${col('Feb 1', ['Mack problems 1–14', 'Recipes'], 'sel')}${col('2', ['Mack problems 15–28'], 'sel')}${col('3', ['Mack problems 29–42'], 'sel')}${col('4', ['Venter problems'], 'sel')}${col('5', ['Rest'], 'rest')}${col('6', ['Venter, Clark'])}${col('7', ['Clark problems'])}
+  ${col('8', ['Clark problems'])}${col('9', ['Hürlimann'])}${col('10', ['Brosius'])}${col('11', ['Catch-up'])}${col('12', ['Rest'], 'rest')}${col('13', ['Rest'], 'rest')}${col('14', ['Rest'], 'rest')}</div>`;
+const sheet5 = `<div class="sheet"><h6>Take 4 Days Off</h6><div class="muted" style="font-size:12px">Mon Feb 1 to Thu Feb 4 · 20 h on Standard · Mack problems 1 to 42 and the first Venter set.</div>
+  <div class="radio"><i></i><div><b>Spread it over the rest of Phase 3</b><span>Feb 6 to 11 rise from 4 or 5 h to 8 h a day. The phase still ends Feb 14.</span></div></div>
+  <div class="radio on"><i></i><div><b>Move the work to the start of Phase 4</b><span>Mack problems 1 to 42 and the Venter set open Phase 4 on Feb 15, which has room. Your total drops 20 h, to 466 h.</span></div></div>
+  <div class="radio"><i></i><div><b>Move Phase 3 later by 4 days</b><span>Every later phase starts 4 days later; Phase 5 loses 4 days of hard ones.</span></div></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><span class="btn ghost">Cancel</span><span class="btn pri">Take Days Off</span></div></div>`;
+const plan5A = `<div class="td" style="position:relative"><div class="td-h"><div><span class="phase p3">Phase 3 · Read, problems, recipes</span><h4 style="margin-top:4px">February 2027</h4><div class="sub">Four days chosen: drag over days, or Shift and the arrow keys</div></div></div>${febCal}${sheet5}</div>`;
+const chat5B = `<div class="split">${plan5A.replace(sheet5, '')}<div class="chat"><div class="msgs"><div class="bub">I have a work trip Feb 1 to 4, no studying those days.</div>
+  <div class="ans">That takes 20 h and the Mack and Venter problems out of Phase 3, which has no room left. Phase 4 has:
+  <div class="prop"><h6>Take Mon Feb 1 to Thu Feb 4 off</h6><div class="muted">Mack problems 1 to 42 and the Venter set move to the start of Phase 4, Mon Feb 15. Phase 3 still ends Feb 14. Standard total goes from 486 to 466 h.</div><div style="display:flex;gap:6px"><span class="btn sm pri">Apply</span><span class="btn sm">Show Every Day</span><span class="btn sm ghost">Other Ways…</span></div></div></div></div>
+  <div class="sbar" style="border-top:1px solid var(--b20);border-bottom:0"><span class="faint">Ask about the plan…</span><span class="grow"></span>${ic('send', 14)}</div></div></div>`;
+const carry = `<div style="padding:0 26px 16px"><div class="tasks"><div class="grp"><b>Not done yesterday</b><span>1 task · 25 min</span></div><div class="tk carry">${CHK(false)}<span class="kind">${ic('notebook-pen', 15)}</span><div><div class="tt">Notes on Siewert (1996), §3</div><div class="td2">Do Today · Move to Thursday's Catch-up · Let It Go</div></div><span class="mins">25 min</span><span class="btn sm">Do Today</span></div></div></div>`;
+put('m5', [
+  { tag: '5A', name: 'Change it where you see it',
+    mock: win({ act: 5, h: 500, side: SIDE_OUTLINE('plan'), tabs: [['sun', 'Today'], ['calendar-days', 'Plan']], pane: plan5A }),
+    get: 'Choose days on the plan, say what they are (off, half day, catch-up), and pick how the work is absorbed, each option with what it does to the hours before you apply it. Left-over tasks are offered on Today with three answers.',
+    cost: 'Each kind of change needs its own sheet; anything unusual still falls to the databases and the guide. <b>Rests on:</b> Todoist\'s Reschedule on the overdue section; Things\' drag to another day.' },
+  { tag: '5B', name: 'Change it where you see it, or just say it', pick: true,
+    mock: win({ act: 5, h: 470, side: SIDE_OUTLINE('plan'), tabs: [['sun', 'Today'], ['calendar-days', 'Plan']], pane: chat5B }) + '<div style="height:10px"></div>' + win({ act: 5, h: 250, side: SIDE_OUTLINE(), tabs: [['sun', 'Today']], pane: `<div class="td" style="flex:none;padding-bottom:12px">${hdr()}</div>${carry}` }),
+    get: 'Everything in 5A, plus a Study tool in the chat: tell it the change in your words, it proposes the change with the same preview, and nothing applies until you press Apply. Odd cases ("make February lighter, I have quarter-end") go here instead of into the databases.',
+    cost: 'The chat side needs your model running; the views work without it. Both call the same change, so they can never disagree. <b>Rests on:</b> 5A\'s sources; the chat side is new.' },
+]);
+
+// ── the bar, asks, set aside ────────────────────────────────────────────────
+const BAR = window.BAR || [];
+document.getElementById('barlist').innerHTML = BAR.map(([t, items]) => `<div class="finding"><h3>${t}</h3><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul></div>`).join('');
+document.getElementById('asks').innerHTML = [
+  ['1A', 'Today in your blocks (or 1B one checklist, 1C one task at a time)'],
+  ['2A', 'The sidebar as your plan\'s outline (or 2B six places, 2C no sidebar)'],
+  ['3A', 'A week as its days then its papers (or 3B a calendar)'],
+  ['4A', 'Six steps with breaks first, Fill From Description on step 1 (or 4B, 4C)'],
+  ['5B', 'Change in the views or by saying it in chat (or 5A views only)'],
+  ['Yes or no', 'Work not done: CA and TIA move it on by themselves. Your word in November was never silently. Keep asking (the yellow row), or move it to the next study day and say so on Today?'],
+].map(([k, v]) => `<div class="ask"><b>${k}</b><span>${v}</span></div>`).join('');
+document.getElementById('aside').innerHTML = (window.ASIDE || []).map((x) => `<li>${x}</li>`).join('');
+</script>
