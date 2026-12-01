@@ -15,16 +15,17 @@
 //
 //   A  the run that works, default permissions: full access, met only after
 //      the app's check, one run a period, the Record and where it is kept,
-//      the feed with another tab shown, in light and dark, with Agents off.
+//      the Companion page with another tab shown, in light and dark, with
+//      Agents off.
 //   B  the run that fails: the real reason, never "rejected by user", not met
 //      and not ok on the model's word, the next attempt given the progress,
 //      the app closed and opened, Continue In Chat (the command, then the
-//      feed's control) finishing the same expectation.
-//   C  Auto permissions, both replies held open: the feed is opened before the
-//      read exists and shows it, and the words being streamed, by itself while
-//      the reply is still held; each control by keyboard and named; steering
+//      control on the run's card) finishing the same expectation.
+//   C  Auto permissions, both replies held open: the run's full record (Every
+//      Step on its card) is opened before the read exists and shows it, and
+//      the words being streamed, by itself while the reply is still held; each control by keyboard and named; steering
 //      by mouse, by keys and by the command.
-//   D  no routine: the empty feed and a wake with nothing due; then a routine
+//   D  no routine: the empty page and a wake with nothing due; then a routine
 //      with no check ("unchecked", never met), and the guards (a typed chat
 //      turn, Run Now, a command routine) which pass before the build and must
 //      pass after.
@@ -45,9 +46,13 @@
 // - Commands: companion.wake (reason; resolves when the loop has finished),
 //   companion.openFeed, companion.steer ({ attemptId, text }),
 //   companion.continueInChat ({ attemptId }).
-// - Feed controls (kit ids): agents.feed.list (it holds the entries, and the
-//   words shown when there are none), agents.feed.steerInput,
-//   agents.feed.steerSend, agents.feed.continueInChat.
+// - The Companion page (his picks of 2026-12-01 replaced the Feed tab with
+//   it): "agents.companion", one card per run "agents.run.card.<n>". On a
+//   card: "agents.run.everyStep.<n>" opens the run's full record in it
+//   ("agents.feed.list", one role=listitem row per Record entry, one card
+//   open at a time), "agents.run.say.<n>" and "agents.run.send.<n>" speak to
+//   the run, "agents.run.continue.<n>" is Continue In Chat. With nothing to
+//   show the page says so in words.
 // - Tables: companion_record, companion_expectations, companion_attempts.
 // - The check kind "canvas.databaseRowAdded" ({ databaseId }) is met when a
 //   row of that database was created at or after the period's slot (for a
@@ -55,8 +60,9 @@
 // - Every background run is in the Record, also one the loop did not start:
 //   its entries carry data.origin ("dashboard", "heartbeat") and no
 //   expectationId.
-// - What the model streams is in the Record and on the feed while the reply
-//   is still coming, not only when it has ended.
+// - What the model streams is in the Record and in the run's open full
+//   record on the page while the reply is still coming, not only when it has
+//   ended.
 //
 // Readings the probe took where the request leaves room:
 // - Routines are seeded in <workspace>/.parallx/workflows.json (version 1),
@@ -66,8 +72,10 @@
 //   be the loop's or the Continue In Chat turn (check 8).
 // - Continue In Chat either sends the turn itself or opens the chat for him
 //   to say go on; the probe waits 12 s, then types "Go on and finish it."
-// - The feed shows an entry's own text (its first 16 letters and digits are
-//   looked for), and his steering words as he typed them.
+// - A run's full record shows an entry's own text (its first 16 letters and
+//   digits are looked for), and his steering words as he typed them.
+// - A run's card is found as the newest on the page (each scenario has one
+//   routine); <n> is whatever follows "agents.run.card.".
 // - What the model says beside a tool call may be kind "said" or "thought";
 //   its last words are "said". A wake entry need not carry an attempt.
 // - getRecord's sinceId gives what came after that entry (with or without it).
@@ -90,6 +98,13 @@
 // the slot and are shown not to meet the expectation; the two commands are
 // run; Run Now on a scheduled routine, a banned tool, a dashboard background
 // run and a heartbeat tick are checked.
+//
+// Changed after the build of companion-noticing (by the verifier, 2026-12-01):
+// the Feed tab these checks drove was replaced by the Companion page (his
+// picks). Each check that read "agents.feed.list" as a tab now reads the page
+// and, for entries a closed card does not show (intents, thoughts), the run's
+// full record opened with Every Step; steering and Continue In Chat use the
+// controls on the run's card. What each check proves is unchanged.
 //
 // What this cannot show here: the owner's model (how often a real model makes
 // the call the stand-in always makes), a 05:00 slot coming due while the app
@@ -285,6 +300,7 @@ const storedMode = async () => (await call('IWorkspaceStorageService', 'get', 'c
 const control = (id) => page.evaluate((id) => {
   const el = Array.from(document.querySelectorAll(`[data-px-id="${CSS.escape(id)}"]`)).find((e) => e.getClientRects().length);
   if (!el) return null;
+  el.scrollIntoView({ block: 'center' });
   const r = el.getBoundingClientRect();
   // The kit declares a text field on its frame (a div) and names the input inside
   // it: that input is what a screen reader meets, so the name is read from it.
@@ -296,14 +312,40 @@ const control = (id) => page.evaluate((id) => {
   return { text: el.innerText ?? el.value ?? '', value: el.value ?? null, name, tag: el.tagName, role: el.getAttribute('role'), x: r.x + r.width / 2, y: r.y + r.height / 2, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true' };
 }, id);
 const clickControl = async (id) => { const c = await control(id); if (!c) return false; await page.mouse.click(c.x, c.y); return true; };
-const feedText = async () => (await control('agents.feed.list'))?.text ?? null;
-/** Every control of the feed that takes input: one that is such an element itself, or a kit frame that is declared for the field shown inside it. */
-const feedControls = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id^="agents.feed."]'))
+/** The Companion page as it is on screen, or null: its words and its run cards in the order shown (the newest first), each with its full record's rows when Every Step is open. */
+const companionPage = () => page.evaluate(() => {
+  const vis = (e) => e.getClientRects().length > 0;
+  const box = Array.from(document.querySelectorAll('[data-px-id="agents.companion"]')).find(vis);
+  if (!box) return null;
+  const cards = Array.from(box.querySelectorAll('[data-px-id^="agents.run.card."]')).filter(vis).map((el) => {
+    const list = Array.from(el.querySelectorAll('[data-px-id="agents.feed.list"]')).find(vis);
+    return { n: el.getAttribute('data-px-id').slice('agents.run.card.'.length), text: el.innerText ?? '', open: !!list, rows: list ? Array.from(list.querySelectorAll('[role="listitem"]')).map((r) => r.innerText ?? '') : [], controls: Array.from(el.querySelectorAll('[data-px-id]')).filter(vis).map((c) => c.getAttribute('data-px-id')) };
+  });
+  return { text: box.innerText ?? '', cards };
+});
+/** What the Companion page shows (with the rows of a full record that is open), or null when the page is not on screen. */
+const feedText = async () => (await companionPage())?.text ?? null;
+/** The run card that shows these words, or the newest card. */
+const cardWith = async (words) => { const p = await companionPage(); return (words ? p?.cards.find((c) => norm(c.text).includes(norm(words))) : p?.cards[0]) ?? null; };
+/** Every Step, by mouse, on that card: its full record ("agents.feed.list") is then on the page. The card, or null. */
+async function everyStep(words) {
+  const c = await until(() => cardWith(words), 6000);
+  if (!c) return null;
+  if (!c.open) { await clickControl(`agents.run.everyStep.${c.n}`); await until(async () => (await cardWith(words))?.open, 4000); }
+  return cardWith(words);
+}
+/** The first control on the Companion page whose kit id begins so: its id, or null. */
+const firstControl = (prefix) => page.evaluate((prefix) => {
+  const box = Array.from(document.querySelectorAll('[data-px-id="agents.companion"]')).find((e) => e.getClientRects().length);
+  return Array.from(box?.querySelectorAll(`[data-px-id^="${CSS.escape(prefix)}"]`) ?? []).find((e) => e.getClientRects().length)?.getAttribute('data-px-id') ?? null;
+}, prefix);
+/** Every control of the Companion page that takes input: one that is such an element itself, or a kit frame that is declared for the field shown inside it. */
+const feedControls = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id="agents.companion"] [data-px-id]'))
   .filter((e) => e.getClientRects().length && (/^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(e.tagName) || e.getAttribute('role') === 'button' || e.isContentEditable
     || Array.from(e.querySelectorAll('input,textarea,select')).some((i) => i.closest('[data-px-id]') === e && i.getClientRects().length)))
   .map((e) => e.getAttribute('data-px-id')));
 /** Tab through the window from the Agents tabs; the kit ids focus lands on, in order. */
-async function tabWalk(max = 70) {
+async function tabWalk(max = 140) {
   await page.evaluate(() => { const t = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length); (t?.querySelector('button,[tabindex]') ?? t)?.focus?.(); });
   const seen = [];
   for (let i = 0; i < max; i++) {
@@ -313,7 +355,7 @@ async function tabWalk(max = 70) {
   return seen;
 }
 /** Focus a control with the Tab key only. */
-async function tabTo(id, max = 70) {
+async function tabTo(id, max = 140) {
   for (let i = 0; i < max; i++) {
     if (await page.evaluate((id) => document.activeElement?.closest?.('[data-px-id]')?.getAttribute('data-px-id') === id, id)) return true;
     await page.keyboard.press('Tab');
@@ -339,7 +381,7 @@ const agentsTabs = () => page.evaluate(() => {
   const seg = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length);
   return Array.from(seg?.querySelectorAll('button,[role="radio"],[role="tab"]') ?? []).map((b) => { const r = b.getBoundingClientRect(); return { label: (b.textContent || '').trim(), x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 });
-/** Click the tabs one by one until the feed is (or is not) on screen. */
+/** Click the tabs one by one until the Companion page is (or is not) on screen. */
 async function clickTabUntilFeed(shown) {
   for (const t of await agentsTabs()) {
     await page.mouse.click(t.x, t.y); await wait(700);
@@ -351,7 +393,7 @@ const openFeed = async () => { const r = await run('companion.openFeed'); await 
 const bodyText = () => page.evaluate(() => document.body.innerText);
 /** What the chat panel shows (the panel the owner types in), or null when it is not on screen. */
 const chatText = () => page.evaluate(() => { const w = Array.from(document.querySelectorAll('.parallx-chat-widget')).filter((e) => e.getClientRects().length); return w.length ? w.map((e) => e.innerText).join('\n') : null; });
-/** Each entry's own words are on screen: the start of its text, in the feed. */
+/** Each entry's own words are on screen: the start of its text, in what the page shows. */
 const alnum = (s) => norm(s).replace(/[^a-z0-9]/g, '');
 const shownIn = (text, entries) => entries.filter((e) => alnum(e.text).length >= 4 && !alnum(text).includes(alnum(e.text).slice(0, 16)));
 
@@ -418,9 +460,13 @@ async function everythingSaid() {
   out.toolMessages = JSON.stringify(sim.requests.flatMap((r) => r.msgs.filter((m) => m.role === 'tool').map((m) => String(m.content))));
   out.screen = '';
   await run('agents.show'); await wait(600);
-  for (const tab of ['Now', 'History', 'Feed']) { if (await agentsTab(tab)) out.screen += `\n${await bodyText()}`; }
+  for (const t of await agentsTabs()) { await page.mouse.click(t.x, t.y); await wait(700); out.screen += `\n${await bodyText()}`; }
   await openFeed();
   out.screen += `\n${await bodyText()}`;
+  // Every run's full record, one card at a time (only one is open at once); the last is closed again.
+  let last = null;
+  for (const c of (await companionPage())?.cards ?? []) { if (await clickControl(`agents.run.everyStep.${c.n}`)) { await wait(400); out.screen += `\n${await bodyText()}`; last = c.n; } }
+  if (last !== null) { await clickControl(`agents.run.everyStep.${last}`); await wait(400); }
   return out;
 }
 
@@ -492,20 +538,23 @@ try {
 
     // 9. The feed shows it; another tab shown and back; light and dark.
     const opened = await openFeed();
+    const card1 = await everyStep();
     const text1 = await feedText();
     const worded = mine.filter((e) => ['intent', 'said', 'check'].includes(e.kind));
-    check('9. the Agents view has a Feed tab ("companion.openFeed" shows "agents.feed.list") with each entry\'s own words', opened.ok && text1 !== null && worded.length > 0 && shownIn(text1, worded).length === 0, { opened, feed: text1?.slice(0, 200), missing: shownIn(text1 ?? '', worded).map((e) => [e.kind, e.text.slice(0, 40)]) });
+    check('9. "companion.openFeed" shows the Companion page, and the run\'s card with Every Step open ("agents.feed.list") has each entry\'s own words', opened.ok && text1 !== null && card1?.open === true && worded.length > 0 && shownIn(text1, worded).length === 0, { opened, feed: text1?.slice(0, 200), missing: shownIn(text1 ?? '', worded).map((e) => [e.kind, e.text.slice(0, 40)]) });
     await shot('A-feed-dark.png');
     const away = text1 !== null ? await clickTabUntilFeed(false) : null;
     const gone = await feedText();
     const back = away !== null ? await clickTabUntilFeed(true) : null;
+    if (back !== null) await everyStep();
     const text2 = await feedText();
-    check('9. another tab shown and back, by mouse: the feed is gone, then shows the same entries', away !== null && gone === null && back !== null && text2 !== null && shownIn(text2, worded).length === 0, { away, back, tabs: (await agentsTabs()).map((t) => t.label), feed: text2?.slice(0, 80) });
+    check('9. another tab shown and back, by mouse: the page is gone, then (Every Step on the card again) shows the same entries', away !== null && gone === null && back !== null && text2 !== null && shownIn(text2, worded).length === 0, { away, back, tabs: (await agentsTabs()).map((t) => t.label), feed: text2?.slice(0, 80) });
     await run('settings.openAppearance'); await wait(800); await clickControl('appearance.mode.light'); await wait(800); await page.keyboard.press('Escape'); await wait(400);
     await openFeed();
+    await everyStep();
     const light = await feedText();
     await shot('A-feed-light.png');
-    check('9. in light too the feed shows the entries', light !== null && worded.length > 0 && shownIn(light, worded).length === 0, light?.slice(0, 120));
+    check('9. in light too the page shows the entries', light !== null && worded.length > 0 && shownIn(light, worded).length === 0, light?.slice(0, 120));
     await run('settings.openAppearance'); await wait(800); await clickControl('appearance.mode.dark'); await wait(800); await page.keyboard.press('Escape'); await wait(400);
 
     // 6. Twice: more wakes the same day start nothing.
@@ -516,15 +565,17 @@ try {
     const after = { turns: turns().length, rows: (await rowsOf(dbA)).length, state: (await expectationOf('wf-1'))?.state };
     check('6. once met, two more wakes ("companion.wake") the same day start no run and add no row', w1.ok && w2.ok && after.turns === before.turns && after.rows === 4 && after.state === 'met', { w1, w2, before, after });
 
-    // The tool turned off: the feed goes, the record stays.
+    // The tool turned off: the page goes, the record stays.
     const recBefore = (await record()).map((e) => e.id);
     await call('IToolEnablementService', 'setEnablement', 'parallx.agents', false); await wait(1500);
     const offFeed = await feedControls();
+    const offPage = await feedText();
     const offRecord = (await record()).map((e) => e.id);
     await call('IToolEnablementService', 'setEnablement', 'parallx.agents', true);
     await until(async () => { await openFeed(); return (await feedText()) !== null; }, 12_000, 1000);
+    await everyStep();
     const onText = await feedText();
-    check('with Agents turned off the feed is gone and the Record is kept; turned on again the feed shows it', recBefore.length > 0 && offFeed.length === 0 && offRecord.length >= recBefore.length && onText !== null && shownIn(onText, worded).length === 0, { offFeed, kept: offRecord.length, had: recBefore.length, on: onText?.slice(0, 80) });
+    check('with Agents turned off the Companion page is gone and the Record is kept; turned on again the page shows it', recBefore.length > 0 && offFeed.length === 0 && offPage === null && offRecord.length >= recBefore.length && onText !== null && shownIn(onText, worded).length === 0, { offFeed, kept: offRecord.length, had: recBefore.length, on: onText?.slice(0, 80) });
 
     // The app closed and opened: the Record is the same, nothing runs again.
     const kept = (await record()).map((e) => [e.id, e.kind, e.text]);
@@ -571,7 +622,7 @@ try {
     check('2. the model was given the tool\'s own error for the failed write', toolMsgs.some((t) => t.includes(REAL_REASON)), toolMsgs.filter((t) => !t.includes('|')).slice(-3));
     check('2. the reason recorded is the real one: a "result" entry and the expectation\'s reason carry the tool\'s error', mine.some((e) => e.kind === 'result' && J(e).includes(REAL_REASON)) && String(exp?.reason ?? '').includes('Database not found'), { reason: exp?.reason, results: mine.filter((e) => e.kind === 'result').map((e) => e.text.slice(0, 80)) });
     const said = await everythingSaid();
-    check('2. the reason shown is the real one: the feed says "Database not found"', /Database not found/.test((await feedText()) ?? ''), (await feedText())?.slice(0, 200) ?? 'no agents.feed.list on screen');
+    check('2. the reason shown is the real one: the Companion page (the run\'s card, Every Step closed) says "Database not found"', /Database not found/.test((await feedText()) ?? '') && !(await companionPage())?.cards.some((c) => c.open), (await feedText())?.slice(0, 400) ?? 'no agents.companion on screen');
     check('2. "rejected by user" appears nowhere: nobody rejected anything (record, expectations, log, tool results, screen)', Object.values(said).every((t) => !/rejected by user/i.test(t)), Object.fromEntries(Object.entries(said).map(([k, t]) => [k, (t.match(/.{0,80}rejected by user.{0,40}/i) || [''])[0]])));
     await shot('B-feed-failed.png');
     check('3. the model said it finished but no row was added: the expectation is there and is NOT met', !!exp && ['pending', 'due', 'missed'].includes(exp.state), exp ?? 'no expectation for the routine');
@@ -623,16 +674,18 @@ try {
     check('5. the chat is on screen with the model\'s answer to it, and the same expectation is still not met (the model only talked)', viaCommand.ok && ((await chatText()) ?? '').includes(TALK_B) && !!expBefore && expTalked?.id === expBefore.id && expTalked.state !== 'met' && (await rowsOf(dbB)).length === 3, { command: viaCommand, chat: (await chatText())?.slice(-160) ?? 'the chat panel is not on screen', state: expTalked?.state });
     await shot('B-continued-by-command.png');
 
-    // 5. Continue In Chat, by the feed's control.
+    // 5. Continue In Chat, by the control on the run's card.
     await openFeed();
-    const cont = await control('agents.feed.continueInChat');
+    const contId = (await until(() => firstControl('agents.run.continue.'), 6000)) ?? 'agents.run.continue.(none)';
+    const contCard = (await companionPage())?.cards.find((c) => c.controls.includes(contId)) ?? null;
+    const cont = await control(contId);
     const walk = await tabWalk();
-    check('5. an unmet attempt has "agents.feed.continueInChat" in the feed, named and reached by Tab', !!cont && cont.name.length > 0 && walk.includes('agents.feed.continueInChat'), { control: cont, tabStops: [...new Set(walk)].filter((i) => i.startsWith('agents.')) });
+    check('5. an unmet attempt has Continue In Chat ("agents.run.continue.<n>") on its card (a run that is Not done), named and reached by Tab', !!cont && cont.name.length > 0 && walk.includes(contId) && !!contCard && /not done/i.test(contCard.text), { control: cont, tabStops: [...new Set(walk)].filter((i) => i.startsWith('agents.')) });
     await shot('B-feed-continue.png');
     const chatMark = sim.requests.length;
     b.finish = true; // from here the model writes to the right database
     await useModel();
-    const clicked = await clickControl('agents.feed.continueInChat');
+    const clicked = await clickControl(contId);
     let chatTurn = await until(() => turns(chatMark)[0], 12_000);
     if (clicked && !chatTurn) {
       // The chat opened and waits for him: he says go on.
@@ -661,7 +714,7 @@ try {
   }
   await close();
 
-  // ════ C: Auto, the reply held open: the live feed and steering ═════════════
+  // ════ C: Auto, the reply held open: the live record and steering ═══════════
   await scenario('C-live');
   await launch();
   const dbC = await seedQuotes();
@@ -690,11 +743,13 @@ try {
     const exp0 = await expectationOf('wf-1');
     const rows0 = await rowsOf(dbC);
     check('3. rows from before the slot do not meet it: three older rows are in the database, the run has written nothing, and the expectation is there and is NOT met', !!exp0 && exp0.state !== 'met' && rows0.length === 3 && rows0.every(beforeSlot), { expectation: exp0 ?? 'no expectation for the routine', rows: rows0 });
-    const opened0 = await openFeed(); // the only time the probe opens the feed in this run
+    const opened0 = await openFeed(); // the only time the probe opens the page in this run,
+    const card0 = await everyStep(); // and the running card's full record: neither is touched again before the steering
+    const sayId = `agents.run.say.${card0?.n}`; const sendId = `agents.run.send.${card0?.n}`;
     const feed0 = await feedText();
     const rec0 = await record();
     const ids0 = new Set(rec0.map((e) => e.id));
-    check('9. the feed is on screen before the read exists ("agents.feed.list" shown, no action in the Record yet)', firstHeld >= 0 && sim.held?.entry.i === firstHeld && opened0.ok && feed0 !== null && !rec0.some((e) => e.kind === 'action'), { opened: opened0, feed: feed0?.slice(0, 160) ?? 'no agents.feed.list on screen', kinds: rec0.map((e) => e.kind) });
+    check('9. the run\'s card with its full record open is on screen before the read exists ("agents.feed.list" shown in the card, the card says Running, no action in the Record yet)', firstHeld >= 0 && sim.held?.entry.i === firstHeld && opened0.ok && feed0 !== null && card0?.open === true && /running/i.test(card0.text) && !rec0.some((e) => e.kind === 'action'), { opened: opened0, feed: feed0?.slice(0, 160) ?? 'no agents.companion on screen', kinds: rec0.map((e) => e.kind) });
     await shot('C-feed-before.png');
     if (sim.held?.entry.i === firstHeld) sim.held.release();
     await until(() => sim.held && sim.held.entry.i > firstHeld, 60_000);
@@ -707,29 +762,29 @@ try {
     const J = (e) => JSON.stringify(e);
     check('9. while the run is still going the Record already has its wake, the intent, the read and its result', heldAt >= 0 && live.some((e) => e.kind === 'intent') && live.some((e) => e.kind === 'action' && J(e).includes('canvas_query_database')) && live.some((e) => e.kind === 'result') && exp?.state !== 'met', { state: exp?.state, kinds: live.map((e) => e.kind) });
     check('9. the words the model is streaming are in the Record while its reply is still held open (by the companion)', heldAt >= 0 && sim.held?.entry.i === heldAt && live.some(streamed), { held: !!sim.held, said: live.filter((e) => ['said', 'thought'].includes(e.kind)).map((e) => e.text.slice(0, 60)) });
-    // The feed was opened before any of this existed and has not been touched since.
+    // The page and the card's full record were opened before any of this existed and have not been touched since.
     const fresh = live.filter((e) => !ids0.has(e.id));
     const worded = fresh.filter((e) => e.kind === 'intent');
     const onScreen = (t) => t !== null && shownIn(t, worded).length === 0 && alnum(t).includes(alnum(THOUGHT_C));
     await until(async () => onScreen(await feedText()), 8000);
     const text = await feedText();
-    check('9. the feed is live: opened before the read and not touched since, it shows what was not there then (what it meant to do for the read) while the reply is still held', heldAt >= 0 && sim.held?.entry.i === heldAt && feed0 !== null && text !== null && text !== feed0 && fresh.some((e) => e.kind === 'action' && J(e).includes('canvas_query_database')) && worded.length > 0 && shownIn(text, worded).length === 0, { held: !!sim.held, newEntries: fresh.map((e) => e.kind), feed: text?.slice(0, 240) ?? 'no agents.feed.list on screen', missing: shownIn(text ?? '', worded).map((e) => e.text.slice(0, 40)) });
-    check('9. the words being streamed are on the feed too, before the reply is released', heldAt >= 0 && sim.held?.entry.i === heldAt && text !== null && alnum(text).includes(alnum(THOUGHT_C)), { held: !!sim.held, feed: text?.slice(-240) ?? 'no agents.feed.list on screen' });
+    check('9. the run\'s full record is live: opened before the read and not touched since, it shows what was not there then (what it meant to do for the read) while the reply is still held', heldAt >= 0 && sim.held?.entry.i === heldAt && feed0 !== null && text !== null && text !== feed0 && fresh.some((e) => e.kind === 'action' && J(e).includes('canvas_query_database')) && worded.length > 0 && shownIn(text, worded).length === 0, { held: !!sim.held, newEntries: fresh.map((e) => e.kind), feed: text?.slice(0, 240) ?? 'no agents.companion on screen', missing: shownIn(text ?? '', worded).map((e) => e.text.slice(0, 40)) });
+    check('9. the words being streamed are on the page too (in the open full record), before the reply is released', heldAt >= 0 && sim.held?.entry.i === heldAt && text !== null && alnum(text).includes(alnum(THOUGHT_C)), { held: !!sim.held, feed: text?.slice(-240) ?? 'no agents.companion on screen' });
     await shot('C-feed-live.png');
     // Each control by keyboard, with a name.
     const controls = await feedControls();
     const walk = await tabWalk();
     const named = {};
     for (const id of controls) named[id] = (await control(id))?.name ?? '';
-    check('9. the feed has its steer box and send button while a run is going', controls.includes('agents.feed.steerInput') && controls.includes('agents.feed.steerSend'), controls);
-    check('9. the steer box and its send button are reached with Tab', walk.includes('agents.feed.steerInput') && walk.includes('agents.feed.steerSend'), { controls, tabStops: [...new Set(walk)].filter((i) => i.startsWith('agents.')) });
-    check('9. each control of the feed has a name', controls.length >= 2 && controls.every((id) => named[id].length > 0), named);
+    check('9. the running card has its box to speak to the run and its send button ("agents.run.say.<n>", "agents.run.send.<n>") while the run is going', controls.includes(sayId) && controls.includes(sendId), controls);
+    check('9. the box and its send button are reached with Tab', walk.includes(sayId) && walk.includes(sendId), { controls, tabStops: [...new Set(walk)].filter((i) => i.startsWith('agents.')) });
+    check('9. each control of the page has a name', controls.length >= 2 && controls.every((id) => named[id].length > 0), named);
 
     // 10. Steering: once by mouse, once by keys only, both while the reply is held.
     const stillHeld1 = !!sim.held;
-    if (await clickControl('agents.feed.steerInput')) { await page.keyboard.type(STEER_1); await clickControl('agents.feed.steerSend'); await wait(700); }
+    if (await clickControl(sayId)) { await page.keyboard.type(STEER_1); await clickControl(sendId); await wait(700); }
     await page.evaluate(() => { const t = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length); (t?.querySelector('button,[tabindex]') ?? t)?.focus?.(); });
-    if (await tabTo('agents.feed.steerInput')) { await page.keyboard.type(STEER_2); if (await tabTo('agents.feed.steerSend', 6)) await page.keyboard.press('Enter'); await wait(700); }
+    if (await tabTo(sayId)) { await page.keyboard.type(STEER_2); if (await tabTo(sendId, 6)) await page.keyboard.press('Enter'); await wait(700); }
     const stillHeld2 = !!sim.held;
     const runAttempt = live.find((x) => x.kind === 'action')?.attemptId;
     const viaCommand = await run('companion.steer', { attemptId: runAttempt, text: STEER_3 });
@@ -737,11 +792,11 @@ try {
     const stillHeld3 = !!sim.held;
     const steered = exp ? await record({ expectationId: exp.id }) : [];
     const his = steered.filter((e) => e.actor === 'owner');
-    check('10. typed into the feed and sent by mouse while the run is going: it is in the Record as his, on this attempt', stillHeld1 && his.some((e) => e.kind === 'said' && e.text.includes(STEER_1) && !!e.attemptId && e.attemptId === live.find((x) => x.kind === 'action')?.attemptId), { his, runAttempt: live.find((x) => x.kind === 'action')?.attemptId });
+    check('10. typed into the running card\'s box and sent by mouse while the run is going: it is in the Record as his, on this attempt', stillHeld1 && his.some((e) => e.kind === 'said' && e.text.includes(STEER_1) && !!e.attemptId && e.attemptId === live.find((x) => x.kind === 'action')?.attemptId), { his, runAttempt: live.find((x) => x.kind === 'action')?.attemptId });
     check('10. a second message, typed and sent with the keyboard only, is in the Record as his too, after the first', stillHeld2 && his.findIndex((e) => e.text.includes(STEER_2)) > his.findIndex((e) => e.text.includes(STEER_1)) && his.some((e) => e.text.includes(STEER_1)), his.map((e) => e.text));
     const feedSteered = await feedText();
-    check('10. his words show in the feed at once, the run still going', stillHeld2 && (feedSteered ?? '').includes(STEER_1) && (feedSteered ?? '').includes(STEER_2), feedSteered?.slice(-240) ?? 'no feed');
-    check('10. the command "companion.steer" ({ attemptId, text }) run while the reply is held: his words are in the Record as his on that attempt, after the others, and on the feed', stillHeld3 && viaCommand.ok && !!runAttempt && his.some((e) => e.kind === 'said' && e.text.includes(STEER_3) && e.attemptId === runAttempt) && his.findIndex((e) => e.text.includes(STEER_3)) > his.findIndex((e) => e.text.includes(STEER_2)) && (feedSteered ?? '').includes(STEER_3), { command: viaCommand, attemptId: runAttempt ?? 'no attempt to name', his: his.map((e) => e.text), feed: feedSteered?.slice(-160) ?? 'no feed' });
+    check('10. his words show on the page at once, the run still going', stillHeld2 && (feedSteered ?? '').includes(STEER_1) && (feedSteered ?? '').includes(STEER_2), feedSteered?.slice(-240) ?? 'no feed');
+    check('10. the command "companion.steer" ({ attemptId, text }) run while the reply is held: his words are in the Record as his on that attempt, after the others, and on the page', stillHeld3 && viaCommand.ok && !!runAttempt && his.some((e) => e.kind === 'said' && e.text.includes(STEER_3) && e.attemptId === runAttempt) && his.findIndex((e) => e.text.includes(STEER_3)) > his.findIndex((e) => e.text.includes(STEER_2)) && (feedSteered ?? '').includes(STEER_3), { command: viaCommand, attemptId: runAttempt ?? 'no attempt to name', his: his.map((e) => e.text), feed: feedSteered?.slice(-160) ?? 'no feed' });
     await shot('C-feed-steered.png');
     const lenHeld = (feedSteered ?? '').length;
     sim.held?.release();
@@ -756,7 +811,7 @@ try {
     check('1. Full access, Auto mode: the scheduled routine\'s write ran with nobody approving; the row is in the database and the expectation is met', rows.filter((r) => r.title === QUOTE_C).length === 1 && rows.length === 4 && done?.state === 'met', { rows: rows.map((r) => r.title), state: done?.state });
     const feedDone = await feedText();
     const end = done ? await record({ expectationId: done.id }) : [];
-    check('9. the feed went on by itself, untouched: the write, the last words and the check came in after the held reply', (feedDone ?? '').length > lenHeld && lenHeld > 0 && feedDone.includes(FINAL_C) && end.some((e) => e.kind === 'check'), { before: lenHeld, after: (feedDone ?? '').length, tail: feedDone?.slice(-200) });
+    check('9. the page went on by itself, untouched: the write, the last words and the check came in after the held reply', (feedDone ?? '').length > lenHeld && lenHeld > 0 && feedDone.includes(FINAL_C) && end.some((e) => e.kind === 'check'), { before: lenHeld, after: (feedDone ?? '').length, tail: feedDone?.slice(-200) });
     check('7. what the owner said is in the one ordered Record between the read and the write\'s result', end.findIndex((e) => e.actor === 'owner') > end.findIndex((e) => e.kind === 'result') && end.findIndex((e) => e.actor === 'owner') >= 0 && end.findIndex((e) => e.actor === 'owner') < end.findIndex((e) => e.kind === 'result' && J(e).includes('Added row')), end.map((e) => [e.kind, e.actor]));
     await shot('C-feed-done.png');
   }
@@ -772,7 +827,7 @@ try {
     const rec = await call('ICompanionService', 'getRecord', {});
     const opened = await openFeed();
     const text = await feedText();
-    check('empty: with no routine there is no expectation, no run entry, and the feed is there ("agents.feed.list") with words in it that say so', Array.isArray(list.value) && list.value.length === 0 && Array.isArray(rec.value) && rec.value.every((e) => !['action', 'result', 'check'].includes(e.kind)) && opened.ok && (await agentsTabs()).length > 0 && text !== null && norm(text).length > 0 && (await control('agents.feed.continueInChat')) === null, { list, record: rec.value?.length ?? rec, opened, feed: text, tabs: (await agentsTabs()).map((t) => t.label) });
+    check('empty: with no routine there is no expectation, no run entry, and the Companion page is there ("agents.companion") with no run card, no Continue In Chat, and words in it that say so', Array.isArray(list.value) && list.value.length === 0 && Array.isArray(rec.value) && rec.value.every((e) => !['action', 'result', 'check'].includes(e.kind)) && opened.ok && (await agentsTabs()).length > 0 && text !== null && norm(text).length > 0 && ((await companionPage())?.cards.length ?? -1) === 0 && (await firstControl('agents.run.continue.')) === null, { list, record: rec.value?.length ?? rec, opened, feed: text, tabs: (await agentsTabs()).map((t) => t.label) });
     await shot('D-feed-empty.png');
     const w = await wake('probe: nothing is due');
     check('empty: a wake with nothing due finishes and asks the model nothing', w.ok && turns().length === 0, { wake: w, requests: turns().length });
@@ -944,7 +999,7 @@ try {
     check('7. even the heartbeat: its tick is in the Record with what the model said, data.origin "heartbeat", on no expectation', beat.some((x) => ['said', 'thought'].includes(x.kind) && x.actor === 'companion' && x.text.includes(HB_SAID)) && beat.every((x) => x.expectationId === undefined || x.expectationId === null), beat.length ? beat.map((x) => [x.kind, x.actor, x.text.slice(0, 50)]) : { record: await call('ICompanionService', 'getRecord', {}) });
     const opened = await openFeed();
     const text = await feedText();
-    check('9. and it shows on the feed: the heartbeat\'s words are on screen', opened.ok && text !== null && alnum(text).includes(alnum(HB_SAID)), text?.slice(-200) ?? 'no agents.feed.list on screen');
+    check('9. and it shows on the Companion page: the heartbeat\'s words are on screen', opened.ok && text !== null && alnum(text).includes(alnum(HB_SAID)), text?.slice(-200) ?? 'no agents.companion on screen');
     await shot('F-feed-heartbeat.png');
   }
 } catch (err) {

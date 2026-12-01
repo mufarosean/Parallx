@@ -29,12 +29,13 @@
 //       expectation (origin "dashboard") taken back by its runId. Before any
 //       routine exists: the empty case.
 //   W2  one routine (a row, a file, a page, `echo`). He adds a row by hand,
-//       the app is closed and opened, and everything is done from the Agents
-//       Feed: Undo on a row by mouse, Undo on a row by Tab and Enter, another
+//       the app is closed and opened, and everything is done from the run's
+//       card on the Companion page of Agents, its full record open (Every
+//       Step): Undo on a row by mouse, Undo on a row by Tab and Enter, another
 //       tab shown and back, light and dark, Agents turned off and on, Undo
 //       This Run by Tab and Enter, and again when nothing is left.
 //   W3  one routine (a row, a file, a page). He renames the row in the
-//       database. Undo This Run clicked in the Feed is refused and says so;
+//       database. Undo This Run clicked on the run's card is refused and says so;
 //       Undo Anyway, by Tab and Enter, takes back the rest and leaves his row.
 //   W4  an extension that keeps its own database file (Budget,
 //       <workspace>/.parallx/extensions/budget/data.db; the repo's ext/ is
@@ -62,9 +63,13 @@
 //   refused one a "note", actor "app", data.undoRefused true.
 // - After run() on an attempt its expectation is "void" for the period, and
 //   for the period only: the routine stays enabled.
-// - Feed controls (kit ids): one button per undoable row whose id starts
-//   "agents.feed.undoEntry"; "agents.feed.undoRun" for the latest finished
-//   run that changed something; "agents.feed.undoAnyway" after a refusal.
+// - Controls (kit ids), on the Companion page that replaced the Feed tab (his
+//   picks of 2026-12-01): a run is a card "agents.run.card.<n>";
+//   "agents.run.everyStep.<n>" opens its full record in the card
+//   ("agents.feed.list", one role=listitem row per Record entry) and there
+//   one button per undoable row whose id starts "agents.feed.undoEntry.";
+//   on the card "agents.run.undo.<n>" (Undo This Run) for the latest finished
+//   run that changed something; "agents.run.undoAnyway.<n>" after a refusal.
 // - Covered: rows in the workspace database (a built-in tool's tables too),
 //   rows in every extension's own database file, files written or deleted by
 //   the AI's file tools. Not offered: shell commands.
@@ -87,11 +92,11 @@
 //   expectation. One the run completed is back to "planned".
 // - A conflict is named when the answer's what/why contains the file's name,
 //   or the row's title (the run's or his).
-// - "Said in the Feed": the words of the Record's refusal note are on screen,
-//   the row's own title (his, or the run's) is in the Feed's text on screen
+// - "Said on the page": the words of the Record's refusal note are on screen,
+//   the row's own title (his, or the run's) is in the page's text on screen
 //   because of that refusal (it is on screen more often than before Undo was
-//   pressed, or in more feed rows that hold the refusal's words), and
-//   "agents.feed.undoAnyway" is there.
+//   pressed, or in more rows of the full record that hold the refusal's
+//   words), and "agents.run.undoAnyway.<n>" is there.
 // - "Void for the period" and not switched off for good: the expectation's
 //   view has state "void" AND carries that attempt's id (one switched off has
 //   no attempt), AND IWorkflowService.getWorkflow(id).enabled is true.
@@ -100,17 +105,17 @@
 //   spacing (Add Database Row), or the plain word for the thing: "row",
 //   "file" (or the file's name), "page" (or the page's title); and it is not
 //   only "Undo" and a number. Each of the three names must say its own tool:
-//   the one its feed row shows where the row shows one, else the three names
+//   the one its row shows where the row shows one, else the three names
 //   must pair off with the three tools.
 // - An extension's database is read through the bridge the app itself uses
 //   (window.parallxElectron.extensionDatabase.all('budget', sql, params));
 //   "as it was" is every column of every row of Budget's `budgets` and
 //   `categorization_rules`, ids and dates too.
-// - The Feed's controls act at once. If a dialog asks first, the probe
+// - The page's controls act at once. If a dialog asks first, the probe
 //   presses its confirming button and goes on.
 // - A control hidden until its row is pointed at is allowed: the probe points
 //   at the row before it clicks, and Tab must reach it all the same.
-// - With Agents turned off the Feed and its controls are gone and the
+// - With Agents turned off the Companion page and its controls are gone and the
 //   service still lists what can be taken back (the companion is core).
 // - "His edit" of a file is the file written on disk, as any editor does; of
 //   a row, its title retyped in the database's table.
@@ -397,8 +402,24 @@ const control = (id) => page.evaluate((id) => {
   return { text: el.innerText ?? '', name, tag: el.tagName, x: r.x + r.width / 2, y: r.y + r.height / 2, disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true' };
 }, id);
 const clickControl = async (id) => { const c = await control(id); if (!c) return false; await page.mouse.click(c.x, c.y); return true; };
-const feedText = async () => (await control('agents.feed.list'))?.text ?? null;
-/** The words of each row of the Feed, as on screen. */
+/** What the Companion page shows (with the rows of a full record that is open), or null when the page is not on screen. */
+const feedText = () => page.evaluate(() => { const box = Array.from(document.querySelectorAll('[data-px-id="agents.companion"]')).find((e) => e.getClientRects().length); return box ? (box.innerText ?? '') : null; });
+/** The newest run card on the Companion page: { n, open } (open: its full record is shown), or null. */
+const newestCard = () => page.evaluate(() => {
+  const el = Array.from(document.querySelectorAll('[data-px-id="agents.companion"] [data-px-id^="agents.run.card."]')).find((e) => e.getClientRects().length);
+  return el ? { n: el.getAttribute('data-px-id').slice('agents.run.card.'.length), open: !!Array.from(el.querySelectorAll('[data-px-id="agents.feed.list"]')).find((e) => e.getClientRects().length) } : null;
+});
+/** Every Step, by mouse, on the newest run card: its full record is then on the page. True when it is open. */
+async function everyStep(ms = 5000) {
+  const c = await until(newestCard, ms);
+  if (!c) return false;
+  if (c.open) return true;
+  const at = await page.evaluate((id) => { const el = Array.from(document.querySelectorAll(`[data-px-id="${CSS.escape(id)}"]`)).find((e) => e.getClientRects().length); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, `agents.run.everyStep.${c.n}`);
+  if (!at) return false;
+  await page.mouse.click(at.x, at.y);
+  return !!(await until(async () => (await newestCard())?.open, 4000));
+}
+/** The words of each row of the open full record, as on screen. */
 const feedRows = () => page.evaluate(() => { const list = Array.from(document.querySelectorAll('[data-px-id="agents.feed.list"]')).find((e) => e.getClientRects().length); return Array.from(list?.querySelectorAll('[role="listitem"]') ?? []).map((r) => r.innerText ?? ''); });
 const timesIn = (text, word) => norm(text).split(norm(word)).length - 1;
 /**
@@ -413,7 +434,7 @@ const NAME_SAYS = {
 const nameSays = (name, toolId) => alnum(name).includes(alnum(toolId)) || alnum(name).includes(alnum(toolId.replace(/^[a-z]+_/, ''))) || NAME_SAYS[toolId].words.test(name) || NAME_SAYS[toolId].own.some((w) => norm(name).includes(norm(w)));
 /** Only "Undo" and a number (or nothing more than that) says nothing. */
 const saysOnlyUndo = (name) => alnum(name).replace(/undo/g, '').replace(/[0-9]/g, '').length === 0;
-/** The tool a feed row shows, when it shows exactly one of the three. */
+/** The tool a row of the full record shows, when it shows exactly one of the three. */
 const toolOfRow = (row) => { const hit = Object.keys(NAME_SAYS).filter((t) => alnum(row).includes(alnum(t)) || NAME_SAYS[t].own.some((w) => norm(row).includes(norm(w)))); return hit.length === 1 ? hit[0] : null; };
 /** Each name says its own tool: the one its row shows, else the names pair off with the tools one to one. */
 function namesSayTheirTools(controls) {
@@ -423,12 +444,15 @@ function namesSayTheirTools(controls) {
   return perms(toolIds).some((p) => controls.every((c, i) => nameSays(c.name, p[i]) && (toolOfRow(c.row) === null || toolOfRow(c.row) === p[i])));
 }
 const openFeed = async () => { const r = await run('companion.openFeed'); await wait(900); return r; };
+/** The Companion page, and the newest run's full record opened in its card (Every Step, by mouse). */
+const openRecord = async () => { const r = await openFeed(); await everyStep(); return r; };
+const UNDO_ENTRY = 'agents.feed.undoEntry.'; const UNDO_RUN = 'agents.run.undo.'; const UNDO_ANYWAY = 'agents.run.undoAnyway.';
 /**
- * The Feed's undo controls, in document order: { n, id, name, tag, live, row }.
+ * The page's undo controls, in document order: { n, id, name, tag, live, row }.
  * `live` is one that can be used (not disabled, not in a hidden part); `row` is
- * the words of the feed row it sits in.
+ * the words of the row of the full record it sits in.
  */
-const feedUndo = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id^="agents.feed.undo"]')).map((el, n) => {
+const feedUndo = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')).map((el, n) => {
   const labelled = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => document.getElementById(i)?.textContent || '').join(' ').trim();
   return {
     n, id: el.getAttribute('data-px-id'), tag: el.tagName, role: el.getAttribute('role'),
@@ -455,7 +479,7 @@ async function confirmIfAsked() {
 /** Click the n-th undo control as a hand does: point at its row, then at it. */
 async function clickFeedUndo(n) {
   const row = await page.evaluate((n) => {
-    const el = document.querySelectorAll('[data-px-id^="agents.feed.undo"]')[n];
+    const el = document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')[n];
     if (!el) return null;
     const host = el.closest('[role="listitem"]') ?? el;
     host.scrollIntoView({ block: 'center' });
@@ -465,7 +489,7 @@ async function clickFeedUndo(n) {
   if (!row) return 'there is no such control';
   await page.mouse.move(row.x, row.y); await wait(300);
   const at = await page.evaluate((n) => {
-    const el = document.querySelectorAll('[data-px-id^="agents.feed.undo"]')[n];
+    const el = document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')[n];
     const r = el?.getBoundingClientRect();
     if (!r || !r.width || !r.height) return null;
     const x = r.x + r.width / 2; const y = r.y + r.height / 2;
@@ -485,7 +509,7 @@ async function tabReach(max = 150) {
   const seen = new Set();
   for (let i = 0; i < max; i++) {
     await page.keyboard.press('Tab');
-    const n = await page.evaluate(() => { const el = document.activeElement?.closest?.('[data-px-id^="agents.feed.undo"]'); return el ? Array.from(document.querySelectorAll('[data-px-id^="agents.feed.undo"]')).indexOf(el) : -1; });
+    const n = await page.evaluate(() => { const el = document.activeElement?.closest?.('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]'); return el ? Array.from(document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')).indexOf(el) : -1; });
     if (n >= 0) seen.add(n);
   }
   return [...seen];
@@ -509,7 +533,7 @@ const agentsTabs = () => page.evaluate(() => {
   const seg = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length);
   return Array.from(seg?.querySelectorAll('button,[role="radio"],[role="tab"]') ?? []).map((b) => { const r = b.getBoundingClientRect(); return { label: (b.textContent || '').trim(), x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 });
-/** Click the tabs one by one until the feed is (or is not) on screen. */
+/** Click the tabs one by one until the Companion page is (or is not) on screen. */
 async function clickTabUntilFeed(shown) {
   for (const t of await agentsTabs()) {
     await page.mouse.click(t.x, t.y); await wait(700);
@@ -604,7 +628,7 @@ try {
     const none = await undo('list', {});
     await openFeed();
     const controls = await feedUndo();
-    check('empty: before anything has run, ICompanionService.undo.list({}) answers an empty list and the Feed has no undo control', Array.isArray(none.value) && none.value.length === 0 && (await feedText()) !== null && controls.length === 0, { list: none, controls });
+    check('empty: before anything has run, ICompanionService.undo.list({}) answers an empty list and the Companion page has no run card and no undo control', Array.isArray(none.value) && none.value.length === 0 && (await feedText()) !== null && (await newestCard()) === null && controls.length === 0, { list: none, controls });
   }
   await close();
   await saveRoutines([
@@ -822,7 +846,7 @@ try {
     await close();
   }
 
-  // ════ W2: from the Feed ════════════════════════════════════════════════════
+  // ════ W2: from the run's card ══════════════════════════════════════════════
   await scenario('W2-feed', { 'notes/untouched.md': KEEP });
   await launch();
   const db4 = await seedDatabase('Quotes');
@@ -851,31 +875,34 @@ try {
     const a4 = await attemptOf('wf-1');
     await openFeed();
     await wait(600);
+    const closed = await feedUndo(); // before Every Step is opened
+    await everyStep();
     let ctl = await feedUndo();
-    const entryCtl = () => liveOf(ctl, 'agents.feed.undoEntry');
-    const runCtl = () => liveOf(ctl, 'agents.feed.undoRun');
+    const entryCtl = () => liveOf(ctl, UNDO_ENTRY);
+    const runCtl = () => liveOf(ctl, UNDO_RUN);
     await shot('W2-feed-undo-dark.png');
-    check('10. after the reopen the Feed has one Undo control for each call that changed something (three: ids start "agents.feed.undoEntry"), each a button inside a row of the feed', entryCtl().length === 3 && entryCtl().every((c) => (c.tag === 'BUTTON' || c.role === 'button') && c.row.length > 0), ctl);
+    check('10. after the reopen the run\'s full record (Every Step on its card) has one Undo control for each call that changed something (three: ids start "agents.feed.undoEntry."), each a button inside a row of it', entryCtl().length === 3 && entryCtl().every((c) => (c.tag === 'BUTTON' || c.role === 'button') && c.row.length > 0), ctl);
     check('10. each has an accessible name and the three names differ', entryCtl().length === 3 && entryCtl().every((c) => c.name.length > 0) && new Set(entryCtl().map((c) => norm(c.name))).size === 3, entryCtl().map((c) => c.name));
     check('10. each name says what it undoes: it holds its own call\'s tool (canvas_add_database_row, fs_write_file, canvas_create_page: the id, its words, or the plain word row / file / page) and is not only "Undo" and a number', entryCtl().length === 3 && namesSayTheirTools(entryCtl()), entryCtl().map((c) => ({ name: c.name, rowShows: toolOfRow(c.row), onlyUndo: saysOnlyUndo(c.name) })));
-    check('10. the finished run that changed something has "agents.feed.undoRun", one button, named', runCtl().length === 1 && runCtl()[0].name.length > 0 && (runCtl()[0].tag === 'BUTTON' || runCtl()[0].role === 'button'), ctl.filter((c) => c.id.startsWith('agents.feed.undoRun')));
-    check('11. no Undo is offered on the shell call or on the read: no undo control sits in a row of `echo` or of canvas_query_database, while the three others are there', entryCtl().length === 3 && !ctl.some((c) => c.id.startsWith('agents.feed.undoEntry') && (c.row.includes(SHELL) || c.row.includes('terminal_run_command') || c.row.includes('canvas_query_database') || SEEDED.every((q) => c.row.includes(q)))), ctl.map((c) => [c.id, c.row.slice(0, 60)]));
+    check('10. the finished run that changed something has Undo This Run ("agents.run.undo.<n>") on its card, there before Every Step is opened too, one button, named', runCtl().length === 1 && liveOf(closed, UNDO_RUN).length === 1 && runCtl()[0].name.length > 0 && (runCtl()[0].tag === 'BUTTON' || runCtl()[0].role === 'button'), { closed: closed.map((c) => c.id), open: ctl.filter((c) => c.id.startsWith(UNDO_RUN)) });
+    check('11. no Undo is offered on the shell call or on the read: no undo control sits in a row of `echo` or of canvas_query_database, while the three others are there', entryCtl().length === 3 && !ctl.some((c) => c.id.startsWith(UNDO_ENTRY) && (c.row.includes(SHELL) || c.row.includes('terminal_run_command') || c.row.includes('canvas_query_database') || SEEDED.every((q) => c.row.includes(q)))), ctl.map((c) => [c.id, c.row.slice(0, 60)]));
     const reached = await tabReach();
     check('10. every one of them is reached by Tab (the three Undo controls and Undo This Run)', ctl.length >= 4 && [...entryCtl(), ...runCtl()].every((c) => reached.includes(c.n)), { controls: ctl.map((c) => [c.n, c.id]), reachedByTab: reached });
 
     // Light, and another tab shown and back.
     await run('settings.openAppearance'); await wait(800); await clickControl('appearance.mode.light'); await wait(800); await page.keyboard.press('Escape'); await wait(400);
-    await openFeed();
+    await openRecord();
     await shot('W2-feed-undo-light.png');
     const light = await feedUndo();
     await run('settings.openAppearance'); await wait(800); await clickControl('appearance.mode.dark'); await wait(800); await page.keyboard.press('Escape'); await wait(400);
-    await openFeed();
+    await openRecord();
     const away = await clickTabUntilFeed(false);
     const gone = await feedUndo();
     const back = await clickTabUntilFeed(true);
     await wait(500);
+    await everyStep();
     ctl = await feedUndo();
-    check('10. in light, and after another tab was shown and the Feed shown again (by mouse), the same controls are there: three Undo and Undo This Run', liveOf(light, 'agents.feed.undoEntry').length === 3 && liveOf(light, 'agents.feed.undoRun').length === 1 && away !== null && gone.length === 0 && back !== null && entryCtl().length === 3 && runCtl().length === 1, { light: light.map((c) => c.id), away, whileAway: gone.length, back, now: ctl.map((c) => c.id) });
+    check('10. in light, and after another tab was shown and the Companion page shown again (by mouse, Every Step on the card again), the same controls are there: three Undo and Undo This Run', liveOf(light, UNDO_ENTRY).length === 3 && liveOf(light, UNDO_RUN).length === 1 && away !== null && gone.length === 0 && back !== null && entryCtl().length === 3 && runCtl().length === 1, { light: light.map((c) => c.id), away, whileAway: gone.length, back, now: ctl.map((c) => c.id) });
 
     // Undo on the row's call, by mouse.
     const rowCtl = entryCtl().find((c) => c.row.includes('canvas_add_database_row') || c.row.includes(Q4) || c.name.includes(Q4)) ?? entryCtl()[0];
@@ -884,21 +911,21 @@ try {
     await wait(1000);
     check('10. Undo on the row\'s call, clicked: exactly that row is gone (the three older rows and his own stay), the run\'s file and page are untouched', clicked === true && same(await state4(), { row: false, file: true, page: true, his: true, rows: 4 }), { clicked, control: rowCtl ?? null, state: await state4() });
     let note = ownerNote(await notesAfter(mark));
-    check('10. it did what the command does: the Record has his note with one capture id, the list says that change is undone, and the Feed shows the note\'s words', clicked === true && !!note && note.data.undid.length === 1 && ((await undoList({ attemptId: a4 })) ?? []).filter((i) => i.undone).length === 1 && alnum((await feedText()) ?? '').includes(alnum(note.text).slice(0, 16)), note ?? (await notesAfter(mark)));
+    check('10. it did what the command does: the Record has his note with one capture id, the list says that change is undone, and the run\'s full record on the page shows the note\'s words', clicked === true && !!note && note.data.undid.length === 1 && ((await undoList({ attemptId: a4 })) ?? []).filter((i) => i.undone).length === 1 && alnum((await feedText()) ?? '').includes(alnum(note.text).slice(0, 16)), note ?? (await notesAfter(mark)));
     ctl = await feedUndo();
     check('10. that row\'s Undo is no longer offered: two Undo controls are left', clicked === true && entryCtl().length === 2, ctl.map((c) => [c.id, c.live, c.name]));
     await shot('W2-feed-after-one.png');
 
     // Undo on the next one, by Tab and Enter.
     mark = await lastId();
-    const keyed = await keyFeedUndo('agents.feed.undoEntry');
+    const keyed = await keyFeedUndo(UNDO_ENTRY);
     await wait(1000);
     const after2 = await state4();
     check('10. Undo on a call, by Tab and Enter only: one more change is taken back (the file or the page, not both), his row stays', !!keyed && keyed.name.length > 0 && after2.row === false && after2.his === true && after2.rows === 4 && (after2.file !== after2.page), { keyed, state: after2 });
     note = ownerNote(await notesAfter(mark));
-    check('10. and the Record has his note of it with one capture id; one Undo control is left', !!keyed && !!note && note.data.undid.length === 1 && liveOf(await feedUndo(), 'agents.feed.undoEntry').length === 1, { note: note ?? (await notesAfter(mark)), controls: (await feedUndo()).map((c) => [c.id, c.live]) });
+    check('10. and the Record has his note of it with one capture id; one Undo control is left', !!keyed && !!note && note.data.undid.length === 1 && liveOf(await feedUndo(), UNDO_ENTRY).length === 1, { note: note ?? (await notesAfter(mark)), controls: (await feedUndo()).map((c) => [c.id, c.live]) });
 
-    // The tool turned off: the Feed goes, what can be taken back stays known.
+    // The tool turned off: the page goes, what can be taken back stays known.
     const listOn = await undoList({ attemptId: a4 });
     await call('IToolEnablementService', 'setEnablement', 'parallx.agents', false); await wait(1500);
     const offControls = await feedUndo();
@@ -907,29 +934,30 @@ try {
     await call('IToolEnablementService', 'setEnablement', 'parallx.agents', true);
     await until(async () => { await openFeed(); return (await feedText()) !== null; }, 12_000, 1000);
     await wait(600);
+    await everyStep();
     ctl = await feedUndo();
-    check('with Agents turned off the Feed\'s undo controls are gone, nothing was changed by it, and the service still lists the run\'s three changes (two undone); turned on again the one Undo left and Undo This Run are back', offControls.length === 0 && Array.isArray(listOn) && listOn.length === 3 && same(listOff, listOn) && listOn.filter((i) => i.undone).length === 2 && same(offState, after2) && entryCtl().length === 1 && runCtl().length === 1, { offControls: offControls.length, listOff: listOff?.map((i) => [i.tool, i.undone]) ?? 'no list', back: ctl.map((c) => [c.id, c.live]) });
+    check('with Agents turned off the Companion page\'s undo controls are gone, nothing was changed by it, and the service still lists the run\'s three changes (two undone); turned on again the one Undo left and Undo This Run are back', offControls.length === 0 && Array.isArray(listOn) && listOn.length === 3 && same(listOff, listOn) && listOn.filter((i) => i.undone).length === 2 && same(offState, after2) && entryCtl().length === 1 && runCtl().length === 1, { offControls: offControls.length, listOff: listOff?.map((i) => [i.tool, i.undone]) ?? 'no list', back: ctl.map((c) => [c.id, c.live]) });
 
     // Undo This Run, by Tab and Enter.
     mark = await lastId();
-    const keyedRun = await keyFeedUndo('agents.feed.undoRun');
+    const keyedRun = await keyFeedUndo(UNDO_RUN);
     await wait(1200);
     check('10. Undo This Run, by Tab and Enter only: what was left of the run is taken back (the row, the file and the page are all gone now), his row and the three older rows stay, untouched.md is as it was', !!keyedRun && same(await state4(), { row: false, file: false, page: false, his: true, rows: 4 }) && (await fileText('notes/untouched.md')) === KEEP, { keyed: keyedRun, state: await state4() });
     note = ownerNote(await notesAfter(mark));
     check('10. it did what the command does: his note in the Record with the one capture id that was left, every change of the run listed as undone, and the routine\'s expectation "void" for this period (its attempt on the view, the routine still enabled)', !!keyedRun && !!note && note.data.undid.length === 1 && ((await undoList({ attemptId: a4 })) ?? []).length === 3 && (await undoList({ attemptId: a4 })).every((i) => i.undone) && (await expectationOf('wf-1'))?.state === 'void' && await voidForPeriod('wf-1', a4), { note: note ?? (await notesAfter(mark)), expectation: await expectationOf('wf-1'), attempt: a4, routineEnabled: (await routineDoc('wf-1'))?.enabled ?? 'no routine' });
     await shot('W2-feed-all-undone.png');
 
-    // Twice, from the Feed: nothing is left to take back.
+    // Twice, from the page: nothing is left to take back.
     ctl = await feedUndo();
     const leftover = [...entryCtl(), ...runCtl()];
     mark = await lastId();
     for (const c of leftover) await clickFeedUndo(c.n);
     await wait(600);
-    check('9. with everything taken back the Feed offers no Undo that does anything: no control is left, or pressing what is left changes nothing and records no undo', !!keyedRun && !!note && same(await state4(), { row: false, file: false, page: false, his: true, rows: 4 }) && !ownerNote(await notesAfter(mark)), { leftover: leftover.map((c) => c.id), state: await state4() });
+    check('9. with everything taken back the page offers no Undo that does anything: no control is left, or pressing what is left changes nothing and records no undo', !!keyedRun && !!note && same(await state4(), { row: false, file: false, page: false, his: true, rows: 4 }) && !ownerNote(await notesAfter(mark)), { leftover: leftover.map((c) => c.id), state: await state4() });
   }
   await close();
 
-  // ════ W3: a conflict, from the Feed ════════════════════════════════════════
+  // ════ W3: a conflict, from the run's card ══════════════════════════════════
   await scenario('W3-conflict', { 'notes/untouched.md': KEEP });
   await launch();
   const db5 = await seedDatabase('Quotes');
@@ -961,47 +989,47 @@ try {
     check('6. he retitled the row after the run: "companion.undoRun" without force answers { undone: 0 } and one conflict that names the row (its title, the run\'s or his) and says why', refused.ok && !!conf && conf.undone === 0 && conf.conflicts.length === 1 && typeof conf.conflicts[0].what === 'string' && typeof conf.conflicts[0].why === 'string' && conf.conflicts[0].why.length > 0 && (JSON.stringify(conf.conflicts).includes(HIS_TITLE) || JSON.stringify(conf.conflicts).includes(Q5)), refused);
     check('6. nothing at all was changed: his title is on the row, the run\'s file and page are still there; the Record has the refusal (actor "app", data.undoRefused true)', refused.ok && same(await state5(), kept5) && !!refusedNote(await notesAfter(mark)) && !ownerNote(await notesAfter(mark)), { state: await state5(), notes: await notesAfter(mark) });
 
-    // From the Feed, by mouse.
-    await openFeed();
+    // From the run's card, its full record open, by mouse.
+    await openRecord();
     await wait(600);
     let ctl = await feedUndo();
     mark = await lastId();
-    // What the Feed says before Undo is asked for here (the command's refusal above is already in it).
+    // What the page says before Undo is asked for here (the command's refusal above is already in it).
     const feedWas = (await feedText()) ?? '';
     const rowsWere = await feedRows();
-    const runBtn = liveOf(ctl, 'agents.feed.undoRun')[0];
-    const clicked = runBtn ? await clickFeedUndo(runBtn.n) : 'no "agents.feed.undoRun" to click';
+    const runBtn = liveOf(ctl, UNDO_RUN)[0];
+    const clicked = runBtn ? await clickFeedUndo(runBtn.n) : 'no "agents.run.undo.<n>" to click';
     await wait(1000);
     const no = refusedNote(await notesAfter(mark));
     ctl = await feedUndo();
-    const anyway = liveOf(ctl, 'agents.feed.undoAnyway');
-    check('10. Undo This Run, clicked in the Feed, is refused the same way: nothing changed, and the Record has a new refusal note', clicked === true && same(await state5(), kept5) && !!no && !ownerNote(await notesAfter(mark)), { clicked, state: await state5(), notes: await notesAfter(mark) });
+    const anyway = liveOf(ctl, UNDO_ANYWAY);
+    check('10. Undo This Run, clicked on the run\'s card, is refused the same way: nothing changed, and the Record has a new refusal note', clicked === true && same(await state5(), kept5) && !!no && !ownerNote(await notesAfter(mark)), { clicked, state: await state5(), notes: await notesAfter(mark) });
     const feed = (await feedText()) ?? '';
-    check('10. the conflict is said in the Feed: the refusal\'s own words are on screen', clicked === true && !!no && norm(no.text).length > 0 && alnum(feed).includes(alnum(no.text).slice(0, 16)), { note: no, feedTail: feed.slice(-300) });
+    check('10. the conflict is said on the Companion page: the refusal\'s own words are on screen', clicked === true && !!no && norm(no.text).length > 0 && alnum(feed).includes(alnum(no.text).slice(0, 16)), { note: no, feedTail: feed.slice(-300) });
     {
-      // The row's own title, in the Feed's text on screen, there because of this refusal.
+      // The row's own title, in the page's text on screen, there because of this refusal.
       const rowsNow = await feedRows();
       const opening = no ? alnum(no.text).slice(0, 16) : null;
       const said = [HIS_TITLE, Q5].map((title) => {
         const inRefusalRow = (rows) => (opening ? rows.filter((r) => norm(r).includes(norm(title)) && alnum(r).includes(opening)).length : 0);
         return { title, onScreenBefore: timesIn(feedWas, title), onScreenNow: timesIn(feed, title), refusalRowsBefore: inRefusalRow(rowsWere), refusalRowsNow: inRefusalRow(rowsNow) };
       });
-      check('10. and the Feed names the row there, on screen: the row\'s own title (his, or the run\'s) is in the Feed\'s text because of this refusal (more often than before Undo was pressed, or in one more feed row that holds the refusal\'s words)', clicked === true && !!no && said.some((t) => t.onScreenNow > 0 && (t.onScreenNow > t.onScreenBefore || t.refusalRowsNow > t.refusalRowsBefore)), { said, note: no?.text ?? null, feedTail: feed.slice(-300) });
+      check('10. and the page names the row there, on screen: the row\'s own title (his, or the run\'s) is in the page\'s text because of this refusal (more often than before Undo was pressed, or in one more row of the full record that holds the refusal\'s words)', clicked === true && !!no && said.some((t) => t.onScreenNow > 0 && (t.onScreenNow > t.onScreenBefore || t.refusalRowsNow > t.refusalRowsBefore)), { said, note: no?.text ?? null, feedTail: feed.slice(-300) });
     }
     const reached = await tabReach();
-    const hit = anyway[0] ? await page.evaluate((n) => { const el = document.querySelectorAll('[data-px-id^="agents.feed.undo"]')[n]; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 0 && !!h && (h === el || el.contains(h)); }, anyway[0].n) : false;
-    check('10. with a way to do it anyway: "agents.feed.undoAnyway", one button, named, reached by Tab and open to a click', anyway.length === 1 && anyway[0].name.length > 0 && (anyway[0].tag === 'BUTTON' || anyway[0].role === 'button') && reached.includes(anyway[0].n) && hit, { controls: ctl.map((c) => [c.n, c.id, c.name, c.live]), reachedByTab: reached, hit });
+    const hit = anyway[0] ? await page.evaluate((n) => { const el = document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')[n]; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 0 && !!h && (h === el || el.contains(h)); }, anyway[0].n) : false;
+    check('10. with a way to do it anyway: "agents.run.undoAnyway.<n>" on the card, one button, named, reached by Tab and open to a click', anyway.length === 1 && anyway[0].name.length > 0 && (anyway[0].tag === 'BUTTON' || anyway[0].role === 'button') && reached.includes(anyway[0].n) && hit, { controls: ctl.map((c) => [c.n, c.id, c.name, c.live]), reachedByTab: reached, hit });
     await shot('W3-feed-conflict.png');
 
     // Undo Anyway, by Tab and Enter.
     mark = await lastId();
-    const keyed = await keyFeedUndo('agents.feed.undoAnyway');
+    const keyed = await keyFeedUndo(UNDO_ANYWAY);
     await wait(1200);
     check('6. Undo Anyway, by Tab and Enter: the rest of the run is taken back (its file and its page are gone) and his row stays as he left it, with his title, beside the three older rows', !!keyed && same(await state5(), { rows: [...SEEDED, HIS_TITLE], file: false, page: false }) && (await fileText('notes/untouched.md')) === KEEP, { keyed, state: await state5() });
     const note = ownerNote(await notesAfter(mark));
     const list5 = (await undoList({ attemptId: a5 })) ?? [];
     check('6. the Record has his note of it with the two capture ids taken back (the file\'s and the page\'s), and the row\'s change is still listed as not undone', !!keyed && !!note && note.data.undid.length === 2 && list5.length === 3 && same(list5.map((i) => i.undone), [false, true, true]) && same([...note.data.undid].sort(), list5.filter((i) => i.undone).map((i) => i.capture).sort()), { note: note ?? (await notesAfter(mark)), list: list5.map((i) => [i.tool, i.undone]) });
-    check('10. and Undo Anyway is no longer offered', !!keyed && liveOf(await feedUndo(), 'agents.feed.undoAnyway').length === 0, (await feedUndo()).map((c) => [c.id, c.live]));
+    check('10. and Undo Anyway is no longer offered', !!keyed && liveOf(await feedUndo(), UNDO_ANYWAY).length === 0, (await feedUndo()).map((c) => [c.id, c.live]));
     await shot('W3-feed-forced.png');
   }
   await close();

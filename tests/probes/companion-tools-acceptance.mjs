@@ -16,8 +16,8 @@
 //      chat turn, and from Quick Open (typed, then opened by Enter: the
 //      extension's own link handler is what says it ran); an event; held
 //      expectations (due, pending, met, changed) and `companion_expectations`
-//      in a typed chat turn; a run reported entry by entry with the Feed
-//      open and untouched, with another tab shown, a second run that ends
+//      in a typed chat turn; a run reported entry by entry with the Companion
+//      page open and untouched, with another tab shown, a second run that ends
 //      badly; turned off and on; the app closed and opened; light.
 //   R  the real tools, ext/ linked in: Planner (two tasks through its own
 //      chat tool), Flashcards (cards through its `flashcards.addCards`
@@ -75,8 +75,10 @@
 // - A report's kind is the entry's kind (none given: 'note'); a report with
 //   isError has data.isError === true; the summary given to end() is in the
 //   closing 'check' entry's text.
-// - The Feed shows an entry's own words: an event's object, a report's text,
-//   an email's subject (compared on letters and digits only).
+// - The Companion page (his picks of 2026-12-01 replaced the Feed tab with
+//   it) shows a run as a card with each report's own words: a report's text,
+//   an email's subject (compared on letters and digits only). An event a tool
+//   notes belongs to no run and is on no card: it is read from the Record.
 // - Quick Open's row carries the record's title; Enter on it opens the
 //   record's uri through the app's link resolver.
 // - Planner: every open task with a due time is one expectation whose
@@ -103,7 +105,7 @@
 // real bank email, and whether it calls the two tools unprompted), real Gmail
 // (rate limits, paging over hundreds of emails, OAuth), a sync of hours with
 // the app in the background, and Windows. On his machine: Budget, Sync Now,
-// with the Agents Feed open beside it.
+// with the Companion page of Agents open beside it.
 // Not checked, by decision: a run cut off by the app closing mid-way, and the
 // loop noticing a due expectation by itself (that is piece 4; here only that a
 // wake starts no model turn for one).
@@ -430,13 +432,16 @@ const control = (id) => page.evaluate((id) => {
   return { text: el.innerText ?? el.value ?? '', x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }, id);
 const clickControl = async (id) => { const c = await control(id); if (!c) return false; await page.mouse.click(c.x, c.y); return true; };
-const feedText = async () => (await control('agents.feed.list'))?.text ?? null;
+/** What the Companion page shows (its run cards, each report a step), or null when the page is not on screen. */
+const feedText = () => page.evaluate(() => { const box = Array.from(document.querySelectorAll('[data-px-id="agents.companion"]')).find((e) => e.getClientRects().length); return box ? (box.innerText ?? '') : null; });
+/** The run cards on the Companion page: their words, and whether a full record (Every Step) is open in one. */
+const runCards = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id="agents.companion"] [data-px-id^="agents.run.card."]')).filter((e) => e.getClientRects().length).map((el) => ({ text: el.innerText ?? '', open: !!el.querySelector('[data-px-id="agents.feed.list"]') })));
 const openFeed = async () => { const r = await run('companion.openFeed'); await wait(900); return r; };
 const agentsTabs = () => page.evaluate(() => {
   const seg = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length);
   return Array.from(seg?.querySelectorAll('button,[role="radio"],[role="tab"]') ?? []).map((b) => { const r = b.getBoundingClientRect(); return { label: (b.textContent || '').trim(), x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 });
-/** Click the Agents tabs one by one, by mouse, until the feed is (or is not) on screen. */
+/** Click the Agents tabs one by one, by mouse, until the Companion page is (or is not) on screen. */
 async function clickTabUntilFeed(shown) {
   for (const t of await agentsTabs()) {
     await page.mouse.click(t.x, t.y); await wait(700);
@@ -444,7 +449,7 @@ async function clickTabUntilFeed(shown) {
   }
   return null;
 }
-/** Which of these words the feed does not show (letters and digits compared). */
+/** Which of these words the page does not show (letters and digits compared). */
 const notOnFeed = (text, words) => words.filter((w) => !alnum(text).includes(alnum(w)));
 const chatText = () => page.evaluate(() => { const w = Array.from(document.querySelectorAll('.parallx-chat-widget')).filter((e) => e.getClientRects().length); return w.length ? w.map((e) => e.innerText).join('\n') : null; });
 /** Words typed into the chat and sent with Enter. What the model was offered and what its tool calls gave back. */
@@ -601,15 +606,15 @@ try {
     check('2. Quick Open again, another record ("Marrowind"): listed and opened ("item/g2")', chosen2 && !!st2, { rows: q2.rows.slice(0, 5), opened: (await gizmoState())?.opened });
   }
 
-  // 3. Events. The Feed is opened first and then left alone.
+  // 3. Events. The Companion page is opened first and then left alone. An event belongs to no run, so no card shows it: it is read from the Record.
   const feedOpened = await openFeed();
   {
     const mark = await lastId();
     const said = await gizmo('note', { verb: 'recalibrated', object: EVENT_1, detail: 'torque now 44', uri: 'parallx://gizmos/item/g1' });
     const ev = await until(async () => (await record({ sinceId: mark })).find((e) => e.id > mark && J(e).includes('PROBE-EVENT-ONE')), 2500, 150);
     check('3. an event the tool notes is in the Record at once: kind "note", actor the tool\'s id, data.event true, data.verb and data.object as given', said.ok === true && ev?.kind === 'note' && ev?.actor === GIZMOS && ev?.data?.event === true && ev?.data?.verb === 'recalibrated' && ev?.data?.object === EVENT_1, { said, entry: ev ?? (await record({ sinceId: mark })).slice(-3) });
-    const text = await until(async () => { const t = await feedText(); return t !== null && notOnFeed(t, [EVENT_1]).length === 0 ? t : null; }, 4000);
-    check('3. it shows in the Feed, which was open and not touched', feedOpened.ok && text !== null, (await feedText())?.slice(-300) ?? 'no agents.feed.list on screen');
+    const read = await until(async () => (await record()).find((e) => e.id > mark && e.text.length > 0 && notOnFeed(`${e.text} ${J(e.data)}`, [EVENT_1, 'torque now 44', 'parallx://gizmos/item/g1']).length === 0), 4000);
+    check('3. it can be read back: the whole Record (getRecord, no filter) holds it with its object, detail and link, on no run (no attemptId, no data.runId); the Companion page was open and not touched', feedOpened.ok && (await feedText()) !== null && !!read && read.id === ev?.id && !read.attemptId && !read.data?.runId, { page: (await feedText())?.slice(-200) ?? 'no agents.companion on screen', entry: read ?? (await record()).slice(-2) });
     await gizmo('note', { verb: 'polished', object: EVENT_2 });
     const both = await until(async () => { const r = (await record({ sinceId: mark })).filter((e) => e.id > mark && e.data?.event === true && e.actor === GIZMOS); return r.length === 2 ? r : null; }, 2500, 150);
     check('3. twice: a second event is a second entry, after the first, and neither belongs to an expectation', !!both && both[1].data.object === EVENT_2 && both[1].id > both[0].id && both.every((e) => e.expectationId === undefined || e.expectationId === null), both ?? (await record({ sinceId: mark })).slice(-4));
@@ -644,7 +649,7 @@ try {
     check('4. when the tool says its expectations changed, the list follows: the new one is there as "due", the three old ones are gone', changed.ok === true && now?.[0]?.state === 'due', { changed, held: await heldBy(GIZMOS) });
   }
 
-  // 5. A tool's own run, live. The Feed is opened once and then only read.
+  // 5. A tool's own run, live. The Companion page is opened once and then only read: the run's card comes and fills by itself.
   const runIds = [];
   {
     await openFeed();
@@ -655,7 +660,7 @@ try {
     seen.begin = await until(async () => { const r = await mine(); return r.length ? r : null; }, 2500, 150) ?? [];
     check('5. a run the tool begins is in the Record before it reports anything: one "wake" entry with the tool as data.origin, a data.runId, and the label given to beginRun in its text and as data.label', began.ok === true && seen.begin.length === 1 && seen.begin[0]?.kind === 'wake' && seen.begin[0]?.data?.origin === GIZMOS && !!seen.begin[0]?.data?.runId && labelled(seen.begin[0], RUN1.label) && !seen.begin.some((e) => e.kind === 'check'), { began, entries: seen.begin });
     const feedBegin = await until(async () => { const t = await feedText(); return t !== null && notOnFeed(t, [RUN1.label]).length === 0 ? t : null; }, 4000);
-    check('5. the Feed, open and not touched, shows the run\'s label once it has begun, before any report', feedBegin !== null && (await mine()).length === 1, (await feedText())?.slice(-300) ?? 'no agents.feed.list on screen');
+    check('5. the Companion page, open and not touched, shows the run\'s label (its card, Running) once it has begun, before any report', feedBegin !== null && (await mine()).length === 1 && (await runCards()).some((c) => notOnFeed(c.text, [RUN1.label]).length === 0 && /running/i.test(c.text)), (await feedText())?.slice(-300) ?? 'no agents.companion on screen');
     const steps = [[RUN1.a, { kind: 'action' }, 'action'], [RUN1.b, { kind: 'result' }, 'result'], [RUN1.c, { kind: 'thought' }, 'thought'], [RUN1.d, undefined, 'note'], [RUN1.e, { kind: 'result', isError: true }, 'result']];
     const live = [];
     for (const [text, options, kind] of steps) {
@@ -668,7 +673,7 @@ try {
     const mid = await mine();
     check('5. a report marked isError carries data.isError true, the others do not', mid.find((e) => e.text.includes(RUN1.e))?.data?.isError === true && mid.filter((e) => !e.text.includes(RUN1.e)).every((e) => e.data?.isError !== true), mid.map((e) => [e.kind, e.text.slice(0, 16), e.data?.isError]));
     const feedMid = await until(async () => { const t = await feedText(); return t !== null && notOnFeed(t, [RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]).length === 0 ? t : null; }, 4000);
-    check('5. the Feed shows the run while it is going, the probe not touching it: every report\'s words are on screen before the run has ended', feedMid !== null && !(await mine()).some((e) => e.kind === 'check'), { feed: (await feedText())?.slice(-300) ?? 'no agents.feed.list on screen', missing: notOnFeed((await feedText()) ?? '', [RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]) });
+    check('5. the run\'s card shows the run while it is going, the probe not touching it (Every Step never opened): every report\'s words are on screen before the run has ended', feedMid !== null && !(await mine()).some((e) => e.kind === 'check') && (await runCards()).some((c) => !c.open && notOnFeed(c.text, [RUN1.label, RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]).length === 0), { feed: (await feedText())?.slice(-300) ?? 'no agents.companion on screen', missing: notOnFeed((await feedText()) ?? '', [RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]) });
     await shot('T-feed-run-live.png');
     const ended = await gizmo('runEnd', RUN1.end, true);
     const done = await until(async () => { const r = await mine(); return r.at(-1)?.kind === 'check' ? r : null; }, 2500, 150) ?? await mine();
@@ -676,7 +681,7 @@ try {
     check('5. ended: the last entry is a "check" with data.ok true and the summary; the whole run (begin, five reports, end) has one data.runId and the tool as origin on every entry', ended.ok === true && done.length === 7 && done.at(-1)?.kind === 'check' && done.at(-1)?.data?.ok === true && done.at(-1)?.text.includes(RUN1.end) && ids.size === 1 && !ids.has(undefined) && done.every((e) => e.data?.origin === GIZMOS), { ended, entries: done.map((e) => [e.kind, e.text.slice(0, 18), e.data?.runId, e.data?.ok]) });
     runIds.push([...ids][0]);
     const feedEnd = await until(async () => { const t = await feedText(); return t !== null && notOnFeed(t, [RUN1.end]).length === 0 ? t : null; }, 4000);
-    check('5. and the Feed shows how it ended', feedEnd !== null, (await feedText())?.slice(-200) ?? 'no agents.feed.list on screen');
+    check('5. and its card shows how it ended', feedEnd !== null && (await runCards()).some((c) => notOnFeed(c.text, [RUN1.label, RUN1.end]).length === 0), (await feedText())?.slice(-200) ?? 'no agents.companion on screen');
 
     // Twice, with another tab shown while it reports, and it ends badly.
     const mark2 = await lastId();
@@ -690,7 +695,7 @@ try {
     const id2 = second[0]?.data?.runId;
     check('5. twice: a second run has its own data.runId, its own label on its "wake" entry (text and data.label) and not the first run\'s, its "said" report, and ends with data.ok false and its summary', began2.ok === true && told2.ok === true && ended2.ok === true && second.length === 3 && !!id2 && id2 !== runIds[0] && second.every((e) => e.data?.runId === id2) && second[0]?.kind === 'wake' && labelled(second[0], RUN2.label) && !J(second).includes(RUN1.label) && second[1]?.kind === 'said' && second.at(-1)?.kind === 'check' && second.at(-1)?.data?.ok === false && second.at(-1)?.text.includes(RUN2.end), second.map((e) => [e.kind, e.text.slice(0, 40), e.data?.runId, e.data?.label, e.data?.ok]));
     const feedBack = await feedText();
-    check('5. another tab shown while it reported, then back, by mouse: the Feed was gone, and shows the run\'s label, what was reported meanwhile and how it ended', away !== null && gone === null && back !== null && feedBack !== null && notOnFeed(feedBack, [RUN2.label, RUN2.a, RUN2.end]).length === 0, { away, back, feed: feedBack?.slice(-240) ?? 'no agents.feed.list on screen' });
+    check('5. another tab shown while it reported, then back, by mouse: the Companion page was gone, and shows the run\'s label, what was reported meanwhile and how it ended', away !== null && gone === null && back !== null && feedBack !== null && notOnFeed(feedBack, [RUN2.label, RUN2.a, RUN2.end]).length === 0, { away, back, feed: feedBack?.slice(-240) ?? 'no agents.companion on screen' });
     await shot('T-feed-run-twice.png');
   }
 
@@ -744,7 +749,8 @@ try {
     await openFeed();
     const light = await feedText();
     await shot('T-feed-light.png');
-    check('closed and opened, in light: the Feed shows the tool\'s event and its runs', light !== null && kept.length > 0 && notOnFeed(light, [EVENT_1, RUN1.a, RUN1.end, RUN2.end]).length === 0, light?.slice(-240) ?? 'no agents.feed.list on screen');
+    const eventKept = (await record()).filter((e) => e.actor === GIZMOS && e.data?.event === true && e.data?.object === EVENT_1);
+    check('closed and opened, in light: the Companion page shows the tool\'s runs, and its event (on no run, so on no card) is read from the Record', light !== null && kept.length > 0 && notOnFeed(light, [RUN1.a, RUN1.end, RUN2.end]).length === 0 && eventKept.length === 1, light?.slice(-240) ?? 'no agents.companion on screen');
     await run('settings.openAppearance'); await wait(800); await clickControl('appearance.mode.dark'); await wait(800); await page.keyboard.press('Escape'); await wait(400);
   }
 
@@ -845,8 +851,11 @@ try {
     const reason = failed.content.replace(/^Budget sync failed:\s*/, '');
     const entries = await until(async () => { const r = await runEntries(BUDGET, mark); return r.at(-1)?.kind === 'check' ? r : null; }, 4000) ?? await runEntries(BUDGET, mark);
     check('8. a sync that fails at once (no Gmail server): it is in the Record as Budget\'s run, that it began ("wake") and how it ended ("check", data.ok false) with the sync\'s own reason', failed.isError && /is not connected/.test(reason) && entries[0]?.kind === 'wake' && entries.at(-1)?.kind === 'check' && entries.at(-1)?.data?.ok === false && J(entries).includes("Gmail MCP tool 'mcp__gmail__list_emails' is not connected") && new Set(entries.map((e) => e.data?.runId)).size === 1 && !!entries[0]?.data?.runId, { reason, entries: entries.map((e) => [e.kind, e.text.slice(0, 80), e.data?.ok]) });
-    const text = await feedText();
-    check('8. and the Feed shows that failure with its reason', text !== null && alnum(text).includes(alnum('is not connected')), text?.slice(-240) ?? 'no agents.feed.list on screen');
+    // The page draws a moment after the Record has the entry: waited for as the other reads of the page here are (4 s).
+    const shownAt = Date.now();
+    const text = (await until(async () => { const t = await feedText(); return t !== null && alnum(t).includes(alnum('is not connected')) ? t : null; }, 4000)) ?? await feedText();
+    console.log(`  [probe] the failure was on the page ${Date.now() - shownAt} ms after it was in the Record`);
+    check('8. and the Companion page shows that failure with its reason (its card, Not done)', text !== null && alnum(text).includes(alnum('is not connected')) && (await runCards()).some((c) => alnum(c.text).includes(alnum('is not connected')) && /not done/i.test(c.text)), text?.slice(-240) ?? 'no agents.companion on screen');
   }
   // The Gmail stand-in, added and connected as Settings does.
   const gmail = await page.evaluate(async ({ script, mail, log }) => {
@@ -876,7 +885,7 @@ try {
     check('8. the sync is in the Record while it is going (read with the model held on the third email): it began ("wake", Budget as origin, a runId, a label of its own in the text and as data.label) and has not ended', live[0]?.kind === 'wake' && !!firstRunId && live[0]?.data?.origin === BUDGET && norm(live[0]?.data?.label).length > 0 && labelled(live[0], live[0]?.data?.label) && live.every((e) => e.data?.runId === firstRunId) && !live.some((e) => e.kind === 'check'), live.map((e) => [e.kind, e.text.slice(0, 70), e.data?.label]));
     check('8. each email already read is there with its subject, in the order read, and what it was taken to be: the first two as purchases', at('PROBE-MAIL-A1') > 0 && at('PROBE-MAIL-A2') > at('PROBE-MAIL-A1') && /purchase/i.test(between('PROBE-MAIL-A1', 'PROBE-MAIL-A2')) && /purchase/i.test(between('PROBE-MAIL-A2', 'PROBE-MAIL-A3')) && at('PROBE-MAIL-O1') < 0 && at('PROBE-MAIL-A4') < 0, live.map((e) => [e.kind, e.text.slice(0, 90)]));
     const feedLive = await feedText();
-    check('8. the Feed shows it while it is going, untouched: the emails read so far are on screen', feedLive !== null && notOnFeed(feedLive, ['PROBE-MAIL-A1', 'PROBE-MAIL-A2']).length === 0 && live.length > 0 && !live.some((e) => e.kind === 'check'), feedLive?.slice(-300) ?? 'no agents.feed.list on screen');
+    check('8. the Companion page shows it while it is going, untouched: the emails read so far are on screen', feedLive !== null && notOnFeed(feedLive, ['PROBE-MAIL-A1', 'PROBE-MAIL-A2']).length === 0 && live.length > 0 && !live.some((e) => e.kind === 'check'), feedLive?.slice(-300) ?? 'no agents.companion on screen');
     await shot('R-feed-budget-live.png');
     holdMail = null;
     sim.held?.release();
@@ -891,7 +900,7 @@ try {
     const end = done.at(-1);
     check('8. how it ended: the last entry is a "check" with data.ok true and the count of transactions recorded (5)', end?.kind === 'check' && end?.data?.ok === true && new RegExp(`\\b${RECORDED}\\b`).test(J([end.text, end.data])), end ?? done.slice(-2));
     const feedEnd = await feedText();
-    check('8. the Feed, still untouched, shows the last emails and the end', feedEnd !== null && !!end && notOnFeed(feedEnd, ['PROBE-MAIL-Z1', 'PROBE-MAIL-A4']).length === 0 && alnum(feedEnd).includes(alnum(end.text).slice(0, 16)), feedEnd?.slice(-300) ?? 'no agents.feed.list on screen');
+    check('8. the Companion page, still untouched, shows the last emails and the end', feedEnd !== null && !!end && notOnFeed(feedEnd, ['PROBE-MAIL-Z1', 'PROBE-MAIL-A4']).length === 0 && alnum(feedEnd).includes(alnum(end.text).slice(0, 16)), feedEnd?.slice(-300) ?? 'no agents.companion on screen');
     await shot('R-feed-budget-ended.png');
     await clickButton(/^(Dismiss|Close|OK)$/, 1500); // the sync's own message, if it is still up
 
