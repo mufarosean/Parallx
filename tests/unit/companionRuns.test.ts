@@ -1,7 +1,7 @@
-// agentsRunModel.test.ts — the Record read as runs, for the Companion page.
+// companionRuns.test.ts — the Record read as runs, for the Companion page.
 
 import { describe, expect, it } from 'vitest';
-import { buildRuns, dueWords, stateWords, toolWords } from '../../src/built-in/agents/agentsRunModel';
+import { buildRuns, dueWords, stateWords, toolWords } from '../../src/services/companion/companionRuns';
 import type { IExpectationView, IRecordEntry } from '../../src/services/companion/companionTypes';
 
 let id = 0;

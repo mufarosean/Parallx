@@ -8,6 +8,7 @@ import type { IDisposable } from '../../platform/lifecycle.js';
 import type { IChatTool, ICancellationToken, IToolResult, ToolPermissionLevel } from '../chatTypes.js';
 import { registerQuickOpenSource } from '../quickOpenSources.js';
 import type { CompanionService } from './companionService.js';
+import { buildRuns, stateWords } from './companionRuns.js';
 
 const QUICK_OPEN_LIMIT = 200;
 
@@ -70,6 +71,39 @@ export function createCompanionTools(companion: CompanionService): IChatTool[] {
           return `- [${e.state}] ${e.objective} (${who}${due})${e.detail ? `: ${e.detail}` : ''}${e.reason ? ` Not done: ${e.reason}` : ''}`;
         });
         return { content: `${all.length} expectation(s).\n${lines.join('\n')}` };
+      },
+    },
+    {
+      name: 'companion_runs',
+      displaySummary: 'What ran in the background, and what it did.',
+      description:
+        'READ what ran in the background in this workspace: routines, scheduled and manual refreshes, a tool\'s own AI work, and what you yourself did outside this chat. '
+        + 'With no arguments it lists the latest runs: name, when, how each ended, and its steps. With `run` (a number from that list) it gives that run in full: every step, what each tool was called with and gave back, and what was said. '
+        + 'Use it FIRST when the owner asks about something a routine, a widget, a brief or "the companion" produced or did, before searching files or the web.',
+      parameters: {
+        type: 'object',
+        properties: {
+          run: { type: 'number', description: 'The number of one run from the list, for its full record.' },
+          limit: { type: 'number', description: 'How many runs to list (default 8).' },
+        },
+      },
+      requiresConfirmation: false,
+      permissionLevel: 'always-allowed' as ToolPermissionLevel,
+      async handler(args: Record<string, unknown>): Promise<IToolResult> {
+        const runs = buildRuns(await companion.getRecord({ limit: 800 }), await companion.listExpectations(), companion.liveRuns());
+        if (runs.length === 0) return { content: 'Nothing has run in the background in this workspace yet.' };
+        const head = (r: (typeof runs)[number]): string => `Run ${r.n}: ${r.name} (${stateWords(r.state)}, ${when(r.startedAt)})`;
+        const wanted = typeof args['run'] === 'number' ? runs.find((r) => r.n === args['run']) : undefined;
+        if (typeof args['run'] === 'number' && !wanted) return { content: `There is no run ${String(args['run'])}. The latest: ${runs.slice(0, 8).map(head).join('; ')}.`, isError: true };
+        if (wanted) {
+          const lines = wanted.entries.map((e) => {
+            const called = e.kind === 'action' && e.data?.['args'] ? ` ${JSON.stringify(e.data['args'])}` : '';
+            return `[${e.kind}] ${e.actor}: ${e.text}${called}`.slice(0, 6_000);
+          });
+          return { content: `${head(wanted)}\n${lines.join('\n')}`.slice(0, 40_000) };
+        }
+        const limit = Math.max(1, Math.min(20, Math.floor(typeof args['limit'] === 'number' ? args['limit'] : 8)));
+        return { content: runs.slice(0, limit).map((r) => [head(r), ...r.steps.slice(-8).map((s) => `  - ${s.text}`)].join('\n')).join('\n') };
       },
     },
   ];

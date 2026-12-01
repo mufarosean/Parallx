@@ -148,7 +148,7 @@ export class CompanionService extends Disposable {
       beginCapture: () => this.undo.begin(),
       endCapture: (id) => this.undo.end(id), onRunsChanged: () => this._onDidChangeExpectations.fire(),
     });
-    this._tools.onDidChange(() => this._onDidChangeExpectations.fire());
+    this._tools.onDidChange(() => { this._syncTimer(); this._onDidChangeExpectations.fire(); });
     this._register(toDisposable(() => {
       this._tools.dispose();
       this.noticing.dispose();

@@ -13,7 +13,7 @@ import { ICompanionService, type CompanionService } from '../../services/compani
 import type { INotice } from '../../services/companion/companionNoticing.js';
 import type { IExpectationView, IRecordEntry } from '../../services/companion/companionTypes.js';
 import type { ParallxApi } from './agentsServices.js';
-import { buildRuns, dueWords, firstLine, stateWords, toolWords, type IRunCard } from './agentsRunModel.js';
+import { buildRuns, dueWords, firstLine, stateWords, toolWords, type IRunCard } from '../../services/companion/companionRuns.js';
 
 /** How much of the Record the page reads. */
 const READ = 800;
@@ -94,6 +94,7 @@ interface CardView { el: HTMLElement; update(card: IRunCard, live: string | unde
 export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompanionPageHooks): ICompanionPage {
   const root = createBlock(host, 'div', { className: 'agents-companion' });
   createSurface(root, { id: 'agents.companion', owner: 'agents', label: 'Companion' });
+  root.setAttribute('data-px-id', 'agents.companion');
   const noticed = section(root, 'Noticed', 'noticed');
   const needsHost = createBlock(root, 'div', { className: 'agents-companion__needs' });
   const now = section(root, 'Now', 'now');

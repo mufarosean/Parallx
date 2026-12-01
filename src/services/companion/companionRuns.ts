@@ -1,11 +1,11 @@
-// agentsRunModel.ts — the Record read as runs: one card for each, with its
+// companionRuns.ts — the Record read as runs: one for each, with its
 // steps in plain words.
 //
 // Pure: it takes entries of the Record and what is expected, and gives what
 // the Companion page draws. A run is an attempt at an expectation, or a
 // background run with its own id, or a tool's own run of AI work.
 
-import type { IExpectationView, IRecordEntry } from '../../services/companion/companionTypes.js';
+import type { IExpectationView, IRecordEntry } from './companionTypes.js';
 
 export type RunState = 'running' | 'done' | 'not-done' | 'taken-back';
 

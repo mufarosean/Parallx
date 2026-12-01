@@ -323,4 +323,25 @@ describe('a tool\'s own search', () => {
     expect(find('exam chain')).toEqual([1]);
     expect(find('ladder bornhuetter')).toEqual([]);
   });
+
+describe('what ran in the background, read from chat', () => {
+  it('lists the runs with their steps, and gives one run in full with what its tools were called with', async () => {
+    const r = rig();
+    expect(await r.ask('companion_runs')).toMatch(/Nothing has run in the background/);
+    const run = r.companion.beginRun('s1', { origin: 'dashboard', label: 'News Brief' });
+    await r.companion.tap.toolWillRun('s1', 'dashboard_render_widget', { title: 'News Brief', content: 'Jeff Traylor: last game is the title game.' }, 'Deliver the brief');
+    await r.companion.tap.toolDidRun('s1', 'dashboard_render_widget', { content: 'Delivered 41 characters to widget w-news.' });
+    run.dispose();
+    await settle();
+    const list = await r.ask('companion_runs');
+    expect(list).toMatch(/^Run \d+: News Brief \(Done, /);
+    expect(list).toContain('Delivered 41 characters to widget w-news.');
+    const n = Number(/^Run (\d+):/.exec(list)![1]);
+    const full = await r.ask('companion_runs', { run: n });
+    expect(full).toContain('Jeff Traylor: last game is the title game.');
+    expect(full).toContain('[result] dashboard_render_widget: Delivered 41 characters');
+    expect(await r.ask('companion_runs', { run: 999_999 })).toMatch(/There is no run 999999/);
+    r.companion.dispose();
+  });
+});
 });

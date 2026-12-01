@@ -27,6 +27,7 @@ import { DashboardDataService } from './dashboardDataService.js';
 import { DashboardWidgetRegistry } from './dashboardWidgetRegistry.js';
 import { DashboardRefreshScheduler, validateRefreshPolicy } from './dashboardRefreshScheduler.js';
 import { holdRefreshesOnTheLoop } from './dashboardLoop.js';
+import { createDashboardReadTool } from './dashboardReadTool.js';
 import { DashboardEditorProvider } from './dashboardEditorProvider.js';
 import { activeDashboardEditorId } from './dashboardCommandTarget.js';
 import { DashboardSidebar } from './dashboardSidebar.js';
@@ -341,6 +342,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   //     live repaint — no widget-specific plumbing required.
   if (api.chat?.registerTool) {
     context.subscriptions.push(
+      api.chat.registerTool('dashboard_read_widgets', createDashboardReadTool({ data: () => _dataService, typeName: (typeId) => _registry?.getWidgetType(typeId)?.displayName })),
       api.chat.registerTool('dashboard_render_widget', {
         description:
           'Deliver finished content to a dashboard widget. Call this once you have gathered and formatted the result a widget asked for. Identify the target either by the instanceId the widget gave you, or by its title (the name shown on the widget) — supply at least one. Content replaces whatever the widget currently shows: send Markdown for a normal widget, or a self-contained HTML fragment for a Live (HTML) widget — follow the format the widget’s request asked for.',
