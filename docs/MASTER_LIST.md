@@ -536,6 +536,24 @@ Scratch Sheet, a practice problem) has the exam's ribbon.
   the scene registry; the Font Colour button's menu is named Text
   Colour; large buttons' labels carry a line break into the registry.
   Refuted: Show Formulas' on state going stale.
+- *Checked, on the last commit:* `npm run build` (typecheck and the
+  reference docs); the unit suite, 10,248 passed; the acceptance probe
+  `tests/probes/worksheet-ribbon-acceptance.mjs` on the real app, hidden:
+  107 of 115 (0 of 115 on the app before the build, in a worktree of
+  `914378fa`). The 8 that fail are the controls not built: Group,
+  Ungroup, Column, Line, Pie, Bar, Scatter, Shapes.
+  `worksheet-theme-toolbar-acceptance.mjs` 48 of 48 (run before the
+  review fixes); the keyboard audit on the Worksheets screens 0 on every
+  count (it first found seven of the engine's footer controls on the
+  Scratch Sheet out of Tab's reach behind the ribbon's fifty stops, which
+  is why a tab's controls are one stop); touch drags all ok.
+- *Found by the verifier and left:* with the sheet scrolled to its last
+  rows, putting Headings away and back leaves the view two rows lower.
+- *Not checked:* a quiz sheet; the ribbon by finger on the real app (its
+  touch sizes are read from the CSS); the visual-consistency probe; his
+  own bank and his machine's window width; Insert, Formulas, Data and
+  View against Pearson's live demo (this session's network could not
+  reach it, so they follow the research note, as drawn).
 - Not handled yet: the file changed by something else while it is open
   (the tab goes on showing its own version; an untouched tab leaves the
   other program's version alone, an edited one saves over it); a text
