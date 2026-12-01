@@ -17,8 +17,9 @@ import type { IWorkflowScheduleOwner } from '../workflows/workflowService.js';
 import type { WorkflowCompanionContext } from '../workflows/workflowRunner.js';
 import { CompanionStore, type ICompanionDatabase } from './companionStore.js';
 import { CompanionRunTap } from './companionRunTap.js';
+import { CompanionNoticing, heldReasons, type IDuty, type INotice, type INoticeReason, type NoticeVerdict } from './companionNoticing.js';
 import { CompanionUndo } from './companionUndo.js';
-import { CompanionToolRegistry, type IFoundRecord, type IRecordSearchOptions, type IToolExpectationProvider, type IToolRecordSource } from './companionTools.js';
+import { CompanionToolRegistry, beginToolRun, type IToolRun, type IFoundRecord, type IRecordSearchOptions, type IToolExpectationProvider, type IToolRecordSource } from './companionTools.js';
 import { currentPeriod, type IPeriod } from './companionSchedule.js';
 import { describeProgress, lastFailure } from './companionProgress.js';
 import type {
@@ -120,6 +121,13 @@ export class CompanionService extends Disposable {
       this._onDidChangeExpectations.fire();
     },
   });
+  /** Noticing, what it tells him and what he answers, and jobs of code on the loop. */
+  readonly noticing = new CompanionNoticing({
+    now: () => this._now(), database: () => this._dbRaw, append: (d) => this._append(d), getRecord: (q) => this.getRecord(q),
+    getMark: (n) => this.getMark(n), setMark: (n, id) => this.setMark(n, id), reasons: () => this._reasons(),
+    busy: () => this._running.size > 0, enqueue: (work) => this._enqueue(work), changed: () => { this._syncTimer(); this._onDidChangeExpectations.fire(); },
+    get retryDelaysMs() { return DEFAULT_RETRY_DELAYS_MS; },
+  });
   private _dbRaw: ICompanionDatabase | undefined;
   private _toolRuns = 0;
 
@@ -143,6 +151,7 @@ export class CompanionService extends Disposable {
     this._tools.onDidChange(() => this._onDidChangeExpectations.fire());
     this._register(toDisposable(() => {
       this._tools.dispose();
+      this.noticing.dispose();
       this.undo.dispose();
       this._stopTimer();
       this._routineSub?.dispose();
@@ -249,7 +258,7 @@ export class CompanionService extends Disposable {
     for (const e of this._expectations.values()) out.push(await this._view(e));
     // What the tools that are on expect: held by them, read fresh, not run by the loop.
     for (const held of await this._tools.listExpectations(this._now())) out.push({ ...held, running: false });
-    return out;
+    return [...out, ...await this.noticing.listDuties()];
   }
 
   // ── What the tools that are on tell it ────────────────────────────────────
@@ -290,40 +299,15 @@ export class CompanionService extends Disposable {
    * A tool reports a run of its own AI work as it goes: each report is in
    * the Record when it is made, and the end says how it ended.
    */
-  beginToolRun(toolId: string, label: string): {
-    report(text: string, opts?: { kind?: 'note' | 'thought' | 'said' | 'action' | 'result'; isError?: boolean }): void;
-    end(summary: string, outcome: { ok: boolean }): void;
-  } {
-    const runId = `${toolId}:${this._now()}:${++this._toolRuns}`;
-    const name = typeof label === 'string' && label.trim() ? label.trim() : 'A run';
-    const base = { origin: toolId, runId };
-    let ended = false;
-    void this._append({ kind: 'wake', actor: toolId, text: `${name} began.`, data: { ...base, label: name } });
-    return {
-      report: (text, opts) => {
-        const words = typeof text === 'string' ? text.trim() : '';
-        if (ended || !words) return;
-        const kind = opts?.kind ?? 'note';
-        void this._append({
-          kind,
-          actor: kind === 'said' || kind === 'thought' || kind === 'action' ? 'companion' : toolId,
-          text: words.slice(0, 4_000),
-          data: { ...base, ...(opts?.isError ? { isError: true } : {}) },
-        });
-      },
-      end: (summary, outcome) => {
-        if (ended) return;
-        ended = true;
-        const ok = outcome?.ok === true;
-        const words = typeof summary === 'string' && summary.trim() ? summary.trim() : (ok ? 'It finished.' : 'It did not finish.');
-        void this._append({
-          kind: 'check', actor: toolId,
-          text: `${name}: ${words.slice(0, 4_000)}`,
-          data: { ...base, ok },
-        });
-      },
-    };
+  beginToolRun(toolId: string, label: string): IToolRun {
+    return beginToolRun((draft) => { void this._append(draft); }, `${toolId}:${this._now()}:${++this._toolRuns}`, toolId, label);
   }
+
+  listNotices(): Promise<INotice[]> { return this.noticing.listNotices(); }
+  react(noticeId: number, verdict: NoticeVerdict): Promise<void> { return this.noticing.react(noticeId, verdict); }
+  answer(noticeId: number, text: string): Promise<void> { return this.noticing.answer(noticeId, text); }
+  registerDuty(duty: IDuty): IDisposable { return this.noticing.registerDuty(duty); }
+  registerWatches(list: () => readonly string[] | Promise<readonly string[]>): IDisposable { return this.noticing.registerWatches(list); }
 
   /**
    * Look at what is due and do it. Resolves when the loop has finished what
@@ -522,7 +506,7 @@ export class CompanionService extends Disposable {
   }
 
   private _syncTimer(): void {
-    const want = this._started && [...this._expectations.values()].some((e) => e.enabled);
+    const want = this._started && (this.noticing.active || this._tools.expects || [...this._expectations.values()].some((e) => e.enabled));
     if (want && !this._timer) {
       this._timer = setInterval(() => { void this._enqueue(() => this._drain('The clock.', false)); }, this._tickMs);
     } else if (!want) {
@@ -549,6 +533,20 @@ export class CompanionService extends Disposable {
         console.warn(`[Companion] "${e.objective}" could not be attended to:`, err);
       }
     }
+    if (!this._ready()) return;
+    try { await this.noticing.runDuties(asked); await this.noticing.notice(asked); } catch (err) { console.warn('[Companion] noticing failed:', err); }
+  }
+
+  /** What is past due or missed: what tools hold, and what the loop itself could not do. */
+  private async _reasons(): Promise<INoticeReason[]> {
+    const out = heldReasons(await this._tools.listExpectations(this._now()), this._now());
+    for (const e of this._expectations.values()) {
+      const v = e.enabled ? await this._view(e) : undefined;
+      const attempt = v?.attemptId && !v.running ? await this._db?.getAttemptById(v.attemptId) : undefined;
+      const waits = attempt?.state === 'due' && attempt.nextTryAt === undefined && attempt.tries > this._retryDelays.length;
+      if (v && attempt && (v.state === 'missed' || waits)) out.push({ id: e.id, objective: e.objective, state: 'missed', periodKey: attempt.periodKey, ...(attempt.reason ? { detail: attempt.reason } : {}) });
+    }
+    return out;
   }
 
   /** One expectation, at one wake: is it owed, is it already true, else try. */
@@ -656,7 +654,7 @@ export class CompanionService extends Disposable {
       text: `${e.objective} is due (since ${since}) and not done. ${reason} Try ${attempt.tries}.`,
       data: { reason, tries: attempt.tries, periodStart: period.start },
     });
-    const preface = describeProgress(before);
+    const preface = [describeProgress(before), await this.noticing.answersFor(e.id)].filter(Boolean).join('\n\n');
     await this._append({
       kind: 'brief', actor: 'app', ...ids,
       text: preface || 'A first try: nothing has been done on this yet in its period.',
