@@ -597,7 +597,11 @@ try {
 
   // ── Data ──
   await step('[file] Data, Sort sorts the block (from its menu: Sort Largest to Smallest), or opens the sort dialog', async () => {
-    await goTab('Data'); await select(3, 2); await press('Sort', 'Sort and filter'); await wait(500);
+    // The totals the Sum checks wrote under the block (C7, D7) are taken away first, with the keys: a total row
+    // touching the data is part of the block a one-cell sort takes, in Excel too, and would sort to the top.
+    await goTab('Data'); await block(6, 2, 0, 1); await page.keyboard.press('Delete'); await wait(400);
+    if ((await cell(6, 2)).v != null || (await cell(6, 3)).v != null) throw new Error(`the totals under the block were not cleared: ${JSON.stringify([await cell(6, 2), await cell(6, 3)])}`);
+    await select(3, 2); await press('Sort', 'Sort and filter'); await wait(500);
     if ((await menu())?.some((i) => i.label === 'Sort Largest to Smallest')) { await pick('Sort Largest to Smallest'); const costs = await column(2, 1, 5); return [JSON.stringify(costs) === JSON.stringify(['Cost', 1850, 612.4, 240, 95]), costs]; }
     const d = await dialogs(); await shut(); return [d.length > 0, { dialogs: d, menu: await menu() }];
   });
@@ -684,22 +688,23 @@ try {
   await sheetReady().catch(() => {});
   console.log(`[problem] opened from the bank: ${await page.evaluate(() => [...document.querySelectorAll('.ws-pane__sheet')].some((e) => e.getClientRects().length && e.__wsHost))}`);
   await structure('[problem]', { reset: true, each: false });
+  // The seeded problem's sheet is 60 rows by 20 columns, its givens in B1:D9: the work goes in G11:G15, on screen.
   await step('[problem] Reset, in the group Reset sheet, asks first and then puts the sheet back as it was given', async () => {
-    await select(100, 20); await gridFocus(); await page.keyboard.type('Zap'); await page.keyboard.press('Enter'); await wait(500);
-    const typed = (await cell(100, 20)).v;
+    await select(10, 6); await gridFocus(); await page.keyboard.type('Zap'); await page.keyboard.press('Enter'); await wait(500);
+    const typed = (await cell(10, 6)).v;
     await press('Reset', 'Reset sheet'); await wait(600);
     const d = await dialogs(); const yes = d.flatMap((x) => x.buttons).find((b) => /^Reset/.test(b.name));
-    const still = (await cell(100, 20)).v;
+    const still = (await cell(10, 6)).v;
     if (yes) { await page.mouse.click(yes.x, yes.y); await wait(2_500); await sheetReady().catch(() => {}); }
-    const after = (await cell(100, 20)).v;
+    const after = (await cell(10, 6)).v;
     return [typed === 'Zap' && d.length > 0 && still === 'Zap' && !!yes && after == null, { typed, dialogs: d.map((x) => [x.name, x.buttons.map((b) => b.name)]), still, after }];
   });
   await step('[problem] Bold and Sum on the ribbon act on a practice sheet too', async () => {
-    await select(101, 20); await press('Bold', 'Fonts'); const s = (await cell(101, 20)).s;
-    for (const [r, v] of [[110, '2'], [111, '3']]) await host('setCellText', r, 20, v);
-    await select(112, 20); await press('Sum', 'Editing'); if ((await menu())?.some((i) => i.label === 'Sum')) await pick('Sum');
-    await wait(400); if (!(await cell(112, 20)).f) { await page.keyboard.press('Enter'); await wait(500); }
-    const f = (await cell(112, 20)).f; return [s.bl === 1 && /^=SUM\(U111:U112\)$/i.test(f ?? ''), { s, f }];
+    await select(11, 6); await press('Bold', 'Fonts'); const s = (await cell(11, 6)).s;
+    for (const [r, v] of [[12, '2'], [13, '3']]) await host('setCellText', r, 6, v);
+    await select(14, 6); await press('Sum', 'Editing'); if ((await menu())?.some((i) => i.label === 'Sum')) await pick('Sum');
+    await wait(400); if (!(await cell(14, 6)).f) { await page.keyboard.press('Enter'); await wait(500); }
+    const f = (await cell(14, 6)).f; return [s.bl === 1 && /^=SUM\(G13:G14\)$/i.test(f ?? ''), { s, f }];
   });
   await shot('problem-home');
 
