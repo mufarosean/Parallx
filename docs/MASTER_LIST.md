@@ -475,6 +475,8 @@ totally missed the point."
   Newsreader titles, one job per screen. The ribbon tabs in 1A switch
   live; a Dark and Light switch sits at the top. The page is kept at
   `docs/mockups/worksheets-toolbar.html`.
+- **His picks (2026-12-01): 1A 2A 3A.** "I am aligned with your picks.
+  Execute all. Be efficient and do not waste tokens."
 - Not handled yet: the file changed by something else while it is open
   (the tab goes on showing its own version; an untouched tab leaves the
   other program's version alone, an edited one saves over it); a text
