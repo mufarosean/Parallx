@@ -1978,6 +1978,13 @@ export namespace companion {
   /** Something happened in the tool's work, in its own terms: 'synced', '14 emails', '3 need review'. */
   export function note(event: { verb: string; object: string; detail?: string; uri?: string }): void;
   export function beginRun(run: { label: string }): Run;
+  /**
+   * For a tool that saves a moment after a change (an editor that waits for
+   * a pause): how to save now. It is asked before the app closes its note of
+   * what an AI tool call changed, so the tool's late write is taken back with
+   * that call and is not read as a change you made since.
+   */
+  export function registerSettle(settle: () => Promise<void>): Disposable;
 }
 
 /**

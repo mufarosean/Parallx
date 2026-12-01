@@ -41,7 +41,7 @@ export interface IRunCard {
 
 const STEP_MAX = 160;
 
-function firstLine(text: string): string {
+export function firstLine(text: string): string {
   const line = text.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
   return line.length > STEP_MAX ? `${line.slice(0, STEP_MAX - 1)}…` : line;
 }

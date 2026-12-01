@@ -13,7 +13,7 @@ import { ICompanionService, type CompanionService } from '../../services/compani
 import type { INotice } from '../../services/companion/companionNoticing.js';
 import type { IExpectationView, IRecordEntry } from '../../services/companion/companionTypes.js';
 import type { ParallxApi } from './agentsServices.js';
-import { buildRuns, dueWords, stateWords, type IRunCard } from './agentsRunModel.js';
+import { buildRuns, dueWords, firstLine, stateWords, toolWords, type IRunCard } from './agentsRunModel.js';
 
 /** How much of the Record the page reads. */
 const READ = 800;
@@ -175,9 +175,13 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
       void ask.then((result) => {
         const held = result.conflicts.length;
         say(held > 0 && result.undone === 0
-          ? `Nothing was taken back: ${result.conflicts.slice(0, 3).map((c) => `${c.what}, ${c.why}`).join('; ')}.`
+          ? `Nothing was taken back: ${result.conflicts.slice(0, 3).map((c) => `${c.what}, ${c.why}`).join('; ')}.${force ? '' : ' Undo Anyway, on this run, takes back the rest and leaves those as they are.'}`
           : `${result.undone} ${result.undone === 1 ? 'change' : 'changes'} taken back${held ? `, ${held} left as they are now` : ''}.`);
-      }).catch((err) => say(`It could not be taken back: ${err instanceof Error ? err.message : String(err)}`));
+      }).catch((err) => say(`It could not be taken back: ${err instanceof Error ? err.message : String(err)}`))
+        // The button that was pressed goes once its change is taken back: focus stays on the card, not nowhere.
+        .finally(() => setTimeout(() => {
+          if (document.activeElement === document.body || !document.activeElement) (actions.querySelector('button:last-of-type') as HTMLElement | null)?.focus();
+        }, 150));
     };
 
     const drawSteps = (): void => {
@@ -241,10 +245,11 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
             icon: 'undo-2',
             kind: 'ghost',
             size: 'sm',
-            title: `Take back what ${tool} changed (${changes} ${changes === 1 ? 'change' : 'changes'})`,
+            title: `Take back this (${changes} ${changes === 1 ? 'change' : 'changes'}): ${firstLine(entry.text) || toolWords(tool)}`,
             ...act(`agents.feed.undoEntry.${entry.id}`, () => undo({ entryId: entry.id })),
           });
-          had.undo.setAttribute('aria-label', `Undo what ${tool} changed`);
+          // Named by what the call did, so two calls of one tool read apart.
+          had.undo.setAttribute('aria-label', `Undo: ${firstLine(entry.text) || toolWords(tool)}`);
         } else if (!wants && had.undo) {
           had.undo.remove();
           had.undo = undefined;

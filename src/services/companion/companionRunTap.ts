@@ -99,6 +99,8 @@ export class CompanionRunTap {
         if (this._bound.get(sessionId) !== bound) return;
         this.onModelCallEnd(sessionId);
         if (bound.recheck) clearTimeout(bound.recheck);
+        // A call still under way when the run stops being followed: its capture is closed, never left noting.
+        if (bound.capture) { const open = bound.capture; bound.capture = undefined; void this._host.endCapture?.(open)?.catch(() => undefined); }
         this._bound.delete(sessionId);
         this._host.onRunsChanged?.();
       },
