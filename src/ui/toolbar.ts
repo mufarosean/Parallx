@@ -120,6 +120,8 @@ export interface IKitRibbonOptions {
   readonly label: string;
   /** The tabs' names, in order. The first is open. */
   readonly tabs: readonly string[];
+  /** A tab was pressed (by the mouse, a finger, or Enter or Space on it). */
+  readonly onTabPress?: (tab: string) => void;
 }
 
 export interface IKitRibbonGroup {
@@ -201,7 +203,7 @@ export function createRibbon(container: HTMLElement | null | undefined, options:
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', `px-ribbon-${seq}-panel-${i}`);
     tab.textContent = name;
-    tab.addEventListener('click', () => show(name));
+    tab.addEventListener('click', () => { show(name); options.onTabPress?.(name); });
     list.appendChild(tab);
     tabs.set(name, tab);
 

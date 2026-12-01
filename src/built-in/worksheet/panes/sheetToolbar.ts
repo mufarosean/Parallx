@@ -630,7 +630,8 @@ export function mountSheetToolbar(sheetEl: HTMLElement, format: ISheetFormat, op
   const parent = sheetEl.parentElement;
   const swatches = useSwatches();
   const ownIcons = useOwnIcons();
-  const ribbon = createRibbon(null, { label: 'Sheet ribbon', tabs: RIBBON_TABS });
+  // A tab opened with the mouse or a finger: the keys go back to the grid, as after any press on the ribbon.
+  const ribbon = createRibbon(null, { label: 'Sheet ribbon', tabs: RIBBON_TABS, onTabPress: () => { if (live === mine) keysBackToGrid(mine); } });
   ribbon.element.classList.add('ws-ribbon', 'ws-toolbar');
   parent?.insertBefore(ribbon.element, sheetEl);
   // Beside the sheet, never inside it: the engine owns what is in its own element.
@@ -670,9 +671,6 @@ export function mountSheetToolbar(sheetEl: HTMLElement, format: ISheetFormat, op
   const sub = format.onChange(refresh);
   // A key in the sheet that asks for one of these menus (Ctrl+Shift+Plus: Insert).
   // Opened once the key is done with: the engine takes the keys back to the grid as it finishes one, and the menu must have them after that.
-  // A tab opened with the mouse or a finger: the keys go back to the grid, as after any press on the ribbon.
-  const onTabPress = (e: Event): void => { if (live === mine && (e.target as HTMLElement | null)?.closest?.('[role="tab"]')) keysBackToGrid(mine); };
-  ribbon.element.addEventListener('click', onTabPress);
   const onMenuKey = (e: Event): void => { const name = (e as CustomEvent).detail; setTimeout(() => { if (live === mine) showSheetMenu(name); }, 0); };
   sheetEl.addEventListener(SHEET_MENU_EVENT, onMenuKey);
   const modality = new MutationObserver(placeTouchBar);
@@ -687,7 +685,6 @@ export function mountSheetToolbar(sheetEl: HTMLElement, format: ISheetFormat, op
       sub.dispose();
       sheetEl.removeEventListener(SHEET_MENU_EVENT, onMenuKey);
       modality.disconnect();
-      ribbon.element.removeEventListener('click', onTabPress);
       if (live === mine) live = null;
       ribbon.dispose();
       touch.dispose();
