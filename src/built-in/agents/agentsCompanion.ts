@@ -73,7 +73,10 @@ function wordsOf(entry: IRecordEntry): string {
 
 function section(parent: HTMLElement, label: string, name: string): { el: HTMLElement; body: HTMLElement } {
   const el = createBlock(parent, 'section', { className: `agents-section agents-companion__${name}` });
-  createSectionLabel(el, label);
+  // A heading, so a screen reader can move from section to section.
+  const head = createSectionLabel(el, label);
+  head.setAttribute('role', 'heading');
+  head.setAttribute('aria-level', '3');
   const body = createBlock(el, 'div', { className: 'agents-companion__body' });
   el.hidden = true;
   return { el, body };
@@ -259,8 +262,8 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
     };
 
     const drawActions = (): void => {
-      const speak = !!card.attemptId && (card.state === 'running' || card.canContinue);
-      const canUndo = card.state !== 'running' && card.undoable.length > 0;
+      const speak = !!card.attemptId && card.latest && (card.state === 'running' || card.canContinue);
+      const canUndo = card.latest && card.state !== 'running' && card.undoable.length > 0;
       const open = openKey === card.key;
       const sig = [speak, card.canContinue, canUndo, !!card.refusal && canUndo, card.state === 'running' && !!liveSession, open].join('|');
       if (sig === actionsSig) return;

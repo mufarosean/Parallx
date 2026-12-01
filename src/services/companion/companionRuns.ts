@@ -33,6 +33,8 @@ export interface IRunCard {
   readonly undoable: readonly string[];
   /** The words of the last refusal to take it back, while that stands. */
   readonly refusal?: string;
+  /** The attempt's latest try (always true for a run that is not a try at an expectation). */
+  readonly latest: boolean;
   /** Not done, and can be handed to chat or spoken to. */
   readonly canContinue: boolean;
   /** What the app found when it checked, or why it is not done. */
@@ -85,8 +87,21 @@ function stepOf(entry: IRecordEntry): IRunStep | undefined {
       return line ? { entryId: entry.id, kind: mine ? 'you' : 'did', text: mine ? `You: ${line}` : line } : undefined;
     }
     default:
-      return undefined;
+      break;
   }
+  // A tool's own run reports in its own kinds: each report is a step. (In a
+  // run of the model, a thought or a call is not: its result is.)
+  if ((entry.kind === 'action' || entry.kind === 'thought') && isToolsOwnRun(entry)) {
+    const line = firstLine(entry.text);
+    return line ? { entryId: entry.id, kind: 'did', text: line } : undefined;
+  }
+  return undefined;
+}
+
+/** An entry of a tool's own run of AI work: it has the run's id, and belongs to no chat session and no attempt. */
+function isToolsOwnRun(entry: IRecordEntry): boolean {
+  const runId = entry.data?.['runId'];
+  return !entry.attemptId && typeof runId === 'string' && !runId.startsWith('run:');
 }
 
 function nameOf(entries: readonly IRecordEntry[], view: IExpectationView | undefined): string {
@@ -110,20 +125,29 @@ export function buildRuns(
   live: ReadonlyArray<{ attemptId?: string; runId?: string }>,
 ): IRunCard[] {
   const groups = new Map<string, IRecordEntry[]>();
+  // Each try at an expectation is a run of its own: a new one begins where the loop woke for it.
+  const tryOf = new Map<string, number>();
   for (const e of entries) {
-    const key = keyOf(e);
+    let key = keyOf(e);
     if (!key) continue;
+    if (e.attemptId) {
+      if (e.kind === 'wake' && typeof e.data?.['tries'] === 'number') tryOf.set(key, (tryOf.get(key) ?? 0) + 1);
+      key = `${key}#${Math.max(1, tryOf.get(key) ?? 1)}`;
+    }
     const list = groups.get(key);
     if (list) list.push(e); else groups.set(key, [e]);
   }
   const liveKeys = new Set<string>();
   for (const l of live) { if (l.attemptId) liveKeys.add(`a:${l.attemptId}`); if (l.runId) liveKeys.add(`r:${l.runId}`); }
+  const lastTry = (attemptKey: string): string => `${attemptKey}#${Math.max(1, tryOf.get(attemptKey) ?? 1)}`;
 
   const cards: IRunCard[] = [];
   for (const [key, list] of groups) {
-    const attemptId = key.startsWith('a:') ? key.slice(2) : undefined;
+    const attemptId = key.startsWith('a:') ? key.slice(2, key.lastIndexOf('#')) : undefined;
     const runId = key.startsWith('r:') ? key.slice(2) : undefined;
-    const view = attemptId ? views.find((v) => v.attemptId === attemptId) : undefined;
+    // Only the latest try stands for the attempt as it is now; an earlier one was not done, and was tried again.
+    const latest = !attemptId || lastTry(`a:${attemptId}`) === key;
+    const view = attemptId && latest ? views.find((v) => v.attemptId === attemptId) : undefined;
     const expectation = attemptId ? views.find((v) => attemptId.startsWith(`${v.id}@`)) : undefined;
 
     const taken = new Set<string>();
@@ -141,12 +165,13 @@ export function buildRuns(
     const checks = list.filter((e) => e.kind === 'check');
     const lastCheck = checks[checks.length - 1];
     const toolEnded = lastCheck && typeof lastCheck.data?.['ok'] === 'boolean' ? lastCheck.data['ok'] as boolean : undefined;
-    const running = view?.running === true || liveKeys.has(key);
+    const running = view?.running === true || (latest && liveKeys.has(attemptId ? `a:${attemptId}` : key));
     const allTaken = captures.length > 0 && undoable.length === 0;
 
     let state: RunState;
     if (running) state = 'running';
     else if (view?.state === 'void' || allTaken) state = 'taken-back';
+    else if (attemptId && !latest) state = 'not-done';
     else if (attemptId) state = view ? (view.state === 'met' || view.state === 'unchecked' ? 'done' : 'not-done') : (lastCheck && /^Done/.test(lastCheck.text) ? 'done' : lastCheck ? 'not-done' : 'done');
     else if (toolEnded !== undefined) state = toolEnded ? 'done' : 'not-done';
     else state = list.some((e) => e.kind === 'result' && e.data?.['isError'] === true) && !list.some((e) => e.kind === 'said' && e.actor === 'companion') ? 'not-done' : 'done';
@@ -174,7 +199,8 @@ export function buildRuns(
       entries: list,
       undoable,
       ...(refusal && undoable.length > 0 ? { refusal } : {}),
-      canContinue: !!attemptId && !running && view?.state === 'due',
+      canContinue: !!attemptId && latest && !running && view?.state === 'due',
+      latest,
       ...(view?.reason && state === 'not-done' ? { outcome: view.reason } : {}),
     });
   }

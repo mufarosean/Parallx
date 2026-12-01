@@ -95,6 +95,40 @@ describe('a run as a card', () => {
   });
 });
 
+describe('tries at one expectation', () => {
+  it('are a card each: the earlier one not done, the latest standing for the attempt as it is now', () => {
+    id = 0;
+    const entries = [
+      e('wake', 'app', 'Daily Quote is due. Try 1.', { ...at, data: { tries: 1 } }),
+      e('result', 'canvas_add_database_row', 'Database not found: 7f', { ...at, data: { tool: 'canvas_add_database_row', isError: true } }),
+      e('check', 'app', 'Not done: no row was added.', at),
+      e('wake', 'app', 'Daily Quote is due. Try 2.', { ...at, data: { tries: 2 } }),
+      e('result', 'canvas_add_database_row', 'Added row "x" to "Quotes".', { ...at, data: { tool: 'canvas_add_database_row', capture: 'cap-2', changes: 3 } }),
+      e('check', 'app', 'Done: A row was added.', at),
+    ];
+    const cards = buildRuns(entries, [view()], []);
+    expect(cards.map((c) => [c.n, c.state, c.latest, c.attemptId, c.undoable, c.entries.length])).toEqual([
+      [4, 'done', true, A, ['cap-2'], 3],
+      [1, 'not-done', false, A, [], 3],
+    ]);
+    // While the second try runs, only its card says so and can be spoken to.
+    const going = buildRuns(entries.slice(0, 5), [view({ state: 'due', running: true })], [{ attemptId: A }]);
+    expect(going.map((c) => [c.state, c.canContinue])).toEqual([['running', false], ['not-done', false]]);
+  });
+
+  it('a tool\'s own reports are steps whatever kind it gave them', () => {
+    id = 0;
+    const run = { data: { runId: 'ext.budget:1:1', origin: 'ext.budget' } };
+    const cards = buildRuns([
+      e('wake', 'ext.budget', 'Reading Emails began.', { data: { ...run.data, label: 'Reading Emails' } }),
+      e('action', 'companion', 'Opened the inbox', run),
+      e('thought', 'companion', 'Six look like receipts', run),
+      e('note', 'ext.budget', '"Netflix": a purchase, $15.49', run),
+    ], [], [{ runId: 'ext.budget:1:1' }]);
+    expect(cards[0].steps.map((s) => s.text)).toEqual(['Opened the inbox', 'Six look like receipts', '"Netflix": a purchase, $15.49']);
+  });
+});
+
 describe('words', () => {
   it('for a tool, a state and a due time', () => {
     expect(toolWords('canvas_add_database_row')).toBe('Add database row');
