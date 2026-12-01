@@ -302,8 +302,7 @@ export class CompanionService extends Disposable {
   beginToolRun(toolId: string, label: string): IToolRun {
     return beginToolRun((draft) => { void this._append(draft); }, `${toolId}:${this._now()}:${++this._toolRuns}`, toolId, label, (id, name) => this._tools.trackRun(id, name));
   }
-  /** Every run going now: the ones followed in chat sessions, and the tools' own. */
-  liveRuns(): Array<{ label?: string; attemptId?: string; runId?: string; sessionId?: string }> { return [...this._tap.live(), ...this._tools.liveRuns()]; }
+  liveRuns(): Array<{ label?: string; attemptId?: string; runId?: string; sessionId?: string }> { return [...this._tap.live(), ...this._tools.liveRuns()]; } // every run going now: in chat sessions, and the tools' own
 
   listNotices(): Promise<INotice[]> { return this.noticing.listNotices(); }
   react(noticeId: number, verdict: NoticeVerdict): Promise<void> { return this.noticing.react(noticeId, verdict); }
