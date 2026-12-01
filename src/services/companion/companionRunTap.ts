@@ -33,6 +33,8 @@ interface Bound {
   readonly live: Map<'said' | 'thought', LiveEntry>;
   /** What the owner said to this run, each after the message that was last then. */
   readonly spoken: Array<{ after: number; content: string; sent: boolean }>;
+  /** The run's own name, for one that belongs to no attempt: what it changed is taken back under it. */
+  readonly runId?: string;
   /** The capture open for the tool call under way, when its changes are being noted. */
   capture?: string;
   /** How long the conversation was at the run's latest model call. */
@@ -66,6 +68,7 @@ function shortArgs(args: Readonly<Record<string, unknown>>): string {
 
 export class CompanionRunTap {
   private readonly _bound = new Map<string, Bound>();
+  private _runs = 0;
 
   constructor(private readonly _host: IRunTapHost) {}
 
@@ -75,14 +78,17 @@ export class CompanionRunTap {
   }
 
   begin(sessionId: string, binding: IRunBinding, opts: { chat?: boolean; quiet?: boolean } = {}): IDisposable {
-    const bound: Bound = { binding, chat: opts.chat === true, live: new Map(), spoken: [], callLength: 0 };
+    const bound: Bound = {
+      binding, chat: opts.chat === true, live: new Map(), spoken: [], callLength: 0,
+      ...(binding.attemptId ? {} : { runId: `run:${sessionId}:${Date.now().toString(36)}:${++this._runs}` }),
+    };
     this._bound.set(sessionId, bound);
     if (!opts.quiet && !binding.attemptId) {
       // A run the loop did not start still says it began, and whose it is.
       void this._host.append({
         kind: 'wake', actor: 'app',
         text: `${binding.label || 'A background run'} began (${binding.origin}).`,
-        data: { origin: binding.origin },
+        data: { origin: binding.origin, ...(bound.runId ? { runId: bound.runId } : {}) },
       });
     }
     return {
@@ -168,7 +174,7 @@ export class CompanionRunTap {
       text: clip(String(result.content ?? ''), RESULT_MAX),
       data: {
         tool, isError: result.isError === true, origin: bound.binding.origin,
-        ...(capture && changes > 0 ? { capture, changes } : {}),
+        ...(capture && changes > 0 ? { capture, changes, ...(bound.runId ? { runId: bound.runId } : {}) } : {}),
       },
     });
     if (bound.chat) this._scheduleRecheck(bound);

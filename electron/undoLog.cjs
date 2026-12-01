@@ -49,9 +49,12 @@ function capturable(db) {
   const out = [];
   const rows = db.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'table'`).all();
   for (const r of rows) if (/^\s*CREATE\s+VIRTUAL/i.test(r.sql || '')) virtual.add(r.name);
+  // SQLite's own word on which tables are an index's storage, where it gives one.
+  const shadow = new Set();
+  try { for (const t of db.prepare(`PRAGMA table_list`).all()) if (t.schema === 'main' && (t.type === 'shadow' || t.type === 'virtual')) shadow.add(t.name); } catch { /* an older SQLite: the names below */ }
   for (const r of rows) {
     const name = r.name;
-    if (NEVER.test(name) || virtual.has(name)) continue;
+    if (NEVER.test(name) || virtual.has(name) || shadow.has(name)) continue;
     if (/WITHOUT\s+ROWID/i.test(r.sql || '')) continue;
     const owner = name.replace(SHADOW, '');
     if (owner !== name && virtual.has(owner)) continue;
@@ -72,15 +75,15 @@ function triggersFor(table) {
   const name = (suffix) => q(`companion_undo_${table.name}_${suffix}`);
   return [
     `CREATE TEMP TRIGGER IF NOT EXISTS ${name('i')} AFTER INSERT ON main.${t} ${when} BEGIN
-       INSERT INTO main.${LOG}(capture, tbl, row, op, undo, after)
+       INSERT INTO ${LOG}(capture, tbl, row, op, undo, after)
        VALUES (${capture}, ${lit(table.name)}, new.rowid, 'insert', ${lit(`DELETE FROM ${t} WHERE rowid=`)}||new.rowid, ${image('new')});
      END`,
     `CREATE TEMP TRIGGER IF NOT EXISTS ${name('u')} AFTER UPDATE ON main.${t} ${when} BEGIN
-       INSERT INTO main.${LOG}(capture, tbl, row, op, undo, after)
+       INSERT INTO ${LOG}(capture, tbl, row, op, undo, after)
        VALUES (${capture}, ${lit(table.name)}, old.rowid, 'update', ${lit(`UPDATE ${t} SET `)}||${sets}||${lit(' WHERE rowid=')}||old.rowid, ${image('new')});
      END`,
     `CREATE TEMP TRIGGER IF NOT EXISTS ${name('d')} AFTER DELETE ON main.${t} ${when} BEGIN
-       INSERT INTO main.${LOG}(capture, tbl, row, op, undo, after)
+       INSERT INTO ${LOG}(capture, tbl, row, op, undo, after)
        VALUES (${capture}, ${lit(table.name)}, old.rowid, 'delete', ${lit(`INSERT INTO ${t}(rowid,${cols}) VALUES(`)}||old.rowid||','||${olds}||')', NULL);
      END`,
   ];
@@ -101,7 +104,11 @@ function arm(db) {
   for (const old of db.prepare(`SELECT name FROM sqlite_temp_master WHERE type = 'trigger' AND name LIKE 'companion_undo_%'`).all()) {
     db.exec(`DROP TRIGGER IF EXISTS temp.${q(old.name)}`);
   }
-  for (const table of tables) for (const sql of triggersFor(table)) db.exec(sql);
+  for (const table of tables) {
+    // A table SQLite will not put a trigger on (an index's own storage under a
+    // name this file does not know) is left out, not a reason to capture nothing.
+    try { for (const sql of triggersFor(table)) db.exec(sql); } catch { /* not capturable */ }
+  }
   // Re-read: creating the log and triggers may itself have moved the schema on.
   const after = db.prepare('PRAGMA schema_version').get();
   const stampAfter = after ? Object.values(after)[0] : 0;
@@ -183,8 +190,14 @@ function labelOf(db, table, columns, rowid, after) {
  * the way the capture left it is a conflict: reported and left alone, unless
  * `force`. All or nothing: with a conflict and no force, nothing is changed.
  */
-function conflictsOf(db, captureId, rows) {
+function conflictsOf(db, captureId, rows, together) {
   const columnsOf = new Map(capturable(db).map((t) => [t.name, t.columns]));
+  // Taken back together with later captures of the same run: a row one of
+  // them changed after this one is theirs to answer for, not a change "since".
+  const laterOwner = Array.isArray(together) && together.length > 1
+    ? db.prepare(`SELECT capture FROM ${LOG} WHERE tbl = ? AND row = ? AND undone = 0 AND capture IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 1`)
+    : null;
+  const set = laterOwner ? JSON.stringify(together.map(String)) : '';
   // Only the newest change to a row says what it should look like now.
   const seen = new Set();
   const conflicts = [];
@@ -192,6 +205,10 @@ function conflictsOf(db, captureId, rows) {
     const key = `${r.tbl}:${r.row}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    if (laterOwner) {
+      const owner = laterOwner.get(r.tbl, r.row, set);
+      if (owner && owner.capture !== String(captureId)) continue;
+    }
     const columns = columnsOf.get(r.tbl);
     if (!columns) { conflicts.push({ table: r.tbl, row: Number(r.row), why: 'its table is gone or has changed shape' }); continue; }
     const now = currentImage(db, r.tbl, columns, r.row);
@@ -217,9 +234,9 @@ function rowsOf(db, captureId) {
 }
 
 /** What stands in the way of taking a capture back. Changes nothing. */
-function check(db, captureId) {
+function check(db, captureId, opts = {}) {
   ensureLog(db);
-  return { undone: 0, conflicts: conflictsOf(db, captureId, rowsOf(db, captureId)) };
+  return { undone: 0, conflicts: conflictsOf(db, captureId, rowsOf(db, captureId), opts.with) };
 }
 
 function undo(db, captureId, opts = {}) {
@@ -237,7 +254,9 @@ function undo(db, captureId, opts = {}) {
   try {
     db.exec('PRAGMA defer_foreign_keys = ON');
     for (const r of rows) {
-      if (!skip.has(`${r.tbl}:${r.row}`)) { db.exec(r.undo); undone++; }
+      // What is left as it is now stays noted as not taken back.
+      if (skip.has(`${r.tbl}:${r.row}`)) continue;
+      db.exec(r.undo); undone++;
       db.prepare(`UPDATE ${LOG} SET undone = 1 WHERE id = ?`).run(r.id);
     }
     db.exec('COMMIT');
@@ -268,7 +287,7 @@ function run(db, op, captureId, opts) {
     case 'end': return end(db, captureId);
     case 'count': return count(db, captureId);
     case 'undo': return undo(db, captureId, opts);
-    case 'check': return check(db, captureId);
+    case 'check': return check(db, captureId, opts);
     case 'describe': return describe(db, captureId);
     case 'prune': ensureLog(db); return prune(db, Number(captureId) || 0);
     case 'ensure': ensureLog(db); return null;

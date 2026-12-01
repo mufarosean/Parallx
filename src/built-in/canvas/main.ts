@@ -377,7 +377,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     const db = api.services.has(IDatabaseService)
       ? api.services.get<import('../../services/serviceTypes.js').IDatabaseService>(IDatabaseService)
       : undefined;
-    if (db && api.services.has(ICompanionService)) context.subscriptions.push(registerRowAddedCheck(api.services.get(ICompanionService), db)); // how the app tells a row was added
+    if (db && api.services.has(ICompanionService)) context.subscriptions.push(registerRowAddedCheck(api.services.get(ICompanionService), db, _dataService ?? undefined)); // how the app tells a row was added; and pages are saved before a call's changes are counted
     const editorService = api.services.has(IEditorService)
       ? api.services.get<import('../../services/serviceTypes.js').IEditorService>(IEditorService)
       : undefined;

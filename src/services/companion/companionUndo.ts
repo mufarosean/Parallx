@@ -16,7 +16,7 @@ import type { IRecordDraft, IRecordEntry, IRecordQuery } from './companionTypes.
 
 /** The database layer's undo door (electron/undoLog.cjs through the bridge). */
 export interface IUndoBridge {
-  undo(op: 'begin' | 'end' | 'count' | 'undo' | 'check' | 'describe' | 'prune' | 'ensure', captureId: string | number, opts?: { force?: boolean }): Promise<{
+  undo(op: 'begin' | 'end' | 'count' | 'undo' | 'check' | 'describe' | 'prune' | 'ensure', captureId: string | number, opts?: { force?: boolean; with?: readonly string[] }): Promise<{
     error: { message: string } | null;
     workspace?: unknown;
     extensions?: Array<{ extensionId: string; result?: unknown; error?: string }>;
@@ -62,6 +62,8 @@ export interface IUndoHost {
 
 /** How long what a run changed can still be taken back. */
 export const UNDO_KEPT_MS = 30 * 24 * 3_600_000;
+/** How long a part is given to finish its writing before a capture closes without it. */
+const SETTLE_MS = 2_000;
 
 function hash(text: string | null): string {
   if (text === null) return 'absent';
@@ -79,6 +81,8 @@ export class CompanionUndo {
   /** The capture that is open: one tool call at a time is followed. */
   private _open: { id: string; files: Map<string, string | null> } | undefined;
   private _seq = 0;
+  /** Parts that write a moment after they are asked to: each finishes its writing before a capture closes. */
+  private readonly _settlers = new Set<() => Promise<void>>();
 
   constructor(private readonly _host: IUndoHost) {}
 
@@ -92,7 +96,24 @@ export class CompanionUndo {
     });
   }
 
-  dispose(): void { this._fileSub?.dispose(); this._open = undefined; }
+  dispose(): void { this._fileSub?.dispose(); this._open = undefined; this._settlers.clear(); }
+
+  /**
+   * A part that saves a moment after a change (an editor that waits for a
+   * pause) registers how to save now. It is asked before a call's capture
+   * closes, so its late write counts as the call's and not as his.
+   */
+  registerSettle(settle: () => Promise<void>): IDisposable {
+    this._settlers.add(settle);
+    return { dispose: () => { this._settlers.delete(settle); } };
+  }
+
+  private async _settle(): Promise<void> {
+    await Promise.all([...this._settlers].map((settle) => Promise.race([
+      Promise.resolve().then(settle).catch(() => { /* a part that cannot save now is not waited for */ }),
+      new Promise<void>((done) => setTimeout(done, SETTLE_MS)),
+    ])));
+  }
 
   /** Forget what is too old to take back. Called when a workspace opens. */
   async prune(): Promise<void> {
@@ -123,6 +144,7 @@ export class CompanionUndo {
     if (!this._bridge) return 0;
     let rows = 0;
     try {
+      await this._settle();
       const res = await this._bridge.undo('end', captureId);
       rows = Number(res?.workspace ?? 0) + (res?.extensions ?? []).reduce((n, e) => n + (Number(e.result) || 0), 0);
     } catch { rows = 0; }
@@ -204,7 +226,8 @@ export class CompanionUndo {
     // Look first: with a conflict and no force, nothing at all is changed.
     if (!force) {
       const conflicts: IUndoConflict[] = [];
-      for (const c of changes) conflicts.push(...await this._conflictsOf(c.capture));
+      const together = changes.map((c) => c.capture);
+      for (const c of changes) conflicts.push(...await this._conflictsOf(c.capture, together));
       if (conflicts.length > 0) {
         await this._host.append({
           kind: 'note', actor: 'app', ...(changes[0].attemptId ? { attemptId: changes[0].attemptId } : {}),
@@ -217,11 +240,17 @@ export class CompanionUndo {
     let undone = 0;
     const conflicts: IUndoConflict[] = [];
     const took: string[] = [];
+    const all = changes.map((c) => c.capture);
     for (const c of changes) {
-      const r = await this._undoCapture(c.capture, force);
+      // Forced: a call with anything changed since is left whole, as it is now.
+      // Half of a call taken back (a row's link gone, its page kept) is worse than none.
+      const held = force ? await this._conflictsOf(c.capture, all) : [];
+      if (held.length > 0) { conflicts.push(...held); continue; }
+      const r = await this._undoCapture(c.capture);
       undone += r.undone;
       conflicts.push(...r.conflicts);
-      took.push(c.capture);
+      // A change with something left as it is now is not taken back: it stays listed.
+      if (r.conflicts.length === 0) took.push(c.capture);
     }
     await this._host.append({
       kind: 'note', actor: 'owner', ...(changes[0].attemptId ? { attemptId: changes[0].attemptId } : {}),
@@ -252,23 +281,24 @@ export class CompanionUndo {
   }
 
   /** What stands in the way of taking a capture back, without changing anything. */
-  private async _conflictsOf(capture: string): Promise<IUndoConflict[]> {
+  private async _conflictsOf(capture: string, together: readonly string[]): Promise<IUndoConflict[]> {
     const out: IUndoConflict[] = [];
     for (const f of await this._fileRows(capture)) {
       const now = await this._files?.readFileNow(f.path) ?? null;
       if (hash(now) !== f.after) out.push({ what: f.path, why: now === null ? 'it has been deleted since' : 'it has been changed since' });
     }
-    const res = await this._bridge!.undo('check', capture).catch(() => undefined);
+    const res = await this._bridge!.undo('check', capture, { with: together }).catch(() => undefined);
     for (const { where, r } of this._dbResults(res)) {
       for (const c of r.conflicts ?? []) out.push({ what: c.label ? `“${c.label}”` : `${where}${c.table} row ${c.row}`, why: c.why });
     }
     return out;
   }
 
-  private async _undoCapture(capture: string, force: boolean): Promise<IUndoResult> {
+  /** Take one call's changes back. Whatever has changed since is reported and left. */
+  private async _undoCapture(capture: string): Promise<IUndoResult> {
     const conflicts: IUndoConflict[] = [];
     let undone = 0;
-    const res = await this._bridge!.undo('undo', capture, { force });
+    const res = await this._bridge!.undo('undo', capture);
     if (res?.error) return { undone: 0, conflicts: [{ what: 'the database', why: res.error.message }] };
     for (const { where, r } of this._dbResults(res)) {
       undone += Number(r.undone ?? 0);
@@ -278,10 +308,7 @@ export class CompanionUndo {
     for (const f of await this._fileRows(capture)) {
       const now = await this._files?.readFileNow(f.path) ?? null;
       const changed = hash(now) !== f.after;
-      if (changed) conflicts.push({ what: f.path, why: now === null ? 'it has been deleted since' : 'it has been changed since' });
-      if (!changed || !force) {
-        if (changed) continue;
-      } else continue; // forced: his newer version of the file stays
+      if (changed) { conflicts.push({ what: f.path, why: now === null ? 'it has been deleted since' : 'it has been changed since' }); continue; }
       const restored = await this._files?.restoreFile(f.path, f.prior);
       if (restored?.ok) {
         undone++;

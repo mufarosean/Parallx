@@ -256,8 +256,10 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
 
 export const ROW_ADDED_CHECK = 'canvas.databaseRowAdded';
 
-export function registerRowAddedCheck(companion: CompanionService, db: IDatabaseService): IDisposable {
-  return companion.registerCheck(ROW_ADDED_CHECK, async (spec, period) => {
+export function registerRowAddedCheck(companion: CompanionService, db: IDatabaseService, saves?: Parameters<typeof createPageSettle>[0]): IDisposable {
+  const pages = saves ? createPageSettle(saves) : undefined;
+  const settle = pages ? companion.undo.registerSettle(() => pages.settle()) : undefined;
+  const check = companion.registerCheck(ROW_ADDED_CHECK, async (spec, period) => {
     const databaseId = typeof spec['databaseId'] === 'string' ? spec['databaseId'].trim() : '';
     if (!databaseId) return { met: false, detail: 'The check names no database to look in.' };
     const database = await db.get<{ title: string | null }>(
@@ -283,4 +285,44 @@ export function registerRowAddedCheck(companion: CompanionService, db: IDatabase
     }
     return { met: false, detail: `No row has been added to ${name} since ${when}.` };
   });
+  return { dispose: () => { check.dispose(); settle?.dispose(); pages?.dispose(); } };
 }
+
+// ── A page's save, finished before a call's changes are counted ──────────────
+// The editor saves a page a moment after it is written into. For a call that
+// wrote a page, that save is part of what the call did: it has to land before
+// the companion closes its note of the call's changes, or the save would read
+// as a change made since, and the call could not be taken back.
+
+/** How long without a page being written counts as the editor being done. */
+const QUIET_MS = 350;
+/** A page written longer ago than this has had its save already. */
+const RECENT_MS = 1_500;
+/** The longest a call waits for the editor. */
+const WAIT_MS = 1_800;
+
+interface PageSaves {
+  onDidChangePage(listener: () => void): IDisposable;
+  onDidChangeSaveState(listener: () => void): IDisposable;
+  flushPendingSaves(): Promise<void>;
+}
+
+/** Gives the step to run before a capture closes, and how to stop following the pages. */
+export function createPageSettle(saves: PageSaves, now: () => number = () => Date.now()): { settle(): Promise<void>; dispose(): void } {
+  let lastWrite = 0;
+  const touch = (): void => { lastWrite = now(); };
+  const subs = [saves.onDidChangePage(touch), saves.onDidChangeSaveState(touch)];
+  return {
+    async settle(): Promise<void> {
+      const began = now();
+      if (began - lastWrite > RECENT_MS) return;
+      // Wait until the editor has stopped writing, then save what it still holds.
+      while (now() - lastWrite < QUIET_MS && now() - began < WAIT_MS) {
+        await new Promise<void>((done) => setTimeout(done, 50));
+      }
+      await saves.flushPendingSaves();
+    },
+    dispose(): void { for (const s of subs) s.dispose(); },
+  };
+}
+

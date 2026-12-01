@@ -10,6 +10,7 @@ const undoLog = require('../../electron/undoLog.cjs') as {
   begin(db: unknown, id: string): void;
   end(db: unknown, id: string): number;
   undo(db: unknown, id: string, opts?: { force?: boolean }): { undone: number; conflicts: Array<{ table: string; row: number; why: string; label?: string }> };
+  check(db: unknown, id: string, opts?: { with?: string[] }): { undone: number; conflicts: Array<{ table: string; row: number; why: string }> };
   describe(db: unknown, id: string): Array<{ table: string; row: number; op: string; undone: boolean }>;
   capturable(db: unknown): Array<{ name: string; columns: string[] }>;
   prune(db: unknown, beforeMs: number): number;
@@ -123,6 +124,26 @@ describe('the undo log', () => {
     expect(held.map((c) => `${c.table}: ${c.label}`).sort()).toEqual([
       'base_pages: Seneca on time', 'counters: undefined', 'page_values: Seneca on time',
     ]);
+  });
+
+  it('does not call a row changed since when a later call of the same undo changed it, and leaves what a forced undo skipped as not undone', () => {
+    const { db, all } = database();
+    undoLog.begin(db, 'c1');
+    db.exec(`INSERT INTO quotes VALUES ('q3', 'A new one.', NULL, NULL)`);
+    undoLog.end(db, 'c1');
+    undoLog.begin(db, 'c2');
+    db.exec(`UPDATE quotes SET author = 'Later call' WHERE id = 'q3'`);
+    undoLog.end(db, 'c2');
+    // Alone, the first is held back by the second; together, neither is.
+    expect(undoLog.check(db, 'c1').conflicts.map((c) => c.why)).toEqual(['it has been changed since']);
+    expect(undoLog.check(db, 'c1', { with: ['c2', 'c1'] }).conflicts).toEqual([]);
+    expect(undoLog.check(db, 'c2', { with: ['c2', 'c1'] }).conflicts).toEqual([]);
+    // His own edit after both still holds them back.
+    db.exec(`UPDATE quotes SET author = 'His' WHERE id = 'q3'`);
+    expect(undoLog.check(db, 'c2', { with: ['c2', 'c1'] }).conflicts.length).toBe(1);
+    expect(undoLog.undo(db, 'c2', { force: true }).undone).toBe(0);
+    expect(undoLog.describe(db, 'c2').map((r) => r.undone)).toEqual([false]);
+    expect(all(`SELECT author FROM quotes WHERE id = 'q3'`)).toEqual([{ author: 'His' }]);
   });
 
   it('keeps two captures apart, and follows a table made after it was first armed', () => {
