@@ -523,3 +523,9 @@
 .agents-feed__row--brief .agents-feed__text { color: var(--px-text-secondary); }
 .agents-feed__row--owner .agents-feed__who { color: var(--px-accent-text, var(--px-accent)); }
 .agents-feed__row--failed .agents-feed__who { color: var(--px-danger); }
+
+/* ── The Learned page ── */
+.agents-learned__row { display: flex; align-items: center; gap: var(--px-space-2); padding: var(--px-space-1) 0; min-width: 0; }
+.agents-learned__text { flex: 1; min-width: 0; }
+.agents-learned__what { overflow-wrap: anywhere; line-height: 1.4; }
+.agents-learned__how { color: var(--px-text-secondary); font-size: var(--px-text-xs); line-height: 1.5; overflow-wrap: anywhere; }

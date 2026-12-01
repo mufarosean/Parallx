@@ -30,6 +30,7 @@ import { heartbeatActions, handledHeartbeat, isActionableHeartbeat, renderHistor
 import { renderRoutines } from './agentsRoutines.js';
 import { renderMind } from './agentsMind.js';
 import { companionPageAct, mountCompanion, type ICompanionPage } from './agentsCompanion.js';
+import { mountLearned } from './agentsLearned.js';
 import { registerLessonCommands } from './agentsLessons.js';
 import { WorkflowEditorPane } from './workflowEditorPane.js';
 import { AGENTS_SETTINGS_GROUP, registerAgentsSettings } from './agentsSettings.js';
@@ -37,7 +38,7 @@ import { ISettingsRegistryService, ICanvasPageQueryService } from '../../service
 import { ILanguageModelToolsService, ILanguageModelsService } from '../../services/chatTypes.js';
 import type { IAutonomyLogEntry } from '../../services/autonomyLogService.js';
 
-type AgentsTab = 'companion' | 'routines' | 'history' | 'mind';
+type AgentsTab = 'companion' | 'routines' | 'learned' | 'history' | 'mind';
 let currentTab: AgentsTab = 'companion';
 /** The mounted view's tab switch, for commands that land on a tab. */
 let _showTab: ((tab: AgentsTab) => void) | undefined;
@@ -98,6 +99,7 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   // Agents opens on Companion: what it noticed, what it is doing, what is next.
   context.subscriptions.push(api.commands.registerCommand('agents.show', () => showTab('companion')));
   context.subscriptions.push(api.commands.registerCommand('companion.openFeed', () => showTab('companion')));
+  context.subscriptions.push(api.commands.registerCommand('companion.openLearned', () => showTab('learned')));
   context.subscriptions.push(api.commands.registerCommand('agents.companion.act', (id?: unknown) => companionPageAct(id)));
   context.subscriptions.push(...registerLessonCommands(api, () => _showTab?.('mind')));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.markAllRead', () => { resolveServices(api); svc.log?.markRead(); }));
@@ -226,6 +228,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     items: [
       { value: 'companion', label: 'Companion' },
       { value: 'routines', label: 'Routines' },
+      { value: 'learned', label: 'Learned' },
       { value: 'history', label: 'History' },
       { value: 'mind', label: 'Mind' },
     ],
@@ -250,6 +253,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     tabSwitch.value = 'routines';
     currentTab = 'routines';
     if (page) { page.dispose(); page = undefined; }
+    if (learned) { learned.dispose(); learned = undefined; }
     body.replaceChildren();
     root.classList.add('agents-view--form');
     closeRoutine = renderRoutineForm(body, () => {
@@ -378,6 +382,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   let shownTab: AgentsTab | undefined;
   // The Companion page stays mounted while it shows: it draws its own arrivals.
   let page: ICompanionPage | undefined;
+  let learned: IDisposable | undefined;
 
   // Coalesce bursts of change events into one read per frame-ish.
   function repaint(): void {
@@ -388,6 +393,11 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       if (disposed) return;
       if (closeRoutine) return;
       if (currentTab !== 'companion' && page) { page.dispose(); page = undefined; }
+      if (currentTab !== 'learned' && learned) { learned.dispose(); learned = undefined; }
+      if (currentTab === 'learned') {
+        if (!learned) { shownTab = 'learned'; body.replaceChildren(); learned = mountLearned(body, api); }
+        return;
+      }
       if (currentTab === 'companion') {
         if (!page) {
           shownTab = 'companion';
@@ -450,6 +460,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       _showTab = undefined;
       tabSwitch.dispose();
       page?.dispose();
+      learned?.dispose();
       clearTimeout(heal);
       clearInterval(tick);
       busy = new Set();

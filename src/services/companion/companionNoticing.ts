@@ -149,6 +149,9 @@ export class CompanionNoticing {
 
   attachTurn(turn: NoticingTurn | undefined): void { this._turn = turn; }
 
+  /** Something a reader shows changed (a habit learned or forgotten). */
+  announce(): void { this._onDidChangeNotices.fire(); }
+
   /** Does the loop have anything of this kind to come back for? */
   get active(): boolean { return this._duties.size > 0; }
 

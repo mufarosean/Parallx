@@ -6,6 +6,7 @@
 import type { IDisposable } from '../../platform/lifecycle.js';
 import type { IChatTool, ICancellationToken, IToolResult, ToolPermissionLevel } from '../chatTypes.js';
 import type { CompanionService } from './companionService.js';
+import { minuteWords } from './companionLearning.js';
 
 interface Commands {
   registerCommand(command: { id: string; title: string; category?: string; handler: (accessor: unknown, ...args: unknown[]) => unknown }): IDisposable;
@@ -68,6 +69,28 @@ export function createSpeakingTools(companion: CompanionService): IChatTool[] {
           : { content: 'The question is kept for him in Companion. Do not wait for the answer: go on with what you can do now.' };
       },
     },
+    {
+      name: 'companion_learned',
+      displaySummary: 'What has been learned of his habits.',
+      description:
+        'READ what has been learned from watching the owner work in this workspace: the time of day he usually gets to each recurring thing a tool holds as due, on how many days that was seen, '
+        + 'and how he has answered what he was told (do it, not now, stop). Use it when he asks what you know of his habits or routine, or before suggesting when to do something.',
+      parameters: { type: 'object', properties: {} },
+      requiresConfirmation: false,
+      permissionLevel: 'always-allowed' as ToolPermissionLevel,
+      async handler(): Promise<IToolResult> {
+        const learning = companion.noticing.learning;
+        const habits = await learning.listHabits();
+        const verdicts = await learning.listVerdicts();
+        if (habits.length === 0 && verdicts.length === 0) return { content: 'Nothing has been learned yet: no recurring thing has been seen done on two days, and he has not answered anything he was told.' };
+        const names = new Map((await companion.listExpectations()).map((e) => [e.id, e.objective]));
+        const lines = [
+          ...habits.map((h) => `- ${h.objective}${h.toolName ? ` (${h.toolName})` : ''}: usually by ${minuteWords(h.usualMinute)}, seen on ${h.seen} of the last ${h.windowDays} days${h.forgotten ? ', forgotten at his request' : h.used ? '' : ', not used yet (too few days)'}`),
+          ...verdicts.map((v) => `- Told about "${names.get(v.about) ?? v.about}": do it ${v.doIt}, not now ${v.notNow}, stop ${v.stop}`),
+        ];
+        return { content: lines.join('\n') };
+      },
+    },
   ];
 }
 
@@ -91,6 +114,17 @@ export function wireSpeaking(companion: CompanionService, commands: Commands): I
           throw new Error('companion.react needs { noticeId, verdict: "do-it" | "not-now" | "stop" }.');
         }
         await companion.react(a.noticeId, a.verdict);
+      },
+    }),
+    commands.registerCommand({
+      id: 'companion.forgetLearned',
+      title: 'Companion: Forget One Of Your Usual Times',
+      category: 'Companion',
+      handler: async (_accessor, args?: unknown) => {
+        const key = (args as { key?: unknown } | undefined)?.key;
+        if (typeof key !== 'string' || !key) throw new Error('companion.forgetLearned needs { key }.');
+        await companion.noticing.learning.forget(key);
+        companion.noticing.announce();
       },
     }),
     commands.registerCommand({

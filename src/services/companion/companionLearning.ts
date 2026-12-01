@@ -43,6 +43,8 @@ export interface IHabit {
   readonly weight: number;
   /** Used to decide when to speak (weight high enough and not forgotten). */
   readonly used: boolean;
+  /** He asked for it to be forgotten: seen again since, shown, never used. */
+  readonly forgotten: boolean;
   readonly lastSeenAt: number;
 }
 
@@ -167,6 +169,7 @@ export class CompanionLearning {
         key, objective: last.objective, ...(last.tool ? { toolName: last.tool } : {}),
         ...shape, seen: list.length, windowDays: HABIT_WINDOW_DAYS,
         used: shape.weight >= HABIT_USED_AT && !forgotten,
+        forgotten,
         lastSeenAt: Number(last.at),
       });
     }
