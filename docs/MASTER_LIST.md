@@ -1915,6 +1915,37 @@ made); a sidebar that is navigation only, subjects and sessions on Home;
 changing a plan afterwards inside Study, with a short written guide for
 the databases.
 
+**Mock-ups drawn 2026-12-01, for his pick:**
+https://claude.ai/artifact/WQ9Lxh1T8K8uKVb5aTDjTm (source
+`docs/mockups/study-around-the-day.html`). The premise drawn under every
+option: the plan places his material on the days (papers in order, his
+pace, early phases as fixed lists, later as a share of what is left), so
+Today is a task list and not hours filled with weak spots. Choices:
+1 what Study opens on (1A Today in his blocks, morning, work study and
+evening, Claude's pick; 1B one checklist; 1C one task at a time); 2 the
+sidebar (2A the plan as an outline, Today, Plan, Progress, Library, then
+weeks by phase, pick; 2B six places; 2C no sidebar); 3 a week opened (3A
+its days then its papers, pick; 3B a calendar); 4 making a plan (4A six
+steps, breaks third, papers and pace fifth with a fit check, every day
+checked before Create, pick, with 4C's Fill From Description… on step 1;
+4B one form with the plan drawn beside it; 4C describe it in chat); 5
+changing a plan (5A in the views; 5B the views and a Study tool in chat,
+same change behind both, pick). Asked as yes or no: missed work moved on
+automatically (as CA and TIA do) or kept asked (his word of November).
+
+*The bar, read 2026-12-01* by `bar-researcher` from the vendors' own
+pages (hosts added to the Parallx environment for it): TIA's Clear
+(Today with minutes per task, a day strip, "Miss a day? Today
+automatically redistributes", marketing screens only); Coaching
+Actuaries' CheckPoints (exam date, study days, then rest days "like
+weekends or vacation time"; recalculates instantly; points); Rising
+Fellow (hours by week, surplus or deficit); Todoist and Things (Today,
+This Evening, overdue rescheduling); Duolingo (the path, Streak Freeze);
+Windows NavigationView and CalendarView; Apple's sidebar rules (two
+levels, nothing critical at the bottom). Not read: CA's and RF's help
+centres and UWorld's planner (refused or 404), Material 3 (JavaScript
+only), TIA's setup (not public).
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
