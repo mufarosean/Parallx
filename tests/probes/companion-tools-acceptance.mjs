@@ -21,7 +21,8 @@
 //      badly; turned off and on; the app closed and opened; light.
 //   R  the real tools, ext/ linked in: Planner (two tasks through its own
 //      chat tool), Flashcards (cards through its `flashcards.addCards`
-//      command; one made due in its database while the app is closed),
+//      command, read once while none is due; two made due in its database
+//      while the app is closed),
 //      Study (a subject through `study.newSubject`), Budget (a sync that
 //      fails at once with no Gmail server, then a full sync over six emails,
 //      then a second one). Each turned off and on; then every optional tool
@@ -53,8 +54,12 @@
 //   have no toolId.
 // - Record: an event is kind 'note', actor = the tool's id, data.event ===
 //   true, data.verb, data.object. A tool's run: every entry has data.origin =
-//   the tool's id and one data.runId, the first is a 'wake', the last a
-//   'check' whose data.ok says how it ended.
+//   the tool's id and one data.runId, the first is a 'wake' whose text
+//   contains the label given to beginRun and whose data.label is that label,
+//   the last a 'check' whose data.ok says how it ended.
+// - The two chat tools answer without an error when nothing matches or
+//   nothing is registered; `companion_expectations` gives routine-held
+//   expectations too (by the routine's name, its objective).
 // - Chat tools (core): `companion_search_records` ({ query, limit? }) and
 //   `companion_expectations` ({}).
 // - Quick Open lists a registered record once it is typed for, not before.
@@ -76,8 +81,9 @@
 //   record's uri through the app's link resolver.
 // - Planner: every open task with a due time is one expectation whose
 //   objective or detail carries the task's title and whose dueAt is the
-//   task's. Flashcards: at least one expectation in state "due" while a card
-//   is due (one per card or one for the lot). Budget: an expectation that
+//   task's. Flashcards: an expectation in state "due" only while cards are
+//   due for review by its own "Due now" number (new cards never studied are
+//   not in it), and its objective says that number in digits. Budget: an expectation that
 //   names the bill's payee, dueAt on its next due date (within 36 hours of
 //   that date's local noon), "pending" while that is ahead.
 // - Budget's run: each email has an entry that carries its subject line (in
@@ -88,6 +94,10 @@
 //   the sync itself gave.
 // - With every optional tool off the two chat tools answer through their
 //   handlers with words and no error.
+// - A tool result is an error when the model was given "TOOL ERROR" or
+//   "FAILED" (the app's own wording for a failed call), or its handler set
+//   isError. The wording of an empty answer is not checked; it may repeat the
+//   query, so the record is looked for by its title, text and link.
 //
 // What this cannot show here: the owner's model (what a real model makes of a
 // real bank email, and whether it calls the two tools unprompted), real Gmail
@@ -143,11 +153,13 @@ const RUN1 = { label: 'PROBE-RUN-ONE sorting the gizmo drawers', a: 'PROBE-R1-AC
 const RUN2 = { label: 'PROBE-RUN-TWO counting washers', a: 'PROBE-R2-AWAY reported while another tab was shown', end: 'PROBE-R2-END gave up, the scale is broken' };
 const LANDMARK = 'Probe Landmark Page';
 const ROUTINE_WORDS = 'PROBE-ROUTINE-SAID nothing to do today.';
+const ROUTINE_NAME = 'Probe Guard Routine';
 
 // What the real tools are given.
 const TASK_DUE = 'PROBE-PLN renew the zeppelin licence';
 const TASK_LATER = 'PROBE-PLN varnish the gondola';
 const CARD_DUE = 'What does a quokkafront measure?';
+const CARD_DUE2 = 'How heavy is a narwhalometer?';
 const CARD_NEW = 'Who drew the first axolotlgram?';
 const SUBJECT = 'Probe Xylography Exam';
 const MERCHANT = 'PROBEFLIX';
@@ -482,8 +494,8 @@ const clickButton = (re, ms) => until(async () => {
 /** A routine as the app saves it, daily at 00:00, saved as if the app was closed when today's slot came. */
 async function saveGuardRoutine() {
   const created = Date.now() - 2 * DAY;
-  const doc = { id: 'wf-guard', name: 'Probe Guard Routine', class: 'quiet', enabled: true, source: 'user', createdAt: created, updatedAt: created, model: MODEL,
-    nodes: [{ id: 't1', kind: 'trigger.schedule', label: 'Every day at 00:00', spec: { kind: 'daily', time: '00:00' } }, { id: 'a1', label: 'Probe Guard Routine', kind: 'action.agentTurn', prompt: 'PROBE-R-GUARD Say that there is nothing to do today.' }],
+  const doc = { id: 'wf-guard', name: ROUTINE_NAME, class: 'quiet', enabled: true, source: 'user', createdAt: created, updatedAt: created, model: MODEL,
+    nodes: [{ id: 't1', kind: 'trigger.schedule', label: 'Every day at 00:00', spec: { kind: 'daily', time: '00:00' } }, { id: 'a1', label: ROUTINE_NAME, kind: 'action.agentTurn', prompt: 'PROBE-R-GUARD Say that there is nothing to do today.' }],
     edges: [{ from: 't1', to: 'a1' }] };
   await fs.writeFile(path.join(scn.workspace, '.parallx/workflows.json'), JSON.stringify({ version: 1, docs: [doc], runs: [], ledger: {}, schedules: { 'wf-guard:t1': { anchorMs: created, nextRunAt: midnight } } }, null, 2));
 }
@@ -499,6 +511,10 @@ const localIso = (ms) => { const d = new Date(ms); const p = (v) => String(v).pa
 const runEntries = async (toolId, sinceId) => (await record(sinceId === undefined ? {} : { sinceId })).filter((e) => e.data?.origin === toolId && (sinceId === undefined || e.id > sinceId));
 const lastId = async () => (await record()).at(-1)?.id ?? 0;
 const says = (list, word) => list.some((e) => alnum(J(e)).includes(alnum(word)));
+/** What the model is given when a tool call failed: the app's own wording. */
+const errored = (text) => /TOOL ERROR/i.test(text) || /\bFAILED\b/.test(text);
+/** A run's first entry carries the label: in its text, and as data.label. */
+const labelled = (entry, label) => typeof entry?.text === 'string' && entry.text.includes(label) && entry?.data?.label === label;
 
 const ollama = await startOllama().catch((e) => { console.log(`[probe] port 11434 is taken (${e.code}); stop Ollama and run again.`); process.exit(1); });
 
@@ -637,7 +653,9 @@ try {
     const seen = {};
     const began = await gizmo('runBegin', RUN1.label);
     seen.begin = await until(async () => { const r = await mine(); return r.length ? r : null; }, 2500, 150) ?? [];
-    check('5. a run the tool begins is in the Record before it reports anything: a "wake" entry with the tool as data.origin and a data.runId', began.ok === true && seen.begin[0]?.kind === 'wake' && seen.begin[0]?.data?.origin === GIZMOS && !!seen.begin[0]?.data?.runId && !seen.begin.some((e) => e.kind === 'check'), { began, entries: seen.begin });
+    check('5. a run the tool begins is in the Record before it reports anything: one "wake" entry with the tool as data.origin, a data.runId, and the label given to beginRun in its text and as data.label', began.ok === true && seen.begin.length === 1 && seen.begin[0]?.kind === 'wake' && seen.begin[0]?.data?.origin === GIZMOS && !!seen.begin[0]?.data?.runId && labelled(seen.begin[0], RUN1.label) && !seen.begin.some((e) => e.kind === 'check'), { began, entries: seen.begin });
+    const feedBegin = await until(async () => { const t = await feedText(); return t !== null && notOnFeed(t, [RUN1.label]).length === 0 ? t : null; }, 4000);
+    check('5. the Feed, open and not touched, shows the run\'s label once it has begun, before any report', feedBegin !== null && (await mine()).length === 1, (await feedText())?.slice(-300) ?? 'no agents.feed.list on screen');
     const steps = [[RUN1.a, { kind: 'action' }, 'action'], [RUN1.b, { kind: 'result' }, 'result'], [RUN1.c, { kind: 'thought' }, 'thought'], [RUN1.d, undefined, 'note'], [RUN1.e, { kind: 'result', isError: true }, 'result']];
     const live = [];
     for (const [text, options, kind] of steps) {
@@ -670,9 +688,9 @@ try {
     const back = away !== null ? await clickTabUntilFeed(true) : null;
     const second = await until(async () => { const r = await runEntries(GIZMOS, mark2); return r.at(-1)?.kind === 'check' ? r : null; }, 2500, 150) ?? await runEntries(GIZMOS, mark2);
     const id2 = second[0]?.data?.runId;
-    check('5. twice: a second run has its own data.runId, its "said" report, and ends with data.ok false and its summary', began2.ok === true && told2.ok === true && ended2.ok === true && second.length === 3 && !!id2 && id2 !== runIds[0] && second.every((e) => e.data?.runId === id2) && second[1]?.kind === 'said' && second.at(-1)?.kind === 'check' && second.at(-1)?.data?.ok === false && second.at(-1)?.text.includes(RUN2.end), second.map((e) => [e.kind, e.text.slice(0, 18), e.data?.runId, e.data?.ok]));
+    check('5. twice: a second run has its own data.runId, its own label on its "wake" entry (text and data.label) and not the first run\'s, its "said" report, and ends with data.ok false and its summary', began2.ok === true && told2.ok === true && ended2.ok === true && second.length === 3 && !!id2 && id2 !== runIds[0] && second.every((e) => e.data?.runId === id2) && second[0]?.kind === 'wake' && labelled(second[0], RUN2.label) && !J(second).includes(RUN1.label) && second[1]?.kind === 'said' && second.at(-1)?.kind === 'check' && second.at(-1)?.data?.ok === false && second.at(-1)?.text.includes(RUN2.end), second.map((e) => [e.kind, e.text.slice(0, 40), e.data?.runId, e.data?.label, e.data?.ok]));
     const feedBack = await feedText();
-    check('5. another tab shown while it reported, then back, by mouse: the Feed was gone, and shows what was reported meanwhile and how it ended', away !== null && gone === null && back !== null && feedBack !== null && notOnFeed(feedBack, [RUN2.a, RUN2.end]).length === 0, { away, back, feed: feedBack?.slice(-240) ?? 'no agents.feed.list on screen' });
+    check('5. another tab shown while it reported, then back, by mouse: the Feed was gone, and shows the run\'s label, what was reported meanwhile and how it ended', away !== null && gone === null && back !== null && feedBack !== null && notOnFeed(feedBack, [RUN2.label, RUN2.a, RUN2.end]).length === 0, { away, back, feed: feedBack?.slice(-240) ?? 'no agents.feed.list on screen' });
     await shot('T-feed-run-twice.png');
   }
 
@@ -685,9 +703,13 @@ try {
     const went = await until(async () => { const s = await sources(); const f = await search('Quibblefrost'); return Array.isArray(s) && Array.isArray(f) && !s.some((x) => x.toolId === GIZMOS) && !f.some((r) => r.toolId === GIZMOS) && (await heldBy(GIZMOS)).length === 0; }, 3000, 150);
     check('6. turned off (no restart): within 3 s its source, its records and its expectations are gone from the service, all of which were there', !off.error && had.sources === 1 && had.found === 2 && had.held === 1 && !!went, { had, ms: Date.now() - offAt, sources: await call('ICompanionService', 'listRecordSources'), held: await heldBy(GIZMOS) });
     const chatOff = await ask('PROBE-ASK-SEARCH-OFF find my Quibblefrost things');
-    check('6. off: the chat tool no longer gives the model its records (the same typed turn that returned them when it was on)', chat1.results.some((t) => t.includes(G1)) && chatOff.offered.includes('companion_search_records') && chatOff.results.length > 0 && !chatOff.results.some((t) => t.includes('Quibblefrost')), { whenOn: chat1.results, whenOff: chatOff.results });
+    // The record by its title, its text or its link: never by the query word, which an empty answer may repeat.
+    const ofGizmos = (t) => [G1, G2, G3, ...GIZMO_DATA.records.map((r) => r.text), 'parallx://gizmos'].some((w) => t.includes(w));
+    const searchOff = await tool('companion_search_records', { query: 'Quibblefrost' });
+    check('6. off: the chat tool still answers the model, with no error, and no longer gives it the records (the same typed turn that returned them when it was on; and its handler asked directly)', chat1.results.some((t) => t.includes(G1)) && chatOff.offered.includes('companion_search_records') && chatOff.results.length > 0 && chatOff.results.every((t) => norm(t).length > 0 && !errored(t) && !ofGizmos(t)) && !searchOff.missing && !searchOff.isError && norm(searchOff.content).length > 0 && !errored(searchOff.content) && !ofGizmos(searchOff.content), { whenOn: chat1.results, whenOff: chatOff.results, handler: searchOff });
     const chatExpOff = await ask('PROBE-ASK-EXPECT-OFF what is due?');
-    check('6. off: `companion_expectations` no longer gives the model what it held', chat2.results.some((t) => t.includes('PROBE-EXP-PAST')) && chatExpOff.results.length > 0 && !chatExpOff.results.some((t) => /PROBE-EXP/.test(t)), { whenOn: chat2.results, whenOff: chatExpOff.results });
+    const expOff = await tool('companion_expectations', {});
+    check(`6. off: \`companion_expectations\` still answers the model, with no error, with the routine still held ("${ROUTINE_NAME}") and nothing of what the tool held`, chat2.results.some((t) => t.includes('PROBE-EXP-PAST')) && chatExpOff.offered.includes('companion_expectations') && chatExpOff.results.length > 0 && chatExpOff.results.every((t) => !errored(t) && !/PROBE-EXP/.test(t)) && chatExpOff.results.some((t) => t.includes(ROUTINE_NAME)) && !expOff.missing && !expOff.isError && !errored(expOff.content) && expOff.content.includes(ROUTINE_NAME) && !/PROBE-EXP/.test(expOff.content), { whenOn: chat2.results, whenOff: chatExpOff.results, handler: expOff });
     const qOff = await quickOpen(G1);
     await shot('T-quick-open-off.png');
     await page.keyboard.press('Escape'); await wait(400);
@@ -752,13 +774,18 @@ try {
   const taskLater = await tool('planner_captureTask', { title: TASK_LATER, status: 'planned', dueAt: localIso(Date.now() + 3 * DAY) });
   const taskOf = (r) => { try { return JSON.parse(r.content).task; } catch { return null; } };
   const tDue = taskOf(taskDue); const tLater = taskOf(taskLater);
-  const cards = await run('flashcards.addCards', { deckName: 'Probe Deck', cards: [{ front: CARD_DUE, back: 'The width of a quokka\'s smile.' }, { front: CARD_NEW, back: 'Nobody knows.' }] });
+  const cards = await run('flashcards.addCards', { deckName: 'Probe Deck', cards: [{ front: CARD_DUE, back: 'The width of a quokka\'s smile.' }, { front: CARD_DUE2, back: 'Eleven stone.' }, { front: CARD_NEW, back: 'Nobody knows.' }] });
   const subject = await run('study.newSubject', { name: SUBJECT });
   await wait(1500);
+  // No card is due yet (all three are new): what Flashcards says and what it holds, read once its card can be found through the service.
+  const cardFoundNew = !!(await until(async () => ((await search('quokkafront')) ?? []).some((r) => r.toolId === FLASHCARDS), 8000, 400));
+  const dueSaysNew = await tool('flashcards_query', { action: 'due' });
+  const cardsHeldNew = await heldBy(FLASHCARDS);
   await close();
-  // One card made due yesterday, in Flashcards' own database, the app closed.
+  // Two cards made due yesterday, in Flashcards' own database, the app closed.
   const cardDb = path.join(scn.workspace, '.parallx/extensions/flashcards/data.db');
-  const madeDue = sqlite(cardDb, "UPDATE fc_cards SET state = 'review', due_at = ?, interval_days = 1, reps = 1 WHERE front = ?", [Date.now() - DAY, CARD_DUE]);
+  const madeDue = [CARD_DUE, CARD_DUE2].map((front) => sqlite(cardDb, "UPDATE fc_cards SET state = 'review', due_at = ?, interval_days = 1, reps = 1 WHERE front = ?", [Date.now() - DAY, front]));
+  let dueNow = NaN; // Flashcards' own "Due now" number, read after the restart
   await launch(); // the app closed and opened: everything below is read after a restart
   await useModel();
   await until(() => page.evaluate(() => { const t = window.__parallx_workbench__._services.get({ id: 'ILanguageModelToolsService' }); return !!t.getTool('flashcards_query') && !!t.getTool('study_session') && !!t.getTool('budget_runSync') && !!t.getTool('planner_read'); }), 40_000, 500);
@@ -768,7 +795,8 @@ try {
     const tasks = await tool('planner_read', { what: 'tasks' });
     check('R set-up: Planner has both tasks (its own planner_read), one due two hours ago, one in three days', !!tDue?.id && !!tLater?.id && tDue.dueAt < Date.now() && tLater.dueAt > Date.now() && tasks.content.includes(TASK_DUE) && tasks.content.includes(TASK_LATER), { taskDue, taskLater });
     const due = await tool('flashcards_query', { action: 'due' });
-    check('R set-up: Flashcards has two cards and says one is due now (its own flashcards_query)', cards.value?.count === 2 && madeDue.changes === 1 && /Due now: 1\b/.test(due.content), { cards, madeDue, due: due.content.slice(0, 200) });
+    dueNow = Number((/Due now: (\d+)/.exec(due.content) || [])[1]);
+    check('R set-up: Flashcards has three cards; while all were new it said "Due now: 0 · New waiting: 3", and now says two are due and one new (its own flashcards_query)', cards.value?.count === 3 && /Due now: 0 · New waiting: 3\b/.test(dueSaysNew.content) && madeDue.every((m) => m.changes === 1) && dueNow === 2 && /Due now: 2 · New waiting: 1\b/.test(due.content), { cards, madeDue, before: dueSaysNew.content.slice(0, 120), due: due.content.slice(0, 200) });
     check('R set-up: Study made the subject (study.newSubject gave it back by name)', subject.value?.name === SUBJECT, subject);
   }
 
@@ -797,7 +825,8 @@ try {
     const card = has(await search('quokkafront'), FLASHCARDS, 'quokkafront');
     check('7. Flashcards: a card is found by its front text (searchRecords "quokkafront"), as Flashcards\'', card.length === 1, await call('ICompanionService', 'searchRecords', 'quokkafront'));
     const cardsHeld = await heldBy(FLASHCARDS);
-    check('7. Flashcards: with a card due, Flashcards holds an expectation in state "due"', cardsHeld.some((e) => e.state === 'due' && e.id.startsWith(`tool:${FLASHCARDS}:`) && norm(e.objective).length > 0), cardsHeld.length ? cardsHeld : await call('ICompanionService', 'listExpectations'));
+    const cardsDue = cardsHeld.filter((e) => e.state === 'due' && e.id.startsWith(`tool:${FLASHCARDS}:`));
+    check('7. Flashcards: while no card was due (three new ones, its card already found through the service) it held no expectation in state "due"; with two due it holds one, whose objective says how many are due: the number Flashcards itself shows (2)', cardFoundNew && /Due now: 0\b/.test(dueSaysNew.content) && !cardsHeldNew.some((e) => e.state === 'due') && dueNow === 2 && cardsDue.length >= 1 && cardsDue.some((e) => new RegExp(`\\b${dueNow}\\b`).test(String(e.objective ?? ''))), { whileNoneDue: { cardFound: cardFoundNew, flashcardsSaid: dueSaysNew.content.slice(0, 60), held: cardsHeldNew }, dueNow, held: cardsHeld.length ? cardsHeld : await call('ICompanionService', 'listExpectations') });
 
     const subj = has(await search('Xylography'), STUDY, SUBJECT);
     check('7. Study: the subject is found by its name (searchRecords "Xylography"), as Study\'s', subj.length >= 1, await call('ICompanionService', 'searchRecords', 'Xylography'));
@@ -844,7 +873,7 @@ try {
     firstRunId = live[0]?.data?.runId;
     const at = (mark) => live.findIndex((e) => alnum(J(e)).includes(alnum(mark)));
     const between = (a, b) => J(live.slice(at(a), at(b) < 0 ? undefined : at(b)));
-    check('8. the sync is in the Record while it is going (read with the model held on the third email): it began ("wake", Budget as origin, a runId) and has not ended', live[0]?.kind === 'wake' && !!firstRunId && live.every((e) => e.data?.runId === firstRunId) && !live.some((e) => e.kind === 'check'), live.map((e) => [e.kind, e.text.slice(0, 70)]));
+    check('8. the sync is in the Record while it is going (read with the model held on the third email): it began ("wake", Budget as origin, a runId, a label of its own in the text and as data.label) and has not ended', live[0]?.kind === 'wake' && !!firstRunId && live[0]?.data?.origin === BUDGET && norm(live[0]?.data?.label).length > 0 && labelled(live[0], live[0]?.data?.label) && live.every((e) => e.data?.runId === firstRunId) && !live.some((e) => e.kind === 'check'), live.map((e) => [e.kind, e.text.slice(0, 70), e.data?.label]));
     check('8. each email already read is there with its subject, in the order read, and what it was taken to be: the first two as purchases', at('PROBE-MAIL-A1') > 0 && at('PROBE-MAIL-A2') > at('PROBE-MAIL-A1') && /purchase/i.test(between('PROBE-MAIL-A1', 'PROBE-MAIL-A2')) && /purchase/i.test(between('PROBE-MAIL-A2', 'PROBE-MAIL-A3')) && at('PROBE-MAIL-O1') < 0 && at('PROBE-MAIL-A4') < 0, live.map((e) => [e.kind, e.text.slice(0, 90)]));
     const feedLive = await feedText();
     check('8. the Feed shows it while it is going, untouched: the emails read so far are on screen', feedLive !== null && notOnFeed(feedLive, ['PROBE-MAIL-A1', 'PROBE-MAIL-A2']).length === 0 && live.length > 0 && !live.some((e) => e.kind === 'check'), feedLive?.slice(-300) ?? 'no agents.feed.list on screen');
