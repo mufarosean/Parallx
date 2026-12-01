@@ -146,98 +146,143 @@ a { color: var(--accent); }
 
 .ask { border-top: 1px solid var(--line2); padding-top: 28px; display: flex; flex-direction: column; gap: 12px; }
 @media (max-width: 560px) { h1 { font-size: 30px; } .page { gap: 48px; } }
+
+.drop { border: 1.5px dashed var(--line2); border-radius: 12px; padding: 22px; display: flex; align-items: center; gap: 14px; color: var(--sec); }
+.drop b { color: var(--text); font-weight: 600; }
+.found { display: flex; flex-direction: column; gap: 2px; }
+.sec { font-size: 13px; color: var(--faint); padding: 12px 10px 4px; }
+.mx { display: grid; grid-template-columns: 1fr repeat(3, 64px); align-items: center; font-size: 14px; }
+.mx > span { height: 32px; display: flex; align-items: center; padding: 0 10px; border-bottom: 1px solid var(--line); }
+.mx > span.c { justify-content: center; color: var(--green); }
+.mx > span.c.no { color: var(--faint); }
+.mx > span.hd { color: var(--faint); font-size: 12.5px; border-bottom: 0; }
+.mx > span.hd.c { color: var(--faint); }
+.whole { display: flex; flex-direction: column; }
+.tool { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 14px; align-items: center; height: 52px; padding: 0 12px; border-radius: 10px; font-size: 15px; }
+.tool .w { color: var(--muted); font-size: 13px; }
+.tool .ic { color: var(--accent); }
+.tl { display: flex; gap: 3px; height: 34px; border-radius: 8px; overflow: hidden; font-size: 12px; }
+.tl span { display: grid; place-items: center; background: var(--raise); color: var(--sec); white-space: nowrap; overflow: hidden; }
+.tl span.b { background: var(--green-soft); color: var(--green); }
+.tl span.on { background: var(--accent-soft); color: var(--text); }
+.ph { display: grid; grid-template-columns: 170px 150px 1fr auto; gap: 14px; align-items: center; height: 44px; padding: 0 10px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.ph .m { color: var(--muted); font-size: 13.5px; }
+.ph .ok { color: var(--green); font-size: 13px; } .ph .short { color: var(--ochre); font-size: 13px; }
+.pr { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 7px; white-space: nowrap; }
+.pr.on { background: var(--accent-soft); color: var(--text); }
+.ring { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line2); flex: none; margin-left: auto; }
+.ring.half { border-color: var(--accent); border-right-color: var(--line2); border-bottom-color: var(--line2); }
+.ring.full { border-color: var(--green); background: var(--green-soft); }
+.hub { display: flex; flex-direction: column; }
+.hub .row { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 14px; align-items: center; height: 48px; padding: 0 12px; border-radius: 10px; font-size: 15px; }
+.hub .row .w { color: var(--faint); font-size: 13px; }
+.hub .row .s { color: var(--muted); font-size: 13.5px; }
+.hub .row.focus { background: var(--raise); }
+.flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.flow div { display: flex; flex-direction: column; gap: 4px; }
+.flow b { font: 500 20px var(--display); }
+.flow span { color: var(--muted); font-size: 14px; }
+.flow .n { font-size: 13px; color: var(--accent); font-weight: 600; }
+@media (max-width: 640px) { .flow { grid-template-columns: 1fr 1fr; } }
 </style>
 
 <main class="page">
   <header class="intro">
-    <h1>Study, around the day</h1>
-    <p>Your picks redrawn in the Studio look, with one job per screen. What used to fill the edges (Floor and Stretch, phase totals, what comes next) is now one click away, on Plan and Progress.</p>
+    <h1>Study, set up from the syllabus</h1>
+    <p>Making a subject and making its plan are one flow. You give Study the syllabus and point it at your folders. Study finds every paper, matches each file to its paper, and sets up each tool: notes in Canvas, problems and recipes in Worksheets, cards in Flashcards. Then it sizes the plan from what it found. After that, the work is doing it.</p>
+    <div class="flow">
+      <div><span class="n">1</span><b>Syllabus</b><span>Papers, sections, sources</span></div>
+      <div><span class="n">2</span><b>Materials</b><span>Each file matched to its paper</span></div>
+      <div><span class="n">3</span><b>Set up</b><span>Notes, problems, cards made</span></div>
+      <div><span class="n">4</span><b>Time</b><span>Your week, breaks, phases</span></div>
+    </div>
   </header>
 
-  <section class="screen"><header><h2>Today</h2><p>What Study opens on. Your blocks, the tasks, minutes. Open appears on the row you point at or move to.</p></header><div id="s1"></div></section>
-  <section class="screen"><header><h2>A week</h2><p>One line a day. Opening a day shows its tasks; a paper opens its guide, notes and questions.</p></header><div id="s2"></div></section>
-  <section class="screen"><header><h2>New plan</h2><p>One question per step. Breaks are step 3, before the plan exists.</p></header><div id="s3"></div><div id="s4"></div></section>
-  <section class="screen"><header><h2>Changing the plan</h2><p>Choose days on the plan, or tell the chat. The same change sits behind both.</p></header><div id="s5"></div><div id="s6"></div></section>
+  <section class="screen"><header><h2>1. The syllabus first</h2><p>Your model reads it on your machine. Name, sitting and every paper come from it.</p></header><div id="a1"></div></section>
+  <section class="screen"><header><h2>2. Point to your materials</h2><p>Study matches each file to its paper from its name and first pages. You fix only what it could not place.</p></header><div id="a2"></div></section>
+  <section class="screen"><header><h2>3. What Study sets up</h2><p>Each line is a tool that is on. Turn one off and that line goes, nothing else changes.</p></header><div id="a3"></div></section>
+  <section class="screen"><header><h2>4. Your time</h2><p>Your week and breaks as before. The phases come sized: every hour count is from the pages, problems and cards found in steps 1 to 3.</p></header><div id="a4"></div></section>
+  <section class="screen"><header><h2>After setup: papers are the way in</h2><p>The sidebar is Today, Plan and Progress, then your papers by syllabus section. The weeks live on Plan. A paper's page links its guide, source, notes, recipes, problems, cards and questions, each opening in its own tool.</p></header><div id="a5"></div></section>
+  <section class="screen"><header><h2>Today, unchanged</h2><p>The day's tasks come from the plan, and each one opens the paper's material in its tool.</p></header><div id="a6"></div></section>
 
   <section class="ask">
-    <h2>One question</h2>
-    <p>When a task isn't done, Coaching Actuaries and TIA move it on by themselves. In November you said nothing moves silently. Here, a task left from yesterday sits at the top of Today, marked "from Monday", until you do it or move it. Keep that, or have Study move it to the next study day and say so?</p>
-    <p>Say go and the first piece is Today, with the plan placing your papers on the days.</p>
+    <h2>Two things to settle</h2>
+    <p>The practice exams: kept for the last phase only, or one at the end of each pass as a check?</p>
+    <p>A task not done: it stays at the top of Today marked "from Monday" until you move it, or Study moves it to the next study day and tells you?</p>
+    <p class="small">Paper names and counts are a sample of what your syllabus and Rising Fellow folder would give.</p>
   </section>
 </main>
 <script>
-const ICONS = {"files":"<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","square-check-big":"<path d=\"M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344\" /> <path d=\"m9 11 3 3L22 4\" />","table":"<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","sun":"<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 2v2\" /> <path d=\"M12 20v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"m17.66 17.66 1.41 1.41\" /> <path d=\"M2 12h2\" /> <path d=\"M20 12h2\" /> <path d=\"m6.34 17.66-1.41 1.41\" /> <path d=\"m19.07 4.93-1.41 1.41\" />","calendar-days":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M16 14h.01\" /> <path d=\"M8 18h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M16 18h.01\" />","bar-chart-3":"<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" /> <path d=\"M18 17V9\" /> <path d=\"M13 17V5\" /> <path d=\"M8 17v-3\" />","library":"<path d=\"m16 6 4 14\" /> <path d=\"M12 6v14\" /> <path d=\"M8 8v12\" /> <path d=\"M4 4v16\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","chevron-right":"<path d=\"m9 18 6-6-6-6\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","calendar-range":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M16 2v4\" /> <path d=\"M3 10h18\" /> <path d=\"M8 2v4\" /> <path d=\"M17 14h-6\" /> <path d=\"M13 18H7\" /> <path d=\"M7 14h.01\" /> <path d=\"M17 18h.01\" />","palmtree":"<path d=\"M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4\" /> <path d=\"M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3\" /> <path d=\"M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35\" /> <path d=\"M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14\" />","calendar-off":"<path d=\"M4.2 4.2A2 2 0 0 0 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.82-1.18\" /> <path d=\"M21 15.5V6a2 2 0 0 0-2-2H9.5\" /> <path d=\"M16 2v4\" /> <path d=\"M3 10h7\" /> <path d=\"M21 10h-5.5\" /> <path d=\"m2 2 20 20\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","grip-vertical":"<circle cx=\"9\" cy=\"12\" r=\"1\" /> <circle cx=\"9\" cy=\"5\" r=\"1\" /> <circle cx=\"9\" cy=\"19\" r=\"1\" /> <circle cx=\"15\" cy=\"12\" r=\"1\" /> <circle cx=\"15\" cy=\"5\" r=\"1\" /> <circle cx=\"15\" cy=\"19\" r=\"1\" />"};
-
+const ICONS = {"files":"<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","square-check-big":"<path d=\"M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344\" /> <path d=\"m9 11 3 3L22 4\" />","table":"<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","sun":"<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 2v2\" /> <path d=\"M12 20v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"m17.66 17.66 1.41 1.41\" /> <path d=\"M2 12h2\" /> <path d=\"M20 12h2\" /> <path d=\"m6.34 17.66-1.41 1.41\" /> <path d=\"m19.07 4.93-1.41 1.41\" />","calendar-days":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M16 14h.01\" /> <path d=\"M8 18h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M16 18h.01\" />","bar-chart-3":"<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" /> <path d=\"M18 17V9\" /> <path d=\"M13 17V5\" /> <path d=\"M8 17v-3\" />","library":"<path d=\"m16 6 4 14\" /> <path d=\"M12 6v14\" /> <path d=\"M8 8v12\" /> <path d=\"M4 4v16\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","chevron-right":"<path d=\"m9 18 6-6-6-6\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","calendar-range":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M16 2v4\" /> <path d=\"M3 10h18\" /> <path d=\"M8 2v4\" /> <path d=\"M17 14h-6\" /> <path d=\"M13 18H7\" /> <path d=\"M7 14h.01\" /> <path d=\"M17 18h.01\" />","palmtree":"<path d=\"M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4\" /> <path d=\"M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3\" /> <path d=\"M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35\" /> <path d=\"M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14\" />","calendar-off":"<path d=\"M4.2 4.2A2 2 0 0 0 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.82-1.18\" /> <path d=\"M21 15.5V6a2 2 0 0 0-2-2H9.5\" /> <path d=\"M16 2v4\" /> <path d=\"M3 10h7\" /> <path d=\"M21 10h-5.5\" /> <path d=\"m2 2 20 20\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","grip-vertical":"<circle cx=\"9\" cy=\"12\" r=\"1\" /> <circle cx=\"9\" cy=\"5\" r=\"1\" /> <circle cx=\"9\" cy=\"19\" r=\"1\" /> <circle cx=\"15\" cy=\"12\" r=\"1\" /> <circle cx=\"15\" cy=\"5\" r=\"1\" /> <circle cx=\"15\" cy=\"19\" r=\"1\" />","folder":"<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />","upload":"<path d=\"M12 3v12\" /> <path d=\"m17 8-5-5-5 5\" /> <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />","notebook-pen":"<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\" /> <path d=\"M2 6h4\" /> <path d=\"M2 10h4\" /> <path d=\"M2 14h4\" /> <path d=\"M2 18h4\" /> <path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\" />","calculator":"<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\" /> <line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\" /> <path d=\"M16 10h.01\" /> <path d=\"M12 10h.01\" /> <path d=\"M8 10h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M8 18h.01\" />","layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" />","message-square":"<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\" />","book-open":"<path d=\"M12 7v14\" /> <path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\" />","file-spreadsheet":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M8 13h2\" /> <path d=\"M14 13h2\" /> <path d=\"M8 17h2\" /> <path d=\"M14 17h2\" />","link":"<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /> <path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />","circle":"<circle cx=\"12\" cy=\"12\" r=\"10\" />","circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m9 12 2 2 4-4\" />","circle-dot":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <circle cx=\"12\" cy=\"12\" r=\"1\" />","list-checks":"<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />","scroll-text":"<path d=\"M15 12h-5\" /> <path d=\"M15 8h-5\" /> <path d=\"M19 17V5a2 2 0 0 0-2-2H4\" /> <path d=\"M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3\" />","sparkles":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /> <path d=\"M20 2v4\" /> <path d=\"M22 4h-4\" /> <circle cx=\"4\" cy=\"20\" r=\"2\" />"};
 const ic = (n, s = 15) => `<span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] ?? ''}</svg></span>`;
 const win = (h, side, tabs, sheet) => `<div class="scroller"><div class="win" style="--h:${h}px"><div class="body">
   <div class="rail">${['files', 'file-text', 'square-check-big', 'table', 'graduation-cap'].map((a, i) => `<span class="${i === 4 ? 'on' : ''}">${ic(a, 17)}</span>`).join('')}</div>
   ${side ? `<div class="side">${side}</div>` : ''}
   <div class="main"><div class="tabs">${tabs.map((t, i) => `<span class="tab ${i === tabs.length - 1 ? 'on' : ''}">${ic(t[0], 14)}${t[1]}</span>`).join('')}</div><div class="sheet">${sheet}</div></div></div></div></div>`;
-const r = (icon, text, cls = '', end = '') => `<div class="r ${cls}">${icon ? ic(icon, 15) : ''}<span>${text}</span>${end}</div>`;
-const SIDE = (on) => `<div class="h"><span>Exam 7</span>${ic('chevron-down', 14)}</div>
-  ${r('sun', 'Today', on === 'today' ? 'on' : '')}${r('calendar-days', 'Plan', on === 'plan' ? 'on' : '')}${r('bar-chart-3', 'Progress')}${r('library', 'Library')}
-  <div class="lbl">Weeks</div>
-  ${r('chevron-right', 'Read only', '', '<span class="end">' + ic('check', 13) + '</span>')}
-  ${r('chevron-down', 'Read and notes')}
-  ${r('', 'Week 3', 'i')}${r('', 'Week 4', 'i')}${r('', 'Week 5', 'i ' + (on === 'w5' ? 'on' : ''), '<span class="now"></span>')}
-  ${r('chevron-right', 'Problems and recipes')}
-  ${r('chevron-right', 'Three more phases')}`;
+const steps = (n, name) => `<div class="dots">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? 'ok' : ''}"></i>`).join('')}<span style="margin-left:6px">${name}</span></div>`;
+const wiz = (body, next, back = true) => `<div class="pg" style="max-width:none;gap:22px">${body}<div class="foot" style="justify-content:flex-end">${back ? '<span class="btn ghost">Back</span>' : ''}<span class="btn pri">${next}</span></div></div>`;
+const NEW = [['sun', 'Today'], ['plus', 'New Subject']];
+
+// 1 syllabus
+const SECS = [
+  ['A. Reserving', ['Mack (1994)', 'Venter (1998)', 'Clark (2003)', 'Hürlimann (2009)', 'Brosius (1993)', 'Mack (2000)', 'Siewert (1996)']],
+  ['B. Stochastic reserving', ['Shapland (2016)', 'Meyers (2015)', 'Sahasrabuddhe (2010)', 'Teng and Perkins (1998)', 'Taylor and McGuire (2016)']],
+  ['C. Risk margins and ERM', ['Marshall (2008)', 'Goldfarb (2010)', 'Brehm (2007)', 'Verrall (2012)', 'Feldblum (2010)', 'Robbin (2013)']],
+];
+document.getElementById('a1').innerHTML = win(600, '', NEW, wiz(`
+  ${steps(1, 'Syllabus')}<h3 class="q">Exam 7, Spring 2027</h3>
+  <div class="drop">${ic('file-text', 20)}<div><b>Exam 7 Syllabus 2027.pdf</b><div class="small">Read just now. 18 papers in 3 sections, each with its source link. Exam window April 13 to 20.</div></div><span class="btn sm ghost" style="margin-left:auto">Replace…</span></div>
+  <div class="found">${SECS.map(([s, ps]) => `<div class="sec">${s}</div>` + `<div class="papers" style="padding:0 10px">${ps.map((p) => `<span class="pp">${p}</span>`).join('')}</div>`).join('')}</div>`, 'Looks Right', false));
+
+// 2 materials
+const yes = `<span class="c">${ic('check', 15)}</span>`;
+const mxRow = (p, g, r, s) => `<span>${p}</span>${g ? yes : '<span class="c no">·</span>'}${r ? yes : '<span class="c no">·</span>'}${s ? yes : '<span class="c no">·</span>'}`;
+document.getElementById('a2').innerHTML = win(640, '', NEW, wiz(`
+  ${steps(2, 'Materials')}<h3 class="q">Where are your materials?</h3>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pp">${ic('folder', 14)}Exam 7 / Rising Fellow</span><span class="pp">${ic('folder', 14)}Exam 7 / Source Papers</span><span class="btn sm ghost">${ic('plus', 13)} Add a Folder…</span></div>
+  <div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:36px">
+    <div class="mx"><span class="hd">Each paper</span><span class="hd c">Guide</span><span class="hd c">Recipes</span><span class="hd c">Source</span>
+      ${mxRow('Mack (1994)', 1, 1, 1)}${mxRow('Venter (1998)', 1, 1, 1)}${mxRow('Clark (2003)', 1, 1, 1)}${mxRow('Hürlimann (2009)', 1, 1, 0)}<span class="small" style="border:0">14 more, all found</span><span style="border:0"></span><span style="border:0"></span><span style="border:0"></span></div>
+    <div class="whole"><div class="sec" style="padding-left:0">The whole exam</div>
+      <div class="li" style="padding:0">${ic('file-spreadsheet', 16)}<span>Problems Workbook</span><span class="end">548 problems</span></div>
+      <div class="li" style="padding:0">${ic('file-spreadsheet', 16)}<span>Cookbook</span><span class="end">76 recipes</span></div>
+      <div class="li" style="padding:0">${ic('file-text', 16)}<span>Flashcards</span><span class="end">452 cards</span></div>
+      <div class="li" style="padding:0">${ic('file-text', 16)}<span>Practice exams</span><span class="end">3</span></div></div>
+  </div>
+  <div class="note"><span class="dot"></span>Hürlimann's source paper was not in the folder. <a href="#">Open Its Link</a></div>`, 'Next'));
+
+// 3 set up
+const tool = (icon, what, where, on = true) => `<div class="tool"><span class="ic">${ic(icon, 18)}</span><span>${what}</span><span class="w">${where}</span><span class="sw" style="${on ? '' : 'background:var(--line2)'}"></span></div>`;
+document.getElementById('a3').innerHTML = win(560, '', NEW, wiz(`
+  ${steps(3, 'Set up')}<h3 class="q">Study will make these</h3>
+  <div>${tool('notebook-pen', 'A notes page for each of the 18 papers', 'Canvas, in an Exam 7 Notes database')}${tool('calculator', '548 problems, by paper and recipe', 'Worksheets, from the Problems Workbook')}${tool('table', '76 recipes, worked in sheets', 'Worksheets, from the Cookbook')}${tool('layers', '452 cards, tagged by paper', 'Flashcards, from the PDF')}${tool('message-square', 'Your 296 conceptual questions, by paper', 'Canvas, the database you have')}</div>`, 'Set It Up'));
+
+// 4 time: phases sized
+const ph = (name, when, what, fit, ok = true) => `<div class="ph"><span>${name}</span><span class="m">${when}</span><span class="m">${what}</span><span class="${ok ? 'ok' : 'short'}">${fit}</span></div>`;
+document.getElementById('a4').innerHTML = win(600, '', NEW, wiz(`
+  ${steps(4, 'Time')}<h3 class="q">Your phases</h3>
+  <div>${ph('Read only', 'Dec 7 to 20', 'Every guide, once', 'Fits')}${ph('Read and notes', 'Jan 4 to 24', '18 notes pages', 'Fits')}${ph('Problems and recipes', 'Jan 25 to Feb 14', '548 problems, 76 recipes', '34 h short', false)}${ph('Every problem, mixed', 'Feb 15 to Mar 21', 'All problems again', 'Fits')}${ph('Hard ones', 'Mar 22 to Apr 4', 'Rated hard or missed', 'Fits')}${ph('Practice exams', 'Apr 5 to 18', '3 exams, mixed quizzes', 'Fits')}</div>
+  <div class="note"><span class="dot"></span>Problems and recipes needs 110 h and has 76 h. <a href="#">See Ways to Fit It…</a></div>`, 'Check Every Day'));
+
+// 5 sidebar by paper + paper page
+const pr = (p, ring, on = false) => `<div class="pr ${on ? 'on' : ''}"><span>${p}</span><span class="ring ${ring}"></span></div>`;
+const SIDE = `<div class="h"><span>Exam 7</span>${ic('chevron-down', 14)}</div>
+  <div class="r">${ic('sun', 15)}<span>Today</span></div><div class="r">${ic('calendar-days', 15)}<span>Plan</span></div><div class="r">${ic('bar-chart-3', 15)}<span>Progress</span></div>
+  <div class="lbl">A. Reserving</div>${pr('Mack (1994)', 'full')}${pr('Venter (1998)', 'full')}${pr('Clark (2003)', 'half', true)}${pr('Hürlimann (2009)', 'half')}${pr('Brosius (1993)', '')}<div class="pr" style="color:var(--faint)">2 more</div>
+  <div class="lbl">B. Stochastic reserving</div><div class="pr" style="color:var(--faint)">5 papers</div>
+  <div class="lbl">C. Risk margins and ERM</div><div class="pr" style="color:var(--faint)">6 papers</div>`;
+const hub = (icon, name, where, state, focus = false) => `<div class="row ${focus ? 'focus' : ''}">${ic(icon, 17)}<span>${name}</span><span class="s">${state}</span><span class="w">${where}</span></div>`;
+document.getElementById('a5').innerHTML = win(600, SIDE, [['sun', 'Today'], ['file-text', 'Clark (2003)']], `<div class="pg">
+  <div class="pg-h"><div class="kick">A. Reserving</div><h3>Clark (2003)</h3><div class="sub">LDF Curve Fitting and Stochastic Reserving</div></div>
+  <div class="hub">${hub('book-open', 'Study guide', 'PDF', 'read to page 41 of 52', true)}${hub('scroll-text', 'Source paper', 'PDF', 'not opened')}${hub('notebook-pen', 'Notes', 'Canvas', '3 sections')}${hub('table', 'Recipes', 'Worksheets', '6')}${hub('calculator', 'Problems', 'Worksheets', '12 of 48 tried')}${hub('layers', 'Cards', 'Flashcards', '41, 9 due')}${hub('message-square', 'Questions', 'Canvas', '22, 14 right')}</div></div>`);
+
+// 6 today
 const cb = (on) => `<span class="cb ${on ? 'on' : ''}">${on ? ic('check', 12) : ''}</span>`;
-const t = (name, min, o = {}) => `<div class="t ${o.done ? 'done' : ''} ${o.focus ? 'focus' : ''}">${cb(o.done)}<span class="name">${name}</span>${o.from ? `<span class="from">from Monday</span>` : ''}<span class="min">${min}</span>${o.focus ? '<span class="btn sm pri">Open</span>' : ''}</div>`;
+const t = (name, min, o = {}) => `<div class="t ${o.done ? 'done' : ''}">${cb(o.done)}<span class="name">${name}</span>${o.from ? '<span class="from">from Monday</span>' : ''}<span class="min">${min}</span></div>`;
 const grp = (g, rows) => `<div class="grp"><div class="g">${g}</div>${rows}</div>`;
-
-// Today
-document.getElementById('s1').innerHTML = win(640, SIDE('today'), [['sun', 'Today']], `<div class="pg">
+document.getElementById('a6').innerHTML = win(600, SIDE.replace(' on">', '">').replace('<div class="r">' + ic('sun', 15), '<div class="r on">' + ic('sun', 15)), [['sun', 'Today']], `<div class="pg">
   <div class="pg-h"><div class="kick">Read and notes</div><h3>Week 5, Day 2</h3><div class="sub">Tuesday, January 19</div></div>
-  ${grp('Morning', t('Notes on Siewert, §3', '25 min', { from: true }) + t('Read Shapland, §4 and §5', '65 min', { done: true }) + t('Notes on Shapland, §4 and §5', '40 min', { focus: true }))}
-  ${grp('Work study', t('Read Meyers, §1 to §3', '70 min') + t('Notes on Meyers, §1 to §3', '40 min'))}
-  ${grp('Evening', t('38 cards due', '25 min') + t('10 questions on Clark', '20 min'))}
-  <div class="foot"><span class="fill"><i style="width:31%"></i></span><span>6 of 20 hours this week</span></div></div>`);
-
-// Week
-const d = (dn, text, end = '', cls = '') => `<div class="d ${cls}"><span class="dn">${dn}</span><span>${text}</span><span>${end}</span></div>`;
-document.getElementById('s2').innerHTML = win(560, SIDE('w5'), [['sun', 'Today'], ['calendar-range', 'Week 5']], `<div class="pg">
-  <div class="pg-h"><div class="kick">Read and notes</div><h3>Week 5</h3><div class="sub">January 18 to 24</div></div>
-  <div class="days">${d('Mon 18', 'Siewert and Shapland', `<span class="ok">${ic('check', 16)}</span>`)}${d('Tue 19', 'Shapland notes, Meyers', '<span class="small">1 of 6</span>', 'today')}${d('Wed 20', 'Meyers, Teng and Perkins')}${d('Thu 21', 'Catch-up')}${d('Fri 22', 'Rest weekend', '', 'rest')}</div>
-  <div class="papers">${['Siewert', 'Shapland', 'Meyers', 'Teng and Perkins'].map((p) => `<span class="pp">${ic('file-text', 14)}${p}</span>`).join('')}</div></div>`);
-
-// New plan: breaks
-const cal = (name, first, days, mark) => {
-  let h = `<div class="cal"><h6>${name}</h6><div class="g">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="w">${x}</span>`).join('')}`;
-  for (let i = 0; i < first; i++) h += '<span class="x">.</span>';
-  for (let k = 1; k <= days; k++) h += `<span class="${mark(k, (first + k - 1) % 7)}">${k}</span>`;
-  return h + '</div></div>';
-};
-const steps = (n, name) => `<div class="dots">${[0, 1, 2, 3, 4, 5].map((i) => `<i class="${i < n ? 'ok' : ''}"></i>`).join('')}<span style="margin-left:6px">${name}</span></div>`;
-const wiz = (body, next) => `<div class="pg" style="max-width:none;gap:22px">${body}<div class="foot" style="justify-content:flex-end"><span class="btn ghost">Back</span><span class="btn pri">${next}</span></div></div>`;
-document.getElementById('s3').innerHTML = win(670, '', [['sun', 'Today'], ['calendar-days', 'New Plan']], wiz(`
-  ${steps(3, 'Breaks')}<h3 class="q">When won't you study?</h3>
-  <div class="cals">${cal('December', 1, 31, (k, wd) => (k < 7 ? 'pre' : k === 7 ? 's' : k >= 21 ? 'b' : wd === 4 ? 'fri' : ''))}${cal('January', 4, 31, (k, wd) => (k <= 3 ? 'b' : wd === 4 ? 'fri' : ''))}</div>
-  <div class="list"><div class="li">${ic('palmtree', 16)}<span>PTO</span><span class="m">December 21 to January 3</span><span class="end">${ic('x', 14)}</span></div>
-  <div class="li">${ic('calendar-off', 16)}<span>Fridays</span><span class="m">from your week</span></div>
-  <div class="li">${ic('calendar-range', 16)}<span>A rest weekend after each phase</span><span class="sw"></span></div>
-  <div class="li" style="color:var(--accent)">${ic('plus', 16)}<span>Add a Break…</span></div></div>`, 'Next'));
-
-// New plan: papers
-const pr = (n, p, pg) => `<div class="li"><span class="handle">${ic('grip-vertical', 15)}</span><span>${p}</span><span class="end">${pg} pages</span></div>`;
-document.getElementById('s4').innerHTML = win(560, '', [['sun', 'Today'], ['calendar-days', 'New Plan']], wiz(`
-  ${steps(5, 'Papers')}<h3 class="q">In what order will you read?</h3>
-  <div class="list">${pr(1, 'Mack (1994)', 46)}${pr(2, 'Venter (1998)', 28)}${pr(3, 'Clark (2003)', 52)}${pr(4, 'Hürlimann (2009)', 22)}<div class="li m" style="padding-left:39px">14 more</div></div>
-  <span class="field">Pages you read in 10 minutes <span class="inp">4</span></span>
-  <div class="note"><span class="dot"></span>Phase 3 is 34 hours short. <a href="#">See Ways to Fit It…</a></div>`, 'Next'));
-
-// Change: in the plan
-const c = (n, w, cls = '') => `<div class="c ${cls}"><span>${n}</span><small>${w}</small></div>`;
-const feb = `<div class="month">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<div class="w">${x}</div>`).join('')}
-  ${c('1', 'Mack', 'sel')}${c('2', 'Mack', 'sel')}${c('3', 'Mack', 'sel')}${c('4', 'Venter', 'sel')}${c('5', 'Rest', 'rest')}${c('6', 'Venter')}${c('7', 'Clark')}
-  ${c('8', 'Clark')}${c('9', 'Hürlimann')}${c('10', 'Brosius')}${c('11', 'Catch-up')}${c('12', 'Rest', 'rest')}${c('13', 'Rest', 'rest')}${c('14', 'Rest', 'rest')}</div>`;
-const planPg = (extra = '') => `<div class="pg" style="max-width:none"><div class="pg-h"><div class="kick">Problems and recipes</div><h3>February</h3></div>${feb}</div>${extra}`;
-document.getElementById('s5').innerHTML = win(520, SIDE('plan'), [['sun', 'Today'], ['calendar-days', 'Plan']], planPg(`<div class="pop"><h6>Take February 1 to 4 off</h6>
-  <div class="opt on"><i></i><div>Move the work to Phase 4<span>It has room. 20 hours fewer in all.</span></div></div>
-  <div class="opt"><i></i><div>Spread it over this phase<span>February 6 to 11 become 8-hour days.</span></div></div>
-  <div class="opt"><i></i><div>Push the plan back<span>Later phases lose 4 days.</span></div></div>
-  <div class="foot" style="justify-content:flex-end"><span class="btn ghost">Cancel</span><span class="btn pri">Take Days Off</span></div></div>`));
-document.getElementById('s6').innerHTML = win(440, '', [['sun', 'Today'], ['calendar-days', 'Plan']], planPg(`<div class="chat"><div class="you">Work trip February 1 to 4, no studying.</div>
-  <div>Phase 3 has no room for that work, so I'd move it to the start of Phase 4.</div>
-  <div class="card"><b>Take February 1 to 4 off</b><span style="color:var(--muted);font-size:13px">The Mack and Venter problems move to February 15.</span><div style="display:flex;gap:6px"><span class="btn sm pri">Apply</span><span class="btn sm ghost">Other Ways…</span></div></div></div>`));
+  ${grp('Morning', t('Notes on Clark, §3', '25 min', { from: true }) + t('Read the Clark guide, pages 22 to 41', '65 min', { done: true }) + t('Notes on Clark, §4 and §5', '40 min'))}
+  ${grp('Work study', t('Read the Hürlimann guide', '55 min') + t('Notes on Hürlimann', '40 min'))}
+  ${grp('Evening', t('38 cards due', '25 min') + t('10 questions on Venter', '20 min'))}</div>`);
 </script>

@@ -2002,6 +2002,49 @@ now Studio and the mockups skill has a rule against filling the edges.
 Waiting on: his go, and the one question (missed work kept on Today
 marked "from Monday", or moved on by itself and said).
 
+**His word on version 2 (2026-12-01, spelling corrected, shortened):**
+"This is better, but not there yet. The weeks section of the sidebar does
+not look good. I already laid out my vision for this a while back."
+"Study connects the materials in Explorer, the notes in Canvas, the
+problems in Worksheets, the word problems in canvas databases, and the
+flashcards." "Adding a new subject and adding a new plan should be
+synonymous." The workflow, in his order: the latest syllabus is the first
+thing uploaded and read (for the CAS it gives what is expected, the
+objectives, the material and its sources); with Rising Fellow he is
+guaranteed a PDF study guide per paper, recipe PDFs (how to approach each
+type of problem), the Cookbook (PDF and Excel; the Excel is the useful
+one, worked in Worksheets), the Problems Workbook (past CAS and Rising
+Fellow problems), 2 or 3 practice exams, and a PDF of flashcards, all in
+a folder in the workspace; he has also pulled the source papers the
+syllabus links. "So creating plan and subject is essentially pointing
+Study to the correct resources", with "a good balance between what the
+user does in planning and what we do for them". "We group things by
+paper": from the syllabus and the guides Study makes a notes database
+for the subject with a page per paper (properties to be set later),
+brings in the Cookbook and the Problems Workbook. "Study is a way to
+connect them and to bring insights, control, and pivot ability. The idea
+is to frontload a lot of the set-up work, so the rest of the study time
+can be dedicated to execution rather than re-planning."
+
+**Version 3 drawn the same day, same link:** New Subject is one flow in
+four steps: 1 the syllabus (read by his model; name, sitting, papers by
+section, sources); 2 the materials (folders pointed at; each file matched
+to its paper: guide, recipes, source; the whole-exam files: Problems
+Workbook, Cookbook, flashcards PDF, practice exams; only what could not
+be placed is asked); 3 what Study sets up, a line per tool that is on (a
+notes page per paper in an Exam 7 Notes database; problems by paper and
+recipe and the Cookbook's recipes in Worksheets, through its existing
+import; cards tagged by paper in Flashcards, through its PDF import; his
+conceptual questions database by paper); 4 time (week, breaks, phases
+sized from what was found, with the fit check). After setup the sidebar
+is Today, Plan, Progress, then the papers by syllabus section (weeks
+live on Plan); a paper's page links its guide, source, notes, recipes,
+problems, cards and questions in their tools. Asked: practice exams only
+in the last phase or one per pass; missed work kept on Today or moved.
+Modularity, for the build: Study asks each tool through a contribution
+point (a tool says which kinds of file it takes in for a subject and
+what it made), so a tool that is off is a line that is not there.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
