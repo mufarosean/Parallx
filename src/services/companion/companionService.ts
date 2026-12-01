@@ -157,8 +157,7 @@ export class CompanionService extends Disposable {
   attachDatabase(db: ICompanionDatabase): void {
     this._db = new CompanionStore(db, this._now);
     this._dbRaw = db;
-    this._loaded = this._load();
-    void this.undo.prune();
+    this._loaded = this._load().then(() => this.undo.prune());
   }
 
   /** The workspace database closed: the loop holds nothing until another opens. */

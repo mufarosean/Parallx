@@ -283,17 +283,7 @@ contextBridge.exposeInMainWorld('parallxElectron', {
      * @returns {Promise<{ error: null, results: any[] } | { error: { code: string, message: string } }>}
      */
     runTransaction: (operations) =>
-      ipcRenderer.invoke('database:runTransaction', operations),
-
-    /**
-     * Note what changes in the workspace's databases between 'begin' and
-     * 'end', and take it back with 'undo' (the companion's undo).
-     * @param {'begin'|'end'|'count'|'undo'|'describe'|'prune'|'ensure'} op
-     * @param {string|number} captureId
-     * @param {{ force?: boolean }} [opts]
-     */
-    undo: (op, captureId, opts) =>
-      ipcRenderer.invoke('database:undo', op, captureId, opts),
+      ipcRenderer.invoke('database:runTransaction', operations), undo: (op, captureId, opts) => ipcRenderer.invoke('database:undo', op, captureId, opts), // the companion's undo: note what changes between 'begin' and 'end', take it back with 'undo'
 
     /**
      * Drop all tables and migration records belonging to an external tool.

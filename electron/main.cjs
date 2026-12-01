@@ -2546,26 +2546,9 @@ ipcMain.handle('database:all', timedDbHandler('database:all', async (_event, sql
   }
 }));
 
-// ── database:undo ──
-// What a run changes in the workspace database and in every open extension
-// database is noted while a capture is open, and can be taken back
-// (electron/undoLog.cjs). `op` is begin, end, count, undo, describe or prune.
-ipcMain.handle('database:undo', async (_event, op, captureId, opts) => {
-  try {
-    if (!['begin', 'end', 'count', 'undo', 'check', 'describe', 'prune', 'ensure'].includes(op)) {
-      return { error: { code: 'INVALID_OP', message: `Unknown undo step: ${op}` } };
-    }
-    const workspace = databaseManager.isOpen ? await databaseManager.undo(op, captureId, opts) : null;
-    const extensions = await extensionDatabaseManager.undoAll(op, captureId, opts);
-    return { error: null, workspace, extensions };
-  } catch (err) {
-    return { error: normalizeDatabaseError(err) };
-  }
-});
-
 // ── database:isOpen ──
-// Check if a database is currently open.
-ipcMain.handle('database:isOpen', async () => {
+// Check if a database is currently open. (database:undo is its own module, beside it.)
+require('./undoBridge.cjs').setupUndoBridge(ipcMain, databaseManager, extensionDatabaseManager, normalizeDatabaseError); ipcMain.handle('database:isOpen', async () => {
   return { isOpen: databaseManager.isOpen };
 });
 
