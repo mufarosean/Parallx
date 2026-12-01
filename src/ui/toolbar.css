@@ -123,3 +123,7 @@
   line-height: 1.2;
   font-size: var(--px-text-xs);
 }
+
+/* A finger gets the larger control on the ribbon too: its tabs, and what sits at the end of the tab row. */
+[data-input-modality="touch"] .px-ribbon__tab { min-height: var(--px-control-h-lg); }
+[data-input-modality="touch"] .px-ribbon__trailing .px-btn { min-height: var(--px-control-h-lg); }

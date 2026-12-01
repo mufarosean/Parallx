@@ -124,8 +124,13 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
       danger: true,
     }) ?? false;
     if (!ok || disposed || !item) return;
+    // Back to a fresh attempt, whatever was showing: with the solution up, the pane goes back to the work.
+    const wasSolution = mode !== 'working';
+    revealed = false;
+    mode = 'working';
     lastSavedCells = '';
     await discardOpenAttempt(item.id);
+    if (wasSolution) renderItemHeader();
     await mountSheet(parseWorkbook(item.givensJson));
   };
 

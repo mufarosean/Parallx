@@ -414,7 +414,15 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
         case 'tracePrecedents': return trace('precedents');
         case 'traceDependents': return trace('dependents');
         case 'removeDuplicates': return removeDuplicates();
-        case 'textToColumns': { const region = workingRange(); if (!s || !region) return false; s.getRange(region.getRow(), region.getColumn(), region.getHeight(), 1).splitTextToColumns(true); return true; }
+        case 'textToColumns': {
+          // The column the cell is in, over the rows of its block (or the selection's first column, when several cells are selected).
+          const region = workingRange();
+          const cell = s?.getSelection()?.getCurrentCell();
+          if (!s || !region || !range) return false;
+          const column = range.getWidth() * range.getHeight() > 1 ? range.getColumn() : cell?.actualColumn ?? region.getColumn();
+          s.getRange(region.getRow(), column, region.getHeight(), 1).splitTextToColumns(true);
+          return true;
+        }
         case 'delete': {
           const at = span();
           if (!s || !range || !at) return false;

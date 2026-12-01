@@ -255,7 +255,7 @@ function menuItems(name: SheetMenuName, on: Live): IExtensionMenuItem[] | null {
       SEP,
       { label: 'All Functions…', icon: 'function-square', onSelect: act({ do: 'functions' }) },
     ];
-    case 'sort': return on.options.free ? [
+    case 'sort': return [
       { label: 'Sort Smallest to Largest', icon: 'arrow-up-narrow-wide', tooltip: 'Sorts the selected cells, or the block of data around the cell, by the column the cell is in. A heading row stays on top.', onSelect: act({ do: 'sort', ascending: true }) },
       { label: 'Sort Largest to Smallest', icon: 'arrow-down-wide-narrow', onSelect: act({ do: 'sort', ascending: false }) },
       SEP,
@@ -263,7 +263,7 @@ function menuItems(name: SheetMenuName, on: Live): IExtensionMenuItem[] | null {
       SEP,
       { label: 'Clear Filter Conditions', icon: 'funnel-x', disabled: !s?.filter, onSelect: act({ do: 'clearFilter' }) },
       { label: 'Reapply Filter', icon: 'refresh-cw', disabled: !s?.filter, onSelect: act({ do: 'reapplyFilter' }) },
-    ] : null;
+    ];
     case 'freeze': return [
       { label: 'Freeze Top Row', icon: 'table-rows-split', checked: !!s && s.frozenRows === 1 && s.frozenColumns === 0, onSelect: act({ do: 'freeze', what: 'row' }) },
       { label: 'Freeze First Column', icon: 'table-columns-split', checked: !!s && s.frozenColumns === 1 && s.frozenRows === 0, onSelect: act({ do: 'freeze', what: 'column' }) },
@@ -670,6 +670,9 @@ export function mountSheetToolbar(sheetEl: HTMLElement, format: ISheetFormat, op
   const sub = format.onChange(refresh);
   // A key in the sheet that asks for one of these menus (Ctrl+Shift+Plus: Insert).
   // Opened once the key is done with: the engine takes the keys back to the grid as it finishes one, and the menu must have them after that.
+  // A tab opened with the mouse or a finger: the keys go back to the grid, as after any press on the ribbon.
+  const onTabPress = (e: Event): void => { if (live === mine && (e.target as HTMLElement | null)?.closest?.('[role="tab"]')) keysBackToGrid(mine); };
+  ribbon.element.addEventListener('click', onTabPress);
   const onMenuKey = (e: Event): void => { const name = (e as CustomEvent).detail; setTimeout(() => { if (live === mine) showSheetMenu(name); }, 0); };
   sheetEl.addEventListener(SHEET_MENU_EVENT, onMenuKey);
   const modality = new MutationObserver(placeTouchBar);
@@ -684,6 +687,7 @@ export function mountSheetToolbar(sheetEl: HTMLElement, format: ISheetFormat, op
       sub.dispose();
       sheetEl.removeEventListener(SHEET_MENU_EVENT, onMenuKey);
       modality.disconnect();
+      ribbon.element.removeEventListener('click', onTabPress);
       if (live === mine) live = null;
       ribbon.dispose();
       touch.dispose();

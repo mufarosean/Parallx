@@ -152,6 +152,8 @@ export function createRibbon(container: HTMLElement | null | undefined, options:
   const seq = ++ribbonSeq;
   const root = document.createElement('div');
   root.className = 'px-ribbon';
+  // It can hold the keys itself (never by Tab): what a menu that belongs to the surface, not to a button, opens from.
+  root.tabIndex = -1;
   const tabRow = document.createElement('div');
   tabRow.className = 'px-ribbon__tabrow';
   const list = document.createElement('div');

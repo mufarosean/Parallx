@@ -130,6 +130,24 @@ describe('the sheet ribbon', () => {
     rects.mockRestore();
   });
 
+  it('a practice sheet has Sort on the Data tab too, and a tab pressed with the mouse gives the keys back to the grid', () => {
+    open = mount(() => undefined);
+    const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    expect(showSheetMenu('sort')).toBe(true);
+    rects.mockRestore();
+    document.documentElement.dataset.inputModality = 'pointer';
+    const before = open.sheet.focused.n;
+    open.tab('Data').focus();
+    open.tab('Data').click();
+    expect(open.sheet.focused.n).toBe(before + 1);
+    // On the keys, the tab keeps them.
+    document.documentElement.dataset.inputModality = 'keyboard';
+    open.tab('View').focus();
+    open.tab('View').click();
+    expect(open.sheet.focused.n).toBe(before + 1);
+    delete document.documentElement.dataset.inputModality;
+  });
+
   it('shows what the active cell has: the marks that are on, the font, the size, the number format, Undo and Redo', () => {
     open = mount(undefined, { bold: true, wrap: true, numberFormat: '0.00%', canUndo: true, align: 'center', valign: 'top', fontFamily: 'Georgia', fontSize: 14 });
     expect(open.button('bold').getAttribute('aria-pressed')).toBe('true');
