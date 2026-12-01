@@ -111,7 +111,9 @@ export function markToolbarMenu(button: HTMLElement, withChevron = true): void {
 // A ribbon is a toolbar with tabs: a row of tab names, and under it the open
 // tab's controls in named groups (Fonts, Alignment), each group's name under
 // it. The tab row is a tablist (Left and Right move between tabs); each tab's
-// controls are a toolbar, walked as any toolbar is.
+// controls are a toolbar that is one Tab stop: Tab comes to the control last
+// used there (the first, before any was), the arrows walk the rest, and the
+// next Tab leaves. A ribbon holds too many controls for each to be a stop.
 
 export interface IKitRibbonOptions {
   /** What a screen reader calls the ribbon: "Sheet ribbon". */
@@ -137,6 +139,8 @@ export interface IKitRibbon {
   group(tab: string, label: string): IKitRibbonGroup;
   /** Opens a tab. */
   show(tab: string): void;
+  /** Call after controls were added, or one was turned off or on: each tab keeps exactly one Tab stop, on a control that can take it. */
+  settle(): void;
   /** The open tab's name. */
   current(): string;
   dispose(): void;
@@ -175,6 +179,18 @@ export function createRibbon(container: HTMLElement | null | undefined, options:
     }
   };
 
+  /** One Tab stop in a tab's controls: `keep`, or the one that had it, or the first that can take it. */
+  const rove = (bar: HTMLElement, keep?: HTMLElement): void => {
+    const all = Array.from(bar.querySelectorAll<HTMLElement>('button, [role="button"], input, select'));
+    const able = all.filter((el) => el.matches(FOCUSABLE));
+    const stop = keep && able.includes(keep) ? keep : able.find((el) => el.tabIndex === 0) ?? able[0];
+    for (const el of all) el.tabIndex = el === stop ? 0 : -1;
+  };
+  const onFocusIn = (e: FocusEvent): void => {
+    const bar = (e.currentTarget as HTMLElement);
+    if (e.target instanceof HTMLElement && e.target !== bar) rove(bar, e.target);
+  };
+
   options.tabs.forEach((name, i) => {
     const tab = document.createElement('button');
     tab.type = 'button';
@@ -194,6 +210,7 @@ export function createRibbon(container: HTMLElement | null | undefined, options:
     panel.setAttribute('aria-labelledby', tab.id);
     const bar = createToolbar(panel, { label: `${name} tab` });
     bar.element.classList.add('px-ribbon__bar');
+    bar.element.addEventListener('focusin', onFocusIn);
     root.appendChild(panel);
     panels.set(name, { panel, bar });
   });
@@ -250,10 +267,11 @@ export function createRibbon(container: HTMLElement | null | undefined, options:
       };
     },
     show,
+    settle: () => { for (const p of panels.values()) rove(p.bar.element); },
     current: () => open,
     dispose: () => {
       list.removeEventListener('keydown', onKey);
-      for (const p of panels.values()) p.bar.dispose();
+      for (const p of panels.values()) { p.bar.element.removeEventListener('focusin', onFocusIn); p.bar.dispose(); }
       root.remove();
     },
   };

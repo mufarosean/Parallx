@@ -664,6 +664,7 @@ export function mountSheetToolbar(sheetEl: HTMLElement, format: ISheetFormat, op
   const refresh = (): void => {
     const s = format.state();
     for (const b of bars) paint(b, s);
+    ribbon.settle();
     placeTouchBar();
   };
   const sub = format.onChange(refresh);

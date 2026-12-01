@@ -225,6 +225,20 @@ describe('the sheet ribbon', () => {
     expect(open.ids(bar)).toEqual(['number', 'bold', 'italic', 'fill', 'sum', 'sortFilter', 'ask']);
   });
 
+  it('each tab\'s controls are one Tab stop: the first that can take it, then the one last used', () => {
+    open = mount(undefined, { canUndo: false, canRedo: false });
+    const stops = () => [...open!.panel('Home').querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.pxId!.split('.').pop());
+    // Undo and Redo are off: the stop is the first control that is on.
+    expect(stops()).toEqual(['paste']);
+    open.button('bold').focus();
+    expect(stops()).toEqual(['bold']);
+    // The control holding the stop goes off: the stop moves to one that can take it.
+    open.button('bold').disabled = true;
+    open.sheet.set({});
+    expect(stops()).toEqual(['paste']);
+    expect([...open.panel('View').querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.tabIndex === 0)).toHaveLength(1);
+  });
+
   it('Left and Right move between the tabs and walk a tab\'s controls; Home and End go to the ends', () => {
     open = mount(undefined, { canUndo: true, canRedo: true });
     // jsdom lays nothing out: every button counts as drawn.
