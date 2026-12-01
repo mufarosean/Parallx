@@ -191,7 +191,7 @@ describe('the Planner, told to the companion', () => {
     const opened: string[] = [];
     const subs = registerPlannerWithCompanion(r.companion, p.data as never, (id) => opened.push(id));
     const found = await r.companion.searchRecords('tax');
-    expect(found.map((f) => [f.title, f.kind, f.label])).toEqual([['File the tax return', 'task', 'Tasks']]);
+    expect(found.map((f) => [f.title, f.kind, f.label, f.uri])).toEqual([['File the tax return', 'task', 'Tasks', 'parallx://planner/task/t1']]);
     found[0].open?.();
     expect(opened).toEqual(['t1']);
     // The done task with a time is no longer held; the open one with a time is.
@@ -234,8 +234,10 @@ describe('Flashcards and Budget, shaped for the companion', () => {
     expect(budgetSyncLine({ kind: 'progress', stage: 'classified', detail: { processed: 2, total: 3, subject: 'Your receipt', from: '', taken: 'a transaction' } }))
       .toBe('Email 2 of 3: "Your receipt", taken to be a transaction.');
     expect(budgetSyncLine({ kind: 'progress', stage: 'classify', detail: {} })).toBeNull();
+    expect(budgetSyncLine({ kind: 'progress', stage: 'recorded', detail: { merchant: 'ZORBMART GROCER', amountCents: 1234, txType: 'purchase', status: 'review' } }))
+      .toBe('Recorded a purchase at ZORBMART GROCER, $12.34, for you to review.');
     expect(budgetSyncSummary({ confirmed: 2, review: 1, duplicates: 0, snapshot: 0, skipped: 4, stalled: 1 })).toBe(
-      '2 confirmed, 1 for review, 0 possible duplicates, 0 balances, 4 already read, 1 left for the next sync (the model stalled).');
+      '3 transactions recorded, 2 confirmed, 1 for review, 0 possible duplicates, 0 balances, 4 already read, 1 left for the next sync (the model stalled).');
     expect(budgetSyncSummary({}, true)).toBe('Stopped before any email was read.');
   });
 

@@ -65,13 +65,20 @@ export function budgetSyncLine(evt) {
     const what = d.subject ? `"${d.subject}"` : 'an email with no subject';
     return `Email ${d.processed} of ${d.total}: ${what}${d.from ? ` from ${d.from}` : ''}, taken to be ${d.taken}.`;
   }
+  if (evt.stage === 'recorded') {
+    const kind = d.txType ? String(d.txType) : 'transaction';
+    const amount = typeof d.amountCents === 'number' ? `, ${money(d.amountCents, 'USD')}` : '';
+    return `Recorded a ${kind}${d.merchant ? ` at ${d.merchant}` : ''}${amount}${d.status === 'review' ? ', for you to review' : ''}.`;
+  }
   return null;
 }
 
 /** How a sync ended, in words. */
 export function budgetSyncSummary(counts = {}, cancelled = false) {
   if (cancelled) return 'Stopped before any email was read.';
+  const recorded = (counts.confirmed || 0) + (counts.review || 0);
   const parts = [
+    `${recorded} ${recorded === 1 ? 'transaction' : 'transactions'} recorded`,
     `${counts.confirmed || 0} confirmed`,
     `${counts.review || 0} for review`,
     `${counts.duplicates || 0} possible duplicates`,
