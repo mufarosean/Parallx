@@ -61,6 +61,7 @@ function rig() {
   /** One tool call of a run that the Record follows. */
   const call = async (session: string, tool: string, work: () => void): Promise<void> => {
     await companion.tap.toolWillRun(session, tool, {}, `Use ${tool}`);
+    await companion.tap.toolStarts(session);
     work();
     await companion.tap.toolDidRun(session, tool, { content: 'done' });
   };

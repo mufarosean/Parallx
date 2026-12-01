@@ -143,3 +143,48 @@ describe('a call for a tool that was not offered', () => {
     expect(tools.explainUnoffered('unknown_tool')).toBeUndefined();
   });
 });
+
+describe('what a call changes, noted so it can be taken back', () => {
+  function captureRig() {
+    const steps: string[] = [];
+    let open: string | undefined;
+    let n = 0;
+    const tap = new CompanionRunTap({
+      append: async (draft: IRecordDraft) => ({ id: 1, ts: 1, ...draft }) as IRecordEntry,
+      rewrite: async () => undefined,
+      onChatProgress: () => undefined,
+      // One capture at a time, as the undo service keeps it.
+      beginCapture: async () => { if (open) return undefined; open = `cap-${++n}`; steps.push(`begin ${open}`); return open; },
+      endCapture: async (id) => { if (open === id) open = undefined; steps.push(`end ${id}`); return 0; },
+    });
+    return { tap, steps };
+  }
+
+  it('is noted from when the tool starts, not from when the call is written down', async () => {
+    const { tap, steps } = captureRig();
+    tap.begin('s', { origin: 'companion', attemptId: 'a1' }, { quiet: true });
+    await tap.toolWillRun('s', 'add_row', {});
+    expect(steps).toEqual([]);
+    await tap.toolStarts('s');
+    expect(steps).toEqual(['begin cap-1']);
+    await tap.toolDidRun('s', 'add_row', { content: 'ok' });
+    expect(steps).toEqual(['begin cap-1', 'end cap-1']);
+  });
+
+  it('stops being noted when the run is let go before its tool returns, so the next run\'s calls are noted', async () => {
+    const { tap, steps } = captureRig();
+    const first = tap.begin('a', { origin: 'companion', attemptId: 'a1' }, { quiet: true });
+    await tap.toolWillRun('a', 'slow', {});
+    await tap.toolStarts('a');
+    first.dispose();
+    await tap.toolDidRun('a', 'slow', { content: 'late' });
+    expect(steps).toEqual(['begin cap-1', 'end cap-1']);
+
+    tap.begin('b', { origin: 'companion', attemptId: 'a2' }, { quiet: true });
+    await tap.toolWillRun('b', 'add_row', {});
+    await tap.toolStarts('b');
+    await tap.toolDidRun('b', 'add_row', { content: 'ok' });
+    expect(steps).toEqual(['begin cap-1', 'end cap-1', 'begin cap-2', 'end cap-2']);
+  });
+});
+

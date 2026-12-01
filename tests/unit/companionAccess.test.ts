@@ -114,6 +114,26 @@ describe('the record of a tool call', () => {
     expect(order[2]).toBe('result:add_row:Added row.');
   });
 
+  it('starts noting what the call changes only once he has allowed it, and not at all when he has not', async () => {
+    const order: string[] = [];
+    const shell = { ...gatedTool(vi.fn(async () => { order.push('handler'); return { content: 'ran' }; })), name: 'terminal_run_command' } as IChatTool;
+    const { tools, permissions } = rig(shell);
+    let answer = 'allow-once';
+    permissions.setConfirmationHandler((async () => { order.push('asked'); return answer; }) as never);
+    tools.setInvocationTap({
+      isBound: () => true,
+      toolWillRun: async () => { order.push('intent'); },
+      toolStarts: async () => { order.push('starts'); },
+      toolDidRun: async () => { order.push('result'); },
+    });
+    await tools.invokeToolWithRuntimeControl('terminal_run_command', { command: 'npm install left-pad' }, token, undefined, 'chat-1');
+    expect(order).toEqual(['intent', 'asked', 'starts', 'handler', 'result']);
+    order.length = 0;
+    answer = 'reject';
+    await tools.invokeToolWithRuntimeControl('terminal_run_command', { command: 'npm install left-pad' }, token, undefined, 'chat-1');
+    expect(order).toEqual(['intent', 'asked', 'result']);
+  });
+
   it('records a refusal as the result, in its real words', async () => {
     const seen: string[] = [];
     const { tools, permissions } = rig();

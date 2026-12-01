@@ -161,8 +161,22 @@ export class CompanionRunTap {
     });
     // The check waits for the call's result: it is asked for again once that is written.
     if (bound.recheck) { clearTimeout(bound.recheck); bound.recheck = undefined; }
-    // From here until its result, what the call changes is noted so it can be taken back.
-    try { bound.capture = await this._host.beginCapture?.(); } catch { bound.capture = undefined; }
+  }
+
+  /**
+   * The call was allowed and its tool runs next: from here until its result,
+   * what the call changes is noted so it can be taken back. Not from before
+   * the wait for approval: what he changes while he is asked is his.
+   */
+  async toolStarts(sessionId: string | undefined): Promise<void> {
+    const bound = sessionId ? this._bound.get(sessionId) : undefined;
+    if (!bound) return;
+    let capture: string | undefined;
+    try { capture = await this._host.beginCapture?.(); } catch { capture = undefined; }
+    if (!capture) return;
+    // The run was let go while the capture opened: nobody is left to close it.
+    if (this._bound.get(sessionId!) !== bound) { void this._host.endCapture?.(capture).catch(() => { /* nothing was noted */ }); return; }
+    bound.capture = capture;
   }
 
   /**

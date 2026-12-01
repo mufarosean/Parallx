@@ -112,6 +112,8 @@ function getEffectivePermission(tool: IChatTool): ToolPermissionLevel {
 export interface IToolInvocationTap {
   isBound(sessionId: string | undefined): boolean;
   toolWillRun(sessionId: string | undefined, tool: string, args: Readonly<Record<string, unknown>>, intent?: string): Promise<void>;
+  /** The call was allowed and its tool runs next: what it changes is noted from here. */
+  toolStarts?(sessionId: string | undefined): Promise<void>;
   toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }): Promise<void>;
 }
 
@@ -516,6 +518,9 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
     if (token.isCancellationRequested) {
       return { content: 'Tool execution cancelled', isError: true };
     }
+
+    // After the approval, not before it: what he changes while he is asked is not the call's.
+    if (this._invocationTap?.isBound(sessionId)) await this._invocationTap.toolStarts?.(sessionId);
 
     try {
       // Session-scoped tools (plan, read-registry) receive the session the
