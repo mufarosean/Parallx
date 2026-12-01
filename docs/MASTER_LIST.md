@@ -468,6 +468,13 @@ totally missed the point."
     charts, formula auditing, Text to Columns, Remove Duplicates, grouping.
   - Owed before building: a capture of Pearson's Insert, Formulas, Data and
     View tabs from the live demo (only Home was captured).
+- **Redrawn in the Studio look (2026-12-01),** on his word "need mock-ups
+  redone following the desired studio look": same link, same three
+  choices and picks; drawn in the settled frame (title bar, the one
+  column restacked, the editor a sheet), Payne's grey and linen,
+  Newsreader titles, one job per screen. The ribbon tabs in 1A switch
+  live; a Dark and Light switch sits at the top. The page is kept at
+  `docs/mockups/worksheets-toolbar.html`.
 - Not handled yet: the file changed by something else while it is open
   (the tab goes on showing its own version; an untouched tab leaves the
   other program's version alone, an edited one saves over it); a text

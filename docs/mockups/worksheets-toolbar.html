@@ -1,0 +1,293 @@
+<title>Worksheets Toolbar</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* The Studio look, from src/theme/px-tokens.css: Payne's grey by night, linen and indigo by day;
+   viridian right, ochre half, vermilion wrong, ultramarine now. */
+:root {
+  color-scheme: dark;
+  --frame: #161a21; --side: #1a1f27; --sheet: #1d222b; --raise: #222834; --well: #2a303c; --line: #2e3542; --line2: #414a5a;
+  --text: #ebe9e2; --sec: #b4b8c0; --muted: #a2a7b0; --faint: #8f95a0;
+  --accent: rgb(143 165 236); --accent-soft: rgb(143 165 236 / .14); --accent-faint: rgb(143 165 236 / .07); --on-accent: #12151c;
+  --green: rgb(108 192 162); --ochre: rgb(220 174 90); --red: rgb(238 138 108);
+  --cell: #1d222b; --cell-line: #2a303c; --head: #1a1f27;
+  --shadow: 0 1px 2px rgb(0 0 0 / .30), 0 8px 24px -8px rgb(0 0 0 / .55);
+  --display: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --ui: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', Consolas, monospace;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --frame: #eceee8; --side: #e6e9e1; --sheet: #f7f8f4; --raise: #ffffff; --well: #e3e6de; --line: #d3d7cd; --line2: #b9beb2;
+  --text: #1c2230; --sec: #434a58; --muted: #555c69; --faint: #636a77;
+  --accent: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .10); --accent-faint: rgb(47 75 168 / .05); --on-accent: #f7f8f4;
+  --green: rgb(38 112 90); --ochre: rgb(135 94 20); --red: rgb(178 66 38);
+  --cell: #ffffff; --cell-line: #dde0d7; --head: #eceee8;
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+} }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --frame: #eceee8; --side: #e6e9e1; --sheet: #f7f8f4; --raise: #ffffff; --well: #e3e6de; --line: #d3d7cd; --line2: #b9beb2;
+  --text: #1c2230; --sec: #434a58; --muted: #555c69; --faint: #636a77;
+  --accent: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .10); --accent-faint: rgb(47 75 168 / .05); --on-accent: #f7f8f4;
+  --green: rgb(38 112 90); --ochre: rgb(135 94 20); --red: rgb(178 66 38);
+  --cell: #ffffff; --cell-line: #dde0d7; --head: #eceee8;
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--frame); color: var(--text); font: 15px/1.55 var(--ui); padding-block: 48px 96px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); overflow-x: clip; }
+.page { max-width: 1720px; margin: 0 auto; display: flex; flex-direction: column; gap: 72px; }
+.prose { max-width: 720px; display: flex; flex-direction: column; gap: 14px; }
+h1 { font: 500 40px/1.1 var(--display); letter-spacing: -.01em; margin: 0; }
+h2 { font: 500 28px/1.2 var(--display); margin: 0; }
+h3 { font: 600 15px var(--ui); margin: 0; }
+p { margin: 0; color: var(--sec); max-width: 64ch; }
+a { color: var(--accent); }
+code { font: 13px var(--mono); color: var(--sec); overflow-wrap: anywhere; }
+.small { font-size: 13.5px; color: var(--muted); }
+.screen { display: flex; flex-direction: column; gap: 18px; }
+.opt { display: flex; flex-direction: column; gap: 12px; }
+.opt + .opt { margin-top: 28px; }
+.opt-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tag { font: 500 13px var(--mono); color: var(--muted); }
+.pick { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.why { font-size: 14px; color: var(--sec); max-width: 80ch; }
+.why b { color: var(--text); font-weight: 600; }
+.scroller { overflow-x: auto; padding-bottom: 6px; }
+.ref { display: block; width: 100%; max-width: 1200px; border-radius: 12px; box-shadow: var(--shadow); }
+.theme { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--side); align-self: flex-start; }
+.theme button { font: 500 13px var(--ui); color: var(--sec); background: none; border: 0; padding: 5px 14px; border-radius: 8px; cursor: pointer; }
+.theme button[aria-pressed="true"] { background: var(--raise); color: var(--text); box-shadow: var(--shadow); }
+.theme button:focus-visible, .rt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the window: the frame he settled (1E6, restacked): title bar, one column, the editor a sheet */
+.win { width: 1720px; height: var(--h, 560px); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--frame); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 13px; line-height: 1.4; }
+.win.short { height: auto; }
+.tbar { height: 36px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 12px; color: var(--muted); font-size: 12.5px; }
+.tbar .mark { width: 14px; height: 12px; border-radius: 3px; background: var(--accent); transform: skewX(-12deg); }
+.tbar .end { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+.tbar .end span { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; }
+.body { flex: 1; display: flex; min-height: 0; }
+.col { width: 220px; flex: none; padding: 4px 8px 10px; display: flex; flex-direction: column; gap: 1px; color: var(--sec); }
+.r { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: 7px; white-space: nowrap; overflow: hidden; }
+.r.on { background: var(--accent-soft); color: var(--text); }
+.r.i { padding-left: 26px; } .r.ii { padding-left: 42px; }
+.r .end { margin-left: auto; color: var(--faint); font-size: 12px; }
+.lbl { padding: 14px 8px 4px; font-size: 12px; color: var(--faint); display: flex; justify-content: space-between; }
+.col .foot { margin-top: auto; }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 0 8px 8px 0; }
+.tabs { display: flex; gap: 2px; height: 36px; align-items: center; }
+.tab { display: flex; align-items: center; gap: 7px; padding: 0 12px; height: 28px; border-radius: 8px; color: var(--muted); }
+.tab.on { background: var(--sheet); color: var(--text); }
+.sheet { flex: 1; background: var(--sheet); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.ico { display: inline-flex; flex: none; }
+
+/* the question over the sheet */
+.q { padding: 18px 24px 14px; flex: none; display: flex; flex-direction: column; gap: 4px; }
+.q .k { font-size: 12.5px; color: var(--accent); font-weight: 500; }
+.q h4 { margin: 0; font: 500 22px/1.2 var(--display); }
+.q p { font-size: 14px; max-width: 100ch; }
+
+/* the ribbon: Pearson's layout, in the Studio look */
+.rib { flex: none; margin: 0 12px; border-radius: 10px; background: var(--side); }
+.rtabs { display: flex; align-items: center; gap: 4px; padding: 6px 8px 0; }
+.rt { font: 500 13px var(--ui); color: var(--muted); background: none; border: 0; padding: 5px 12px 7px; border-bottom: 2px solid transparent; cursor: pointer; }
+.rt.on { color: var(--text); border-color: var(--accent); }
+.rt.later { opacity: .45; cursor: default; }
+.ask { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 8px; color: var(--accent); font-weight: 600; font-size: 13px; background: var(--accent-soft); margin-bottom: 4px; }
+.rbody { display: flex; align-items: stretch; height: 114px; padding: 8px 4px 0; overflow: hidden; }
+.g { display: flex; flex-direction: column; padding: 0 7px; flex: none; position: relative; }
+.g + .g::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 26px; width: 1px; background: var(--line); }
+.gi { flex: 1; display: flex; gap: 3px; align-items: flex-start; }
+.gl { text-align: center; font-size: 11.5px; color: var(--faint); padding: 2px 0 6px; white-space: nowrap; }
+.c2 { display: flex; flex-direction: column; gap: 3px; }
+.rw { display: flex; gap: 1px; align-items: center; }
+.bg { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 8px; color: var(--sec); font-size: 12px; min-width: 46px; text-align: center; line-height: 1.2; position: relative; }
+.s { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 7px; border-radius: 7px; color: var(--sec); font-size: 12.5px; white-space: nowrap; position: relative; }
+.s.i { width: 26px; padding: 0; justify-content: center; }
+.s.on { background: var(--accent-soft); color: var(--accent); }
+.box { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; height: 26px; padding: 0 8px; border-radius: 7px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: 12.5px; white-space: nowrap; }
+.dd { color: var(--faint); display: inline-flex; }
+.new::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--ochre); }
+.line1 { display: flex; align-items: center; gap: 2px; padding: 6px 8px 8px; overflow: hidden; }
+.vsep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; flex: none; }
+
+/* formula bar and grid */
+.fbar { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px; flex: none; font: 13px var(--mono); color: var(--sec); }
+.fbar .nm { width: 70px; display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+.fbar .fx { font: italic 13px var(--display); color: var(--faint); }
+.fbar .a1 { color: var(--accent); } .fbar .a2 { color: var(--green); }
+.gridwrap { flex: 1; min-height: 0; overflow: hidden; margin: 0 12px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); }
+table.grid { border-collapse: collapse; table-layout: fixed; font: 13px var(--ui); font-variant-numeric: tabular-nums; background: var(--cell); }
+table.grid td, table.grid th { height: 25px; border-right: 1px solid var(--cell-line); border-bottom: 1px solid var(--cell-line); padding: 0 8px; white-space: nowrap; overflow: hidden; font-weight: 400; }
+table.grid th { background: var(--head); color: var(--faint); text-align: center; font-size: 11.5px; }
+table.grid th.hot { color: var(--accent); background: var(--accent-soft); }
+table.grid td.n { text-align: right; } table.grid td.b { font-weight: 600; } table.grid td.h { color: var(--muted); font-weight: 600; }
+table.grid td.given { background: var(--accent-faint); }
+table.grid td.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; max-width: 900px; }
+.asks div { background: var(--side); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.asks b { font: 600 15px var(--ui); } .asks span { font-size: 13.5px; color: var(--muted); }
+details { max-width: 720px; border-top: 1px solid var(--line); padding-top: 14px; }
+summary { cursor: pointer; font-weight: 600; font-size: 14.5px; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+details ul { margin: 10px 0 0; padding-left: 18px; color: var(--sec); font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 560px) { h1 { font-size: 30px; } h2 { font-size: 23px; } .page { gap: 52px; } }
+</style>
+
+<main class="page">
+  <header class="prose">
+    <h1>The Worksheets toolbar, put back to Pearson's</h1>
+    <p>Pearson's ribbon, control for control, drawn in the Studio look. Ask stays. The windows are drawn at the width of your screen; scroll sideways on a smaller one.</p>
+    <div class="theme" role="group" aria-label="Show the drawings in"><button type="button" data-t="dark">Dark</button><button type="button" data-t="light">Light</button></div>
+  </header>
+
+  <section class="screen">
+    <div class="prose"><h2>What the exam shows</h2><p>Pearson's spreadsheet, from the public CAS demo (item 5, the same item type as Exam 7).</p></div>
+    <img class="ref" src="pearson_sheet_item5.png" alt="Pearson's exam spreadsheet. The Home ribbon has Reset, Undo, Clipboard, Fonts, Alignment with Wrap Text and Merge and Center, Numbers, Styles, Cells and Editing.">
+  </section>
+
+  <section class="screen">
+    <div class="prose"><h2>1. What sits over the grid</h2><p>The ribbon tabs in 1A work: press Formulas, Data or View. An ochre dot is a control the app doesn't have yet.</p></div>
+    <div id="m1"></div>
+  </section>
+
+  <section class="screen">
+    <div class="prose"><h2>2. Where Ask goes</h2><p>Pearson has no Ask, so it sits either outside the exam's layout or inside it.</p></div>
+    <div id="m2"></div>
+  </section>
+
+  <section class="screen">
+    <div class="prose"><h2>3. When the other tabs arrive</h2><p>Home is what you use most. The other four tabs hold charts, auditing and data tools the app doesn't have yet.</p></div>
+    <div id="m3"></div>
+  </section>
+
+  <section class="screen">
+    <div class="prose"><h2>What I need from you</h2><p>A letter for each choice. My picks:</p></div>
+    <div class="asks">
+      <div><b>1A</b><span>Pearson's ribbon, group for group. What your hands learn here is what they do on the exam.</span></div>
+      <div><b>2A</b><span>Ask at the end of the tab row. Home stays exactly Pearson's.</span></div>
+      <div><b>3A</b><span>All five tabs, the missing parts built.</span></div>
+    </div>
+    <details><summary>How the toolbar changed without your say</summary><ul>
+      <li>On 15 November, option 2B ("one toolbar from the kit") was my pick, and your "I trust your picks" recorded it as yours.</li>
+      <li>It was built on 26 November, in <code>63a7646d</code>. Font, size, the merges and more went under the "…" menu.</li>
+      <li>It was never compared with Pearson's screen, though the capture above was already in the repository. The answer to "what am I losing" didn't say the toolbar would stop looking like the exam's. That was my mistake.</li>
+    </ul></details>
+    <details><summary>Considered and set aside</summary><ul>
+      <li>Today's row with labels added to Wrap and Merge: it's still a layout the exam doesn't have.</li>
+      <li>A second toolbar for practice sheets only: that's two toolbars to learn.</li>
+      <li>Pearson's white ribbon whatever the theme: on 29 November you asked for a toolbar that doesn't change between light and dark, and positions and labels are what build the habit, not colour.</li>
+      <li>Pearson's uppercase tab names: shown in Title Case under the app's copy rule. Say if you want them as on the exam.</li>
+    </ul></details>
+    <details><summary>Not read or not checked</summary><ul>
+      <li>Insert, Formulas, Data and View are drawn from the research note. Only Home was ever captured. They'll be captured from the live demo before building.</li>
+      <li>Whether the engine can do Double Underline and Indent wasn't checked, so both are marked as new.</li>
+      <li>Today's toolbar was not screenshotted for this page; your screenshot was the reference.</li>
+    </ul></details>
+  </section>
+</main>
+
+<script>
+const ICONS = {"undo-2":"<path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" />","redo-2":"<path d=\"m15 14 5-5-5-5\" /> <path d=\"M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13\" />","rotate-ccw":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" />","clipboard-paste":"<path d=\"M11 14h10\" /> <path d=\"M16 4h2a2 2 0 0 1 2 2v1.344\" /> <path d=\"m17 18 4-4-4-4\" /> <path d=\"M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113\" /> <rect x=\"8\" y=\"2\" width=\"8\" height=\"4\" rx=\"1\" />","scissors":"<circle cx=\"6\" cy=\"6\" r=\"3\" /> <path d=\"M8.12 8.12 12 12\" /> <path d=\"M20 4 8.12 15.88\" /> <circle cx=\"6\" cy=\"18\" r=\"3\" /> <path d=\"M14.8 14.8 20 20\" />","copy":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />","paintbrush":"<path d=\"m14.622 17.897-10.68-2.913\" /> <path d=\"M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z\" /> <path d=\"M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15\" />","bold":"<path d=\"M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8\" />","italic":"<line x1=\"19\" x2=\"10\" y1=\"4\" y2=\"4\" /> <line x1=\"14\" x2=\"5\" y1=\"20\" y2=\"20\" /> <line x1=\"15\" x2=\"9\" y1=\"4\" y2=\"20\" />","underline":"<path d=\"M6 4v6a6 6 0 0 0 12 0V4\" /> <line x1=\"4\" x2=\"20\" y1=\"20\" y2=\"20\" />","grid-3x3":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" /> <path d=\"M9 3v18\" /> <path d=\"M15 3v18\" />","paint-bucket":"<path d=\"M11 7 6 2\" /> <path d=\"M18.992 12H2.041\" /> <path d=\"M21.145 18.38A3.34 3.34 0 0 1 20 16.5a3.3 3.3 0 0 1-1.145 1.88c-.575.46-.855 1.02-.855 1.595A2 2 0 0 0 20 22a2 2 0 0 0 2-2.025c0-.58-.285-1.13-.855-1.595\" /> <path d=\"m8.5 4.5 2.148-2.148a1.205 1.205 0 0 1 1.704 0l7.296 7.296a1.205 1.205 0 0 1 0 1.704l-7.592 7.592a3.615 3.615 0 0 1-5.112 0l-3.888-3.888a3.615 3.615 0 0 1 0-5.112L5.67 7.33\" />","baseline":"<path d=\"M4 20h16\" /> <path d=\"m6 16 6-12 6 12\" /> <path d=\"M8 12h8\" />","align-left":"<path d=\"M21 5H3\" /> <path d=\"M15 12H3\" /> <path d=\"M17 19H3\" />","align-center":"<path d=\"M21 5H3\" /> <path d=\"M17 12H7\" /> <path d=\"M19 19H5\" />","align-right":"<path d=\"M21 5H3\" /> <path d=\"M21 12H9\" /> <path d=\"M21 19H7\" />","align-vertical-justify-start":"<rect width=\"14\" height=\"6\" x=\"5\" y=\"16\" rx=\"2\" /> <rect width=\"10\" height=\"6\" x=\"7\" y=\"6\" rx=\"2\" /> <path d=\"M2 2h20\" />","align-vertical-justify-center":"<rect width=\"14\" height=\"6\" x=\"5\" y=\"16\" rx=\"2\" /> <rect width=\"10\" height=\"6\" x=\"7\" y=\"2\" rx=\"2\" /> <path d=\"M2 12h20\" />","align-vertical-justify-end":"<rect width=\"14\" height=\"6\" x=\"5\" y=\"12\" rx=\"2\" /> <rect width=\"10\" height=\"6\" x=\"7\" y=\"2\" rx=\"2\" /> <path d=\"M2 22h20\" />","wrap-text":"<path d=\"m16 16-3 3 3 3\" /> <path d=\"M3 12h14.5a1 1 0 0 1 0 7H13\" /> <path d=\"M3 19h6\" /> <path d=\"M3 5h18\" />","merge":"<path d=\"m8 6 4-4 4 4\" /> <path d=\"M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22\" /> <path d=\"m20 22-5-5\" />","percent":"<line x1=\"19\" x2=\"5\" y1=\"5\" y2=\"19\" /> <circle cx=\"6.5\" cy=\"6.5\" r=\"2.5\" /> <circle cx=\"17.5\" cy=\"17.5\" r=\"2.5\" />","decimals-arrow-left":"<path d=\"m13 21-3-3 3-3\" /> <path d=\"M20 18H10\" /> <path d=\"M3 11h.01\" /> <rect x=\"6\" y=\"3\" width=\"5\" height=\"8\" rx=\"2.5\" />","decimals-arrow-right":"<path d=\"M10 18h10\" /> <path d=\"m17 21 3-3-3-3\" /> <path d=\"M3 11h.01\" /> <rect x=\"15\" y=\"3\" width=\"5\" height=\"8\" rx=\"2.5\" /> <rect x=\"6\" y=\"3\" width=\"5\" height=\"8\" rx=\"2.5\" />","a-arrow-up":"<path d=\"m14 11 4-4 4 4\" /> <path d=\"M18 16V7\" /> <path d=\"m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16\" /> <path d=\"M3.304 13h6.392\" />","a-arrow-down":"<path d=\"m14 12 4 4 4-4\" /> <path d=\"M18 16V7\" /> <path d=\"m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16\" /> <path d=\"M3.304 13h6.392\" />","sigma":"<path d=\"M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2\" />","funnel":"<path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z\" />","search":"<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />","arrow-down-wide-narrow":"<path d=\"m3 16 4 4 4-4\" /> <path d=\"M7 20V4\" /> <path d=\"M11 4h10\" /> <path d=\"M11 8h7\" /> <path d=\"M11 12h4\" />","eraser":"<path d=\"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21\" /> <path d=\"m5.082 11.09 8.828 8.828\" />","table-properties":"<path d=\"M15 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M21 9H3\" /> <path d=\"M21 15H3\" />","palette":"<path d=\"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\" /> <circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\" /> <circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\" /> <circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\" /> <circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","rows-3":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M21 9H3\" /> <path d=\"M21 15H3\" />","list-plus":"<path d=\"M16 5H3\" /> <path d=\"M11 12H3\" /> <path d=\"M16 19H3\" /> <path d=\"M18 9v6\" /> <path d=\"M21 12h-6\" />","list-minus":"<path d=\"M16 5H3\" /> <path d=\"M11 12H3\" /> <path d=\"M16 19H3\" /> <path d=\"M21 12h-6\" />","settings-2":"<path d=\"M14 17H5\" /> <path d=\"M19 7h-9\" /> <circle cx=\"17\" cy=\"17\" r=\"3\" /> <circle cx=\"7\" cy=\"7\" r=\"3\" />","sparkles":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /> <path d=\"M20 2v4\" /> <path d=\"M22 4h-4\" /> <circle cx=\"4\" cy=\"20\" r=\"2\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","chevron-right":"<path d=\"m9 18 6-6-6-6\" />","indent-increase":"<path d=\"M21 5H11\" /> <path d=\"M21 12H11\" /> <path d=\"M21 19H11\" /> <path d=\"m3 8 4 4-4 4\" />","indent-decrease":"<path d=\"M21 5H11\" /> <path d=\"M21 12H11\" /> <path d=\"M21 19H11\" /> <path d=\"m7 8-4 4 4 4\" />","snowflake":"<path d=\"m10 20-1.25-2.5L6 18\" /> <path d=\"M10 4 8.75 6.5 6 6\" /> <path d=\"m14 20 1.25-2.5L18 18\" /> <path d=\"m14 4 1.25 2.5L18 6\" /> <path d=\"m17 21-3-6h-4\" /> <path d=\"m17 3-3 6 1.5 3\" /> <path d=\"M2 12h6.5L10 9\" /> <path d=\"m20 10-1.5 2 1.5 2\" /> <path d=\"M22 12h-6.5L14 15\" /> <path d=\"m4 10 1.5 2L4 14\" /> <path d=\"m7 21 3-6-1.5-3\" /> <path d=\"m7 3 3 6h4\" />","chart-column":"<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" /> <path d=\"M18 17V9\" /> <path d=\"M13 17V5\" /> <path d=\"M8 17v-3\" />","chart-line":"<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" /> <path d=\"m19 9-5 5-4-4-3 3\" />","chart-pie":"<path d=\"M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z\" /> <path d=\"M21.21 15.89A10 10 0 1 1 8 2.83\" />","function-square":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <path d=\"M9 17c2 0 2.8-1 2.8-2.8V10c0-2 1-3.3 3.2-3\" /> <path d=\"M9 11.2h5.7\" />","zoom-in":"<circle cx=\"11\" cy=\"11\" r=\"8\" /> <line x1=\"21\" x2=\"16.65\" y1=\"21\" y2=\"16.65\" /> <line x1=\"11\" x2=\"11\" y1=\"8\" y2=\"14\" /> <line x1=\"8\" x2=\"14\" y1=\"11\" y2=\"11\" />","arrow-down-to-line":"<path d=\"M12 17V3\" /> <path d=\"m6 11 6 6 6-6\" /> <path d=\"M19 21H5\" />","table-2":"<path d=\"M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18\" />","shapes":"<path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\" /> <rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\" /> <circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\" />","home":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />","files":"<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />","calendar-days":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M16 14h.01\" /> <path d=\"M8 18h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M16 18h.01\" />","table":"<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" />","puzzle":"<path d=\"M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z\" />","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","bell":"<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" /> <path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />","panel-left":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />","panel-bottom":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 15h18\" />","panel-right":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M15 3v18\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","rotate-cw":"<path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" />","ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />","book-open":"<path d=\"M12 7v14\" /> <path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\" />"};
+const ic = (n, s = 15) => `<span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] ?? ''}</svg></span>`;
+const dd = `<span class="dd">${ic('chevron-down', 11)}</span>`;
+
+// ── frame ──
+const r = (icon, text, cls = '', end = '') => `<div class="r ${cls}">${icon ? ic(icon, 15) : ''}<span>${text}</span>${end}</div>`;
+const COL = `${r('home', 'Home')}${r('files', 'Files')}${r('calendar-days', 'Planner')}${r('table', 'Worksheets', 'on')}${r('graduation-cap', 'Study')}${r('layers', 'Flashcards')}
+  <div class="lbl"><span>Open</span><span>2</span></div>${r('table', 'BRO-01', 'on')}${r('book-open', 'Brosius notes')}
+  <div class="lbl"><span>Worksheets</span>${ic('ellipsis', 14)}</div>
+  ${r('chevron-down', 'Exam 7')}${r('chevron-down', 'Brosius', 'i')}${r('', 'BRO-01', 'ii on')}${r('', 'BRO-02', 'ii')}${r('', 'BRO-03', 'ii')}${r('chevron-right', 'Clark', 'i')}${r('chevron-right', 'Mack', 'i')}
+  <div class="foot">${r('puzzle', 'Tools and Extensions')}${r('settings', 'Settings')}</div>`;
+const TBAR = `<div class="tbar"><span class="mark"></span><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Help</span><span class="end"><span>${ic('search', 15)}</span><span>${ic('panel-left', 15)}</span><span>${ic('panel-bottom', 15)}</span><span>${ic('panel-right', 15)}</span><span>${ic('bell', 15)}</span></span></div>`;
+const win = (h, sheet, cls = '') => `<div class="scroller"><div class="win ${cls}" style="--h:${h}px">${TBAR}<div class="body"><div class="col">${COL}</div><div class="main"><div class="tabs"><span class="tab">${ic('book-open', 14)}Brosius notes</span><span class="tab on">${ic('table', 14)}BRO-01</span></div><div class="sheet">${sheet}</div></div></div></div></div>`;
+
+// ── the sheet: his BRO-01, numbers from his screenshot (a = 5.6, b = 1.52, 5.6 + 1.52 × 28 = 48.16) ──
+const Q = `<div class="q"><span class="k">Brosius · 2.50 points</span><h4>Least squares development and its hidden credibility weighting</h4><p>Fit L(x) = a + bx to the five pairs and estimate the 24-month losses for accident year 2024, reported at 28 at 12 months.</p></div>`;
+const FBAR = `<div class="fbar"><span class="nm">G4${dd}</span><span class="fx">fx</span><span>=<span class="a1">G2</span>+<span class="a2">F2</span>*28</span></div>`;
+const colName = (i) => String.fromCharCode(65 + i);
+const CELLS = {
+  A1: ['Accident year', 'h given'], B1: ['Reported at 12 mo (x)', 'h n given'], C1: ['Reported at 24 mo (y)', 'h n given'],
+  A2: ['2019', 'given'], B2: ['10', 'n given'], C2: ['22', 'n given'], A3: ['2020', 'given'], B3: ['15', 'n given'], C3: ['26', 'n given'],
+  A4: ['2021', 'given'], B4: ['20', 'n given'], C4: ['38', 'n given'], A5: ['2022', 'given'], B5: ['25', 'n given'], C5: ['42', 'n given'],
+  A6: ['2023', 'given'], B6: ['30', 'n given'], C6: ['52', 'n given'],
+  E1: ['Part a', 'b'], F1: ['b', 'n'], G1: ['a', 'n'], F2: ['1.52', 'n'], G2: ['5.60', 'n'], E4: ['AY 2024 at 24 mo'], G4: ['48.16', 'n sel'],
+  E6: ['Part b', 'b'], E7: ['E[Y]'], F7: ['36.00', 'n'],
+};
+const W = [110, 160, 160, 40, 130, 84, 84, 84, 84, 84, 84, 84, 84, 84];
+const grid = (rows) => {
+  let h = `<table class="grid"><colgroup><col style="width:36px">${W.map((w) => `<col style="width:${w}px">`).join('')}</colgroup><tr><th></th>${W.map((_, i) => `<th class="${i === 6 ? 'hot' : ''}">${colName(i)}</th>`).join('')}</tr>`;
+  for (let n = 1; n <= rows; n++) { h += `<tr><th class="${n === 4 ? 'hot' : ''}">${n}</th>`; for (let c = 0; c < W.length; c++) { const v = CELLS[colName(c) + n]; h += `<td class="${v ? v[1] ?? '' : ''}">${v ? v[0] : ''}</td>`; } h += '</tr>'; }
+  return h + '</table>';
+};
+const sheet = (ribbon, rows = 8) => `${Q}${ribbon}${FBAR}<div class="gridwrap">${grid(rows)}</div>`;
+
+// ── ribbon pieces ──
+const s = (icon, label = '', cls = '') => `<span class="s ${label ? '' : 'i'} ${cls}">${icon ? ic(icon, 15) : ''}${label}</span>`;
+const bg = (icon, label, cls = '') => `<span class="bg ${cls}">${ic(icon, 20)}<span>${label}</span></span>`;
+const g = (label, inner) => `<div class="g"><div class="gi">${inner}</div><div class="gl">${label}</div></div>`;
+const c2 = (...rows) => `<div class="c2">${rows.map((x) => `<div class="rw">${x}</div>`).join('')}</div>`;
+const TABS = ['Home', 'Insert', 'Formulas', 'Data', 'View'];
+const ASK = `<span class="ask">${ic('sparkles', 14)}Ask</span>`;
+
+const HOME = (askGroup = false) => [
+  g('Reset sheet', bg('rotate-ccw', 'Reset')),
+  g('Undo', c2(s('undo-2') + dd, s('redo-2') + dd)),
+  g('Clipboard', bg('clipboard-paste', 'Paste', 'new') + c2(s('scissors', '', 'new') + s('copy', '', 'new'), s('paintbrush'))),
+  g('Fonts', c2(`<span class="box" style="width:116px">Aptos Narrow${dd}</span><span class="box" style="width:50px">11${dd}</span>${s('a-arrow-up')}${s('a-arrow-down')}`,
+                `${s('bold', '', 'on')}${s('italic')}${s('underline')}<span class="s i new" style="text-decoration:underline double">U</span>${s('grid-3x3')}${dd}${s('paint-bucket')}${dd}${s('baseline')}${dd}`)),
+  g('Alignment', c2(`${s('align-vertical-justify-start')}${s('align-vertical-justify-center')}${s('align-vertical-justify-end')}${s('rotate-cw')}${dd}`,
+                    `${s('align-left')}${s('align-center')}${s('align-right')}${s('indent-decrease', '', 'new')}${s('indent-increase', '', 'new')}`)
+    + c2(s('wrap-text', 'Wrap Text'), s('merge', 'Merge &amp; Center') + dd)),
+  g('Numbers', c2(`<span class="box" style="width:110px">General${dd}</span>`, `${s('percent')}<span class="s i new" style="font-weight:700">,</span>${s('decimals-arrow-right')}${s('decimals-arrow-left')}`)),
+  g('Styles', bg('table-properties', 'Conditional<br>Format', 'new') + bg('table-2', 'Format<br>Table', 'new') + bg('palette', 'Cell<br>Styles', 'new')),
+  g('Cells', bg('list-plus', 'Insert') + bg('list-minus', 'Delete', 'new') + bg('settings-2', 'Format', 'new')),
+  g('Editing', c2(s('sigma', 'Sum') + dd, s('arrow-down-to-line', 'Fill', 'new') + dd, '') + c2(s('funnel', 'Sort &amp; Filter') + dd, s('search', 'Find') + dd, s('eraser', 'Clear') + dd)),
+  askGroup ? g('Ask', bg('sparkles', 'Ask About<br>Selection')) : '',
+].join('');
+const OTHER = {
+  Insert: g('Tables', bg('table-2', 'Table', 'new')) + g('Charts', bg('chart-column', 'Column', 'new') + bg('chart-line', 'Line', 'new') + bg('chart-pie', 'Pie', 'new') + c2(s('', 'Bar', 'new') + dd, s('', 'Scatter', 'new') + dd, s('', 'More Charts…', 'new'))) + g('Illustrations', bg('shapes', 'Shapes', 'new')),
+  Formulas: g('Function library', bg('sigma', 'AutoSum') + bg('function-square', 'Insert<br>Function') + c2(s('', 'Financial') + dd, s('', 'Logical') + dd, s('', 'Date &amp; Time') + dd) + c2(s('', 'Lookup &amp; Reference') + dd, s('', 'Math &amp; Trig') + dd, s('', 'Statistical') + dd) + c2(s('', 'Engineering') + dd, s('', 'Information') + dd, s('', 'Database') + dd)) + g('Formula auditing', c2(s('', 'Trace Precedents', 'new'), s('', 'Trace Dependents', 'new'), s('', 'Show Formulas', 'new'))),
+  Data: g('Sort and filter', bg('arrow-down-wide-narrow', 'Sort') + bg('funnel', 'Filter') + c2(s('', 'Clear'), s('', 'Reapply'))) + g('Data tools', bg('table-properties', 'Text to<br>Columns', 'new') + bg('eraser', 'Remove<br>Duplicates', 'new')) + g('Outline', bg('rows-3', 'Group', 'new') + bg('rows-3', 'Ungroup', 'new')),
+  View: g('Show', c2(s('', 'Headings'), s('', 'Gridlines'))) + g('Zoom', bg('zoom-in', 'Zoom', 'new') + bg('search', '100%', 'new')) + g('Window', bg('snowflake', 'Freeze<br>Panes')),
+};
+const tabsRow = (id, on, { ask = true, later = [] } = {}) => `<div class="rtabs" role="tablist" aria-label="Ribbon">${TABS.map((t) => `<button type="button" role="tab" class="rt ${t === on ? 'on' : ''} ${later.includes(t) ? 'later' : ''}" aria-selected="${t === on}" data-rib="${id}" data-tab="${t}" ${later.includes(t) ? 'disabled' : ''}>${t}</button>`).join('')}${ask ? ASK : ''}</div>`;
+const ribbon = (id, opts = {}) => `<div class="rib" id="${id}">${tabsRow(id, 'Home', opts)}<div class="rbody">${HOME(opts.askGroup)}</div></div>`;
+const oneLine = () => `<div class="rib">${tabsRow('r1b', 'Home')}<div class="line1">${s('rotate-ccw', 'Reset')}<span class="vsep"></span>${s('undo-2')}${s('redo-2')}<span class="vsep"></span>${s('clipboard-paste', '', 'new')}${s('paintbrush')}<span class="vsep"></span><span class="box" style="width:112px">Aptos Narrow${dd}</span>&nbsp;<span class="box" style="width:48px">11${dd}</span>&nbsp;${s('bold', '', 'on')}${s('italic')}${s('underline')}${s('grid-3x3')}${s('paint-bucket')}${s('baseline')}<span class="vsep"></span>${s('align-left')}${s('align-center')}${s('align-right')}${s('wrap-text', 'Wrap Text')}${s('merge', 'Merge &amp; Center')}<span class="vsep"></span><span class="box" style="width:90px">General${dd}</span>&nbsp;${s('percent')}${s('decimals-arrow-right')}<span class="vsep"></span>${s('sigma', 'Sum')}${s('funnel')}${s('search')}</div></div>`;
+
+const opt = (tag, name, pick, mock, why) => `<div class="opt"><div class="opt-h"><span class="tag">${tag}</span><h3>${name}</h3>${pick ? '<span class="pick">Claude\'s pick</span>' : ''}</div>${mock}<p class="why">${why}</p></div>`;
+const ribOnly = (inner) => `<div class="scroller"><div class="win short" style="padding:12px 0">${inner}</div></div>`;
+
+document.getElementById('m1').innerHTML =
+  opt('1A', "Pearson's ribbon, group for group", true, win(600, sheet(ribbon('r1a'))),
+    "<b>You get</b> Pearson's tabs and groups, in Pearson's order, with Pearson's labels, and nothing under a \"…\" menu. On a sheet of your own, Reset isn't there. <b>It costs</b> about 140 px of height, and 13 controls to build.")
+  + opt('1B', "The same controls on one line", false, win(600, sheet(oneLine(), 10)),
+    "<b>You get</b> Pearson's order and labels at a third of the height. <b>It costs</b> Pearson's shape: nothing sits where it does on the exam, and Styles and Cells move to other tabs.");
+
+document.getElementById('m2').innerHTML =
+  opt('2A', 'At the end of the tab row, on every tab', true, ribOnly(ribbon('r2a')),
+    "<b>You get</b> Home exactly as Pearson has it, and Ask from any tab, in the one place the exam leaves empty. It works as today: the selected cells go to the chat, and nothing is sent.")
+  + opt('2B', 'As the last group on Home', false, ribOnly(ribbon('r2b', { ask: false, askGroup: true })),
+    "<b>You get</b> a labelled button where Excel puts Copilot. <b>It costs</b> a group the exam doesn't have on the tab you use most, and Ask only on Home.");
+
+document.getElementById('m3').innerHTML =
+  opt('3A', 'All five tabs at once', true, ribOnly(ribbon('r3a')),
+    "<b>You get</b> every tab you'd reach for on the exam, working the first day. Press a tab to see it. <b>It costs</b> the most building: charts, formula auditing, Text to Columns, Remove Duplicates and grouping.")
+  + opt('3B', 'Home first, the rest as their parts work', false, ribOnly(ribbon('r3b', { later: ['Insert', 'View'] })),
+    "<b>You get</b> the fix to Home sooner. Formulas and Data follow with what works today. <b>It costs</b> a while with Insert and View greyed out.");
+
+// the ribbon tabs switch
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.rt'); if (!b || b.disabled) return;
+  const rib = document.getElementById(b.dataset.rib); if (!rib) return;
+  rib.querySelectorAll('.rt').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+  const t = b.dataset.tab;
+  rib.querySelector('.rbody').innerHTML = t === 'Home' ? HOME(rib.id === 'r2b') : OTHER[t];
+});
+// dark or light
+const setT = (t) => { document.documentElement.dataset.theme = t; document.querySelectorAll('.theme button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t)); };
+setT(matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', () => setT(b.dataset.t)));
+</script>
