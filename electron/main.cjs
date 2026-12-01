@@ -2547,8 +2547,8 @@ ipcMain.handle('database:all', timedDbHandler('database:all', async (_event, sql
 }));
 
 // ── database:isOpen ──
-// Check if a database is currently open.
-ipcMain.handle('database:isOpen', async () => {
+// Check if a database is currently open. (database:undo is its own module, beside it.)
+require('./undoBridge.cjs').setupUndoBridge(ipcMain, databaseManager, extensionDatabaseManager, normalizeDatabaseError); ipcMain.handle('database:isOpen', async () => {
   return { isOpen: databaseManager.isOpen };
 });
 

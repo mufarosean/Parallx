@@ -2083,71 +2083,97 @@ same issue exists with the classification of emails read through budget
 extension, there is no transparency, no progress report, no nothing."
 And of one index every tool feeds: "so far I like idea #2."
 
-- *One registration.* A tool that is on tells the companion four things
-  through `api.companion`: what it holds (records), what it expects
-  (things with a time), what happened in its work (an event), and a run
-  of its own AI work as it goes. Everything it registers is disposed with
-  it: turned off, its records and expectations are gone at once, with no
-  restart; what it wrote to the Record stays (seen in the app, on a tiny
-  extension the probe installs).
+- *One registration.* A tool that is on tells the companion what it
+  holds (records), what it expects (things with a time), what happened in
+  its work (an event), and a run of its own AI work as it goes: through
+  `api.companion` (Flashcards, Budget, Study) or the same service
+  directly (Planner, a built-in). Everything it registers is disposed
+  with it: turned off, its records and expectations are gone at once,
+  with no restart; what it wrote to the Record stays (seen in the app, on
+  a tiny extension the probe installs, and for the four tools' records).
+  None of the four sends an event yet; only the probe's extension does.
 - *The AI and search read every tool's records.* Two read-only tools for
   the model, `companion_search_records` and `companion_expectations`,
   and one Quick Open source. They read whatever is registered at that
-  moment; the typed words go to each tool's own search. With no tool on
-  they say so (seen in the app in real chat turns with a stand-in model,
-  and in Quick Open).
-- *What a tool expects.* Shown with its state: due once its time has
-  passed, pending before, or what the tool itself says. The loop does not
-  act on these yet; that is piece 4.
+  moment; the typed words go to each tool's own search. Seen in the app,
+  in chat turns with a stand-in model and in Quick Open: with a tool on
+  its records are given; turned off, they no longer are. With every
+  optional tool off the two tools answer without error (seen in the app,
+  their handlers called directly); the words they say then are
+  unit-tested only.
+- *What a tool expects.* Given to the model and to the service with its
+  state: due once its time has passed, pending before, or what the tool
+  itself says. No screen shows them to him yet. The loop does not act on
+  them; that is piece 4.
 - *The four tools.* Planner: tasks, a link for a task
   (`parallx://planner/task/<id>`), and an open task with a time as
-  expected. Flashcards: cards, and the review that is due, counted as its
-  own screen counts "Due now". Budget: transactions, each recurring
-  bill's next due date. Study: sessions and subjects, and each plan's
-  exam date. Seen in the app: a task, a card, a subject and a
+  expected. Flashcards: cards, and the review that is due, counted as
+  cards in learning or review whose time has come, leaving out decks
+  studied apart (it equals the "Due now" number Flashcards' own chat tool
+  gives only when no deck is studied apart). Budget: transactions, each
+  recurring bill's next due date. Study: sessions and subjects, and each
+  plan's exam date. Seen in the app: a task, a card, a subject and a
   transaction found; the task's, the cards' and the bill's expectation.
   Study's exam date is read in code only: no test and no probe line.
+  Whether a task's link opens the task was not seen (only that it has
+  one).
 - *Budget's reading of emails, live.* A sync is one run in the Record:
-  that it began, how many emails, each email as it is read with its
-  subject and what it was taken to be, what was recorded from it (a
-  purchase at which merchant, how much), and how it ended (counts, or the
-  real error). Seen in the app with a stand-in Gmail server and a
-  stand-in model, read while the model was held on the third of six
-  emails; the Feed showed it untouched.
+  that it began; how many emails were fetched; each new email once the
+  model has classified it, with its subject, its sender and what it was
+  taken to be; what was recorded from it (a purchase at which merchant
+  and how much); and how it ended (counts, or the sync's own error). An
+  email already read, or one the model stalled on, has no line. Seen in
+  the app with a stand-in Gmail server and a stand-in model, read while
+  the model was held on the third of six emails; the Feed showed it
+  untouched. The amount was missing from the line in that run (a wrong
+  field name, found by the claim check and fixed since; the fix is not
+  seen in the app).
 
 **Where it lives.** `src/api/companionApi.ts` (the API),
 `src/services/companion/companionTools.ts` (the registry) and
 `companionReaders.ts` (the two tools and the Quick Open source);
 `src/built-in/planner/plannerCompanion.ts`, `ext/flashcards/companion.js`,
 `ext/budget/companion.js`, `ext/study/src/73-companion.js`. The authoring
-guide has it as section 4.18. The core names no tool.
+guide has it as section 4.18. The core names no tool in code or in what
+the model reads; three doc comments use a tool's nouns as examples.
 
 **How piece 2 was checked.**
 
-- *The acceptance probe* `tests/probes/companion-tools-acceptance.mjs`,
-  written by a verifier from his words before the build (`816629f90`,
-  the build made meanwhile in a separate working copy the verifier did
-  not see); a skeptic found four checks that could pass wrongly and the
-  verifier tightened them before the build was run against it
-  (`365f9c0b4`: 85 checks, 73 failing on the app as it was). The builder
-  did not edit it. **On the final build: 85 ok, 0 failing.** Piece 1's
-  probe, run again after piece 2: 92 ok, 0 failing.
-- *Unit tests:* 13 new, on a real SQLite database for the Record.
+- *The acceptance probe* `tests/probes/companion-tools-acceptance.mjs`
+  was written by a verifier from his words while the build was being
+  made in a separate worktree, not before it: the build's first commit
+  (`c0ae755f5`) is 16 minutes older than the probe's (`816629f90`). A
+  skeptic then challenged it and the verifier rewrote eight checks and
+  added one (`365f9c0b4`: 85 checks, 73 failing on the app as it was).
+  The build was changed three times after the probe existed, to meet it.
+  The builder did not edit the probe; that rests on the commit messages,
+  every commit having one author. **First run of the build: 84 of 85**
+  (the one failure was a wording the probe's word list did not accept;
+  the app's wording was changed). **On the final build: 85 ok, 0
+  failing.** Piece 1's probe, run after the merge and before the review's
+  fixes: 92 ok; it is run again at the end of piece 3.
+- *Unit tests:* 15 new in one file (9 on a real SQLite database for the
+  Record, 6 on the tools' shaping and search); none for Study.
 - *Independent review* (correctness and modularity; no new surface, so no
   UI reviewer), each finding challenged by a skeptic. Three confirmed and
   fixed: a bill's due date was UTC midnight, the day before west of UTC;
   Quick Open saw only each tool's latest records; a Study subject did
-  nothing when chosen.
+  nothing when chosen (this last fix is read in code only).
+- *The claim check* of this entry found fifteen statements wrong or
+  overstated and two faults in the code, both fixed: Budget's amount was
+  never written; Flashcards' and Budget's search wanted the words
+  together as typed, so two words apart found nothing.
 
 **Decided in piece 2, for him to overrule.**
 
 - Records are read fresh from the tool each time; nothing is copied into
-  the index. So chat finds a tool's records by its own search (the words
-  typed), not by meaning. Indexing them for meaning is not built.
+  the index. So chat finds a tool's records by the words typed (each word
+  somewhere in the record), not by meaning. Indexing them for meaning is
+  not built.
 - A source that does not answer in four seconds is left out of that
   search.
-- Budget puts each email's subject line in the Record. It stays on this
-  machine.
+- Budget puts each email's subject line, its sender's address and the
+  merchant recorded into the Record. It stays on this machine.
 - The two reader tools are always offered to the model, whether or not
   any tool has registered.
 
@@ -2156,6 +2182,28 @@ Budget is turned off is never closed in the Record. Flashcards' "next
 card falls due" counts decks studied apart, its due count does not. The
 doc comments of the seam use example nouns that belong to tools (a task,
 a card); the code and the model-facing text do not.
+
+**Mock-ups of the companion's surfaces, 2026-12-01 (waiting for his
+letters).** His words: "as you work, I have not seen any mock ups of the
+new UI, why is that?" None had been made: the Feed tab was built from
+his words with no bar read and no choices drawn, which is not the order
+for a surface. Drawn since, in the app's look, with what is built as
+option A: https://claude.ai/artifact/3Nv4pKfCgTabRD7wYZLkVj
+
+| Choice | Options | Claude's pick | His pick |
+|---|---|---|---|
+| 1. How a run reads in the Feed | A a line for every step (built) · B one card per run, steps in plain words · C a conversation | 1B | |
+| 2. Where he speaks to a run and takes one back | A at the foot of the Feed (built) · B on the run's card | 2B | |
+| 3. Where the companion lives | A a fifth tab of Agents (built) · B one Companion page in place of Now and Feed · C a live line in the status bar, as well | 3B | |
+| 4. How it speaks first (piece 4) | A a card in Companion · B a notice over his work · C on Home | 4C | |
+| 5. Where he sees what is expected | A Coming Up on the Companion page · B on Home only · C nowhere (built) | 5A | |
+| 6. Where he sees what it has learned (piece 5) | A a Learned page · B notes in the Feed | 6A | |
+
+The options rest on the six papers read on 2026-11-30, on measurements
+of the built Feed (13 rows for one run; each call shown twice) and on
+judgment. No product's page and no interface guideline was read: this
+environment cannot open them. Until he picks, pieces 3 to 5 build what is
+behind the screen and keep what they show to the Feed as built.
 
 ### AI chat: message times, model speed, dates on old chats
 

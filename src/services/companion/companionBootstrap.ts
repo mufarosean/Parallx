@@ -16,6 +16,8 @@ import { IWorkflowService } from '../workflows/workflowService.js';
 import { setUnofferedToolHooks } from '../../openclaw/openclawUnofferedTool.js';
 import { CompanionService, ICompanionService } from './companionService.js';
 import { createCompanionTools, registerRecordsQuickOpen } from './companionReaders.js';
+import type { IUndoBridge } from './companionUndo.js';
+import { onDidRecordCheckpoint, readFileNow, restoreFile } from '../fileCheckpointService.js';
 import { ILinkResolverService } from '../../links/linkResolverService.js';
 
 /** How long a prompt handed to chat is waited for to start. */
@@ -33,6 +35,14 @@ export function bootstrapCompanion(services: ServiceCollection): IDisposable[] {
     disposables.push(db.onDidOpen(() => companion.attachDatabase(db)));
     disposables.push(db.onDidClose(() => companion.detachDatabase()));
   }
+
+  // Undo: the database layer notes what a call changes (and how to reverse
+  // it); the checkpoint service says what a file held before.
+  const bridge = (globalThis as { parallxElectron?: { database?: { undo?: IUndoBridge['undo'] } } }).parallxElectron?.database;
+  companion.undo.attach(
+    typeof bridge?.undo === 'function' ? { undo: (op, id, opts) => bridge.undo!(op, id, opts) } : undefined,
+    { onDidRecordCheckpoint, readFileNow, restoreFile },
+  );
 
   const routines = services.tryGet(IWorkflowService);
   if (routines) {
@@ -98,6 +108,26 @@ export function bootstrapCompanion(services: ServiceCollection): IDisposable[] {
       category: 'Companion',
       handler: async (_accessor, reason?: unknown) => {
         await companion.wake(typeof reason === 'string' ? reason : undefined);
+      },
+    }));
+    disposables.push(commands.registerCommand({
+      id: 'companion.undoEntry',
+      title: 'Companion: Take Back One Change',
+      category: 'Companion',
+      handler: async (_accessor, args?: unknown) => {
+        const a = (args ?? {}) as { entryId?: unknown; force?: unknown };
+        if (typeof a.entryId !== 'number') throw new Error('companion.undoEntry needs { entryId }.');
+        return companion.undo.entry(a.entryId, { force: a.force === true });
+      },
+    }));
+    disposables.push(commands.registerCommand({
+      id: 'companion.undoRun',
+      title: 'Companion: Take Back A Run',
+      category: 'Companion',
+      handler: async (_accessor, args?: unknown) => {
+        const a = (args ?? {}) as { attemptId?: unknown; runId?: unknown; force?: unknown };
+        if (typeof a.attemptId !== 'string' && typeof a.runId !== 'string') throw new Error('companion.undoRun needs { attemptId } or { runId }.');
+        return companion.undo.run({ ...(typeof a.attemptId === 'string' ? { attemptId: a.attemptId } : {}), ...(typeof a.runId === 'string' ? { runId: a.runId } : {}) }, { force: a.force === true });
       },
     }));
     disposables.push(commands.registerCommand({

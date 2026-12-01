@@ -108,6 +108,7 @@ class AsyncDatabaseManager {
   all(sql, params = []) { return call('db', 'all', [sql, params]); }
   runTransaction(operations) { return call('db', 'runTransaction', [operations]); }
   dropToolData(migrationPrefix, tablePrefix) { return call('db', 'dropToolData', [migrationPrefix, tablePrefix]); }
+  undo(op, captureId, opts) { return call('db', 'undo', [op, captureId, opts]); }
 }
 
 // ─── Async extension-database proxy ─────────────────────────────────────────
@@ -140,6 +141,7 @@ class AsyncExtensionDatabaseManager {
   get(extensionId, sql, params = []) { return call('extDb', 'get', [extensionId, sql, params]); }
   all(extensionId, sql, params = []) { return call('extDb', 'all', [extensionId, sql, params]); }
   runTransaction(extensionId, operations) { return call('extDb', 'runTransaction', [extensionId, operations]); }
+  undoAll(op, captureId, opts) { return call('extDb', 'undoAll', [op, captureId, opts]); }
 }
 
 const databaseManager = new AsyncDatabaseManager();

@@ -14,6 +14,10 @@ export interface IRunTapHost {
   rewrite(entry: IRecordEntry): Promise<void>;
   /** A chat that continues an attempt did something worth a fresh check. */
   onChatProgress(binding: IRunBinding): void;
+  /** Start noting what the next tool call changes; undefined when it cannot be noted. */
+  beginCapture?(): Promise<string | undefined>;
+  /** Stop noting; gives how many things the call changed. */
+  endCapture?(captureId: string): Promise<number>;
 }
 
 interface LiveEntry {
@@ -29,6 +33,8 @@ interface Bound {
   readonly live: Map<'said' | 'thought', LiveEntry>;
   /** What the owner said to this run, each after the message that was last then. */
   readonly spoken: Array<{ after: number; content: string; sent: boolean }>;
+  /** The capture open for the tool call under way, when its changes are being noted. */
+  capture?: string;
   /** How long the conversation was at the run's latest model call. */
   callLength: number;
   recheck?: ReturnType<typeof setTimeout>;
@@ -126,6 +132,8 @@ export class CompanionRunTap {
       text: `${tool} ${shortArgs(args)}`.trim(),
       data,
     });
+    // From here until its result, what the call changes is noted so it can be taken back.
+    try { bound.capture = await this._host.beginCapture?.(); } catch { bound.capture = undefined; }
   }
 
   /**
@@ -150,10 +158,18 @@ export class CompanionRunTap {
   async toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }): Promise<void> {
     const bound = sessionId ? this._bound.get(sessionId) : undefined;
     if (!bound) return;
+    // What the call changed, so it can be taken back later.
+    const capture = bound.capture;
+    bound.capture = undefined;
+    let changes = 0;
+    if (capture) { try { changes = (await this._host.endCapture?.(capture)) ?? 0; } catch { changes = 0; } }
     await this._host.append({
       kind: 'result', actor: tool, ...this._ids(bound),
       text: clip(String(result.content ?? ''), RESULT_MAX),
-      data: { tool, isError: result.isError === true, origin: bound.binding.origin },
+      data: {
+        tool, isError: result.isError === true, origin: bound.binding.origin,
+        ...(capture && changes > 0 ? { capture, changes } : {}),
+      },
     });
     if (bound.chat) this._scheduleRecheck(bound);
   }

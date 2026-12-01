@@ -17,6 +17,10 @@ const TEXT_MAX = 1_200;
 
 /** The mounted feed, for the Send command. */
 let _send: (() => void) | undefined;
+/** The mounted feed's undo, for its commands: one call's changes, a whole run, or the last refused one anyway. */
+let _undo: ((what: { entryId?: number; attemptId?: string; anyway?: boolean }) => void) | undefined;
+
+export function undoFromFeed(what: { entryId?: number; attemptId?: string; anyway?: boolean }): void { _undo?.(what); }
 
 function companionOf(api: ParallxApi): CompanionService | undefined {
   return api.services.has(ICompanionService) ? api.services.get<CompanionService>(ICompanionService) : undefined;
@@ -100,6 +104,60 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
   const more = createBlock(foot, 'div', { className: 'agents-feed__more' });
   let continueBtn: HTMLElement | undefined;
   let continueFor: string | undefined;
+  // Undo: a button on each row whose call changed something, one for the
+  // latest run that did, and "anyway" after one was held back by a conflict.
+  const undoable = new Map<string, { entryId: number; attemptId?: string; button: HTMLElement }>();
+  let undoRunBtn: HTMLElement | undefined;
+  let undoRunFor: string | undefined;
+  let anywayBtn: HTMLElement | undefined;
+  let refused: { entryId?: number; attemptId?: string } | undefined;
+  let runningAttempt: string | undefined;
+
+  const showUndoRun = (): void => {
+    // The latest run with something still to take back, once it is no longer going.
+    let wanted: string | undefined;
+    for (const u of undoable.values()) if (u.attemptId && u.attemptId !== runningAttempt) wanted = u.attemptId;
+    if (wanted === undoRunFor) return;
+    undoRunBtn?.remove();
+    undoRunBtn = undefined;
+    undoRunFor = wanted;
+    if (wanted) {
+      undoRunBtn = createButton(more, {
+        id: 'agents.feed.undoRun',
+        command: 'agents.feed.undoRun',
+        args: [{ attemptId: wanted }],
+        label: 'Undo This Run',
+        icon: 'undo-2',
+        kind: 'secondary',
+        size: 'sm',
+        title: 'Take back everything the latest run changed',
+      });
+    }
+  };
+  const showAnyway = (): void => {
+    anywayBtn?.remove();
+    anywayBtn = undefined;
+    if (!refused) return;
+    anywayBtn = createButton(more, {
+      id: 'agents.feed.undoAnyway',
+      command: 'agents.feed.undoAnyway',
+      label: 'Undo Anyway',
+      icon: 'undo-2',
+      kind: 'secondary',
+      size: 'sm',
+      title: 'Take back the rest, and leave what has changed since as it is now',
+    });
+  };
+  /** A change was taken back: its row no longer offers it. */
+  const forget = (captures: readonly unknown[]): void => {
+    for (const c of captures) {
+      const u = undoable.get(String(c));
+      if (!u) continue;
+      u.button.remove();
+      undoable.delete(String(c));
+    }
+    showUndoRun();
+  };
 
   let disposed = false;
   /** The attempt his words go to: the one running, else the latest not done. */
@@ -124,6 +182,31 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     createBlock(row, 'span', { className: 'agents-feed__who', text: who(entry) });
     const text = createBlock(row, 'span', { className: 'agents-feed__text', text: wordsOf(entry) });
     rows.set(entry.id, { row, text });
+    const capture = entry.kind === 'result' ? entry.data?.['capture'] : undefined;
+    const changes = Number(entry.data?.['changes'] ?? 0);
+    if (typeof capture === 'string' && changes > 0) {
+      const tool = typeof entry.data?.['tool'] === 'string' ? entry.data['tool'] as string : 'this call';
+      const button = createButton(row, {
+        id: `agents.feed.undoEntry.${entry.id}`,
+        command: 'agents.feed.undoEntry',
+        args: [entry.id],
+        label: 'Undo',
+        icon: 'undo-2',
+        kind: 'ghost',
+        size: 'sm',
+        title: `Take back what ${tool} changed (${changes} ${changes === 1 ? 'change' : 'changes'})`,
+      });
+      button.setAttribute('aria-label', `Undo what ${tool} changed`);
+      undoable.set(capture, { entryId: entry.id, ...(entry.attemptId ? { attemptId: entry.attemptId } : {}), button });
+      showUndoRun();
+    }
+    const undid = entry.data?.['undid'];
+    if (Array.isArray(undid)) { forget(undid); if (refused) { refused = undefined; showAnyway(); } }
+    // An undo that was held back, wherever it was asked from, can be done anyway from here.
+    if (entry.data?.['undoRefused'] === true) {
+      const asked = entry.data['asked'] as { entryId?: number; attemptId?: string } | undefined;
+      if (asked && (typeof asked.entryId === 'number' || typeof asked.attemptId === 'string')) { refused = asked; showAnyway(); }
+    }
     if (rows.size > SHOWN) {
       const first = rows.keys().next().value as number;
       rows.get(first)?.row.remove();
@@ -137,6 +220,8 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     const running = views.find((v) => v.running && v.attemptId);
     const unmet = [...views].reverse().find((v) => v.state === 'due' && v.attemptId && !v.running);
     target = running?.attemptId ?? unmet?.attemptId;
+    runningAttempt = running?.attemptId;
+    showUndoRun();
     // The field is there only while there is a run to speak to. It is never
     // taken from under someone who is in it or has words in it.
     const inUse = say.contains(document.activeElement) || input.value.trim().length > 0;
@@ -169,6 +254,25 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
   const refresh = (): void => {
     void companion.listExpectations().then(showState).catch(() => { /* the feed still shows the record */ });
   };
+
+  _undo = (what) => {
+    const ask = what.anyway ? refused : what;
+    if (!ask || (ask.entryId === undefined && !ask.attemptId)) return;
+    const force = what.anyway === true;
+    const work = ask.entryId !== undefined
+      ? companion.undo.entry(ask.entryId, { force })
+      : companion.undo.run({ attemptId: ask.attemptId! }, { force });
+    void work.then((result) => {
+      if (disposed) return;
+      const held = result.conflicts.length;
+      refused = held > 0 && result.undone === 0 && !force ? ask : undefined;
+      status.textContent = refused
+        ? `Nothing was taken back: ${held} ${held === 1 ? 'thing has' : 'things have'} changed since (${result.conflicts.slice(0, 3).map((c) => `${c.what}: ${c.why}`).join('; ')}).`
+        : `${result.undone} ${result.undone === 1 ? 'change' : 'changes'} taken back${held ? `, ${held} left as they are now` : ''}.`;
+      showAnyway();
+    }).catch((err) => { status.textContent = `It could not be taken back: ${err instanceof Error ? err.message : String(err)}`; });
+  };
+  const myUndo = _undo;
 
   _send = () => {
     const words = input.value.trim();
@@ -207,6 +311,7 @@ export function mountFeed(host: HTMLElement, api: ParallxApi): IDisposable {
     dispose(): void {
       disposed = true;
       if (_send === mySend) _send = undefined;
+      if (_undo === myUndo) _undo = undefined;
       field?.removeEventListener('keydown', onKey);
       for (const s of subs) s.dispose();
       list.dispose();

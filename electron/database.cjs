@@ -12,6 +12,7 @@
 // This module runs only in the Electron main process (CommonJS).
 
 const Database = require('better-sqlite3');
+const undoLog = require('./undoLog.cjs');
 const path = require('path');
 const fs = require('fs');
 const sqliteVec = require('sqlite-vec');
@@ -204,6 +205,12 @@ class DatabaseManager {
   run(sql, params = []) {
     this._ensureOpen();
     return this._prepare(sql).run(...params);
+  }
+
+  /** What a run changes here, noted so it can be taken back (undoLog.cjs). */
+  undo(op, captureId, opts) {
+    this._ensureOpen();
+    return undoLog.run(this._db, op, captureId, opts);
   }
 
   /**
@@ -539,6 +546,19 @@ class ExtensionDatabaseManager {
   /** @param {string} extensionId */
   run(extensionId, sql, params = []) {
     return this._prepare(extensionId, sql).run(...params);
+  }
+
+  /**
+   * The same undo step on every extension database that is open. Gives one
+   * answer per database, each named by its extension.
+   */
+  undoAll(op, captureId, opts) {
+    const out = [];
+    for (const [extensionId, db] of this._databases) {
+      try { out.push({ extensionId, result: undoLog.run(db, op, captureId, opts) }); }
+      catch (err) { out.push({ extensionId, error: err?.message ?? String(err) }); }
+    }
+    return out;
   }
 
   /** @param {string} extensionId */

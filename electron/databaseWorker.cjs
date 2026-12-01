@@ -38,6 +38,7 @@ function dispatch(target, method, args) {
       case 'all': return db.all(...args);
       case 'runTransaction': return db.runTransaction(...args);
       case 'dropToolData': return db.dropToolData(...args);
+      case 'undo': return db.undo(...args);
       default: throw new Error(`[databaseWorker] Unknown db method: ${method}`);
     }
   }
@@ -52,6 +53,7 @@ function dispatch(target, method, args) {
       case 'get': return extDb.get(...args);
       case 'all': return extDb.all(...args);
       case 'runTransaction': return extDb.runTransaction(...args);
+      case 'undoAll': return extDb.undoAll(...args);
       default: throw new Error(`[databaseWorker] Unknown extDb method: ${method}`);
     }
   }
