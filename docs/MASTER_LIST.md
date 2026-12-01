@@ -2357,7 +2357,8 @@ Telling Me This; scheduled dashboard refreshes run when the app opens if
 their time passed while it was closed.
 
 - *Seen in the real app (probe `companion-noticing-acceptance.mjs`, 94
-  checks, a stand-in model):* one noticing turn for a late thing a tool
+  checks, a stand-in model; passed on the final build with the review's
+  fixes in):* one noticing turn for a late thing a tool
   holds, briefed with it, what tools reported since, and his watch list
   (the bullets under Watch in `.parallx/HEARTBEAT.md`); what it tells him
   is a card with a count on the icon and "1 to read" in the status bar,
@@ -2383,6 +2384,57 @@ their time passed while it was closed.
   refresh makes the others wait; the heartbeat's own timer and its
   deterministic watchers are untouched until piece 6; no product's page
   was read for the look (this environment cannot open them).
+
+**Piece 5, built 2026-12-01: Learning (the part that watches).** What
+changed for him: Agents has a Learned tab. The companion watches when he
+clears something a tool holds as due, learns his usual time for it from
+repeated days, and does not speak about it until he is past that time;
+"not now" three times running and it leaves that thing alone for a week.
+
+- *Seen in the real app (probe `companion-learning-acceptance.mjs`, 36
+  checks):* a thing cleared is one observation for the day, a tool turned
+  off is not; habits with the median time and the weight n / (n + 4),
+  used from four days seen; a due thing with a habit is not looked at
+  before his usual time and the brief says "He usually does this by…";
+  three "not now" leaves it alone; Forget, also after a restart; the
+  Learned page, its rows and Forget by keyboard; the chat tool
+  `companion_learned`; Agents off leaves the service working.
+- *How it was proved, and its limit:* a clock cannot be moved, so earlier
+  days were put in by SQL and only today's observation was real. Whether
+  a real fortnight of his days teaches it well is for his machine to show.
+- *Not reviewed:* no reviewer has read piece 5's code. Piece 4's reviewer
+  found nine defects, so this one should be read before it is trusted.
+- *Not built of the design's piece 5:* a learned habit becoming a
+  procedure it offers to take over (watched, offered, done with review,
+  done quietly); thinking while the card is idle; learning from work that
+  no tool holds as due.
+
+**Stopped here on 2026-12-01, at his word** ("I have other pressing
+work"). Five of six pieces are on `dev`. All five probes passed on the
+build: core 92, tools 85, undo 79, noticing 94, learning 36. The unit
+suite passes (782 files). The keyboard audit of the Agents screens
+reports zero, on screens with nothing in them.
+
+**Piece 6, Removal: not started. What the map found (2026-12-01):**
+
+| Old part | Can it go? |
+|---|---|
+| Heartbeat runner, executor, watchers, its settings rows and its card in Routines | Yes, but it sits in one 620-line block of `src/built-in/chat/main.ts` (from "3c. Heartbeat runner") together with the mind, the `workflow_suggest` tool and the `parallx.autonomy.signal` command, which stay. Its rule-based watchers (stalled plan, review queue, sync failure, morning digest) have no replacement yet |
+| `heartbeatPurpose.ts` and `.parallx/HEARTBEAT.md` | Keep: the companion reads his watch list from it |
+| The mind (`src/openclaw/mind`) and the Mind tab | With the heartbeat, not before: the heartbeat feeds it. Live users to move or drop first: chat's continuity text, the `mind_remember` tool, `habitKey` in routine suggestions. The Lessons list in the Mind tab is live (memory and skills) and belongs on Learned |
+| History tab and the task rail | Yes: Companion's Earlier replaces them. The autonomy log itself stays (routine runs, queued approvals, the `autonomy_log` tool write and read it) |
+| Cron service and the `cron_*` tools | Not yet: Flashcards' daily reminder and the extensions' `parallx.cron` API use it. Move those onto the loop's duties first |
+| The autonomy level and its dial | Not yet: chat's helpers (subagents) are still governed by it. Companion runs already ignore it |
+| The activity journal | Keep: live across the app |
+
+Order for whoever picks it up: History tab and rail; then heartbeat and
+mind together, Lessons moved to Learned; then cron after Flashcards is on
+duties. Each as its own commit, so one can be taken back alone.
+
+**Also open:** the Companion page's look was built from the drawings with
+no product's page read; `expect` on a routine still has no control in the
+editor; nothing here has run on his model except what he reported on
+2026-12-01 (a routine and a widget refresh ran cleanly).
 
 **Chat reads what the background did (2026-12-01).** His report: a
 routine and a widget refresh ran cleanly, then chat, asked about an
