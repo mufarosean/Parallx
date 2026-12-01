@@ -18438,7 +18438,12 @@ function stCompanionSession(s) {
 
 /** A subject as a record. */
 function stCompanionSubject(subject) {
-  return { id: `subject-${subject.id}`, title: String(subject.name), text: 'A subject in Study: its units, questions and work log.' };
+  return {
+    id: `subject-${subject.id}`,
+    title: String(subject.name),
+    text: 'A subject in Study: its units, questions and work log.',
+    open: () => { void stOpenPane({ view: 'subject', subjectId: subject.id }); },
+  };
 }
 
 function stCompanionMatches(record, words) {

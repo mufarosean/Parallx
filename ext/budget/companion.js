@@ -23,6 +23,12 @@ export const BUDGET_COMPANION_BILLS_SQL = `
 
 const like = (query) => `%${String(query).replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
+/** A stored day ('YYYY-MM-DD') as the start of that day here, not in UTC: the bill is due on his date. */
+export function budgetLocalDay(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day || ''));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : NaN;
+}
+
 function money(cents, currency) {
   const n = (Math.abs(Number(cents) || 0) / 100).toFixed(2);
   return `${Number(cents) < 0 ? '-' : ''}${currency && currency !== 'USD' ? `${currency} ` : '$'}${n}`;
@@ -40,13 +46,13 @@ export function budgetCompanionRecord(row) {
       row.notes || '',
     ].filter(Boolean).join(' '),
     uri: `parallx://budget/transaction/${row.id}`,
-    updatedAt: Date.parse(row.transaction_date) || undefined,
+    updatedAt: budgetLocalDay(row.transaction_date) || undefined,
   };
 }
 
 /** A recurring bill as something expected: paid by its next due date. */
 export function budgetCompanionBill(row) {
-  const dueAt = Date.parse(row.next_due_date);
+  const dueAt = budgetLocalDay(row.next_due_date);
   const name = row.display_name || row.merchant_pattern;
   return {
     id: String(row.id),

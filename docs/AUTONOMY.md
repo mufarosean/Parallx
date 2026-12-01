@@ -162,17 +162,19 @@ Chat is the same companion. It reads the same Record and the same
 expectations, so at noon it knows what happened at 5am, and "continue this in
 chat" opens the attempt where it stands.
 
-### What piece 1 built of this
+### What is built of this so far
 
 - Built: the Record; expectations with a time condition, owned by the
   companion, for scheduled routines with a turn for the model; one check
   (a row was added to a database since the period began; it does not look
   at the row's text); progress on the period's attempt; the loop for those
   routines; the Feed.
+- Built in piece 2: a tool saying what it holds, what it expects and what
+  happened in its work, through one registration; the model and Quick Open
+  reading it; a tool's own run reported live.
 - Not yet: the mark of where it last looked (the store keeps one; nothing
   reads it); the briefing of who he is and what changed; event conditions;
-  expectations owned by him or the world; a tool saying what happened in
-  its own terms. "One run at a time" is one run of the loop: a widget's
+  the loop acting on what a tool expects. "One run at a time" is one run of the loop: a widget's
   refresh and the heartbeat still run outside its queue.
 
 ## The rules that follow

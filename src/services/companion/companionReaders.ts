@@ -81,8 +81,10 @@ export function registerRecordsQuickOpen(companion: CompanionService, open: (uri
     id: 'companion.records',
     group: 'records',
     onlyWhenQueried: true,
-    async listItems() {
-      const found = await companion.searchRecords('', { limit: QUICK_OPEN_LIMIT });
+    // The typed words go to each tool's own search, so a record is found
+    // however many the tool holds, not only among its latest.
+    async listItems(query?: string) {
+      const found = await companion.searchRecords(query ?? '', { limit: QUICK_OPEN_LIMIT });
       return found.map((r) => ({
         id: `${r.toolId}:${r.kind}:${r.id}`,
         label: r.title,

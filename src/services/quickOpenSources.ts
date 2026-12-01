@@ -31,8 +31,12 @@ export interface QuickOpenSource {
   readonly kind?: string;
   /** List nothing until the user types: for long lists like every setting. */
   readonly onlyWhenQueried?: boolean;
-  /** Every item, most relevant first; Quick Open filters and ranks them. */
-  listItems(): Promise<readonly QuickOpenSourceItem[]>;
+  /**
+   * Every item, most relevant first; Quick Open filters and ranks them. A
+   * source too long to list whole may use the typed words to choose which
+   * items to give.
+   */
+  listItems(query?: string): Promise<readonly QuickOpenSourceItem[]>;
 }
 
 const registry = createRegistry<QuickOpenSource>();
