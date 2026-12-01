@@ -98,7 +98,31 @@ describe('the undo log', () => {
     ]);
     // A row that is gone is still named, from the way the run left it; a table with no name column has no label.
     expect(held.find((c) => c.table === 'quotes')?.label).toBe('A new one.');
-    expect(held.find((c) => c.table === 'notes')?.label).toBeUndefined();
+    // A row with no name of its own is known by what it belongs to.
+    expect(held.find((c) => c.table === 'notes')?.label).toBe('The obstacle is the way.');
+  });
+
+  it('names a value of a page by the page, and a thing with nothing to be known by not at all', () => {
+    const { db } = database();
+    db.exec(`CREATE TABLE pages (id TEXT PRIMARY KEY, title TEXT)`);
+    db.exec(`CREATE TABLE bases (id TEXT PRIMARY KEY, name TEXT)`);
+    db.exec(`CREATE TABLE base_pages (base_id TEXT NOT NULL REFERENCES bases(id), page_id TEXT NOT NULL REFERENCES pages(id), PRIMARY KEY (base_id, page_id))`);
+    db.exec(`CREATE TABLE page_values (page_id TEXT NOT NULL REFERENCES pages(id), prop TEXT NOT NULL, value TEXT, PRIMARY KEY (page_id, prop))`);
+    db.exec(`CREATE TABLE counters (n INTEGER)`);
+    db.exec(`INSERT INTO bases VALUES ('b1', 'Quotes')`);
+    undoLog.begin(db, 'c1');
+    db.exec(`INSERT INTO pages VALUES ('p1', 'Seneca on time')`);
+    db.exec(`INSERT INTO base_pages VALUES ('b1', 'p1')`);
+    db.exec(`INSERT INTO page_values VALUES ('p1', 'author', 'Seneca')`);
+    db.exec(`INSERT INTO counters VALUES (1)`);
+    undoLog.end(db, 'c1');
+    db.exec(`UPDATE page_values SET value = 'Seneca the Younger'`);
+    db.exec(`DELETE FROM base_pages`);
+    db.exec(`UPDATE counters SET n = 2`);
+    const held = undoLog.undo(db, 'c1').conflicts;
+    expect(held.map((c) => `${c.table}: ${c.label}`).sort()).toEqual([
+      'base_pages: Seneca on time', 'counters: undefined', 'page_values: Seneca on time',
+    ]);
   });
 
   it('keeps two captures apart, and follows a table made after it was first armed', () => {

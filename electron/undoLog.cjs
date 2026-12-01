@@ -141,18 +141,41 @@ const NAME_COLUMNS = ['title', 'name', 'label', 'subject', 'payee', 'merchant', 
  * from the way the capture left it (an image is a list of SQL literals).
  */
 function labelOf(db, table, columns, rowid, after) {
-  const at = NAME_COLUMNS.map((n) => columns.findIndex((c) => c.toLowerCase() === n)).find((i) => i >= 0);
-  if (at === undefined) return undefined;
   const clean = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined);
+  /** Column `at` of the row: as it is now, else as the capture left it. */
+  const valueAt = (at) => {
+    try {
+      const now = db.prepare(`SELECT ${q(columns[at])} AS v FROM ${q(table)} WHERE rowid = ?`).get(rowid);
+      if (now && now.v !== null && now.v !== undefined) return now.v;
+    } catch { /* the table changed shape */ }
+    try {
+      if (typeof after !== 'string' || !after) return undefined;
+      const row = db.prepare(`SELECT * FROM (VALUES(${after}))`).get();
+      return row ? Object.values(row)[at] : undefined;
+    } catch { return undefined; }
+  };
+  const nameAt = (cols) => NAME_COLUMNS.map((n) => cols.findIndex((c) => c.toLowerCase() === n)).find((i) => i >= 0);
+  const at = nameAt(columns);
+  if (at !== undefined) return clean(valueAt(at));
+  // No name of its own: it is part of something that has one (a value of a
+  // page is known by the page's title). The link declared last is the closest.
   try {
-    const now = db.prepare(`SELECT ${q(columns[at])} AS v FROM ${q(table)} WHERE rowid = ?`).get(rowid);
-    if (now && clean(now.v)) return clean(now.v);
-  } catch { /* the table changed shape */ }
-  try {
-    if (typeof after !== 'string' || !after) return undefined;
-    const row = db.prepare(`SELECT * FROM (VALUES(${after}))`).get();
-    return row ? clean(Object.values(row)[at]) : undefined;
-  } catch { return undefined; }
+    const links = db.prepare(`PRAGMA foreign_key_list(${q(table)})`).all();
+    const single = links.filter((l) => links.filter((o) => o.id === l.id).length === 1).sort((a, b) => a.id - b.id);
+    for (const l of single) {
+      const from = columns.findIndex((c) => c === l.from);
+      if (from < 0) continue;
+      const parentColumns = db.prepare(`PRAGMA table_info(${q(l.table)})`).all().map((c) => c.name);
+      const name = nameAt(parentColumns);
+      const key = valueAt(from);
+      if (name === undefined || key === undefined || key === null) continue;
+      const to = l.to || (db.prepare(`PRAGMA table_info(${q(l.table)})`).all().find((c) => c.pk === 1) || {}).name;
+      if (!to) continue;
+      const parent = db.prepare(`SELECT ${q(parentColumns[name])} AS v FROM ${q(l.table)} WHERE ${q(to)} = ?`).get(key);
+      if (parent && clean(parent.v)) return clean(parent.v);
+    }
+  } catch { /* no link to follow */ }
+  return undefined;
 }
 
 /**
