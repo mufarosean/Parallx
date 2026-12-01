@@ -141,6 +141,15 @@ export function buildRuns(
   for (const l of live) { if (l.attemptId) liveKeys.add(`a:${l.attemptId}`); if (l.runId) liveKeys.add(`r:${l.runId}`); }
   const lastTry = (attemptKey: string): string => `${attemptKey}#${Math.max(1, tryOf.get(attemptKey) ?? 1)}`;
 
+  // What was taken back, and the last refusal, are known for the attempt as a whole: his note of it sits with the latest try.
+  const takenOf = new Map<string, Set<string>>();
+  for (const [key, list] of groups) {
+    const whole = key.startsWith('a:') ? key.slice(0, key.lastIndexOf('#')) : key;
+    const set = takenOf.get(whole) ?? new Set<string>();
+    for (const e of list) { const undid = e.data?.['undid']; if (Array.isArray(undid)) for (const c of undid) set.add(String(c)); }
+    takenOf.set(whole, set);
+  }
+
   const cards: IRunCard[] = [];
   for (const [key, list] of groups) {
     const attemptId = key.startsWith('a:') ? key.slice(2, key.lastIndexOf('#')) : undefined;
@@ -150,11 +159,10 @@ export function buildRuns(
     const view = attemptId && latest ? views.find((v) => v.attemptId === attemptId) : undefined;
     const expectation = attemptId ? views.find((v) => attemptId.startsWith(`${v.id}@`)) : undefined;
 
-    const taken = new Set<string>();
+    const taken = takenOf.get(key.startsWith('a:') ? key.slice(0, key.lastIndexOf('#')) : key) ?? new Set<string>();
     let refusal: string | undefined;
     for (const e of list) {
-      const undid = e.data?.['undid'];
-      if (Array.isArray(undid)) { for (const c of undid) taken.add(String(c)); refusal = undefined; }
+      if (Array.isArray(e.data?.['undid'])) refusal = undefined;
       if (e.data?.['undoRefused'] === true) refusal = e.text;
     }
     const captures = list

@@ -166,6 +166,8 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
     const send = (): void => {
       const words = input?.value.trim() ?? '';
       if (!words || !card.attemptId) return;
+      // A run that has ended has no next step to read this at: his words stay in the field.
+      if (!(card.latest && (card.state === 'running' || card.canContinue))) { say(`${card.name} has ended, so it cannot read this. Your words are still in the field.`); return; }
       input!.value = '';
       void companion.steer(card.attemptId, words);
       say(`Said to ${card.name}: it reads it at its next step.`);
@@ -266,9 +268,10 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
       const canUndo = card.latest && card.state !== 'running' && card.undoable.length > 0;
       const open = openKey === card.key;
       const sig = [speak, card.canContinue, canUndo, !!card.refusal && canUndo, card.state === 'running' && !!liveSession, open].join('|');
-      if (sig === actionsSig) return;
-      // Never taken from under someone who is in the field or has words in it.
+      // Never taken from under someone who is in the field or has words in it; gone once he has left it empty.
       const inUse = sayRow.contains(document.activeElement) || (input?.value.trim().length ?? 0) > 0;
+      if (!speak && !inUse) sayRow.hidden = true;
+      if (sig === actionsSig) return;
       const hadFocus = actions.contains(document.activeElement) ? (document.activeElement as HTMLElement).getAttribute('data-px-id') : null;
       actionsSig = sig;
 

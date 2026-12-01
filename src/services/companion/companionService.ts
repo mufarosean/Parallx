@@ -526,7 +526,9 @@ export class CompanionService extends Disposable {
 
   private async _drain(reason: string, asked: boolean): Promise<void> {
     await this._loaded;
-    if (!this._started || !this._ready()) return;
+    if (!this._started || !this._db?.isOpen) return;
+    await this.noticing.runDuties(asked).catch((err) => console.warn('[Companion] a duty failed:', err)); // the app's own housekeeping: pausing the agents does not stop it
+    if (!this._ready()) return;
     for (const e of [...this._expectations.values()]) {
       if (!e.enabled || !this._ready()) continue;
       try {
@@ -535,8 +537,7 @@ export class CompanionService extends Disposable {
         console.warn(`[Companion] "${e.objective}" could not be attended to:`, err);
       }
     }
-    if (!this._ready()) return;
-    try { await this.noticing.runDuties(asked); await this.noticing.notice(asked); } catch (err) { console.warn('[Companion] noticing failed:', err); }
+    if (this._ready()) await this.noticing.notice(asked).catch((err) => console.warn('[Companion] noticing failed:', err));
   }
 
   /** What is past due or missed: what tools hold, and what the loop itself could not do. */

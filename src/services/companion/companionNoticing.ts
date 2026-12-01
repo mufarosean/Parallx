@@ -80,6 +80,8 @@ export type NoticingTurn = (turn: { text: string; label: string }) => Promise<{ 
 /** The loop looks by itself no more often than this. */
 export const NOTICING_EVERY_MS = 30 * 60_000;
 const MARK = 'noticing';
+/** A duty that comes round more often than this is written in the Record only when it fails. */
+const QUIET_UNDER_MS = 3_600_000;
 const CHANGES_SHOWN = 30;
 const TEXT_MAX = 2_000;
 
@@ -125,6 +127,8 @@ export class CompanionNoticing {
   private _turn: NoticingTurn | undefined;
   /** Notices raised by the turn that is running: a silent turn raises none. */
   private _noticingNow = false;
+  /** Notices being closed now: a second press while the first is under way does nothing. */
+  private readonly _closing = new Set<number>();
 
   constructor(private readonly _host: INoticingHost) {}
 
@@ -180,6 +184,9 @@ export class CompanionNoticing {
     const about = clip(input.about, 300) || undefined;
     const offer = kind === 'notice' ? (clip(input.offer, 600) || undefined) : undefined;
     if (about && await this._kept(`stop:${about}`)) return undefined;
+    // One open notice of a kind about one thing: told again, it is the same notice.
+    const had = about ? (await this.listNotices()).find((n) => n.about === about && n.kind === kind) : undefined;
+    if (had) return had.id;
     const entry = await this._host.append({
       kind: 'said', actor: 'companion', text,
       ...(about && !about.startsWith('tool:') && !about.startsWith('duty:') ? { expectationId: about } : {}),
@@ -221,6 +228,12 @@ export class CompanionNoticing {
   /** His reaction to something it told him. */
   async react(noticeId: number, verdict: NoticeVerdict): Promise<void> {
     if (verdict !== 'do-it' && verdict !== 'not-now' && verdict !== 'stop') throw new Error('The verdict is "do-it", "not-now" or "stop".');
+    if (this._closing.has(noticeId)) return;
+    this._closing.add(noticeId);
+    try { await this._react(noticeId, verdict); } finally { this._closing.delete(noticeId); }
+  }
+
+  private async _react(noticeId: number, verdict: NoticeVerdict): Promise<void> {
     const notice = await this._open(noticeId);
     if (!notice) return;
     if (verdict === 'do-it' && !notice.offer) throw new Error('This notice offers nothing to do.');
@@ -252,6 +265,12 @@ export class CompanionNoticing {
   async answer(noticeId: number, text: string): Promise<void> {
     const words = clip(text);
     if (!words) throw new Error('The answer is empty.');
+    if (this._closing.has(noticeId)) return;
+    this._closing.add(noticeId);
+    try { await this._answer(noticeId, words); } finally { this._closing.delete(noticeId); }
+  }
+
+  private async _answer(noticeId: number, words: string): Promise<void> {
     const notice = await this._open(noticeId);
     if (!notice) return;
     const db = this._host.database()!;
@@ -288,8 +307,10 @@ export class CompanionNoticing {
     if (!turn || this._host.busy() || this._noticingNow) return;
     const now = this._host.now();
     const fresh: INoticeReason[] = [];
+    // What he has been told about and not yet answered is not raised a second time.
+    const told = new Set((await this.listNotices()).map((n) => n.about));
     for (const r of await this._host.reasons()) {
-      if (await this._kept(`stop:${r.id}`)) continue;
+      if (told.has(r.id) || await this._kept(`stop:${r.id}`)) continue;
       if (await this._kept(`looked:${r.id}`) === r.periodKey) continue;
       fresh.push(r);
     }
@@ -334,12 +355,19 @@ export class CompanionNoticing {
       'If something is worth acting on and you can do it well, do it with your tools. If he should know, call companion_tell once, in one or two plain sentences, with `about` set to the id in brackets, and `offer` only if there is one thing you could do for him about it. If you need something from him for later, call companion_ask. If nothing here is worth his attention, do nothing and answer with the single word NOTHING. Most of the time, nothing is the right answer.',
     ].join('\n\n');
     this._noticingNow = true;
+    let failed: string | undefined;
     try {
-      await turn({ text: task, label: 'Noticing' });
+      const done = await turn({ text: task, label: 'Noticing' });
+      if (!done.ok) failed = done.text || 'the model did not answer';
     } catch (err) {
-      await this._host.append({ kind: 'note', actor: 'app', text: `It could not look: ${err instanceof Error ? err.message : String(err)}`, data: { noticing: true } });
+      failed = err instanceof Error ? err.message : String(err);
     } finally {
       this._noticingNow = false;
+    }
+    if (failed !== undefined) {
+      // A look that did not happen is not a look: these are looked at again, after the usual pause.
+      for (const r of fresh) await this._keep(`looked:${r.id}`, '');
+      await this._host.append({ kind: 'note', actor: 'app', text: `It could not look: ${clip(failed, 300)}. It will look again later.`, data: { noticing: true } });
     }
   }
 
@@ -405,8 +433,12 @@ export class CompanionNoticing {
       if (!asked && kept?.nextTryAt !== undefined && kept.nextTryAt > now) continue;
       const tries = (kept?.tries ?? 0) + 1;
       const name = clip(duty.objective, 300);
-      const data = { duty: duty.id, periodStart: period.start, tries };
-      await this._host.append({
+      // A run of its own in the Record, so it reads as one card. A job that comes
+      // round more often than hourly is written down only when it fails: the
+      // Record is for what he would want to read.
+      const quiet = period.end !== null && period.end - period.start < QUIET_UNDER_MS;
+      const data = { duty: duty.id, periodStart: period.start, tries, runId: `duty:${duty.id}:${period.start}:${tries}`, label: name, origin: 'app' };
+      if (!quiet) await this._host.append({
         kind: 'wake', actor: 'app',
         text: `${name} is due (since ${new Date(period.start).toLocaleString()}) and not done. Try ${tries}.`,
         data,
@@ -427,7 +459,7 @@ export class CompanionNoticing {
         ? { periodKey: period.key, state: 'met', tries, doneAt: this._host.now() }
         : { periodKey: period.key, state: delay === undefined ? 'missed' : 'due', reason: outcome.detail, tries, ...(delay !== undefined ? { nextTryAt: this._host.now() + delay } : {}) };
       await this._keep(`duty:${duty.id}`, JSON.stringify(next));
-      await this._host.append({
+      if (!quiet || (!outcome.ok && tries === 1)) await this._host.append({
         kind: 'check', actor: 'app',
         text: outcome.ok ? `Done: ${name}. ${outcome.detail}` : `Not done: ${name}. ${outcome.detail}`,
         data: { ...data, met: outcome.ok },

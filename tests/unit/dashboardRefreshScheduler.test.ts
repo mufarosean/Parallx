@@ -17,7 +17,9 @@ function makeType(category: 'static' | 'query' | 'ai'): WidgetTypeRegistration<R
     defaultSize: { colSpan: 4, rowSpan: 3 },
     defaultConfig: {},
     createWidget: () => ({ dispose() { /* noop */ } }),
-  };
+    // A type that can refresh; a static one cannot.
+    ...(category === 'static' ? {} : { refresh: async () => null }),
+  } as WidgetTypeRegistration<Record<string, unknown>>;
 }
 
 /** A controllable async gate: resolve it from the outside. */
@@ -217,6 +219,16 @@ describe('DashboardRefreshScheduler — schedules kept by a holder (the companio
     expect(await jobs[0].run()).toEqual({ ok: false, detail: 'no model' });
     expect(await jobs[1].run()).toEqual({ ok: false, detail: 'The refresh ran, and nothing new was shown.' });
     expect(jobs[0].objective).toBe('Refresh Test');
+    scheduler.dispose();
+  });
+
+  it('schedules nothing for a widget whose type cannot refresh, and still holds a page\'s schedule', () => {
+    const scheduler = new DashboardRefreshScheduler(() => 2);
+    const jobs: HeldRefresh[] = [];
+    scheduler.setHolder((job) => { jobs.push(job); return { dispose: () => undefined }; });
+    scheduler.schedule('notes', makeType('static'), { kind: 'interval', ms: 60_000 }, async () => undefined, { title: 'Notes', lastDoneAt: () => undefined });
+    scheduler.schedule('page:p1', makeType('query'), { kind: 'cron', cron: '0 5 * * *' }, async () => undefined, { title: 'Morning' });
+    expect(jobs.map((j) => j.id)).toEqual(['page:p1']);
     scheduler.dispose();
   });
 

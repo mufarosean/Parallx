@@ -129,6 +129,9 @@ export class DashboardRefreshScheduler extends Disposable {
       return toDisposable(() => { this.cancel(instanceId); });
     }
 
+    // A widget whose type cannot refresh has nothing to do on a schedule (a page's own schedule has no type to ask).
+    if (about?.lastDoneAt && typeof typeReg.refresh !== 'function') return toDisposable(() => { this.cancel(instanceId); });
+
     if (this._holder) {
       const lastDoneAt = about?.lastDoneAt;
       const held = this._holder({

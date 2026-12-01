@@ -245,7 +245,9 @@ export class CompanionUndo {
     const counts: Record<string, number> = {};
     // What earlier, partial takings-back of these calls already undid.
     const done = new Map<string, number>();
+    const madeAt = new Map<string, number>();
     for (const e of await this._host.getRecord({})) {
+      if (typeof e.data?.['capture'] === 'string') madeAt.set(e.data['capture'] as string, e.ts);
       const had = e.data?.['counts'];
       if (had && typeof had === 'object') for (const [c, n] of Object.entries(had as Record<string, unknown>)) done.set(c, (done.get(c) ?? 0) + (Number(n) || 0));
     }
@@ -262,9 +264,13 @@ export class CompanionUndo {
       // Fewer taken back than the call changed, with nothing in the way: the
       // rest is in the data of a tool that is off now. It is said and stays listed.
       const short = r.conflicts.length === 0 && (done.get(c.capture) ?? 0) + r.undone < c.changes;
-      if (short) conflicts.push({ what: `part of what ${c.tool} changed`, why: 'it is kept by a tool that is turned off now: turn it on and take this back again' });
+      // What was noted is kept 30 days: after that there is nothing left to take back, and it is no longer offered.
+      const tooOld = short && this._host.now() - (madeAt.get(c.capture) ?? this._host.now()) > UNDO_KEPT_MS;
+      if (short) conflicts.push(tooOld
+        ? { what: `what ${c.tool} changed`, why: 'it is more than 30 days old, and can no longer be taken back' }
+        : { what: `part of what ${c.tool} changed`, why: 'it is kept by a tool that is turned off now: turn it on and take this back again' });
       // A change with something left as it is now is not taken back: it stays listed.
-      if (r.conflicts.length === 0 && !short) took.push(c.capture);
+      if ((r.conflicts.length === 0 && !short) || tooOld) took.push(c.capture);
     }
     await this._host.append({
       kind: 'note', actor: 'owner', ...(changes[0].attemptId ? { attemptId: changes[0].attemptId } : {}),

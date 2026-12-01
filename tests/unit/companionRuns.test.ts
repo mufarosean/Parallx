@@ -116,6 +116,18 @@ describe('tries at one expectation', () => {
     expect(going.map((c) => [c.state, c.canContinue])).toEqual([['running', false], ['not-done', false]]);
   });
 
+  it('what was taken back from an earlier try is no longer offered on that try\'s card', () => {
+    id = 0;
+    const cards = buildRuns([
+      e('wake', 'app', 'Try 1.', { ...at, data: { tries: 1 } }),
+      e('result', 'fs_write_file', 'Created "a.md"', { ...at, data: { tool: 'fs_write_file', capture: 'cap-1', changes: 1 } }),
+      e('wake', 'app', 'Try 2.', { ...at, data: { tries: 2 } }),
+      e('result', 'fs_write_file', 'Created "b.md"', { ...at, data: { tool: 'fs_write_file', capture: 'cap-2', changes: 1 } }),
+      e('note', 'owner', 'Took back what fs_write_file changed.', { attemptId: A, data: { undid: ['cap-1'], undone: 1 } }),
+    ], [view()], []);
+    expect(cards.map((c) => c.undoable)).toEqual([['cap-2'], []]);
+  });
+
   it('a tool\'s own reports are steps whatever kind it gave them', () => {
     id = 0;
     const run = { data: { runId: 'ext.budget:1:1', origin: 'ext.budget' } };

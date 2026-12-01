@@ -193,6 +193,66 @@ describe('what it tells him, and his verdict', () => {
   });
 });
 
+describe('what the review found', () => {
+  it('a look that failed is not a look: it is said, and the thing is looked at again', async () => {
+    const r = rig();
+    cards(r, NOON - 1);
+    let ok = false;
+    r.companion.noticing.attachTurn(async (turn) => { r.turns.push(turn); return { ok, text: ok ? '' : 'the model is not running' }; });
+    await r.companion.noticing.notice(true);
+    expect((await r.record()).at(-1)!.text).toMatch(/could not look: the model is not running/);
+    ok = true;
+    await r.companion.noticing.notice(true);
+    expect(r.turns.length).toBe(2);
+    r.companion.dispose();
+  });
+
+  it('two presses of Do It run the offer once, and two answers are one', async () => {
+    const r = rig();
+    await r.call('companion_tell', { text: 'Rent is due.', about: 'tool:b:rent', offer: 'Add a task' });
+    await r.call('companion_ask', { question: 'Which account?', about: 'routine:wf-1' });
+    const [n, q] = await r.companion.listNotices();
+    await Promise.all([r.companion.react(n.id, 'do-it'), r.companion.react(n.id, 'do-it')]);
+    await Promise.all([r.companion.answer(q.id, 'Checking.'), r.companion.answer(q.id, 'Checking.')]);
+    await r.companion.idle();
+    expect(r.turns.length).toBe(1);
+    const all = await r.record();
+    expect([all.filter((e) => e.data?.verdict).length, all.filter((e) => e.data?.answer).length]).toEqual([1, 1]);
+    r.companion.dispose();
+  });
+
+  it('what he has been told and not answered is not raised again the next day, and telling it twice is one notice', async () => {
+    const r = rig();
+    r.companion.registerExpectations('ext.cards', { list: async () => [{ id: 'review', objective: 'Review cards', state: 'missed' as const }] }, 'Flashcards');
+    r.during(async () => { await r.call('companion_tell', { text: 'Cards were missed.', about: 'tool:ext.cards:review' }); });
+    await r.companion.noticing.notice(true);
+    r.at(NOON + DAY);
+    await r.companion.noticing.notice(true);
+    expect(r.turns.length).toBe(1);
+    await r.call('companion_tell', { text: 'Cards were missed, again.', about: 'tool:ext.cards:review' });
+    expect((await r.companion.listNotices()).length).toBe(1);
+    r.companion.dispose();
+  });
+
+  it('a job that comes round more often than hourly is written down only when it fails, once', async () => {
+    const r = rig();
+    let ok = true;
+    r.companion.registerDuty({ id: 'embed', objective: 'Refresh The Embed', schedule: { kind: 'interval', every: '5m' }, run: async () => ({ ok, detail: ok ? 'fine' : 'no page' }) });
+    await r.companion.noticing.runDuties(false);
+    r.at(NOON + 6 * 60_000);
+    await r.companion.noticing.runDuties(false);
+    expect((await r.record()).filter((e) => e.data?.duty === 'embed')).toEqual([]);
+    ok = false;
+    r.at(NOON + 12 * 60_000);
+    await r.companion.noticing.runDuties(false);
+    await r.companion.noticing.runDuties(true);
+    const written = (await r.record()).filter((e) => e.data?.duty === 'embed');
+    expect(written.map((e) => [e.kind, e.data?.met])).toEqual([['check', false]]);
+    expect(typeof written[0].data?.runId).toBe('string');
+    r.companion.dispose();
+  });
+});
+
 describe('a duty', () => {
   const daily = { kind: 'daily', time: '05:00' } as const;
 
