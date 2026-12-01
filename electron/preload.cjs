@@ -286,6 +286,16 @@ contextBridge.exposeInMainWorld('parallxElectron', {
       ipcRenderer.invoke('database:runTransaction', operations),
 
     /**
+     * Note what changes in the workspace's databases between 'begin' and
+     * 'end', and take it back with 'undo' (the companion's undo).
+     * @param {'begin'|'end'|'count'|'undo'|'describe'|'prune'|'ensure'} op
+     * @param {string|number} captureId
+     * @param {{ force?: boolean }} [opts]
+     */
+    undo: (op, captureId, opts) =>
+      ipcRenderer.invoke('database:undo', op, captureId, opts),
+
+    /**
      * Drop all tables and migration records belonging to an external tool.
      * @param {string} migrationPrefix — prefix of migration filenames (usually the tool's own id)
      * @param {string} tablePrefix — prefix of table names (e.g. 'mo_')

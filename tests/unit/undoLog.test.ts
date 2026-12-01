@@ -1,0 +1,136 @@
+// undoLog.test.ts — what a run changed in a database, taken back
+// (electron/undoLog.cjs), on a real SQLite database.
+
+import { describe, expect, it } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const undoLog = require('../../electron/undoLog.cjs') as {
+  begin(db: unknown, id: string): void;
+  end(db: unknown, id: string): number;
+  undo(db: unknown, id: string, opts?: { force?: boolean }): { undone: number; conflicts: Array<{ table: string; row: number; why: string }> };
+  describe(db: unknown, id: string): Array<{ table: string; row: number; op: string; undone: boolean }>;
+  capturable(db: unknown): Array<{ name: string; columns: string[] }>;
+  prune(db: unknown, beforeMs: number): number;
+};
+
+function database() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec(`CREATE TABLE quotes (id TEXT PRIMARY KEY, text TEXT NOT NULL, author TEXT, pic BLOB)`);
+  db.exec(`CREATE TABLE notes (id INTEGER PRIMARY KEY, quote_id TEXT REFERENCES quotes(id) ON DELETE CASCADE, body TEXT)`);
+  db.exec(`CREATE TABLE companion_record (id INTEGER PRIMARY KEY, text TEXT)`);
+  db.exec(`CREATE VIRTUAL TABLE fts_quotes USING fts5(text)`);
+  db.exec(`INSERT INTO quotes VALUES ('q1', 'The obstacle is the way.', 'Marcus', NULL), ('q2', 'Well begun is half done.', 'Aristotle', x'0102')`);
+  db.exec(`INSERT INTO notes VALUES (1, 'q1', 'a note'), (2, 'q2', 'another')`);
+  const all = (sql: string) => db.prepare(sql).all() as Array<Record<string, unknown>>;
+  return { db, all };
+}
+
+describe('the undo log', () => {
+  it('captures only ordinary tables: not the record, not an index', () => {
+    const { db } = database();
+    expect(undoLog.capturable(db).map((t) => t.name).sort()).toEqual(['notes', 'quotes']);
+  });
+
+  it('notes nothing while no capture is open', () => {
+    const { db, all } = database();
+    undoLog.begin(db, 'c1');
+    expect(undoLog.end(db, 'c1')).toBe(0);
+    db.exec(`INSERT INTO quotes VALUES ('q3', 'After the capture.', NULL, NULL)`);
+    expect(all(`SELECT * FROM companion_undo`)).toEqual([]);
+  });
+
+  it('takes back an insert, a change and a delete, and puts the rows back as they were', () => {
+    const { db, all } = database();
+    const before = all(`SELECT * FROM quotes ORDER BY id`);
+    undoLog.begin(db, 'c1');
+    db.exec(`INSERT INTO quotes VALUES ('q3', 'No man steps in the same river twice.', 'Heraclitus', NULL)`);
+    db.exec(`UPDATE quotes SET author = 'Marcus Aurelius', text = 'It''s the way.' WHERE id = 'q1'`);
+    db.exec(`DELETE FROM quotes WHERE id = 'q2'`);
+    db.exec(`INSERT INTO companion_record VALUES (1, 'what it did')`);
+    expect(undoLog.end(db, 'c1')).toBe(4); // the insert, the change, the delete and the note it took with it
+    expect(undoLog.describe(db, 'c1').map((c) => `${c.op} ${c.table}`)).toEqual(['insert quotes', 'update quotes', 'delete notes', 'delete quotes']);
+
+    const result = undoLog.undo(db, 'c1');
+    expect(result).toEqual({ undone: 4, conflicts: [] });
+    expect(all(`SELECT * FROM quotes ORDER BY id`)).toEqual(before);
+    expect(all(`SELECT id, quote_id, body FROM notes ORDER BY id`)).toEqual([
+      { id: 1, quote_id: 'q1', body: 'a note' }, { id: 2, quote_id: 'q2', body: 'another' },
+    ]);
+    // The record of what it did is never taken back.
+    expect(all(`SELECT * FROM companion_record`)).toEqual([{ id: 1, text: 'what it did' }]);
+    // A second undo of the same capture does nothing.
+    expect(undoLog.undo(db, 'c1')).toEqual({ undone: 0, conflicts: [] });
+  });
+
+  it('leaves everything alone when a row has been changed since, and says which', () => {
+    const { db, all } = database();
+    undoLog.begin(db, 'c1');
+    db.exec(`INSERT INTO quotes VALUES ('q3', 'A new one.', NULL, NULL)`);
+    db.exec(`UPDATE quotes SET author = 'M.' WHERE id = 'q1'`);
+    undoLog.end(db, 'c1');
+    db.exec(`UPDATE quotes SET author = 'His own edit' WHERE id = 'q1'`);
+
+    const held = undoLog.undo(db, 'c1');
+    expect(held.undone).toBe(0);
+    expect(held.conflicts).toEqual([{ table: 'quotes', row: 1, why: 'it has been changed since' }]);
+    expect(all(`SELECT id FROM quotes ORDER BY id`).map((r) => r.id)).toEqual(['q1', 'q2', 'q3']);
+
+    // Forced, the rest is taken back and his edit stays.
+    const forced = undoLog.undo(db, 'c1', { force: true });
+    expect(forced.undone).toBe(1);
+    expect(all(`SELECT id, author FROM quotes ORDER BY id`)).toEqual([{ id: 'q1', author: 'His own edit' }, { id: 'q2', author: 'Aristotle' }]);
+  });
+
+  it('says so when a row it added has been deleted since, or a row it deleted has come back', () => {
+    const { db } = database();
+    undoLog.begin(db, 'c1');
+    db.exec(`INSERT INTO quotes VALUES ('q3', 'A new one.', NULL, NULL)`);
+    db.exec(`DELETE FROM notes WHERE id = 2`);
+    undoLog.end(db, 'c1');
+    db.exec(`DELETE FROM quotes WHERE id = 'q3'`);
+    db.exec(`INSERT INTO notes VALUES (2, 'q1', 'his own')`);
+    expect(undoLog.undo(db, 'c1').conflicts.map((c) => `${c.table}: ${c.why}`).sort()).toEqual([
+      'notes: something else is there now', 'quotes: it has been deleted since',
+    ]);
+  });
+
+  it('keeps two captures apart, and follows a table made after it was first armed', () => {
+    const { db, all } = database();
+    undoLog.begin(db, 'c1');
+    db.exec(`UPDATE quotes SET author = 'One' WHERE id = 'q1'`);
+    undoLog.end(db, 'c1');
+    db.exec(`CREATE TABLE later (id INTEGER PRIMARY KEY, v TEXT)`);
+    undoLog.begin(db, 'c2');
+    db.exec(`INSERT INTO later VALUES (1, 'x')`);
+    db.exec(`UPDATE quotes SET author = 'Two' WHERE id = 'q2'`);
+    undoLog.end(db, 'c2');
+    expect(undoLog.undo(db, 'c2').undone).toBe(2);
+    expect(all(`SELECT * FROM later`)).toEqual([]);
+    expect(all(`SELECT author FROM quotes ORDER BY id`).map((r) => r.author)).toEqual(['One', 'Aristotle']);
+    expect(undoLog.undo(db, 'c1').undone).toBe(1);
+    expect(all(`SELECT author FROM quotes WHERE id = 'q1'`)[0].author).toBe('Marcus');
+  });
+
+  it('puts back a value with a quote mark, a null and a blob exactly', () => {
+    const { db, all } = database();
+    db.exec(`UPDATE quotes SET text = 'It''s "quoted"', author = NULL WHERE id = 'q2'`);
+    const before = all(`SELECT id, text, author, hex(pic) AS pic FROM quotes WHERE id = 'q2'`);
+    undoLog.begin(db, 'c1');
+    db.exec(`UPDATE quotes SET text = 'changed', author = 'x', pic = NULL WHERE id = 'q2'`);
+    undoLog.end(db, 'c1');
+    undoLog.undo(db, 'c1');
+    expect(all(`SELECT id, text, author, hex(pic) AS pic FROM quotes WHERE id = 'q2'`)).toEqual(before);
+  });
+
+  it('forgets captures older than asked', () => {
+    const { db } = database();
+    undoLog.begin(db, 'c1');
+    db.exec(`UPDATE quotes SET author = 'One' WHERE id = 'q1'`);
+    undoLog.end(db, 'c1');
+    expect(undoLog.prune(db, Date.now() + 5_000)).toBe(1);
+    expect(undoLog.undo(db, 'c1')).toEqual({ undone: 0, conflicts: [] });
+  });
+});

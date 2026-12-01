@@ -90,6 +90,7 @@ export function recordCheckpoint(
   }
   const full: IFileCheckpointEntry = { ...entry, id: _nextId++, at: Date.now() };
   _entries.push(full);
+  for (const listener of _listeners) { try { listener(full); } catch { /* a listener never breaks a write */ } }
   if (_entries.length > CHECKPOINT_CAP) {
     _entries = _entries.slice(_entries.length - CHECKPOINT_CAP);
   }
@@ -99,6 +100,38 @@ export function recordCheckpoint(
     _entries = _entries.slice(1);
   }
   return full;
+}
+
+const _listeners = new Set<(entry: IFileCheckpointEntry) => void>();
+
+/** Hear of every checkpoint as it is taken (a file is about to be changed). */
+export function onDidRecordCheckpoint(listener: (entry: IFileCheckpointEntry) => void): { dispose(): void } {
+  _listeners.add(listener);
+  return { dispose: () => { _listeners.delete(listener); } };
+}
+
+/** What a workspace file holds now, or null when it is not there or cannot be read. */
+export async function readFileNow(path: string): Promise<string | null> {
+  const { fs } = _env;
+  if (!fs) return null;
+  try { return (await fs.exists(path)) ? (await fs.readFileContent(path)).content : null; } catch { return null; }
+}
+
+/** Put a file back to what it held (null: it was not there, so it is moved to the trash). */
+export async function restoreFile(path: string, priorContent: string | null): Promise<IRevertResult> {
+  const { writer, remove } = _env;
+  try {
+    if (priorContent !== null) {
+      if (!writer) return { ok: false, message: 'No workspace folder is open, so the file cannot be written.' };
+      await writer.writeFile(path, priorContent);
+      return { ok: true, message: `Restored "${path}".` };
+    }
+    if (!remove) return { ok: false, message: `Cannot remove "${path}": no file system is available.` };
+    const result = await remove(path);
+    return result.error ? { ok: false, message: result.error.message } : { ok: true, message: `Removed "${path}" (moved to the trash).` };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /** Newest first. */
