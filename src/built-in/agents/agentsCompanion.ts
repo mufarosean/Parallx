@@ -21,6 +21,12 @@ const EARLIER_SHOWN = 20;
 const COMING_SHOWN = 8;
 const TEXT_MAX = 1_200;
 
+/** The mounted page's controls, for its command. */
+let _act: ((controlId: string) => void) | undefined;
+
+/** Run by the command every control of the page carries. */
+export function companionPageAct(controlId: unknown): void { if (typeof controlId === 'string') _act?.(controlId); }
+
 export interface ICompanionPageHooks {
   /** Stop a run that is going, by the chat session it runs in. */
   stopSession(sessionId: string): void;
@@ -110,6 +116,16 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
   const notices = new Map<number, { el: HTMLElement; dispose(): void }>();
 
   const say = (text: string): void => { status.textContent = text; };
+
+  // Every control here runs the page's one command with its own id: what it
+  // does is kept here, by that id.
+  const acts = new Map<string, () => void>();
+  const act = (id: string, run: () => void): { command: string; args: readonly unknown[] } => {
+    acts.set(id, run);
+    return { command: 'agents.companion.act', args: [id] };
+  };
+  _act = (id) => acts.get(id)?.();
+  const myAct = _act;
 
   // ── A run's card ───────────────────────────────────────────────────────────
 
@@ -226,7 +242,7 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
             kind: 'ghost',
             size: 'sm',
             title: `Take back what ${tool} changed (${changes} ${changes === 1 ? 'change' : 'changes'})`,
-            onClick: () => undo({ entryId: entry.id }),
+            ...act(`agents.feed.undoEntry.${entry.id}`, () => undo({ entryId: entry.id })),
           });
           had.undo.setAttribute('aria-label', `Undo what ${tool} changed`);
         } else if (!wants && had.undo) {
@@ -250,14 +266,14 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
       if (speak && !input) {
         input = createInput(sayRow, { id: `agents.run.say.${n}`, label: `Say something to ${card.name}`, placeholder: 'Say something to this run…' });
         offEnter = onEnter(input, send);
-        createButton(sayRow, { id: `agents.run.send.${n}`, label: 'Send', icon: 'send', kind: 'secondary', size: 'sm', title: 'Send this to the run: it reads it at its next step', onClick: send });
+        createButton(sayRow, { id: `agents.run.send.${n}`, label: 'Send', icon: 'send', kind: 'secondary', size: 'sm', title: 'Send this to the run: it reads it at its next step', ...act(`agents.run.send.${n}`, send) });
       }
       if (speak || !inUse) sayRow.hidden = !speak;
 
       actions.replaceChildren();
       if (card.state === 'running' && liveSession) {
         const session = liveSession;
-        createButton(actions, { id: `agents.run.stop.${n}`, label: 'Stop', icon: 'square', kind: 'secondary', size: 'sm', title: `Stop ${card.name}`, onClick: () => hooks.stopSession(session) });
+        createButton(actions, { id: `agents.run.stop.${n}`, label: 'Stop', icon: 'square', kind: 'secondary', size: 'sm', title: `Stop ${card.name}`, ...act(`agents.run.stop.${n}`, () => hooks.stopSession(session)) });
       }
       if (card.canContinue && card.attemptId) {
         createButton(actions, {
@@ -266,17 +282,17 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
         });
       }
       if (canUndo) {
-        const b = createButton(actions, { id: `agents.run.undo.${n}`, label: 'Undo This Run', icon: 'undo-2', kind: 'ghost', size: 'sm', title: `Take back everything ${card.name} changed`, onClick: () => undo({}) });
+        const b = createButton(actions, { id: `agents.run.undo.${n}`, label: 'Undo This Run', icon: 'undo-2', kind: 'ghost', size: 'sm', title: `Take back everything ${card.name} changed`, ...act(`agents.run.undo.${n}`, () => undo({})) });
         b.setAttribute('aria-label', `Undo everything ${card.name} changed`);
       }
       if (card.refusal && canUndo) {
-        const b = createButton(actions, { id: `agents.run.undoAnyway.${n}`, label: 'Undo Anyway', icon: 'undo-2', kind: 'secondary', size: 'sm', title: 'Take back the rest, and leave what has changed since as it is now', onClick: () => undo({ force: true }) });
+        const b = createButton(actions, { id: `agents.run.undoAnyway.${n}`, label: 'Undo Anyway', icon: 'undo-2', kind: 'secondary', size: 'sm', title: 'Take back the rest, and leave what has changed since as it is now', ...act(`agents.run.undoAnyway.${n}`, () => undo({ force: true })) });
         b.setAttribute('aria-label', `Undo the rest of what ${card.name} changed, and leave what has changed since`);
       }
       const toggle = createButton(actions, {
         id: `agents.run.everyStep.${n}`, label: open ? 'Hide Steps' : 'Every Step', icon: open ? 'chevron-up' : 'chevron-down', kind: 'ghost', size: 'sm',
         title: open ? 'Close the full record of this run' : 'Open the full record of this run: everything it saw, thought and did',
-        onClick: () => { openKey = openKey === card.key ? undefined : card.key; refresh(); },
+        ...act(`agents.run.everyStep.${n}`, () => { openKey = openKey === card.key ? undefined : card.key; refresh(); }),
       });
       toggle.setAttribute('aria-expanded', String(open));
       if (hadFocus) (actions.querySelector(`[data-px-id="${hadFocus}"]`) as HTMLElement | null)?.focus();
@@ -337,13 +353,13 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
         void companion.answer(notice.id, words).then(() => say('Your answer is kept for when it is needed.'));
       };
       offEnter = onEnter(input, send);
-      createButton(row, { id: `agents.notice.send.${notice.id}`, label: 'Send', icon: 'send', kind: 'secondary', size: 'sm', title: 'Send your answer', onClick: send });
+      createButton(row, { id: `agents.notice.send.${notice.id}`, label: 'Send', icon: 'send', kind: 'secondary', size: 'sm', title: 'Send your answer', ...act(`agents.notice.send.${notice.id}`, send) });
     } else {
       if (notice.offer) {
-        createButton(bar, { id: `agents.notice.doIt.${notice.id}`, label: 'Do It', icon: 'play', kind: 'secondary', size: 'sm', title: notice.offer, onClick: () => react('do-it', 'It is doing that now.') });
+        createButton(bar, { id: `agents.notice.doIt.${notice.id}`, label: 'Do It', icon: 'play', kind: 'secondary', size: 'sm', title: notice.offer, ...act(`agents.notice.doIt.${notice.id}`, () => react('do-it', 'It is doing that now.')) });
       }
-      createButton(bar, { id: `agents.notice.notNow.${notice.id}`, label: 'Not Now', icon: 'clock', kind: 'ghost', size: 'sm', title: 'Put this away for now', onClick: () => react('not-now', 'Put away for now.') });
-      createButton(bar, { id: `agents.notice.stop.${notice.id}`, label: 'Stop Telling Me This', icon: 'x', kind: 'ghost', size: 'sm', title: 'It will not raise this again', onClick: () => react('stop', 'It will not raise this again.') });
+      createButton(bar, { id: `agents.notice.notNow.${notice.id}`, label: 'Not Now', icon: 'clock', kind: 'ghost', size: 'sm', title: 'Put this away for now', ...act(`agents.notice.notNow.${notice.id}`, () => react('not-now', 'Put away for now.')) });
+      createButton(bar, { id: `agents.notice.stop.${notice.id}`, label: 'Stop Telling Me This', icon: 'x', kind: 'ghost', size: 'sm', title: 'It will not raise this again', ...act(`agents.notice.stop.${notice.id}`, () => react('stop', 'It will not raise this again.')) });
     }
     return { el, dispose(): void { offEnter?.(); input?.dispose(); surface.dispose?.(); el.remove(); } };
   };
@@ -454,6 +470,8 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
     needsHost,
     dispose(): void {
       disposed = true;
+      if (_act === myAct) _act = undefined;
+      acts.clear();
       clearInterval(tick);
       for (const s of subs) s.dispose();
       for (const c of cards.values()) c.dispose();

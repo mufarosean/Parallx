@@ -42,7 +42,7 @@ function rig(db: ICompanionDatabase = database()) {
 
 function cards(r: ReturnType<typeof rig>, dueAt: number, state?: 'missed') {
   return r.companion.registerExpectations('ext.cards', {
-    list: () => [{ id: 'review', objective: 'Review 30 cards that are due', dueAt, ...(state ? { state } : {}), detail: '30 are due' }],
+    list: async () => [{ id: 'review', objective: 'Review 30 cards that are due', dueAt, ...(state ? { state } : {}), detail: '30 are due' }],
   }, 'Flashcards');
 }
 
@@ -50,7 +50,7 @@ describe('noticing', () => {
   it('looks once at a thing a tool holds that is past due, briefed with it, what changed and what he asked it to watch', async () => {
     const r = rig();
     cards(r, NOON - 3_600_000);
-    r.companion.registerExpectations('ext.later', { list: () => [{ id: 'x', objective: 'Not yet due', dueAt: NOON + DAY }] }, 'Later');
+    r.companion.registerExpectations('ext.later', { list: async () => [{ id: 'x', objective: 'Not yet due', dueAt: NOON + DAY }] }, 'Later');
     r.companion.registerWatches(() => ['Tell me if the reserving memo slips']);
     await r.companion.note('ext.budget', { verb: 'synced', object: '3 new purchases' });
 
@@ -76,7 +76,7 @@ describe('noticing', () => {
   it('by itself looks no more than once in half an hour, and a new due time is a new period', async () => {
     const r = rig();
     let due = NOON - 1_000;
-    r.companion.registerExpectations('ext.cards', { list: () => [{ id: 'review', objective: 'Review cards', dueAt: due }] }, 'Flashcards');
+    r.companion.registerExpectations('ext.cards', { list: async () => [{ id: 'review', objective: 'Review cards', dueAt: due }] }, 'Flashcards');
     await r.companion.noticing.notice(false);
     expect(r.turns.length).toBe(1);
     due = NOON + 60_000;
@@ -160,7 +160,7 @@ describe('what it tells him, and his verdict', () => {
   it('not-now lets it be raised again in a later period, not in this one', async () => {
     const r = rig();
     let due = NOON - 1;
-    r.companion.registerExpectations('ext.cards', { list: () => [{ id: 'review', objective: 'Review cards', dueAt: due }] }, 'Flashcards');
+    r.companion.registerExpectations('ext.cards', { list: async () => [{ id: 'review', objective: 'Review cards', dueAt: due }] }, 'Flashcards');
     r.during(async () => { await r.call('companion_tell', { text: 'Cards are due.', about: 'tool:ext.cards:review' }); });
     await r.companion.noticing.notice(true);
     const [notice] = await r.companion.listNotices();

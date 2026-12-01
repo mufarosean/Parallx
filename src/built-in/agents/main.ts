@@ -29,7 +29,7 @@ import { answerApproval, convertScheduledJobs, isPaused, onAnyChange, readSnapsh
 import { heartbeatActions, handledHeartbeat, isActionableHeartbeat, renderHistory } from './agentsHistory.js';
 import { renderRoutines } from './agentsRoutines.js';
 import { renderMind } from './agentsMind.js';
-import { mountCompanion, type ICompanionPage } from './agentsCompanion.js';
+import { companionPageAct, mountCompanion, type ICompanionPage } from './agentsCompanion.js';
 import { registerLessonCommands } from './agentsLessons.js';
 import { WorkflowEditorPane } from './workflowEditorPane.js';
 import { AGENTS_SETTINGS_GROUP, registerAgentsSettings } from './agentsSettings.js';
@@ -98,6 +98,7 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   // Agents opens on Companion: what it noticed, what it is doing, what is next.
   context.subscriptions.push(api.commands.registerCommand('agents.show', () => showTab('companion')));
   context.subscriptions.push(api.commands.registerCommand('companion.openFeed', () => showTab('companion')));
+  context.subscriptions.push(api.commands.registerCommand('agents.companion.act', (id?: unknown) => companionPageAct(id)));
   context.subscriptions.push(...registerLessonCommands(api, () => _showTab?.('mind')));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.markAllRead', () => { resolveServices(api); svc.log?.markRead(); }));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.clear', () => { resolveServices(api); svc.log?.clear(); }));

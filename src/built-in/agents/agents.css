@@ -424,18 +424,67 @@
 
 .agents-paused__text { flex: 1; min-width: 0; }
 
-/* ── The Feed tab: the companion's record, as it happens ── */
-.agents-feed {
+/* ── The Companion page: noticed, now, coming up, earlier ── */
+.agents-companion { display: flex; flex-direction: column; gap: var(--px-space-4); }
+.agents-companion__body { display: flex; flex-direction: column; gap: var(--px-space-2); }
+.agents-companion__needs { display: flex; flex-direction: column; gap: var(--px-space-4); }
+.agents-companion__needs:empty { display: none; }
+.agents-companion [hidden] { display: none; }
+.agents-companion__status { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.4; }
+.agents-companion__status:empty { display: none; }
+
+.agents-runcard, .agents-notice {
   display: flex;
   flex-direction: column;
   gap: var(--px-space-2);
-  flex: 1;
-  min-height: 0;
-  height: 100%;
+  padding: var(--px-space-2) var(--px-space-3);
+  border: 1px solid var(--px-border);
+  border-radius: var(--px-radius-md);
+  background: var(--px-bg-elevated);
 }
+.agents-runcard--live { border-color: var(--px-accent); }
+.agents-notice { border-color: var(--px-warning); }
+.agents-runcard__head, .agents-notice__head { display: flex; align-items: baseline; gap: var(--px-space-2); min-width: 0; }
+.agents-runcard__name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.agents-notice__text { font-weight: 600; min-width: 0; overflow-wrap: anywhere; flex: 1; line-height: 1.4; }
+.agents-notice__offer { color: var(--px-text-secondary); line-height: 1.4; overflow-wrap: anywhere; }
+.agents-runcard__state {
+  flex: none;
+  padding: 0 var(--px-space-2);
+  border-radius: var(--px-radius-full);
+  border: 1px solid var(--px-border);
+  color: var(--px-text-secondary);
+  font-size: var(--px-text-xs);
+  line-height: 1.6;
+}
+.agents-runcard__state--running { border-color: var(--px-accent); }
+.agents-runcard__state--done { border-color: var(--px-success); }
+.agents-runcard__state--not-done { border-color: var(--px-danger); color: var(--px-text); }
+.agents-runcard__when { flex: none; color: var(--px-text-muted); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
+.agents-runcard__steps { display: flex; flex-direction: column; gap: var(--px-space-1); }
+.agents-runcard__step { line-height: 1.4; overflow-wrap: anywhere; color: var(--px-text); }
+.agents-runcard__step--said, .agents-runcard__step--quiet { color: var(--px-text-secondary); }
+.agents-runcard__step--you { color: var(--px-accent-text, var(--px-accent)); }
+.agents-runcard__step--failed { color: var(--px-danger); }
+.agents-runcard__step--now { color: var(--px-text-secondary); font-style: italic; }
+.agents-runcard__refusal { color: var(--px-danger); line-height: 1.4; overflow-wrap: anywhere; }
+.agents-runcard__say { display: flex; align-items: flex-start; gap: var(--px-space-2); }
+.agents-runcard__say > :first-child { flex: 1; min-width: 0; }
+.agents-runcard__actions { display: flex; flex-wrap: wrap; gap: var(--px-space-2); }
+.agents-runcard__actions:empty { display: none; }
+.agents-runcard__every { border-top: 1px solid var(--px-border); padding-top: var(--px-space-2); }
+
+.agents-coming { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--px-space-2); align-items: baseline; padding: var(--px-space-1) 0; }
+.agents-coming__what { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.agents-coming__when { color: var(--px-text-secondary); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
+.agents-coming--due .agents-coming__when { color: var(--px-text); font-weight: 600; }
+.agents-coming__by { grid-column: 1 / -1; color: var(--px-text-muted); font-size: var(--px-text-xs); }
+.agents-coming__by:empty { display: none; }
+.agents-status--note .agents-status__dot { background: var(--px-accent); }
+
+/* Every step of one run, opened on its card */
 .agents-feed__list {
-  flex: 1;
-  min-height: 120px;
+  max-height: 320px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -474,20 +523,3 @@
 .agents-feed__row--brief .agents-feed__text { color: var(--px-text-secondary); }
 .agents-feed__row--owner .agents-feed__who { color: var(--px-accent-text, var(--px-accent)); }
 .agents-feed__row--failed .agents-feed__who { color: var(--px-danger); }
-.agents-feed__foot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--px-space-2);
-  flex: none;
-}
-.agents-feed__status {
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-xs);
-  overflow-wrap: anywhere;
-}
-.agents-feed__status:empty { display: none; }
-.agents-feed__say { display: flex; align-items: flex-start; gap: var(--px-space-2); }
-.agents-feed__say[hidden] { display: none; }
-.agents-feed__say > :first-child { flex: 1; min-width: 0; }
-.agents-feed__more { display: flex; flex-wrap: wrap; gap: var(--px-space-2); }
-.agents-feed__more:empty { display: none; }
