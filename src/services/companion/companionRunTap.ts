@@ -138,6 +138,8 @@ export class CompanionRunTap {
       text: `${tool} ${shortArgs(args)}`.trim(),
       data,
     });
+    // The check waits for the call's result: it is asked for again once that is written.
+    if (bound.recheck) { clearTimeout(bound.recheck); bound.recheck = undefined; }
     // From here until its result, what the call changes is noted so it can be taken back.
     try { bound.capture = await this._host.beginCapture?.(); } catch { bound.capture = undefined; }
   }
