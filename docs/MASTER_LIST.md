@@ -434,6 +434,40 @@ Decided by Claude for this piece, for him to overrule:
 - The toolbar of 2B is built (2026-11-26, item 21 under "Done from this
   order"): the engine's ribbon is gone. The keys that do nothing and
   the formula bar are not fixed yet.
+
+**His words on 2B as built (2026-12-01):** "It looks to me like there was
+a re-design of worksheets. The toolbar at the top looks nothing like the
+pearson one. ... I did not approve the redesign. I like the ask part. But
+for things like merging, wrapping, cell formatting, etc, things that were
+moved to three dot menu, this is very problematic. the point of this
+worksheets was to emulate excel, even more so, to emulate the pearson
+environment because that is what is used on the actual exam, if our
+worksheets app becomes another layer for user to learn then we have
+totally missed the point."
+
+- How it came about: 2B was Claude's pick on 2026-11-15, recorded as his
+  through "I trust your picks"; built in `63a7646d` (2026-11-26). It was
+  never set beside Pearson's sheet, though the capture was in the repository
+  (`docs/research/CAS_Pearson_Spreadsheet_Environment.md`,
+  `docs/research/assets/cas-pearson/pearson_sheet_item5.png`), and the
+  answer to "what am I losing" did not say the toolbar would stop looking
+  like the exam's.
+- **Mock-ups of the fix (2026-12-01):** https://claude.ai/artifact/Y591qpE7ihrfXUsWwCbNXU.
+  Three choices, his picks owed:
+  - 1, over the grid: 1A Pearson's ribbon group for group (Home, Insert,
+    Formulas, Data, View; Home's groups Reset Sheet, Undo, Clipboard,
+    Fonts, Alignment, Numbers, Styles, Cells, Editing) in the app's colours
+    (Claude's pick), 1B the same controls on one line in Pearson's order.
+  - 2, Ask: 2A on the tab row at the right, on every tab (Claude's pick),
+    2B as the last group on Home.
+  - 3, the other tabs: 3A all five as Pearson has them, what is missing
+    built (Claude's pick), 3B Home first, the rest as their parts work.
+  - Not built today and marked on the drawings: Paste, Cut and Copy
+    buttons, Double Underline, Indent, Comma Style, Conditional Format,
+    Format Table, Cell Styles, Delete, Format, Fill; on the other tabs,
+    charts, formula auditing, Text to Columns, Remove Duplicates, grouping.
+  - Owed before building: a capture of Pearson's Insert, Formulas, Data and
+    View tabs from the live demo (only Home was captured).
 - Not handled yet: the file changed by something else while it is open
   (the tab goes on showing its own version; an untouched tab leaves the
   other program's version alone, an edited one saves over it); a text
