@@ -1871,6 +1871,50 @@ out.
 driven); a Worksheets paper matched through Also Called; a chat beside
 a PDF of the same unit; Windows; his model.
 
+#### Study redesigned around the day: Today, weeks, a plan made with its breaks
+
+**His words, 2026-12-01** (from his notes "Parallx Issues", spelling
+corrected, shortened): "there is no setting to allow a user to select
+specific dates as break days. For example ... I will be on PTO for the
+second half of December ... I would want a way to do that in plan at the
+beginning as plan is being created." "We force the user to pre-select
+breaks and we can build our time around them." "There will also be a
+need for us to allow edits to be made to plan ... we need a written guide
+for users to know how to edit the plan efficiently." "The new plan menu
+needs to be robust, it can't account for some things while ignoring
+others." "The UI looks good, but it is unintuitive. You need to research
+how study tools typically look." "The sidebar for the study tool is too
+busy. We need a clear navigation ... some things are in sidebar, others
+in home, others in subjects. A lot of what you have in sidebar should be
+on home. For example, the subjects should be on home. The sessions should
+also be on home. Think linearly." "To see open each individual week, and
+see that associated material, questions, notes, etc for each. To see the
+phase it is in." "You could group things by paper ... but grouping by
+weeks and days allows the creation of tasks." "What the user needs is a
+daily task list that is based on the plan. Imagine, I log in, and it says
+Week 1, Day 1 and it shows the things I have for that day ... These
+become tasks we track and use to track progress." "Have the user set a
+robust plan with controls for flexibility and then they do not have to
+think about it and they can just execute. Our design has to be that. We
+need to mock up a new design that understands this goal at its core."
+
+**Checked in the code the same day:** the new-plan sheet
+(`ext/study/src/64-plan-sheet.js`) asks for "Days off before the exam"
+only; its summary says "Rest, holidays and phases are rows you add
+after." The sidebar (`50-sidebar.js`) holds Home, Subjects with units,
+plan and progress, Materials with chapters, sessions and banks.
+
+**Agreed 2026-12-01 ("Yes I agree with proposal"):** this session reads
+the bar (study tools and task lists, from their own pages) and draws
+mock-ups for his pick, nothing built: Today (Week N, Day N, the phase,
+the day's tasks from the plan, each opening its tool, checked off as
+progress); a week view (its material, questions, notes and phase); a
+new-plan wizard (dates, his week and hours, breaks and PTO picked on a
+calendar, phases, a preview of every day and its hours before anything is
+made); a sidebar that is navigation only, subjects and sessions on Home;
+changing a plan afterwards inside Study, with a short written guide for
+the databases.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
@@ -5579,6 +5623,14 @@ Found while replacing the explorer's: the same dated text glyphs (▾ ▸ ▼
 context pills and token bar, the tool detail page's sections and two
 canvas property pickers. Not raised with him; recorded so it is not
 forgotten.
+
+### Canvas: the new-page menu looks out of date
+
+**His words, 2026-12-01:** "The menu that shows up when you create a new
+canvas page looks out of date and lacks the aesthetic of the rest of the
+app." Most likely the template picker (`canvasTemplatePicker.ts`, New
+From Template…); to be confirmed with him on a screenshot before work.
+Its own piece, after the Study mock-ups.
 
 ## New extensions
 
