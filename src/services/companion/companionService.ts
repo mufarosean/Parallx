@@ -17,6 +17,7 @@ import type { IWorkflowScheduleOwner } from '../workflows/workflowService.js';
 import type { WorkflowCompanionContext } from '../workflows/workflowRunner.js';
 import { CompanionStore, type ICompanionDatabase } from './companionStore.js';
 import { CompanionRunTap } from './companionRunTap.js';
+import { CompanionToolRegistry, type IFoundRecord, type IRecordSearchOptions, type IToolExpectationProvider, type IToolRecordSource } from './companionTools.js';
 import { currentPeriod, type IPeriod } from './companionSchedule.js';
 import { describeProgress, lastFailure } from './companionProgress.js';
 import type {
@@ -104,6 +105,8 @@ export class CompanionService extends Disposable {
   private readonly _running = new Set<string>();
   private _overdueAtAttach = new Set<string>();
   private readonly _tap: CompanionRunTap;
+  private readonly _tools = new CompanionToolRegistry();
+  private _toolRuns = 0;
 
   private _queue: Promise<unknown> = Promise.resolve();
   private _timer: ReturnType<typeof setInterval> | null = null;
@@ -120,7 +123,9 @@ export class CompanionService extends Disposable {
       rewrite: (entry) => this._rewrite(entry),
       onChatProgress: (binding) => { void this._recheckFromChat(binding); },
     });
+    this._tools.onDidChange(() => this._onDidChangeExpectations.fire());
     this._register(toDisposable(() => {
+      this._tools.dispose();
       this._stopTimer();
       this._routineSub?.dispose();
       this._routines?.setScheduleOwner(undefined);
@@ -222,7 +227,82 @@ export class CompanionService extends Disposable {
     await this._loaded;
     const out: IExpectationView[] = [];
     for (const e of this._expectations.values()) out.push(await this._view(e));
+    // What the tools that are on expect: held by them, read fresh, not run by the loop.
+    for (const held of await this._tools.listExpectations(this._now())) out.push({ ...held, running: false });
     return out;
+  }
+
+  // ── What the tools that are on tell it ────────────────────────────────────
+
+  /** A tool says what it holds. Read fresh on every search; gone when the tool is turned off. */
+  registerRecords(toolId: string, source: IToolRecordSource, toolName?: string): IDisposable {
+    return this._tools.registerRecords(toolId, source, toolName);
+  }
+
+  /** A tool says what it expects to come true. Gone when the tool is turned off. */
+  registerExpectations(toolId: string, provider: IToolExpectationProvider, toolName?: string): IDisposable {
+    return this._tools.registerExpectations(toolId, provider, toolName);
+  }
+
+  listRecordSources(): Array<{ toolId: string; toolName: string; kind: string; label: string }> {
+    return this._tools.listRecordSources();
+  }
+
+  searchRecords(query: string, opts?: IRecordSearchOptions): Promise<IFoundRecord[]> {
+    return this._tools.searchRecords(query, opts);
+  }
+
+  /** Something happened in a tool's work, in its own terms: into the Record as that tool's. */
+  async note(toolId: string, event: { verb: string; object: string; detail?: string; uri?: string }): Promise<void> {
+    const verb = typeof event?.verb === 'string' ? event.verb.trim() : '';
+    const object = typeof event?.object === 'string' ? event.object.trim() : '';
+    if (!verb || !object) return;
+    const detail = typeof event.detail === 'string' && event.detail.trim() ? event.detail.trim() : undefined;
+    await this._append({
+      kind: 'note',
+      actor: toolId,
+      text: `${verb} ${object}${detail ? `: ${detail}` : ''}`,
+      data: { event: true, verb, object, origin: toolId, ...(detail ? { detail } : {}), ...(event.uri ? { uri: event.uri } : {}) },
+    });
+  }
+
+  /**
+   * A tool reports a run of its own AI work as it goes: each report is in
+   * the Record when it is made, and the end says how it ended.
+   */
+  beginToolRun(toolId: string, label: string): {
+    report(text: string, opts?: { kind?: 'note' | 'thought' | 'said' | 'action' | 'result'; isError?: boolean }): void;
+    end(summary: string, outcome: { ok: boolean }): void;
+  } {
+    const runId = `${toolId}:${this._now()}:${++this._toolRuns}`;
+    const name = typeof label === 'string' && label.trim() ? label.trim() : 'A run';
+    const base = { origin: toolId, runId };
+    let ended = false;
+    void this._append({ kind: 'wake', actor: toolId, text: `${name} began.`, data: { ...base, label: name } });
+    return {
+      report: (text, opts) => {
+        const words = typeof text === 'string' ? text.trim() : '';
+        if (ended || !words) return;
+        const kind = opts?.kind ?? 'note';
+        void this._append({
+          kind,
+          actor: kind === 'said' || kind === 'thought' || kind === 'action' ? 'companion' : toolId,
+          text: words.slice(0, 4_000),
+          data: { ...base, ...(opts?.isError ? { isError: true } : {}) },
+        });
+      },
+      end: (summary, outcome) => {
+        if (ended) return;
+        ended = true;
+        const ok = outcome?.ok === true;
+        const words = typeof summary === 'string' && summary.trim() ? summary.trim() : (ok ? 'It finished.' : 'It did not finish.');
+        void this._append({
+          kind: 'check', actor: toolId,
+          text: `${name}: ${words.slice(0, 4_000)}`,
+          data: { ...base, ok },
+        });
+      },
+    };
   }
 
   /**

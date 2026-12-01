@@ -1084,6 +1084,57 @@ Rules:
 
 ---
 
+### 4.18 `api.companion` — what your tool tells the companion
+
+The companion is the AI that works in the background and in chat. It knows
+no tool. While yours is on, tell it three things and it can read your
+records, know what you expect, and show the owner what your tool's own AI
+work is doing. Turned off, everything you registered is gone at once (it is
+disposed with your tool); what you wrote to the record stays.
+
+```js
+// Records: what your tool holds. Read fresh on every search; nothing is copied.
+context.subscriptions.push(api.companion.registerRecords({
+  kind: 'recipe',            // your word for one
+  label: 'Recipes',          // what people call them
+  search: async (query, limit) => rows(query, limit).map((r) => ({
+    id: String(r.id), title: r.name, text: r.summary, uri: `parallx://recipes/recipe/${r.id}`, updatedAt: r.updated_at,
+  })),
+  recent: async (limit) => latest(limit).map(toRecord),   // optional: for a search with no words
+}));
+
+// Expectations: things that should come true, each with when it falls due.
+context.subscriptions.push(api.companion.registerExpectations({
+  list: async () => plans().map((p) => ({ id: String(p.id), objective: `Cook ${p.name}`, dueAt: p.when })),
+  onDidChange: (listener) => onDataChanged(listener),     // optional; returns a disposable
+}));
+
+// An event, in your tool's own terms. Work, not clicks: "imported 14 recipes", never "opened a tab".
+api.companion.note({ verb: 'imported', object: '14 recipes', detail: '2 need a look' });
+
+// A run of your tool's own AI work, reported as it goes.
+const run = api.companion.beginRun({ label: 'Reading recipes' });
+run.report('14 pages to read.');
+run.report('Page 3 of 14: "Dal", taken to be a recipe.');
+run.end('12 recipes, 2 for review.', { ok: true });       // or the real error, { ok: false }
+```
+
+Rules:
+
+- A record needs an `id` and a `title`. Give it a `uri` from a link kind you
+  registered (`api.links.register`), so Quick Open and the AI can open it; without one,
+  give it `open: () => …`.
+- `search` and `list` must answer within four seconds or that search goes on
+  without you. Throwing is treated the same way.
+- Say `state` on an expectation only when your tool knows better than the
+  clock (`'met'` for a bill already paid). Otherwise give `dueAt`: it is
+  pending before and due after.
+- Report a run when it happens, line by line. Do not save the lines up for
+  the end: the owner watches the record while your run is going.
+- The companion reads what you registered through two tools the model has
+  (`companion_search_records`, `companion_expectations`); you register no
+  chat tool for that.
+
 ## 5. Patterns (copy verbatim)
 
 ### 5.1 Minimal `activate` / `deactivate`

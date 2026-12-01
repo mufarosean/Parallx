@@ -35,6 +35,8 @@ import { PlannerSyncOrchestrator } from './sync/plannerSyncOrchestrator.js';
 import { GoogleCalendarSyncProvider, GOOGLE_PROVIDER_ID } from './sync/googleCalendarSyncProvider.js';
 import { googleSync } from './sync/googleClient.js';
 import { IActivityJournalService } from '../../services/activityJournalService.js';
+import { ICompanionService, type CompanionService } from '../../services/companion/companionService.js';
+import { plannerTaskLinks, registerPlannerWithCompanion } from './plannerCompanion.js';
 import { addAppDays, startOfAppDay } from '../../services/localTime.js';
 
 // ─── API surface ────────────────────────────────────────────────────────────
@@ -75,6 +77,7 @@ interface ParallxApi {
   links: {
     open(uri: string): Promise<boolean>;
     resolveMetadata(uri: string): Promise<{ title: string; icon?: string } | null>;
+    register?(contract: unknown): IDisposable;
   };
   chat?: {
     registerTool(toolId: string, def: {
@@ -382,6 +385,12 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       .map((t) => ({ id: t.id, title: t.title })),
     setDone: async (id, done) => { await _data!.updateTask(id, done ? { status: 'done', completedAt: Date.now() } : { status: 'planned', completedAt: null }); },
   }));
+  // A task has a link, and the companion knows the Planner's tasks, while the Planner runs.
+  const openTaskById = (id: string): void => { void api.commands.executeCommand('planner.openTask', id); };
+  try { const link = api.links.register?.(plannerTaskLinks(_data, openTaskById)); if (link) context.subscriptions.push(link); } catch (err) { console.warn('[Planner] link registration failed:', err); }
+  if (api.services.has(ICompanionService)) {
+    context.subscriptions.push(...registerPlannerWithCompanion(api.services.get<CompanionService>(ICompanionService), _data, openTaskById));
+  }
   // The Agenda block for pages: offered only while the Planner runs.
   // An item's name opens it over its place; the block's Open Planner opens the Planner.
   context.subscriptions.push(api.canvas.registerBlock(agendaBlock(_data, (item) => void api.commands.executeCommand(

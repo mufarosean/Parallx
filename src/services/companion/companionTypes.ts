@@ -105,6 +105,12 @@ export interface IExpectationView {
   readonly reason?: string;
   /** True while a run for it is going. */
   readonly running: boolean;
+  /** The tool that holds it, for one a tool registered. */
+  readonly toolId?: string;
+  readonly toolName?: string;
+  readonly dueAt?: number;
+  readonly detail?: string;
+  readonly uri?: string;
 }
 
 /** What a check found. */

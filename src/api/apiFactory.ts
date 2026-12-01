@@ -57,6 +57,7 @@ import {
 } from './bridges/workspaceGraphBridge.js';
 import { DashboardBridge, type WidgetTypeRegistration } from './bridges/dashboardBridge.js';
 import { createHomeApi } from './homeApi.js';
+import { createCompanionApi } from './companionApi.js';
 import { CanvasBlocksBridge, createCanvasApi, type CanvasApi } from './bridges/canvasBlocksBridge.js';
 import { createWorkApi, type WorkApi } from './bridges/workBridge.js';
 import { shownChatApi, type ShownChatApi } from '../services/shownChat.js';
@@ -244,6 +245,7 @@ export interface ParallxApiObject {
   };
   /** Home: a tool's recent items and how to search and open them (services/homeSources.ts). Gone when the tool stops. */
   readonly home: ReturnType<typeof createHomeApi>;
+  readonly companion: ReturnType<typeof createCompanionApi>;
   readonly canvas: CanvasApi;
   /** Time worked: the core's clock, and the providers that report work by day and group (bridges/workBridge.ts). */
   readonly work: WorkApi;
@@ -822,6 +824,7 @@ export function createToolApi(
     }),
 
     home: createHomeApi(toolId, toolDescription.manifest.name || toolId, subscriptions),
+    companion: createCompanionApi(toolId, toolDescription.manifest.name || toolId, deps.services, subscriptions),
     dashboard: dashboardBridge.api(),
     work: createWorkApi(toolId, subscriptions),
 
