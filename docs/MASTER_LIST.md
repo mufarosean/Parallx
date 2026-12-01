@@ -2104,8 +2104,9 @@ And of one index every tool feeds: "so far I like idea #2."
   expected. Flashcards: cards, and the review that is due, counted as its
   own screen counts "Due now". Budget: transactions, each recurring
   bill's next due date. Study: sessions and subjects, and each plan's
-  exam date. All four seen in the app except Study's exam date and
-  Budget's bill conflict cases, which are unit-tested or read in code.
+  exam date. Seen in the app: a task, a card, a subject and a
+  transaction found; the task's, the cards' and the bill's expectation.
+  Study's exam date is read in code only: no test and no probe line.
 - *Budget's reading of emails, live.* A sync is one run in the Record:
   that it began, how many emails, each email as it is read with its
   subject and what it was taken to be, what was recorded from it (a
