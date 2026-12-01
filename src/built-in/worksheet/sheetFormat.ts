@@ -35,6 +35,15 @@ export interface SheetFormatState {
   readonly painter: boolean;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** The underline is a double one. */
+  readonly doubleUnderline: boolean;
+  /** The sheet's gridlines and its row and column headings are drawn. */
+  readonly gridlines: boolean;
+  readonly headings: boolean;
+  /** Cells with a formula show the formula, not its result. */
+  readonly showFormulas: boolean;
+  /** The zoom, in percent. */
+  readonly zoom: number;
 }
 
 export type SheetAlign = 'left' | 'center' | 'right';
@@ -45,11 +54,27 @@ export type SheetBorderLine = 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' 
 export type SheetBorders = 'all' | 'outside' | 'inside' | 'top' | 'bottom' | 'left' | 'right' | 'none';
 export type SheetSumFunction = 'SUM' | 'AVERAGE' | 'COUNT' | 'MAX' | 'MIN';
 export type SheetFreeze = 'row' | 'column' | 'here' | 'none';
+export type SheetDelete = 'rows' | 'columns' | 'cellsLeft' | 'cellsUp';
+export type SheetFillTo = 'down' | 'right' | 'up' | 'left';
+export type SheetChart = 'column' | 'line' | 'pie' | 'bar' | 'area' | 'scatter' | 'radar';
+/** What Conditional Format opens: the engine's rule panel, at one of its kinds of rule, or one of its two clears. */
+export type SheetRule = 'highlight' | 'rank' | 'formula' | 'colorScale' | 'dataBar' | 'icons' | 'new' | 'manage' | 'clearSelection' | 'clearSheet';
 
 /** One act on the selection. A plain object, so a command can carry it. */
 export type SheetFormatAction =
   | { readonly do: 'undo' | 'redo' | 'bold' | 'italic' | 'underline' | 'strike' | 'wrap' | 'merge' | 'percent' | 'currency' | 'moreDecimals' | 'fewerDecimals' | 'filter' | 'painter' | 'textToNumber' | 'insertImage' | 'functions' | 'numberFormats' | 'protect' | 'clearFormat' }
   | { readonly do: 'clearAll' | 'largerText' | 'smallerText' | 'mergeAcross' | 'mergeDown' | 'unmerge' | 'insertCellImage' | 'customSort' | 'clearFilter' | 'reapplyFilter' | 'stackText' | 'find' | 'replace' }
+  | { readonly do: 'cut' | 'copy' | 'paste' | 'pasteValues' | 'pasteFormat' | 'doubleUnderline' | 'indent' | 'outdent' | 'comma' | 'table' }
+  | { readonly do: 'gridlines' | 'headings' | 'showFormulas' | 'tracePrecedents' | 'traceDependents' | 'removeDuplicates' | 'textToColumns' | 'group' | 'ungroup' | 'shapes' }
+  | { readonly do: 'autoFitRows' | 'autoFitColumns' | 'hideRows' | 'hideColumns' | 'unhideRows' | 'unhideColumns' | 'clearContents' }
+  | { readonly do: 'rule'; readonly kind: SheetRule }
+  | { readonly do: 'delete'; readonly what: SheetDelete }
+  | { readonly do: 'fillTo'; readonly to: SheetFillTo }
+  | { readonly do: 'zoom'; readonly percent: number }
+  | { readonly do: 'rowHeight' | 'columnWidth'; readonly px: number }
+  | { readonly do: 'insertFunction'; readonly name: string }
+  | { readonly do: 'cellStyle'; readonly id: string }
+  | { readonly do: 'chart'; readonly kind: SheetChart }
   | { readonly do: 'overflow'; readonly to: SheetOverflow }
   | { readonly do: 'insert'; readonly what: SheetInsert }
   | { readonly do: 'numberFormat'; readonly pattern: string }
@@ -76,6 +101,8 @@ export interface ISheetFormat {
   selectionRect(): { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number } | null;
   /** Puts the keys back in the grid (after a press on the toolbar with the mouse, or a menu that came to the selection). */
   focusGrid(): void;
+  /** The functions of one of the function library's kinds, by name; empty when the engine has none. */
+  functionsOf(kind: SheetFunctionKind): readonly string[];
   /** The selection as text for another tool: its range and its cells, tab-separated, a row a line. */
   selectionText(maxCells?: number): { readonly range: string; readonly text: string; readonly cells: number } | null;
 }
@@ -116,7 +143,7 @@ export const SHEET_COLORS: ReadonlyArray<{ readonly name: string; readonly text:
   { name: 'Grey', text: '#616a6b', fill: '#e5e7e9' },
 ];
 
-export const SHEET_FONTS: readonly string[] = ['Arial', 'Calibri', 'Times New Roman', 'Courier New', 'Georgia', 'Verdana'];
+export const SHEET_FONTS: readonly string[] = ['Aptos Narrow', 'Arial', 'Calibri', 'Times New Roman', 'Courier New', 'Georgia', 'Verdana'];
 export const SHEET_FONT_SIZES: readonly number[] = [8, 9, 10, 11, 12, 14, 16, 18, 24, 36];
 export const SHEET_ROTATIONS: ReadonlyArray<{ readonly label: string; readonly degrees: number }> = [
   { label: 'None', degrees: 0 }, { label: 'Tilt Up', degrees: -45 }, { label: 'Tilt Down', degrees: 45 }, { label: 'Up', degrees: -90 }, { label: 'Down', degrees: 90 },
@@ -133,3 +160,31 @@ export const SHEET_BORDER_BLACK = '#000000';
  * draws (Ctrl+Shift+Plus: the insert choices). Its detail is the menu's name.
  */
 export const SHEET_MENU_EVENT = 'px-sheet-menu';
+
+/** The function library's kinds, as the exam's ribbon names them. */
+export const SHEET_FUNCTION_KINDS = ['Financial', 'Logical', 'Date & Time', 'Lookup & Reference', 'Math & Trig', 'Statistical', 'Engineering', 'Information', 'Database'] as const;
+export type SheetFunctionKind = typeof SHEET_FUNCTION_KINDS[number];
+
+/** The zooms the View tab offers, in percent. */
+export const SHEET_ZOOMS: readonly number[] = [50, 75, 100, 125, 150, 200];
+
+/** The fonts the exam's sheet opens with come first. */
+export const SHEET_DEFAULT_FONT = 'Aptos Narrow';
+export const SHEET_DEFAULT_FONT_SIZE = 11;
+
+/**
+ * Cell styles, by name: what Cell Styles offers. Fixed values, as the sheet's
+ * colours are: a style is saved in the file and exported.
+ */
+export const SHEET_CELL_STYLES: ReadonlyArray<{ readonly id: string; readonly label: string; readonly text?: string; readonly fill?: string; readonly bold?: boolean; readonly italic?: boolean; readonly size?: number; readonly border?: 'bottom' | 'top' }> = [
+  { id: 'normal', label: 'Normal' },
+  { id: 'good', label: 'Good', text: '#1e6b3a', fill: '#d4efdf' },
+  { id: 'bad', label: 'Bad', text: '#9c2b20', fill: '#f8d7d3' },
+  { id: 'neutral', label: 'Neutral', text: '#7d6608', fill: '#fcf3bf' },
+  { id: 'input', label: 'Input', text: '#1f4e79', fill: '#fbe5c8' },
+  { id: 'calculation', label: 'Calculation', text: '#b9770e', fill: '#e5e7e9', bold: true },
+  { id: 'note', label: 'Explanatory Text', text: '#616a6b', italic: true },
+  { id: 'heading1', label: 'Heading 1', text: '#1f4e79', bold: true, size: 15, border: 'bottom' },
+  { id: 'heading2', label: 'Heading 2', text: '#1f4e79', bold: true, size: 13, border: 'bottom' },
+  { id: 'total', label: 'Total', bold: true, border: 'top' },
+];

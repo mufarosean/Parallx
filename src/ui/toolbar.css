@@ -57,3 +57,69 @@
 /* A finger gets the larger control: 32 px each way. */
 [data-input-modality="touch"] .px-toolbar .px-btn { min-height: var(--px-control-h-lg); }
 [data-input-modality="touch"] .px-toolbar .px-btn--icon:not(.px-toolbar__menu) { width: var(--px-control-h-lg); }
+
+/* ── Ribbon (toolbar.ts): tabs, and under them the open tab's controls in named groups. ── */
+.px-ribbon {
+  flex: 0 0 auto;
+  min-width: 0;
+  background: var(--px-bg);
+  border-bottom: 1px solid var(--px-part-border);
+  font-family: var(--px-font-ui);
+}
+.px-ribbon__tabrow { display: flex; align-items: center; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-2) 0; }
+.px-ribbon__tabs { display: flex; gap: 2px; min-width: 0; }
+.px-ribbon__trailing { margin-left: auto; display: flex; align-items: center; gap: 2px; padding-bottom: var(--px-space-1); }
+.px-ribbon__tab {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: var(--px-space-1) var(--px-space-3);
+  font: inherit;
+  font-size: var(--px-text-sm);
+  font-weight: 500;
+  color: var(--px-text-muted);
+  cursor: pointer;
+  border-radius: var(--px-radius-sm) var(--px-radius-sm) 0 0;
+}
+.px-ribbon__tab:hover { color: var(--px-text); }
+.px-ribbon__tab[aria-selected="true"] { color: var(--px-text); border-bottom-color: var(--px-accent); }
+.px-ribbon__tab:focus-visible { outline: var(--px-focus-width, 2px) solid var(--px-accent); outline-offset: -2px; }
+.px-ribbon__panel[hidden] { display: none; }
+.px-ribbon .px-ribbon__bar {
+  align-items: stretch;
+  gap: 0;
+  border-bottom: 0;
+  padding: var(--px-space-2) var(--px-space-1) 0;
+  /* A window too narrow for the tab's groups puts the last ones on a second line, whole: none is ever hidden. */
+  flex-wrap: wrap;
+  row-gap: var(--px-space-1);
+  /* Every tab is as tall as the tallest: what is under the ribbon does not move when the tab changes. */
+  min-height: 108px;
+}
+.px-ribbon__group { display: flex; flex-direction: column; padding: 0 6px; position: relative; }
+.px-ribbon__group + .px-ribbon__group::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--px-space-1);
+  bottom: var(--px-space-5);
+  width: 1px;
+  background: var(--px-divider);
+}
+.px-ribbon__controls { flex: 1 1 auto; display: flex; align-items: flex-start; gap: 2px; }
+.px-ribbon__col { display: flex; flex-direction: column; gap: 2px; }
+.px-ribbon__row { display: flex; align-items: center; gap: 1px; }
+.px-ribbon__name { text-align: center; white-space: nowrap; font-size: var(--px-text-xs); color: var(--px-text-faint); padding: 2px 0 var(--px-space-1); }
+.px-ribbon .px-btn { white-space: nowrap; }
+.px-ribbon .px-btn.px-ribbon__large {
+  flex-direction: column;
+  height: auto;
+  min-width: 40px;
+  gap: var(--px-space-1);
+  padding: var(--px-space-1) 6px;
+  white-space: pre-line;
+  text-align: center;
+  line-height: 1.2;
+  font-size: var(--px-text-xs);
+}

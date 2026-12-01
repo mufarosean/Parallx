@@ -21,8 +21,17 @@ import UniverPresetSheetsFindReplaceEnUS from '@univerjs/presets/preset-sheets-f
 import '@univerjs/presets/lib/styles/preset-sheets-find-replace.css';
 import '@univerjs/presets/lib/styles/preset-sheets-sort.css';
 import '@univerjs/presets/lib/styles/preset-sheets-filter.css';
-import { SHEET_BORDER_BLACK } from './sheetFormat.js';
-import type { ISheetFormat, SheetAlign, SheetBorderLine, SheetBorders, SheetFormatAction, SheetFormatState, SheetInsert, SheetOverflow, SheetVAlign } from './sheetFormat.js';
+import { UniverSheetsConditionalFormattingPreset } from '@univerjs/presets/preset-sheets-conditional-formatting';
+import UniverPresetSheetsConditionalFormattingEnUS from '@univerjs/presets/preset-sheets-conditional-formatting/locales/en-US';
+import { UniverSheetsTablePreset } from '@univerjs/presets/preset-sheets-table';
+import UniverPresetSheetsTableEnUS from '@univerjs/presets/preset-sheets-table/locales/en-US';
+import '@univerjs/presets/lib/styles/preset-sheets-conditional-formatting.css';
+import '@univerjs/presets/lib/styles/preset-sheets-table.css';
+import { IDescriptionService } from '@univerjs/sheets-formula';
+import { INTERCEPTOR_POINT, SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
+import { SHEET_BORDER_BLACK, SHEET_CELL_STYLES } from './sheetFormat.js';
+import { referencedRanges } from './formulaRefs.js';
+import type { ISheetFormat, SheetAlign, SheetBorderLine, SheetBorders, SheetFormatAction, SheetFormatState, SheetFunctionKind, SheetInsert, SheetOverflow, SheetRule, SheetVAlign } from './sheetFormat.js';
 
 /** The engine's commands for the acts that are one command each. */
 const COMMANDS: Partial<Record<SheetFormatAction['do'], string>> = {
@@ -55,7 +64,22 @@ const COMMANDS: Partial<Record<SheetFormatAction['do'], string>> = {
   reapplyFilter: 'sheet.command.re-calc-filter',
   find: 'ui.operation.open-find-dialog',
   replace: 'ui.operation.open-replace-dialog',
+  cut: 'univer.command.cut',
+  copy: 'univer.command.copy',
+  table: 'sheet.operation.open-table-selector',
+  clearContents: 'sheet.command.clear-selection-content',
 };
+
+/** The engine's numbers for the kinds of rule its conditional formatting panel opens on (CF_MENU_OPERATION). */
+const RULES: Record<SheetRule, number> = { new: 1, manage: 2, highlight: 3, rank: 4, formula: 5, colorScale: 6, dataBar: 7, icons: 8, clearSelection: 9, clearSheet: 10 };
+/** The engine's numbers for the function library's kinds (FunctionType). */
+const FUNCTION_KINDS: Record<SheetFunctionKind, number> = {
+  'Financial': 0, 'Date & Time': 1, 'Math & Trig': 2, 'Statistical': 3, 'Lookup & Reference': 4, 'Database': 5, 'Logical': 7, 'Information': 8, 'Engineering': 9,
+};
+/** A double underline, in the engine's numbers (TextDecoration.DOUBLE). */
+const DOUBLE_LINE = 10;
+/** One step of indent, in pixels of padding at the cell's left. */
+const INDENT_STEP = 10;
 
 // The engine's numbers for alignment and wrapping (HorizontalAlign, VerticalAlign, WrapStrategy).
 const H_ALIGN: Record<SheetAlign, number> = { left: 1, center: 2, right: 3 };
@@ -79,24 +103,19 @@ const BORDERS: Record<SheetBorders, BorderType> = {
 };
 
 /**
- * The engine parts that are switched on beside its core. Find and replace is
- * on for every sheet. Sort and filter are a sheet of one's own's: the exam
- * tool has neither, so a sheet held to its function list is given neither
- * (its right-click menu stays as it was).
+ * The engine parts that are switched on beside its core, for every sheet:
+ * find and replace, sort, filter, conditional formatting and tables. The
+ * exam's sheet has all of them on its ribbon, so a practice sheet does too.
  */
-export function freeSheetParts(free: boolean): { presets: unknown[]; locales: Record<string, unknown>[] } {
-  const presets: unknown[] = [UniverSheetsFindReplacePreset()];
-  const locales: Record<string, unknown>[] = [UniverPresetSheetsFindReplaceEnUS as Record<string, unknown>];
-  if (free) {
-    presets.push(UniverSheetsSortPreset(), UniverSheetsFilterPreset());
-    locales.push(UniverPresetSheetsSortEnUS as Record<string, unknown>, UniverPresetSheetsFilterEnUS as Record<string, unknown>);
-  }
+export function freeSheetParts(_free: boolean): { presets: unknown[]; locales: Record<string, unknown>[] } {
+  const presets: unknown[] = [UniverSheetsFindReplacePreset(), UniverSheetsSortPreset(), UniverSheetsFilterPreset(), UniverSheetsConditionalFormattingPreset(), UniverSheetsTablePreset()];
+  const locales = [UniverPresetSheetsFindReplaceEnUS, UniverPresetSheetsSortEnUS, UniverPresetSheetsFilterEnUS, UniverPresetSheetsConditionalFormattingEnUS, UniverPresetSheetsTableEnUS] as Record<string, unknown>[];
   return { presets, locales };
 }
 
 interface CellStyle {
-  bl?: number; it?: number; ul?: { s?: number }; st?: { s?: number }; ff?: string | null; fs?: number;
-  ht?: number | null; vt?: number | null; tb?: number | null; tr?: { a?: number } | null; n?: { pattern?: string } | null;
+  bl?: number; it?: number; ul?: { s?: number; t?: number }; st?: { s?: number }; ff?: string | null; fs?: number;
+  pd?: { l?: number } | null; ht?: number | null; vt?: number | null; tb?: number | null; tr?: { a?: number } | null; n?: { pattern?: string } | null;
 }
 
 export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed: () => boolean): ISheetFormat & { dispose(): void } {
@@ -119,6 +138,24 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
   } catch { /* no undo service: the two buttons stay off */ }
 
   const sheet = () => univerAPI.getActiveWorkbook()?.getActiveSheet() ?? null;
+
+  // Show Formulas: while it is on, a cell with a formula is drawn as its formula. Nothing in the sheet changes.
+  let showFormulas = false;
+  try {
+    subs.push(injector.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+      priority: 5,
+      handler: (cell, _location, next) => next(showFormulas && cell?.f ? { ...cell, v: cell.f, t: 1, p: null } : cell),
+    }));
+  } catch { /* no interceptors: Show Formulas does nothing */ }
+  /** Has the grid drawn again after something that is not a cell changed. */
+  const redraw = (): void => {
+    try {
+      const book = univerAPI.getActiveWorkbook();
+      const render = book ? injector.get(IRenderManagerService).getRenderById(book.getId()) : null;
+      render?.with(SheetSkeletonManagerService).reCalculate();
+      render?.mainComponent?.makeDirty(true);
+    } catch { /* engine going */ }
+  };
 
   function state(): SheetFormatState | null {
     if (isDisposed()) return null;
@@ -147,6 +184,11 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
         frozenRows: Math.max(0, freeze?.ySplit ?? 0), frozenColumns: Math.max(0, freeze?.xSplit ?? 0),
         filter, painter,
         canUndo: undoStatus.undos > 0, canRedo: undoStatus.redos > 0,
+        doubleUnderline: style.ul?.s === 1 && style.ul.t === DOUBLE_LINE,
+        gridlines: !s.hasHiddenGridLines(),
+        headings: !headingsHidden(),
+        showFormulas,
+        zoom: Math.round(s.getZoom() * 100),
       };
     } catch {
       return null;
@@ -174,7 +216,8 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
     const column = Math.min(Math.max(cell.actualColumn - region.getColumn(), 0), region.getWidth() - 1);
     // A heading stays where it is: words over a number in the column sorted by is a heading row, as Excel reads it.
     if (region.getHeight() > 2) {
-      const values = region.getValues();
+      // What the cells hold, not how they are shown: 1850 shown as "1,850.00" is still a number.
+      const values = region.getCellDatas().map((row) => row.map((c) => c?.v));
       const isNumber = (v: unknown): boolean => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)));
       const top = values[0]?.[column];
       if (typeof top === 'string' && top.trim() !== '' && !isNumber(top) && isNumber(values[1]?.[column])) {
@@ -207,6 +250,120 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
     return true;
   }
 
+  // Headings: a sheet whose row and column headings are put away, with the sizes they come back to.
+  // The engine draws headings at a size; at none, they are gone. Kept while the sheet is open, not in the file.
+  const headingsOff = new Map<string, { width: number; height: number }>();
+  const headingsHidden = (): boolean => { const id = sheet()?.getSheetId(); return !!id && headingsOff.has(id); };
+  function toggleHeadings(): boolean {
+    const book = univerAPI.getActiveWorkbook();
+    const s = book?.getActiveSheet();
+    const skeleton = book ? injector.get(IRenderManagerService).getRenderById(book.getId())?.with(SheetSkeletonManagerService).getCurrentSkeleton() : null;
+    if (!book || !s || !skeleton) return false;
+    const ids = { unitId: book.getId(), subUnitId: s.getSheetId() };
+    const was = headingsOff.get(ids.subUnitId);
+    // One pixel wide, not none: the engine reads a width of 0 as "not set" when the headings come back, and puts the grid in the wrong place.
+    const to = was ?? { width: 1, height: 0 };
+    if (was) headingsOff.delete(ids.subUnitId);
+    else headingsOff.set(ids.subUnitId, { width: skeleton.rowHeaderWidth, height: skeleton.columnHeaderHeight });
+    void commands.executeCommand('sheet.command.set-row-header-width', { ...ids, size: to.width });
+    void commands.executeCommand('sheet.command.set-col-header-height', { ...ids, size: to.height });
+    return true;
+  }
+
+  /** The rows and columns the selection spans. */
+  const span = () => {
+    const range = sheet()?.getActiveRange();
+    return range ? { row: range.getRow(), rows: range.getHeight(), column: range.getColumn(), columns: range.getWidth() } : null;
+  };
+
+  /** Selects the cells a formula reads (precedents) or the cells whose formulas read the active cell (dependents). */
+  function trace(what: 'precedents' | 'dependents'): boolean {
+    const s = sheet();
+    const cell = s?.getSelection()?.getCurrentCell();
+    if (!s || !cell) return false;
+    const found: { startRow: number; endRow: number; startColumn: number; endColumn: number }[] = [];
+    if (what === 'precedents') {
+      const formula = s.getRange(cell.actualRow, cell.actualColumn).getFormula();
+      if (formula) found.push(...referencedRanges(formula));
+    } else {
+      const data = s.getSheet().getCellMatrix();
+      data.forValue((row, column, value) => {
+        const f = (value as { f?: string } | null)?.f;
+        if (!f) return;
+        if (referencedRanges(f).some((r) => cell.actualRow >= r.startRow && cell.actualRow <= r.endRow && cell.actualColumn >= r.startColumn && cell.actualColumn <= r.endColumn)) {
+          found.push({ startRow: row, endRow: row, startColumn: column, endColumn: column });
+        }
+      });
+    }
+    if (!found.length) return false;
+    const book = univerAPI.getActiveWorkbook();
+    if (!book) return false;
+    injector.get(SheetsSelectionsService).setSelections(book.getId(), s.getSheetId(), found.map((range, i) => ({
+      range: { ...range, rangeType: 0 },
+      primary: i === found.length - 1 ? { ...range, actualRow: range.startRow, actualColumn: range.startColumn, isMerged: false, isMergedMainCell: false } : null,
+      style: null,
+    })));
+    return true;
+  }
+
+  /** Rows of the working range that repeat an earlier row go; the rows under them move up. */
+  function removeDuplicates(): boolean {
+    const region = workingRange();
+    if (!region) return false;
+    const rows = region.getCellDatas();
+    const seen = new Set<string>();
+    const kept = rows.filter((row) => {
+      const key = JSON.stringify(row.map((c) => c?.f ?? c?.v ?? ''));
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (kept.length === rows.length) return false;
+    const width = region.getWidth();
+    while (kept.length < rows.length) kept.push(Array.from({ length: width }, () => ({ v: '', f: null, si: null, p: null })) as never);
+    region.setValues(kept as never);
+    return true;
+  }
+
+  function fillTo(to: 'down' | 'right' | 'up' | 'left'): boolean {
+    const s = sheet();
+    const at = span();
+    if (!s || !at) return false;
+    const down = to === 'down' || to === 'up';
+    // One row (or column) selected: it is filled from the one before it, as Ctrl+D does.
+    const alone = down ? at.rows === 1 : at.columns === 1;
+    const first = to === 'down' ? at.row - (alone ? 1 : 0) : to === 'up' ? at.row + at.rows - 1 + (alone ? 1 : 0) : to === 'right' ? at.column - (alone ? 1 : 0) : at.column + at.columns - 1 + (alone ? 1 : 0);
+    if (first < 0) return false;
+    const source = down ? s.getRange(first, at.column, 1, at.columns) : s.getRange(at.row, first, at.rows, 1);
+    const top = Math.min(at.row, down ? first : at.row);
+    const left = Math.min(at.column, down ? at.column : first);
+    const target = down ? s.getRange(top, at.column, at.rows + (alone ? 1 : 0), at.columns) : s.getRange(at.row, left, at.rows, at.columns + (alone ? 1 : 0));
+    return !!source.autoFill(target, 'COPY' as never);
+  }
+
+  function cellStyle(id: string): boolean {
+    const range = sheet()?.getActiveRange();
+    const style = SHEET_CELL_STYLES.find((c) => c.id === id);
+    if (!range || !style) return false;
+    void commands.executeCommand('sheet.command.clear-selection-format');
+    if (style.text) range.setFontColor(style.text);
+    if (style.fill) range.setBackground(style.fill);
+    if (style.bold) range.setFontWeight('bold');
+    if (style.italic) range.setFontStyle('italic');
+    if (style.size) range.setFontSize(style.size);
+    if (style.border) range.setBorder(style.border === 'top' ? BorderType.TOP : BorderType.BOTTOM, BorderStyleTypes.MEDIUM, style.text ?? SHEET_BORDER_BLACK);
+    return true;
+  }
+
+  function functionsOf(kind: SheetFunctionKind): readonly string[] {
+    if (isDisposed()) return [];
+    try {
+      return injector.get(IDescriptionService).getSearchListByType(FUNCTION_KINDS[kind]).map((f) => f.name).sort();
+    } catch {
+      return [];
+    }
+  }
+
   function run(action: SheetFormatAction): boolean {
     if (isDisposed()) return false;
     try {
@@ -237,6 +394,47 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
         case 'sort': return sort(action.ascending);
         case 'filter': return toggleFilter();
         case 'freeze': return freeze(action.what);
+        case 'doubleUnderline': return exec('sheet.command.set-style', { style: { type: 'ul', value: state()?.doubleUnderline ? { s: 0 } : { s: 1, t: DOUBLE_LINE } } });
+        case 'indent': case 'outdent': {
+          if (!s || !range) return false;
+          const cell = s.getSelection()?.getCurrentCell();
+          const now = cell ? ((s.getRange(cell.actualRow, cell.actualColumn).getCellStyleData() ?? {}) as CellStyle).pd?.l ?? 0 : 0;
+          const next = Math.max(0, now + (action.do === 'indent' ? INDENT_STEP : -INDENT_STEP));
+          return exec('sheet.command.set-style', { style: { type: 'pd', value: next > 0 ? { l: next } : null } });
+        }
+        // The engine's paste is one command that is told which paste it is.
+        case 'paste': return exec('univer.command.paste', { value: 'default-paste' });
+        case 'pasteValues': return exec('univer.command.paste', { value: 'special-paste-value' });
+        case 'pasteFormat': return exec('univer.command.paste', { value: 'special-paste-format' });
+        case 'comma': if (!range) return false; range.setNumberFormat('#,##0.00'); return true;
+        case 'rule': return exec('sheet.operation.open.conditional.formatting.panel', { value: RULES[action.kind] });
+        case 'gridlines': if (!s) return false; s.setHiddenGridlines(!s.hasHiddenGridLines()); return true;
+        case 'headings': return toggleHeadings();
+        case 'showFormulas': showFormulas = !showFormulas; redraw(); return true;
+        case 'tracePrecedents': return trace('precedents');
+        case 'traceDependents': return trace('dependents');
+        case 'removeDuplicates': return removeDuplicates();
+        case 'textToColumns': { const region = workingRange(); if (!s || !region) return false; s.getRange(region.getRow(), region.getColumn(), region.getHeight(), 1).splitTextToColumns(true); return true; }
+        case 'delete': {
+          const at = span();
+          if (!s || !range || !at) return false;
+          if (action.what === 'rows') s.deleteRows(at.row, at.rows);
+          else if (action.what === 'columns') s.deleteColumns(at.column, at.columns);
+          else range.deleteCells((action.what === 'cellsLeft' ? univerAPI.Enum.Dimension.COLUMNS : univerAPI.Enum.Dimension.ROWS));
+          return true;
+        }
+        case 'fillTo': return fillTo(action.to);
+        case 'zoom': if (!s) return false; s.zoom(Math.min(4, Math.max(0.1, action.percent / 100))); return true;
+        case 'rowHeight': { const at = span(); if (!s || !at || !(action.px > 0)) return false; s.setRowHeights(at.row, at.rows, action.px); return true; }
+        case 'columnWidth': { const at = span(); if (!s || !at || !(action.px > 0)) return false; s.setColumnWidths(at.column, at.columns, action.px); return true; }
+        case 'autoFitRows': { const at = span(); if (!s || !at) return false; s.autoResizeRows(at.row, at.rows); return true; }
+        case 'autoFitColumns': { const at = span(); if (!s || !at) return false; s.autoResizeColumns(at.column, at.columns); return true; }
+        case 'hideRows': { const at = span(); if (!s || !at) return false; s.hideRows(at.row, at.rows); return true; }
+        case 'hideColumns': { const at = span(); if (!s || !at) return false; s.hideColumns(at.column, at.columns); return true; }
+        case 'unhideRows': { const at = span(); if (!s || !at) return false; s.showRows(Math.max(0, at.row - 1), at.rows + 2); return true; }
+        case 'unhideColumns': { const at = span(); if (!s || !at) return false; s.showColumns(Math.max(0, at.column - 1), at.columns + 2); return true; }
+        case 'insertFunction': return exec('formula-ui.operation.insert-function', { value: action.name });
+        case 'cellStyle': return cellStyle(action.id);
         default: {
           const id = COMMANDS[action.do];
           return id ? exec(id) : false;
@@ -314,6 +512,7 @@ export function createSheetFormat(univer: Univer, univerAPI: FUniver, isDisposed
     run,
     selectionText,
     selectionRect,
+    functionsOf,
     focusGrid: () => { if (!isDisposed()) { try { injector.get(ILayoutService).focus(); } catch { /* engine going */ } } },
     onChange: (listener) => { listeners.add(listener); return { dispose: () => { listeners.delete(listener); } }; },
     dispose: () => { if (pending) clearTimeout(pending); listeners.clear(); for (const d of subs) { try { d.dispose(); } catch { /* engine gone */ } } },

@@ -751,3 +751,12 @@ button.ws-list__row:focus-visible, .ws-list__text:focus-visible { outline: var(-
 .ws-sessionbar__clock--over { background: var(--px-danger-soft); color: var(--px-danger); }
 
 /* Grading an exam (planPane.ts). */
+
+/* The ribbon's boxes: the font's name, its size, the number format. A box shows what the cell has. */
+.ws-ribbon .ws-ribbon__box {
+  justify-content: space-between;
+  min-width: 52px;
+  background: var(--px-bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--px-border);
+}
+.ws-ribbon .ws-ribbon__box--font { min-width: 104px; }

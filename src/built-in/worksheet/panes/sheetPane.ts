@@ -115,6 +115,20 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
     return prev;
   };
 
+  /** Reset Sheet, as the open item does it. The ribbon's first group runs it, as on the exam. */
+  let resetHandler: (() => Promise<void>) | null = async () => {
+    const ok = await state.api?.window?.showConfirmModal?.({
+      message: 'Reset this sheet?',
+      detail: 'Your work on this item is discarded and the sheet returns to its original state. This cannot be undone.',
+      confirmLabel: 'Reset Sheet',
+      danger: true,
+    }) ?? false;
+    if (!ok || disposed || !item) return;
+    lastSavedCells = '';
+    await discardOpenAttempt(item.id);
+    await mountSheet(parseWorkbook(item.givensJson));
+  };
+
   const mountSheet = async (snapshot: IWorkbookData | null): Promise<void> => {
     const mod = await loadUniverModule();
     if (disposed) return;
@@ -130,8 +144,8 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
     });
     // Probe hook (tests/probes): the live host, reachable from the DOM.
     (sheetHost as unknown as { __wsHost?: unknown }).__wsHost = host;
-    // The app's toolbar over the sheet. A practice sheet is held to the exam's limits, so it has no Sort or Filter.
-    toolbar = mountSheetToolbar(sheetHost, host.format, { free: false, title: item?.title ?? 'Scratch Sheet' });
+    // The ribbon over the sheet. An item has Reset Sheet first, as on the exam; the Scratch Sheet has nothing to go back to.
+    toolbar = mountSheetToolbar(sheetHost, host.format, { free: false, title: item?.title ?? 'Scratch Sheet', reset: item ? () => { void resetHandler?.(); } : undefined });
     void host.whenRendered().then(() => { readyResolve(); applyPendingView(); });
     // Unhiding the solution columns by hand is the same act as Reveal
     // Solution: the button follows the sheet, whichever way the columns moved.
@@ -191,22 +205,6 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
         },
       }));
 
-      const resetBtn = iconBtn('rotate-ccw', 'Reset Sheet', { id: 'worksheet.sheet.reset', danger: true, hint: 'Restores the item to its original state. Cannot be undone.' });
-      resetBtn.addEventListener('click', () => {
-        void (async () => {
-          const ok = await state.api?.window?.showConfirmModal?.({
-            message: 'Reset this sheet?',
-            detail: 'Your work on this item is discarded and the sheet returns to its original state. This cannot be undone.',
-            confirmLabel: 'Reset Sheet',
-            danger: true,
-          }) ?? false;
-          if (!ok || disposed || !item) return;
-          lastSavedCells = '';
-          await discardOpenAttempt(item.id);
-          await mountSheet(parseWorkbook(item.givensJson));
-        })();
-      });
-      titleRow.appendChild(resetBtn);
 
       titleRow.appendChild(iconBtn('eye', 'Reveal Solution', { id: 'worksheet.sheet.reveal', primary: true, hint: 'Shows the worked solution.', onClick: () => void revealSolution() }));
     } else {
@@ -564,6 +562,7 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
         await mountSheet(applyRatingCell(applySolutionVisibility(parseWorkbook(problem.sheetJson) as IWorkbookData, revealed), latestRating));
         lastSavedCells = await settledSnapshotJson();
       };
+      resetHandler = resetWork;
       const moreBtn = createIconButton(titleRow, { id: 'worksheet.sheet.more', icon: 'ellipsis', title: 'More Actions' });
       moreBtn.addEventListener('click', () => {
         const dark = resolveSheetDark();

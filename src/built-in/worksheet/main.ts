@@ -39,7 +39,7 @@ import { registerWorksheetHomeCard } from './homeCard.js';
 import { worksheetWorkProvider } from './workProvider.js';
 import { SHEET_FILE_EXTENSION, sheetFilePathOf } from './sheetFile.js';
 import { bringSheetForward, createSheetFilePane, exportOpenSheetFile, settleSheetFiles } from './panes/sheetFilePane.js';
-import { ASK_COMMAND, FORMAT_COMMAND, MENU_COMMAND, askAboutSelection, formatCells, showSheetMenu } from './panes/sheetToolbar.js';
+import { ASK_COMMAND, FORMAT_COMMAND, MENU_COMMAND, RESET_COMMAND, askAboutSelection, formatCells, resetSheet, showSheetMenu } from './panes/sheetToolbar.js';
 import { newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn } from './actions.js';
 import { createPlacePane, isWorksheetPlace, worksheetPlacesContribution } from './worksheetPlaces.js';
 import { readPendingRecipes } from './panes/bankPane.js';
@@ -127,6 +127,7 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
   context.subscriptions.push(api.commands.registerCommand(FORMAT_COMMAND, (action?: unknown) => formatCells(action)));
   context.subscriptions.push(api.commands.registerCommand(MENU_COMMAND, (name?: unknown) => showSheetMenu(name)));
   context.subscriptions.push(api.commands.registerCommand(ASK_COMMAND, () => askAboutSelection()));
+  context.subscriptions.push(api.commands.registerCommand(RESET_COMMAND, () => resetSheet()));
 
   context.subscriptions.push(
     api.views.registerViewProvider('view.worksheet', {

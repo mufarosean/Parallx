@@ -40,4 +40,4 @@ The cloud has no Ollama, no graphics card and is not Windows. A check that needs
 - `tests/probes/keyboard-audit-probe.mjs <outDir> [screen filter…]`: keyboard, screen-reader names, contrast, dialogs, touch.
 - `tests/probes/touch-drag-probe.mjs`: every kind of drag by finger.
 
-Both are expected to report 0. One known exception until the sheet's toolbar is replaced: the spreadsheet engine's own ribbon leaves one control out of the Tab order, a different one each run.
+Both are expected to report 0.

@@ -381,17 +381,17 @@ try {
     await key('Escape');
     await shot('format-decimals.png');
     record('A long decimal is shown short and kept whole', 'General shows up to about ten digits', 'see format-decimals.png (the app shows four decimals by its own setting)', 'note');
-    // What the toolbar offers. It is the app's own row now (panes/sheetToolbar.ts; the engine's ribbon
+    // What the toolbar offers. It is the app's own ribbon, in the exam's layout (panes/sheetToolbar.ts; the engine's ribbon
     // is switched off): the names of its controls, then the entries of each of its menus, opened by
     // the command its button runs.
     const controlNames = () => page.evaluate(() => [...document.querySelectorAll('.ws-toolbar button')].filter((b) => b.getClientRects().length).map((b) => b.title || b.getAttribute('data-parallx-title') || b.getAttribute('aria-label') || ''));
     const offered = { controls: await controlNames() };
-    for (const name of ['number', 'textColor', 'fill', 'borders', 'align', 'sum', 'sort', 'freeze', 'more']) {
+    for (const name of ['number', 'textColor', 'fill', 'borders', 'font', 'fontSize', 'rotate', 'merge', 'conditional', 'cellStyles', 'insert', 'delete', 'format', 'sum', 'fillTo', 'clear', 'sortFilter', 'find', 'sort', 'freeze', 'zoom']) {
       const opened = await run('worksheet.showSheetMenu', name).catch(() => false);
       await wait(350);
       if (!opened) continue;
       offered[name] = await page.evaluate(() => [...document.querySelectorAll('.context-menu .context-menu-item-label')].map((e) => (e.textContent ?? '').trim()).filter(Boolean));
-      if (name === 'more') await shot('format-toolbar-more.png');
+      if (name === 'format') await shot('format-toolbar-format.png');
       await key('Escape'); await wait(200);
     }
     record('What the toolbar offers, control by control and menu by menu', 'n/a', JSON.stringify(offered), 'note', `Controls: ${offered.controls.join(', ')}`);

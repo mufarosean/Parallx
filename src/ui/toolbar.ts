@@ -105,3 +105,168 @@ export function markToolbarMenu(button: HTMLElement, withChevron = true): void {
   chevron.setAttribute('aria-hidden', 'true');
   button.appendChild(chevron);
 }
+
+// ── Ribbon ───────────────────────────────────────────────────────────────────
+//
+// A ribbon is a toolbar with tabs: a row of tab names, and under it the open
+// tab's controls in named groups (Fonts, Alignment), each group's name under
+// it. The tab row is a tablist (Left and Right move between tabs); each tab's
+// controls are a toolbar, walked as any toolbar is.
+
+export interface IKitRibbonOptions {
+  /** What a screen reader calls the ribbon: "Sheet ribbon". */
+  readonly label: string;
+  /** The tabs' names, in order. The first is open. */
+  readonly tabs: readonly string[];
+}
+
+export interface IKitRibbonGroup {
+  /** The group itself (role="group", named). */
+  readonly element: HTMLElement;
+  /** Where the group's controls go. */
+  readonly body: HTMLElement;
+  /** A column of rows inside the group: each row is where controls go. */
+  rows(count: number): HTMLElement[];
+}
+
+export interface IKitRibbon {
+  readonly element: HTMLElement;
+  /** The far end of the tab row, in view on every tab. */
+  readonly trailing: HTMLElement;
+  /** A named group of controls on a tab. */
+  group(tab: string, label: string): IKitRibbonGroup;
+  /** Opens a tab. */
+  show(tab: string): void;
+  /** The open tab's name. */
+  current(): string;
+  dispose(): void;
+}
+
+let ribbonSeq = 0;
+
+export function createRibbon(container: HTMLElement | null | undefined, options: IKitRibbonOptions): IKitRibbon {
+  const seq = ++ribbonSeq;
+  const root = document.createElement('div');
+  root.className = 'px-ribbon';
+  const tabRow = document.createElement('div');
+  tabRow.className = 'px-ribbon__tabrow';
+  const list = document.createElement('div');
+  list.className = 'px-ribbon__tabs';
+  list.setAttribute('role', 'tablist');
+  list.setAttribute('aria-label', options.label);
+  const trailing = document.createElement('div');
+  trailing.className = 'px-ribbon__trailing';
+  tabRow.append(list, trailing);
+  root.appendChild(tabRow);
+
+  const tabs = new Map<string, HTMLButtonElement>();
+  const panels = new Map<string, { readonly panel: HTMLElement; readonly bar: IKitToolbar }>();
+  let open = options.tabs[0] ?? '';
+
+  const show = (name: string): void => {
+    if (!tabs.has(name)) return;
+    open = name;
+    for (const [n, tab] of tabs) {
+      const on = n === name;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      const p = panels.get(n);
+      if (p) p.panel.hidden = !on;
+    }
+  };
+
+  options.tabs.forEach((name, i) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'px-ribbon__tab';
+    tab.id = `px-ribbon-${seq}-tab-${i}`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', `px-ribbon-${seq}-panel-${i}`);
+    tab.textContent = name;
+    tab.addEventListener('click', () => show(name));
+    list.appendChild(tab);
+    tabs.set(name, tab);
+
+    const panel = document.createElement('div');
+    panel.className = 'px-ribbon__panel';
+    panel.id = `px-ribbon-${seq}-panel-${i}`;
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tab.id);
+    const bar = createToolbar(panel, { label: `${name} tab` });
+    bar.element.classList.add('px-ribbon__bar');
+    root.appendChild(panel);
+    panels.set(name, { panel, bar });
+  });
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+    const names = [...tabs.keys()];
+    const at = names.findIndex((n) => tabs.get(n) === e.target);
+    if (at < 0) return;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? names.length - 1 : (at + (e.key === 'ArrowRight' ? 1 : -1) + names.length) % names.length;
+    e.preventDefault();
+    e.stopPropagation();
+    show(names[to]);
+    tabs.get(names[to])?.focus();
+  };
+  list.addEventListener('keydown', onKey);
+  show(open);
+  container?.appendChild(root);
+
+  return {
+    element: root,
+    trailing,
+    group: (tab, label) => {
+      const bar = panels.get(tab)?.bar.element;
+      const el = document.createElement('div');
+      el.className = 'px-ribbon__group';
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', label);
+      const body = document.createElement('div');
+      body.className = 'px-ribbon__controls';
+      const name = document.createElement('div');
+      name.className = 'px-ribbon__name';
+      name.setAttribute('aria-hidden', 'true');
+      name.textContent = label;
+      el.append(body, name);
+      bar?.appendChild(el);
+      return {
+        element: el,
+        body,
+        rows: (count) => {
+          const col = document.createElement('div');
+          col.className = 'px-ribbon__col';
+          const out: HTMLElement[] = [];
+          for (let i = 0; i < count; i++) {
+            const row = document.createElement('div');
+            row.className = 'px-ribbon__row';
+            col.appendChild(row);
+            out.push(row);
+          }
+          body.appendChild(col);
+          return out;
+        },
+      };
+    },
+    show,
+    current: () => open,
+    dispose: () => {
+      list.removeEventListener('keydown', onKey);
+      for (const p of panels.values()) p.bar.dispose();
+      root.remove();
+    },
+  };
+}
+
+/** Makes a toolbar button a large one: its icon over its words (Paste, Conditional Format). */
+export function markRibbonLarge(button: HTMLElement): void {
+  button.classList.add('px-ribbon__large');
+  const icon = button.querySelector<HTMLElement>('.svg-icon');
+  if (!icon) return;
+  icon.style.width = '20px';
+  icon.style.height = '20px';
+  const svg = icon.querySelector('svg');
+  svg?.setAttribute('width', '20');
+  svg?.setAttribute('height', '20');
+}

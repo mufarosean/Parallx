@@ -67,3 +67,25 @@ export function restoreAbsoluteMarkers(oldNodes: readonly SequenceLike[], newNod
   }
   return newNodes.map((n) => (typeof n === 'string' ? n : (replacement.get(n) ?? n.token))).join('');
 }
+
+/** A block of cells, rows and columns counted from 0. */
+export interface CellBlock { readonly startRow: number; readonly endRow: number; readonly startColumn: number; readonly endColumn: number }
+
+const columnNumber = (letters: string): number => { let n = 0; for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+
+/**
+ * The cells of its own sheet a formula reads: "=G2+SUM($B$2:C6)" gives G2 and
+ * B2:C6. Text in quotes is not read, nor a reference to another sheet
+ * (Sheet2!A1), nor a function's name that looks like a cell (LOG10).
+ */
+export function referencedRanges(formula: string): CellBlock[] {
+  const text = formula.replace(/"(?:[^"]|"")*"/g, '""');
+  const out: CellBlock[] = [];
+  const cell = /(^|[^A-Za-z0-9_!.'$])\$?([A-Z]{1,3})\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?(?![A-Za-z0-9_(!])/g;
+  for (let m = cell.exec(text); m; m = cell.exec(text)) {
+    const c1 = columnNumber(m[2]); const r1 = Number(m[3]) - 1;
+    const c2 = m[4] ? columnNumber(m[4]) : c1; const r2 = m[5] ? Number(m[5]) - 1 : r1;
+    out.push({ startRow: Math.min(r1, r2), endRow: Math.max(r1, r2), startColumn: Math.min(c1, c2), endColumn: Math.max(c1, c2) });
+  }
+  return out;
+}
