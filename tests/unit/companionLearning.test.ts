@@ -78,6 +78,21 @@ describe('learning by watching', () => {
     companion.dispose();
   });
 
+  it('does not count a thing as done when its due time moved to another time that has also passed', async () => {
+    const companion = new CompanionService({ now: () => at(0, 12) });
+    companion.attachDatabase(database());
+    companion.noticing.attachTurn(async () => ({ ok: true, text: '' }));
+    let due = at(0, 7);
+    companion.registerExpectations('ext.tasks', { list: async () => [{ id: 't', objective: 'Send the memo', dueAt: due }] }, 'Planner');
+    await companion.noticing.notice(true);
+    due = at(0, 9);
+    await companion.noticing.notice(true);
+    expect(await companion.noticing.learning.listHabits()).toEqual([]);
+    const db = (companion as unknown as { _dbRaw: ICompanionDatabase })._dbRaw;
+    expect(await db.all('SELECT key FROM companion_observations')).toEqual([]);
+    companion.dispose();
+  });
+
   it('once it knows his usual time, a due thing is not looked at before he is past it, and the brief says what it knows', async () => {
     const r = rig();
     for (let day = 0; day < 5; day++) {
