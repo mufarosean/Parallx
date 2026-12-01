@@ -107,6 +107,7 @@ export interface IExpectationView {
   readonly running: boolean;
   /** The tool that holds it, for one a tool registered. */
   readonly toolId?: string;
+  readonly toolName?: string;
   readonly dueAt?: number;
   readonly detail?: string;
   readonly uri?: string;

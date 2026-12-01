@@ -40,11 +40,11 @@ export function createCompanionTools(companion: CompanionService): IChatTool[] {
         const query = typeof args['query'] === 'string' ? args['query'] : '';
         const limit = typeof args['limit'] === 'number' ? args['limit'] : undefined;
         const found = await companion.searchRecords(query, limit ? { limit } : undefined);
-        const held = sources.map((s) => `${s.label} (${s.toolId})`).join(', ');
+        const held = sources.map((s) => `${s.label} (${s.toolName})`).join(', ');
         if (found.length === 0) return { content: `Nothing matches "${query}". Searched: ${held}.` };
         const lines = found.map((r) => [
           `- ${r.title}`,
-          `  ${r.kind} in ${r.label}, held by ${r.toolId}${r.updatedAt ? `, changed ${when(r.updatedAt)}` : ''}`,
+          `  ${r.kind} in ${r.label}, held by ${r.toolName} (${r.toolId})${r.updatedAt ? `, changed ${when(r.updatedAt)}` : ''}`,
           r.text ? `  ${r.text}` : '',
           r.uri ? `  ${r.uri}` : '',
         ].filter(Boolean).join('\n'));
@@ -65,7 +65,7 @@ export function createCompanionTools(companion: CompanionService): IChatTool[] {
         const all = await companion.listExpectations();
         if (all.length === 0) return { content: 'Nothing is expected: no tool that is turned on holds anything with a time, and no routine is scheduled.' };
         const lines = all.map((e) => {
-          const who = e.toolId ? `held by ${e.toolId}` : 'a routine the companion runs';
+          const who = e.toolId ? `held by ${e.toolName ?? e.toolId} (${e.toolId})` : 'a routine the companion runs';
           const due = e.dueAt ? `, due ${when(e.dueAt)}` : '';
           return `- [${e.state}] ${e.objective} (${who}${due})${e.detail ? `: ${e.detail}` : ''}${e.reason ? ` Not done: ${e.reason}` : ''}`;
         });
@@ -86,7 +86,7 @@ export function registerRecordsQuickOpen(companion: CompanionService, open: (uri
       return found.map((r) => ({
         id: `${r.toolId}:${r.kind}:${r.id}`,
         label: r.title,
-        detail: r.label,
+        detail: `${r.label} · ${r.toolName}`,
         ...(r.text ? { keywords: r.text } : {}),
         open: () => { if (r.uri) open(r.uri); else r.open?.(); },
       }));

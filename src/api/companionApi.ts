@@ -13,19 +13,19 @@ import type { IToolExpectationProvider, IToolRecordSource } from '../services/co
 
 const NOTHING: IDisposable = { dispose: () => { /* nothing was registered */ } };
 
-export function createCompanionApi(toolId: string, services: ServiceCollection, subscriptions: IDisposable[]) {
+export function createCompanionApi(toolId: string, toolName: string, services: ServiceCollection, subscriptions: IDisposable[]) {
   const keep = (d: IDisposable): IDisposable => { subscriptions.push(d); return d; };
   const companion = () => (services.has(ICompanionService) ? services.get(ICompanionService) : undefined);
   return Object.freeze({
     /** Say what this tool holds: found by search and by the AI while the tool is on. */
     registerRecords: (source: IToolRecordSource): IDisposable => {
       const c = companion();
-      return c ? keep(c.registerRecords(toolId, source)) : NOTHING;
+      return c ? keep(c.registerRecords(toolId, source, toolName)) : NOTHING;
     },
     /** Say what this tool expects to come true, each with when it falls due. */
     registerExpectations: (provider: IToolExpectationProvider): IDisposable => {
       const c = companion();
-      return c ? keep(c.registerExpectations(toolId, provider)) : NOTHING;
+      return c ? keep(c.registerExpectations(toolId, provider, toolName)) : NOTHING;
     },
     /** Something happened in this tool's work, in its own terms. */
     note: (event: { verb: string; object: string; detail?: string; uri?: string }): void => {

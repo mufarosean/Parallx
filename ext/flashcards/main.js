@@ -11758,7 +11758,7 @@ function registerQuestionProvider(context) {
 function registerProgressProvider(context) {
   fcRegisterProviders(_api, context, { db, isLive: () => !!_dbBridge, onData: fcOnData });
   fcRegisterHome(_api, context, { all: (sql) => db.all(sql), onData: fcOnData, openDeck: (deckId) => openFlashcards({ view: 'browse', deckId }), today: async () => { const [decks, counts] = await Promise.all([fcListDecks(), fcTodayCounts()]); return { decks: decks.length, counts, served: fcServedNow(decks, counts) }; } });
-  fcRegisterCompanion(_api, context, { all: (sql, params) => db.all(sql, params), onData: fcOnData, today: async () => { const [decks, counts] = await Promise.all([fcListDecks(), fcTodayCounts()]); return { counts, served: fcServedNow(decks, counts) }; } });
+  fcRegisterCompanion(_api, context, { all: (sql, params) => db.all(sql, params), onData: fcOnData, today: () => fcTodayCounts() });
 }
 
 /**

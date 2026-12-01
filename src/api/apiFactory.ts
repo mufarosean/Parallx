@@ -824,7 +824,7 @@ export function createToolApi(
     }),
 
     home: createHomeApi(toolId, toolDescription.manifest.name || toolId, subscriptions),
-    companion: createCompanionApi(toolId, deps.services, subscriptions),
+    companion: createCompanionApi(toolId, toolDescription.manifest.name || toolId, deps.services, subscriptions),
     dashboard: dashboardBridge.api(),
     work: createWorkApi(toolId, subscriptions),
 

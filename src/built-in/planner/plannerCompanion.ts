@@ -8,6 +8,7 @@ import type { CompanionService } from '../../services/companion/companionService
 import type { PlannerTask, TaskQuery } from './plannerTypes.js';
 
 const TOOL_ID = 'parallx.planner';
+const TOOL_NAME = 'Planner';
 const OPEN: readonly PlannerTask['status'][] = ['reviewing', 'planned'];
 
 interface PlannerTasks {
@@ -53,13 +54,13 @@ export function registerPlannerWithCompanion(
         return tasks.filter(hit).slice(0, limit).map(record);
       },
       recent: async (limit) => (await all()).slice(0, limit).map(record),
-    }),
+    }, TOOL_NAME),
     companion.registerExpectations(TOOL_ID, {
       // An open task with a time is expected done by then; a done one is no longer held.
       list: async () => (await data.listTasks({ status: OPEN }))
         .filter((t) => typeof t.dueAt === 'number')
         .map((t) => ({ id: t.id, objective: t.title, dueAt: t.dueAt as number })),
       onDidChange: (listener) => data.onDidChange(() => listener()),
-    }),
+    }, TOOL_NAME),
   ];
 }

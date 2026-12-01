@@ -235,16 +235,16 @@ export class CompanionService extends Disposable {
   // ── What the tools that are on tell it ────────────────────────────────────
 
   /** A tool says what it holds. Read fresh on every search; gone when the tool is turned off. */
-  registerRecords(toolId: string, source: IToolRecordSource): IDisposable {
-    return this._tools.registerRecords(toolId, source);
+  registerRecords(toolId: string, source: IToolRecordSource, toolName?: string): IDisposable {
+    return this._tools.registerRecords(toolId, source, toolName);
   }
 
   /** A tool says what it expects to come true. Gone when the tool is turned off. */
-  registerExpectations(toolId: string, provider: IToolExpectationProvider): IDisposable {
-    return this._tools.registerExpectations(toolId, provider);
+  registerExpectations(toolId: string, provider: IToolExpectationProvider, toolName?: string): IDisposable {
+    return this._tools.registerExpectations(toolId, provider, toolName);
   }
 
-  listRecordSources(): Array<{ toolId: string; kind: string; label: string }> {
+  listRecordSources(): Array<{ toolId: string; toolName: string; kind: string; label: string }> {
     return this._tools.listRecordSources();
   }
 

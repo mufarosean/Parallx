@@ -16,7 +16,7 @@ export const FC_COMPANION_RECENT_SQL = `
 
 export const FC_COMPANION_NEXT_DUE_SQL = `
   SELECT MIN(c.due_at) AS next FROM fc_cards c JOIN fc_decks d ON d.id = c.deck_id
-  WHERE d.archived = 0 AND c.due_at > ?`;
+  WHERE d.archived = 0 AND c.suspended = 0 AND c.state != 'new' AND c.due_at > ?`;
 
 const plain = (s) => String(s ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const like = (query) => `%${String(query).replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -33,19 +33,21 @@ export function fcCompanionRecord(row) {
   };
 }
 
-/** The review as something expected: due now when cards wait, else when the next one falls due. */
-export function fcCompanionExpectations({ dueTotal, served, next }) {
-  const due = Math.max(0, dueTotal || 0);
-  if (due > 0) {
-    const today = Math.max(0, served || 0);
-    return [{
-      id: 'review',
-      objective: `Review ${due} ${due === 1 ? 'card that is' : 'cards that are'} due`,
-      state: 'due',
-      detail: today < due ? `${today} of them are in today's session; the rest wait behind the daily limits.` : undefined,
-    }];
+/**
+ * The review as something expected. Due is what Flashcards' own screen calls
+ * due now (cards in learning or review whose time has come); new cards wait
+ * apart and are said, not counted as due.
+ */
+export function fcCompanionExpectations({ due, fresh, next }) {
+  const n = Math.max(0, due || 0);
+  const waiting = Math.max(0, fresh || 0);
+  const also = waiting > 0 ? `${waiting} new ${waiting === 1 ? 'card waits' : 'cards wait'} to be started.` : undefined;
+  if (n > 0) {
+    return [{ id: 'review', objective: `Review ${n} ${n === 1 ? 'card that is' : 'cards that are'} due`, state: 'due', ...(also ? { detail: also } : {}) }];
   }
-  if (typeof next === 'number' && next > 0) return [{ id: 'review', objective: 'Review the next card when it falls due', dueAt: next }];
+  if (typeof next === 'number' && next > 0) {
+    return [{ id: 'review', objective: 'Review the next card when it falls due', dueAt: next, ...(also ? { detail: also } : {}) }];
+  }
   return [];
 }
 
@@ -63,8 +65,8 @@ export function fcRegisterCompanion(api, context, { all, today, onData, now = ()
   if (typeof companion.registerExpectations === 'function') {
     context.subscriptions.push(companion.registerExpectations({
       list: async () => {
-        const [t, rows] = await Promise.all([today(), all(FC_COMPANION_NEXT_DUE_SQL, [now()])]);
-        return fcCompanionExpectations({ dueTotal: t?.counts?.dueTotal, served: t?.served, next: rows?.[0]?.next });
+        const [counts, rows] = await Promise.all([today(), all(FC_COMPANION_NEXT_DUE_SQL, [now()])]);
+        return fcCompanionExpectations({ due: (counts?.learnCount || 0) + (counts?.reviewCount || 0), fresh: counts?.newCount, next: rows?.[0]?.next });
       },
       onDidChange: onData,
     }));

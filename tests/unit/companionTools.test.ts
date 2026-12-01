@@ -35,7 +35,7 @@ function rig() {
   services.registerInstance(ICompanionService, companion);
   const apiFor = (toolId: string) => {
     const subscriptions: Array<{ dispose(): void }> = [];
-    return { api: createCompanionApi(toolId, services, subscriptions), off: () => { for (const s of subscriptions.splice(0)) s.dispose(); } };
+    return { api: createCompanionApi(toolId, `Name of ${toolId}`, services, subscriptions), off: () => { for (const s of subscriptions.splice(0)) s.dispose(); } };
   };
   const token = { isCancellationRequested: false, onCancellationRequested: vi.fn(() => ({ dispose: vi.fn() })) } as never;
   const tools = Object.fromEntries(createCompanionTools(companion).map((t) => [t.name, t]));
@@ -53,13 +53,13 @@ describe('a tool\'s records', () => {
       kind: 'note', label: 'Notes',
       search: async (q) => [{ id: 'n1', title: 'Chain ladder notes', text: 'Development factors', uri: 'parallx://notes/note/n1' }].filter((x) => x.title.toLowerCase().includes(q.toLowerCase())),
     });
-    expect(r.companion.listRecordSources()).toEqual([{ toolId: 'ext.notes', kind: 'note', label: 'Notes' }]);
+    expect(r.companion.listRecordSources()).toEqual([{ toolId: 'ext.notes', toolName: 'Name of ext.notes', kind: 'note', label: 'Notes' }]);
     expect(await r.companion.searchRecords('chain')).toEqual([
-      { id: 'n1', title: 'Chain ladder notes', text: 'Development factors', uri: 'parallx://notes/note/n1', toolId: 'ext.notes', kind: 'note', label: 'Notes' },
+      { id: 'n1', title: 'Chain ladder notes', text: 'Development factors', uri: 'parallx://notes/note/n1', toolId: 'ext.notes', toolName: 'Name of ext.notes', kind: 'note', label: 'Notes' },
     ]);
     const told = await r.ask('companion_search_records', { query: 'chain' });
     expect(told).toContain('Chain ladder notes');
-    expect(told).toContain('ext.notes');
+    expect(told).toContain('Name of ext.notes');
     expect(told).toContain('parallx://notes/note/n1');
 
     notes.off();
@@ -109,7 +109,7 @@ describe('what a tool expects', () => {
     const told = await r.ask('companion_expectations');
     expect(told).toContain('[due] Rent is due');
     expect(told).toContain('[pending] Power bill is due');
-    expect(told).toContain('ext.bills');
+    expect(told).toContain('Name of ext.bills');
 
     tool.off();
     expect(await r.companion.listExpectations()).toEqual([]);
@@ -210,12 +210,14 @@ describe('Flashcards and Budget, shaped for the companion', () => {
     });
   });
 
-  it('holds the review as due when cards wait, else when the next one falls due', () => {
-    expect(fcCompanionExpectations({ dueTotal: 30, served: 20, next: 5 })).toEqual([
-      { id: 'review', objective: 'Review 30 cards that are due', state: 'due', detail: "20 of them are in today's session; the rest wait behind the daily limits." },
+  it('holds the review as due by what Flashcards calls due now, with new cards said apart', () => {
+    expect(fcCompanionExpectations({ due: 3, fresh: 2, next: 5 })).toEqual([
+      { id: 'review', objective: 'Review 3 cards that are due', state: 'due', detail: '2 new cards wait to be started.' },
     ]);
-    expect(fcCompanionExpectations({ dueTotal: 0, served: 0, next: 12345 })).toEqual([{ id: 'review', objective: 'Review the next card when it falls due', dueAt: 12345 }]);
-    expect(fcCompanionExpectations({ dueTotal: 0, served: 0, next: null })).toEqual([]);
+    expect(fcCompanionExpectations({ due: 1, fresh: 0, next: 5 })).toEqual([{ id: 'review', objective: 'Review 1 card that is due', state: 'due' }]);
+    // Only new cards: nothing is due.
+    expect(fcCompanionExpectations({ due: 0, fresh: 2, next: null })).toEqual([]);
+    expect(fcCompanionExpectations({ due: 0, fresh: 0, next: 12345 })).toEqual([{ id: 'review', objective: 'Review the next card when it falls due', dueAt: 12345 }]);
   });
 
   it('makes a transaction a record and a recurring bill an expectation', () => {
