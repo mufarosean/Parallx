@@ -1,0 +1,110 @@
+// agentsRunModel.test.ts — the Record read as runs, for the Companion page.
+
+import { describe, expect, it } from 'vitest';
+import { buildRuns, dueWords, stateWords, toolWords } from '../../src/built-in/agents/agentsRunModel';
+import type { IExpectationView, IRecordEntry } from '../../src/services/companion/companionTypes';
+
+let id = 0;
+const T0 = new Date(2026, 11, 1, 5, 2, 0).getTime();
+function e(kind: IRecordEntry['kind'], actor: string, text: string, extra: Partial<IRecordEntry> = {}): IRecordEntry {
+  id++;
+  return { id, ts: T0 + id * 1_000, kind, actor, text, ...extra };
+}
+const A = 'routine:wf-1@1796083200000';
+const at = { attemptId: A, expectationId: 'routine:wf-1' };
+
+function quoteRun(): IRecordEntry[] {
+  id = 0;
+  return [
+    e('wake', 'app', 'Daily Quote is due and not done. Try 1.', at),
+    e('brief', 'app', 'A first try.', at),
+    e('thought', 'companion', 'Let me read the list.', at),
+    e('intent', 'companion', 'Use canvas_query_database with {"databaseId":"7f"}', { ...at, data: { tool: 'canvas_query_database' } }),
+    e('action', 'companion', 'canvas_query_database {"databaseId":"7f"}', { ...at, data: { tool: 'canvas_query_database' } }),
+    e('result', 'canvas_query_database', 'Database "Quotes": 212 rows\n| Title | Author |', { ...at, data: { tool: 'canvas_query_database' } }),
+    e('action', 'companion', 'canvas_add_database_row {"title":"x"}', { ...at, data: { tool: 'canvas_add_database_row' } }),
+    e('result', 'canvas_add_database_row', 'Added row "It is not that we have a short time" to "Quotes".', { ...at, data: { tool: 'canvas_add_database_row', capture: 'cap-1', changes: 3 } }),
+    e('said', 'companion', 'Added one from Seneca.', at),
+    e('check', 'app', 'Done: A row was added to Quotes since 5:00 AM.', at),
+  ];
+}
+const view = (over: Partial<IExpectationView> = {}): IExpectationView => ({ id: 'routine:wf-1', objective: 'Daily Quote', state: 'met', attemptId: A, running: false, ...over });
+
+describe('a run as a card', () => {
+  it('is one card with its name, how it ended and its steps in plain words, never raw arguments', () => {
+    const [card, ...rest] = buildRuns(quoteRun(), [view()], [], T0 + 60_000);
+    expect(rest).toEqual([]);
+    expect([card.name, card.state, card.attemptId, card.n]).toEqual(['Daily Quote', 'done', A, 1]);
+    expect(card.steps.map((s) => [s.kind, s.text])).toEqual([
+      ['did', 'Database "Quotes": 212 rows'],
+      ['did', 'Added row "It is not that we have a short time" to "Quotes".'],
+      ['said', 'Added one from Seneca.'],
+      ['checked', 'Done: A row was added to Quotes since 5:00 AM.'],
+    ]);
+    expect(card.steps.some((s) => s.text.includes('{'))).toBe(false);
+    expect(card.entries.length).toBe(10);
+    expect(card.undoable).toEqual(['cap-1']);
+    expect(card.canContinue).toBe(false);
+  });
+
+  it('says running while it runs, with what it is doing now, and not done with the reason when it failed', () => {
+    const going = quoteRun().slice(0, 7);
+    const [live] = buildRuns(going, [view({ state: 'due', running: true })], [], T0 + 60_000);
+    expect(live.state).toBe('running');
+    expect(live.steps.at(-1)).toMatchObject({ kind: 'now', text: 'Add database row…' });
+
+    const failed = [...quoteRun().slice(0, 7), e('result', 'canvas_add_database_row', 'Database not found: 7f', { ...at, data: { tool: 'canvas_add_database_row', isError: true } }), e('check', 'app', 'Not done: no row was added.', at)];
+    const [bad] = buildRuns(failed, [view({ state: 'due', reason: 'No row has been added to Quotes.' })], [], T0 + 60_000);
+    expect([bad.state, bad.canContinue, bad.outcome]).toEqual(['not-done', true, 'No row has been added to Quotes.']);
+    expect(bad.steps.map((s) => s.kind)).toContain('failed');
+    expect(bad.steps.find((s) => s.kind === 'failed')!.text).toBe('Could not: Database not found: 7f');
+  });
+
+  it('is taken back once everything it changed was, and carries a refusal only while it stands', () => {
+    const refused = [...quoteRun(), e('note', 'app', 'Nothing was taken back: 1 thing has changed since (“His title”: it has been changed since).', { attemptId: A, data: { undoRefused: true } })];
+    const [held] = buildRuns(refused, [view()], [], T0 + 60_000);
+    expect([held.state, held.undoable, held.refusal]).toEqual(['done', ['cap-1'], refused.at(-1)!.text]);
+    const undone = [...refused, e('note', 'owner', 'Took back the run: 3 changes undone.', { attemptId: A, data: { undid: ['cap-1'], undone: 3 } })];
+    const [gone] = buildRuns(undone, [view({ state: 'void' })], [], T0 + 60_000);
+    expect([gone.state, gone.undoable, gone.refusal]).toEqual(['taken-back', [], undefined]);
+    // The app's own notes are not steps.
+    expect(gone.steps.some((s) => s.text.includes('Took back') || s.text.includes('Nothing was taken back'))).toBe(false);
+  });
+
+  it('groups a run with no routine by its own id, newest first, and a tool\'s own run by what it reports', () => {
+    id = 100;
+    const bg = [
+      e('wake', 'app', 'Probe Widget began (dashboard).', { data: { origin: 'dashboard', label: 'Probe Widget', runId: 'run:s1:a:1' } }),
+      e('result', 'fs_write_file', 'Created "notes/new.md" (2 lines)', { data: { tool: 'fs_write_file', runId: 'run:s1:a:1', capture: 'cap-9', changes: 1 } }),
+    ];
+    const tool = [
+      e('wake', 'parallx.budget', 'Reading Emails For The Budget began.', { data: { origin: 'parallx.budget', runId: 'parallx.budget:1:1', label: 'Reading Emails For The Budget' } }),
+      e('note', 'parallx.budget', '"Your Netflix receipt": a purchase at Netflix, $15.49', { data: { runId: 'parallx.budget:1:1' } }),
+    ];
+    const loose = e('note', 'app', 'Not part of any run.');
+    const cards = buildRuns([...bg, ...tool, loose], [], [{ runId: 'run:s1:a:1' }], T0 + 200_000);
+    expect(cards.map((c) => [c.name, c.state, c.runId])).toEqual([
+      ['Reading Emails For The Budget', 'running', 'parallx.budget:1:1'],
+      ['Probe Widget', 'running', 'run:s1:a:1'],
+    ]);
+    const ended = [...tool, e('check', 'parallx.budget', 'Reading Emails For The Budget: 6 read.', { data: { runId: 'parallx.budget:1:1', ok: true } })];
+    expect(buildRuns(ended, [], [], T0 + 200_000)[0].state).toBe('done');
+    // A tool's run that never said how it ended is not shown as running for ever.
+    expect(buildRuns(tool, [], [], T0 + 3_600_000)[0].state).toBe('done');
+    expect(buildRuns(bg, [], [], T0 + 200_000)[0].state).toBe('done');
+  });
+});
+
+describe('words', () => {
+  it('for a tool, a state and a due time', () => {
+    expect(toolWords('canvas_add_database_row')).toBe('Add database row');
+    expect(toolWords('planner.captureTask')).toBe('Capture task');
+    expect(stateWords('taken-back')).toBe('Taken back');
+    const now = new Date(2026, 11, 1, 12, 0, 0).getTime();
+    expect(dueWords(now - 1, 'due', now)).toBe('Due');
+    expect(dueWords(undefined, 'missed', now)).toBe('Missed');
+    expect(dueWords(new Date(2026, 11, 1, 17, 0, 0).getTime(), 'pending', now)).toMatch(/^Today /);
+    expect(dueWords(new Date(2026, 11, 2, 9, 0, 0).getTime(), 'pending', now)).toMatch(/^Tomorrow /);
+    expect(dueWords(new Date(2027, 3, 22, 9, 0, 0).getTime(), 'pending', now)).toBe('142 days');
+  });
+});

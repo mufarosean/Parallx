@@ -1,0 +1,206 @@
+// agentsRunModel.ts — the Record read as runs: one card for each, with its
+// steps in plain words.
+//
+// Pure: it takes entries of the Record and what is expected, and gives what
+// the Companion page draws. A run is an attempt at an expectation, or a
+// background run with its own id, or a tool's own run of AI work.
+
+import type { IExpectationView, IRecordEntry } from '../../services/companion/companionTypes.js';
+
+export type RunState = 'running' | 'done' | 'not-done' | 'taken-back';
+
+export interface IRunStep {
+  /** The Record entry it is drawn from. */
+  readonly entryId: number;
+  readonly kind: 'did' | 'failed' | 'said' | 'you' | 'checked' | 'now';
+  readonly text: string;
+}
+
+export interface IRunCard {
+  /** The run's first entry: its number, stable while the Record is kept. */
+  readonly n: number;
+  readonly key: string;
+  readonly name: string;
+  readonly state: RunState;
+  readonly startedAt: number;
+  readonly endedAt: number;
+  readonly attemptId?: string;
+  readonly runId?: string;
+  readonly steps: readonly IRunStep[];
+  /** Every entry of the run, in order. */
+  readonly entries: readonly IRecordEntry[];
+  /** Captures of calls that changed something and have not been taken back. */
+  readonly undoable: readonly string[];
+  /** The words of the last refusal to take it back, while that stands. */
+  readonly refusal?: string;
+  /** Not done, and can be handed to chat or spoken to. */
+  readonly canContinue: boolean;
+  /** What the app found when it checked, or why it is not done. */
+  readonly outcome?: string;
+}
+
+const STEP_MAX = 160;
+/** A tool's run that has said nothing for this long is no longer shown as running. */
+const TOOL_RUN_QUIET_MS = 10 * 60_000;
+
+function firstLine(text: string): string {
+  const line = text.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
+  return line.length > STEP_MAX ? `${line.slice(0, STEP_MAX - 1)}…` : line;
+}
+
+/** A tool's id as words, for a call whose result says nothing: canvas_add_database_row → "Add database row". */
+export function toolWords(tool: string): string {
+  const parts = tool.replace(/[._-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().split(/\s+/);
+  const words = (parts.length > 1 ? parts.slice(1) : parts).join(' ').toLowerCase();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : tool;
+}
+
+function keyOf(entry: IRecordEntry): string | undefined {
+  if (entry.attemptId) return `a:${entry.attemptId}`;
+  const runId = entry.data?.['runId'];
+  return typeof runId === 'string' && runId ? `r:${runId}` : undefined;
+}
+
+function stepOf(entry: IRecordEntry): IRunStep | undefined {
+  const mine = entry.actor === 'owner';
+  switch (entry.kind) {
+    case 'result': {
+      const tool = typeof entry.data?.['tool'] === 'string' ? entry.data['tool'] as string : '';
+      const failed = entry.data?.['isError'] === true;
+      const line = firstLine(entry.text) || (tool ? toolWords(tool) : '');
+      if (!line) return undefined;
+      return { entryId: entry.id, kind: failed ? 'failed' : 'did', text: failed ? `Could not: ${line}` : line };
+    }
+    case 'said': {
+      const line = firstLine(entry.text);
+      return line ? { entryId: entry.id, kind: mine ? 'you' : 'said', text: mine ? `You: ${line}` : line } : undefined;
+    }
+    case 'check': {
+      const line = firstLine(entry.text);
+      return line ? { entryId: entry.id, kind: 'checked', text: line } : undefined;
+    }
+    case 'note': {
+      // A tool's own report of its work is a step; his words are his; the app's notes are in Every Step.
+      if (entry.data?.['undid'] || entry.data?.['undoRefused'] || entry.data?.['verdict']) return undefined;
+      if (entry.actor === 'app') return undefined;
+      const line = firstLine(entry.text);
+      return line ? { entryId: entry.id, kind: mine ? 'you' : 'did', text: mine ? `You: ${line}` : line } : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+function nameOf(entries: readonly IRecordEntry[], view: IExpectationView | undefined): string {
+  if (view?.objective) return view.objective;
+  for (const e of entries) {
+    const label = e.data?.['label'];
+    if (typeof label === 'string' && label.trim()) return label.trim();
+  }
+  const wake = entries.find((e) => e.kind === 'wake');
+  const said = wake ? firstLine(wake.text).replace(/\s+began(\s+\(.*\))?\.?$/, '') : '';
+  return said || 'A background run';
+}
+
+/**
+ * The runs in these entries, newest first. `live` holds the attempts and run
+ * ids being followed now.
+ */
+export function buildRuns(
+  entries: readonly IRecordEntry[],
+  views: readonly IExpectationView[],
+  live: ReadonlyArray<{ attemptId?: string; runId?: string }>,
+  now: number,
+): IRunCard[] {
+  const groups = new Map<string, IRecordEntry[]>();
+  for (const e of entries) {
+    const key = keyOf(e);
+    if (!key) continue;
+    const list = groups.get(key);
+    if (list) list.push(e); else groups.set(key, [e]);
+  }
+  const liveKeys = new Set<string>();
+  for (const l of live) { if (l.attemptId) liveKeys.add(`a:${l.attemptId}`); if (l.runId) liveKeys.add(`r:${l.runId}`); }
+
+  const cards: IRunCard[] = [];
+  for (const [key, list] of groups) {
+    const attemptId = key.startsWith('a:') ? key.slice(2) : undefined;
+    const runId = key.startsWith('r:') ? key.slice(2) : undefined;
+    const view = attemptId ? views.find((v) => v.attemptId === attemptId) : undefined;
+    const expectation = attemptId ? views.find((v) => attemptId.startsWith(`${v.id}@`)) : undefined;
+
+    const taken = new Set<string>();
+    let refusal: string | undefined;
+    for (const e of list) {
+      const undid = e.data?.['undid'];
+      if (Array.isArray(undid)) { for (const c of undid) taken.add(String(c)); refusal = undefined; }
+      if (e.data?.['undoRefused'] === true) refusal = e.text;
+    }
+    const captures = list
+      .filter((e) => e.kind === 'result' && typeof e.data?.['capture'] === 'string' && Number(e.data?.['changes'] ?? 0) > 0)
+      .map((e) => e.data!['capture'] as string);
+    const undoable = captures.filter((c) => !taken.has(c));
+
+    const checks = list.filter((e) => e.kind === 'check');
+    const lastCheck = checks[checks.length - 1];
+    const toolEnded = lastCheck && typeof lastCheck.data?.['ok'] === 'boolean' ? lastCheck.data['ok'] as boolean : undefined;
+    // A tool's own run is going until it says how it ended; one that never said is not waited for forever.
+    const toolRun = !attemptId && list[0].kind === 'wake' && list[0].actor !== 'app';
+    const running = view?.running === true || liveKeys.has(key)
+      || (toolRun && toolEnded === undefined && now - list[list.length - 1].ts < TOOL_RUN_QUIET_MS);
+    const allTaken = captures.length > 0 && undoable.length === 0;
+
+    let state: RunState;
+    if (running) state = 'running';
+    else if (view?.state === 'void' || allTaken) state = 'taken-back';
+    else if (attemptId) state = view ? (view.state === 'met' || view.state === 'unchecked' ? 'done' : 'not-done') : (lastCheck && /^Done/.test(lastCheck.text) ? 'done' : lastCheck ? 'not-done' : 'done');
+    else if (toolEnded !== undefined) state = toolEnded ? 'done' : 'not-done';
+    else state = list.some((e) => e.kind === 'result' && e.data?.['isError'] === true) && !list.some((e) => e.kind === 'said' && e.actor === 'companion') ? 'not-done' : 'done';
+
+    const steps: IRunStep[] = [];
+    for (const e of list) { const s = stepOf(e); if (s) steps.push(s); }
+    if (running) {
+      const last = list[list.length - 1];
+      if (last && (last.kind === 'action' || last.kind === 'intent')) {
+        const tool = typeof last.data?.['tool'] === 'string' ? last.data['tool'] as string : '';
+        if (tool) steps.push({ entryId: last.id, kind: 'now', text: `${toolWords(tool)}…` });
+      }
+    }
+
+    cards.push({
+      n: list[0].id,
+      key,
+      name: nameOf(list, expectation ?? view),
+      state,
+      startedAt: list[0].ts,
+      endedAt: list[list.length - 1].ts,
+      ...(attemptId ? { attemptId } : {}),
+      ...(runId ? { runId } : {}),
+      steps,
+      entries: list,
+      undoable,
+      ...(refusal && undoable.length > 0 ? { refusal } : {}),
+      canContinue: !!attemptId && !running && view?.state === 'due',
+      ...(view?.reason && state === 'not-done' ? { outcome: view.reason } : {}),
+    });
+  }
+  return cards.sort((a, b) => b.n - a.n);
+}
+
+/** A run's state, in words. */
+export function stateWords(state: RunState): string {
+  return state === 'running' ? 'Running' : state === 'done' ? 'Done' : state === 'taken-back' ? 'Taken back' : 'Not done';
+}
+
+/** When something is due, in words a person would say. */
+export function dueWords(dueAt: number | undefined, state: string, now: number): string {
+  if (state === 'due' || state === 'missed') return state === 'missed' ? 'Missed' : 'Due';
+  if (dueAt === undefined) return 'Coming';
+  const days = Math.round((new Date(dueAt).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  const time = new Date(dueAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (days <= 0) return `Today ${time}`;
+  if (days === 1) return `Tomorrow ${time}`;
+  if (days < 7) return `${new Date(dueAt).toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  if (days < 60) return new Date(dueAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return `${days} days`;
+}
