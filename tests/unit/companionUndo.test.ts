@@ -174,4 +174,23 @@ describe('what a run changed', () => {
     vi.clearAllMocks();
     companion.dispose();
   });
+
+  it('says so, and keeps the call listed, when part of what it changed could not be reached (a tool that is off now)', async () => {
+    const r = rig();
+    const run = r.companion.beginRun('s1', { origin: 'companion', attemptId: 'a1', expectationId: 'e1' });
+    await r.call('s1', 'add_row', () => { r.db.exec(`INSERT INTO quotes VALUES ('q2', 'A new one.')`); r.db.exec(`INSERT INTO quotes VALUES ('q3', 'Another.')`); });
+    run.dispose();
+    // One of its two changes is out of reach, as if in a database that is closed now.
+    r.db.exec(`UPDATE companion_undo SET capture = 'elsewhere' WHERE id = (SELECT MAX(id) FROM companion_undo)`);
+    const first = await r.companion.undo.run({ attemptId: 'a1' });
+    expect(first.undone).toBe(1);
+    expect(first.conflicts.map((c) => c.why)).toEqual(['it is kept by a tool that is turned off now: turn it on and take this back again']);
+    expect((await r.companion.undo.list({ attemptId: 'a1' })).map((c) => c.undone)).toEqual([false]);
+    // Reachable again: the rest is taken back and the call counts as undone.
+    r.db.exec(`UPDATE companion_undo SET capture = (SELECT capture FROM companion_undo WHERE capture != 'elsewhere' LIMIT 1) WHERE capture = 'elsewhere'`);
+    const second = await r.companion.undo.run({ attemptId: 'a1' });
+    expect([second.undone, second.conflicts]).toEqual([1, []]);
+    expect((await r.companion.undo.list({ attemptId: 'a1' })).map((c) => c.undone)).toEqual([true]);
+    r.companion.dispose();
+  });
 });

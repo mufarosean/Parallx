@@ -8,7 +8,7 @@
 
 import type { IDisposable } from '../../platform/lifecycle.js';
 import { Emitter, type Event } from '../../platform/events.js';
-import type { PeriodState } from './companionTypes.js';
+import type { IRecordDraft, PeriodState } from './companionTypes.js';
 
 /** One thing a tool holds: a task, a card, a transaction. */
 export interface IToolRecord {
@@ -111,6 +111,17 @@ export class CompanionToolRegistry {
   /** A tool registered or took back something, or said its expectations changed. */
   readonly onDidChange: Event<void> = this._onDidChange.event;
 
+  private readonly _runs = new Map<string, string>();
+  /** A tool's own run began (with its label) or ended (without). */
+  trackRun(runId: string, label?: string): void {
+    if (label === undefined ? this._runs.delete(runId) : (this._runs.set(runId, label), true)) this._onDidChange.fire();
+  }
+  /** The tools' own runs that have begun and not ended. */
+  liveRuns(): Array<{ runId: string; label: string }> { return [...this._runs].map(([runId, label]) => ({ runId, label })); }
+
+  /** Does any tool that is on hold expectations? */
+  get expects(): boolean { return this._providers.size > 0; }
+
   dispose(): void {
     this._sources.clear();
     this._providers.clear();
@@ -204,4 +215,43 @@ export class CompanionToolRegistry {
     }));
     return lists.flat();
   }
+}
+
+/** A tool's own run of AI work, reported as it goes. */
+export interface IToolRun {
+  report(text: string, opts?: { kind?: 'note' | 'thought' | 'said' | 'action' | 'result'; isError?: boolean }): void;
+  end(summary: string, outcome: { ok: boolean }): void;
+}
+
+/**
+ * A tool reports a run of its own AI work as it goes: each report is in the
+ * Record when it is made, and the end says how it ended.
+ */
+export function beginToolRun(append: (draft: IRecordDraft) => void, runId: string, toolId: string, label: string, track?: (runId: string, label?: string) => void): IToolRun {
+  const name = typeof label === 'string' && label.trim() ? label.trim() : 'A run';
+  const base = { origin: toolId, runId };
+  let ended = false;
+  append({ kind: 'wake', actor: toolId, text: `${name} began.`, data: { ...base, label: name } });
+  track?.(runId, name);
+  return {
+    report: (text, opts) => {
+      const words = typeof text === 'string' ? text.trim() : '';
+      if (ended || !words) return;
+      const kind = opts?.kind ?? 'note';
+      append({
+        kind,
+        actor: kind === 'said' || kind === 'thought' || kind === 'action' ? 'companion' : toolId,
+        text: words.slice(0, 4_000),
+        data: { ...base, ...(opts?.isError ? { isError: true } : {}) },
+      });
+    },
+    end: (summary, outcome) => {
+      if (ended) return;
+      ended = true;
+      track?.(runId);
+      const ok = outcome?.ok === true;
+      const words = typeof summary === 'string' && summary.trim() ? summary.trim() : (ok ? 'It finished.' : 'It did not finish.');
+      append({ kind: 'check', actor: toolId, text: `${name}: ${words.slice(0, 4_000)}`, data: { ...base, ok } });
+    },
+  };
 }

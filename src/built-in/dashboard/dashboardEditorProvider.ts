@@ -596,7 +596,7 @@ class DashboardEditorPane implements IDisposable {
       // Wire scheduled refresh.
       this._scheduler.schedule(row.id, typeReg, row.refreshPolicy, async () => {
         await this._runRefresh(row.id);
-      });
+      }, { title: row.appearance.title ?? undefined, lastDoneAt: async () => (await this._data.getWidget(row.id))?.cachedAt ?? undefined });
     }
 
     this._updateStatusBadge(status, row.status, row.errorMessage);

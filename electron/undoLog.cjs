@@ -118,12 +118,17 @@ function arm(db) {
 /** From now until end(), what changes in this database is noted under `captureId`. */
 function begin(db, captureId) {
   arm(db);
+  // A row replaced by INSERT OR REPLACE is noted as deleted only with this on
+  // (SQLite fires no delete trigger for it otherwise), and its undo would
+  // then delete the row instead of putting back what it held.
+  try { db.exec('PRAGMA recursive_triggers = ON'); } catch { /* an old SQLite: replaced rows are not restored */ }
   db.prepare(`UPDATE ${STATE} SET active = 1, capture = ?`).run(String(captureId));
 }
 
 /** Stop noting. Gives how many changes the capture holds. */
 function end(db, captureId) {
   try { db.prepare(`UPDATE ${STATE} SET active = 0, capture = ''`).run(); } catch { /* never armed */ }
+  try { db.exec('PRAGMA recursive_triggers = OFF'); } catch { /* as above */ }
   return count(db, captureId);
 }
 
@@ -141,7 +146,7 @@ function currentImage(db, table, columns, rowid) {
 }
 
 /** The columns a thing is known by, most telling first. */
-const NAME_COLUMNS = ['title', 'name', 'label', 'subject', 'payee', 'merchant', 'description', 'question', 'front', 'text'];
+const NAME_COLUMNS = ['title', 'name', 'label', 'subject', 'description', 'text'];
 
 /**
  * A row's own name, where it has one: read from the row as it is now, else

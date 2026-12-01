@@ -1137,6 +1137,13 @@ Rules:
 
 ## 5. Patterns (copy verbatim)
 
+**A tool that saves late.** If your tool writes a moment after a change (an
+editor that waits for a pause before saving), register how to save now:
+`api.companion.registerSettle(async () => { await saveNow(); })`. The app
+asks before it closes its note of what an AI tool call changed, so your late
+write is taken back with that call instead of reading as a change the owner
+made since (which would block Undo).
+
 ### 5.1 Minimal `activate` / `deactivate`
 
 ```js

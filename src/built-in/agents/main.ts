@@ -19,8 +19,7 @@ import './agents.css';
 import type { ToolContext } from '../../tools/toolModuleLoader.js';
 import { DisposableStore, type IDisposable } from '../../platform/lifecycle.js';
 import { $ } from '../../ui/dom.js';
-import { createButton, createEmptyState, createIconButton, createSectionLabel, createSegmented, createSurface } from '../../ui/kit.js';
-import { createIconElement } from '../../ui/iconRegistry.js';
+import { createButton, createIconButton, createSectionLabel, createSegmented, createSurface } from '../../ui/kit.js';
 import type { AgentApprovalResolution } from '../../agent/agentTypes.js';
 import type { IAgentsSnapshot } from './agentsModel.js';
 import { agentsViewInFront, startAgentsPresence } from './agentsPresence.js';
@@ -30,7 +29,7 @@ import { answerApproval, convertScheduledJobs, isPaused, onAnyChange, readSnapsh
 import { heartbeatActions, handledHeartbeat, isActionableHeartbeat, renderHistory } from './agentsHistory.js';
 import { renderRoutines } from './agentsRoutines.js';
 import { renderMind } from './agentsMind.js';
-import { mountFeed, sendFromFeed, undoFromFeed } from './agentsFeed.js';
+import { companionPageAct, mountCompanion, type ICompanionPage } from './agentsCompanion.js';
 import { registerLessonCommands } from './agentsLessons.js';
 import { WorkflowEditorPane } from './workflowEditorPane.js';
 import { AGENTS_SETTINGS_GROUP, registerAgentsSettings } from './agentsSettings.js';
@@ -38,8 +37,8 @@ import { ISettingsRegistryService, ICanvasPageQueryService } from '../../service
 import { ILanguageModelToolsService, ILanguageModelsService } from '../../services/chatTypes.js';
 import type { IAutonomyLogEntry } from '../../services/autonomyLogService.js';
 
-type AgentsTab = 'now' | 'feed' | 'routines' | 'history' | 'mind';
-let currentTab: AgentsTab = 'now';
+type AgentsTab = 'companion' | 'routines' | 'history' | 'mind';
+let currentTab: AgentsTab = 'companion';
 /** The mounted view's tab switch, for commands that land on a tab. */
 let _showTab: ((tab: AgentsTab) => void) | undefined;
 
@@ -68,7 +67,6 @@ export function activate(api: ParallxApi, context: ToolContext): void {
     if (agentsViewInFront()) return;
     await api.commands.executeCommand('workbench.view.show', 'view.agents').catch(() => undefined);
   };
-  context.subscriptions.push(api.commands.registerCommand('agents.show', reveal));
   context.subscriptions.push(api.commands.registerCommand('agents.newRoutine', async () => {
     await reveal();
     _openRoutine?.();
@@ -97,11 +95,10 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   };
   context.subscriptions.push(api.commands.registerCommand('agents.showRoutines', () => showTab('routines')));
   context.subscriptions.push(api.commands.registerCommand('agents.showHistory', () => showTab('history')));
-  context.subscriptions.push(api.commands.registerCommand('companion.openFeed', () => showTab('feed')));
-  context.subscriptions.push(api.commands.registerCommand('agents.feed.send', () => sendFromFeed()));
-  context.subscriptions.push(api.commands.registerCommand('agents.feed.undoEntry', (id?: unknown) => undoFromFeed({ entryId: Number(id) })));
-  context.subscriptions.push(api.commands.registerCommand('agents.feed.undoRun', (a?: unknown) => undoFromFeed({ attemptId: String((a as { attemptId?: unknown } | undefined)?.attemptId ?? '') })));
-  context.subscriptions.push(api.commands.registerCommand('agents.feed.undoAnyway', () => undoFromFeed({ anyway: true })));
+  // Agents opens on Companion: what it noticed, what it is doing, what is next.
+  context.subscriptions.push(api.commands.registerCommand('agents.show', () => showTab('companion')));
+  context.subscriptions.push(api.commands.registerCommand('companion.openFeed', () => showTab('companion')));
+  context.subscriptions.push(api.commands.registerCommand('agents.companion.act', (id?: unknown) => companionPageAct(id)));
   context.subscriptions.push(...registerLessonCommands(api, () => _showTab?.('mind')));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.markAllRead', () => { resolveServices(api); svc.log?.markRead(); }));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.clear', () => { resolveServices(api); svc.log?.clear(); }));
@@ -227,8 +224,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     ariaLabel: 'Agents',
     value: currentTab,
     items: [
-      { value: 'now', label: 'Now' },
-      { value: 'feed', label: 'Feed' },
+      { value: 'companion', label: 'Companion' },
       { value: 'routines', label: 'Routines' },
       { value: 'history', label: 'History' },
       { value: 'mind', label: 'Mind' },
@@ -253,7 +249,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     // The form belongs to Routines: the tab row says so while it is open.
     tabSwitch.value = 'routines';
     currentTab = 'routines';
-    if (feed) { feed.dispose(); feed = undefined; }
+    if (page) { page.dispose(); page = undefined; }
     body.replaceChildren();
     root.classList.add('agents-view--form');
     closeRoutine = renderRoutineForm(body, () => {
@@ -286,10 +282,10 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
    * card faded in again, so a run's progress made the whole list blink.
    * Cards fade in on the view's first paint only (agents-view--settled).
    */
-  function swap(next: HTMLElement): void {
-    if (next.innerHTML !== body.innerHTML) {
+  function swap(next: HTMLElement, into: HTMLElement = body): void {
+    if (next.innerHTML !== into.innerHTML) {
       const keep = body.scrollTop;
-      body.replaceChildren(...next.childNodes);
+      into.replaceChildren(...next.childNodes);
       body.scrollTop = keep;
     }
     requestAnimationFrame(() => root.classList.add('agents-view--settled'));
@@ -298,17 +294,11 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   function paint(s: IAgentsSnapshot): void {
     root.classList.toggle('agents-view--paused', s.paused);
     // Drawn off-screen, then swapped in only if anything differs (swap).
-    const host = body.cloneNode(false) as HTMLElement;
+    // What needs his OK and the tasks that are running: the page's own part above the runs.
+    const into = page?.needsHost;
+    if (!into) return;
+    const host = into.cloneNode(false) as HTMLElement;
     if (s.paused) pausedNotice(host, api);
-
-    const nothing = !s.needsYou.length && !s.running.length && !s.upcoming.length && !s.done.length && !openFindings().length;
-    if (nothing) {
-      createEmptyState(host, {
-        headline: 'Nothing running',
-        hint: 'Tasks you hand to Chat in Agent mode, routines and the heartbeat show up here, with anything that needs your OK at the top.',
-        icon: 'px-automations',
-      });
-    }
 
     const findings = openFindings();
     if (s.needsYou.length || findings.length) {
@@ -343,9 +333,10 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       }
     }
 
-    if (s.running.length) {
+    const tasks = s.running.filter((r) => r.kind !== 'run');
+    if (tasks.length) {
       const sec = section(host, 'Running now');
-      for (const r of s.running) {
+      for (const r of tasks) {
         const card = $(`div.agents-card.agents-card--${r.state}`);
         createSurface(card, { id: 'agents.run', owner: 'agents', label: r.name, instance: r.taskId });
         const top = $('div.agents-card__top');
@@ -381,45 +372,12 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       }
     }
 
-    if (s.upcoming.length) {
-      const sec = section(host, 'Coming up');
-      for (const u of s.upcoming) {
-        const row = $('div.agents-row');
-        const when = $('span.agents-row__when'); when.textContent = u.when;
-        const text = $('span.agents-row__text');
-        const name = $('span.agents-row__name'); name.textContent = u.name;
-        text.appendChild(name);
-        if (u.what) { const w = $('span.agents-row__what'); w.textContent = u.what; text.appendChild(w); }
-        row.append(when, text);
-        sec.appendChild(row);
-      }
-    }
-
-    if (s.done.length) {
-      const sec = section(host, 'Done today');
-      for (const d of s.done) {
-        const row = $(`div.agents-row.agents-row--${d.result}`);
-        const icon = createIconElement(d.result === 'ok' ? 'circle-check' : d.result === 'failed' ? 'circle-alert' : 'circle-stop', 14);
-        icon.classList.add('agents-row__icon');
-        const text = $('span.agents-row__text');
-        const name = $('span.agents-row__name'); name.textContent = d.name;
-        text.appendChild(name);
-        if (d.what) { const w = $('span.agents-row__what'); w.textContent = d.what; text.appendChild(w); }
-        const when = $('span.agents-row__at'); when.textContent = d.when;
-        row.append(icon, text, when);
-        sec.appendChild(row);
-      }
-    }
-
-    const foot = $('div.agents-foot');
-    createButton(foot, { id: 'agents.showHistory', command: 'agents.showHistory', label: 'See All History', icon: 'history', kind: 'ghost', size: 'sm', onClick: () => _showTab?.('history') });
-    host.appendChild(foot);
-    swap(host);
+    swap(host, into);
   }
 
   let shownTab: AgentsTab | undefined;
-  // The feed stays mounted while it shows: it draws its own arrivals.
-  let feed: IDisposable | undefined;
+  // The Companion page stays mounted while it shows: it draws its own arrivals.
+  let page: ICompanionPage | undefined;
 
   // Coalesce bursts of change events into one read per frame-ish.
   function repaint(): void {
@@ -429,13 +387,17 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       pending = false;
       if (disposed) return;
       if (closeRoutine) return;
-      if (currentTab !== 'feed' && feed) { feed.dispose(); feed = undefined; }
-      if (currentTab === 'feed') {
-        if (!feed) { shownTab = 'feed'; body.replaceChildren(); feed = mountFeed(body, api); }
-        return;
-      }
-      if (currentTab === 'now') {
-        void readSnapshot(api).then((s) => { if (!disposed && !closeRoutine && currentTab === 'now') { shownTab = 'now'; paint(s); } });
+      if (currentTab !== 'companion' && page) { page.dispose(); page = undefined; }
+      if (currentTab === 'companion') {
+        if (!page) {
+          shownTab = 'companion';
+          body.replaceChildren();
+          page = mountCompanion(body, api, {
+            stopSession: (sessionId) => { resolveServices(api); svc.chat?.cancelRequest(sessionId); },
+            nextRunAt: (routineId) => { resolveServices(api); return svc.workflows?.nextRunAt(routineId) ?? undefined; },
+          });
+        }
+        void readSnapshot(api).then((s) => { if (!disposed && !closeRoutine && currentTab === 'companion') paint(s); });
         return;
       }
       // The other tabs draw themselves; the switch and paused note stay true.
@@ -487,7 +449,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       if (_openRoutine === openRoutine) _openRoutine = undefined;
       _showTab = undefined;
       tabSwitch.dispose();
-      feed?.dispose();
+      page?.dispose();
       clearTimeout(heal);
       clearInterval(tick);
       busy = new Set();

@@ -146,6 +146,21 @@ describe('the undo log', () => {
     expect(all(`SELECT author FROM quotes WHERE id = 'q3'`)).toEqual([{ author: 'His' }]);
   });
 
+  it('puts back what a row held when the call replaced it (INSERT OR REPLACE), and leaves the setting it needed as it found it', () => {
+    const { db, all } = database();
+    undoLog.begin(db, 'c1');
+    db.exec(`INSERT OR REPLACE INTO quotes VALUES ('q1', 'Replaced by the run.', 'Nobody', NULL)`);
+    undoLog.end(db, 'c1');
+    expect(Object.values(db.prepare('PRAGMA recursive_triggers').get() as object)[0]).toBe(0);
+    expect(all(`SELECT text FROM quotes WHERE id = 'q1'`)).toEqual([{ text: 'Replaced by the run.' }]);
+    expect(undoLog.undo(db, 'c1').conflicts).toEqual([]);
+    expect(all(`SELECT id, text, author FROM quotes ORDER BY id`)).toEqual([
+      { id: 'q1', text: 'The obstacle is the way.', author: 'Marcus' }, { id: 'q2', text: 'Well begun is half done.', author: 'Aristotle' },
+    ]);
+    // Its note (it referred to q1) is back as well.
+    expect(all(`SELECT id, quote_id FROM notes ORDER BY id`)).toEqual([{ id: 1, quote_id: 'q1' }, { id: 2, quote_id: 'q2' }]);
+  });
+
   it('keeps two captures apart, and follows a table made after it was first armed', () => {
     const { db, all } = database();
     undoLog.begin(db, 'c1');

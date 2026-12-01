@@ -18,6 +18,8 @@ export interface IRunTapHost {
   beginCapture?(): Promise<string | undefined>;
   /** Stop noting; gives how many things the call changed. */
   endCapture?(captureId: string): Promise<number>;
+  /** A run began or stopped being followed. */
+  onRunsChanged?(): void;
 }
 
 interface LiveEntry {
@@ -83,12 +85,13 @@ export class CompanionRunTap {
       ...(binding.attemptId ? {} : { runId: `run:${sessionId}:${Date.now().toString(36)}:${++this._runs}` }),
     };
     this._bound.set(sessionId, bound);
+    this._host.onRunsChanged?.();
     if (!opts.quiet && !binding.attemptId) {
       // A run the loop did not start still says it began, and whose it is.
       void this._host.append({
         kind: 'wake', actor: 'app',
         text: `${binding.label || 'A background run'} began (${binding.origin}).`,
-        data: { origin: binding.origin, ...(bound.runId ? { runId: bound.runId } : {}) },
+        data: { origin: binding.origin, ...(binding.label ? { label: binding.label } : {}), ...(bound.runId ? { runId: bound.runId } : {}) },
       });
     }
     return {
@@ -96,9 +99,22 @@ export class CompanionRunTap {
         if (this._bound.get(sessionId) !== bound) return;
         this.onModelCallEnd(sessionId);
         if (bound.recheck) clearTimeout(bound.recheck);
+        // A call still under way when the run stops being followed: its capture is closed, never left noting.
+        if (bound.capture) { const open = bound.capture; bound.capture = undefined; void this._host.endCapture?.(open)?.catch(() => undefined); }
         this._bound.delete(sessionId);
+        this._host.onRunsChanged?.();
       },
     };
+  }
+
+  /** The runs being followed now: which chat session each is in, and the attempt or run it is. */
+  live(): Array<{ sessionId: string; origin: string; label?: string; attemptId?: string; runId?: string }> {
+    return [...this._bound].filter(([, b]) => !b.chat).map(([sessionId, b]) => ({
+      sessionId, origin: b.binding.origin,
+      ...(b.binding.label ? { label: b.binding.label } : {}),
+      ...(b.binding.attemptId ? { attemptId: b.binding.attemptId } : {}),
+      ...(b.runId ? { runId: b.runId } : {}),
+    }));
   }
 
   dispose(): void {
@@ -116,6 +132,11 @@ export class CompanionRunTap {
     };
   }
 
+  /** Whose run an entry is of: where it came from, and the run's own id when no attempt holds it. */
+  private _of(bound: Bound): { origin: string; runId?: string } {
+    return { origin: bound.binding.origin, ...(bound.runId ? { runId: bound.runId } : {}) };
+  }
+
   // ── Tool calls ────────────────────────────────────────────────────────────
 
   /**
@@ -127,7 +148,7 @@ export class CompanionRunTap {
     if (!bound) return;
     this.onModelCallEnd(sessionId!);
     const kept = keepArgs(args);
-    const data = { tool, args: kept, origin: bound.binding.origin };
+    const data = { tool, args: kept, ...this._of(bound) };
     await this._host.append({
       kind: 'intent', actor: 'companion', ...this._ids(bound),
       text: intent?.trim() || `Use ${tool} with ${shortArgs(args)}`,
@@ -152,13 +173,13 @@ export class CompanionRunTap {
     const bound = sessionId ? this._bound.get(sessionId) : undefined;
     if (!bound) return;
     this.onModelCallEnd(sessionId!);
-    const data = { tool, args: keepArgs(args), origin: bound.binding.origin };
+    const data = { tool, args: keepArgs(args), ...this._of(bound) };
     void this._host.append({ kind: 'intent', actor: 'companion', ...this._ids(bound), text: `Use ${tool} with ${shortArgs(args)}`, data });
     void this._host.append({ kind: 'action', actor: 'companion', ...this._ids(bound), text: `${tool} ${shortArgs(args)}`.trim(), data });
     void this._host.append({
       kind: 'result', actor: tool, ...this._ids(bound),
       text: clip(String(result.content ?? ''), RESULT_MAX),
-      data: { tool, isError: result.isError === true, refused: true, origin: bound.binding.origin },
+      data: { tool, isError: result.isError === true, refused: true, ...this._of(bound) },
     });
   }
 
@@ -175,8 +196,8 @@ export class CompanionRunTap {
       kind: 'result', actor: tool, ...this._ids(bound),
       text: clip(String(result.content ?? ''), RESULT_MAX),
       data: {
-        tool, isError: result.isError === true, origin: bound.binding.origin,
-        ...(capture && changes > 0 ? { capture, changes, ...(bound.runId ? { runId: bound.runId } : {}) } : {}),
+        tool, isError: result.isError === true, ...this._of(bound),
+        ...(capture && changes > 0 ? { capture, changes } : {}),
       },
     });
     if (bound.chat) this._scheduleRecheck(bound);
@@ -208,7 +229,7 @@ export class CompanionRunTap {
     if (!mine.entry && !mine.creating) {
       mine.creating = this._host.append({
         kind, actor: 'companion', ...this._ids(bound),
-        text: mine.text, data: { origin: bound.binding.origin },
+        text: mine.text, data: this._of(bound),
       }).then((entry) => {
         mine.entry = entry;
         mine.creating = undefined;

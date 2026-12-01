@@ -19,6 +19,7 @@
 
 import { extractFinalAssistantText } from '../../../openclaw/openclawSubagentExecutor.js';
 import { ICompanionService, type CompanionService } from '../../../services/companion/companionService.js';
+import { HEARTBEAT_PURPOSE_PATH, parseHeartbeatPurpose } from '../../../openclaw/heartbeatPurpose.js';
 import type {
   IEphemeralSessionHandle,
   IEphemeralSessionSeed,
@@ -117,9 +118,17 @@ export interface IBackgroundPromptCompanion {
 export function companionRunDeps(
   services: { has(id: unknown): boolean; get<T>(id: unknown): T },
   permissions: { markCompanionSession(id: string): void; unmarkCompanionSession(id: string): void } | undefined,
+  readWorkspaceFile?: (relativePath: string) => Promise<string | null | undefined>,
 ): { companion?: IBackgroundPromptCompanion } {
   if (!permissions || !services.has(ICompanionService)) return {};
   const companion = services.get<CompanionService>(ICompanionService);
+  // What he asked to be watched (the bullets under "Watch" in his watch file) is read by the loop when it looks.
+  if (readWorkspaceFile) {
+    companion.registerWatches(async () => {
+      const content = await readWorkspaceFile(HEARTBEAT_PURPOSE_PATH).catch(() => undefined);
+      return content ? parseHeartbeatPurpose(content).watches : [];
+    });
+  }
   return {
     companion: {
       mark: (sid) => permissions.markCompanionSession(sid),

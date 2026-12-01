@@ -31,6 +31,15 @@ export function createCompanionApi(toolId: string, toolName: string, services: S
     note: (event: { verb: string; object: string; detail?: string; uri?: string }): void => {
       void companion()?.note(toolId, event);
     },
+    /**
+     * A tool that saves a moment after a change (an editor that waits for a
+     * pause) says how to save now, so its late write counts as the call that
+     * caused it when that call is taken back.
+     */
+    registerSettle: (settle: () => Promise<void>): IDisposable => {
+      const c = companion();
+      return c && typeof settle === 'function' ? keep(c.undo.registerSettle(settle)) : NOTHING;
+    },
     /** Report a run of this tool's own AI work as it goes. */
     beginRun: (run: { label: string }) => {
       const c = companion();

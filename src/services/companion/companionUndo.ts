@@ -140,14 +140,16 @@ export class CompanionUndo {
   /** Stop noting. Gives how many things the call changed (rows and files). */
   async end(captureId: string): Promise<number> {
     const open = this._open?.id === captureId ? this._open : undefined;
-    this._open = undefined;
-    if (!this._bridge) return 0;
+    if (!this._bridge) { if (open) this._open = undefined; return 0; }
     let rows = 0;
     try {
+      // The capture stays the open one until it is closed in the database: a
+      // call beginning in this wait is not followed, and is never cut short by this one's end.
       await this._settle();
       const res = await this._bridge.undo('end', captureId);
       rows = Number(res?.workspace ?? 0) + (res?.extensions ?? []).reduce((n, e) => n + (Number(e.result) || 0), 0);
     } catch { rows = 0; }
+    if (open) this._open = undefined;
     const db = this._host.database();
     let files = 0;
     if (open && db?.isOpen && this._files) {
@@ -240,6 +242,13 @@ export class CompanionUndo {
     let undone = 0;
     const conflicts: IUndoConflict[] = [];
     const took: string[] = [];
+    const counts: Record<string, number> = {};
+    // What earlier, partial takings-back of these calls already undid.
+    const done = new Map<string, number>();
+    for (const e of await this._host.getRecord({})) {
+      const had = e.data?.['counts'];
+      if (had && typeof had === 'object') for (const [c, n] of Object.entries(had as Record<string, unknown>)) done.set(c, (done.get(c) ?? 0) + (Number(n) || 0));
+    }
     const all = changes.map((c) => c.capture);
     for (const c of changes) {
       // Forced: a call with anything changed since is left whole, as it is now.
@@ -249,21 +258,30 @@ export class CompanionUndo {
       const r = await this._undoCapture(c.capture);
       undone += r.undone;
       conflicts.push(...r.conflicts);
+      if (r.undone > 0) counts[c.capture] = r.undone;
+      // Fewer taken back than the call changed, with nothing in the way: the
+      // rest is in the data of a tool that is off now. It is said and stays listed.
+      const short = r.conflicts.length === 0 && (done.get(c.capture) ?? 0) + r.undone < c.changes;
+      if (short) conflicts.push({ what: `part of what ${c.tool} changed`, why: 'it is kept by a tool that is turned off now: turn it on and take this back again' });
       // A change with something left as it is now is not taken back: it stays listed.
-      if (r.conflicts.length === 0) took.push(c.capture);
+      if (r.conflicts.length === 0 && !short) took.push(c.capture);
     }
     await this._host.append({
       kind: 'note', actor: 'owner', ...(changes[0].attemptId ? { attemptId: changes[0].attemptId } : {}),
       text: `Took back ${what}: ${undone} ${undone === 1 ? 'change' : 'changes'} undone${conflicts.length ? `, ${conflicts.length} left as they are now` : ''}.`,
-      data: { undid: took, undone, ...(changes[0].runId ? { runId: changes[0].runId } : {}) },
+      data: { undid: took, undone, counts, ...(changes[0].runId ? { runId: changes[0].runId } : {}) },
     });
     return { undone, conflicts };
   }
 
-  private _dbResults(res: { workspace?: unknown; extensions?: Array<{ extensionId: string; result?: unknown }> } | undefined): Array<{ where: string; r: DbUndo }> {
+  private _dbResults(res: { workspace?: unknown; extensions?: Array<{ extensionId: string; result?: unknown; error?: string }> } | undefined): Array<{ where: string; r: DbUndo }> {
     const out: Array<{ where: string; r: DbUndo }> = [];
     if (res?.workspace && typeof res.workspace === 'object') out.push({ where: '', r: res.workspace as DbUndo });
-    for (const e of res?.extensions ?? []) if (e.result && typeof e.result === 'object') out.push({ where: `${e.extensionId}: `, r: e.result as DbUndo });
+    for (const e of res?.extensions ?? []) {
+      if (e.result && typeof e.result === 'object') out.push({ where: `${e.extensionId}: `, r: e.result as DbUndo });
+      // A tool's database that could not be worked on holds its changes still: that is said, never passed over.
+      else if (e.error) out.push({ where: `${e.extensionId}: `, r: { undone: 0, conflicts: [{ table: 'its data', row: 0, why: `it could not be reached (${e.error})`, label: `${e.extensionId}: its data` }] } });
+    }
     return out;
   }
 

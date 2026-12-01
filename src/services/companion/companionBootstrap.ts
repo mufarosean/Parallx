@@ -17,6 +17,7 @@ import { setUnofferedToolHooks } from '../../openclaw/openclawUnofferedTool.js';
 import { CompanionService, ICompanionService } from './companionService.js';
 import { createCompanionTools, registerRecordsQuickOpen } from './companionReaders.js';
 import type { IUndoBridge } from './companionUndo.js';
+import { createSpeakingTools, wireSpeaking } from './companionSpeaking.js';
 import { onDidRecordCheckpoint, readFileNow, restoreFile } from '../fileCheckpointService.js';
 import { ILinkResolverService } from '../../links/linkResolverService.js';
 
@@ -72,7 +73,7 @@ export function bootstrapCompanion(services: ServiceCollection): IDisposable[] {
 
   // What the tools that are on told it, readable by the model and by Quick Open.
   if (tools) {
-    for (const tool of createCompanionTools(companion)) {
+    for (const tool of [...createCompanionTools(companion), ...createSpeakingTools(companion)]) {
       try { disposables.push(tools.registerTool({ ...tool, alwaysLoad: true } as never)); } catch (err) { console.warn('[Companion] a tool could not be registered:', err); }
     }
   }
@@ -102,6 +103,7 @@ export function bootstrapCompanion(services: ServiceCollection): IDisposable[] {
     });
   }
   if (commands) {
+    disposables.push(...wireSpeaking(companion, commands as never));
     disposables.push(commands.registerCommand({
       id: 'companion.wake',
       title: 'Companion: Look At What Is Due',
