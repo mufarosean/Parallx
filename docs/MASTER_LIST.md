@@ -2183,6 +2183,82 @@ task not done stays on Today until he moves it (Claude's call, his "sure").
    worked in Worksheets' quizzes. Worksheets today shuffles a set filtered
    by paper (`practiceSession.ts`); a series built for coverage is new.
 
+**Piece 1 shipped: a subject from its syllabus (2026-12-02).** Commits
+`95f727c1` (the acceptance probe, before the build), `6bb9034e` (the
+build), `1c8e4043` (what review found), `1d83804d` (sheets kept inside
+their pane).
+
+*What is built.* New Subject (the same sheet) now starts from the
+syllabus:
+- Syllabus: a file of the workspace (PDF, Markdown or text). The list
+  offers the files named like a syllabus; Choose Another File… offers
+  any document. Study's model route reads it into the readings, by
+  section, each with the link the syllabus gives; the name it reads
+  fills Name unless he typed one. An answer that lists nothing: a
+  sentence and Try Again; nothing is made.
+- Materials: folders added one at a time (removable). Every file under
+  them is placed by its name: a reading's Guide, Recipes or Source (a
+  file whose name holds the reading's names; two readings of one
+  author told apart by the year), or the whole exam's Problems
+  workbook (a spreadsheet with "problem" in its name), Cookbook,
+  Flashcards (a PDF of cards) and Practice exams. Files it cannot
+  place are listed with Place…; every placed file has a Place control
+  too, to move it; Leave Out keeps it under Left out to bring back.
+- Create: the subject page with Units (one row per reading in the
+  syllabus's order; Section, Source and Material filled), a Notes
+  database with a page per reading, a Materials database of the
+  whole-exam files by kind, Questions and Work Log as before. The
+  syllabus's path and the Materials database are kept with the subject
+  (migration study_011) for piece 2.
+- Without a syllabus New Subject works as before (the first folder
+  gives the units).
+- Every Study sheet now stays inside its pane and scrolls its body (a
+  long one was centred above the window's top).
+
+*How it was checked.*
+- The acceptance probe `tests/probes/study-syllabus-acceptance.mjs`,
+  written from the request before the build by an agent that did not
+  build: 26 of 26 on the real app, with a scripted stand-in for the
+  model. It was corrected twice by its verifier, both for how it
+  drove the app, not what it asks: E3 focused a part of the kit's
+  select that cannot take focus (`7bb3d4e7`); a click did not scroll
+  its target into view inside a scrolled sheet (`4478fa44`).
+- Typecheck, the unit suite (784 files), the build. New unit tests
+  `studySyllabus.test.ts` (10), two seen failing on the code before
+  their fix. Two tests changed with the behaviour, not for a pass:
+  `studySubjects` counts the Units columns (Section and Source added),
+  `studyPane` counts the declared commands (three added).
+- Reviewers that did not see the build: modularity (no breach),
+  correctness (five findings), the UI rules (six and three notes). A
+  skeptic reproduced or traced each. Fixed: a syllabus past 600 other
+  files missing from the list; Create during a folder read making the
+  subject without its files; no way to correct a placed file or undo
+  Leave Out; the syllabus overwriting a typed name; focus lost after
+  Place or removing a folder; a screen reader re-reading the whole list
+  on every change; a nested scroller in vh. The touch-drag probe: all
+  ok.
+- Earlier Study probes on this build: study-record 69 of 72,
+  study-usable 58 of 59, study-plan 90 of 92; the same six fail on
+  Study before this piece (7.3 to 7.5; 19.2; 10.3, 10.4), so they are
+  not from it, and are left for their own look.
+
+*Reported and left (skeptic: real, minor):* overlapping folder reads
+(fixed in passing with the Create guard); chips keep their indent on a
+narrow sheet; the chip is drawn by Study (the kit has no removable
+chip); the Place menu's "Problems workbook" and "Practice exam" are not
+Title Case; Choose Another File… with no documents does nothing; the
+links are text, not openable; the prompt's comment says it names no
+exam while its example is "Exam 7".
+
+*Decided by Claude, for him to overrule:* a reading's own spreadsheet of
+problems goes to the whole exam's Problems workbook (he moves it with
+Place); a PDF of problems for a reading is its Source; the syllabus list
+shows only syllabus-named files first.
+
+*Only his machine can show:* a real syllabus PDF read through Docling
+and his model (the quality of the reading, how long it takes), his own
+Rising Fellow folder's names, Windows paths.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
