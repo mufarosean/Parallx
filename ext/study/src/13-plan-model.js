@@ -187,6 +187,7 @@ function stPlanRules({ plan, week, phases }) {
         start: stPlanDateOf(stPlanCell(v, 'Start')), end: stPlanDateOf(stPlanCell(v, 'End')),
         follows: stPlanWordOf(stPlanCell(v, 'Follows'), ST_PLAN_FOLLOWS),
         items, minutes,
+        work: stPlanWordOf(stPlanCell(v, 'Work'), ST_PLAN_WORKS),
       };
     }),
   };
@@ -448,7 +449,7 @@ function stPlanContradictions(rules, { days = null, today = '' } = {}) {
 
 /** A Days cell as Study compares it: numbers as hours, words as text, a date as its date. */
 function stPlanCellKey(name, value) {
-  if (name === 'Type' || name === 'Phase') return String(Array.isArray(value) ? value.join(', ') : value ?? '').trim();
+  if (name === 'Type' || name === 'Phase' || name === 'Tasks') return String(Array.isArray(value) ? value.join(', ') : value ?? '').trim();
   if (name === 'Date') return stPlanDateOf(value);
   if (name === 'Edited') return value === true || value === 1;
   return stPlanHours(value);
@@ -496,7 +497,7 @@ const stPlanDayTitle = (iso) => stPlanDateWords(iso, { year: true });
  * removes: [pageId], written (the next record, by row id), outside: [{
  * pageId, date, ...cells }] }. Only differences are in `updates`.
  */
-function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], fresh = [], today = '' }) {
+function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], fresh = [], today = '', placing = null }) {
   const prior = written || {};
   // A Days column that is not there (`absent`), or was just put back and is empty (`fresh`), has no reading: it never
   // counts as his edit. An absent one is not written; a fresh one is written again from the rules, its dates from the titles.
@@ -538,6 +539,11 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
   const kept = new Map();
   for (const [date, s] of byDate) if (s.kept || s.frozen) kept.set(date, { type: s.cells.Type, phase: s.cells.Phase, work: s.cells.Work, floor: s.cells.Floor, standard: s.cells.Standard, stretch: s.cells.Stretch, frozen: !s.kept });
   const days = stPlanDays(rules, kept);
+  // The work placed on the days (17-placing-model.js), given what the units hold: written on the days that are Study's.
+  // What the days that stand hold now counts as placed: only the rest is shared by the days that are Study's.
+  const fixed = new Map();
+  for (const [date, s] of byDate) if (s.kept || s.frozen) fixed.set(date, String(stPlanCell(s.row.values || {}, 'Tasks') ?? ''));
+  const tasks = placing ? stPlanTasks(rules, days, { ...placing, fixed }) : null;
   const next = {};
   // A row left as it is keeps its record (a day he kept outside the dates comes back as his).
   for (const s of seen) if (prior[s.row.pageId] && !removes.includes(s.row.pageId) && byDate.get(s.date) !== s) next[s.row.pageId] = prior[s.row.pageId];
@@ -548,6 +554,7 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
       ? { Planned: d.planned, Running: d.running }
       : { Date: d.date, Type: d.type, Phase: d.phase, Work: d.work, Floor: d.floor, Standard: d.standard, Stretch: d.stretch, Planned: d.planned, Running: d.running };
     if (done) want.Done = stPlanRound(done.get(d.date) || 0);
+    if (tasks && !stands) want.Tasks = tasks.get(d.date) || '';
     const s = byDate.get(d.date);
     if (!s) {
       for (const c of missing) delete want[c];

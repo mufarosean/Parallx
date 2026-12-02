@@ -46,12 +46,13 @@ function stPlanColumns() {
   return {
     plan: [title(200), { name: 'Exam Date', type: 'date', width: 130 }, { name: 'Start Date', type: 'date', width: 130 }, { name: 'Hours Goal', type: 'number', width: 110 }, { name: 'Following', type: 'select', config: { options: ST_PLAN_PLANS }, width: 120 }],
     week: [title(240), { name: 'Days', type: 'tags', config: { options: ST_PLAN_WEEKDAYS }, width: 200 }, { name: 'Account', type: 'select', config: { options: ['Personal', 'Work'] }, width: 110 }, { name: 'From', type: 'date', width: 120 }, { name: 'Until', type: 'date', width: 120 }, ...hours(84)],
-    phases: [title(240), { name: 'Kind', type: 'select', config: { options: ST_PLAN_KINDS }, width: 110 }, { name: 'Start', type: 'date', width: 120 }, { name: 'End', type: 'date', width: 120 }, { name: 'Follows', type: 'select', config: { options: ST_PLAN_FOLLOWS }, width: 130 }, { name: 'Items', type: 'number', width: 84 }, { name: 'Minutes per Item', type: 'number', width: 140 }],
+    phases: [title(240), { name: 'Kind', type: 'select', config: { options: ST_PLAN_KINDS }, width: 110 }, { name: 'Start', type: 'date', width: 120 }, { name: 'End', type: 'date', width: 120 }, { name: 'Follows', type: 'select', config: { options: ST_PLAN_FOLLOWS }, width: 130 }, { name: 'Items', type: 'number', width: 84 }, { name: 'Minutes per Item', type: 'number', width: 140 }, { name: 'Work', type: 'select', config: { options: ST_PLAN_WORKS }, width: 130 }],
     days: [
       title(150), { name: 'Date', type: 'date', width: 110 }, { name: 'Type', type: 'select', config: { options: ST_PLAN_KINDS }, width: 100 }, { name: 'Phase', type: 'text', width: 150 },
       { name: 'Work', type: 'number', width: 66 }, { name: 'Floor', type: 'number', width: 66 }, { name: 'Standard', type: 'number', width: 84 }, { name: 'Stretch', type: 'number', width: 72 },
       kept('Planned', 80), kept('Running', 80), kept('Done', 66),
       { name: 'Edited', type: 'checkbox', width: 72 }, { name: 'Note', type: 'text', width: 200 },
+      { name: 'Tasks', type: 'text', config: { computedBy: true }, width: 360 },
     ],
   };
 }
@@ -259,7 +260,8 @@ async function stPlanSyncNow(st, { ensure = false } = {}) {
   if (followsAfter !== followsBefore || follow.updates.length) { stPlanLive(st); await db.run('UPDATE st_plans SET follows_json = ? WHERE id = ?', [followsAfter, plan.id]); }
   const before = rec ? String(rec.written_json || '{}') : '{}';
   const prior = stParseJson(before, {}) || {};
-  const r = stPlanReconcile({ rules, rows: dayRows, written: prior, done, absent, fresh, today: stPlanToday() });
+  const placing = await stPlanPlacing(plan.subjectId, st);
+  const r = stPlanReconcile({ rules, rows: dayRows, written: prior, done, absent, fresh, today: stPlanToday(), placing });
   let written = r.written;
   // Without its Date or Edited column a day cannot be told from another, or his from Study's: nothing is written.
   if (stPlanHasStretch(rules) && !absent.includes('Date') && !absent.includes('Edited')) {
@@ -344,7 +346,8 @@ function stPlanWatch(context, plan, token = stActivation(), { ensure = true } = 
   _stPlans.set(plan.id, st);
   const hear = (id) => { if (id) st.listeners.push(stOwn(context, token, door.onDidChange(id, (e) => { if (stIsCurrent(token) && _stPlans.get(plan.id) === st) stPlanTouched(st, e && e.kind); }))); };
   for (const [key] of ST_PLAN_DBS) hear(plan[key]);
-  void db.get('SELECT log_db FROM st_subjects WHERE id = ?', [plan.subjectId]).then((s) => { if (s && _stPlans.get(plan.id) === st) hear(String(s.log_db || '')); }).catch(() => {});
+  // Its subject's Work Log (Done), and its Units and Materials (what the work placed on the days is made of).
+  void db.get('SELECT log_db, units_db, materials_db FROM st_subjects WHERE id = ?', [plan.subjectId]).then((s) => { if (s && _stPlans.get(plan.id) === st) for (const id of [s.log_db, s.units_db, s.materials_db]) hear(String(id || '')); }).catch(() => {});
   void stPlanEnqueue(st, () => stPlanFlush(st));
   return st;
 }

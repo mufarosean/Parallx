@@ -47,10 +47,10 @@ describe('New Plan', () => {
     expect(['Plan', 'Week', 'Phases', 'Days'].map((t) => h.db(t).columns.map((c) => c.name))).toEqual([
       ['Exam Date', 'Start Date', 'Hours Goal', 'Following'],
       ['Days', 'Account', 'From', 'Until', 'Floor', 'Standard', 'Stretch'],
-      ['Kind', 'Start', 'End', 'Follows', 'Items', 'Minutes per Item'],
-      ['Date', 'Type', 'Phase', 'Work', 'Floor', 'Standard', 'Stretch', 'Planned', 'Running', 'Done', 'Edited', 'Note'],
+      ['Kind', 'Start', 'End', 'Follows', 'Items', 'Minutes per Item', 'Work'],
+      ['Date', 'Type', 'Phase', 'Work', 'Floor', 'Standard', 'Stretch', 'Planned', 'Running', 'Done', 'Edited', 'Note', 'Tasks'],
     ]);
-    expect(h.db('Days').columns.filter((c) => c.config.computedBy).map((c) => c.name)).toEqual(['Planned', 'Running', 'Done']);
+    expect(h.db('Days').columns.filter((c) => c.config.computedBy).map((c) => c.name)).toEqual(['Planned', 'Running', 'Done', 'Tasks']);
     expect(h.db('Plan').rows.map((r) => r.values)).toEqual([{ 'Start Date': '2027-01-04', 'Exam Date': '2027-03-01', 'Hours Goal': 200, Following: 'Standard' }]);
     expect(h.db('Week').rows.map((r) => [r.title, r.values.Days, r.values.Account, r.values.Floor, r.values.Standard, r.values.Stretch])).toEqual([
       ['Personal, Mon to Thu', ['Mon', 'Tue', 'Wed', 'Thu'], 'Personal', 1, 2, 3],

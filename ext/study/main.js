@@ -2303,6 +2303,8 @@ function stSubjectColumns(unitsDb) {
       // From the syllabus, when the subject was made from one: the section the reading is in and the link it gives.
       { name: 'Section', type: 'text' },
       { name: 'Source', type: 'url' },
+      // His, filled by Study from the guide's page count while empty: what a reading is cut by (17-placing-model.js).
+      { name: 'Guide Pages', type: 'number' },
       { name: 'Weight', type: 'number' },
       // His: other names a unit goes by in other tools, for Progress (14-progress-model.js). Study reads it and never writes it.
       { name: 'Also Called', type: 'text' },
@@ -2826,6 +2828,7 @@ function stPlanRules({ plan, week, phases }) {
         start: stPlanDateOf(stPlanCell(v, 'Start')), end: stPlanDateOf(stPlanCell(v, 'End')),
         follows: stPlanWordOf(stPlanCell(v, 'Follows'), ST_PLAN_FOLLOWS),
         items, minutes,
+        work: stPlanWordOf(stPlanCell(v, 'Work'), ST_PLAN_WORKS),
       };
     }),
   };
@@ -3087,7 +3090,7 @@ function stPlanContradictions(rules, { days = null, today = '' } = {}) {
 
 /** A Days cell as Study compares it: numbers as hours, words as text, a date as its date. */
 function stPlanCellKey(name, value) {
-  if (name === 'Type' || name === 'Phase') return String(Array.isArray(value) ? value.join(', ') : value ?? '').trim();
+  if (name === 'Type' || name === 'Phase' || name === 'Tasks') return String(Array.isArray(value) ? value.join(', ') : value ?? '').trim();
   if (name === 'Date') return stPlanDateOf(value);
   if (name === 'Edited') return value === true || value === 1;
   return stPlanHours(value);
@@ -3135,7 +3138,7 @@ const stPlanDayTitle = (iso) => stPlanDateWords(iso, { year: true });
  * removes: [pageId], written (the next record, by row id), outside: [{
  * pageId, date, ...cells }] }. Only differences are in `updates`.
  */
-function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], fresh = [], today = '' }) {
+function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], fresh = [], today = '', placing = null }) {
   const prior = written || {};
   // A Days column that is not there (`absent`), or was just put back and is empty (`fresh`), has no reading: it never
   // counts as his edit. An absent one is not written; a fresh one is written again from the rules, its dates from the titles.
@@ -3177,6 +3180,11 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
   const kept = new Map();
   for (const [date, s] of byDate) if (s.kept || s.frozen) kept.set(date, { type: s.cells.Type, phase: s.cells.Phase, work: s.cells.Work, floor: s.cells.Floor, standard: s.cells.Standard, stretch: s.cells.Stretch, frozen: !s.kept });
   const days = stPlanDays(rules, kept);
+  // The work placed on the days (17-placing-model.js), given what the units hold: written on the days that are Study's.
+  // What the days that stand hold now counts as placed: only the rest is shared by the days that are Study's.
+  const fixed = new Map();
+  for (const [date, s] of byDate) if (s.kept || s.frozen) fixed.set(date, String(stPlanCell(s.row.values || {}, 'Tasks') ?? ''));
+  const tasks = placing ? stPlanTasks(rules, days, { ...placing, fixed }) : null;
   const next = {};
   // A row left as it is keeps its record (a day he kept outside the dates comes back as his).
   for (const s of seen) if (prior[s.row.pageId] && !removes.includes(s.row.pageId) && byDate.get(s.date) !== s) next[s.row.pageId] = prior[s.row.pageId];
@@ -3187,6 +3195,7 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
       ? { Planned: d.planned, Running: d.running }
       : { Date: d.date, Type: d.type, Phase: d.phase, Work: d.work, Floor: d.floor, Standard: d.standard, Stretch: d.stretch, Planned: d.planned, Running: d.running };
     if (done) want.Done = stPlanRound(done.get(d.date) || 0);
+    if (tasks && !stands) want.Tasks = tasks.get(d.date) || '';
     const s = byDate.get(d.date);
     if (!s) {
       for (const c of missing) delete want[c];
@@ -4008,6 +4017,158 @@ function stWorkBreakdown(logRows, today, localDate = null) {
   const place = (k) => { const i = order.indexOf(k.name.toLowerCase()); return i < 0 ? order.length : i; };
   const rows = [...by.values()].sort((a, b) => (place(a) - place(b)) || a.name.localeCompare(b.name));
   return { rows, today: allToday, week: allWeek, monday, sunday };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 17: THE PLAN PLACES THE WORK — the pure part
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// A study phase says what work it holds (its Work: Read, Notes, Problems,
+// Mixed, Hard Ones, Practice Exams). The plan places that work on the
+// phase's study days, in the subject's order of units: each unit's guide
+// pages (or its problems) are cut into ranges, each day taking a share of
+// the whole in proportion to its planned hours, a unit running over to the
+// next day where its pages do. Practice exams go one to a day, spread from
+// the phase's first study day to its last. What comes out is each date's
+// Tasks, the line Days shows and Today reads (one task a part, "; " between).
+// This part is the arithmetic, with no database and no DOM; 29-plans.js
+// reads the units and writes the Tasks with the rest of Days.
+
+/** What a study phase can hold. */
+const ST_PLAN_WORKS = ['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Practice Exams'];
+
+/**
+ * Cut a run of items into the days: `sizes` per item (in its order), `weights`
+ * per day. Returns per day [{ item, from, to }] (1-based, inclusive, within
+ * the item), the days' shares of the whole following their weights, each
+ * piece of the whole on exactly one day. Days of weight 0 take nothing.
+ */
+function stPlanSpread(sizes, weights) {
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const W = weights.reduce((a, b) => a + Math.max(0, b), 0);
+  const out = weights.map(() => []);
+  if (!total || !W) return out;
+  let cum = 0;
+  let prev = 0;
+  const starts = [];
+  let at = 0;
+  for (const s of sizes) { starts.push(at); at += s; }
+  weights.forEach((w, k) => {
+    cum += Math.max(0, w);
+    const end = k === weights.length - 1 ? total : Math.round((total * cum) / W);
+    for (let i = 0; i < sizes.length; i++) {
+      const a = Math.max(prev, starts[i]);
+      const b = Math.min(end, starts[i] + sizes[i]);
+      if (b > a) out[k].push({ item: i, from: a - starts[i] + 1, to: b - starts[i] });
+    }
+    prev = Math.max(prev, end);
+  });
+  return out;
+}
+
+/** A range of pages or problems: "pages 3 to 9", or one: "p. 8" / "problem 8". */
+const stPlanRange = (from, to, many, one) => (from === to ? `${one} ${from}` : `${many} ${from} to ${to}`);
+
+/** The words of one piece of a unit's work, by the phase's Work. `whole`: the unit has no count to split by. */
+function stPlanTaskWords(work, unit, piece, whole) {
+  if (work === 'Read') return whole ? `Read ${unit}` : `Read ${unit}, ${stPlanRange(piece.from, piece.to, 'pages', 'p.')}`;
+  if (work === 'Notes') return whole ? `Notes on ${unit}` : `Notes on ${unit}, ${stPlanRange(piece.from, piece.to, 'pages', 'p.')}`;
+  if (work === 'Problems') return whole ? `Problems on ${unit}` : `${unit}, ${stPlanRange(piece.from, piece.to, 'problems', 'problem')}`;
+  return '';
+}
+
+/**
+ * What one day's tasks already cover of a phase's work: Map unit → Set of the
+ * numbers (pages or problems) its parts name; a unit named whole covers all
+ * of it (`whole`), and practice exams by name (`exams`). Read back from the
+ * words stPlanTaskWords writes, so a day that stands counts as done.
+ */
+function stPlanCovered(work, texts) {
+  const nums = new Map(); const whole = new Set(); const exams = new Set();
+  const take = (unit, a, b) => { if (!nums.has(unit)) nums.set(unit, new Set()); for (let n = a; n <= b; n++) nums.get(unit).add(n); };
+  const range = '(?:pages (\\d+) to (\\d+)|p\\. (\\d+)|problems (\\d+) to (\\d+)|problem (\\d+))';
+  const forms = {
+    Read: [new RegExp(`^Read (.+?), ${range}$`), /^Read (.+)$/],
+    Notes: [new RegExp(`^Notes on (.+?), ${range}$`), /^Notes on (.+)$/],
+    Problems: [new RegExp(`^(.+?), ${range}$`), /^Problems on (.+)$/],
+  };
+  for (const text of texts) {
+    for (const part of String(text || '').split('; ').map((x) => x.trim()).filter(Boolean)) {
+      if (work === 'Practice Exams') { const m = /^Practice exam: (.+)$/.exec(part); if (m) exams.add(m[1]); continue; }
+      const f = forms[work];
+      if (!f) continue;
+      const m = f[0].exec(part);
+      if (m) { const a = Number(m[2] || m[4] || m[5] || m[7]); const b = Number(m[3] || m[4] || m[6] || m[7]); take(m[1], a, b); continue; }
+      const w = f[1].exec(part);
+      if (w) whole.add(w[1]);
+    }
+  }
+  return { nums, whole, exams };
+}
+
+/**
+ * Each date's tasks: Map date → "task; task". `days` as stPlanDays gives them
+ * (date, type, phase, planned, kept, frozen); `units` [{ name, pages,
+ * problems, hard }] in the subject's order; `exams` the practice exams'
+ * names; `fixed` Map date → the Tasks a day that stands holds now (a day
+ * gone by, or one he changed). A study day of a phase is a Study day with
+ * hours whose Phase is the phase's name. What the days that stand cover
+ * counts as placed; the rest is shared by the other days by their hours.
+ */
+function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map() } = {}) {
+  const lines = new Map();
+  const add = (date, text) => { if (text) lines.set(date, [...(lines.get(date) || []), text]); };
+  const phases = (rules.phases || []).filter((p) => p.kind === 'Study' && p.work && p.start && p.end && p.start <= p.end);
+  for (const ph of phases) {
+    const all = days.filter((d) => d.type === 'Study' && d.planned > 0 && d.phase === ph.name && d.date >= ph.start && d.date <= ph.end);
+    const stand = all.filter((d) => d.kept || d.frozen);
+    const pdays = all.filter((d) => !d.kept && !d.frozen);
+    if (!pdays.length) continue;
+    const covered = stPlanCovered(ph.work, stand.map((d) => fixed.get(d.date) || ''));
+    const weights = pdays.map((d) => d.planned);
+    if (ph.work === 'Read' || ph.work === 'Notes' || ph.work === 'Problems') {
+      const count = (u) => Math.max(0, Math.floor(Number(ph.work === 'Problems' ? u.problems : u.pages) || 0));
+      // A unit with nothing to count by takes one share of the average, and is named whole.
+      const known = units.map(count).filter((n) => n > 0);
+      const stand1 = known.length ? Math.max(1, Math.round(known.reduce((a, b) => a + b, 0) / known.length)) : 1;
+      // What is left of each unit: runs of the numbers no standing day names, in order.
+      const runs = [];
+      units.forEach((u, i) => {
+        const n = count(u);
+        if (!n) { if (!covered.whole.has(u.name)) runs.push({ unit: i, start: 1, size: stand1, whole: true }); return; }
+        const seen = covered.whole.has(u.name) ? null : covered.nums.get(u.name) || new Set();
+        if (!seen) return;
+        let a = 0;
+        for (let p = 1; p <= n + 1; p++) {
+          const free = p <= n && !seen.has(p);
+          if (free && !a) a = p;
+          if (!free && a) { runs.push({ unit: i, start: a, size: p - a, whole: false }); a = 0; }
+        }
+      });
+      stPlanSpread(runs.map((r) => r.size), weights).forEach((pieces, k) => {
+        for (const p of pieces) {
+          const r = runs[p.item];
+          add(pdays[k].date, stPlanTaskWords(ph.work, units[r.unit].name, { from: r.start + p.from - 1, to: r.start + p.to - 1 }, r.whole));
+        }
+      });
+    } else if (ph.work === 'Mixed' || ph.work === 'Hard Ones') {
+      const total = units.reduce((a, u) => a + Math.max(0, Math.floor(Number(ph.work === 'Mixed' ? u.problems : u.hard) || 0)), 0);
+      const word = ph.work === 'Mixed' ? 'mixed' : 'hard';
+      if (!total) { for (const d of pdays) add(d.date, ph.work === 'Mixed' ? 'Problems, mixed' : 'The hard ones'); continue; }
+      stPlanSpread([total], weights).forEach((pieces, k) => {
+        const n = pieces.reduce((a, p) => a + p.to - p.from + 1, 0);
+        if (n) add(pdays[k].date, `${n} ${word} ${n === 1 ? 'problem' : 'problems'}`);
+      });
+    } else if (ph.work === 'Practice Exams') {
+      const left = exams.filter((x) => !covered.exams.has(x));
+      const m = pdays.length; const n = left.length;
+      left.forEach((name, j) => {
+        const k = n === 1 ? 0 : m >= n ? Math.round((j * (m - 1)) / (n - 1)) : Math.floor((j * m) / n);
+        add(pdays[k].date, `Practice exam: ${name}`);
+      });
+    }
+  }
+  return new Map([...lines].map(([d, l]) => [d, l.join('; ')]));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -6726,6 +6887,80 @@ function stProgressReset() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 29b: WHAT THE PLAN PLACES — read from the subject
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// What 17-placing-model.js cuts into the days: the subject's units in their
+// order, each with its guide's pages (the Units column Guide Pages, filled
+// here from the guide PDF's page count while it is empty; a number he types
+// stays), its problems and the hard ones among them (what the tools report
+// to Study's Progress), and the practice exams of its Materials. Read when a
+// plan is worked out; nothing here runs while Study is off.
+
+/** Page counts read from guide PDFs, by path: each guide is read once a run. */
+const _stGuidePages = new Map();
+
+async function stGuidePagesOf(path) {
+  if (_stGuidePages.has(path)) return _stGuidePages.get(path);
+  let n = 0;
+  try {
+    // The reader's own count: a guide with little text (pictures, a scan) still has its pages.
+    const electron = electronBridge();
+    const res = electron && electron.document && electron.document.extractText ? await electron.document.extractText(path) : null;
+    n = res && !res.error ? (Number(res.metadata && res.metadata.pageCount) || (Array.isArray(res.pageTexts) ? res.pageTexts.length : 0)) : 0;
+  } catch { n = 0; }
+  _stGuidePages.set(path, n);
+  return n;
+}
+
+/** A unit's guide in its Material: the first PDF whose name says guide or summary. */
+function stUnitGuideOf(material, root) {
+  return stUnitItems(material, root).find((it) => it.kind === 'file' && stMaterialExt(it.name) === 'pdf' && stMaterialPaperKind(it.name) === 'guide') || null;
+}
+
+/**
+ * The plan's material: { units: [{ name, pages, problems, hard }], exams:
+ * [names] }, or null when the subject cannot be read. Fills Guide Pages where
+ * it is empty and the unit has a guide (one write for all), which makes the
+ * plan work itself out again with the counts.
+ */
+async function stPlanPlacing(subjectId, st) {
+  const door = stSubjectDoor();
+  const row = await db.get('SELECT * FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
+  if (!door || !row) return null;
+  const subject = stRowToSubject(row);
+  let rows = [];
+  try { rows = (await door.listRows(subject.unitsDb)) || []; } catch { return null; }
+  const order = (r) => { const n = Number((r.values || {}).Order); return Number.isFinite(n) && (r.values || {}).Order !== '' && (r.values || {}).Order != null ? n : Infinity; };
+  const sorted = rows.map((r, i) => ({ r, i })).filter((x) => String(x.r.title || '').trim()).sort((a, b) => (order(a.r) - order(b.r)) || (a.i - b.i)).map((x) => x.r);
+  const root = stWorkspaceRoot();
+  const fill = [];
+  const units = [];
+  const progress = stProgressOfSubject(subject.id);
+  const poor = ST_PROGRESS_STATES.indexOf('poor');
+  for (const r of sorted) {
+    const v = r.values || {};
+    let pages = Math.floor(Number(stPlanCell(v, 'Guide Pages')) || 0);
+    if (!pages) {
+      const guide = stUnitGuideOf(v[ST_UNIT_MATERIAL], root);
+      const path = guide ? (guide.abs || stSubjectFolderPath(guide.rel)) : '';
+      if (path) { stPlanLive(st); pages = await stGuidePagesOf(path); if (pages) fill.push({ pageId: r.pageId, values: { 'Guide Pages': pages } }); }
+    }
+    const name = String(r.title).trim();
+    const prow = progress ? progress.rows.find((x) => stSubjectSameName(x.name, name)) : null;
+    const problems = prow ? prow.kinds.filter((k) => k.kind === 'Problems') : [];
+    units.push({
+      name, pages,
+      problems: problems.reduce((a, k) => a + k.counts.reduce((x, y) => x + y, 0), 0),
+      hard: problems.reduce((a, k) => a + (k.counts[poor] || 0), 0),
+    });
+  }
+  if (fill.length) { stPlanLive(st); await door.updateRows(subject.unitsDb, fill).catch(() => {}); }
+  const exams = (await stSubjectWholeFiles(subject)).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.name));
+  return { units, exams };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 29: PLANS — the rules and the days, kept in canvas databases
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -6773,12 +7008,13 @@ function stPlanColumns() {
   return {
     plan: [title(200), { name: 'Exam Date', type: 'date', width: 130 }, { name: 'Start Date', type: 'date', width: 130 }, { name: 'Hours Goal', type: 'number', width: 110 }, { name: 'Following', type: 'select', config: { options: ST_PLAN_PLANS }, width: 120 }],
     week: [title(240), { name: 'Days', type: 'tags', config: { options: ST_PLAN_WEEKDAYS }, width: 200 }, { name: 'Account', type: 'select', config: { options: ['Personal', 'Work'] }, width: 110 }, { name: 'From', type: 'date', width: 120 }, { name: 'Until', type: 'date', width: 120 }, ...hours(84)],
-    phases: [title(240), { name: 'Kind', type: 'select', config: { options: ST_PLAN_KINDS }, width: 110 }, { name: 'Start', type: 'date', width: 120 }, { name: 'End', type: 'date', width: 120 }, { name: 'Follows', type: 'select', config: { options: ST_PLAN_FOLLOWS }, width: 130 }, { name: 'Items', type: 'number', width: 84 }, { name: 'Minutes per Item', type: 'number', width: 140 }],
+    phases: [title(240), { name: 'Kind', type: 'select', config: { options: ST_PLAN_KINDS }, width: 110 }, { name: 'Start', type: 'date', width: 120 }, { name: 'End', type: 'date', width: 120 }, { name: 'Follows', type: 'select', config: { options: ST_PLAN_FOLLOWS }, width: 130 }, { name: 'Items', type: 'number', width: 84 }, { name: 'Minutes per Item', type: 'number', width: 140 }, { name: 'Work', type: 'select', config: { options: ST_PLAN_WORKS }, width: 130 }],
     days: [
       title(150), { name: 'Date', type: 'date', width: 110 }, { name: 'Type', type: 'select', config: { options: ST_PLAN_KINDS }, width: 100 }, { name: 'Phase', type: 'text', width: 150 },
       { name: 'Work', type: 'number', width: 66 }, { name: 'Floor', type: 'number', width: 66 }, { name: 'Standard', type: 'number', width: 84 }, { name: 'Stretch', type: 'number', width: 72 },
       kept('Planned', 80), kept('Running', 80), kept('Done', 66),
       { name: 'Edited', type: 'checkbox', width: 72 }, { name: 'Note', type: 'text', width: 200 },
+      { name: 'Tasks', type: 'text', config: { computedBy: true }, width: 360 },
     ],
   };
 }
@@ -6986,7 +7222,8 @@ async function stPlanSyncNow(st, { ensure = false } = {}) {
   if (followsAfter !== followsBefore || follow.updates.length) { stPlanLive(st); await db.run('UPDATE st_plans SET follows_json = ? WHERE id = ?', [followsAfter, plan.id]); }
   const before = rec ? String(rec.written_json || '{}') : '{}';
   const prior = stParseJson(before, {}) || {};
-  const r = stPlanReconcile({ rules, rows: dayRows, written: prior, done, absent, fresh, today: stPlanToday() });
+  const placing = await stPlanPlacing(plan.subjectId, st);
+  const r = stPlanReconcile({ rules, rows: dayRows, written: prior, done, absent, fresh, today: stPlanToday(), placing });
   let written = r.written;
   // Without its Date or Edited column a day cannot be told from another, or his from Study's: nothing is written.
   if (stPlanHasStretch(rules) && !absent.includes('Date') && !absent.includes('Edited')) {
@@ -7071,7 +7308,8 @@ function stPlanWatch(context, plan, token = stActivation(), { ensure = true } = 
   _stPlans.set(plan.id, st);
   const hear = (id) => { if (id) st.listeners.push(stOwn(context, token, door.onDidChange(id, (e) => { if (stIsCurrent(token) && _stPlans.get(plan.id) === st) stPlanTouched(st, e && e.kind); }))); };
   for (const [key] of ST_PLAN_DBS) hear(plan[key]);
-  void db.get('SELECT log_db FROM st_subjects WHERE id = ?', [plan.subjectId]).then((s) => { if (s && _stPlans.get(plan.id) === st) hear(String(s.log_db || '')); }).catch(() => {});
+  // Its subject's Work Log (Done), and its Units and Materials (what the work placed on the days is made of).
+  void db.get('SELECT log_db, units_db, materials_db FROM st_subjects WHERE id = ?', [plan.subjectId]).then((s) => { if (s && _stPlans.get(plan.id) === st) for (const id of [s.log_db, s.units_db, s.materials_db]) hear(String(id || '')); }).catch(() => {});
   void stPlanEnqueue(st, () => stPlanFlush(st));
   return st;
 }
@@ -19337,7 +19575,7 @@ export const __testables = {
   ST_SUBJECT_ROLES, ST_SUBJECT_ROLE_LABELS, ST_SUBJECT_KEPT,
   stSubjectColumns, stSubjectRoleColumn, stSubjectGuessMapping, stSubjectResultCell, stSubjectMeansRight, stSubjectResultOfItem,
   stSubjectUnitNames, stSubjectCounts, stSubjectUnitChanges, stSubjectItems, stSubjectUnitsFromListing,
-  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
+  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
   stSubjectLocalDate, stSubjectLocalDateTime, stSubjectMinutes, stSubjectLogValues,
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,
