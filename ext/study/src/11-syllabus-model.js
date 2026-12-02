@@ -82,6 +82,8 @@ const ST_MATERIAL_KINDS = ['guide', 'recipes', 'source', 'workbook', 'cookbook',
 const ST_MATERIAL_PAPER_KINDS = ['guide', 'recipes', 'source'];
 const ST_MATERIAL_WHOLE_KINDS = ['workbook', 'cookbook', 'cards', 'exam'];
 const ST_MATERIAL_LABELS = { guide: 'Guide', recipes: 'Recipes', source: 'Source', workbook: 'Problems workbook', cookbook: 'Cookbook', cards: 'Flashcards', exam: 'Practice exam' };
+/** The same, as a menu says them (Title Case). */
+const ST_MATERIAL_TITLES = { guide: 'Guide', recipes: 'Recipes', source: 'Source', workbook: 'Problems Workbook', cookbook: 'Cookbook', cards: 'Flashcards', exam: 'Practice Exam' };
 
 const stMaterialExt = (name) => { const m = /\.([^.]+)$/.exec(String(name ?? '')); return m ? m[1].toLowerCase() : ''; };
 const stMaterialHas = (words, ...any) => any.some((w) => words.includes(w));

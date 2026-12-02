@@ -2174,6 +2174,8 @@ const ST_MATERIAL_KINDS = ['guide', 'recipes', 'source', 'workbook', 'cookbook',
 const ST_MATERIAL_PAPER_KINDS = ['guide', 'recipes', 'source'];
 const ST_MATERIAL_WHOLE_KINDS = ['workbook', 'cookbook', 'cards', 'exam'];
 const ST_MATERIAL_LABELS = { guide: 'Guide', recipes: 'Recipes', source: 'Source', workbook: 'Problems workbook', cookbook: 'Cookbook', cards: 'Flashcards', exam: 'Practice exam' };
+/** The same, as a menu says them (Title Case). */
+const ST_MATERIAL_TITLES = { guide: 'Guide', recipes: 'Recipes', source: 'Source', workbook: 'Problems Workbook', cookbook: 'Cookbook', cards: 'Flashcards', exam: 'Practice Exam' };
 
 const stMaterialExt = (name) => { const m = /\.([^.]+)$/.exec(String(name ?? '')); return m ? m[1].toLowerCase() : ''; };
 const stMaterialHas = (words, ...any) => any.some((w) => words.includes(w));
@@ -15509,10 +15511,14 @@ async function renderNewSubject(host, route, ctx) {
       tell(k ? `${file.name}: ${paper ? `${paper}, ` : ''}${ST_MATERIAL_LABELS[k]}.` : `${file.name} left out.`);
       refocus(file.rel, folderButton);
     };
+    // Where it is now: its reading, when it has one, so its kind can be changed there.
+    const here = st.placed ? Object.keys(st.placed.papers).find((n) => ST_MATERIAL_PAPER_KINDS.some((k) => st.placed.papers[n][k].some((f) => f.rel === file.rel))) : '';
+    const kinds = here ? ST_MATERIAL_PAPER_KINDS.map((k) => ({ label: `As ${ST_MATERIAL_TITLES[k]}`, checked: st.placed.papers[here][k].some((f) => f.rel === file.rel), onSelect: () => put(here, k) })) : [];
     _api.ui.showContextMenu(btn, [
+      ...kinds, ...(kinds.length ? [{ separator: true }] : []),
       ...papers.map((p) => ({ label: p.name, onSelect: () => put(p.name, kind) })),
       { separator: true },
-      ...ST_MATERIAL_WHOLE_KINDS.map((k) => ({ label: ST_MATERIAL_LABELS[k], onSelect: () => put('', k) })),
+      ...ST_MATERIAL_WHOLE_KINDS.map((k) => ({ label: ST_MATERIAL_TITLES[k], onSelect: () => put('', k) })),
       { separator: true },
       { label: 'Leave Out', onSelect: () => put('', '') },
     ], { anchorPosition: 'below' });
@@ -19256,7 +19262,7 @@ export const __testables = {
   ST_SUBJECT_ROLES, ST_SUBJECT_ROLE_LABELS, ST_SUBJECT_KEPT,
   stSubjectColumns, stSubjectRoleColumn, stSubjectGuessMapping, stSubjectResultCell, stSubjectMeansRight, stSubjectResultOfItem,
   stSubjectUnitNames, stSubjectCounts, stSubjectUnitChanges, stSubjectItems, stSubjectUnitsFromListing,
-  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
+  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
   stSubjectLocalDate, stSubjectLocalDateTime, stSubjectMinutes, stSubjectLogValues,
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,

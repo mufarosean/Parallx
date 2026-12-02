@@ -357,10 +357,14 @@ async function renderNewSubject(host, route, ctx) {
       tell(k ? `${file.name}: ${paper ? `${paper}, ` : ''}${ST_MATERIAL_LABELS[k]}.` : `${file.name} left out.`);
       refocus(file.rel, folderButton);
     };
+    // Where it is now: its reading, when it has one, so its kind can be changed there.
+    const here = st.placed ? Object.keys(st.placed.papers).find((n) => ST_MATERIAL_PAPER_KINDS.some((k) => st.placed.papers[n][k].some((f) => f.rel === file.rel))) : '';
+    const kinds = here ? ST_MATERIAL_PAPER_KINDS.map((k) => ({ label: `As ${ST_MATERIAL_TITLES[k]}`, checked: st.placed.papers[here][k].some((f) => f.rel === file.rel), onSelect: () => put(here, k) })) : [];
     _api.ui.showContextMenu(btn, [
+      ...kinds, ...(kinds.length ? [{ separator: true }] : []),
       ...papers.map((p) => ({ label: p.name, onSelect: () => put(p.name, kind) })),
       { separator: true },
-      ...ST_MATERIAL_WHOLE_KINDS.map((k) => ({ label: ST_MATERIAL_LABELS[k], onSelect: () => put('', k) })),
+      ...ST_MATERIAL_WHOLE_KINDS.map((k) => ({ label: ST_MATERIAL_TITLES[k], onSelect: () => put('', k) })),
       { separator: true },
       { label: 'Leave Out', onSelect: () => put('', '') },
     ], { anchorPosition: 'below' });

@@ -2185,54 +2185,69 @@ task not done stays on Today until he moves it (Claude's call, his "sure").
 
 **Piece 1 shipped: a subject from its syllabus (2026-12-02).** Commits
 `95f727c1` (the acceptance probe, before the build), `6bb9034e` (the
-build), `1c8e4043` (what review found), `1d83804d` (sheets kept inside
-their pane).
+build), `d50a2cdc` (the commands reference), `1c8e4043` (what review
+found), `1d83804d` (sheets kept inside their pane), and the claim
+check's two fixes after it.
 
 *What is built.* New Subject (the same sheet) now starts from the
 syllabus:
 - Syllabus: a file of the workspace (PDF, Markdown or text). The list
   offers the files named like a syllabus; Choose Another File… offers
-  any document. Study's model route reads it into the readings, by
+  any PDF, Markdown or text file four folders down (at most 600; a
+  .docx syllabus is not offered). Study's model route reads it into the readings, by
   section, each with the link the syllabus gives; the name it reads
   fills Name unless he typed one. An answer that lists nothing: a
-  sentence and Try Again; nothing is made.
-- Materials: folders added one at a time (removable). Every file under
-  them is placed by its name: a reading's Guide, Recipes or Source (a
+  sentence and Try Again; nothing is made by the read (Create still
+  makes a subject without a syllabus when he presses it).
+- Materials: folders added one at a time (removable). Every PDF,
+  spreadsheet, Word, Markdown or text file under them (six folders
+  down, 3,000 at most; other kinds and dot files are not looked at) is
+  placed by its name: a reading's Guide, Recipes or Source (a
   file whose name holds the reading's names; two readings of one
   author told apart by the year), or the whole exam's Problems
   workbook (a spreadsheet with "problem" in its name), Cookbook,
   Flashcards (a PDF of cards) and Practice exams. Files it cannot
   place are listed with Place…; every placed file has a Place control
-  too, to move it; Leave Out keeps it under Left out to bring back.
+  too, to move it to another reading or the whole exam, or change its
+  kind on its reading (As Guide, As Recipes, As Source); Leave Out
+  keeps it under Left out to bring back.
 - Create: the subject page with Units (one row per reading in the
-  syllabus's order; Section, Source and Material filled), a Notes
-  database with a page per reading, a Materials database of the
-  whole-exam files by kind, Questions and Work Log as before. The
+  syllabus's order; Section and Source filled, Material for each
+  reading with placed files), a Notes database with a page per reading,
+  a Materials database of the whole-exam files by kind (when any were
+  found), Questions and Work Log as before. The
   syllabus's path and the Materials database are kept with the subject
   (migration study_011) for piece 2.
-- Without a syllabus New Subject works as before (the first folder
-  gives the units).
+- Without a syllabus New Subject works as before: the first folder
+  gives the units, and further folders are not used (the sheet does
+  not say so yet).
 - Every Study sheet now stays inside its pane and scrolls its body (a
-  long one was centred above the window's top).
+  long one was centred above the window's top). Seen on New Subject
+  only; the other sheets share the rule, read in code.
 
 *How it was checked.*
 - The acceptance probe `tests/probes/study-syllabus-acceptance.mjs`,
   written from the request before the build by an agent that did not
   build: 26 of 26 on the real app, with a scripted stand-in for the
-  model. It was corrected twice by its verifier, both for how it
-  drove the app, not what it asks: E3 focused a part of the kit's
-  select that cannot take focus (`7bb3d4e7`); a click did not scroll
-  its target into view inside a scrolled sheet (`4478fa44`).
+  model. It was corrected twice by its verifier: E3 focused a part of
+  the kit's select that cannot take focus, and now counts focus inside
+  the control (`7bb3d4e7`, a looser condition, judged right for the
+  kit's select); a click did not scroll its target into view inside a
+  scrolled sheet (`4478fa44`, how it drives only).
 - Typecheck, the unit suite (784 files), the build. New unit tests
-  `studySyllabus.test.ts` (10), two seen failing on the code before
-  their fix. Two tests changed with the behaviour, not for a pass:
+  `studySyllabus.test.ts` (10). Seen failing on the code before their
+  fix: Leave Out kept (left undefined before), and the Syllabus list's
+  own reader finding a syllabus past 700 images (failed on the 600
+  cap). The correction test passes on the old model too: it shows the
+  model can move a file, not the control. Two tests changed with the behaviour, not for a pass:
   `studySubjects` counts the Units columns (Section and Source added),
   `studyPane` counts the declared commands (three added).
 - Reviewers that did not see the build: modularity (no breach),
   correctness (five findings), the UI rules (six and three notes). A
   skeptic reproduced or traced each. Fixed: a syllabus past 600 other
   files missing from the list; Create during a folder read making the
-  subject without its files; no way to correct a placed file or undo
+  subject without its files (Create now waits); overlapping folder
+  reads (the last change now has the last word); no way to correct a placed file or undo
   Leave Out; the syllabus overwriting a typed name; focus lost after
   Place or removing a folder; a screen reader re-reading the whole list
   on every change; a nested scroller in vh. The touch-drag probe: all
@@ -2240,13 +2255,13 @@ syllabus:
 - Earlier Study probes on this build: study-record 69 of 72,
   study-usable 58 of 59, study-plan 90 of 92; the same six fail on
   Study before this piece (7.3 to 7.5; 19.2; 10.3, 10.4), so they are
-  not from it, and are left for their own look.
+  not from it. The house rule says a failing check is fixed, not
+  listed: they are the next thing to look at, before piece 2. The runs
+  are in this session's notes only.
 
-*Reported and left (skeptic: real, minor):* overlapping folder reads
-(fixed in passing with the Create guard); chips keep their indent on a
+*Reported and left (skeptic: real, minor):* chips keep their indent on a
 narrow sheet; the chip is drawn by Study (the kit has no removable
-chip); the Place menu's "Problems workbook" and "Practice exam" are not
-Title Case; Choose Another File… with no documents does nothing; the
+chip); Choose Another File… with no documents does nothing; the
 links are text, not openable; the prompt's comment says it names no
 exam while its example is "Exam 7".
 

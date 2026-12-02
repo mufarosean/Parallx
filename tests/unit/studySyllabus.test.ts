@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables } from '../../ext/study/main.js';
 
-const { stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind, stWorkspaceFilesUnder } = __testables;
+const { stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind, stWorkspaceFilesUnder, stWorkspaceDocuments } = __testables;
 
 const PAPERS = [
   { name: 'Mack (1994)' }, { name: 'Mack (2000)' }, { name: 'Clark (2003)' },
@@ -110,7 +110,7 @@ describe('the files under a folder', () => {
     };
     const readdir = async (uri: string) => tree[uri] ?? tree[decodeURI(uri).replace(/ /g, '%20')] ?? [];
     __testables.__setApi({ workspace: { workspaceFolders: [{ uri: 'file:///ws', name: 'ws' }], fs: { readdir } } });
-    const docs = await stWorkspaceFilesUnder([''], 4, 600, (n: string) => n.endsWith('.pdf'));
-    expect(docs.map((f: { rel: string }) => f.rel)).toEqual(['Exam 7/Exam 7 Syllabus.pdf']);
+    // What the Syllabus list is made from: the documents, past 700 images in an earlier folder.
+    expect(await stWorkspaceDocuments()).toEqual(['Exam 7/Exam 7 Syllabus.pdf']);
   });
 });
