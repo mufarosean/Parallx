@@ -2295,8 +2295,10 @@ Commits `95acf2de` (the acceptance probe, before the build), `29cad450`
 - Worksheets offers Import into Worksheets… for a spreadsheet (not one
   said to be an exam): its own Import Workbook opens with the file read,
   where the problems are chosen by paper as before.
-- Flashcards offers Import Cards into Flashcards… for a PDF of cards or
-  a deck export: its own Import opens with the file read (its import
+- Flashcards offers Import Cards into Flashcards… for a PDF or an Anki
+  package (.apkg, .colpkg) said to be cards, or said to be nothing (so a
+  Materials row he adds with no kind gets it even for a guide; its own
+  import also reads .txt, .tsv and .csv decks, not offered here): its own Import opens with the file read (its import
   view now opens on a file; asked again, it reads it again).
 - Study's subject page has For the whole exam: each file of the
   subject's Materials database, its kind, and every offer of the tools
@@ -2304,17 +2306,25 @@ Commits `95acf2de` (the acceptance probe, before the build), `29cad450`
 
 *How it was checked.* The acceptance probe
 `tests/probes/study-intake-acceptance.mjs`, written before the build by
-an agent that did not build: 15 of 15 on the real app (real .xlsx and
-PDF fixtures; Worksheets read the workbook and cookbook, Flashcards the
-PDF; each tool off and on, Study off and on, a restart; a static check
-that the core names no tool). Piece 1's probe again: 26 of 26. Unit
+an agent that did not build: 15 of 15 on the real app, with the
+syllabus read by a scripted stand-in for the model and small real .xlsx
+and PDF fixtures standing in for his files. Flashcards' check requires
+the PDF read (its pages); Worksheets' check also passes on Worksheets'
+own failure message, and the run showed the cookbook read ("2 sheets, 1
+items detected"). Each tool off and on, Study off and on, a restart; and
+a narrow static check: the core lines this piece added that register
+something name no tool. Piece 1's probe again: 26 of 26. Unit
 suite (785 files, `fileActions.test.ts` new), typecheck, build.
-Reviewers that did not see the build: modularity (no breach), the UI
-rules (none broken), correctness (two). The skeptic confirmed all twelve
-points as real and three as mattering, fixed: the list did not follow
-Materials edits; asking Flashcards again did not read the file again;
-arg-only commands showed in the palette doing nothing. Also fixed: the
-buttons are known by their file, not their place.
+Reviewers that did not see the build: modularity (no breach; one
+concern and three small points), the UI rules (no rule broken; four
+low points), correctness (two defects). The skeptic took twelve of them
+and judged three as mattering to a person, fixed: the list did not
+follow Materials edits; asking Flashcards again did not read the file
+again; commands that need their row showed in the palette doing nothing
+(four hidden, among them Read the Syllabus Again, which works only with
+the New Subject sheet open). Also fixed: the buttons are known by their
+file, not their place. The first two fixes rest on reading the code:
+no probe or test edits Materials or asks Flashcards twice.
 
 *Reported and left (skeptic: real, minor):* the kind words are a shared
 vocabulary only Study fills today (Worksheets refuses "exam", Flashcards
