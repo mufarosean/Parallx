@@ -6945,6 +6945,8 @@ async function stPlanPlacing(subjectId, st) {
   const root = stWorkspaceRoot();
   const fill = [];
   const units = [];
+  // The tools' reports are read once something wants them; a plan does (they come in after, and place the work again).
+  stProgressWant();
   const progress = stProgressOfSubject(subject.id);
   const poor = ST_PROGRESS_STATES.indexOf('poor');
   for (const r of sorted) {
