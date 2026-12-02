@@ -70,6 +70,10 @@ async function renderSubject(host, route, ctx) {
   if (!stPlaceSubject(subjectId)) { await stPlaceWaitForSubject(inner, subjectId, ctx); return; }
   // A tool turned on or off: the actions it offers on the whole exam's files come or go at once.
   if (_api.fileActions && typeof _api.fileActions.onDidChangeProviders === 'function') ctx.add(_api.fileActions.onDidChangeProviders(() => ctx.rerender()));
+  // A row of its Materials database added, removed or changed (Open Materials): the list follows.
+  const door = stSubjectDoor();
+  const subj = stPlaceSubject(subjectId);
+  if (door && subj && subj.subject.materialsDb) ctx.add(door.onDidChange(subj.subject.materialsDb, () => { if (!ctx.disposed()) _emitDataChanged(); }));
   const head = ui.createBlock(inner, 'div', { className: 'st-place__head' });
   const body = ui.createBlock(inner, 'div', { className: 'st-unit__body' });
   await stPlaceRedrawn(ctx, async () => {
@@ -125,12 +129,12 @@ async function renderSubject(host, route, ctx) {
       const whole = stPlaceGroup(body, 'For the whole exam', d.whole.length);
       ui.createButton(whole.acts, { id: 'study.subject.openMaterials', label: 'Open Materials', icon: 'database', kind: 'ghost', size: 'sm', command: 'canvas.openPage', args: [s.subject.materialsDb] });
       const ul = whole.list();
-      d.whole.forEach((f, i) => {
+      d.whole.forEach((f) => {
         const line = ui.createBlock(ul, 'div', { className: 'st-unit__item st-whole__item', attrs: { role: 'listitem' } });
         ui.createBlock(line, 'span', { className: 'st-whole__name', text: f.name, attrs: { title: f.rel } });
         if (f.label) ui.createBlock(line, 'span', { className: 'st-unit__where', text: f.label });
         for (const a of f.actions) {
-          const btn = ui.createButton(line, { id: `study.subject.whole.${i}.${a.providerId}`, label: a.label, icon: 'download', kind: 'ghost', size: 'sm', title: `${a.label.replace(/…$/, '')}: ${f.name}`, command: 'study.subject.fileAction', args: [a.providerId, { path: f.path, name: f.name, kind: f.kind }] });
+          const btn = ui.createButton(line, { id: `study.subject.whole.${String(f.rel || f.name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${a.providerId}`, label: a.label, icon: 'download', kind: 'ghost', size: 'sm', title: `${a.label.replace(/…$/, '')}: ${f.name}`, command: 'study.subject.fileAction', args: [a.providerId, { path: f.path, name: f.name, kind: f.kind }] });
           btn.setAttribute('aria-label', `${a.label.replace(/…$/, '')}: ${f.name}`);
         }
       });

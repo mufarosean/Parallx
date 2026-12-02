@@ -11745,7 +11745,7 @@ function registerQuestionProvider(context) {
 /** The cards by tag and by deck for any tool that shows progress (progress.js), and the time on them for any tool that keeps a record of work (work.js). */
 function registerProgressProvider(context) {
   fcRegisterProviders(_api, context, { db, isLive: () => !!_dbBridge, onData: fcOnData });
-  fcRegisterFileActions(_api, context, (path) => openFlashcards({ view: 'import', path }));
+  fcRegisterFileActions(_api, context, (path) => openFlashcards({ view: 'import', path, at: Date.now() })); // `at`: asked again, the file is read again
   fcRegisterHome(_api, context, { all: (sql) => db.all(sql), onData: fcOnData, openDeck: (deckId) => openFlashcards({ view: 'browse', deckId }), today: async () => { const [decks, counts] = await Promise.all([fcListDecks(), fcTodayCounts()]); return { decks: decks.length, counts, served: fcServedNow(decks, counts) }; } });
   fcRegisterCompanion(_api, context, { all: (sql, params) => db.all(sql, params), onData: fcOnData, today: () => fcTodayCounts() });
 }

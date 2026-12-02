@@ -57,6 +57,12 @@
     "views": [{ "id": "study.materials", "name": "Materials", "defaultContainerId": "study-container" }],
     "editors": [{ "typeId": "study", "displayName": "Study" }],
     "menus": {
+      "commandPalette": [
+        { "command": "study.subject.fileAction", "when": "false" },
+        { "command": "study.subject.placeFile", "when": "false" },
+        { "command": "study.subject.removeFolder", "when": "false" },
+        { "command": "study.subject.readSyllabusAgain", "when": "false" }
+      ],
       "editor/title": [
         { "command": "study.studyDocument", "when": "activeEditor == 'parallx.editor.pdf'" },
         { "command": "study.studyDocument", "when": "activeEditor == 'parallx.editor.file' && (resourceExtname == '.md' || resourceExtname == '.markdown' || resourceExtname == '.txt')" }
