@@ -1316,7 +1316,14 @@ phase(19, 'Study This Document… on a .md or .txt in the editor', 'plain', {
     const sheet = how ? await until(async () => (await sheetOpen(S)) && new RegExp(word, 'i').test(await S.text()), 8000) : null;
     await S.shot(`19-${file.split('.').pop()}`);
     c(id, !!how && !!sheet, how ? { offered: how, sheetForThatFile: !!sheet } : `not offered in the editor showing ${file}`);
-    if (await sheetOpen(S)) await S.press('root', /^Cancel$/, 'button');
+    if (await sheetOpen(S)) {
+      await S.press('root', /^Cancel$/, 'button');
+      // As a person does, the next file is opened once the app has settled: the
+      // sheet gone and the focus given back to what opened it (Study brings its
+      // tab forward again a moment after Cancel).
+      await until(async () => !(await sheetOpen(S)) && (await S.page.evaluate(() => !!document.activeElement && document.activeElement !== document.body)), 3000, 50);
+      await sleep(400);
+    }
   };
   await on('19.0', PDF, 'Clark', '.pdf-toolbar');
   // A .md opens as a page since 2026-11-26 (his yes of 2026-11-27 to this change): the page's surface is what is waited for, the text editor still counting should a build open it there.
