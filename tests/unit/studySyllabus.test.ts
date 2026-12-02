@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables } from '../../ext/study/main.js';
 
-const { stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind, stWorkspaceFilesUnder, stWorkspaceDocuments } = __testables;
+const { stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind, stWorkspaceDocuments } = __testables;
 
 const PAPERS = [
   { name: 'Mack (1994)' }, { name: 'Mack (2000)' }, { name: 'Clark (2003)' },
