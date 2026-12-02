@@ -457,7 +457,14 @@ function installPageHelpers() {
       return Array.from(f.querySelectorAll(FOCUSABLE)).filter((n) => shown(n) && n !== f && !accName(n)).map((n) => `${n.tagName.toLowerCase()}${n.className ? '.' + String(n.className).split(/\s+/).slice(0, 2).join('.') : ''}`);
     },
     focusSheetStart() { const f = form(); if (!f) return false; f.setAttribute('tabindex', f.getAttribute('tabindex') ?? '-1'); f.focus(); return document.activeElement === f || f.contains(document.activeElement); },
-    focusMarked(key) { const n = Array.from(document.querySelectorAll('[data-probe-mark]')).find((x) => x.getAttribute('data-probe-mark').split(' ').includes(key)); if (!n) return false; n.focus(); return document.activeElement === n; },
+    /** Focus the marked control: itself, or (a wrapper such as the kit's select, not focusable) its first focusable part. True when the focus is on it or in it. */
+    focusMarked(key) {
+      const n = Array.from(document.querySelectorAll('[data-probe-mark]')).find((x) => x.getAttribute('data-probe-mark').split(' ').includes(key));
+      if (!n) return false;
+      n.focus();
+      if (!n.contains(document.activeElement)) { const inner = Array.from(n.querySelectorAll(FOCUSABLE)).find((x) => shown(x) && !x.disabled); if (inner) inner.focus(); }
+      return n.contains(document.activeElement);
+    },
     /** The marks of the focused element (or its nearest marked ancestor), and where the focus is. */
     focused() {
       const a = document.activeElement;
