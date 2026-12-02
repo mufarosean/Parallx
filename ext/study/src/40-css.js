@@ -233,6 +233,8 @@ function injectStyles() {
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
+.st-whole__item { flex-wrap: wrap; }
+.st-whole__name { min-width: 0; overflow-wrap: anywhere; }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }
 @container st-sheet (max-width: 560px) {
   .st-subj__row { grid-template-columns: minmax(0, 1fr); }

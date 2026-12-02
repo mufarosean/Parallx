@@ -5680,6 +5680,53 @@ function stSubjectFileEntry(rel) {
   return { kind: 'file', rel, abs: '', name: String(rel).split('/').pop() };
 }
 
+
+// ── The whole exam's files, offered to the tools ───────────────────────────
+
+/** The plain word for a whole-exam kind, as another tool reads it (api.fileActions' `kind`). */
+const ST_MATERIAL_KIND_WORDS = { workbook: 'problems', cookbook: 'recipes', cards: 'cards', exam: 'exam' };
+
+/**
+ * A subject's whole-exam files, from its Materials database as it is now
+ * (he may have added or removed rows): [{ name, label, kind, rel, path }],
+ * in the database's order. `kind` is the word another tool reads; a row
+ * whose Kind is not one Study knows has none. [] when it has no such
+ * database or it cannot be read.
+ */
+async function stSubjectWholeFiles(subject) {
+  const door = stSubjectDoor();
+  if (!door || !subject || !subject.materialsDb) return [];
+  let rows = [];
+  try { rows = (await door.listRows(subject.materialsDb)) || []; } catch { return []; }
+  const root = stWorkspaceRoot();
+  const out = [];
+  for (const r of rows) {
+    const values = (r && r.values) || {};
+    const label = String(stSubjectText(values.Kind) || '').trim();
+    const kindKey = Object.keys(ST_MATERIAL_LABELS).find((k) => ST_MATERIAL_LABELS[k] === label) || '';
+    for (const item of stUnitItems(values.File, root)) {
+      if (item.kind !== 'file') continue;
+      const path = item.abs || stSubjectFolderPath(item.rel);
+      if (path) out.push({ name: item.name, label, kind: ST_MATERIAL_KIND_WORDS[kindKey] || '', rel: item.rel, path });
+    }
+  }
+  return out;
+}
+
+/** What the tools that are on offer for one of those files: [{ providerId, label, toolName }]. */
+function stWholeFileActions(file) {
+  if (!_api.fileActions || typeof _api.fileActions.actionsFor !== 'function') return [];
+  return _api.fileActions.actionsFor({ path: file.path, name: file.name, ...(file.kind ? { kind: file.kind } : {}) })
+    .map((a) => ({ providerId: a.providerId, label: a.label, toolName: a.toolName }));
+}
+
+/** Run one tool's action on a whole-exam file (the command behind its button). */
+async function stRunWholeFileAction(providerId, file) {
+  if (!_api.fileActions || !file || !file.path) return;
+  const a = _api.fileActions.actionsFor({ path: String(file.path), name: String(file.name || ''), ...(file.kind ? { kind: String(file.kind) } : {}) }).find((x) => x.providerId === providerId);
+  if (a) await a.run();
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 27: SUBJECTS — the record kept in canvas databases
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -5730,6 +5777,8 @@ function stRowToSubject(row) {
     questionsDb: row.questions_db || '',
     logDb: row.log_db || '',
     notesDb: row.notes_db || '',
+    materialsDb: row.materials_db || '',
+    syllabusPath: row.syllabus_path || '',
     sourcesFolder: row.sources_folder || '',
     mapping,
     removedUnits: (stParseJson(row.removed_units, []) || []).map((n) => String(n)).filter(Boolean),
@@ -10662,6 +10711,8 @@ function injectStyles() {
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
+.st-whole__item { flex-wrap: wrap; }
+.st-whole__name { min-width: 0; overflow-wrap: anywhere; }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }
 @container st-sheet (max-width: 560px) {
   .st-subj__row { grid-template-columns: minmax(0, 1fr); }
@@ -15304,6 +15355,7 @@ async function stCmdNewSubject(arg) {
 function registerSubjectCommands(context) {
   const cmds = [
     ['study.newSubject', (arg) => stCmdNewSubject(arg)],
+    ['study.subject.fileAction', (providerId, file) => (typeof providerId === 'string' && file && typeof file === 'object' ? stRunWholeFileAction(providerId, file) : undefined)],
     ['study.subject.readSyllabusAgain', () => (_stSubjectSheet ? _stSubjectSheet.readAgain() : undefined)],
     ['study.subject.removeFolder', (f) => (_stSubjectSheet && typeof f === 'string' ? _stSubjectSheet.removeFolder(f) : undefined)],
     ['study.subject.placeFile', (rel) => (_stSubjectSheet && typeof rel === 'string' ? _stSubjectSheet.placeFile(rel) : undefined)],
@@ -17123,6 +17175,8 @@ async function renderSubject(host, route, ctx) {
   const subjectId = Number(route.subjectId) || 0;
   const { inner } = stPlacePage(host, 'st-subj');
   if (!stPlaceSubject(subjectId)) { await stPlaceWaitForSubject(inner, subjectId, ctx); return; }
+  // A tool turned on or off: the actions it offers on the whole exam's files come or go at once.
+  if (_api.fileActions && typeof _api.fileActions.onDidChangeProviders === 'function') ctx.add(_api.fileActions.onDidChangeProviders(() => ctx.rerender()));
   const head = ui.createBlock(inner, 'div', { className: 'st-place__head' });
   const body = ui.createBlock(inner, 'div', { className: 'st-unit__body' });
   await stPlaceRedrawn(ctx, async () => {
@@ -17132,6 +17186,7 @@ async function renderSubject(host, route, ctx) {
       name: s.name, answered: s.answered, total: s.total, problem: s.problem, ready: s.ready, folded: s.folded, plans: stPlansOfSubject(s.id).all.length,
       plan: shown ? { id: shown.plan.id, name: String(shown.plan.name), exam: (shown.rules && shown.rules.exam) || '' } : null,
       units: s.units.map((u) => [u.rowId, u.name, u.answered, u.total]),
+      whole: (await stSubjectWholeFiles(s.subject)).map((f) => ({ ...f, actions: stWholeFileActions(f) })),
     } : null;
   }, (d) => {
     if (!d) { ctx.rerender(); return; }
@@ -17170,6 +17225,22 @@ async function renderSubject(host, route, ctx) {
       const btn = ui.createButton(line, { id: 'study.subject.progress', label: 'Progress', icon: 'bar-chart-3', kind: 'ghost', size: 'sm', title: `What you know of ${d.name}, unit by unit.`, command: 'study.openProgress', args: [subjectId] });
       btn.classList.add('st-unit__open');
       stPlaceLink(btn, { view: 'progress', subjectId });
+    }
+
+    // The files for the whole exam (its Materials database), each with what the tools that are on can do with it.
+    if (d.whole.length) {
+      const whole = stPlaceGroup(body, 'For the whole exam', d.whole.length);
+      ui.createButton(whole.acts, { id: 'study.subject.openMaterials', label: 'Open Materials', icon: 'database', kind: 'ghost', size: 'sm', command: 'canvas.openPage', args: [s.subject.materialsDb] });
+      const ul = whole.list();
+      d.whole.forEach((f, i) => {
+        const line = ui.createBlock(ul, 'div', { className: 'st-unit__item st-whole__item', attrs: { role: 'listitem' } });
+        ui.createBlock(line, 'span', { className: 'st-whole__name', text: f.name, attrs: { title: f.rel } });
+        if (f.label) ui.createBlock(line, 'span', { className: 'st-unit__where', text: f.label });
+        for (const a of f.actions) {
+          const btn = ui.createButton(line, { id: `study.subject.whole.${i}.${a.providerId}`, label: a.label, icon: 'download', kind: 'ghost', size: 'sm', title: `${a.label.replace(/…$/, '')}: ${f.name}`, command: 'study.subject.fileAction', args: [a.providerId, { path: f.path, name: f.name, kind: f.kind }] });
+          btn.setAttribute('aria-label', `${a.label.replace(/…$/, '')}: ${f.name}`);
+        }
+      });
     }
 
     // Its units, each a place inside it.

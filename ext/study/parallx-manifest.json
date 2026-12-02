@@ -13,6 +13,7 @@
     "commands": [
       { "id": "study.open", "title": "Open Study", "category": "Study" },
       { "id": "study.openHome", "title": "Open Home", "category": "Study" },
+      { "id": "study.subject.fileAction", "title": "Bring a Subject's File into a Tool…", "category": "Study" },
       { "id": "study.subject.readSyllabusAgain", "title": "Read the Syllabus Again", "category": "Study" },
       { "id": "study.subject.removeFolder", "title": "Remove a Materials Folder from New Subject", "category": "Study" },
       { "id": "study.subject.placeFile", "title": "Place a File in New Subject…", "category": "Study" },

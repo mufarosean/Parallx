@@ -1084,6 +1084,36 @@ Rules:
 
 ---
 
+### 4.17b `api.fileActions` — what your tool can do with a file another tool shows
+
+A tool that takes files in (a workbook it turns into practice items, a deck
+it turns into cards) offers what it would do with one; a tool that shows a
+person files lists those offers next to each file. Neither names the other,
+and a tool turned off takes its offers with it at once.
+
+```js
+// The tool that takes files in:
+api.fileActions.registerProvider({
+  id: 'mytool.importDeck',
+  displayName: 'My Tool',
+  // An action a person reads, or '' when you do not take the file. `kind` is
+  // the showing tool's plain word for it ("problems", "recipes", "cards",
+  // "exam"); offer yourself only where you fit.
+  actionFor: (file) => (/\.pdf$/i.test(file.name) && (!file.kind || file.kind === 'cards') ? 'Import Cards into My Tool…' : ''),
+  // Open your own way in, set up on the file (your import, with it read).
+  run: (file) => openMyImport(file.path),
+});
+
+// The tool that shows files:
+const actions = api.fileActions.actionsFor({ path, name, kind: 'cards' });
+for (const a of actions) drawButton(a.label, () => a.run());
+api.fileActions.onDidChangeProviders(() => redraw()); // a tool turned on or off
+```
+
+Rules: `run` opens your own surface for the person to see and confirm; it
+does not take the file in silently. The label ends in `…` (it opens
+something) and is Title Case.
+
 ### 4.18 `api.companion` — what your tool tells the companion
 
 The companion is the AI that works in the background and in chat. It knows

@@ -48,6 +48,8 @@ function stRowToSubject(row) {
     questionsDb: row.questions_db || '',
     logDb: row.log_db || '',
     notesDb: row.notes_db || '',
+    materialsDb: row.materials_db || '',
+    syllabusPath: row.syllabus_path || '',
     sourcesFolder: row.sources_folder || '',
     mapping,
     removedUnits: (stParseJson(row.removed_units, []) || []).map((n) => String(n)).filter(Boolean),

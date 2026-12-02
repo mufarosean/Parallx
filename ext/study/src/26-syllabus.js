@@ -66,3 +66,49 @@ function stSubjectFileEntry(rel) {
   return { kind: 'file', rel, abs: '', name: String(rel).split('/').pop() };
 }
 
+
+// ── The whole exam's files, offered to the tools ───────────────────────────
+
+/** The plain word for a whole-exam kind, as another tool reads it (api.fileActions' `kind`). */
+const ST_MATERIAL_KIND_WORDS = { workbook: 'problems', cookbook: 'recipes', cards: 'cards', exam: 'exam' };
+
+/**
+ * A subject's whole-exam files, from its Materials database as it is now
+ * (he may have added or removed rows): [{ name, label, kind, rel, path }],
+ * in the database's order. `kind` is the word another tool reads; a row
+ * whose Kind is not one Study knows has none. [] when it has no such
+ * database or it cannot be read.
+ */
+async function stSubjectWholeFiles(subject) {
+  const door = stSubjectDoor();
+  if (!door || !subject || !subject.materialsDb) return [];
+  let rows = [];
+  try { rows = (await door.listRows(subject.materialsDb)) || []; } catch { return []; }
+  const root = stWorkspaceRoot();
+  const out = [];
+  for (const r of rows) {
+    const values = (r && r.values) || {};
+    const label = String(stSubjectText(values.Kind) || '').trim();
+    const kindKey = Object.keys(ST_MATERIAL_LABELS).find((k) => ST_MATERIAL_LABELS[k] === label) || '';
+    for (const item of stUnitItems(values.File, root)) {
+      if (item.kind !== 'file') continue;
+      const path = item.abs || stSubjectFolderPath(item.rel);
+      if (path) out.push({ name: item.name, label, kind: ST_MATERIAL_KIND_WORDS[kindKey] || '', rel: item.rel, path });
+    }
+  }
+  return out;
+}
+
+/** What the tools that are on offer for one of those files: [{ providerId, label, toolName }]. */
+function stWholeFileActions(file) {
+  if (!_api.fileActions || typeof _api.fileActions.actionsFor !== 'function') return [];
+  return _api.fileActions.actionsFor({ path: file.path, name: file.name, ...(file.kind ? { kind: file.kind } : {}) })
+    .map((a) => ({ providerId: a.providerId, label: a.label, toolName: a.toolName }));
+}
+
+/** Run one tool's action on a whole-exam file (the command behind its button). */
+async function stRunWholeFileAction(providerId, file) {
+  if (!_api.fileActions || !file || !file.path) return;
+  const a = _api.fileActions.actionsFor({ path: String(file.path), name: String(file.name || ''), ...(file.kind ? { kind: String(file.kind) } : {}) }).find((x) => x.providerId === providerId);
+  if (a) await a.run();
+}

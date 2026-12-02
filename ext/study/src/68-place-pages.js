@@ -68,6 +68,8 @@ async function renderSubject(host, route, ctx) {
   const subjectId = Number(route.subjectId) || 0;
   const { inner } = stPlacePage(host, 'st-subj');
   if (!stPlaceSubject(subjectId)) { await stPlaceWaitForSubject(inner, subjectId, ctx); return; }
+  // A tool turned on or off: the actions it offers on the whole exam's files come or go at once.
+  if (_api.fileActions && typeof _api.fileActions.onDidChangeProviders === 'function') ctx.add(_api.fileActions.onDidChangeProviders(() => ctx.rerender()));
   const head = ui.createBlock(inner, 'div', { className: 'st-place__head' });
   const body = ui.createBlock(inner, 'div', { className: 'st-unit__body' });
   await stPlaceRedrawn(ctx, async () => {
@@ -77,6 +79,7 @@ async function renderSubject(host, route, ctx) {
       name: s.name, answered: s.answered, total: s.total, problem: s.problem, ready: s.ready, folded: s.folded, plans: stPlansOfSubject(s.id).all.length,
       plan: shown ? { id: shown.plan.id, name: String(shown.plan.name), exam: (shown.rules && shown.rules.exam) || '' } : null,
       units: s.units.map((u) => [u.rowId, u.name, u.answered, u.total]),
+      whole: (await stSubjectWholeFiles(s.subject)).map((f) => ({ ...f, actions: stWholeFileActions(f) })),
     } : null;
   }, (d) => {
     if (!d) { ctx.rerender(); return; }
@@ -115,6 +118,22 @@ async function renderSubject(host, route, ctx) {
       const btn = ui.createButton(line, { id: 'study.subject.progress', label: 'Progress', icon: 'bar-chart-3', kind: 'ghost', size: 'sm', title: `What you know of ${d.name}, unit by unit.`, command: 'study.openProgress', args: [subjectId] });
       btn.classList.add('st-unit__open');
       stPlaceLink(btn, { view: 'progress', subjectId });
+    }
+
+    // The files for the whole exam (its Materials database), each with what the tools that are on can do with it.
+    if (d.whole.length) {
+      const whole = stPlaceGroup(body, 'For the whole exam', d.whole.length);
+      ui.createButton(whole.acts, { id: 'study.subject.openMaterials', label: 'Open Materials', icon: 'database', kind: 'ghost', size: 'sm', command: 'canvas.openPage', args: [s.subject.materialsDb] });
+      const ul = whole.list();
+      d.whole.forEach((f, i) => {
+        const line = ui.createBlock(ul, 'div', { className: 'st-unit__item st-whole__item', attrs: { role: 'listitem' } });
+        ui.createBlock(line, 'span', { className: 'st-whole__name', text: f.name, attrs: { title: f.rel } });
+        if (f.label) ui.createBlock(line, 'span', { className: 'st-unit__where', text: f.label });
+        for (const a of f.actions) {
+          const btn = ui.createButton(line, { id: `study.subject.whole.${i}.${a.providerId}`, label: a.label, icon: 'download', kind: 'ghost', size: 'sm', title: `${a.label.replace(/…$/, '')}: ${f.name}`, command: 'study.subject.fileAction', args: [a.providerId, { path: f.path, name: f.name, kind: f.kind }] });
+          btn.setAttribute('aria-label', `${a.label.replace(/…$/, '')}: ${f.name}`);
+        }
+      });
     }
 
     // Its units, each a place inside it.

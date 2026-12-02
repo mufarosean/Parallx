@@ -36,6 +36,8 @@ export interface ParallxApiLike {
     getCommands?(): Promise<string[]>;
   };
   tools?: { onDidChange?(listener: () => void): { dispose(): void } };
+  /** What a tool can do with a file (api.fileActions): Worksheets offers its workbook import. */
+  fileActions?: { registerProvider(provider: { id: string; displayName: string; actionFor(file: { path: string; name: string; kind?: string }): string; run(file: { path: string; name: string }): Promise<void> | void }): { dispose(): void } };
   services?: {
     get<T>(id: { readonly id: string }): T;
     has(id: { readonly id: string }): boolean;

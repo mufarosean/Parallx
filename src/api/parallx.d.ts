@@ -1920,6 +1920,49 @@ export namespace work {
 }
 
 /**
+ * What a tool can do with a file. A tool that takes files in offers what it
+ * would do with one; a tool that shows a person files lists those offers next
+ * to each file. Neither names the other; a tool turned off takes its offers
+ * with it.
+ */
+export namespace fileActions {
+  /** A file a person is shown. */
+  export interface File {
+    /** Its path on disk. */
+    readonly path: string;
+    readonly name: string;
+    /** A plain word for what the showing tool takes it to be: "problems", "recipes", "cards", "exam". */
+    readonly kind?: string;
+    /** The group it belongs to, as a person reads it (a paper, a chapter). */
+    readonly group?: string;
+  }
+  export interface Provider {
+    /** Stable, unique across tools: `<tool>.<what>`. */
+    readonly id: string;
+    /** Your tool's name as a person reads it. */
+    readonly displayName: string;
+    /** What you would do with the file, as an action a person reads ("Import into …"), or '' when you do not take it. */
+    actionFor(file: File): string;
+    /** Do it: open your own way in, set up on the file. */
+    run(file: File): Promise<void> | void;
+  }
+  /** One action on one file, ready to show and run. */
+  export interface Action {
+    readonly providerId: string;
+    readonly toolId: string;
+    readonly toolName: string;
+    readonly label: string;
+    run(): Promise<void>;
+  }
+  /** Offer what your tool would do with a file. Gone when your tool stops. */
+  export function registerProvider(provider: Provider): IDisposable;
+  /** Every action the tools that are on offer for a file now. */
+  export function actionsFor(file: File): readonly Action[];
+  /** Fires when a tool's offers come or go. */
+  export function onDidChangeProviders(listener: () => void): IDisposable;
+}
+
+/**
  * What a tool tells the companion (the AI that works in the background and
  * in chat). While the tool is on: what it holds is found by search and read
  * by the AI, what it expects is known to it, and what it does is in the

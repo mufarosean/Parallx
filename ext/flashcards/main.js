@@ -34,7 +34,7 @@
 import { FC_DUP_SIM_EMBEDDING, FC_DUP_SIM_TRIGRAM, FC_EMB_DIMS, FC_SWEEP_SIM_EMBEDDING, fcCardEmbedText, fcOllamaVersionUrl, fcTrigramSimilarity, fcVecBlob } from './similarity.js';
 import { el, fcDeclare, fcDeclareToggle, fcList, fcSlug, fcSurface, setSceneUi } from './dom.js'; import { fcFitWide } from './fitWide.js';
 import { FC_DECK_VIEWS, FC_NAV_DEFS, FC_VIEW_LABELS, fcBindPlaceLink, fcCurrentRoute, fcMarkKeyOf, fcNavViewFor, fcOnPlaceMove, fcOpenPlace, fcPlaceCustomOfTag, fcPlaceMenuItems, fcPlacesActivate } from './places.js';
-import { fcWithRegistry } from './progress.js'; import { fcRegisterProviders, fcStudyWork } from './work.js'; import { fcRegisterHome } from './home.js'; import { fcRegisterCompanion } from './companion.js';
+import { fcWithRegistry } from './progress.js'; import { fcRegisterProviders, fcStudyWork } from './work.js'; import { fcRegisterHome } from './home.js'; import { fcRegisterCompanion } from './companion.js'; import { fcExtOf, fcImportKindOf, fcRegisterFileActions } from './fileActions.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: DATABASE WRAPPER
@@ -4472,11 +4472,6 @@ async function fcReadCanvasPage(pageId) {
 const FC_DOC_EXTS = ['pdf', 'docx', 'epub', 'xlsx'];
 const FC_IMG_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff'];
 
-function fcExtOf(nameOrPath) {
-  const m = /\.([a-z0-9]+)$/i.exec(nameOrPath || '');
-  return m ? m[1].toLowerCase() : '';
-}
-
 // Normalize a dropped Explorer value (a file:// URI or a raw path) to an fs path.
 function fcUriToFsPath(raw) {
   if (!raw) return raw;
@@ -4491,14 +4486,6 @@ function fcUriToFsPath(raw) {
 
 function fcLooksLikePath(raw) {
   return /^file:\/\//i.test(raw) || /^[a-zA-Z]:[\\/]/.test(raw) || raw.startsWith('/') || raw.startsWith('\\\\');
-}
-
-// Which importer handles a dropped/picked file, by dot-less fcExtOf extension.
-// Anki's .colpkg (whole-collection export) shares the .apkg container format.
-function fcImportKindOf(ext) {
-  if (['apkg', 'colpkg', 'txt', 'tsv', 'csv'].includes(ext)) return 'anki';
-  if (ext === 'pdf') return 'pdf';
-  return null;
 }
 
 /**
@@ -10732,6 +10719,7 @@ async function renderImport(body, route, setRoute, viewDisposables = []) {
     void build();
   };
 
+  if (route.path) void loadPath(String(route.path), String(route.path).split(/[\\/]/).pop()); // opened on a file another tool showed (fileActions.js)
   body.appendChild(view);
 }
 
@@ -11757,6 +11745,7 @@ function registerQuestionProvider(context) {
 /** The cards by tag and by deck for any tool that shows progress (progress.js), and the time on them for any tool that keeps a record of work (work.js). */
 function registerProgressProvider(context) {
   fcRegisterProviders(_api, context, { db, isLive: () => !!_dbBridge, onData: fcOnData });
+  fcRegisterFileActions(_api, context, (path) => openFlashcards({ view: 'import', path }));
   fcRegisterHome(_api, context, { all: (sql) => db.all(sql), onData: fcOnData, openDeck: (deckId) => openFlashcards({ view: 'browse', deckId }), today: async () => { const [decks, counts] = await Promise.all([fcListDecks(), fcTodayCounts()]); return { decks: decks.length, counts, served: fcServedNow(decks, counts) }; } });
   fcRegisterCompanion(_api, context, { all: (sql, params) => db.all(sql, params), onData: fcOnData, today: () => fcTodayCounts() });
 }

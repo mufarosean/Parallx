@@ -88,6 +88,17 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
   await refreshFlashcardsOn();
   if (api.tools?.onDidChange) context.subscriptions.push(api.tools.onDidChange(() => void refreshFlashcardsOn()));
 
+  // A spreadsheet shown by any tool (a subject's problems workbook, a cookbook) can be imported here: Worksheets' own
+  // import opens on it, where the problems are read by paper and chosen. Exam answers ("exam") are not offered.
+  if (api.fileActions) {
+    context.subscriptions.push(api.fileActions.registerProvider({
+      id: 'worksheet.importWorkbook',
+      displayName: 'Worksheets',
+      actionFor: (file) => (/\.(xlsx|xlsm|xls)$/i.test(file.name) && file.kind !== 'exam' ? 'Import into Worksheets…' : ''),
+      run: async (file) => { await api.commands.executeCommand?.('worksheet.importExcel', file.path); },
+    }));
+  }
+
   context.subscriptions.push(
     api.editors.registerEditorProvider('worksheet', {
       createEditorPane: (container: HTMLElement, input?: { id?: string; instanceId?: string }) => {

@@ -60,6 +60,7 @@ import { createHomeApi } from './homeApi.js';
 import { createCompanionApi } from './companionApi.js';
 import { CanvasBlocksBridge, createCanvasApi, type CanvasApi } from './bridges/canvasBlocksBridge.js';
 import { createWorkApi, type WorkApi } from './bridges/workBridge.js';
+import { createFileActionsApi, type FileActionsApi } from './bridges/fileActionsBridge.js';
 import { shownChatApi, type ShownChatApi } from '../services/shownChat.js';
 import { createCanvasDatabasesApi } from './bridges/canvasDatabasesBridge.js';
 import { registerContributedSlashCommand, registerContributedSkill, registerChatDropHandler, type ChatDropResult } from '../services/chatContributions.js'; import { registerAnswerForm, type AnswerForm } from '../ui/answerForms.js'; import { callToolAsApp } from '../services/appConnections.js';
@@ -249,6 +250,8 @@ export interface ParallxApiObject {
   readonly canvas: CanvasApi;
   /** Time worked: the core's clock, and the providers that report work by day and group (bridges/workBridge.ts). */
   readonly work: WorkApi;
+  /** What a tool can do with a file: offered by the tools that take files in, asked by the tools that show files (bridges/fileActionsBridge.ts). */
+  readonly fileActions: FileActionsApi;
   readonly tools: {
     /** Fires when a tool starts or stops (turned on or off). */
     onDidChange(listener: () => void): IDisposable;
@@ -827,6 +830,7 @@ export function createToolApi(
     companion: createCompanionApi(toolId, toolDescription.manifest.name || toolId, deps.services, subscriptions),
     dashboard: dashboardBridge.api(),
     work: createWorkApi(toolId, subscriptions),
+    fileActions: createFileActionsApi(toolId, subscriptions),
 
     canvas: createCanvasApi(canvasBlocksBridge, createCanvasDatabasesApi(toolId, subscriptions)),
 
