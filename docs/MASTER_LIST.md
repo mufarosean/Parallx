@@ -2339,6 +2339,59 @@ problems, which deck) nor tag cards by paper. Only his machine can show
 his real Problems Workbook and cookbook read by Worksheets, and the
 Rising Fellow cards PDF read by Flashcards.
 
+**Piece 3 shipped: the plan places the work (2026-12-02).** Commits
+`f4579b4a` (the acceptance probe, before the build), `94c3323b` (the
+build), `ec05eb88` (what review found).
+
+*What is built.*
+- Phases has a column Work: Read, Notes, Problems, Mixed, Hard Ones,
+  Practice Exams. Units has Guide Pages: Study fills it from the guide
+  PDF's page count (a file of the unit's Material named guide or
+  summary) while it is empty; a number he types stays.
+- Days has Tasks, kept by Study. For each study day of a Study phase
+  with Work (a Study day with hours whose Phase is the phase's name):
+  Read and Notes cut each unit's guide pages into ranges, Problems each
+  unit's problems (as the tools report them to Study's Progress), units
+  in their order, each day's share following its planned hours in the
+  plan he follows; Mixed and Hard Ones give a number a day; practice
+  exams (the subject's Materials) go one to a day from the phase's
+  first study day to its last. Words: "Read Mack (1994), pages 1 to 9",
+  "Notes on …", "Mack (1994), problems 1 to 12", "12 mixed problems",
+  "Practice exam: Practice Exam 1"; a single page "p. 8"; a unit with no
+  count named whole ("Read Clark (2003)", the next day "…, continued").
+- What a day gone by or a day he changed holds counts as placed; the
+  rest is shared by the days still to come. A day before today takes no
+  new work. A day he takes the hours from holds no tasks. A change of a
+  rule, of Units, of Materials or of what the tools report re-places the
+  work. A plan made before gets Work, Tasks and Guide Pages at start.
+
+*How it was checked.* The acceptance probe
+`tests/probes/study-placing-acceptance.mjs`, written before the build by
+an agent that did not build: 24 of 24 on the real app (a scripted model
+for the syllabus; fixture guide PDFs of set page counts; the clock moved
+a day by time zone; Study off and on). The plan probe 92 of 92, the
+syllabus probe 26 of 26, the intake probe 15 of 15. Unit suite (786
+files; `studyPlacing.test.ts` new, 13 tests). Found while building: a
+Days cell was compared as hours unless Type or Phase, so Tasks text
+never differed from an empty cell (fixed, a test first). A bug review
+(no UI and no core change in this piece, so no UI or modularity review)
+found five; four reproduced by running and fixed with a test seen
+failing first, the fifth (problems arriving after the start) fixed by
+re-placing on what the tools report. Two tests changed with the
+columns: studyPlans (Work, Tasks), studySubjects (Guide Pages).
+
+*Decided by Claude, for him to overrule:* shares follow the planned
+hours of the plan he follows; a unit with no page count takes an average
+share; a catch-up day gets no new work; tasks are one line per day
+joined by "; ".
+
+*Not done:* Problems, Mixed and Hard Ones placing is checked by unit
+tests only (the probe cannot import his problems by paper); a phase's
+fit (hours against the work at his pace) is not yet said; Today
+(piece 4) shows none of it yet. Only his machine can show his real guide
+PDFs' page counts and his Problems by paper.
+
+
 
 ### The companion: the core of autonomy
 
