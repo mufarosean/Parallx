@@ -2091,6 +2091,177 @@ function stBankConceptTitle(q) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 11: A SYLLABUS AND ITS MATERIALS — the pure part
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// New Subject starts from the syllabus: the model reads it and answers what
+// the exam is called and the readings it lists, by section, each with the
+// link the syllabus gives for it. Then the folders he points at are read and
+// every file is placed: a paper's study guide, its recipes or its source,
+// or a file for the whole exam (the problems workbook, the cookbook, the
+// cards, a practice exam). What cannot be placed is his to place or leave
+// out. This part is the arithmetic of that, with no model, no file system
+// and no DOM: the prompt, the answer made safe, and the placing by names.
+// 27-subjects.js reads the files and calls the model; 62-subject-view.js
+// draws the sheet.
+
+/** The system prompt for reading a syllabus. Asks for JSON only; nothing in it names an exam or a vendor. */
+const ST_SYLLABUS_SYSTEM = [
+  'You read the syllabus of an exam or a course and list what it asks the student to read.',
+  'Answer with one JSON object and nothing else:',
+  '{"name": "the exam or course, short, as people say it (for example Exam 7)",',
+  ' "sections": [{"title": "the section as the syllabus names it",',
+  '   "papers": [{"name": "the reading, short: the authors\' surnames and the year, for example Clark (2003) or Teng and Perkins (1998)",',
+  '     "title": "the reading\'s own title", "source": "the link the syllabus gives for it, or an empty string"}]}]}',
+  'Keep the syllabus\'s order. List every reading once. Never invent a reading or a link: a link is only one written in the syllabus.',
+].join('\n');
+
+/** The user message: the syllabus's text, cut to `maxChars` when it is longer. */
+function stSyllabusUser(text, maxChars = 60000) {
+  const t = String(text ?? '');
+  return `The syllabus:\n\n${t.length > maxChars ? t.slice(0, maxChars) : t}`;
+}
+
+/** A link worth keeping: http or https, nothing else, no spaces. */
+function stSyllabusLink(s) {
+  const v = String(s ?? '').trim();
+  return /^https?:\/\/[^\s<>"]+$/i.test(v) ? v : '';
+}
+
+const stSyllabusLine = (s, max = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/**
+ * The model's answer made safe: { name, sections: [{ title, papers: [{ name,
+ * title, source }] }] }, null when it holds no reading at all. Names are one
+ * line each; a reading named twice is kept where it first stands; a section
+ * with no reading left goes; a link that is not http(s) is dropped.
+ */
+function stSyllabusFromReply(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const seen = new Set();
+  const sections = [];
+  const raw = Array.isArray(obj.sections) ? obj.sections : Array.isArray(obj.papers) ? [{ title: '', papers: obj.papers }] : [];
+  for (const s of raw) {
+    if (!s || typeof s !== 'object') continue;
+    const papers = [];
+    for (const p of Array.isArray(s.papers) ? s.papers : []) {
+      const name = stSyllabusLine(p && typeof p === 'object' ? p.name : p, 120);
+      if (!name) continue;
+      const key = stSubjectFold(name);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      papers.push({ name, title: stSyllabusLine(p && p.title, 300), source: stSyllabusLink(p && p.source) });
+    }
+    if (papers.length) sections.push({ title: stSyllabusLine(s.title, 160), papers });
+  }
+  if (!sections.length) return null;
+  return { name: stSyllabusLine(obj.name, 80), sections };
+}
+
+/** Every reading in the syllabus's order, with its section: [{ name, title, source, section }]. */
+function stSyllabusPapers(syllabus) {
+  const out = [];
+  for (const s of (syllabus && syllabus.sections) || []) for (const p of s.papers) out.push({ ...p, section: s.title });
+  return out;
+}
+
+// ── Placing the files ───────────────────────────────────────────────────────
+
+/** The files New Subject looks at in a materials folder. */
+const ST_MATERIAL_EXTS = ['pdf', 'xlsx', 'xlsm', 'xls', 'md', 'markdown', 'txt', 'docx'];
+/** What a file is for. A paper's: guide, recipes, source. The whole exam's: workbook, cookbook, cards, exam. */
+const ST_MATERIAL_KINDS = ['guide', 'recipes', 'source', 'workbook', 'cookbook', 'cards', 'exam'];
+const ST_MATERIAL_PAPER_KINDS = ['guide', 'recipes', 'source'];
+const ST_MATERIAL_WHOLE_KINDS = ['workbook', 'cookbook', 'cards', 'exam'];
+const ST_MATERIAL_LABELS = { guide: 'Guide', recipes: 'Recipes', source: 'Source', workbook: 'Problems workbook', cookbook: 'Cookbook', cards: 'Flashcards', exam: 'Practice exam' };
+
+const stMaterialExt = (name) => { const m = /\.([^.]+)$/.exec(String(name ?? '')); return m ? m[1].toLowerCase() : ''; };
+const stMaterialHas = (words, ...any) => any.some((w) => words.includes(w));
+
+/** What a file is for the whole exam, from its name: 'workbook', 'cookbook', 'cards', 'exam' or ''. */
+function stMaterialWholeKind(name) {
+  const ext = stMaterialExt(name);
+  const words = stUnitWords(stUnitStem(name));
+  const text = words.join(' ');
+  if (words.some((w) => w.startsWith('cookbook'))) return 'cookbook';
+  if (/\b(practice|sample|mock) (exam|exams|test)\b/.test(text)) return 'exam';
+  if (['xlsx', 'xlsm', 'xls'].includes(ext) && words.some((w) => w.startsWith('problem'))) return 'workbook';
+  if (ext === 'pdf' && (words.some((w) => w.startsWith('flashcard')) || stMaterialHas(words, 'cards', 'flash'))) return 'cards';
+  return '';
+}
+
+/** The names a reading goes by in a file name: "Teng and Perkins (1998)" → { names: ['teng', 'perkins'], year: '1998' }. */
+function stMaterialPaperKey(name) {
+  const n = String(name ?? '');
+  const year = (/\b(1[89]\d\d|20\d\d)\b/.exec(n) || [])[1] || '';
+  const head = n.replace(/\(.*?\)/g, ' ').replace(/\b(1[89]\d\d|20\d\d)\b/g, ' ');
+  const names = stUnitWords(head).filter((w) => !['and', 'et', 'al', 'the', 'of'].includes(w));
+  return { names, year };
+}
+
+/**
+ * The reading a file belongs to, by its name: every one of the reading's
+ * names is a whole word of the file's name. When several readings hold, the
+ * one whose year the name also holds; when that still leaves more than one,
+ * or none has its year there, the file is not placed ('' : he decides).
+ */
+function stMaterialPaperOf(fileName, papers) {
+  const words = stUnitWords(stUnitStem(fileName));
+  const hits = [];
+  for (const p of papers || []) {
+    const key = stMaterialPaperKey(p.name);
+    if (key.names.length && key.names.every((w) => words.includes(w))) hits.push({ p, key });
+  }
+  if (hits.length === 1) return hits[0].p.name;
+  const dated = hits.filter((h) => h.key.year && words.includes(h.key.year));
+  return dated.length === 1 ? dated[0].p.name : '';
+}
+
+/** What a file is for its reading: 'guide', 'recipes' or 'source'. */
+function stMaterialPaperKind(name) {
+  const words = stUnitWords(stUnitStem(name));
+  if (words.some((w) => w.startsWith('recipe'))) return 'recipes';
+  if (stMaterialHas(words, 'guide', 'summary', 'outline', 'notes', 'manual')) return 'guide';
+  return 'source';
+}
+
+/**
+ * Every file placed. `files` are [{ name, rel }] (rel: where it is, from
+ * the workspace), `papers` the readings. Returns { papers: { [name]: {
+ * guide: [], recipes: [], source: [] } }, whole: { workbook: [], cookbook:
+ * [], cards: [], exam: [] }, loose: [] }, each list of the files as given,
+ * in name order. A file of another kind (an image, a zip) is left out.
+ */
+function stMaterialsPlace(files, papers) {
+  const out = { papers: {}, whole: { workbook: [], cookbook: [], cards: [], exam: [] }, loose: [] };
+  for (const p of papers || []) out.papers[p.name] = { guide: [], recipes: [], source: [] };
+  const byName = (a, b) => String(a.rel || a.name).localeCompare(String(b.rel || b.name), undefined, { numeric: true, sensitivity: 'base' });
+  for (const f of [...(files || [])].filter((x) => x && x.name && !String(x.name).startsWith('.')).sort(byName)) {
+    if (!ST_MATERIAL_EXTS.includes(stMaterialExt(f.name))) continue;
+    const whole = stMaterialWholeKind(f.name);
+    if (whole) { out.whole[whole].push(f); continue; }
+    const paper = stMaterialPaperOf(f.name, papers);
+    if (paper) { out.papers[paper][stMaterialPaperKind(f.name)].push(f); continue; }
+    out.loose.push(f);
+  }
+  return out;
+}
+
+/** A file he placed by hand: moved from where it was to `paper`'s `kind`, or to the whole exam's (paper ''); kind '' leaves it out. */
+function stMaterialsMove(placed, file, paper, kind) {
+  const same = (x) => (x.rel || x.name) === (file.rel || file.name);
+  const strip = (list) => { const i = list.findIndex(same); if (i >= 0) list.splice(i, 1); };
+  for (const p of Object.values(placed.papers)) for (const k of ST_MATERIAL_PAPER_KINDS) strip(p[k]);
+  for (const k of ST_MATERIAL_WHOLE_KINDS) strip(placed.whole[k]);
+  strip(placed.loose);
+  if (!kind) return placed;
+  if (ST_MATERIAL_WHOLE_KINDS.includes(kind)) placed.whole[kind].push(file);
+  else if (paper && placed.papers[paper] && ST_MATERIAL_PAPER_KINDS.includes(kind)) placed.papers[paper][kind].push(file);
+  else placed.loose.push(file);
+  return placed;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 12: A SUBJECT'S RECORD — the pure part
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -2119,6 +2290,9 @@ function stSubjectColumns(unitsDb) {
   return {
     units: [
       { name: 'Order', type: 'number' },
+      // From the syllabus, when the subject was made from one: the section the reading is in and the link it gives.
+      { name: 'Section', type: 'text' },
+      { name: 'Source', type: 'url' },
       { name: 'Weight', type: 'number' },
       // His: other names a unit goes by in other tools, for Progress (14-progress-model.js). Study reads it and never writes it.
       { name: 'Also Called', type: 'text' },
@@ -5429,6 +5603,73 @@ async function stStudyMarked(arg) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 26: A SYLLABUS AND ITS MATERIALS — read from the workspace
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// What New Subject reads before anything is made: the documents a syllabus
+// can be, every file under the materials folders, and the syllabus itself,
+// read by the model. The pure part (the prompt, the answer made safe, the
+// placing of the files) is 11-syllabus-model.js; 27-subjects.js makes the
+// subject from what this returns.
+
+/** The files a syllabus can be (.pdf, .md, .markdown, .txt), four folders down, as paths from the workspace's root, in name order. */
+async function stWorkspaceDocuments() {
+  return (await stWorkspaceFilesUnder([''], 4, 600)).filter((f) => ['pdf', 'md', 'markdown', 'txt'].includes(stMaterialExt(f.name))).map((f) => f.rel);
+}
+
+/**
+ * Every file under the folders (paths from the workspace's root), six
+ * folders down, at most `max` in all: [{ name, rel }] in path order. Dot
+ * names and node_modules are left out; a folder that cannot be read gives
+ * nothing.
+ */
+async function stWorkspaceFilesUnder(folders, depthMax = 6, max = 3000) {
+  const fs = _api.workspace && _api.workspace.fs;
+  const root = stWorkspaceRoot();
+  if (!fs || typeof fs.readdir !== 'function' || !root) return [];
+  const found = [];
+  const seen = new Set();
+  const walk = async (rel, depth) => {
+    if (depth > depthMax || found.length >= max) return;
+    const uri = stUriOf(rel ? `${root.replace(/[\\/]$/, '')}/${rel}` : root);
+    let entries = [];
+    try { entries = (await fs.readdir(uri)) || []; } catch { return; }
+    for (const ent of entries) {
+      const name = String((ent && ent.name) || '');
+      if (!name || name.startsWith('.') || name === 'node_modules') continue;
+      const childRel = rel ? `${rel}/${name}` : name;
+      if (ent.type === ST_FS_DIRECTORY) await walk(childRel, depth + 1);
+      else if (!seen.has(childRel) && found.length < max) { seen.add(childRel); found.push({ name, rel: childRel }); }
+    }
+  };
+  for (const f of folders || []) await walk(stUnitSlashes(String(f || '')).replace(/^\/+|\/+$/g, ''), 0);
+  return found.sort((a, b) => a.rel.localeCompare(b.rel, undefined, { numeric: true, sensitivity: 'base' }));
+}
+
+/**
+ * Read a syllabus with the model: its text (a PDF through the document
+ * reader, a notes file as it is), then the readings it lists. Returns {
+ * name, sections } (11-syllabus-model.js). Throws a sentence he can read
+ * when the file has no text, no model answers, or the answer lists nothing.
+ */
+async function stReadSyllabus(rel, token = null) {
+  const abs = stSubjectFolderPath(rel);
+  const text = stMaterialExt(rel) === 'pdf' ? (await stExtractPdf(abs)).text : await stReadWorkspaceFile(abs);
+  if (!String(text || '').trim()) throw new Error('That file has no text to read.');
+  const model = await stPickModel(null);
+  if (!model) throw new Error('No model is available. Start the model backend and try again.');
+  const reply = await stChat(model, ST_SYLLABUS_SYSTEM, stSyllabusUser(text), { temperature: ST_TEMP_CHECK, json: true, token });
+  const syllabus = stSyllabusFromReply(stJsonObjectFrom(reply));
+  if (!syllabus) throw new Error('The syllabus could not be read: the answer named no readings. Try again, or choose another file.');
+  return syllabus;
+}
+
+/** A file of the workspace as a files cell's entry. */
+function stSubjectFileEntry(rel) {
+  return { kind: 'file', rel, abs: '', name: String(rel).split('/').pop() };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 27: SUBJECTS — the record kept in canvas databases
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -5887,7 +6128,7 @@ async function stSubjectBankUnits(door, info, unitName) {
  * place with `mapping` ({ role: column name, or '' to add the column }).
  * Returns the subject; its rows are taken in right after.
  */
-async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = '', mapping = null }) {
+async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = '', mapping = null, syllabus = null, syllabusPath = '', placed = null }) {
   const door = stSubjectDoorOrThrow();
   const title = String(name || '').trim();
   if (!title) throw new Error('Give the subject a name.');
@@ -5923,9 +6164,33 @@ async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = 
     if (add.length) await door.ensureColumns(questionsId, add);
   }
   const log = await door.create({ title: 'Work Log', parentPageId: page.id, columns: specs.log });
-  // One unit per paper: a file of the folder joins the unit of his bank whose name it holds, any other file is its own
-  // unit. Each unit made from a file holds that file in Material, and a joined file's name is another name it goes by.
-  const listing = await stSubjectFolderListing(folder);
+  // From a syllabus: a unit per reading in its order, with its section, its link and the files placed for it; a Notes
+  // database with a page per reading; and the files for the whole exam in a Materials database, by kind.
+  const papers = syllabus ? stSyllabusPapers(syllabus) : [];
+  let notesId = String(notesDb || '');
+  let materialsId = '';
+  if (papers.length) {
+    const root = stWorkspaceRoot();
+    for (let i = 0; i < papers.length; i++) {
+      const p = papers[i];
+      const mine = placed && placed.papers[p.name] ? ST_MATERIAL_PAPER_KINDS.flatMap((k) => placed.papers[p.name][k]) : [];
+      const material = mine.length ? stUnitAdd(undefined, mine.map((f) => stSubjectFileEntry(f.rel)), root) : null;
+      await door.addRow(units.id, { title: p.name, values: { Order: i + 1, Section: p.section || null, Source: p.source || null, ...(material ? { [ST_UNIT_MATERIAL]: material } : {}) } });
+    }
+    const notes = await door.create({ title: 'Notes', parentPageId: page.id, columns: [{ name: 'Section', type: 'text' }] });
+    notesId = notes.id;
+    for (const p of papers) await door.addRow(notes.id, { title: p.name, values: { Section: p.section || null } });
+    const whole = placed ? ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k].map((f) => ({ f, k }))) : [];
+    if (whole.length) {
+      const kinds = ST_MATERIAL_WHOLE_KINDS.map((k) => ST_MATERIAL_LABELS[k]);
+      const mats = await door.create({ title: 'Materials', parentPageId: page.id, columns: [{ name: 'Kind', type: 'select', config: { options: kinds } }, { name: 'File', type: 'files' }] });
+      materialsId = mats.id;
+      for (const { f, k } of whole) await door.addRow(mats.id, { title: f.name, values: { Kind: ST_MATERIAL_LABELS[k], File: stUnitAdd(undefined, [stSubjectFileEntry(f.rel)], root) } });
+    }
+  }
+  // Without one, one unit per paper: a file of the folder joins the unit of his bank whose name it holds, any other file
+  // is its own unit. Each unit made from a file holds that file in Material, and a joined file's name is another name it goes by.
+  const listing = papers.length ? [] : await stSubjectFolderListing(folder);
   const bankUnits = adopted && listing.length ? await stSubjectBankUnits(door, adopted, stored.unit && stored.unit.id ? stored.unit.name : '') : [];
   const proposed = stSubjectUnitsFromFolder(listing, bankUnits);
   const dir = stUnitSlashes(stSubjectFolderPath(folder)).replace(/\/+$/, '');
@@ -5939,8 +6204,8 @@ async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = 
 
   const bank = await stInsertBank({ name: title, kind: 'subject', providerId: '', count: 0 });
   const res = await db.run(
-    'INSERT INTO st_subjects (name, page_id, units_db, questions_db, log_db, notes_db, sources_folder, mapping_json, bank_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [title, page.id, units.id, questionsId, log.id, String(notesDb || ''), String(folder || '').trim(), stJsonCol(stored, '{}'), bank.id, stNow()],
+    'INSERT INTO st_subjects (name, page_id, units_db, questions_db, log_db, notes_db, sources_folder, mapping_json, bank_id, created_at, syllabus_path, materials_db) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [title, page.id, units.id, questionsId, log.id, notesId, String(folder || '').trim(), stJsonCol(stored, '{}'), bank.id, stNow(), String(syllabusPath || ''), materialsId],
   );
   await db.run('UPDATE st_banks SET provider_id = ? WHERE id = ?', [stSubjectProviderId(res.lastInsertRowid), bank.id]);
   const subject = stRowToSubject(await db.get('SELECT * FROM st_subjects WHERE id = ?', [res.lastInsertRowid]));
@@ -10368,6 +10633,19 @@ function injectStyles() {
 .st-subj__mapt { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text); }
 .st-subj__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--px-space-2) var(--px-space-4); }
 .st-subj__pair { display: grid; grid-template-columns: 100px minmax(0, 1fr); align-items: center; gap: var(--px-space-2); min-width: 0; }
+.st-subj__folders { display: flex; flex-wrap: wrap; gap: var(--px-space-2); padding-left: calc(112px + var(--px-space-3)); }
+.st-subj__folders[hidden] { display: none; }
+.st-subj__chip { display: inline-flex; align-items: center; gap: var(--px-space-1); padding: 0 var(--px-space-1) 0 var(--px-space-2); border-radius: var(--px-radius-md); background: var(--px-bg-inset); font-size: var(--px-text-sm); color: var(--px-text-secondary); }
+.st-subj__read { display: grid; gap: var(--px-space-4); max-height: 38vh; overflow-y: auto; padding-right: var(--px-space-2); }
+.st-subj__group { display: grid; gap: var(--px-space-2); }
+.st-subj__paper { display: grid; gap: 2px; padding: var(--px-space-1) 0; }
+.st-subj__pname { font-weight: 600; color: var(--px-text); margin-right: var(--px-space-2); }
+.st-subj__ptitle { color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.st-subj__link { font-size: var(--px-text-xs); color: var(--px-accent-text); overflow-wrap: anywhere; }
+.st-subj__file { font-size: var(--px-text-sm); color: var(--px-text-secondary); }
+.st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
+.st-subj__fname { overflow-wrap: anywhere; }
+.st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }
 @container st-sheet (max-width: 560px) {
   .st-subj__row { grid-template-columns: minmax(0, 1fr); }
@@ -15010,6 +15288,9 @@ async function stCmdNewSubject(arg) {
 function registerSubjectCommands(context) {
   const cmds = [
     ['study.newSubject', (arg) => stCmdNewSubject(arg)],
+    ['study.subject.readSyllabusAgain', () => (_stSubjectSheet ? _stSubjectSheet.readAgain() : undefined)],
+    ['study.subject.removeFolder', (f) => (_stSubjectSheet && typeof f === 'string' ? _stSubjectSheet.removeFolder(f) : undefined)],
+    ['study.subject.placeFile', (rel) => (_stSubjectSheet && typeof rel === 'string' ? _stSubjectSheet.placeFile(rel) : undefined)],
     ['study.studySubject', (subject, unit, result) => stCmdStudySubject(subject, unit, result)],
     ['study.openProgress', (subject, where) => stCmdOpenProgress(subject, where)],
     ['study.subjectActions', (subject) => stCmdSubjectActions(subject)],
@@ -15061,10 +15342,13 @@ async function renderNewSubject(host, route, ctx) {
   }
   const offered = await stSubjectDatabasesOffered();
   const workspaceFolders = await stWorkspaceFolders();
+  const documents = await stWorkspaceDocuments();
   if (ctx.disposed()) return;
   // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folder: '', questions: '', columns: [], mapping: null, busy: false };
-  const sheetActions = { form: st, create: () => create() };
+  const st = { name: '', folders: [], questions: '', columns: [], mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [] };
+  const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
+    removeFolder: (f) => { st.folders = st.folders.filter((x) => x !== f); return place(); },
+    placeFile: (rel) => { const all = st.placed ? [...st.placed.loose, ...Object.values(st.placed.whole).flat()] : []; const f = all.find((x) => x.rel === rel); const btn = chips.ownerDocument.querySelector(`[data-st-place="${CSS.escape(rel)}"]`); if (f && btn) placeMenu(btn, f); } };
   _stSubjectSheet = sheetActions;
   ctx.add({ dispose: () => { if (_stSubjectSheet === sheetActions) _stSubjectSheet = null; if (st.made) _stSubjectOpener = null; } });
 
@@ -15085,10 +15369,165 @@ async function renderNewSubject(host, route, ctx) {
   ctx.add(name);
   const nameInput = name.element.querySelector('input');
 
-  // Sources folder: one of the workspace's.
-  const folder = _api.ui.createSelect(field('Sources folder', { hint: 'Optional. Each subfolder becomes a unit, or each PDF, Markdown or text file.' }), {
-    id: 'study.subject.folder', label: 'Sources folder', items: [{ value: '', label: 'None' }, ...workspaceFolders.map((f) => ({ value: f, label: f }))], value: '', onChange: (v) => { st.folder = v; } });
-  ctx.add(folder);
+  // The syllabus: a file of the workspace, read by the model into the readings it lists, by section.
+  // The list offers the files named like a syllabus; any other document is one Choose Another File… away.
+  const ST_OTHER = '\u0000other';
+  const sylCell = field('Syllabus', { hint: 'Optional. The exam\'s own syllabus, a PDF or a notes file: Study reads the readings it lists.' });
+  const sylOffered = documents.filter((f) => /syllabus|outline|curriculum|readings/i.test(f.split('/').pop()));
+  let syllabusSel = null;
+  const makeSyllabusSel = (value) => {
+    if (syllabusSel) syllabusSel.dispose();
+    const items = [{ value: '', label: 'None' }, ...sylOffered.map((f) => ({ value: f, label: f })), { value: ST_OTHER, label: 'Choose Another File…' }];
+    syllabusSel = _api.ui.createSelect(sylCell, { id: 'study.subject.syllabus', label: 'Syllabus', items, value, onChange: (v) => void chooseSyllabus(v) });
+    sylCell.prepend(syllabusSel.element);
+  };
+  makeSyllabusSel('');
+  ctx.add({ dispose: () => { if (syllabusSel) syllabusSel.dispose(); } });
+  async function chooseSyllabus(v) {
+    if (v !== ST_OTHER) { void readSyllabus(v); return; }
+    const pick = documents.length ? await _api.window.showQuickPick(documents.map((f) => ({ label: f.split('/').pop(), description: f })), { placeholder: 'Which file is the syllabus?', matchOnDescription: true }) : null;
+    if (ctx.disposed()) return;
+    const rel = pick ? pick.description : '';
+    if (rel && !sylOffered.includes(rel)) sylOffered.push(rel);
+    makeSyllabusSel(rel || st.syllabusPath);
+    const focus = syllabusSel.element.querySelector('button');
+    if (focus) focus.focus();
+    if (rel) void readSyllabus(rel);
+  }
+
+  // Materials: folders, added one at a time. With a syllabus every file in them is placed by reading; without one, the
+  // first folder gives the units as before (each subfolder, or each PDF, Markdown or text file).
+  const matCell = field('Materials', { hint: 'Optional. The folders that hold your guides, workbooks and papers. Add as many as you need.' });
+  const folderSel = _api.ui.createSelect(matCell, {
+    id: 'study.subject.folder', label: 'Add a materials folder', items: [{ value: '', label: 'Choose a Folder' }, ...workspaceFolders.map((f) => ({ value: f, label: f }))], value: '', onChange: (v) => void addFolder(v) });
+  ctx.add(folderSel);
+  const chips = _api.ui.createBlock(bd, 'div', { className: 'st-subj__folders' });
+  const out = _api.ui.createBlock(bd, 'div', { className: 'st-subj__read', attrs: { 'aria-live': 'polite' } });
+
+  let readToken = null;
+  ctx.add({ dispose: () => { if (readToken) readToken.cancelled = true; } });
+
+  async function readSyllabus(rel) {
+    if (readToken) readToken.cancelled = true;
+    st.syllabusPath = rel;
+    st.syllabus = null;
+    st.readError = '';
+    say('');
+    if (!rel) { st.reading = false; await place(); return; }
+    const token = { cancelled: false };
+    readToken = token;
+    st.reading = true;
+    paint();
+    try {
+      const syllabus = await stReadSyllabus(rel, token);
+      if (ctx.disposed() || token.cancelled) return;
+      st.syllabus = syllabus;
+      if (syllabus.name) name.value = syllabus.name;
+    } catch (err) {
+      if (ctx.disposed() || token.cancelled || stIsStopped(err)) return;
+      st.readError = stSentence(stErrText(err));
+      say(st.readError);
+    }
+    st.reading = false;
+    await place();
+  }
+
+  async function addFolder(rel) {
+    if (!rel) return;
+    folderSel.value = '';
+    if (!st.folders.includes(rel)) st.folders.push(rel);
+    await place();
+  }
+
+  /** Every file of the folders placed against the readings, his own placings put back on top. */
+  async function place() {
+    st.placed = null;
+    if (st.syllabus && st.folders.length) {
+      const files = await stWorkspaceFilesUnder(st.folders);
+      if (ctx.disposed()) return;
+      const placed = stMaterialsPlace(files, stSyllabusPapers(st.syllabus));
+      for (const m of st.moves) {
+        const all = [...placed.loose, ...Object.values(placed.whole).flat(), ...Object.values(placed.papers).flatMap((p) => Object.values(p).flat())];
+        const file = all.find((f) => f.rel === m.rel);
+        if (file) stMaterialsMove(placed, file, m.paper, m.kind);
+      }
+      st.placed = placed;
+    }
+    paint();
+  }
+
+  function placeMenu(btn, file) {
+    const papers = stSyllabusPapers(st.syllabus);
+    const kind = stMaterialPaperKind(file.name);
+    const put = (paper, k) => { st.moves = st.moves.filter((m) => m.rel !== file.rel); st.moves.push({ rel: file.rel, paper, kind: k }); stMaterialsMove(st.placed, file, paper, k); paint(); };
+    _api.ui.showContextMenu(btn, [
+      ...papers.map((p) => ({ label: p.name, onSelect: () => put(p.name, kind) })),
+      { separator: true },
+      ...ST_MATERIAL_WHOLE_KINDS.map((k) => ({ label: ST_MATERIAL_LABELS[k], onSelect: () => put('', k) })),
+      { separator: true },
+      { label: 'Leave Out', onSelect: () => put('', '') },
+    ], { anchorPosition: 'below' });
+  }
+
+  const fileLine = (host, kind, file) => {
+    const line = _api.ui.createBlock(host, 'div', { className: 'st-subj__file' });
+    _api.ui.createBlock(line, 'span', { className: 'st-subj__kind', text: ST_MATERIAL_LABELS[kind] });
+    _api.ui.createBlock(line, 'span', { className: 'st-subj__fname', text: file.name, attrs: { title: file.rel } });
+  };
+
+  function paint() {
+    chips.replaceChildren();
+    for (const f of st.folders) {
+      const chip = _api.ui.createBlock(chips, 'span', { className: 'st-subj__chip' });
+      _api.ui.createBlock(chip, 'span', { text: f });
+      _api.ui.createIconButton(chip, { icon: 'x', title: `Remove ${f}`, size: 'sm', command: 'study.subject.removeFolder', args: [f] });
+    }
+    chips.hidden = !st.folders.length;
+    out.replaceChildren();
+    if (st.reading) { _api.ui.createBlock(out, 'div', { className: 'st-subj__hint', text: 'Reading the syllabus…' }); return; }
+    if (st.readError) {
+      _api.ui.createButton(out, { id: 'study.subject.retry', label: 'Try Again', icon: 'refresh-cw', kind: 'ghost', size: 'sm', command: 'study.subject.readSyllabusAgain' });
+      return;
+    }
+    if (!st.syllabus) return;
+    const placed = st.placed;
+    if (placed) {
+      const whole = ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k].map((f) => ({ f, k })));
+      if (whole.length) {
+        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': 'For the whole exam' } });
+        _api.ui.createSectionLabel(box, 'For the whole exam');
+        for (const { f, k } of whole) fileLine(box, k, f);
+      }
+      if (placed.loose.length) {
+        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': 'Not placed' } });
+        _api.ui.createSectionLabel(box, 'Not placed');
+        _api.ui.createBlock(box, 'div', { className: 'st-subj__hint', text: 'Place each one, or leave it out.' });
+        for (const f of placed.loose) {
+          const row = _api.ui.createBlock(box, 'div', { className: 'st-subj__loose' });
+          _api.ui.createBlock(row, 'span', { className: 'st-subj__fname', text: f.name, attrs: { title: f.rel } });
+          const btn = _api.ui.createButton(row, { label: 'Place…', icon: 'folder-input', kind: 'ghost', size: 'sm', command: 'study.subject.placeFile', args: [f.rel] });
+          btn.setAttribute('aria-label', `Place ${f.name}`);
+          btn.dataset.stPlace = f.rel;
+          btn.setAttribute('aria-haspopup', 'menu');
+        }
+      }
+    }
+    for (const sec of st.syllabus.sections) {
+      const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': sec.title || 'Readings' } });
+      if (sec.title) _api.ui.createSectionLabel(box, sec.title);
+      for (const p of sec.papers) {
+        const item = _api.ui.createBlock(box, 'div', { className: 'st-subj__paper' });
+        const head = _api.ui.createBlock(item, 'div', { className: 'st-subj__ph' });
+        _api.ui.createBlock(head, 'span', { className: 'st-subj__pname', text: p.name });
+        if (p.title) _api.ui.createBlock(head, 'span', { className: 'st-subj__ptitle', text: p.title });
+        if (p.source) {
+          _api.ui.createBlock(item, 'div', { className: 'st-subj__link', text: p.source });
+        }
+        const mine = placed && placed.papers[p.name];
+        if (mine) for (const k of ST_MATERIAL_PAPER_KINDS) for (const f of mine[k]) fileLine(item, k, f);
+      }
+    }
+  }
 
   // Questions, and the columns of a database he already has.
   const dbItems = (first) => [{ value: '', label: first }, ...offered.map((d) => ({ value: d.id, label: String(d.title || 'Untitled') }))];
@@ -15136,8 +15575,9 @@ async function renderNewSubject(host, route, ctx) {
 
   async function create() {
     if (st.busy) return;
-    const title = String(name.value || '').trim();
+    const title = String(name.value || '').trim() || String((st.syllabus && st.syllabus.name) || '').trim();
     if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
+    if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
     if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
     if (st.mapping) {
       const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);
@@ -15148,7 +15588,8 @@ async function renderNewSubject(host, route, ctx) {
     createBtn.disabled = true;
     say('');
     try {
-      const subject = await stCreateSubject({ name: title, folder: st.folder, questionsDb: st.questions, mapping: st.mapping });
+      const subject = await stCreateSubject({ name: title, folder: st.folders[0] || '', questionsDb: st.questions, mapping: st.mapping,
+        syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null });
       st.made = true;
       await ctx.closeTab();
       // What was made, on screen: the subject's page, with its databases under it.
@@ -18758,6 +19199,7 @@ export const __testables = {
   ST_SUBJECT_ROLES, ST_SUBJECT_ROLE_LABELS, ST_SUBJECT_KEPT,
   stSubjectColumns, stSubjectRoleColumn, stSubjectGuessMapping, stSubjectResultCell, stSubjectMeansRight, stSubjectResultOfItem,
   stSubjectUnitNames, stSubjectCounts, stSubjectUnitChanges, stSubjectItems, stSubjectUnitsFromListing,
+  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
   stSubjectLocalDate, stSubjectLocalDateTime, stSubjectMinutes, stSubjectLogValues,
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,

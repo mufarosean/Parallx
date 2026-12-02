@@ -457,7 +457,7 @@ async function stSubjectBankUnits(door, info, unitName) {
  * place with `mapping` ({ role: column name, or '' to add the column }).
  * Returns the subject; its rows are taken in right after.
  */
-async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = '', mapping = null }) {
+async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = '', mapping = null, syllabus = null, syllabusPath = '', placed = null }) {
   const door = stSubjectDoorOrThrow();
   const title = String(name || '').trim();
   if (!title) throw new Error('Give the subject a name.');
@@ -493,9 +493,33 @@ async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = 
     if (add.length) await door.ensureColumns(questionsId, add);
   }
   const log = await door.create({ title: 'Work Log', parentPageId: page.id, columns: specs.log });
-  // One unit per paper: a file of the folder joins the unit of his bank whose name it holds, any other file is its own
-  // unit. Each unit made from a file holds that file in Material, and a joined file's name is another name it goes by.
-  const listing = await stSubjectFolderListing(folder);
+  // From a syllabus: a unit per reading in its order, with its section, its link and the files placed for it; a Notes
+  // database with a page per reading; and the files for the whole exam in a Materials database, by kind.
+  const papers = syllabus ? stSyllabusPapers(syllabus) : [];
+  let notesId = String(notesDb || '');
+  let materialsId = '';
+  if (papers.length) {
+    const root = stWorkspaceRoot();
+    for (let i = 0; i < papers.length; i++) {
+      const p = papers[i];
+      const mine = placed && placed.papers[p.name] ? ST_MATERIAL_PAPER_KINDS.flatMap((k) => placed.papers[p.name][k]) : [];
+      const material = mine.length ? stUnitAdd(undefined, mine.map((f) => stSubjectFileEntry(f.rel)), root) : null;
+      await door.addRow(units.id, { title: p.name, values: { Order: i + 1, Section: p.section || null, Source: p.source || null, ...(material ? { [ST_UNIT_MATERIAL]: material } : {}) } });
+    }
+    const notes = await door.create({ title: 'Notes', parentPageId: page.id, columns: [{ name: 'Section', type: 'text' }] });
+    notesId = notes.id;
+    for (const p of papers) await door.addRow(notes.id, { title: p.name, values: { Section: p.section || null } });
+    const whole = placed ? ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k].map((f) => ({ f, k }))) : [];
+    if (whole.length) {
+      const kinds = ST_MATERIAL_WHOLE_KINDS.map((k) => ST_MATERIAL_LABELS[k]);
+      const mats = await door.create({ title: 'Materials', parentPageId: page.id, columns: [{ name: 'Kind', type: 'select', config: { options: kinds } }, { name: 'File', type: 'files' }] });
+      materialsId = mats.id;
+      for (const { f, k } of whole) await door.addRow(mats.id, { title: f.name, values: { Kind: ST_MATERIAL_LABELS[k], File: stUnitAdd(undefined, [stSubjectFileEntry(f.rel)], root) } });
+    }
+  }
+  // Without one, one unit per paper: a file of the folder joins the unit of his bank whose name it holds, any other file
+  // is its own unit. Each unit made from a file holds that file in Material, and a joined file's name is another name it goes by.
+  const listing = papers.length ? [] : await stSubjectFolderListing(folder);
   const bankUnits = adopted && listing.length ? await stSubjectBankUnits(door, adopted, stored.unit && stored.unit.id ? stored.unit.name : '') : [];
   const proposed = stSubjectUnitsFromFolder(listing, bankUnits);
   const dir = stUnitSlashes(stSubjectFolderPath(folder)).replace(/\/+$/, '');
@@ -509,8 +533,8 @@ async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = 
 
   const bank = await stInsertBank({ name: title, kind: 'subject', providerId: '', count: 0 });
   const res = await db.run(
-    'INSERT INTO st_subjects (name, page_id, units_db, questions_db, log_db, notes_db, sources_folder, mapping_json, bank_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [title, page.id, units.id, questionsId, log.id, String(notesDb || ''), String(folder || '').trim(), stJsonCol(stored, '{}'), bank.id, stNow()],
+    'INSERT INTO st_subjects (name, page_id, units_db, questions_db, log_db, notes_db, sources_folder, mapping_json, bank_id, created_at, syllabus_path, materials_db) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [title, page.id, units.id, questionsId, log.id, notesId, String(folder || '').trim(), stJsonCol(stored, '{}'), bank.id, stNow(), String(syllabusPath || ''), materialsId],
   );
   await db.run('UPDATE st_banks SET provider_id = ? WHERE id = ?', [stSubjectProviderId(res.lastInsertRowid), bank.id]);
   const subject = stRowToSubject(await db.get('SELECT * FROM st_subjects WHERE id = ?', [res.lastInsertRowid]));

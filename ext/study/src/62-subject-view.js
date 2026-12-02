@@ -150,6 +150,9 @@ async function stCmdNewSubject(arg) {
 function registerSubjectCommands(context) {
   const cmds = [
     ['study.newSubject', (arg) => stCmdNewSubject(arg)],
+    ['study.subject.readSyllabusAgain', () => (_stSubjectSheet ? _stSubjectSheet.readAgain() : undefined)],
+    ['study.subject.removeFolder', (f) => (_stSubjectSheet && typeof f === 'string' ? _stSubjectSheet.removeFolder(f) : undefined)],
+    ['study.subject.placeFile', (rel) => (_stSubjectSheet && typeof rel === 'string' ? _stSubjectSheet.placeFile(rel) : undefined)],
     ['study.studySubject', (subject, unit, result) => stCmdStudySubject(subject, unit, result)],
     ['study.openProgress', (subject, where) => stCmdOpenProgress(subject, where)],
     ['study.subjectActions', (subject) => stCmdSubjectActions(subject)],
@@ -201,10 +204,13 @@ async function renderNewSubject(host, route, ctx) {
   }
   const offered = await stSubjectDatabasesOffered();
   const workspaceFolders = await stWorkspaceFolders();
+  const documents = await stWorkspaceDocuments();
   if (ctx.disposed()) return;
   // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folder: '', questions: '', columns: [], mapping: null, busy: false };
-  const sheetActions = { form: st, create: () => create() };
+  const st = { name: '', folders: [], questions: '', columns: [], mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [] };
+  const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
+    removeFolder: (f) => { st.folders = st.folders.filter((x) => x !== f); return place(); },
+    placeFile: (rel) => { const all = st.placed ? [...st.placed.loose, ...Object.values(st.placed.whole).flat()] : []; const f = all.find((x) => x.rel === rel); const btn = chips.ownerDocument.querySelector(`[data-st-place="${CSS.escape(rel)}"]`); if (f && btn) placeMenu(btn, f); } };
   _stSubjectSheet = sheetActions;
   ctx.add({ dispose: () => { if (_stSubjectSheet === sheetActions) _stSubjectSheet = null; if (st.made) _stSubjectOpener = null; } });
 
@@ -225,10 +231,165 @@ async function renderNewSubject(host, route, ctx) {
   ctx.add(name);
   const nameInput = name.element.querySelector('input');
 
-  // Sources folder: one of the workspace's.
-  const folder = _api.ui.createSelect(field('Sources folder', { hint: 'Optional. Each subfolder becomes a unit, or each PDF, Markdown or text file.' }), {
-    id: 'study.subject.folder', label: 'Sources folder', items: [{ value: '', label: 'None' }, ...workspaceFolders.map((f) => ({ value: f, label: f }))], value: '', onChange: (v) => { st.folder = v; } });
-  ctx.add(folder);
+  // The syllabus: a file of the workspace, read by the model into the readings it lists, by section.
+  // The list offers the files named like a syllabus; any other document is one Choose Another File… away.
+  const ST_OTHER = '\u0000other';
+  const sylCell = field('Syllabus', { hint: 'Optional. The exam\'s own syllabus, a PDF or a notes file: Study reads the readings it lists.' });
+  const sylOffered = documents.filter((f) => /syllabus|outline|curriculum|readings/i.test(f.split('/').pop()));
+  let syllabusSel = null;
+  const makeSyllabusSel = (value) => {
+    if (syllabusSel) syllabusSel.dispose();
+    const items = [{ value: '', label: 'None' }, ...sylOffered.map((f) => ({ value: f, label: f })), { value: ST_OTHER, label: 'Choose Another File…' }];
+    syllabusSel = _api.ui.createSelect(sylCell, { id: 'study.subject.syllabus', label: 'Syllabus', items, value, onChange: (v) => void chooseSyllabus(v) });
+    sylCell.prepend(syllabusSel.element);
+  };
+  makeSyllabusSel('');
+  ctx.add({ dispose: () => { if (syllabusSel) syllabusSel.dispose(); } });
+  async function chooseSyllabus(v) {
+    if (v !== ST_OTHER) { void readSyllabus(v); return; }
+    const pick = documents.length ? await _api.window.showQuickPick(documents.map((f) => ({ label: f.split('/').pop(), description: f })), { placeholder: 'Which file is the syllabus?', matchOnDescription: true }) : null;
+    if (ctx.disposed()) return;
+    const rel = pick ? pick.description : '';
+    if (rel && !sylOffered.includes(rel)) sylOffered.push(rel);
+    makeSyllabusSel(rel || st.syllabusPath);
+    const focus = syllabusSel.element.querySelector('button');
+    if (focus) focus.focus();
+    if (rel) void readSyllabus(rel);
+  }
+
+  // Materials: folders, added one at a time. With a syllabus every file in them is placed by reading; without one, the
+  // first folder gives the units as before (each subfolder, or each PDF, Markdown or text file).
+  const matCell = field('Materials', { hint: 'Optional. The folders that hold your guides, workbooks and papers. Add as many as you need.' });
+  const folderSel = _api.ui.createSelect(matCell, {
+    id: 'study.subject.folder', label: 'Add a materials folder', items: [{ value: '', label: 'Choose a Folder' }, ...workspaceFolders.map((f) => ({ value: f, label: f }))], value: '', onChange: (v) => void addFolder(v) });
+  ctx.add(folderSel);
+  const chips = _api.ui.createBlock(bd, 'div', { className: 'st-subj__folders' });
+  const out = _api.ui.createBlock(bd, 'div', { className: 'st-subj__read', attrs: { 'aria-live': 'polite' } });
+
+  let readToken = null;
+  ctx.add({ dispose: () => { if (readToken) readToken.cancelled = true; } });
+
+  async function readSyllabus(rel) {
+    if (readToken) readToken.cancelled = true;
+    st.syllabusPath = rel;
+    st.syllabus = null;
+    st.readError = '';
+    say('');
+    if (!rel) { st.reading = false; await place(); return; }
+    const token = { cancelled: false };
+    readToken = token;
+    st.reading = true;
+    paint();
+    try {
+      const syllabus = await stReadSyllabus(rel, token);
+      if (ctx.disposed() || token.cancelled) return;
+      st.syllabus = syllabus;
+      if (syllabus.name) name.value = syllabus.name;
+    } catch (err) {
+      if (ctx.disposed() || token.cancelled || stIsStopped(err)) return;
+      st.readError = stSentence(stErrText(err));
+      say(st.readError);
+    }
+    st.reading = false;
+    await place();
+  }
+
+  async function addFolder(rel) {
+    if (!rel) return;
+    folderSel.value = '';
+    if (!st.folders.includes(rel)) st.folders.push(rel);
+    await place();
+  }
+
+  /** Every file of the folders placed against the readings, his own placings put back on top. */
+  async function place() {
+    st.placed = null;
+    if (st.syllabus && st.folders.length) {
+      const files = await stWorkspaceFilesUnder(st.folders);
+      if (ctx.disposed()) return;
+      const placed = stMaterialsPlace(files, stSyllabusPapers(st.syllabus));
+      for (const m of st.moves) {
+        const all = [...placed.loose, ...Object.values(placed.whole).flat(), ...Object.values(placed.papers).flatMap((p) => Object.values(p).flat())];
+        const file = all.find((f) => f.rel === m.rel);
+        if (file) stMaterialsMove(placed, file, m.paper, m.kind);
+      }
+      st.placed = placed;
+    }
+    paint();
+  }
+
+  function placeMenu(btn, file) {
+    const papers = stSyllabusPapers(st.syllabus);
+    const kind = stMaterialPaperKind(file.name);
+    const put = (paper, k) => { st.moves = st.moves.filter((m) => m.rel !== file.rel); st.moves.push({ rel: file.rel, paper, kind: k }); stMaterialsMove(st.placed, file, paper, k); paint(); };
+    _api.ui.showContextMenu(btn, [
+      ...papers.map((p) => ({ label: p.name, onSelect: () => put(p.name, kind) })),
+      { separator: true },
+      ...ST_MATERIAL_WHOLE_KINDS.map((k) => ({ label: ST_MATERIAL_LABELS[k], onSelect: () => put('', k) })),
+      { separator: true },
+      { label: 'Leave Out', onSelect: () => put('', '') },
+    ], { anchorPosition: 'below' });
+  }
+
+  const fileLine = (host, kind, file) => {
+    const line = _api.ui.createBlock(host, 'div', { className: 'st-subj__file' });
+    _api.ui.createBlock(line, 'span', { className: 'st-subj__kind', text: ST_MATERIAL_LABELS[kind] });
+    _api.ui.createBlock(line, 'span', { className: 'st-subj__fname', text: file.name, attrs: { title: file.rel } });
+  };
+
+  function paint() {
+    chips.replaceChildren();
+    for (const f of st.folders) {
+      const chip = _api.ui.createBlock(chips, 'span', { className: 'st-subj__chip' });
+      _api.ui.createBlock(chip, 'span', { text: f });
+      _api.ui.createIconButton(chip, { icon: 'x', title: `Remove ${f}`, size: 'sm', command: 'study.subject.removeFolder', args: [f] });
+    }
+    chips.hidden = !st.folders.length;
+    out.replaceChildren();
+    if (st.reading) { _api.ui.createBlock(out, 'div', { className: 'st-subj__hint', text: 'Reading the syllabus…' }); return; }
+    if (st.readError) {
+      _api.ui.createButton(out, { id: 'study.subject.retry', label: 'Try Again', icon: 'refresh-cw', kind: 'ghost', size: 'sm', command: 'study.subject.readSyllabusAgain' });
+      return;
+    }
+    if (!st.syllabus) return;
+    const placed = st.placed;
+    if (placed) {
+      const whole = ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k].map((f) => ({ f, k })));
+      if (whole.length) {
+        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': 'For the whole exam' } });
+        _api.ui.createSectionLabel(box, 'For the whole exam');
+        for (const { f, k } of whole) fileLine(box, k, f);
+      }
+      if (placed.loose.length) {
+        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': 'Not placed' } });
+        _api.ui.createSectionLabel(box, 'Not placed');
+        _api.ui.createBlock(box, 'div', { className: 'st-subj__hint', text: 'Place each one, or leave it out.' });
+        for (const f of placed.loose) {
+          const row = _api.ui.createBlock(box, 'div', { className: 'st-subj__loose' });
+          _api.ui.createBlock(row, 'span', { className: 'st-subj__fname', text: f.name, attrs: { title: f.rel } });
+          const btn = _api.ui.createButton(row, { label: 'Place…', icon: 'folder-input', kind: 'ghost', size: 'sm', command: 'study.subject.placeFile', args: [f.rel] });
+          btn.setAttribute('aria-label', `Place ${f.name}`);
+          btn.dataset.stPlace = f.rel;
+          btn.setAttribute('aria-haspopup', 'menu');
+        }
+      }
+    }
+    for (const sec of st.syllabus.sections) {
+      const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': sec.title || 'Readings' } });
+      if (sec.title) _api.ui.createSectionLabel(box, sec.title);
+      for (const p of sec.papers) {
+        const item = _api.ui.createBlock(box, 'div', { className: 'st-subj__paper' });
+        const head = _api.ui.createBlock(item, 'div', { className: 'st-subj__ph' });
+        _api.ui.createBlock(head, 'span', { className: 'st-subj__pname', text: p.name });
+        if (p.title) _api.ui.createBlock(head, 'span', { className: 'st-subj__ptitle', text: p.title });
+        if (p.source) {
+          _api.ui.createBlock(item, 'div', { className: 'st-subj__link', text: p.source });
+        }
+        const mine = placed && placed.papers[p.name];
+        if (mine) for (const k of ST_MATERIAL_PAPER_KINDS) for (const f of mine[k]) fileLine(item, k, f);
+      }
+    }
+  }
 
   // Questions, and the columns of a database he already has.
   const dbItems = (first) => [{ value: '', label: first }, ...offered.map((d) => ({ value: d.id, label: String(d.title || 'Untitled') }))];
@@ -276,8 +437,9 @@ async function renderNewSubject(host, route, ctx) {
 
   async function create() {
     if (st.busy) return;
-    const title = String(name.value || '').trim();
+    const title = String(name.value || '').trim() || String((st.syllabus && st.syllabus.name) || '').trim();
     if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
+    if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
     if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
     if (st.mapping) {
       const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);
@@ -288,7 +450,8 @@ async function renderNewSubject(host, route, ctx) {
     createBtn.disabled = true;
     say('');
     try {
-      const subject = await stCreateSubject({ name: title, folder: st.folder, questionsDb: st.questions, mapping: st.mapping });
+      const subject = await stCreateSubject({ name: title, folder: st.folders[0] || '', questionsDb: st.questions, mapping: st.mapping,
+        syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null });
       st.made = true;
       await ctx.closeTab();
       // What was made, on screen: the subject's page, with its databases under it.

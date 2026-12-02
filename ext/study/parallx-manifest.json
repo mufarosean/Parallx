@@ -13,6 +13,9 @@
     "commands": [
       { "id": "study.open", "title": "Open Study", "category": "Study" },
       { "id": "study.openHome", "title": "Open Home", "category": "Study" },
+      { "id": "study.subject.readSyllabusAgain", "title": "Read the Syllabus Again", "category": "Study" },
+      { "id": "study.subject.removeFolder", "title": "Remove a Materials Folder from New Subject", "category": "Study" },
+      { "id": "study.subject.placeFile", "title": "Place a File in New Subject…", "category": "Study" },
       { "id": "study.home.show", "title": "Show Another Week or Month of the Plan", "category": "Study" },
       { "id": "study.home.day", "title": "Change a Day of the Plan", "category": "Study" },
       { "id": "study.home.absorb", "title": "Absorb Last Week's Slipped Hours", "category": "Study" },

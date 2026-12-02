@@ -27,6 +27,9 @@ function stSubjectColumns(unitsDb) {
   return {
     units: [
       { name: 'Order', type: 'number' },
+      // From the syllabus, when the subject was made from one: the section the reading is in and the link it gives.
+      { name: 'Section', type: 'text' },
+      { name: 'Source', type: 'url' },
       { name: 'Weight', type: 'number' },
       // His: other names a unit goes by in other tools, for Progress (14-progress-model.js). Study reads it and never writes it.
       { name: 'Also Called', type: 'text' },
