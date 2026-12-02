@@ -355,7 +355,20 @@ function installPageHelpers() {
   };
   const point = (n) => {
     let r = n.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) { n.scrollIntoView({ block: 'center', inline: 'center' }); r = n.getBoundingClientRect(); }
+    // Scrolled into view, as a person scrolls to it, when its middle lies
+    // outside the window or outside a scroller around it that clips it.
+    const clipped = (r) => {
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return true;
+      for (let a = n.parentElement; a && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+        const b = a.getBoundingClientRect();
+        if (x < b.left || x > b.right || y < b.top || y > b.bottom) return true;
+      }
+      return false;
+    };
+    if (clipped(r)) { n.scrollIntoView({ block: 'center', inline: 'center' }); r = n.getBoundingClientRect(); }
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
   const fieldValue = (n) => {
