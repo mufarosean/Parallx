@@ -524,7 +524,17 @@ function installPageHelpers() {
       if (!td) return null;
       const target = td.querySelector('.canvas-db-cell__titletext, .canvas-db-cell__value, .canvas-db-checkbtn') || td;
       const says = [td, ...td.querySelectorAll('*')].flatMap((n) => [n.getAttribute('title'), n.getAttribute('aria-label'), n.getAttribute('data-parallx-title'), n.getAttribute('aria-description')]).concat(td.innerText).map(norm).filter(Boolean).join(' | ');
-      return { ...point(target), text: norm(td.innerText), editable: td.dataset.editable === 'true', says };
+      // Where the table's own scroller clips the cell (a table wider than the
+      // pane), how far to scroll it sideways to bring the cell into view.
+      const sc = td.closest('.canvas-db-scroll');
+      let dx = 0, over = null;
+      if (sc) {
+        const sr = sc.getBoundingClientRect(), cr = td.getBoundingClientRect();
+        const right = Math.min(sr.right, window.innerWidth), left = Math.max(sr.left, 0);
+        if (cr.right > right) dx = Math.ceil(cr.right - right) + 16; else if (cr.left < left) dx = Math.floor(cr.left - left) - 16;
+        over = { x: (left + right) / 2, y: Math.max(sr.top, 0) + Math.min(sr.height, window.innerHeight - Math.max(sr.top, 0)) / 2 };
+      }
+      return { ...point(target), text: norm(td.innerText), editable: td.dataset.editable === 'true', says, dx, over };
     },
     editorOpen: () => { const a = document.activeElement; return !!a && !!a.closest('[data-px-surface="database"]') && (a.matches('input, textarea, [contenteditable="true"]')); },
     /** What has the focus, and how it looks while it has it. */
@@ -881,11 +891,22 @@ async function openDb(S, dbId) {
   await S.cmd('canvas.openPage', dbId);
   return !!(await until(() => S.page.evaluate((dbId) => !!window.__ap.tableState(dbId)?.heads?.length, dbId), 8000));
 }
+/** A cell the table's scroller has clipped (a column off to the side) brought into view with the mouse wheel, as a person scrolls a wide table sideways. */
+async function revealCell(S, dbId, rowTitle, column) {
+  for (let i = 0; i < 6; i++) {
+    const c = await S.cell(dbId, rowTitle, column);
+    if (!c || !c.dx || !c.over) return c;
+    await S.page.mouse.move(c.over.x, c.over.y);
+    await S.page.mouse.wheel(c.dx, 0);
+    await sleep(200);
+  }
+  return S.cell(dbId, rowTitle, column);
+}
 /** Type `text` into a cell's editor and press Enter. Returns the moment Enter was pressed, or null when the cell opens no editor. */
 async function typeCell(S, dbId, rowTitle, column, text) {
   const cell = must(await until(() => S.cell(dbId, rowTitle, column), 4000), `the cell ${column} of "${String(rowTitle).slice(0, 40)}" in the table`);
   await sleep(250);                                   // the table may have scrolled to the row
-  await S.click((await S.cell(dbId, rowTitle, column)) || cell);
+  await S.click((await revealCell(S, dbId, rowTitle, column)) || cell);
   const open = await until(() => S.page.evaluate(() => window.__ap.editorOpen()), 1500, 60);
   if (!open) return null;
   await S.page.keyboard.press('Control+A');
@@ -897,7 +918,7 @@ async function typeCell(S, dbId, rowTitle, column, text) {
 async function clickCell(S, dbId, rowTitle, column) {
   const cell = must(await until(() => S.cell(dbId, rowTitle, column), 4000), `the cell ${column} of "${String(rowTitle).slice(0, 40)}" in the table`);
   await sleep(250);
-  await S.click((await S.cell(dbId, rowTitle, column)) || cell);
+  await S.click((await revealCell(S, dbId, rowTitle, column)) || cell);
   return Date.now();
 }
 async function deleteRow(S, dbId, rowTitle) {
