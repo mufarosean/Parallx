@@ -2281,6 +2281,55 @@ shows only syllabus-named files first.
 and his model (the quality of the reading, how long it takes), his own
 Rising Fellow folder's names, Windows paths.
 
+**Piece 2 shipped: the whole exam's files go into the tools (2026-12-02).**
+Commits `95acf2de` (the acceptance probe, before the build), `29cad450`
+(the build), `9fd1cc3f` (what review found).
+
+*What is built.*
+- The core: `api.fileActions` (src/services/fileActions.ts, its bridge,
+  authoring guide §4.17b). A tool that takes files in offers what it
+  would do with one; a tool that shows files lists the offers. Neither
+  names the other; a tool turned off takes its offers with it at once.
+  The showing tool may say in a plain word what the file is ("problems",
+  "recipes", "cards", "exam").
+- Worksheets offers Import into Worksheets… for a spreadsheet (not one
+  said to be an exam): its own Import Workbook opens with the file read,
+  where the problems are chosen by paper as before.
+- Flashcards offers Import Cards into Flashcards… for a PDF of cards or
+  a deck export: its own Import opens with the file read (its import
+  view now opens on a file; asked again, it reads it again).
+- Study's subject page has For the whole exam: each file of the
+  subject's Materials database, its kind, and every offer of the tools
+  that are on, with Open Materials. It follows edits to that database.
+
+*How it was checked.* The acceptance probe
+`tests/probes/study-intake-acceptance.mjs`, written before the build by
+an agent that did not build: 15 of 15 on the real app (real .xlsx and
+PDF fixtures; Worksheets read the workbook and cookbook, Flashcards the
+PDF; each tool off and on, Study off and on, a restart; a static check
+that the core names no tool). Piece 1's probe again: 26 of 26. Unit
+suite (785 files, `fileActions.test.ts` new), typecheck, build.
+Reviewers that did not see the build: modularity (no breach), the UI
+rules (none broken), correctness (two). The skeptic confirmed all twelve
+points as real and three as mattering, fixed: the list did not follow
+Materials edits; asking Flashcards again did not read the file again;
+arg-only commands showed in the palette doing nothing. Also fixed: the
+buttons are known by their file, not their place.
+
+*Reported and left (skeptic: real, minor):* the kind words are a shared
+vocabulary only Study fills today (Worksheets refuses "exam", Flashcards
+takes only "cards"; an unknown word is read oppositely); `group` in the
+API is unused; the authoring guide's closing API summary lacks the new
+line; a button's screen-reader name differs from the kit's declared one
+(the kit has no option for it); a file's folder is shown on hover only.
+
+*Not done of piece 2:* the import is the tool's own screen, chosen and
+confirmed by him; Study does not yet hear what was made (how many
+problems, which deck) nor tag cards by paper. Only his machine can show
+his real Problems Workbook and cookbook read by Worksheets, and the
+Rising Fellow cards PDF read by Flashcards.
+
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
