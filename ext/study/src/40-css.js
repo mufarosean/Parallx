@@ -218,13 +218,16 @@ function injectStyles() {
 .st-subj__folders { display: flex; flex-wrap: wrap; gap: var(--px-space-2); padding-left: calc(112px + var(--px-space-3)); }
 .st-subj__folders[hidden] { display: none; }
 .st-subj__chip { display: inline-flex; align-items: center; gap: var(--px-space-1); padding: 0 var(--px-space-1) 0 var(--px-space-2); border-radius: var(--px-radius-md); background: var(--px-bg-inset); font-size: var(--px-text-sm); color: var(--px-text-secondary); }
-.st-subj__read { display: grid; gap: var(--px-space-4); max-height: 38vh; overflow-y: auto; padding-right: var(--px-space-2); }
+.st-subj__read { display: grid; gap: var(--px-space-4); }
 .st-subj__group { display: grid; gap: var(--px-space-2); }
 .st-subj__paper { display: grid; gap: 2px; padding: var(--px-space-1) 0; }
 .st-subj__pname { font-weight: 600; color: var(--px-text); margin-right: var(--px-space-2); }
 .st-subj__ptitle { color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .st-subj__link { font-size: var(--px-text-xs); color: var(--px-accent-text); overflow-wrap: anywhere; }
 .st-subj__file { font-size: var(--px-text-sm); color: var(--px-text-secondary); }
+.st-subj__file .px-icon-btn, .st-subj__file button { vertical-align: middle; margin-left: var(--px-space-1); }
+.st-subj__status { font-size: var(--px-text-xs); color: var(--px-text-muted); }
+.st-subj__status:empty { display: none; }
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }

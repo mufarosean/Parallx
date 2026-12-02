@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables } from '../../ext/study/main.js';
 
-const { stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind } = __testables;
+const { stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind, stWorkspaceFilesUnder } = __testables;
 
 const PAPERS = [
   { name: 'Mack (1994)' }, { name: 'Mack (2000)' }, { name: 'Clark (2003)' },
@@ -75,12 +75,42 @@ describe('placing the files', () => {
     expect(p.loose.map((f: { name: string }) => f.name)).toEqual(['Welcome.pdf']);
   });
 
-  it('moves a file he places, and leaves one out', () => {
+  it('moves a file he places, and leaves one out where it can come back from', () => {
     const files = [{ name: 'ERA 2.2.pdf', rel: 'SP/ERA 2.2.pdf' }, { name: 'Welcome.pdf', rel: 'RF/Welcome.pdf' }];
     const p = stMaterialsPlace(files, PAPERS);
     stMaterialsMove(p, files[0], 'Brehm et al. (2007)', 'source');
     stMaterialsMove(p, files[1], '', '');
     expect(p.papers['Brehm et al. (2007)'].source).toEqual([files[0]]);
     expect(p.loose).toEqual([]);
+    expect(p.left).toEqual([files[1]]);
+    // Placed again from Left out, it is with its reading and nowhere else.
+    stMaterialsMove(p, files[1], 'Clark (2003)', 'guide');
+    expect(p.left).toEqual([]);
+    expect(p.papers['Clark (2003)'].guide).toEqual([files[1]]);
+    expect(stMaterialsAll(p)).toHaveLength(2);
+  });
+
+  it('corrects a file placed on its own: a reading\'s problems workbook moved to its reading', () => {
+    const f = { name: 'Clark_2003_Practice_Problems.xlsx', rel: 'RF/Clark_2003_Practice_Problems.xlsx' };
+    const p = stMaterialsPlace([f], PAPERS);
+    expect(p.whole.workbook).toEqual([f]);
+    stMaterialsMove(p, f, 'Clark (2003)', 'source');
+    expect(p.whole.workbook).toEqual([]);
+    expect(p.papers['Clark (2003)'].source).toEqual([f]);
+  });
+});
+
+describe('the files under a folder', () => {
+  it('counts only the files it keeps, so a syllabus past many other files is still found', async () => {
+    const dir = (entries: Array<[string, number]>) => entries.map(([name, type]) => ({ name, type }));
+    const tree: Record<string, Array<{ name: string; type: number }>> = {
+      'file:///ws': dir([['A images', 2], ['Exam 7', 2]]),
+      'file:///ws/A%20images': dir(Array.from({ length: 700 }, (_, i) => [`p${i}.jpg`, 1] as [string, number])),
+      'file:///ws/Exam%207': dir([['Exam 7 Syllabus.pdf', 1]]),
+    };
+    const readdir = async (uri: string) => tree[uri] ?? tree[decodeURI(uri).replace(/ /g, '%20')] ?? [];
+    __testables.__setApi({ workspace: { workspaceFolders: [{ uri: 'file:///ws', name: 'ws' }], fs: { readdir } } });
+    const docs = await stWorkspaceFilesUnder([''], 4, 600, (n: string) => n.endsWith('.pdf'));
+    expect(docs.map((f: { rel: string }) => f.rel)).toEqual(['Exam 7/Exam 7 Syllabus.pdf']);
   });
 });

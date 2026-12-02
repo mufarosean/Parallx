@@ -207,10 +207,18 @@ async function renderNewSubject(host, route, ctx) {
   const documents = await stWorkspaceDocuments();
   if (ctx.disposed()) return;
   // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folders: [], questions: '', columns: [], mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [] };
+  const st = { name: '', folders: [], questions: '', columns: [], mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
   const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
-    removeFolder: (f) => { st.folders = st.folders.filter((x) => x !== f); return place(); },
-    placeFile: (rel) => { const all = st.placed ? [...st.placed.loose, ...Object.values(st.placed.whole).flat()] : []; const f = all.find((x) => x.rel === rel); const btn = chips.ownerDocument.querySelector(`[data-st-place="${CSS.escape(rel)}"]`); if (f && btn) placeMenu(btn, f); } };
+    removeFolder: async (f) => {
+      const i = st.folders.indexOf(f);
+      st.folders = st.folders.filter((x) => x !== f);
+      tell(`${f} removed.`);
+      await place();
+      // The focus goes to the chip that took its place, else to the folder list.
+      const next = chips.querySelectorAll('button')[Math.min(Math.max(i, 0), st.folders.length - 1)];
+      (next || folderButton()).focus();
+    },
+    placeFile: (rel) => { const all = st.placed ? stMaterialsAll(st.placed) : []; const f = all.find((x) => x.rel === rel); const btn = chips.ownerDocument.querySelector(`[data-st-place="${CSS.escape(rel)}"]`); if (f && btn) placeMenu(btn, f); } };
   _stSubjectSheet = sheetActions;
   ctx.add({ dispose: () => { if (_stSubjectSheet === sheetActions) _stSubjectSheet = null; if (st.made) _stSubjectOpener = null; } });
 
@@ -264,7 +272,10 @@ async function renderNewSubject(host, route, ctx) {
     id: 'study.subject.folder', label: 'Add a materials folder', items: [{ value: '', label: 'Choose a Folder' }, ...workspaceFolders.map((f) => ({ value: f, label: f }))], value: '', onChange: (v) => void addFolder(v) });
   ctx.add(folderSel);
   const chips = _api.ui.createBlock(bd, 'div', { className: 'st-subj__folders' });
-  const out = _api.ui.createBlock(bd, 'div', { className: 'st-subj__read', attrs: { 'aria-live': 'polite' } });
+  // What a screen reader hears is one short line of what changed, never the list redrawn.
+  const status = _api.ui.createBlock(bd, 'div', { className: 'st-subj__status', attrs: { 'aria-live': 'polite', role: 'status' } });
+  const tell = (text) => { status.textContent = text; };
+  const out = _api.ui.createBlock(bd, 'div', { className: 'st-subj__read' });
 
   let readToken = null;
   ctx.add({ dispose: () => { if (readToken) readToken.cancelled = true; } });
@@ -284,7 +295,11 @@ async function renderNewSubject(host, route, ctx) {
       const syllabus = await stReadSyllabus(rel, token);
       if (ctx.disposed() || token.cancelled) return;
       st.syllabus = syllabus;
-      if (syllabus.name) name.value = syllabus.name;
+      // His own name stays: the syllabus's fills the field only while it is empty or holds the last one read.
+      const typed = String(name.value || '').trim();
+      if (syllabus.name && (!typed || typed === st.nameRead)) { name.value = syllabus.name; st.nameRead = syllabus.name; }
+      const n = stSyllabusPapers(syllabus).length;
+      tell(`${n} ${n === 1 ? 'reading' : 'readings'} in ${syllabus.sections.length} ${syllabus.sections.length === 1 ? 'section' : 'sections'}.`);
     } catch (err) {
       if (ctx.disposed() || token.cancelled || stIsStopped(err)) return;
       st.readError = stSentence(stErrText(err));
@@ -303,25 +318,45 @@ async function renderNewSubject(host, route, ctx) {
 
   /** Every file of the folders placed against the readings, his own placings put back on top. */
   async function place() {
-    st.placed = null;
+    const seq = ++st.placeSeq;
+    st.placing = true;
+    let placed = null;
     if (st.syllabus && st.folders.length) {
       const files = await stWorkspaceFilesUnder(st.folders);
-      if (ctx.disposed()) return;
-      const placed = stMaterialsPlace(files, stSyllabusPapers(st.syllabus));
+      // A newer call (a folder added or removed meanwhile) has the last word.
+      if (ctx.disposed() || seq !== st.placeSeq) return;
+      placed = stMaterialsPlace(files, stSyllabusPapers(st.syllabus));
       for (const m of st.moves) {
-        const all = [...placed.loose, ...Object.values(placed.whole).flat(), ...Object.values(placed.papers).flatMap((p) => Object.values(p).flat())];
-        const file = all.find((f) => f.rel === m.rel);
+        const file = stMaterialsAll(placed).find((f) => f.rel === m.rel);
         if (file) stMaterialsMove(placed, file, m.paper, m.kind);
       }
-      st.placed = placed;
     }
+    st.placed = placed;
+    st.placing = false;
     paint();
+    if (placed) { const all = stMaterialsAll(placed).length; tell(`${all - placed.loose.length - placed.left.length} of ${all} files placed${placed.loose.length ? `, ${placed.loose.length} for you to place` : ''}.`); }
   }
+
+  /** After a redraw took away the control that had the focus: the same file's control, else `fallback`. Run after the menu has closed. */
+  const refocus = (rel, fallback) => setTimeout(() => {
+    if (ctx.disposed() || sheet.contains(document.activeElement) && document.activeElement !== sheet) return;
+    const again = rel ? sheet.querySelector(`[data-st-place="${CSS.escape(rel)}"]`) : null;
+    const to = again || (fallback && fallback());
+    if (to) to.focus();
+  }, 0);
+  const folderButton = () => folderSel.element.querySelector('button');
 
   function placeMenu(btn, file) {
     const papers = stSyllabusPapers(st.syllabus);
     const kind = stMaterialPaperKind(file.name);
-    const put = (paper, k) => { st.moves = st.moves.filter((m) => m.rel !== file.rel); st.moves.push({ rel: file.rel, paper, kind: k }); stMaterialsMove(st.placed, file, paper, k); paint(); };
+    const put = (paper, k) => {
+      st.moves = st.moves.filter((m) => m.rel !== file.rel);
+      st.moves.push({ rel: file.rel, paper, kind: k });
+      stMaterialsMove(st.placed, file, paper, k);
+      paint();
+      tell(k ? `${file.name}: ${paper ? `${paper}, ` : ''}${ST_MATERIAL_LABELS[k]}.` : `${file.name} left out.`);
+      refocus(file.rel, folderButton);
+    };
     _api.ui.showContextMenu(btn, [
       ...papers.map((p) => ({ label: p.name, onSelect: () => put(p.name, kind) })),
       { separator: true },
@@ -331,10 +366,14 @@ async function renderNewSubject(host, route, ctx) {
     ], { anchorPosition: 'below' });
   }
 
+  /** A file where it was placed, with the control that moves it elsewhere or leaves it out. */
   const fileLine = (host, kind, file) => {
     const line = _api.ui.createBlock(host, 'div', { className: 'st-subj__file' });
     _api.ui.createBlock(line, 'span', { className: 'st-subj__kind', text: ST_MATERIAL_LABELS[kind] });
     _api.ui.createBlock(line, 'span', { className: 'st-subj__fname', text: file.name, attrs: { title: file.rel } });
+    const btn = _api.ui.createIconButton(line, { icon: 'folder-input', title: `Place ${file.name}…`, size: 'sm', command: 'study.subject.placeFile', args: [file.rel] });
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.dataset.stPlace = file.rel;
   };
 
   function paint() {
@@ -360,11 +399,12 @@ async function renderNewSubject(host, route, ctx) {
         _api.ui.createSectionLabel(box, 'For the whole exam');
         for (const { f, k } of whole) fileLine(box, k, f);
       }
-      if (placed.loose.length) {
-        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': 'Not placed' } });
-        _api.ui.createSectionLabel(box, 'Not placed');
-        _api.ui.createBlock(box, 'div', { className: 'st-subj__hint', text: 'Place each one, or leave it out.' });
-        for (const f of placed.loose) {
+      const looseGroup = (files, label, hint) => {
+        if (!files.length) return;
+        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': label } });
+        _api.ui.createSectionLabel(box, label);
+        _api.ui.createBlock(box, 'div', { className: 'st-subj__hint', text: hint });
+        for (const f of files) {
           const row = _api.ui.createBlock(box, 'div', { className: 'st-subj__loose' });
           _api.ui.createBlock(row, 'span', { className: 'st-subj__fname', text: f.name, attrs: { title: f.rel } });
           const btn = _api.ui.createButton(row, { label: 'Place…', icon: 'folder-input', kind: 'ghost', size: 'sm', command: 'study.subject.placeFile', args: [f.rel] });
@@ -372,7 +412,9 @@ async function renderNewSubject(host, route, ctx) {
           btn.dataset.stPlace = f.rel;
           btn.setAttribute('aria-haspopup', 'menu');
         }
-      }
+      };
+      looseGroup(placed.loose, 'Not placed', 'Place each one, or leave it out.');
+      looseGroup(placed.left, 'Left out', 'Not part of the subject. Place one to bring it back.');
     }
     for (const sec of st.syllabus.sections) {
       const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': sec.title || 'Readings' } });
@@ -440,6 +482,7 @@ async function renderNewSubject(host, route, ctx) {
     const title = String(name.value || '').trim() || String((st.syllabus && st.syllabus.name) || '').trim();
     if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
     if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
+    if (st.placing) { say('The folders are still being read. Try again in a moment.'); return; }
     if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
     if (st.mapping) {
       const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);

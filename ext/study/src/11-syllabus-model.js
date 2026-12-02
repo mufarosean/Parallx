@@ -137,11 +137,12 @@ function stMaterialPaperKind(name) {
  * Every file placed. `files` are [{ name, rel }] (rel: where it is, from
  * the workspace), `papers` the readings. Returns { papers: { [name]: {
  * guide: [], recipes: [], source: [] } }, whole: { workbook: [], cookbook:
- * [], cards: [], exam: [] }, loose: [] }, each list of the files as given,
- * in name order. A file of another kind (an image, a zip) is left out.
+ * [], cards: [], exam: [] }, loose: [], left: [] }, each list of the files as given,
+ * in name order. A file of another kind (an image, a zip) is left out. `left`
+ * holds what he left out himself (stMaterialsMove), so it can come back.
  */
 function stMaterialsPlace(files, papers) {
-  const out = { papers: {}, whole: { workbook: [], cookbook: [], cards: [], exam: [] }, loose: [] };
+  const out = { papers: {}, whole: { workbook: [], cookbook: [], cards: [], exam: [] }, loose: [], left: [] };
   for (const p of papers || []) out.papers[p.name] = { guide: [], recipes: [], source: [] };
   const byName = (a, b) => String(a.rel || a.name).localeCompare(String(b.rel || b.name), undefined, { numeric: true, sensitivity: 'base' });
   for (const f of [...(files || [])].filter((x) => x && x.name && !String(x.name).startsWith('.')).sort(byName)) {
@@ -155,14 +156,21 @@ function stMaterialsPlace(files, papers) {
   return out;
 }
 
-/** A file he placed by hand: moved from where it was to `paper`'s `kind`, or to the whole exam's (paper ''); kind '' leaves it out. */
+/** Every file of a placing, wherever it is. */
+function stMaterialsAll(placed) {
+  return [...placed.loose, ...(placed.left || []), ...ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k]), ...Object.values(placed.papers).flatMap((p) => ST_MATERIAL_PAPER_KINDS.flatMap((k) => p[k]))];
+}
+
+/** A file he placed by hand: moved from where it was to `paper`'s `kind`, or to the whole exam's (paper ''); kind '' leaves it out (to `left`). */
 function stMaterialsMove(placed, file, paper, kind) {
   const same = (x) => (x.rel || x.name) === (file.rel || file.name);
   const strip = (list) => { const i = list.findIndex(same); if (i >= 0) list.splice(i, 1); };
   for (const p of Object.values(placed.papers)) for (const k of ST_MATERIAL_PAPER_KINDS) strip(p[k]);
   for (const k of ST_MATERIAL_WHOLE_KINDS) strip(placed.whole[k]);
   strip(placed.loose);
-  if (!kind) return placed;
+  if (!placed.left) placed.left = [];
+  strip(placed.left);
+  if (!kind) { placed.left.push(file); return placed; }
   if (ST_MATERIAL_WHOLE_KINDS.includes(kind)) placed.whole[kind].push(file);
   else if (paper && placed.papers[paper] && ST_MATERIAL_PAPER_KINDS.includes(kind)) placed.papers[paper][kind].push(file);
   else placed.loose.push(file);

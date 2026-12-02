@@ -2229,11 +2229,12 @@ function stMaterialPaperKind(name) {
  * Every file placed. `files` are [{ name, rel }] (rel: where it is, from
  * the workspace), `papers` the readings. Returns { papers: { [name]: {
  * guide: [], recipes: [], source: [] } }, whole: { workbook: [], cookbook:
- * [], cards: [], exam: [] }, loose: [] }, each list of the files as given,
- * in name order. A file of another kind (an image, a zip) is left out.
+ * [], cards: [], exam: [] }, loose: [], left: [] }, each list of the files as given,
+ * in name order. A file of another kind (an image, a zip) is left out. `left`
+ * holds what he left out himself (stMaterialsMove), so it can come back.
  */
 function stMaterialsPlace(files, papers) {
-  const out = { papers: {}, whole: { workbook: [], cookbook: [], cards: [], exam: [] }, loose: [] };
+  const out = { papers: {}, whole: { workbook: [], cookbook: [], cards: [], exam: [] }, loose: [], left: [] };
   for (const p of papers || []) out.papers[p.name] = { guide: [], recipes: [], source: [] };
   const byName = (a, b) => String(a.rel || a.name).localeCompare(String(b.rel || b.name), undefined, { numeric: true, sensitivity: 'base' });
   for (const f of [...(files || [])].filter((x) => x && x.name && !String(x.name).startsWith('.')).sort(byName)) {
@@ -2247,14 +2248,21 @@ function stMaterialsPlace(files, papers) {
   return out;
 }
 
-/** A file he placed by hand: moved from where it was to `paper`'s `kind`, or to the whole exam's (paper ''); kind '' leaves it out. */
+/** Every file of a placing, wherever it is. */
+function stMaterialsAll(placed) {
+  return [...placed.loose, ...(placed.left || []), ...ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k]), ...Object.values(placed.papers).flatMap((p) => ST_MATERIAL_PAPER_KINDS.flatMap((k) => p[k]))];
+}
+
+/** A file he placed by hand: moved from where it was to `paper`'s `kind`, or to the whole exam's (paper ''); kind '' leaves it out (to `left`). */
 function stMaterialsMove(placed, file, paper, kind) {
   const same = (x) => (x.rel || x.name) === (file.rel || file.name);
   const strip = (list) => { const i = list.findIndex(same); if (i >= 0) list.splice(i, 1); };
   for (const p of Object.values(placed.papers)) for (const k of ST_MATERIAL_PAPER_KINDS) strip(p[k]);
   for (const k of ST_MATERIAL_WHOLE_KINDS) strip(placed.whole[k]);
   strip(placed.loose);
-  if (!kind) return placed;
+  if (!placed.left) placed.left = [];
+  strip(placed.left);
+  if (!kind) { placed.left.push(file); return placed; }
   if (ST_MATERIAL_WHOLE_KINDS.includes(kind)) placed.whole[kind].push(file);
   else if (paper && placed.papers[paper] && ST_MATERIAL_PAPER_KINDS.includes(kind)) placed.papers[paper][kind].push(file);
   else placed.loose.push(file);
@@ -5614,16 +5622,17 @@ async function stStudyMarked(arg) {
 
 /** The files a syllabus can be (.pdf, .md, .markdown, .txt), four folders down, as paths from the workspace's root, in name order. */
 async function stWorkspaceDocuments() {
-  return (await stWorkspaceFilesUnder([''], 4, 600)).filter((f) => ['pdf', 'md', 'markdown', 'txt'].includes(stMaterialExt(f.name))).map((f) => f.rel);
+  return (await stWorkspaceFilesUnder([''], 4, 600, (name) => ['pdf', 'md', 'markdown', 'txt'].includes(stMaterialExt(name)))).map((f) => f.rel);
 }
 
 /**
  * Every file under the folders (paths from the workspace's root), six
- * folders down, at most `max` in all: [{ name, rel }] in path order. Dot
+ * folders down, at most `max` in all of those `keep` takes (every file when
+ * none is given; the others are never counted): [{ name, rel }] in path order. Dot
  * names and node_modules are left out; a folder that cannot be read gives
  * nothing.
  */
-async function stWorkspaceFilesUnder(folders, depthMax = 6, max = 3000) {
+async function stWorkspaceFilesUnder(folders, depthMax = 6, max = 3000, keep = null) {
   const fs = _api.workspace && _api.workspace.fs;
   const root = stWorkspaceRoot();
   if (!fs || typeof fs.readdir !== 'function' || !root) return [];
@@ -5639,7 +5648,7 @@ async function stWorkspaceFilesUnder(folders, depthMax = 6, max = 3000) {
       if (!name || name.startsWith('.') || name === 'node_modules') continue;
       const childRel = rel ? `${rel}/${name}` : name;
       if (ent.type === ST_FS_DIRECTORY) await walk(childRel, depth + 1);
-      else if (!seen.has(childRel) && found.length < max) { seen.add(childRel); found.push({ name, rel: childRel }); }
+      else if (!seen.has(childRel) && found.length < max && (!keep || keep(name))) { seen.add(childRel); found.push({ name, rel: childRel }); }
     }
   };
   for (const f of folders || []) await walk(stUnitSlashes(String(f || '')).replace(/^\/+|\/+$/g, ''), 0);
@@ -10636,13 +10645,16 @@ function injectStyles() {
 .st-subj__folders { display: flex; flex-wrap: wrap; gap: var(--px-space-2); padding-left: calc(112px + var(--px-space-3)); }
 .st-subj__folders[hidden] { display: none; }
 .st-subj__chip { display: inline-flex; align-items: center; gap: var(--px-space-1); padding: 0 var(--px-space-1) 0 var(--px-space-2); border-radius: var(--px-radius-md); background: var(--px-bg-inset); font-size: var(--px-text-sm); color: var(--px-text-secondary); }
-.st-subj__read { display: grid; gap: var(--px-space-4); max-height: 38vh; overflow-y: auto; padding-right: var(--px-space-2); }
+.st-subj__read { display: grid; gap: var(--px-space-4); }
 .st-subj__group { display: grid; gap: var(--px-space-2); }
 .st-subj__paper { display: grid; gap: 2px; padding: var(--px-space-1) 0; }
 .st-subj__pname { font-weight: 600; color: var(--px-text); margin-right: var(--px-space-2); }
 .st-subj__ptitle { color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .st-subj__link { font-size: var(--px-text-xs); color: var(--px-accent-text); overflow-wrap: anywhere; }
 .st-subj__file { font-size: var(--px-text-sm); color: var(--px-text-secondary); }
+.st-subj__file .px-icon-btn, .st-subj__file button { vertical-align: middle; margin-left: var(--px-space-1); }
+.st-subj__status { font-size: var(--px-text-xs); color: var(--px-text-muted); }
+.st-subj__status:empty { display: none; }
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
@@ -15345,10 +15357,18 @@ async function renderNewSubject(host, route, ctx) {
   const documents = await stWorkspaceDocuments();
   if (ctx.disposed()) return;
   // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folders: [], questions: '', columns: [], mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [] };
+  const st = { name: '', folders: [], questions: '', columns: [], mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
   const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
-    removeFolder: (f) => { st.folders = st.folders.filter((x) => x !== f); return place(); },
-    placeFile: (rel) => { const all = st.placed ? [...st.placed.loose, ...Object.values(st.placed.whole).flat()] : []; const f = all.find((x) => x.rel === rel); const btn = chips.ownerDocument.querySelector(`[data-st-place="${CSS.escape(rel)}"]`); if (f && btn) placeMenu(btn, f); } };
+    removeFolder: async (f) => {
+      const i = st.folders.indexOf(f);
+      st.folders = st.folders.filter((x) => x !== f);
+      tell(`${f} removed.`);
+      await place();
+      // The focus goes to the chip that took its place, else to the folder list.
+      const next = chips.querySelectorAll('button')[Math.min(Math.max(i, 0), st.folders.length - 1)];
+      (next || folderButton()).focus();
+    },
+    placeFile: (rel) => { const all = st.placed ? stMaterialsAll(st.placed) : []; const f = all.find((x) => x.rel === rel); const btn = chips.ownerDocument.querySelector(`[data-st-place="${CSS.escape(rel)}"]`); if (f && btn) placeMenu(btn, f); } };
   _stSubjectSheet = sheetActions;
   ctx.add({ dispose: () => { if (_stSubjectSheet === sheetActions) _stSubjectSheet = null; if (st.made) _stSubjectOpener = null; } });
 
@@ -15402,7 +15422,10 @@ async function renderNewSubject(host, route, ctx) {
     id: 'study.subject.folder', label: 'Add a materials folder', items: [{ value: '', label: 'Choose a Folder' }, ...workspaceFolders.map((f) => ({ value: f, label: f }))], value: '', onChange: (v) => void addFolder(v) });
   ctx.add(folderSel);
   const chips = _api.ui.createBlock(bd, 'div', { className: 'st-subj__folders' });
-  const out = _api.ui.createBlock(bd, 'div', { className: 'st-subj__read', attrs: { 'aria-live': 'polite' } });
+  // What a screen reader hears is one short line of what changed, never the list redrawn.
+  const status = _api.ui.createBlock(bd, 'div', { className: 'st-subj__status', attrs: { 'aria-live': 'polite', role: 'status' } });
+  const tell = (text) => { status.textContent = text; };
+  const out = _api.ui.createBlock(bd, 'div', { className: 'st-subj__read' });
 
   let readToken = null;
   ctx.add({ dispose: () => { if (readToken) readToken.cancelled = true; } });
@@ -15422,7 +15445,11 @@ async function renderNewSubject(host, route, ctx) {
       const syllabus = await stReadSyllabus(rel, token);
       if (ctx.disposed() || token.cancelled) return;
       st.syllabus = syllabus;
-      if (syllabus.name) name.value = syllabus.name;
+      // His own name stays: the syllabus's fills the field only while it is empty or holds the last one read.
+      const typed = String(name.value || '').trim();
+      if (syllabus.name && (!typed || typed === st.nameRead)) { name.value = syllabus.name; st.nameRead = syllabus.name; }
+      const n = stSyllabusPapers(syllabus).length;
+      tell(`${n} ${n === 1 ? 'reading' : 'readings'} in ${syllabus.sections.length} ${syllabus.sections.length === 1 ? 'section' : 'sections'}.`);
     } catch (err) {
       if (ctx.disposed() || token.cancelled || stIsStopped(err)) return;
       st.readError = stSentence(stErrText(err));
@@ -15441,25 +15468,45 @@ async function renderNewSubject(host, route, ctx) {
 
   /** Every file of the folders placed against the readings, his own placings put back on top. */
   async function place() {
-    st.placed = null;
+    const seq = ++st.placeSeq;
+    st.placing = true;
+    let placed = null;
     if (st.syllabus && st.folders.length) {
       const files = await stWorkspaceFilesUnder(st.folders);
-      if (ctx.disposed()) return;
-      const placed = stMaterialsPlace(files, stSyllabusPapers(st.syllabus));
+      // A newer call (a folder added or removed meanwhile) has the last word.
+      if (ctx.disposed() || seq !== st.placeSeq) return;
+      placed = stMaterialsPlace(files, stSyllabusPapers(st.syllabus));
       for (const m of st.moves) {
-        const all = [...placed.loose, ...Object.values(placed.whole).flat(), ...Object.values(placed.papers).flatMap((p) => Object.values(p).flat())];
-        const file = all.find((f) => f.rel === m.rel);
+        const file = stMaterialsAll(placed).find((f) => f.rel === m.rel);
         if (file) stMaterialsMove(placed, file, m.paper, m.kind);
       }
-      st.placed = placed;
     }
+    st.placed = placed;
+    st.placing = false;
     paint();
+    if (placed) { const all = stMaterialsAll(placed).length; tell(`${all - placed.loose.length - placed.left.length} of ${all} files placed${placed.loose.length ? `, ${placed.loose.length} for you to place` : ''}.`); }
   }
+
+  /** After a redraw took away the control that had the focus: the same file's control, else `fallback`. Run after the menu has closed. */
+  const refocus = (rel, fallback) => setTimeout(() => {
+    if (ctx.disposed() || sheet.contains(document.activeElement) && document.activeElement !== sheet) return;
+    const again = rel ? sheet.querySelector(`[data-st-place="${CSS.escape(rel)}"]`) : null;
+    const to = again || (fallback && fallback());
+    if (to) to.focus();
+  }, 0);
+  const folderButton = () => folderSel.element.querySelector('button');
 
   function placeMenu(btn, file) {
     const papers = stSyllabusPapers(st.syllabus);
     const kind = stMaterialPaperKind(file.name);
-    const put = (paper, k) => { st.moves = st.moves.filter((m) => m.rel !== file.rel); st.moves.push({ rel: file.rel, paper, kind: k }); stMaterialsMove(st.placed, file, paper, k); paint(); };
+    const put = (paper, k) => {
+      st.moves = st.moves.filter((m) => m.rel !== file.rel);
+      st.moves.push({ rel: file.rel, paper, kind: k });
+      stMaterialsMove(st.placed, file, paper, k);
+      paint();
+      tell(k ? `${file.name}: ${paper ? `${paper}, ` : ''}${ST_MATERIAL_LABELS[k]}.` : `${file.name} left out.`);
+      refocus(file.rel, folderButton);
+    };
     _api.ui.showContextMenu(btn, [
       ...papers.map((p) => ({ label: p.name, onSelect: () => put(p.name, kind) })),
       { separator: true },
@@ -15469,10 +15516,14 @@ async function renderNewSubject(host, route, ctx) {
     ], { anchorPosition: 'below' });
   }
 
+  /** A file where it was placed, with the control that moves it elsewhere or leaves it out. */
   const fileLine = (host, kind, file) => {
     const line = _api.ui.createBlock(host, 'div', { className: 'st-subj__file' });
     _api.ui.createBlock(line, 'span', { className: 'st-subj__kind', text: ST_MATERIAL_LABELS[kind] });
     _api.ui.createBlock(line, 'span', { className: 'st-subj__fname', text: file.name, attrs: { title: file.rel } });
+    const btn = _api.ui.createIconButton(line, { icon: 'folder-input', title: `Place ${file.name}…`, size: 'sm', command: 'study.subject.placeFile', args: [file.rel] });
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.dataset.stPlace = file.rel;
   };
 
   function paint() {
@@ -15498,11 +15549,12 @@ async function renderNewSubject(host, route, ctx) {
         _api.ui.createSectionLabel(box, 'For the whole exam');
         for (const { f, k } of whole) fileLine(box, k, f);
       }
-      if (placed.loose.length) {
-        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': 'Not placed' } });
-        _api.ui.createSectionLabel(box, 'Not placed');
-        _api.ui.createBlock(box, 'div', { className: 'st-subj__hint', text: 'Place each one, or leave it out.' });
-        for (const f of placed.loose) {
+      const looseGroup = (files, label, hint) => {
+        if (!files.length) return;
+        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': label } });
+        _api.ui.createSectionLabel(box, label);
+        _api.ui.createBlock(box, 'div', { className: 'st-subj__hint', text: hint });
+        for (const f of files) {
           const row = _api.ui.createBlock(box, 'div', { className: 'st-subj__loose' });
           _api.ui.createBlock(row, 'span', { className: 'st-subj__fname', text: f.name, attrs: { title: f.rel } });
           const btn = _api.ui.createButton(row, { label: 'Place…', icon: 'folder-input', kind: 'ghost', size: 'sm', command: 'study.subject.placeFile', args: [f.rel] });
@@ -15510,7 +15562,9 @@ async function renderNewSubject(host, route, ctx) {
           btn.dataset.stPlace = f.rel;
           btn.setAttribute('aria-haspopup', 'menu');
         }
-      }
+      };
+      looseGroup(placed.loose, 'Not placed', 'Place each one, or leave it out.');
+      looseGroup(placed.left, 'Left out', 'Not part of the subject. Place one to bring it back.');
     }
     for (const sec of st.syllabus.sections) {
       const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': sec.title || 'Readings' } });
@@ -15578,6 +15632,7 @@ async function renderNewSubject(host, route, ctx) {
     const title = String(name.value || '').trim() || String((st.syllabus && st.syllabus.name) || '').trim();
     if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
     if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
+    if (st.placing) { say('The folders are still being read. Try again in a moment.'); return; }
     if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
     if (st.mapping) {
       const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);
@@ -19199,7 +19254,7 @@ export const __testables = {
   ST_SUBJECT_ROLES, ST_SUBJECT_ROLE_LABELS, ST_SUBJECT_KEPT,
   stSubjectColumns, stSubjectRoleColumn, stSubjectGuessMapping, stSubjectResultCell, stSubjectMeansRight, stSubjectResultOfItem,
   stSubjectUnitNames, stSubjectCounts, stSubjectUnitChanges, stSubjectItems, stSubjectUnitsFromListing,
-  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
+  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
   stSubjectLocalDate, stSubjectLocalDateTime, stSubjectMinutes, stSubjectLogValues,
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,

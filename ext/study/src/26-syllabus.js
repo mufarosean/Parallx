@@ -10,16 +10,17 @@
 
 /** The files a syllabus can be (.pdf, .md, .markdown, .txt), four folders down, as paths from the workspace's root, in name order. */
 async function stWorkspaceDocuments() {
-  return (await stWorkspaceFilesUnder([''], 4, 600)).filter((f) => ['pdf', 'md', 'markdown', 'txt'].includes(stMaterialExt(f.name))).map((f) => f.rel);
+  return (await stWorkspaceFilesUnder([''], 4, 600, (name) => ['pdf', 'md', 'markdown', 'txt'].includes(stMaterialExt(name)))).map((f) => f.rel);
 }
 
 /**
  * Every file under the folders (paths from the workspace's root), six
- * folders down, at most `max` in all: [{ name, rel }] in path order. Dot
+ * folders down, at most `max` in all of those `keep` takes (every file when
+ * none is given; the others are never counted): [{ name, rel }] in path order. Dot
  * names and node_modules are left out; a folder that cannot be read gives
  * nothing.
  */
-async function stWorkspaceFilesUnder(folders, depthMax = 6, max = 3000) {
+async function stWorkspaceFilesUnder(folders, depthMax = 6, max = 3000, keep = null) {
   const fs = _api.workspace && _api.workspace.fs;
   const root = stWorkspaceRoot();
   if (!fs || typeof fs.readdir !== 'function' || !root) return [];
@@ -35,7 +36,7 @@ async function stWorkspaceFilesUnder(folders, depthMax = 6, max = 3000) {
       if (!name || name.startsWith('.') || name === 'node_modules') continue;
       const childRel = rel ? `${rel}/${name}` : name;
       if (ent.type === ST_FS_DIRECTORY) await walk(childRel, depth + 1);
-      else if (!seen.has(childRel) && found.length < max) { seen.add(childRel); found.push({ name, rel: childRel }); }
+      else if (!seen.has(childRel) && found.length < max && (!keep || keep(name))) { seen.add(childRel); found.push({ name, rel: childRel }); }
     }
   };
   for (const f of folders || []) await walk(stUnitSlashes(String(f || '')).replace(/^\/+|\/+$/g, ''), 0);
