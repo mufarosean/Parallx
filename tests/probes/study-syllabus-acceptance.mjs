@@ -351,7 +351,19 @@ function installPageHelpers() {
     if (!/^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)) { const t = norm(n.textContent); if (t) return t; }
     return norm(n.getAttribute('title')) || '';
   };
+  // Where to click: a person scrolls to what they click, so an element clipped by a scrolling part of the page
+  // (the sheet's own list) is scrolled into that part's view first, and one out of the window as before.
   const point = (n) => {
+    for (let a = n.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      const sy = /(auto|scroll)/.test(cs.overflowY) && a.scrollHeight > a.clientHeight;
+      const sx = /(auto|scroll)/.test(cs.overflowX) && a.scrollWidth > a.clientWidth;
+      if (!sy && !sx) continue;
+      const r = n.getBoundingClientRect(); const b = a.getBoundingClientRect();
+      const cy = r.y + r.height / 2; const cx = r.x + r.width / 2;
+      if (sy && (cy < b.top || cy > b.bottom)) a.scrollTop += cy - (b.top + b.height / 2);
+      if (sx && (cx < b.left || cx > b.right)) a.scrollLeft += cx - (b.left + b.width / 2);
+    }
     let r = n.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) { n.scrollIntoView({ block: 'center', inline: 'center' }); r = n.getBoundingClientRect(); }
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
