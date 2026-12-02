@@ -3184,7 +3184,11 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
   // What the days that stand hold now counts as placed: only the rest is shared by the days that are Study's.
   const fixed = new Map();
   for (const [date, s] of byDate) if (s.kept || s.frozen) fixed.set(date, String(stPlanCell(s.row.values || {}, 'Tasks') ?? ''));
-  const tasks = placing ? stPlanTasks(rules, days, { ...placing, fixed }) : null;
+  const tasks = placing ? stPlanTasks(rules, days, { ...placing, fixed, today }) : null;
+  // A day he changed keeps its Tasks while it is still a study day of a phase with work; one he took the hours
+  // from, or moved out of such a phase, holds none (its work is placed again on the others).
+  const working = new Set((rules.phases || []).filter((p) => p.kind === 'Study' && p.work).map((p) => p.name));
+  const stillWorks = (d) => d.type === 'Study' && d.planned > 0 && working.has(d.phase);
   const next = {};
   // A row left as it is keeps its record (a day he kept outside the dates comes back as his).
   for (const s of seen) if (prior[s.row.pageId] && !removes.includes(s.row.pageId) && byDate.get(s.date) !== s) next[s.row.pageId] = prior[s.row.pageId];
@@ -3196,6 +3200,7 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
       : { Date: d.date, Type: d.type, Phase: d.phase, Work: d.work, Floor: d.floor, Standard: d.standard, Stretch: d.stretch, Planned: d.planned, Running: d.running };
     if (done) want.Done = stPlanRound(done.get(d.date) || 0);
     if (tasks && !stands) want.Tasks = tasks.get(d.date) || '';
+    else if (tasks && d.kept && !stillWorks(d)) want.Tasks = '';
     const s = byDate.get(d.date);
     if (!s) {
       for (const c of missing) delete want[c];
@@ -4084,7 +4089,7 @@ function stPlanTaskWords(work, unit, piece, whole) {
  * words stPlanTaskWords writes, so a day that stands counts as done.
  */
 function stPlanCovered(work, texts) {
-  const nums = new Map(); const whole = new Set(); const exams = new Set();
+  const nums = new Map(); const whole = new Set(); const exams = new Set(); let count = 0;
   const take = (unit, a, b) => { if (!nums.has(unit)) nums.set(unit, new Set()); for (let n = a; n <= b; n++) nums.get(unit).add(n); };
   const range = '(?:pages (\\d+) to (\\d+)|p\\. (\\d+)|problems (\\d+) to (\\d+)|problem (\\d+))';
   const forms = {
@@ -4095,6 +4100,7 @@ function stPlanCovered(work, texts) {
   for (const text of texts) {
     for (const part of String(text || '').split('; ').map((x) => x.trim()).filter(Boolean)) {
       if (work === 'Practice Exams') { const m = /^Practice exam: (.+)$/.exec(part); if (m) exams.add(m[1]); continue; }
+      if (work === 'Mixed' || work === 'Hard Ones') { const m = /^(\d+) (?:mixed|hard) problems?$/.exec(part); if (m) count += Number(m[1]); continue; }
       const f = forms[work];
       if (!f) continue;
       const m = f[0].exec(part);
@@ -4103,7 +4109,7 @@ function stPlanCovered(work, texts) {
       if (w) whole.add(w[1]);
     }
   }
-  return { nums, whole, exams };
+  return { nums, whole, exams, count };
 }
 
 /**
@@ -4115,14 +4121,15 @@ function stPlanCovered(work, texts) {
  * hours whose Phase is the phase's name. What the days that stand cover
  * counts as placed; the rest is shared by the other days by their hours.
  */
-function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map() } = {}) {
+function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), today = '' } = {}) {
   const lines = new Map();
   const add = (date, text) => { if (text) lines.set(date, [...(lines.get(date) || []), text]); };
   const phases = (rules.phases || []).filter((p) => p.kind === 'Study' && p.work && p.start && p.end && p.start <= p.end);
   for (const ph of phases) {
     const all = days.filter((d) => d.type === 'Study' && d.planned > 0 && d.phase === ph.name && d.date >= ph.start && d.date <= ph.end);
     const stand = all.filter((d) => d.kept || d.frozen);
-    const pdays = all.filter((d) => !d.kept && !d.frozen);
+    // A day gone by takes no new work: what it did not get is shared by the days still to come.
+    const pdays = all.filter((d) => !d.kept && !d.frozen && !(today && d.date < today));
     if (!pdays.length) continue;
     const covered = stPlanCovered(ph.work, stand.map((d) => fixed.get(d.date) || ''));
     const weights = pdays.map((d) => d.planned);
@@ -4148,13 +4155,15 @@ function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map() } 
       stPlanSpread(runs.map((r) => r.size), weights).forEach((pieces, k) => {
         for (const p of pieces) {
           const r = runs[p.item];
-          add(pdays[k].date, stPlanTaskWords(ph.work, units[r.unit].name, { from: r.start + p.from - 1, to: r.start + p.to - 1 }, r.whole));
+          const words = stPlanTaskWords(ph.work, units[r.unit].name, { from: r.start + p.from - 1, to: r.start + p.to - 1 }, r.whole);
+          // A unit with no count is one task: where its share runs over a day, the next day says it goes on.
+          add(pdays[k].date, r.whole && p.from > 1 ? `${words}, continued` : words);
         }
       });
     } else if (ph.work === 'Mixed' || ph.work === 'Hard Ones') {
-      const total = units.reduce((a, u) => a + Math.max(0, Math.floor(Number(ph.work === 'Mixed' ? u.problems : u.hard) || 0)), 0);
+      const total = Math.max(0, units.reduce((a, u) => a + Math.max(0, Math.floor(Number(ph.work === 'Mixed' ? u.problems : u.hard) || 0)), 0) - covered.count);
       const word = ph.work === 'Mixed' ? 'mixed' : 'hard';
-      if (!total) { for (const d of pdays) add(d.date, ph.work === 'Mixed' ? 'Problems, mixed' : 'The hard ones'); continue; }
+      if (!total) { if (!covered.count) for (const d of pdays) add(d.date, ph.work === 'Mixed' ? 'Problems, mixed' : 'The hard ones'); continue; }
       stPlanSpread([total], weights).forEach((pieces, k) => {
         const n = pieces.reduce((a, p) => a + p.to - p.from + 1, 0);
         if (n) add(pdays[k].date, `${n} ${word} ${n === 1 ? 'problem' : 'problems'}`);
@@ -7308,6 +7317,9 @@ function stPlanWatch(context, plan, token = stActivation(), { ensure = true } = 
   _stPlans.set(plan.id, st);
   const hear = (id) => { if (id) st.listeners.push(stOwn(context, token, door.onDidChange(id, (e) => { if (stIsCurrent(token) && _stPlans.get(plan.id) === st) stPlanTouched(st, e && e.kind); }))); };
   for (const [key] of ST_PLAN_DBS) hear(plan[key]);
+  // What the tools report of the units (problems, the hard ones) arrives after the start: the work is placed again.
+  const offProgress = bus.on('progress', () => { if (stIsCurrent(token) && _stPlans.get(plan.id) === st) stPlanTouched(st); });
+  st.listeners.push({ dispose: () => stOff(offProgress) });
   // Its subject's Work Log (Done), and its Units and Materials (what the work placed on the days is made of).
   void db.get('SELECT log_db, units_db, materials_db FROM st_subjects WHERE id = ?', [plan.subjectId]).then((s) => { if (s && _stPlans.get(plan.id) === st) for (const id of [s.log_db, s.units_db, s.materials_db]) hear(String(id || '')); }).catch(() => {});
   void stPlanEnqueue(st, () => stPlanFlush(st));

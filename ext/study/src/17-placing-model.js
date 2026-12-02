@@ -63,7 +63,7 @@ function stPlanTaskWords(work, unit, piece, whole) {
  * words stPlanTaskWords writes, so a day that stands counts as done.
  */
 function stPlanCovered(work, texts) {
-  const nums = new Map(); const whole = new Set(); const exams = new Set();
+  const nums = new Map(); const whole = new Set(); const exams = new Set(); let count = 0;
   const take = (unit, a, b) => { if (!nums.has(unit)) nums.set(unit, new Set()); for (let n = a; n <= b; n++) nums.get(unit).add(n); };
   const range = '(?:pages (\\d+) to (\\d+)|p\\. (\\d+)|problems (\\d+) to (\\d+)|problem (\\d+))';
   const forms = {
@@ -74,6 +74,7 @@ function stPlanCovered(work, texts) {
   for (const text of texts) {
     for (const part of String(text || '').split('; ').map((x) => x.trim()).filter(Boolean)) {
       if (work === 'Practice Exams') { const m = /^Practice exam: (.+)$/.exec(part); if (m) exams.add(m[1]); continue; }
+      if (work === 'Mixed' || work === 'Hard Ones') { const m = /^(\d+) (?:mixed|hard) problems?$/.exec(part); if (m) count += Number(m[1]); continue; }
       const f = forms[work];
       if (!f) continue;
       const m = f[0].exec(part);
@@ -82,7 +83,7 @@ function stPlanCovered(work, texts) {
       if (w) whole.add(w[1]);
     }
   }
-  return { nums, whole, exams };
+  return { nums, whole, exams, count };
 }
 
 /**
@@ -94,14 +95,15 @@ function stPlanCovered(work, texts) {
  * hours whose Phase is the phase's name. What the days that stand cover
  * counts as placed; the rest is shared by the other days by their hours.
  */
-function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map() } = {}) {
+function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), today = '' } = {}) {
   const lines = new Map();
   const add = (date, text) => { if (text) lines.set(date, [...(lines.get(date) || []), text]); };
   const phases = (rules.phases || []).filter((p) => p.kind === 'Study' && p.work && p.start && p.end && p.start <= p.end);
   for (const ph of phases) {
     const all = days.filter((d) => d.type === 'Study' && d.planned > 0 && d.phase === ph.name && d.date >= ph.start && d.date <= ph.end);
     const stand = all.filter((d) => d.kept || d.frozen);
-    const pdays = all.filter((d) => !d.kept && !d.frozen);
+    // A day gone by takes no new work: what it did not get is shared by the days still to come.
+    const pdays = all.filter((d) => !d.kept && !d.frozen && !(today && d.date < today));
     if (!pdays.length) continue;
     const covered = stPlanCovered(ph.work, stand.map((d) => fixed.get(d.date) || ''));
     const weights = pdays.map((d) => d.planned);
@@ -127,13 +129,15 @@ function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map() } 
       stPlanSpread(runs.map((r) => r.size), weights).forEach((pieces, k) => {
         for (const p of pieces) {
           const r = runs[p.item];
-          add(pdays[k].date, stPlanTaskWords(ph.work, units[r.unit].name, { from: r.start + p.from - 1, to: r.start + p.to - 1 }, r.whole));
+          const words = stPlanTaskWords(ph.work, units[r.unit].name, { from: r.start + p.from - 1, to: r.start + p.to - 1 }, r.whole);
+          // A unit with no count is one task: where its share runs over a day, the next day says it goes on.
+          add(pdays[k].date, r.whole && p.from > 1 ? `${words}, continued` : words);
         }
       });
     } else if (ph.work === 'Mixed' || ph.work === 'Hard Ones') {
-      const total = units.reduce((a, u) => a + Math.max(0, Math.floor(Number(ph.work === 'Mixed' ? u.problems : u.hard) || 0)), 0);
+      const total = Math.max(0, units.reduce((a, u) => a + Math.max(0, Math.floor(Number(ph.work === 'Mixed' ? u.problems : u.hard) || 0)), 0) - covered.count);
       const word = ph.work === 'Mixed' ? 'mixed' : 'hard';
-      if (!total) { for (const d of pdays) add(d.date, ph.work === 'Mixed' ? 'Problems, mixed' : 'The hard ones'); continue; }
+      if (!total) { if (!covered.count) for (const d of pdays) add(d.date, ph.work === 'Mixed' ? 'Problems, mixed' : 'The hard ones'); continue; }
       stPlanSpread([total], weights).forEach((pieces, k) => {
         const n = pieces.reduce((a, p) => a + p.to - p.from + 1, 0);
         if (n) add(pdays[k].date, `${n} ${word} ${n === 1 ? 'problem' : 'problems'}`);

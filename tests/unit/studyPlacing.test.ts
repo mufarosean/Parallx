@@ -102,3 +102,46 @@ describe('days that stand', () => {
     expect([...t.entries()]).toEqual([['2027-01-05', 'Practice exam: Exam 2']]);
   });
 });
+
+describe('what review found', () => {
+  const rulesOf = (start: string, exam: string, work: string) => stPlanRules({
+    plan: { 'Start Date': start, 'Exam Date': exam, Following: 'Standard' },
+    week: [{ pageId: 'w', title: 'Every Day', values: { Days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], Account: 'Personal', Standard: 2 } }],
+    phases: [{ pageId: 'p', title: 'Read It', values: { Kind: 'Study', Start: start, End: '2027-01-31', Work: work } }],
+  });
+  const record = (rows: Array<{ pageId: string; values: Record<string, unknown> }>) => Object.fromEntries(rows.map((r) => [r.pageId, { Type: r.values.Type, Phase: r.values.Phase, Work: r.values.Work, Floor: r.values.Floor, Standard: r.values.Standard, Stretch: r.values.Stretch, Edited: false }]));
+  const placing = { units: [{ name: 'Mack (1994)', pages: 6 }], exams: [] };
+
+  it('a day before today with no row yet takes no work: the days to come share it all', () => {
+    const r = stPlanReconcile({ rules: rulesOf('2027-01-04', '2027-01-08', 'Read'), rows: [], today: '2027-01-06', placing });
+    const t = Object.fromEntries(r.adds.map((a: { date: string; values: { Tasks: unknown } }) => [a.date, a.values.Tasks]));
+    expect([t['2027-01-04'], t['2027-01-05']]).toEqual([null, null]);
+    expect([t['2027-01-06'], t['2027-01-07']]).toEqual(['Read Mack (1994), pages 1 to 3', 'Read Mack (1994), pages 4 to 6']);
+  });
+
+  it('a day he took the hours from holds no tasks, and its work goes to the others', () => {
+    const rules = rulesOf('2027-01-04', '2027-01-07', 'Read');
+    const first = stPlanReconcile({ rules, rows: [], placing });
+    const rows = first.adds.map((a: { title: string; values: Record<string, unknown> }, i: number) => ({ pageId: `d${i}`, title: a.title, values: { ...a.values } }));
+    const written = record(rows);
+    rows[0].values = { ...rows[0].values, Type: 'Rest', Standard: 0 };
+    const again = stPlanReconcile({ rules, rows, written, placing });
+    const byId = Object.fromEntries(again.updates.map((u: { pageId: string; values: Record<string, unknown> }) => [u.pageId, u.values]));
+    expect(byId.d0.Tasks).toBe(null);
+    expect([byId.d1.Tasks, byId.d2.Tasks]).toEqual(['Read Mack (1994), pages 1 to 3', 'Read Mack (1994), pages 4 to 6']);
+  });
+
+  it('mixed problems that days gone by hold are not given again', () => {
+    const days = ['04', '05', '06', '07'].map((d, i) => ({ date: `2027-01-${d}`, planned: 1, phase: 'P', type: 'Study', ...(i < 2 ? { frozen: true } : {}) }));
+    const fixed = new Map([['2027-01-04', '10 mixed problems'], ['2027-01-05', '10 mixed problems']]);
+    const t = stPlanTasks({ phases: [phase('Mixed')] }, days, { units: [{ name: 'A', problems: 40 }], fixed });
+    expect([t.get('2027-01-06'), t.get('2027-01-07')]).toEqual(['10 mixed problems', '10 mixed problems']);
+  });
+
+  it('a unit with no count is named once; the day its share runs into says it goes on', () => {
+    const days = ['04', '05', '06', '07'].map((d) => ({ date: `2027-01-${d}`, planned: 1, phase: 'P', type: 'Study' }));
+    const t = stPlanTasks({ phases: [phase('Read')] }, days, { units: [{ name: 'Mack (1994)', pages: 12 }, { name: 'Venter (1998)', pages: 7 }, { name: 'Clark (2003)', pages: 0 }] });
+    const clark = [...t.values()].join('; ').split('; ').filter((x) => x.startsWith('Read Clark'));
+    expect(clark).toEqual(['Read Clark (2003)', 'Read Clark (2003), continued']);
+  });
+});

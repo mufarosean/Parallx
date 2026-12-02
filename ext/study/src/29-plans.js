@@ -346,6 +346,9 @@ function stPlanWatch(context, plan, token = stActivation(), { ensure = true } = 
   _stPlans.set(plan.id, st);
   const hear = (id) => { if (id) st.listeners.push(stOwn(context, token, door.onDidChange(id, (e) => { if (stIsCurrent(token) && _stPlans.get(plan.id) === st) stPlanTouched(st, e && e.kind); }))); };
   for (const [key] of ST_PLAN_DBS) hear(plan[key]);
+  // What the tools report of the units (problems, the hard ones) arrives after the start: the work is placed again.
+  const offProgress = bus.on('progress', () => { if (stIsCurrent(token) && _stPlans.get(plan.id) === st) stPlanTouched(st); });
+  st.listeners.push({ dispose: () => stOff(offProgress) });
   // Its subject's Work Log (Done), and its Units and Materials (what the work placed on the days is made of).
   void db.get('SELECT log_db, units_db, materials_db FROM st_subjects WHERE id = ?', [plan.subjectId]).then((s) => { if (s && _stPlans.get(plan.id) === st) for (const id of [s.log_db, s.units_db, s.materials_db]) hear(String(id || '')); }).catch(() => {});
   void stPlanEnqueue(st, () => stPlanFlush(st));

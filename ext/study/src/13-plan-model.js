@@ -543,7 +543,11 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
   // What the days that stand hold now counts as placed: only the rest is shared by the days that are Study's.
   const fixed = new Map();
   for (const [date, s] of byDate) if (s.kept || s.frozen) fixed.set(date, String(stPlanCell(s.row.values || {}, 'Tasks') ?? ''));
-  const tasks = placing ? stPlanTasks(rules, days, { ...placing, fixed }) : null;
+  const tasks = placing ? stPlanTasks(rules, days, { ...placing, fixed, today }) : null;
+  // A day he changed keeps its Tasks while it is still a study day of a phase with work; one he took the hours
+  // from, or moved out of such a phase, holds none (its work is placed again on the others).
+  const working = new Set((rules.phases || []).filter((p) => p.kind === 'Study' && p.work).map((p) => p.name));
+  const stillWorks = (d) => d.type === 'Study' && d.planned > 0 && working.has(d.phase);
   const next = {};
   // A row left as it is keeps its record (a day he kept outside the dates comes back as his).
   for (const s of seen) if (prior[s.row.pageId] && !removes.includes(s.row.pageId) && byDate.get(s.date) !== s) next[s.row.pageId] = prior[s.row.pageId];
@@ -555,6 +559,7 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
       : { Date: d.date, Type: d.type, Phase: d.phase, Work: d.work, Floor: d.floor, Standard: d.standard, Stretch: d.stretch, Planned: d.planned, Running: d.running };
     if (done) want.Done = stPlanRound(done.get(d.date) || 0);
     if (tasks && !stands) want.Tasks = tasks.get(d.date) || '';
+    else if (tasks && d.kept && !stillWorks(d)) want.Tasks = '';
     const s = byDate.get(d.date);
     if (!s) {
       for (const c of missing) delete want[c];
