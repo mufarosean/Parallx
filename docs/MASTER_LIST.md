@@ -2255,9 +2255,16 @@ syllabus:
 - Earlier Study probes on this build: study-record 69 of 72,
   study-usable 58 of 59, study-plan 90 of 92; the same six fail on
   Study before this piece (7.3 to 7.5; 19.2; 10.3, 10.4), so they are
-  not from it. The house rule says a failing check is fixed, not
-  listed: they are the next thing to look at, before piece 2. The runs
-  are in this session's notes only.
+  not from it. Looked at the same day by a verifier that did not build:
+  all six were the probes, not the app, and each probe was corrected
+  with every condition kept: the Days table's Note column and a session
+  row in the sidebar were clipped by their scrollers and the click landed
+  on nothing (`f389a9e1`, `ac682f11`; a person scrolls first); the .txt
+  was opened within 60 ms of Cancel, before Study gave the focus back to
+  the sheet's opener (`62ec6b23`; a person is slower). After: the plan
+  probe's phases 0, 3, 4 and 10, 34 of 34; study-record 72 of 72;
+  study-usable phase 19, 3 of 3. Not rerun: the plan probe's other
+  phases and study-usable's other phases.
 
 *Reported and left (skeptic: real, minor):* chips keep their indent on a
 narrow sheet; the chip is drawn by Study (the kit has no removable
