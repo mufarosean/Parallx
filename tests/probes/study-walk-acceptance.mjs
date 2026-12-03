@@ -1159,7 +1159,10 @@ async function rowMenu(S, name, under = null) {
   await sleep(450);
   return (await S.find('body', /./, '[role="menuitem"], [role="menuitemradio"]')).filter((h) => h.y > 48).map((h) => ({ name: h.name, x: h.x, y: h.y }));
 }
-const F = { name: /^(subject )?name\b/i, questions: /^questions?\b/i };
+// The folder control was "Sources folder" when this probe was written; the syllabus piece (6bb9034e) named it
+// "Add a materials folder" (shown as "Materials"), a folder chosen there added as a chip. Found by either name, as
+// study-syllabus-acceptance finds it; what is asked of it is unchanged (by its verifier, 2026-12-03).
+const F = { name: /^(subject )?name\b/i, questions: /^questions?\b/i, folder: /sources?\b|folder|material/i };
 const CONFIRM = [/^(create|create subject|new subject|add subject)\b/i, /^(continue|next)\b/i, /^(done|ok|save|use|adopt|confirm|finish)\b/i];
 async function pressConfirm(S) {
   for (const re of CONFIRM) {
@@ -1568,7 +1571,7 @@ async function makeSubject(S, { name, questions = null, folder = null }) {
   await sleep(400);
   const nameField = must(await S.field(F.name), 'the Name field of the New Subject sheet');
   await S.click(nameField); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(name);
-  if (folder) { const r = await chooseIn(S, /^sources folder\b/i, exact(folder)); if (!r.ok) throw new Error(`"${folder}" could not be chosen as the Sources folder: ${JSON.stringify(r)}`); }
+  if (folder) { const r = await chooseIn(S, F.folder, exact(folder)); if (!r.ok) throw new Error(`"${folder}" could not be chosen as the Sources folder: ${JSON.stringify(r)}`); }
   if (questions) { const r = await chooseIn(S, F.questions, exact(questions)); if (!r.ok) throw new Error(`"${questions}" could not be chosen as the Questions: ${JSON.stringify(r)}`); }
   await sleep(300);
   let mapped = false;
@@ -1988,7 +1991,7 @@ phase(0, 'The ground the checks stand on (the app as it is today; none of it is 
     S.run('study.newSubject');
     must(await until(() => S.formOpen(), 6000), 'the New Subject sheet');
     await sleep(400);
-    const folder = await S.field(/^sources folder\b/i); const q = await S.field(F.questions);
+    const folder = await S.field(F.folder); const q = await S.field(F.questions);
     const pick = async (f) => { if (!f) return []; if (f.options) return f.options; await S.click(f); await sleep(400); const o = (await S.find('body', /./, MENU_ITEMS)).filter((h) => h.y > 48).map((h) => h.name); await S.page.keyboard.press('Escape'); await sleep(200); return o; };
     const folders = await pick(folder); const banks = await pick(q);
     (await S.press('form', /^cancel$/i, 'button')) || (await S.page.keyboard.press('Escape'));
