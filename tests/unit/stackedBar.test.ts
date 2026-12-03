@@ -217,7 +217,8 @@ describe('createStackedBar', () => {
 });
 
 describe('the bar\'s styles', () => {
-  const css = readFileSync(resolve(__dirname, '../../src/ui/stackedBar.css'), 'utf8');
+  // A Windows checkout has CRLF line ends; the rules read the same either way.
+  const css = readFileSync(resolve(__dirname, '../../src/ui/stackedBar.css'), 'utf8').replace(/\r\n/g, '\n');
   const tokens = readFileSync(resolve(__dirname, '../../src/theme/px-tokens.css'), 'utf8');
   const rule = (selector: string) => {
     const at = css.indexOf(`${selector} {`);

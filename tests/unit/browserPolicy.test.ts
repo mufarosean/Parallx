@@ -281,3 +281,26 @@ describe('tracking links', () => {
     expect(policy.TRACKING_PARAMS.has('utm_source')).toBe(false);
   });
 });
+
+// The YouTube crash of 2026-12-03: Electron 40's main process dies when
+// onBeforeRequest redirects a CORS preflight (electron#52592), so the
+// Browser cancels a preflight it would have redirected.
+describe('beforeRequestAnswer', () => {
+  const redirect = { redirectURL: 'data:text/plain,' };
+  it('turns a redirect of a preflight into a cancel', () => {
+    expect(policy.beforeRequestAnswer({ method: 'OPTIONS' }, redirect)).toEqual({ cancel: true });
+    expect(policy.beforeRequestAnswer({ method: 'options' }, redirect)).toEqual({ cancel: true });
+  });
+  it('leaves every other answer as it was', () => {
+    for (const method of ['GET', 'POST', 'HEAD']) expect(policy.beforeRequestAnswer({ method }, redirect)).toBe(redirect);
+    for (const a of [{}, { cancel: true }, undefined]) expect(policy.beforeRequestAnswer({ method: 'OPTIONS' }, a)).toBe(a);
+  });
+  it('is what every answer of the Browser\'s onBeforeRequest goes through, the ad blocker\'s included', () => {
+    const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../electron/browserBridge.cjs'), 'utf8');
+    const at = src.indexOf('ses.webRequest.onBeforeRequest(');
+    const body = src.slice(at, src.indexOf('ses.webRequest.onBeforeSendHeaders(', at));
+    expect(body).toMatch(/\(details, answer\) => \{\s*const callback = \(r\) => answer\(policy\.beforeRequestAnswer\(details, r\)\);/);
+    expect(body.match(/\banswer\(/g)).toHaveLength(1);
+    expect(body).toMatch(/blocker\.onBeforeRequest\(details, callback\)/);
+  });
+});
