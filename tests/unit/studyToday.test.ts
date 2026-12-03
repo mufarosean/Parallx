@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables } from '../../ext/study/main.js';
 
-const { stTodayWhere, stTodayCarry, stTodayTarget, stTodayParts } = __testables;
+const { stTodayWhere, stTodayCarry, stTodayTarget, stTodayParts, stTodayMarkKey } = __testables;
 const day = (date: string, planned = 3, type = 'Study') => ({ date, planned, type });
 
 describe('where today is in the plan', () => {
@@ -22,7 +22,7 @@ describe('tasks left from the days before', () => {
   it('lists the unticked tasks of the last seven days, oldest first', () => {
     const days = [day('2026-12-30'), day('2027-01-05'), day('2027-01-06'), day('2027-01-07')];
     const tasks = new Map([['2026-12-30', 'Read A, p. 1'], ['2027-01-05', 'Read A, pages 2 to 3; Read B, p. 1'], ['2027-01-06', 'Notes on A'], ['2027-01-07', 'Read C']]);
-    const marks = new Set(['9|2027-01-05|Read A, pages 2 to 3']);
+    const marks = new Set([stTodayMarkKey(9, '2027-01-05', 'Read A, pages 2 to 3')]);
     expect(stTodayCarry(9, days, tasks, marks, '2027-01-07')).toEqual([{ date: '2027-01-05', task: 'Read B, p. 1' }, { date: '2027-01-06', task: 'Notes on A' }]);
   });
 });
@@ -37,5 +37,14 @@ describe('what a task opens', () => {
     expect(stTodayTarget('Practice exam: Practice Exam 1')).toEqual({ kind: 'exam', unit: 'Practice Exam 1', page: 0 });
     expect(stTodayTarget('Mack (1994), problems 1 to 12')).toEqual({ kind: 'problems', unit: 'Mack (1994)', page: 0 });
     expect(stTodayTarget('12 mixed problems')).toBe(null);
+  });
+});
+
+describe('a tick', () => {
+  it('outlives a range or a count the plan moves, not a change of the work', () => {
+    expect(stTodayMarkKey(1, '2027-01-04', '8 hard problems')).toBe(stTodayMarkKey(1, '2027-01-04', '6 hard problems'));
+    expect(stTodayMarkKey(1, '2027-01-04', 'Read Mack (1994), pages 1 to 12')).toBe(stTodayMarkKey(1, '2027-01-04', 'Read Mack (1994), pages 1 to 9'));
+    expect(stTodayMarkKey(1, '2027-01-04', 'Read Mack (1994), pages 1 to 9')).not.toBe(stTodayMarkKey(1, '2027-01-04', 'Notes on Mack (1994), pages 1 to 9'));
+    expect(stTodayMarkKey(1, '2027-01-04', 'Read Mack (1994), p. 2')).not.toBe(stTodayMarkKey(1, '2027-01-05', 'Read Mack (1994), p. 2'));
   });
 });

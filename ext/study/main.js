@@ -4220,8 +4220,23 @@ function stTodayWhere(start, days, today) {
   return { week, day, study: day > 0 };
 }
 
-/** The key of one task's tick. */
-const stTodayMarkKey = (planId, date, task) => `${planId}|${date}|${task}`;
+/**
+ * What a task is, apart from its range or its count: "read|Mack (1994)",
+ * "notes|…", "problems|…", "exam|Practice Exam 1", "mixed", "hard". A tick is
+ * kept by it, so it outlives the plan placing the work again (a range or a
+ * count that moves) but not a change of the work itself.
+ */
+function stTodayTaskId(task) {
+  const t = String(task || '').trim();
+  const target = stTodayTarget(t);
+  if (target) return `${target.kind}|${target.unit}`;
+  if (/^\d+ mixed problems?$|^Problems, mixed$/.test(t)) return 'mixed';
+  if (/^\d+ hard problems?$|^The hard ones$/.test(t)) return 'hard';
+  return t;
+}
+
+/** The key of one task's tick: by what the task is (stTodayTaskId), not its exact words. */
+const stTodayMarkKey = (planId, date, task) => `${planId}|${date}|${stTodayTaskId(task)}`;
 
 /**
  * The tasks of the study days before today, back `back` days, that are not
@@ -7347,7 +7362,7 @@ function stPlanEnqueue(st, fn) {
 }
 
 /** What the tab and the sidebar show of a plan, as one key: a redraw only when it differs. */
-const stPlanShownKey = (st) => JSON.stringify([st.problem, st.synced, st.rules, st.days, st.outside, st.done ? [...st.done] : null, st.pace || null]);
+const stPlanShownKey = (st) => JSON.stringify([st.problem, st.synced, st.rules, st.days, st.outside, st.done ? [...st.done] : null, st.pace || null, st.tasks ? [...st.tasks] : null]);
 
 async function stPlanFlush(st) {
   if (!st.dirty && st.synced) return;
@@ -14981,10 +14996,10 @@ async function stTaskToggle(planId, date, task) {
   const key = stTodayMarkKey(Number(planId), String(date), String(task));
   if (_stTaskMarks.has(key)) {
     _stTaskMarks.delete(key);
-    await db.run('DELETE FROM st_task_marks WHERE plan_id = ? AND date = ? AND task = ?', [Number(planId), String(date), String(task)]);
+    await db.run('DELETE FROM st_task_marks WHERE plan_id = ? AND date = ? AND task = ?', [Number(planId), String(date), stTodayTaskId(task)]);
   } else {
     _stTaskMarks.add(key);
-    await db.run('INSERT OR REPLACE INTO st_task_marks (plan_id, date, task, done_at) VALUES (?, ?, ?, ?)', [Number(planId), String(date), String(task), stNow()]);
+    await db.run('INSERT OR REPLACE INTO st_task_marks (plan_id, date, task, done_at) VALUES (?, ?, ?, ?)', [Number(planId), String(date), stTodayTaskId(task), stNow()]);
   }
   _emitDataChanged();
 }
@@ -15029,7 +15044,12 @@ function registerTodayTasks(context, token) {
   void stTaskMarksLoad(token);
   for (const [id, handler] of [
     ['study.home.tickTask', (planId, date, task) => (planId != null && date && task ? stTaskToggle(planId, date, task) : undefined)],
-    ['study.home.openTask', (planId, task) => (planId != null && task ? stTaskOpen(planId, task) : undefined)],
+    ['study.home.openTask', async (planId, task) => {
+      if (planId == null || !task) return undefined;
+      const opened = await stTaskOpen(planId, task).catch(() => false);
+      if (!opened) await _api.window.showInformationMessage(`Nothing to open for "${task}": its file or page is not in the subject (a guide in the unit's Material, its page in Notes, or the exam in Materials).`);
+      return opened;
+    }],
   ]) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }
 
@@ -15632,7 +15652,14 @@ async function renderHome(host, route, ctx) {
 
     first = false;
     page.scrollTop = scroll;
-    if (focusedId) { const again = Array.from(inner.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === focusedId); if (again) again.focus(); }
+    if (focusedId) {
+      const all = Array.from(inner.querySelectorAll('[data-px-id]'));
+      let again = all.find((n) => n.getAttribute('data-px-id') === focusedId);
+      // A task ticked off a day gone by leaves: the focus goes to the card's first task, not out of the page.
+      const card = /^study\.home\.task\.(\d+)\./.exec(focusedId);
+      if (!again && card) again = all.find((n) => (n.getAttribute('data-px-id') || '').startsWith(`study.home.task.${card[1]}.`)) || inner.querySelector(`[aria-label^="Tasks, "]`);
+      if (again) { if (!again.hasAttribute('tabindex') && again.tagName !== 'BUTTON') again.tabIndex = -1; again.focus(); }
+    }
   }
 
   const home = {
@@ -19795,7 +19822,7 @@ export const __testables = {
   ST_SUBJECT_ROLES, ST_SUBJECT_ROLE_LABELS, ST_SUBJECT_KEPT,
   stSubjectColumns, stSubjectRoleColumn, stSubjectGuessMapping, stSubjectResultCell, stSubjectMeansRight, stSubjectResultOfItem,
   stSubjectUnitNames, stSubjectCounts, stSubjectUnitChanges, stSubjectItems, stSubjectUnitsFromListing,
-  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stTodayWhere, stTodayCarry, stTodayTarget, stTodayParts, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
+  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stTodayWhere, stTodayCarry, stTodayTarget, stTodayParts, stTodayMarkKey, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
   stSubjectLocalDate, stSubjectLocalDateTime, stSubjectMinutes, stSubjectLogValues,
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,

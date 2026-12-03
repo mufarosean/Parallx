@@ -304,7 +304,7 @@ function stPlanEnqueue(st, fn) {
 }
 
 /** What the tab and the sidebar show of a plan, as one key: a redraw only when it differs. */
-const stPlanShownKey = (st) => JSON.stringify([st.problem, st.synced, st.rules, st.days, st.outside, st.done ? [...st.done] : null, st.pace || null]);
+const stPlanShownKey = (st) => JSON.stringify([st.problem, st.synced, st.rules, st.days, st.outside, st.done ? [...st.done] : null, st.pace || null, st.tasks ? [...st.tasks] : null]);
 
 async function stPlanFlush(st) {
   if (!st.dirty && st.synced) return;

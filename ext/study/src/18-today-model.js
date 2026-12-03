@@ -35,8 +35,23 @@ function stTodayWhere(start, days, today) {
   return { week, day, study: day > 0 };
 }
 
-/** The key of one task's tick. */
-const stTodayMarkKey = (planId, date, task) => `${planId}|${date}|${task}`;
+/**
+ * What a task is, apart from its range or its count: "read|Mack (1994)",
+ * "notes|…", "problems|…", "exam|Practice Exam 1", "mixed", "hard". A tick is
+ * kept by it, so it outlives the plan placing the work again (a range or a
+ * count that moves) but not a change of the work itself.
+ */
+function stTodayTaskId(task) {
+  const t = String(task || '').trim();
+  const target = stTodayTarget(t);
+  if (target) return `${target.kind}|${target.unit}`;
+  if (/^\d+ mixed problems?$|^Problems, mixed$/.test(t)) return 'mixed';
+  if (/^\d+ hard problems?$|^The hard ones$/.test(t)) return 'hard';
+  return t;
+}
+
+/** The key of one task's tick: by what the task is (stTodayTaskId), not its exact words. */
+const stTodayMarkKey = (planId, date, task) => `${planId}|${date}|${stTodayTaskId(task)}`;
 
 /**
  * The tasks of the study days before today, back `back` days, that are not

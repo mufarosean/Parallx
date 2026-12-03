@@ -25,10 +25,10 @@ async function stTaskToggle(planId, date, task) {
   const key = stTodayMarkKey(Number(planId), String(date), String(task));
   if (_stTaskMarks.has(key)) {
     _stTaskMarks.delete(key);
-    await db.run('DELETE FROM st_task_marks WHERE plan_id = ? AND date = ? AND task = ?', [Number(planId), String(date), String(task)]);
+    await db.run('DELETE FROM st_task_marks WHERE plan_id = ? AND date = ? AND task = ?', [Number(planId), String(date), stTodayTaskId(task)]);
   } else {
     _stTaskMarks.add(key);
-    await db.run('INSERT OR REPLACE INTO st_task_marks (plan_id, date, task, done_at) VALUES (?, ?, ?, ?)', [Number(planId), String(date), String(task), stNow()]);
+    await db.run('INSERT OR REPLACE INTO st_task_marks (plan_id, date, task, done_at) VALUES (?, ?, ?, ?)', [Number(planId), String(date), stTodayTaskId(task), stNow()]);
   }
   _emitDataChanged();
 }
@@ -73,7 +73,12 @@ function registerTodayTasks(context, token) {
   void stTaskMarksLoad(token);
   for (const [id, handler] of [
     ['study.home.tickTask', (planId, date, task) => (planId != null && date && task ? stTaskToggle(planId, date, task) : undefined)],
-    ['study.home.openTask', (planId, task) => (planId != null && task ? stTaskOpen(planId, task) : undefined)],
+    ['study.home.openTask', async (planId, task) => {
+      if (planId == null || !task) return undefined;
+      const opened = await stTaskOpen(planId, task).catch(() => false);
+      if (!opened) await _api.window.showInformationMessage(`Nothing to open for "${task}": its file or page is not in the subject (a guide in the unit's Material, its page in Notes, or the exam in Materials).`);
+      return opened;
+    }],
   ]) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }
 

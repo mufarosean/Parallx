@@ -562,7 +562,14 @@ async function renderHome(host, route, ctx) {
 
     first = false;
     page.scrollTop = scroll;
-    if (focusedId) { const again = Array.from(inner.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === focusedId); if (again) again.focus(); }
+    if (focusedId) {
+      const all = Array.from(inner.querySelectorAll('[data-px-id]'));
+      let again = all.find((n) => n.getAttribute('data-px-id') === focusedId);
+      // A task ticked off a day gone by leaves: the focus goes to the card's first task, not out of the page.
+      const card = /^study\.home\.task\.(\d+)\./.exec(focusedId);
+      if (!again && card) again = all.find((n) => (n.getAttribute('data-px-id') || '').startsWith(`study.home.task.${card[1]}.`)) || inner.querySelector(`[aria-label^="Tasks, "]`);
+      if (again) { if (!again.hasAttribute('tabindex') && again.tagName !== 'BUTTON') again.tabIndex = -1; again.focus(); }
+    }
   }
 
   const home = {
