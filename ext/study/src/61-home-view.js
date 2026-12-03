@@ -124,7 +124,7 @@ function stHomeModel(today) {
         lookBack: st.plan.lookbackWeek === stPlanAddDays(stHomeMonday(today), -7) ? null : stHomeLookBack(st.days, done, today),
         // Where today is in the plan, the tasks it placed on today (ticked or not), and the ones left from the days before.
         where: stTodayWhere(st.rules.start, st.days, today),
-        tasks: day && day.type === 'Study' ? stTodayParts(st.tasks && st.tasks.get(today)).map((task) => ({ task, done: _stTaskMarks.has(stTodayMarkKey(st.plan.id, today, task)) })) : [],
+        tasks: day && day.type === 'Study' ? ((parts) => { const ids = stTodayIdsOf(parts); return parts.map((task, i) => ({ task, id: ids[i], done: _stTaskMarks.has(stTodayMarkKey(st.plan.id, today, ids[i])) })); })(stTodayParts(st.tasks && st.tasks.get(today))) : [],
         carry: stTodayCarry(st.plan.id, st.days, st.tasks, _stTaskMarks, today),
       };
     }

@@ -50,18 +50,29 @@ function stTodayTaskId(task) {
   return t;
 }
 
-/** The key of one task's tick: by what the task is (stTodayTaskId), not its exact words. */
-const stTodayMarkKey = (planId, date, task) => `${planId}|${date}|${stTodayTaskId(task)}`;
+/**
+ * The ids of a day's tasks, in order: each its stTodayTaskId, and a second
+ * part of the same work on that day (two runs of one unit's pages) "#2",
+ * so each part has its own tick.
+ */
+function stTodayIdsOf(parts) {
+  const seen = new Map();
+  return parts.map((task) => { const id = stTodayTaskId(task); const n = (seen.get(id) || 0) + 1; seen.set(id, n); return n > 1 ? `${id}#${n}` : id; });
+}
+
+/** The key of one tick: the plan, the day and the task's id (stTodayIdsOf), not its exact words. */
+const stTodayMarkKey = (planId, date, id) => `${planId}|${date}|${id}`;
 
 /**
  * The tasks of the study days before today, back `back` days, that are not
- * ticked: [{ date, task }], oldest first, in each day's order.
+ * ticked: [{ date, task, id }], oldest first, in each day's order.
  */
 function stTodayCarry(planId, days, tasks, marks, today, back = ST_TODAY_CARRY_DAYS) {
   const from = stPlanAddDays(today, -back);
   const out = [];
   for (const d of (days || []).filter((x) => x.date < today && x.date >= from).sort((a, b) => (a.date < b.date ? -1 : 1))) {
-    for (const task of stTodayParts(tasks && tasks.get(d.date))) if (!marks.has(stTodayMarkKey(planId, d.date, task))) out.push({ date: d.date, task });
+    const parts = stTodayParts(tasks && tasks.get(d.date));
+    stTodayIdsOf(parts).forEach((id, i) => { if (!marks.has(stTodayMarkKey(planId, d.date, id))) out.push({ date: d.date, task: parts[i], id }); });
   }
   return out;
 }

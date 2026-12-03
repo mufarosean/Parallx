@@ -2407,8 +2407,8 @@ fit (hours against the work at his pace) is not yet said; Today
 PDFs' page counts and his Problems by paper.
 
 **Piece 4 shipped: Today (2026-12-03).** Commits `847e8ed6` (the
-acceptance probe, before the build), `30e875af` (the build), `bfc781ed`
-(what review found, merged with a pull).
+acceptance probe, before the build), `30e875af` (the build), `b5fea28d`
+(what review found), and the claim check's fixes after them.
 
 *What is built.* Study's Home, on each subject's card with a plan:
 - "Week N, Day M" (weeks counted Monday first from the week of the
@@ -2416,16 +2416,18 @@ acceptance probe, before the build), `30e875af` (the build), `bfc781ed`
   and the phase, then today's tasks from Days' Tasks, a line each.
 - Each task has a tick (kept by Study in st_task_marks, migration
   study_012; it survives a restart and Study off and on) and, when it
-  names something, Open: a reading opens the unit's guide PDF at its
-  first page, notes the unit's page in the Notes database, a practice
-  exam its PDF, problems the unit in Study. When there is nothing to
+  names something, Open: a reading opens the unit's guide PDF at the
+  task's first page (page 1 for "…, continued"), notes the unit's page in
+  the Notes database, a practice exam its file, problems the unit in
+  Study (that last one never driven by a probe). When there is nothing to
   open, it says so. "k of n done" counts today's.
 - Tasks of the last seven days left unticked show too, marked "from
   yesterday" or with their weekday; ticked, they leave.
 - A tick is kept by what the task is (reading Mack, notes on Venter, the
   hard problems), so it outlives the plan moving a range or a count, not
-  a change of the work. With tasks shown, the weakest-first list steps
-  aside.
+  a change of the work; a second part of the same work on one day (two
+  runs of one unit's pages) has its own tick. With today's tasks shown,
+  the weakest-first list steps aside (not when only leftovers show).
 
 *How it was checked.* The acceptance probe
 `tests/probes/study-today-acceptance.mjs`, written before the build by
@@ -2439,9 +2441,12 @@ the build, then the skeptic: fixed what it reproduced or traced and said
 matters (Home kept old task words when only the Tasks changed; a tick
 was lost when a range or count moved; Open said nothing when there was
 nothing to open; ticking off the last leftover took the focus out of
-the page). A first fix that held a ticked day's words was undone: the
-probe showed it kept reading on a day made a rest day. Two tests changed
-with the piece: studyPane counts 18 tables and 43 commands.
+the page). Of these, only the tick change has a unit test; the others
+rest on the code. A first fix that held a ticked day's words was undone:
+the probe showed it kept reading on a day made a rest day. The claim
+check then found that keying ticks by what a task is merged two parts of
+one unit on one day into one tick: fixed, with a test. studyPane changed
+with the piece (18 tables, 43 commands); studyToday is new.
 
 *Reported and left (UI review, judged look only):* the phase is said
 twice in the card; "Week N, Day M" is as large as the subject's name; an
@@ -2451,9 +2456,19 @@ leftovers show without a heading and the weakest-first list shows too;
 "k of n done" is likely not announced (its live region is drawn anew).
 These belong to the card's look, to be drawn again with him.
 
-*Found on the way:* study-walk-acceptance fails ten more checks since
-piece 1 (its New Subject step looks for "Sources folder", renamed
-Materials) and five older ones; handed to a verifier.
+*Found on the way:* study-walk-acceptance failed ten more checks since
+piece 1 (its New Subject step looked for "Sources folder", renamed
+Materials) and five older ones. A verifier corrected the probe where it
+was wrong, conditions kept (`8c06eedb` the folder control's wider name,
+`ea05298f` past rows compared only on the dates the probe holds,
+`873af07c` a finger's tap made after the app is in touch mode): 74 of 74.
+Two app problems it found: New Subject opened within a second of closing
+another Study sheet came up behind the old tab (a focus return still
+trying pulled it forward; fixed: a new sheet stops it; phase 0 then
+passed three runs of three); and the first touch after using the mouse
+reflows the sidebar's rows under the finger, so the tap can land on
+another row (core frame, reported, not fixed). getting-around-study:
+78 of 78.
 
 
 

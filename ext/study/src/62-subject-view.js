@@ -97,9 +97,12 @@ async function stCmdSubjectActions(arg) {
 let _stSubjectSheet = null;
 /** What had the focus when a sheet was asked for (New Subject…, a subject's or a unit's row, any Study… button). */
 let _stSubjectOpener = null;
+/** Counts sheets asked for: a focus return still trying for a closed sheet stops when another is asked for. */
+let _stOpenerGen = 0;
 
 /** Remember where he was as a sheet opens: the focus goes back there when the sheet closes with nothing started (stSheetFrame). */
 function stNoteSheetOpener() {
+  _stOpenerGen++;
   const from = typeof document !== 'undefined' ? document.activeElement : null;
   // And the tab he was in: closing the sheet's tab brings forward the tab beside it, which need not be his (Study's one tab sits anywhere in the strip).
   let editor = '';
@@ -115,7 +118,10 @@ function stRefocusSubjectOpener() {
   // His tab first, then the control: the tab comes to the front a little later, so look again for a while, while the keys are nowhere.
   let tries = 0;
   let broughtBack = false;
+  const gen = _stOpenerGen;
   const attempt = () => {
+    // Another sheet asked for meanwhile (New Subject… pressed within the second): his tab is not pulled back over it.
+    if (gen !== _stOpenerGen) return;
     // A sheet on screen keeps the keys (one in a tab behind does not).
     if (Array.from(document.querySelectorAll('.st-sheet')).some((n) => n.getClientRects().length)) return;
     const hidden = !(opener.node.isConnected && opener.node.getClientRects().length);

@@ -4,7 +4,7 @@
 //
 // The tasks Home shows are the plan's (Days' Tasks, 17-placing-model.js).
 // Ticking one is kept here, in st_task_marks, by plan, date and the task's
-// words; the ticks are read once at activation and kept in memory. A task
+// id (what it is, stTodayIdsOf: a moved range or count keeps the tick); the ticks are read once at activation and kept in memory. A task
 // opens its tool where the work is: a reading the unit's guide at its first
 // page, notes the unit's page in the Notes database, a practice exam its
 // file, problems the unit's place in Study. The pure part is 18-today-model.js.
@@ -20,15 +20,15 @@ async function stTaskMarksLoad(token = stActivation()) {
   _emitDataChanged();
 }
 
-/** Tick a task, or untick it. */
-async function stTaskToggle(planId, date, task) {
-  const key = stTodayMarkKey(Number(planId), String(date), String(task));
+/** Tick a task, or untick it, by its id (stTodayIdsOf). */
+async function stTaskToggle(planId, date, id) {
+  const key = stTodayMarkKey(Number(planId), String(date), String(id));
   if (_stTaskMarks.has(key)) {
     _stTaskMarks.delete(key);
-    await db.run('DELETE FROM st_task_marks WHERE plan_id = ? AND date = ? AND task = ?', [Number(planId), String(date), stTodayTaskId(task)]);
+    await db.run('DELETE FROM st_task_marks WHERE plan_id = ? AND date = ? AND task = ?', [Number(planId), String(date), String(id)]);
   } else {
     _stTaskMarks.add(key);
-    await db.run('INSERT OR REPLACE INTO st_task_marks (plan_id, date, task, done_at) VALUES (?, ?, ?, ?)', [Number(planId), String(date), stTodayTaskId(task), stNow()]);
+    await db.run('INSERT OR REPLACE INTO st_task_marks (plan_id, date, task, done_at) VALUES (?, ?, ?, ?)', [Number(planId), String(date), String(id), stNow()]);
   }
   _emitDataChanged();
 }
@@ -72,7 +72,7 @@ async function stTaskOpen(planId, task) {
 function registerTodayTasks(context, token) {
   void stTaskMarksLoad(token);
   for (const [id, handler] of [
-    ['study.home.tickTask', (planId, date, task) => (planId != null && date && task ? stTaskToggle(planId, date, task) : undefined)],
+    ['study.home.tickTask', (planId, date, id) => (planId != null && date && id ? stTaskToggle(planId, date, id) : undefined)],
     ['study.home.openTask', async (planId, task) => {
       if (planId == null || !task) return undefined;
       const opened = await stTaskOpen(planId, task).catch(() => false);
@@ -95,9 +95,9 @@ function stHomeTaskList(ui, card, s, today) {
     ui.createBlock(head, 'span', { className: 'st-today__where', text: `Week ${p.where.week}, Day ${p.where.day}`, attrs: { role: 'heading', 'aria-level': '3' } });
     if (p.today && p.today.phase) ui.createBlock(head, 'span', { className: 'st-today__phase', text: p.today.phase });
   }
-  const line = (date, task, done, n, from) => {
+  const line = (date, task, id, done, n, from) => {
     const row = ui.createBlock(box, 'div', { className: `st-today__task${done ? ' st-today__task--done' : ''}` });
-    const tick = ui.createIconButton(row, { id: `study.home.task.${s.id}.${date}.${n}`, icon: done ? 'circle-check' : 'circle', title: task, size: 'sm', command: 'study.home.tickTask', args: [p.id, date, task] });
+    const tick = ui.createIconButton(row, { id: `study.home.task.${s.id}.${date}.${n}`, icon: done ? 'circle-check' : 'circle', title: task, size: 'sm', command: 'study.home.tickTask', args: [p.id, date, id] });
     tick.setAttribute('aria-pressed', done ? 'true' : 'false');
     tick.classList.add('st-today__tick');
     ui.createBlock(row, 'span', { className: 'st-today__words', text: task });
@@ -109,8 +109,8 @@ function stHomeTaskList(ui, card, s, today) {
     }
   };
   const dayOf = (date) => (date === stPlanAddDays(today, -1) ? 'yesterday' : ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(date)]);
-  p.carry.forEach((c, n) => line(c.date, c.task, false, `c${n}`, dayOf(c.date)));
-  p.tasks.forEach((t, n) => line(today, t.task, t.done, n, ''));
+  p.carry.forEach((c, n) => line(c.date, c.task, c.id, false, `c${n}`, dayOf(c.date)));
+  p.tasks.forEach((t, n) => line(today, t.task, t.id, t.done, n, ''));
   if (p.tasks.length) {
     const k = p.tasks.filter((t) => t.done).length;
     ui.createBlock(box, 'div', { className: 'st-today__count', text: `${k} of ${p.tasks.length} done`, attrs: { 'aria-live': 'polite' } });
