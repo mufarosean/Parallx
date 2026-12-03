@@ -486,7 +486,22 @@ function inAppLinkDecision(url, enabled, system) {
   return /^https?:\/\/[^\s/?#]+/i.test(u) && !/\s/.test(u);
 }
 
+/**
+ * The answer onBeforeRequest may give: a redirect of a CORS preflight
+ * (OPTIONS) becomes a cancel. Electron 40 dereferences a null client when a
+ * preflight is redirected and the whole main process dies (electron#52592,
+ * fixed in 43+ by #53294; reproduced on 40.2.1; the stack of the owner's
+ * YouTube crash in the Browser). The ad blocker's $redirect rules match by URL
+ * whatever the method. The real request after a cancelled preflight fails,
+ * which is what blocking it means.
+ */
+function beforeRequestAnswer(details, answer) {
+  if (answer && answer.redirectURL && details && String(details.method).toUpperCase() === 'OPTIONS') return { cancel: true };
+  return answer;
+}
+
 module.exports = {
+  beforeRequestAnswer,
   SEARCH_ENGINES,
   DEFAULT_ENGINE,
   POPUP_GESTURE_MS,

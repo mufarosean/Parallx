@@ -200,10 +200,10 @@ function setupBrowserBridge(ipcMain, opts) {
     installWebRequest(ses, kind);
   }
 
-  // Registered after the engine enables its own hooks: Electron keeps one
-  // listener per event per session, so ours wrap the engine's.
+  // Registered after the engine enables its own hooks: Electron keeps one listener per event per session, so ours wrap the engine's.
   function installWebRequest(ses, kind) {
-    ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+    ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, answer) => {
+      const callback = (r) => answer(policy.beforeRequestAnswer(details, r)); // never redirect a preflight (policy)
       // A sealed workspace: the assistant's pages reach nothing. The user's own browsing is unaffected.
       if (kind === 'agent' && broker && broker.isAgentSealed()) return callback({ cancel: true });
       // The assistant's pages never reach this machine or the local network,

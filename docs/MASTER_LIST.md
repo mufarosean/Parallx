@@ -8181,30 +8181,32 @@ Shipped work he has not yet judged, and measurements not yet taken.
 - His verdict in the app: Style Text and Start Custom From This; the
   per-character direction lists in Chat Settings; a generated sheet on
   Gemma and Qwen.
-- **The app dies when a YouTube main video starts in the Browser
-  (2026-12-03): cause not yet known.** He saw it twice (ad plays, the app
-  dies as the main video starts). Not reproduced hidden: five runs on his
-  machine (real GPU, the video at 480p to 1080p in AV1, H.264 and VP9 clips
-  played back to back in one player, a real audio device) never took the app
-  down; YouTube itself stops a fresh signed-out profile at about 44 s
-  ("Something went wrong"). The only crashes Windows recorded that morning
-  were ElgatoAudioControlServer.exe at 5:50 and 5:52 (access violation),
-  a lead, not a finding. What shipped:
-  - *Crash recording* (`electron/crashLog.cjs`, started in `main.cjs` before
-    ready): minidumps, never uploaded, in `data/crash-dumps`; one line per
-    dead child process (type, reason, exit code) or page renderer (origin
-    only) in `data/logs/crashes.log`, plus `before-quit`, `main-exit` and
-    any uncaught main-process error, so a quit and a crash read differently
-    (a crash of the main process leaves a dump and no exit line). Seen
-    working on the real app: killing the GPU process wrote
-    `child-process-gone {"type":"GPU","reason":"killed"}` and the app lived.
-  - *Assistant tabs* are muted and start no media on their own
-    (`autoplayPolicy` `user-gesture-required` for the agent partition).
-  - Set aside: withholding AV1/VP9 from Browser pages (caps YouTube at
-    1080p for a cause not shown, and a frame preload misses iframes);
-    turning off hardware decoding (app-wide, and not shown either).
-  - Owed, his machine only: open the video once more; then
-    `data/logs/crashes.log` and `data/crash-dumps/reports` name what died.
+- **The app died when a YouTube main video started in the Browser
+  (2026-12-03): found and fixed.** He saw it three times; hidden runs never
+  got an ad, so never crashed. The crash recording shipped first
+  (`electron/crashLog.cjs`: minidumps, never uploaded, in `data/crash-dumps`;
+  `data/logs/crashes.log` with each dead child process or page renderer,
+  `before-quit`, `main-exit` and any uncaught main-process error) caught his
+  crashes at 6:28 and 6:34: the main process, `0xC0000005` reading `0x8` at
+  `electron.exe+0xa1e271`, the same stack both times. Symbolized with
+  Electron's own v40.2.1 Breakpad symbols (PDB id matched):
+  `WebRequest::OnBeforeRequestListenerResult` →
+  `ProxyingURLLoaderFactory::InProgressRequest::HandleBeforeRequestRedirect`
+  → `ContinueToBeforeRedirect` → `URLLoaderClientProxy::OnReceiveRedirect`
+  on a null client. That is electron#52592: a main-process crash when
+  onBeforeRequest redirects a CORS preflight; fixed upstream by #53294 in
+  43, 44 and 45 only. Reproduced standalone on this machine's 40.2.1: a
+  redirected preflight segfaults the process (exit 139); cancelled, it lives.
+  The Browser's onBeforeRequest answers redirects (its own main-frame rules
+  and the ad blocker's `$redirect` rules, which match whatever the method);
+  every answer now goes through `beforeRequestAnswer` (`browserPolicy.cjs`),
+  which turns a preflight's redirect into a cancel. Nothing else changes:
+  full quality, hardware decoding, every format.
+  - Also shipped: assistant tabs muted, no autoplay.
+  - Set aside: withholding AV1/VP9 (a cap for a cause not shown) and turning
+    off hardware decoding. Electron 43+ would carry the upstream fix; an
+    upgrade is its own piece.
+  - Owed, his machine only: the same video once more, with an ad.
 
 ## Heard, not on the list
 
