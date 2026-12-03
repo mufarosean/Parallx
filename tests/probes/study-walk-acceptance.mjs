@@ -1715,7 +1715,12 @@ async function fromTodayOn(S, p, before, today, t0, { tab = null, start = null }
     const w = expectedDays(ws, p); const shown = (await tabDays(S, first)) || [];
     const wantNew = asTab(w.days, w.rules.plan.following).filter((d) => d.date >= today);
     const wantOld = asTab(before.filter((d) => d.date < today && d.date >= first).map((d) => ({ ...d, planned: d.work + d[w.rules.plan.following.toLowerCase()] })), w.rules.plan.following);
-    return [...dayDiffs(shown.filter((d) => d.date >= today), wantNew, ['type', 'phase', 'personal', 'work', 'total']), ...dayDiffs(shown.filter((d) => d.date < today), wantOld, ['type', 'phase', 'personal', 'work', 'total']).map((x) => `in the tab, before today: ${x}`)];
+    // The past is compared on the dates `before` gives. A past date it leaves out is not asked about: the day he
+    // changed by hand (1.6, left out of `kept`, his and in the table) and the new past days of a start moved
+    // earlier (the header's point 1: "not checked"). Counted as "a row too many" they failed 1.5 and 1.7 while no
+    // past day had changed (by its verifier, 2026-12-03). A date it gives and the tab lacks is still "no row".
+    const given = new Set(wantOld.map((d) => d.date));
+    return [...dayDiffs(shown.filter((d) => d.date >= today), wantNew, ['type', 'phase', 'personal', 'work', 'total']), ...dayDiffs(shown.filter((d) => d.date < today && given.has(d.date)), wantOld, ['type', 'phase', 'personal', 'work', 'total']).map((x) => `in the tab, before today: ${x}`)];
   };
   const tabAt = await until(async () => ((await tabDiffs()).length ? null : Date.now()), 8000, 80);
   await sleep(1500);                                  // a rewrite of the past that comes late is still a rewrite
