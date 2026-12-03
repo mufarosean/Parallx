@@ -8181,6 +8181,30 @@ Shipped work he has not yet judged, and measurements not yet taken.
 - His verdict in the app: Style Text and Start Custom From This; the
   per-character direction lists in Chat Settings; a generated sheet on
   Gemma and Qwen.
+- **The app dies when a YouTube main video starts in the Browser
+  (2026-12-03): cause not yet known.** He saw it twice (ad plays, the app
+  dies as the main video starts). Not reproduced hidden: five runs on his
+  machine (real GPU, the video at 480p to 1080p in AV1, H.264 and VP9 clips
+  played back to back in one player, a real audio device) never took the app
+  down; YouTube itself stops a fresh signed-out profile at about 44 s
+  ("Something went wrong"). The only crashes Windows recorded that morning
+  were ElgatoAudioControlServer.exe at 5:50 and 5:52 (access violation),
+  a lead, not a finding. What shipped:
+  - *Crash recording* (`electron/crashLog.cjs`, started in `main.cjs` before
+    ready): minidumps, never uploaded, in `data/crash-dumps`; one line per
+    dead child process (type, reason, exit code) or page renderer (origin
+    only) in `data/logs/crashes.log`, plus `before-quit`, `main-exit` and
+    any uncaught main-process error, so a quit and a crash read differently
+    (a crash of the main process leaves a dump and no exit line). Seen
+    working on the real app: killing the GPU process wrote
+    `child-process-gone {"type":"GPU","reason":"killed"}` and the app lived.
+  - *Assistant tabs* are muted and start no media on their own
+    (`autoplayPolicy` `user-gesture-required` for the agent partition).
+  - Set aside: withholding AV1/VP9 from Browser pages (caps YouTube at
+    1080p for a cause not shown, and a frame preload misses iframes);
+    turning off hardware decoding (app-wide, and not shown either).
+  - Owed, his machine only: open the video once more; then
+    `data/logs/crashes.log` and `data/crash-dumps/reports` name what died.
 
 ## Heard, not on the list
 

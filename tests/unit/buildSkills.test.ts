@@ -13,7 +13,8 @@ import { renderContentPart } from '../../src/built-in/chat/rendering/chatContent
 import { ChatContentPartKind } from '../../src/services/chatTypes';
 
 const block = (md: string, lang: string): string => {
-  const m = new RegExp('```' + lang + '\\n([\\s\\S]*?)\\n```').exec(md);
+  // A Windows checkout has CRLF line ends; the blocks read the same either way.
+  const m = new RegExp('```' + lang + '\\n([\\s\\S]*?)\\n```').exec(md.replace(/\r\n/g, '\n'));
   if (!m) throw new Error(`no ${lang} block`);
   return m[1];
 };

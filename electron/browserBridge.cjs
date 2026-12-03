@@ -430,8 +430,8 @@ function setupBrowserBridge(ipcMain, opts) {
   // ── Guests: popups, navigation resets, lifecycle ──
   function attachGuestHooks(guest) {
     if (!guest || guest.isDestroyed() || !isOurs(guest.session)) return;
-    // A page's sound is the page's business: never start a browser tab muted.
-    try { if (guest.isAudioMuted()) guest.setAudioMuted(false); } catch { /* ignore */ }
+    // A user's tab is never started muted; the assistant's always are, and start no media themselves (viewCreate's autoplayPolicy).
+    try { if (guest.session === sessions.get('agent') || [...agentPrivateSessions.values()].includes(guest.session)) guest.setAudioMuted(true); else if (guest.isAudioMuted()) guest.setAudioMuted(false); } catch { /* ignore */ }
     // Transient user activation (policy.activationInput): a press grants it,
     // the windows opened on it spend it. Popups (policy.popupDecision) get
     // one window per activation, never to a destination the lists name; a
@@ -658,7 +658,7 @@ function setupBrowserBridge(ipcMain, opts) {
       webPreferences: {
         partition: privatePartition || PARTITIONS[partitionKind],
         sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: false,
-        webviewTag: false, autoplayPolicy: 'no-user-gesture-required', spellcheck: false,
+        webviewTag: false, autoplayPolicy: partitionKind === 'agent' ? 'user-gesture-required' : 'no-user-gesture-required', spellcheck: false,
       },
     });
     const background = opts && policy.isViewColor(opts.background) ? String(opts.background) : null;

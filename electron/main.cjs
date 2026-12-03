@@ -209,11 +209,11 @@ app.setPath('userData', USER_DATA_DIR);
 // userData so this is mostly belt-and-suspenders, but pin it explicitly.
 try { app.setPath('sessionData', USER_DATA_DIR); } catch { /* older electron */ }
 // Crash dumps would otherwise land in %LOCALAPPDATA%\Temp\<AppName> Crashes.
-// We don't enable the crash reporter, but if anything ever does, redirect it.
 try { app.setPath('crashDumps', path.join(APP_ROOT, 'data', 'crash-dumps')); } catch { /* ignore */ }
-// `logs` is used by Electron's built-in logging facilities (none active here)
-// and by some native modules. Pin it to be safe.
+// `logs`: Electron's own logging, some native modules, and crashes.log.
 try { app.setPath('logs', path.join(APP_ROOT, 'data', 'logs')); } catch { /* ignore */ }
+// What died and why, kept here (crashLog.cjs); before 'ready' to cover every child.
+require('./crashLog.cjs').setupCrashRecording({ app, crashReporter: require('electron').crashReporter, logsDir: path.join(APP_ROOT, 'data', 'logs') });
 
 // One database owner per user-data root. Multiple Parallx instances can hold
 // different in-memory Canvas documents and autosave stale content over each
