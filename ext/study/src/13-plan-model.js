@@ -552,6 +552,8 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
   // A row left as it is keeps its record (a day he kept outside the dates comes back as his).
   for (const s of seen) if (prior[s.row.pageId] && !removes.includes(s.row.pageId) && byDate.get(s.date) !== s) next[s.row.pageId] = prior[s.row.pageId];
   const adds = []; const updates = [];
+  // Each day's Tasks as they will stand: what is written now, or what the row holds.
+  const taskOf = new Map();
   for (const d of days) {
     const stands = d.kept || d.frozen;
     const want = stands
@@ -561,6 +563,7 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
     if (tasks && !stands) want.Tasks = tasks.get(d.date) || '';
     else if (tasks && d.kept && !stillWorks(d)) want.Tasks = '';
     const s = byDate.get(d.date);
+    taskOf.set(d.date, 'Tasks' in want ? String(want.Tasks || '') : s ? String(stPlanCell(s.row.values || {}, 'Tasks') ?? '') : '');
     if (!s) {
       for (const c of missing) delete want[c];
       adds.push({ date: d.date, title: stPlanDayTitle(d.date), values: Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v === '' ? null : v])) });
@@ -585,7 +588,7 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
       : d.frozen ? { Type, Phase, Work, Floor, Standard, Stretch, Edited: false }
         : { Type: d.type, Phase: d.phase, Work: d.work, Floor: d.floor, Standard: d.standard, Stretch: d.stretch, Edited: false };
   }
-  return { days, adds, updates, removes, written: next, outside };
+  return { days, adds, updates, removes, written: next, outside, tasks: taskOf };
 }
 
 /** The record Study keeps of rows it has just added: their rule cells, by row id. */

@@ -1,0 +1,66 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 18: TODAY — the pure part
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// What Home says of a plan today: where today is in it ("Week 5, Day 2":
+// the week counted from the week of the plan's start, Monday first, every
+// week counted; the day as today's place among that week's study days), the
+// tasks the plan placed on today (Days' Tasks, one task a part), the tasks of
+// the last study days left undone (they stay until ticked), and what each task
+// opens: a Read task the unit's guide at its first page, a Notes task the
+// unit's notes page, a practice exam its file, a Problems task the unit. The
+// ticks are Study's own record (st_task_marks); this part reads them.
+
+/** How many days back undone tasks are still shown. */
+const ST_TODAY_CARRY_DAYS = 7;
+
+/** The parts of a day's Tasks, in order. */
+function stTodayParts(text) {
+  return String(text ?? '').split('; ').map((x) => x.trim()).filter(Boolean);
+}
+
+/**
+ * Where today is in the plan: { week, day, study }. `week` counts from the
+ * week (Monday to Sunday) of the plan's start, 1 first; `day` is today's place
+ * among that week's study days (days with hours, Type Study), 0 when today is
+ * not one of them (`study` false).
+ */
+function stTodayWhere(start, days, today) {
+  if (!start || !today || today < start) return { week: 0, day: 0, study: false };
+  const monday = (iso) => stPlanAddDays(iso, -stPlanWeekdayIndex(iso));
+  const week = Math.floor(stPlanDaysBetween(monday(start), monday(today)) / 7) + 1;
+  const from = monday(today); const to = stPlanAddDays(from, 6);
+  const study = (days || []).filter((d) => d.type === 'Study' && d.planned > 0 && d.date >= from && d.date <= to).map((d) => d.date).sort();
+  const day = study.indexOf(today) + 1;
+  return { week, day, study: day > 0 };
+}
+
+/** The key of one task's tick. */
+const stTodayMarkKey = (planId, date, task) => `${planId}|${date}|${task}`;
+
+/**
+ * The tasks of the study days before today, back `back` days, that are not
+ * ticked: [{ date, task }], oldest first, in each day's order.
+ */
+function stTodayCarry(planId, days, tasks, marks, today, back = ST_TODAY_CARRY_DAYS) {
+  const from = stPlanAddDays(today, -back);
+  const out = [];
+  for (const d of (days || []).filter((x) => x.date < today && x.date >= from).sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    for (const task of stTodayParts(tasks && tasks.get(d.date))) if (!marks.has(stTodayMarkKey(planId, d.date, task))) out.push({ date: d.date, task });
+  }
+  return out;
+}
+
+/** What a task opens: { kind: 'read' | 'notes' | 'exam' | 'problems', unit, page } or null. */
+function stTodayTarget(task) {
+  const t = String(task || '');
+  let m = /^Read (.+?)(?:, (?:pages (\d+) to \d+|p\. (\d+)))?(?:, continued)?$/.exec(t);
+  if (m) return { kind: 'read', unit: m[1], page: Number(m[2] || m[3]) || 1 };
+  m = /^Notes on (.+?)(?:, (?:pages \d+ to \d+|p\. \d+))?(?:, continued)?$/.exec(t);
+  if (m) return { kind: 'notes', unit: m[1], page: 0 };
+  m = /^Practice exam: (.+)$/.exec(t);
+  if (m) return { kind: 'exam', unit: m[1], page: 0 };
+  m = /^(.+?), (?:problems \d+ to \d+|problem \d+)$/.exec(t) || /^Problems on (.+?)(?:, continued)?$/.exec(t);
+  if (m) return { kind: 'problems', unit: m[1], page: 0 };
+  return null;
+}

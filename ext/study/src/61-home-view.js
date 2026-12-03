@@ -122,6 +122,10 @@ function stHomeModel(today) {
         today: day ? { type: day.type, phase: day.phase, planned: day.planned, done: stPlanRound(Number(done.get(today)) || 0) } : null,
         behind: stPlanRound(plannedSoFar - (doneSoFar - (Number(done.get(today)) || 0))),
         lookBack: st.plan.lookbackWeek === stPlanAddDays(stHomeMonday(today), -7) ? null : stHomeLookBack(st.days, done, today),
+        // Where today is in the plan, the tasks it placed on today (ticked or not), and the ones left from the days before.
+        where: stTodayWhere(st.rules.start, st.days, today),
+        tasks: day && day.type === 'Study' ? stTodayParts(st.tasks && st.tasks.get(today)).map((task) => ({ task, done: _stTaskMarks.has(stTodayMarkKey(st.plan.id, today, task)) })) : [],
+        carry: stTodayCarry(st.plan.id, st.days, st.tasks, _stTaskMarks, today),
       };
     }
     return out;
@@ -469,8 +473,13 @@ async function renderHome(host, route, ctx) {
         if (look.free) ui.createButton(offers, { id: `study.home.absorb.free.${s.id}`, label: 'Put on the Next Free Day', icon: 'calendar-plus', kind: 'ghost', size: 'sm', title: `Makes ${stPlanDateWords(look.free)} a catch-up day of ${stHomeHours(look.slipped)}.`, command: 'study.home.absorb', args: [s.plan.id, 'free'] });
         ui.createButton(offers, { id: `study.home.absorb.none.${s.id}`, label: 'Let It Go', icon: 'x', kind: 'ghost', size: 'sm', title: 'Changes nothing in the plan. The hours stay counted as behind.', command: 'study.home.absorb', args: [s.plan.id, 'none'] });
       }
+      // The plan's tasks: where today is in it, what was left from the days before, and today's, each ticked when done.
+      const tasks = s.plan ? s.plan.tasks : [];
+      const carry = s.plan ? s.plan.carry : [];
+      if (tasks.length || carry.length) stHomeTaskList(ui, card, s, today);
       const list = ui.createBlock(card, 'div', { className: 'st-home__work', attrs: { role: 'group', 'aria-label': `Work on, ${s.name}` } });
-      if (s.blocks.length) {
+      if (tasks.length) list.hidden = true;
+      else if (s.blocks.length) {
         ui.createBlock(list, 'div', { className: 'st-home__worklabel', text: 'Work on today, the weakest first' });
         s.blocks.forEach((b, n) => {
           const kindWord = b.kind.toLowerCase();

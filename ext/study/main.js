@@ -3193,6 +3193,8 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
   // A row left as it is keeps its record (a day he kept outside the dates comes back as his).
   for (const s of seen) if (prior[s.row.pageId] && !removes.includes(s.row.pageId) && byDate.get(s.date) !== s) next[s.row.pageId] = prior[s.row.pageId];
   const adds = []; const updates = [];
+  // Each day's Tasks as they will stand: what is written now, or what the row holds.
+  const taskOf = new Map();
   for (const d of days) {
     const stands = d.kept || d.frozen;
     const want = stands
@@ -3202,6 +3204,7 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
     if (tasks && !stands) want.Tasks = tasks.get(d.date) || '';
     else if (tasks && d.kept && !stillWorks(d)) want.Tasks = '';
     const s = byDate.get(d.date);
+    taskOf.set(d.date, 'Tasks' in want ? String(want.Tasks || '') : s ? String(stPlanCell(s.row.values || {}, 'Tasks') ?? '') : '');
     if (!s) {
       for (const c of missing) delete want[c];
       adds.push({ date: d.date, title: stPlanDayTitle(d.date), values: Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v === '' ? null : v])) });
@@ -3226,7 +3229,7 @@ function stPlanReconcile({ rules, rows, written = {}, done = null, absent = [], 
       : d.frozen ? { Type, Phase, Work, Floor, Standard, Stretch, Edited: false }
         : { Type: d.type, Phase: d.phase, Work: d.work, Floor: d.floor, Standard: d.standard, Stretch: d.stretch, Edited: false };
   }
-  return { days, adds, updates, removes, written: next, outside };
+  return { days, adds, updates, removes, written: next, outside, tasks: taskOf };
 }
 
 /** The record Study keeps of rows it has just added: their rule cells, by row id. */
@@ -4178,6 +4181,73 @@ function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), t
     }
   }
   return new Map([...lines].map(([d, l]) => [d, l.join('; ')]));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 18: TODAY — the pure part
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// What Home says of a plan today: where today is in it ("Week 5, Day 2":
+// the week counted from the week of the plan's start, Monday first, every
+// week counted; the day as today's place among that week's study days), the
+// tasks the plan placed on today (Days' Tasks, one task a part), the tasks of
+// the last study days left undone (they stay until ticked), and what each task
+// opens: a Read task the unit's guide at its first page, a Notes task the
+// unit's notes page, a practice exam its file, a Problems task the unit. The
+// ticks are Study's own record (st_task_marks); this part reads them.
+
+/** How many days back undone tasks are still shown. */
+const ST_TODAY_CARRY_DAYS = 7;
+
+/** The parts of a day's Tasks, in order. */
+function stTodayParts(text) {
+  return String(text ?? '').split('; ').map((x) => x.trim()).filter(Boolean);
+}
+
+/**
+ * Where today is in the plan: { week, day, study }. `week` counts from the
+ * week (Monday to Sunday) of the plan's start, 1 first; `day` is today's place
+ * among that week's study days (days with hours, Type Study), 0 when today is
+ * not one of them (`study` false).
+ */
+function stTodayWhere(start, days, today) {
+  if (!start || !today || today < start) return { week: 0, day: 0, study: false };
+  const monday = (iso) => stPlanAddDays(iso, -stPlanWeekdayIndex(iso));
+  const week = Math.floor(stPlanDaysBetween(monday(start), monday(today)) / 7) + 1;
+  const from = monday(today); const to = stPlanAddDays(from, 6);
+  const study = (days || []).filter((d) => d.type === 'Study' && d.planned > 0 && d.date >= from && d.date <= to).map((d) => d.date).sort();
+  const day = study.indexOf(today) + 1;
+  return { week, day, study: day > 0 };
+}
+
+/** The key of one task's tick. */
+const stTodayMarkKey = (planId, date, task) => `${planId}|${date}|${task}`;
+
+/**
+ * The tasks of the study days before today, back `back` days, that are not
+ * ticked: [{ date, task }], oldest first, in each day's order.
+ */
+function stTodayCarry(planId, days, tasks, marks, today, back = ST_TODAY_CARRY_DAYS) {
+  const from = stPlanAddDays(today, -back);
+  const out = [];
+  for (const d of (days || []).filter((x) => x.date < today && x.date >= from).sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    for (const task of stTodayParts(tasks && tasks.get(d.date))) if (!marks.has(stTodayMarkKey(planId, d.date, task))) out.push({ date: d.date, task });
+  }
+  return out;
+}
+
+/** What a task opens: { kind: 'read' | 'notes' | 'exam' | 'problems', unit, page } or null. */
+function stTodayTarget(task) {
+  const t = String(task || '');
+  let m = /^Read (.+?)(?:, (?:pages (\d+) to \d+|p\. (\d+)))?(?:, continued)?$/.exec(t);
+  if (m) return { kind: 'read', unit: m[1], page: Number(m[2] || m[3]) || 1 };
+  m = /^Notes on (.+?)(?:, (?:pages \d+ to \d+|p\. \d+))?(?:, continued)?$/.exec(t);
+  if (m) return { kind: 'notes', unit: m[1], page: 0 };
+  m = /^Practice exam: (.+)$/.exec(t);
+  if (m) return { kind: 'exam', unit: m[1], page: 0 };
+  m = /^(.+?), (?:problems \d+ to \d+|problem \d+)$/.exec(t) || /^Problems on (.+?)(?:, continued)?$/.exec(t);
+  if (m) return { kind: 'problems', unit: m[1], page: 0 };
+  return null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -7261,6 +7331,7 @@ async function stPlanSyncNow(st, { ensure = false } = {}) {
   st.problem = '';
   st.rules = rules;
   st.days = r.days;
+  st.tasks = r.tasks;
   st.outside = r.outside;
   st.done = done;
   st.pace = logRows ? stPlanPace(logRows) : null;
@@ -10963,6 +11034,17 @@ function injectStyles() {
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
+/* Today's tasks on Home: where today is in the plan, then a line a task. */
+.st-today { display: grid; gap: var(--px-space-1); margin: var(--px-space-2) 0; }
+.st-today__head { display: flex; align-items: baseline; gap: var(--px-space-2); flex-wrap: wrap; margin-bottom: var(--px-space-1); }
+.st-today__where { font-family: var(--px-font-display); font-size: var(--px-text-xl); color: var(--px-text); }
+.st-today__phase { font-size: var(--px-text-sm); color: var(--px-accent-text); }
+.st-today__task { display: flex; align-items: center; gap: var(--px-space-2); min-width: 0; border-radius: var(--px-radius-sm); }
+.st-today__words { flex: 1; min-width: 0; color: var(--px-text); overflow-wrap: anywhere; }
+.st-today__task--done .st-today__words { color: var(--px-text-muted); text-decoration: line-through; }
+.st-today__task--done .st-today__tick { color: var(--px-success); }
+.st-today__from { font-size: var(--px-text-xs); color: var(--px-warning); white-space: nowrap; }
+.st-today__count { font-size: var(--px-text-xs); color: var(--px-text-muted); }
 .st-whole__item { flex-wrap: wrap; }
 .st-whole__name { min-width: 0; overflow-wrap: anywhere; }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }
@@ -14873,6 +14955,120 @@ async function renderLearn(host, route, ctx) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 61a: TODAY'S TASKS — ticks kept, and what a task opens
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// The tasks Home shows are the plan's (Days' Tasks, 17-placing-model.js).
+// Ticking one is kept here, in st_task_marks, by plan, date and the task's
+// words; the ticks are read once at activation and kept in memory. A task
+// opens its tool where the work is: a reading the unit's guide at its first
+// page, notes the unit's page in the Notes database, a practice exam its
+// file, problems the unit's place in Study. The pure part is 18-today-model.js.
+
+/** The ticked tasks, by stTodayMarkKey. */
+const _stTaskMarks = new Set();
+
+async function stTaskMarksLoad(token = stActivation()) {
+  const rows = await db.all('SELECT plan_id, date, task FROM st_task_marks').catch(() => []);
+  if (!stIsCurrent(token)) return;
+  _stTaskMarks.clear();
+  for (const r of rows) _stTaskMarks.add(stTodayMarkKey(r.plan_id, r.date, r.task));
+  _emitDataChanged();
+}
+
+/** Tick a task, or untick it. */
+async function stTaskToggle(planId, date, task) {
+  const key = stTodayMarkKey(Number(planId), String(date), String(task));
+  if (_stTaskMarks.has(key)) {
+    _stTaskMarks.delete(key);
+    await db.run('DELETE FROM st_task_marks WHERE plan_id = ? AND date = ? AND task = ?', [Number(planId), String(date), String(task)]);
+  } else {
+    _stTaskMarks.add(key);
+    await db.run('INSERT OR REPLACE INTO st_task_marks (plan_id, date, task, done_at) VALUES (?, ?, ?, ?)', [Number(planId), String(date), String(task), stNow()]);
+  }
+  _emitDataChanged();
+}
+
+/** Open what a task names. Resolves false when there is nothing to open. */
+async function stTaskOpen(planId, task) {
+  const target = stTodayTarget(task);
+  const pst = _stPlans.get(Number(planId));
+  const door = stSubjectDoor();
+  if (!target || !pst || !door) return false;
+  const row = await db.get('SELECT * FROM st_subjects WHERE id = ?', [pst.plan.subjectId]);
+  if (!row) return false;
+  const subject = stRowToSubject(row);
+  if (target.kind === 'exam') {
+    const f = (await stSubjectWholeFiles(subject)).find((x) => x.kind === 'exam' && stSubjectSameName(stUnitStem(x.name), target.unit));
+    if (!f) return false;
+    await _api.editors.openFileEditor(stUriOf(f.path), {});
+    return true;
+  }
+  if (target.kind === 'notes') {
+    const rows = subject.notesDb ? await door.listRows(subject.notesDb).catch(() => []) : [];
+    const page = rows.find((r) => stSubjectSameName(String(r.title || ''), target.unit));
+    if (!page) return false;
+    await _api.commands.executeCommand('canvas.openPage', page.pageId);
+    return true;
+  }
+  const units = await door.listRows(subject.unitsDb).catch(() => []);
+  const unit = units.find((r) => stSubjectSameName(String(r.title || ''), target.unit));
+  if (!unit) return false;
+  if (target.kind === 'read') {
+    const guide = stUnitGuideOf((unit.values || {})[ST_UNIT_MATERIAL], stWorkspaceRoot());
+    const path = guide ? (guide.abs || stSubjectFolderPath(guide.rel)) : '';
+    if (!path) return false;
+    await _api.editors.openFileEditor(stUriOf(path), { reveal: { page: target.page } });
+    return true;
+  }
+  await _api.commands.executeCommand('study.openUnit', subject.id, unit.pageId);
+  return true;
+}
+
+function registerTodayTasks(context, token) {
+  void stTaskMarksLoad(token);
+  for (const [id, handler] of [
+    ['study.home.tickTask', (planId, date, task) => (planId != null && date && task ? stTaskToggle(planId, date, task) : undefined)],
+    ['study.home.openTask', (planId, task) => (planId != null && task ? stTaskOpen(planId, task) : undefined)],
+  ]) context.subscriptions.push(_api.commands.registerCommand(id, handler));
+}
+
+/**
+ * A subject's tasks on Home: "Week N, Day M" and the phase, the tasks left
+ * from the days before (marked with their day), then today's, each with its
+ * tick and, where it names something to open, Open; and how many are done.
+ */
+function stHomeTaskList(ui, card, s, today) {
+  const p = s.plan;
+  const box = ui.createBlock(card, 'div', { className: 'st-today', attrs: { role: 'group', 'aria-label': `Tasks, ${s.name}` } });
+  if (p.where.study) {
+    const head = ui.createBlock(box, 'div', { className: 'st-today__head' });
+    ui.createBlock(head, 'span', { className: 'st-today__where', text: `Week ${p.where.week}, Day ${p.where.day}`, attrs: { role: 'heading', 'aria-level': '3' } });
+    if (p.today && p.today.phase) ui.createBlock(head, 'span', { className: 'st-today__phase', text: p.today.phase });
+  }
+  const line = (date, task, done, n, from) => {
+    const row = ui.createBlock(box, 'div', { className: `st-today__task${done ? ' st-today__task--done' : ''}` });
+    const tick = ui.createIconButton(row, { id: `study.home.task.${s.id}.${date}.${n}`, icon: done ? 'circle-check' : 'circle', title: task, size: 'sm', command: 'study.home.tickTask', args: [p.id, date, task] });
+    tick.setAttribute('aria-pressed', done ? 'true' : 'false');
+    tick.classList.add('st-today__tick');
+    ui.createBlock(row, 'span', { className: 'st-today__words', text: task });
+    // Spaced inside its span (flex trims them on screen), so the line reads as words, not "…3from yesterdayOpen".
+    if (from) ui.createBlock(row, 'span', { className: 'st-today__from', text: ` from ${from} ` });
+    if (stTodayTarget(task)) {
+      const open = ui.createButton(row, { id: `study.home.taskOpen.${s.id}.${date}.${n}`, label: 'Open', icon: 'arrow-up-right', kind: 'ghost', size: 'sm', title: `Open: ${task}`, command: 'study.home.openTask', args: [p.id, task] });
+      open.setAttribute('aria-label', `Open: ${task}`);
+    }
+  };
+  const dayOf = (date) => (date === stPlanAddDays(today, -1) ? 'yesterday' : ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(date)]);
+  p.carry.forEach((c, n) => line(c.date, c.task, false, `c${n}`, dayOf(c.date)));
+  p.tasks.forEach((t, n) => line(today, t.task, t.done, n, ''));
+  if (p.tasks.length) {
+    const k = p.tasks.filter((t) => t.done).length;
+    ui.createBlock(box, 'div', { className: 'st-today__count', text: `${k} of ${p.tasks.length} done`, attrs: { 'aria-live': 'polite' } });
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 61: HOME — what Study opens on
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -14996,6 +15192,10 @@ function stHomeModel(today) {
         today: day ? { type: day.type, phase: day.phase, planned: day.planned, done: stPlanRound(Number(done.get(today)) || 0) } : null,
         behind: stPlanRound(plannedSoFar - (doneSoFar - (Number(done.get(today)) || 0))),
         lookBack: st.plan.lookbackWeek === stPlanAddDays(stHomeMonday(today), -7) ? null : stHomeLookBack(st.days, done, today),
+        // Where today is in the plan, the tasks it placed on today (ticked or not), and the ones left from the days before.
+        where: stTodayWhere(st.rules.start, st.days, today),
+        tasks: day && day.type === 'Study' ? stTodayParts(st.tasks && st.tasks.get(today)).map((task) => ({ task, done: _stTaskMarks.has(stTodayMarkKey(st.plan.id, today, task)) })) : [],
+        carry: stTodayCarry(st.plan.id, st.days, st.tasks, _stTaskMarks, today),
       };
     }
     return out;
@@ -15343,8 +15543,13 @@ async function renderHome(host, route, ctx) {
         if (look.free) ui.createButton(offers, { id: `study.home.absorb.free.${s.id}`, label: 'Put on the Next Free Day', icon: 'calendar-plus', kind: 'ghost', size: 'sm', title: `Makes ${stPlanDateWords(look.free)} a catch-up day of ${stHomeHours(look.slipped)}.`, command: 'study.home.absorb', args: [s.plan.id, 'free'] });
         ui.createButton(offers, { id: `study.home.absorb.none.${s.id}`, label: 'Let It Go', icon: 'x', kind: 'ghost', size: 'sm', title: 'Changes nothing in the plan. The hours stay counted as behind.', command: 'study.home.absorb', args: [s.plan.id, 'none'] });
       }
+      // The plan's tasks: where today is in it, what was left from the days before, and today's, each ticked when done.
+      const tasks = s.plan ? s.plan.tasks : [];
+      const carry = s.plan ? s.plan.carry : [];
+      if (tasks.length || carry.length) stHomeTaskList(ui, card, s, today);
       const list = ui.createBlock(card, 'div', { className: 'st-home__work', attrs: { role: 'group', 'aria-label': `Work on, ${s.name}` } });
-      if (s.blocks.length) {
+      if (tasks.length) list.hidden = true;
+      else if (s.blocks.length) {
         ui.createBlock(list, 'div', { className: 'st-home__worklabel', text: 'Work on today, the weakest first' });
         s.blocks.forEach((b, n) => {
           const kindWord = b.kind.toLowerCase();
@@ -19413,6 +19618,7 @@ export async function activate(api, context) {
   registerSubjectCommands(owned);
   registerSubjects(owned, token);
   registerPlans(owned, token);
+  registerTodayTasks(owned, token);
   registerProgress(owned, 0, token);
   registerUnits(owned, token);
   registerWork(owned, token);
@@ -19589,7 +19795,7 @@ export const __testables = {
   ST_SUBJECT_ROLES, ST_SUBJECT_ROLE_LABELS, ST_SUBJECT_KEPT,
   stSubjectColumns, stSubjectRoleColumn, stSubjectGuessMapping, stSubjectResultCell, stSubjectMeansRight, stSubjectResultOfItem,
   stSubjectUnitNames, stSubjectCounts, stSubjectUnitChanges, stSubjectItems, stSubjectUnitsFromListing,
-  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
+  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stTodayWhere, stTodayCarry, stTodayTarget, stTodayParts, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
   stSubjectLocalDate, stSubjectLocalDateTime, stSubjectMinutes, stSubjectLogValues,
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,

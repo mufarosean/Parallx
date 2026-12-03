@@ -288,6 +288,7 @@ async function stPlanSyncNow(st, { ensure = false } = {}) {
   st.problem = '';
   st.rules = rules;
   st.days = r.days;
+  st.tasks = r.tasks;
   st.outside = r.outside;
   st.done = done;
   st.pace = logRows ? stPlanPace(logRows) : null;

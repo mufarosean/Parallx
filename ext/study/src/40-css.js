@@ -233,6 +233,17 @@ function injectStyles() {
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
+/* Today's tasks on Home: where today is in the plan, then a line a task. */
+.st-today { display: grid; gap: var(--px-space-1); margin: var(--px-space-2) 0; }
+.st-today__head { display: flex; align-items: baseline; gap: var(--px-space-2); flex-wrap: wrap; margin-bottom: var(--px-space-1); }
+.st-today__where { font-family: var(--px-font-display); font-size: var(--px-text-xl); color: var(--px-text); }
+.st-today__phase { font-size: var(--px-text-sm); color: var(--px-accent-text); }
+.st-today__task { display: flex; align-items: center; gap: var(--px-space-2); min-width: 0; border-radius: var(--px-radius-sm); }
+.st-today__words { flex: 1; min-width: 0; color: var(--px-text); overflow-wrap: anywhere; }
+.st-today__task--done .st-today__words { color: var(--px-text-muted); text-decoration: line-through; }
+.st-today__task--done .st-today__tick { color: var(--px-success); }
+.st-today__from { font-size: var(--px-text-xs); color: var(--px-warning); white-space: nowrap; }
+.st-today__count { font-size: var(--px-text-xs); color: var(--px-text-muted); }
 .st-whole__item { flex-wrap: wrap; }
 .st-whole__name { min-width: 0; overflow-wrap: anywhere; }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }

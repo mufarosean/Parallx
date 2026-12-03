@@ -13,6 +13,8 @@
     "commands": [
       { "id": "study.open", "title": "Open Study", "category": "Study" },
       { "id": "study.openHome", "title": "Open Home", "category": "Study" },
+      { "id": "study.home.tickTask", "title": "Tick a Task of Today", "category": "Study" },
+      { "id": "study.home.openTask", "title": "Open a Task of Today", "category": "Study" },
       { "id": "study.subject.fileAction", "title": "Bring a Subject's File into a Tool…", "category": "Study" },
       { "id": "study.subject.readSyllabusAgain", "title": "Read the Syllabus Again", "category": "Study" },
       { "id": "study.subject.removeFolder", "title": "Remove a Materials Folder from New Subject", "category": "Study" },
@@ -59,6 +61,8 @@
     "menus": {
       "commandPalette": [
         { "command": "study.subject.fileAction", "when": "false" },
+        { "command": "study.home.tickTask", "when": "false" },
+        { "command": "study.home.openTask", "when": "false" },
         { "command": "study.subject.placeFile", "when": "false" },
         { "command": "study.subject.removeFolder", "when": "false" },
         { "command": "study.subject.readSyllabusAgain", "when": "false" }
