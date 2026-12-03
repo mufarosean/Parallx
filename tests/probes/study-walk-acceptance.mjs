@@ -1147,6 +1147,32 @@ async function subjectPoint(S, name, { under = null } = {}) {
   return pt;
 }
 const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="option"], .parallx-quickpick-row';
+/**
+ * The app as a finger, or the mouse, finds it. A row's More Actions is shown only on hover, focus or touch, and the
+ * column's rows grow under touch (frame.css: 36px rows), so a point read with the mouse is not where a finger sees the
+ * button: the first touch reflows the column and the tap lands on what moved there (it opened Progress); the first
+ * mouse press after touch does the same the other way. A person using a finger is already in touch: one press on the
+ * status bar's empty part puts the app in the mode of what comes next, before a point is read (by its verifier,
+ * 2026-12-03). True when the app says that mode.
+ */
+const fingerMode = (S) => inputMode(S, 'touch');
+const mouseMode = (S) => inputMode(S, 'pointer');
+async function inputMode(S, mode) {
+  const pt = await S.page.evaluate(() => {
+    const bar = document.querySelector('[data-part-id*="statusbar" i]');
+    if (!bar) return null;
+    const r = bar.getBoundingClientRect();
+    for (let x = r.left + r.width / 2; x < r.right - 4; x += 16) {
+      const at = document.elementFromPoint(x, r.top + r.height / 2);
+      if (at && bar.contains(at) && !at.closest('button, a, [role="button"], [tabindex]')) return { x, y: r.top + r.height / 2 };
+    }
+    return null;
+  });
+  if (!pt) return false;
+  if (mode === 'touch') await S.tap(pt); else await S.page.mouse.click(pt.x, pt.y);
+  await sleep(300);
+  return (await S.page.evaluate(() => document.documentElement.dataset.inputModality)) === mode;
+}
 /** The More Actions menu of a row in the sidebar (a subject's, or a unit's), opened: its items. */
 async function rowMenu(S, name, under = null) {
   const row = await subjectPoint(S, name, { under });
@@ -1968,6 +1994,7 @@ phase(0, 'The ground the checks stand on (the app as it is today; none of it is 
     got.byKeys = !!more && !!(await until(() => sheetOpen(S), 4000));
     await cancelSheet(S);
     // By finger: a tap on the row's More Actions, a tap on the item.
+    must(await fingerMode(S), 'the app in touch after a finger\'s tap on the status bar');
     const again = must(await subjectPoint(S, 'Clark', { under: SUBJECT }), 'the unit Clark in the sidebar');
     await S.page.mouse.move(again.x, again.y);
     await sleep(250);
@@ -1980,6 +2007,7 @@ phase(0, 'The ground the checks stand on (the app as it is today; none of it is 
     } else got.byFinger = 'no More Actions beside the row';
     await cancelSheet(S);
     await S.page.keyboard.press('Escape');
+    must(await mouseMode(S), 'the app back to the mouse after a click on the status bar');
     return [got.byKeys === true && got.byFinger === true, got];
   });
   await check(c, '0.11', async () => {
@@ -2705,6 +2733,7 @@ phase(9, 'Everyone can use the new controls', 'bank', {
     return [!!took && left.length === 0 && !!closed && !!rowTitled(ws, A.units, 'Venter'), { focusTaken: !!took, leftTheQuestionOrNoFocusShown: left, escapeClosed: !!closed, unitStays: !!rowTitled(ws, A.units, 'Venter') }];
   });
   await check(c, '9.3', async () => {
+    must(await fingerMode(S), 'the app in touch after a finger\'s tap on the status bar');
     const row = must(await subjectPoint(S, 'Clark', { under: SUBJECT }), 'the unit Clark in the sidebar');
     await S.page.mouse.move(row.x, row.y);
     await sleep(250);
@@ -2713,7 +2742,7 @@ phase(9, 'Everyone can use the new controls', 'bank', {
     must(btn && Math.abs(btn.y - row.y) <= 14, 'More Actions beside the row');
     await S.tap(btn); await sleep(500);
     const item = (await S.find('body', /^Remove Unit…$/, '[role="menuitem"]'))[0];
-    if (!item) { const items = (await S.find('body', /./, '[role="menuitem"]')).filter((h) => h.y > 48).map((h) => h.name); await S.page.keyboard.press('Escape'); return [false, { menu: items }]; }
+    if (!item) { const items = (await S.find('body', /./, '[role="menuitem"]')).filter((h) => h.y > 48).map((h) => h.name); await S.page.keyboard.press('Escape'); await mouseMode(S); return [false, { menu: items }]; }
     await S.tap(item);
     const asked = await until(() => S.formOpen(), 4000);
     await sleep(300);
@@ -2721,6 +2750,7 @@ phase(9, 'Everyone can use the new controls', 'bank', {
     if (cancel) await S.tap(cancel);
     const closed = await until(async () => !(await S.formOpen()), 3000);
     await sleep(800);
+    must(await mouseMode(S), 'the app back to the mouse after a click on the status bar');
     return [!!asked && !!cancel && !!closed && !!rowTitled(ws, A.units, 'Clark'), { asked: !!asked, cancelTapped: !!cancel, closed: !!closed, unitStays: !!rowTitled(ws, A.units, 'Clark') }];
   });
   await check(c, '9.4', async () => {
