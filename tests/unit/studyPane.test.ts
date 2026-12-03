@@ -904,7 +904,10 @@ function holdLm(kind: string) {
 // 1. Activation
 // ═══════════════════════════════════════════════════════════════════════════
 
-describe('Study end to end', () => {
+// Each case drives the real pane in jsdom and waits by event-loop turns (waitFor, settle),
+// never by the clock; several take 2 to 5 s on an idle machine, so vitest's 5 s default
+// would only measure the machine's load.
+describe('Study end to end', { timeout: 60_000 }, () => {
   it('1. activate registers every contribution, syncs providers; dispose and deactivate clean up; a second activate works', async () => {
     await boot();
     await waitFor(() => one("SELECT COUNT(*) AS n FROM st_banks WHERE kind = 'provider'").n === 1, 'the provider bank');

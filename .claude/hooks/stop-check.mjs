@@ -23,7 +23,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = process.env.CLAUDE_PROJECT_DIR || path.resolve(import.meta.dirname, '../..');
+// The drive letter as Windows spells it: started from `d:\...`, vitest loads
+// itself twice under two spellings and every file fails "to find the current
+// suite" before a test runs.
+const root = (process.env.CLAUDE_PROJECT_DIR || path.resolve(import.meta.dirname, '../..')).replace(/^([a-z]):/, (_m, d) => `${d.toUpperCase()}:`);
 /** What counts as the app's code and its checks: a change elsewhere (docs, .claude) is not checked here. */
 const PATHS = ['src', 'ext', 'electron', 'scripts', 'tests/unit', 'tests/probes', 'package.json', 'tsconfig.json', 'tsconfig.test.json', 'vitest.config.ts'];
 const BUDGET_MS = 9 * 60_000;
