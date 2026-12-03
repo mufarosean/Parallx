@@ -2406,6 +2406,56 @@ fit (hours against the work at his pace) is not yet said; Today
 (piece 4) shows none of it yet. Only his machine can show his real guide
 PDFs' page counts and his Problems by paper.
 
+**Piece 4 shipped: Today (2026-12-03).** Commits `847e8ed6` (the
+acceptance probe, before the build), `30e875af` (the build), `bfc781ed`
+(what review found, merged with a pull).
+
+*What is built.* Study's Home, on each subject's card with a plan:
+- "Week N, Day M" (weeks counted Monday first from the week of the
+  plan's start; the day today's place among this week's study days)
+  and the phase, then today's tasks from Days' Tasks, a line each.
+- Each task has a tick (kept by Study in st_task_marks, migration
+  study_012; it survives a restart and Study off and on) and, when it
+  names something, Open: a reading opens the unit's guide PDF at its
+  first page, notes the unit's page in the Notes database, a practice
+  exam its PDF, problems the unit in Study. When there is nothing to
+  open, it says so. "k of n done" counts today's.
+- Tasks of the last seven days left unticked show too, marked "from
+  yesterday" or with their weekday; ticked, they leave.
+- A tick is kept by what the task is (reading Mack, notes on Venter, the
+  hard problems), so it outlives the plan moving a range or a count, not
+  a change of the work. With tasks shown, the weakest-first list steps
+  aside.
+
+*How it was checked.* The acceptance probe
+`tests/probes/study-today-acceptance.mjs`, written before the build by
+an agent that did not build: 24 of 24 on the real app (6 ground checks;
+keys, mouse and Space and Enter on the ticks; a restart; Study off and
+on; the clock moved a day by time zone; Open landing on the guide at
+page 4). The placing probe 24 of 24 after the fixes; the plan probe 92
+of 92 and intake 15 of 15 on `30e875af`. Unit suite (787 files;
+`studyToday.test.ts` new). A bug review and a UI review that did not see
+the build, then the skeptic: fixed what it reproduced or traced and said
+matters (Home kept old task words when only the Tasks changed; a tick
+was lost when a range or count moved; Open said nothing when there was
+nothing to open; ticking off the last leftover took the focus out of
+the page). A first fix that held a ticked day's words was undone: the
+probe showed it kept reading on a day made a rest day. Two tests changed
+with the piece: studyPane counts 18 tables and 43 commands.
+
+*Reported and left (UI review, judged look only):* the phase is said
+twice in the card; "Week N, Day M" is as large as the subject's name; an
+"Open" on every line; "from yesterday" sits at the line's right edge;
+the count covers only today's tasks; on a day that is not a study day,
+leftovers show without a heading and the weakest-first list shows too;
+"k of n done" is likely not announced (its live region is drawn anew).
+These belong to the card's look, to be drawn again with him.
+
+*Found on the way:* study-walk-acceptance fails ten more checks since
+piece 1 (its New Subject step looks for "Sources folder", renamed
+Materials) and five older ones; handed to a verifier.
+
+
 
 
 ### The companion: the core of autonomy
