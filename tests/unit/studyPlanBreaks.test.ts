@@ -32,6 +32,9 @@ describe("New Plan's breaks", () => {
     expect(days[0]).toEqual({ date: '2027-01-04', kind: 'study', name: '', hours: 2 });
     expect(days[2]).toEqual({ date: '2027-01-06', kind: 'break', name: 'PTO', hours: 0 });
     expect(days[13]).toEqual({ date: '2027-01-17', kind: 'off', name: 'Days off', hours: 0 });
+    // A day both in a break and among the days off goes by the break's name.
+    const both = stPlanFormDays({ ...base, off: '2', breaks: [{ name: 'Late', start: '2027-01-15', end: '2027-01-16' }] });
+    expect(both.slice(11).map((d: any) => d.name)).toEqual(['Late', 'Late', 'Days off']);
     // A weekday the week gives no hours is rest.
     const restful = stPlanFormDays({ ...base, personal: { ...EVERY, Sun: 0 } });
     expect(restful.find((d: any) => d.date === '2027-01-10')).toEqual({ date: '2027-01-10', kind: 'rest', name: '', hours: 0 });

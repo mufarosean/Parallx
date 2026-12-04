@@ -74,8 +74,8 @@ function stPlanFormTotals(form) {
 /**
  * Every day of the plan as the form makes it: [{ date, kind: 'study' |
  * 'rest' | 'break' | 'off', name, hours }], hours in the Standard plan. A
- * break day is named for its break (the first that holds it), a day off
- * "Days off"; a day the week gives no hours is rest. Empty while the dates
+ * break day is named for its break (the first that holds it, even on a day
+ * off before the exam), any other day off "Days off"; a day the week gives no hours is rest. Empty while the dates
  * do not make a stretch.
  */
 function stPlanFormDays(form) {
@@ -83,7 +83,9 @@ function stPlanFormDays(form) {
   if (!stPlanHasStretch(rules)) return [];
   const spans = stPlanFormPhases(form);
   return stPlanDays(rules).map((d) => {
-    const span = spans.find((s) => d.date >= s.values.Start && d.date <= s.values.End);
+    // A day in one of his breaks goes by the break's name, even when it is also one of the days off before the exam.
+    const holds = (s) => d.date >= s.values.Start && d.date <= s.values.End;
+    const span = spans.find((s) => s.pageId !== 'off' && holds(s)) || spans.find(holds);
     if (span) return { date: d.date, kind: span.pageId === 'off' ? 'off' : 'break', name: span.title, hours: 0 };
     return d.planned > 0 ? { date: d.date, kind: 'study', name: '', hours: d.planned } : { date: d.date, kind: 'rest', name: '', hours: 0 };
   });
