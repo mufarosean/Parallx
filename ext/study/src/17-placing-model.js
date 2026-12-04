@@ -14,7 +14,9 @@
 // reads the units and writes the Tasks with the rest of Days.
 
 /** What a study phase can hold. */
-const ST_PLAN_WORKS = ['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Practice Exams'];
+const ST_PLAN_WORKS = ['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Practice Exams', 'Quizzes'];
+/** How many coverage quizzes a Quizzes phase places when its Items does not say. */
+const ST_PLAN_QUIZZES = 15;
 
 /**
  * Cut a run of items into the days: `sizes` per item (in its order), `weights`
@@ -74,6 +76,7 @@ function stPlanCovered(work, texts) {
   for (const text of texts) {
     for (const part of String(text || '').split('; ').map((x) => x.trim()).filter(Boolean)) {
       if (work === 'Practice Exams') { const m = /^Practice exam: (.+)$/.exec(part); if (m) exams.add(m[1]); continue; }
+      if (work === 'Quizzes') { if (/^Coverage quiz \d+ of \d+$/.test(part)) exams.add(part); continue; }
       if (work === 'Mixed' || work === 'Hard Ones') { const m = /^(\d+) (?:mixed|hard) problems?$/.exec(part); if (m) count += Number(m[1]); continue; }
       const f = forms[work];
       if (!f) continue;
@@ -142,12 +145,15 @@ function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), t
         const n = pieces.reduce((a, p) => a + p.to - p.from + 1, 0);
         if (n) add(pdays[k].date, `${n} ${word} ${n === 1 ? 'problem' : 'problems'}`);
       });
-    } else if (ph.work === 'Practice Exams') {
-      const left = exams.filter((x) => !covered.exams.has(x));
+    } else if (ph.work === 'Practice Exams' || ph.work === 'Quizzes') {
+      // Quizzes: the coverage series, "Coverage quiz k of N" (N its Items, else 15), spread as the exams are.
+      const n0 = Math.max(1, Math.floor(Number(ph.items) || ST_PLAN_QUIZZES));
+      const names = ph.work === 'Quizzes' ? Array.from({ length: n0 }, (_, k) => `Coverage quiz ${k + 1} of ${n0}`) : exams;
+      const left = names.filter((x) => !covered.exams.has(x));
       const m = pdays.length; const n = left.length;
       left.forEach((name, j) => {
         const k = n === 1 ? 0 : m >= n ? Math.round((j * (m - 1)) / (n - 1)) : Math.floor((j * m) / n);
-        add(pdays[k].date, `Practice exam: ${name}`);
+        add(pdays[k].date, ph.work === 'Quizzes' ? name : `Practice exam: ${name}`);
       });
     }
   }

@@ -62,6 +62,8 @@ export const WORKSHEET_MANIFEST: IToolManifest = {
         aiInvocable: false, aiDescription: 'Choose a document in the system file picker and load it as the source for Generate Items.' },
       { id: 'worksheet.importExcel', title: 'Worksheets: Import from Excel',
         aiInvocable: true, aiDescription: 'Import existing Excel practice workbooks (Item/Answer pairs or question-and-solution sheets) as practice items.' },
+      { id: 'worksheet.newCoverageQuizzes', title: 'Worksheets: New Coverage Quizzes…',
+        aiInvocable: true, aiDescription: 'Make a series of quizzes (fifteen to begin with) that together go through the whole Problem Bank, every paper in each; asks how many and how long.' },
       { id: 'worksheet.practice', title: 'Worksheets: Start Practice Session',
         aiInvocable: true, aiDescription: 'Open the practice-session builder: filter the item bank by topic and history, pick a length, shuffle, and work the items as a quiz.' },
       { id: 'worksheet.bank', title: 'Worksheets: Open Problem Bank',

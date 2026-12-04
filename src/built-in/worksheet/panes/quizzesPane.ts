@@ -23,6 +23,8 @@ export function createQuizzesPane(container: HTMLElement) {
     title: 'Quizzes',
     subtitle: 'A quiz stays open until you complete it from its summary.',
     primary: { id: 'worksheet.newQuiz', label: 'New Quiz', icon: 'plus', title: 'The quiz builder: papers, sources, kinds, a rating band, a length, a name.', onClick: () => openBuilder() },
+    // Some fifteen quizzes that together go through the whole bank, every paper in each (coverageSeries.ts).
+    secondary: [{ id: 'worksheet.newCoverageQuizzes', label: 'New Coverage Quizzes…', icon: 'layers', title: 'Quizzes that together go through the whole bank, every paper in each.', command: 'worksheet.newCoverageQuizzes' }],
   });
   const listHost = el('div', 'ws-quizzes');
   root.appendChild(listHost);
@@ -75,7 +77,8 @@ export function createQuizzesPane(container: HTMLElement) {
       const showStarted = !(q.name || '').includes(started);
       const tally = [`${n} ${n === 1 ? 'problem' : 'problems'}`, `${counts.easy} easy`, counts.medium ? `${counts.medium} medium` : '', `${counts.hard} hard`, unrated ? `${unrated} not rated` : ''].filter(Boolean);
       const dated = q.finishedAt ? `completed ${when(q.finishedAt)}` : showStarted ? `started ${started}` : '';
-      info.appendChild(el('span', 'ws-list__meta', [...tally, dated].filter(Boolean).join(' · ')));
+      // A space before it (the row lays the two out apart, which trims it on screen): read as one name, "Coverage 1 of 6" and "4 problems" must not run into "of 64 problems".
+      info.appendChild(el('span', 'ws-list__meta', ` ${[...tally, dated].filter(Boolean).join(' · ')}`));
       info.title = q.finishedAt ? 'Open this completed quiz to review it.' : 'Resume this quiz where it stands.';
       info.addEventListener('click', () => void openPastQuiz(q.id));
       row.appendChild(info);

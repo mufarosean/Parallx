@@ -362,6 +362,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `worksheet.generateFromFile` | Worksheets: Generate Items From a File… | worksheet |  |  |  |
 | `worksheet.importExcel` | Worksheets: Import from Excel | worksheet |  |  |  |
 | `worksheet.importPlan` | Worksheets: Import Plan… | worksheet |  |  |  |
+| `worksheet.newCoverageQuizzes` | Worksheets: New Coverage Quizzes… | worksheet |  |  |  |
 | `worksheet.newSheet` | Worksheets: New Sheet… | worksheet |  |  |  |
 | `worksheet.open` | Worksheets: Open Practice Items | worksheet |  |  |  |
 | `worksheet.openQuiz` | Worksheets: Open Quiz | worksheet |  |  |  |

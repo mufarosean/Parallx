@@ -146,3 +146,20 @@ describe('what review found', () => {
   });
 });
 
+
+describe('coverage quizzes', () => {
+  it('places "Coverage quiz k of N" spread over the phase, N its Items or 15, more than one a day when days are few', () => {
+    const days = ['04', '05', '06', '07', '08'].map((d) => ({ date: `2027-01-${d}`, planned: 2, phase: 'P', type: 'Study' }));
+    const six = stPlanTasks({ phases: [{ ...phase('Quizzes'), items: 3 }] }, days, {});
+    expect([...six.entries()]).toEqual([['2027-01-04', 'Coverage quiz 1 of 3'], ['2027-01-06', 'Coverage quiz 2 of 3'], ['2027-01-08', 'Coverage quiz 3 of 3']]);
+    const fifteen = stPlanTasks({ phases: [phase('Quizzes')] }, days, {});
+    expect([...fifteen.values()].map((t) => t.split('; ').length)).toEqual([3, 3, 3, 3, 3]);
+    expect(fifteen.get('2027-01-04')).toBe('Coverage quiz 1 of 15; Coverage quiz 2 of 15; Coverage quiz 3 of 15');
+  });
+
+  it('counts a quiz a standing day holds as placed', () => {
+    const days = ['04', '05', '06'].map((d, i) => ({ date: `2027-01-${d}`, planned: 2, phase: 'P', type: 'Study', ...(i === 0 ? { frozen: true } : {}) }));
+    const t = stPlanTasks({ phases: [{ ...phase('Quizzes'), items: 2 }] }, days, { fixed: new Map([['2027-01-04', 'Coverage quiz 1 of 2']]) });
+    expect([...t.entries()]).toEqual([['2027-01-05', 'Coverage quiz 2 of 2']]);
+  });
+});

@@ -130,7 +130,8 @@ export function createExcelImportPane(container: HTMLElement) {
             if (done % 10 === 0) status.textContent = `Importing ${done} of ${keep.length}…`;
           }
           state.api?.activity?.note('imported', `${keep.length} worksheet practice ${keep.length === 1 ? 'item' : 'items'}`, fileLabel);
-          await state.api?.window?.showInformationMessage?.(`Imported ${keep.length} ${keep.length === 1 ? 'item' : 'items'}.`);
+          // Not awaited: the notice stays until it goes, and the Bank should open now, not after it (meanwhile he may be elsewhere).
+          void state.api?.window?.showInformationMessage?.(`Imported ${keep.length} ${keep.length === 1 ? 'item' : 'items'}.`);
           await openWorksheet('home', 'Worksheets');
         } catch (e) {
           err.textContent = (e as Error).message;
@@ -277,7 +278,8 @@ export function createExcelImportPane(container: HTMLElement) {
           state.api?.activity?.note('imported', `${done} problems from ${fileLabel}`, [carried ? `${carried} ratings carried over` : '', replaced ? `${replaced} sheets replaced` : ''].filter(Boolean).join(', ') || undefined);
           const history = timeline.length ? `${timeline.length} ${timeline.length === 1 ? 'day' : 'days'} of dashboard history` : '';
           const sheets = replaced ? `Replaced ${replaced} ${replaced === 1 ? 'sheet' : 'sheets'}` : '';
-          await state.api?.window?.showInformationMessage?.(
+          // Not awaited: the notice stays until it goes, and the Bank should open now, not after it (meanwhile he may be elsewhere).
+          void state.api?.window?.showInformationMessage?.(
             done === 0 && (history || sheets) ? `${[sheets, history ? `Added ${history}` : ''].filter(Boolean).join('. ')}.`
               : `Imported ${done} ${done === 1 ? 'problem' : 'problems'}${carried ? `, ${carried} with your rating` : ''}${history ? `, ${history}` : ''}${sheets ? `. ${sheets}` : ''}.`,
           );
