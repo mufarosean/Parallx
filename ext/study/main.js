@@ -11687,16 +11687,18 @@ function injectStyles() {
 .st-psheet__sums { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .st-psheet__breaks { display: flex; flex-direction: column; gap: var(--px-space-2); }
 .st-psheet__breaks:empty { display: none; }
-.st-psheet__break { display: grid; grid-template-columns: minmax(8rem, 1fr) auto auto auto; align-items: end; gap: var(--px-space-2) var(--px-space-3); }
+.st-psheet__break { display: grid; grid-template-columns: minmax(8rem, 1fr) 10rem 10rem auto; grid-template-areas: "name start end remove"; align-items: start; gap: var(--px-space-2) var(--px-space-3); }
 .st-psheet__phases { display: flex; flex-direction: column; gap: var(--px-space-3); }
 .st-psheet__phases:empty { display: none; }
 .st-psheet__phase { display: flex; flex-direction: column; gap: var(--px-space-2); padding-top: var(--px-space-2); border-top: 1px solid var(--px-border); }
 .st-psheet__phase:first-child { border-top: 0; padding-top: 0; }
-.st-psheet__phase-fields { display: grid; grid-template-columns: minmax(8rem, 1fr) 9rem auto auto 5.5rem auto; align-items: end; gap: var(--px-space-2) var(--px-space-3); }
+.st-psheet__phase-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 10rem auto; grid-template-areas: "name name work remove" "start end num ." "fit fit fit fit"; align-items: start; gap: var(--px-space-2) var(--px-space-3); }
+.st-psheet__fcell--name { grid-area: name; } .st-psheet__fcell--work { grid-area: work; } .st-psheet__fcell--start { grid-area: start; } .st-psheet__fcell--end { grid-area: end; } .st-psheet__fcell--num { grid-area: num; }
+.st-psheet__fcell--remove { grid-area: remove; align-self: end; }
 .st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-1); min-width: 0; }
 .st-psheet__flab { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
 .st-psheet__fcell--num input { text-align: center; font-variant-numeric: tabular-nums; }
-.st-psheet__phase-fit { grid-column: 1 / -1; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
+.st-psheet__phase-fit { grid-area: fit; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .st-psheet__phase-fit--short { color: var(--px-warning); font-weight: 600; }
 .st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
 .st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
@@ -11705,11 +11707,8 @@ function injectStyles() {
 .st-psheet__dayrow--break, .st-psheet__dayrow--off, .st-psheet__dayrow--rest { color: var(--px-text-muted); }
 .st-psheet__dayh { text-align: right; }
 @container st-sheet (max-width: 620px) {
-  .st-psheet__phase-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .st-psheet__phase-fields > .st-psheet__fcell--name { grid-column: 1 / -1; }
-  .st-psheet__phase-fields > .st-iconbtn, .st-psheet__phase-fields > button, .st-psheet__break > :last-child { justify-self: end; }
-  .st-psheet__break { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .st-psheet__break > .st-psheet__fcell--name { grid-column: 1 / -1; }
+  .st-psheet__phase-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "name name remove" "work num ." "start end ." "fit fit fit"; }
+  .st-psheet__break { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "name name remove" "start end ."; }
 }
 @container st-sheet (max-width: 520px) { .st-psheet__grid { grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr)); } }
 
@@ -16854,12 +16853,13 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
         if (!p.named) { p.name = stPlanPhaseNameFor(v, form.phases, p); nameEl.value = p.name; }
         touch(); changed();
       },
-    })));
+    })), 'st-psheet__fcell--work');
     for (const [k, label, words] of [['start', 'first day', 'First day'], ['end', 'last day', 'Last day']]) {
-      stPlanLabelled(ui, fields, words, (cell) => own(ui.createDateField(cell, { id: `study.plan.phase.${p.key}.${k}`, label: `Phase ${n}, ${label}`, value: p[k], onChange: (v) => { p[k] = v; touch(); changed(); } })));
+      stPlanLabelled(ui, fields, words, (cell) => own(ui.createDateField(cell, { id: `study.plan.phase.${p.key}.${k}`, label: `Phase ${n}, ${label}`, value: p[k], onChange: (v) => { p[k] = v; touch(); changed(); } })), `st-psheet__fcell--${k}`);
     }
     stPlanLabelled(ui, fields, 'Minutes each', (cell) => input(cell, { id: `study.plan.phase.${p.key}.minutes`, label: `Phase ${n}, minutes each`, value: String(p.minutes) }, (v) => { p.minutes = Math.max(0, Number(v) || 0); touch(); }, own), 'st-psheet__fcell--num');
-    ui.createIconButton(fields, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
+    const rm = ui.createBlock(fields, 'div', { className: 'st-psheet__fcell--remove' });
+    ui.createIconButton(rm, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
     // Its numbers on a line of their own under the fields, in the same grid: they belong to this phase's fields.
     const fit = ui.createBlock(fields, 'div', { className: 'st-psheet__phase-fit', attrs: { 'aria-live': 'polite' } });
     state.rows.set(p.key, { row, fit, p, work, bag });
@@ -17068,10 +17068,10 @@ async function renderNewPlan(host, route, ctx) {
       const f = ui.createDateField(cell, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
       ctx.add(f);
       return f;
-    });
+    }, `st-psheet__fcell--${k}`);
     pick('first day', 'First day', 'start');
     pick('last day', 'Last day', 'end');
-    ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove Break ${n}`, command: 'study.plan.removeBreak', args: [key] });
+    ui.createIconButton(ui.createBlock(row, 'div', { className: 'st-psheet__fcell--remove' }), { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove Break ${n}`, command: 'study.plan.removeBreak', args: [key] });
     breakRows.set(key, row);
     refresh();
     const el = nameBox.element.querySelector('input');

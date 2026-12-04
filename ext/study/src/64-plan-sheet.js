@@ -105,10 +105,10 @@ async function renderNewPlan(host, route, ctx) {
       const f = ui.createDateField(cell, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
       ctx.add(f);
       return f;
-    });
+    }, `st-psheet__fcell--${k}`);
     pick('first day', 'First day', 'start');
     pick('last day', 'Last day', 'end');
-    ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove Break ${n}`, command: 'study.plan.removeBreak', args: [key] });
+    ui.createIconButton(ui.createBlock(row, 'div', { className: 'st-psheet__fcell--remove' }), { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove Break ${n}`, command: 'study.plan.removeBreak', args: [key] });
     breakRows.set(key, row);
     refresh();
     const el = nameBox.element.querySelector('input');
