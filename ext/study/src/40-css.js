@@ -636,11 +636,11 @@ function injectStyles() {
 .st-psheet__phase-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 10rem auto; grid-template-areas: "name name work remove" "start end num ." "fit fit fit fit"; align-items: start; gap: var(--px-space-2) var(--px-space-3); }
 .st-psheet__fcell--name { grid-area: name; } .st-psheet__fcell--work { grid-area: work; } .st-psheet__fcell--start { grid-area: start; } .st-psheet__fcell--end { grid-area: end; } .st-psheet__fcell--num { grid-area: num; }
 .st-psheet__fcell--remove { grid-area: remove; align-self: end; }
-.st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-1); min-width: 0; }
+.st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
 .st-psheet__flab { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
 .st-psheet__fcell--num input { text-align: center; font-variant-numeric: tabular-nums; }
 .st-psheet__phase-fit { grid-area: fit; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-psheet__phase-fit--short { color: var(--px-warning); font-weight: 600; }
+.st-psheet__phase-fit--short { color: var(--px-text); font-weight: 600; padding-left: var(--px-space-2); border-left: 2px solid var(--px-warning); }
 .st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
 .st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .st-psheet__dayrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-3); border-top: 1px solid var(--px-border); color: var(--px-text); }

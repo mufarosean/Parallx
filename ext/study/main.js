@@ -11695,11 +11695,11 @@ function injectStyles() {
 .st-psheet__phase-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 10rem auto; grid-template-areas: "name name work remove" "start end num ." "fit fit fit fit"; align-items: start; gap: var(--px-space-2) var(--px-space-3); }
 .st-psheet__fcell--name { grid-area: name; } .st-psheet__fcell--work { grid-area: work; } .st-psheet__fcell--start { grid-area: start; } .st-psheet__fcell--end { grid-area: end; } .st-psheet__fcell--num { grid-area: num; }
 .st-psheet__fcell--remove { grid-area: remove; align-self: end; }
-.st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-1); min-width: 0; }
+.st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
 .st-psheet__flab { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
 .st-psheet__fcell--num input { text-align: center; font-variant-numeric: tabular-nums; }
 .st-psheet__phase-fit { grid-area: fit; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-psheet__phase-fit--short { color: var(--px-warning); font-weight: 600; }
+.st-psheet__phase-fit--short { color: var(--px-text); font-weight: 600; padding-left: var(--px-space-2); border-left: 2px solid var(--px-warning); }
 .st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
 .st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .st-psheet__dayrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-3); border-top: 1px solid var(--px-border); color: var(--px-text); }
@@ -16820,6 +16820,8 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
   ui.createBlock(box, 'div', { className: 'st-psheet__weekhd', text: 'Phases' });
   const said = ui.createBlock(box, 'div', { className: 'st-psheet__words', attrs: { 'aria-live': 'polite' } });
   const list = ui.createBlock(box, 'div', { className: 'st-psheet__phases' });
+  // What a change did to the fit, said once: the numbers lines are not live, or each keystroke would read every phase out.
+  const heard = ui.createBlock(box, 'div', { className: 'px-visually-hidden', attrs: { 'aria-live': 'polite' } });
   const addBtn = ui.createButton(box, { id: 'study.plan.addPhase', label: 'Add a Phase', icon: 'plus', kind: 'ghost', command: 'study.plan.addPhase' });
   // rows: key → { row, fit, p, work (its select), bag (what goes with the row) }. read: the newest material read.
   const state = { counts: null, touched: false, key: 0, rows: new Map(), read: 0, waiting: false };
@@ -16861,17 +16863,22 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const rm = ui.createBlock(fields, 'div', { className: 'st-psheet__fcell--remove' });
     ui.createIconButton(rm, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
     // Its numbers on a line of their own under the fields, in the same grid: they belong to this phase's fields.
-    const fit = ui.createBlock(fields, 'div', { className: 'st-psheet__phase-fit', attrs: { 'aria-live': 'polite' } });
-    state.rows.set(p.key, { row, fit, p, work, bag });
+    const fit = ui.createBlock(fields, 'div', { className: 'st-psheet__phase-fit' });
+    state.rows.set(p.key, { row, fit, p, work, bag, works: JSON.stringify(worksOf(p)), short: null });
   }
 
   /** Every phase's line of numbers: what it holds, needs and has, and the fit. */
   function sayFits() {
-    for (const { fit, p } of state.rows.values()) {
-      const f = stPlanFormPhaseFit(form, p);
-      put(fit, `${stPlanHoldsWords(p.work, p.items)}, needs ${stPlanH(f.needs)} h, has ${stPlanH(f.has)} h. ${stPlanFitShort(f)}`);
-      fit.classList.toggle('st-psheet__phase-fit--short', !!f.short);
+    const turned = [];
+    for (const r of state.rows.values()) {
+      const f = stPlanFormPhaseFit(form, r.p);
+      put(r.fit, `${stPlanHoldsWords(r.p.work, r.p.items)}, needs ${stPlanH(f.needs)} h, has ${stPlanH(f.has)} h. ${stPlanFitShort(f)}`);
+      r.fit.classList.toggle('st-psheet__phase-fit--short', !!f.short);
+      // A phase that goes from fitting to short, or back, is told; a row just drawn is not (it is read where it stands).
+      if (r.short !== null && r.short !== !!f.short) turned.push(`${String(r.p.name || '').trim() || r.p.work} ${f.short ? `is now ${stPlanH(f.short)} h short` : 'fits now'}.`);
+      r.short = !!f.short;
     }
+    if (turned.length) put(heard, turned.join(' '));
   }
 
   function drawAll() {
@@ -16902,7 +16909,11 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     }
     if (state.counts) {
       for (const p of form.phases) p.items = stPlanItemsOf(p.work, state.counts);
-      for (const r of state.rows.values()) r.work.setItems(worksOf(r.p));
+      // A Work list is set again only when what it offers changed (not on every keystroke, nor under him while it is open).
+      for (const r of state.rows.values()) {
+        const works = JSON.stringify(worksOf(r.p));
+        if (works !== r.works && r.work.element.getAttribute('aria-expanded') !== 'true' && !r.work.element.querySelector('[aria-expanded="true"]')) { r.works = works; r.work.setItems(worksOf(r.p)); }
+      }
     }
     sayFits();
   }
