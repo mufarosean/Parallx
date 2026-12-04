@@ -867,7 +867,7 @@ function installAskHelpers() {
  */
 async function answerAsk(S, want, ms = 12_000) {
   await S.page.evaluate(installAskHelpers);
-  const shownFirst = {}; const steps = [];
+  const shownFirst = {}; const shownIn = {}; const steps = [];
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const f = await S.page.evaluate(() => window.__ask.fields());
@@ -877,7 +877,7 @@ async function answerAsk(S, want, ms = 12_000) {
       await sleep(250); continue;
     }
     for (const x of fresh) {
-      shownFirst[x.kind] = x.value;
+      shownFirst[x.kind] = x.value; shownIn[x.kind] = f.where;
       steps.push(`${f.where}: "${x.label.slice(0, 60)}" showed ${JSON.stringify(x.value)}`);
       const v = want[x.kind];
       if (v !== null && v !== undefined) {
@@ -894,7 +894,7 @@ async function answerAsk(S, want, ms = 12_000) {
     }
     await sleep(250);
   }
-  return { shownFirst, steps };
+  return { shownFirst, shownIn, steps };
 }
 /** Ask for a series (by the command, or by a click already made) and wait for it. */
 async function makeSeries(S, want, { by = 'command', expect } = {}) {
@@ -998,7 +998,7 @@ runOf(1, 'Worksheets: the asking, the series, a quiz opened (A, B, C, D, E, G)',
   C2: '6 x 4: every quiz holds one problem of each of the 4 papers',
   D1: 'the series made again (6 x 4) differs from the one before, and still uses each problem once with every paper in each quiz',
   E1: 'a click on "Coverage 1 of 6" in Quizzes opens it like any quiz: the quiz bar says 1 of 4 and the problem shown is its first',
-  A5: 'with 36 problems the asking shows 15 and 3 (36 / 15 rounded up) at first',
+  A5: 'with 36 problems the asking shows 15 quizzes at first, and as the size 36 divided by the count rounded up: 3 when both fields show together (count 15), 12 when the size is asked after the count 3 was given',
   C3: '3 x 12 over 12/9/9/6: every problem once, every paper in each quiz, each paper within one of its share (4/3/3/2)',
   G2: 'Worksheets off: the command is gone; on again: it is back and the coverage quizzes are kept',
   E2: 'after the app is closed and opened, Quizzes still lists the series (Coverage 1 of 3 … 3 of 3)',
@@ -1078,7 +1078,13 @@ runOf(1, 'Worksheets: the asking, the series, a quiz opened (A, B, C, D, E, G)',
     return [bank2.length === 36 && same(by, { mack1994: 12, venter: 9, clark: 9, brosius: 6 }), by];
   });
   const s4 = await makeSeries(S, { count: 3, size: 12 }, { expect: { count: 3 } });
-  await check(c, 'A5', async () => [Number(s4.ask.shownFirst.count) === 15 && Number(s4.ask.shownFirst.size) === 3, s4.ask]);
+  // The size's default follows the count it is shown with: the default 15 when both
+  // fields show together, the 3 given when the size is asked after the count.
+  await check(c, 'A5', async () => {
+    const inTurn = s4.ask.shownIn?.count === 'inputbox' && s4.ask.shownIn?.size === 'inputbox';
+    const wantSize = Math.ceil(36 / (inTurn ? 3 : 15));
+    return [Number(s4.ask.shownFirst.count) === 15 && Number(s4.ask.shownFirst.size) === wantSize, { ...s4.ask, wantSize, inTurn }];
+  });
   const j4 = judge(s4.series, bank2, 3, 12);
   c('C3', j4.ok, j4);
   await check(c, 'G2', async () => {
