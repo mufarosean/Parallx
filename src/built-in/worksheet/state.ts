@@ -51,7 +51,7 @@ export interface ParallxApiLike {
     showInformationMessage?(message: string, ...actions: { title: string }[]): Promise<{ title: string } | undefined>;
     showErrorMessage?(message: string): Promise<unknown>;
     showQuickPick?(items: readonly { label: string; description?: string; picked?: boolean }[], options?: { placeholder?: string; canPickMany?: boolean }): Promise<unknown>;
-    showInputBox?(options?: { prompt?: string; value?: string; placeholder?: string }): Promise<string | undefined>;
+    showInputBox?(options?: { prompt?: string; value?: string; placeholder?: string; validateInput?: (value: string) => string | undefined }): Promise<string | undefined>;
   };
   workspace?: {
     getConfiguration(section?: string): {

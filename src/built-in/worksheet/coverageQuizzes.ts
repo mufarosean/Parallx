@@ -9,8 +9,11 @@
 //     order) spread evenly along it, so any stretch of it holds the papers in
 //     proportion to their size: every paper in a quiz with room for one of
 //     each, and a quiz never two of one paper while it lacks another;
-//   - the quizzes are cut from that pass in order, a new shuffled pass when it
-//     runs out, so the series uses the whole bank before anything repeats;
+//   - each quiz takes first the earliest problem still to come of each paper
+//     (while it has room for one of each), then the rest in the pass's order,
+//     a new shuffled pass laid when one runs out: so every paper is in every
+//     quiz, even one too small to last the series or across the end of a
+//     pass, and the rest of the bank is used before anything repeats;
 //   - no quiz holds a problem twice; each quiz's order is shuffled.
 // `rng` is injected so a test can make the draw repeatable.
 
@@ -43,20 +46,31 @@ export function buildCoverageQuizzes(items: readonly CoverageItem[], count: numb
   const papers = [...new Set(bank.map((it) => it.paper || ''))].sort();
   const byPaper = papers.map((p) => bank.filter((it) => (it.paper || '') === p).map((it) => it.id));
   const per = Math.max(1, Math.min(Math.floor(size), bank.length));
+  const paperOf = new Map<number, number>();
+  byPaper.forEach((ids, p) => ids.forEach((id) => paperOf.set(id, p)));
   let queue: number[] = [];
+  /** The earliest problem in the passes that `ok` accepts, taken out; a new pass is laid when none is. */
+  const takeFirst = (ok: (id: number) => boolean): number | null => {
+    for (let tries = 0; tries < 3; tries++) {
+      const at = queue.findIndex(ok);
+      if (at >= 0) return queue.splice(at, 1)[0];
+      queue = [...queue, ...pass(byPaper, rng)];
+    }
+    return null;
+  };
   const quizzes: number[][] = [];
   for (let q = 0; q < n; q++) {
-    const quiz: number[] = [];
     const holding = new Set<number>();
-    while (quiz.length < per) {
-      if (!queue.length) queue = pass(byPaper, rng);
-      // A problem this quiz holds already (a new pass began inside it) waits for the next quiz.
-      const at = queue.findIndex((id) => !holding.has(id));
-      if (at < 0) { queue = [...queue, ...pass(byPaper, rng)]; continue; }
-      const [id] = queue.splice(at, 1);
-      holding.add(id); quiz.push(id);
+    const has = new Set<number>();
+    const put = (id: number | null) => { if (id == null) return false; holding.add(id); has.add(paperOf.get(id) as number); return true; };
+    // One of each paper first, while the quiz has room for one of each: the earliest of it still to come.
+    if (per >= papers.length) for (const p of shuffle(papers.map((_, i) => i), rng)) put(takeFirst((id) => paperOf.get(id) === p && !holding.has(id)));
+    // Then the rest in the passes' order; a quiz too small for every paper never holds two of one.
+    while (holding.size < per) {
+      const small = per < papers.length;
+      if (!put(takeFirst((id) => !holding.has(id) && (!small || !has.has(paperOf.get(id) as number))))) break;
     }
-    quizzes.push(shuffle(quiz, rng));
+    quizzes.push(shuffle([...holding], rng));
   }
   return quizzes;
 }

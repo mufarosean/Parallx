@@ -39,14 +39,14 @@ async function stListPlans() {
  * cells he types into (a block's hours, a day's hours and Edited) are on
  * screen in a tab beside the sidebar.
  */
-function stPlanColumns() {
+function stPlanColumns(works = ST_PLAN_WORKS) {
   const kept = (name, width) => ({ name, type: 'number', config: { computedBy: true }, width });
   const hours = (width) => ['Floor', 'Standard', 'Stretch'].map((name) => ({ name, type: 'number', width }));
   const title = (width) => ({ name: 'Name', type: 'title', width });
   return {
     plan: [title(200), { name: 'Exam Date', type: 'date', width: 130 }, { name: 'Start Date', type: 'date', width: 130 }, { name: 'Hours Goal', type: 'number', width: 110 }, { name: 'Following', type: 'select', config: { options: ST_PLAN_PLANS }, width: 120 }],
     week: [title(240), { name: 'Days', type: 'tags', config: { options: ST_PLAN_WEEKDAYS }, width: 200 }, { name: 'Account', type: 'select', config: { options: ['Personal', 'Work'] }, width: 110 }, { name: 'From', type: 'date', width: 120 }, { name: 'Until', type: 'date', width: 120 }, ...hours(84)],
-    phases: [title(240), { name: 'Kind', type: 'select', config: { options: ST_PLAN_KINDS }, width: 110 }, { name: 'Start', type: 'date', width: 120 }, { name: 'End', type: 'date', width: 120 }, { name: 'Follows', type: 'select', config: { options: ST_PLAN_FOLLOWS }, width: 130 }, { name: 'Items', type: 'number', width: 84 }, { name: 'Minutes per Item', type: 'number', width: 140 }, { name: 'Work', type: 'select', config: { options: ST_PLAN_WORKS }, width: 130 }],
+    phases: [title(240), { name: 'Kind', type: 'select', config: { options: ST_PLAN_KINDS }, width: 110 }, { name: 'Start', type: 'date', width: 120 }, { name: 'End', type: 'date', width: 120 }, { name: 'Follows', type: 'select', config: { options: ST_PLAN_FOLLOWS }, width: 130 }, { name: 'Items', type: 'number', width: 84 }, { name: 'Minutes per Item', type: 'number', width: 140 }, { name: 'Work', type: 'select', config: { options: works }, width: 130 }],
     days: [
       title(150), { name: 'Date', type: 'date', width: 110 }, { name: 'Type', type: 'select', config: { options: ST_PLAN_KINDS }, width: 100 }, { name: 'Phase', type: 'text', width: 150 },
       { name: 'Work', type: 'number', width: 66 }, { name: 'Floor', type: 'number', width: 66 }, { name: 'Standard', type: 'number', width: 84 }, { name: 'Stretch', type: 'number', width: 72 },
@@ -55,6 +55,17 @@ function stPlanColumns() {
       { name: 'Tasks', type: 'text', config: { computedBy: true }, width: 360 },
     ],
   };
+}
+
+/**
+ * The Work a phase can be given now. Quizzes is the coverage quizzes another
+ * tool makes, so it is offered only while that tool is on (its command
+ * exists); a plan that already offers it keeps it.
+ */
+async function stPlanWorksNow() {
+  let cmds = [];
+  try { cmds = await _api.commands.getCommands(); } catch { cmds = []; }
+  return Array.isArray(cmds) && cmds.includes('worksheet.newCoverageQuizzes') ? ST_PLAN_WORKS : ST_PLAN_WORKS.filter((w) => w !== 'Quizzes');
 }
 
 /** The person's date today, from this machine's clock in its own zone. */
@@ -167,7 +178,7 @@ async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal =
   const subject = await db.get('SELECT * FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
   if (!subject) throw new Error('That subject is no longer in Study.');
   const title = String(name).trim();
-  const cols = stPlanColumns();
+  const cols = stPlanColumns(await stPlanWorksNow());
   const page = await door.createPage({ title, parentPageId: subject.page_id || null });
   const plan = await door.create({ title: 'Plan', parentPageId: page.id, columns: cols.plan });
   const week = await door.create({ title: 'Week', parentPageId: page.id, columns: cols.week });
@@ -231,7 +242,7 @@ async function stPlanSyncNow(st, { ensure = false } = {}) {
   const has = new Set((infos[3].columns || []).map((c) => String(c.name).toLowerCase()));
   const missing = stPlanColumns().days.filter((c) => c.type !== 'title' && !has.has(c.name.toLowerCase())).map((c) => c.name);
   if (ensure) {
-    const cols = stPlanColumns();
+    const cols = stPlanColumns(await stPlanWorksNow());
     for (const [key, name] of ST_PLAN_DBS) { stPlanLive(st); await door.ensureColumns(plan[key], cols[name.toLowerCase()]); }
   }
   const fresh = ensure ? missing : [];
