@@ -2824,8 +2824,12 @@ Flashcards; five older probes stop in their own setup on what pieces 6
 and 7 changed (study-today, study-work, study-placing and
 coverage-quizzes look for a phase "Start to exam" or a Sources folder
 field that New Subject and New Plan no longer have; study-progress cannot
-type into Also Called); whether they fail the same way on the build
-before this piece is being run.
+type into Also Called). study-today and study-progress were run on the
+build before this piece (9cc5b336) and fail the same way there (23 of 24
+and 4 of 87). The four setup failures are the probes' own, written for
+the plan and the subject as they were; study-progress's may be the app's:
+Units' Also Called cell opens an editor but what is typed is not kept
+(not looked into in this piece; a leftover for him to order).
 
 Only his machine can show: the time zone shift for "the next day" stands
 in for a real night on Windows; the reading clock against a real PDF read
