@@ -2,7 +2,7 @@
 // The app's date and time fields: parsing and day arithmetic that no time
 // zone can shift, the kit contract, and the pickers by keyboard.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { addDays, addMonths, parseYmd, formatYmd, parseTime, nearestStep, TIME_STEPS } from '../../src/ui/dateTimeField';
+import { addDays, addMonths, parseYmd, parseTypedYmd, formatYmd, parseTime, nearestStep, TIME_STEPS } from '../../src/ui/dateTimeField';
 import { createDateField, createTimeField, createSurface } from '../../src/ui/kit';
 import { scene } from '../../src/ui/scene';
 
@@ -81,6 +81,28 @@ describe('kit date and time fields', () => {
     key(document.querySelector('.px-datepicker [role="grid"]')!, 'PageDown');
     key(document.querySelector('.px-datepicker [role="grid"]')!, 'Enter');
     expect(f.value).toBe('2026-02-28');
+  });
+
+  it('a date field takes a typed date: the month follows as it is typed, Enter picks it, a wrong one stays open and marked', () => {
+    expect(parseTypedYmd(' 2027-4-2 ')).toEqual({ y: 2027, m: 3, d: 2 });
+    expect(parseTypedYmd('2027-02-30')).toBeNull();
+    const changes: string[] = [];
+    const f = createDateField(host, { id: 'test.typed', label: 'First day', value: '2026-12-07', onChange: (v) => changes.push(v) });
+    f.element.click();
+    const input = document.querySelector<HTMLInputElement>('.px-datepicker__input')!;
+    expect(input.getAttribute('aria-label')).toBe('Type first day');
+    input.value = '2027-03-1';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(document.querySelector('.px-datepicker [role="grid"]')!.getAttribute('aria-label')).toBe('March 2027');
+    input.value = 'soon';
+    key(input, 'Enter');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.querySelector('.px-datepicker')).not.toBeNull();
+    input.value = '2027-01-08';
+    key(input, 'Enter');
+    expect(f.value).toBe('2027-01-08');
+    expect(changes).toEqual(['2027-01-08']);
+    expect(document.querySelector('.px-datepicker')).toBeNull();
   });
 
   it('a time field takes a typed time, or the highlighted step, and can be disabled', () => {

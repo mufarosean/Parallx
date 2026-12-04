@@ -33,6 +33,12 @@ export function parseYmd(value: string): Ymd | null {
   return t.getUTCMonth() === ymd.m && t.getUTCDate() === ymd.d ? ymd : null;
 }
 
+/** A typed date: YYYY-MM-DD, the month and day with or without a leading zero. */
+export function parseTypedYmd(value: string): Ymd | null {
+  const m = /^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$/.exec(value ?? '');
+  return m ? parseYmd(`${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`) : null;
+}
+
 export function formatYmd(d: Ymd): string {
   return `${String(d.y).padStart(4, '0')}-${String(d.m + 1).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
 }
@@ -192,7 +198,28 @@ export class DateField extends PickerField {
     popup.setAttribute('role', 'dialog');
     popup.setAttribute('aria-label', `Choose ${this._label.toLowerCase()}`);
     this._cursor = this._value;
-    return this._paint(popup);
+    // A date far off is quicker typed: the field above the month takes YYYY-MM-DD, shows that month as it is typed, and Enter picks it.
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'px-timepicker__input px-datepicker__input';
+    input.placeholder = 'Type a date, like 2027-04-20';
+    input.setAttribute('aria-label', `Type ${this._label.toLowerCase()}`);
+    const month = document.createElement('div');
+    input.addEventListener('input', () => {
+      input.removeAttribute('aria-invalid');
+      const d = parseTypedYmd(input.value);
+      if (d) { this._cursor = d; this._paint(month); }
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const d = parseTypedYmd(input.value);
+      if (d) this._pick(d);
+      else input.setAttribute('aria-invalid', 'true');
+    });
+    popup.append(input, month);
+    return this._paint(month);
   }
 
   /** Draw the month holding the cursor; returns the day button to focus. */

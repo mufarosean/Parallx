@@ -37,6 +37,8 @@
 }
 
 .px-datepicker { width: 260px; }
+.px-datepicker__input { width: 100%; margin-bottom: var(--px-space-2); }
+.px-datepicker__input[aria-invalid="true"] { border-color: var(--px-danger); }
 .px-datepicker__head { display: flex; align-items: center; justify-content: space-between; padding: 0 0 var(--px-space-2); }
 .px-datepicker__title { font-size: var(--px-text-base); font-weight: 600; }
 .px-datepicker__row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
