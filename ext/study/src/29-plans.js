@@ -145,7 +145,7 @@ function stPlanWeekRowsOf({ personal = {}, work = {}, less = 1, more = 1 }) {
 }
 
 /** What is wrong with the New Plan sheet's answers, in words; '' when nothing is. */
-function stPlanFormProblem({ name, start, exam, off = 0 }) {
+function stPlanFormProblem({ name, start, exam, off = 0, breaks = [] }) {
   if (!String(name || '').trim()) return 'Give the plan a name.';
   if (!stPlanDateOf(start)) return 'Give the start date as a date, for example 2027-01-04.';
   if (!stPlanDateOf(exam)) return 'Give the exam date as a date, for example 2027-04-20.';
@@ -153,7 +153,7 @@ function stPlanFormProblem({ name, start, exam, off = 0 }) {
   const days = stPlanDaysOff(off);
   if (days === null) return 'Give the days off before the exam as a whole number, 0 for none.';
   if (days >= stPlanDaysBetween(start, exam)) return 'The days off before the exam must be fewer than the plan\'s days.';
-  return '';
+  return stPlanFormBreakProblem({ start, exam, breaks });
 }
 
 /** The sheet's "Days off before the exam" as a whole number of days (nothing typed is none); null when it is not one. */
@@ -168,12 +168,12 @@ function stPlanDaysOff(value) {
  * databases, Plan and Week filled from the form, one Study phase from the
  * start to the day before the exam that follows the whole plan, and with
  * `off` days off before the exam a Rest phase "Days off" that follows the
- * exam. The days are worked out right after, behind this (the tab shows them
+ * exam, and each of his `breaks` a dated Rest phase under its name. The days are worked out right after, behind this (the tab shows them
  * as they land).
  */
-async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal = {}, work = {}, less = 1, more = 1, off = 0 }) {
+async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal = {}, work = {}, less = 1, more = 1, off = 0, breaks = [] }) {
   const door = stSubjectDoorOrThrow();
-  const problem = stPlanFormProblem({ name, start, exam, off });
+  const problem = stPlanFormProblem({ name, start, exam, off, breaks });
   if (problem) throw new Error(problem);
   const subject = await db.get('SELECT * FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
   if (!subject) throw new Error('That subject is no longer in Study.');
@@ -197,6 +197,9 @@ async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal =
     const rest = await door.addRow(phases.id, { title: 'Days off', values: { Kind: 'Rest', Start: from, End: last, Follows: 'Before exam' } });
     if (rest && rest.pageId) follows[rest.pageId] = { follows: 'Before exam', start: from, end: last };
   }
+  // His breaks, each a dated Rest phase under the name he gave it: they stay on their dates when the exam moves.
+  const breakRows = stPlanFormPhases({ start, exam, breaks }).filter((p) => p.pageId !== 'off').map((p) => ({ title: p.title, values: p.values }));
+  if (breakRows.length) await door.addRows(phases.id, breakRows);
   const res = await db.run(
     'INSERT INTO st_plans (subject_id, name, page_id, plan_db, week_db, phases_db, days_db, written_json, follows_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [subject.id, title, page.id, plan.id, week.id, phases.id, days.id, '{}', stJsonCol(follows, '{}'), stNow()],

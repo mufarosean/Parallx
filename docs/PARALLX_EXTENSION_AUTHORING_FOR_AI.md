@@ -1487,6 +1487,7 @@ api.ui.createList(listEl, { id: 'budget.transactions', label: 'Transactions', ro
 api.ui.createToggle(form, { id: 'budget.roundUp', label: 'Round up', checked: true, onChange: save });
 api.ui.createInput(form, { id: 'budget.name', label: 'Name', value: name });
 api.ui.createSelect(form, { id: 'budget.currency', label: 'Currency', items, value: 'USD', onChange: save });
+api.ui.createDateField(form, { id: 'budget.from', label: 'From', value: '2026-12-15', onChange: save }); // never <input type="date">
 api.ui.createSlider(form, { id: 'budget.limit', label: 'Monthly limit', min: 0, max: 5000, value: 1200, onChange: save });
 api.ui.createTabs(head, { id: 'budget.tabs', label: 'Sections', items: [{ id: 'spend', label: 'Spending' }], active: 'spend', onSelect: show });
 

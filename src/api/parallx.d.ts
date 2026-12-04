@@ -948,6 +948,20 @@ export namespace ui {
   /** One choice of many (role combobox). */
   export function createSelect(container: HTMLElement | null, options: SelectOptions): Select;
 
+  export interface DateFieldOptions extends ControlDeclaration {
+    readonly label: string;
+    /** YYYY-MM-DD, or '' for none yet. */
+    readonly value: string;
+    readonly onChange?: (value: string) => void;
+  }
+  export interface DateField { readonly element: HTMLButtonElement; value: string; disabled: boolean; dispose(): void; }
+  /**
+   * A date: a button that shows it in words and opens the app's month grid
+   * (arrows move a day or a week, Page Up and Down a month, Enter picks,
+   * Escape closes, Today jumps). Never a raw `<input type="date">`.
+   */
+  export function createDateField(container: HTMLElement | null, options: DateFieldOptions): DateField;
+
   export interface SliderOptions extends ControlDeclaration {
     readonly label: string;
     readonly min?: number;

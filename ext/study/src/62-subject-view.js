@@ -170,6 +170,9 @@ function registerSubjectCommands(context) {
     ['study.openUnitItem', (subject, unit, key) => stCmdOpenUnitItem(subject, unit, key)],
     ['study.removeUnitItem', (subject, unit, key) => stCmdRemoveUnitItem(subject, unit, key)],
     ['study.newPlan', (arg) => stCmdNewPlan(arg)],
+    ['study.plan.addBreak', () => (_stPlanSheet ? _stPlanSheet.addBreak() : undefined)],
+    ['study.plan.removeBreak', (key) => (_stPlanSheet && key != null ? _stPlanSheet.removeBreak(key) : undefined)],
+    ['study.plan.checkDays', () => (_stPlanSheet ? _stPlanSheet.checkDays() : undefined)],
     ['study.openPlan', (arg) => stCmdOpenPlan(arg)],
     ['study.findMatches', async (subject) => { const s = await stPickSubject(subject, 'Find matches for which subject?'); return s ? stUnitFindMatches(s.id) : false; }],
   ];

@@ -24,6 +24,8 @@ import {
   createToggle as kitCreateToggle,
   createInput as kitCreateInput,
   createSelect as kitCreateSelect,
+  createDateField as kitCreateDateField,
+  type IKitPickerFieldOptions,
   createSlider as kitCreateSlider,
   createTabs as kitCreateTabs,
   createMenu as kitCreateMenu,
@@ -156,6 +158,8 @@ export function createUiApi() {
     createToggle: (container: HTMLElement | null, options: IKitToggleOptions) => kitCreateToggle(container, options),
     createInput: (container: HTMLElement | null, options: IKitInputOptions) => kitCreateInput(container, options),
     createSelect: (container: HTMLElement | null, options: IKitSelectOptions) => kitCreateSelect(container, options),
+    // A date: shown in words, picked on the app's month grid (keys: arrows, Page Up/Down, Enter, Escape).
+    createDateField: (container: HTMLElement | null, options: IKitPickerFieldOptions) => kitCreateDateField(container, options),
     createSlider: (container: HTMLElement | null, options: IKitSliderOptions) => kitCreateSlider(container, options),
     createTabs: (container: HTMLElement | null, options: IKitTabsOptions) => kitCreateTabs(container, options),
     createMenu: (anchor: ExtensionMenuAnchor, options: Parameters<typeof kitCreateMenu>[1]) => kitCreateMenu(anchor, options),

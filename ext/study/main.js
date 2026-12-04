@@ -4283,6 +4283,97 @@ function stTodayTarget(task) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 19: NEW PLAN'S FORM — the pure part
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// What the New Plan sheet holds before anything is made: the dates, the usual
+// week, the days off before the exam and his breaks (each a named run of
+// dates, PTO or a holiday, picked when the plan is made). From it, the same
+// rules the plan will have (13-plan-model.js): so the sheet's totals and its
+// list of every day are the days Create writes, breaks and days off counted
+// once each however they overlap. 64-plan-sheet.js draws it; 29-plans.js
+// makes the plan from it.
+
+/** A break with no name is called this. */
+const ST_PLAN_BREAK_NAME = 'Break';
+
+/** The breaks of the form as given: [{ name, start, end }], names one line, a blank name the default. */
+function stPlanFormBreaks(form) {
+  return ((form && form.breaks) || []).filter(Boolean).map((b) => ({
+    name: String(b.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || ST_PLAN_BREAK_NAME,
+    start: String(b.start ?? '').trim(),
+    end: String(b.end ?? '').trim(),
+  }));
+}
+
+/** What is wrong with the breaks, in words naming the break; '' when nothing is. Said only once the plan's dates make a stretch. */
+function stPlanFormBreakProblem(form) {
+  const start = String(form.start || ''); const exam = String(form.exam || '');
+  const dated = stPlanDateOf(start) && stPlanDateOf(exam) && start < exam;
+  for (const b of stPlanFormBreaks(form)) {
+    if (!stPlanDateOf(b.start) || !stPlanDateOf(b.end)) return `Give ${b.name} a first and a last day.`;
+    if (b.end < b.start) return `${b.name} ends before it starts.`;
+    if (!dated) continue;
+    const last = stPlanAddDays(exam, -1);
+    if (b.start < start || b.end > last) return `${b.name} (${stPlanSpanWords(b.start, b.end)}) is outside the plan, which runs ${stPlanSpanWords(start, last)}.`;
+  }
+  return '';
+}
+
+/** The form's phases, as Phases rows: the whole plan's Study phase, the days off before the exam, each good break. */
+function stPlanFormPhases(form) {
+  const start = String(form.start || ''); const exam = String(form.exam || '');
+  const out = [];
+  const dated = stPlanDateOf(start) && stPlanDateOf(exam) && start < exam;
+  if (!dated) return out;
+  const last = stPlanAddDays(exam, -1);
+  const asked = stPlanDaysOff(form.off) || 0;
+  const off = asked < stPlanDaysBetween(start, exam) ? asked : 0;
+  if (off > 0) out.push({ pageId: 'off', title: 'Days off', values: { Kind: 'Rest', Start: stPlanAddDays(exam, -off), End: last } });
+  stPlanFormBreaks(form).forEach((b, i) => {
+    if (!stPlanDateOf(b.start) || !stPlanDateOf(b.end) || b.end < b.start || b.start < start || b.end > last) return;
+    out.push({ pageId: `break${i}`, title: b.name, values: { Kind: 'Rest', Start: b.start, End: b.end } });
+  });
+  return out;
+}
+
+/** The rules the plan will have, from the form (Standard followed). */
+function stPlanFormRules(form) {
+  return stPlanRules({
+    plan: { 'Start Date': form.start, 'Exam Date': form.exam, Following: 'Standard' },
+    week: stPlanWeekRowsOf(form).map((r, i) => ({ pageId: String(i), title: r.title, values: r.values })),
+    phases: stPlanFormPhases(form),
+  });
+}
+
+/** What the week of the form comes to over its dates, its days off and breaks at no hours: { Floor, Standard, Stretch, days, off }, or null while the dates do not make a stretch. */
+function stPlanFormTotals(form) {
+  const rules = stPlanFormRules(form);
+  if (!stPlanHasStretch(rules)) return null;
+  const days = stPlanDays(rules);
+  const off = stPlanFormPhases(form).some((p) => p.pageId === 'off') ? stPlanDaysOff(form.off) || 0 : 0;
+  return { ...stPlanTotals(days), days: days.length, off };
+}
+
+/**
+ * Every day of the plan as the form makes it: [{ date, kind: 'study' |
+ * 'rest' | 'break' | 'off', name, hours }], hours in the Standard plan. A
+ * break day is named for its break (the first that holds it), a day off
+ * "Days off"; a day the week gives no hours is rest. Empty while the dates
+ * do not make a stretch.
+ */
+function stPlanFormDays(form) {
+  const rules = stPlanFormRules(form);
+  if (!stPlanHasStretch(rules)) return [];
+  const spans = stPlanFormPhases(form);
+  return stPlanDays(rules).map((d) => {
+    const span = spans.find((s) => d.date >= s.values.Start && d.date <= s.values.End);
+    if (span) return { date: d.date, kind: span.pageId === 'off' ? 'off' : 'break', name: span.title, hours: 0 };
+    return d.planned > 0 ? { date: d.date, kind: 'study', name: '', hours: d.planned } : { date: d.date, kind: 'rest', name: '', hours: 0 };
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 20: DATA LAYER
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -7220,7 +7311,7 @@ function stPlanWeekRowsOf({ personal = {}, work = {}, less = 1, more = 1 }) {
 }
 
 /** What is wrong with the New Plan sheet's answers, in words; '' when nothing is. */
-function stPlanFormProblem({ name, start, exam, off = 0 }) {
+function stPlanFormProblem({ name, start, exam, off = 0, breaks = [] }) {
   if (!String(name || '').trim()) return 'Give the plan a name.';
   if (!stPlanDateOf(start)) return 'Give the start date as a date, for example 2027-01-04.';
   if (!stPlanDateOf(exam)) return 'Give the exam date as a date, for example 2027-04-20.';
@@ -7228,7 +7319,7 @@ function stPlanFormProblem({ name, start, exam, off = 0 }) {
   const days = stPlanDaysOff(off);
   if (days === null) return 'Give the days off before the exam as a whole number, 0 for none.';
   if (days >= stPlanDaysBetween(start, exam)) return 'The days off before the exam must be fewer than the plan\'s days.';
-  return '';
+  return stPlanFormBreakProblem({ start, exam, breaks });
 }
 
 /** The sheet's "Days off before the exam" as a whole number of days (nothing typed is none); null when it is not one. */
@@ -7243,12 +7334,12 @@ function stPlanDaysOff(value) {
  * databases, Plan and Week filled from the form, one Study phase from the
  * start to the day before the exam that follows the whole plan, and with
  * `off` days off before the exam a Rest phase "Days off" that follows the
- * exam. The days are worked out right after, behind this (the tab shows them
+ * exam, and each of his `breaks` a dated Rest phase under its name. The days are worked out right after, behind this (the tab shows them
  * as they land).
  */
-async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal = {}, work = {}, less = 1, more = 1, off = 0 }) {
+async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal = {}, work = {}, less = 1, more = 1, off = 0, breaks = [] }) {
   const door = stSubjectDoorOrThrow();
-  const problem = stPlanFormProblem({ name, start, exam, off });
+  const problem = stPlanFormProblem({ name, start, exam, off, breaks });
   if (problem) throw new Error(problem);
   const subject = await db.get('SELECT * FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
   if (!subject) throw new Error('That subject is no longer in Study.');
@@ -7272,6 +7363,9 @@ async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal =
     const rest = await door.addRow(phases.id, { title: 'Days off', values: { Kind: 'Rest', Start: from, End: last, Follows: 'Before exam' } });
     if (rest && rest.pageId) follows[rest.pageId] = { follows: 'Before exam', start: from, end: last };
   }
+  // His breaks, each a dated Rest phase under the name he gave it: they stay on their dates when the exam moves.
+  const breakRows = stPlanFormPhases({ start, exam, breaks }).filter((p) => p.pageId !== 'off').map((p) => ({ title: p.title, values: p.values }));
+  if (breakRows.length) await door.addRows(phases.id, breakRows);
   const res = await db.run(
     'INSERT INTO st_plans (subject_id, name, page_id, plan_db, week_db, phases_db, days_db, written_json, follows_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [subject.id, title, page.id, plan.id, week.id, phases.id, days.id, '{}', stJsonCol(follows, '{}'), stNow()],
@@ -11470,6 +11564,16 @@ function injectStyles() {
 .st-psheet__pair input { text-align: center; font-variant-numeric: tabular-nums; }
 .st-psheet__words { display: flex; flex-direction: column; gap: 2px; color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; }
 .st-psheet__sums { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.st-psheet__breaks { display: flex; flex-direction: column; gap: var(--px-space-2); }
+.st-psheet__breaks:empty { display: none; }
+.st-psheet__break { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--px-space-2); }
+.st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
+.st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
+.st-psheet__dayrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-3); border-top: 1px solid var(--px-border); color: var(--px-text); }
+.st-psheet__dayrow:first-child { border-top: 0; }
+.st-psheet__dayrow--break, .st-psheet__dayrow--off, .st-psheet__dayrow--rest { color: var(--px-text-muted); }
+.st-psheet__dayh { text-align: right; }
+@container st-sheet (max-width: 520px) { .st-psheet__break { grid-template-columns: minmax(0, 1fr) auto; } }
 @container st-sheet (max-width: 520px) { .st-psheet__grid { grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr)); } }
 
 /* ── The plan's row in the sidebar, under its subject, over its units ───── */
@@ -15887,6 +15991,9 @@ function registerSubjectCommands(context) {
     ['study.openUnitItem', (subject, unit, key) => stCmdOpenUnitItem(subject, unit, key)],
     ['study.removeUnitItem', (subject, unit, key) => stCmdRemoveUnitItem(subject, unit, key)],
     ['study.newPlan', (arg) => stCmdNewPlan(arg)],
+    ['study.plan.addBreak', () => (_stPlanSheet ? _stPlanSheet.addBreak() : undefined)],
+    ['study.plan.removeBreak', (key) => (_stPlanSheet && key != null ? _stPlanSheet.removeBreak(key) : undefined)],
+    ['study.plan.checkDays', () => (_stPlanSheet ? _stPlanSheet.checkDays() : undefined)],
     ['study.openPlan', (arg) => stCmdOpenPlan(arg)],
     ['study.findMatches', async (subject) => { const s = await stPickSubject(subject, 'Find matches for which subject?'); return s ? stUnitFindMatches(s.id) : false; }],
   ];
@@ -16523,11 +16630,13 @@ async function renderProgress(host, route, ctx) {
 // The New Subject sheet's frame (stSheetFrame: a dialog, Tab kept inside,
 // Escape closes, the focus back to what opened it): Name, Exam date, Start
 // date, Hours goal, Days off before the exam (a Rest phase that moves with the
-// exam), and the usual week of the Standard plan, a personal and a work field
+// exam), his breaks (PTO, a holiday: each named, its days picked on the app's
+// calendar, a dated Rest phase that keeps its dates), and the usual week of the Standard plan, a personal and a work field
 // for each weekday, then how many hours less a study day is on the Floor and
 // how many more on the Stretch, each term said in a line of words. Under the week, as he types, what
 // that week comes to in each plan over the stretch, worked out by the same
-// arithmetic as the plan's days (13-plan-model.js). Create makes the plan
+// arithmetic as the plan's days (19-plan-form-model.js), breaks and days off
+// at no hours; Check Every Day lists every day before anything is made. Create makes the plan
 // (29-plans.js) and opens its tab; an exam on or before the start is refused
 // in words, and nothing is made.
 
@@ -16555,21 +16664,6 @@ async function stCmdNewPlan(arg) {
   return stOpenPane({ view: 'newPlan', subjectId: s.id });
 }
 
-/** What the week of the form comes to over its dates, its days off before the exam at no hours: { Floor, Standard, Stretch, days, off }, or null while the dates do not make a stretch. */
-function stPlanFormTotals(form) {
-  const dated = stPlanDateOf(form.start) && stPlanDateOf(form.exam) && form.start < form.exam;
-  const asked = dated ? stPlanDaysOff(form.off) || 0 : 0;
-  const off = dated && asked < stPlanDaysBetween(form.start, form.exam) ? asked : 0;
-  const rules = stPlanRules({
-    plan: { 'Start Date': form.start, 'Exam Date': form.exam, Following: 'Standard' },
-    week: stPlanWeekRowsOf(form).map((r, i) => ({ pageId: String(i), title: r.title, values: r.values })),
-    phases: off ? [{ pageId: 'off', title: 'Days off', values: { Kind: 'Rest', Start: stPlanAddDays(form.exam, -off), End: stPlanAddDays(form.exam, -1) } }] : [],
-  });
-  if (!stPlanHasStretch(rules)) return null;
-  const days = stPlanDays(rules);
-  return { ...stPlanTotals(days), days: days.length, off };
-}
-
 async function renderNewPlan(host, route, ctx) {
   const ui = _api.ui;
   const subjectId = Number(route.subjectId) || 0;
@@ -16579,8 +16673,8 @@ async function renderNewPlan(host, route, ctx) {
     ui.createEmptyState(host, { icon: 'calendar', headline: !subject ? 'This subject is no longer in Study.' : 'Plans need canvas databases.', hint: !subject ? 'Choose New Plan… on a subject that is.' : 'This version of Parallx does not offer them to Study.', action: { label: 'Close', command: ST_CLOSE_TAB } });
     return;
   }
-  const form = { subjectId, name: '', exam: '', start: stPlanToday(), goal: '', off: '0', personal: {}, work: {}, less: 1, more: 1, busy: false };
-  const actions = { form, create: () => create() };
+  const form = { subjectId, name: '', exam: '', start: stPlanToday(), goal: '', off: '0', personal: {}, work: {}, less: 1, more: 1, breaks: [], busy: false };
+  const actions = { form, create: () => create(), addBreak: () => addBreak(), removeBreak: (key) => removeBreak(key), checkDays: () => checkDays() };
   _stPlanSheet = actions;
   ctx.add({ dispose: () => { if (_stPlanSheet === actions) _stPlanSheet = null; if (form.made) _stSubjectOpener = null; } });
 
@@ -16616,6 +16710,48 @@ async function renderNewPlan(host, route, ctx) {
 
   input(field('Days off before the exam', { hint: 'Rest days that end the day before the exam, 0 for none. They move with the exam date.' }).cell, { id: 'study.plan.off', label: 'Days off before the exam', value: '0' }, (v) => { form.off = v; });
 
+  // Breaks: PTO, a holiday, a trip. Each a name and its first and last day, picked on the calendar; the plan is built around them.
+  const breaksBox = ui.createBlock(bd, 'div', { className: 'st-psheet__week', attrs: { role: 'group', 'aria-label': 'Breaks' } });
+  ui.createBlock(breaksBox, 'div', { className: 'st-psheet__weekhd', text: 'Breaks' });
+  ui.createBlock(breaksBox, 'div', { className: 'st-psheet__words', text: 'Days with no study: PTO, a holiday, a trip. They keep their dates if the exam moves.' });
+  const breakList = ui.createBlock(breaksBox, 'div', { className: 'st-psheet__breaks' });
+  const addBreakBtn = ui.createButton(breaksBox, { id: 'study.plan.addBreak', label: 'Add a Break', icon: 'plus', kind: 'ghost', command: 'study.plan.addBreak' });
+  let breakKey = 0;
+  const breakRows = new Map();
+  function addBreak() {
+    const key = ++breakKey;
+    const day = stPlanDateOf(form.start) ? form.start : stPlanToday();
+    const b = { key, name: '', start: day, end: day };
+    form.breaks.push(b);
+    const row = ui.createBlock(breakList, 'div', { className: 'st-psheet__break' });
+    const n = form.breaks.length;
+    const nameBox = input(row, { id: `study.plan.break.${key}.name`, label: `Break ${n}, its name`, placeholder: 'For example, PTO' }, (v) => { b.name = v; });
+    const pick = (label, k) => {
+      const f = ui.createDateField(row, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
+      ctx.add(f);
+      return f;
+    };
+    pick('first day', 'start');
+    pick('last day', 'end');
+    ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove break ${n}`, command: 'study.plan.removeBreak', args: [key] });
+    breakRows.set(key, row);
+    refresh();
+    const el = nameBox.element.querySelector('input');
+    if (el) el.focus();
+    return key;
+  }
+  function removeBreak(key) {
+    const at = form.breaks.findIndex((b) => b.key === Number(key));
+    if (at < 0) return false;
+    form.breaks.splice(at, 1);
+    const row = breakRows.get(Number(key));
+    breakRows.delete(Number(key));
+    if (row) row.remove();
+    refresh();
+    addBreakBtn.focus();
+    return true;
+  }
+
   // The usual week: a column per weekday, the personal hours over the work hours, each field named for both.
   const weekBox = ui.createBlock(bd, 'div', { className: 'st-psheet__week', attrs: { role: 'group', 'aria-label': 'The usual week, in hours of the Standard plan' } });
   ui.createBlock(weekBox, 'div', { className: 'st-psheet__weekhd', text: 'The usual week, in hours of the Standard plan' });
@@ -16646,6 +16782,31 @@ async function renderNewPlan(host, route, ctx) {
   for (const line of [...ST_PLAN_WORDS.plans, ST_PLAN_WORDS.once]) ui.createBlock(planWords, 'div', { text: line });
   const sums = ui.createBlock(weekBox, 'div', { className: 'st-psheet__sums', attrs: { 'aria-live': 'polite' } });
 
+  // Every day, before anything is made: its date, whether it is study, a break, a day off or rest, and its hours.
+  const daysBox = ui.createBlock(bd, 'div', { className: 'st-psheet__everyday' });
+  const checkBtn = ui.createButton(daysBox, { id: 'study.plan.checkDays', label: 'Check Every Day', icon: 'list-checks', kind: 'ghost', title: 'Show every day of the plan, its hours and its breaks, before anything is made.', command: 'study.plan.checkDays' });
+  checkBtn.setAttribute('aria-expanded', 'false');
+  const dayList = ui.createBlock(daysBox, 'div', { className: 'st-psheet__days', attrs: { role: 'list', 'aria-label': 'Every day of the plan' } });
+  dayList.hidden = true;
+  function checkDays() {
+    dayList.hidden = !dayList.hidden;
+    checkBtn.setAttribute('aria-expanded', String(!dayList.hidden));
+    drawDays();
+    return !dayList.hidden;
+  }
+  function drawDays() {
+    if (dayList.hidden) return;
+    dayList.replaceChildren();
+    const days = stPlanFormDays(form);
+    if (!days.length) { ui.createBlock(dayList, 'div', { className: 'st-psheet__day-none', text: 'Give both dates to see every day.', attrs: { role: 'listitem' } }); return; }
+    for (const d of days) {
+      const row = ui.createBlock(dayList, 'div', { className: `st-psheet__dayrow st-psheet__dayrow--${d.kind}`, attrs: { role: 'listitem' } });
+      ui.createBlock(row, 'span', { className: 'st-psheet__daydate', text: stPlanDateWords(d.date, { year: true }) });
+      ui.createBlock(row, 'span', { className: 'st-psheet__daywhat', text: d.kind === 'study' ? 'Study' : d.kind === 'rest' ? 'Rest' : d.name });
+      ui.createBlock(row, 'span', { className: 'st-psheet__dayh', text: `${stPlanH(d.hours)} h` });
+    }
+  }
+
   // Footer: what is wrong (when something is), Cancel, Create.
   const ft = ui.createBlock(sheet, 'div', { className: 'st-sheet__ft' });
   const problem = ui.createBlock(ft, 'div', { className: 'st-subj__problem', attrs: { role: 'alert' } });
@@ -16660,7 +16821,13 @@ async function renderNewPlan(host, route, ctx) {
     examSaid.textContent = words(form.exam);
     startSaid.textContent = words(form.start);
     const t = stPlanFormTotals(form);
-    sums.textContent = t ? `Over ${t.days} days${t.off > 0 ? `, the last ${t.off === 1 ? 'one' : t.off} off` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Rest, holidays and phases are rows you add after.` : 'Give both dates to see what this week comes to.';
+    const away = t ? stPlanFormDays(form).filter((d) => d.kind === 'break').length : 0;
+    sums.textContent = t ? `Over ${t.days} days${t.off > 0 ? `, the last ${t.off === 1 ? 'one' : t.off} off` : ''}${away ? `, ${away} ${away === 1 ? 'day' : 'days'} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Phases are rows you add after.` : 'Give both dates to see what this week comes to.';
+    drawDays();
+    // A break that cannot be is said as soon as it is picked; it is left out of the sums until it is put right.
+    const wrongBreak = stPlanFormBreakProblem(form);
+    if (wrongBreak) say(wrongBreak);
+    else if (/^Give .* a first and a last day\.$| ends before it starts\.$| is outside the plan, which runs /.test(problem.textContent)) say('');
     // Only the dates' problem is said as he types; the rest waits for Create.
     if (stPlanDateOf(form.exam) && stPlanDateOf(form.start) && form.exam <= form.start) say('The exam date must be after the start date.');
     else if (/exam date must be after/.test(problem.textContent)) say('');
@@ -19871,7 +20038,7 @@ export const __testables = {
   ST_PLAN_WEEKDAYS, ST_PLAN_PLANS, ST_PLAN_KINDS, ST_PLAN_RULE_CELLS,
   ST_PLAN_FOLLOWS, ST_PLAN_WORDS, stPlanFollow, stPlanFollowSettled, stPlanDaysOff, stPlanDoneWords,
   stUnitHolds, stUnitWords, stSubjectUnitsFromFolder, stRemoveUnit, stSubjectBankUnits,
-  stPlanFormTotals,
+  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays,
   // 16-work-model, 32-work: the Work Log's rows from the tools' reports and Study's own clocks
   ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown,
   stWorkSources, stWorkSyncSubject, stWorkSync, stWorkTouch, stWorkKeep, stReadingTargets, stReadingLook, stChatLook, stWorkTieChat, stWorkUnitOfQuestion, stDiscussUnitPrompt, stCmdDiscussUnit, registerWork, stWorkReset,
