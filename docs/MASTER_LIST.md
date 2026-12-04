@@ -2487,33 +2487,44 @@ used before a problem comes again (a paper too small to last the series
 repeats sooner, as it must to be in every quiz); no quiz holds a problem
 twice. A new series replaces an earlier one's quizzes not yet begun
 (nothing rated, skipped or marked, and not the one open); begun ones stay.
-In Study, a phase's Work can be Quizzes, offered only while Worksheets is
-on: it places "Coverage quiz k of N" on the phase's study days, spread
-like the practice exams, N the phase's Items or 15. After a workbook
-import, the Problem Bank now opens at once (it waited on the notice).
+In Study, a phase's Work can be Quizzes: it places "Coverage quiz k of N" on the phase's study days, spread
+like the practice exams, N the phase's Items or 15. A new plan, or a plan
+opened while Worksheets is on, offers Quizzes only when Worksheets'
+command `worksheet.newCoverageQuizzes` exists; a plan that already offers
+it keeps it when Worksheets is turned off, and placed quiz tasks stay.
+After a problems workbook import, the Problem Bank now opens at once (it
+waited on the notice); the other Excel import no longer waits either and
+opens Worksheets' home as before.
 
 *How it was checked.* The acceptance probe
 `tests/probes/coverage-quizzes-acceptance.mjs`, written before the build
 by an agent that did not build: 24 of 24 on the real app after the review
 fixes. Its verifier corrected A5 (it read the size's default against 15
 when the boxes come one after the other; it now reads it against the count
-typed). The placing, Today, intake and syllabus probes passed 24, 24, 15
-and 26 on the build. Unit suite 789 files on the build;
+typed). The placing, Today, intake and syllabus probes
+passed 24, 24, 15 and 26, run again after the review fixes on
+2026-12-04 together with this probe ("24 checks: 24 ok, 0 FAIL", and so
+on for each; the output is not kept in the repo). Unit suite 789 files passed, 3 skipped (792), after the review fixes;
 `worksheetCoverageQuizzes.test.ts` new, `studyPlacing.test.ts` grown. A
 bug review, a modularity review and a UI review that did not see the
 build, then the skeptic, which reproduced: quizzes lacking a paper when
 papers differ in size, or at the end of a pass (fixed; a test over 200
 draws on the reviewer's banks, which fails on the first draw); a begun
 quiz with marks deleted by a new series, and an open one coming back as a
-duplicate (fixed, on the code); Quizzes offered with Worksheets off
-(fixed, as audit item 15a was). It refuted that study time was lost. The
+duplicate (fixed on the code, with no unit test; a quiz only looked at, with time
+logged but nothing rated, still counts as not begun and goes, its time
+rows kept by problem); Quizzes offered with Worksheets off (offered now
+only while Worksheets' command exists, as audit item 15a gates
+Flashcards' review; unlike 15a nothing redraws when a tool turns off). It refuted that study time was lost. The
 UI review found no rule broken; its two notes (a bad entry closed the box
 silently, nothing said what was made) were taken.
 
 *Reported and left:*
 - Today has no Open for a coverage quiz task: Study cannot open a
   Worksheets quiz without a contribution point for it, which is not built.
-- The two halves meet by words only: Study writes "Coverage quiz k of N"
+- The two halves meet by words and one command name: Study checks for
+  `worksheet.newCoverageQuizzes` (as it checks `flashcards.addCards`) and
+  writes "Coverage quiz k of N"
   from its own Items (or 15), not from the series Worksheets made, and
   counts a quiz placed, not finished. Worksheets offering its series
   through a contribution point (the work-provider seam) would join them.
