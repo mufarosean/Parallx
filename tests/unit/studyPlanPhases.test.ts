@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables as T } from '../../ext/study/main.js';
 
-const { stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormDays, stPlanFormPhases, stPlanFormStudyDays } = T;
+const { stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormDays, stPlanFormPhases, stPlanFormStudyDays, stPlanPhaseNameFor } = T;
 
 const EVERY = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 };
 // 2027-01-04 to 2027-02-28: 56 days of 2 h.
@@ -77,5 +77,13 @@ describe("New Plan's proposed phases", () => {
     expect(one({ name: 'Notes', start: '2027-02-10', end: '2027-02-01' })).toBe('Notes ends before it starts.');
     expect(one({ name: 'Notes', start: '2027-02-10', end: '2027-03-05' })).toMatch(/^Notes \(.*\) is outside the plan/);
     expect(one({ name: 'Notes', start: '2027-02-01', end: '2027-02-10' })).toBe('');
+  });
+
+  it("names a phase he adds by its Work, numbered when another phase has that name", () => {
+    expect(stPlanPhaseNameFor('Problems', [], null)).toBe('Problems');
+    const mine = { name: 'Problems' };
+    expect(stPlanPhaseNameFor('Problems', [mine], mine)).toBe('Problems');
+    expect(stPlanPhaseNameFor('Problems', [{ name: 'problems' }, mine], mine)).toBe('Problems 2');
+    expect(stPlanPhaseNameFor('Mixed', [{ name: 'Every problem, mixed' }, { name: 'Every problem, mixed 2' }], null)).toBe('Every problem, mixed 3');
   });
 });

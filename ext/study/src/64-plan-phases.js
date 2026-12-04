@@ -23,6 +23,14 @@ function stPlanHoldsWords(work, n) {
 /** How many items a Work holds, by the counts of the material. */
 const stPlanItemsOf = (work, counts) => (counts[(ST_PLAN_PROPOSE.find((p) => p.work === work) || {}).of] || 0);
 
+/** A name for a phase he added: its Work's usual name, numbered when another phase has it ("Problems 2"). */
+function stPlanPhaseNameFor(work, phases, self) {
+  const base = (ST_PLAN_PROPOSE.find((p) => p.work === work) || {}).name || work;
+  const taken = new Set(phases.filter((p) => p !== self).map((p) => String(p.name || '').trim().toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
+}
+
 /**
  * The Phases box, into `bd`. `input` makes a named field that refreshes the
  * sheet; `changed` is called when a phase changes the plan. Returns { box,
@@ -50,11 +58,16 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const row = ui.createBlock(list, 'div', { className: 'st-psheet__phase', attrs: { role: 'group', 'aria-label': `Phase ${n}` } });
     const top = ui.createBlock(row, 'div', { className: 'st-psheet__phase-top' });
     const touch = () => { state.touched = true; };
-    input(top, { id: `study.plan.phase.${p.key}.name`, label: `Phase ${n}, its name`, value: p.name }, (v) => { p.name = v; touch(); });
+    const nameEl = input(top, { id: `study.plan.phase.${p.key}.name`, label: `Phase ${n}, its name`, value: p.name }, (v) => { p.name = v; p.named = true; touch(); });
     const work = ui.createSelect(top, {
       id: `study.plan.phase.${p.key}.work`, label: `Phase ${n}, its work`, value: p.work,
       items: ST_PLAN_WORKS.filter((w) => w !== 'Quizzes' || p.work === 'Quizzes').map((w) => ({ value: w, label: w })),
-      onChange: (v) => { p.work = v; p.items = stPlanItemsOf(v, state.counts || {}); touch(); changed(); },
+      onChange: (v) => {
+        p.work = v; p.items = stPlanItemsOf(v, state.counts || {});
+        // A name he has not typed follows the Work.
+        if (!p.named) { p.name = stPlanPhaseNameFor(v, form.phases, p); nameEl.value = p.name; }
+        touch(); changed();
+      },
     });
     ctx.add(work);
     ui.createIconButton(top, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
@@ -116,7 +129,7 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const from = days.find((d) => !last || d.date > last) || days[days.length - 1];
     const day = from ? from.date : (stPlanDateOf(form.start) ? form.start : stPlanToday());
     const key = ++state.key;
-    const p = { key, n: key, name: '', work: 'Problems', items: stPlanItemsOf('Problems', state.counts || {}), minutes: 15, start: day, end: day };
+    const p = { key, n: key, name: stPlanPhaseNameFor('Problems', form.phases, null), work: 'Problems', items: stPlanItemsOf('Problems', state.counts || {}), minutes: 15, start: day, end: day };
     form.phases.push(p);
     state.touched = true;
     drawRow(p, p.n);

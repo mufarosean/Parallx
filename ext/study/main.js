@@ -16775,6 +16775,14 @@ function stPlanHoldsWords(work, n) {
 /** How many items a Work holds, by the counts of the material. */
 const stPlanItemsOf = (work, counts) => (counts[(ST_PLAN_PROPOSE.find((p) => p.work === work) || {}).of] || 0);
 
+/** A name for a phase he added: its Work's usual name, numbered when another phase has it ("Problems 2"). */
+function stPlanPhaseNameFor(work, phases, self) {
+  const base = (ST_PLAN_PROPOSE.find((p) => p.work === work) || {}).name || work;
+  const taken = new Set(phases.filter((p) => p !== self).map((p) => String(p.name || '').trim().toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
+}
+
 /**
  * The Phases box, into `bd`. `input` makes a named field that refreshes the
  * sheet; `changed` is called when a phase changes the plan. Returns { box,
@@ -16802,11 +16810,16 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const row = ui.createBlock(list, 'div', { className: 'st-psheet__phase', attrs: { role: 'group', 'aria-label': `Phase ${n}` } });
     const top = ui.createBlock(row, 'div', { className: 'st-psheet__phase-top' });
     const touch = () => { state.touched = true; };
-    input(top, { id: `study.plan.phase.${p.key}.name`, label: `Phase ${n}, its name`, value: p.name }, (v) => { p.name = v; touch(); });
+    const nameEl = input(top, { id: `study.plan.phase.${p.key}.name`, label: `Phase ${n}, its name`, value: p.name }, (v) => { p.name = v; p.named = true; touch(); });
     const work = ui.createSelect(top, {
       id: `study.plan.phase.${p.key}.work`, label: `Phase ${n}, its work`, value: p.work,
       items: ST_PLAN_WORKS.filter((w) => w !== 'Quizzes' || p.work === 'Quizzes').map((w) => ({ value: w, label: w })),
-      onChange: (v) => { p.work = v; p.items = stPlanItemsOf(v, state.counts || {}); touch(); changed(); },
+      onChange: (v) => {
+        p.work = v; p.items = stPlanItemsOf(v, state.counts || {});
+        // A name he has not typed follows the Work.
+        if (!p.named) { p.name = stPlanPhaseNameFor(v, form.phases, p); nameEl.value = p.name; }
+        touch(); changed();
+      },
     });
     ctx.add(work);
     ui.createIconButton(top, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
@@ -16868,7 +16881,7 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const from = days.find((d) => !last || d.date > last) || days[days.length - 1];
     const day = from ? from.date : (stPlanDateOf(form.start) ? form.start : stPlanToday());
     const key = ++state.key;
-    const p = { key, n: key, name: '', work: 'Problems', items: stPlanItemsOf('Problems', state.counts || {}), minutes: 15, start: day, end: day };
+    const p = { key, n: key, name: stPlanPhaseNameFor('Problems', form.phases, null), work: 'Problems', items: stPlanItemsOf('Problems', state.counts || {}), minutes: 15, start: day, end: day };
     form.phases.push(p);
     state.touched = true;
     drawRow(p, p.n);
@@ -17082,7 +17095,7 @@ async function renderNewPlan(host, route, ctx) {
     for (const d of days) {
       const row = ui.createBlock(dayList, 'div', { className: `st-psheet__dayrow st-psheet__dayrow--${d.kind}`, attrs: { role: 'listitem' } });
       ui.createBlock(row, 'span', { className: 'st-psheet__daydate', text: stPlanDateWords(d.date, { year: true }) });
-      ui.createBlock(row, 'span', { className: 'st-psheet__daywhat', text: d.kind === 'study' ? 'Study' : d.kind === 'rest' ? 'Rest' : d.name });
+      ui.createBlock(row, 'span', { className: 'st-psheet__daywhat', text: d.kind === 'study' ? (d.name || 'Study') : d.kind === 'rest' ? 'Rest' : d.name });
       ui.createBlock(row, 'span', { className: 'st-psheet__dayh', text: `${stPlanH(d.hours)} h` });
     }
   }
@@ -20317,7 +20330,7 @@ export const __testables = {
   ST_PLAN_WEEKDAYS, ST_PLAN_PLANS, ST_PLAN_KINDS, ST_PLAN_RULE_CELLS,
   ST_PLAN_FOLLOWS, ST_PLAN_WORDS, stPlanFollow, stPlanFollowSettled, stPlanDaysOff, stPlanDoneWords,
   stUnitHolds, stUnitWords, stSubjectUnitsFromFolder, stRemoveUnit, stSubjectBankUnits,
-  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays, stPlanFormSumWords, stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormStudyDays,
+  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays, stPlanFormSumWords, stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormStudyDays, stPlanPhaseNameFor,
   // 16-work-model, 32-work: the Work Log's rows from the tools' reports and Study's own clocks
   ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown,
   stWorkSources, stWorkSyncSubject, stWorkSync, stWorkTouch, stWorkKeep, stReadingTargets, stReadingLook, stChatLook, stWorkTieChat, stWorkUnitOfQuestion, stDiscussUnitPrompt, stCmdDiscussUnit, registerWork, stWorkReset,

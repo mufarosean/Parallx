@@ -181,7 +181,7 @@ async function renderNewPlan(host, route, ctx) {
     for (const d of days) {
       const row = ui.createBlock(dayList, 'div', { className: `st-psheet__dayrow st-psheet__dayrow--${d.kind}`, attrs: { role: 'listitem' } });
       ui.createBlock(row, 'span', { className: 'st-psheet__daydate', text: stPlanDateWords(d.date, { year: true }) });
-      ui.createBlock(row, 'span', { className: 'st-psheet__daywhat', text: d.kind === 'study' ? 'Study' : d.kind === 'rest' ? 'Rest' : d.name });
+      ui.createBlock(row, 'span', { className: 'st-psheet__daywhat', text: d.kind === 'study' ? (d.name || 'Study') : d.kind === 'rest' ? 'Rest' : d.name });
       ui.createBlock(row, 'span', { className: 'st-psheet__dayh', text: `${stPlanH(d.hours)} h` });
     }
   }
