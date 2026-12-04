@@ -416,6 +416,12 @@ function installPageHelpers() {
   const point = (n) => {
     let r = n.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) { n.scrollIntoView({ block: 'center', inline: 'center' }); r = n.getBoundingClientRect(); }
+    // A field can sit inside the window and inside its scroller's box yet still be covered,
+    // e.g. by a sheet's fixed footer laid over the scrolling body. Where the element has a
+    // scrolling ancestor and the centre point does not land on it, centre it in that scroller.
+    const scroller = (() => { for (let a = n.parentElement; a && a !== document.documentElement; a = a.parentElement) { const cs = getComputedStyle(a); if ((/(auto|scroll)/.test(cs.overflowY) && a.scrollHeight > a.clientHeight) || (/(auto|scroll)/.test(cs.overflowX) && a.scrollWidth > a.clientWidth)) return a; } return null; })();
+    const lands = (q) => { const x = q.x + q.width / 2, y = q.y + q.height / 2; if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false; const h = document.elementFromPoint(x, y); return !!h && (h === n || n.contains(h)); };
+    if (scroller && !lands(r)) { n.scrollIntoView({ block: 'center', inline: 'center' }); r = n.getBoundingClientRect(); }
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
   const fieldValue = (n) => {
