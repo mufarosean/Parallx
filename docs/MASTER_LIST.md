@@ -2532,6 +2532,50 @@ silently, nothing said what was made) were taken.
 
 
 
+**The rest, in the order it is built (asked 2026-12-04: "Plan the rest of
+that work from my notes and execute").** The core (pieces 1 to 5) left
+these from his notes of 2026-12-01 and the agreed version 3. Each is one
+piece in the ship-piece order (its own acceptance probe first, review,
+record):
+6. *Breaks and PTO when the plan is made, and every day checked before
+   Create.* New Plan asks for breaks as date ranges picked on a calendar
+   (any number, each named, for example "PTO" 2026-12-15 to 2026-12-31),
+   kept with the days off before the exam; each becomes a Rest phase. Its
+   totals count them. "Check Every Day" shows every day of the plan (date,
+   study or rest, hours, phase) before anything is made. From his notes:
+   "a way to do that in plan at the beginning as plan is being created",
+   "we force the user to pre-select breaks".
+7. *Phases at the start, sized from the material, with a fit check.* New
+   Plan proposes the phases from the subject's papers (read, notes,
+   problems, mixed, hard ones, practice exams, coverage quizzes), each with
+   its dates and Work, the hours it needs (pages, problems and exams found,
+   at minutes each) beside the hours it has, "Fits" or "N h short", every
+   part his to change before Create. Version 3's step 4. His notes: "the
+   new plan menu needs to be robust, it can't account for some things
+   while ignoring others."
+8. *New Subject makes its plan.* The Time step joins New Subject, so a
+   subject is made with its plan ("adding a new subject and adding a new
+   plan should be synonymous"); New Plan… stays for a second plan.
+9. *Changing the plan, and a written guide.* Version 3's 5B: the common
+   changes made in Study's Plan view (a break added or moved, a phase's
+   dates or Work, the week's hours) and the same change through a Study AI
+   tool in chat; a short guide to changing a plan, reachable from the plan.
+   His notes: "allow edits to be made to plan", "a written guide for users
+   to know how to edit the plan efficiently".
+10. *The sidebar is navigation, and a week opens.* Version 3: the sidebar
+   is Today, Plan, Progress, then the papers by syllabus section; subjects
+   and sessions on Home; the weeks live on Plan, and a week opened shows
+   its days, its phase and its papers' material (3A). His notes: "the
+   sidebar for the study tool is too busy", "think linearly", "open each
+   individual week and see that associated material".
+11. *Today in his blocks.* Version 1A as drawn in version 3's last screen:
+   the day's tasks grouped by his blocks (morning, work study, evening),
+   minutes per task, a leftover marked with its day; and the look the UI
+   review left after piece 4 (the phase said once, one way to open).
+12. *Quizzes joined.* Worksheets reports its coverage series to Study
+   through a contribution point, so Today opens a quiz task and Study's
+   count follows the series made (left after piece 5).
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
