@@ -6,13 +6,13 @@
 // the week counted from the week of the plan's start, Monday first, every
 // week counted; the day as today's place among that week's study days), the
 // tasks the plan placed on today (Days' Tasks, one task a part), the tasks of
-// the last study days left undone (they stay until ticked), and what each task
-// opens: a Read task the unit's guide at its first page, a Notes task the
-// unit's notes page, a practice exam its file, a Problems task the unit. The
-// ticks are Study's own record (st_task_marks); this part reads them.
-
-/** How many days back undone tasks are still shown. */
-const ST_TODAY_CARRY_DAYS = 7;
+// the days before left undone (they stay until ticked, or moved to another
+// day), each task's minutes (its share of the day's planned hours), and what
+// each task opens: a Read task the unit's guide at its first page, a Notes
+// task the unit's notes page, a practice exam its file, problems, mixed or
+// hard ones and a coverage quiz the tool that holds them. The ticks and the
+// moves are Study's own record (st_task_marks, st_task_moves); this part
+// reads them.
 
 /** The parts of a day's Tasks, in order. */
 function stTodayParts(text) {
@@ -44,7 +44,7 @@ function stTodayWhere(start, days, today) {
 function stTodayTaskId(task) {
   const t = String(task || '').trim();
   const target = stTodayTarget(t);
-  if (target) return `${target.kind}|${target.unit}`;
+  if (target && target.unit) return `${target.kind}|${target.unit}`;
   if (/^\d+ mixed problems?$|^Problems, mixed$/.test(t)) return 'mixed';
   if (/^\d+ hard problems?$|^The hard ones$/.test(t)) return 'hard';
   return t;
@@ -63,30 +63,101 @@ function stTodayIdsOf(parts) {
 /** The key of one tick: the plan, the day and the task's id (stTodayIdsOf), not its exact words. */
 const stTodayMarkKey = (planId, date, id) => `${planId}|${date}|${id}`;
 
+/** The key of a move: the task's own day and id, as a tick's. */
+const stTodayMoveKey = stTodayMarkKey;
+
 /**
- * The tasks of the study days before today, back `back` days, that are not
- * ticked: [{ date, task, id }], oldest first, in each day's order.
+ * The tasks of the days before today that are not ticked, whenever they were
+ * (they stay until ticked or moved): [{ date, task, id, shown }], oldest
+ * first (by the day each is marked with), in each day's order. `moves` (Map stTodayMoveKey → the day it was
+ * moved to) takes a task to that day: it is carried only when that day too
+ * is gone, marked with it (`shown`); moved to today or later it is not
+ * carried (stTodayMovedTo lists it there).
  */
-function stTodayCarry(planId, days, tasks, marks, today, back = ST_TODAY_CARRY_DAYS) {
-  const from = stPlanAddDays(today, -back);
+function stTodayCarry(planId, days, tasks, marks, today, moves = new Map()) {
   const out = [];
-  for (const d of (days || []).filter((x) => x.date < today && x.date >= from).sort((a, b) => (a.date < b.date ? -1 : 1))) {
+  for (const d of (days || []).filter((x) => x.date < today).sort((a, b) => (a.date < b.date ? -1 : 1))) {
     const parts = stTodayParts(tasks && tasks.get(d.date));
-    stTodayIdsOf(parts).forEach((id, i) => { if (!marks.has(stTodayMarkKey(planId, d.date, id))) out.push({ date: d.date, task: parts[i], id }); });
+    stTodayIdsOf(parts).forEach((id, i) => {
+      const key = stTodayMarkKey(planId, d.date, id);
+      if (marks.has(key)) return;
+      const to = moves.get(key) || '';
+      if (to && to >= today) return;
+      out.push(to && to > d.date ? { date: d.date, task: parts[i], id, shown: to } : { date: d.date, task: parts[i], id });
+    });
+  }
+  const at = (c) => c.shown || c.date;
+  return out.map((c, i) => ({ c, i })).sort((a, b) => (at(a.c) < at(b.c) ? -1 : at(a.c) > at(b.c) ? 1 : a.i - b.i)).map((x) => x.c);
+}
+
+/**
+ * The tasks of other days moved to `day`, ticked or not: [{ date, task, id }]
+ * in their own days' order. A task whose day no longer holds it (the plan
+ * placed the work again) is not listed.
+ */
+function stTodayMovedTo(planId, days, tasks, moves, day) {
+  const out = [];
+  for (const d of (days || []).filter((x) => x.date !== day).sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    const parts = stTodayParts(tasks && tasks.get(d.date));
+    stTodayIdsOf(parts).forEach((id, i) => { if (moves.get(stTodayMoveKey(planId, d.date, id)) === day) out.push({ date: d.date, task: parts[i], id }); });
   }
   return out;
 }
 
-/** What a task opens: { kind: 'read' | 'notes' | 'exam' | 'problems', unit, page } or null. */
+/** How much of the day's work a task is: its pages or problems, its count, else one (an exam, a quiz, a part named whole takes the average of the rest). */
+function stTodaySize(task) {
+  const t = String(task || '');
+  let m = /, (?:pages|problems) (\d+) to (\d+)$/.exec(t);
+  if (m) return Math.max(1, Number(m[2]) - Number(m[1]) + 1);
+  if (/, (?:p\.|problem) \d+$/.test(t)) return 1;
+  m = /^(\d+) (?:mixed|hard) problems?$/.exec(t);
+  if (m) return Math.max(1, Number(m[1]));
+  return 0;
+}
+
+/**
+ * Each task's minutes: the day's planned hours shared among its tasks by how
+ * much of the work each is, so the day's tasks ticked come to the day's
+ * planned time. A task with no size of its own (an exam, a quiz, a unit named
+ * whole) counts as the average of the day's sized ones, or as one when none
+ * is sized. Whole minutes, at least one when the day has hours.
+ */
+function stTodayMinutes(parts, plannedHours) {
+  const list = Array.isArray(parts) ? parts : [];
+  const total = Math.max(0, Number(plannedHours) || 0) * 60;
+  if (!list.length || !total) return list.map(() => 0);
+  const sizes = list.map(stTodaySize);
+  const known = sizes.filter((n) => n > 0);
+  const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 1;
+  const w = sizes.map((n) => n || avg);
+  const sum = w.reduce((a, b) => a + b, 0);
+  return w.map((x) => Math.max(1, Math.round((total * x) / sum)));
+}
+
+/**
+ * What a task opens: { kind, unit, page, ... } or null. 'read' | 'notes' |
+ * 'exam' | 'problems' name a unit (or an exam) in `unit`, a reading its first
+ * `page`; 'problems' of a range carries it (`from`, `to`); 'mixed' and 'hard'
+ * a `count` when the task gives one; 'quiz' the `index`-th of `of`.
+ */
 function stTodayTarget(task) {
   const t = String(task || '');
+  const at = (kind, unit, more = {}) => ({ kind, unit, page: 0, ...more });
   let m = /^Read (.+?)(?:, (?:pages (\d+) to \d+|p\. (\d+)))?(?:, continued)?$/.exec(t);
-  if (m) return { kind: 'read', unit: m[1], page: Number(m[2] || m[3]) || 1 };
+  if (m) return at('read', m[1], { page: Number(m[2] || m[3]) || 1 });
   m = /^Notes on (.+?)(?:, (?:pages \d+ to \d+|p\. \d+))?(?:, continued)?$/.exec(t);
-  if (m) return { kind: 'notes', unit: m[1], page: 0 };
+  if (m) return at('notes', m[1]);
   m = /^Practice exam: (.+)$/.exec(t);
-  if (m) return { kind: 'exam', unit: m[1], page: 0 };
-  m = /^(.+?), (?:problems \d+ to \d+|problem \d+)$/.exec(t) || /^Problems on (.+?)(?:, continued)?$/.exec(t);
-  if (m) return { kind: 'problems', unit: m[1], page: 0 };
+  if (m) return at('exam', m[1]);
+  m = /^(.+?), (?:problems (\d+) to (\d+)|problem (\d+))$/.exec(t);
+  if (m) return at('problems', m[1], { from: Number(m[2] || m[4]), to: Number(m[3] || m[4]) });
+  m = /^Problems on (.+?)(?:, continued)?$/.exec(t);
+  if (m) return at('problems', m[1]);
+  m = /^(\d+) (mixed|hard) problems?$/.exec(t);
+  if (m) return at(m[2], '', { count: Number(m[1]) });
+  if (t === 'Problems, mixed') return at('mixed', '');
+  if (t === 'The hard ones') return at('hard', '');
+  m = /^Coverage quiz (\d+) of (\d+)$/.exec(t);
+  if (m) return at('quiz', '', { index: Number(m[1]), of: Number(m[2]) });
   return null;
 }

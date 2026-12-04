@@ -313,8 +313,11 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.gradeAgain` | Grade Answer Again | study | Study |  |  |
 | `study.home.absorb` | Absorb Last Week's Slipped Hours | study | Study |  |  |
 | `study.home.day` | Change a Day of the Plan | study | Study |  |  |
+| `study.home.moveTask` | Move a Task to Today | study | Study |  |  |
 | `study.home.openTask` | Open a Task of Today | study | Study |  |  |
 | `study.home.show` | Show Another Week or Month of the Plan | study | Study |  |  |
+| `study.home.start` | Open the Next Task of a Subject | study | Study |  |  |
+| `study.home.taskMinutes` | Change the Minutes of a Ticked Task | study | Study |  |  |
 | `study.home.tickTask` | Tick a Task of Today | study | Study |  |  |
 | `study.importQuestions` | Import Questions… | study | Study |  |  |
 | `study.importReport` | Import Examiner's Report… | study | Study |  |  |

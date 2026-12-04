@@ -20,6 +20,8 @@ const ST_WORK_CELLS = ['Date', 'Minutes', 'Unit', 'Tool', 'Kind', 'Items', 'Righ
 /** Study's own two kinds of work that are not a session, each counted by a clock of its own. */
 const ST_WORK_READING = 'Reading';
 const ST_WORK_DISCUSSION = 'Discussion';
+/** The source of the rows a plan's ticked tasks come to: one row a task, its minutes his to change on the task. */
+const ST_WORK_TASKS = 'study:tasks';
 
 /**
  * Which unit a piece of work belongs to: the unit that claims the first of
@@ -44,15 +46,25 @@ const stWorkMinutes = (minutes) => { const n = Math.round(Number(minutes) || 0);
  * day. `source` is { id, tool, kind }; `entries` are the report ({ day,
  * groups, minutes, items, right? }, or { day, unitRow, minutes } for Study's
  * own clocks, which know the unit); `units` are [{ name, rowId, also }].
- * Work for a group no unit claims is in no row. Returns
- * [{ key, source, tool, kind, unitRow, unit, day, minutes, items, right }]
- * (`right` null when the source never says), a row that would hold no minute
- * and no item left out.
+ * Work for a group no unit claims is in no row. An entry with a `slot` (a
+ * ticked task: { day, slot, unit, label, kind, minutes }) is a row of its
+ * own, of the unit it names (by name; none when it names none or no unit is
+ * called that), titled with its label, and keeps its `slot` (its place in
+ * st_work_rows; a unit's row is kept by the unit's row). Returns [{ key,
+ * source, tool, kind, unitRow, unit, day, minutes, items, right }] (`right`
+ * null when the source never says), a row that would hold no minute and no
+ * item left out.
  */
 function stWorkWanted(source, entries, units) {
   const by = new Map();
   for (const e of Array.isArray(entries) ? entries : []) {
     if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(String(e.day || ''))) continue;
+    if (e.slot) {
+      const own = e.unit ? units.find((u) => stSubjectSameName(u.name, e.unit)) : null;
+      const key = `${source.id}\u0000${e.slot}\u0000${e.day}`;
+      by.set(key, { key, source: source.id, slot: String(e.slot), tool: source.tool, kind: String(e.kind || source.kind || ''), unitRow: own ? own.rowId : '', unit: String(e.label || (own && own.name) || ''), day: e.day, minutes: Math.max(0, Number(e.minutes) || 0), items: 0, right: null });
+      continue;
+    }
     const unit = e.unitRow !== undefined ? units.find((u) => u.rowId === e.unitRow) : units[stWorkUnitIndex(units, e.groups)];
     if (!unit) continue;
     const key = `${source.id}\u0000${unit.rowId}\u0000${e.day}`;
@@ -63,6 +75,38 @@ function stWorkWanted(source, entries, units) {
     if (e.right !== undefined && e.right !== null) w.right = (w.right || 0) + Math.max(0, Math.floor(Number(e.right) || 0));
   }
   return [...by.values()].map((w) => ({ ...w, minutes: stWorkMinutes(w.minutes) })).filter((w) => w.minutes > 0 || w.items > 0);
+}
+
+/**
+ * The rows of ticked tasks to take out of the Work Log: each row Study wrote
+ * for a task (source ST_WORK_TASKS) that is no longer ticked, whatever its
+ * day, unless it is his (he changed it in the Work Log). Returns the keys of
+ * `recs` (Map key → { rowId, his }) to remove.
+ */
+function stWorkUnticked(recs, wanted) {
+  const have = new Set(wanted.map((w) => w.key));
+  const out = [];
+  for (const [key, rec] of recs) {
+    if (!rec || rec.his || have.has(key)) continue;
+    if (String(key).split('\u0000')[0] === ST_WORK_TASKS) out.push(key);
+  }
+  return out;
+}
+
+/**
+ * The reading clock's entries a tick already stands for: a Read or Notes
+ * task of a unit ticked for a day says what that day's reading of it took,
+ * so the clock's time on that unit and day is not counted again. `ticks` are
+ * the tasks' entries ({ day, unit, kind }), `units` [{ name, rowId }].
+ */
+function stWorkReadingLeft(entries, ticks, units) {
+  const told = new Set();
+  for (const t of ticks || []) {
+    if (t.kind !== ST_WORK_READING && t.kind !== 'Notes') continue;
+    const u = t.unit ? units.find((x) => stSubjectSameName(x.name, t.unit)) : null;
+    if (u) told.add(`${u.rowId}\u0000${t.day}`);
+  }
+  return (entries || []).filter((e) => !told.has(`${e.unitRow}\u0000${e.day}`));
 }
 
 /**
@@ -79,7 +123,7 @@ function stWorkGone(sources, recs, wanted, units, today) {
   for (const [key, rec] of recs) {
     if (!rec || rec.his || have.has(key)) continue;
     const [source, unitRow, day] = String(key).split('\u0000');
-    if (day !== today) continue;
+    if (day !== today || source === ST_WORK_TASKS) continue;
     const from = sources.find((x) => x.id === source);
     const unit = units.find((u) => String(u.rowId) === unitRow);
     if (!from || !unit) continue;
@@ -95,7 +139,7 @@ function stWorkRowValues(want) {
     values: {
       Date: `${want.day}T00:00`,
       Minutes: want.minutes,
-      Unit: [want.unitRow],
+      Unit: want.unitRow ? [want.unitRow] : [],
       Tool: want.tool,
       Kind: want.kind,
       Items: want.items,
@@ -184,4 +228,16 @@ function stWorkBreakdown(logRows, today, localDate = null) {
   const place = (k) => { const i = order.indexOf(k.name.toLowerCase()); return i < 0 ? order.length : i; };
   const rows = [...by.values()].sort((a, b) => (place(a) - place(b)) || a.name.localeCompare(b.name));
   return { rows, today: allToday, week: allWeek, monday, sunday };
+}
+
+/** The minutes the Work Log holds for each unit, all days: Map unit's row → minutes (a row of several units counts for each). */
+function stWorkByUnit(logRows) {
+  const out = new Map();
+  for (const r of logRows || []) {
+    const v = (r && r.values) || {};
+    const minutes = stPlanHours(stPlanCell(v, 'Minutes'));
+    if (!minutes) continue;
+    for (const id of stWorkCellKey('Unit', stPlanCell(v, 'Unit'))) if (id) out.set(id, (out.get(id) || 0) + minutes);
+  }
+  return out;
 }

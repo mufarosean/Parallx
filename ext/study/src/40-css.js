@@ -244,6 +244,9 @@ function injectStyles() {
 .st-today__task--done .st-today__tick { color: var(--px-success); }
 .st-today__from { font-size: var(--px-text-xs); color: var(--px-warning); white-space: nowrap; }
 .st-today__count { font-size: var(--px-text-xs); color: var(--px-text-muted); }
+.st-today__time, .st-prog__spent { font-size: var(--px-text-sm); color: var(--px-text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-today__mins { display: inline-flex; align-items: center; gap: var(--px-space-1); font-size: var(--px-text-sm); color: var(--px-text-secondary); }
+.st-today__mins .ui-input-box-input { width: 4.5rem; text-align: right; font-variant-numeric: tabular-nums; }
 .st-whole__item { flex-wrap: wrap; }
 .st-whole__name { min-width: 0; overflow-wrap: anywhere; }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }

@@ -109,6 +109,43 @@ describe('the pure part', () => {
     // Once written, it is the same and nothing more is done.
     expect(T.stWorkSame(values, values)).toBe(true);
   });
+  it('makes a row of its own for each ticked task, of the paper it names or of none, titled with its words', () => {
+    const tasks = { id: T.ST_WORK_TASKS, tool: 'Study', kind: 'Tasks' };
+    const out = T.stWorkWanted(tasks, [
+      { day: DAY, slot: 'task:1|d|read|Mack', unit: 'mack', label: 'Read Mack, pages 1 to 4', kind: 'Reading', minutes: 40 },
+      { day: DAY, slot: 'task:1|d|mixed', unit: '', label: '12 mixed problems', kind: 'Problems', minutes: 25.4 },
+      { day: DAY, slot: 'task:1|d|zero', unit: 'Mack', label: 'Read Mack, p. 9', kind: 'Reading', minutes: 0 },
+    ], units);
+    expect(out).toEqual([
+      { key: `${T.ST_WORK_TASKS}\u0000task:1|d|read|Mack\u0000${DAY}`, source: T.ST_WORK_TASKS, slot: 'task:1|d|read|Mack', tool: 'Study', kind: 'Reading', unitRow: 'u1', unit: 'Read Mack, pages 1 to 4', day: DAY, minutes: 40, items: 0, right: null },
+      { key: `${T.ST_WORK_TASKS}\u0000task:1|d|mixed\u0000${DAY}`, source: T.ST_WORK_TASKS, slot: 'task:1|d|mixed', tool: 'Study', kind: 'Problems', unitRow: '', unit: '12 mixed problems', day: DAY, minutes: 25, items: 0, right: null },
+    ]);
+    expect(T.stWorkRowValues(out[0])).toMatchObject({ title: 'Study · Read Mack, pages 1 to 4', values: { Minutes: 40, Unit: ['u1'], Kind: 'Reading' } });
+    expect(T.stWorkRowValues(out[1]).values.Unit).toEqual([]);
+  });
+  it('takes out the row of a task no longer ticked, whatever its day, unless it is his; other sources\' rows are not its to take', () => {
+    const k = (source: string, slot: string, day: string) => `${source}\u0000${slot}\u0000${day}`;
+    const rec = (his = false) => ({ rowId: 'r', written: { Minutes: 10 }, pending: null, his });
+    const recs = new Map([
+      [k(T.ST_WORK_TASKS, 'task:1|a|x', '2026-03-01'), rec()],
+      [k(T.ST_WORK_TASKS, 'task:1|a|y', DAY), rec()],
+      [k(T.ST_WORK_TASKS, 'task:1|a|z', DAY), rec(true)],
+      [k('study:reading', 'u1', DAY), rec()],
+    ]);
+    const wanted = T.stWorkWanted({ id: T.ST_WORK_TASKS, tool: 'Study', kind: 'Tasks' }, [{ day: DAY, slot: 'task:1|a|y', unit: '', label: 'y', minutes: 5 }], units);
+    expect(T.stWorkUnticked(recs, wanted)).toEqual([k(T.ST_WORK_TASKS, 'task:1|a|x', '2026-03-01')]);
+    // Nor does the idle rule bring a task's row down: a tick is gone only by its untick.
+    expect(T.stWorkGone([{ id: T.ST_WORK_TASKS, tool: 'Study', kind: 'Tasks' }], new Map([[k(T.ST_WORK_TASKS, 'u1', DAY), rec()]]), [], units, DAY)).toEqual([]);
+  });
+  it('counts a ticked reading once: the reading clock\'s time on that paper and day gives way to the tick', () => {
+    const entries = [{ day: DAY, unitRow: 'u1', minutes: 30 }, { day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }];
+    const ticks = [{ day: DAY, unit: 'Mack', kind: 'Reading' }, { day: DAY, unit: 'Clark', kind: 'Problems' }];
+    expect(T.stWorkReadingLeft(entries, ticks, units)).toEqual([{ day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }]);
+  });
+  it('adds up the Work Log\'s minutes by paper, all days', () => {
+    const by = T.stWorkByUnit([{ values: { Minutes: 40, Unit: ['u1'] } }, { values: { Minutes: 5, Unit: [{ id: 'u1' }, 'u2'] } }, { values: { Minutes: 7, Unit: [] } }, { values: { Minutes: 0, Unit: ['u2'] } }]);
+    expect([...by]).toEqual([['u1', 45], ['u2', 5]]);
+  });
   it('decides: add what was never written; leave what he changed or took out; update what is as it was written', () => {
     const values = { Minutes: 9, Items: 2 };
     const rec = { rowId: 'r', written: { Minutes: 7, Items: 2 }, pending: null, his: false };

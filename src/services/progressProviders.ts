@@ -66,6 +66,32 @@ export interface IProgressProvider {
   count?(groups: readonly string[]): Promise<IProgressCounts> | IProgressCounts;
   /** Show the items of these groups in that state where they live, all of them together. Resolves false when it could not. */
   open?(groups: readonly string[], state: ProgressState): Promise<boolean>;
+  /**
+   * Open a piece of planned work where it is done (a task of a plan): the
+   * provider does it when the work is of its kind, and resolves false when it
+   * is not, or it has nothing to open. A reader asks each provider in turn.
+   */
+  openWork?(work: IProgressWork): Promise<boolean>;
+}
+
+/**
+ * A piece of planned work, as a reader's plan names it. `what` is the kind of
+ * work: 'problems' (these groups' items; `from` to `to` in the provider's own
+ * order, numbered from 1, all when there is no range; `count` of them drawn
+ * at random instead; `state` only those in that state), or 'quiz' (the
+ * `index`-th of a series of `of`, both from 1, that the provider made).
+ */
+export interface IProgressWork {
+  readonly what: 'problems' | 'quiz';
+  readonly groups?: readonly string[];
+  readonly from?: number;
+  readonly to?: number;
+  readonly count?: number;
+  readonly state?: ProgressState;
+  readonly index?: number;
+  readonly of?: number;
+  /** The words of the task, for the name of what opens. */
+  readonly title?: string;
 }
 
 /** The live object `progress.getRegistry` returns to extensions. */

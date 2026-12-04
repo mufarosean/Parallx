@@ -22,7 +22,7 @@
 // border fences them visually and Reset Sheet is the recovery path. We match
 // that: no cell locking, a confirmed Reset, one sheet, no tabs.
 
-import { listItems, getItem, onWorksheetDataChanged, attachWorksheetDatabase, listQuestionRows } from './worksheetData.js';
+import { listItems, getItem, onWorksheetDataChanged, attachWorksheetDatabase, listQuestionRows, listQuizSessions } from './worksheetData.js';
 import { OPEN_QUIZ_COMMAND, START_ROSTER_COMMAND, startTodaysRoster } from './panes/rosterPane.js';
 import { ADD_TAG_COMMAND, REMOVE_TAG_COMMAND } from './panes/tagEditor.js';
 import { QUIZ_PAPER_COMMAND, REVIEW_PAPER_COMMAND, quizPaper, reviewPaper } from './panes/bankPane.js';
@@ -41,7 +41,7 @@ import { SHEET_FILE_EXTENSION, sheetFilePathOf } from './sheetFile.js';
 import { bringSheetForward, createSheetFilePane, exportOpenSheetFile, settleSheetFiles } from './panes/sheetFilePane.js';
 import { ASK_COMMAND, FORMAT_COMMAND, MENU_COMMAND, RESET_COMMAND, askAboutSelection, formatCells, resetSheet, showSheetMenu } from './panes/sheetToolbar.js';
 import { newCoverageQuizzes } from './coverageSeries.js';
-import { newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn } from './actions.js';
+import { newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn, startQuizWith } from './actions.js';
 import { createPlacePane, isWorksheetPlace, worksheetPlacesContribution } from './worksheetPlaces.js';
 import { readPendingRecipes } from './panes/bankPane.js';
 import { createPracticeRunPane } from './panes/practiceRunPane.js';
@@ -251,6 +251,10 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
     listItems: () => listItems(),
     onDidChange: (listener) => onWorksheetDataChanged(listener),
     openQuiz: (ids, name) => openBuilderWith({ ids, name }),
+    // A plan's task (Study's Today, through openWork): its problems started as a quiz, or a coverage quiz reopened.
+    startQuiz: (ids, name) => startQuizWith(ids, 0, name),
+    listQuizzes: () => listQuizSessions(500),
+    openSavedQuiz: (id) => void openPastQuiz(id),
   })));
 
   // The time and the problems of each day and paper, for any tool that keeps a record of work (the core's

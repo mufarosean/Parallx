@@ -179,7 +179,8 @@ async function renderProgress(host, route, ctx) {
     const view = s.problem || !s.ready ? null : stProgressOfSubject(subjectId);
     const live = _stSubjects.get(subjectId);
     const worked = view && live && subject.logDb ? stWorkBreakdown(live.logRows || [], stPlanToday(), stPlanLocalDate) : null;
-    const key = JSON.stringify([s.problem, s.ready, sort, view, worked]);
+    const byUnit = view && live && subject.logDb ? stWorkByUnit(live.logRows || []) : new Map();
+    const key = JSON.stringify([s.problem, s.ready, sort, view, worked, [...byUnit]]);
     if (key === drawn) return;
     drawn = key;
     const focused = body.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
@@ -232,6 +233,9 @@ async function renderProgress(host, route, ctx) {
         title: `Study ${row.name}`, command: 'study.studySubject', args: [subjectId, row.name] });
       name.classList.add('st-prog__name');
       if (done) name.classList.add('st-prog__name--done');
+      // The time the Work Log has for the paper, every day of it.
+      const spent = byUnit.get(String(row.rowId)) || 0;
+      if (spent > 0) ui.createBlock(name, 'span', { className: 'st-prog__spent', text: ` ${stWorkTimeWords(spent)} ` });
       for (const k of view.kinds) {
         const own = row.kinds.find((x) => x.id === k.id);
         if (!own) { ui.createBlock(line, 'div', { className: 'st-prog__cell st-prog__cell--none', attrs: { 'aria-hidden': 'true' } }); continue; }

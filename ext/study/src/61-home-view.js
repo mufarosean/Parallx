@@ -85,6 +85,16 @@ function stHomeAddMonths(iso, n) {
   return `${String(yy).padStart(4, '0')}-${String(mm + 1).padStart(2, '0')}-01`;
 }
 
+/** A task as Home shows it: its day, words and id, whether it is ticked, its minutes (the tick's, else its share of its day's hours), and moved from another day. */
+function stHomeTaskOf(st, t) {
+  const key = stTodayMarkKey(st.plan.id, t.date, t.id);
+  const parts = stTodayParts(st.tasks && st.tasks.get(t.date));
+  const d = st.days.find((x) => x.date === t.date);
+  const planned = stTodayMinutes(parts, d ? d.planned : 0)[stTodayIdsOf(parts).indexOf(t.id)] || 0;
+  const kept = _stTaskMarks.get(key);
+  return { ...t, done: _stTaskMarks.has(key), minutes: kept === null || kept === undefined ? planned : kept };
+}
+
 /**
  * Everything the page draws, from the subjects and plans as they are: a
  * subject per entry with its plan (the one whose exam is still to come), its
@@ -124,8 +134,8 @@ function stHomeModel(today) {
         lookBack: st.plan.lookbackWeek === stPlanAddDays(stHomeMonday(today), -7) ? null : stHomeLookBack(st.days, done, today),
         // Where today is in the plan, the tasks it placed on today (ticked or not), and the ones left from the days before.
         where: stTodayWhere(st.rules.start, st.days, today),
-        tasks: day && day.type === 'Study' ? ((parts) => { const ids = stTodayIdsOf(parts); return parts.map((task, i) => ({ task, id: ids[i], done: _stTaskMarks.has(stTodayMarkKey(st.plan.id, today, ids[i])) })); })(stTodayParts(st.tasks && st.tasks.get(today))) : [],
-        carry: stTodayCarry(st.plan.id, st.days, st.tasks, _stTaskMarks, today),
+        tasks: [...(day && day.type === 'Study' ? stTodayParts(st.tasks && st.tasks.get(today)).map((task, i, all) => ({ date: today, task, id: stTodayIdsOf(all)[i] })) : []), ...stTodayMovedTo(st.plan.id, st.days, st.tasks, _stTaskMoves, today)].map((t) => stHomeTaskOf(st, t)),
+        carry: stTodayCarry(st.plan.id, st.days, st.tasks, _stTaskMarks, today, _stTaskMoves).map((t) => stHomeTaskOf(st, t)),
       };
     }
     return out;
@@ -163,7 +173,10 @@ function stHomeCard(model) {
   return {
     id: 'today', icon: 'px-study', number: String(planned), unit: planned === 1 ? 'hour planned' : 'hours planned',
     line: `${where} ${doneWords}`,
-    action: { label: 'Start Session', icon: 'play', command: 'study.open', args: [{ bankIds: [lead.bankId] }] },
+    // Today's tasks when the plan placed any, a session when not.
+    action: withToday.some((s) => (s.plan.tasks || []).length || (s.plan.carry || []).length)
+      ? { label: 'Open Today', icon: 'calendar-check', command: 'study.openHome' }
+      : { label: 'Start Session', icon: 'play', command: 'study.open', args: [{ bankIds: [lead.bankId] }] },
   };
 }
 
@@ -476,7 +489,7 @@ async function renderHome(host, route, ctx) {
       // The plan's tasks: where today is in it, what was left from the days before, and today's, each ticked when done.
       const tasks = s.plan ? s.plan.tasks : [];
       const carry = s.plan ? s.plan.carry : [];
-      if (tasks.length || carry.length) stHomeTaskList(ui, card, s, today);
+      if (tasks.length || carry.length) stHomeTaskList(ui, card, s, today, (d) => parts.push(d));
       const list = ui.createBlock(card, 'div', { className: 'st-home__work', attrs: { role: 'group', 'aria-label': `Work on, ${s.name}` } });
       if (tasks.length) list.hidden = true;
       else if (s.blocks.length) {
@@ -501,7 +514,9 @@ async function renderHome(host, route, ctx) {
         }
       }
       const acts = ui.createBlock(card, 'div', { className: 'st-home__acts' });
-      ui.createButton(acts, { id: `study.home.study.${s.id}`, label: 'Study', icon: 'play', kind: 'primary', title: `Start a session on ${s.name}.`, command: 'study.open', args: [{ bankIds: [s.bankId] }] });
+      // The main button: the first task not done, opened where it is worked; a session when there is none.
+      const next = [...carry, ...tasks].find((t) => !t.done && stTodayTarget(t.task));
+      ui.createButton(acts, { id: `study.home.study.${s.id}`, label: 'Study', icon: 'play', kind: 'primary', title: next ? `Open the next task: ${next.task}.` : `Start a session on ${s.name}.`, command: 'study.home.start', args: [s.id] });
       ui.createButton(acts, { id: `study.home.progress.${s.id}`, label: 'Progress', icon: 'bar-chart-3', kind: 'ghost', title: `What you know of ${s.name}, unit by unit.`, command: 'study.openProgress', args: [s.id] });
       if (s.plan) ui.createButton(acts, { id: `study.home.plan.${s.id}`, label: 'Plan', icon: 'calendar', kind: 'ghost', title: `The rules of ${s.plan.name}: its week, its phases, the three plans.`, command: 'study.openPlan', args: [{ planId: s.plan.id }] });
       else if (!s.waiting) ui.createButton(acts, { id: `study.home.newPlan.${s.id}`, label: 'New Plan…', icon: 'calendar-plus', kind: 'ghost', command: 'study.newPlan', args: [s.id] });

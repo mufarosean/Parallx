@@ -14,6 +14,11 @@
 //   discussion  time in a chat he opened from a unit (Discuss in Chat on the
 //               unit's tab, or on a question of a session), counted the same
 //               way; any other chat counts for nothing
+//   the tasks   a plan's task ticked on Today: a row of its own, of the
+//               minutes the tick holds (his to change on the task), dated the
+//               day it was ticked; unticked, the row is taken out. A Read or
+//               Notes tick stands for that unit's reading that day, so the
+//               reading clock's time on it is not counted twice.
 //
 // One row per source, unit and local day, which grows with the day's work
 // (st_work_rows remembers which, and what was written). A row he changed, or
@@ -58,7 +63,21 @@ async function stWorkSources() {
   for (const kind of [ST_WORK_READING, ST_WORK_DISCUSSION]) {
     out.push({ id: `study:${kind.toLowerCase()}`, tool: 'Study', kind, own: true, entries: own.filter((r) => r.kind === kind).map((r) => ({ day: r.day, subjectId: Number(r.subject_id), unitRow: String(r.unit_row), minutes: Number(r.seconds) / 60, items: 0 })) });
   }
+  const ticks = await db.all('SELECT plan_id, date, task, minutes, on_day, words, subject_id FROM st_task_marks WHERE minutes IS NOT NULL AND subject_id > 0');
+  out.push({ id: ST_WORK_TASKS, tool: 'Study', kind: 'Tasks', own: true, entries: ticks.map(stWorkTaskEntry).filter(Boolean) });
   return out;
+}
+
+/** What a task's work is called in the Work Log's Kind. */
+const ST_WORK_TASK_KINDS = { read: ST_WORK_READING, notes: 'Notes', problems: 'Problems', mixed: 'Problems', hard: 'Problems', exam: 'Practice Exam', quiz: 'Quiz' };
+
+/** A tick as the Work Log takes it: its own row, of the paper it names. */
+function stWorkTaskEntry(r) {
+  const words = String(r.words || '');
+  const target = stTodayTarget(words);
+  const day = String(r.on_day || r.date || '');
+  if (!words || !day) return null;
+  return { day, subjectId: Number(r.subject_id), slot: `task:${r.plan_id}|${r.date}|${r.task}`, unit: target && target.kind !== 'exam' ? target.unit : '', label: words, kind: (target && ST_WORK_TASK_KINDS[target.kind]) || 'Tasks', minutes: Number(r.minutes) || 0 };
 }
 
 /** Make one subject's Work Log say what the sources say, row by row; returns how many rows were written. Runs in the subject's own order of work. */
@@ -71,25 +90,39 @@ async function stWorkSyncSubject(st, sources) {
   if (!has('Date') || !has('Minutes')) return 0;
   const units = stProgressUnitsOf(st);
   const wanted = [];
-  for (const s of sources) wanted.push(...stWorkWanted(s, s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)) : s.entries, units));
+  const mine = (s) => (s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)) : s.entries);
+  const ticks = mine(sources.find((s) => s.id === ST_WORK_TASKS) || { own: true, entries: [] });
+  for (const s of sources) wanted.push(...stWorkWanted(s, s.id === `study:${ST_WORK_READING.toLowerCase()}` ? stWorkReadingLeft(mine(s), ticks, units) : mine(s), units));
   const where = 'subject_id = ? AND source = ? AND unit_row = ? AND day = ?';
   const recs = new Map((await db.all('SELECT * FROM st_work_rows WHERE subject_id = ?', [subject.id])).map((r) => [`${r.source}\u0000${r.unit_row}\u0000${r.day}`, {
     rowId: r.row_id, written: stParseJson(r.written_json, {}) || {}, pending: r.pending_json ? stParseJson(r.pending_json, null) : null, his: !!r.his,
   }]));
   // What a source reported earlier today and reports no more (time taken back for idleness) is brought down to nothing.
   wanted.push(...stWorkGone(sources, recs, wanted, units, stPlanToday()));
-  if (!wanted.length) return 0;
+  // A task unticked: its row goes, unless he changed it in the Work Log (then it is his).
+  const unticked = stWorkUnticked(recs, wanted);
+  if (!wanted.length && !unticked.length) return 0;
   const todo = [];
   for (const w of wanted) {
     const full = stWorkRowValues(w);
     const values = Object.fromEntries(Object.entries(full.values).filter(([name]) => has(name)));
     const rec = recs.get(w.key) || null;
     if (rec && (rec.his || stWorkSame(values, rec.written))) continue;
-    todo.push({ w, title: full.title, values, rec, at: [subject.id, w.source, w.unitRow, w.day] });
+    todo.push({ w, title: full.title, values, rec, at: [subject.id, w.source, w.slot || w.unitRow, w.day] });
   }
-  if (!todo.length) return 0;
+  if (!todo.length && !unticked.length) return 0;
   stSubjectLive(st);
   const rows = new Map((await door.listRows(subject.logDb)).map((r) => [r.pageId, r]));
+  let written = 0;
+  for (const key of unticked) {
+    const rec = recs.get(key);
+    const at = [subject.id, ...String(key).split('\u0000')];
+    const row = rows.get(rec.rowId) || null;
+    // Changed by him since it was written: his, and kept.
+    if (row && !stWorkSame(rec.written, row.values) && !(rec.pending && stWorkSame(rec.pending, row.values))) { await db.run(`UPDATE st_work_rows SET his = 1, pending_json = '' WHERE ${where}`, at); continue; }
+    if (row) { stSubjectLive(st); await door.removeRow(subject.logDb, rec.rowId); written += 1; }
+    await db.run(`DELETE FROM st_work_rows WHERE ${where}`, at);
+  }
   // A select takes only a word it has: a new tool's name, a new kind, is made one of its options first. A column he
   // deleted is not put back for it.
   const adds = todo.filter((t) => !t.rec);
@@ -98,7 +131,6 @@ async function stWorkSyncSubject(st, sources) {
     stSubjectLive(st);
     await door.ensureColumns(subject.logDb, options.map(([name, list]) => ({ name, type: 'select', config: { options: list.filter(Boolean) } })));
   }
-  let written = 0;
   // The rows never written before go in together: one write and one change, however many days a tool reports the first time.
   if (adds.length) {
     stSubjectLive(st);

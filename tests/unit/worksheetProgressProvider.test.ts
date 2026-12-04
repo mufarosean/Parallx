@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { computeInsights, progressByPaper } from '../../src/built-in/worksheet/progressInsights.js';
-import { worksheetProgressGroups, worksheetProgressIds, worksheetProgressProvider } from '../../src/built-in/worksheet/progressProvider.js';
+import { worksheetProgressGroups, worksheetProgressIds, worksheetProgressProvider, worksheetWorkIds, worksheetSeriesQuiz } from '../../src/built-in/worksheet/progressProvider.js';
 import { registerProgressProvider, listProgressProviders, progressCounts } from '../../src/services/progressProviders.js';
 
 const item = (id: number, paper: string, attemptState: string, extra: Partial<{ source: string; kind: string }> = {}) => ({
@@ -123,5 +123,39 @@ describe('worksheetProgressProvider', () => {
     expect(listProgressProviders().some((x) => x.id === 'worksheets.problems')).toBe(true);
     reg.dispose();
     expect(listProgressProviders().some((x) => x.id === 'worksheets.problems')).toBe(false);
+  });
+});
+
+describe('openWork: a study plan\'s task opened in Worksheets', () => {
+  it('takes a range of a paper\'s workbook problems in the workbook\'s order, and nothing of another paper', () => {
+    expect(worksheetWorkIds(bank, { what: 'problems', groups: ['clark'], from: 2, to: 4 })).toEqual([2, 3, 4]);
+    expect(worksheetWorkIds(bank, { what: 'problems', groups: ['clark'] })).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(worksheetWorkIds(bank, { what: 'problems', groups: ['mack1994'], from: 2, to: 2 })).toEqual([9]);
+    // An essay, a custom problem or an exam's question is not the workbook's.
+    expect(worksheetWorkIds(bank, { what: 'problems', groups: ['clark'] })).not.toContain(20);
+  });
+  it('draws a count at random from the groups, and the hard ones are the problems rated hard', () => {
+    const drawn = worksheetWorkIds(bank, { what: 'problems', groups: ['clark', 'mack1994'], count: 3 }, () => 0.5);
+    expect(drawn).toHaveLength(3);
+    expect(drawn.every((id) => [1, 2, 3, 4, 5, 6, 7, 8, 9].includes(id))).toBe(true);
+    expect(worksheetWorkIds(bank, { what: 'problems', groups: ['clark', 'hurlimann'], state: 'poor' })).toEqual(worksheetProgressIds(bank, ['clark', 'hurlimann'], 'poor').sort((a, b) => a - b));
+  });
+  it('finds the coverage quiz of a series: the exact series first, else that quiz of any series', () => {
+    const quizzes = [{ id: 'a', name: 'Coverage 3 of 10' }, { id: 'b', name: 'Coverage 3 of 15' }, { id: 'c', name: 'My quiz' }];
+    expect(worksheetSeriesQuiz(quizzes, { what: 'quiz', index: 3, of: 15 })).toBe('b');
+    expect(worksheetSeriesQuiz(quizzes, { what: 'quiz', index: 3, of: 12 })).toBe('a');
+    expect(worksheetSeriesQuiz(quizzes, { what: 'quiz', index: 4, of: 15 })).toBe('');
+    expect(worksheetSeriesQuiz(quizzes, { what: 'quiz' })).toBe('');
+  });
+  it('starts the problems as a quiz under the task\'s words, and says no to work that is not its own', async () => {
+    const started: Array<[number[], string]> = [];
+    const opened: string[] = [];
+    const p = worksheetProgressProvider({ listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {}, startQuiz: (ids, name) => { started.push([ids, name]); }, listQuizzes: async () => [{ id: 'q7', name: 'Coverage 7 of 15' }], openSavedQuiz: (id) => { opened.push(id); } });
+    expect(await p.openWork!({ what: 'problems', groups: ['clark'], from: 1, to: 2, title: 'Clark, problems 1 to 2' })).toBe(true);
+    expect(started).toEqual([[[1, 2], 'Clark, problems 1 to 2']]);
+    expect(await p.openWork!({ what: 'problems', groups: ['nobody'] })).toBe(false);
+    expect(await p.openWork!({ what: 'quiz', index: 7, of: 15 })).toBe(true);
+    expect(opened).toEqual(['q7']);
+    expect(await p.openWork!({ what: 'quiz', index: 8, of: 15 })).toBe(false);
   });
 });
