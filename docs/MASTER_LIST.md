@@ -2532,6 +2532,57 @@ silently, nothing said what was made) were taken.
 
 
 
+**Piece 6 shipped: breaks and PTO when the plan is made (2026-12-04).**
+Commits `a406dcc4` (the acceptance probe, before the build), `f6652e92`
+(the build), `6684be83` (a date can be typed in the calendar), `bd7fd017`
+(the probe's verifier fixed a fault of the probe's own), `306e2028`, and
+`b8f666fd` (what review found).
+
+*What is built.* New Plan has a Breaks box: Add a Break gives a row with
+its name ("PTO") and its first and last day, each picked on the app's
+calendar (arrows, Page Up and Down, Enter) or typed into the calendar
+(YYYY-MM-DD, Enter); Remove Break N takes it away. Any number of breaks.
+The line under the week counts them as he picks: the days off before the
+exam and the days of breaks, each day once however they overlap, and each
+plan's hours. Check Every Day lists every day of the plan before anything
+is made: its date, Study, Rest, Days off or the break's name, and its
+hours. A wrong break (ending before it starts, outside the plan's dates)
+is said in words naming it, as soon as it is picked and again at Create,
+and nothing is made. Create writes each break as a dated Rest phase under
+his name (it keeps its dates when the exam moves; the days off before the
+exam still move with it), and Days has those dates as rest with no hours.
+In the core, for every tool: extensions can use the kit's date field
+(`api.ui.createDateField`), its calendar takes a typed date, and Tab stays
+inside an open date or time picker.
+
+*How it was checked.* The acceptance probe
+`tests/probes/study-breaks-acceptance.mjs`, written before the build by
+an agent that did not build, failing 22 of 22 on the app before: 25 of 25
+on the build after the review fixes (keys and mouse, the calendar's keys
+and typing, two breaks added and one removed, the totals as numbers,
+every day listed, nothing made before Create, four wrong breaks refused,
+overlaps counted once, the plan's Phases and Days after Create). After the fixes the plan probe passed 92 of 92 and the keyboard audit on the sheet (no break added, day list closed) gave 0 of every kind; the run output is not kept in the repo. Its
+verifier changed it once, for a fault of its own (it clicked a control it
+had read without its place on screen, which fails on any build); no check
+or expected value changed. F3 (a day both in a break and among the days
+off shows the break's name) was met by the build, not by loosening it.
+Unit tests: `studyPlanBreaks.test.ts` new; `dateTimeField.test.ts` grown
+(typing a date, Tab kept inside: the second seen to fail on the code
+before). studyPane's command count went 43 to 46 (the sheet's three
+hidden commands). Reviews by agents that did not build (bugs, modularity,
+UI), then the
+skeptic: fixed what it reproduced and said matters (the line under the
+week counted a break over the days off twice; two breaks could share a
+name after a removal; Tab left an open calendar and the sheet).
+
+*Reported and left:* a date typed with a year under 100 ("0027-04-20")
+is taken and shown as 1927 (refused anyway as outside the plan); a wrong
+typed date is marked but not announced; two unnamed breaks are both
+"Break" in a refusal; the break dates have no visible "First day" and
+"Last day" words (their names say so); a removed break's controls stay
+registered until the sheet closes; the sheet's own Exam and Start dates
+are still typed fields while breaks use the calendar.
+
 **The rest, in the order it is built (asked 2026-12-04: "Plan the rest of
 that work from my notes and execute").** The core (pieces 1 to 5) left
 these from his notes of 2026-12-01 and the agreed version 3. Each is one
