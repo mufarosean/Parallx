@@ -2680,48 +2680,62 @@ not muted). No coverage-quiz
 phase is proposed: quizzes join through a contribution point first.
 
 **The rest, in the order it is built (asked 2026-12-04: "Plan the rest of
-that work from my notes and execute").** The core (pieces 1 to 5) left
-these from his notes of 2026-12-01 and the agreed version 3. Each is one
-piece in the ship-piece order (its own acceptance probe first, review,
-record):
-6. *Breaks and PTO when the plan is made, and every day checked before
-   Create.* New Plan asks for breaks as date ranges picked on a calendar
-   (any number, each named, for example "PTO" 2026-12-15 to 2026-12-31),
-   kept with the days off before the exam; each becomes a Rest phase. Its
-   totals count them. "Check Every Day" shows every day of the plan (date,
-   study or rest, hours, phase) before anything is made. From his notes:
-   "a way to do that in plan at the beginning as plan is being created",
-   "we force the user to pre-select breaks".
-7. *Phases at the start, sized from the material, with a fit check.* New
-   Plan proposes the phases from the subject's papers (read, notes,
-   problems, mixed, hard ones, practice exams, coverage quizzes), each with
-   its dates and Work, the hours it needs (pages, problems and exams found,
-   at minutes each) beside the hours it has, "Fits" or "N h short", every
-   part his to change before Create. Version 3's step 4. His notes: "the
-   new plan menu needs to be robust, it can't account for some things
-   while ignoring others."
-8. *New Subject makes its plan.* The Time step joins New Subject, so a
-   subject is made with its plan ("adding a new subject and adding a new
-   plan should be synonymous"); New Plan… stays for a second plan.
-9. *Changing the plan, and a written guide.* Version 3's 5B: the common
-   changes made in Study's Plan view (a break added or moved, a phase's
-   dates or Work, the week's hours) and the same change through a Study AI
-   tool in chat; a short guide to changing a plan, reachable from the plan.
-   His notes: "allow edits to be made to plan", "a written guide for users
-   to know how to edit the plan efficiently".
-10. *The sidebar is navigation, and a week opens.* Version 3: the sidebar
-   is Today, Plan, Progress, then the papers by syllabus section; subjects
-   and sessions on Home; the weeks live on Plan, and a week opened shows
-   its days, its phase and its papers' material (3A). His notes: "the
-   sidebar for the study tool is too busy", "think linearly", "open each
-   individual week and see that associated material".
-11. *Today in his blocks.* Version 1A as drawn in version 3's last screen:
-   the day's tasks grouped by his blocks (morning, work study, evening),
-   minutes per task, a leftover marked with its day; and the look the UI
-   review left after piece 4 (the phase said once, one way to open).
-12. *Quizzes joined.* Worksheets reports its coverage series to Study
-   through a contribution point, so Today opens a quiz task and Study's
-   count follows the series made (left after piece 5).
+that work from my notes and execute").** Pieces 6 and 7 shipped (above).
+The order of what is left was reset the same day, after his ask: "ensure
+that you have done enough to make a system that is aligned with itself and
+the app at large. That it is intuitive for the user, easy to use,
+practical, flexible ... if it makes no sense to our user how to use it,
+then we have nothing", and "why do we have all these gaps if I already
+shared my vision with you before". The answer given: each piece was checked
+only against itself, never against his journey; the agreed core's "done
+writes back to the plan and the Work Log" and "each opening its tool at the
+right place" were not finished; small leftovers piled up. A newcomer walk
+on the built app (2026-12-04, screenshots in
+`test-results/study-walkthrough/`, not committed) found: no task list for
+the day and no tick; reading a guide records nothing; the Study button on a
+reading day opens an empty question session; the plan changed only in raw
+tables with no guard (a Saturday of 56 h taken silently); missed work moved
+quietly; the workbook and practice exams placed nowhere; one word for
+several things; a new tab for every action.
+
+**His decisions (2026-12-04):** a tick logs the task's planned minutes to
+the Work Log, the number his to change on the task; the older
+per-document side (Materials, Sessions, Question Banks, Weak Spots, Marked)
+goes under each paper of a subject, and the sidebar shows places, not
+lists; the words are Paper (was unit, reading), File (a paper's or the
+exam's files, was material) and Break (PTO, a holiday, the days before the
+exam), Floor, Standard and Stretch kept and explained where shown.
+
+**From now on every piece also keeps a journey acceptance probe passing**
+(`tests/probes/study-journey-acceptance.mjs`, written from his words by an
+agent that builds nothing, before piece A): a subject made with its plan,
+Week 1 Day 1 with its tasks, each task opened in its tool and ticked, the
+tick counted, an undone task still there the next day, the plan changed in
+Study. A leftover is fixed or put on this list with his words, never only
+in a piece's record.
+
+A. *The day loop.* Today lists the day's tasks under "Week N, Day N" and
+   the phase; each opens its tool at the right place (the guide at its
+   page, the problems or a coverage quiz in Worksheets, the practice exam);
+   a tick logs the planned minutes (his to change) to the Work Log and
+   counts in progress and the plan; an undone task stays on Today, marked
+   with its day, until he moves it; Study's button and the app Home card
+   open today's tasks. (Takes in old 11, the tasks in his blocks with
+   minutes, and old 12's Open on a quiz task.)
+B. *A subject in one go.* New Subject brings the workbook, the cookbook
+   and the practice exams into their tools by paper (through the
+   contribution point of piece 2) and makes the plan in the same flow
+   (old 8); papers in the syllabus's order; it ends in Study, on the
+   subject. Coverage quizzes join through a contribution point, so Study's
+   count follows the series made (old 12).
+C. *Changing the plan in Study* (old 9): the New Plan sheet reopens on the
+   plan (dates, breaks, phases, the week) with its checks (no 56 h day
+   unasked, a break longer than a week asked); a short guide reached from
+   the plan; the same changes through a Study AI tool in chat.
+D. *Places and words* (old 10): the sidebar is places (Today, Plan,
+   Progress, the papers by section, Settings); a place reuses its tab; the
+   older per-document side lives under each paper; the words Paper, File,
+   Break everywhere, and the plan's own words explained where shown.
 
 ### The companion: the core of autonomy
 
