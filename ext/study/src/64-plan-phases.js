@@ -96,7 +96,8 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     }
     stPlanLabelled(ui, fields, 'Minutes each', (cell) => input(cell, { id: `study.plan.phase.${p.key}.minutes`, label: `Phase ${n}, minutes each`, value: String(p.minutes) }, (v) => { p.minutes = Math.max(0, Number(v) || 0); touch(); }, own), 'st-psheet__fcell--num');
     ui.createIconButton(fields, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
-    const fit = ui.createBlock(row, 'div', { className: 'st-psheet__phase-fit', attrs: { 'aria-live': 'polite' } });
+    // Its numbers on a line of their own under the fields, in the same grid: they belong to this phase's fields.
+    const fit = ui.createBlock(fields, 'div', { className: 'st-psheet__phase-fit', attrs: { 'aria-live': 'polite' } });
     state.rows.set(p.key, { row, fit, p, work, bag });
   }
 

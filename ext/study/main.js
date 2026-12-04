@@ -11696,7 +11696,7 @@ function injectStyles() {
 .st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-1); min-width: 0; }
 .st-psheet__flab { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
 .st-psheet__fcell--num input { text-align: center; font-variant-numeric: tabular-nums; }
-.st-psheet__phase-fit { color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
+.st-psheet__phase-fit { grid-column: 1 / -1; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .st-psheet__phase-fit--short { color: var(--px-warning); font-weight: 600; }
 .st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
 .st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
@@ -11707,7 +11707,7 @@ function injectStyles() {
 @container st-sheet (max-width: 620px) {
   .st-psheet__phase-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .st-psheet__phase-fields > .st-psheet__fcell--name { grid-column: 1 / -1; }
-  .st-psheet__phase-fields > :last-child, .st-psheet__break > :last-child { justify-self: end; }
+  .st-psheet__phase-fields > .st-iconbtn, .st-psheet__phase-fields > button, .st-psheet__break > :last-child { justify-self: end; }
   .st-psheet__break { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .st-psheet__break > .st-psheet__fcell--name { grid-column: 1 / -1; }
 }
@@ -16860,7 +16860,8 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     }
     stPlanLabelled(ui, fields, 'Minutes each', (cell) => input(cell, { id: `study.plan.phase.${p.key}.minutes`, label: `Phase ${n}, minutes each`, value: String(p.minutes) }, (v) => { p.minutes = Math.max(0, Number(v) || 0); touch(); }, own), 'st-psheet__fcell--num');
     ui.createIconButton(fields, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
-    const fit = ui.createBlock(row, 'div', { className: 'st-psheet__phase-fit', attrs: { 'aria-live': 'polite' } });
+    // Its numbers on a line of their own under the fields, in the same grid: they belong to this phase's fields.
+    const fit = ui.createBlock(fields, 'div', { className: 'st-psheet__phase-fit', attrs: { 'aria-live': 'polite' } });
     state.rows.set(p.key, { row, fit, p, work, bag });
   }
 
