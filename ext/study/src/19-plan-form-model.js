@@ -90,3 +90,18 @@ function stPlanFormDays(form) {
     return d.planned > 0 ? { date: d.date, kind: 'study', name: '', hours: d.planned } : { date: d.date, kind: 'rest', name: '', hours: 0 };
   });
 }
+
+/**
+ * The sheet's line under the week: the days, those off before the exam and
+ * those in breaks (each day once: a day in a break goes by the break, even
+ * among the days off), and what each plan comes to.
+ */
+function stPlanFormSumWords(form) {
+  const t = stPlanFormTotals(form);
+  if (!t) return 'Give both dates to see what this week comes to.';
+  const every = stPlanFormDays(form);
+  const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+  const off = every.filter((d) => d.kind === 'off').length;
+  const away = every.filter((d) => d.kind === 'break').length;
+  return `Over ${t.days} days${off ? `, ${many(off, 'day', 'days')} off before the exam` : ''}${away ? `, ${many(away, 'day', 'days')} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Phases are rows you add after.`;
+}

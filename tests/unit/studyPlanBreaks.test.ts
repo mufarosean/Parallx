@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables as T } from '../../ext/study/main.js';
 
-const { stPlanFormTotals, stPlanFormDays, stPlanFormBreakProblem, stPlanFormPhases } = T;
+const { stPlanFormTotals, stPlanFormDays, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormSumWords } = T;
 
 const EVERY = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 };
 const base = { start: '2027-01-04', exam: '2027-01-18', personal: EVERY, work: {}, less: 1, more: 1, off: '0', breaks: [] as any[] };
@@ -56,5 +56,14 @@ describe("New Plan's breaks", () => {
       { pageId: 'off', title: 'Days off', values: { Kind: 'Rest', Start: '2027-01-16', End: '2027-01-17' } },
       { pageId: 'break0', title: 'PTO', values: { Kind: 'Rest', Start: '2027-01-06', End: '2027-01-08' } },
     ]);
+  });
+
+  it('says each day without study once in the line under the week, a break over the days off counted with the break', () => {
+    // Off 15 to 17; "Late" 14 to 17: four days without study, all in the break.
+    expect(stPlanFormSumWords({ ...base, off: '3', breaks: [{ name: 'Late', start: '2027-01-14', end: '2027-01-17' }] }))
+      .toBe('Over 14 days, 4 days of breaks: Floor 10 h, Standard 20 h, Stretch 30 h. Phases are rows you add after.');
+    expect(stPlanFormSumWords({ ...base, off: '3', breaks: [{ name: 'Late', start: '2027-01-14', end: '2027-01-15' }] }))
+      .toBe('Over 14 days, 2 days off before the exam, 2 days of breaks: Floor 10 h, Standard 20 h, Stretch 30 h. Phases are rows you add after.');
+    expect(stPlanFormSumWords({ ...base, exam: '' })).toBe('Give both dates to see what this week comes to.');
   });
 });

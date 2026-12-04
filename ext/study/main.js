@@ -4375,6 +4375,21 @@ function stPlanFormDays(form) {
   });
 }
 
+/**
+ * The sheet's line under the week: the days, those off before the exam and
+ * those in breaks (each day once: a day in a break goes by the break, even
+ * among the days off), and what each plan comes to.
+ */
+function stPlanFormSumWords(form) {
+  const t = stPlanFormTotals(form);
+  if (!t) return 'Give both dates to see what this week comes to.';
+  const every = stPlanFormDays(form);
+  const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+  const off = every.filter((d) => d.kind === 'off').length;
+  const away = every.filter((d) => d.kind === 'break').length;
+  return `Over ${t.days} days${off ? `, ${many(off, 'day', 'days')} off before the exam` : ''}${away ? `, ${many(away, 'day', 'days')} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Phases are rows you add after.`;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 20: DATA LAYER
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -16726,7 +16741,8 @@ async function renderNewPlan(host, route, ctx) {
     const b = { key, name: '', start: day, end: day };
     form.breaks.push(b);
     const row = ui.createBlock(breakList, 'div', { className: 'st-psheet__break' });
-    const n = form.breaks.length;
+    // Numbered by when it was added, never reused: two breaks never share a name, whichever are removed.
+    const n = key;
     const nameBox = input(row, { id: `study.plan.break.${key}.name`, label: `Break ${n}, its name`, placeholder: 'For example, PTO' }, (v) => { b.name = v; });
     const pick = (label, k) => {
       const f = ui.createDateField(row, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
@@ -16735,7 +16751,7 @@ async function renderNewPlan(host, route, ctx) {
     };
     pick('first day', 'start');
     pick('last day', 'end');
-    ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove break ${n}`, command: 'study.plan.removeBreak', args: [key] });
+    ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove Break ${n}`, command: 'study.plan.removeBreak', args: [key] });
     breakRows.set(key, row);
     refresh();
     const el = nameBox.element.querySelector('input');
@@ -16822,9 +16838,7 @@ async function renderNewPlan(host, route, ctx) {
     const words = (iso) => (stPlanDateOf(iso) ? stPlanDateWords(iso, { year: true, long: true }) : '');
     examSaid.textContent = words(form.exam);
     startSaid.textContent = words(form.start);
-    const t = stPlanFormTotals(form);
-    const away = t ? stPlanFormDays(form).filter((d) => d.kind === 'break').length : 0;
-    sums.textContent = t ? `Over ${t.days} days${t.off > 0 ? `, the last ${t.off === 1 ? 'one' : t.off} off` : ''}${away ? `, ${away} ${away === 1 ? 'day' : 'days'} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Phases are rows you add after.` : 'Give both dates to see what this week comes to.';
+    sums.textContent = stPlanFormSumWords(form);
     drawDays();
     // A break that cannot be is said as soon as it is picked; it is left out of the sums until it is put right.
     const wrongBreak = stPlanFormBreakProblem(form);
@@ -20040,7 +20054,7 @@ export const __testables = {
   ST_PLAN_WEEKDAYS, ST_PLAN_PLANS, ST_PLAN_KINDS, ST_PLAN_RULE_CELLS,
   ST_PLAN_FOLLOWS, ST_PLAN_WORDS, stPlanFollow, stPlanFollowSettled, stPlanDaysOff, stPlanDoneWords,
   stUnitHolds, stUnitWords, stSubjectUnitsFromFolder, stRemoveUnit, stSubjectBankUnits,
-  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays,
+  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays, stPlanFormSumWords,
   // 16-work-model, 32-work: the Work Log's rows from the tools' reports and Study's own clocks
   ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown,
   stWorkSources, stWorkSyncSubject, stWorkSync, stWorkTouch, stWorkKeep, stReadingTargets, stReadingLook, stChatLook, stWorkTieChat, stWorkUnitOfQuestion, stDiscussUnitPrompt, stCmdDiscussUnit, registerWork, stWorkReset,

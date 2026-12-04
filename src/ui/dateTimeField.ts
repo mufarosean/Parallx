@@ -15,7 +15,7 @@
 
 import { Disposable, toDisposable } from '../platform/lifecycle.js';
 import { Emitter, type Event } from '../platform/events.js';
-import { attachPopupDismiss, layoutPopup } from './dom.js';
+import { attachPopupDismiss, keepTabInside, layoutPopup } from './dom.js';
 import { createIconElement } from './iconRegistry.js';
 import './dateTimeField.css';
 
@@ -141,7 +141,10 @@ abstract class PickerField extends Disposable {
     this._popup = popup;
     const focusFirst = this._build(popup);
     layoutPopup(popup, this.element.getBoundingClientRect(), { position: 'below', gap: 4 });
-    this._detach = attachPopupDismiss([popup, this.element], () => this.close(true));
+    const dismiss = attachPopupDismiss([popup, this.element], () => this.close(true));
+    // Tab and Shift+Tab go round the picker's own stops: the popup is on the body, outside any dialog's own Tab loop.
+    const loop = keepTabInside(popup);
+    this._detach = () => { dismiss(); loop.dispose(); };
     this.element.setAttribute('aria-expanded', 'true');
     focusFirst?.focus();
   }

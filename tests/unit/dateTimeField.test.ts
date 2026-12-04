@@ -105,6 +105,15 @@ describe('kit date and time fields', () => {
     expect(document.querySelector('.px-datepicker')).toBeNull();
   });
 
+  it('Tab stays inside an open date picker (it is on the body, outside any dialog)', () => {
+    const f = createDateField(host, { id: 'test.loop', label: 'Date', value: '2026-10-15' });
+    f.element.click();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    document.querySelector('.px-datepicker [role="grid"]')!.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    key(document.querySelector('.px-datepicker [role="grid"]')!, 'Escape');
+  });
+
   it('a time field takes a typed time, or the highlighted step, and can be disabled', () => {
     const f = createTimeField(host, { id: 'test.t', label: 'Due time', value: '09:00' });
     f.element.click();

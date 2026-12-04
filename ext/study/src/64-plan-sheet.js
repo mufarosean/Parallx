@@ -99,7 +99,8 @@ async function renderNewPlan(host, route, ctx) {
     const b = { key, name: '', start: day, end: day };
     form.breaks.push(b);
     const row = ui.createBlock(breakList, 'div', { className: 'st-psheet__break' });
-    const n = form.breaks.length;
+    // Numbered by when it was added, never reused: two breaks never share a name, whichever are removed.
+    const n = key;
     const nameBox = input(row, { id: `study.plan.break.${key}.name`, label: `Break ${n}, its name`, placeholder: 'For example, PTO' }, (v) => { b.name = v; });
     const pick = (label, k) => {
       const f = ui.createDateField(row, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
@@ -108,7 +109,7 @@ async function renderNewPlan(host, route, ctx) {
     };
     pick('first day', 'start');
     pick('last day', 'end');
-    ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove break ${n}`, command: 'study.plan.removeBreak', args: [key] });
+    ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove Break ${n}`, command: 'study.plan.removeBreak', args: [key] });
     breakRows.set(key, row);
     refresh();
     const el = nameBox.element.querySelector('input');
@@ -195,9 +196,7 @@ async function renderNewPlan(host, route, ctx) {
     const words = (iso) => (stPlanDateOf(iso) ? stPlanDateWords(iso, { year: true, long: true }) : '');
     examSaid.textContent = words(form.exam);
     startSaid.textContent = words(form.start);
-    const t = stPlanFormTotals(form);
-    const away = t ? stPlanFormDays(form).filter((d) => d.kind === 'break').length : 0;
-    sums.textContent = t ? `Over ${t.days} days${t.off > 0 ? `, the last ${t.off === 1 ? 'one' : t.off} off` : ''}${away ? `, ${away} ${away === 1 ? 'day' : 'days'} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Phases are rows you add after.` : 'Give both dates to see what this week comes to.';
+    sums.textContent = stPlanFormSumWords(form);
     drawDays();
     // A break that cannot be is said as soon as it is picked; it is left out of the sums until it is put right.
     const wrongBreak = stPlanFormBreakProblem(form);
