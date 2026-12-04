@@ -61,9 +61,9 @@ describe("New Plan's breaks", () => {
   it('says each day without study once in the line under the week, a break over the days off counted with the break', () => {
     // Off 15 to 17; "Late" 14 to 17: four days without study, all in the break.
     expect(stPlanFormSumWords({ ...base, off: '3', breaks: [{ name: 'Late', start: '2027-01-14', end: '2027-01-17' }] }))
-      .toBe('Over 14 days, 4 days of breaks: Floor 10 h, Standard 20 h, Stretch 30 h. Phases are rows you add after.');
+      .toBe('Over 14 days, 4 days of breaks: Floor 10 h, Standard 20 h, Stretch 30 h.');
     expect(stPlanFormSumWords({ ...base, off: '3', breaks: [{ name: 'Late', start: '2027-01-14', end: '2027-01-15' }] }))
-      .toBe('Over 14 days, 2 days off before the exam, 2 days of breaks: Floor 10 h, Standard 20 h, Stretch 30 h. Phases are rows you add after.');
+      .toBe('Over 14 days, 2 days off before the exam, 2 days of breaks: Floor 10 h, Standard 20 h, Stretch 30 h.');
     expect(stPlanFormSumWords({ ...base, exam: '' })).toBe('Give both dates to see what this week comes to.');
   });
 });

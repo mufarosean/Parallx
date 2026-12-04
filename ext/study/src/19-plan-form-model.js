@@ -109,7 +109,7 @@ function stPlanFormSumWords(form) {
   const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   const off = every.filter((d) => d.kind === 'off').length;
   const away = every.filter((d) => d.kind === 'break').length;
-  return `Over ${t.days} days${off ? `, ${many(off, 'day', 'days')} off before the exam` : ''}${away ? `, ${many(away, 'day', 'days')} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Phases are rows you add after.`;
+  return `Over ${t.days} days${off ? `, ${many(off, 'day', 'days')} off before the exam` : ''}${away ? `, ${many(away, 'day', 'days')} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h.`;
 }
 
 // ── The phases, proposed from the material ─────────────────────────────────
@@ -180,7 +180,11 @@ function stPlanProposePhases(form, counts) {
 /** A phase's fit on the form: { needs, has, short } in hours (Standard), short 0 when it fits. */
 function stPlanFormPhaseFit(form, phase) {
   const needs = stPlanRound((Math.max(0, Number(phase.items) || 0) * Math.max(0, Number(phase.minutes) || 0)) / 60);
-  const has = stPlanRound(stPlanFormStudyDays(form).filter((d) => d.date >= phase.start && d.date <= phase.end).reduce((a, d) => a + d.hours, 0));
+  // A day two phases share is the one that starts first's (as the plan's days give it, 13-plan-model.js).
+  const all = ((form && form.phases) || []).includes(phase) ? form.phases : [phase];
+  const by = all.filter((p) => stPlanDateOf(p.start) && stPlanDateOf(p.end)).map((p, i) => [p, i]).sort((a, b) => (a[0].start < b[0].start ? -1 : a[0].start > b[0].start ? 1 : a[1] - b[1])).map(([p]) => p);
+  const owns = (date) => by.find((p) => date >= p.start && date <= p.end) === phase;
+  const has = stPlanRound(stPlanFormStudyDays(form).filter((d) => d.date >= phase.start && d.date <= phase.end && owns(d.date)).reduce((a, d) => a + d.hours, 0));
   return { needs, has, short: needs > has + 1e-9 ? stPlanRound(needs - has) : 0 };
 }
 

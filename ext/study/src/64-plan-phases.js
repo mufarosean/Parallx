@@ -45,13 +45,16 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
   const state = { counts: null, touched: false, key: 0, rows: new Map() };
   form.phases = [];
 
-  const countsWords = (c) => [c.pages && stPlanHoldsWords('Read', c.pages).replace('pages', 'guide pages').replace('page', 'guide page'), c.problems && `${c.problems} ${c.problems === 1 ? 'problem' : 'problems'}`, c.exams && `${c.exams} practice ${c.exams === 1 ? 'exam' : 'exams'}`].filter(Boolean).join(', ');
+  const countsWords = (c) => [c.pages && `${c.pages} guide ${c.pages === 1 ? 'page' : 'pages'}`, c.problems && `${c.problems} ${c.problems === 1 ? 'problem' : 'problems'}`, c.exams && `${c.exams} practice ${c.exams === 1 ? 'exam' : 'exams'}`].filter(Boolean).join(', ');
   const hasMaterial = () => state.counts && (state.counts.pages || state.counts.problems || state.counts.exams);
 
+  /** Set a live line's words only when they change, so a screen reader hears each change once. */
+  const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+
   function sayWhat() {
-    if (!state.counts) { said.textContent = 'Reading what the subject holds…'; return; }
-    if (!hasMaterial()) { said.textContent = 'No guide pages, problems or practice exams found in this subject yet, so the plan has one phase from start to exam. Add phases here, or in Phases after.'; return; }
-    said.textContent = `Sized from what the subject holds: ${countsWords(state.counts)}. Change any phase; what it needs and has follows.`;
+    if (!state.counts) { put(said, 'Reading what the subject holds…'); return; }
+    if (!hasMaterial()) { put(said, 'No guide pages, problems or practice exams found in this subject yet, so the plan has one phase from start to exam. Add phases here, or in Phases after.'); return; }
+    put(said, `Sized from what the subject holds: ${countsWords(state.counts)}. Change any phase; what it needs and has follows.`);
   }
 
   function drawRow(p, n) {
@@ -79,7 +82,7 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const mins = ui.createBlock(bottom, 'span', { className: 'st-psheet__pair' });
     input(mins, { id: `study.plan.phase.${p.key}.minutes`, label: `Phase ${n}, minutes each`, value: String(p.minutes) }, (v) => { p.minutes = Math.max(0, Number(v) || 0); touch(); });
     ui.createBlock(mins, 'span', { className: 'st-subj__hint', text: 'min each', attrs: { 'aria-hidden': 'true' } });
-    const fit = ui.createBlock(row, 'div', { className: 'st-psheet__phase-fit' });
+    const fit = ui.createBlock(row, 'div', { className: 'st-psheet__phase-fit', attrs: { 'aria-live': 'polite' } });
     state.rows.set(p.key, { row, fit, p });
   }
 
@@ -87,7 +90,7 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
   function sayFits() {
     for (const { fit, p } of state.rows.values()) {
       const f = stPlanFormPhaseFit(form, p);
-      fit.textContent = `${stPlanHoldsWords(p.work, p.items)}, needs ${stPlanH(f.needs)} h, has ${stPlanH(f.has)} h. ${stPlanFitShort(f)}`;
+      put(fit, `${stPlanHoldsWords(p.work, p.items)}, needs ${stPlanH(f.needs)} h, has ${stPlanH(f.has)} h. ${stPlanFitShort(f)}`);
       fit.classList.toggle('st-psheet__phase-fit--short', !!f.short);
     }
   }
@@ -95,7 +98,7 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
   function drawAll() {
     list.replaceChildren();
     state.rows.clear();
-    form.phases.forEach((p) => drawRow(p, p.n));
+    form.phases.forEach((p, i) => drawRow(p, i + 1));
     sayFits();
   }
 
@@ -104,9 +107,9 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     sayWhat();
     if (!state.touched && state.counts) {
       const next = hasMaterial() ? stPlanProposePhases(form, state.counts) : [];
-      const same = JSON.stringify(next) === JSON.stringify(form.phases.map(({ key, n, ...rest }) => rest));
+      const same = JSON.stringify(next) === JSON.stringify(form.phases.map(({ key, ...rest }) => rest));
       if (!same) {
-        form.phases = next.map((p) => ({ ...p, key: ++state.key, n: state.key }));
+        form.phases = next.map((p) => ({ ...p, key: ++state.key }));
         drawAll();
         return;
       }
@@ -129,10 +132,10 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const from = days.find((d) => !last || d.date > last) || days[days.length - 1];
     const day = from ? from.date : (stPlanDateOf(form.start) ? form.start : stPlanToday());
     const key = ++state.key;
-    const p = { key, n: key, name: stPlanPhaseNameFor('Problems', form.phases, null), work: 'Problems', items: stPlanItemsOf('Problems', state.counts || {}), minutes: 15, start: day, end: day };
+    const p = { key, name: stPlanPhaseNameFor('Problems', form.phases, null), work: 'Problems', items: stPlanItemsOf('Problems', state.counts || {}), minutes: 15, start: day, end: day };
     form.phases.push(p);
     state.touched = true;
-    drawRow(p, p.n);
+    drawRow(p, form.phases.length);
     sayFits();
     changed();
     const el = state.rows.get(key).row.querySelector('input');
@@ -144,10 +147,8 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const at = form.phases.findIndex((p) => p.key === Number(key));
     if (at < 0) return false;
     form.phases.splice(at, 1);
-    const r = state.rows.get(Number(key));
-    state.rows.delete(Number(key));
-    if (r) r.row.remove();
     state.touched = true;
+    drawAll(); // the rows after it are numbered again
     changed();
     addBtn.focus();
     return true;

@@ -63,6 +63,15 @@ describe("New Plan's proposed phases", () => {
     expect(stPlanFormPhaseFit(base, { ...p, end: '2027-01-06' })).toEqual({ needs: 6, has: 6, short: 0 });
   });
 
+  it('gives a day two phases share to the one that starts first, as the plan does, so the later one is said short', () => {
+    const a = { name: 'Read the guides', work: 'Read', items: 60, minutes: 6, start: '2027-01-04', end: '2027-01-31' };
+    const b = { name: 'Problems', work: 'Problems', items: 280, minutes: 15, start: '2027-01-11', end: '2027-02-28' };
+    const f = { ...base, phases: [a, b] };
+    expect(stPlanFormPhaseFit(f, b)).toEqual({ needs: 70, has: 56, short: 14 });
+    expect(stPlanFormPhaseFit(f, a)).toEqual({ needs: 6, has: 56, short: 0 });
+    expect(stPlanFormDays(f).filter((d: any) => d.name === 'Problems').reduce((n: number, d: any) => n + d.hours, 0)).toBe(56);
+  });
+
   it('makes the phases the plan\'s Study phases, with their Work, Items and minutes, and Check Every Day names them', () => {
     const phases = [{ name: 'Read the guides', work: 'Read', items: 60, minutes: 6, start: '2027-01-04', end: '2027-01-31' }, { name: 'Problems', work: 'Problems', items: 32, minutes: 15, start: '2027-02-01', end: '2027-02-28' }];
     const f = { ...base, phases };
