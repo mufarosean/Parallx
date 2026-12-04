@@ -56,7 +56,6 @@ async function renderNewPlan(host, route, ctx) {
   const { sheet, bd } = stSheetFrame(host, ctx, `For ${subject.name}: the dates, the goal and the week you usually have.`, { title: 'New Plan' });
   sheet.classList.add('st-psheet');
   bd.classList.add('st-subj');
-  const inputs = [];
   const field = (label, { hint = '' } = {}) => {
     const row = ui.createBlock(bd, 'div', { className: 'st-subj__row' });
     ui.createBlock(row, 'span', { className: 'st-row__lab', text: label });
@@ -64,12 +63,12 @@ async function renderNewPlan(host, route, ctx) {
     const said = ui.createBlock(row, 'div', { className: 'st-subj__hint', text: hint });
     return { cell, said };
   };
-  const input = (into, options, onInput) => {
+  // A named field that refreshes the sheet as he types; `own` takes it to be disposed (with the sheet, or with a row that is redrawn).
+  const input = (into, options, onInput, own = (d) => ctx.add(d)) => {
     const box = ui.createInput(into, options);
-    ctx.add(box);
+    own(box);
     const el = box.element.querySelector('input');
     if (el) el.addEventListener('input', () => { onInput(box.value); refresh(); });
-    inputs.push(el);
     return box;
   };
 
@@ -101,14 +100,14 @@ async function renderNewPlan(host, route, ctx) {
     const row = ui.createBlock(breakList, 'div', { className: 'st-psheet__break' });
     // Numbered by when it was added, never reused: two breaks never share a name, whichever are removed.
     const n = key;
-    const nameBox = input(row, { id: `study.plan.break.${key}.name`, label: `Break ${n}, its name`, placeholder: 'For example, PTO' }, (v) => { b.name = v; });
-    const pick = (label, k) => {
-      const f = ui.createDateField(row, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
+    const nameBox = stPlanLabelled(ui, row, 'Name', (cell) => input(cell, { id: `study.plan.break.${key}.name`, label: `Break ${n}, its name`, placeholder: 'For example, PTO' }, (v) => { b.name = v; }), 'st-psheet__fcell--name');
+    const pick = (label, words, k) => stPlanLabelled(ui, row, words, (cell) => {
+      const f = ui.createDateField(cell, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
       ctx.add(f);
       return f;
-    };
-    pick('first day', 'start');
-    pick('last day', 'end');
+    });
+    pick('first day', 'First day', 'start');
+    pick('last day', 'Last day', 'end');
     ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove Break ${n}`, command: 'study.plan.removeBreak', args: [key] });
     breakRows.set(key, row);
     refresh();
@@ -127,9 +126,6 @@ async function renderNewPlan(host, route, ctx) {
     addBreakBtn.focus();
     return true;
   }
-
-  // The phases, proposed from the subject's material (64-plan-phases.js).
-  const phasesBox = stPlanPhasesBox(ui, bd, ctx, form, { input, changed: () => refresh() });
 
   // The usual week: a column per weekday, the personal hours over the work hours, each field named for both.
   const weekBox = ui.createBlock(bd, 'div', { className: 'st-psheet__week', attrs: { role: 'group', 'aria-label': 'The usual week, in hours of the Standard plan' } });
@@ -160,6 +156,9 @@ async function renderNewPlan(host, route, ctx) {
   const planWords = ui.createBlock(weekBox, 'div', { className: 'st-psheet__words' });
   for (const line of [...ST_PLAN_WORDS.plans, ST_PLAN_WORDS.once]) ui.createBlock(planWords, 'div', { text: line });
   const sums = ui.createBlock(weekBox, 'div', { className: 'st-psheet__sums', attrs: { 'aria-live': 'polite' } });
+
+  // The phases, proposed from the subject's material over the days the week and the breaks above give (64-plan-phases.js).
+  const phasesBox = stPlanPhasesBox(ui, bd, ctx, form, { input, changed: () => refresh() });
 
   // Every day, before anything is made: its date, whether it is study, a break, a day off or rest, and its hours.
   const daysBox = ui.createBlock(bd, 'div', { className: 'st-psheet__everyday' });

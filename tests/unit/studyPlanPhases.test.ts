@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables as T } from '../../ext/study/main.js';
 
-const { stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormDays, stPlanFormPhases, stPlanFormStudyDays, stPlanPhaseNameFor } = T;
+const { stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormDays, stPlanFormPhases, stPlanFormStudyDays, stPlanPhaseNameFor, stPlanWorksFor } = T;
 
 const EVERY = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 };
 // 2027-01-04 to 2027-02-28: 56 days of 2 h.
@@ -94,5 +94,14 @@ describe("New Plan's proposed phases", () => {
     expect(stPlanPhaseNameFor('Problems', [mine], mine)).toBe('Problems');
     expect(stPlanPhaseNameFor('Problems', [{ name: 'problems' }, mine], mine)).toBe('Problems 2');
     expect(stPlanPhaseNameFor('Mixed', [{ name: 'Every problem, mixed' }, { name: 'Every problem, mixed 2' }], null)).toBe('Every problem, mixed 3');
+  });
+
+  it('offers a phase the works the subject holds, the one it has, and every work while it holds nothing', () => {
+    const none = { pages: 0, problems: 0, hard: 0, exams: 0, quizzes: 0 };
+    expect(stPlanWorksFor({ ...none, pages: 30, exams: 2 }, 'Read')).toEqual(['Read', 'Notes', 'Practice Exams']);
+    expect(stPlanWorksFor({ ...none, pages: 30 }, 'Problems')).toEqual(['Read', 'Notes', 'Problems']);
+    expect(stPlanWorksFor(none, 'Read')).not.toContain('Quizzes');
+    expect(stPlanWorksFor(none, 'Read').length).toBeGreaterThan(4);
+    expect(stPlanWorksFor({ ...none, problems: 12, hard: 3, quizzes: 4 }, 'Mixed')).toEqual(expect.arrayContaining(['Problems', 'Mixed', 'Hard Ones', 'Quizzes']));
   });
 });

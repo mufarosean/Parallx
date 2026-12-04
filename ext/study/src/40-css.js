@@ -628,22 +628,30 @@ function injectStyles() {
 .st-psheet__sums { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .st-psheet__breaks { display: flex; flex-direction: column; gap: var(--px-space-2); }
 .st-psheet__breaks:empty { display: none; }
-.st-psheet__break { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--px-space-2); }
+.st-psheet__break { display: grid; grid-template-columns: minmax(8rem, 1fr) auto auto auto; align-items: end; gap: var(--px-space-2) var(--px-space-3); }
 .st-psheet__phases { display: flex; flex-direction: column; gap: var(--px-space-3); }
 .st-psheet__phases:empty { display: none; }
 .st-psheet__phase { display: flex; flex-direction: column; gap: var(--px-space-2); padding-top: var(--px-space-2); border-top: 1px solid var(--px-border); }
 .st-psheet__phase:first-child { border-top: 0; padding-top: 0; }
-.st-psheet__phase-top { display: grid; grid-template-columns: minmax(0, 1fr) 10rem auto; align-items: center; gap: var(--px-space-2); }
-.st-psheet__phase-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); }
+.st-psheet__phase-fields { display: grid; grid-template-columns: minmax(8rem, 1fr) 9rem auto auto 5.5rem auto; align-items: end; gap: var(--px-space-2) var(--px-space-3); }
+.st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-1); min-width: 0; }
+.st-psheet__flab { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
+.st-psheet__fcell--num input { text-align: center; font-variant-numeric: tabular-nums; }
 .st-psheet__phase-fit { color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-psheet__phase-fit--short { color: var(--px-text); font-weight: 600; }
+.st-psheet__phase-fit--short { color: var(--px-warning); font-weight: 600; }
 .st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
 .st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .st-psheet__dayrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-3); border-top: 1px solid var(--px-border); color: var(--px-text); }
 .st-psheet__dayrow:first-child { border-top: 0; }
 .st-psheet__dayrow--break, .st-psheet__dayrow--off, .st-psheet__dayrow--rest { color: var(--px-text-muted); }
 .st-psheet__dayh { text-align: right; }
-@container st-sheet (max-width: 520px) { .st-psheet__break { grid-template-columns: minmax(0, 1fr) auto; } }
+@container st-sheet (max-width: 620px) {
+  .st-psheet__phase-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-psheet__phase-fields > .st-psheet__fcell--name { grid-column: 1 / -1; }
+  .st-psheet__phase-fields > :last-child, .st-psheet__break > :last-child { justify-self: end; }
+  .st-psheet__break { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-psheet__break > .st-psheet__fcell--name { grid-column: 1 / -1; }
+}
 @container st-sheet (max-width: 520px) { .st-psheet__grid { grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr)); } }
 
 /* ── The plan's row in the sidebar, under its subject, over its units ───── */

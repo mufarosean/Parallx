@@ -11687,22 +11687,30 @@ function injectStyles() {
 .st-psheet__sums { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .st-psheet__breaks { display: flex; flex-direction: column; gap: var(--px-space-2); }
 .st-psheet__breaks:empty { display: none; }
-.st-psheet__break { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--px-space-2); }
+.st-psheet__break { display: grid; grid-template-columns: minmax(8rem, 1fr) auto auto auto; align-items: end; gap: var(--px-space-2) var(--px-space-3); }
 .st-psheet__phases { display: flex; flex-direction: column; gap: var(--px-space-3); }
 .st-psheet__phases:empty { display: none; }
 .st-psheet__phase { display: flex; flex-direction: column; gap: var(--px-space-2); padding-top: var(--px-space-2); border-top: 1px solid var(--px-border); }
 .st-psheet__phase:first-child { border-top: 0; padding-top: 0; }
-.st-psheet__phase-top { display: grid; grid-template-columns: minmax(0, 1fr) 10rem auto; align-items: center; gap: var(--px-space-2); }
-.st-psheet__phase-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); }
+.st-psheet__phase-fields { display: grid; grid-template-columns: minmax(8rem, 1fr) 9rem auto auto 5.5rem auto; align-items: end; gap: var(--px-space-2) var(--px-space-3); }
+.st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-1); min-width: 0; }
+.st-psheet__flab { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
+.st-psheet__fcell--num input { text-align: center; font-variant-numeric: tabular-nums; }
 .st-psheet__phase-fit { color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-psheet__phase-fit--short { color: var(--px-text); font-weight: 600; }
+.st-psheet__phase-fit--short { color: var(--px-warning); font-weight: 600; }
 .st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
 .st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .st-psheet__dayrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-3); border-top: 1px solid var(--px-border); color: var(--px-text); }
 .st-psheet__dayrow:first-child { border-top: 0; }
 .st-psheet__dayrow--break, .st-psheet__dayrow--off, .st-psheet__dayrow--rest { color: var(--px-text-muted); }
 .st-psheet__dayh { text-align: right; }
-@container st-sheet (max-width: 520px) { .st-psheet__break { grid-template-columns: minmax(0, 1fr) auto; } }
+@container st-sheet (max-width: 620px) {
+  .st-psheet__phase-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-psheet__phase-fields > .st-psheet__fcell--name { grid-column: 1 / -1; }
+  .st-psheet__phase-fields > :last-child, .st-psheet__break > :last-child { justify-self: end; }
+  .st-psheet__break { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-psheet__break > .st-psheet__fcell--name { grid-column: 1 / -1; }
+}
 @container st-sheet (max-width: 520px) { .st-psheet__grid { grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr)); } }
 
 /* ── The plan's row in the sidebar, under its subject, over its units ───── */
@@ -16788,9 +16796,25 @@ function stPlanPhaseNameFor(work, phases, self) {
 }
 
 /**
- * The Phases box, into `bd`. `input` makes a named field that refreshes the
- * sheet; `changed` is called when a phase changes the plan. Returns { box,
- * redraw (the form's dates or breaks moved), addPhase, removePhase }.
+ * A field with its visible label over it, in a row of fields: `make(cell)` builds the field. The label is
+ * hidden from screen readers, the field's own name ("Phase 2, first day") already holding its words.
+ */
+function stPlanLabelled(ui, into, text, make, extra = '') {
+  const cell = ui.createBlock(into, 'div', { className: `st-psheet__fcell${extra ? ` ${extra}` : ''}` });
+  ui.createBlock(cell, 'span', { className: 'st-psheet__flab', text, attrs: { 'aria-hidden': 'true' } });
+  return make(cell);
+}
+
+/** The works a phase may take: what the subject holds (all when it holds nothing yet), and the one it has. */
+function stPlanWorksFor(counts, current) {
+  const any = counts && (counts.pages || counts.problems || counts.exams || counts.quizzes);
+  return ST_PLAN_WORKS.filter((w) => w === current || (any ? stPlanItemsOf(w, counts) > 0 : w !== 'Quizzes'));
+}
+
+/**
+ * The Phases box, into `bd`. `input` makes a named field that refreshes the sheet (its fourth argument
+ * takes what is to be disposed with the field's row); `changed` is called when a phase changes the plan.
+ * Returns { box, redraw (the form's dates or breaks moved), addPhase, removePhase }.
  */
 function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
   const box = ui.createBlock(bd, 'div', { className: 'st-psheet__week', attrs: { role: 'group', 'aria-label': 'Phases' } });
@@ -16798,11 +16822,13 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
   const said = ui.createBlock(box, 'div', { className: 'st-psheet__words', attrs: { 'aria-live': 'polite' } });
   const list = ui.createBlock(box, 'div', { className: 'st-psheet__phases' });
   const addBtn = ui.createButton(box, { id: 'study.plan.addPhase', label: 'Add a Phase', icon: 'plus', kind: 'ghost', command: 'study.plan.addPhase' });
-  const state = { counts: null, touched: false, key: 0, rows: new Map() };
+  // rows: key → { row, fit, p, work (its select), bag (what goes with the row) }. read: the newest material read.
+  const state = { counts: null, touched: false, key: 0, rows: new Map(), read: 0, waiting: false };
   form.phases = [];
 
   const countsWords = (c) => [c.pages && `${c.pages} guide ${c.pages === 1 ? 'page' : 'pages'}`, c.problems && `${c.problems} ${c.problems === 1 ? 'problem' : 'problems'}`, c.exams && `${c.exams} practice ${c.exams === 1 ? 'exam' : 'exams'}`].filter(Boolean).join(', ');
   const hasMaterial = () => state.counts && (state.counts.pages || state.counts.problems || state.counts.exams);
+  const worksOf = (p) => stPlanWorksFor(state.counts, p.work).map((w) => ({ value: w, label: w }));
 
   /** Set a live line's words only when they change, so a screen reader hears each change once. */
   const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -16814,32 +16840,28 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
   }
 
   function drawRow(p, n) {
+    const bag = [];
+    const own = (d) => { bag.push(d); return d; };
     const row = ui.createBlock(list, 'div', { className: 'st-psheet__phase', attrs: { role: 'group', 'aria-label': `Phase ${n}` } });
-    const top = ui.createBlock(row, 'div', { className: 'st-psheet__phase-top' });
+    const fields = ui.createBlock(row, 'div', { className: 'st-psheet__phase-fields' });
     const touch = () => { state.touched = true; };
-    const nameEl = input(top, { id: `study.plan.phase.${p.key}.name`, label: `Phase ${n}, its name`, value: p.name }, (v) => { p.name = v; p.named = true; touch(); });
-    const work = ui.createSelect(top, {
-      id: `study.plan.phase.${p.key}.work`, label: `Phase ${n}, its work`, value: p.work,
-      items: ST_PLAN_WORKS.filter((w) => w !== 'Quizzes' || p.work === 'Quizzes').map((w) => ({ value: w, label: w })),
+    const nameEl = stPlanLabelled(ui, fields, 'Name', (cell) => input(cell, { id: `study.plan.phase.${p.key}.name`, label: `Phase ${n}, its name`, value: p.name }, (v) => { p.name = v; p.named = true; touch(); }, own), 'st-psheet__fcell--name');
+    const work = stPlanLabelled(ui, fields, 'Work', (cell) => own(ui.createSelect(cell, {
+      id: `study.plan.phase.${p.key}.work`, label: `Phase ${n}, its work`, value: p.work, items: worksOf(p),
       onChange: (v) => {
         p.work = v; p.items = stPlanItemsOf(v, state.counts || {});
         // A name he has not typed follows the Work.
         if (!p.named) { p.name = stPlanPhaseNameFor(v, form.phases, p); nameEl.value = p.name; }
         touch(); changed();
       },
-    });
-    ctx.add(work);
-    ui.createIconButton(top, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
-    const bottom = ui.createBlock(row, 'div', { className: 'st-psheet__phase-bottom' });
-    for (const [k, label] of [['start', 'first day'], ['end', 'last day']]) {
-      const f = ui.createDateField(bottom, { id: `study.plan.phase.${p.key}.${k}`, label: `Phase ${n}, ${label}`, value: p[k], onChange: (v) => { p[k] = v; touch(); changed(); } });
-      ctx.add(f);
+    })));
+    for (const [k, label, words] of [['start', 'first day', 'First day'], ['end', 'last day', 'Last day']]) {
+      stPlanLabelled(ui, fields, words, (cell) => own(ui.createDateField(cell, { id: `study.plan.phase.${p.key}.${k}`, label: `Phase ${n}, ${label}`, value: p[k], onChange: (v) => { p[k] = v; touch(); changed(); } })));
     }
-    const mins = ui.createBlock(bottom, 'span', { className: 'st-psheet__pair' });
-    input(mins, { id: `study.plan.phase.${p.key}.minutes`, label: `Phase ${n}, minutes each`, value: String(p.minutes) }, (v) => { p.minutes = Math.max(0, Number(v) || 0); touch(); });
-    ui.createBlock(mins, 'span', { className: 'st-subj__hint', text: 'min each', attrs: { 'aria-hidden': 'true' } });
+    stPlanLabelled(ui, fields, 'Minutes each', (cell) => input(cell, { id: `study.plan.phase.${p.key}.minutes`, label: `Phase ${n}, minutes each`, value: String(p.minutes) }, (v) => { p.minutes = Math.max(0, Number(v) || 0); touch(); }, own), 'st-psheet__fcell--num');
+    ui.createIconButton(fields, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
     const fit = ui.createBlock(row, 'div', { className: 'st-psheet__phase-fit', attrs: { 'aria-live': 'polite' } });
-    state.rows.set(p.key, { row, fit, p });
+    state.rows.set(p.key, { row, fit, p, work, bag });
   }
 
   /** Every phase's line of numbers: what it holds, needs and has, and the fit. */
@@ -16852,11 +16874,15 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
   }
 
   function drawAll() {
+    for (const r of state.rows.values()) for (const d of r.bag) d.dispose();
     list.replaceChildren();
     state.rows.clear();
     form.phases.forEach((p, i) => drawRow(p, i + 1));
     sayFits();
   }
+
+  /** He is in a phase: a field of it has the focus, or its Work list or a date picker is open. */
+  const inUse = () => list.contains(document.activeElement) || !!list.querySelector('[aria-expanded="true"]');
 
   /** Propose afresh (while he has changed none) and draw; else only the numbers. */
   function redraw() {
@@ -16864,19 +16890,31 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     if (!state.touched && state.counts) {
       const next = hasMaterial() ? stPlanProposePhases(form, state.counts) : [];
       const same = JSON.stringify(next) === JSON.stringify(form.phases.map(({ key, ...rest }) => rest));
-      if (!same) {
+      // Never redrawn under him: while he is in a phase, the new proposal waits until he leaves the phases.
+      if (!same && inUse()) state.waiting = true;
+      else if (!same) {
+        state.waiting = false;
         form.phases = next.map((p) => ({ ...p, key: ++state.key }));
         drawAll();
         return;
       }
     }
-    if (state.counts) for (const p of form.phases) p.items = stPlanItemsOf(p.work, state.counts);
+    if (state.counts) {
+      for (const p of form.phases) p.items = stPlanItemsOf(p.work, state.counts);
+      for (const r of state.rows.values()) r.work.setItems(worksOf(r.p));
+    }
     sayFits();
   }
+  list.addEventListener('focusout', () => {
+    // After the focus has moved: a picker that opened takes it to the body, and he is still in the phase.
+    setTimeout(() => { if (state.waiting && !ctx.disposed() && !inUse()) { redraw(); changed(); } }, 0);
+  });
 
   async function readMaterial() {
+    const mine = ++state.read;
     const placed = await stPlanPlacing(form.subjectId, null).catch(() => null);
-    if (ctx.disposed()) return;
+    // A read begun later (a tool reported meanwhile) has the newer counts: this one is dropped.
+    if (ctx.disposed() || mine !== state.read) return;
     state.counts = stPlanMaterialCounts(placed || {});
     redraw();
     changed();
@@ -16887,8 +16925,11 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     const last = form.phases.length ? form.phases[form.phases.length - 1].end : '';
     const from = days.find((d) => !last || d.date > last) || days[days.length - 1];
     const day = from ? from.date : (stPlanDateOf(form.start) ? form.start : stPlanToday());
+    // The first work the subject holds, in study order; Read when it holds nothing yet.
+    const work = (ST_PLAN_PROPOSE.find((w) => w.work !== 'Quizzes' && stPlanItemsOf(w.work, state.counts || {}) > 0) || { work: 'Read' }).work;
+    const minutes = (ST_PLAN_PROPOSE.find((w) => w.work === work) || { minutes: 15 }).minutes;
     const key = ++state.key;
-    const p = { key, name: stPlanPhaseNameFor('Problems', form.phases, null), work: 'Problems', items: stPlanItemsOf('Problems', state.counts || {}), minutes: 15, start: day, end: day };
+    const p = { key, name: stPlanPhaseNameFor(work, form.phases, null), work, items: stPlanItemsOf(work, state.counts || {}), minutes, start: day, end: day };
     form.phases.push(p);
     state.touched = true;
     drawRow(p, form.phases.length);
@@ -16910,8 +16951,10 @@ function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
     return true;
   }
 
-  // A tool's report (the problems Worksheets holds) can come in after the sheet opens: read the material again then.
+  // A tool's report (the problems a tool holds) can come in after the sheet opens: read the material again then.
   ctx.add({ dispose: bus.on('progress', () => { if (!ctx.disposed()) void readMaterial(); }) });
+  // The rows' controls go with the sheet.
+  ctx.add({ dispose: () => { for (const r of state.rows.values()) for (const d of r.bag) d.dispose(); state.rows.clear(); } });
   sayWhat();
   void readMaterial();
   return { box, redraw, addPhase, removePhase };
@@ -16975,7 +17018,6 @@ async function renderNewPlan(host, route, ctx) {
   const { sheet, bd } = stSheetFrame(host, ctx, `For ${subject.name}: the dates, the goal and the week you usually have.`, { title: 'New Plan' });
   sheet.classList.add('st-psheet');
   bd.classList.add('st-subj');
-  const inputs = [];
   const field = (label, { hint = '' } = {}) => {
     const row = ui.createBlock(bd, 'div', { className: 'st-subj__row' });
     ui.createBlock(row, 'span', { className: 'st-row__lab', text: label });
@@ -16983,12 +17025,12 @@ async function renderNewPlan(host, route, ctx) {
     const said = ui.createBlock(row, 'div', { className: 'st-subj__hint', text: hint });
     return { cell, said };
   };
-  const input = (into, options, onInput) => {
+  // A named field that refreshes the sheet as he types; `own` takes it to be disposed (with the sheet, or with a row that is redrawn).
+  const input = (into, options, onInput, own = (d) => ctx.add(d)) => {
     const box = ui.createInput(into, options);
-    ctx.add(box);
+    own(box);
     const el = box.element.querySelector('input');
     if (el) el.addEventListener('input', () => { onInput(box.value); refresh(); });
-    inputs.push(el);
     return box;
   };
 
@@ -17020,14 +17062,14 @@ async function renderNewPlan(host, route, ctx) {
     const row = ui.createBlock(breakList, 'div', { className: 'st-psheet__break' });
     // Numbered by when it was added, never reused: two breaks never share a name, whichever are removed.
     const n = key;
-    const nameBox = input(row, { id: `study.plan.break.${key}.name`, label: `Break ${n}, its name`, placeholder: 'For example, PTO' }, (v) => { b.name = v; });
-    const pick = (label, k) => {
-      const f = ui.createDateField(row, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
+    const nameBox = stPlanLabelled(ui, row, 'Name', (cell) => input(cell, { id: `study.plan.break.${key}.name`, label: `Break ${n}, its name`, placeholder: 'For example, PTO' }, (v) => { b.name = v; }), 'st-psheet__fcell--name');
+    const pick = (label, words, k) => stPlanLabelled(ui, row, words, (cell) => {
+      const f = ui.createDateField(cell, { id: `study.plan.break.${key}.${k}`, label: `Break ${n}, ${label}`, value: day, onChange: (v) => { b[k] = v; refresh(); } });
       ctx.add(f);
       return f;
-    };
-    pick('first day', 'start');
-    pick('last day', 'end');
+    });
+    pick('first day', 'First day', 'start');
+    pick('last day', 'Last day', 'end');
     ui.createIconButton(row, { id: `study.plan.break.${key}.remove`, icon: 'trash-2', title: `Remove Break ${n}`, command: 'study.plan.removeBreak', args: [key] });
     breakRows.set(key, row);
     refresh();
@@ -17046,9 +17088,6 @@ async function renderNewPlan(host, route, ctx) {
     addBreakBtn.focus();
     return true;
   }
-
-  // The phases, proposed from the subject's material (64-plan-phases.js).
-  const phasesBox = stPlanPhasesBox(ui, bd, ctx, form, { input, changed: () => refresh() });
 
   // The usual week: a column per weekday, the personal hours over the work hours, each field named for both.
   const weekBox = ui.createBlock(bd, 'div', { className: 'st-psheet__week', attrs: { role: 'group', 'aria-label': 'The usual week, in hours of the Standard plan' } });
@@ -17079,6 +17118,9 @@ async function renderNewPlan(host, route, ctx) {
   const planWords = ui.createBlock(weekBox, 'div', { className: 'st-psheet__words' });
   for (const line of [...ST_PLAN_WORDS.plans, ST_PLAN_WORDS.once]) ui.createBlock(planWords, 'div', { text: line });
   const sums = ui.createBlock(weekBox, 'div', { className: 'st-psheet__sums', attrs: { 'aria-live': 'polite' } });
+
+  // The phases, proposed from the subject's material over the days the week and the breaks above give (64-plan-phases.js).
+  const phasesBox = stPlanPhasesBox(ui, bd, ctx, form, { input, changed: () => refresh() });
 
   // Every day, before anything is made: its date, whether it is study, a break, a day off or rest, and its hours.
   const daysBox = ui.createBlock(bd, 'div', { className: 'st-psheet__everyday' });
@@ -20335,7 +20377,7 @@ export const __testables = {
   ST_PLAN_WEEKDAYS, ST_PLAN_PLANS, ST_PLAN_KINDS, ST_PLAN_RULE_CELLS,
   ST_PLAN_FOLLOWS, ST_PLAN_WORDS, stPlanFollow, stPlanFollowSettled, stPlanDaysOff, stPlanDoneWords,
   stUnitHolds, stUnitWords, stSubjectUnitsFromFolder, stRemoveUnit, stSubjectBankUnits,
-  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays, stPlanFormSumWords, stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormStudyDays, stPlanPhaseNameFor,
+  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays, stPlanFormSumWords, stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormStudyDays, stPlanPhaseNameFor, stPlanWorksFor,
   // 16-work-model, 32-work: the Work Log's rows from the tools' reports and Study's own clocks
   ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown,
   stWorkSources, stWorkSyncSubject, stWorkSync, stWorkTouch, stWorkKeep, stReadingTargets, stReadingLook, stChatLook, stWorkTieChat, stWorkUnitOfQuestion, stDiscussUnitPrompt, stCmdDiscussUnit, registerWork, stWorkReset,
