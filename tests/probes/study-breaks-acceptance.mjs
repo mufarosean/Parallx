@@ -534,7 +534,8 @@ async function addBreak(S, b, { byKeys = false, typed = false } = {}) {
   if (!text || dates.length < 2) throw new Error(`Add Break gave no name field and two date fields (new controls: ${fresh.map((c) => `${c.tag}:${c.name}`).join(' / ').slice(0, 300)})`);
   const start = dates.find((c) => /\b(start|from|begin|first)\b/i.test(c.name)) || dates[0];
   const end = dates.find((c) => c !== start && /\b(end|to|until|last|through)\b/i.test(c.name)) || dates.find((c) => c !== start);
-  await typeInto(S, text, b.name);
+  // The listing carries no position: the field is read again where it is on screen before it is clicked.
+  await typeInto(S, must(await S.sb('at', text.k), 'the break\'s name field on screen'), b.name);
   const s1 = await setDate(S, start.k, b.start, { typed, byKeys });
   const s2 = await setDate(S, end.k, b.end, { typed, byKeys });
   // A small dialog over the sheet: confirmed.
