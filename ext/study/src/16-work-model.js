@@ -94,19 +94,29 @@ function stWorkUnticked(recs, wanted) {
 }
 
 /**
- * The reading clock's entries a tick already stands for: a Read or Notes
- * task of a unit ticked for a day says what that day's reading of it took,
- * so the clock's time on that unit and day is not counted again. `ticks` are
- * the tasks' entries ({ day, unit, kind }), `units` [{ name, rowId }].
+ * The reading clock's time less what a ticked Read task of the same paper and
+ * day already counts: the tick's minutes are the reading he says he did, the
+ * clock keeps what it measured beyond them (read 90 minutes, tick a 20-minute
+ * task: 20 on the task's row, 70 on Reading). A Notes or other tick takes
+ * nothing from the reading. `ticks` are the tasks' entries ({ day, unit,
+ * kind, minutes }), `units` [{ name, rowId }].
  */
 function stWorkReadingLeft(entries, ticks, units) {
-  const told = new Set();
+  const told = new Map();
   for (const t of ticks || []) {
-    if (t.kind !== ST_WORK_READING && t.kind !== 'Notes') continue;
+    if (t.kind !== ST_WORK_READING) continue;
     const u = t.unit ? units.find((x) => stSubjectSameName(x.name, t.unit)) : null;
-    if (u) told.add(`${u.rowId}\u0000${t.day}`);
+    if (!u) continue;
+    const k = `${u.rowId}\u0000${t.day}`;
+    told.set(k, (told.get(k) || 0) + Math.max(0, Number(t.minutes) || 0));
   }
-  return (entries || []).filter((e) => !told.has(`${e.unitRow}\u0000${e.day}`));
+  return (entries || []).map((e) => {
+    const k = `${e.unitRow}\u0000${e.day}`;
+    if (!told.has(k)) return e;
+    const take = Math.min(told.get(k), Math.max(0, Number(e.minutes) || 0));
+    told.set(k, told.get(k) - take);
+    return { ...e, minutes: Math.max(0, (Number(e.minutes) || 0) - take) };
+  });
 }
 
 /**

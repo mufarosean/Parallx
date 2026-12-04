@@ -231,13 +231,13 @@ function stHomeTaskList(ui, card, s, today, own = () => {}) {
   }
 }
 
-/** Study's main button on a subject: the first task not done (the oldest left first) opened in its tool; with none, a session as before. */
+/** Study's main button on a subject: the first task not done (the oldest left first) opened in its tool, or why it cannot be; with none, a session as before. */
 async function stHomeStart(subjectId) {
   const s = stHomeModel(stPlanToday()).subjects.find((x) => x.id === Number(subjectId));
   if (!s) return false;
   const next = s.plan ? [...s.plan.carry, ...s.plan.tasks].find((t) => !t.done && stTodayTarget(t.task)) : null;
-  if (next && (await stTaskOpen(s.plan.id, next.task).catch(() => false))) return true;
-  if (next) { await stOpenHome(); return true; }
+  // Where it cannot open (its file is missing, its tool is off), he is told why, as Open tells him.
+  if (next) return (await _api.commands.executeCommand('study.home.openTask', s.plan.id, next.task)) === true;
   await _api.commands.executeCommand('study.open', { bankIds: [s.bankId] });
   return true;
 }

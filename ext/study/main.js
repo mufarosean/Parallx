@@ -3935,19 +3935,29 @@ function stWorkUnticked(recs, wanted) {
 }
 
 /**
- * The reading clock's entries a tick already stands for: a Read or Notes
- * task of a unit ticked for a day says what that day's reading of it took,
- * so the clock's time on that unit and day is not counted again. `ticks` are
- * the tasks' entries ({ day, unit, kind }), `units` [{ name, rowId }].
+ * The reading clock's time less what a ticked Read task of the same paper and
+ * day already counts: the tick's minutes are the reading he says he did, the
+ * clock keeps what it measured beyond them (read 90 minutes, tick a 20-minute
+ * task: 20 on the task's row, 70 on Reading). A Notes or other tick takes
+ * nothing from the reading. `ticks` are the tasks' entries ({ day, unit,
+ * kind, minutes }), `units` [{ name, rowId }].
  */
 function stWorkReadingLeft(entries, ticks, units) {
-  const told = new Set();
+  const told = new Map();
   for (const t of ticks || []) {
-    if (t.kind !== ST_WORK_READING && t.kind !== 'Notes') continue;
+    if (t.kind !== ST_WORK_READING) continue;
     const u = t.unit ? units.find((x) => stSubjectSameName(x.name, t.unit)) : null;
-    if (u) told.add(`${u.rowId}\u0000${t.day}`);
+    if (!u) continue;
+    const k = `${u.rowId}\u0000${t.day}`;
+    told.set(k, (told.get(k) || 0) + Math.max(0, Number(t.minutes) || 0));
   }
-  return (entries || []).filter((e) => !told.has(`${e.unitRow}\u0000${e.day}`));
+  return (entries || []).map((e) => {
+    const k = `${e.unitRow}\u0000${e.day}`;
+    if (!told.has(k)) return e;
+    const take = Math.min(told.get(k), Math.max(0, Number(e.minutes) || 0));
+    told.set(k, told.get(k) - take);
+    return { ...e, minutes: Math.max(0, (Number(e.minutes) || 0) - take) };
+  });
 }
 
 /**
@@ -10198,9 +10208,10 @@ function stUnitsReset() {
 //               way; any other chat counts for nothing
 //   the tasks   a plan's task ticked on Today: a row of its own, of the
 //               minutes the tick holds (his to change on the task), dated the
-//               day it was ticked; unticked, the row is taken out. A Read or
-//               Notes tick stands for that unit's reading that day, so the
-//               reading clock's time on it is not counted twice.
+//               day it was ticked; unticked, the row is taken out. A Read
+//               tick's minutes come off the reading clock's time on that
+//               paper and day, so no minute is counted twice and none the
+//               clock measured beyond the tick is lost.
 //
 // One row per source, unit and local day, which grows with the day's work
 // (st_work_rows remembers which, and what was written). A row he changed, or
@@ -15632,13 +15643,13 @@ function stHomeTaskList(ui, card, s, today, own = () => {}) {
   }
 }
 
-/** Study's main button on a subject: the first task not done (the oldest left first) opened in its tool; with none, a session as before. */
+/** Study's main button on a subject: the first task not done (the oldest left first) opened in its tool, or why it cannot be; with none, a session as before. */
 async function stHomeStart(subjectId) {
   const s = stHomeModel(stPlanToday()).subjects.find((x) => x.id === Number(subjectId));
   if (!s) return false;
   const next = s.plan ? [...s.plan.carry, ...s.plan.tasks].find((t) => !t.done && stTodayTarget(t.task)) : null;
-  if (next && (await stTaskOpen(s.plan.id, next.task).catch(() => false))) return true;
-  if (next) { await stOpenHome(); return true; }
+  // Where it cannot open (its file is missing, its tool is off), he is told why, as Open tells him.
+  if (next) return (await _api.commands.executeCommand('study.home.openTask', s.plan.id, next.task)) === true;
   await _api.commands.executeCommand('study.open', { bankIds: [s.bankId] });
   return true;
 }
@@ -16225,10 +16236,13 @@ async function renderHome(host, route, ctx) {
     if (focusedId) {
       const all = Array.from(inner.querySelectorAll('[data-px-id]'));
       let again = all.find((n) => n.getAttribute('data-px-id') === focusedId);
-      // A task ticked off a day gone by leaves: the focus goes to the card's first task, not out of the page.
-      const card = /^study\.home\.task\.(\d+)\./.exec(focusedId);
+      // A task ticked off a day gone by, or moved to today, leaves its line: the focus goes to the card's first task, not out of the page.
+      const card = /^study\.home\.task(?:Move)?\.(\d+)\./.exec(focusedId);
       if (!again && card) again = all.find((n) => (n.getAttribute('data-px-id') || '').startsWith(`study.home.task.${card[1]}.`)) || inner.querySelector(`[aria-label^="Tasks, "]`);
-      if (again) { if (!again.hasAttribute('tabindex') && again.tagName !== 'BUTTON') again.tabIndex = -1; again.focus(); }
+      // A field is focused in its box (the kit names the box), so the caret is back where he was typing.
+      const field = again && again.tagName !== 'INPUT' ? again.querySelector('input') : null;
+      if (field) again = field;
+      if (again) { if (!again.hasAttribute('tabindex') && again.tagName !== 'BUTTON' && again.tagName !== 'INPUT') again.tabIndex = -1; again.focus(); }
     }
   }
 

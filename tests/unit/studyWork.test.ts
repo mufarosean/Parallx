@@ -137,10 +137,12 @@ describe('the pure part', () => {
     // Nor does the idle rule bring a task's row down: a tick is gone only by its untick.
     expect(T.stWorkGone([{ id: T.ST_WORK_TASKS, tool: 'Study', kind: 'Tasks' }], new Map([[k(T.ST_WORK_TASKS, 'u1', DAY), rec()]]), [], units, DAY)).toEqual([]);
   });
-  it('counts a ticked reading once: the reading clock\'s time on that paper and day gives way to the tick', () => {
-    const entries = [{ day: DAY, unitRow: 'u1', minutes: 30 }, { day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }];
-    const ticks = [{ day: DAY, unit: 'Mack', kind: 'Reading' }, { day: DAY, unit: 'Clark', kind: 'Problems' }];
-    expect(T.stWorkReadingLeft(entries, ticks, units)).toEqual([{ day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }]);
+  it('counts a ticked reading once: the tick\'s minutes come off the reading clock\'s time on that paper and day, the rest stays Reading; a Notes tick takes nothing', () => {
+    const entries = [{ day: DAY, unitRow: 'u1', minutes: 90 }, { day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }];
+    const ticks = [{ day: DAY, unit: 'Mack', kind: 'Reading', minutes: 20 }, { day: DAY, unit: 'Clark', kind: 'Notes', minutes: 30 }];
+    expect(T.stWorkReadingLeft(entries, ticks, units)).toEqual([{ day: DAY, unitRow: 'u1', minutes: 70 }, { day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }]);
+    // A tick of more than the clock measured leaves no Reading time, never less than none.
+    expect(T.stWorkReadingLeft([{ day: DAY, unitRow: 'u1', minutes: 10 }], [{ day: DAY, unit: 'Mack', kind: 'Reading', minutes: 60 }], units)).toEqual([{ day: DAY, unitRow: 'u1', minutes: 0 }]);
   });
   it('adds up the Work Log\'s minutes by paper, all days', () => {
     const by = T.stWorkByUnit([{ values: { Minutes: 40, Unit: ['u1'] } }, { values: { Minutes: 5, Unit: [{ id: 'u1' }, 'u2'] } }, { values: { Minutes: 7, Unit: [] } }, { values: { Minutes: 0, Unit: ['u2'] } }]);

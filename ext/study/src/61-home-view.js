@@ -580,10 +580,13 @@ async function renderHome(host, route, ctx) {
     if (focusedId) {
       const all = Array.from(inner.querySelectorAll('[data-px-id]'));
       let again = all.find((n) => n.getAttribute('data-px-id') === focusedId);
-      // A task ticked off a day gone by leaves: the focus goes to the card's first task, not out of the page.
-      const card = /^study\.home\.task\.(\d+)\./.exec(focusedId);
+      // A task ticked off a day gone by, or moved to today, leaves its line: the focus goes to the card's first task, not out of the page.
+      const card = /^study\.home\.task(?:Move)?\.(\d+)\./.exec(focusedId);
       if (!again && card) again = all.find((n) => (n.getAttribute('data-px-id') || '').startsWith(`study.home.task.${card[1]}.`)) || inner.querySelector(`[aria-label^="Tasks, "]`);
-      if (again) { if (!again.hasAttribute('tabindex') && again.tagName !== 'BUTTON') again.tabIndex = -1; again.focus(); }
+      // A field is focused in its box (the kit names the box), so the caret is back where he was typing.
+      const field = again && again.tagName !== 'INPUT' ? again.querySelector('input') : null;
+      if (field) again = field;
+      if (again) { if (!again.hasAttribute('tabindex') && again.tagName !== 'BUTTON' && again.tagName !== 'INPUT') again.tabIndex = -1; again.focus(); }
     }
   }
 

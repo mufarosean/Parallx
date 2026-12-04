@@ -16,9 +16,10 @@
 //               way; any other chat counts for nothing
 //   the tasks   a plan's task ticked on Today: a row of its own, of the
 //               minutes the tick holds (his to change on the task), dated the
-//               day it was ticked; unticked, the row is taken out. A Read or
-//               Notes tick stands for that unit's reading that day, so the
-//               reading clock's time on it is not counted twice.
+//               day it was ticked; unticked, the row is taken out. A Read
+//               tick's minutes come off the reading clock's time on that
+//               paper and day, so no minute is counted twice and none the
+//               clock measured beyond the tick is lost.
 //
 // One row per source, unit and local day, which grows with the day's work
 // (st_work_rows remembers which, and what was written). A row he changed, or
