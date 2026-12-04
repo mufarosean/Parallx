@@ -2737,6 +2737,100 @@ D. *Places and words* (old 10): the sidebar is places (Today, Plan,
    older per-document side lives under each paper; the words Paper, File,
    Break everywhere, and the plan's own words explained where shown.
 
+**Piece A, the day loop, built 2026-12-04** (commits 406109d6 and
+635659e8 on `dev`). What changed for him on Study's Home:
+
+- *Minutes on each task.* Every task says its minutes: its share of the
+  day's planned hours by its size (pages, problems, a count; an exam, a
+  quiz or a paper named whole counts as the average of the day's sized
+  ones), so the day's tasks ticked come to the day's hours.
+- *A tick is logged.* Ticking a task writes one row to the subject's Work
+  Log (Tool Study, Kind Reading, Notes, Problems, Practice Exam or Quiz,
+  the paper related, dated the day he ticked it), so the plan's Done and
+  Progress follow. On the ticked task the minutes become a field; what he
+  types there is what the row holds. Unticked, the row is taken out,
+  unless he changed the row in the Work Log himself (then it is his).
+  A Read tick's minutes come off the reading clock's time for that paper
+  and day, so a minute is not counted twice and the clock's time beyond
+  the tick stays as Reading. A Notes tick takes nothing from it.
+- *Undone tasks stay.* A task not ticked stays on Today, marked with its
+  day ("from yesterday", the weekday within a week, the date after), for
+  as long as it is undone: the seven-day limit is gone. Move to Today puts
+  it among today's tasks without the mark (kept in Study's own table
+  `st_task_moves`; its tick stays its own day's).
+- *Open lands in the tool.* A Read task opens the guide at its page (as
+  before); a practice exam its file (as before); a problems task, mixed
+  problems, the hard ones and a coverage quiz now open in Worksheets on
+  just that work: a paper's problems in its range started as a quiz under
+  the task's words, a count drawn from every paper, the problems rated
+  hard, the quiz of the series. This goes through a new optional method
+  on the core's progress providers, `openWork` (described in the
+  extension authoring guide); Worksheets implements it, Study asks each
+  provider in turn and names no tool.
+- *The main buttons.* Study's button on a subject opens the first task not
+  done (the oldest carried first) in its tool, or says why it cannot (its
+  file missing, its tool off); with no task it starts a session as
+  before. The app Home's Study card says Open Today and opens Study's
+  Home when the plan placed tasks.
+- *Progress* shows each paper's logged time beside its name.
+
+How it was checked:
+
+- The journey probe, runs 0 and 1 (ground and A1 to A8), on the real app:
+  16 of 16 ok, twice (before and after the review's fixes). It was
+  written before the build by an agent that built nothing and was not
+  edited. Seen on the real app with a scripted model for the syllabus
+  only.
+- Unit tests: task minutes, carry with no limit and moves, what each task
+  opens (studyToday); the tick's row, untick removal, the reading clock
+  less the tick, minutes by paper (studyWork); Worksheets' range, draw,
+  hard ones and series quiz (worksheetProgressProvider). Full suite,
+  typecheck and build pass.
+- Reviews by correctness, modularity and access reviewers that did not
+  see the build; the skeptic tried each finding. Fixed, as confirmed and
+  mattering: a Read or Notes tick wiped the reading clock's measured time
+  (C1); the Study button did nothing when the next task could not open
+  (C3); focus fell out of the page after Move to Today (A1) and left the
+  minutes field after Enter (A2).
+- Sibling probes on the build: study-plan, study-phases, study-breaks and
+  touch-drag pass. The keyboard audit, 162 screens: none of Study's has a
+  finding; touch 0.
+
+Checks changed, with the reason (the stop hook names them):
+`tests/unit/studyToday.test.ts`, the carry test now expects a task older
+than seven days (his decision: it stays until moved) and mixed, hard and
+quiz tasks now open (they had none); `tests/unit/studyPane.test.ts`, 19
+Study tables (st_task_moves) and 51 commands (Move a Task to Today, Change
+the Minutes of a Ticked Task, Open the Next Task of a Subject).
+
+Reported and left (the skeptic found them real but not mattering in his
+use): an old tick (before this change) shows its planned minutes but has
+no Work Log row until he types a different number; a non-whole number in
+the minutes field is put back with no message (the extension kit's
+createInput has no validation or change hook: a kit gap); typed minutes
+can be lost if Home redraws in the second after a tick; the paper's time
+on Progress sits inside its button, so it is read as part of the
+button's name; a tick whose day is past and whose paper has that day's
+Reading row could count twice (no ordinary path reaches it). The modularity
+reviewer's point that `openWork`'s kinds are Worksheets' two was not held
+up by the skeptic (any tool can take other kinds without a core change).
+
+Found and not of this piece: the plan's Quizzes phase placed "Coverage
+quiz k of 36" while Worksheets made a series of 15, so a quiz task opens
+quiz k of the series that exists (piece B makes Study's count follow the
+series); the keyboard audit's two unfocusable segments in Media
+Organizer's place and three light-mode contrast spots in Budget and
+Flashcards; five older probes stop in their own setup on what pieces 6
+and 7 changed (study-today, study-work, study-placing and
+coverage-quizzes look for a phase "Start to exam" or a Sources folder
+field that New Subject and New Plan no longer have; study-progress cannot
+type into Also Called); whether they fail the same way on the build
+before this piece is being run.
+
+Only his machine can show: the time zone shift for "the next day" stands
+in for a real night on Windows; the reading clock against a real PDF read
+for an hour; his own model.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
