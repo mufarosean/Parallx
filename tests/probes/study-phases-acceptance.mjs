@@ -1040,7 +1040,14 @@ async function setWork(S, k, work) {
   const c = must(await S.sb('at', k), 'the phase\'s Work control');
   if (c.tag === 'SELECT') { await S.page.locator(`[data-pk="${k}"]`).selectOption({ label: work }); await sleep(500); return; }
   if (c.tag === 'INPUT') { await typeInto(S, c, work); await S.key('Tab'); await sleep(500); return; }
-  await S.click(c);
+  // Reading the control's point can scroll the sheet to bring it into view; the scroll
+  // event is dispatched a frame later, and a kit dropdown closes its list on a scroll
+  // that moves it. Let that scroll land before the click, then read the point again,
+  // so the click does not open a list the probe's own scroll then shuts.
+  await S.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
+  await sleep(100);
+  const at = must(await S.sb('at', k), 'the phase\'s Work control');
+  await S.click(at);
   const opt = must(await until(async () => (await S.sb('options')).find((o) => o.name.toLowerCase() === work.toLowerCase()), 3000, 80), `the option ${work} of the Work control`);
   await S.click(opt);
   await sleep(600);
