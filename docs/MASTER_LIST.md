@@ -2596,20 +2596,22 @@ Holiday kind gives no hours either and was not used.
 
 **Piece 7 shipped: phases at the start, sized from the material (2026-12-04).**
 Commits `393f3d80` (the acceptance probe, before the build), `94a4224d`
-(the build), `be41efa4`, `3056538f`, `302cce3a`, `7d680f12`, `5a8a8f2c`,
-`aa624b13` (review fixes and the box's layout), `3e866b26` and `e599badb`
+(the build), `be41efa4` (the fix for the probe's first 9 failures),
+`3056538f`, `302cce3a`, `7d680f12`, `5a8a8f2c`, `aa624b13` (review fixes
+and the box's layout), `3e866b26` and `e599badb`
 (the probes' verifier fixed faults of the probes' own).
 
 *What is built.* New Plan has a Phases box after the week and the breaks.
 It reads what the subject holds (its units' guide pages, the problems a
 tool reports for it, its practice exams) and proposes the phases in study
 order: Read the guides, Notes, Problems, Every problem mixed, The hard
-ones (a quarter of the problems until they are rated), Practice exams,
+ones (the problems he rated hard, never fewer than a quarter of the
+problems), Practice exams,
 back to back over the study days (breaks and days off at none), each run
 of days in proportion to the hours it needs. Each phase is two lines of
 labelled fields (Name, Work; First day, Last day, Minutes each) and a line
 of its numbers: what it holds ("36 pages"), the hours it needs and the
-hours it has, and Fits or "N h short" (bold, with a bar in the warning
+hours it has, and Fits or "N h short" (semibold, with a bar in the warning
 colour). A day two phases share counts for the one that starts first, as
 the plan's days give it. He changes any of it, removes a phase or adds one
 (named by its Work, "Problems 2" when taken); Work offers what the subject
@@ -2627,25 +2629,34 @@ day labels and read in full.
 agent that did not build and committed before the build: 31 of 31 on the
 final build, twice (`test-results/piece7-runs/phases-e3.txt`,
 `phases-e3-run2.txt`; not committed). On the first build it failed 9
-(Check Every Day said "Study", an added phase had no name); those were
-fixed in the build. Its verifier changed it twice, for faults of its own:
+(Check Every Day said "Study", an added phase had no name), seen in this
+session's run (its output was overwritten by later runs); `be41efa4`
+fixed them. Its verifier changed it twice, for faults of its own:
 it clicked fields hidden under the sheet's fixed footer (which also made
-the plan probe fail 52 checks when the box first sat above the week), and
+the plan probe fail 52 checks when the box first sat above the week:
+seen in this session's runs, output overwritten; the box was then moved
+below the week, where it belongs, and the plan probe passed before the
+verifier's fix), and
 it clicked the Work list while its own scroll was still landing, which
 closed the list (E3). No assertion, check or expected value changed. The
-breaks probe 25 of 25 and the plan probe 92 of 92 on the final build (the
-plan and breaks probes before the verifier's footer fix; the phases runs
-after both). The keyboard audit: 0 of every kind, except 3 low-contrast
+breaks probe 25 of 25 and the plan probe 92 of 92 on the final build,
+after the footer fix (`3e866b26`) and before the E3 fix, which changed
+only the phases probe. The keyboard audit: 0 of every kind, except 3 low-contrast
 spots in light mode that are Budget's and Flashcards', not Study's; its
-seed opens the sheet on a subject with no material, so it reached the
-Phases box with no phase rows. touch-drag-probe: all ok. Typecheck, the
-full suite (10308 passed) and the build pass. Unit tests:
-`studyPlanPhases.test.ts` new (11 tests; the added-phase name and the
-shared-day fit seen to fail on the code before). studyPane's command count
+seed opens the sheet with no exam date, so nothing is proposed and the
+audit saw no phase rows: the rows' contrast (the warning bar included),
+focus and names were not audited there (the phases probe's A1 checks
+their focus and names). touch-drag-probe: all ok, but its seed made no
+Study subject, so it covered nothing in Study. Typecheck, the full suite (10308 passed) and
+the build pass (seen in this session; output not kept). Unit tests:
+`studyPlanPhases.test.ts` new (10 tests; the shared-day fit seen to
+fail on the code before; the name test failed before only because its
+function did not exist). studyPane's command count
 went 46 to 48 (Add and Remove a Phase, hidden). The breaks test's
 expected sentence under the week changed with the copy ("Phases are rows
 you add after." taken out); no assertion dropped. Two rounds of review by
-agents that did not build (bugs, modularity, UI), then the skeptic: fixed
+agents that did not build (their output is in the fix commits' messages
+only) (bugs, modularity, UI), then the skeptic: fixed
 what it reproduced and said matters (overlapping phases said Fits while
 short; "guide guide pages"; phase numbers that climbed with every
 proposal; the summary line saying phases come after; the box redrawn
@@ -2653,12 +2664,19 @@ under him; every phase announced on every keystroke; the warning colour
 below 4.5:1 on light palettes) and, as he asked to finish every case,
 what it reproduced and said does not matter (the Work lists rebuilt on
 every keystroke; a stale material read; the row controls never disposed;
-fixed label spacing). The narrow two-column layout was not seen (the
-window could not be narrowed in the run).
+fixed label spacing). Read in code and unit tests only, not seen in a run: the announcement
+when a phase turns short (and it is not said again if the same phase
+turns short twice with the same words), the proposal held while he is
+in a phase, phases proposed afresh as the week or breaks change before
+he edits one (the probe checks the proposal once), "Problems 2" naming,
+the Work list offering what the subject holds, the two-line layout and
+the break dates read in full (seen in a screenshot, not measured), and
+the narrow two-column layout (not seen at all).
 
 *Reported and left:* removing a phase redraws the others, so a minutes
 field he had emptied shows 0 (it already counted as 0); the small field
-labels are a lighter grey than the sheet's row labels. No coverage-quiz
+labels use a different grey from the sheet's row labels (secondary text,
+not muted). No coverage-quiz
 phase is proposed: quizzes join through a contribution point first.
 
 **The rest, in the order it is built (asked 2026-12-04: "Plan the rest of
