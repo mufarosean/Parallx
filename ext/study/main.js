@@ -4330,6 +4330,11 @@ function stPlanFormPhases(form) {
   const asked = stPlanDaysOff(form.off) || 0;
   const off = asked < stPlanDaysBetween(start, exam) ? asked : 0;
   if (off > 0) out.push({ pageId: 'off', title: 'Days off', values: { Kind: 'Rest', Start: stPlanAddDays(exam, -off), End: last } });
+  // His study phases, as the sheet holds them (proposed, then his to change): dated, inside the plan.
+  ((form && form.phases) || []).forEach((p, i) => {
+    if (!stPlanDateOf(p.start) || !stPlanDateOf(p.end) || p.end < p.start || p.end < start || p.start > last) return;
+    out.push({ pageId: `phase${i}`, title: String(p.name || '').trim() || p.work || 'Study', values: { Kind: 'Study', Start: p.start, End: p.end, Work: p.work || '', Items: Number(p.items) || 0, 'Minutes per Item': Number(p.minutes) || 0 } });
+  });
   stPlanFormBreaks(form).forEach((b, i) => {
     if (!stPlanDateOf(b.start) || !stPlanDateOf(b.end) || b.end < b.start || b.start < start || b.end > last) return;
     out.push({ pageId: `break${i}`, title: b.name, values: { Kind: 'Rest', Start: b.start, End: b.end } });
@@ -4369,9 +4374,10 @@ function stPlanFormDays(form) {
   return stPlanDays(rules).map((d) => {
     // A day in one of his breaks goes by the break's name, even when it is also one of the days off before the exam.
     const holds = (s) => d.date >= s.values.Start && d.date <= s.values.End;
-    const span = spans.find((s) => s.pageId !== 'off' && holds(s)) || spans.find(holds);
+    const rest = spans.filter((s) => s.values.Kind === 'Rest');
+    const span = rest.find((s) => s.pageId !== 'off' && holds(s)) || rest.find(holds);
     if (span) return { date: d.date, kind: span.pageId === 'off' ? 'off' : 'break', name: span.title, hours: 0 };
-    return d.planned > 0 ? { date: d.date, kind: 'study', name: '', hours: d.planned } : { date: d.date, kind: 'rest', name: '', hours: 0 };
+    return d.planned > 0 ? { date: d.date, kind: 'study', name: d.phase || '', hours: d.planned } : { date: d.date, kind: 'rest', name: '', hours: 0 };
   });
 }
 
@@ -4388,6 +4394,95 @@ function stPlanFormSumWords(form) {
   const off = every.filter((d) => d.kind === 'off').length;
   const away = every.filter((d) => d.kind === 'break').length;
   return `Over ${t.days} days${off ? `, ${many(off, 'day', 'days')} off before the exam` : ''}${away ? `, ${many(away, 'day', 'days')} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Phases are rows you add after.`;
+}
+
+// ── The phases, proposed from the material ─────────────────────────────────
+
+/**
+ * What each Work holds and the minutes an item takes to begin with (his to
+ * change on the sheet): the guides' pages read, then noted; the problems
+ * worked, then all of them again mixed, then the hard ones; the coverage
+ * quizzes; the practice exams, one sitting each.
+ */
+const ST_PLAN_PROPOSE = [
+  { work: 'Read', name: 'Read the guides', of: 'pages', minutes: 6 },
+  { work: 'Notes', name: 'Notes', of: 'pages', minutes: 8 },
+  { work: 'Problems', name: 'Problems', of: 'problems', minutes: 15 },
+  { work: 'Mixed', name: 'Every problem, mixed', of: 'problems', minutes: 10 },
+  { work: 'Hard Ones', name: 'The hard ones', of: 'hard', minutes: 15 },
+  { work: 'Quizzes', name: 'Coverage quizzes', of: 'quizzes', minutes: 60 },
+  { work: 'Practice Exams', name: 'Practice exams', of: 'exams', minutes: 240 },
+];
+
+/** What the subject holds, from its units and files: { pages, problems, hard, exams, quizzes }. `quizzes` only when they can be made (`canQuiz`). */
+function stPlanMaterialCounts({ units = [], exams = [] } = {}, { canQuiz = false } = {}) {
+  const sum = (k) => units.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
+  const problems = sum('problems');
+  // The hard ones are those he rates hard; before he has rated, a quarter of the problems stands for them.
+  const hard = problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0;
+  return { pages: sum('pages'), problems, hard, exams: exams.length, quizzes: canQuiz && problems ? ST_PLAN_QUIZZES : 0 };
+}
+
+/** The study days of the form, in order: [{ date, hours }] (Standard hours; breaks, days off and rest left out). */
+function stPlanFormStudyDays(form) {
+  return stPlanFormDays({ ...form, phases: [] }).filter((d) => d.kind === 'study');
+}
+
+/**
+ * The phases proposed for the form: [{ name, work, items, minutes, start,
+ * end }], the works the material holds in their order, one after another
+ * over the study days, each taking a run of days whose hours are in
+ * proportion to what it needs. A phase gets at least one day while there are
+ * days for it. Empty when the material holds nothing or the dates make no
+ * study days.
+ */
+function stPlanProposePhases(form, counts) {
+  const want = ST_PLAN_PROPOSE.filter((p) => (counts[p.of] || 0) > 0).map((p) => ({ name: p.name, work: p.work, items: counts[p.of], minutes: p.minutes }));
+  const days = stPlanFormStudyDays(form);
+  if (!want.length || !days.length) return [];
+  const needs = want.map((p) => (p.items * p.minutes) / 60);
+  const total = needs.reduce((a, b) => a + b, 0);
+  const hours = days.reduce((a, d) => a + d.hours, 0);
+  const out = [];
+  let at = 0; let cum = 0; let given = 0;
+  want.forEach((p, i) => {
+    if (at >= days.length) return;
+    given += needs[i];
+    const left = want.length - i - 1;
+    const goal = i === want.length - 1 ? hours : (hours * given) / total;
+    let end = at;
+    cum += days[at].hours;
+    // Take days while the run is short of its share and the phases after it still have a day each.
+    while (end + 1 < days.length - left && cum + days[end + 1].hours / 2 <= goal) { end++; cum += days[end].hours; }
+    if (i === want.length - 1) end = days.length - 1;
+    out.push({ ...p, start: days[at].date, end: days[end].date });
+    at = end + 1;
+  });
+  return out;
+}
+
+/** A phase's fit on the form: { needs, has, short } in hours (Standard), short 0 when it fits. */
+function stPlanFormPhaseFit(form, phase) {
+  const needs = stPlanRound((Math.max(0, Number(phase.items) || 0) * Math.max(0, Number(phase.minutes) || 0)) / 60);
+  const has = stPlanRound(stPlanFormStudyDays(form).filter((d) => d.date >= phase.start && d.date <= phase.end).reduce((a, d) => a + d.hours, 0));
+  return { needs, has, short: needs > has + 1e-9 ? stPlanRound(needs - has) : 0 };
+}
+
+/** "Fits" or "12 h short". */
+const stPlanFitShort = (fit) => (fit.short ? `${stPlanH(fit.short)} h short` : 'Fits');
+
+/** What is wrong with the form's phases, in words naming the phase; '' when nothing is. */
+function stPlanFormPhaseProblem(form) {
+  const start = String(form.start || ''); const exam = String(form.exam || '');
+  if (!(stPlanDateOf(start) && stPlanDateOf(exam) && start < exam)) return '';
+  const last = stPlanAddDays(exam, -1);
+  for (const p of (form && form.phases) || []) {
+    const name = String(p.name || '').trim() || p.work || 'A phase';
+    if (!stPlanDateOf(p.start) || !stPlanDateOf(p.end)) return `Give ${name} a first and a last day.`;
+    if (p.end < p.start) return `${name} ends before it starts.`;
+    if (p.start < start || p.end > last) return `${name} (${stPlanSpanWords(p.start, p.end)}) is outside the plan, which runs ${stPlanSpanWords(start, last)}.`;
+  }
+  return '';
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -7165,7 +7260,7 @@ async function stPlanPlacing(subjectId, st) {
     if (!pages) {
       const guide = stUnitGuideOf(v[ST_UNIT_MATERIAL], root);
       const path = guide ? (guide.abs || stSubjectFolderPath(guide.rel)) : '';
-      if (path) { stPlanLive(st); pages = await stGuidePagesOf(path); if (pages) fill.push({ pageId: r.pageId, values: { 'Guide Pages': pages } }); }
+      if (path) { if (st) stPlanLive(st); pages = await stGuidePagesOf(path); if (pages) fill.push({ pageId: r.pageId, values: { 'Guide Pages': pages } }); }
     }
     const name = String(r.title).trim();
     const prow = progress ? progress.rows.find((x) => stSubjectSameName(x.name, name)) : null;
@@ -7176,7 +7271,7 @@ async function stPlanPlacing(subjectId, st) {
       hard: problems.reduce((a, k) => a + (k.counts[poor] || 0), 0),
     });
   }
-  if (fill.length) { stPlanLive(st); await door.updateRows(subject.unitsDb, fill).catch(() => {}); }
+  if (fill.length) { if (st) stPlanLive(st); await door.updateRows(subject.unitsDb, fill).catch(() => {}); }
   const exams = (await stSubjectWholeFiles(subject)).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.name));
   return { units, exams };
 }
@@ -7328,7 +7423,7 @@ function stPlanWeekRowsOf({ personal = {}, work = {}, less = 1, more = 1 }) {
 }
 
 /** What is wrong with the New Plan sheet's answers, in words; '' when nothing is. */
-function stPlanFormProblem({ name, start, exam, off = 0, breaks = [] }) {
+function stPlanFormProblem({ name, start, exam, off = 0, breaks = [], phases = [] }) {
   if (!String(name || '').trim()) return 'Give the plan a name.';
   if (!stPlanDateOf(start)) return 'Give the start date as a date, for example 2027-01-04.';
   if (!stPlanDateOf(exam)) return 'Give the exam date as a date, for example 2027-04-20.';
@@ -7336,7 +7431,7 @@ function stPlanFormProblem({ name, start, exam, off = 0, breaks = [] }) {
   const days = stPlanDaysOff(off);
   if (days === null) return 'Give the days off before the exam as a whole number, 0 for none.';
   if (days >= stPlanDaysBetween(start, exam)) return 'The days off before the exam must be fewer than the plan\'s days.';
-  return stPlanFormBreakProblem({ start, exam, breaks });
+  return stPlanFormBreakProblem({ start, exam, breaks }) || stPlanFormPhaseProblem({ start, exam, phases });
 }
 
 /** The sheet's "Days off before the exam" as a whole number of days (nothing typed is none); null when it is not one. */
@@ -7354,9 +7449,9 @@ function stPlanDaysOff(value) {
  * exam, and each of his `breaks` a dated Rest phase under its name. The days are worked out right after, behind this (the tab shows them
  * as they land).
  */
-async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal = {}, work = {}, less = 1, more = 1, off = 0, breaks = [] }) {
+async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal = {}, work = {}, less = 1, more = 1, off = 0, breaks = [], phases = [] }) {
   const door = stSubjectDoorOrThrow();
-  const problem = stPlanFormProblem({ name, start, exam, off, breaks });
+  const problem = stPlanFormProblem({ name, start, exam, off, breaks, phases });
   if (problem) throw new Error(problem);
   const subject = await db.get('SELECT * FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
   if (!subject) throw new Error('That subject is no longer in Study.');
@@ -7365,27 +7460,32 @@ async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal =
   const page = await door.createPage({ title, parentPageId: subject.page_id || null });
   const plan = await door.create({ title: 'Plan', parentPageId: page.id, columns: cols.plan });
   const week = await door.create({ title: 'Week', parentPageId: page.id, columns: cols.week });
-  const phases = await door.create({ title: 'Phases', parentPageId: page.id, columns: cols.phases });
+  const phasesDb = await door.create({ title: 'Phases', parentPageId: page.id, columns: cols.phases });
   const days = await door.create({ title: 'Days', parentPageId: page.id, columns: cols.days });
   await door.addRow(plan.id, { title, values: { 'Start Date': start, 'Exam Date': exam, 'Hours Goal': stPlanHours(goal), Following: 'Standard' } });
   const weekRows = stPlanWeekRowsOf({ personal, work, less, more });
   if (weekRows.length) await door.addRows(week.id, weekRows);
   const last = stPlanAddDays(exam, -1);
   const follows = {};
-  const whole = await door.addRow(phases.id, { title: 'Start to exam', values: { Kind: 'Study', Start: start, End: last, Follows: 'Whole plan' } });
-  if (whole && whole.pageId) follows[whole.pageId] = { follows: 'Whole plan', start, end: last };
+  // His study phases as the sheet held them, dated; with none, one phase for the whole plan that follows its dates.
+  const studyRows = stPlanFormPhases({ start, exam, phases }).filter((p) => p.values.Kind === 'Study').map((p) => ({ title: p.title, values: p.values }));
+  if (studyRows.length) await door.addRows(phasesDb.id, studyRows);
+  else {
+    const whole = await door.addRow(phasesDb.id, { title: 'Start to exam', values: { Kind: 'Study', Start: start, End: last, Follows: 'Whole plan' } });
+    if (whole && whole.pageId) follows[whole.pageId] = { follows: 'Whole plan', start, end: last };
+  }
   const daysOff = stPlanDaysOff(off) || 0;
   if (daysOff > 0) {
     const from = stPlanAddDays(exam, -daysOff);
-    const rest = await door.addRow(phases.id, { title: 'Days off', values: { Kind: 'Rest', Start: from, End: last, Follows: 'Before exam' } });
+    const rest = await door.addRow(phasesDb.id, { title: 'Days off', values: { Kind: 'Rest', Start: from, End: last, Follows: 'Before exam' } });
     if (rest && rest.pageId) follows[rest.pageId] = { follows: 'Before exam', start: from, end: last };
   }
   // His breaks, each a dated Rest phase under the name he gave it: they stay on their dates when the exam moves.
-  const breakRows = stPlanFormPhases({ start, exam, breaks }).filter((p) => p.pageId !== 'off').map((p) => ({ title: p.title, values: p.values }));
-  if (breakRows.length) await door.addRows(phases.id, breakRows);
+  const breakRows = stPlanFormPhases({ start, exam, breaks }).filter((p) => p.values.Kind === 'Rest' && p.pageId !== 'off').map((p) => ({ title: p.title, values: p.values }));
+  if (breakRows.length) await door.addRows(phasesDb.id, breakRows);
   const res = await db.run(
     'INSERT INTO st_plans (subject_id, name, page_id, plan_db, week_db, phases_db, days_db, written_json, follows_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [subject.id, title, page.id, plan.id, week.id, phases.id, days.id, '{}', stJsonCol(follows, '{}'), stNow()],
+    [subject.id, title, page.id, plan.id, week.id, phasesDb.id, days.id, '{}', stJsonCol(follows, '{}'), stNow()],
   );
   const made = stRowToPlan(await db.get('SELECT * FROM st_plans WHERE id = ?', [res.lastInsertRowid]));
   stPlanWatch(null, made, stActivation(), { ensure: false });
@@ -11584,6 +11684,14 @@ function injectStyles() {
 .st-psheet__breaks { display: flex; flex-direction: column; gap: var(--px-space-2); }
 .st-psheet__breaks:empty { display: none; }
 .st-psheet__break { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--px-space-2); }
+.st-psheet__phases { display: flex; flex-direction: column; gap: var(--px-space-3); }
+.st-psheet__phases:empty { display: none; }
+.st-psheet__phase { display: flex; flex-direction: column; gap: var(--px-space-2); padding-top: var(--px-space-2); border-top: 1px solid var(--px-border); }
+.st-psheet__phase:first-child { border-top: 0; padding-top: 0; }
+.st-psheet__phase-top { display: grid; grid-template-columns: minmax(0, 1fr) 10rem auto; align-items: center; gap: var(--px-space-2); }
+.st-psheet__phase-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); }
+.st-psheet__phase-fit { color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
+.st-psheet__phase-fit--short { color: var(--px-text); font-weight: 600; }
 .st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
 .st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .st-psheet__dayrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-3); border-top: 1px solid var(--px-border); color: var(--px-text); }
@@ -16011,6 +16119,8 @@ function registerSubjectCommands(context) {
     ['study.plan.addBreak', () => (_stPlanSheet ? _stPlanSheet.addBreak() : undefined)],
     ['study.plan.removeBreak', (key) => (_stPlanSheet && key != null ? _stPlanSheet.removeBreak(key) : undefined)],
     ['study.plan.checkDays', () => (_stPlanSheet ? _stPlanSheet.checkDays() : undefined)],
+    ['study.plan.addPhase', () => (_stPlanSheet ? _stPlanSheet.addPhase() : undefined)],
+    ['study.plan.removePhase', (key) => (_stPlanSheet && key != null ? _stPlanSheet.removePhase(key) : undefined)],
     ['study.openPlan', (arg) => stCmdOpenPlan(arg)],
     ['study.findMatches', async (subject) => { const s = await stPickSubject(subject, 'Find matches for which subject?'); return s ? stUnitFindMatches(s.id) : false; }],
   ];
@@ -16641,6 +16751,155 @@ async function renderProgress(host, route, ctx) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 64: NEW PLAN — its phases
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// The New Plan sheet's Phases box. The subject's material (its units' guide
+// pages and problems, its practice exams: 29-placing.js, the counts coming in
+// as the tools report them) is read when the sheet opens and again when a
+// tool reports; the phases are proposed from it (19-plan-form-model.js) and
+// proposed afresh while he has not changed one, as the dates, the week and
+// the breaks change. Once he changes one they are his: each keeps its dates,
+// its Work and its minutes, and what it holds follows its Work. Each phase
+// says what it holds, the hours it needs and has, and Fits or how short.
+// Create writes them as the plan's Study phases (29-plans.js); with no
+// material there are none, and the plan has its one phase for the whole.
+
+/** The words for what a Work holds: "36 pages", "15 problems", "3 exams", "15 quizzes". */
+function stPlanHoldsWords(work, n) {
+  const of = (ST_PLAN_PROPOSE.find((p) => p.work === work) || {}).of || 'pages';
+  const word = { pages: ['page', 'pages'], problems: ['problem', 'problems'], hard: ['problem', 'problems'], exams: ['exam', 'exams'], quizzes: ['quiz', 'quizzes'] }[of];
+  return `${n} ${n === 1 ? word[0] : word[1]}`;
+}
+
+/** How many items a Work holds, by the counts of the material. */
+const stPlanItemsOf = (work, counts) => (counts[(ST_PLAN_PROPOSE.find((p) => p.work === work) || {}).of] || 0);
+
+/**
+ * The Phases box, into `bd`. `input` makes a named field that refreshes the
+ * sheet; `changed` is called when a phase changes the plan. Returns { box,
+ * redraw (the form's dates or breaks moved), addPhase, removePhase }.
+ */
+function stPlanPhasesBox(ui, bd, ctx, form, { input, changed }) {
+  const box = ui.createBlock(bd, 'div', { className: 'st-psheet__week', attrs: { role: 'group', 'aria-label': 'Phases' } });
+  ui.createBlock(box, 'div', { className: 'st-psheet__weekhd', text: 'Phases' });
+  const said = ui.createBlock(box, 'div', { className: 'st-psheet__words', attrs: { 'aria-live': 'polite' } });
+  const list = ui.createBlock(box, 'div', { className: 'st-psheet__phases' });
+  const addBtn = ui.createButton(box, { id: 'study.plan.addPhase', label: 'Add a Phase', icon: 'plus', kind: 'ghost', command: 'study.plan.addPhase' });
+  const state = { counts: null, touched: false, key: 0, rows: new Map() };
+  form.phases = [];
+
+  const countsWords = (c) => [c.pages && stPlanHoldsWords('Read', c.pages).replace('pages', 'guide pages').replace('page', 'guide page'), c.problems && `${c.problems} ${c.problems === 1 ? 'problem' : 'problems'}`, c.exams && `${c.exams} practice ${c.exams === 1 ? 'exam' : 'exams'}`].filter(Boolean).join(', ');
+  const hasMaterial = () => state.counts && (state.counts.pages || state.counts.problems || state.counts.exams);
+
+  function sayWhat() {
+    if (!state.counts) { said.textContent = 'Reading what the subject holds…'; return; }
+    if (!hasMaterial()) { said.textContent = 'No guide pages, problems or practice exams found in this subject yet, so the plan has one phase from start to exam. Add phases here, or in Phases after.'; return; }
+    said.textContent = `Sized from what the subject holds: ${countsWords(state.counts)}. Change any phase; what it needs and has follows.`;
+  }
+
+  function drawRow(p, n) {
+    const row = ui.createBlock(list, 'div', { className: 'st-psheet__phase', attrs: { role: 'group', 'aria-label': `Phase ${n}` } });
+    const top = ui.createBlock(row, 'div', { className: 'st-psheet__phase-top' });
+    const touch = () => { state.touched = true; };
+    input(top, { id: `study.plan.phase.${p.key}.name`, label: `Phase ${n}, its name`, value: p.name }, (v) => { p.name = v; touch(); });
+    const work = ui.createSelect(top, {
+      id: `study.plan.phase.${p.key}.work`, label: `Phase ${n}, its work`, value: p.work,
+      items: ST_PLAN_WORKS.filter((w) => w !== 'Quizzes' || p.work === 'Quizzes').map((w) => ({ value: w, label: w })),
+      onChange: (v) => { p.work = v; p.items = stPlanItemsOf(v, state.counts || {}); touch(); changed(); },
+    });
+    ctx.add(work);
+    ui.createIconButton(top, { id: `study.plan.phase.${p.key}.remove`, icon: 'trash-2', title: `Remove Phase ${n}`, command: 'study.plan.removePhase', args: [p.key] });
+    const bottom = ui.createBlock(row, 'div', { className: 'st-psheet__phase-bottom' });
+    for (const [k, label] of [['start', 'first day'], ['end', 'last day']]) {
+      const f = ui.createDateField(bottom, { id: `study.plan.phase.${p.key}.${k}`, label: `Phase ${n}, ${label}`, value: p[k], onChange: (v) => { p[k] = v; touch(); changed(); } });
+      ctx.add(f);
+    }
+    const mins = ui.createBlock(bottom, 'span', { className: 'st-psheet__pair' });
+    input(mins, { id: `study.plan.phase.${p.key}.minutes`, label: `Phase ${n}, minutes each`, value: String(p.minutes) }, (v) => { p.minutes = Math.max(0, Number(v) || 0); touch(); });
+    ui.createBlock(mins, 'span', { className: 'st-subj__hint', text: 'min each', attrs: { 'aria-hidden': 'true' } });
+    const fit = ui.createBlock(row, 'div', { className: 'st-psheet__phase-fit' });
+    state.rows.set(p.key, { row, fit, p });
+  }
+
+  /** Every phase's line of numbers: what it holds, needs and has, and the fit. */
+  function sayFits() {
+    for (const { fit, p } of state.rows.values()) {
+      const f = stPlanFormPhaseFit(form, p);
+      fit.textContent = `${stPlanHoldsWords(p.work, p.items)}, needs ${stPlanH(f.needs)} h, has ${stPlanH(f.has)} h. ${stPlanFitShort(f)}`;
+      fit.classList.toggle('st-psheet__phase-fit--short', !!f.short);
+    }
+  }
+
+  function drawAll() {
+    list.replaceChildren();
+    state.rows.clear();
+    form.phases.forEach((p) => drawRow(p, p.n));
+    sayFits();
+  }
+
+  /** Propose afresh (while he has changed none) and draw; else only the numbers. */
+  function redraw() {
+    sayWhat();
+    if (!state.touched && state.counts) {
+      const next = hasMaterial() ? stPlanProposePhases(form, state.counts) : [];
+      const same = JSON.stringify(next) === JSON.stringify(form.phases.map(({ key, n, ...rest }) => rest));
+      if (!same) {
+        form.phases = next.map((p) => ({ ...p, key: ++state.key, n: state.key }));
+        drawAll();
+        return;
+      }
+    }
+    if (state.counts) for (const p of form.phases) p.items = stPlanItemsOf(p.work, state.counts);
+    sayFits();
+  }
+
+  async function readMaterial() {
+    const placed = await stPlanPlacing(form.subjectId, null).catch(() => null);
+    if (ctx.disposed()) return;
+    state.counts = stPlanMaterialCounts(placed || {});
+    redraw();
+    changed();
+  }
+
+  function addPhase() {
+    const days = stPlanFormStudyDays(form);
+    const last = form.phases.length ? form.phases[form.phases.length - 1].end : '';
+    const from = days.find((d) => !last || d.date > last) || days[days.length - 1];
+    const day = from ? from.date : (stPlanDateOf(form.start) ? form.start : stPlanToday());
+    const key = ++state.key;
+    const p = { key, n: key, name: '', work: 'Problems', items: stPlanItemsOf('Problems', state.counts || {}), minutes: 15, start: day, end: day };
+    form.phases.push(p);
+    state.touched = true;
+    drawRow(p, p.n);
+    sayFits();
+    changed();
+    const el = state.rows.get(key).row.querySelector('input');
+    if (el) el.focus();
+    return key;
+  }
+
+  function removePhase(key) {
+    const at = form.phases.findIndex((p) => p.key === Number(key));
+    if (at < 0) return false;
+    form.phases.splice(at, 1);
+    const r = state.rows.get(Number(key));
+    state.rows.delete(Number(key));
+    if (r) r.row.remove();
+    state.touched = true;
+    changed();
+    addBtn.focus();
+    return true;
+  }
+
+  // A tool's report (the problems Worksheets holds) can come in after the sheet opens: read the material again then.
+  ctx.add({ dispose: bus.on('progress', () => { if (!ctx.disposed()) void readMaterial(); }) });
+  sayWhat();
+  void readMaterial();
+  return { box, redraw, addPhase, removePhase };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 64: NEW PLAN — the sheet that makes a plan
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -16691,7 +16950,7 @@ async function renderNewPlan(host, route, ctx) {
     return;
   }
   const form = { subjectId, name: '', exam: '', start: stPlanToday(), goal: '', off: '0', personal: {}, work: {}, less: 1, more: 1, breaks: [], busy: false };
-  const actions = { form, create: () => create(), addBreak: () => addBreak(), removeBreak: (key) => removeBreak(key), checkDays: () => checkDays() };
+  const actions = { form, create: () => create(), addBreak: () => addBreak(), removeBreak: (key) => removeBreak(key), checkDays: () => checkDays(), addPhase: () => phasesBox.addPhase(), removePhase: (key) => phasesBox.removePhase(key) };
   _stPlanSheet = actions;
   ctx.add({ dispose: () => { if (_stPlanSheet === actions) _stPlanSheet = null; if (form.made) _stSubjectOpener = null; } });
 
@@ -16770,6 +17029,9 @@ async function renderNewPlan(host, route, ctx) {
     return true;
   }
 
+  // The phases, proposed from the subject's material (64-plan-phases.js).
+  const phasesBox = stPlanPhasesBox(ui, bd, ctx, form, { input, changed: () => refresh() });
+
   // The usual week: a column per weekday, the personal hours over the work hours, each field named for both.
   const weekBox = ui.createBlock(bd, 'div', { className: 'st-psheet__week', attrs: { role: 'group', 'aria-label': 'The usual week, in hours of the Standard plan' } });
   ui.createBlock(weekBox, 'div', { className: 'st-psheet__weekhd', text: 'The usual week, in hours of the Standard plan' });
@@ -16838,10 +17100,11 @@ async function renderNewPlan(host, route, ctx) {
     const words = (iso) => (stPlanDateOf(iso) ? stPlanDateWords(iso, { year: true, long: true }) : '');
     examSaid.textContent = words(form.exam);
     startSaid.textContent = words(form.start);
+    phasesBox.redraw();
     sums.textContent = stPlanFormSumWords(form);
     drawDays();
     // A break that cannot be is said as soon as it is picked; it is left out of the sums until it is put right.
-    const wrongBreak = stPlanFormBreakProblem(form);
+    const wrongBreak = stPlanFormBreakProblem(form) || stPlanFormPhaseProblem(form);
     if (wrongBreak) say(wrongBreak);
     else if (/^Give .* a first and a last day\.$| ends before it starts\.$| is outside the plan, which runs /.test(problem.textContent)) say('');
     // Only the dates' problem is said as he types; the rest waits for Create.
@@ -20054,7 +20317,7 @@ export const __testables = {
   ST_PLAN_WEEKDAYS, ST_PLAN_PLANS, ST_PLAN_KINDS, ST_PLAN_RULE_CELLS,
   ST_PLAN_FOLLOWS, ST_PLAN_WORDS, stPlanFollow, stPlanFollowSettled, stPlanDaysOff, stPlanDoneWords,
   stUnitHolds, stUnitWords, stSubjectUnitsFromFolder, stRemoveUnit, stSubjectBankUnits,
-  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays, stPlanFormSumWords,
+  stPlanFormTotals, stPlanFormBreaks, stPlanFormBreakProblem, stPlanFormPhases, stPlanFormDays, stPlanFormSumWords, stPlanMaterialCounts, stPlanProposePhases, stPlanFormPhaseFit, stPlanFormPhaseProblem, stPlanFormStudyDays,
   // 16-work-model, 32-work: the Work Log's rows from the tools' reports and Study's own clocks
   ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown,
   stWorkSources, stWorkSyncSubject, stWorkSync, stWorkTouch, stWorkKeep, stReadingTargets, stReadingLook, stChatLook, stWorkTieChat, stWorkUnitOfQuestion, stDiscussUnitPrompt, stCmdDiscussUnit, registerWork, stWorkReset,

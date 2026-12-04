@@ -46,6 +46,11 @@ function stPlanFormPhases(form) {
   const asked = stPlanDaysOff(form.off) || 0;
   const off = asked < stPlanDaysBetween(start, exam) ? asked : 0;
   if (off > 0) out.push({ pageId: 'off', title: 'Days off', values: { Kind: 'Rest', Start: stPlanAddDays(exam, -off), End: last } });
+  // His study phases, as the sheet holds them (proposed, then his to change): dated, inside the plan.
+  ((form && form.phases) || []).forEach((p, i) => {
+    if (!stPlanDateOf(p.start) || !stPlanDateOf(p.end) || p.end < p.start || p.end < start || p.start > last) return;
+    out.push({ pageId: `phase${i}`, title: String(p.name || '').trim() || p.work || 'Study', values: { Kind: 'Study', Start: p.start, End: p.end, Work: p.work || '', Items: Number(p.items) || 0, 'Minutes per Item': Number(p.minutes) || 0 } });
+  });
   stPlanFormBreaks(form).forEach((b, i) => {
     if (!stPlanDateOf(b.start) || !stPlanDateOf(b.end) || b.end < b.start || b.start < start || b.end > last) return;
     out.push({ pageId: `break${i}`, title: b.name, values: { Kind: 'Rest', Start: b.start, End: b.end } });
@@ -85,9 +90,10 @@ function stPlanFormDays(form) {
   return stPlanDays(rules).map((d) => {
     // A day in one of his breaks goes by the break's name, even when it is also one of the days off before the exam.
     const holds = (s) => d.date >= s.values.Start && d.date <= s.values.End;
-    const span = spans.find((s) => s.pageId !== 'off' && holds(s)) || spans.find(holds);
+    const rest = spans.filter((s) => s.values.Kind === 'Rest');
+    const span = rest.find((s) => s.pageId !== 'off' && holds(s)) || rest.find(holds);
     if (span) return { date: d.date, kind: span.pageId === 'off' ? 'off' : 'break', name: span.title, hours: 0 };
-    return d.planned > 0 ? { date: d.date, kind: 'study', name: '', hours: d.planned } : { date: d.date, kind: 'rest', name: '', hours: 0 };
+    return d.planned > 0 ? { date: d.date, kind: 'study', name: d.phase || '', hours: d.planned } : { date: d.date, kind: 'rest', name: '', hours: 0 };
   });
 }
 
@@ -104,4 +110,93 @@ function stPlanFormSumWords(form) {
   const off = every.filter((d) => d.kind === 'off').length;
   const away = every.filter((d) => d.kind === 'break').length;
   return `Over ${t.days} days${off ? `, ${many(off, 'day', 'days')} off before the exam` : ''}${away ? `, ${many(away, 'day', 'days')} of breaks` : ''}: Floor ${stPlanH(t.Floor)} h, Standard ${stPlanH(t.Standard)} h, Stretch ${stPlanH(t.Stretch)} h. Phases are rows you add after.`;
+}
+
+// ── The phases, proposed from the material ─────────────────────────────────
+
+/**
+ * What each Work holds and the minutes an item takes to begin with (his to
+ * change on the sheet): the guides' pages read, then noted; the problems
+ * worked, then all of them again mixed, then the hard ones; the coverage
+ * quizzes; the practice exams, one sitting each.
+ */
+const ST_PLAN_PROPOSE = [
+  { work: 'Read', name: 'Read the guides', of: 'pages', minutes: 6 },
+  { work: 'Notes', name: 'Notes', of: 'pages', minutes: 8 },
+  { work: 'Problems', name: 'Problems', of: 'problems', minutes: 15 },
+  { work: 'Mixed', name: 'Every problem, mixed', of: 'problems', minutes: 10 },
+  { work: 'Hard Ones', name: 'The hard ones', of: 'hard', minutes: 15 },
+  { work: 'Quizzes', name: 'Coverage quizzes', of: 'quizzes', minutes: 60 },
+  { work: 'Practice Exams', name: 'Practice exams', of: 'exams', minutes: 240 },
+];
+
+/** What the subject holds, from its units and files: { pages, problems, hard, exams, quizzes }. `quizzes` only when they can be made (`canQuiz`). */
+function stPlanMaterialCounts({ units = [], exams = [] } = {}, { canQuiz = false } = {}) {
+  const sum = (k) => units.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
+  const problems = sum('problems');
+  // The hard ones are those he rates hard; before he has rated, a quarter of the problems stands for them.
+  const hard = problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0;
+  return { pages: sum('pages'), problems, hard, exams: exams.length, quizzes: canQuiz && problems ? ST_PLAN_QUIZZES : 0 };
+}
+
+/** The study days of the form, in order: [{ date, hours }] (Standard hours; breaks, days off and rest left out). */
+function stPlanFormStudyDays(form) {
+  return stPlanFormDays({ ...form, phases: [] }).filter((d) => d.kind === 'study');
+}
+
+/**
+ * The phases proposed for the form: [{ name, work, items, minutes, start,
+ * end }], the works the material holds in their order, one after another
+ * over the study days, each taking a run of days whose hours are in
+ * proportion to what it needs. A phase gets at least one day while there are
+ * days for it. Empty when the material holds nothing or the dates make no
+ * study days.
+ */
+function stPlanProposePhases(form, counts) {
+  const want = ST_PLAN_PROPOSE.filter((p) => (counts[p.of] || 0) > 0).map((p) => ({ name: p.name, work: p.work, items: counts[p.of], minutes: p.minutes }));
+  const days = stPlanFormStudyDays(form);
+  if (!want.length || !days.length) return [];
+  const needs = want.map((p) => (p.items * p.minutes) / 60);
+  const total = needs.reduce((a, b) => a + b, 0);
+  const hours = days.reduce((a, d) => a + d.hours, 0);
+  const out = [];
+  let at = 0; let cum = 0; let given = 0;
+  want.forEach((p, i) => {
+    if (at >= days.length) return;
+    given += needs[i];
+    const left = want.length - i - 1;
+    const goal = i === want.length - 1 ? hours : (hours * given) / total;
+    let end = at;
+    cum += days[at].hours;
+    // Take days while the run is short of its share and the phases after it still have a day each.
+    while (end + 1 < days.length - left && cum + days[end + 1].hours / 2 <= goal) { end++; cum += days[end].hours; }
+    if (i === want.length - 1) end = days.length - 1;
+    out.push({ ...p, start: days[at].date, end: days[end].date });
+    at = end + 1;
+  });
+  return out;
+}
+
+/** A phase's fit on the form: { needs, has, short } in hours (Standard), short 0 when it fits. */
+function stPlanFormPhaseFit(form, phase) {
+  const needs = stPlanRound((Math.max(0, Number(phase.items) || 0) * Math.max(0, Number(phase.minutes) || 0)) / 60);
+  const has = stPlanRound(stPlanFormStudyDays(form).filter((d) => d.date >= phase.start && d.date <= phase.end).reduce((a, d) => a + d.hours, 0));
+  return { needs, has, short: needs > has + 1e-9 ? stPlanRound(needs - has) : 0 };
+}
+
+/** "Fits" or "12 h short". */
+const stPlanFitShort = (fit) => (fit.short ? `${stPlanH(fit.short)} h short` : 'Fits');
+
+/** What is wrong with the form's phases, in words naming the phase; '' when nothing is. */
+function stPlanFormPhaseProblem(form) {
+  const start = String(form.start || ''); const exam = String(form.exam || '');
+  if (!(stPlanDateOf(start) && stPlanDateOf(exam) && start < exam)) return '';
+  const last = stPlanAddDays(exam, -1);
+  for (const p of (form && form.phases) || []) {
+    const name = String(p.name || '').trim() || p.work || 'A phase';
+    if (!stPlanDateOf(p.start) || !stPlanDateOf(p.end)) return `Give ${name} a first and a last day.`;
+    if (p.end < p.start) return `${name} ends before it starts.`;
+    if (p.start < start || p.end > last) return `${name} (${stPlanSpanWords(p.start, p.end)}) is outside the plan, which runs ${stPlanSpanWords(start, last)}.`;
+  }
+  return '';
 }

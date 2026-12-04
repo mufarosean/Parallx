@@ -58,7 +58,7 @@ async function stPlanPlacing(subjectId, st) {
     if (!pages) {
       const guide = stUnitGuideOf(v[ST_UNIT_MATERIAL], root);
       const path = guide ? (guide.abs || stSubjectFolderPath(guide.rel)) : '';
-      if (path) { stPlanLive(st); pages = await stGuidePagesOf(path); if (pages) fill.push({ pageId: r.pageId, values: { 'Guide Pages': pages } }); }
+      if (path) { if (st) stPlanLive(st); pages = await stGuidePagesOf(path); if (pages) fill.push({ pageId: r.pageId, values: { 'Guide Pages': pages } }); }
     }
     const name = String(r.title).trim();
     const prow = progress ? progress.rows.find((x) => stSubjectSameName(x.name, name)) : null;
@@ -69,7 +69,7 @@ async function stPlanPlacing(subjectId, st) {
       hard: problems.reduce((a, k) => a + (k.counts[poor] || 0), 0),
     });
   }
-  if (fill.length) { stPlanLive(st); await door.updateRows(subject.unitsDb, fill).catch(() => {}); }
+  if (fill.length) { if (st) stPlanLive(st); await door.updateRows(subject.unitsDb, fill).catch(() => {}); }
   const exams = (await stSubjectWholeFiles(subject)).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.name));
   return { units, exams };
 }

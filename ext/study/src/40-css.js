@@ -629,6 +629,14 @@ function injectStyles() {
 .st-psheet__breaks { display: flex; flex-direction: column; gap: var(--px-space-2); }
 .st-psheet__breaks:empty { display: none; }
 .st-psheet__break { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--px-space-2); }
+.st-psheet__phases { display: flex; flex-direction: column; gap: var(--px-space-3); }
+.st-psheet__phases:empty { display: none; }
+.st-psheet__phase { display: flex; flex-direction: column; gap: var(--px-space-2); padding-top: var(--px-space-2); border-top: 1px solid var(--px-border); }
+.st-psheet__phase:first-child { border-top: 0; padding-top: 0; }
+.st-psheet__phase-top { display: grid; grid-template-columns: minmax(0, 1fr) 10rem auto; align-items: center; gap: var(--px-space-2); }
+.st-psheet__phase-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); }
+.st-psheet__phase-fit { color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
+.st-psheet__phase-fit--short { color: var(--px-text); font-weight: 600; }
 .st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
 .st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .st-psheet__dayrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-3); border-top: 1px solid var(--px-border); color: var(--px-text); }

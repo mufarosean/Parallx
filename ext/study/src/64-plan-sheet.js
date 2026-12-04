@@ -49,7 +49,7 @@ async function renderNewPlan(host, route, ctx) {
     return;
   }
   const form = { subjectId, name: '', exam: '', start: stPlanToday(), goal: '', off: '0', personal: {}, work: {}, less: 1, more: 1, breaks: [], busy: false };
-  const actions = { form, create: () => create(), addBreak: () => addBreak(), removeBreak: (key) => removeBreak(key), checkDays: () => checkDays() };
+  const actions = { form, create: () => create(), addBreak: () => addBreak(), removeBreak: (key) => removeBreak(key), checkDays: () => checkDays(), addPhase: () => phasesBox.addPhase(), removePhase: (key) => phasesBox.removePhase(key) };
   _stPlanSheet = actions;
   ctx.add({ dispose: () => { if (_stPlanSheet === actions) _stPlanSheet = null; if (form.made) _stSubjectOpener = null; } });
 
@@ -128,6 +128,9 @@ async function renderNewPlan(host, route, ctx) {
     return true;
   }
 
+  // The phases, proposed from the subject's material (64-plan-phases.js).
+  const phasesBox = stPlanPhasesBox(ui, bd, ctx, form, { input, changed: () => refresh() });
+
   // The usual week: a column per weekday, the personal hours over the work hours, each field named for both.
   const weekBox = ui.createBlock(bd, 'div', { className: 'st-psheet__week', attrs: { role: 'group', 'aria-label': 'The usual week, in hours of the Standard plan' } });
   ui.createBlock(weekBox, 'div', { className: 'st-psheet__weekhd', text: 'The usual week, in hours of the Standard plan' });
@@ -196,10 +199,11 @@ async function renderNewPlan(host, route, ctx) {
     const words = (iso) => (stPlanDateOf(iso) ? stPlanDateWords(iso, { year: true, long: true }) : '');
     examSaid.textContent = words(form.exam);
     startSaid.textContent = words(form.start);
+    phasesBox.redraw();
     sums.textContent = stPlanFormSumWords(form);
     drawDays();
     // A break that cannot be is said as soon as it is picked; it is left out of the sums until it is put right.
-    const wrongBreak = stPlanFormBreakProblem(form);
+    const wrongBreak = stPlanFormBreakProblem(form) || stPlanFormPhaseProblem(form);
     if (wrongBreak) say(wrongBreak);
     else if (/^Give .* a first and a last day\.$| ends before it starts\.$| is outside the plan, which runs /.test(problem.textContent)) say('');
     // Only the dates' problem is said as he types; the rest waits for Create.

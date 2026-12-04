@@ -333,8 +333,10 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.openUnit` | Open Unit… | study | Study |  |  |
 | `study.openUnitItem` | Open an Attached Item | study | Study |  |  |
 | `study.plan.addBreak` | Add a Break to New Plan | study | Study |  |  |
+| `study.plan.addPhase` | Add a Phase to New Plan | study | Study |  |  |
 | `study.plan.checkDays` | Check Every Day of New Plan | study | Study |  |  |
 | `study.plan.removeBreak` | Remove a Break from New Plan | study | Study |  |  |
+| `study.plan.removePhase` | Remove a Phase from New Plan | study | Study |  |  |
 | `study.previousQuestion` | Previous Question | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
 | `study.removeUnitItem` | Remove an Attached Item | study | Study |  |  |

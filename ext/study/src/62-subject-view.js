@@ -173,6 +173,8 @@ function registerSubjectCommands(context) {
     ['study.plan.addBreak', () => (_stPlanSheet ? _stPlanSheet.addBreak() : undefined)],
     ['study.plan.removeBreak', (key) => (_stPlanSheet && key != null ? _stPlanSheet.removeBreak(key) : undefined)],
     ['study.plan.checkDays', () => (_stPlanSheet ? _stPlanSheet.checkDays() : undefined)],
+    ['study.plan.addPhase', () => (_stPlanSheet ? _stPlanSheet.addPhase() : undefined)],
+    ['study.plan.removePhase', (key) => (_stPlanSheet && key != null ? _stPlanSheet.removePhase(key) : undefined)],
     ['study.openPlan', (arg) => stCmdOpenPlan(arg)],
     ['study.findMatches', async (subject) => { const s = await stPickSubject(subject, 'Find matches for which subject?'); return s ? stUnitFindMatches(s.id) : false; }],
   ];
