@@ -2941,6 +2941,151 @@ If he picks these, pieces B to D above are replaced, and each pick is
 built as its own piece by `ship-piece`, acceptance probe first. No
 drawing has been tried by a person.
 
+**The first drawing rejected too; redrawn as one system, 2026-12-05.**
+His words on the five choices (spelling corrected): "I want a combination
+of both on 1A and C." Of the "146 days to the exam" pill: "This looks
+unprofessional." "Something that is missing is how connected everything
+is to the other tools. For example the calendar planner, how is that
+connected to our actual calendar/planner extension?" "Study at its core
+is a harness. It takes information that already exists and maps it to the
+plan. Your mock-ups lack any unifying feeling. They feel like you are
+overcomplicating." "You have two possible views, a view by plan and a
+view by paper/content. We know that each paper will have study material,
+flashcards, worksheet problems, notes." "I am in my first week of
+studying, I open the app, navigate to Study, and I am taken to the home
+page. Home page lays out information about the exam, week X out of X
+weeks, phase 1, days to exam, progress so far, today's work. Maybe today
+I am studying Mack Chain Ladder, so the information needed is set up. I
+can click notes and be taken to the notes page, I can click material and
+be taken to the source/Rising Fellow material. I can click practice
+problems ... or click cookbook." "If a quiz is for a specific paper, not
+several, it should be tied to that paper." "We are not patching, we are
+building a user experience." "Think what will make a user want to come
+back tomorrow." "You could even probe an ideal user experience, see if
+what you have built aligns."
+
+The second drawing, at the same link (it replaces the five choices):
+one object, a paper with its doors (Guide, Source, Notes, Flashcards,
+Problems, Recipes, Quizzes), drawn the same on Home, Plan and Papers.
+Home: the exam set as type (week 1 of 22, phase, days, hours this week),
+a line of the weeks to the exam, the week as a strip of days, today's
+paper with its doors and its tasks, and "so far". Plan: the weeks to the
+exam as a list, an open week being Home's strip, time off read from
+Planner. Papers: a list, the chosen paper's doors as tiles, quizzes on
+one paper kept on that paper, and a "Whole exam" group for the Cookbook,
+coverage quizzes and past exams. A day that closes with one line and
+tomorrow's. Nothing in it is agreed.
+
+What each door can be tied to (read in code by an Explore agent, not
+run): files open at a page (`editors.openFileEditor` with `reveal`);
+notes are a canvas page per paper (`canvas.openPage`); Worksheets
+problems carry `paper` and open through `openWork`; quizzes are
+`ws_quiz_session` and only the coverage series exists, across the bank;
+the Cookbook is whole-exam, with `recipe_paper` on problems; Flashcards
+cards carry tags and a source file, decks open by place address, and its
+progress provider has no `open`; Planner has events with `sourceProvider`
+and `sourceId`, and a registry (`planner.getRegistry`) with sync
+providers and its data service, of which Study uses only day-load
+badges. To build: the viewer reporting the page reached, a quiz saved to
+one paper, a paper's recipes, a paper tied to its cards, Planner events
+read as time off and study days written as events, each through a
+contribution point.
+
+Asked of him: whether this is the system; calendar both ways (Claude's
+pick) or read only; Study's own record (5A). Proposed: the route on the
+page becomes the acceptance probe.
+
+**He said go on the second drawing, 2026-12-05.** His words (spelling
+corrected): "I am fine with this plan, just make sure the plan creation
+and all that is updated to the format you suggested. If we can make this
+more streamlined by not relying on canvas pages for this, then we do
+that. Logic for adding breaks, moving unfinished things, and even adding.
+For example, I will often plan to study a specific topic on a day, user
+should have full control of that. The system should not fight the user."
+So agreed: the one-system drawing (Home, Plan, Papers, a paper with its
+doors), Study's own record in place of canvas databases, and the
+calendar both ways (Claude's pick, covered by "fine with this plan";
+his to overrule). Pieces B to D above are replaced by the pieces below.
+
+Rules that follow from "the system should not fight the user" (Claude's
+reading of it, his to overrule):
+
+- What he places stays placed. A task, a paper put on a day, a day's
+  hours, a day off: each is pinned, and a replan moves only what Study
+  placed (Reclaim pins a manual move the same way).
+- Study never reshuffles on its own. Unfinished work shows on the next
+  study day as a carried row with Move to Today, Tomorrow, or a day he
+  picks; nothing is dropped and no other day changes. When the plan no
+  longer fits, the spare-hours figure goes negative and offers Replan…,
+  which shows what would move before anything does, with Undo after.
+- Adding: Add Task on any day (a paper or none, a kind, minutes), and
+  a paper put on a day (drag, or a menu) fills that day with the paper's
+  next work and pins it.
+- Breaks: read from Planner when it is on, or added in Plan over a day
+  or a range; adding one shows where its tasks would go first.
+- New Plan is the same format: exam date, hours a week, study days,
+  time off, paper order by drag, then a preview that is the Plan screen
+  itself with its spare hours. It creates no database pages.
+
+The pieces, one to a session, each by `ship-piece`, the acceptance probe
+being the route on the drawing as far as that piece reaches:
+
+1. The record. Papers, plans, days and tasks in Study's own tables;
+   existing subjects, plans, ticks and log carried over; the screens as
+   they are read it; the code that kept tables in step removed; Export
+   to a Database… on demand; chat tools for Study registered by Study.
+2. Home in the drawn format: the exam line, the weeks line, the week
+   strip, today's paper with the doors that exist (Guide, Source, Notes,
+   Problems, the Flashcards count), tasks added, edited, reordered and
+   moved in place, the carried row, so far, the day closing.
+3. Plan: the weeks list, an open week as the strip, a day's hours and
+   day off, breaks, a paper pinned to a day, spare hours, Replan with a
+   preview, Undo; New Plan in the same format.
+4. Papers: the list, a paper's doors as tiles, the whole-exam group,
+   Progress folded in.
+5. The doors still to build, each through a contribution point: a quiz
+   saved to one paper, a paper's recipes, a paper tied to its cards.
+6. Planner both ways: events read as time off, study days written as
+   events that open the day in Study.
+7. Start: the Study bar over the material, the timer, a task finishing
+   from the page reached or the problems done.
+
+**"Build it all. No stops." (his words, 2026-12-05).** So the seven
+pieces are built in one run, against his own one-piece-per-session rule,
+by his word. A design pass over the code (a Plan agent, read not run)
+changed the order to six pieces, because making the old screens read the
+new record would mean an adapter for screens the next pieces delete:
+
+1. Record and Home. `study_014_record.sql` (`st_papers`,
+   `st_paper_files`, `st_paper_ties`, `st_plan_phases`, `st_plan_days`,
+   `st_plan_breaks`, `st_tasks`, `st_work_log`, `st_plan_undo`,
+   `st_import`, columns on `st_plans` and `st_subjects`); a one-time,
+   idempotent import from the canvas databases and from `st_task_marks`,
+   `st_task_moves`, `st_work_rows`, which never writes or deletes a
+   canvas page; tasks and days owned by the record; Home as drawn with
+   the doors that exist. Papers stay canvas-owned until piece 3, pulled
+   one way. The old New Plan sheet stays one piece longer.
+2. Plan and New Plan on the record: weeks list, day strip, hours, day
+   off, breaks, a paper pinned to a day, spare hours, Replan with a
+   preview, Undo. `29-plans.js` and the old plan views go.
+3. Papers, New Subject on the record, Export to a Database…;
+   `27-subjects.js`, the subject, unit and progress views go; the
+   core's database door shrinks to what Export uses.
+4. Doors: `figure`, `saved` and more kinds of work on the progress
+   provider seam; a quiz on one paper and a Recipes provider in
+   Worksheets; Flashcards opening a paper's cards.
+5. Planner both ways through a new core point for calendar sources.
+6. Start: the Study bar, the timer, the page reached reported by any
+   editor through its open-editor descriptor.
+
+Rules of the build: a task moves in a replan only when Study placed it,
+it is not pinned, not done and not in the past; a snapshot is kept for
+Undo. Tests and acceptance probes of a replaced surface are retired by
+the verifier, with the reason, before that piece is built; each is
+named in the piece's record. Kit gaps to fill in the core first: a
+number input, reorderable rows with a key and a menu route, an anchored
+popover, a day strip, a button with a trailing figure.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature

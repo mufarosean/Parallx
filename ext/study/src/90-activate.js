@@ -81,6 +81,7 @@ export async function activate(api, context) {
   registerSubjectCommands(owned);
   registerSubjects(owned, token);
   registerPlans(owned, token);
+  registerRecordImport(owned, token);
   registerTodayTasks(owned, token);
   registerProgress(owned, 0, token);
   registerUnits(owned, token);
@@ -126,6 +127,7 @@ export async function deactivate() {
   _stSeenProviders.clear();
   stSubjectsReset();
   stPlansReset();
+  stRecordImportReset();
   stProgressReset();
   stWorkReset();
   stUnitsReset();
@@ -282,6 +284,14 @@ export const __testables = {
   stPlanContradictions, stPlanReconcile, stPlanWrittenOfAdds, stPlanDoneByDate, stPlanView, stPlanDayTitle,
   // 29-plans: a plan's databases, read and written
   stListPlans, stPlanColumns, stPlanWeekRowsOf, stPlanFormProblem, stCreatePlan, stPlanSyncNow, stPlanFlush, stPlanEnqueue, stPlansOfSubject, stPlanSetFollowing, registerPlans, stPlansReset, stPlanToday, stOpenPlan,
+  // 18-day-model, 21-record, 21-record-import: Study's own record of papers, plans, days and tasks
+  ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
+  stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
+  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
+  stRecPlan, stRecPlans, stRecPlanOfSubject, stRecDay, stRecDaySet, stRecDayClear,
+  stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove,
+  stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
+  stRecordImport, stRecordImportSoon, registerRecordImport, stRecordImportReset,
   // 28-progress, 63-progress-view: the providers as they are now, and the tab
   registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOfSubject, stProgressOpenItems, stCmdOpenProgress,
   // 27-subjects, 62-subject-view: the record in canvas databases
