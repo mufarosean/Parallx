@@ -1,0 +1,514 @@
+<title>Study Redrawn</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column of decisions. Each decision is a short question, then its
+   options as app windows drawn in Parallx's own tokens, one under the other. */
+:root {
+  /* The Studio look (src/theme/px-tokens.css), the app's default since 2026-11-25:
+     Payne's grey by night, linen and indigo by day; viridian right, ochre half,
+     vermilion wrong, ultramarine new or now. Titles in Newsreader, text in Hanken Grotesk. */
+  color-scheme: dark;
+  --window: #161a21; --bg: #1d222b; --b05: #1a1f27; --b10: #222834; --b15: #222834; --b20: #2a303c; --b25: #2e3542; --b30: #414a5a;
+  --faint: #8f95a0; --muted: #a2a7b0; --sec: #b4b8c0; --text: #ebe9e2;
+  --accent: rgb(143 165 236); --accent-soft: rgb(143 165 236 / .16); --accent-faint: rgb(143 165 236 / .08); --accent-text: rgb(143 165 236); --on-accent: #12151c;
+  --red: rgb(238 138 108); --green: rgb(108 192 162); --yellow: rgb(220 174 90); --violet: rgb(190 140 210);
+  --red-soft: rgb(238 138 108 / .15); --green-soft: rgb(108 192 162 / .15); --yellow-soft: rgb(220 174 90 / .15);
+  --shadow: 0 1px 2px rgb(0 0 0 / .30), 0 8px 24px -8px rgb(0 0 0 / .55);
+  --ui: 'Hanken Grotesk', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --mono: 'IBM Plex Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+} }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+}
+h1, h2, .doc h4, .study-h h4 { font-family: var(--display); font-weight: 500; }
+* { box-sizing: border-box; }
+body { background: var(--window); color: var(--text); font: 14px/1.55 var(--ui); padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; }
+p { margin: 0; max-width: 68ch; color: var(--sec); }
+a { color: var(--accent-text); }
+.lede { font-size: 16px; color: var(--sec); }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.stack-lg { display: flex; flex-direction: column; gap: 28px; }
+.kicker { font-size: 12px; color: var(--accent-text); font-weight: 600; }
+code { font: 12px var(--mono); background: var(--b15); padding: 1px 5px; border-radius: 4px; color: var(--sec); }
+
+/* numbers strip */
+.tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--b25); border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; }
+.tally div { background: var(--bg); padding: 14px 16px; }
+.tally b { display: block; font-size: 26px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tally span { font-size: 12px; color: var(--muted); }
+.tally .same b { color: var(--green); } .tally .diff b { color: var(--yellow); } .tally .miss b { color: var(--red); }
+
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.finding { border: 1px solid var(--b25); background: var(--bg); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.finding h3 { display: flex; gap: 8px; align-items: baseline; }
+.finding ul { margin: 0; padding-left: 18px; color: var(--sec); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+.dot.y { background: var(--yellow); } .dot.r { background: var(--red); } .dot.g { background: var(--green); } .dot.a { background: var(--accent); }
+details { border: 1px solid var(--b25); border-radius: 10px; background: var(--bg); }
+summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 13px; }
+summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.tablewrap { overflow-x: auto; border-top: 1px solid var(--b25); }
+table.checks { border-collapse: collapse; width: 100%; font-size: 12px; min-width: 720px; }
+table.checks th, table.checks td { text-align: left; vertical-align: top; padding: 7px 12px; border-bottom: 1px solid var(--b20); }
+table.checks th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--bg); }
+table.checks td.g { color: var(--muted); white-space: nowrap; }
+table.checks td.got { font-family: var(--mono); font-size: 11px; color: var(--sec); word-break: break-word; max-width: 320px; }
+.v { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.v.same { background: var(--green-soft); color: var(--green); } .v.differs { background: var(--yellow-soft); color: var(--yellow); } .v.missing { background: var(--red-soft); color: var(--red); } .v.note { background: var(--b20); color: var(--muted); }
+
+/* a decision */
+.decision { display: flex; flex-direction: column; gap: 22px; }
+.decision > header { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--b30); padding-top: 22px; }
+.opt { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.opt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tag { font: 600 12px var(--mono); padding: 2px 8px; border-radius: 6px; background: var(--b20); color: var(--text); }
+.pick { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+.opt-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 28px; font-size: 13px; color: var(--sec); }
+.opt-notes b { color: var(--text); font-weight: 600; }
+.scroller { overflow-x: auto; padding-bottom: 6px; }
+
+/* the app window */
+.win { width: 968px; border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; background: var(--bg); box-shadow: var(--shadow); font-size: 12px; line-height: 1.4; color: var(--text); }
+.win-bar { height: 26px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--window); color: var(--muted); font-size: 11.5px; border-bottom: 1px solid var(--b20); }
+.win-bar i { width: 12px; height: 10px; border-radius: 2px; background: var(--accent); transform: skewX(-12deg); display: inline-block; }
+.win-body { display: flex; height: var(--h, 400px); }
+.act { width: 40px; flex: none; background: var(--window); border-right: 1px solid var(--b20); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; color: var(--faint); }
+.act span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; }
+.act span.on { color: var(--accent-text); background: var(--accent-faint); box-shadow: inset 2px 0 0 var(--accent); }
+.side { position: relative; width: 190px; flex: none; background: var(--bg); border-right: 1px solid var(--b20); padding: 10px 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.side-h { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 6px; font-weight: 600; font-size: 12px; }
+.side-h .ib { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 6px; padding: 3px 12px; color: var(--sec); white-space: nowrap; overflow: hidden; }
+.row.i1 { padding-left: 26px; } .row.i2 { padding-left: 40px; }
+.row.on { background: var(--accent-soft); color: var(--text); }
+.row .c { color: var(--faint); margin-left: auto; font-size: 11px; }
+.row svg, .tab svg { flex: none; }
+.side-l { padding: 10px 12px 3px; font-size: 11px; color: var(--faint); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tabs { display: flex; height: 30px; flex: none; background: var(--b05); border-bottom: 1px solid var(--b20); }
+.tab { display: flex; align-items: center; gap: 6px; padding: 0 14px; color: var(--muted); border-right: 1px solid var(--b20); }
+.tab.on { background: var(--bg); color: var(--text); font-weight: 500; }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+.ico { display: inline-flex; }
+
+/* kit-like controls */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--b30); background: var(--b10); color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--sec); }
+.btn.sm { height: 22px; padding: 0 8px; font-size: 11.5px; }
+.ib { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--sec); }
+.ib.on { background: var(--accent-soft); color: var(--accent-text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--b25); color: var(--sec); font-size: 11.5px; white-space: nowrap; }
+.chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.chip b { font-weight: 600; color: var(--text); }
+.seg { display: inline-flex; border: 1px solid var(--b30); border-radius: 6px; overflow: hidden; height: 26px; }
+.seg span { padding: 0 10px; display: grid; place-items: center; color: var(--sec); border-right: 1px solid var(--b30); }
+.seg span:last-child { border-right: 0; } .seg span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.sep { width: 1px; height: 18px; background: var(--b25); flex: none; }
+.dd { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--sec); }
+.grow { flex: 1; }
+.muted { color: var(--muted); } .faint { color: var(--faint); }
+
+/* the sheet */
+.toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--b20); flex: none; background: var(--bg); }
+.ribbon-tabs { display: flex; gap: 2px; padding: 5px 8px 0; flex: none; }
+.ribbon-tabs span { padding: 3px 10px; border-radius: 6px; color: var(--sec); } .ribbon-tabs span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.fbar { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-bottom: 1px solid var(--b20); flex: none; font-family: var(--mono); font-size: 11.5px; }
+.fbar .name { width: 62px; color: var(--sec); display: flex; justify-content: space-between; align-items: center; }
+.fbar .fx { color: var(--faint); font-style: italic; font-family: var(--ui); }
+.fbar .ref1 { color: var(--accent-text); } .fbar .ref2 { color: var(--violet); }
+.gridwrap { flex: 1; min-height: 0; overflow: hidden; position: relative; background: var(--b10); }
+table.grid { border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+table.grid td, table.grid th { height: 23px; border-right: 1px solid var(--b20); border-bottom: 1px solid var(--b20); padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: clip; font-weight: 400; }
+table.grid th { background: var(--b05); color: var(--muted); text-align: center; font-size: 11px; }
+table.grid th.rn { width: 34px; }
+table.grid th.hot { background: var(--accent-soft); color: var(--accent-text); }
+table.grid td.n { text-align: right; } table.grid td.b { font-weight: 600; } table.grid td.h { color: var(--muted); font-weight: 600; }
+table.grid td.rng { background: var(--accent-faint); }
+table.grid td.sel { box-shadow: inset 0 0 0 2px var(--accent); background: var(--b10); }
+table.grid td.f { color: var(--accent-text); }
+table.grid td.q { background: var(--b15); color: var(--sec); white-space: normal; vertical-align: top; padding: 6px 8px; line-height: 1.45; }
+table.grid td.given { box-shadow: inset 0 0 0 1px var(--b30); }
+table.grid td.sol { background: var(--green-soft); }
+.sfoot { display: flex; align-items: center; gap: 10px; height: 28px; flex: none; padding: 0 8px; border-top: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; }
+.stab { padding: 3px 10px; border-radius: 6px; } .stab.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.stats { display: flex; gap: 14px; font-variant-numeric: tabular-nums; } .stats b { color: var(--text); font-weight: 600; }
+.float { position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); }
+.menu { z-index: 5; position: absolute; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; width: 190px; }
+.menu div { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 5px; color: var(--sec); } .menu div.on { background: var(--b20); color: var(--text); }
+.menu kbd { margin-left: auto; font: 10.5px var(--ui); color: var(--faint); }
+
+/* page mock */
+.doc { padding: 22px 44px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.doc h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.doc p { font-size: 13px; color: var(--sec); max-width: none; }
+.embed { border: 1px solid var(--b25); border-radius: 8px; overflow: hidden; background: var(--b10); }
+.embed-h { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; background: var(--b05); }
+.live { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 6px; border-radius: 5px; background: var(--accent-faint); color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; box-shadow: inset 0 -1px 0 var(--accent); }
+.live small { font: 10.5px var(--mono); color: var(--accent-text); font-weight: 400; }
+.card { border: 1px solid var(--b25); background: var(--b10); border-radius: 10px; padding: 12px 14px; }
+
+/* study */
+.study { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.study-h { display: flex; align-items: center; gap: 10px; }
+.study-h h4 { margin: 0; font-size: 18px; font-weight: 650; }
+.ptabs { display: flex; gap: 2px; border-bottom: 1px solid var(--b20); }
+.ptabs span { padding: 5px 12px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; } .ptabs span.on { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.cols { display: grid; gap: 12px; }
+.bar { height: 6px; border-radius: 99px; background: var(--b20); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.lst { display: flex; flex-direction: column; }
+.li { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--b20); } .li:last-child { border-bottom: 0; }
+.li .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.r { background: var(--red-soft); color: var(--red); } .pill.y { background: var(--yellow-soft); color: var(--yellow); } .pill.g { background: var(--green-soft); color: var(--green); } .pill.n { background: var(--b20); color: var(--muted); }
+table.bank { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.bank th { text-align: left; color: var(--muted); font-weight: 500; padding: 5px 8px; border-bottom: 1px solid var(--b25); font-size: 11.5px; }
+table.bank td { padding: 5px 8px; border-bottom: 1px solid var(--b20); white-space: nowrap; }
+table.bank td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--sec); }
+.day { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--b20); }
+.day .d { color: var(--muted); } .day.today .d { color: var(--accent-text); font-weight: 600; }
+.blocks { display: flex; gap: 6px; flex-wrap: wrap; }
+.blk { padding: 2px 8px; border-radius: 5px; background: var(--b15); color: var(--sec); font-size: 11.5px; } .blk.done { background: var(--green-soft); color: var(--green); } .blk.late { background: var(--yellow-soft); color: var(--yellow); }
+.sbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); flex: none; }
+.sbar .ttl { font-weight: 600; font-size: 13px; }
+.prompt { width: 300px; flex: none; border-right: 1px solid var(--b20); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.prompt p { font-size: 12.5px; max-width: none; }
+.split { flex: 1; display: flex; min-height: 0; }
+.examlight { --bg: #ffffff; --b05: #f3f4f6; --b10: #ffffff; --b15: #eef0f3; --b20: #e3e6ea; --b25: #d6dae1; --b30: #c3c9d2; --text: #1b1d21; --sec: #3c414a; --muted: #555b64; --faint: #656c78; --accent-text: hsl(205 64% 33%); --accent-faint: hsl(205 64% 50% / .08); --accent-soft: hsl(205 64% 50% / .16); color: var(--text); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--muted); }
+.asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ask { border: 1px solid var(--b25); border-radius: 10px; padding: 12px 14px; background: var(--bg); display: flex; flex-direction: column; gap: 4px; }
+.ask b { font-size: 13px; } .ask span { font-size: 12.5px; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 18px; color: var(--sec); display: flex; flex-direction: column; gap: 6px; max-width: 72ch; }
+@media (max-width: 560px) { h1 { font-size: 24px; } h2 { font-size: 19px; } .page { gap: 40px; } }
+/* Study redesign mock-ups: additions to the kit */
+.col { width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.dayline { display: flex; align-items: baseline; gap: 10px; }
+.dayline h5 { margin: 0; font: 500 16px var(--display); }
+.task { display: grid; grid-template-columns: 14px 18px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid var(--b20); font-size: 13px; position: relative; }
+.task .grip { color: var(--faint); display: grid; }
+.cb { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--b30); display: grid; place-items: center; }
+.cb.done { background: var(--green); border-color: var(--green); color: var(--on-accent); }
+.task.done .t { color: var(--faint); text-decoration: line-through; }
+.task.next { background: var(--accent-faint); border-radius: 8px; border-bottom-color: transparent; box-shadow: inset 0 0 0 1px var(--accent-soft); }
+.task .m { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.task .sub { display: block; font-size: 11.5px; color: var(--accent-text); font-weight: 600; }
+.carry { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--yellow-soft); font-size: 12.5px; }
+.carry b { color: var(--yellow); font-weight: 600; }
+.field { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--b30); background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+.field.sm { height: 22px; font-size: 11.5px; }
+.one { width: 460px; margin: 26px auto 0; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.one h5 { margin: 0; font: 500 22px/1.25 var(--display); }
+.board { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; flex: 1; min-height: 0; }
+.bcol { background: var(--b05); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bcol.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.bcol h6 { margin: 0; font: 600 12px var(--ui); display: flex; justify-content: space-between; } .bcol h6 span { color: var(--muted); font-weight: 400; }
+.bcard { background: var(--b10); border: 1px solid var(--b25); border-radius: 6px; padding: 5px 7px; font-size: 11.5px; line-height: 1.35; } .bcard small { display: block; color: var(--muted); }
+.bcard.done { opacity: .55; text-decoration: line-through; }
+.sbar2 { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-bottom: 1px solid var(--b20); background: var(--accent-faint); flex: none; font-size: 12.5px; }
+.sbar2 .tm { font: 500 14px var(--mono); }
+.pdf { flex: 1; min-height: 0; background: var(--b05); display: flex; justify-content: center; padding-top: 16px; overflow: hidden; }
+.pdfpage { width: 430px; background: var(--b10); border: 1px solid var(--b25); padding: 26px 34px; display: flex; flex-direction: column; gap: 8px; }
+.pdfpage h6 { margin: 0 0 4px; font: 600 13px var(--display); }
+.pdfpage i { display: block; height: 5px; border-radius: 3px; background: var(--b20); } .pdfpage i.s { width: 62%; } .pdfpage i.hl { background: var(--yellow-soft); }
+.rpanel { width: 250px; flex: none; border-left: 1px solid var(--b20); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.planwrap { flex: 1; display: flex; min-height: 0; }
+.planmain { flex: 1; min-width: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; position: relative; }
+.planset { width: 236px; flex: none; border-left: 1px solid var(--b20); padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+.planset label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.verdict { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.phase { display: flex; height: 22px; border-radius: 6px; overflow: hidden; font-size: 11.5px; }
+.phase span { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--accent-soft); color: var(--accent-text); font-weight: 600; border-right: 3px solid var(--accent); }
+.phase span.p2 { background: var(--b20); color: var(--sec); border-color: var(--b30); } .phase span:last-child { border-right: 0; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: var(--b20); border: 1px solid var(--b20); border-radius: 8px; overflow: hidden; }
+.cal div { background: var(--bg); height: 44px; padding: 4px 6px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; justify-content: space-between; }
+.cal div.hd { height: 20px; background: var(--b05); justify-content: center; }
+.cal div b { color: var(--text); font-weight: 600; font-size: 12px; }
+.cal div.off { color: var(--faint); } .cal div.brk { background: repeating-linear-gradient(135deg, var(--b05) 0 6px, var(--bg) 6px 12px); }
+.cal div.now { box-shadow: inset 0 0 0 1.5px var(--accent); } .cal div.sel { background: var(--accent-soft); }
+.cal div.past { opacity: .6; }
+.pop { position: absolute; z-index: 5; width: 216px; background: var(--b10); border: 1px solid var(--b30); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.pop .r { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.toast { position: absolute; left: 18px; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 8px; background: var(--b25); font-size: 12px; box-shadow: var(--shadow); }
+.toast u { color: var(--accent-text); text-decoration: none; font-weight: 600; }
+.wk { display: grid; grid-template-columns: 110px 1fr 130px 96px; gap: 14px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--b20); font-size: 12.5px; }
+.q3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.q3 .card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; } .q3 h5 { margin: 0; font: 500 16px var(--display); }
+.plist { width: 320px; flex: none; border-right: 1px solid var(--b20); padding: 10px 8px; display: flex; flex-direction: column; overflow: hidden; }
+.pi { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; padding: 7px 8px; border-radius: 6px; font-size: 12.5px; } .pi.on { background: var(--accent-soft); }
+.pi .bar { width: 60px; }
+.pdet { flex: 1; padding: 18px 24px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pdet h5 { margin: 0; font: 500 20px var(--display); display: flex; align-items: center; gap: 8px; }
+.fig { display: grid; grid-template-columns: 90px 1fr auto; gap: 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--b20); font-size: 13px; } .fig span:first-child { color: var(--muted); }
+.path { width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 4px; }
+.path .ph { font-size: 12px; color: var(--muted); padding: 8px 0 2px; }
+.node { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; font-size: 13px; } .node.now { background: var(--accent-faint); box-shadow: inset 0 0 0 1px var(--accent-soft); } .node.later { color: var(--faint); }
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px; border: 1px solid var(--b25); border-radius: 10px; background: var(--bg); font-size: 13px; }
+.flow .bx { border: 1px solid var(--b30); background: var(--b10); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; } .flow .bx small { color: var(--muted); font-size: 12px; }
+.flow .bx.rec { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.flow .ar { color: var(--muted); font-size: 12px; display: flex; flex-direction: column; align-items: center; }
+.pane > .study { flex: 1; min-height: 0; }
+/* v2: one system */
+.xh { display: flex; align-items: flex-end; gap: 28px; }
+.xh h4 { margin: 0; font: 500 24px/1.1 var(--display); }
+.xh .when { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.xstat { display: flex; flex-direction: column; gap: 1px; } .xstat b { font: 500 17px/1.2 var(--display); font-variant-numeric: tabular-nums; } .xstat span { font-size: 11.5px; color: var(--muted); }
+.run { display: flex; gap: 2px; height: 6px; } .run i { flex: 1; border-radius: 2px; background: var(--b20); } .run i.p1 { background: var(--accent-soft); } .run i.now { background: var(--accent); } .run i.brk { background: repeating-linear-gradient(135deg, var(--b25) 0 3px, transparent 3px 6px); }
+.runl { display: flex; font-size: 11px; color: var(--faint); margin-top: 4px; } .runl span:nth-child(1) { flex: 11; } .runl span:nth-child(2) { flex: 6; } .runl span:nth-child(3) { flex: 5; }
+.strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.sd { border: 1px solid var(--b20); border-radius: 8px; padding: 6px 9px; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); min-width: 0; }
+.sd b { color: var(--text); font-weight: 600; font-size: 12px; display: flex; justify-content: space-between; } .sd b span { font-weight: 400; color: var(--muted); }
+.sd.on { border-color: var(--accent); background: var(--accent-faint); } .sd.off { border-style: dashed; } .sd .bar { height: 3px; } .sd .bar i { background: var(--green); }
+.sd small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd .ev { color: var(--violet); }
+.home2 { display: grid; grid-template-columns: 1fr 232px; gap: 28px; flex: 1; min-height: 0; }
+.pcard { display: flex; flex-direction: column; gap: 10px; }
+.pcard .pt { display: flex; align-items: baseline; gap: 10px; } .pcard .pt h5 { margin: 0; font: 500 18px var(--display); } 
+.doors { display: flex; gap: 6px; flex-wrap: wrap; }
+.door { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; background: var(--b10); border: 1px solid var(--b25); font-size: 12px; color: var(--text); white-space: nowrap; }
+.door em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; } .door .ico { color: var(--accent-text); }
+.doors.big { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.doors.big .door { height: auto; padding: 10px 12px; flex-direction: column; align-items: flex-start; gap: 3px; white-space: normal; } .doors.big .door b { font-weight: 600; display: flex; gap: 6px; align-items: center; } .doors.big .door em { font-size: 11.5px; }
+.sofar { display: flex; flex-direction: column; gap: 12px; font-size: 12.5px; } .sofar > b { font-weight: 600; } .sofar .r { display: flex; flex-direction: column; gap: 4px; } .sofar .r span { display: flex; justify-content: space-between; color: var(--sec); } .sofar .r em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wrow { display: grid; grid-template-columns: 74px 96px 1fr 70px; gap: 12px; align-items: center; padding: 7px 4px; border-bottom: 1px solid var(--b20); font-size: 12.5px; } .wrow .w { font-weight: 600; } .wrow a { color: var(--text); text-decoration: underline; text-decoration-color: var(--b30); text-underline-offset: 3px; }
+.wrow.open { border-bottom: 0; } .wopen { padding: 2px 0 10px; border-bottom: 1px solid var(--b20); }
+.phl { font-size: 11.5px; color: var(--muted); padding: 8px 4px 2px; }
+table.map { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 720px; } table.map th, table.map td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--b20); } table.map th { color: var(--muted); font-weight: 500; font-size: 12px; } table.map td:first-child { font-weight: 600; white-space: nowrap; }
+.closed { width: 520px; margin: 18px auto 0; display: flex; flex-direction: column; gap: 10px; } .closed h5 { margin: 0; font: 500 22px var(--display); }
+.xstat b, .xh .when, .xh h4 { white-space: nowrap; } .planmain .xh { gap: 18px; }
+</style>
+
+<main class="page">
+  <header class="stack">
+    <span class="kicker">Parallx · mock-ups · 5 December 2026 · second drawing</span>
+    <h1>Study as a harness: one paper, the same doors everywhere</h1>
+    <p class="lede">You were right that the first page patched screens one at a time. This one starts from the system. Study makes nothing of its own. It takes what the other tools already hold for a paper and lays it on a plan.</p>
+    <p>So there is one object, <b>a paper with its doors</b>: Guide, Source, Notes, Flashcards, Problems, Recipes, Quizzes. It looks the same wherever it appears. There are two views of it: <b>by plan</b> (when) and <b>by paper</b> (what). Home is where the two meet, for today. The page follows the route you described, first week, opening the app.</p>
+  </header>
+
+  <section class="decision">
+    <header><span class="kicker">The route, step 1</span><h2>You open Study and land on Home</h2>
+      <p>The exam, where you are in the run, the week, and today’s paper with everything for it one press away. The week strip is 1C and the list is 1A, joined: press a day to see it, drag a task onto a day to move it.</p></header>
+    <div id="r1"></div>
+  </section>
+
+  <section class="decision">
+    <header><span class="kicker">Step 2</span><h2>You press Guide, or Start on a task</h2>
+      <p>The material opens where you stopped, with the task riding along. Unchanged from the first drawing.</p></header>
+    <div id="r2"></div>
+  </section>
+
+  <section class="decision">
+    <header><span class="kicker">Step 3</span><h2>The day closes</h2>
+      <p>What should bring you back tomorrow is a finished day and a clear next one, not a streak. Sunsama ends its day the same way.</p></header>
+    <div id="r3"></div>
+  </section>
+
+  <section class="decision">
+    <header><span class="kicker">The view by plan</span><h2>Plan is the same week, repeated to the exam, on your real calendar</h2>
+      <p>The plan no longer keeps its own idea of your time. It reads Planner: your PTO from 16 December is the break, without entering it twice. Study days appear in Planner as events, and opening one there opens that day here.</p></header>
+    <div id="r4"></div>
+  </section>
+
+  <section class="decision">
+    <header><span class="kicker">The view by paper</span><h2>A paper is the same doors, with room to look</h2>
+      <p>Quizzes made for one paper live on that paper. Quizzes across papers, the Cookbook and past exams sit under Whole exam.</p></header>
+    <div id="r5"></div>
+  </section>
+
+  <section class="stack-lg">
+    <div class="stack"><h2>What each door is tied to</h2>
+      <p>Read in the code today, not run. A door shows only while its tool is turned on, and each tie goes through a contribution point, so Study never names another tool.</p></div>
+    <div class="tablewrap" style="border:1px solid var(--b25);border-radius:10px"><table class="map">
+      <tr><th>Door</th><th>Held by</th><th>Today</th><th>To build</th></tr>
+      <tr><td>Guide, Source</td><td>Your files, sorted to a paper by Study</td><td>Opens at a page</td><td>The viewer telling Study the page you reached</td></tr>
+      <tr><td>Notes</td><td>A canvas page per paper</td><td>Exists, but no door from Home</td><td>The door</td></tr>
+      <tr><td>Problems</td><td>Worksheets; each problem carries its paper</td><td>Opens the paper’s set</td><td>Nothing</td></tr>
+      <tr><td>Quizzes</td><td>Worksheets</td><td>Only coverage quizzes across the whole bank</td><td>A quiz saved to one paper</td></tr>
+      <tr><td>Recipes</td><td>The Cookbook, worked in Worksheets</td><td>Whole-exam only</td><td>A paper’s recipes as a door</td></tr>
+      <tr><td>Flashcards</td><td>Flashcards; cards carry tags and a source file</td><td>Counts reach Study; a deck opens by address</td><td>Tying a paper to its cards</td></tr>
+      <tr><td>Calendar</td><td>Planner; events can carry who made them</td><td>Study only adds a badge to a day</td><td>Reading events as time off; study days as events</td></tr>
+    </table></div>
+  </section>
+
+  <section class="stack-lg">
+    <div class="stack"><h2>What I need from you</h2><p>Three answers.</p></div>
+    <div class="asks">
+      <div class="ask"><b>Is this the system?</b><span>One paper object, the same doors on Home, Plan and Papers. Say what is wrong in it and I redraw before anything is built.</span></div>
+      <div class="ask"><b>Calendar: both ways?</b><span>My pick: Planner events limit the plan, and study days show in Planner. The other option is read only.</span></div>
+      <div class="ask"><b>Study’s own record?</b><span>Still my pick from the first page (5A). These screens need it; the tables become an export.</span></div>
+    </div>
+    <div class="stack"><h3>How it would be tested</h3><p>The route on this page becomes the acceptance probe, written before the build: open Study, land on Home, reach every door of today’s paper, finish a task, see the day close, find the same day in Planner. Run on the app as it is, most of those steps fail.</p></div>
+    <div class="stack"><h3>Set aside</h3>
+      <ul class="plain">
+        <li>A month grid for the plan. A week repeated is one pattern to learn, and it is the same strip as Home.</li>
+        <li>A separate Progress screen. Progress sits on Home (so far) and on each paper.</li>
+        <li>Pills and badges in the header. The exam’s figures are set as type.</li>
+      </ul></div>
+    <div class="stack"><h3>Not known</h3>
+      <ul class="plain">
+        <li>The exam date, the week count and every figure drawn are examples.</li>
+        <li>Nobody has used these screens. The research behind them is listed on the master list.</li>
+        <li>Whether your flashcards are already tagged by paper. If not, the tie needs one pass over them.</li>
+      </ul></div>
+  </section>
+</main>
+
+<script>
+// Icons: run `node .claude/skills/mockups/icons.mjs name name …` and paste its output here.
+const ICONS = {"graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","files":"<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","layout-dashboard":"<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />","square-check-big":"<path d=\"M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344\" /> <path d=\"m9 11 3 3L22 4\" />","table":"<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","chevron-right":"<path d=\"m9 18 6-6-6-6\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />","pause":"<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\" /> <rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","grip-vertical":"<circle cx=\"9\" cy=\"12\" r=\"1\" /> <circle cx=\"9\" cy=\"5\" r=\"1\" /> <circle cx=\"9\" cy=\"19\" r=\"1\" /> <circle cx=\"15\" cy=\"12\" r=\"1\" /> <circle cx=\"15\" cy=\"5\" r=\"1\" /> <circle cx=\"15\" cy=\"19\" r=\"1\" />","ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />","clock":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 6v6l4 2\" />","calendar":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" />","pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />","arrow-right":"<path d=\"M5 12h14\" /> <path d=\"m12 5 7 7-7 7\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","book-open":"<path d=\"M12 7v14\" /> <path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\" />","file":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />","layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" />","list-checks":"<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />","notebook-pen":"<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\" /> <path d=\"M2 6h4\" /> <path d=\"M2 10h4\" /> <path d=\"M2 14h4\" /> <path d=\"M2 18h4\" /> <path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\" />","calendar-days":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M16 14h.01\" /> <path d=\"M8 18h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M16 18h.01\" />"};
+const ic = (n, s = 14) => `<span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] ?? ''}</svg></span>`;
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// ── builders ───────────────────────────────────────────────────────────────
+const win = ({ act = 0, side = '', tabs = [], pane = '', h = 400, cls = '' }) => {
+  const acts = ['files', 'file-text', 'layout-dashboard', 'square-check-big', 'table', 'graduation-cap'];
+  return `<div class="scroller"><div class="win ${cls}" style="--h:${h}px"><div class="win-bar"><i></i><span>File</span><span>Edit</span><span>View</span><span>Tools</span><span>Help</span></div><div class="win-body">
+    <div class="act">${acts.map((a, i) => `<span class="${i === act ? 'on' : ''}">${ic(a, 17)}</span>`).join('')}</div>
+    ${side ? `<div class="side">${side}</div>` : ''}
+    <div class="main"><div class="tabs">${tabs.map((t, i) => `<div class="tab ${i === (tabs.on ?? tabs.length - 1) ? 'on' : ''}">${ic(t[0], 13)}${t[1]}</div>`).join('')}</div><div class="pane">${pane}</div></div>
+  </div></div></div>`;
+};
+const colName = (i) => String.fromCharCode(65 + i);
+/** A grid. cells: { 'B2': ['text', 'classes'] }. widths in px per column. */
+const grid = ({ widths, rows, cells = {}, hotCols = [], hotRows = [] }) => {
+  let h = `<table class="grid"><colgroup><col style="width:34px">${widths.map((w) => `<col style="width:${w}px">`).join('')}</colgroup><tr><th class="rn"></th>${widths.map((_, i) => `<th class="${hotCols.includes(i) ? 'hot' : ''}">${colName(i)}</th>`).join('')}</tr>`;
+  for (let r = 1; r <= rows; r++) {
+    h += `<tr><th class="rn ${hotRows.includes(r) ? 'hot' : ''}">${r}</th>`;
+    for (let c = 0; c < widths.length; c++) {
+      const k = colName(c) + r; const v = cells[k];
+      if (v === null) continue;
+      if (v && v[2]) h += `<td class="${v[1] ?? ''}" colspan="${v[2].c ?? 1}" rowspan="${v[2].r ?? 1}">${v[0]}</td>`;
+      else h += `<td class="${v ? v[1] ?? '' : ''}">${v ? v[0] : ''}</td>`;
+    }
+    h += '</tr>';
+  }
+  return h + '</table>';
+};
+const budget = (sel = 'E7') => {
+  const c = {
+    A1: ['Category', 'h'], B1: ['Jan', 'h n'], C1: ['Feb', 'h n'], D1: ['Mar', 'h n'], E1: ['Quarter', 'h n'],
+    A2: ['Rent'], B2: ['1,850.00', 'n'], C2: ['1,850.00', 'n'], D2: ['1,850.00', 'n'], E2: ['5,550.00', 'n'],
+    A3: ['Groceries'], B3: ['612.40', 'n'], C3: ['580.15', 'n'], D3: ['640.90', 'n'], E3: ['1,833.45', 'n'],
+    A4: ['Transport'], B4: ['148.00', 'n'], C4: ['131.50', 'n'], D4: ['162.25', 'n'], E4: ['441.75', 'n'],
+    A5: ['Utilities'], B5: ['204.31', 'n'], C5: ['219.77', 'n'], D5: ['188.02', 'n'], E5: ['612.10', 'n'],
+    A6: ['Studying'], B6: ['95.00', 'n'], C6: ['95.00', 'n'], D6: ['240.00', 'n'], E6: ['430.00', 'n'],
+    A7: ['Total', 'b'], B7: ['2,909.71', 'n b'], C7: ['2,876.42', 'n b'], D7: ['3,081.17', 'n b'], E7: ['8,867.30', 'n b'],
+  };
+  if (sel === 'range') { for (const k of ['B3', 'C3', 'D3']) c[k][1] += ' rng'; c.B3[1] += ' sel'; }
+  else if (c[sel]) c[sel][1] += ' sel';
+  return c;
+};
+const W = [118, 86, 86, 86, 92, 86, 86, 86];
+const fbar = (name, f) => `<div class="fbar"><span class="name">${name}${ic('chevron-down', 11)}</span><span class="sep"></span><span class="fx">fx</span><span>${f}</span></div>`;
+const sfoot = (stats = '', tabs = ['Budget', 'Notes']) => `<div class="sfoot">${ic('plus', 13)}${tabs.map((t, i) => `<span class="stab ${i === 0 ? 'on' : ''}">${t}</span>`).join('')}<span class="grow"></span>${stats}<span>100%</span></div>`;
+const appToolbar = () => `<div class="toolbar"><span class="ib">${ic('undo-2')}</span><span class="ib">${ic('redo-2')}</span><span class="sep"></span><span class="dd">Number ${ic('chevron-down', 11)}</span><span class="ib">${ic('percent')}</span><span class="sep"></span><span class="ib on">${ic('bold')}</span><span class="ib">${ic('italic')}</span><span class="ib">${ic('underline')}</span><span class="ib">${ic('baseline')}</span><span class="ib">${ic('paint-bucket')}</span><span class="ib">${ic('grid-3x3')}</span><span class="sep"></span><span class="ib">${ic('align-left')}</span><span class="ib">${ic('wrap-text')}</span><span class="ib">${ic('merge')}</span><span class="sep"></span><span class="dd">${ic('sigma')} Sum ${ic('chevron-down', 11)}</span><span class="ib">${ic('arrow-up-down')}</span><span class="ib">${ic('funnel')}</span><span class="ib">${ic('snowflake')}</span><span class="grow"></span><span class="btn sm ghost">${ic('sparkles', 13)} Ask</span><span class="ib">${ic('ellipsis')}</span></div>`;
+const sheetPane = (opts = {}) => `${opts.toolbar ?? appToolbar()}${fbar(opts.name ?? 'E7', opts.f ?? '=SUM(<span class="ref1">E2:E6</span>)')}<div class="gridwrap">${grid({ widths: W, rows: opts.rows ?? 11, cells: opts.cells ?? budget(), hotCols: opts.hotCols ?? [4], hotRows: opts.hotRows ?? [7] })}${opts.over ?? ''}</div>${sfoot(opts.stats ?? '')}`;
+const opt = ({ tag, name, pick, mock, get, cost }) => `<div class="opt"><div class="opt-head"><span class="tag">${tag}</span><h3>${name}</h3>${pick ? `<span class="pick">Claude's pick</span>` : ''}</div>${mock}<div class="opt-notes"><div><b>You get.</b> ${get}</div><div><b>It costs.</b> ${cost}</div></div></div>`;
+const put = (id, opts) => { document.getElementById(id).innerHTML = `<div class="stack-lg">${opts.map(opt).join('')}</div>`; };
+const row = (icon, text, cls = '', count = '') => `<div class="row ${cls}">${ic(icon, 13)}<span>${text}</span>${count ? `<span class="c">${count}</span>` : ''}</div>`;
+
+
+const T = [['graduation-cap', 'Study']];
+const nav = (on) => `<div class="seg">${['Home', 'Plan', 'Papers'].map((n, i) => `<span class="${i === on ? 'on' : ''}">${n}</span>`).join('')}</div>`;
+const runLine = () => `<div><div class="run">${Array.from({ length: 22 }, (_, i) => `<i class="${i === 0 ? 'now' : i === 3 || i === 4 ? 'brk' : i < 11 ? 'p1' : ''}"></i>`).join('')}</div><div class="runl"><span>First pass</span><span>Second pass</span><span>Final month</span></div></div>`;
+const xh = (on) => `<div class="xh"><div><h4>Exam 7</h4><div class="when">Friday 30 April 2027</div></div><span class="grow"></span><div class="xstat"><b>Week 1 of 22</b><span>First pass</span></div><div class="xstat"><b>146</b><span>days to go</span></div><div class="xstat"><b>9 of 14 h</b><span>this week</span></div><span style="width:8px"></span>${nav(on)}</div>${runLine()}`;
+const door = (i, n, f = '') => `<span class="door">${ic(i, 13)}${n}${f ? `<em>${f}</em>` : ''}</span>`;
+const doors = () => `<div class="doors">${door('book-open', 'Guide', 'p. 11 of 31')}${door('file', 'Source')}${door('notebook-pen', 'Notes')}${door('layers', 'Flashcards', '12 due')}${door('square-check-big', 'Problems', '5 of 9')}${door('table', 'Recipes', '2')}${door('list-checks', 'Quizzes')}</div>`;
+const sd = (d, h, sub, o = {}) => `<div class="sd ${o.on ? 'on' : ''} ${o.off ? 'off' : ''}"><b>${d}<span>${h}</span></b>${o.off ? '' : `<span class="bar"><i style="width:${o.pct ?? 0}%"></i></span>`}<small class="${o.ev ? 'ev' : ''}">${sub}</small></div>`;
+const week1 = () => `<div class="strip">${sd('Mon 30', '2 h', 'Venter', { pct: 100 })}${sd('Tue 1', '2 h', 'Venter', { pct: 100 })}${sd('Wed 2', 'Off', 'Day off', { off: true })}${sd('Thu 3', '2 h', 'Venter', { pct: 100 })}${sd('Fri 4', '2 h', 'Venter', { pct: 75 })}${sd('Sat 5', '3 h', 'Mack', { on: true, pct: 28 })}${sd('Sun 6', '3 h', 'Mack')}</div>`;
+const task = (t, m, o = {}) => `<div class="task ${o.done ? 'done' : ''} ${o.next ? 'next' : ''}"><span class="grip">${ic('grip-vertical', 13)}</span><span class="cb ${o.done ? 'done' : ''}">${o.done ? ic('check', 11) : ''}</span><span class="t">${t}</span><span class="m">${m}</span>${o.next ? `<span class="btn pri sm">${ic('play', 11)}Start</span>` : `<span class="ib" style="width:22px;height:22px">${ic('ellipsis', 14)}</span>`}</div>`;
+const one = (id, mock, get, cost) => { document.getElementById(id).innerHTML = `<div class="opt">${mock}<div class="opt-notes"><div><b>You get.</b> ${get}</div><div><b>It rests on.</b> ${cost}</div></div></div>`; };
+const page = () => `<div class="pdfpage"><h6>3. The standard error of the reserve estimate</h6><i></i><i></i><i class="hl"></i><i></i><i class="s"></i><i></i><i></i><i></i><i class="s"></i><i></i><i></i><i></i></div>`;
+
+one('r1', win({ act: 5, h: 630, tabs: T, pane: `<div class="study" style="gap:16px;padding:20px 26px">${xh(0)}${week1()}
+  <div class="home2"><div class="pcard">
+    <div class="dayline"><h5>Today</h5><span class="muted">Saturday · 3 h planned · 50 min done</span><span class="grow"></span><span class="btn ghost sm">${ic('plus', 12)}Add Task</span></div>
+    <div class="pt"><h5>Mack (1994), Chain Ladder</h5><span class="muted">Day 1 of 3 on this paper</span></div>
+    ${doors()}
+    <div class="lst">
+      ${task('Read the guide, pages 1 to 11', '50 min', { done: true })}
+      ${task('Read the guide, pages 12 to 31', '50 min', { next: true })}
+      ${task('Notes: the three assumptions', '25 min')}
+      ${task('Problems, 6 questions', '35 min')}
+      ${task('Flashcards, 12 due', '20 min')}
+    </div>
+    <div class="carry"><b>From Friday</b><span>Venter Factors · problems 3 to 8 · 30 min</span><span class="grow"></span><span class="btn sm">Move to Today</span><span class="btn ghost sm">Tomorrow</span></div>
+  </div><div class="sofar"><b>So far</b>
+    <div class="r"><span>First pass <em>1 of 17 papers</em></span><span class="bar"><i style="width:6%"></i></span></div>
+    <div class="r"><span>Hours <em>9 of 286</em></span><span class="bar"><i style="width:3%"></i></span></div>
+    <div class="r"><span>Problems right <em>14 of 22 tried</em></span><span class="bar"><i style="width:64%;background:var(--green)"></i></span></div>
+    <span class="muted">12 hours to spare before the exam.</span>
+    <span class="grow"></span><span class="btn sm" style="align-self:flex-start">Open Venter Factors</span>
+  </div></div></div>` }),
+  'The paper you are on today, with each thing you need for it as a door carrying its own figure. Tasks tick, reorder, move and take your own additions in place. Other days are a press on the strip.',
+  'Your description of the route. The list is Things and Sunsama; doors with their counts are RemNote; the exam line is The Infinite Actuary and Coaching Actuaries.');
+
+one('r2', win({ act: 5, h: 300, tabs: [['graduation-cap', 'Study'], ['book-open', 'Mack 1994, guide.pdf']], pane: `<div class="sbar2"><span class="ib on">${ic('pause', 14)}</span><span class="tm">18:42</span><span class="muted">of 50 min</span><span class="sep"></span><b>Mack (1994) · read the guide, pages 12 to 31</b><span class="grow"></span><span class="door" style="height:22px">${ic('notebook-pen', 12)}Notes</span><span class="muted">Page 19</span><span class="btn sm">Stop Here</span><span class="btn pri sm">${ic('check', 12)}Done</span></div><div class="pdf">${page()}</div>` }),
+  'A timer, the task, and the paper’s notes one press away, opened beside the guide. Reach page 31 and the task ticks itself with the real minutes; stop early and the rest moves to tomorrow.',
+  'Sunsama’s focus mode and RemNote’s reader beside the notes. Finishing from the page reached is my judgment; no product I read does it.');
+
+one('r3', win({ act: 5, h: 300, tabs: T, pane: `<div class="study" style="gap:16px;padding:20px 26px">${xh(0)}<div class="closed">
+  <span class="muted">Saturday 5 December</span><h5>Done for today</h5>
+  <span>3 h 05 min on Mack (1994). 5 of 5 tasks, 4 of 6 problems right.</span>
+  <span class="muted">Tomorrow: Mack, the guide to page 48, then 8 problems. 3 h.</span>
+  <div style="display:flex;gap:8px"><span class="btn">Redo the 2 Missed</span><span class="btn ghost">See Tomorrow</span></div></div></div>` }),
+  'One honest line on the day and what waits tomorrow. Nothing to tend.',
+  'Sunsama’s daily shutdown. Streaks (RemNote, Duolingo) were set aside: your plan already says what a day is.');
+
+one('r4', win({ act: 5, h: 520, tabs: T, pane: `<div class="planwrap"><div class="planmain" style="padding:20px 22px;gap:12px">${xh(1)}
+  <div class="lst"><div class="phl">First pass, to 14 February</div>
+    <div class="wrow open"><span class="w">Week 1</span><span class="muted">30 Nov</span><span><a>Venter Factors</a>, <a>Mack (1994)</a></span><span class="muted">9 of 14 h</span></div>
+    <div class="wopen">${week1()}</div>
+    <div class="wrow"><span class="w">Week 2</span><span class="muted">7 Dec</span><span><a>Mack (1994)</a>, <a>Clark (2003)</a></span><span class="muted">14 h</span></div>
+    <div class="wrow"><span class="w">Week 3</span><span class="muted">14 Dec</span><span><a>Clark (2003)</a> <span class="ev" style="color:var(--violet)">· PTO from Wednesday</span></span><span class="muted">4 h</span></div>
+    <div class="wrow"><span class="w">Week 4</span><span class="muted">21 Dec</span><span style="color:var(--violet)">PTO, from your calendar</span><span class="muted">0 h</span></div>
+    <div class="wrow"><span class="w">Week 5</span><span class="muted">28 Dec</span><span><span style="color:var(--violet)">PTO to Thursday ·</span> <a>Brosius</a></span><span class="muted">6 h</span></div>
+    <div class="wrow"><span class="w">Week 6</span><span class="muted">4 Jan</span><span><a>Brosius</a>, <a>Hürlimann</a></span><span class="muted">14 h</span></div>
+  </div></div><div class="planset"><b>Plan settings</b>
+    <label>Exam date<span class="field">${ic('calendar', 13)}30 Apr 2027</span></label>
+    <label>Hours a week<span class="field">14</span></label>
+    <label>Time off<span class="field">${ic('calendar-days', 13)}From Planner</span></label>
+    <span class="muted">12 hours to spare.</span>
+    <span class="grow"></span><span class="btn">Replan…</span><span class="faint">Shows what would move first.</span></div></div>` }),
+  'Weeks to the exam in one list. Open a week and it is the strip from Home: press a day for its hours, a day off, or its tasks; drag a task across days. A paper’s name is a door to the paper.',
+  'Rising Fellow’s hours per week, Shovel’s spare hours, Reclaim’s preview. Reading your own calendar for time off is what Parallx can do because Planner is in the same app.');
+
+const pi = (n, pct, on) => `<div class="pi ${on ? 'on' : ''}"><span></span><span>${n}</span><span class="bar"><i style="width:${pct}%"></i></span></div>`;
+const bd = (i, n, f) => `<span class="door"><b>${ic(i, 14)}${n}</b><em>${f}</em></span>`;
+one('r5', win({ act: 5, h: 430, tabs: T, pane: `<div style="padding:20px 26px 0;display:flex;flex-direction:column;gap:16px">${xh(2)}</div><div class="split" style="border-top:1px solid var(--b20);margin-top:14px"><div class="plist" style="width:250px">
+    <div class="side-l" style="padding-left:8px">Section A, reserving</div>
+    ${pi('Venter Factors', 85)}${pi('Mack (1994)', 35, true)}${pi('Clark (2003)', 0)}${pi('Brosius', 0)}${pi('Hürlimann', 0)}
+    <div class="side-l" style="padding-left:8px">Whole exam</div>
+    <div class="pi"><span></span><span>Cookbook</span><span></span></div><div class="pi"><span></span><span>Coverage quizzes</span><span></span></div><div class="pi"><span></span><span>Past exams</span><span></span></div></div>
+  <div class="pdet" style="gap:14px"><h5>Mack (1994), Chain Ladder<span class="grow"></span><span class="btn pri">${ic('play', 12)}Continue the Guide</span></h5>
+    <span class="muted" style="margin-top:-8px">First pass, reading · 50 min of 6 h · in the plan today, tomorrow and Monday</span>
+    <div class="doors big">
+      ${bd('book-open', 'Guide', 'Page 11 of 31')}${bd('file', 'Source', 'The paper, 43 pages')}${bd('notebook-pen', 'Notes', '1 page, changed today')}${bd('layers', 'Flashcards', '18 cards, 12 due')}
+      ${bd('square-check-big', 'Problems', '5 of 9 right, 4 to redo')}${bd('table', 'Recipes', '2 from the Cookbook')}${bd('list-checks', 'Quizzes', 'None yet')}<span class="door" style="border-style:dashed;justify-content:center"><b>${ic('plus', 14)}New Quiz…</b></span>
+    </div></div></div>` }),
+  'Every paper laid out the same way, so you learn it once. Each tile opens the thing itself in its own tool, and its figure is that tool’s own count.',
+  'RemNote’s Practice on every row, Coaching Actuaries’ drill-down, and Apple’s and Microsoft’s list with detail.');
+</script>
