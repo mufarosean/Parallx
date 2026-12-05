@@ -2941,6 +2941,60 @@ If he picks these, pieces B to D above are replaced, and each pick is
 built as its own piece by `ship-piece`, acceptance probe first. No
 drawing has been tried by a person.
 
+**The first drawing rejected too; redrawn as one system, 2026-12-05.**
+His words on the five choices (spelling corrected): "I want a combination
+of both on 1A and C." Of the "146 days to the exam" pill: "This looks
+unprofessional." "Something that is missing is how connected everything
+is to the other tools. For example the calendar planner, how is that
+connected to our actual calendar/planner extension?" "Study at its core
+is a harness. It takes information that already exists and maps it to the
+plan. Your mock-ups lack any unifying feeling. They feel like you are
+overcomplicating." "You have two possible views, a view by plan and a
+view by paper/content. We know that each paper will have study material,
+flashcards, worksheet problems, notes." "I am in my first week of
+studying, I open the app, navigate to Study, and I am taken to the home
+page. Home page lays out information about the exam, week X out of X
+weeks, phase 1, days to exam, progress so far, today's work. Maybe today
+I am studying Mack Chain Ladder, so the information needed is set up. I
+can click notes and be taken to the notes page, I can click material and
+be taken to the source/Rising Fellow material. I can click practice
+problems ... or click cookbook." "If a quiz is for a specific paper, not
+several, it should be tied to that paper." "We are not patching, we are
+building a user experience." "Think what will make a user want to come
+back tomorrow." "You could even probe an ideal user experience, see if
+what you have built aligns."
+
+The second drawing, at the same link (it replaces the five choices):
+one object, a paper with its doors (Guide, Source, Notes, Flashcards,
+Problems, Recipes, Quizzes), drawn the same on Home, Plan and Papers.
+Home: the exam set as type (week 1 of 22, phase, days, hours this week),
+a line of the weeks to the exam, the week as a strip of days, today's
+paper with its doors and its tasks, and "so far". Plan: the weeks to the
+exam as a list, an open week being Home's strip, time off read from
+Planner. Papers: a list, the chosen paper's doors as tiles, quizzes on
+one paper kept on that paper, and a "Whole exam" group for the Cookbook,
+coverage quizzes and past exams. A day that closes with one line and
+tomorrow's. Nothing in it is agreed.
+
+What each door can be tied to (read in code by an Explore agent, not
+run): files open at a page (`editors.openFileEditor` with `reveal`);
+notes are a canvas page per paper (`canvas.openPage`); Worksheets
+problems carry `paper` and open through `openWork`; quizzes are
+`ws_quiz_session` and only the coverage series exists, across the bank;
+the Cookbook is whole-exam, with `recipe_paper` on problems; Flashcards
+cards carry tags and a source file, decks open by place address, and its
+progress provider has no `open`; Planner has events with `sourceProvider`
+and `sourceId`, and a registry (`planner.getRegistry`) with sync
+providers and its data service, of which Study uses only day-load
+badges. To build: the viewer reporting the page reached, a quiz saved to
+one paper, a paper's recipes, a paper tied to its cards, Planner events
+read as time off and study days written as events, each through a
+contribution point.
+
+Asked of him: whether this is the system; calendar both ways (Claude's
+pick) or read only; Study's own record (5A). Proposed: the route on the
+page becomes the acceptance probe.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
