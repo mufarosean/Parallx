@@ -3818,8 +3818,15 @@ real app: 0 problems. The link-after-Back fix has a unit test; the
 other page-first keys and what is forgotten when the Browser is off are
 read in code. One core fix came out of it: F6 stopped dead at a part
 whose first control was hidden (`focusTracker.ts`).
-The keyboard audit on the Browser's screens and the touch-drag probe
-reported 0 before the last edits.
+On the final build: typecheck clean, 10,323 unit tests pass, the
+acceptance probe 124, 21, 9, the touch-drag probe 0. The full keyboard
+audit (605 screens): 0 for F6, Tab, names, focus rings, dialogs and
+dark-theme contrast, and nothing on a Browser screen; 5 items in other
+tools, not looked into and not known to be new: Media Organizer's "5 px"
+and "15 px" segments not reachable by keyboard; light-theme contrast on
+Budget's "$0.00" amount (2.54:1) and its Liabilities chip, and on
+Flashcards' "Copy card id" (4.32:1). The audit was not run on the build
+before this piece, so whether they were there already is not shown.
 
 **Decided for him, to overrule.**
 - Ctrl+S, Ctrl+P, Ctrl+U, Ctrl+G, F3 and Ctrl+Shift+B go to the page
