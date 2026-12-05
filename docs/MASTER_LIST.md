@@ -2807,8 +2807,9 @@ How it was checked:
   (C3); focus fell out of the page after Move to Today (A1) and left the
   minutes field after Enter (A2).
 - Sibling probes: study-plan, study-phases, study-breaks and touch-drag
-  passed on the build before the review's fixes (see below for the final
-  build). The keyboard audit's first run hit a 25-minute cap in its touch
+  passed on the build before the review's fixes and again on the final
+  build (2ccd3e78, the code of 635659e8): 92 of 92, 31 of 31, 25 of 25,
+  touch drags all ok. The keyboard audit's first run hit a 25-minute cap in its touch
   part; the rerun on the final build reached 162 screens, none of
   Study's with a finding, touch 0. Its seed ticks no task, so the
   minutes field and Move to Today were not on any audited screen: those
