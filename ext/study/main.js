@@ -4256,6 +4256,275 @@ function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), t
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 18a: THE DAY — the pure part of Study's own record
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// The arithmetic of a plan kept in Study's own tables (21-record.js reads and
+// writes them): which week of how many today is, the phase on a date, the
+// days to go, what a day comes to (the week rule, less the breaks, unless he
+// set the day), the hours of a week planned and done, a day's tasks in a new
+// order, the tasks left from the days before, whether a day is closed, and
+// the figures of "so far". No database, no DOM, no clock: every date is a
+// local day 'YYYY-MM-DD' handed in, so nothing here depends on the machine's
+// time zone or speed.
+//
+// A plan here is { start, exam, studyDays: { Mon: hours, ... }, breaks:
+// [{ start, end, name }], phases: [{ name, start, end, ... }], days: Map
+// date → { hours (null: the rule's), off, paperId, pinned } }, as
+// stRecPlan gives it. A task is a row of st_tasks as stRecTasks gives it.
+
+/** The kinds a task can be. */
+const ST_TASK_KINDS = ['read', 'notes', 'problems', 'mixed', 'hard', 'cards', 'quiz', 'exam', 'other'];
+
+/** The Monday of a date's week (weeks run Monday to Sunday). */
+const stDayMonday = (iso) => stPlanAddDays(iso, -stPlanWeekdayIndex(iso));
+
+/**
+ * "Week N of M": { n, of }. Weeks are Monday to Sunday; the first is the week
+ * of the plan's start, the last the week of the exam. `n` is 0 before the
+ * plan starts and stays at `of` once the exam's week is past.
+ */
+function stDayWeekOf(start, exam, today) {
+  if (!stPlanDateOf(start) || !stPlanDateOf(exam) || exam < start) return { n: 0, of: 0 };
+  const first = stDayMonday(start);
+  const of = Math.floor(stPlanDaysBetween(first, stDayMonday(exam)) / 7) + 1;
+  if (!stPlanDateOf(today) || today < first) return { n: 0, of };
+  return { n: Math.min(of, Math.floor(stPlanDaysBetween(first, stDayMonday(today)) / 7) + 1), of };
+}
+
+/** The weeks of a plan in order: [{ n, monday, sunday, phase }] (`phase`: the name of the phase on the week's first day inside the plan, '' for none). */
+function stDayWeeks(start, exam, phases = []) {
+  const { of } = stDayWeekOf(start, exam, start);
+  const out = [];
+  for (let i = 0; i < of; i++) {
+    const monday = stPlanAddDays(stDayMonday(start), i * 7);
+    const sunday = stPlanAddDays(monday, 6);
+    const at = monday < start ? start : monday;
+    const phase = stDayPhaseOn(phases, at) || (phases || []).filter((p) => p.start <= sunday && p.end >= monday).sort((a, b) => (a.start < b.start ? -1 : 1))[0] || null;
+    out.push({ n: i + 1, monday, sunday, phase: phase ? String(phase.name || '') : '' });
+  }
+  return out;
+}
+
+/** The phase a date is in (the earliest starting one that holds it), or null. */
+function stDayPhaseOn(phases, date) {
+  const inside = (phases || []).filter((p) => p && p.start && p.end && p.start <= date && date <= p.end);
+  inside.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (Number(a.ord) || 0) - (Number(b.ord) || 0)));
+  return inside[0] || null;
+}
+
+/** Days from today to the exam, never below none. */
+function stDayDaysToGo(exam, today) {
+  if (!stPlanDateOf(exam) || !stPlanDateOf(today)) return 0;
+  return Math.max(0, stPlanDaysBetween(today, exam));
+}
+
+/** The break a date falls in, or null. */
+function stDayBreakOn(breaks, date) {
+  return (breaks || []).find((b) => b && b.start && b.end && b.start <= date && date <= b.end) || null;
+}
+
+/** The week rule's hours for a date: what its weekday is given. */
+function stDayRuleHours(studyDays, date) {
+  return stPlanHours((studyDays || {})[stPlanWeekday(date)]);
+}
+
+/**
+ * What a day comes to: { date, hours, off, paperId, pinned, set, breakName,
+ * inPlan }. The week rule's hours for its weekday, none inside a break, none
+ * outside the plan's dates (the start to the day before the exam); a day he
+ * set (a row of st_plan_days) stands over all of that: its hours when it has
+ * them, off when he took it off. `set` says such a row is there, `pinned`
+ * that it is his and no replan may change it.
+ */
+function stDayEffective(plan, date) {
+  const p = plan || {};
+  const inPlan = !!(p.start && p.exam && p.start <= date && date < p.exam);
+  const brk = inPlan ? stDayBreakOn(p.breaks, date) : null;
+  const own = p.days && typeof p.days.get === 'function' ? p.days.get(date) || null : null;
+  let hours = inPlan && !brk ? stDayRuleHours(p.studyDays, date) : 0;
+  if (own) hours = own.off ? 0 : own.hours === null || own.hours === undefined ? hours : stPlanHours(own.hours);
+  return { date, hours, off: !(hours > 0), paperId: own ? Number(own.paperId) || 0 : 0, pinned: !!(own && own.pinned), set: !!own, breakName: brk && !(own && hours > 0) ? String(brk.name || '') : '', inPlan };
+}
+
+/** The seven days, Monday to Sunday, of the week a date is in. */
+function stDayWeek(plan, date) {
+  const monday = stDayMonday(date);
+  return [0, 1, 2, 3, 4, 5, 6].map((i) => stDayEffective(plan, stPlanAddDays(monday, i)));
+}
+
+/** A task's minutes as they count: what it took once ticked, else what it is planned at. */
+function stDayMinutesOf(task) {
+  const done = task && task.minutesDone;
+  return Math.max(0, Number(done === null || done === undefined ? task && task.minutesPlanned : done) || 0);
+}
+
+/** Is the task ticked? */
+const stDayTaskDone = (task) => !!task && Number(task.doneAt) > 0;
+
+/**
+ * "X of Y h this week": { planned, done, minutes }. Planned is the hours of
+ * the seven days of today's week; done the minutes of the tasks ticked in it
+ * (by the day each was ticked on, its own day when that was not kept), in
+ * hours to two places.
+ */
+function stDayHoursThisWeek(plan, tasks, today) {
+  const week = stDayWeek(plan, today);
+  const from = week[0].date; const to = week[6].date;
+  const planned = stPlanRound(week.reduce((a, d) => a + d.hours, 0));
+  let minutes = 0;
+  for (const t of tasks || []) {
+    if (!stDayTaskDone(t)) continue;
+    const on = t.doneOn || t.date;
+    if (on >= from && on <= to) minutes += stDayMinutesOf(t);
+  }
+  return { planned, done: stPlanRound(minutes / 60), minutes: Math.round(minutes) };
+}
+
+/** A day's tasks in their order (ord, then the order they were made in). */
+function stDayOrdered(tasks) {
+  return (tasks || []).slice().sort((a, b) => (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id)));
+}
+
+/**
+ * A day's tasks after one is put at place `to` (0 first): [{ id, ord }] for
+ * the tasks whose ord changes, numbered 1, 2, 3 in the new order. A place
+ * outside the list is its nearest end; a task not in the list changes
+ * nothing.
+ */
+function stDayReorder(tasks, id, to) {
+  const list = stDayOrdered(tasks);
+  const from = list.findIndex((t) => Number(t.id) === Number(id));
+  if (from < 0) return [];
+  const at = Math.max(0, Math.min(list.length - 1, Math.round(Number(to) || 0)));
+  const [moved] = list.splice(from, 1);
+  list.splice(at, 0, moved);
+  return list.map((t, i) => ({ id: t.id, ord: i + 1 })).filter((x, i) => Number(list[i].ord) !== x.ord);
+}
+
+/** The ord of a task put after every task of `tasks`. */
+function stDayOrdAfter(tasks) {
+  return (tasks || []).reduce((m, t) => Math.max(m, Number(t.ord) || 0), 0) + 1;
+}
+
+/**
+ * The tasks left from the days before `today`: not ticked, oldest day first,
+ * each day in its order. Nothing is dropped and nothing is moved: they stay
+ * until he ticks them or sends them somewhere.
+ */
+function stDayCarried(tasks, today) {
+  return (tasks || []).filter((t) => t.date < today && !stDayTaskDone(t))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id))));
+}
+
+/** The day is closed: it has tasks and every one is ticked. */
+function stDayClosed(tasks) {
+  const list = tasks || [];
+  return list.length > 0 && list.every(stDayTaskDone);
+}
+
+/** The next day after `after` with hours, before the exam; '' when there is none. */
+function stDayNextStudyDay(plan, after) {
+  if (!plan || !plan.exam || !stPlanDateOf(after)) return '';
+  for (let d = stPlanAddDays(after, 1); d < plan.exam; d = stPlanAddDays(d, 1)) if (stDayEffective(plan, d).hours > 0) return d;
+  return '';
+}
+
+/** The plan's hours in all: every day from the start to the day before the exam. */
+function stDayPlanHours(plan) {
+  if (!plan || !plan.start || !plan.exam || !(plan.start < plan.exam)) return 0;
+  let sum = 0;
+  for (let d = plan.start; d < plan.exam; d = stPlanAddDays(d, 1)) sum += stDayEffective(plan, d).hours;
+  return stPlanRound(sum);
+}
+
+/**
+ * "So far": { papers, papersDone, hours, hoursDone, tasks, tasksDone }. A
+ * paper is done when the plan gives it tasks and every one is ticked; the
+ * hours done are the ticked tasks' minutes; the hours are the plan's own.
+ * `papers` are the subject's papers ([{ id }]), `tasks` every task of the
+ * plan.
+ */
+function stDaySoFar(plan, papers, tasks) {
+  const list = tasks || [];
+  const by = new Map();
+  for (const t of list) {
+    const id = Number(t.paperId) || 0;
+    if (!id) continue;
+    const c = by.get(id) || { n: 0, done: 0 };
+    c.n += 1; if (stDayTaskDone(t)) c.done += 1;
+    by.set(id, c);
+  }
+  const all = (papers || []).filter((p) => !p.removed);
+  const minutes = list.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+  return {
+    papers: all.length,
+    papersDone: all.filter((p) => { const c = by.get(Number(p.id)); return !!c && c.n > 0 && c.done === c.n; }).length,
+    hours: stDayPlanHours(plan),
+    hoursDone: stPlanRound(minutes / 60),
+    tasks: list.length,
+    tasksDone: list.filter(stDayTaskDone).length,
+  };
+}
+
+/**
+ * A task from the words a plan wrote for it ("Read Mack (1994), pages 4 to
+ * 7"): { kind, title, paper (the paper's name, '' for none), from, to, count
+ * }. Words that say nothing Study knows are kind 'other' with the words as
+ * they are: nothing is dropped.
+ */
+function stDayTaskFromWords(words) {
+  const title = String(words ?? '').trim();
+  const t = stTodayTarget(title);
+  if (!t) return { kind: 'other', title, paper: '', from: 0, to: 0, count: 0 };
+  let from = Number(t.from) || 0; let to = Number(t.to) || 0;
+  if (t.kind === 'read' || t.kind === 'notes') {
+    const m = /, (?:pages (\d+) to (\d+)|p\. (\d+))(?:, continued)?$/.exec(title);
+    if (m) { from = Number(m[1] || m[3]); to = Number(m[2] || m[3]); }
+  }
+  if (t.kind === 'quiz') { from = Number(t.index) || 0; to = Number(t.of) || 0; }
+  return { kind: t.kind, title, paper: t.kind === 'exam' ? '' : String(t.unit || ''), from, to, count: Number(t.count) || 0 };
+}
+
+/**
+ * The words of a task known only by what it was (the id of an old tick or
+ * move: "read|Mack (1994)", "mixed", "exam|Practice Exam 1#2"), for when the
+ * plan that held its words cannot be read.
+ */
+function stDayWordsOfId(id) {
+  const s = String(id ?? '').replace(/#\d+$/, '');
+  const i = s.indexOf('|');
+  const kind = i < 0 ? s : s.slice(0, i); const name = i < 0 ? '' : s.slice(i + 1);
+  if (kind === 'read' && name) return `Read ${name}`;
+  if (kind === 'notes' && name) return `Notes on ${name}`;
+  if (kind === 'problems' && name) return `Problems on ${name}`;
+  if (kind === 'exam' && name) return `Practice exam: ${name}`;
+  if (s === 'mixed') return 'Problems, mixed';
+  if (s === 'hard') return 'The hard ones';
+  return s;
+}
+
+/**
+ * The week rule of an old plan's Week rows as weekday → hours: each weekday's
+ * hours in the plan he follows, from the blocks that hold on `on` (a block
+ * with dates counts only while `on` is inside them).
+ */
+function stDayRuleFromBlocks(blocks, following, on) {
+  const key = String(following || 'Standard').toLowerCase();
+  const out = {};
+  for (const wd of ST_PLAN_WEEKDAYS) {
+    let h = 0;
+    for (const w of blocks || []) {
+      if (!w || !Array.isArray(w.days) || !w.days.includes(wd)) continue;
+      if ((w.from && on && on < w.from) || (w.until && on && on > w.until)) continue;
+      h += stPlanHours(w[key]);
+    }
+    if (h > 0) out[wd] = stPlanRound(h);
+  }
+  return out;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 18: TODAY — the pure part
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -5887,6 +6156,897 @@ async function stWeakConcepts({ limit = 50 } = {}) {
   });
   list.sort((a, b) => (rank[a.state] - rank[b.state]) || (a.mastery - b.mastery) || (a.lastAnsweredAt - b.lastAnsweredAt));
   return list.slice(0, Math.max(1, Number(limit) || 50));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 21b: THE RECORD'S IMPORT — what was kept before, carried over
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// Fills Study's own record (21-record.js) from where things were kept: a
+// subject's Units, Notes, Materials and Work Log databases and a plan's four
+// (read through the door, by way of what 27-subjects.js and 29-plans.js have
+// read), and Study's own st_task_marks, st_task_moves, st_work_rows and
+// st_subject_logs. It only reads the canvas: no page or database is made,
+// written or deleted here.
+//
+//   papers   pulled one way, again whenever a subject's databases change
+//            (they stay the canvas's until the Papers piece): a Units row is
+//            a paper (by src_row), its Material cell the paper's files, its
+//            Notes row the notes page, Materials the whole exam's files.
+//   log      the Work Log's rows, by the row they came from (src_row). A row
+//            of a ticked task comes over once: from then on a tick's row is
+//            the record's own.
+//   plans    once each, when 29-plans.js has read the plan and nothing is
+//            waiting to be read again: its dates, the week rule, its phases
+//            and breaks, the days that differ from the rule, and every day's
+//            Tasks, one row a task (stTodayParts, stTodayTarget,
+//            stTodayMinutes), with the ticks and the moves kept the old way.
+//            All of it in one batch that sets imported_at, keyed by
+//            legacy_key: a second run changes nothing.
+//
+// A database missing or in the Trash: what Study's own tables hold comes over
+// (ticks with their words, moves, the log values Study last wrote, paper
+// names from the questions), st_import says 'partial' with the reason, and
+// the import runs again when anything changes, until it is whole.
+
+/** The import's run in order, its timer and how often it has waited for a plan to be read. */
+const _stRecImport = { chain: Promise.resolve(), timer: 0, waits: 0 };
+
+const ST_REC_IMPORT_WAITS = 40;
+
+async function stRecImportNote(key, state, note = '') {
+  const was = await db.get('SELECT state, note FROM st_import WHERE key = ?', [key]);
+  if (was && was.state === state && was.note === note) return false;
+  await db.run('INSERT OR REPLACE INTO st_import (key, state, note, at) VALUES (?, ?, ?, ?)', [key, state, note, stNow()]);
+  return true;
+}
+
+/** A database through the door: { info, reason } ('' when it can be read). */
+async function stRecImportDb(door, id, what) {
+  if (!door) return { info: null, reason: 'This version of Parallx has no canvas databases to read.' };
+  if (!id) return { info: null, reason: `It has no ${what}.` };
+  let info = null;
+  try { info = await door.get(id); } catch { info = null; }
+  if (!info) return { info: null, reason: `Its ${what} is gone.` };
+  if (info.trashed) return { info, reason: `Its ${what} is in the Trash.` };
+  return { info, reason: '' };
+}
+
+/** The slot of a ticked task's log row kept the old way ('task:<plan>|<date>|<task id>'): the task's own once it is in the record. */
+async function stRecImportTaskSlot(legacySlot) {
+  const legacy = String(legacySlot).replace(/^task:/, '');
+  const planId = Number(legacy.split('|')[0]) || 0;
+  const t = await db.get('SELECT id FROM st_tasks WHERE plan_id = ? AND legacy_key = ?', [planId, legacy]);
+  return t ? `task:${t.id}` : `task:${legacy}`;
+}
+
+/** One Work Log row (its cells by name) as a row of st_work_log, or null when it has no day. */
+function stRecImportLogEntry(values, paperBySrc) {
+  const raw = stPlanCell(values, 'Date');
+  const zoned = typeof raw === 'string' && /T.*(Z|[+-]\d{2}:?\d{2})$/.test(raw);
+  const day = zoned ? stPlanLocalDate(raw) : stPlanDateOf(raw);
+  if (!day) return null;
+  const units = stWorkCellKey('Unit', stPlanCell(values, 'Unit'));
+  const right = stPlanCell(values, 'Right');
+  return {
+    day, paperId: units.map((u) => paperBySrc.get(u)).find(Boolean) || 0,
+    minutes: stPlanHours(stPlanCell(values, 'Minutes')), items: Math.max(0, Math.floor(Number(stPlanCell(values, 'Items')) || 0)),
+    right: right === null || right === undefined || right === '' ? null : Math.max(0, Math.floor(Number(right) || 0)),
+    kind: stSubjectText(stPlanCell(values, 'Kind')), tool: stSubjectText(stPlanCell(values, 'Tool')), origin: stSubjectText(stPlanCell(values, 'Origin')) || 'App',
+  };
+}
+
+/**
+ * One subject: its papers and their files pulled from the canvas, its Work
+ * Log carried over. Returns { changed, partial (the reason, '' when whole),
+ * waiting (its databases are not read yet) }.
+ */
+async function stRecImportSubject(row, token) {
+  const subject = stRowToSubject(row);
+  const door = stSubjectDoor();
+  const live = _stSubjects.get(subject.id) || null;
+  if (door && live && !live.synced) return { changed: false, partial: '', waiting: true };
+  const live2 = () => { if (!stIsCurrent(token)) throw stStoppedError(); };
+  let changed = false;
+  const reasons = [];
+  const root = stWorkspaceRoot();
+
+  // ── Papers ──
+  const units = await stRecImportDb(door, subject.unitsDb, 'Units database');
+  live2();
+  if (!units.reason) {
+    const rows = ((await door.listRows(subject.unitsDb)) || []).filter((r) => String(r.title || '').trim());
+    const notes = await stRecImportDb(door, subject.notesDb, 'Notes database');
+    const noteRows = !notes.reason ? (await door.listRows(subject.notesDb).catch(() => null)) : null;
+    live2();
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]; const v = r.values || {};
+      const order = stPlanCell(v, 'Order');
+      const pages = Math.floor(Number(stPlanCell(v, 'Guide Pages')) || 0);
+      const note = noteRows ? noteRows.find((n) => stSubjectSameName(String(n.title || ''), r.title)) : null;
+      const paper = {
+        srcRow: r.pageId, name: String(r.title).trim(), section: stSubjectText(stPlanCell(v, 'Section')),
+        ord: order !== undefined && order !== null && order !== '' && Number.isFinite(Number(order)) ? Number(order) : 100000 + i,
+        weight: Number(stPlanCell(v, 'Weight')) || 0, guidePages: pages, alsoCalled: stSubjectText(stPlanCell(v, ST_PROGRESS_ALSO)), sourceUrl: stSubjectText(stPlanCell(v, 'Source')),
+        ...(noteRows ? { notesPageId: note ? note.pageId : '' } : {}),
+      };
+      const up = await stRecPaperUpsert(subject.id, paper);
+      changed = up.changed || changed;
+      const files = stUnitItems(stUnitCell(r), root).map((it) => (it.kind === 'page'
+        ? { kind: 'notes', pageId: it.id, label: it.name }
+        : { kind: stMaterialPaperKind(it.name), path: it.rel || it.abs, label: it.name, pages: stMaterialPaperKind(it.name) === 'guide' && stMaterialExt(it.name) === 'pdf' ? pages : 0 }));
+      changed = (await stRecPaperFilesSet(subject.id, up.id, files)) || changed;
+      live2();
+    }
+    changed = (await stRecPapersRemovedExcept(subject.id, rows.map((r) => r.pageId))) > 0 || changed;
+    // The whole exam's files, while its Materials database can be read (a subject without one has none).
+    if (subject.materialsDb) {
+      const mats = await stRecImportDb(door, subject.materialsDb, 'Materials database');
+      if (!mats.reason) changed = (await stRecPaperFilesSet(subject.id, 0, (await stSubjectWholeFiles(subject)).map((f) => ({ kind: f.kind || 'other', path: f.rel || f.path, label: f.name })))) || changed;
+      else reasons.push(mats.reason);
+    }
+  } else {
+    reasons.push(units.reason);
+    // The papers Study's own tables name: the questions' labels, each once, where the record has none of that name.
+    const names = [];
+    for (const q of await db.all('SELECT provider_ref FROM st_questions WHERE provider_id = ? ORDER BY id', [stSubjectProviderId(subject.id)])) {
+      const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '').trim();
+      if (name && !names.some((n) => stSubjectSameName(n, name))) names.push(name);
+    }
+    const have = await stRecPapers(subject.id, { removed: true });
+    let next = have.reduce((m, p) => Math.max(m, p.ord), 0);
+    for (const name of names) {
+      if (have.some((p) => stSubjectSameName(p.name, name))) continue;
+      next += 1;
+      changed = (await stRecPaperUpsert(subject.id, { name, ord: next })).changed || changed;
+    }
+  }
+  live2();
+
+  // ── The Work Log ──
+  const paperBySrc = new Map((await stRecPapers(subject.id, { removed: true })).filter((p) => p.srcRow).map((p) => [p.srcRow, p.id]));
+  const recs = await db.all('SELECT * FROM st_work_rows WHERE subject_id = ?', [subject.id]);
+  const sessions = await db.all('SELECT * FROM st_subject_logs WHERE subject_id = ?', [subject.id]);
+  const recByRow = new Map(recs.filter((r) => r.row_id).map((r) => [r.row_id, r]));
+  const sessionByRow = new Map(sessions.filter((r) => r.row_id).map((r) => [r.row_id, r]));
+  const first = !Number(row.imported_at);
+  const has = new Map((await db.all("SELECT * FROM st_work_log WHERE subject_id = ? AND src_row <> ''", [subject.id])).map((r) => [r.src_row, r]));
+  const ops = [];
+  /** One row from the canvas (or from what Study last wrote of it), keyed by the row it came from. */
+  const take = async (srcRow, values, { fromRecordOnly = false } = {}) => {
+    const e = stRecImportLogEntry(values, paperBySrc);
+    if (!e) return;
+    const rec = recByRow.get(srcRow) || null;
+    const ses = sessionByRow.get(srcRow) || null;
+    const tasks = !!rec && rec.source === ST_WORK_TASKS;
+    // A ticked task's row comes over once; after that the record's own tick writes it.
+    if (tasks && !first) return;
+    const source = rec ? rec.source : ses ? 'study:session' : 'manual';
+    let slot = tasks ? await stRecImportTaskSlot(rec.unit_row) : ses ? `session:${ses.session_id}` : !rec ? `row:${srcRow}` : '';
+    if (!slot && !e.paperId) slot = `row:${srcRow}`;
+    const his = rec ? (rec.his ? 1 : 0) : ses ? 0 : 1;
+    const was = has.get(srcRow);
+    if (!was) {
+      ops.push({ sql: 'INSERT OR IGNORE INTO st_work_log (subject_id, paper_id, day, source, slot, kind, tool, minutes, items, right_n, origin, his, src_row) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', params: [subject.id, e.paperId, e.day, source, slot, e.kind, e.tool, e.minutes, e.items, e.right, e.origin, his, srcRow] });
+      return;
+    }
+    // A row the record already has: followed while it is the canvas's to say (never a task's, never from memory alone).
+    if (fromRecordOnly || was.source === ST_WORK_TASKS) return;
+    const want = { paper_id: e.paperId, day: e.day, kind: e.kind, tool: e.tool, minutes: e.minutes, items: e.items, right_n: e.right, origin: e.origin, his };
+    const cols = Object.keys(want).filter((k) => String(was[k]) !== String(want[k]));
+    if (cols.length) ops.push({ sql: `UPDATE OR IGNORE st_work_log SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, params: [...cols.map((k) => want[k]), was.id] });
+  };
+  let logWhole = !subject.logDb;
+  if (subject.logDb) {
+    const log = await stRecImportDb(door, subject.logDb, 'Work Log');
+    if (!log.reason) {
+      const rows = (await door.listRows(subject.logDb)) || [];
+      live2();
+      for (const r of rows) await take(r.pageId, r.values || {});
+      // A row he took out of the Work Log leaves the record too (a tick's row is the record's own and stays).
+      const there = new Set(rows.map((r) => r.pageId));
+      for (const [src, was] of has) if (!there.has(src) && was.source !== ST_WORK_TASKS) ops.push({ sql: 'DELETE FROM st_work_log WHERE id = ?', params: [was.id] });
+      logWhole = true;
+    } else {
+      reasons.push(log.reason);
+      // What Study last wrote there, from its own tables.
+      for (const r of [...recs, ...sessions]) if (r.row_id) await take(r.row_id, stParseJson(r.written_json, {}) || {}, { fromRecordOnly: true });
+    }
+  }
+  if (logWhole && first) ops.push({ sql: 'UPDATE st_subjects SET imported_at = ? WHERE id = ? AND imported_at = 0', params: [stNow() || 1, subject.id] });
+  live2();
+  if (ops.length) { await db.runAll(ops); changed = true; }
+  const partial = reasons.join(' ');
+  await stRecImportNote(`subject:${subject.id}`, partial ? 'partial' : 'done', partial);
+  return { changed, partial, waiting: false };
+}
+
+/** The statements that put one task in the record, by its legacy key (a second run adds nothing). */
+function stRecImportTaskOp(planId, t) {
+  return {
+    sql: 'INSERT OR IGNORE INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, minutes_done, done_at, done_on, ord, placed_by, pinned, carried_from, phase_id, legacy_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT id FROM st_plan_phases WHERE plan_id = ? AND name = ? ORDER BY ord, id LIMIT 1), 0), ?, ?)',
+    params: [planId, t.date, t.paperId, t.kind, t.title, t.from, t.to, t.count, t.minutes, t.minutesDone, t.doneAt, t.doneOn, t.ord, t.moved ? 'user' : 'study', t.moved ? 1 : 0, t.carriedFrom, planId, t.phase || '', t.legacy, stNow()],
+  };
+}
+
+/** A ticked task's row in the work log, for a task just imported: the row carried from the Work Log when there is one (given the task's slot), else one made from the tick. */
+function stRecImportTickOps(planId, subjectId, t) {
+  const slot = `task:${t.legacy}`;
+  return [
+    { sql: "UPDATE OR IGNORE st_work_log SET slot = 'task:' || (SELECT id FROM st_tasks WHERE plan_id = ? AND legacy_key = ?) WHERE subject_id = ? AND source = ? AND slot = ? AND EXISTS (SELECT 1 FROM st_tasks WHERE plan_id = ? AND legacy_key = ?)", params: [planId, t.legacy, subjectId, ST_REC_TASKS, slot, planId, t.legacy] },
+    {
+      sql: "INSERT INTO st_work_log (subject_id, paper_id, day, source, slot, kind, tool, minutes, items, origin) SELECT ?, t.paper_id, ?, ?, 'task:' || t.id, ?, 'Study', ?, 0, 'App' FROM st_tasks t WHERE t.plan_id = ? AND t.legacy_key = ? AND t.done_at > 0 AND NOT EXISTS (SELECT 1 FROM st_work_log w WHERE w.subject_id = ? AND w.source = ? AND w.slot = 'task:' || t.id)",
+      params: [subjectId, t.doneOn || t.date, ST_REC_TASKS, ST_REC_KIND_WORDS[t.kind] || 'Tasks', t.minutesDone === null ? t.minutes : t.minutesDone, planId, t.legacy, subjectId, ST_REC_TASKS],
+    },
+  ];
+}
+
+/**
+ * One plan, once. Returns 'done' (it was imported before, or is now),
+ * 'waiting' (29-plans.js has not read it yet, or is about to read it again)
+ * or 'partial' (its databases cannot be read: the ticks and moves Study
+ * holds came over, the rest waits).
+ */
+async function stRecImportPlan(row, token, today = stPlanToday()) {
+  if (Number(row.imported_at)) return 'done';
+  const planId = Number(row.id);
+  const subjectId = Number(row.subject_id) || 0;
+  const door = stSubjectDoor();
+  const live = _stPlans.get(planId) || null;
+  if (door && (!live || !live.synced || (live.dirty && !live.problem))) return 'waiting';
+  const papers = await stRecPapers(subjectId, { removed: true });
+  const paperOf = (name) => { const p = name ? papers.find((x) => stSubjectSameName(x.name, name)) : null; return p ? p.id : 0; };
+  const marks = new Map((await db.all('SELECT * FROM st_task_marks WHERE plan_id = ?', [planId])).map((m) => [stTodayMarkKey(planId, m.date, m.task), m]));
+  const moves = new Map((await db.all('SELECT * FROM st_task_moves WHERE plan_id = ?', [planId])).map((m) => [stTodayMoveKey(planId, m.date, m.task), m]));
+  const taskOf = (words, date, legacy, minutes, ord, phase) => {
+    const w = stDayTaskFromWords(words);
+    const mark = marks.get(legacy) || null;
+    const move = moves.get(legacy) || null;
+    const to = move && stPlanDateOf(move.to_date) && move.to_date !== date ? move.to_date : '';
+    return {
+      legacy, date: to || date, carriedFrom: to ? date : '', moved: !!to, kind: w.kind, title: w.title, paperId: paperOf(w.paper), from: w.from, to: w.to, count: w.count,
+      minutes, minutesDone: mark ? (mark.minutes === null || mark.minutes === undefined ? minutes : Number(mark.minutes) || 0) : null,
+      doneAt: mark ? Number(mark.done_at) || stNow() || 1 : 0, doneOn: mark ? String(mark.on_day || mark.date || date) : '',
+      // A task moved to a day comes after that day's own, in the order it was moved from.
+      ord: to ? 1000 + ord : ord, phase,
+    };
+  };
+  const ok = !!door && !!live && !live.problem && !!live.rules && stPlanHasStretch(live.rules) && Array.isArray(live.days);
+  const tasks = [];
+  const used = new Set();
+  let moved = 0;
+  if (ok) {
+    for (const d of live.days) {
+      const parts = stTodayParts(live.tasks && live.tasks.get(d.date));
+      const ids = stTodayIdsOf(parts);
+      const mins = stTodayMinutes(parts, d.planned);
+      parts.forEach((words, i) => {
+        const legacy = stTodayMarkKey(planId, d.date, ids[i]);
+        used.add(legacy);
+        const t = taskOf(words, d.date, legacy, mins[i], i + 1, d.phase || '');
+        if (t.moved) { moved += 1; t.ord = 1000 + moved; }
+        tasks.push(t);
+      });
+    }
+  }
+  // A tick whose task the plan no longer holds (or cannot say): the tick's own words, done on its day. Nothing is dropped.
+  for (const [legacy, m] of marks) {
+    if (used.has(legacy)) continue;
+    used.add(legacy);
+    tasks.push(taskOf(String(m.words || '') || stDayWordsOfId(m.task), m.date, legacy, Number(m.minutes) || 0, 500 + tasks.length, ''));
+  }
+  // A move whose task cannot be read from the plan: known by what it was, on the day he sent it to.
+  if (!ok) for (const [legacy, m] of moves) {
+    if (used.has(legacy)) continue;
+    used.add(legacy);
+    tasks.push(taskOf(stDayWordsOfId(m.task), m.date, legacy, 0, 500 + tasks.length, ''));
+  }
+  const ops = tasks.map((t) => stRecImportTaskOp(planId, t));
+  for (const t of tasks) if (t.doneAt && subjectId) ops.push(...stRecImportTickOps(planId, subjectId, t));
+  if (!ok) {
+    const reason = !door ? 'This version of Parallx has no canvas databases to read.' : live.problem || 'Its dates make no plan yet.';
+    if (!stIsCurrent(token)) throw stStoppedError();
+    if (ops.length) await db.runAll(ops);
+    await stRecImportNote(`plan:${planId}`, 'partial', reason);
+    return 'partial';
+  }
+  const rules = live.rules;
+  const spans = rules.phases.filter(stPlanSpanValid);
+  const breaks = spans.filter((s) => s.kind === 'Rest' || s.kind === 'Holiday').map((s) => ({ name: s.name, start: s.start, end: s.end }));
+  const on = today >= rules.start && today < rules.exam ? today : rules.start;
+  const studyDays = stDayRuleFromBlocks(rules.week, rules.following, on);
+  const rule = { start: rules.start, exam: rules.exam, studyDays, breaks, days: new Map() };
+  const head = [
+    { sql: 'DELETE FROM st_plan_phases WHERE plan_id = ?', params: [planId] },
+    { sql: "DELETE FROM st_plan_breaks WHERE plan_id = ? AND source = 'user'", params: [planId] },
+    ...spans.filter((s) => s.kind === 'Study').sort(stPlanByStart).map((s, i) => ({ sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, ?, ?)', params: [planId, s.name, s.work || '', s.start, s.end, Math.floor(Number(s.items) || 0), i + 1] })),
+    ...breaks.map((b) => ({ sql: "INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source) VALUES (?, ?, ?, ?, 'user')", params: [planId, b.name, b.start, b.end] })),
+  ];
+  // A day that is not what the rule gives: one he changed (pinned), or one the old plan had otherwise (a dated block, a day gone by).
+  for (const d of live.days) {
+    const eff = stDayEffective(rule, d.date).hours;
+    const planned = stPlanHours(d.planned);
+    if (!d.kept && Math.abs(eff - planned) < 0.005) continue;
+    head.push({ sql: 'INSERT OR IGNORE INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned) VALUES (?, ?, ?, ?, 0, ?)', params: [planId, d.date, planned, planned > 0 ? 0 : 1, d.kept ? 1 : 0] });
+  }
+  const order = papers.filter((p) => !p.removed).map((p) => p.id);
+  const hoursWeek = stPlanRound(Object.values(studyDays).reduce((a, h) => a + h, 0));
+  const tail = [
+    { sql: 'UPDATE st_plans SET start_date = ?, exam_date = ?, hours_week = ?, study_days_json = ?, paper_order_json = ?, imported_at = ? WHERE id = ? AND imported_at = 0', params: [rules.start, rules.exam, hoursWeek, stJsonCol(studyDays, '{}'), stJsonCol(order, '[]'), stNow() || 1, planId] },
+    { sql: "INSERT OR REPLACE INTO st_import (key, state, note, at) VALUES (?, 'done', '', ?)", params: [`plan:${planId}`, stNow()] },
+  ];
+  if (!stIsCurrent(token)) throw stStoppedError();
+  // Not imported meanwhile by another run.
+  const again = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [planId]);
+  if (!again || Number(again.imported_at)) return 'done';
+  await db.runAll([...head, ...ops, ...tail]);
+  return 'imported';
+}
+
+/**
+ * Carry everything over that is not carried yet, and pull the papers again.
+ * Safe to run as often as it is asked: a subject or a plan already in the
+ * record is not imported again. Returns { changed, partial: [keys], waiting
+ * }. Runs one at a time (stRecordImportSoon is the way to ask from an event).
+ */
+async function stRecordImport(token = stActivation(), { today = stPlanToday() } = {}) {
+  if (!stIsCurrent(token)) return { changed: false, partial: [], waiting: false };
+  let changed = await stRecSweep();
+  const partial = [];
+  let waiting = false;
+  for (const row of await db.all('SELECT * FROM st_subjects ORDER BY created_at, id')) {
+    if (!stIsCurrent(token)) return { changed, partial, waiting };
+    const r = await stRecImportSubject(row, token);
+    changed = r.changed || changed;
+    waiting = r.waiting || waiting;
+    if (r.partial) partial.push(`subject:${row.id}`);
+  }
+  for (const row of await db.all('SELECT * FROM st_plans ORDER BY created_at, id')) {
+    if (!stIsCurrent(token)) return { changed, partial, waiting };
+    const state = await stRecImportPlan(row, token, today);
+    if (state === 'imported') changed = true;
+    if (state === 'waiting') waiting = true;
+    if (state === 'partial') { partial.push(`plan:${row.id}`); changed = true; }
+  }
+  if (changed && stIsCurrent(token)) stRecordChanged('import');
+  return { changed, partial, waiting };
+}
+
+/** Ask for an import run shortly, after the one in flight: many asks come to one run. While a plan is not read yet it looks again by itself, a bounded number of times. */
+function stRecordImportSoon(token = stActivation(), delay = 250) {
+  if (!stIsCurrent(token)) return;
+  clearTimeout(_stRecImport.timer);
+  _stRecImport.timer = setTimeout(() => {
+    const run = async () => {
+      if (!stIsCurrent(token)) return;
+      try {
+        const r = await stRecordImport(token);
+        if (!r.waiting) _stRecImport.waits = 0;
+        else if (_stRecImport.waits < ST_REC_IMPORT_WAITS) { _stRecImport.waits += 1; stRecordImportSoon(token, 1500); }
+      } catch (err) {
+        if (!stIsStopped(err) && stIsCurrent(token)) console.warn('[Study] the record could not be carried over:', err && err.message);
+      }
+    };
+    _stRecImport.chain = _stRecImport.chain.then(run, run);
+  }, delay);
+}
+
+/** Carry the record over for this activation, and again whenever a subject's or a plan's databases were read anew (and when an old-way plan is made). */
+function registerRecordImport(context, token = stActivation()) {
+  if (!stIsCurrent(token)) return;
+  context.subscriptions.push(onDataChanged(() => stRecordImportSoon(token)));
+  stRecordImportSoon(token, 0);
+}
+
+/** Stop (deactivate): no run waits, nothing more is written. */
+function stRecordImportReset() {
+  clearTimeout(_stRecImport.timer);
+  _stRecImport.timer = 0;
+  _stRecImport.waits = 0;
+  _stRecImport.chain = Promise.resolve();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 21: THE RECORD — Study's own tables for papers, plans, days and tasks
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// The one place that reads and writes st_papers, st_paper_files, st_plans'
+// own settings, st_plan_phases, st_plan_days, st_plan_breaks, st_tasks and
+// st_work_log (migration study_014). No canvas page or database is touched
+// from here. What he places stays placed: a task he adds or moves is
+// placed_by 'user' and pinned, a day he sets is pinned; nothing here moves a
+// task on its own. A tick is the task's own (done_at, done_on, minutes_done)
+// and has one row in the work log (source 'study:tasks', slot 'task:<id>'),
+// which an untick takes out again unless he changed that row (`his`).
+// Every write ends in stRecordChanged, which the screens redraw on. The
+// arithmetic is 18-day-model.js; `today` is always handed in (the callers
+// default it to the person's local date), so nothing depends on the clock.
+
+/** The source of a ticked task's row in the work log. */
+const ST_REC_TASKS = 'study:tasks';
+
+/** Tell whoever draws the record that it changed. */
+function stRecordChanged(what = '') {
+  bus.emit('record', what);
+}
+
+/** Hear the record change; returns its disposable. */
+function onRecordChanged(fn) {
+  return bus.on('record', fn);
+}
+
+const stRecNum = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const stRecMinutes = (v) => Math.max(0, Math.round(stRecNum(v) * 100) / 100);
+
+// ── Papers ──────────────────────────────────────────────────────────────────
+
+function stRecPaperOf(r) {
+  return {
+    id: r.id, subjectId: r.subject_id, name: r.name, section: r.section || '', ord: stRecNum(r.ord), weight: stRecNum(r.weight),
+    guidePages: stRecNum(r.guide_pages), alsoCalled: r.also_called || '', sourceUrl: r.source_url || '', notesPageId: r.notes_page_id || '',
+    removed: !!r.removed, srcRow: r.src_row || '',
+  };
+}
+
+/** A subject's papers in their order; with `removed`, the ones taken out too. */
+async function stRecPapers(subjectId, { removed = false } = {}) {
+  const rows = await db.all(`SELECT * FROM st_papers WHERE subject_id = ?${removed ? '' : ' AND removed = 0'} ORDER BY ord, id`, [Number(subjectId) || 0]);
+  return rows.map(stRecPaperOf);
+}
+
+async function stRecPaper(id) {
+  const r = await db.get('SELECT * FROM st_papers WHERE id = ?', [Number(id) || 0]);
+  return r ? stRecPaperOf(r) : null;
+}
+
+/** The paper of a subject called `name` (as names are compared everywhere: case, dots and dashes aside), or null. */
+async function stRecPaperByName(subjectId, name) {
+  if (!String(name || '').trim()) return null;
+  return (await stRecPapers(subjectId, { removed: true })).find((p) => stSubjectSameName(p.name, name)) || null;
+}
+
+/**
+ * Take one paper in from an import row ({ srcRow, name, section, ord, weight,
+ * guidePages, alsoCalled, sourceUrl, notesPageId }): the paper of that
+ * source row, else the one of that name not yet tied to a row, else a new
+ * one. Only what differs is written. Returns { id, changed }.
+ */
+async function stRecPaperUpsert(subjectId, row) {
+  const sid = Number(subjectId) || 0;
+  const name = String(row.name || '').trim();
+  const src = String(row.srcRow || '');
+  if (!sid || !name) return { id: 0, changed: false };
+  const all = await db.all('SELECT * FROM st_papers WHERE subject_id = ?', [sid]);
+  const have = (src && all.find((p) => p.src_row === src)) || all.find((p) => !p.src_row && stSubjectSameName(p.name, name)) || (!src && all.find((p) => stSubjectSameName(p.name, name))) || null;
+  const want = {
+    name, section: String(row.section ?? ''), ord: stRecNum(row.ord), weight: stRecNum(row.weight), guide_pages: Math.max(0, Math.floor(stRecNum(row.guidePages))),
+    also_called: String(row.alsoCalled ?? ''), source_url: String(row.sourceUrl ?? ''), notes_page_id: String(row.notesPageId ?? ''), removed: 0, src_row: src || (have ? have.src_row : ''),
+  };
+  if (!have) {
+    const res = await db.run(
+      'INSERT INTO st_papers (subject_id, name, section, ord, weight, guide_pages, also_called, source_url, notes_page_id, removed, src_row, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)',
+      [sid, want.name, want.section, want.ord, want.weight, want.guide_pages, want.also_called, want.source_url, want.notes_page_id, want.src_row, stNow()],
+    );
+    return { id: Number(res.lastInsertRowid), changed: true };
+  }
+  // What the row does not say is left as the record has it (a page count read earlier, a notes page found before).
+  if (!('guidePages' in row) || !want.guide_pages) want.guide_pages = have.guide_pages;
+  if (!('notesPageId' in row)) want.notes_page_id = have.notes_page_id;
+  const cols = Object.keys(want).filter((k) => String(want[k]) !== String(have[k]));
+  if (!cols.length) return { id: have.id, changed: false };
+  await db.run(`UPDATE st_papers SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map((k) => want[k]), have.id]);
+  return { id: have.id, changed: true };
+}
+
+/** Mark the papers of a subject whose source rows are gone as removed (kept, not deleted); `keep` are the source rows still there. Returns how many changed. */
+async function stRecPapersRemovedExcept(subjectId, keep) {
+  const still = new Set(keep);
+  const gone = (await db.all("SELECT id, src_row FROM st_papers WHERE subject_id = ? AND removed = 0 AND src_row <> ''", [Number(subjectId) || 0])).filter((p) => !still.has(p.src_row));
+  if (gone.length) await db.runAll(gone.map((p) => ({ sql: 'UPDATE st_papers SET removed = 1 WHERE id = ?', params: [p.id] })));
+  return gone.length;
+}
+
+function stRecFileOf(r) {
+  return { id: r.id, subjectId: r.subject_id, paperId: r.paper_id, kind: r.kind, path: r.path || '', pageId: r.page_id || '', label: r.label || '', pages: stRecNum(r.pages), pageReached: stRecNum(r.page_reached), ord: stRecNum(r.ord) };
+}
+
+/** The files and pages of a paper (`paperId` 0: of the whole exam), in order. */
+async function stRecPaperFiles(subjectId, paperId = 0) {
+  return (await db.all('SELECT * FROM st_paper_files WHERE subject_id = ? AND paper_id = ? ORDER BY ord, id', [Number(subjectId) || 0, Number(paperId) || 0])).map(stRecFileOf);
+}
+
+/**
+ * Make a paper's files what `files` says ([{ kind, path, pageId, label,
+ * pages }], in order): new ones added, gone ones taken out, a file that
+ * stays keeps the page he reached. Only what differs is written; returns
+ * whether anything was.
+ */
+async function stRecPaperFilesSet(subjectId, paperId, files) {
+  const sid = Number(subjectId) || 0; const pid = Number(paperId) || 0;
+  const have = await db.all('SELECT * FROM st_paper_files WHERE subject_id = ? AND paper_id = ?', [sid, pid]);
+  const key = (path, page) => `${path}\u0000${page}`;
+  const byKey = new Map(have.map((f) => [key(f.path, f.page_id), f]));
+  const ops = [];
+  const seen = new Set();
+  (files || []).forEach((f, i) => {
+    const path = String(f.path || ''); const page = String(f.pageId || '');
+    const k = key(path, page);
+    if ((!path && !page) || seen.has(k)) return;
+    seen.add(k);
+    const was = byKey.get(k);
+    const want = { kind: String(f.kind || 'other'), label: String(f.label || ''), pages: Math.max(0, Math.floor(stRecNum(f.pages))), ord: i };
+    if (!was) { ops.push({ sql: 'INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', params: [sid, pid, want.kind, path, page, want.label, want.pages, want.ord] }); return; }
+    if (!want.pages) want.pages = was.pages;
+    if (was.kind !== want.kind || was.label !== want.label || Number(was.pages) !== want.pages || Number(was.ord) !== want.ord) ops.push({ sql: 'UPDATE st_paper_files SET kind = ?, label = ?, pages = ?, ord = ? WHERE id = ?', params: [want.kind, want.label, want.pages, want.ord, was.id] });
+  });
+  for (const f of have) if (!seen.has(key(f.path, f.page_id))) ops.push({ sql: 'DELETE FROM st_paper_files WHERE id = ?', params: [f.id] });
+  if (ops.length) await db.runAll(ops);
+  return ops.length > 0;
+}
+
+/** The page he reached in a file (the viewer reports it; a later piece). */
+async function stRecFileReached(fileId, page) {
+  await db.run('UPDATE st_paper_files SET page_reached = ? WHERE id = ?', [Math.max(0, Math.floor(stRecNum(page))), Number(fileId) || 0]);
+  stRecordChanged('files');
+}
+
+// ── Plans ───────────────────────────────────────────────────────────────────
+
+/** A plan with its settings, phases, breaks and the days he set, as 18-day-model.js reads it; null when there is none. */
+async function stRecPlan(planId) {
+  const id = Number(planId) || 0;
+  const r = await db.get('SELECT * FROM st_plans WHERE id = ?', [id]);
+  if (!r) return null;
+  const [phases, breaks, days] = await Promise.all([
+    db.all('SELECT * FROM st_plan_phases WHERE plan_id = ? ORDER BY ord, id', [id]),
+    db.all('SELECT * FROM st_plan_breaks WHERE plan_id = ? ORDER BY start_date, id', [id]),
+    db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [id]),
+  ]);
+  return {
+    id: r.id, subjectId: r.subject_id, name: r.name, start: r.start_date || '', exam: r.exam_date || '', hoursWeek: stRecNum(r.hours_week),
+    studyDays: stParseJson(r.study_days_json, {}) || {}, paperOrder: stParseJson(r.paper_order_json, []) || [], timeoffSource: r.timeoff_source || '',
+    importedAt: stRecNum(r.imported_at), createdAt: stRecNum(r.created_at),
+    phases: phases.map((p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord) })),
+    breaks: breaks.map((b) => ({ id: b.id, name: b.name || '', start: b.start_date, end: b.end_date, source: b.source || 'user', sourceRef: b.source_ref || '' })),
+    days: new Map(days.map((d) => [d.date, { hours: d.hours === null || d.hours === undefined ? null : stRecNum(d.hours), off: !!d.off, paperId: stRecNum(d.paper_id), pinned: !!d.pinned }])),
+  };
+}
+
+/** Every plan the record holds (one that has its dates), the soonest exam first. */
+async function stRecPlans() {
+  const rows = await db.all("SELECT id FROM st_plans WHERE start_date <> '' AND exam_date <> '' ORDER BY exam_date, id");
+  const out = [];
+  for (const r of rows) { const p = await stRecPlan(r.id); if (p) out.push(p); }
+  return out;
+}
+
+/** The plan of a subject to show on `today`: the soonest whose exam has not passed, else the last one; null with none. */
+async function stRecPlanOfSubject(subjectId, today) {
+  const mine = (await stRecPlans()).filter((p) => Number(p.subjectId) === Number(subjectId));
+  return mine.find((p) => p.exam >= today) || mine[mine.length - 1] || null;
+}
+
+/** What a day of a plan comes to (stDayEffective), read now. */
+async function stRecDay(planId, date) {
+  const plan = await stRecPlan(planId);
+  return plan ? stDayEffective(plan, date) : null;
+}
+
+/**
+ * Set a day as his: its hours (`hours`; null leaves the week rule's), off or
+ * not, a paper put on it (`paperId`). What is not named stays as the day had
+ * it. The day is pinned: no replan changes it.
+ */
+async function stRecDaySet(planId, date, change = {}) {
+  const id = Number(planId) || 0;
+  if (!id || !stPlanDateOf(date)) return false;
+  const was = await db.get('SELECT * FROM st_plan_days WHERE plan_id = ? AND date = ?', [id, date]);
+  const hours = 'hours' in change ? (change.hours === null || change.hours === undefined ? null : stPlanHours(change.hours)) : was ? was.hours : null;
+  const off = 'off' in change ? (change.off ? 1 : 0) : 'hours' in change && hours > 0 ? 0 : was ? was.off : 0;
+  const paper = 'paperId' in change ? Number(change.paperId) || 0 : was ? was.paper_id : 0;
+  await db.run('INSERT OR REPLACE INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned) VALUES (?, ?, ?, ?, ?, 1)', [id, date, hours, off, paper]);
+  stRecordChanged('days');
+  return true;
+}
+
+/** Give a day back to the week rule: what he set on it goes. */
+async function stRecDayClear(planId, date) {
+  await db.run('DELETE FROM st_plan_days WHERE plan_id = ? AND date = ?', [Number(planId) || 0, String(date)]);
+  stRecordChanged('days');
+}
+
+// ── Tasks ───────────────────────────────────────────────────────────────────
+
+function stRecTaskOf(r) {
+  return {
+    id: r.id, planId: r.plan_id, date: r.date, paperId: stRecNum(r.paper_id), kind: r.kind, title: r.title || '',
+    from: stRecNum(r.target_from), to: stRecNum(r.target_to), count: stRecNum(r.target_count),
+    minutesPlanned: stRecNum(r.minutes_planned), minutesDone: r.minutes_done === null || r.minutes_done === undefined ? null : stRecNum(r.minutes_done),
+    doneAt: stRecNum(r.done_at), doneOn: r.done_on || '', ord: stRecNum(r.ord), placedBy: r.placed_by || 'study', pinned: !!r.pinned,
+    carriedFrom: r.carried_from || '', phaseId: stRecNum(r.phase_id), legacyKey: r.legacy_key || '',
+  };
+}
+
+async function stRecTask(id) {
+  const r = await db.get('SELECT * FROM st_tasks WHERE id = ?', [Number(id) || 0]);
+  return r ? stRecTaskOf(r) : null;
+}
+
+/** The tasks of one day of a plan, in their order. */
+async function stRecTasks(planId, date) {
+  return (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND date = ? ORDER BY ord, id', [Number(planId) || 0, String(date)])).map(stRecTaskOf);
+}
+
+/** The tasks of a plan from `from` to `to` (both days in; either left out: no bound), by day and order. */
+async function stRecTasksBetween(planId, from = '', to = '') {
+  return (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND date >= ? AND date <= ? ORDER BY date, ord, id', [Number(planId) || 0, from || '0000-00-00', to || '9999-99-99'])).map(stRecTaskOf);
+}
+
+/** The tasks left undone from the days before `today`: not dropped, not moved, oldest first. */
+async function stRecCarried(planId, today) {
+  const rows = await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND date < ? AND done_at = 0 ORDER BY date, ord, id', [Number(planId) || 0, String(today)]);
+  return stDayCarried(rows.map(stRecTaskOf), today);
+}
+
+const stRecKind = (kind) => (ST_TASK_KINDS.includes(String(kind)) ? String(kind) : 'other');
+
+/**
+ * Add Task: a task he names on a day, last in it. `task` is { title, kind,
+ * paperId, minutes, from, to, count }. His, so placed_by 'user' and pinned
+ * (`by: 'study'` is for the plan placing work: not pinned). Returns the task.
+ */
+async function stRecTaskAdd(planId, date, task = {}, { by = 'user' } = {}) {
+  const id = Number(planId) || 0;
+  const title = String(task.title || '').trim();
+  if (!id || !stPlanDateOf(date) || !title) return null;
+  const mine = by !== 'study';
+  const res = await db.run(
+    'INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_tasks WHERE plan_id = ? AND date = ?), ?, ?, ?, ?)',
+    [id, date, Number(task.paperId) || 0, stRecKind(task.kind), title, Math.floor(stRecNum(task.from)), Math.floor(stRecNum(task.to)), Math.floor(stRecNum(task.count)), stRecMinutes(task.minutes), id, date, mine ? 'user' : 'study', mine ? 1 : 0, Number(task.phaseId) || 0, stNow()],
+  );
+  stRecordChanged('tasks');
+  return stRecTask(res.lastInsertRowid);
+}
+
+/**
+ * Change a task's words, kind, paper or minutes ({ title, kind, paperId,
+ * minutes }; only what is named). The minutes of a ticked task are what it
+ * took (its work-log row follows); of one not ticked, what it is planned at.
+ */
+async function stRecTaskUpdate(id, change = {}) {
+  const t = await stRecTask(id);
+  if (!t) return null;
+  const set = []; const params = [];
+  if ('title' in change && String(change.title || '').trim()) { set.push('title = ?'); params.push(String(change.title).trim()); }
+  if ('kind' in change) { set.push('kind = ?'); params.push(stRecKind(change.kind)); }
+  if ('paperId' in change) { set.push('paper_id = ?'); params.push(Number(change.paperId) || 0); }
+  const minutes = 'minutes' in change && Number.isFinite(Number(change.minutes)) && Number(change.minutes) >= 0 ? stRecMinutes(change.minutes) : null;
+  if (minutes !== null) { set.push(t.doneAt ? 'minutes_done = ?' : 'minutes_planned = ?'); params.push(minutes); }
+  if (!set.length) return t;
+  await db.run(`UPDATE st_tasks SET ${set.join(', ')}, updated_at = ? WHERE id = ?`, [...params, stNow(), t.id]);
+  const now = await stRecTask(t.id);
+  if (now.doneAt) await stRecTaskLog(now);
+  stRecordChanged('tasks');
+  return now;
+}
+
+/** The subject a task's plan is of (0 when the plan is gone). */
+async function stRecSubjectOfPlan(planId) {
+  const r = await db.get('SELECT subject_id FROM st_plans WHERE id = ?', [Number(planId) || 0]);
+  return r ? Number(r.subject_id) || 0 : 0;
+}
+
+/** What a task's work is called in the work log. */
+const ST_REC_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Problems', hard: 'Problems', cards: 'Cards', exam: 'Practice Exam', quiz: 'Quiz', other: 'Tasks' };
+
+/**
+ * A ticked task's row in the work log, made to say what the task says now:
+ * its minutes, on the day it was ticked. A row he changed (`his`) stands and
+ * no second one is made.
+ */
+async function stRecTaskLog(task) {
+  const sid = await stRecSubjectOfPlan(task.planId);
+  if (!sid) return;
+  const slot = `task:${task.id}`;
+  const day = task.doneOn || task.date;
+  await db.runAll([
+    { sql: 'DELETE FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ? AND his = 0', params: [sid, ST_REC_TASKS, slot] },
+    {
+      sql: 'INSERT INTO st_work_log (subject_id, paper_id, day, source, slot, kind, tool, minutes, items, origin) SELECT ?, ?, ?, ?, ?, ?, ?, ?, 0, ? WHERE NOT EXISTS (SELECT 1 FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ?)',
+      params: [sid, task.paperId, day, ST_REC_TASKS, slot, ST_REC_KIND_WORDS[task.kind] || 'Tasks', 'Study', stDayMinutesOf(task), 'App', sid, ST_REC_TASKS, slot],
+    },
+  ]);
+}
+
+/**
+ * Tick a task: done now, on `today`, taking `minutes` (left out: what it
+ * took before, else what it was planned at). Its minutes show in the work
+ * log. Ticking a ticked task changes nothing.
+ */
+async function stRecTaskTick(id, { today = stPlanToday(), minutes = null } = {}) {
+  const t = await stRecTask(id);
+  if (!t) return null;
+  if (t.doneAt) return t;
+  const took = minutes !== null && Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecMinutes(minutes) : t.minutesDone !== null ? t.minutesDone : t.minutesPlanned;
+  await db.run('UPDATE st_tasks SET done_at = ?, done_on = ?, minutes_done = ?, updated_at = ? WHERE id = ?', [stNow() || 1, String(today), took, stNow(), t.id]);
+  const now = await stRecTask(t.id);
+  await stRecTaskLog(now);
+  stRecordChanged('tasks');
+  return now;
+}
+
+/** Untick a task: not done, and its row leaves the work log unless he changed that row. */
+async function stRecTaskUntick(id) {
+  const t = await stRecTask(id);
+  if (!t) return null;
+  if (!t.doneAt) return t;
+  const sid = await stRecSubjectOfPlan(t.planId);
+  await db.runAll([
+    { sql: "UPDATE st_tasks SET done_at = 0, done_on = '', minutes_done = NULL, updated_at = ? WHERE id = ?", params: [stNow(), t.id] },
+    { sql: 'DELETE FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ? AND his = 0', params: [sid, ST_REC_TASKS, `task:${t.id}`] },
+  ]);
+  stRecordChanged('tasks');
+  return stRecTask(t.id);
+}
+
+/** Tick when not ticked, untick when ticked. */
+async function stRecTaskToggle(id, { today = stPlanToday() } = {}) {
+  const t = await stRecTask(id);
+  if (!t) return null;
+  return t.doneAt ? stRecTaskUntick(id) : stRecTaskTick(id, { today });
+}
+
+/** Put a task at place `to` (0 first) among its day's tasks. His order, so the task is pinned. */
+async function stRecTaskReorder(id, to) {
+  const t = await stRecTask(id);
+  if (!t) return false;
+  const ords = stDayReorder(await stRecTasks(t.planId, t.date), t.id, to);
+  if (!ords.length) return false;
+  const at = stNow();
+  await db.runAll([
+    ...ords.map((o) => ({ sql: 'UPDATE st_tasks SET ord = ?, updated_at = ? WHERE id = ?', params: [o.ord, at, o.id] })),
+    { sql: "UPDATE st_tasks SET placed_by = 'user', pinned = 1 WHERE id = ?", params: [t.id] },
+  ]);
+  stRecordChanged('tasks');
+  return true;
+}
+
+/** Move a task one place up (`by` -1) or down (+1) in its day; false at the end of the list. */
+async function stRecTaskMoveBy(id, by) {
+  const t = await stRecTask(id);
+  if (!t) return false;
+  const list = stDayOrdered(await stRecTasks(t.planId, t.date));
+  const at = list.findIndex((x) => x.id === t.id) + (Number(by) < 0 ? -1 : 1);
+  if (at < 0 || at >= list.length) return false;
+  return stRecTaskReorder(id, at);
+}
+
+/**
+ * Move a task to another day, last in it. He placed it: placed_by 'user',
+ * pinned, and the day it came from kept in carried_from (the first day it
+ * was on; moved back there, it is no longer carried).
+ */
+async function stRecTaskMove(id, toDate) {
+  const t = await stRecTask(id);
+  const to = stPlanDateOf(toDate);
+  if (!t || !to || to === t.date) return t || null;
+  const origin = t.carriedFrom || t.date;
+  await db.run(
+    "UPDATE st_tasks SET date = ?, placed_by = 'user', pinned = 1, carried_from = ?, ord = (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_tasks WHERE plan_id = ? AND date = ?), updated_at = ? WHERE id = ?",
+    [to, origin === to ? '' : origin, t.planId, to, stNow(), t.id],
+  );
+  stRecordChanged('tasks');
+  return stRecTask(t.id);
+}
+
+/** Remove a task, and its work-log row unless he changed that row. */
+async function stRecTaskRemove(id) {
+  const t = await stRecTask(id);
+  if (!t) return false;
+  const sid = await stRecSubjectOfPlan(t.planId);
+  await db.runAll([
+    { sql: 'DELETE FROM st_tasks WHERE id = ?', params: [t.id] },
+    { sql: 'DELETE FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ? AND his = 0', params: [sid, ST_REC_TASKS, `task:${t.id}`] },
+  ]);
+  stRecordChanged('tasks');
+  return true;
+}
+
+// ── The work log ────────────────────────────────────────────────────────────
+
+function stRecLogOf(r) {
+  return { id: r.id, subjectId: r.subject_id, paperId: stRecNum(r.paper_id), day: r.day, source: r.source, slot: r.slot || '', kind: r.kind || '', tool: r.tool || '', minutes: stRecNum(r.minutes), items: stRecNum(r.items), right: r.right_n === null || r.right_n === undefined ? null : stRecNum(r.right_n), origin: r.origin || '', his: !!r.his, srcRow: r.src_row || '' };
+}
+
+/** A subject's work-log rows from `from` to `to` (both days in; left out: no bound), oldest first. */
+async function stRecLog(subjectId, { from = '', to = '' } = {}) {
+  return (await db.all('SELECT * FROM st_work_log WHERE subject_id = ? AND day >= ? AND day <= ? ORDER BY day, id', [Number(subjectId) || 0, from || '0000-00-00', to || '9999-99-99'])).map(stRecLogOf);
+}
+
+/**
+ * Write one row of the work log, by its key (subject, source, paper, slot,
+ * day): made when there is none, brought to `entry` when there is, left as
+ * it is when it is his. `entry` is { subjectId, paperId, day, source, slot,
+ * kind, tool, minutes, items, right, origin, his, srcRow }. Returns 'added',
+ * 'updated', 'same' or 'his'.
+ */
+async function stRecLogUpsert(entry, { quiet = false } = {}) {
+  const e = {
+    subject_id: Number(entry.subjectId) || 0, paper_id: Number(entry.paperId) || 0, day: String(entry.day || ''), source: String(entry.source || ''), slot: String(entry.slot || ''),
+    kind: String(entry.kind || ''), tool: String(entry.tool || ''), minutes: stRecMinutes(entry.minutes), items: Math.max(0, Math.floor(stRecNum(entry.items))),
+    right_n: entry.right === null || entry.right === undefined ? null : Math.max(0, Math.floor(stRecNum(entry.right))), origin: String(entry.origin || 'App'), his: entry.his ? 1 : 0, src_row: String(entry.srcRow || ''),
+  };
+  if (!e.subject_id || !e.source || !stPlanDateOf(e.day)) return 'same';
+  const was = await db.get('SELECT * FROM st_work_log WHERE subject_id = ? AND source = ? AND paper_id = ? AND slot = ? AND day = ?', [e.subject_id, e.source, e.paper_id, e.slot, e.day]);
+  if (!was) {
+    await db.run('INSERT INTO st_work_log (subject_id, paper_id, day, source, slot, kind, tool, minutes, items, right_n, origin, his, src_row) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [e.subject_id, e.paper_id, e.day, e.source, e.slot, e.kind, e.tool, e.minutes, e.items, e.right_n, e.origin, e.his, e.src_row]);
+    if (!quiet) stRecordChanged('log');
+    return 'added';
+  }
+  if (was.his && !e.his) return 'his';
+  const cols = ['kind', 'tool', 'minutes', 'items', 'right_n', 'origin', 'his', 'src_row'].filter((k) => String(was[k]) !== String(e[k]));
+  if (!cols.length) return 'same';
+  await db.run(`UPDATE st_work_log SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...cols.map((k) => e[k]), was.id]);
+  if (!quiet) stRecordChanged('log');
+  return 'updated';
+}
+
+/** Take a row out of the work log by its key ({ subjectId, source, slot, day? }), unless it is his. Returns how many went. */
+async function stRecLogRemove({ subjectId, source, slot = '', day = '' }) {
+  const res = await db.run(`DELETE FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ? AND his = 0${day ? ' AND day = ?' : ''}`, [Number(subjectId) || 0, String(source), String(slot), ...(day ? [String(day)] : [])]);
+  if (res.changes) stRecordChanged('log');
+  return Number(res.changes) || 0;
+}
+
+/** He changed a work-log row's minutes: the row is his from then on. */
+async function stRecLogSetMinutes(id, minutes) {
+  await db.run('UPDATE st_work_log SET minutes = ?, his = 1 WHERE id = ?', [stRecMinutes(minutes), Number(id) || 0]);
+  stRecordChanged('log');
+}
+
+// ── What the screens ask ────────────────────────────────────────────────────
+
+/** "So far" for a plan (stDaySoFar): papers done of the subject's, hours done of the plan's, tasks done of all. */
+async function stRecSoFar(planId) {
+  const plan = await stRecPlan(planId);
+  if (!plan) return null;
+  return stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id));
+}
+
+/** "X of Y h this week" for a plan on `today` (stDayHoursThisWeek). */
+async function stRecHoursThisWeek(planId, today = stPlanToday()) {
+  const plan = await stRecPlan(planId);
+  if (!plan) return null;
+  const monday = stDayMonday(today);
+  // A task ticked this week counts whatever day it is of: the days before are read too.
+  const tasks = (await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at > 0 AND ((done_on >= ? AND done_on <= ?) OR (done_on = '' AND date >= ? AND date <= ?))", [plan.id, monday, stPlanAddDays(monday, 6), monday, stPlanAddDays(monday, 6)])).map(stRecTaskOf);
+  return stDayHoursThisWeek(plan, tasks, today);
+}
+
+/** What the import came to: [{ key, state, note, at }] ('subject:<id>' and 'plan:<id>'; state 'done' or 'partial'). */
+async function stRecImportStates() {
+  return db.all('SELECT key, state, note, at FROM st_import ORDER BY key');
+}
+
+/**
+ * What the record holds of subjects and plans Study no longer has (Remove
+ * Subject forgets its plans) goes too. Returns whether anything went.
+ */
+async function stRecSweep() {
+  const orphan = await db.get(
+    'SELECT (SELECT COUNT(*) FROM st_tasks WHERE plan_id NOT IN (SELECT id FROM st_plans)) + (SELECT COUNT(*) FROM st_papers WHERE subject_id NOT IN (SELECT id FROM st_subjects)) + (SELECT COUNT(*) FROM st_plan_phases WHERE plan_id NOT IN (SELECT id FROM st_plans)) + (SELECT COUNT(*) FROM st_work_log WHERE subject_id NOT IN (SELECT id FROM st_subjects)) AS n',
+  );
+  if (!orphan || !orphan.n) return false;
+  const plans = 'plan_id NOT IN (SELECT id FROM st_plans)';
+  const subjects = 'subject_id NOT IN (SELECT id FROM st_subjects)';
+  await db.runAll([
+    ...['st_tasks', 'st_plan_phases', 'st_plan_days', 'st_plan_breaks', 'st_plan_undo'].map((t) => ({ sql: `DELETE FROM ${t} WHERE ${plans}`, params: [] })),
+    { sql: 'DELETE FROM st_paper_ties WHERE paper_id IN (SELECT id FROM st_papers WHERE subject_id NOT IN (SELECT id FROM st_subjects))', params: [] },
+    ...['st_papers', 'st_paper_files', 'st_work_log'].map((t) => ({ sql: `DELETE FROM ${t} WHERE ${subjects}`, params: [] })),
+    { sql: "DELETE FROM st_import WHERE (key LIKE 'plan:%' AND CAST(substr(key, 6) AS INTEGER) NOT IN (SELECT id FROM st_plans)) OR (key LIKE 'subject:%' AND CAST(substr(key, 9) AS INTEGER) NOT IN (SELECT id FROM st_subjects))", params: [] },
+  ]);
+  stRecordChanged('sweep');
+  return true;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -20517,6 +21677,7 @@ export async function activate(api, context) {
   registerSubjectCommands(owned);
   registerSubjects(owned, token);
   registerPlans(owned, token);
+  registerRecordImport(owned, token);
   registerTodayTasks(owned, token);
   registerProgress(owned, 0, token);
   registerUnits(owned, token);
@@ -20562,6 +21723,7 @@ export async function deactivate() {
   _stSeenProviders.clear();
   stSubjectsReset();
   stPlansReset();
+  stRecordImportReset();
   stProgressReset();
   stWorkReset();
   stUnitsReset();
@@ -20718,6 +21880,14 @@ export const __testables = {
   stPlanContradictions, stPlanReconcile, stPlanWrittenOfAdds, stPlanDoneByDate, stPlanView, stPlanDayTitle,
   // 29-plans: a plan's databases, read and written
   stListPlans, stPlanColumns, stPlanWeekRowsOf, stPlanFormProblem, stCreatePlan, stPlanSyncNow, stPlanFlush, stPlanEnqueue, stPlansOfSubject, stPlanSetFollowing, registerPlans, stPlansReset, stPlanToday, stOpenPlan,
+  // 18-day-model, 21-record, 21-record-import: Study's own record of papers, plans, days and tasks
+  ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
+  stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
+  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
+  stRecPlan, stRecPlans, stRecPlanOfSubject, stRecDay, stRecDaySet, stRecDayClear,
+  stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove,
+  stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
+  stRecordImport, stRecordImportSoon, registerRecordImport, stRecordImportReset,
   // 28-progress, 63-progress-view: the providers as they are now, and the tab
   registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOfSubject, stProgressOpenItems, stCmdOpenProgress,
   // 27-subjects, 62-subject-view: the record in canvas databases

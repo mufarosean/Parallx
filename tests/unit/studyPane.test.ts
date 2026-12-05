@@ -912,7 +912,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     await boot();
     await waitFor(() => one("SELECT COUNT(*) AS n FROM st_banks WHERE kind = 'provider'").n === 1, 'the provider bank');
     expect(env.db.migratedFrom).toBe(join(STUDY_DIR, 'db', 'migrations'));
-    expect(one("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'st_%'").n).toBe(19); // study_013 st_task_moves; study_012 st_task_marks; study_004 adds st_subjects, st_subject_marks, st_subject_logs; study_006 st_plans; study_009 st_work_rows, st_work_time, st_unit_chats
+    expect(one("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'st_%'").n).toBe(29); // study_014 the record's ten (st_papers, st_paper_files, st_paper_ties, st_plan_phases, st_plan_days, st_plan_breaks, st_tasks, st_work_log, st_plan_undo, st_import); study_013 st_task_moves; study_012 st_task_marks; study_004 adds st_subjects, st_subject_marks, st_subject_logs; study_006 st_plans; study_009 st_work_rows, st_work_time, st_unit_chats
     expect(one('PRAGMA foreign_keys').foreign_keys).toBe(1);
 
     expect([...env.views.keys()]).toEqual(['study.materials']);
