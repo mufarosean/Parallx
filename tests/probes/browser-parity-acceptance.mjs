@@ -418,7 +418,7 @@ const visibleText = (needle) => page.evaluate((n) => {
     if (!r.width || !r.height || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
-    return true;
+    return `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} "${(el.textContent || '').trim().slice(0, 60)}"`;
   }
   return false;
 }, needle);
@@ -924,15 +924,24 @@ try {
       const file = path.join(framesDir, 'right-click.mkv');
       const rec = startRecording(file, reg);
       await sleep(1500);
-      const tClick = Date.now();
+      // Three times: open the menu, hold it, close it with Escape. A flash can be a race that shows one time in several.
       const click = { x: Math.round(vr.width * 0.62), y: Math.round(vr.height * 0.6) };
-      const { menu, reached } = await rightClick(t.wcId, click.x, click.y);
-      await sleep(900);
-      const mr = (await domMenu())?.rect || null;
-      await page.keyboard.press('Escape');
-      await sleep(1500);
+      let menu = null; let reached = false; let mr = null; let still = null; const rects = [];
+      for (let k = 0; k < 3; k++) {
+        await focusPage(t.wcId);
+        const r1 = await rightClick(t.wcId, click.x, click.y);
+        menu = menu || r1.menu; reached = reached || r1.reached;
+        await sleep(900);
+        const rr = (await domMenu())?.rect || null;
+        if (rr) rects.push(rr);
+        await page.keyboard.press('Escape');
+        await sleep(1200);
+        still = still || await domMenu();
+      }
+      await sleep(300);
       const stopped = await rec.stop();
-      const still = await domMenu();
+      // The union of the menu's rectangles (it opens at the same point each time).
+      if (rects.length) mr = { x: Math.min(...rects.map((q) => q.x)), y: Math.min(...rects.map((q) => q.y)), width: Math.max(...rects.map((q) => q.x + q.width)) - Math.min(...rects.map((q) => q.x)), height: Math.max(...rects.map((q) => q.y + q.height)) - Math.min(...rects.map((q) => q.y)) };
       // The menu's own rectangle (and its shadow) is not the page; outside it every frame should be the page.
       const pad = 24;
       const mask = mr ? { x0: (mr.x - vr.x - pad) * scale, y0: (mr.y - vr.y - pad) * scale, x1: (mr.x + mr.width - vr.x + pad) * scale, y1: (mr.y + mr.height - vr.y + pad) * scale } : null;
@@ -957,8 +966,8 @@ try {
       const times = frameTimes(file);
       const fps = times.length > 1 ? Math.round((times.length - 1) / (times[times.length - 1] - times[0])) : null;
       const before = n ? describeFrame(d.frames[0], d, inMask) : null;
-      void tClick;
-      const got = { reachedPage: reached, menuOpened: !!menu, menuRect: mr, menuGoneAfterEscape: !still, frames: n, framesInFile: times.length, capturedFps: fps, pageAreaBefore: before, flaggedFrames: flagged.length, flagged: flagged.slice(0, 12), beforeVsAfterPct: prePost, diffVsBeforePctPerFrame: series.join(' '), saved: saved.filter(Boolean).map((p) => path.relative(root, p)), ffmpeg: stopped.code };
+      const blank = flagged.filter((f) => f.pageArea.spread < 10 && before && Math.abs(f.pageArea.mean[1] - before.mean[1]) > 40).length;
+      const got = { cycles: 3, blankFrames: blank, otherChangedFrames: flagged.length - blank, reachedPage: reached, menuOpened: !!menu, menuRect: mr, menuGoneAfterEscape: !still, menusSeen: rects.length, frames: n, framesInFile: times.length, capturedFps: fps, pageAreaBefore: before, flaggedFrames: flagged.length, flagged: flagged.slice(0, 12), beforeVsAfterPct: prePost, diffVsBeforePctPerFrame: series.join(' '), saved: saved.filter(Boolean).map((p) => path.relative(root, p)), ffmpeg: stopped.code };
       await fs.writeFile(path.join(framesDir, 'analysis.json'), JSON.stringify(got, null, 2));
       if (!reached || !menu) put('right-clicking the page and closing the menu does not flash the page', false, { ...got, why: 'the right-click did not open a menu, so nothing was measured' });
       else if (n < 30 || (fps !== null && fps < 30)) skip('right-clicking the page and closing the menu does not flash the page', `the screen capture could not keep up (${n} frames, ${fps} fps): rerun on a less loaded machine`);
@@ -1165,7 +1174,7 @@ try {
     // The "Downloaded …" message names the file: closed with its own close button first.
     for (let i = 0; i < 5; i++) { const x = await controls('^dismiss notification$|^close$'); const n = x.filter((c) => c.name.toLowerCase() === 'dismiss notification'); if (!n.length) break; await page.mouse.click(n[0].x, n[0].y); await sleep(400); }
     const gone = await waitFor(async () => !(await visibleText('report-ctrlj')), 15000, 500);
-    if (!gone) { skip('Ctrl+J in the page shows downloads', 'the file name stayed on screen (a message) before the key, so the check cannot tell'); return; }
+    if (!gone) { skip('Ctrl+J in the page shows downloads', `the file name stayed on screen before the key (${await visibleText('report-ctrlj')}), so the check cannot tell`); return; }
     await focusPage(t.wcId); await key(t.wcId, 'J', ['control']); await sleep(1500);
     const shown = await visibleText('report-ctrlj');
     await shot('ctrl-j');
