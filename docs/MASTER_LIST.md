@@ -3050,6 +3050,42 @@ being the route on the drawing as far as that piece reaches:
 7. Start: the Study bar over the material, the timer, a task finishing
    from the page reached or the problems done.
 
+**"Build it all. No stops." (his words, 2026-12-05).** So the seven
+pieces are built in one run, against his own one-piece-per-session rule,
+by his word. A design pass over the code (a Plan agent, read not run)
+changed the order to six pieces, because making the old screens read the
+new record would mean an adapter for screens the next pieces delete:
+
+1. Record and Home. `study_014_record.sql` (`st_papers`,
+   `st_paper_files`, `st_paper_ties`, `st_plan_phases`, `st_plan_days`,
+   `st_plan_breaks`, `st_tasks`, `st_work_log`, `st_plan_undo`,
+   `st_import`, columns on `st_plans` and `st_subjects`); a one-time,
+   idempotent import from the canvas databases and from `st_task_marks`,
+   `st_task_moves`, `st_work_rows`, which never writes or deletes a
+   canvas page; tasks and days owned by the record; Home as drawn with
+   the doors that exist. Papers stay canvas-owned until piece 3, pulled
+   one way. The old New Plan sheet stays one piece longer.
+2. Plan and New Plan on the record: weeks list, day strip, hours, day
+   off, breaks, a paper pinned to a day, spare hours, Replan with a
+   preview, Undo. `29-plans.js` and the old plan views go.
+3. Papers, New Subject on the record, Export to a Database…;
+   `27-subjects.js`, the subject, unit and progress views go; the
+   core's database door shrinks to what Export uses.
+4. Doors: `figure`, `saved` and more kinds of work on the progress
+   provider seam; a quiz on one paper and a Recipes provider in
+   Worksheets; Flashcards opening a paper's cards.
+5. Planner both ways through a new core point for calendar sources.
+6. Start: the Study bar, the timer, the page reached reported by any
+   editor through its open-editor descriptor.
+
+Rules of the build: a task moves in a replan only when Study placed it,
+it is not pinned, not done and not in the past; a snapshot is kept for
+Undo. Tests and acceptance probes of a replaced surface are retired by
+the verifier, with the reason, before that piece is built; each is
+named in the piece's record. Kit gaps to fill in the core first: a
+number input, reorderable rows with a key and a menu route, an anchored
+popover, a day strip, a button with a trailing figure.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
