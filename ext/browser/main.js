@@ -752,23 +752,23 @@ function createPagePane(container, input, opts = {}) {
   // be lost, and the view then stayed hidden behind the picture.
   async function overlayOpen() {
     const first = ++pane.overlayWanted === 1;
-    if (first && pane.hasView && pane.viewVisible && pane.overlays === 0) {
-      try {
-        const data = await V('snapshot', pane.tabId);
-        if (data && !pane.disposed && pane.overlayWanted > 0) {
-          const img = new Image();
-          img.src = data;
-          try { await img.decode(); } catch { /* shown undecoded */ }
-          const vr = pane.viewRect;
-          if (vr) { content.style.backgroundPosition = `${vr.x}px ${vr.y}px`; content.style.backgroundSize = `${vr.width}px ${vr.height}px`; }
-          content.style.backgroundImage = `url("${data}")`;
-          // Two frames to paint it; a hidden window draws no frame, so a timer ends the wait too.
-          await new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 150); });
-        }
-      } catch { /* no snapshot, the area is plain */ }
-    }
+    if (first && pane.hasView && pane.viewVisible && pane.overlays === 0) pane.overlayShown = showSnapshot();
+    await pane.overlayShown; // a second overlay waits for the first one's picture
     pane.overlays = pane.overlayWanted;
     if (pane.overlays === 0) content.style.backgroundImage = '';
+  }
+  async function showSnapshot() {
+    try {
+      const data = await V('snapshot', pane.tabId);
+      if (!data || pane.disposed || pane.overlayWanted === 0) return;
+      const img = new Image(); img.src = data;
+      try { await img.decode(); } catch { /* shown undecoded */ }
+      const vr = pane.viewRect;
+      if (vr) { content.style.backgroundPosition = `${vr.x}px ${vr.y}px`; content.style.backgroundSize = `${vr.width}px ${vr.height}px`; }
+      content.style.backgroundImage = `url("${data}")`;
+      // Two frames to paint it; a hidden window draws no frame, so a timer ends the wait too.
+      await new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 150); });
+    } catch { /* no snapshot, the area is plain */ }
   }
   function overlayClose() {
     pane.overlayWanted = Math.max(0, pane.overlayWanted - 1);
