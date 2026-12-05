@@ -10,8 +10,9 @@
 // (PAGE_FIRST_KEYS: Ctrl+S in an editor, Ctrl+U in a mail draft, Ctrl+P in a
 // document) go to the page first, as in Chrome and Firefox, and reach the
 // pane only when no handler of the page took them. browserKeysPreload.cjs
-// reports that from inside each frame; a frame that reports nothing in time
-// (a PDF, an error page) counts as not having taken the key.
+// reports that from inside the top frame; a page that reports nothing in time
+// (a PDF, an error page) counts as not having taken the key. A key typed in
+// an embedded frame stays with the page.
 
 'use strict';
 
@@ -64,6 +65,12 @@ function createPageKeys({ ipcMain, emitView, recOf }) {
       if (!FORWARDED_KEYS.has(chord) || automation) return;
       if (!PAGE_FIRST_KEYS.has(chord)) { e.preventDefault(); emitView(rec, 'shortcut', { chord }); return; }
       if (input.isAutoRepeat) return;
+      // The preload runs in the top frame only. A key typed in an embedded frame
+      // (the editing surface of several web apps) is the page's: it cannot say
+      // whether it used the key, and a Save dialog over an editor that just
+      // saved is the worse mistake. The page menu still has every command.
+      let inner = false; try { const f = rec.wc.focusedFrame; inner = !!f && f !== rec.wc.mainFrame; } catch { /* no frame */ }
+      if (inner) return;
       if (rec.pageKey) clearTimeout(rec.pageKey.timer);
       rec.pageKey = { chord, timer: setTimeout(() => settle(rec, chord, true), PAGE_ANSWER_MS) };
     },

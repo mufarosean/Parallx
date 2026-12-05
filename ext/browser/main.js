@@ -459,7 +459,7 @@ function createPagePane(container, input, opts = {}) {
   const readerBtn = iconBtn('book-open', 'Reader Mode', () => toggleReader(), undefined, 'browser.toggleReader', 'browser.toggleReader');
   const menuBtn = iconBtn('ellipsis', 'Page Menu', () => showPageMenu(menuBtn), undefined, 'browser.pageMenu');
   // Zoom, in the toolbar and never over the page: the page stays live while it changes.
-  const zoomControl = createZoomControl(_api.ui, { onStep: (dir) => zoomBy(dir), onSet: (f) => setZoom(f), onLeave: () => root.focus() });
+  const zoomControl = createZoomControl(_api.ui, { onStep: (dir) => zoomBy(dir), onSet: (f) => setZoom(f), onLeave: () => { pane.zoomPinned = false; root.focus(); updateZoomUi(); } });
   const zoomGroup = zoomControl.element;
   toolbar.append(backBtn, fwdBtn, reloadBtn, homeBtn, newTabBtn, addressWrap, zoomGroup, shieldBtn, starBtn, readerBtn, menuBtn);
   // The Back and Forward buttons' own menus: the tab's earlier and later pages.

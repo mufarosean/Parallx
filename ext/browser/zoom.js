@@ -62,7 +62,10 @@ export function createZoomControl(ui, on) {
   const reset = ui.createIconButton(element, { id: 'browser.zoomReset', icon: 'rotate-ccw', title: 'Reset Zoom', size: 'sm', command: 'browser.zoomReset' });
   const input = field.element.matches('input') ? field.element : field.element.querySelector('input');
   input.title = 'Zoom percent: type a number and press Enter';
-  const show = () => { field.value = percent(); };
+  // The field follows the page unless the user is part-way through typing a number.
+  let typing = false;
+  const show = () => { typing = false; field.value = percent(); };
+  input.addEventListener('input', () => { typing = true; });
   const after = (change) => Promise.resolve(change).then(() => { show(); input.select(); });
   input.addEventListener('focus', () => input.select());
   input.addEventListener('blur', show);
@@ -91,7 +94,7 @@ export function createZoomControl(ui, on) {
       setOff(into, zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.005);
       setOff(reset, Math.abs(zoom - 1) < 0.005);
       place();
-      if (force || document.activeElement !== input) show();
+      if (force || !typing) show();
     },
   };
 }

@@ -1,7 +1,7 @@
 // browserKeysPreload.cjs: tells the bridge whether a page used a key itself.
 //
-// Runs in every frame of the user's and private browser sessions, in the
-// preload's own world. For the chords a web app may use as its own (Save,
+// Runs in the top frame of pages in the user's and private browser sessions,
+// in the preload's own world. For the chords a web app may use as its own (Save,
 // Print, Underline, Find Next...), the bridge lets the page have the key
 // first; this reports, once the page's handlers have run, whether one of
 // them took it (preventDefault). The bridge runs the browser's command only

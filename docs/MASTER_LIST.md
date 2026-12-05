@@ -3674,11 +3674,95 @@ page, typed form text kept on Back.
 the menu key, print preview, a real-site password, picture-in-picture.
 They need his machine.
 
-**Proposed order, none agreed:** (1) Ctrl+W closing the app; (2) zoom
-and the right-click menu, with the flash fixed by not hiding the page
-for a menu at all where possible; (3) Back keeping its place; (4) the
-missing keys and side buttons; (5) tabs and downloads; (6) the rest of
-the floor in `docs/BROWSER.md` (passwords, spellcheck, DevTools).
+**Shipped (2026-12-05), on his "check above work and execute".** The
+probe read 124 pass, 21 fail, 9 not run at 4a5bdc21 (it was 56, 89, 9).
+- Ctrl+W and Ctrl+F4 in a page close the tab, not Parallx; they act on
+  the tab's own group in a split layout. Ctrl+Shift+T reopens a closed
+  tab with its history (regular tabs, the last 25, until Parallx is
+  closed); Ctrl+Tab, Ctrl+PgUp/PgDn move between tabs.
+- Zoom: a control in the toolbar (minus, a percent field to type in,
+  plus, Reset), shown while a site is not at 100% or after Zoom in the
+  page menu; 25 to 500%; Ctrl+scroll; kept per site (per private session
+  for private tabs). Clearing a site's data drops the saved level; the
+  site stays zoomed for the rest of that session (see left, below).
+- Right-click: Save Image As…, Copy Image, Save Link As…, Save Page As…,
+  Print…, View Page Source, Inspect, video rows (Save, Copy Address,
+  Picture in Picture, Loop, Show Controls; audio gets the same without
+  Picture in Picture), Undo, Delete, Select All. Spelling suggestions
+  are built but unseen (no dictionary in the cloud), and there is no
+  Add to Dictionary row yet. Right-click on Back or Forward lists the
+  tab's pages (Back's was run; Forward's is the same code).
+- The flash: the snapshot sits exactly where the page is and the page is
+  hidden two frames after the picture is set (or 150 ms, whichever comes
+  first). The probe's 60 fps recording, 3 openings, software rendering
+  on Linux, shows no white or moved frame.
+- Back and Forward put the scroll position back as the content arrives,
+  on script-built pages too, unless he scrolls, clicks or presses a key
+  first, the page does its own restoring, or the content has not come
+  within 10 seconds.
+- Keys: Ctrl+F5, Ctrl+Shift+R, Esc stops a load, Alt+D, F6 from a page,
+  Alt+Enter, F3, Ctrl+G, Ctrl+P, Ctrl+S, Ctrl+U, F12, Ctrl+Shift+I,
+  Ctrl+Shift+B, Ctrl+Shift+Delete; the mouse side buttons (Windows).
+
+**How it was checked.** The acceptance probe, unedited by the builder
+(the verifier made one more fix to it, aa8019f0: it sent a key-up to a
+tab the key-down had just closed). Three reviewer agents read the diff
+without the builder's account; a skeptic reran the findings in the app
+(their reports are in the session, not on disk). Fixed
+from that: a link followed again after Back opened mid-page; the new
+keys took Ctrl+P, Ctrl+S, Ctrl+G, Ctrl+Shift+I and F6 from the rest of
+the window while a web tab was open; Ctrl+W from a page could close a
+note in another group; a menu closed fast could leave the page hidden;
+the zoom control vanished from under the pointer at 100% and dropped
+keyboard focus; a listener and saved data that outlived the Browser
+being off. `tests/probes/browser-keys-focus-probe.mjs` (the verifier's)
+drives the zoom control, F6, Ctrl+P and Ctrl+S outside and inside the
+pane, Ctrl+S page-first, Ctrl+W in a split and menu-then-Escape on the
+real app: 0 problems. The link-after-Back fix has a unit test; the
+other page-first keys and what is forgotten when the Browser is off are
+read in code. One core fix came out of it: F6 stopped dead at a part
+whose first control was hidden (`focusTracker.ts`).
+The keyboard audit on the Browser's screens and the touch-drag probe
+reported 0 before the last edits.
+
+**Decided for him, to overrule.**
+- Ctrl+S, Ctrl+P, Ctrl+U, Ctrl+G, F3 and Ctrl+Shift+B go to the page
+  first, as in Chrome and Firefox, and run the browser's command only if
+  the page did not use the key. Typed while any embedded frame has the
+  focus (the editing surface of some web apps, but also a video or a
+  widget he just clicked) they stay with the page and the browser's
+  command does not run; the page menu has it. The other way round put a
+  Save dialog over a web editor that had just saved.
+- With a web tab active, the browser's keys win anywhere in the editor
+  area (page, toolbar, address bar, tab strip): Ctrl+Shift+I and F12
+  open the page's DevTools, Ctrl+P prints, Ctrl+S saves the page, Ctrl+G
+  finds next, Ctrl+Shift+T reopens a tab. Outside the editor area the
+  workbench's own commands run (Ctrl+Shift+I is Chat, Ctrl+P quick open).
+- "Open Link in Private Tab", not "Private Window": Parallx has one
+  window. The probe's three New Window rows (two menu rows and
+  Shift+click) stay failing for that reason.
+
+**Reported and left (reproduced, judged not to matter yet).** Save As
+from an assistant's tab saves to the run's own folder, not the one
+chosen (reproduced by simulation); a tab reopened onto an
+address that now redirects shows the old address until the next
+navigation; a zoom key on Bookmarks or History changes the hidden page's
+site; a cancelled Save As leaves an empty Downloads folder; after Clear
+Browsing Data a zoomed site stays zoomed in open and new tabs for that
+session (after a restart not checked); long-press on
+Back for the history list did not open under a synthetic finger on Linux.
+
+**Only his machine can show.** Ctrl+W on Windows; the side buttons; the
+flash on his display and card; spellcheck suggestions; print preview;
+picture-in-picture; long-press on Back by finger.
+
+**Still open, none agreed:** Ctrl+1..9 (the workbench uses Ctrl+1 for
+the editor group), Ctrl+J; links opened in the background by middle or
+Ctrl+click (needs an option on the core's open-editor call); Add to
+Dictionary in the spelling rows; tabs
+(favicon, loading, sound, mute, duplicate); downloads (Pause, Resume,
+Cancel, Retry, ask where to save); passwords. The bar is still to be
+re-read from the vendors' pages in the Default environment.
 
 ## UI improvements
 
