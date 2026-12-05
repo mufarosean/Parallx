@@ -103,7 +103,10 @@ export class FocusTracker extends Disposable {
       target.focus();
     } else {
       // Focus the part root itself (it should be focusable or contain one)
-      const focusable = partEl.querySelector<HTMLElement>('[tabindex], input, button, a, textarea, select');
+      // The first control a person could see and use: a hidden or disabled
+      // one takes no focus, and F6 then stopped dead at this part.
+      const focusable = [...partEl.querySelectorAll<HTMLElement>('[tabindex], input, button, a, textarea, select')]
+        .find((c) => !(c as HTMLButtonElement).disabled && (typeof c.checkVisibility !== 'function' || c.checkVisibility({ visibilityProperty: true })));
       if (focusable) {
         focusable.focus();
       } else {
