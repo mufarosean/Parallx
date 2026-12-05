@@ -230,7 +230,7 @@ const CSS = `
 .br-btn:hover { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
 .br-btn:disabled { opacity: 0.35; cursor: default; }
 .br-zoom { display: inline-flex; align-items: center; gap: var(--px-space-1); flex: 0 0 auto; }
-.br-zoom input { width: 52px; text-align: center; }
+.br-zoom input { width: 52px; height: var(--px-control-h-sm); padding: 0 var(--px-space-1); text-align: center; }
 .br-btn:disabled:hover { background: transparent; }
 .br-btn.is-active { color: var(--vscode-textLink-foreground, var(--px-accent)); }
 .br-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--px-accent)); outline-offset: -1px; }
@@ -419,7 +419,7 @@ function createPagePane(container, input, opts = {}) {
   const pane = {
     instanceId, tabId: instanceId, root, hasView: false, wcId: null, url: NEWTAB, title: 'New Tab', loading: false,
     canGoBack: false, canGoForward: false, bookmarked: false, blocked: { count: 0, hosts: [] }, zoom: 1, readerOn: false,
-    disposed: false, isPrivate, isAgent: !!opts.agent, viewVisible: false, overlays: 0, covered: false, pageColor: '', _creating: null, _loadWaiters: [],
+    disposed: false, isPrivate, isAgent: !!opts.agent, viewVisible: false, overlays: 0, overlayWanted: 0, covered: false, pageColor: '', _creating: null, _loadWaiters: [],
     // The page view's own address and title (pane.url and pane.title follow whatever the pane shows), and why its process ended.
     viewUrl: '', viewTitle: '', crashed: null,
     freeze() { void overlayOpen(); }, thaw() { overlayClose(); },
@@ -473,8 +473,7 @@ function createPagePane(container, input, opts = {}) {
     void overlayOpen();
     showMenu(btn, rows.slice(0, 15), overlayClose);
   };
-  backBtn.addEventListener('contextmenu', (e) => { e.preventDefault(); void historyMenu(backBtn, true); });
-  fwdBtn.addEventListener('contextmenu', (e) => { e.preventDefault(); void historyMenu(fwdBtn, false); });
+  for (const [btn, back] of [[backBtn, true], [fwdBtn, false]]) { btn.setAttribute('aria-haspopup', 'menu'); btn.addEventListener('contextmenu', (e) => { e.preventDefault(); void historyMenu(btn, back); }); }
   root.appendChild(toolbar);
 
   // Bookmarks bar: the starred pages as chips, one click away, toggled from the page menu.
@@ -748,26 +747,33 @@ function createPagePane(container, input, opts = {}) {
   // sash strips), and the view is hidden only once the picture is decoded and
   // has had a frame to paint: hiding first showed a blank page, and a picture
   // stretched over the whole area showed the page a few pixels out of place.
+  // An open is counted at once (overlayWanted) and hides the view only if it
+  // is still wanted when the picture is up: a close that came first used to
+  // be lost, and the view then stayed hidden behind the picture.
   async function overlayOpen() {
-    if (pane.hasView && pane.viewVisible && pane.overlays === 0) {
+    const first = ++pane.overlayWanted === 1;
+    if (first && pane.hasView && pane.viewVisible && pane.overlays === 0) {
       try {
         const data = await V('snapshot', pane.tabId);
-        if (data && !pane.disposed) {
+        if (data && !pane.disposed && pane.overlayWanted > 0) {
           const img = new Image();
           img.src = data;
           try { await img.decode(); } catch { /* shown undecoded */ }
           const vr = pane.viewRect;
           if (vr) { content.style.backgroundPosition = `${vr.x}px ${vr.y}px`; content.style.backgroundSize = `${vr.width}px ${vr.height}px`; }
           content.style.backgroundImage = `url("${data}")`;
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          // Two frames to paint it; a hidden window draws no frame, so a timer ends the wait too.
+          await new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 150); });
         }
       } catch { /* no snapshot, the area is plain */ }
     }
-    pane.overlays++;
+    pane.overlays = pane.overlayWanted;
+    if (pane.overlays === 0) content.style.backgroundImage = '';
   }
   function overlayClose() {
-    pane.overlays = Math.max(0, pane.overlays - 1);
-    if (pane.overlays === 0) setTimeout(() => { if (pane.overlays === 0) content.style.backgroundImage = ''; }, 150);
+    pane.overlayWanted = Math.max(0, pane.overlayWanted - 1);
+    pane.overlays = Math.min(pane.overlays, pane.overlayWanted);
+    if (pane.overlayWanted === 0) setTimeout(() => { if (pane.overlayWanted === 0) content.style.backgroundImage = ''; }, 150);
   }
   function waitLoad(timeoutMs) {
     return new Promise((resolve) => {
@@ -890,7 +896,9 @@ function createPagePane(container, input, opts = {}) {
       case 'update-target-url': linkStatus(ev.url || ''); break;
       case 'found-in-page': { const r = ev.result; if (r) findCount.textContent = r.matches ? `${r.activeMatchOrdinal} of ${r.matches}` : 'No matches'; break; }
       case 'context-menu': showPageContextMenu(ev.params || {}); break;
-      case 'shortcut': { _activePane = pane; const cmd = SHORTCUT_COMMANDS[ev.chord]; if (cmd) _api.commands.executeCommand(cmd).catch(() => {}); break; }
+      // A page view gives the workbench no focus event, so its group may not be the active
+      // one: the tab keys (Ctrl+W, Ctrl+Tab) act on this tab's group, made active first.
+      case 'shortcut': { _activePane = pane; const cmd = SHORTCUT_COMMANDS[ev.chord]; if (cmd) Promise.resolve(cmd.startsWith('workbench.') && editorId ? _api.editors.focusEditor(editorId) : null).catch(() => {}).then(() => _api.commands.executeCommand(cmd)).catch(() => {}); break; }
       case 'focus': _activePane = pane; break;
       default: break;
     }
@@ -1152,7 +1160,7 @@ function createPagePane(container, input, opts = {}) {
       { label: showBookmarksBar() ? 'Hide Bookmarks Bar' : 'Show Bookmarks Bar', handler: () => setBookmarksBar(!showBookmarksBar()) },
       { separator: true },
       { label: 'Find In Page', handler: () => openFind(), disabled: !web },
-      { label: `Zoom… (${Math.round(pane.zoom * 100)}%)`, handler: () => openZoom(), disabled: !web },
+      { label: `Zoom (${Math.round(pane.zoom * 100)}%)`, handler: () => openZoom(), disabled: !web },
       { separator: true },
       { label: 'Send Page to Chat', handler: () => sendToChat(), disabled: !web },
       { label: 'Copy Address', handler: () => navigator.clipboard.writeText(pane.url).catch(() => {}), disabled: !web },

@@ -23,14 +23,14 @@ export function pageContextItems(p, a) {
     sep();
   }
   if (p.linkURL) {
-    items.push({ label: 'Open Link In New Tab', handler: () => a.openTab(p.linkURL, a.private) });
-    if (!a.private) items.push({ label: 'Open Link In Private Tab', handler: () => a.openTab(p.linkURL, true) });
+    items.push({ label: 'Open Link in New Tab', handler: () => a.openTab(p.linkURL, a.private) });
+    if (!a.private) items.push({ label: 'Open Link in Private Tab', handler: () => a.openTab(p.linkURL, true) });
     items.push({ label: 'Save Link As…', handler: () => a.saveAs(p.linkURL), disabled: !/^https?:/i.test(p.linkURL) });
     items.push({ label: 'Copy Link Address', handler: () => a.copyText(p.linkURL) });
     sep();
   }
   if (isImage) {
-    items.push({ label: 'Open Image In New Tab', handler: () => a.openTab(p.srcURL, a.private), disabled: !/^https?:/i.test(p.srcURL) });
+    items.push({ label: 'Open Image in New Tab', handler: () => a.openTab(p.srcURL, a.private), disabled: !/^https?:/i.test(p.srcURL) });
     items.push({ label: 'Save Image As…', handler: () => a.saveAs(p.srcURL) });
     items.push({ label: 'Copy Image', handler: () => a.view('copyImageAt', p.x, p.y), disabled: !p.hasImageContents });
     items.push({ label: 'Copy Image Address', handler: () => a.copyText(p.srcURL) });
@@ -40,11 +40,11 @@ export function pageContextItems(p, a) {
     const kind = isVideo ? 'Video' : 'Audio';
     const act = (what) => a.view('media', p.x, p.y, what);
     if (p.srcURL) {
-      items.push({ label: `Open ${kind} In New Tab`, handler: () => a.openTab(p.srcURL, a.private), disabled: !/^https?:/i.test(p.srcURL) });
+      items.push({ label: `Open ${kind} in New Tab`, handler: () => a.openTab(p.srcURL, a.private), disabled: !/^https?:/i.test(p.srcURL) });
       items.push({ label: `Save ${kind} As…`, handler: () => a.saveAs(p.srcURL), disabled: !/^https?:/i.test(p.srcURL) });
       items.push({ label: `Copy ${kind} Address`, handler: () => a.copyText(p.srcURL) });
     }
-    if (isVideo) items.push({ label: 'Picture In Picture', handler: () => act('pip') });
+    if (isVideo) items.push({ label: 'Picture in Picture', handler: () => act('pip') });
     items.push({ label: 'Loop', checked: !!media.isLooping, handler: () => act('loop') });
     items.push({ label: 'Show Controls', checked: !!media.isControlsVisible, handler: () => act('controls') });
     sep();

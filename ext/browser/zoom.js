@@ -72,16 +72,26 @@ export function createZoomControl(ui, on) {
     else if (e.key === 'Escape') { e.preventDefault(); show(); on.onLeave(); }
   });
   element.hidden = true;
+  // The control stays while the keyboard or the pointer is in it, so a step
+  // that lands on 100% does not take it from under the hand; it goes when
+  // both have left. A button about to be disabled hands its focus to the field.
+  let wanted = false;
+  const held = () => element.contains(document.activeElement) || element.matches(':hover');
+  const place = () => { element.hidden = !(wanted || held()); };
+  const setOff = (button, off) => { if (off && document.activeElement === button) input.focus(); button.disabled = off; };
+  element.addEventListener('focusout', () => setTimeout(place, 0));
+  element.addEventListener('pointerleave', place);
   return {
     element,
     focus() { input.focus(); },
     update(next, shown, force) {
       zoom = next;
-      element.hidden = !shown;
+      wanted = !!shown;
+      setOff(out, zoom <= ZOOM_STEPS[0] + 0.005);
+      setOff(into, zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.005);
+      setOff(reset, Math.abs(zoom - 1) < 0.005);
+      place();
       if (force || document.activeElement !== input) show();
-      out.disabled = zoom <= ZOOM_STEPS[0] + 0.005;
-      into.disabled = zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.005;
-      reset.disabled = Math.abs(zoom - 1) < 0.005;
     },
   };
 }

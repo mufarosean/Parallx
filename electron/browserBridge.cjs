@@ -30,7 +30,7 @@ const { createDebuggerController } = require('./browserDebugger.cjs');
 const { createAutomationBroker } = require('./browserAutomationBroker.cjs');
 const { createScrollKeeper } = require('./browserScroll.cjs');
 const { createPageActions } = require('./browserPageActions.cjs');
-const { FORWARDED_KEYS, chordOf } = require('./browserKeys.cjs');
+const { chordOf, createPageKeys } = require('./browserKeys.cjs');
 
 let ElectronBlocker = null;
 let AdblockRequest = null;
@@ -133,10 +133,12 @@ function setupBrowserBridge(ipcMain, opts) {
   };
 
   // ── Sessions ──
+  const pageKeys = createPageKeys({ ipcMain, emitView: (rec, type, data) => emitView(rec, type, data), recOf: (wc) => [...views.values()].find((r) => r.wc === wc) || null });
   for (const [kind, partition] of Object.entries(PARTITIONS)) {
     const ses = session.fromPartition(partition);
     sessions.set(kind, ses);
     configureSession(ses, kind);
+    if (kind !== 'agent') pageKeys.register(ses);
   }
   // Private assistant sessions (browserOpen private: true): one partition per
   // chat's private session, in memory only (no "persist:"), with every rule of
@@ -704,7 +706,7 @@ function setupBrowserBridge(ipcMain, opts) {
         .catch(() => { /* page gone or refused */ });
     });
     wc.on('did-navigate', (_e, url) => { if (rec.kind !== 'agent') scrollKeeper.onCommitted(rec, url); emitView(rec, 'did-navigate', { ...navState(wc), url }); });
-    wc.on('did-navigate-in-page', (_e, url, isMainFrame) => { if (isMainFrame) emitView(rec, 'did-navigate-in-page', { ...navState(wc), url }); });
+    wc.on('did-navigate-in-page', (_e, url, isMainFrame) => { if (!isMainFrame) return; scrollKeeper.onSameDocument(rec); emitView(rec, 'did-navigate-in-page', { ...navState(wc), url }); });
     wc.on('page-title-updated', (_e, title) => emitView(rec, 'page-title-updated', { title }));
     wc.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL, isMainFrame) => emitView(rec, 'did-fail-load', { errorCode, errorDescription, validatedURL, isMainFrame }));
     wc.on('update-target-url', (_e, url) => emitView(rec, 'update-target-url', { url }));
@@ -728,12 +730,10 @@ function setupBrowserBridge(ipcMain, opts) {
     // The page has keyboard focus when the user is in it; the browser's own
     // chords still have to reach the workbench dispatcher.
     wc.on('before-input-event', (e, input) => {
-      if (input.type !== 'keyDown') return;
-      const chord = chordOf(input);
+      const automation = !!(broker && broker.isAutomationInput(rec, input));
       // Esc stops a page that is still loading; the page gets the key as well.
-      if (chord === 'Escape' && wc.isLoadingMainFrame() && !(broker && broker.isAutomationInput(rec, input))) { try { wc.stop(); } catch { /* gone */ } return; }
-      // The assistant's key presses go to the page, never to the app's shortcuts.
-      if (FORWARDED_KEYS.has(chord) && !(broker && broker.isAutomationInput(rec, input))) { e.preventDefault(); emitView(rec, 'shortcut', { chord }); }
+      if (input.type === 'keyDown' && chordOf(input) === 'Escape' && wc.isLoadingMainFrame() && !automation) { try { wc.stop(); } catch { /* gone */ } return; }
+      pageKeys.onInput(e, rec, input, automation);
     });
     wc.on('focus', () => emitView(rec, 'focus'));
     // A page asking to confirm before it is left (unsaved changes). Electron

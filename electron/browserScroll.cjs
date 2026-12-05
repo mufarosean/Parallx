@@ -46,16 +46,23 @@ function createScrollKeeper(BRIDGE_WORLD_ID) {
     const h = rec.wc.navigationHistory;
     if (!h) return;
     const index = h.getActiveIndex();
-    const length = h.length();
     const kept = rec.scroll.get(index);
     const sameEntry = !!kept && kept.url === url;
-    const traversal = index !== rec.lastIndex && (index < rec.lastIndex || rec.traversing || (sameEntry && length === rec.lastLength));
+    // A traversal is a step back, or a Forward the bridge itself made. A link
+    // followed again to the address Forward would have gone to is a new page.
+    const traversal = index !== rec.lastIndex && (index < rec.lastIndex || rec.traversing);
     const reload = index === rec.lastIndex;
     if (!traversal && !reload) { for (const i of [...rec.scroll.keys()]) if (i >= index) rec.scroll.delete(i); }
     else if (sameEntry && (kept.x > 0 || kept.y > 0)) {
       rec.wc.executeJavaScriptInIsolatedWorld(BRIDGE_WORLD_ID, [{ code: scrollRestoreCode(kept.x, kept.y) }], false).catch(() => { /* page gone */ });
     }
-    rec.traversing = false; rec.lastIndex = index; rec.lastLength = length;
+    rec.traversing = false; rec.lastIndex = index; rec.lastLength = h.length();
+  }
+  /** A step inside one document (a hash, pushState, or a Back that stayed in it). */
+  function onSameDocument(rec) {
+    const h = rec.wc.navigationHistory;
+    rec.traversing = false;
+    if (h) { rec.lastIndex = h.getActiveIndex(); rec.lastLength = h.length(); }
   }
   /** The fields a view record needs. */
   const fields = () => ({ scroll: new Map(), lastIndex: -1, lastLength: 0, traversing: false, scrollTimer: null });
@@ -65,7 +72,7 @@ function createScrollKeeper(BRIDGE_WORLD_ID) {
     clearTimeout(rec.scrollTimer);
     rec.scrollTimer = setTimeout(() => noteScroll(rec), 250);
   }
-  return { fields, noteScroll, onCommitted, onInput };
+  return { fields, noteScroll, onCommitted, onSameDocument, onInput };
 }
 
 module.exports = { createScrollKeeper };
