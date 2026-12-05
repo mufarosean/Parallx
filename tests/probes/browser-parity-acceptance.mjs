@@ -321,7 +321,7 @@ const js = (wcId, code) => within(10000, 'page script', app.evaluate(({ webConte
 const input = (wcId, events) => within(15000, 'input', app.evaluate(async ({ webContents }, a) => {
   const wc = webContents.fromId(a.id);
   if (!wc || wc.isDestroyed()) return false;
-  for (const e of a.events) { if (e.wait) { await new Promise((r) => setTimeout(r, e.wait)); continue; } wc.sendInputEvent(e); }
+  for (const e of a.events) { if (e.wait) { await new Promise((r) => setTimeout(r, e.wait)); continue; } if (wc.isDestroyed()) break; /* the key just closed this view: a real keyboard's later events go nowhere */ wc.sendInputEvent(e); }
   return true;
 }, { id: wcId, events }));
 const PRINTABLE = (k) => k.length === 1;
