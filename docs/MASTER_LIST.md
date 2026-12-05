@@ -2995,6 +2995,61 @@ Asked of him: whether this is the system; calendar both ways (Claude's
 pick) or read only; Study's own record (5A). Proposed: the route on the
 page becomes the acceptance probe.
 
+**He said go on the second drawing, 2026-12-05.** His words (spelling
+corrected): "I am fine with this plan, just make sure the plan creation
+and all that is updated to the format you suggested. If we can make this
+more streamlined by not relying on canvas pages for this, then we do
+that. Logic for adding breaks, moving unfinished things, and even adding.
+For example, I will often plan to study a specific topic on a day, user
+should have full control of that. The system should not fight the user."
+So agreed: the one-system drawing (Home, Plan, Papers, a paper with its
+doors), Study's own record in place of canvas databases, and the
+calendar both ways (Claude's pick, covered by "fine with this plan";
+his to overrule). Pieces B to D above are replaced by the pieces below.
+
+Rules that follow from "the system should not fight the user" (Claude's
+reading of it, his to overrule):
+
+- What he places stays placed. A task, a paper put on a day, a day's
+  hours, a day off: each is pinned, and a replan moves only what Study
+  placed (Reclaim pins a manual move the same way).
+- Study never reshuffles on its own. Unfinished work shows on the next
+  study day as a carried row with Move to Today, Tomorrow, or a day he
+  picks; nothing is dropped and no other day changes. When the plan no
+  longer fits, the spare-hours figure goes negative and offers Replan…,
+  which shows what would move before anything does, with Undo after.
+- Adding: Add Task on any day (a paper or none, a kind, minutes), and
+  a paper put on a day (drag, or a menu) fills that day with the paper's
+  next work and pins it.
+- Breaks: read from Planner when it is on, or added in Plan over a day
+  or a range; adding one shows where its tasks would go first.
+- New Plan is the same format: exam date, hours a week, study days,
+  time off, paper order by drag, then a preview that is the Plan screen
+  itself with its spare hours. It creates no database pages.
+
+The pieces, one to a session, each by `ship-piece`, the acceptance probe
+being the route on the drawing as far as that piece reaches:
+
+1. The record. Papers, plans, days and tasks in Study's own tables;
+   existing subjects, plans, ticks and log carried over; the screens as
+   they are read it; the code that kept tables in step removed; Export
+   to a Database… on demand; chat tools for Study registered by Study.
+2. Home in the drawn format: the exam line, the weeks line, the week
+   strip, today's paper with the doors that exist (Guide, Source, Notes,
+   Problems, the Flashcards count), tasks added, edited, reordered and
+   moved in place, the carried row, so far, the day closing.
+3. Plan: the weeks list, an open week as the strip, a day's hours and
+   day off, breaks, a paper pinned to a day, spare hours, Replan with a
+   preview, Undo; New Plan in the same format.
+4. Papers: the list, a paper's doors as tiles, the whole-exam group,
+   Progress folded in.
+5. The doors still to build, each through a contribution point: a quiz
+   saved to one paper, a paper's recipes, a paper tied to its cards.
+6. Planner both ways: events read as time off, study days written as
+   events that open the day in Study.
+7. Start: the Study bar over the material, the timer, a task finishing
+   from the page reached or the problems done.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
