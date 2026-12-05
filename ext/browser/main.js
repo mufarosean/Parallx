@@ -23,25 +23,21 @@
 //  11. Agent browsing (tools on the agent partition)
 
 import { brDeclare, brSlug, el, setSceneUi } from './dom.js';
-import { Readability } from './readability.js';
+import { readerArticle } from './reader-article.js';
+import { INTERNAL_PAGES, NEWTAB, displayUrl, hostOf, isLocalHost, isWebUrl, parseOmnibox } from './address.js';
+import { fmtBytes, fmtDay, fmtTime, fmtWhen } from './format.js';
 import { showHistoryOnce } from './history-once.js';
 import { browserTabLabel, nameBrowserTab } from './tab-title.js';
+import { clampZoom, createZoomControl, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
+import { pageContextItems } from './page-menu.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const EDITOR_TYPE = 'browser.page';
-const NEWTAB = 'about:newtab';
 /** In-memory session for Private tabs (no persist: prefix); cleared when the last one closes. */
 const PRIVATE_PARTITION = 'parallx-browser-private';
-const INTERNAL_PAGES = new Set(['about:newtab', 'about:bookmarks', 'about:history', 'about:shields']);
-const SEARCH_ENGINES = {
-  duckduckgo: { label: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=%s' },
-  brave: { label: 'Brave Search', url: 'https://search.brave.com/search?q=%s' },
-  startpage: { label: 'Startpage', url: 'https://www.startpage.com/do/search?q=%s' },
-  google: { label: 'Google', url: 'https://www.google.com/search?q=%s' },
-};
 const PERMISSION_LABELS = {
   media: 'use your camera or microphone',
   geolocation: 'know your location',
@@ -49,7 +45,9 @@ const PERMISSION_LABELS = {
   'clipboard-read': 'read your clipboard',
   pointerLock: 'lock the mouse pointer',
 };
-const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+// Tabs closed in this session, newest last, for Reopen Closed Tab. Never private or assistant tabs.
+const _closedTabs = [];
+const _pendingRestore = new Map(); // new instanceId -> the closed tab's id (its history is kept in the main process)
 
 let _api = null;
 let _dbBridge = null;
@@ -159,41 +157,6 @@ async function suggest(q, limit = 8) {
 // SECTION 3: ADDRESS PARSING
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function isLocalHost(hostname) {
-  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (!h) return true;
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h === '0.0.0.0') return true;
-  if (h.includes(':')) return true;
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return true;
-  if (!h.includes('.')) return true;
-  return false;
-}
-function parseOmnibox(text, engineKey) {
-  const raw = String(text || '').trim();
-  const engine = SEARCH_ENGINES[engineKey] || SEARCH_ENGINES.duckduckgo;
-  if (!raw) return { kind: 'url', url: NEWTAB };
-  if (INTERNAL_PAGES.has(raw) || raw === 'about:blank') return { kind: 'url', url: raw };
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
-    try { return { kind: 'url', url: new URL(raw).toString() }; } catch { /* search */ }
-  }
-  const hostPart = raw.split(/[/?#]/)[0];
-  const looksLikeHost = !/\s/.test(raw) && (
-    /^localhost(:\d+)?$/i.test(hostPart)
-    || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(hostPart)
-    || /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(hostPart)
-  );
-  if (looksLikeHost) {
-    const scheme = isLocalHost(hostPart.replace(/:\d+$/, '')) ? 'http://' : 'https://';
-    try { return { kind: 'url', url: new URL(scheme + raw).toString() }; } catch { /* search */ }
-  }
-  return { kind: 'search', url: engine.url.replace('%s', encodeURIComponent(raw)), query: raw };
-}
-function displayUrl(url) {
-  if (!url || url === NEWTAB || url === 'about:blank') return '';
-  return url;
-}
-function hostOf(url) { try { return new URL(url).hostname; } catch { return ''; } }
-function isWebUrl(url) { return /^https?:\/\//i.test(url || ''); }
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 4: DOM HELPERS AND STYLES
@@ -205,26 +168,6 @@ function iconBtn(name, title, onClick, className, id, command) {
   b.innerHTML = icon(name, 14);
   if (onClick) b.addEventListener('click', onClick);
   return b;
-}
-function fmtBytes(n) {
-  if (!Number.isFinite(n) || n <= 0) return '';
-  if (n < 1024) return `${n} B`;
-  if (n < 1048576) return `${(n / 1024).toFixed(0)} KB`;
-  if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
-  return `${(n / 1073741824).toFixed(2)} GB`;
-}
-function fmtDay(iso) {
-  const d = new Date(iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z'));
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const day = new Date(d); day.setHours(0, 0, 0, 0);
-  const diff = Math.round((today - day) / 86400000);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-}
-function fmtTime(iso) {
-  const d = new Date(iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z'));
-  return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
 /** A small anchored menu. Items: { label, handler, danger?, separator? }. onClose runs once when it goes away. */
@@ -238,6 +181,7 @@ function showMenu(anchor, items, onClose) {
     label: it.label,
     danger: !!it.danger,
     disabled: !!it.disabled,
+    checked: it.checked,
     onSelect: () => { try { it.handler(); } catch (err) { console.warn('[browser] menu action failed', err); } },
   });
   const menu = _api.ui.showContextMenu(anchor, entries, {
@@ -285,6 +229,8 @@ const CSS = `
 .br-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: var(--px-radius-md); background: transparent; color: inherit; cursor: pointer; padding: 0; position: relative; }
 .br-btn:hover { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
 .br-btn:disabled { opacity: 0.35; cursor: default; }
+.br-zoom { display: inline-flex; align-items: center; gap: var(--px-space-1); flex: 0 0 auto; }
+.br-zoom input { width: 52px; text-align: center; }
 .br-btn:disabled:hover { background: transparent; }
 .br-btn.is-active { color: var(--vscode-textLink-foreground, var(--px-accent)); }
 .br-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--px-accent)); outline-offset: -1px; }
@@ -433,7 +379,13 @@ function linkStatus(text) {
 const SHORTCUT_COMMANDS = {
   'Ctrl+L': 'browser.focusAddress', 'Ctrl+F': 'browser.find', 'Ctrl+T': 'browser.newTab', 'Ctrl+R': 'browser.reload', 'F5': 'browser.reload',
   'Ctrl+D': 'browser.bookmark', 'Ctrl+H': 'browser.openHistory', 'Ctrl+Shift+N': 'browser.newPrivateTab', 'Ctrl+Shift+O': 'browser.openBookmarks',
-  'Alt+ArrowLeft': 'browser.back', 'Alt+ArrowRight': 'browser.forward', 'Ctrl+=': 'browser.zoomIn', 'Ctrl+-': 'browser.zoomOut', 'Ctrl+0': 'browser.zoomReset',
+  'Alt+ArrowLeft': 'browser.back', 'Alt+ArrowRight': 'browser.forward', 'Ctrl+=': 'browser.zoomIn', 'Ctrl+Shift+=': 'browser.zoomIn', 'Ctrl+-': 'browser.zoomOut', 'Ctrl+0': 'browser.zoomReset',
+  'Alt+D': 'browser.focusAddress', 'F6': 'browser.focusAddress', 'F3': 'browser.findNext', 'Ctrl+G': 'browser.findNext', 'Shift+F3': 'browser.findPrevious', 'Ctrl+Shift+G': 'browser.findPrevious',
+  'Ctrl+F5': 'browser.reloadHard', 'Ctrl+Shift+R': 'browser.reloadHard', 'Ctrl+P': 'browser.print', 'Ctrl+S': 'browser.savePage', 'Ctrl+U': 'browser.viewSource',
+  'F12': 'browser.devTools', 'Ctrl+Shift+I': 'browser.devTools', 'Ctrl+Shift+T': 'browser.reopenClosedTab', 'Ctrl+Shift+B': 'browser.toggleBookmarksBar', 'Ctrl+Shift+Delete': 'browser.clearData',
+  // The workbench's own tab keys, which a page would otherwise swallow (and Ctrl+W would reach the Window menu's Close).
+  'Ctrl+W': 'workbench.action.closeActiveEditor', 'Ctrl+F4': 'workbench.action.closeActiveEditor',
+  'Ctrl+Tab': 'workbench.action.nextEditor', 'Ctrl+PageDown': 'workbench.action.nextEditor', 'Ctrl+Shift+Tab': 'workbench.action.previousEditor', 'Ctrl+PageUp': 'workbench.action.previousEditor',
 };
 function editorStillOpen(instanceId) {
   try { return (_api.editors.openEditors || []).some((e) => typeof e.id === 'string' && e.id.endsWith(instanceId)); } catch { return true; }
@@ -506,7 +458,23 @@ function createPagePane(container, input, opts = {}) {
   const starBtn = iconBtn('star', 'Bookmark This Page', () => toggleBookmark(), undefined, 'browser.bookmark', 'browser.bookmark');
   const readerBtn = iconBtn('book-open', 'Reader Mode', () => toggleReader(), undefined, 'browser.toggleReader', 'browser.toggleReader');
   const menuBtn = iconBtn('ellipsis', 'Page Menu', () => showPageMenu(menuBtn), undefined, 'browser.pageMenu');
-  toolbar.append(backBtn, fwdBtn, reloadBtn, homeBtn, newTabBtn, addressWrap, shieldBtn, starBtn, readerBtn, menuBtn);
+  // Zoom, in the toolbar and never over the page: the page stays live while it changes.
+  const zoomControl = createZoomControl(_api.ui, { onStep: (dir) => zoomBy(dir), onSet: (f) => setZoom(f), onReset: () => { pane.zoomPinned = false; return zoomBy(0); }, onLeave: () => root.focus() });
+  const zoomGroup = zoomControl.element;
+  toolbar.append(backBtn, fwdBtn, reloadBtn, homeBtn, newTabBtn, addressWrap, zoomGroup, shieldBtn, starBtn, readerBtn, menuBtn);
+  // The Back and Forward buttons' own menus: the tab's earlier and later pages.
+  const historyMenu = async (btn, back) => {
+    if (!pane.hasView) return;
+    let h; try { h = await V('entries', pane.tabId); } catch { return; }
+    const rows = [];
+    h.entries.forEach((en, i) => { if (back ? i < h.index : i > h.index) rows.push({ label: (en.title || en.url || '').slice(0, 70) || en.url, handler: () => { if (pane.isAgent) agentUserDrove(pane); V('goToIndex', pane.tabId, i).catch(() => {}); if (!pane.viewVisible) showOnly('view'); } }); });
+    if (back) rows.reverse();
+    if (!rows.length) return;
+    void overlayOpen();
+    showMenu(btn, rows.slice(0, 15), overlayClose);
+  };
+  backBtn.addEventListener('contextmenu', (e) => { e.preventDefault(); void historyMenu(backBtn, true); });
+  fwdBtn.addEventListener('contextmenu', (e) => { e.preventDefault(); void historyMenu(fwdBtn, false); });
   root.appendChild(toolbar);
 
   // Bookmarks bar: the starred pages as chips, one click away, toggled from the page menu.
@@ -579,6 +547,7 @@ function createPagePane(container, input, opts = {}) {
     for (const child of [newtabView, internalView, errorView, readerView]) if (child) child.hidden = child !== which;
     pane.viewVisible = which === 'view';
     if (!pane.viewVisible) content.style.backgroundImage = '';
+    updateZoomUi();
   }
   function showNewTab() {
     if (!newtabView) { newtabView = buildNewTabView(pane, (u) => navigate(u)); content.appendChild(newtabView); }
@@ -700,7 +669,6 @@ function createPagePane(container, input, opts = {}) {
         pane.wcId = r.webContentsId;
         _panesByWc.set(pane.wcId, pane);
         applyPageTheme(pane);
-        if (pane.zoom !== 1) V('zoom', pane.tabId, pane.zoom).catch(() => {});
         return true;
       } catch (err) {
         showError('The page view could not be created', String(err && err.message || err), null, null);
@@ -768,6 +736,7 @@ function createPagePane(container, input, opts = {}) {
     else if (pane.covered && pane.overlays > 0 && (!wantsView || !coveredBy(r))) { pane.covered = false; overlayClose(); }
     const visible = wantsView && pane.overlays === 0;
     const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible };
+    pane.viewRect = { x: b.x - r.left, y: b.y - r.top, width: b.width, height: b.height };
     const key = `${b.x},${b.y},${b.width},${b.height},${b.visible}`;
     if (key === lastBounds) return;
     lastBounds = key;
@@ -775,9 +744,24 @@ function createPagePane(container, input, opts = {}) {
   }
   rafId = requestAnimationFrame(tick);
   // Overlays over the page area: freeze the page into a snapshot, hide the view.
+  // The snapshot goes exactly where the view is (which stops short of the
+  // sash strips), and the view is hidden only once the picture is decoded and
+  // has had a frame to paint: hiding first showed a blank page, and a picture
+  // stretched over the whole area showed the page a few pixels out of place.
   async function overlayOpen() {
     if (pane.hasView && pane.viewVisible && pane.overlays === 0) {
-      try { const data = await V('snapshot', pane.tabId); if (data && !pane.disposed) content.style.backgroundImage = `url("${data}")`; } catch { /* no snapshot, the area is plain */ }
+      try {
+        const data = await V('snapshot', pane.tabId);
+        if (data && !pane.disposed) {
+          const img = new Image();
+          img.src = data;
+          try { await img.decode(); } catch { /* shown undecoded */ }
+          const vr = pane.viewRect;
+          if (vr) { content.style.backgroundPosition = `${vr.x}px ${vr.y}px`; content.style.backgroundSize = `${vr.width}px ${vr.height}px`; }
+          content.style.backgroundImage = `url("${data}")`;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }
+      } catch { /* no snapshot, the area is plain */ }
     }
     pane.overlays++;
   }
@@ -881,8 +865,9 @@ function createPagePane(container, input, opts = {}) {
       case 'did-stop-loading':
         pane.loading = false; progressFill.style.width = '100%';
         setTimeout(() => { progressFill.style.opacity = '0'; progressFill.style.width = '0'; }, 200);
-        pane.canGoBack = !!ev.canGoBack; pane.canGoForward = !!ev.canGoForward; updateChrome(); settleLoad(true); break;
-      case 'did-navigate': hideNotice(); onNavigated(ev.url, false, ev); break;
+        pane.canGoBack = !!ev.canGoBack; pane.canGoForward = !!ev.canGoForward; syncZoom(ev.zoomFactor); updateChrome(); settleLoad(true); break;
+      case 'did-navigate': hideNotice(); onNavigated(ev.url, false, ev); syncZoom(ev.zoomFactor); break;
+      case 'zoom-wheel': zoomBy(ev.direction === 'in' ? 1 : -1); break;
       case 'did-navigate-in-page': onNavigated(ev.url, true, ev); break;
       case 'page-title-updated':
         pane.viewTitle = ev.title || pane.viewTitle;
@@ -913,6 +898,7 @@ function createPagePane(container, input, opts = {}) {
 
   // ── Address bar ──
   address.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.altKey) { e.preventDefault(); const pick = suggestIndex >= 0 ? suggestions[suggestIndex] : null; const parsed = parseOmnibox(pick ? pick.url : address.value, cfg('searchEngine', 'duckduckgo')); dismissSuggest(); address.value = displayUrl(pane.url); openTab(parsed.url, { private: isPrivate }); return; }
     if (e.key === 'Enter') { e.preventDefault(); const pick = suggestIndex >= 0 ? suggestions[suggestIndex] : null; navigate(pick ? pick.url : address.value); address.blur(); root.focus(); }
     else if (e.key === 'Escape') { e.preventDefault(); dismissSuggest(); address.value = displayUrl(pane.url); address.blur(); root.focus(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -961,19 +947,35 @@ function createPagePane(container, input, opts = {}) {
   // ── Find ──
   function openFind() { if (!pane.hasView) return; findBar.hidden = false; findInput.focus(); findInput.select(); }
   function closeFind() { findBar.hidden = true; findCount.textContent = ''; if (pane.hasView) V('stopFind', pane.tabId, 'clearSelection').catch(() => {}); root.focus(); }
-  function findNext(forward) { const q = findInput.value; if (!q || !pane.hasView) return; V('find', pane.tabId, q, { forward, findNext: true }).catch(() => {}); }
+  function findNext(forward) { if (findBar.hidden) { openFind(); return; } const q = findInput.value; if (!q || !pane.hasView) return; V('find', pane.tabId, q, { forward, findNext: true }).catch(() => {}); }
   findInput.addEventListener('input', () => { const q = findInput.value; if (!pane.hasView) return; if (!q) { findCount.textContent = ''; V('stopFind', pane.tabId, 'clearSelection').catch(() => {}); return; } V('find', pane.tabId, q).catch(() => {}); });
   findInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findNext(!e.shiftKey); } else if (e.key === 'Escape') { e.preventDefault(); closeFind(); } });
 
   // ── Zoom ──
-  function zoomBy(dir) {
-    const i = ZOOM_STEPS.indexOf(pane.zoom);
-    const next = dir === 0 ? 1 : ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, (i < 0 ? ZOOM_STEPS.indexOf(1) : i) + dir))];
-    pane.zoom = next;
-    if (pane.hasView) V('zoom', pane.tabId, next).catch(() => {});
-    linkStatus(`Zoom ${Math.round(next * 100)}%`);
-    clearTimeout(pane._zoomTimer); pane._zoomTimer = setTimeout(() => linkStatus(''), 1200);
+  // pane.zoom is what the page is at, read back from Chromium after every
+  // navigation: the level is the site's, so it changes as the tab moves.
+  function updateZoomUi(force) { zoomControl.update(pane.zoom, isWebUrl(pane.url) && pane.viewVisible && (Math.abs(pane.zoom - 1) >= 0.005 || !!pane.zoomPinned), force); }
+  function syncZoom(actual) {
+    if (typeof actual !== 'number' || !(actual > 0)) return;
+    const want = pane.isAgent ? null : storedZoom(pane.url, isPrivate);
+    if (want && Math.abs(want - actual) > 0.005 && pane.hasView) { pane.zoom = want; V('zoom', pane.tabId, want).catch(() => {}); }
+    else pane.zoom = actual;
+    updateZoomUi();
   }
+  async function setZoom(factor) {
+    const f = clampZoom(factor);
+    pane.zoom = f;
+    updateZoomUi();
+    if (pane.hasView) { try { const got = await V('zoom', pane.tabId, f); if (typeof got === 'number' && got > 0) pane.zoom = got; } catch { /* the page is gone */ } }
+    if (!pane.isAgent) rememberZoom(pane.url, isPrivate, pane.zoom);
+    updateZoomUi();
+    // Chromium moved the site's other tabs with it; their toolbars follow.
+    const site = zoomSite(pane.url);
+    for (const p of _livePanes) if (p !== pane && !p.disposed && site && p.isPrivate === isPrivate && p.isAgent === pane.isAgent && zoomSite(p.url) === site && p.zoomChanged) p.zoomChanged(pane.zoom);
+  }
+  function zoomBy(dir) { return setZoom(dir === 0 ? 1 : zoomStep(pane.zoom, dir)); }
+  pane.zoomChanged = (z) => { pane.zoom = z; updateZoomUi(); };
+  function openZoom() { if (!isWebUrl(pane.url)) return; pane.zoomPinned = true; updateZoomUi(true); zoomControl.focus(); }
 
   // ── Shield panel ──
   function toggleShieldPanel() { if (shieldPanel) { closeShieldPanel(); return; } if (!isWebUrl(pane.url)) return; shieldPanel = el('div', 'br-panel'); root.appendChild(shieldPanel); void overlayOpen(); refreshShieldPanel(); setTimeout(() => { document.addEventListener('pointerdown', onShieldOutside, true); }, 0); }
@@ -1150,50 +1152,36 @@ function createPagePane(container, input, opts = {}) {
       { label: showBookmarksBar() ? 'Hide Bookmarks Bar' : 'Show Bookmarks Bar', handler: () => setBookmarksBar(!showBookmarksBar()) },
       { separator: true },
       { label: 'Find In Page', handler: () => openFind(), disabled: !web },
-      { label: 'Zoom In', handler: () => zoomBy(1), disabled: !web },
-      { label: 'Zoom Out', handler: () => zoomBy(-1), disabled: !web },
-      { label: 'Reset Zoom', handler: () => zoomBy(0), disabled: !web },
+      { label: `Zoom… (${Math.round(pane.zoom * 100)}%)`, handler: () => openZoom(), disabled: !web },
       { separator: true },
       { label: 'Send Page to Chat', handler: () => sendToChat(), disabled: !web },
       { label: 'Copy Address', handler: () => navigator.clipboard.writeText(pane.url).catch(() => {}), disabled: !web },
       { label: 'Open In System Browser', handler: () => { const sh = window.parallxElectron && window.parallxElectron.shell; if (sh && sh.openExternal) sh.openExternal(pane.url, { system: true }); }, disabled: !web },
-      { label: 'Print', handler: () => { if (pane.hasView) V('print', pane.tabId).catch(() => {}); }, disabled: !web },
+      { label: 'Print…', handler: () => printPage(), disabled: !web },
+      { label: 'Save Page As…', handler: () => savePage(), disabled: !web },
+      { label: 'Reopen Closed Tab', handler: () => reopenClosedTab(), disabled: !_closedTabs.length },
       { separator: true },
       { label: 'Clear Browsing Data', danger: true, handler: () => clearBrowsingData() },
     ], overlayClose);
   }
+  function printPage() { if (pane.hasView && isWebUrl(pane.url)) V('print', pane.tabId).catch(() => {}); }
+  function saveFailed(err) { _api.window.showErrorMessage('Could not save: ' + (err && err.message || err)); }
+  function savePage() { if (pane.hasView && isWebUrl(pane.url)) V('savePage', pane.tabId).catch(saveFailed); }
+  function saveAs(url) { if (pane.hasView) V('saveAs', pane.tabId, url).catch(saveFailed); }
+  function viewSource() { if (isWebUrl(pane.url)) openTab(`view-source:${pane.url}`, { private: keepsPrivate() }); }
+  function devTools() { if (pane.hasView) V('devtools', pane.tabId).catch(() => {}); }
+  function reloadHard() { if (pane.isAgent) agentUserDrove(pane); if (pane.hasView && isWebUrl(pane.url)) { pane.crashed = null; showOnly('view'); V('reloadHard', pane.tabId).catch(() => {}); } else reload(); }
   function showPageContextMenu(p) {
-    const items = [];
-    if (p.linkURL) {
-      items.push({ label: 'Open Link In New Tab', handler: () => openTab(p.linkURL, { private: keepsPrivate() }) });
-      items.push({ label: 'Copy Link Address', handler: () => navigator.clipboard.writeText(p.linkURL).catch(() => {}) });
-      items.push({ separator: true });
-    }
-    if (p.srcURL && p.mediaType === 'image') {
-      items.push({ label: 'Open Image In New Tab', handler: () => openTab(p.srcURL, { private: keepsPrivate() }) });
-      items.push({ label: 'Copy Image Address', handler: () => navigator.clipboard.writeText(p.srcURL).catch(() => {}) });
-      items.push({ separator: true });
-    }
-    if (p.selectionText) {
-      items.push({ label: 'Copy', handler: () => V('edit', pane.tabId, 'copy').catch(() => {}) });
-      items.push({ label: `Search For "${p.selectionText.slice(0, 40)}${p.selectionText.length > 40 ? '…' : ''}"`, handler: () => openTab(parseOmnibox(p.selectionText, cfg('searchEngine', 'duckduckgo')).url, { private: keepsPrivate() }) });
-      items.push({ separator: true });
-    }
-    if (p.isEditable) {
-      items.push({ label: 'Cut', handler: () => V('edit', pane.tabId, 'cut').catch(() => {}) });
-      items.push({ label: 'Copy', handler: () => V('edit', pane.tabId, 'copy').catch(() => {}) });
-      items.push({ label: 'Paste', handler: () => V('edit', pane.tabId, 'paste').catch(() => {}) });
-      items.push({ separator: true });
-    }
-    items.push({ label: 'Back', handler: () => goBack() });
-    items.push({ label: 'Forward', handler: () => goForward() });
-    items.push({ label: 'Reload', handler: () => reload() });
-    items.push({ separator: true });
-    items.push({ label: 'Send Page to Chat', handler: () => sendToChat() });
+    const items = pageContextItems(p, {
+      private: keepsPrivate(), canGoBack: pane.canGoBack, canGoForward: pane.canGoForward,
+      openTab: (url, priv) => openTab(url, { private: priv }), saveAs, copyText: (t) => navigator.clipboard.writeText(t).catch(() => {}),
+      view: (method, ...args) => V(method, pane.tabId, ...args).catch(() => {}), search: (text) => parseOmnibox(text, cfg('searchEngine', 'duckduckgo')).url,
+      goBack, goForward, reload, savePage, printPage, sendToChat, viewSource,
+    });
     const r = content.getBoundingClientRect();
-    const anchor = { x: r.left + (p.x || 0), y: r.top + (p.y || 0) };
+    const vr = pane.viewRect || { x: 0, y: 0 };
     void overlayOpen();
-    showMenu(anchor, items, overlayClose);
+    showMenu({ x: r.left + vr.x + (p.x || 0), y: r.top + vr.y + (p.y || 0) }, items, overlayClose);
   }
   function sendToChat() {
     if (!isWebUrl(pane.url)) return;
@@ -1215,6 +1203,13 @@ function createPagePane(container, input, opts = {}) {
   pane.goForward = goForward;
   pane.toggleBookmark = toggleBookmark;
   pane.zoomBy = zoomBy;
+  pane.openZoom = openZoom;
+  pane.findNext = findNext;
+  pane.reloadHard = reloadHard;
+  pane.printPage = printPage;
+  pane.savePage = savePage;
+  pane.viewSource = viewSource;
+  pane.devTools = devTools;
   pane.toggleReader = toggleReader;
   pane.sendToChat = sendToChat;
   pane.waitLoad = waitLoad;
@@ -1265,6 +1260,7 @@ function createPagePane(container, input, opts = {}) {
         // A page whose process ended while the tab was moving shows as crashed, if the bridge says so.
         if (adopted.crashed) showCrashed(adopted.crashed); else showOnly('view');
         if (pane.isAgent) applyPageTheme(pane);
+        syncZoom(adopted.zoomFactor);
         return;
       }
     }
@@ -1281,6 +1277,14 @@ function createPagePane(container, input, opts = {}) {
     }
     let initial = _pendingUrls.get(instanceId);
     _pendingUrls.delete(instanceId);
+    const closedId = _pendingRestore.get(instanceId);
+    _pendingRestore.delete(instanceId);
+    if (closedId && initial && (await ensureView()) && !pane.disposed) {
+      let restored = false;
+      try { restored = await V('restoreClosed', pane.tabId, closedId); } catch { restored = false; }
+      if (pane.disposed) return;
+      if (restored) { pane.url = initial; address.value = displayUrl(initial); showOnly('view'); updateChrome(); return; }
+    }
     if (!initial) { try { const row = await Tabs.recall(instanceId); if (row && row.url) initial = row.url; } catch { /* fresh */ } }
     if (!initial) initial = homepage();
     if (pane.disposed) return;
@@ -1315,13 +1319,15 @@ function createPagePane(container, input, opts = {}) {
       // the same page; a closed tab is gone from the editor list.
       setTimeout(() => {
         if (_panes.has(instanceId) || editorStillOpen(instanceId)) return;
+        if (!isPrivate && !pane.isAgent && isWebUrl(pane.viewUrl || '')) { _closedTabs.push({ tabId: pane.tabId, url: pane.viewUrl, title: pane.viewTitle || '' }); if (_closedTabs.length > 25) _closedTabs.shift(); }
         V('destroy', pane.tabId).catch(() => {});
         if (isPrivate && !privateEditorsOpen()) { const b = bridge(); if (b) b.clearData('private').catch(() => {}); }
       }, 800);
       container.innerHTML = '';
     },
-    saveViewState() { return { zoom: pane.zoom }; },
-    restoreViewState(state) { if (state && typeof state.zoom === 'number') { pane.zoom = state.zoom; if (pane.hasView) V('zoom', pane.tabId, pane.zoom).catch(() => {}); } },
+    // Zoom is the site's, not the tab's: nothing of it is kept with the tab.
+    saveViewState() { return {}; },
+    restoreViewState() { /* nothing kept */ },
   };
 }
 
@@ -1399,6 +1405,9 @@ async function clearBrowsingData() {
     await db.run(`DELETE FROM br_history`);
     await db.run(`DELETE FROM br_downloads WHERE state <> 'progressing'`);
     await scrubDb(true);
+    forgetZoom();
+    _closedTabs.length = 0;
+    if (b) await V('forgetClosed', null).catch(() => {});
     // Assistant tabs are on their own profile, untouched; reloading one would count as taking over its run.
     for (const p of _panes.values()) { if (p.hasView && !p.isAgent && isWebUrl(p.url)) { try { p.reload(); } catch { /* ignore */ } } }
     notifySidebar();
@@ -1533,10 +1542,6 @@ function linkCell(text, onClick, title) {
   a.addEventListener('click', onClick);
   td.appendChild(a);
   return td;
-}
-function fmtWhen(iso) {
-  const d = new Date(String(iso).replace(' ', 'T') + (String(iso).endsWith('Z') ? '' : 'Z'));
-  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 /** kind: 'bookmarks' | 'history' | 'shields'. ctx: { navigate, openTab }. */
@@ -1682,44 +1687,6 @@ function buildShieldsPage() {
 // SECTION 7: READER MODE
 // ═══════════════════════════════════════════════════════════════════════════════
 
-/** Readability over the page's HTML. Returns { title, byline, content, length } or null. */
-function readerArticle(html, url) {
-  if (typeof Readability !== 'function') return null;
-  let doc;
-  try { doc = new DOMParser().parseFromString(String(html || ''), 'text/html'); } catch { return null; }
-  try { const base = doc.createElement('base'); base.href = url; doc.head.insertBefore(base, doc.head.firstChild); } catch { /* ignore */ }
-  let article = null;
-  try { article = new Readability(doc, { keepClasses: false }).parse(); } catch { article = null; }
-  if (!article || !article.content || (article.length || 0) < 200) return null;
-  return { title: article.title || '', byline: article.byline || '', content: sanitizeReaderHtml(article.content, url), length: article.length || 0 };
-}
-const READER_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'A', 'IMG', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'CODE', 'EM', 'STRONG', 'B', 'I', 'U', 'S', 'BR', 'HR', 'FIGURE', 'FIGCAPTION', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'DIV', 'SPAN', 'SECTION', 'ARTICLE', 'ASIDE', 'SUP', 'SUB', 'SMALL', 'CITE', 'Q', 'DL', 'DT', 'DD', 'TIME', 'ABBR', 'MARK', 'PICTURE', 'SOURCE']);
-/** Allowlist tags and attributes; drop scripts, forms, embeds, handlers and javascript: URLs. Rendered in a scriptless sandbox on top of that. */
-function sanitizeReaderHtml(html, baseUrl) {
-  const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html');
-  const root = doc.getElementById('root');
-  const walk = (node) => {
-    for (const child of [...node.children]) {
-      if (!READER_TAGS.has(child.tagName)) { child.replaceWith(...child.childNodes); walk(node); return; }
-      for (const attr of [...child.attributes]) {
-        const n = attr.name.toLowerCase();
-        const v = attr.value;
-        const keep = (n === 'href' && child.tagName === 'A') || (n === 'src' && (child.tagName === 'IMG' || child.tagName === 'SOURCE')) || n === 'alt' || n === 'title' || (n === 'srcset' && child.tagName === 'IMG') || n === 'colspan' || n === 'rowspan' || n === 'datetime';
-        if (!keep) { child.removeAttribute(attr.name); continue; }
-        if (n === 'href' || n === 'src') {
-          let abs = '';
-          try { abs = new URL(v, baseUrl).toString(); } catch { abs = ''; }
-          if (!/^https?:/i.test(abs)) child.removeAttribute(attr.name); else child.setAttribute(attr.name, abs);
-        }
-      }
-      if (child.tagName === 'A') { child.setAttribute('target', '_blank'); child.setAttribute('rel', 'noopener noreferrer'); }
-      if (child.tagName === 'IMG') child.setAttribute('loading', 'lazy');
-      walk(child);
-    }
-  };
-  walk(root);
-  return root.innerHTML;
-}
 function buildReaderView(article) {
   const frame = el('iframe', 'br-reader', { sandbox: '', title: 'Reader view', referrerpolicy: 'no-referrer' });
   const cs = getComputedStyle(document.documentElement);
@@ -1882,6 +1849,14 @@ function createSidebar(container) {
 
 function withActive(fn) { if (_activePane && !_activePane.disposed) fn(_activePane); else openTab(); }
 function showHistory(open) { return showHistoryOnce({ panes: _panes, pendingUrls: _pendingUrls, editorIdOf: agentEditorId, focusEditor: (id) => _api.editors.focusEditor(id), open }); } // once: history-once.js
+async function reopenClosedTab() {
+  const last = _closedTabs.pop();
+  if (!last) return;
+  const instanceId = newTabId();
+  _pendingUrls.set(instanceId, last.url);
+  _pendingRestore.set(instanceId, last.tabId);
+  await _api.editors.openEditor({ typeId: EDITOR_TYPE, title: last.title || hostOf(last.url) || 'Web Page', icon: 'globe', instanceId });
+}
 function registerCommands(api, context) {
   const reg = (id, handler) => context.subscriptions.push(api.commands.registerCommand(id, handler));
   // Ctrl+T from a private tab opens a private tab; the sidebar's New Tab button stays regular.
@@ -1900,6 +1875,16 @@ function registerCommands(api, context) {
   reg('browser.zoomIn', () => withActive((p) => p.zoomBy(1)));
   reg('browser.zoomOut', () => withActive((p) => p.zoomBy(-1)));
   reg('browser.zoomReset', () => withActive((p) => p.zoomBy(0)));
+  reg('browser.zoom', () => withActive((p) => p.openZoom()));
+  reg('browser.findNext', () => withActive((p) => p.findNext(true)));
+  reg('browser.findPrevious', () => withActive((p) => p.findNext(false)));
+  reg('browser.reloadHard', () => withActive((p) => p.reloadHard()));
+  reg('browser.print', () => withActive((p) => p.printPage()));
+  reg('browser.savePage', () => withActive((p) => p.savePage()));
+  reg('browser.viewSource', () => withActive((p) => p.viewSource()));
+  reg('browser.devTools', () => withActive((p) => p.devTools()));
+  reg('browser.reopenClosedTab', () => reopenClosedTab());
+  reg('browser.toggleBookmarksBar', () => setBookmarksBar(!showBookmarksBar()));
   reg('browser.toggleReader', () => withActive((p) => p.toggleReader()));
   reg('browser.sendToChat', () => withActive((p) => p.sendToChat()));
   reg('browser.clearData', () => clearBrowsingData());
@@ -1912,7 +1897,12 @@ function subscribeBridge() {
   if (!b) return;
   b.getState().then((s) => { if (s && s.lists) { _lists = s.lists; notifySidebar(); } }).catch(() => {});
   _unsubscribeBridge = b.onEvent(({ type, payload }) => {
-    if (type === 'view:event') {
+    if (type === 'view:event' && payload && payload.type === 'app-command') {
+      // The mouse's side buttons: Back and Forward in the page the user is in.
+      const p = _activePane;
+      if (p && !p.disposed && p.root.isConnected && p.root.offsetParent !== null) { if (payload.command === 'browser-backward') p.goBack(); else p.goForward(); }
+    }
+    else if (type === 'view:event') {
       const p = _panes.get(payload.tabId);
       if (p && !p.disposed) p.onViewEvent(payload);
       // A sign-in no pane can show would hold the page for minutes: refuse it now.
@@ -1990,6 +1980,7 @@ function installDragHooks() {
 
 export async function activate(api, context) {
   _api = api; setSceneUi(api.ui);
+  setZoomState(context.globalState || null);
   if (!api.database) { console.error('[browser] api.database is required'); return; }
   const open = await api.database.open();
   if (open.error) { console.error('[browser] database open failed:', open.error.message); return; }

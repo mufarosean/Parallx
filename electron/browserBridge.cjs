@@ -28,6 +28,9 @@ const policy = require('./browserPolicy.cjs');
 const { parse: parseTld } = require('tldts');
 const { createDebuggerController } = require('./browserDebugger.cjs');
 const { createAutomationBroker } = require('./browserAutomationBroker.cjs');
+const { createScrollKeeper } = require('./browserScroll.cjs');
+const { createPageActions } = require('./browserPageActions.cjs');
+const { FORWARDED_KEYS, chordOf } = require('./browserKeys.cjs');
 
 let ElectronBlocker = null;
 let AdblockRequest = null;
@@ -499,6 +502,8 @@ function setupBrowserBridge(ipcMain, opts) {
       if (params && Object.values(PARTITIONS).includes(params.partition)) webPreferences.autoplayPolicy = 'no-user-gesture-required';
     });
     win.webContents.on('did-attach-webview', (_event, guest) => attachGuestHooks(guest));
+    // The mouse's side buttons (Windows sends them to the window, whatever is under the pointer).
+    win.on('app-command', (_e, command) => { if (command === 'browser-backward' || command === 'browser-forward') send('browser:view:event', { tabId: null, type: 'app-command', command }); });
     // The app renderer reloading or crashing orphans the assistant's leases:
     // revoke them in this process before anything asynchronous can use them.
     // Sign-in prompts lived in that renderer: cancelled, so no page waits on one nobody can see.
@@ -528,7 +533,7 @@ function setupBrowserBridge(ipcMain, opts) {
     const owned = kind === 'agent' ? brokerHook('downloadPathFor', wc, item.getFilename()) : null;
     if (kind === 'agent' && !(owned && owned.path)) { try { item.cancel(); } catch { /* already over */ } return; }
     const entry = owned && owned.entry ? owned.entry : null;
-    const target = owned ? owned.path : policy.downloadTarget(downloadDir(), item.getFilename(), (p) => fs.existsSync(p), path.sep);
+    const target = owned ? owned.path : (pageActions.askedPath(item) || policy.downloadTarget(downloadDir(), item.getFilename(), (p) => fs.existsSync(p), path.sep));
     item.setSavePath(target);
     // While it runs, the broker can stop it (sealing, a workspace change, a
     // renderer reset). A function, not the item, so the entry stays plain data.
@@ -607,25 +612,17 @@ function setupBrowserBridge(ipcMain, opts) {
   // only moves or hides the rectangle, and the page never reloads. The
   // renderer destroys a view only once the editor is really closed.
   const views = new Map(); // tabId -> { tabId, kind, view, wc, bounds, visible, attached, fullscreen }
-  const FORWARDED_KEYS = new Set(['Ctrl+L', 'Ctrl+F', 'Ctrl+T', 'Ctrl+R', 'F5', 'Ctrl+D', 'Ctrl+H', 'Ctrl+Shift+N', 'Ctrl+Shift+O', 'Alt+ArrowLeft', 'Alt+ArrowRight', 'Ctrl+=', 'Ctrl+-', 'Ctrl+0']);
-  const chordOf = (input) => {
-    const mods = [];
-    if (input.control) mods.push('Ctrl');
-    if (input.shift) mods.push('Shift');
-    if (input.alt) mods.push('Alt');
-    let k = String(input.key || '');
-    if (k.length === 1) k = k.toUpperCase();
-    if (k === '+') k = '=';
-    return [...mods, k].join('+');
-  };
   const navState = (wc) => {
     const h = wc.navigationHistory;
     return {
       url: wc.getURL(), title: wc.getTitle(),
       canGoBack: h ? h.canGoBack() : wc.canGoBack(),
       canGoForward: h ? h.canGoForward() : wc.canGoForward(),
+      zoomFactor: Math.round(wc.getZoomFactor() * 100) / 100,
     };
   };
+
+  const scrollKeeper = createScrollKeeper(BRIDGE_WORLD_ID);
   const describeView = (rec) => ({ tabId: rec.tabId, webContentsId: rec.wc.id, kind: rec.kind, private: !!rec.private, owned: !!rec.owned, crashed: rec.crashed || null, ...navState(rec.wc) });
   const emitView = (rec, type, payload) => send('browser:view:event', { tabId: rec.tabId, type, ...(payload || {}) });
   function applyBounds(rec) {
@@ -664,7 +661,7 @@ function setupBrowserBridge(ipcMain, opts) {
     const background = opts && policy.isViewColor(opts.background) ? String(opts.background) : null;
     if (background) view.setBackgroundColor(background);
     const wc = view.webContents;
-    const rec = { tabId, kind: partitionKind, private: !!privatePartition, view, wc, bounds: null, visible: false, attached: false, fullscreen: false, background };
+    const rec = { tabId, kind: partitionKind, private: !!privatePartition, view, wc, bounds: null, visible: false, attached: false, fullscreen: false, background, ...scrollKeeper.fields() };
     // One debugger controller per view: scriptlets, page theme and the
     // assistant's automation all go through it (browserDebugger.cjs).
     rec.dc = createDebuggerController(wc);
@@ -689,7 +686,10 @@ function setupBrowserBridge(ipcMain, opts) {
       if (!main || same) return;
       rec.crashed = null;
       cancelAuthFor(rec);
+      if (rec.kind !== 'agent') scrollKeeper.noteScroll(rec);
     });
+    wc.on('input-event', (_e, input) => { if (rec.kind !== 'agent') scrollKeeper.onInput(rec, input); });
+    wc.on('zoom-changed', (_e, direction) => emitView(rec, 'zoom-wheel', { direction })); // Ctrl+wheel: Chromium asks, the pane decides the step
     // The devtools link is attached on first need (a destination with
     // scriptlets, a page theme, the assistant driving the tab), never
     // ahead of it: a plain page holds no link at all.
@@ -703,7 +703,7 @@ function setupBrowserBridge(ipcMain, opts) {
         .then((c) => { if (typeof c === 'string' && /^rgba?\([\d.,\s%]+\)$/.test(c) && !rec.wc.isDestroyed()) emitView(rec, 'page-color', { color: c }); })
         .catch(() => { /* page gone or refused */ });
     });
-    wc.on('did-navigate', (_e, url) => emitView(rec, 'did-navigate', { ...navState(wc), url }));
+    wc.on('did-navigate', (_e, url) => { if (rec.kind !== 'agent') scrollKeeper.onCommitted(rec, url); emitView(rec, 'did-navigate', { ...navState(wc), url }); });
     wc.on('did-navigate-in-page', (_e, url, isMainFrame) => { if (isMainFrame) emitView(rec, 'did-navigate-in-page', { ...navState(wc), url }); });
     wc.on('page-title-updated', (_e, title) => emitView(rec, 'page-title-updated', { title }));
     wc.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL, isMainFrame) => emitView(rec, 'did-fail-load', { errorCode, errorDescription, validatedURL, isMainFrame }));
@@ -724,12 +724,14 @@ function setupBrowserBridge(ipcMain, opts) {
       if (rec.kind === 'agent' && !rec.fullscreen) return;
       rec.fullscreen = false; applyBounds(rec); emitView(rec, 'fullscreen', { on: false });
     });
-    wc.on('context-menu', (_e, p) => emitView(rec, 'context-menu', { params: { x: p.x, y: p.y, linkURL: p.linkURL, srcURL: p.srcURL, mediaType: p.mediaType, selectionText: p.selectionText, isEditable: p.isEditable, pageURL: p.pageURL } }));
+    wc.on('context-menu', (_e, p) => emitView(rec, 'context-menu', { params: { x: p.x, y: p.y, linkURL: p.linkURL, srcURL: p.srcURL, mediaType: p.mediaType, selectionText: p.selectionText, isEditable: p.isEditable, pageURL: p.pageURL, frameURL: p.frameURL, hasImageContents: !!p.hasImageContents, editFlags: p.editFlags || {}, mediaFlags: p.mediaFlags || {}, misspelledWord: p.misspelledWord || '', dictionarySuggestions: Array.isArray(p.dictionarySuggestions) ? p.dictionarySuggestions.slice(0, 5) : [] } }));
     // The page has keyboard focus when the user is in it; the browser's own
     // chords still have to reach the workbench dispatcher.
     wc.on('before-input-event', (e, input) => {
       if (input.type !== 'keyDown') return;
       const chord = chordOf(input);
+      // Esc stops a page that is still loading; the page gets the key as well.
+      if (chord === 'Escape' && wc.isLoadingMainFrame() && !(broker && broker.isAutomationInput(rec, input))) { try { wc.stop(); } catch { /* gone */ } return; }
       // The assistant's key presses go to the page, never to the app's shortcuts.
       if (FORWARDED_KEYS.has(chord) && !(broker && broker.isAutomationInput(rec, input))) { e.preventDefault(); emitView(rec, 'shortcut', { chord }); }
     });
@@ -774,6 +776,7 @@ function setupBrowserBridge(ipcMain, opts) {
     views.delete(tabId);
     if (broker) broker.onViewGone(tabId);
     try { rec.visible = false; rec.fullscreen = false; applyBounds(rec); } catch { /* ignore */ }
+    pageActions.keepClosed(rec);
     try { if (!rec.wc.isDestroyed()) rec.wc.close(); } catch { /* ignore */ }
   }
   function liveView(tabId) {
@@ -781,7 +784,9 @@ function setupBrowserBridge(ipcMain, opts) {
     if (!rec || rec.wc.isDestroyed()) throw new Error('This tab has no page view.');
     return rec;
   }
+  const pageActions = createPageActions({ dialog, policy, getMainWindow, downloadDir, liveView, BRIDGE_WORLD_ID });
   const VIEW_METHODS = {
+    ...pageActions.methods,
     create: (tabId, kind, opts) => viewCreate(tabId, kind, opts),
     background: (tabId, color) => {
       const rec = liveView(tabId);
@@ -802,16 +807,11 @@ function setupBrowserBridge(ipcMain, opts) {
       return true;
     },
     navigate: async (tabId, url) => { await liveView(tabId).wc.loadURL(String(url)); return true; },
-    back: (tabId) => { const wc = liveView(tabId).wc; const h = wc.navigationHistory; if (h ? h.canGoBack() : wc.canGoBack()) { if (h) h.goBack(); else wc.goBack(); } return true; },
-    forward: (tabId) => { const wc = liveView(tabId).wc; const h = wc.navigationHistory; if (h ? h.canGoForward() : wc.canGoForward()) { if (h) h.goForward(); else wc.goForward(); } return true; },
+    back: (tabId) => { const rec = liveView(tabId); const wc = rec.wc; const h = wc.navigationHistory; if (h ? h.canGoBack() : wc.canGoBack()) { rec.traversing = true; if (h) h.goBack(); else wc.goBack(); } return true; },
+    forward: (tabId) => { const rec = liveView(tabId); const wc = rec.wc; const h = wc.navigationHistory; if (h ? h.canGoForward() : wc.canGoForward()) { rec.traversing = true; if (h) h.goForward(); else wc.goForward(); } return true; },
     reload: (tabId) => { liveView(tabId).wc.reload(); return true; },
     stop: (tabId) => { liveView(tabId).wc.stop(); return true; },
-    find: (tabId, text, opts) => liveView(tabId).wc.findInPage(String(text), opts || {}),
-    stopFind: (tabId, action) => { liveView(tabId).wc.stopFindInPage(action || 'clearSelection'); return true; },
-    zoom: (tabId, factor) => { liveView(tabId).wc.setZoomFactor(Number(factor) || 1); return true; },
     exec: (tabId, code) => liveView(tabId).wc.executeJavaScript(String(code), true),
-    print: (tabId) => { liveView(tabId).wc.print(); return true; },
-    edit: (tabId, cmd) => { const wc = liveView(tabId).wc; if (['copy', 'cut', 'paste', 'selectAll'].includes(cmd)) wc[cmd](); return true; },
     snapshot: async (tabId) => { const rec = liveView(tabId); if (!rec.attached) return null; const img = await rec.wc.capturePage(); return img.isEmpty() ? null : img.toDataURL(); },
     destroy: (tabId) => { viewDestroy(tabId); return true; },
     // The pane's sign-in bar: answers only a request that belongs to this tab's page.

@@ -125,6 +125,13 @@ describe('downloads', () => {
     expect(policy.downloadTarget('D:\\W\\Downloads', 'report.pdf', (p: string) => taken.has(p))).toBe('D:\\W\\Downloads\\report (3).pdf');
     expect(policy.downloadTarget('/home/u/Downloads/', 'a.zip', () => false)).toBe('/home/u/Downloads/a.zip');
   });
+
+  it('names a Save As file after the address', () => {
+    expect(policy.downloadName('https://example.com/img/cat%20photo.png?size=2')).toBe('cat photo.png');
+    expect(policy.downloadName('https://example.com/')).toBe('download');
+    expect(policy.downloadName('data:image/png;base64,AAAA')).toBe('download');
+    expect(policy.downloadName('https://example.com/a/..%2F..%2Fevil.exe')).toBe('evil.exe');
+  });
 });
 
 describe('private addresses', () => {

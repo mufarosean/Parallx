@@ -23,7 +23,10 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `browser.bookmark` | Bookmark This Page | browser | Browser |  |  |
 | `browser.clearAgentData` | Clear Assistant Browser Data | browser | Browser |  |  |
 | `browser.clearData` | Clear Browsing Data | browser | Browser |  |  |
+| `browser.devTools` | Page Developer Tools | browser | Browser |  |  |
 | `browser.find` | Find In Page | browser | Browser |  |  |
+| `browser.findNext` | Find Next | browser | Browser |  |  |
+| `browser.findPrevious` | Find Previous | browser | Browser |  |  |
 | `browser.focusAddress` | Focus Address Bar | browser | Browser |  |  |
 | `browser.forward` | Forward | browser | Browser |  |  |
 | `browser.newPrivateTab` | New Private Tab | browser | Browser |  |  |
@@ -32,10 +35,17 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `browser.openHistory` | History | browser | Browser |  |  |
 | `browser.openShields` | Blocked Trackers | browser | Browser |  |  |
 | `browser.openUrl` | Open Address | browser | Browser |  |  |
+| `browser.print` | Print… | browser | Browser |  |  |
 | `browser.refreshLists` | Refresh Filter Lists | browser | Browser |  |  |
 | `browser.reload` | Reload | browser | Browser |  |  |
+| `browser.reloadHard` | Reload Without Cache | browser | Browser |  |  |
+| `browser.reopenClosedTab` | Reopen Closed Tab | browser | Browser |  |  |
+| `browser.savePage` | Save Page As… | browser | Browser |  |  |
 | `browser.sendToChat` | Send Page To Chat | browser | Browser |  |  |
+| `browser.toggleBookmarksBar` | Show Or Hide Bookmarks Bar | browser | Browser |  |  |
 | `browser.toggleReader` | Reader Mode | browser | Browser |  |  |
+| `browser.viewSource` | View Page Source | browser | Browser |  |  |
+| `browser.zoom` | Zoom… | browser | Browser |  |  |
 | `browser.zoomIn` | Zoom In | browser | Browser |  |  |
 | `browser.zoomOut` | Zoom Out | browser | Browser |  |  |
 | `browser.zoomReset` | Reset Zoom | browser | Browser |  |  |

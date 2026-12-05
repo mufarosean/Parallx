@@ -383,6 +383,13 @@ function sanitizeFilename(name) {
   return n;
 }
 
+/** The file name an address suggests for Save As: its last path segment, made safe; "download" when it has none. */
+function downloadName(url) {
+  let seg = '';
+  try { const u = new URL(String(url)); if (/^https?:$/.test(u.protocol)) seg = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || ''); } catch { seg = ''; }
+  return sanitizeFilename(seg || 'download');
+}
+
 /** A path in `dir` for `filename` that does not exist yet, adding " (n)" before the extension. */
 function downloadTarget(dir, filename, exists, sep) {
   const s = sep || (String(dir).includes('\\') ? '\\' : '/');
@@ -535,5 +542,6 @@ module.exports = {
   stripTrackingParams,
   TRACKING_PARAMS,
   sanitizeFilename,
+  downloadName,
   downloadTarget,
 };
