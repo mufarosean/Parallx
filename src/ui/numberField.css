@@ -1,17 +1,17 @@
 /* numberField.css — the kit's number field (numberField.ts): a short field
-   for one number, its unit after it. */
+   for one number, its unit after it. Laid out inline, so the number and its
+   unit read as one run of words ("45 min"). */
 
 .px-number-field {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--px-space-1);
+  display: inline-block;
   color: var(--px-text-muted);
   font-size: var(--px-text-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.px-number-field .ui-input-box { flex: none; width: 3.25rem; }
+.px-number-field .ui-input-box { display: inline-block; width: 3.25rem; vertical-align: middle; }
 .px-number-field .ui-input-box-input {
+  width: 100%;
   height: var(--px-control-h-sm);
   padding: 0 var(--px-space-2);
   text-align: right;
@@ -27,5 +27,5 @@
 .px-number-field .ui-input-box-input:hover { border-color: var(--px-border-strong); }
 .px-number-field .ui-input-box-input:focus-visible { border-color: var(--px-accent); outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
 .px-number-field .ui-input-box-validation { display: none; }
-.px-number-field__unit { flex: none; }
+.px-number-field__unit { margin-left: var(--px-space-1); vertical-align: middle; }
 [data-input-modality="touch"] .px-number-field .ui-input-box-input { height: var(--px-control-h-lg); }

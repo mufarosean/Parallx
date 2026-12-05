@@ -10,6 +10,8 @@ import { createBlock } from './block.js';
 import './figureButton.css';
 
 export interface IKitFigureButtonOptions extends IKitButtonOptions {
+  /** Required: a way in leads with an icon. */
+  readonly icon: string;
   /** The figure after the label; left out or empty, the button is the kit's own. */
   readonly figure?: string;
   /** The figure as it is spoken, when its short form is not enough ("page 11 of 31"). */
@@ -23,7 +25,7 @@ export interface IKitFigureButton {
 }
 
 export function createFigureButton(container: HTMLElement | null | undefined, options: IKitFigureButtonOptions): IKitFigureButton {
-  const btn = createButton(container, options);
+  const btn = createButton(container, { ...options, icon: options.icon });
   btn.classList.add('px-btn--figure');
   const fig = createBlock(btn, 'span', { className: 'px-btn__figure' });
   const setFigure = (figure: string, figureLabel?: string): void => {

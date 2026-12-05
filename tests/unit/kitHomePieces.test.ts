@@ -202,14 +202,14 @@ describe('the day strip', () => {
 
 describe('the button with a figure', () => {
   it('shows the figure after its words and says both', () => {
-    const b = createFigureButton(document.body, { label: 'Guide', icon: 'book-open', figure: 'p. 11 of 31', figureLabel: 'page 11 of 31' });
+    const b = createFigureButton(document.body, { id: null, label: 'Guide', icon: 'book-open', figure: 'p. 11 of 31', figureLabel: 'page 11 of 31' });
     expect(b.element.textContent).toContain('Guide');
     expect(b.element.querySelector('.px-btn__figure')!.textContent).toBe('p. 11 of 31');
     expect(b.element.getAttribute('aria-label')).toBe('Guide, page 11 of 31');
   });
 
   it('without a figure it is a plain button; setFigure changes it in place', () => {
-    const b = createFigureButton(document.body, { label: 'Notes', icon: 'file-text' });
+    const b = createFigureButton(document.body, { id: null, label: 'Notes', icon: 'file-text' });
     expect(b.element.getAttribute('aria-label')).toBeNull();
     expect((b.element.querySelector('.px-btn__figure') as HTMLElement).hidden).toBe(true);
     b.setFigure('3 of 8');

@@ -1035,8 +1035,8 @@ export namespace ui {
   }): DayStrip;
 
   export interface FigureButton { readonly element: HTMLButtonElement; setFigure(figure: string, figureLabel?: string): void; }
-  /** A button with a figure after its words ("Guide  p. 11 of 31"). `figureLabel` is the figure in full, for a screen reader. */
-  export function createFigureButton(container: HTMLElement | null, options: ButtonOptions & { readonly figure?: string; readonly figureLabel?: string }): FigureButton;
+  /** A button with a figure after its words ("Guide  p. 11 of 31"), led by an icon. `figureLabel` is the figure in full, for a screen reader. */
+  export function createFigureButton(container: HTMLElement | null, options: ButtonOptions & { readonly icon: string; readonly figure?: string; readonly figureLabel?: string }): FigureButton;
 
   export interface SliderOptions extends ControlDeclaration {
     readonly label: string;
