@@ -2857,6 +2857,90 @@ Only his machine can show: the time zone shift for "the next day" stands
 in for a real night on Windows; the reading clock against a real PDF read
 for an hour; his own model.
 
+**Study as built is rejected; redrawn as five choices, 2026-12-05.**
+Nothing below is agreed until he gives a letter for each choice. No code
+changes until then.
+
+His words, 2026-12-05 (spelling corrected): "I do not like the way Study
+is currently built. It still feels unintuitive." "The work you have done
+is unusable as it is. Maybe basing it off canvas databases was the wrong
+thing. You seem to have created surfaces that are just showing
+information, they are not interactible. The only interactible thing is
+the database pages. Home looks underwhelming. Plan looks overcomplicated."
+"Did you even research how other study app UIs are built?" Then: "you
+have heard the complaints, let's work."
+
+What the app is today (read in code by an Explore agent, not run): Plan
+has one in-place control (which of three plans); the New Plan sheet is
+editable only before Create; exam date, weekly hours, breaks, phases,
+paper order and names change only in database rows; Progress has one
+control (the sort); Home has ticks, minutes, Move to Today and the
+calendar chip, but no way to add, edit or reorder a task. Likely bug,
+read not reproduced: swapping two days on Home's calendar does not move
+their tasks. About 1,300 lines in Study exist only to keep Study and its
+tables in step (`27-subjects.js`, `29-plans.js`, the reconcile parts of
+`13-plan-model.js` and `12-subject-model.js`), plus the core's
+`databaseDoor.ts` and `canvasDatabasesBridge.ts`, which only Study uses.
+Nothing outside Study reads those databases. The pure models (10, 11, 17,
+18 whole; 13 to 16 and 19 mostly) would survive a change of record.
+
+The bar, read 2026-12-05 from each vendor's own help pages or manual:
+
+- A day: Sunsama (opens on today; planned and actual time; a timer from
+  the task; planned counts when no timer ran; rollover), Things (an
+  ordered list, "pick whatever is at the top", drag to reorder), Todoist
+  (an overdue row with one Reschedule), TickTick (Start Focus from a
+  task), RemNote (one Practice button carrying the number; each row has
+  its own Practice; each count is a door), Anki (deck counts, Study Now),
+  Duolingo (one path).
+- A plan: Shovel (time available first; "cushion", signed spare hours;
+  Replan), Rising Fellow (hours per week, surplus and deficit, first
+  pass, second pass, final month), The Infinite Actuary (plan from the
+  exam date; headings as questions; a panel beside the lesson), Sunsama
+  (moves with a message and Undo), Reclaim (a preview before a replan is
+  applied), Notion and Todoist (drag to move, drag an edge to resize),
+  RemNote (the exam plan "answers one question: are you on track?"; a
+  banner that proposes a fix when behind).
+- Structure: Coaching Actuaries (exam date, study days, rest days;
+  section scores that drill down), Microsoft (five or fewer top-level
+  places; list with details), Apple (two sidebar levels at most), NN/g
+  (direct manipulation with a non-drag route; progressive disclosure;
+  empty states that give a way to start; dashboards are for reading).
+- Not read: Motion and My Study Life (unreachable); the help centres of
+  Coaching Actuaries, Shovel and UWorld (not allowed from the cloud
+  environment; public pages read instead); Notion's help; RemNote's two
+  exam scheduler articles; Anki's browser page.
+
+The page of choices: https://claude.ai/artifact/UVNG5Z6NX9vW3BuTzvoHyo
+(source kept only in the session's scratchpad; the exam date drawn is an
+example). Claude's picks, none of them his yet:
+
+1. What Study opens on. **1A** today as a list worked down, the top task
+   Next with Start, tick, reorder, minutes, move and add in place
+   (Things, Sunsama, Todoist). 1B one next step. 1C a week of columns.
+2. Starting a task. **2A** Start opens the paper under a Study bar with a
+   timer; the task ticks itself from the page reached or the problems
+   done, and what is left moves on (Sunsama, TickTick; the self-finishing
+   part is judgment, no product read does it, and it needs a
+   contribution point from the PDF viewer and Worksheets). 2B today in a
+   side panel. 2C as built.
+3. The plan. **3A** a calendar changed directly, plan settings beside it,
+   one spare-hours figure, Undo, Replan with a preview (Shovel, Sunsama,
+   Reclaim, Rising Fellow, NN/g). 3B a phase line and a row per week.
+   3C three questions with forms.
+4. A subject. **4A** papers in a list with the chosen one beside it,
+   every figure a door, Progress folded in (RemNote, Coaching Actuaries,
+   Apple, Microsoft). 4B one path by phase.
+5. The record. **5A** Study keeps its own record and a database is an
+   export (judgment, from the code). 5B tables stay the record with
+   editing screens on top. 5C own record with read-only tables.
+
+Navigation that follows: Today, Plan, Papers. Set aside: streaks and
+daily goals; three plans side by side; a plan made by the local model.
+If he picks these, pieces B to D above are replaced, and each pick is
+built as its own piece by `ship-piece`, acceptance probe first. No
+drawing has been tried by a person.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
