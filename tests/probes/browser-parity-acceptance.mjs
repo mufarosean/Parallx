@@ -118,6 +118,7 @@ async function step(area, items, ms, fn) {
   const skip = (item, why) => { if (done.has(item)) return; done.add(item); line(area, item, 'NOT RUN', why); };
   note(`step ${area}: ${items[0]}`);
   if (!alive()) { for (const it of items) skip(it, `the app is not running (${short(exited)})`); return; }
+  await app.evaluate(() => globalThis.__probe.lastListener()).catch(() => {});
   let err = null;
   try { await within(ms, items[0], fn(put, skip)); } catch (e) { err = e; note(`  ! ${e && e.stack || e}`); }
   const died = !alive();
@@ -289,18 +290,21 @@ async function installMain() {
       const s = wc.session;
       if (s && !P.sessions.has(s)) {
         P.sessions.add(s);
-        s.on('will-download', (_e, item) => {
-          const rec = { url: item.getURL(), filename: item.getFilename(), at: Date.now(), item, pathBefore: item.getSavePath() };
-          // The app left the path empty: Electron would ask with its own dialog. Count that as the dialog and answer it.
-          if (!item.getSavePath()) { rec.electronDialog = true; item.setSavePath(answer('electron-download-dialog', { defaultPath: item.getFilename() })); }
-          rec.path = item.getSavePath();
-          P.items.push(rec);
-        });
+        s.on('will-download', P.onDownload);
         s.on('spellcheck-dictionary-download-failure', (_e, lang) => P.spell.push({ ev: 'failure', lang }));
         s.on('spellcheck-dictionary-initialized', (_e, lang) => P.spell.push({ ev: 'initialized', lang }));
         s.on('spellcheck-dictionary-download-begin', (_e, lang) => P.spell.push({ ev: 'begin', lang }));
       }
     };
+    // The probe's download listener must run after the app's, so a path the app sets is seen: re-added last before each step.
+    P.onDownload = (_e, item) => {
+      const rec = { url: item.getURL(), filename: item.getFilename(), at: Date.now(), item, pathBefore: item.getSavePath() };
+      // The app left the path empty: Electron would ask with its own dialog. Count that as the dialog and answer it.
+      if (!item.getSavePath()) { rec.electronDialog = true; item.setSavePath(answer('electron-download-dialog', { defaultPath: item.getFilename() })); }
+      rec.path = item.getSavePath();
+      P.items.push(rec);
+    };
+    P.lastListener = () => { for (const s of P.sessions) { s.removeListener('will-download', P.onDownload); s.on('will-download', P.onDownload); } };
     webContents.getAllWebContents().forEach(watch);
     a.on('web-contents-created', (_e, wc) => watch(wc));
   }, { saveDir });
@@ -423,6 +427,9 @@ const visibleText = (needle) => page.evaluate((n) => {
   return false;
 }, needle);
 let _spellControl;
+// A zoom button's accessible name: "Zoom In", "Zoom in (Ctrl+=)", "+", "Increase zoom"...
+const ZOOM_IN_NAME = '^(zoom in|increase zoom|make (the )?(page|text) larger|enlarge|\\+)(\\b|\\s|$)';
+const ZOOM_OUT_NAME = '^(zoom out|decrease zoom|make (the )?(page|text) smaller|reduce|-|−)(\\b|\\s|$)';
 const norm = (s) => String(s || '').replace(/…|\.\.\./g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
 // ── Menus: the DOM context menu, or a native one the stub recorded ──
@@ -608,18 +615,18 @@ try {
     await key(t.wcId, '=', ['control']); await sleep(600);
     const zStart = await zoomOf(t.wcId);
     await closeMenu();
-    const ins = await controls('^(zoom in|increase zoom|enlarge|\\+)$');
+    const ins = await controls(ZOOM_IN_NAME);
     if (!ins.length) put('zoom in twice from one on-screen control, no menu reopened', false, { zoom: zStart, noVisibleZoomInControl: true, paneButtons: await paneButtons() });
     else {
       const c = ins[0];
       await page.mouse.click(c.x, c.y); await sleep(500);
       const z1 = await zoomOf(t.wcId);
-      const again = (await controls('^(zoom in|increase zoom|enlarge|\\+)$')).find((x) => x.name === c.name);
+      const again = (await controls(ZOOM_IN_NAME)).find((x) => x.name === c.name);
       if (again) { await page.mouse.click(again.x, again.y); await sleep(500); }
       const z2 = await zoomOf(t.wcId);
       put('zoom in twice from one on-screen control, no menu reopened', z1 > zStart && !!again && z2 > z1, { control: c.name, start: zStart, afterFirst: z1, stillOnScreen: !!again, afterSecond: z2 });
     }
-    const outs = await controls('^(zoom out|decrease zoom|reduce|-|−)$');
+    const outs = await controls(ZOOM_OUT_NAME);
     if (!outs.length) put('zoom out from an on-screen control', false, { noVisibleZoomOutControl: true });
     else { const zb = await zoomOf(t.wcId); await page.mouse.click(outs[0].x, outs[0].y); await sleep(500); const za = await zoomOf(t.wcId); put('zoom out from an on-screen control', za < zb, { control: outs[0].name, before: zb, after: za }); }
     await key(t.wcId, '0', ['control']); await sleep(300);
@@ -1159,7 +1166,7 @@ try {
     put('Ctrl+D in the page bookmarks it', !!star && (star.active || /remove/i.test(star.title)), star);
     await focusPage(t.wcId); await key(t.wcId, 'H', ['control']); await sleep(1500);
     const hist = await page.evaluate(() => [...document.querySelectorAll('.br-pane')].filter((x) => x.offsetParent !== null).map((p) => (p.querySelector('.br-address') || {}).value));
-    const histVisible = (hist || []).includes('about:history') || await visibleText('Tab two');
+    const histVisible = (hist || []).includes('about:history');
     put('Ctrl+H in the page shows history', histVisible, { visiblePaneAddresses: hist });
   });
 
@@ -1169,6 +1176,8 @@ try {
     const at = Date.now();
     await clickEl(t.wcId, '#ctrlj');
     await waitFor(async () => (await itemsSince(at)).some((x) => x.state === 'completed'), 8000);
+    // Off the link, so the status bar stops showing its address.
+    await input(t.wcId, [{ type: 'mouseMove', x: 700, y: 500 }]);
     // The Explorer, not the Browser sidebar, so the download list is not already on screen.
     await page.locator('[data-px-id="activitybar.explorer-container"]').first().click().catch(() => {});
     // The "Downloaded …" message names the file: closed with its own close button first.
@@ -1272,7 +1281,7 @@ try {
     await markMenus();
     await page.locator('.br-pane:visible .br-toolbar button[aria-label="Back"]').click({ button: 'right' });
     const m = await openMenu(2000);
-    put('right-click on Back lists the earlier pages', hasRow(m, /history one/), { rows: labels(m) });
+    put('right-click on Back lists the earlier pages', hasRow(m, /history one|\/hist1/), { rows: labels(m) });
     await closeMenu();
   });
 
@@ -1362,7 +1371,7 @@ try {
   await step('Tabs', ['the tab shows the site\'s favicon'], 30000, async (put) => {
     const t = await openPage(`${A}/fav`);
     await sleep(1500);
-    const tab = await page.evaluate((id) => { const el = document.querySelector(`.ui-tab[data-tab-id$="${id}"]`); if (!el) return null; const icon = el.querySelector('.ui-tab-icon') || el; const img = icon.querySelector('img'); const bg = [...icon.querySelectorAll('*')].map((x) => getComputedStyle(x).backgroundImage).find((b) => b && b !== 'none'); return { img: img ? img.src.slice(0, 80) : null, bg: bg ? bg.slice(0, 80) : null, html: icon.innerHTML.slice(0, 160) }; }, t.tabId);
+    const tab = await page.evaluate((id) => { const el = document.querySelector(`.ui-tab[data-tab-id$="${id}"]`); if (!el) return null; const icon = el.querySelector('.ui-tab-icon') || el; const img = icon.querySelector('img, image, canvas'); const bg = [icon, ...icon.querySelectorAll('*')].map((x) => getComputedStyle(x).backgroundImage).find((b) => b && b !== 'none'); return { img: img ? (img.src || img.getAttribute('href') || img.tagName).slice(0, 80) : null, bg: bg ? bg.slice(0, 80) : null, html: icon.innerHTML.slice(0, 160) }; }, t.tabId);
     put('the tab shows the site\'s favicon', !!tab && (!!tab.img || !!tab.bg), tab);
   });
   await step('Tabs', ['the tab shows that its page is loading'], 30000, async (put) => {
