@@ -33,6 +33,10 @@ export function rememberZoom(url, isPrivate, factor) {
   } catch { /* the level still holds for this session */ }
 }
 export function forgetZoom() { _privateZoom.clear(); try { if (_zoomState) Promise.resolve(_zoomState.update(ZOOM_KEY, {})).catch(() => {}); } catch { /* ignore */ } }
+/** One site's level, forgotten with its data. */
+export function forgetSiteZoom(url) { rememberZoom(url, false, 1); }
+/** Private tabs' levels, forgotten when the last one closes. */
+export function forgetPrivateZoom() { _privateZoom.clear(); }
 /** The step above or below a level, whatever level the page is at. */
 export function zoomStep(current, dir) {
   if (dir > 0) return ZOOM_STEPS.find((z) => z > current + 0.005) || ZOOM_STEPS[ZOOM_STEPS.length - 1];
@@ -44,17 +48,18 @@ export function zoomStep(current, dir) {
  * Enter; the arrow keys step), Zoom In, Reset. It sits in the toolbar, never
  * over the page, so the page stays live while the level changes. The pane
  * shows it while the site is not at 100%, or once opened from the page menu.
- * on.onStep(dir), on.onSet(factor) and on.onReset() return a promise of the
- * change; update(zoom, shown, force) is called with the result.
+ * The buttons run the Browser's zoom commands (on the pane the press made
+ * active); the field calls on.onStep(dir) and on.onSet(factor), which return
+ * a promise of the change. update(zoom, shown, force) is called with the result.
  */
 export function createZoomControl(ui, on) {
   const element = ui.createBlock(null, 'div', { className: 'br-zoom', attrs: { role: 'group', 'aria-label': 'Zoom' } });
   let zoom = 1;
   const percent = () => `${Math.round(zoom * 100)}%`;
-  const out = ui.createIconButton(element, { id: 'browser.zoomOut', icon: 'minus', title: 'Zoom Out', size: 'sm', command: 'browser.zoomOut', onClick: () => on.onStep(-1) });
+  const out = ui.createIconButton(element, { id: 'browser.zoomOut', icon: 'minus', title: 'Zoom Out', size: 'sm', command: 'browser.zoomOut' });
   const field = ui.createInput(element, { id: 'browser.zoom.percent', label: 'Zoom percent', value: percent() });
-  const into = ui.createIconButton(element, { id: 'browser.zoomIn', icon: 'plus', title: 'Zoom In', size: 'sm', command: 'browser.zoomIn', onClick: () => on.onStep(1) });
-  const reset = ui.createIconButton(element, { id: 'browser.zoomReset', icon: 'rotate-ccw', title: 'Reset Zoom', size: 'sm', command: 'browser.zoomReset', onClick: () => on.onReset() });
+  const into = ui.createIconButton(element, { id: 'browser.zoomIn', icon: 'plus', title: 'Zoom In', size: 'sm', command: 'browser.zoomIn' });
+  const reset = ui.createIconButton(element, { id: 'browser.zoomReset', icon: 'rotate-ccw', title: 'Reset Zoom', size: 'sm', command: 'browser.zoomReset' });
   const input = field.element.matches('input') ? field.element : field.element.querySelector('input');
   input.title = 'Zoom percent: type a number and press Enter';
   const show = () => { field.value = percent(); };

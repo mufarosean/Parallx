@@ -28,7 +28,7 @@ import { INTERNAL_PAGES, NEWTAB, displayUrl, hostOf, isLocalHost, isWebUrl, pars
 import { fmtBytes, fmtDay, fmtTime, fmtWhen } from './format.js';
 import { showHistoryOnce } from './history-once.js';
 import { browserTabLabel, nameBrowserTab } from './tab-title.js';
-import { clampZoom, createZoomControl, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
+import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -115,7 +115,7 @@ const History = {
   setTitle: (url, title) => db.run(`UPDATE br_history SET title = ? WHERE url = ? AND ? <> ''`, [title, url, title]),
   recent: (limit) => db.all(`SELECT * FROM br_history ORDER BY last_visit_at DESC LIMIT ?`, [limit]),
   search: (q, limit) => db.all(`SELECT * FROM br_history WHERE url LIKE ? OR title LIKE ? ORDER BY last_visit_at DESC LIMIT ?`, [`%${q}%`, `%${q}%`, limit]),
-  clear: () => forget(`DELETE FROM br_history`, [], true),
+  clear: () => { forgetZoom(); return forget(`DELETE FROM br_history`, [], true); },
   removeUrl: (url) => forget(`DELETE FROM br_history WHERE url = ?`, [url], false),
 };
 const Downloads = {
@@ -459,7 +459,7 @@ function createPagePane(container, input, opts = {}) {
   const readerBtn = iconBtn('book-open', 'Reader Mode', () => toggleReader(), undefined, 'browser.toggleReader', 'browser.toggleReader');
   const menuBtn = iconBtn('ellipsis', 'Page Menu', () => showPageMenu(menuBtn), undefined, 'browser.pageMenu');
   // Zoom, in the toolbar and never over the page: the page stays live while it changes.
-  const zoomControl = createZoomControl(_api.ui, { onStep: (dir) => zoomBy(dir), onSet: (f) => setZoom(f), onReset: () => { pane.zoomPinned = false; return zoomBy(0); }, onLeave: () => root.focus() });
+  const zoomControl = createZoomControl(_api.ui, { onStep: (dir) => zoomBy(dir), onSet: (f) => setZoom(f), onLeave: () => root.focus() });
   const zoomGroup = zoomControl.element;
   toolbar.append(backBtn, fwdBtn, reloadBtn, homeBtn, newTabBtn, addressWrap, zoomGroup, shieldBtn, starBtn, readerBtn, menuBtn);
   // The Back and Forward buttons' own menus: the tab's earlier and later pages.
@@ -973,7 +973,7 @@ function createPagePane(container, input, opts = {}) {
     const site = zoomSite(pane.url);
     for (const p of _livePanes) if (p !== pane && !p.disposed && site && p.isPrivate === isPrivate && p.isAgent === pane.isAgent && zoomSite(p.url) === site && p.zoomChanged) p.zoomChanged(pane.zoom);
   }
-  function zoomBy(dir) { return setZoom(dir === 0 ? 1 : zoomStep(pane.zoom, dir)); }
+  function zoomBy(dir) { if (dir === 0) pane.zoomPinned = false; return setZoom(dir === 0 ? 1 : zoomStep(pane.zoom, dir)); }
   pane.zoomChanged = (z) => { pane.zoom = z; updateZoomUi(); };
   function openZoom() { if (!isWebUrl(pane.url)) return; pane.zoomPinned = true; updateZoomUi(true); zoomControl.focus(); }
 
@@ -1028,9 +1028,9 @@ function createPagePane(container, input, opts = {}) {
     } catch { slot.textContent = s.cookies; }
     const foot = el('div', 'br-panel-foot');
     const clearBtn = el('button', 'br-action', { sceneId: 'browser.shields.clearSiteData', type: 'button', text: 'Clear Site Data', title: 'Remove this site’s cookies and storage.' });
-    clearBtn.addEventListener('click', async () => { if (b) { await b.clearSiteData(pane.url); reload(); } });
+    clearBtn.addEventListener('click', async () => { if (b) { await b.clearSiteData(pane.url); forgetSiteZoom(pane.url); reload(); } });
     const resetBtn = el('button', 'br-action', { sceneId: 'browser.shields.resetSite', type: 'button', text: 'Reset Site', title: 'Forget this site’s shield settings and permission answers.' });
-    resetBtn.addEventListener('click', async () => { if (b) { await b.resetSite(pane.url); reload(); refreshShieldPanel(); notifySidebar(); } });
+    resetBtn.addEventListener('click', async () => { if (b) { await b.resetSite(pane.url); forgetSiteZoom(pane.url); reload(); refreshShieldPanel(); notifySidebar(); } });
     foot.append(clearBtn, resetBtn);
     shieldPanel.appendChild(foot);
     shieldPanel.appendChild(el('div', 'br-muted', { text: listsLine() }));
@@ -1321,7 +1321,7 @@ function createPagePane(container, input, opts = {}) {
         if (_panes.has(instanceId) || editorStillOpen(instanceId)) return;
         if (!isPrivate && !pane.isAgent && isWebUrl(pane.viewUrl || '')) { _closedTabs.push({ tabId: pane.tabId, url: pane.viewUrl, title: pane.viewTitle || '' }); if (_closedTabs.length > 25) _closedTabs.shift(); }
         V('destroy', pane.tabId).catch(() => {});
-        if (isPrivate && !privateEditorsOpen()) { const b = bridge(); if (b) b.clearData('private').catch(() => {}); }
+        if (isPrivate && !privateEditorsOpen()) { forgetPrivateZoom(); const b = bridge(); if (b) b.clearData('private').catch(() => {}); }
       }, 800);
       container.innerHTML = '';
     },
@@ -1830,7 +1830,7 @@ function createSidebar(container) {
       const bits = [];
       if (e.settings) { if (!e.settings.shields) bits.push('shields down'); if (e.settings.cookies !== 'block-third-party') bits.push(e.settings.cookies === 'allow' ? 'all cookies' : 'no cookies'); if (!e.settings.https) bits.push('no HTTPS upgrade'); if (e.settings.redirects) bits.push('redirects allowed'); }
       for (const p of e.perms) bits.push(`${p.permission}: ${p.decision}`);
-      list.appendChild(item(site, bits.join(', ') || 'default', () => openTab(`https://${site}/`), 'shield', [{ icon: 'x', title: 'Reset Site', handler: async () => { await b.resetSite(`https://${site}/`); notifySidebar(); } }]));
+      list.appendChild(item(site, bits.join(', ') || 'default', () => openTab(`https://${site}/`), 'shield', [{ icon: 'x', title: 'Reset Site', handler: async () => { await b.resetSite(`https://${site}/`); forgetSiteZoom(`https://${site}/`); notifySidebar(); } }]));
     }
     body.appendChild(list);
   });
@@ -2050,7 +2050,8 @@ export function deactivate() {
   // Turned off: no list checks or sweeps run for it any more.
   if (b && b.stop) { try { void b.stop(); } catch { /* ignore */ } }
   dismissMenu();
-  _panes.clear(); _panesByWc.clear(); _livePanes.clear(); _sidebarListeners.clear();
+  _panes.clear(); _panesByWc.clear(); _livePanes.clear(); _sidebarListeners.clear(); _closedTabs.length = 0; _pendingRestore.clear();
+  if (cfg('clearOnExit', false)) forgetZoom();
   const style = document.getElementById('browser-styles');
   if (style) style.remove();
   _styleInjected = false;

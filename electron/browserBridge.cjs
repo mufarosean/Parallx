@@ -355,7 +355,7 @@ function setupBrowserBridge(ipcMain, opts) {
       void loadLists(false);
       listTimer = setInterval(() => { void loadLists(false); }, LIST_CHECK_MS);
       listTimer.unref?.();
-    } else if (!on && active) {
+    } else if (!on && active) { pageActions.methods.forgetClosed(); // turned off: closed tabs are forgotten
       active = false;
       if (listTimer) clearInterval(listTimer);
       listTimer = null;
@@ -503,7 +503,7 @@ function setupBrowserBridge(ipcMain, opts) {
     });
     win.webContents.on('did-attach-webview', (_event, guest) => attachGuestHooks(guest));
     // The mouse's side buttons (Windows sends them to the window, whatever is under the pointer).
-    win.on('app-command', (_e, command) => { if (command === 'browser-backward' || command === 'browser-forward') send('browser:view:event', { tabId: null, type: 'app-command', command }); });
+    win.on('app-command', (_e, command) => { if (active && (command === 'browser-backward' || command === 'browser-forward')) send('browser:view:event', { tabId: null, type: 'app-command', command }); });
     // The app renderer reloading or crashing orphans the assistant's leases:
     // revoke them in this process before anything asynchronous can use them.
     // Sign-in prompts lived in that renderer: cancelled, so no page waits on one nobody can see.
@@ -923,7 +923,7 @@ function setupBrowserBridge(ipcMain, opts) {
   ipcMain.handle('browser:clearData', async (_e, kind) => {
     const ses = sessions.get(Object.prototype.hasOwnProperty.call(PARTITIONS, kind) ? kind : 'user');
     if (!ses) return { ok: false };
-    await clearSession(ses);
+    await clearSession(ses); if (ses === sessions.get('user')) pageActions.methods.forgetClosed();
     // Clearing the assistant's data takes any private session's with it.
     if (kind === 'agent') for (const s of agentPrivateSessions.values()) await clearSession(s).catch(() => {});
     return { ok: true };
