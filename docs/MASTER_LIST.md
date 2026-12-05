@@ -3450,6 +3450,82 @@ are the authors' unless marked measured; Claude ran nothing.
   automatic chunking; a ComfyUI node, so technique only), LocalSR and
   QualityScaler (older frame-by-frame models, sound and timing kept).
 
+### Browser: the standard features, measured
+
+**His words (2026-12-05):** "Zoom in and zoom out do not work correctly
+and are not easy to use. I have to reopen the menu, I can't pick a zoom
+percent. There is no right click save image as, there is no ctrl scroll
+to zoom out and zoom in. So many basic browser features are missing, why
+is this. We need a true assessment of standard browser features." Then:
+"Yes, we need an assessment probe. I also noticed that the browser
+flashes every time I right click the page. I have noticed going back does
+not correctly retain prior page position."
+
+**The assessment (2026-12-05).** `tests/probes/browser-parity-acceptance.mjs`
+(@acceptance, written by a verifier, not a builder) tests the Browser in
+the real app against what Chrome and Firefox both do on Windows: one line
+per feature, read back from the app. Run it with
+`xvfb-run -a -s "-screen 0 1400x900x24" node tests/probes/browser-parity-acceptance.mjs <outDir>`
+(on Windows without `xvfb-run`). The bar comes from search summaries of
+the vendors' help pages and from memory: the pages themselves could not
+be opened from the cloud environment, so the list is to be re-read from
+them in the Default environment. First run on Linux (hidden app,
+software rendering): 56 pass, 89 fail, 9 not run.
+
+**What it found, worst first.**
+- Ctrl+W pressed in a web page closes all of Parallx (clean exit). Read
+  in code: the hidden application menu (`electron/main.cjs`,
+  `installApplicationMenu`) includes Electron's Window menu, whose Close
+  is Ctrl+W; a key in the page view never reaches the workbench, so the
+  menu's shortcut fires. Seen on Linux; expected on Windows, not seen there.
+- The right-click flash. To draw the menu over the page, the pane hides
+  the native page view and shows a snapshot of it. The snapshot is drawn
+  2 to 3 px out of place for as long as the menu is open, and in some
+  openings the view is hidden before the snapshot has painted, so the page
+  area goes white for about three frames (50 ms). Seen in screen
+  recordings at 60 fps.
+- Back loses the scroll position on pages that build their content by
+  script after loading (most real sites); static pages keep it. Electron
+  never uses Chromium's back/forward cache (turning the feature on made
+  no difference), so Back reloads the page, and Chromium's own restore
+  gives up when the content is not there yet. The fix has to be the
+  Browser's: keep each entry's position and put it back as the content
+  arrives, unless the user scrolls first.
+- Zoom: no percent on screen, no control that stays open, no way to pick a
+  percent, range 50 to 300% (the bar is about 25 to 500%), Ctrl+scroll
+  ignored (Electron reports it; nothing acts on it). The pane keeps one
+  zoom number per tab while Chromium keeps it per site, so after moving to
+  another site the next step starts from the old site's level (125% site,
+  then Ctrl+= on a 100% site gives 150%).
+- Right-click menus: no Save Image As, Copy Image, Save Link As, Open Link
+  In New Window or Private Window, Save Page As, Print, View Page Source,
+  Inspect; no video items; no Undo, Delete, Select All in fields.
+- Keys: no Ctrl+F5 or Ctrl+Shift+R, Esc to stop, Alt+D or F6, Alt+Enter,
+  Ctrl+F4, Ctrl+Shift+T, Ctrl+Tab or Ctrl+PgUp/PgDn, Ctrl+1..9, F3 or
+  Ctrl+G, Ctrl+P, Ctrl+S, Ctrl+U, F12, Ctrl+J, Ctrl+Shift+B,
+  Ctrl+Shift+Delete. Mouse side buttons are not listened for.
+- Tabs: no favicon, loading, sound or mute, no duplicate. Middle-click and
+  Ctrl+click open links in front, not in the background. Right-click on
+  Back gives no history list.
+- Downloads: no Pause, Resume, Cancel, Retry, or "ask where to save".
+- A typed `view-source:` address becomes a search. No password saving.
+
+**Works already:** Ctrl+= / Ctrl+- / Ctrl+0, zoom kept per site, Ctrl+L,
+Ctrl+T, Ctrl+D, Ctrl+H, F5, F11, Alt+Left/Right, scrolling keys, find
+with "n of m", PDFs open in a viewer, page full screen, link address on
+hover, download progress with Open and Show in Folder, Back on a static
+page, typed form text kept on Back.
+
+**Not run here (9):** side buttons, spellcheck (no dictionary offline),
+the menu key, print preview, a real-site password, picture-in-picture.
+They need his machine.
+
+**Proposed order, none agreed:** (1) Ctrl+W closing the app; (2) zoom
+and the right-click menu, with the flash fixed by not hiding the page
+for a menu at all where possible; (3) Back keeping its place; (4) the
+missing keys and side buttons; (5) tabs and downloads; (6) the rest of
+the floor in `docs/BROWSER.md` (passwords, spellcheck, DevTools).
+
 ## UI improvements
 
 ### Getting around: one way to move in every tool
