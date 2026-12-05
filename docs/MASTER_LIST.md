@@ -3469,41 +3469,57 @@ per feature, read back from the app. Run it with
 (on Windows without `xvfb-run`). The bar comes from search summaries of
 the vendors' help pages and from memory: the pages themselves could not
 be opened from the cloud environment, so the list is to be re-read from
-them in the Default environment. First run on Linux (hidden app,
-software rendering): 56 pass, 89 fail, 9 not run.
+them in the Default environment. Fifth run on Linux, after the
+verifier's fixes to the probe (hidden app, software rendering): 56 pass,
+89 fail, 9 not run. Its flash check runs only on Linux; elsewhere it
+reports not run.
 
 **What it found, worst first.**
 - Ctrl+W pressed in a web page closes all of Parallx (clean exit). Read
-  in code: the hidden application menu (`electron/main.cjs`,
-  `installApplicationMenu`) includes Electron's Window menu, whose Close
-  is Ctrl+W; a key in the page view never reaches the workbench, so the
-  menu's shortcut fires. Seen on Linux; expected on Windows, not seen there.
+  in code: the application menu (`electron/main.cjs`,
+  `installApplicationMenu`; not drawn, the window is frameless) includes
+  Electron's Window menu, whose Close is Ctrl+W. The page view forwards
+  only 14 chords to the workbench (`browserBridge.cjs`, FORWARDED_KEYS)
+  and Ctrl+W is not one, so the menu's shortcut fires and the last window
+  closing quits the app. Seen on Linux and in a minimal stand-in Electron
+  app; expected on Windows from the same Electron code, not seen there.
+  The File menu's Quit (Ctrl+Q on Linux) should do the same; not tested.
 - The right-click flash. To draw the menu over the page, the pane hides
   the native page view and shows a snapshot of it. The snapshot is drawn
-  2 to 3 px out of place for as long as the menu is open, and in some
-  openings the view is hidden before the snapshot has painted, so the page
-  area goes white for about three frames (50 ms). Seen in screen
-  recordings at 60 fps.
+  about 3 px to the left of the page for as long as the menu is open (every
+  opening, measured on the probe's frames); a likely cause, read in code
+  and not checked, is that the snapshot sits at the page area's edge while
+  the view is inset for the resize-handle strip. Some openings also show
+  the page area white or blank: 1 frame in 1 of 8 probe openings at 60
+  fps, 3 frames (50 ms) in one diagnostic recording, and the whole time
+  the menu was open in another (frames kept under `test-results/diag-*`
+  and `test-results/parity-run*.txt`). Why the snapshot sometimes does
+  not paint in time is not established.
 - Back loses the scroll position on pages that build their content by
-  script after loading (most real sites); static pages keep it. Electron
-  never uses Chromium's back/forward cache (turning the feature on made
-  no difference), so Back reloads the page, and Chromium's own restore
-  gives up when the content is not there yet. The fix has to be the
-  Browser's: keep each entry's position and put it back as the content
-  arrives, unless the user scrolls first.
+  script after loading (the fixture adds its rows after load, the hardest
+  case; many real sites do something like it); static pages keep it. In a
+  diagnostic run the page came back as a new load (navigation type
+  back_forward, not restored from the back/forward cache), also with the
+  cache feature switched on, so Chromium's own restore runs before the
+  content exists and gives up. Why Electron does not keep the page is not
+  read in its code. The fix has to be the Browser's: keep each entry's
+  position and put it back as the content arrives, unless the user
+  scrolls first.
 - Zoom: no percent on screen, no control that stays open, no way to pick a
   percent, range 50 to 300% (the bar is about 25 to 500%), Ctrl+scroll
   ignored (Electron reports it; nothing acts on it). The pane keeps one
   zoom number per tab while Chromium keeps it per site, so after moving to
   another site the next step starts from the old site's level (125% site,
-  then Ctrl+= on a 100% site gives 150%).
+  then Ctrl+= on a 100% site gives 150%). The tab's number is also saved
+  and reapplied when the tab is restored, onto whatever site it opens.
 - Right-click menus: no Save Image As, Copy Image, Save Link As, Open Link
   In New Window or Private Window, Save Page As, Print, View Page Source,
   Inspect; no video items; no Undo, Delete, Select All in fields.
 - Keys: no Ctrl+F5 or Ctrl+Shift+R, Esc to stop, Alt+D or F6, Alt+Enter,
   Ctrl+F4, Ctrl+Shift+T, Ctrl+Tab or Ctrl+PgUp/PgDn, Ctrl+1..9, F3 or
-  Ctrl+G, Ctrl+P, Ctrl+S, Ctrl+U, F12, Ctrl+J, Ctrl+Shift+B,
-  Ctrl+Shift+Delete. Mouse side buttons are not listened for.
+  Ctrl+G, Ctrl+P, Ctrl+S, Ctrl+U, F12 or Ctrl+Shift+I, Ctrl+J,
+  Ctrl+Shift+B, Ctrl+Shift+Delete. Mouse side buttons are not listened
+  for. Shift+click opens a tab, not a window.
 - Tabs: no favicon, loading, sound or mute, no duplicate. Middle-click and
   Ctrl+click open links in front, not in the background. Right-click on
   Back gives no history list.
