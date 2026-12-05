@@ -22,6 +22,11 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
     } catch { /* nothing to keep */ }
   }
   const pendingSaves = new Map(); // address -> the path the user picked in a Save As dialog
+  // A Save As dialog opens in the folder the last one saved to, as browsers do: the downloads folder
+  // the first time, then wherever the user went. Kept in memory, so each run of the app starts over.
+  let lastSaveDir = null;
+  const startIn = (name) => path.join(lastSaveDir || downloadDir(), name);
+  const picks = (picked) => { if (!picked || picked.canceled || !picked.filePath) return false; lastSaveDir = path.dirname(picked.filePath); return true; };
   /** The path the user picked for this download, if it came from Save As. */
   function askedPath(item) {
     const chain = (() => { try { return item.getURLChain(); } catch { return []; } })();
@@ -49,7 +54,7 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
       await h.restore({ entries: saved.entries, index: saved.index });
       return true;
     },
-    forgetClosed: () => { closedHistories.clear(); return true; },
+    forgetClosed: () => { closedHistories.clear(); lastSaveDir = null; return true; },
     // The tab's own history, for the Back button's list: titles and addresses, newest last.
     entries: (tabId) => { const h = liveView(tabId).wc.navigationHistory; return h ? { index: h.getActiveIndex(), entries: h.getAllEntries().map((e) => ({ url: e.url, title: e.title })) } : { index: -1, entries: [] }; },
     goToIndex: (tabId, index) => { const rec = liveView(tabId); const h = rec.wc.navigationHistory; const i = Number(index); if (h && Number.isInteger(i) && i >= 0 && i < h.length() && i !== h.getActiveIndex()) { rec.traversing = true; h.goToIndex(i); } return true; },
@@ -60,8 +65,8 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
       const rec = liveView(tabId);
       const target = String(url || '');
       if (!/^(https?|blob|data):/i.test(target)) return { ok: false };
-      const picked = await dialog.showSaveDialog(getMainWindow(), { title: 'Save As', defaultPath: path.join(downloadDir(), policy.downloadName(target)) });
-      if (!picked || picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+      const picked = await dialog.showSaveDialog(getMainWindow(), { title: 'Save As', defaultPath: startIn(policy.downloadName(target)) });
+      if (!picks(picked)) return { ok: false, canceled: true };
       pendingSaves.set(target, picked.filePath);
       setTimeout(() => { if (pendingSaves.get(target) === picked.filePath) pendingSaves.delete(target); }, 60000);
       rec.wc.downloadURL(target);
@@ -69,8 +74,8 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
     },
     savePage: async (tabId) => {
       const wc = liveView(tabId).wc;
-      const picked = await dialog.showSaveDialog(getMainWindow(), { title: 'Save Page As', defaultPath: path.join(downloadDir(), `${policy.sanitizeFilename(wc.getTitle() || 'page')}.html`), filters: [{ name: 'Web Page, Complete', extensions: ['html', 'htm'] }] });
-      if (!picked || picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+      const picked = await dialog.showSaveDialog(getMainWindow(), { title: 'Save Page As', defaultPath: startIn(`${policy.sanitizeFilename(wc.getTitle() || 'page')}.html`), filters: [{ name: 'Web Page, Complete', extensions: ['html', 'htm'] }] });
+      if (!picks(picked)) return { ok: false, canceled: true };
       await wc.savePage(picked.filePath, 'HTMLComplete');
       return { ok: true, path: picked.filePath };
     },

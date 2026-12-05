@@ -3638,6 +3638,11 @@ probe read 124 pass, 21 fail, 9 not run at 4a5bdc21 (it was 56, 89, 9).
   are built but unseen (no dictionary in the cloud), and there is no
   Add to Dictionary row yet. Right-click on Back or Forward lists the
   tab's pages (Back's was run; Forward's is the same code).
+- Save As (image, link, video, page) opens in the folder the last Save
+  As used; the downloads folder the first time in each run of the app.
+  His words (2026-12-05): "remember the last save location and use that
+  to start, this only needs to be scoped for that browser session only."
+  Unit-tested with a stand-in dialog; the native dialog not seen.
 - The flash: the snapshot sits exactly where the page is and the page is
   hidden two frames after the picture is set (or 150 ms, whichever comes
   first). The probe's 60 fps recording, 3 openings, software rendering
