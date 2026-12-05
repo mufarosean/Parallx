@@ -41,7 +41,8 @@
 //      record has the tick; a task is given minutes, and the hours this week
 //      follow a ticked task's minutes.
 //   G  A task is moved up by the keys alone; moved to tomorrow; removed.
-//   H  Another day pressed on the strip shows that day; "So far" has figures.
+//   H  Another day pressed on the strip shows that day; the day without hours
+//      pressed shows a day off; "So far" has figures.
 //   I  All of it is as he left it after the app is closed and opened, and
 //      after Study is turned off and on.
 //   J  The last task of today ticked, Home says "Done for today" with a line
@@ -65,8 +66,8 @@
 //       other check fails before the build.
 //
 // On the app as it was (e2c8a5d7, 2026-12-05, Linux, one run of 156 s):
-// 47 checks, 10 ok, 37 FAIL. The ground 4 of 4 ok; the six kept 6 of 6 ok;
-// the new behaviour 0 of 37 ok (Z2, no page errors, counts only on a run in
+// 48 checks, 10 ok, 38 FAIL. The ground 4 of 4 ok; the six kept 6 of 6 ok;
+// the new behaviour 0 of 38 ok (Z2, no page errors, counts only on a run in
 // which a check of the new behaviour passed, so it fails before the build).
 //
 // How it runs. Two workspaces, each made once by the app itself through its
@@ -185,7 +186,7 @@
 //
 // Not checked here: a move by drag (the mouse or a finger; touch-drag-probe
 // is the place); moving a task to a day he picks other than tomorrow; a task
-// edited in place (its words); a day off pressed on the strip; a day with
+// edited in place (its words); a day with
 // tasks of two papers ("today's paper" is then not defined by the request);
 // the Flashcards count; problems, practice exam and quiz tasks opened from
 // Home (no such task falls on today in these plans); "Day 1 of 3 on this
@@ -194,6 +195,55 @@
 // rows), and a second import doing nothing; the look of Home (light, dark,
 // narrow), which visual-consistency-probe and keyboard-audit-probe read; a
 // real model.
+//
+// Retires: (for the caller to apply with the build; nothing is deleted by
+// this commit, because the unit files import functions that exist until the
+// build and the stop hook runs them. H3 was added here for the one guard the
+// old checks had that this probe lacked: a day without hours shown as off.)
+//
+//   tests/probes/study-today-acceptance.mjs, the whole file. It guarded the
+//     old Home's day: today's tasks with ticks, minutes, Open at the page,
+//     carried rows, Move to Today, a rest day, ticks kept in st_task_marks.
+//     It already fails at its setup on the app as it is (23 of 24: its plan
+//     wants a Phases row "Start to exam" that New Plan no longer writes).
+//     What Home must still do is here: D2, F1 to F4, K1, L1 to L5, H3.
+//   tests/probes/study-journey-acceptance.mjs, the whole file. A1 to A8 (the
+//     old day loop: a tick writing a Work Log row in the canvas, the app
+//     Home's card, Open on an exam, problems and quiz task) pass today; B, C
+//     and D (12 checks) were never built and fail. The Work Log row per tick
+//     is what this piece ends; the app Home's card is A2 here; exam, problems
+//     and quiz tasks opened from Home are not checked here (see Not checked)
+//     and are owed by the piece that makes those tasks.
+//   tests/probes/study-walk-acceptance.mjs: retire only its phases 1, 2, 5
+//     and checks 7.3 to 7.6 (the plan's canvas databases read back and the
+//     plan tab's week). Its phases 3, 4, 6, 8 and checks 9.2 to 9.4 (New
+//     Subject's units, Remove Unit, Find Matches, the idle clock, Enter
+//     starting) guard things this piece does not replace: keep the file and
+//     run it with PARALLX_PROBE_ONLY=3,4,6,8,9 until the piece that replaces
+//     them. All 74 pass today.
+//   tests/unit/studyHome.test.ts: the blocks on stHomeBlocks, "Home's words
+//     and months" (stHomeHours, stHomeAddMonths), "the weekly look back"
+//     (stHomeLookBack): they test the old Home's model, which the drawn Home
+//     replaces. Keep "his measured pace" (stPlanPace, stPlanPaceWords,
+//     stPlanPhases: the New Plan sheet, which stays for this piece; move the
+//     block to a plan test file if this file goes) and the stHomeCard block
+//     for as long as the app Home's card is built by that function (A2).
+//   tests/unit/studyToday.test.ts: the blocks "tasks left from the days
+//     before" and "a task moved to another day" (stTodayCarry,
+//     stTodayMovedTo) and the lines on stTodayMarkKey and stTodayIdsOf: they
+//     test carrying and moving worked out from st_task_marks and
+//     st_task_moves, which st_tasks replaces (L1 to L5 here). Keep "where
+//     today is" (stTodayParts, stTodayWhere), "what a task opens"
+//     (stTodayTarget, stTodayTaskId) and "a task's minutes" (stTodayMinutes).
+//
+//   Not on the caller's list, but they drive the old Home or the plan tab and
+//   will be broken by this piece (found by reading; not run here):
+//   coverage-quizzes-acceptance.mjs (Home's Open on a quiz task),
+//   getting-around-study-acceptance.mjs, study-places-review-fixes-probe.mjs,
+//   study-plan-acceptance.mjs, study-plan-tab-probe.mjs,
+//   study-work-acceptance.mjs, study-breaks/phases/placing probes, and
+//   audit-seed.mjs with visual-consistency-probe.mjs (both call
+//   study.openPlan).
 //   - "survive": the same ticks shown, read back from Home after the event
 //   - "leaves": gone from Home within 5 s of the click
 //   - "the right place" of a Read task: its first page
@@ -1239,6 +1289,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   G3: 'a task is moved to tomorrow from its menu: it leaves today, the record has it on tomorrow, and (when tomorrow is in the week) pressing tomorrow on the strip shows it there',
   G4: 'a task is removed from its menu: it leaves today',
   H1: 'pressing another day of the strip shows that day (it is marked, its tasks are listed, today\'s are not); pressing today brings today back',
+  H3: 'pressing the day of this week that has no hours shows it: it is marked, Home says it is a day off, and none of today\'s tasks are listed; pressing today brings today back',
   H2: '"So far" is on Home with its figures: the papers (k of 5) and the hours (x of y)',
   I1: 'the app closed and opened: what he placed is as he left it (the order, the tick and its 30 minutes, the 40 minutes, the task on tomorrow, the removed one gone)',
   I2: 'and after Study is turned off and on',
@@ -1512,6 +1563,23 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     await pressDay(todayIdx);
     const backOn = await until(async () => { const d = (await stripNow())[todayIdx]; return d && d.marked && (await tickOf(S, T1.keys)) ? d : null; }, 5000, 200);
     return [!d0.marked && !!seen && saysDay && !!backOn, { ...state, todayBack: !!backOn }];
+  });
+  await check(c, 'H3', async () => {
+    const todayIdx = week.findIndex((w) => w.date === B);
+    const offWd = weekOf(addDays(B, -2)).find((w) => w.date === addDays(B, -2)).wd;
+    const i = week.findIndex((w) => w.wd === offWd);
+    const d0 = (await stripNow())[i];
+    if (!d0) return [false, `no control for ${week[i].wd} ${week[i].d} on Home`];
+    const offWords = (t) => (t.match(/\b(day off|off|rest|free)\b/gi) || []).length;
+    const before = offWords(await homeText(S));
+    await pressDay(i);
+    const its = planTasksOn(ws, p, week[i].date);
+    const seen = await until(async () => { const d = (await stripNow())[i]; return d && d.marked && !(await tickOf(S, T1.keys)) && offWords(await homeText(S)) > before ? d : null; }, 5000, 200);
+    await S.shot('1-day-off');
+    const state = { pressed: `${week[i].wd} ${week[i].d}`, planTasksThatDay: its.length, markedNow: !!(await stripNow())[i]?.marked, saysOffMoreThanBefore: offWords(await homeText(S)) > before, todaysTaskStillShown: !!(await tickOf(S, T1.keys)) };
+    await pressDay(todayIdx);
+    const backOn = await until(async () => { const d = (await stripNow())[todayIdx]; return d && d.marked && (await tickOf(S, T1.keys)) ? d : null; }, 5000, 200);
+    return [its.length === 0 && !!seen && !!backOn, { ...state, todayBack: !!backOn }];
   });
   await back();
   await check(c, 'H2', async () => {
