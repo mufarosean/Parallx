@@ -1,0 +1,31 @@
+/* numberField.css — the kit's number field (numberField.ts): a short field
+   for one number, its unit after it. */
+
+.px-number-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--px-space-1);
+  color: var(--px-text-muted);
+  font-size: var(--px-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.px-number-field .ui-input-box { flex: none; width: 3.25rem; }
+.px-number-field .ui-input-box-input {
+  height: var(--px-control-h-sm);
+  padding: 0 var(--px-space-2);
+  text-align: right;
+  font-size: var(--px-text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--px-text);
+  background: var(--px-bg-inset);
+  border-color: var(--px-border);
+  appearance: textfield;
+}
+.px-number-field .ui-input-box-input::-webkit-outer-spin-button,
+.px-number-field .ui-input-box-input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.px-number-field .ui-input-box-input:hover { border-color: var(--px-border-strong); }
+.px-number-field .ui-input-box-input:focus-visible { border-color: var(--px-accent); outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
+.px-number-field .ui-input-box-validation { display: none; }
+.px-number-field__unit { flex: none; }
+[data-input-modality="touch"] .px-number-field .ui-input-box-input { height: var(--px-control-h-lg); }

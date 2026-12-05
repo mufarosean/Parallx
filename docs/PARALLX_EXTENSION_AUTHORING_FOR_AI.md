@@ -1440,6 +1440,20 @@ api.ui.createStackedBar(row, { label: 'Mack, Questions: 12 right, 3 partly, 2 wr
 api.ui.createBlock(legend, 'span', { className: 'px-stacked-bar-key', attrs: { 'data-state': 'middling', 'aria-hidden': 'true' } });
 // A bar on a surface other than the page's (a card) sets --px-bar-cut to that surface on its container: the textures are cut in it.
 
+// One number (minutes, hours, a count): the number field. It takes the number on Enter or on leaving the field.
+api.ui.createNumberField(row, { label: 'Minutes for Read pages 1 to 18', value: 45, min: 0, max: 600, step: 5, unit: 'min', onChange: (n) => save(n) });   // → { element, input, value, focus(), dispose() }
+// A button with a figure after its words; `figureLabel` is the figure in full for a screen reader.
+api.ui.createFigureButton(row, { label: 'Guide', icon: 'book-open', size: 'sm', figure: 'p. 11 of 31', figureLabel: 'page 11 of 31', command: 'myExt.openGuide' });   // → { element, setFigure(figure, figureLabel?) }
+// A week of days, one pressed (aria-pressed); Left/Right/Home/End move along it. `label` is the whole day in words.
+api.ui.createDayStrip(host, { id: 'myExt.week', label: 'Days of this week', value: today, onChange: (date) => show(date), days: [
+  { value: '2026-12-05', name: 'Sat', figure: '3 h', sub: 'Mack', progress: 0.3, today: true, label: 'Saturday 5 December, today, 3 h, Mack' },
+] });   // → { element, value, update(days, value?), dispose() }
+// Rows a person puts in their own order: one helper for every route (a drag from the grip by mouse, pen or finger;
+// Alt+ArrowUp / Alt+ArrowDown on any control of the row; Move Up / Move Down for the row's menu). Each move is said
+// to a screen reader. It keeps no order: onMove changes your data, you draw the rows again, then call refresh().
+const order = api.ui.makeReorderable(list, { rows: () => [...list.children], handle: (row) => row.querySelector('.grip'), nameOf: (row) => row.dataset.name, onMove: (from, to) => { move(from, to); draw(); order.refresh(); } });
+api.ui.showContextMenu(anchor, [...order.menuItems(row), { separator: true }, { label: 'Remove', danger: true, onSelect: remove }]);
+
 // No back link on a screen: the trail in the bar under the tabs is the way back (Section 4.3b).
 
 // Choices: THE dropdown, never <select>. Menus: THE context menu.

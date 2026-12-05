@@ -1,0 +1,9 @@
+/* reorder.css — the kit's reorderable rows (reorder.ts): the grip a drag
+   starts from and the mark of where the row would land. */
+
+.px-reorder__grip { cursor: grab; touch-action: none; }
+.px-reorder--dragging, .px-reorder--dragging .px-reorder__grip { cursor: grabbing; }
+.px-reorder--dragging { user-select: none; }
+.px-reorder__row--dragging { opacity: 0.5; }
+.px-reorder__row--before { box-shadow: inset 0 2px 0 var(--px-accent); }
+.px-reorder__row--after { box-shadow: inset 0 -2px 0 var(--px-accent); }

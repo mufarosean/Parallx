@@ -62,6 +62,10 @@ import { registerKeyboardResize, type IKeyboardResizable } from '../../ui/keyboa
 import { onDragPress } from '../../ui/touchDrag.js';
 import { markCurrent, bindPlaceLink } from '../../ui/link.js';
 import { keepTabInside } from '../../ui/dom.js';
+import { createNumberField as kitCreateNumberField, type IKitNumberFieldOptions } from '../../ui/numberField.js';
+import { makeReorderable as kitMakeReorderable, type IKitReorderOptions } from '../../ui/reorder.js';
+import { createDayStrip as kitCreateDayStrip, type IKitDayStripOptions } from '../../ui/dayStrip.js';
+import { createFigureButton as kitCreateFigureButton, type IKitFigureButtonOptions } from '../../ui/figureButton.js';
 
 /** What `api.ui` is: the object `createUiApi` builds, typed once here. */
 export type UiApi = ReturnType<typeof createUiApi>;
@@ -160,6 +164,12 @@ export function createUiApi() {
     createSelect: (container: HTMLElement | null, options: IKitSelectOptions) => kitCreateSelect(container, options),
     // A date: shown in words, picked on the app's month grid (keys: arrows, Page Up/Down, Enter, Escape).
     createDateField: (container: HTMLElement | null, options: IKitPickerFieldOptions) => kitCreateDateField(container, options),
+    // A field for one number, rows a person can put in their own order, a
+    // week of day buttons, and a button with a figure after its words.
+    createNumberField: (container: HTMLElement | null, options: IKitNumberFieldOptions) => kitCreateNumberField(container, options),
+    makeReorderable: (list: HTMLElement, options: IKitReorderOptions) => kitMakeReorderable(list, options),
+    createDayStrip: (container: HTMLElement | null, options: IKitDayStripOptions) => kitCreateDayStrip(container, options),
+    createFigureButton: (container: HTMLElement | null, options: IKitFigureButtonOptions) => kitCreateFigureButton(container, options),
     createSlider: (container: HTMLElement | null, options: IKitSliderOptions) => kitCreateSlider(container, options),
     createTabs: (container: HTMLElement | null, options: IKitTabsOptions) => kitCreateTabs(container, options),
     createMenu: (anchor: ExtensionMenuAnchor, options: Parameters<typeof kitCreateMenu>[1]) => kitCreateMenu(anchor, options),

@@ -1,0 +1,48 @@
+/* dayStrip.css — the kit's day strip (dayStrip.ts): a row of days, one shown. */
+
+.px-day-strip {
+  container: px-day-strip / inline-size;
+  display: grid;
+  grid-template-columns: repeat(var(--px-day-strip-n, 7), minmax(0, 1fr));
+  gap: var(--px-space-2);
+}
+.px-day-strip__day {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--px-space-1);
+  min-width: 0;
+  padding: var(--px-space-2) var(--px-space-3);
+  border: 1px solid var(--px-divider);
+  border-radius: var(--px-radius-md);
+  background: none;
+  color: var(--px-text-muted);
+  font: inherit;
+  font-size: var(--px-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--px-dur-fast) var(--px-ease), border-color var(--px-dur-fast) var(--px-ease);
+}
+.px-day-strip__day:hover { background: var(--px-surface-hover); border-color: var(--px-border-strong); }
+.px-day-strip__day--off { border-style: dashed; }
+.px-day-strip__day[aria-pressed="true"] { border-color: var(--px-accent); border-style: solid; background: var(--px-accent-faint); }
+.px-day-strip__day:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
+.px-day-strip__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--px-space-2); min-width: 0; }
+.px-day-strip__name { color: var(--px-text); font-weight: 600; white-space: nowrap; }
+.px-day-strip__day--today .px-day-strip__name { color: var(--px-accent-text); }
+.px-day-strip__figure { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.px-day-strip__bar { display: block; height: 3px; border-radius: var(--px-radius-full); background: var(--px-bg-inset); overflow: hidden; }
+.px-day-strip__bar--none { background: none; }
+.px-day-strip__bar > span { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-success); }
+.px-day-strip__sub { min-height: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--px-text-xs); }
+[data-input-modality="touch"] .px-day-strip__day { min-height: var(--px-control-h-lg); }
+@container px-day-strip (max-width: 34rem) {
+  .px-day-strip { gap: var(--px-space-1); }
+  .px-day-strip__day { padding: var(--px-space-1) var(--px-space-2); }
+  .px-day-strip__head { flex-direction: column; gap: 0; }
+  .px-day-strip__sub { display: none; }
+}
+@media (forced-colors: active) {
+  .px-day-strip__day[aria-pressed="true"] { border-color: Highlight; }
+  .px-day-strip__bar > span { background: Highlight; }
+}

@@ -962,6 +962,82 @@ export namespace ui {
    */
   export function createDateField(container: HTMLElement | null, options: DateFieldOptions): DateField;
 
+  export interface NumberFieldOptions extends ControlDeclaration {
+    readonly label: string;
+    /** The number it opens with; null or left out: empty. */
+    readonly value?: number | null;
+    readonly min?: number;
+    readonly max?: number;
+    /** The arrow keys' step (default 1). */
+    readonly step?: number;
+    /** Drawn after the field ("min", "h"). */
+    readonly unit?: string;
+    readonly placeholder?: string;
+    /** The number once it is taken (Enter, or leaving the field); null for an empty field. What is no number, or outside the bounds, is not taken. */
+    readonly onChange?: (value: number | null) => void;
+    /** On Enter, after onChange. */
+    readonly onSubmit?: (value: number | null) => void;
+  }
+  export interface NumberField { readonly element: HTMLElement; readonly input: HTMLInputElement; value: number | null; focus(): void; dispose(): void; }
+  /** A short field for one number, with its unit after it. */
+  export function createNumberField(container: HTMLElement | null, options: NumberFieldOptions): NumberField;
+
+  export interface ReorderOptions {
+    /** The rows in their order now. */
+    readonly rows: () => readonly HTMLElement[];
+    /** The part of a row a drag starts from (its grip). */
+    readonly handle?: (row: HTMLElement) => HTMLElement | null;
+    /** A row's name, as it is said when it moves. */
+    readonly nameOf: (row: HTMLElement) => string;
+    /** Put the row at place `from` at place `to` (0 first): change the data, draw again, then call refresh(). */
+    readonly onMove: (from: number, to: number) => void;
+  }
+  export interface Reorder {
+    /** "Move Up" and "Move Down" for the row's menu. */
+    menuItems(row: HTMLElement): ContextMenuItem[];
+    move(row: HTMLElement, by: -1 | 1): boolean;
+    /** The rows were drawn again: their grips drag, and focus returns to the row that moved. */
+    refresh(): void;
+    dispose(): void;
+  }
+  /**
+   * Rows a person can put in their own order by every route: a drag from the
+   * grip (mouse, pen, finger), Alt+ArrowUp / Alt+ArrowDown on any control of
+   * the row, and Move Up / Move Down in the row's menu. Each move is said to a
+   * screen reader.
+   */
+  export function makeReorderable(list: HTMLElement, options: ReorderOptions): Reorder;
+
+  export interface DayStripDay {
+    /** What onChange gets (a date, say). */
+    readonly value: string;
+    /** The short name drawn ("Sat"). */
+    readonly name: string;
+    /** The figure beside it ("3 h", "Off"). */
+    readonly figure: string;
+    /** The small line under the bar. */
+    readonly sub?: string;
+    /** How full the bar is, 0 to 1. */
+    readonly progress?: number;
+    readonly off?: boolean;
+    readonly today?: boolean;
+    /** The whole day in words, for a screen reader ("Saturday 5 December, 3 h"). */
+    readonly label: string;
+  }
+  export interface DayStrip { readonly element: HTMLElement; value: string; update(days: readonly DayStripDay[], value?: string): void; dispose(): void; }
+  /** A row of day buttons, one pressed; the arrow keys move along it. */
+  export function createDayStrip(container: HTMLElement | null, options: {
+    readonly id: string;
+    readonly label: string;
+    readonly days: readonly DayStripDay[];
+    readonly value?: string;
+    readonly onChange?: (value: string) => void;
+  }): DayStrip;
+
+  export interface FigureButton { readonly element: HTMLButtonElement; setFigure(figure: string, figureLabel?: string): void; }
+  /** A button with a figure after its words ("Guide  p. 11 of 31"). `figureLabel` is the figure in full, for a screen reader. */
+  export function createFigureButton(container: HTMLElement | null, options: ButtonOptions & { readonly figure?: string; readonly figureLabel?: string }): FigureButton;
+
   export interface SliderOptions extends ControlDeclaration {
     readonly label: string;
     readonly min?: number;

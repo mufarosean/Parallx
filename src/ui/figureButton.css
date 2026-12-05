@@ -1,0 +1,6 @@
+/* figureButton.css — the kit's button with a figure after its words (figureButton.ts). */
+
+.px-btn--figure { gap: var(--px-space-2); }
+.px-btn--figure .svg-icon { color: var(--px-accent-text); }
+.px-btn__figure { color: var(--px-text-muted); font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.px-btn__figure[hidden] { display: none; }
