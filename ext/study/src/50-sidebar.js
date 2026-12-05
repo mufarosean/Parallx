@@ -591,9 +591,18 @@ function createSidebarView(container) {
 
   void paint();
 
+  // Study opened from the activity bar: Home comes to the front. The sidebar coming into view under his own
+  // press is that moment; the app's start, which restores what was open, is not (nothing was pressed).
+  const landing = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+    if (state.disposed || !entries.some((e) => e.isIntersecting)) return;
+    if (typeof navigator !== 'undefined' && navigator.userActivation && navigator.userActivation.isActive) void stOpenHome();
+  }) : null;
+  if (landing) landing.observe(root);
+
   return {
     dispose() {
       state.disposed = true;
+      if (landing) landing.disconnect();
       stOff(offData); stOff(offSession); stOff(offProgress); stOff(offRoute); newDay.dispose(); marks.dispose();
       root.remove();
     },

@@ -4525,6 +4525,256 @@ function stDayRuleFromBlocks(blocks, following, on) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 18b: HOME — what the page says, worked out (pure)
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// The words and figures Home draws (61-home.js), from the record as
+// 21-record.js hands it over and the day arithmetic of 18-day-model.js:
+// the exam line, the line of weeks, the week as seven days, a day's line,
+// its tasks as rows, the row a carried task is, the closed day, "So far".
+// Nothing here reads a table, the clock or the screen: `today` is handed in.
+
+const ST_HOME_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** A date as it is said: "5 December", with `year` "5 December 2026", with `weekday` "Saturday 5 December". */
+function stHomeDate(iso, { year = false, weekday = false } = {}) {
+  if (!stPlanDateOf(iso)) return '';
+  const words = `${Number(iso.slice(8, 10))} ${ST_HOME_MONTHS[Number(iso.slice(5, 7)) - 1]}${year ? ` ${iso.slice(0, 4)}` : ''}`;
+  return weekday ? `${ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(iso)]} ${words}` : words;
+}
+
+/** What a day is called from today: "Today", "Tomorrow", "Yesterday", its weekday inside a week either way, else its date. */
+function stHomeDayName(date, today) {
+  const by = stPlanDaysBetween(today, date);
+  if (by === 0) return 'Today';
+  if (by === 1) return 'Tomorrow';
+  if (by === -1) return 'Yesterday';
+  return Math.abs(by) < 7 ? ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(date)] : stHomeDate(date);
+}
+
+/** Hours as a figure: "3 h", "1.5 h". */
+const stHomeHours = (h) => `${stPlanH(Number(h) || 0)} h`;
+
+/** A number of hours to two places with no trailing zeros: 0, 0.5, 9, 71.25. */
+const stHomeNum = (n) => String(stPlanRound(Number(n) || 0));
+
+/** The paper a day is on: the one he put on it, else the paper most of its tasks are of (the first of them on a tie); 0 for none. */
+function stHomePaperOfDay(eff, tasks) {
+  if (eff && eff.paperId) return Number(eff.paperId);
+  return stHomePapersOfDay(eff, tasks)[0] || 0;
+}
+
+/** Every paper of a day, the day's own first, then by how many of its tasks are of each (the earlier task first on a tie). */
+function stHomePapersOfDay(eff, tasks) {
+  const count = new Map();
+  for (const t of stDayOrdered(tasks || [])) { const id = Number(t.paperId) || 0; if (id) count.set(id, (count.get(id) || 0) + 1); }
+  const own = eff && eff.paperId ? Number(eff.paperId) : 0;
+  const rest = [...count.keys()].filter((id) => id !== own).sort((a, b) => count.get(b) - count.get(a));
+  return own ? [own, ...rest] : rest;
+}
+
+/**
+ * The exam line: { date ("30 April 2027"), week: { n, of }, phase (today's,
+ * '' for none), daysToGo, done, planned (hours this week), before (the plan
+ * has not started), over (the exam is past) }.
+ */
+function stHomeExamLine(plan, today, hoursWeek) {
+  const week = stDayWeekOf(plan.start, plan.exam, today);
+  const phase = stDayPhaseOn(plan.phases, today);
+  return {
+    date: stHomeDate(plan.exam, { year: true }),
+    week,
+    phase: phase ? String(phase.name || '') : '',
+    daysToGo: stDayDaysToGo(plan.exam, today),
+    done: stHomeNum(hoursWeek ? hoursWeek.done : 0),
+    planned: stHomeNum(hoursWeek ? hoursWeek.planned : 0),
+    before: today < plan.start,
+    over: today >= plan.exam,
+  };
+}
+
+/**
+ * The line of weeks to the exam: { label (for a screen reader), weeks: [{ n,
+ * state: 'past' | 'now' | 'next', phase, rest (no day of it has hours) }],
+ * phases: [{ name, weeks (how many weeks it is the phase of, at least one),
+ * now }] } with every phase of the plan named once, in the plan's order.
+ */
+function stHomeWeeks(plan, today) {
+  const at = stDayWeekOf(plan.start, plan.exam, today);
+  const weeks = stDayWeeks(plan.start, plan.exam, plan.phases).map((w) => {
+    let hours = 0;
+    for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
+    return { n: w.n, state: w.n < at.n ? 'past' : w.n === at.n ? 'now' : 'next', phase: w.phase, rest: !(hours > 0) };
+  });
+  const nowPhase = stDayPhaseOn(plan.phases, today);
+  const phases = (plan.phases || []).slice().sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (Number(a.ord) || 0) - (Number(b.ord) || 0)))
+    .map((p) => ({ name: String(p.name || ''), weeks: Math.max(1, weeks.filter((w) => w.phase === p.name).length), now: !!nowPhase && nowPhase === p }))
+    .filter((p) => p.name);
+  const where = at.n > 0 ? `week ${at.n} of ${at.of}` : `${at.of} ${at.of === 1 ? 'week' : 'weeks'}`;
+  return { label: `Weeks to the exam: ${where}${nowPhase ? `, ${nowPhase.name}` : ''}`, weeks, phases };
+}
+
+/**
+ * The week as the day strip takes it: seven days, Monday to Sunday, each {
+ * value (its date), name ("Sat"), figure ("3 h" or "Off"), sub (its paper),
+ * progress (the ticked minutes of its hours, 0 to 1; none for a day off),
+ * off, today, label ("Saturday 5 December, today, 3 h, Mack (1994)") }.
+ * `tasksByDate` is a Map of date → tasks, `paperName` gives a paper's name.
+ */
+function stHomeStrip(plan, today, tasksByDate, paperName) {
+  return stDayWeek(plan, today).map((eff) => {
+    const tasks = tasksByDate.get(eff.date) || [];
+    const paper = paperName(stHomePaperOfDay(eff, tasks)) || '';
+    const done = tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    const figure = eff.off ? 'Off' : stHomeHours(eff.hours);
+    const sub = eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper;
+    return {
+      value: eff.date,
+      name: ST_PLAN_WEEKDAYS[stPlanWeekdayIndex(eff.date)],
+      figure, sub,
+      ...(eff.off ? {} : { progress: Math.min(1, done / (eff.hours * 60)) }),
+      off: eff.off, today: eff.date === today,
+      label: [stHomeDate(eff.date, { weekday: true }), eff.date === today ? 'today' : '', eff.off ? 'off' : figure, sub].filter(Boolean).join(', '),
+    };
+  });
+}
+
+/** A day's line under its name: "Saturday · 3 h planned · 50 min done", a day off said so. */
+function stHomeDayLine(eff, tasks, today) {
+  const parts = [];
+  if (Math.abs(stPlanDaysBetween(today, eff.date)) < 2) parts.push(ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(eff.date)]);
+  else parts.push(stHomeDate(eff.date));
+  if (eff.off) parts.push(eff.breakName ? `Day off, ${eff.breakName}` : 'Day off');
+  else parts.push(`${stHomeHours(eff.hours)} planned`);
+  const done = (tasks || []).filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+  if (done > 0) parts.push(`${stWorkTimeWords(done)} done`);
+  return parts.join(' · ');
+}
+
+/**
+ * A day's tasks as rows, in their order: [{ task, done, minutes (what the
+ * field holds: what it took once ticked, else what it is planned at), next
+ * (the first one not ticked) }].
+ */
+function stHomeRows(tasks) {
+  const list = stDayOrdered(tasks || []);
+  const next = list.find((t) => !stDayTaskDone(t)) || null;
+  return list.map((task) => ({ task, done: stDayTaskDone(task), minutes: Math.round(stDayMinutesOf(task)), next: task === next }));
+}
+
+/** The mark of a carried task: "From yesterday", "From Friday", "From 27 November". */
+function stHomeFrom(date, today) {
+  const name = stHomeDayName(date, today);
+  return `From ${name === 'Yesterday' ? 'yesterday' : name}`;
+}
+
+/**
+ * The closed day: { done ("3 tasks, 1 h 15 min"), tomorrow ("Tomorrow: Mack
+ * (1994), 3 h planned") }. Tomorrow is the day after today; when it is off
+ * the line says so and names the next day with hours.
+ */
+function stHomeClosed(plan, today, tasksToday, tasksByDate, paperName) {
+  const minutes = (tasksToday || []).reduce((a, t) => a + (stDayTaskDone(t) ? stDayMinutesOf(t) : 0), 0);
+  const n = (tasksToday || []).length;
+  const done = `${n} ${n === 1 ? 'task' : 'tasks'}${minutes > 0 ? `, ${stWorkTimeWords(minutes)}` : ''}`;
+  const dayWords = (date) => {
+    const eff = stDayEffective(plan, date);
+    const paper = paperName(stHomePaperOfDay(eff, tasksByDate.get(date) || []));
+    return [paper, `${stHomeHours(eff.hours)} planned`].filter(Boolean).join(', ');
+  };
+  const next = stPlanAddDays(today, 1);
+  if (next >= plan.exam) return { done, tomorrow: next === plan.exam ? 'Tomorrow: the exam.' : '' };
+  if (stDayEffective(plan, next).hours > 0) return { done, tomorrow: `Tomorrow: ${dayWords(next)}` };
+  const after = stDayNextStudyDay(plan, next);
+  return { done, tomorrow: `Tomorrow: a day off.${after ? ` Next: ${stHomeDayName(after, today)}, ${dayWords(after)}` : ''}` };
+}
+
+/**
+ * "So far" as rows: [{ label, figure, part (0 to 1) }]: the papers done of
+ * the subject's, the hours done of the plan's, and a row for each tool that
+ * reports work on the subject's papers (`tools`: [{ name, good, tried }]).
+ */
+function stHomeSoFar(soFar, tools = []) {
+  if (!soFar) return [];
+  const part = (a, b) => (b > 0 ? Math.min(1, a / b) : 0);
+  return [
+    { label: 'Papers', figure: `${soFar.papersDone} of ${soFar.papers} papers`, part: part(soFar.papersDone, soFar.papers) },
+    { label: 'Hours', figure: `${stHomeNum(soFar.hoursDone)} of ${stHomeNum(soFar.hours)}`, part: part(soFar.hoursDone, soFar.hours) },
+    ...tools.filter((t) => t && t.tried > 0).map((t) => ({ label: `${t.name} right`, figure: `${t.good} of ${t.tried} tried`, part: part(t.good, t.tried) })),
+  ];
+}
+
+/** What a kind of task is called where he picks one. */
+const ST_HOME_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Mixed problems', hard: 'Hard problems', cards: 'Cards', quiz: 'Quiz', exam: 'Practice exam', other: 'Other' };
+
+/**
+ * Add Task's form as a task for the record, or null when it has no title: {
+ * title, kind, paperId, minutes }. A kind not known is 'other'; minutes not a
+ * number, or below none, are none.
+ */
+function stHomeDraftTask(draft) {
+  const d = draft || {};
+  const title = String(d.title || '').replace(/\s+/g, ' ').trim();
+  if (!title) return null;
+  const minutes = Number(d.minutes);
+  return { title, kind: ST_TASK_KINDS.includes(String(d.kind)) ? String(d.kind) : 'other', paperId: Number(d.paperId) || 0, minutes: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : 0 };
+}
+
+/**
+ * Study's card on the app's Home, from the record: the model stHomeCard
+ * reads. `plans` are [{ subject: { id, name, bankId }, eff (today), phase,
+ * tasks (today's), carried, doneHours }].
+ */
+function stHomeCardModel(plans) {
+  return {
+    subjects: (plans || []).map((p) => ({
+      id: p.subject.id, name: p.subject.name, bankId: p.subject.bankId,
+      plan: { today: { planned: p.eff.hours, done: p.doneHours, phase: p.phase }, tasks: p.tasks, carry: p.carried },
+    })),
+  };
+}
+
+/**
+ * What Study has for the app's Home: one card for today. The number is the
+ * hours the plans give today (every subject's together), the line says the
+ * phase and what is done, and the action opens Study's Home when the day has
+ * tasks, a session on the subject with the most hours when it has none.
+ * Null when no plan gives today any hours.
+ */
+function stHomeCard(model) {
+  const withToday = model.subjects.filter((s) => s.plan && s.plan.today && s.plan.today.planned > 0);
+  if (!withToday.length) return null;
+  const planned = stPlanRound(withToday.reduce((sum, s) => sum + s.plan.today.planned, 0));
+  const done = stPlanRound(withToday.reduce((sum, s) => sum + (s.plan.today.done || 0), 0));
+  const lead = withToday.slice().sort((a, b) => b.plan.today.planned - a.plan.today.planned)[0];
+  const doneWords = done > 0 ? `${done < 0.1 ? `${Math.max(1, Math.round(done * 60))} min` : stHomeHours(done)} done.` : 'Not started.';
+  const where = withToday.length === 1
+    ? `${lead.name}${lead.plan.today.phase ? `, ${lead.plan.today.phase}` : ''}.`
+    : `${withToday.length} subjects.`;
+  return {
+    id: 'today', icon: 'px-study', number: String(planned), unit: planned === 1 ? 'hour planned' : 'hours planned',
+    line: `${where} ${doneWords}`,
+    // Today's tasks when the plan placed any, a session when not.
+    action: withToday.some((s) => (s.plan.tasks || []).length || (s.plan.carry || []).length)
+      ? { label: 'Open Today', icon: 'calendar-check', command: 'study.openHome' }
+      : { label: 'Start Session', icon: 'play', command: 'study.open', args: [{ bankIds: [lead.bankId] }] },
+  };
+}
+
+/**
+ * Has the old plan stopped changing? True once it is read, not waiting to be
+ * read again, and nothing touched it for `quiet` ms: its tasks are placed
+ * again when the tools' counts arrive, and the record takes them once, so it
+ * waits for the last of that. `live` is 29-plans.js's state of the plan.
+ */
+function stHomePlanSettled(live, now, quiet = 2500) {
+  if (!live || !live.synced) return false;
+  if (live.problem) return true;
+  if (live.dirty) return false;
+  return now - Math.max(Number(live.touchedAt) || 0, Number(live.readAt) || 0) >= quiet;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 18: TODAY — the pure part
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -4591,44 +4841,6 @@ const stTodayMarkKey = (planId, date, id) => `${planId}|${date}|${id}`;
 
 /** The key of a move: the task's own day and id, as a tick's. */
 const stTodayMoveKey = stTodayMarkKey;
-
-/**
- * The tasks of the days before today that are not ticked, whenever they were
- * (they stay until ticked or moved): [{ date, task, id, shown }], oldest
- * first (by the day each is marked with), in each day's order. `moves` (Map stTodayMoveKey → the day it was
- * moved to) takes a task to that day: it is carried only when that day too
- * is gone, marked with it (`shown`); moved to today or later it is not
- * carried (stTodayMovedTo lists it there).
- */
-function stTodayCarry(planId, days, tasks, marks, today, moves = new Map()) {
-  const out = [];
-  for (const d of (days || []).filter((x) => x.date < today).sort((a, b) => (a.date < b.date ? -1 : 1))) {
-    const parts = stTodayParts(tasks && tasks.get(d.date));
-    stTodayIdsOf(parts).forEach((id, i) => {
-      const key = stTodayMarkKey(planId, d.date, id);
-      if (marks.has(key)) return;
-      const to = moves.get(key) || '';
-      if (to && to >= today) return;
-      out.push(to && to > d.date ? { date: d.date, task: parts[i], id, shown: to } : { date: d.date, task: parts[i], id });
-    });
-  }
-  const at = (c) => c.shown || c.date;
-  return out.map((c, i) => ({ c, i })).sort((a, b) => (at(a.c) < at(b.c) ? -1 : at(a.c) > at(b.c) ? 1 : a.i - b.i)).map((x) => x.c);
-}
-
-/**
- * The tasks of other days moved to `day`, ticked or not: [{ date, task, id }]
- * in their own days' order. A task whose day no longer holds it (the plan
- * placed the work again) is not listed.
- */
-function stTodayMovedTo(planId, days, tasks, moves, day) {
-  const out = [];
-  for (const d of (days || []).filter((x) => x.date !== day).sort((a, b) => (a.date < b.date ? -1 : 1))) {
-    const parts = stTodayParts(tasks && tasks.get(d.date));
-    stTodayIdsOf(parts).forEach((id, i) => { if (moves.get(stTodayMoveKey(planId, d.date, id)) === day) out.push({ date: d.date, task: parts[i], id }); });
-  }
-  return out;
-}
 
 /** How much of the day's work a task is: its pages or problems, its count, else one (an exam, a quiz, a part named whole takes the average of the rest). */
 function stTodaySize(task) {
@@ -6192,7 +6404,9 @@ async function stWeakConcepts({ limit = 50 } = {}) {
 /** The import's run in order, its timer and how often it has waited for a plan to be read. */
 const _stRecImport = { chain: Promise.resolve(), timer: 0, waits: 0 };
 
-const ST_REC_IMPORT_WAITS = 40;
+const ST_REC_IMPORT_WAITS = 80;
+/** How long an old plan must have been left alone before the record takes it, when the import runs by itself (ms): its tasks are placed again as the tools' counts arrive. */
+const ST_REC_IMPORT_QUIET = 2500;
 
 async function stRecImportNote(key, state, note = '') {
   const was = await db.get('SELECT state, note FROM st_import WHERE key = ?', [key]);
@@ -6387,13 +6601,14 @@ function stRecImportTickOps(planId, subjectId, t) {
  * or 'partial' (its databases cannot be read: the ticks and moves Study
  * holds came over, the rest waits).
  */
-async function stRecImportPlan(row, token, today = stPlanToday()) {
+async function stRecImportPlan(row, token, today = stPlanToday(), quiet = 0) {
   if (Number(row.imported_at)) return 'done';
   const planId = Number(row.id);
   const subjectId = Number(row.subject_id) || 0;
   const door = stSubjectDoor();
   const live = _stPlans.get(planId) || null;
-  if (door && (!live || !live.synced || (live.dirty && !live.problem))) return 'waiting';
+  // The old plan places its tasks again when the tools' counts arrive: it is taken once it is still.
+  if (door && (!live || !stHomePlanSettled(live, Date.now(), quiet))) return 'waiting';
   const papers = await stRecPapers(subjectId, { removed: true });
   const paperOf = (name) => { const p = name ? papers.find((x) => stSubjectSameName(x.name, name)) : null; return p ? p.id : 0; };
   const marks = new Map((await db.all('SELECT * FROM st_task_marks WHERE plan_id = ?', [planId])).map((m) => [stTodayMarkKey(planId, m.date, m.task), m]));
@@ -6480,6 +6695,8 @@ async function stRecImportPlan(row, token, today = stPlanToday()) {
   const again = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [planId]);
   if (!again || Number(again.imported_at)) return 'done';
   await db.runAll([...head, ...ops, ...tail]);
+  // The record's from here on: the old plan is no longer followed, so nothing writes its databases again.
+  if (_stPlans.get(planId) === live) { stPlanForget(live); _emitDataChanged(); }
   return 'imported';
 }
 
@@ -6489,7 +6706,7 @@ async function stRecImportPlan(row, token, today = stPlanToday()) {
  * record is not imported again. Returns { changed, partial: [keys], waiting
  * }. Runs one at a time (stRecordImportSoon is the way to ask from an event).
  */
-async function stRecordImport(token = stActivation(), { today = stPlanToday() } = {}) {
+async function stRecordImport(token = stActivation(), { today = stPlanToday(), quiet = 0 } = {}) {
   if (!stIsCurrent(token)) return { changed: false, partial: [], waiting: false };
   let changed = await stRecSweep();
   const partial = [];
@@ -6503,7 +6720,7 @@ async function stRecordImport(token = stActivation(), { today = stPlanToday() } 
   }
   for (const row of await db.all('SELECT * FROM st_plans ORDER BY created_at, id')) {
     if (!stIsCurrent(token)) return { changed, partial, waiting };
-    const state = await stRecImportPlan(row, token, today);
+    const state = await stRecImportPlan(row, token, today, quiet);
     if (state === 'imported') changed = true;
     if (state === 'waiting') waiting = true;
     if (state === 'partial') { partial.push(`plan:${row.id}`); changed = true; }
@@ -6520,9 +6737,9 @@ function stRecordImportSoon(token = stActivation(), delay = 250) {
     const run = async () => {
       if (!stIsCurrent(token)) return;
       try {
-        const r = await stRecordImport(token);
+        const r = await stRecordImport(token, { quiet: ST_REC_IMPORT_QUIET });
         if (!r.waiting) _stRecImport.waits = 0;
-        else if (_stRecImport.waits < ST_REC_IMPORT_WAITS) { _stRecImport.waits += 1; stRecordImportSoon(token, 1500); }
+        else if (_stRecImport.waits < ST_REC_IMPORT_WAITS) { _stRecImport.waits += 1; stRecordImportSoon(token, 750); }
       } catch (err) {
         if (!stIsStopped(err) && stIsCurrent(token)) console.warn('[Study] the record could not be carried over:', err && err.message);
       }
@@ -6653,6 +6870,17 @@ function stRecFileOf(r) {
 /** The files and pages of a paper (`paperId` 0: of the whole exam), in order. */
 async function stRecPaperFiles(subjectId, paperId = 0) {
   return (await db.all('SELECT * FROM st_paper_files WHERE subject_id = ? AND paper_id = ? ORDER BY ord, id', [Number(subjectId) || 0, Number(paperId) || 0])).map(stRecFileOf);
+}
+
+/** Every file and page of a subject's papers (and of the whole exam, paper 0), by paper: a Map of paper id → files. */
+async function stRecFilesOfSubject(subjectId) {
+  const out = new Map();
+  for (const r of await db.all('SELECT * FROM st_paper_files WHERE subject_id = ? ORDER BY ord, id', [Number(subjectId) || 0])) {
+    const f = stRecFileOf(r);
+    if (!out.has(f.paperId)) out.set(f.paperId, []);
+    out.get(f.paperId).push(f);
+  }
+  return out;
 }
 
 /**
@@ -8613,6 +8841,16 @@ async function stListPlans() {
 }
 
 /**
+ * The plans this section still works out: the ones not yet carried into
+ * Study's record. A plan the record holds (imported_at) is the record's from
+ * then on (21-record.js, Home): its canvas databases are no longer read,
+ * followed or written.
+ */
+async function stListPlansFollowed() {
+  return (await db.all('SELECT * FROM st_plans WHERE imported_at = 0 ORDER BY created_at, id')).map(stRowToPlan);
+}
+
+/**
  * The columns of a plan's four databases (each has its title column, "Name",
  * first), each with the width it opens at: narrow numbers and dates, so the
  * cells he types into (a block's hours, a day's hours and Edited) are on
@@ -8923,12 +9161,14 @@ async function stPlanFlush(st) {
     if (st.tries >= 20) st.problem = 'Its databases could not be read.';
     return;
   }
+  st.readAt = Date.now();
   if (stIsCurrent(st.token) && stPlanShownKey(st) !== shown) _emitDataChanged();
 }
 
 /** One of the plan's databases (or its subject's Work Log) changed: read again shortly. */
 function stPlanTouched(st, kind) {
   st.dirty = true;
+  st.touchedAt = Date.now();
   // A column deleted is put back with the next change of rows or cells, not under his hands.
   if (kind !== 'columns') st.ensure = true;
   clearTimeout(st.timer);
@@ -8998,7 +9238,7 @@ async function stPlanSetFollowing(planId, value) {
 /** Follow every plan for this activation. */
 function registerPlans(context, token = stActivation()) {
   if (!stSubjectDoor() || !stIsCurrent(token)) return;
-  stListPlans()
+  stListPlansFollowed()
     .then((plans) => {
       if (!stIsCurrent(token)) return;
       for (const plan of plans) stPlanWatch(context, plan, token);
@@ -12622,20 +12862,7 @@ function injectStyles() {
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
-/* Today's tasks on Home: where today is in the plan, then a line a task. */
-.st-today { display: grid; gap: var(--px-space-1); margin: var(--px-space-2) 0; }
-.st-today__head { display: flex; align-items: baseline; gap: var(--px-space-2); flex-wrap: wrap; margin-bottom: var(--px-space-1); }
-.st-today__where { font-family: var(--px-font-display); font-size: var(--px-text-xl); color: var(--px-text); }
-.st-today__phase { font-size: var(--px-text-sm); color: var(--px-accent-text); }
-.st-today__task { display: flex; align-items: center; gap: var(--px-space-2); min-width: 0; border-radius: var(--px-radius-sm); }
-.st-today__words { flex: 1; min-width: 0; color: var(--px-text); overflow-wrap: anywhere; }
-.st-today__task--done .st-today__words { color: var(--px-text-muted); text-decoration: line-through; }
-.st-today__task--done .st-today__tick { color: var(--px-success); }
-.st-today__from { font-size: var(--px-text-xs); color: var(--px-warning); white-space: nowrap; }
-.st-today__count { font-size: var(--px-text-xs); color: var(--px-text-muted); }
-.st-today__time, .st-prog__spent { font-size: var(--px-text-sm); color: var(--px-text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.st-today__mins { display: inline-flex; align-items: center; gap: var(--px-space-1); font-size: var(--px-text-sm); color: var(--px-text-secondary); }
-.st-today__mins .ui-input-box-input { width: 4.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.st-prog__spent { font-size: var(--px-text-sm); color: var(--px-text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-whole__item { flex-wrap: wrap; }
 .st-whole__name { min-width: 0; overflow-wrap: anywhere; }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }
@@ -13088,86 +13315,81 @@ function injectStyles() {
   transition-delay: 0ms !important;
 }
 
-/* ── Home: today, where he stands, the plan of every subject ────────────── */
 .st-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .st-sb__home { display: flex; justify-content: flex-start; width: calc(100% - 2 * var(--px-space-2)); margin: var(--px-space-2) var(--px-space-2) var(--px-space-1); font-weight: 600; }
+
+
+/* ── Home: the exam, the weeks, the week, the day and its tasks, so far ─── */
 .st-home { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); font-size: var(--px-text-read); line-height: var(--px-leading-base); }
-.st-home__in { max-width: 66rem; margin: 0 auto; padding: var(--px-space-8) var(--px-space-8) calc(2 * var(--px-space-8)); display: grid; gap: var(--px-space-8); container-type: inline-size; container-name: st-home; }
+.st-home [hidden] { display: none !important; }
+.st-home__in { max-width: 62rem; margin: 0 auto; padding: var(--px-space-8) var(--px-space-8) calc(2 * var(--px-space-8)); display: grid; gap: var(--px-space-5); container-type: inline-size; container-name: st-home; }
+.st-home__main { display: grid; gap: var(--px-space-5); min-width: 0; }
 .st-home__head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--px-space-6); flex-wrap: wrap; }
 .st-home__head .px-page-header { padding: 0; flex: 1; min-width: 16rem; }
-.st-home__count { display: flex; align-items: baseline; gap: var(--px-space-2); }
-.st-home__countn { font: 500 var(--px-text-3xl)/1 var(--px-font-display); letter-spacing: -0.02em; }
-.st-home__countw { color: var(--px-text-secondary); }
-
-.st-home__today { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: var(--px-space-4); }
-.st-home__card { --st-hue: var(--px-viz-1); display: grid; align-content: start; gap: var(--px-space-3); padding: var(--px-space-5); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); box-shadow: var(--px-edge-light), var(--px-ring), var(--px-shadow-sm); min-width: 0; }
-.st-home__cardtop { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--px-space-3); }
-.st-home__cardnames { min-width: 0; }
-.st-home__cardname { margin: 0; font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); display: flex; align-items: center; gap: var(--px-space-2); }
-.st-home__cardname::before { content: ""; flex: none; width: var(--px-space-2); height: var(--px-space-2); border-radius: var(--px-radius-full); background: rgb(var(--st-hue)); }
-.st-home__cardline { margin-top: var(--px-space-1); color: var(--px-text-secondary); font-size: var(--px-text-base); }
-.st-home__where { flex: none; font-family: var(--px-font-mono); font-size: var(--px-text-sm); padding: 0 var(--px-space-2); line-height: var(--px-control-h-xs); border-radius: var(--px-radius-full); white-space: nowrap; }
-.st-home__where--on, .st-home__where--ahead { color: var(--px-success); background: rgba(var(--px-green-rgb), 0.14); }
-.st-home__where--behind { color: var(--px-warning); background: var(--px-warning-soft); }
-.st-home__bar { height: var(--px-space-1); border-radius: var(--px-radius-full); background: var(--px-bg-inset); overflow: hidden; }
-.st-home__bar span { display: block; height: 100%; border-radius: inherit; background: var(--px-success); }
-.st-home__look { display: grid; gap: var(--px-space-2); padding: var(--px-space-3); border-radius: var(--px-radius-lg); background: var(--px-warning-soft); }
-.st-home__looktext { font-size: var(--px-text-base); color: var(--px-text); }
-.st-home__look .st-home__acts { margin-top: 0; }
-.st-home__work { display: grid; gap: 1px; }
-.st-home__worklabel { font-size: var(--px-text-sm); color: var(--px-text-muted); margin-bottom: var(--px-space-1); }
-.st-home__unit { display: flex; justify-content: flex-start; gap: var(--px-space-3); width: calc(100% + 2 * var(--px-space-2)); height: var(--px-control-h-lg); margin: 0 calc(-1 * var(--px-space-2)); padding: var(--px-space-1) var(--px-space-2); font-size: inherit; text-align: left; }
-.st-home__unit .px-btn__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-home__unit--poor .svg-icon, .st-home__unit--poor svg { color: var(--px-danger); }
-.st-home__unit--middling .svg-icon, .st-home__unit--middling svg { color: var(--px-warning); }
-.st-home__unit--rest .svg-icon, .st-home__unit--rest svg { color: var(--px-info); }
-.st-home__unitwords { font-family: var(--px-font-mono); font-size: var(--px-text-sm); color: var(--px-text-muted); white-space: nowrap; }
-.st-home__acts { display: flex; flex-wrap: wrap; gap: var(--px-space-2); margin-top: var(--px-space-1); }
-
-.st-home__cal { display: grid; gap: var(--px-space-3); min-width: 0; }
-.st-home__calbar { display: flex; align-items: center; gap: var(--px-space-3); flex-wrap: wrap; }
-.st-home__calh { margin: 0; flex: 1; min-width: 12rem; font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); }
-.st-home__calnav { display: flex; align-items: center; gap: var(--px-space-1); }
-.st-home__grid { display: grid; gap: var(--px-space-2); min-width: 0; }
-.st-home__row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-2); }
-.st-home__dayname { font-size: var(--px-text-sm); color: var(--px-text-muted); padding: 0 var(--px-space-2); }
-.st-home__cell { display: flex; flex-direction: column; gap: var(--px-space-1); min-width: 0; min-height: 5.5rem; padding: var(--px-space-2); border-radius: var(--px-radius-lg); background: var(--px-bg-elevated); box-shadow: var(--px-ring); transition: box-shadow var(--px-dur-fast) var(--px-ease), background var(--px-dur-fast) var(--px-ease); }
-.st-home__grid--week .st-home__cell { min-height: 15rem; }
-.st-home__cell--today { box-shadow: 0 0 0 2px var(--px-text); }
-.st-home__cell--past { background: none; }
-.st-home__cell--outside { opacity: 0.45; }
-.st-home__cell--drop { box-shadow: 0 0 0 2px var(--px-accent); background: var(--px-accent-faint); }
-.st-home__celltop { display: flex; justify-content: space-between; align-items: baseline; gap: var(--px-space-2); }
-.st-home__date { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); white-space: nowrap; }
-.st-home__cell--today .st-home__date { color: var(--px-text); }
-.st-home__sum { font-family: var(--px-font-mono); font-size: var(--px-text-xs); color: var(--px-text-muted); white-space: nowrap; }
-.st-home__col { position: relative; height: 4.5rem; border-radius: var(--px-radius-md); background: var(--px-bg-inset); overflow: hidden; margin-bottom: var(--px-space-1); }
-.st-home__col span { position: absolute; left: 0; right: 0; bottom: 0; border-radius: var(--px-radius-md); background: var(--px-success); }
-.st-home__cell--today .st-home__col span { background: var(--px-accent); }
-.st-home__col--rest { background: repeating-linear-gradient(-45deg, var(--px-bg-inset) 0 6px, transparent 6px 12px); }
-.st-home__chip { --st-hue: var(--px-viz-1); display: flex; justify-content: flex-start; align-items: center; gap: var(--px-space-2); width: 100%; min-width: 0; height: var(--px-control-h-sm); padding: var(--px-space-1) var(--px-space-2); border-color: transparent; background: rgba(var(--st-hue), 0.14); color: var(--px-text); font-size: var(--px-text-sm); text-align: left; touch-action: pan-y; }
-.st-home__chip .svg-icon, .st-home__chip svg { flex: none; width: 8px; height: 8px; color: rgb(var(--st-hue)); fill: currentColor; }
-.st-home__chip .px-btn__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-home__chip:hover { background: rgba(var(--st-hue), 0.24); }
-.st-home__chip--off { background: none; color: var(--px-text-muted); }
-.st-home__chip--off:hover { background: var(--px-surface-hover); }
-.st-home__chip--past { cursor: default; }
-.st-home__chip--drag { opacity: 0.5; cursor: grabbing; }
-.st-home__chipphase { padding: 0 var(--px-space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-home__chiphours { flex: none; font-family: var(--px-font-mono); font-size: var(--px-text-xs); color: var(--px-text-secondary); white-space: nowrap; }
-.st-home__grid--month .st-home__chip .px-btn__label { display: none; }
-.st-home__grid--month .st-home__chiphours { flex: 1; text-align: left; }
-.st-home__exam { --st-hue: var(--px-viz-1); font-size: var(--px-text-xs); font-weight: 600; padding: var(--px-space-1) var(--px-space-2); border-radius: var(--px-radius-md); color: var(--px-bg); background: rgb(var(--st-hue)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-home__card--h1, .st-home__chip--h1 { --st-hue: var(--px-viz-1); } .st-home__card--h2, .st-home__chip--h2 { --st-hue: var(--px-viz-2); }
-.st-home__card--h3, .st-home__chip--h3 { --st-hue: var(--px-viz-3); } .st-home__card--h4, .st-home__chip--h4 { --st-hue: var(--px-viz-4); }
-.st-home__card--h5, .st-home__chip--h5 { --st-hue: var(--px-viz-5); } .st-home__card--h6, .st-home__chip--h6 { --st-hue: var(--px-viz-6); }
-.st-home__hint { margin: 0; color: var(--px-text-muted); font-size: var(--px-text-base); }
+.st-home__stats { display: flex; gap: var(--px-space-6); text-align: right; }
+.st-home__statn { font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-home__statw { font-size: var(--px-text-sm); color: var(--px-text-muted); white-space: nowrap; }
+.st-home__weeks { display: flex; gap: 2px; height: 6px; }
+.st-home__week { flex: 1; border-radius: var(--px-radius-full); background: var(--px-bg-inset); }
+.st-home__week--past { background: var(--px-accent-soft); }
+.st-home__week--now { background: var(--px-accent); }
+.st-home__week--rest.st-home__week--next { background: repeating-linear-gradient(-45deg, var(--px-surface-active) 0 3px, transparent 3px 6px); }
+.st-home__phases { display: flex; gap: var(--px-space-2); margin-top: var(--px-space-2); font-size: var(--px-text-xs); color: var(--px-text-muted); }
+.st-home__phase { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-home__phase--now { color: var(--px-accent-text); font-weight: 600; }
+.st-home__cols { display: grid; grid-template-columns: minmax(0, 1fr) 14.5rem; gap: var(--px-space-5); align-items: start; }
+.st-home__day { display: grid; gap: var(--px-space-3); padding: var(--px-space-5); border: 1px solid var(--px-border); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); min-width: 0; }
+.st-home__dayline { display: flex; align-items: baseline; gap: var(--px-space-3); flex-wrap: wrap; }
+.st-home__dayname { font: 500 var(--px-text-lg)/var(--px-leading-tight) var(--px-font-display); }
+.st-home__daywords { flex: 1; min-width: 8rem; color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.st-home__add { align-self: center; }
+.st-home__papers { display: grid; gap: var(--px-space-4); }
+.st-paper { display: grid; gap: var(--px-space-2); min-width: 0; }
+.st-paper__head { display: flex; align-items: baseline; gap: var(--px-space-2); flex-wrap: wrap; }
+.st-paper__name { font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); overflow-wrap: anywhere; }
+.st-paper__note { color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.st-paper__doors { display: flex; flex-wrap: wrap; gap: var(--px-space-2); }
+.st-paper__door .svg-icon, .st-paper__door svg { color: var(--px-accent-text); }
+.st-home__tasks { display: grid; gap: 1px; }
+.st-home__task { display: flex; align-items: center; gap: var(--px-space-2); min-width: 0; min-height: var(--px-control-h-lg); padding: var(--px-space-1) var(--px-space-2); border-radius: var(--px-radius-md); }
+.st-home__task--next { background: var(--px-accent-faint); box-shadow: inset 0 0 0 1px var(--px-accent-soft); }
+.st-home__grip { flex: none; width: 9px; height: 14px; color: var(--px-text-faint); background: radial-gradient(circle, currentColor 1px, transparent 1.4px) 0 0 / 5px 5px; }
+.st-home__tick { flex: none; color: var(--px-text-muted); }
+.st-home__task--done .st-home__tick { color: var(--px-success); }
+.st-home__words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.st-home__task--done .st-home__words { color: var(--px-text-muted); text-decoration: line-through; }
+.st-home__mins { flex: none; }
+.st-home__none, .st-home__emptywords { color: var(--px-text-muted); }
+.st-home__form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); padding: var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
+.st-home__formtitle { flex: 1 1 14rem; min-width: 10rem; }
+.st-home__formacts { display: flex; gap: var(--px-space-2); }
+.st-home__formwhy { flex-basis: 100%; font-size: var(--px-text-sm); color: var(--px-danger); }
+.st-home__formwhy:empty { display: none; }
+.st-home__carried { display: grid; gap: var(--px-space-2); }
+.st-home__carry { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2); padding: var(--px-space-2) var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-warning-soft); }
+.st-home__carryfrom { font-weight: 600; white-space: nowrap; }
+.st-home__carrywords { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
+.st-home__closed { display: grid; gap: var(--px-space-1); padding-bottom: var(--px-space-3); border-bottom: 1px solid var(--px-divider); }
+.st-home__closedh { font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); }
+.st-home__closedline { color: var(--px-text-secondary); }
+.st-home__closedtm { color: var(--px-text-muted); }
+.st-home__sofar { display: grid; gap: var(--px-space-3); align-content: start; padding: var(--px-space-4); border: 1px solid var(--px-border); border-radius: var(--px-radius-xl); min-width: 0; }
+.st-home__sofarh { font-weight: 600; }
+.st-home__sofarrow { display: grid; gap: var(--px-space-1); }
+.st-home__sofarwords { display: flex; justify-content: space-between; gap: var(--px-space-2); font-size: var(--px-text-sm); }
+.st-home__sofarfig { color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-home__sofarbar { height: 6px; border-radius: var(--px-radius-full); background: var(--px-bg-inset); overflow: hidden; }
+.st-home__sofarbar span { display: block; height: 100%; border-radius: inherit; background: var(--px-success); }
+.st-home__notes { display: grid; gap: var(--px-space-1); }
+.st-home__note { display: flex; align-items: center; gap: var(--px-space-2); flex-wrap: wrap; font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-home__empty { display: grid; justify-items: start; gap: var(--px-space-3); }
 @container st-home (max-width: 44rem) {
-  .st-home__grid--week .st-home__row { grid-template-columns: 1fr; }
-  .st-home__grid--week .st-home__row--head { display: none; }
-  .st-home__grid--week .st-home__cell { min-height: 0; }
-  .st-home__grid--week .st-home__col { display: none; }
-  .st-home__chipphase { display: none; }
+  .st-home__cols { grid-template-columns: 1fr; }
+  .st-home__stats { text-align: left; gap: var(--px-space-4); flex-wrap: wrap; }
+}
+@media (forced-colors: active) {
+  .st-home__week--now { background: Highlight; }
+  .st-home__task--next { outline: 1px solid Highlight; }
 }
 `;
   document.head.appendChild(style);
@@ -13766,9 +13988,18 @@ function createSidebarView(container) {
 
   void paint();
 
+  // Study opened from the activity bar: Home comes to the front. The sidebar coming into view under his own
+  // press is that moment; the app's start, which restores what was open, is not (nothing was pressed).
+  const landing = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+    if (state.disposed || !entries.some((e) => e.isIntersecting)) return;
+    if (typeof navigator !== 'undefined' && navigator.userActivation && navigator.userActivation.isActive) void stOpenHome();
+  }) : null;
+  if (landing) landing.observe(root);
+
   return {
     dispose() {
       state.disposed = true;
+      if (landing) landing.disconnect();
       stOff(offData); stOff(offSession); stOff(offProgress); stOff(offRoute); newDay.dispose(); marks.dispose();
       root.remove();
     },
@@ -16571,92 +16802,104 @@ async function renderLearn(host, route, ctx) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 61a: TODAY'S TASKS — ticks kept, and what a task opens
+// SECTION 61: HOME — what Study opens on, drawn from Study's own record
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// The tasks Home shows are the plan's (Days' Tasks, 17-placing-model.js).
-// Ticking one is kept here, in st_task_marks, by plan, date and the task's
-// id (what it is, stTodayIdsOf: a moved range or count keeps the tick), with
-// the minutes it took: the task's share of its day's planned hours
-// (stTodayMinutes), his to change on the task. The Work Log has a row for
-// each tick (32-work.js), so the plan's Done and Progress follow. A task
-// left undone stays on Today, marked with its day, until it is ticked or
-// moved (st_task_moves). Ticks and moves are read once at activation and
-// kept in memory. A task opens its tool where the work is: a reading the
-// unit's guide at its first page, notes the unit's page in the Notes
-// database, a practice exam its file, problems and quizzes whichever tool
-// opens planned work (a progress provider's openWork). The pure part is
-// 18-today-model.js.
+// One tab ('home'): the exam and how far off it is, the weeks to it with
+// the plan's phases, this week as a strip of seven days (press one to see
+// it in place of today), the day's paper with its doors (61-paper-card.js),
+// the day's tasks to tick, time, reorder, move and remove in place, Add
+// Task, the tasks left from the days before, how far he has come, and the
+// day closing once every task of it is ticked.
+//
+// Everything shown is read from the record (21-record.js: st_plans,
+// st_plan_days, st_tasks, st_papers, st_paper_files, st_work_log) and
+// everything he does is written there; no canvas page or database is read
+// or written from here. What the page says is worked out in
+// 18-home-model.js. Every button runs a command, so the assistant and the
+// keyboard reach what the mouse does.
 
-/** The ticked tasks, by stTodayMarkKey, each with the minutes it holds (null for a tick older than minutes). */
-const _stTaskMarks = new Map();
-/** The tasks moved to another day: stTodayMoveKey → that day. */
-const _stTaskMoves = new Map();
+/** What Home keeps between drawings: the plan asked for, and the page on screen (null while none is drawn). */
+const _stHome = { planId: 0, view: null };
 
-async function stTaskMarksLoad(token = stActivation()) {
-  const rows = await db.all('SELECT plan_id, date, task, minutes FROM st_task_marks').catch(() => []);
-  const moves = await db.all('SELECT plan_id, date, task, to_date FROM st_task_moves').catch(() => []);
-  if (!stIsCurrent(token)) return;
-  _stTaskMarks.clear();
-  for (const r of rows) _stTaskMarks.set(stTodayMarkKey(r.plan_id, r.date, r.task), r.minutes === null || r.minutes === undefined ? null : Number(r.minutes));
-  _stTaskMoves.clear();
-  for (const r of moves) _stTaskMoves.set(stTodayMoveKey(r.plan_id, r.date, r.task), String(r.to_date));
-  _emitDataChanged();
+function stOpenHome(planId) {
+  if (planId) _stHome.planId = Number(planId) || 0;
+  return stOpenPane({ view: 'home' });
 }
 
-/** A task of a plan's day as the plan has it now: its words and its minutes (its share of the day's hours), or null. */
-function stTaskOfDay(planId, date, id) {
-  const pst = _stPlans.get(Number(planId));
-  if (!pst) return null;
-  const parts = stTodayParts(pst.tasks && pst.tasks.get(date));
-  const i = stTodayIdsOf(parts).indexOf(id);
-  if (i < 0) return null;
-  const d = (pst.days || []).find((x) => x.date === date);
-  return { words: parts[i], minutes: stTodayMinutes(parts, d ? d.planned : 0)[i], subjectId: Number(pst.plan.subjectId) || 0 };
+/** What a tool reports of the subject's papers, for "So far": [{ name, good, tried }]. */
+function stHomeTools(papers) {
+  const units = (papers || []).filter((p) => !p.removed).map((p) => ({ name: p.name, also: p.alsoCalled }));
+  return [..._stProgressProviders.values()].map(({ provider, groups }) => {
+    const c = stProgressMatch(units, groups || []).matched.flat().reduce((a, g) => stProgressAdd(a, stProgressCountsOf(g)), stProgressZero());
+    return { name: String(provider.displayName || provider.id), good: c[0], tried: c[0] + c[1] + c[2] };
+  });
 }
 
-/** Tick a task, or untick it, by its id (stTodayIdsOf). A tick holds the task's minutes and the day it was ticked on. */
-async function stTaskToggle(planId, date, id) {
-  const at = [Number(planId), String(date), String(id)];
-  const key = stTodayMarkKey(...at);
-  if (_stTaskMarks.has(key)) {
-    _stTaskMarks.delete(key);
-    await db.run('DELETE FROM st_task_marks WHERE plan_id = ? AND date = ? AND task = ?', at);
-  } else {
-    const t = stTaskOfDay(...at);
-    const minutes = t ? t.minutes : null;
-    _stTaskMarks.set(key, minutes);
-    await db.run('INSERT OR REPLACE INTO st_task_marks (plan_id, date, task, done_at, minutes, on_day, words, subject_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [...at, stNow(), minutes, stPlanToday(), t ? t.words : '', t ? t.subjectId : 0]);
+/**
+ * Everything Home draws, read now. { state: 'noSubject' | 'noPlan' |
+ * 'waiting' | 'plan', partial: [what could not be carried over], … } and,
+ * with a plan: the plan, its subject, the subject's papers and files, the
+ * tasks of this week and of the days the closed day names (by date), the
+ * tasks carried, the hours this week and "So far".
+ */
+async function stHomeLoad(today, wantPlanId = 0) {
+  const subjects = await db.all('SELECT id, name, bank_id FROM st_subjects ORDER BY created_at, id');
+  const notes = (await stRecImportStates()).filter((s) => s.state === 'partial');
+  const plans = await stRecPlans();
+  if (!plans.length) {
+    const made = await db.all('SELECT id, name FROM st_plans ORDER BY created_at, id');
+    const partial = notes.filter((n) => made.some((p) => n.key === `plan:${p.id}`)).map((n) => ({ ...n, name: (made.find((p) => n.key === `plan:${p.id}`) || {}).name || '' }));
+    return { state: !subjects.length ? 'noSubject' : !made.length ? 'noPlan' : partial.length ? 'partial' : 'waiting', partial, subjects };
   }
-  _emitDataChanged();
+  const current = plans.filter((p) => p.exam >= today);
+  const plan = plans.find((p) => p.id === Number(wantPlanId)) || current[0] || plans[plans.length - 1];
+  const subject = subjects.find((s) => s.id === Number(plan.subjectId)) || { id: plan.subjectId, name: plan.name, bank_id: 0 };
+  const papers = await stRecPapers(plan.subjectId, { removed: true });
+  const week = stDayWeek(plan, today);
+  const tomorrow = stPlanAddDays(today, 1);
+  const upTo = [week[6].date, tomorrow, stDayNextStudyDay(plan, tomorrow)].sort().pop();
+  const tasksByDate = new Map();
+  for (const t of await stRecTasksBetween(plan.id, week[0].date, upTo)) { if (!tasksByDate.has(t.date)) tasksByDate.set(t.date, []); tasksByDate.get(t.date).push(t); }
+  return {
+    state: 'plan', plan, subject, papers, subjects,
+    others: current.filter((p) => p.id !== plan.id),
+    files: await stRecFilesOfSubject(plan.subjectId),
+    tasksByDate,
+    carried: await stRecCarried(plan.id, today),
+    hoursWeek: await stRecHoursThisWeek(plan.id, today),
+    soFar: await stRecSoFar(plan.id),
+    partial: notes.filter((n) => n.key === `plan:${plan.id}` || n.key === `subject:${plan.subjectId}`).map((n) => ({ ...n, name: n.key.startsWith('plan:') ? plan.name : subject.name })),
+  };
 }
 
-/** The minutes a ticked task took, as he says them on the task: its Work Log row follows. */
-async function stTaskSetMinutes(planId, date, id, value) {
-  const at = [Number(planId), String(date), String(id)];
-  const key = stTodayMarkKey(...at);
-  const minutes = Math.round(Number(value));
-  if (!_stTaskMarks.has(key) || !Number.isFinite(minutes) || minutes < 0 || minutes === _stTaskMarks.get(key)) return;
-  _stTaskMarks.set(key, minutes);
-  const t = stTaskOfDay(...at);
-  // A tick older than minutes learns its words and subject now, so its row can be written.
-  await db.run('UPDATE st_task_marks SET minutes = ?, words = CASE WHEN words = \'\' THEN ? ELSE words END, subject_id = CASE WHEN subject_id = 0 THEN ? ELSE subject_id END, on_day = CASE WHEN on_day = \'\' THEN date ELSE on_day END WHERE plan_id = ? AND date = ? AND task = ?', [minutes, t ? t.words : '', t ? t.subjectId : 0, ...at]);
-  _emitDataChanged();
-}
-
-/** Move a task left undone on its day to another day (today): it shows there without its old day's mark. */
-async function stTaskMove(planId, date, id, to) {
-  const at = [Number(planId), String(date), String(id)];
-  const day = String(to || stPlanToday());
-  if (day === at[1]) { _stTaskMoves.delete(stTodayMoveKey(...at)); await db.run('DELETE FROM st_task_moves WHERE plan_id = ? AND date = ? AND task = ?', at); } else {
-    _stTaskMoves.set(stTodayMoveKey(...at), day);
-    await db.run('INSERT OR REPLACE INTO st_task_moves (plan_id, date, task, to_date) VALUES (?, ?, ?, ?)', [...at, day]);
+/** Can a task's work be opened, from what its paper and the tools have: { guide, notes, tool, exam }. */
+function stHomeCanOpen(task, has) {
+  switch (task && task.kind) {
+    case 'read': return !!has.guide;
+    case 'notes': return !!has.notes;
+    case 'problems': case 'cards': case 'mixed': case 'hard': case 'quiz': return !!has.tool;
+    case 'exam': return !!has.exam;
+    default: return false;
   }
-  _emitDataChanged();
 }
 
-/** The tool that opens planned work of this kind: each progress provider with openWork is asked in turn. */
-async function stTaskOpenWork(work) {
+/** What stHomeCanOpen asks of a task, from the day's data. */
+function stHomeHas(data, task) {
+  const paper = data.papers.find((p) => p.id === Number(task.paperId)) || null;
+  const files = data.files.get(Number(task.paperId)) || [];
+  return {
+    guide: files.some((f) => f.kind === 'guide' && f.path),
+    notes: !!(paper && paper.notesPageId) || files.some((f) => f.kind === 'notes' && f.pageId),
+    tool: [..._stProgressProviders.values()].some(({ provider }) => typeof provider.openWork === 'function'),
+    exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path),
+  };
+}
+
+// ── What the commands do ────────────────────────────────────────────────────
+
+/** A tool that opens planned work of this kind: each progress provider with openWork is asked in turn. */
+async function stHomeOpenWork(work) {
   for (const { provider } of _stProgressProviders.values()) {
     if (typeof provider.openWork !== 'function') continue;
     try { if ((await provider.openWork(work)) === true) return true; } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
@@ -16664,771 +16907,711 @@ async function stTaskOpenWork(work) {
   return false;
 }
 
-/** The groups of a tool's items that are this unit's (as Progress matches them), or of every unit when `unit` is empty. */
-function stTaskGroupsOf(subjectId, unitName, providerGroups) {
-  const st = _stSubjects.get(Number(subjectId));
-  if (!st) return [];
-  const units = stProgressUnitsOf(st);
-  const { matched } = stProgressMatch(units, providerGroups || []);
-  const i = unitName ? units.findIndex((u) => stSubjectSameName(u.name, unitName)) : -1;
-  if (unitName && i < 0) return [];
-  return [...new Set((i >= 0 ? matched[i] : matched.flat()).map((g) => String(g.group ?? '')).filter(Boolean))];
+/** Open what a task works on: a reading its paper's guide at the task's first page, notes the paper's page, a practice exam its file, problems and the like the tool that holds them. */
+async function stHomeOpenTaskNow(task) {
+  const plan = await stRecPlan(task.planId);
+  if (!plan) return false;
+  const named = stTodayTarget(task.title);
+  let paper = task.paperId ? await stRecPaper(task.paperId) : null;
+  if (!paper && named && named.unit) paper = await stRecPaperByName(plan.subjectId, named.unit);
+  const range = { title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}) };
+  switch (task.kind) {
+    case 'read': return paper ? stPaperOpen(paper.id, 'guide', '', task.from || (named && named.page) || 1) : false;
+    case 'notes': return paper ? stPaperOpen(paper.id, 'notes') : false;
+    case 'exam': {
+      const want = named && named.kind === 'exam' ? named.unit : task.title;
+      const exams = (await stRecPaperFiles(plan.subjectId, 0)).filter((f) => f.kind === 'exam' && f.path);
+      return stPaperOpenFile(exams.find((f) => stSubjectSameName(stUnitStem(f.label), want)) || (exams.length === 1 ? exams[0] : null));
+    }
+    case 'quiz': return stHomeOpenWork({ what: 'quiz', index: task.from, of: task.to, title: task.title });
+    case 'problems': case 'cards': return paper ? stPaperOpenTool(paper, '', range) : false;
+    case 'mixed': case 'hard': {
+      // Of every paper of the subject, in whichever tool holds them.
+      const units = (await stRecPapers(plan.subjectId)).map((p) => ({ name: p.name, also: p.alsoCalled }));
+      for (const { provider, groups } of _stProgressProviders.values()) {
+        if (typeof provider.openWork !== 'function') continue;
+        const mine = [...new Set(stProgressMatch(units, groups || []).matched.flat().map((g) => String(g.group ?? '')).filter(Boolean))];
+        if (!mine.length) continue;
+        try { if ((await provider.openWork({ what: 'problems', groups: mine, ...range, ...(task.kind === 'hard' ? { state: 'poor' } : {}) })) === true) return true; } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
+      }
+      return false;
+    }
+    default: return false;
+  }
 }
 
-/** Problems, mixed or hard ones, a coverage quiz: the tool that holds them, on just those. */
-async function stTaskOpenInTool(subjectId, target, task) {
-  if (target.kind === 'quiz') return stTaskOpenWork({ what: 'quiz', index: target.index, of: target.of, title: task });
-  for (const { provider, groups } of _stProgressProviders.values()) {
-    if (typeof provider.openWork !== 'function') continue;
-    const mine = stTaskGroupsOf(subjectId, target.kind === 'problems' ? target.unit : '', groups);
-    if (!mine.length) continue;
-    const work = { what: 'problems', groups: mine, title: task,
-      ...(target.from ? { from: target.from, to: target.to } : {}),
-      ...(target.count ? { count: target.count } : {}),
-      ...(target.kind === 'hard' ? { state: 'poor' } : {}) };
-    try { if ((await provider.openWork(work)) === true) return true; } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
-  }
-  return false;
+async function stHomeOpenTask(taskId) {
+  const task = await stRecTask(taskId);
+  if (!task) return false;
+  const opened = await stHomeOpenTaskNow(task).catch(() => false);
+  if (!opened) await _api.window.showInformationMessage(`Nothing to open for "${task.title}": its file, page or problems are not in the subject (a guide in the paper's files, its page in Notes, the exam among the files, or problems and quizzes in a tool that is on).`);
+  return opened;
 }
 
-/** Open what a task names. Resolves false when there is nothing to open. */
-async function stTaskOpen(planId, task) {
-  const target = stTodayTarget(task);
-  const pst = _stPlans.get(Number(planId));
-  const door = stSubjectDoor();
-  if (!target || !pst || !door) return false;
-  const row = await db.get('SELECT * FROM st_subjects WHERE id = ?', [pst.plan.subjectId]);
-  if (!row) return false;
-  const subject = stRowToSubject(row);
-  if (target.kind === 'exam') {
-    const f = (await stSubjectWholeFiles(subject)).find((x) => x.kind === 'exam' && stSubjectSameName(stUnitStem(x.name), target.unit));
-    if (!f) return false;
-    await _api.editors.openFileEditor(stUriOf(f.path), {});
-    return true;
+/** The next task not ticked today, opened where its work is; with none, Home says so. */
+async function stHomeStart(planId) {
+  const today = stPlanToday();
+  const plan = (planId ? await stRecPlan(planId) : null) || (_stHome.view ? await stRecPlan(_stHome.view.planId()) : null) || (await stRecPlans()).find((p) => p.exam >= today) || null;
+  if (!plan) { await stOpenHome(); return false; }
+  const next = stHomeRows(await stRecTasks(plan.id, today)).find((r) => r.next);
+  if (!next) { await stOpenHome(plan.id); return false; }
+  return stHomeOpenTask(next.task.id);
+}
+
+/** Move a task to a day: 'today', 'tomorrow', a date, or (nothing given) the day he picks from the two weeks ahead. */
+async function stHomeMoveTask(taskId, to) {
+  const task = await stRecTask(taskId);
+  if (!task) return false;
+  const today = stPlanToday();
+  let date = to === 'today' ? today : to === 'tomorrow' ? stPlanAddDays(today, 1) : stPlanDateOf(to);
+  if (!date) {
+    const plan = await stRecPlan(task.planId);
+    const days = [];
+    for (let i = 0; i < 14; i++) { const d = stPlanAddDays(today, i); if (d !== task.date && (!plan || d < plan.exam)) days.push(d); }
+    const pick = await _api.window.showQuickPick(days.map((d) => {
+      const eff = plan ? stDayEffective(plan, d) : null;
+      const name = stHomeDayName(d, today);
+      return { label: name === stHomeDate(d) ? stHomeDate(d, { weekday: true }) : `${name}, ${stHomeDate(d)}`, description: eff ? (eff.off ? 'Day off' : `${stHomeHours(eff.hours)} planned`) : '', id: d };
+    }), { placeholder: `Move "${task.title}" to which day?` });
+    date = pick && !Array.isArray(pick) ? pick.id : '';
   }
-  if (target.kind === 'notes') {
-    const rows = subject.notesDb ? await door.listRows(subject.notesDb).catch(() => []) : [];
-    const page = rows.find((r) => stSubjectSameName(String(r.title || ''), target.unit));
-    if (!page) return false;
-    await _api.commands.executeCommand('canvas.openPage', page.pageId);
-    return true;
-  }
-  if (target.kind === 'mixed' || target.kind === 'hard' || target.kind === 'quiz') return stTaskOpenInTool(subject.id, target, task);
-  const units = await door.listRows(subject.unitsDb).catch(() => []);
-  const unit = units.find((r) => stSubjectSameName(String(r.title || ''), target.unit));
-  if (!unit) return false;
-  if (target.kind === 'read') {
-    const guide = stUnitGuideOf((unit.values || {})[ST_UNIT_MATERIAL], stWorkspaceRoot());
-    const path = guide ? (guide.abs || stSubjectFolderPath(guide.rel)) : '';
-    if (!path) return false;
-    await _api.editors.openFileEditor(stUriOf(path), { reveal: { page: target.page } });
-    return true;
-  }
-  // Problems: where they are worked, on just this range; the unit's place in Study when no tool holds them.
-  if (await stTaskOpenInTool(subject.id, target, task)) return true;
-  await _api.commands.executeCommand('study.openUnit', subject.id, unit.pageId);
+  if (!date || date === task.date) return false;
+  await stRecTaskMove(task.id, date);
   return true;
 }
 
-function registerTodayTasks(context, token) {
-  void stTaskMarksLoad(token);
-  for (const [id, handler] of [
-    ['study.home.tickTask', (planId, date, id) => (planId != null && date && id ? stTaskToggle(planId, date, id) : undefined)],
-    ['study.home.start', (subjectId) => (subjectId != null ? stHomeStart(subjectId) : undefined)],
-    ['study.home.moveTask', (planId, date, id, to) => (planId != null && date && id ? stTaskMove(planId, date, id, to) : undefined)],
-    ['study.home.taskMinutes', (planId, date, id, minutes) => (planId != null && date && id ? stTaskSetMinutes(planId, date, id, minutes) : undefined)],
-    ['study.home.openTask', async (planId, task) => {
-      if (planId == null || !task) return undefined;
-      const opened = await stTaskOpen(planId, task).catch(() => false);
-      if (!opened) await _api.window.showInformationMessage(`Nothing to open for "${task}": its file, page or problems are not in the subject (a guide in the paper's files, its page in Notes, the exam among the files, or problems and quizzes in a tool that is on).`);
-      return opened;
-    }],
-  ]) context.subscriptions.push(_api.commands.registerCommand(id, handler));
-}
-
-/**
- * A subject's tasks on Home: "Week N, Day M" and the phase, the tasks left
- * from the days before (marked with their day, each with Move to Today),
- * then today's (with those moved to today), each with its tick, its minutes
- * (a field once ticked: what the Work Log has, his to change) and, where it
- * names something to open, Open; and how many are done. `own` takes what
- * must be disposed with the drawing.
- */
-function stHomeTaskList(ui, card, s, today, own = () => {}) {
-  const p = s.plan;
-  const box = ui.createBlock(card, 'div', { className: 'st-today', attrs: { role: 'group', 'aria-label': `Tasks, ${s.name}` } });
-  if (p.where.study) {
-    const head = ui.createBlock(box, 'div', { className: 'st-today__head' });
-    ui.createBlock(head, 'span', { className: 'st-today__where', text: `Week ${p.where.week}, Day ${p.where.day}`, attrs: { role: 'heading', 'aria-level': '3' } });
-    if (p.today && p.today.phase) ui.createBlock(head, 'span', { className: 'st-today__phase', text: p.today.phase });
-  }
-  const line = (t, n, from) => {
-    const row = ui.createBlock(box, 'div', { className: `st-today__task${t.done ? ' st-today__task--done' : ''}` });
-    const tick = ui.createIconButton(row, { id: `study.home.task.${s.id}.${t.date}.${n}`, icon: t.done ? 'circle-check' : 'circle', title: t.task, size: 'sm', command: 'study.home.tickTask', args: [p.id, t.date, t.id] });
-    tick.setAttribute('aria-pressed', t.done ? 'true' : 'false');
-    tick.classList.add('st-today__tick');
-    ui.createBlock(row, 'span', { className: 'st-today__words', text: t.task });
-    // Spaced inside its span (flex trims them on screen), so the line reads as words, not "…3from yesterdayOpen".
-    if (from) ui.createBlock(row, 'span', { className: 'st-today__from', text: ` from ${from} ` });
-    // Move first, so every line's time stands in one column beside Open.
-    if (from) {
-      const move = ui.createButton(row, { id: `study.home.taskMove.${s.id}.${t.date}.${n}`, label: 'Move to Today', icon: 'calendar-check', kind: 'ghost', size: 'sm', title: `Move "${t.task}" to today's tasks.`, command: 'study.home.moveTask', args: [p.id, t.date, t.id] });
-      move.setAttribute('aria-label', `Move to Today: ${t.task}`);
-    }
-    if (t.done) {
-      // What the Work Log has for it: his to change, the row follows.
-      const field = ui.createBlock(row, 'span', { className: 'st-today__mins' });
-      const mins = ui.createInput(field, { id: `study.home.taskMinutes.${s.id}.${t.date}.${n}`, label: `Minutes for ${t.task}`, value: String(t.minutes) });
-      own(mins);
-      const el = mins.element.querySelector('input');
-      if (el) {
-        el.setAttribute('inputmode', 'numeric');
-        el.classList.add('st-today__minsin');
-        // Taken when he leaves the field or presses Enter: the Work Log row follows.
-        el.addEventListener('change', () => { if (/^\s*\d+\s*$/.test(mins.value)) void _api.commands.executeCommand('study.home.taskMinutes', p.id, t.date, t.id, Number(mins.value)); else mins.value = String(t.minutes); });
-      }
-      ui.createBlock(field, 'span', { className: 'st-today__minsw', text: ' min', attrs: { 'aria-hidden': 'true' } });
-    } else if (t.minutes > 0) ui.createBlock(row, 'span', { className: 'st-today__time', text: ` ${stWorkTimeWords(t.minutes)} ` });
-    if (stTodayTarget(t.task)) {
-      const open = ui.createButton(row, { id: `study.home.taskOpen.${s.id}.${t.date}.${n}`, label: 'Open', icon: 'arrow-up-right', kind: 'ghost', size: 'sm', title: `Open: ${t.task}`, command: 'study.home.openTask', args: [p.id, t.task] });
-      open.setAttribute('aria-label', `Open: ${t.task}`);
-    }
-  };
-  const dayOf = (date) => (date === stPlanAddDays(today, -1) ? 'yesterday' : stPlanDaysBetween(date, today) < 7 ? ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(date)] : stPlanDateWords(date));
-  p.carry.forEach((c, n) => line(c, `c${n}`, dayOf(c.shown || c.date)));
-  p.tasks.forEach((t, n) => line(t, n, ''));
-  if (p.tasks.length) {
-    const k = p.tasks.filter((t) => t.done).length;
-    ui.createBlock(box, 'div', { className: 'st-today__count', text: `${k} of ${p.tasks.length} done`, attrs: { 'aria-live': 'polite' } });
-  }
-}
-
-/** Study's main button on a subject: the first task not done (the oldest left first) opened in its tool, or why it cannot be; with none, a session as before. */
-async function stHomeStart(subjectId) {
-  const s = stHomeModel(stPlanToday()).subjects.find((x) => x.id === Number(subjectId));
-  if (!s) return false;
-  const next = s.plan ? [...s.plan.carry, ...s.plan.tasks].find((t) => !t.done && stTodayTarget(t.task)) : null;
-  // Where it cannot open (its file is missing, its tool is off), he is told why, as Open tells him.
-  if (next) return (await _api.commands.executeCommand('study.home.openTask', s.plan.id, next.task)) === true;
-  await _api.commands.executeCommand('study.open', { bankIds: [s.bankId] });
-  return true;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 61: HOME — what Study opens on
-// ═══════════════════════════════════════════════════════════════════════════════
-//
-// One tab ('home', titled "Study"), the first thing he sees: what to do today
-// across every subject (each line opens the thing to work on), where he
-// stands (the days to each exam, this week done against planned), and the
-// plan as a calendar of every subject, read by week or by month and changed
-// in place: a day's work moved to another day (dragged, or from the day's
-// menu by keys or a finger), a day taken off, the work pushed on to the next
-// free day, its hours set. Every change is written to the plan's own Days
-// database, where a day he changed is his from then on (13-plan-model.js).
-// Nothing here is stored by Study: the page is drawn from the plans and the
-// subjects as they are, and again whenever they change.
-
-const ST_HOME_CELLS = ['Type', 'Phase', 'Work', 'Floor', 'Standard', 'Stretch'];
-const ST_HOME_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const ST_HOME_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/** Hours in words: "2.5 h", under a tenth of an hour in minutes. */
-function stHomeHours(h) {
-  const n = Number(h) || 0;
-  if (n > 0 && n < 0.1) return `${Math.max(1, Math.round(n * 60))} min`;
-  return `${stPlanH(n)} h`;
-}
-
-/** How a state of a kind is said on Home: the tool's own word for it, lower case. */
-const ST_HOME_STATE_ORDER = ['poor', 'middling', 'rest'];
-
-/**
- * What to work on today in a subject, from what he knows of it: every unit's
- * items that are wrong, then the ones half known, then the ones not worked
- * yet, the kinds (questions, problems, cards) mixed so the day is not one
- * tool. Each block names the unit, the kind, how many and in which state,
- * and what opens them. At most `max`.
- */
-function stHomeBlocks(progress, max = 5) {
-  if (!progress) return [];
-  const all = [];
-  for (const row of progress.rows) {
-    for (const k of row.kinds) {
-      ST_HOME_STATE_ORDER.forEach((state, rank) => {
-        const n = k.counts[ST_PROGRESS_STATES.indexOf(state)] || 0;
-        if (!n) return;
-        const word = String((k.words && k.words[state]) || ST_PROGRESS_PLAIN[state]).toLowerCase();
-        all.push({ unit: row.name, rowId: row.rowId, kindId: k.id, kind: k.kind, state, rank, n, word, canOpen: !!k.canOpen, groups: (k.groups || []).map((g) => g.group) });
-      });
-    }
-  }
-  // Worst state first; within a state the kinds take turns, each with its largest block first.
-  const out = [];
-  for (let rank = 0; rank < ST_HOME_STATE_ORDER.length && out.length < max; rank++) {
-    const byKind = new Map();
-    for (const b of all.filter((x) => x.rank === rank).sort((a, b) => b.n - a.n)) { const l = byKind.get(b.kindId) || []; l.push(b); byKind.set(b.kindId, l); }
-    const lists = [...byKind.values()];
-    for (let i = 0; lists.some((l) => l[i]) && out.length < max; i++) for (const l of lists) if (l[i] && out.length < max) out.push(l[i]);
-  }
-  return out;
-}
-
-/**
- * The week before the one `today` is in, against the plan: the hours planned
- * and done in it and what slipped; this week's study days still to come
- * (today among them) and the next day with no hours, where it could go.
- * Null when the plan has no day in that week.
- */
-function stHomeLookBack(days, done, today) {
-  const thisMonday = stPlanAddDays(today, -stPlanWeekdayIndex(today));
-  const monday = stPlanAddDays(thisMonday, -7);
-  const last = (days || []).filter((d) => d.date >= monday && d.date < thisMonday);
-  if (!last.length) return null;
-  const planned = stPlanRound(last.reduce((t, d) => t + d.planned, 0));
-  const did = stPlanRound(last.reduce((t, d) => t + (Number(done && done.get(d.date)) || 0), 0));
-  const slipped = Math.round(Math.max(0, planned - did) * 10) / 10;
-  const ahead = days.filter((d) => d.date >= today);
-  const free = ahead.find((d) => !(d.planned > 0) && d.type !== 'Holiday');
-  return { monday, planned, done: did, slipped, spread: ahead.filter((d) => d.date < stPlanAddDays(thisMonday, 7) && d.planned > 0).map((d) => d.date), free: free ? free.date : '' };
-}
-
-const stHomeMonday = (iso) => stPlanAddDays(iso, -stPlanWeekdayIndex(iso));
-const stHomeMonthStart = (iso) => `${iso.slice(0, 8)}01`;
-function stHomeAddMonths(iso, n) {
-  const y = Number(iso.slice(0, 4)); const m = Number(iso.slice(5, 7)) - 1 + n;
-  const yy = y + Math.floor(m / 12); const mm = ((m % 12) + 12) % 12;
-  return `${String(yy).padStart(4, '0')}-${String(mm + 1).padStart(2, '0')}-01`;
-}
-
-/** A task as Home shows it: its day, words and id, whether it is ticked, its minutes (the tick's, else its share of its day's hours), and moved from another day. */
-function stHomeTaskOf(st, t) {
-  const key = stTodayMarkKey(st.plan.id, t.date, t.id);
-  const parts = stTodayParts(st.tasks && st.tasks.get(t.date));
-  const d = st.days.find((x) => x.date === t.date);
-  const planned = stTodayMinutes(parts, d ? d.planned : 0)[stTodayIdsOf(parts).indexOf(t.id)] || 0;
-  const kept = _stTaskMarks.get(key);
-  return { ...t, done: _stTaskMarks.has(key), minutes: kept === null || kept === undefined ? planned : kept };
-}
-
-/**
- * Everything the page draws, from the subjects and plans as they are: a
- * subject per entry with its plan (the one whose exam is still to come), its
- * day today, how far it is ahead or behind, and its weakest units; and the
- * days of every plan by date.
- */
-function stHomeModel(today) {
-  const subjects = stSubjectsShown().map((s, i) => {
-    const { shown } = stPlansOfSubject(s.id, today);
-    const st = shown && shown.synced && !shown.problem && shown.rules && Array.isArray(shown.days) ? shown : null;
-    const out = { id: s.id, name: s.name, bankId: s.subject.bankId, hue: (i % 6) + 1, plan: null, waiting: !!shown && !st && !shown.problem, units: [] };
-    const progress = stProgressOfSubject(s.id);
-    out.blocks = stHomeBlocks(progress);
-    // Each block's time at his measured pace for its kind, once the Work Log holds one.
-    const pace = shown && shown.pace ? shown.pace.kinds : null;
-    for (const b of out.blocks) { const p = pace ? pace[b.kind.toLowerCase()] : null; b.minutes = p ? Math.max(1, Math.round(b.n * p.per)) : 0; }
-    if (progress) {
-      out.units = stProgressWeakestFirst(progress.rows).slice(0, 3).map((r) => {
-        const c = r.all || [0, 0, 0, 0];
-        const total = c[0] + c[1] + c[2] + c[3];
-        return { name: r.name, rowId: r.rowId, words: total ? `${c[0]} of ${total} right` : 'not started' };
-      });
-    } else out.units = s.units.slice(0, 3).map((u) => ({ name: u.name, rowId: u.rowId, words: u.total ? `${u.answered} of ${u.total} answered` : 'not started' }));
-    if (st) {
-      const done = st.done || new Map();
-      const day = st.days.find((d) => d.date === today) || null;
-      let plannedSoFar = 0; let doneSoFar = 0;
-      for (const d of st.days) {
-        if (d.date < today) plannedSoFar += d.planned;
-        if (d.date <= today) doneSoFar += Number(done.get(d.date)) || 0;
-      }
-      out.plan = {
-        id: st.plan.id, name: st.plan.name, exam: st.rules.exam, following: st.rules.following,
-        daysLeft: stPlanDaysBetween(today, st.rules.exam),
-        today: day ? { type: day.type, phase: day.phase, planned: day.planned, done: stPlanRound(Number(done.get(today)) || 0) } : null,
-        behind: stPlanRound(plannedSoFar - (doneSoFar - (Number(done.get(today)) || 0))),
-        lookBack: st.plan.lookbackWeek === stPlanAddDays(stHomeMonday(today), -7) ? null : stHomeLookBack(st.days, done, today),
-        // Where today is in the plan, the tasks it placed on today (ticked or not), and the ones left from the days before.
-        where: stTodayWhere(st.rules.start, st.days, today),
-        tasks: [...(day && day.type === 'Study' ? stTodayParts(st.tasks && st.tasks.get(today)).map((task, i, all) => ({ date: today, task, id: stTodayIdsOf(all)[i] })) : []), ...stTodayMovedTo(st.plan.id, st.days, st.tasks, _stTaskMoves, today)].map((t) => stHomeTaskOf(st, t)),
-        carry: stTodayCarry(st.plan.id, st.days, st.tasks, _stTaskMarks, today, _stTaskMoves).map((t) => stHomeTaskOf(st, t)),
-      };
-    }
-    return out;
+/** Remove a task, with a way back for a moment. */
+async function stHomeRemoveTask(taskId) {
+  const task = await stRecTask(taskId);
+  if (!task) return false;
+  const at = stDayOrdered(await stRecTasks(task.planId, task.date)).findIndex((t) => t.id === task.id);
+  await stRecTaskRemove(task.id);
+  _api.ui.showUndoToast({
+    message: 'Task removed',
+    undo: async () => {
+      const back = await stRecTaskAdd(task.planId, task.date, { title: task.title, kind: task.kind, paperId: task.paperId, minutes: task.minutesPlanned, from: task.from, to: task.to, count: task.count }, { by: task.placedBy === 'user' ? 'user' : 'study' });
+      if (!back) return;
+      if (at >= 0) await stRecTaskReorder(back.id, at);
+      if (task.doneAt) await stRecTaskTick(back.id, { today: task.doneOn || task.date, minutes: task.minutesDone });
+    },
   });
-  const byDate = new Map();
-  for (const s of subjects) {
-    if (!s.plan) continue;
-    const st = _stPlans.get(s.plan.id);
-    for (const d of st.days) {
-      const list = byDate.get(d.date) || [];
-      list.push({ subject: s, planId: s.plan.id, date: d.date, type: d.type, phase: d.phase, planned: d.planned, done: st.done ? stPlanRound(Number(st.done.get(d.date)) || 0) : 0, edited: !!d.kept, past: d.date < today });
-      byDate.set(d.date, list);
-    }
-  }
-  return { today, subjects, byDate };
+  return true;
 }
 
 /**
- * What Study has for the app's Home: one card for today, from the same model
- * its own front page draws. The number is the hours the plans give today
- * (every subject's together), the line says the phase and what is done, and
- * the action starts a session on the subject with the most hours today.
- * Null when no plan gives today any hours.
+ * Add Task. With nothing given: Home's form opens on the day shown.
+ * 'commit' and 'cancel' are the form's own buttons. A task given ({ title,
+ * kind, paperId, minutes, date, planId }) is added without the form, to the
+ * day named (today when none is).
  */
-function stHomeCard(model) {
-  const withToday = model.subjects.filter((s) => s.plan && s.plan.today && s.plan.today.planned > 0);
-  if (!withToday.length) return null;
-  const planned = stPlanRound(withToday.reduce((sum, s) => sum + s.plan.today.planned, 0));
-  const done = stPlanRound(withToday.reduce((sum, s) => sum + (s.plan.today.done || 0), 0));
-  const lead = withToday.slice().sort((a, b) => b.plan.today.planned - a.plan.today.planned)[0];
-  const doneWords = done > 0 ? `${stHomeHours(done)} done.` : 'Not started.';
-  const where = withToday.length === 1
-    ? `${lead.name}${lead.plan.today.phase ? `, ${lead.plan.today.phase}` : ''}.`
-    : `${withToday.length} subjects.`;
-  return {
-    id: 'today', icon: 'px-study', number: String(planned), unit: planned === 1 ? 'hour planned' : 'hours planned',
-    line: `${where} ${doneWords}`,
-    // Today's tasks when the plan placed any, a session when not.
-    action: withToday.some((s) => (s.plan.tasks || []).length || (s.plan.carry || []).length)
-      ? { label: 'Open Today', icon: 'calendar-check', command: 'study.openHome' }
-      : { label: 'Start Session', icon: 'play', command: 'study.open', args: [{ bankIds: [lead.bankId] }] },
-  };
+async function stHomeAddTask(arg) {
+  if (arg === 'commit') return _stHome.view ? _stHome.view.commit() : false;
+  if (arg === 'cancel') return _stHome.view ? _stHome.view.cancel() : false;
+  if (arg && typeof arg === 'object') {
+    const task = stHomeDraftTask(arg);
+    const today = stPlanToday();
+    const planId = Number(arg.planId) || (_stHome.view ? _stHome.view.planId() : 0) || ((await stRecPlans()).find((p) => p.exam >= today) || {}).id || 0;
+    if (!task || !planId) return null;
+    const made = await stRecTaskAdd(planId, stPlanDateOf(arg.date) || today, task);
+    return made ? made.id : null;
+  }
+  if (!_stHome.view) await stOpenHome();
+  for (let i = 0; i < 40 && !(_stHome.view && _stHome.view.ready()); i++) await new Promise((r) => setTimeout(r, 50));
+  return _stHome.view ? _stHome.view.openForm() : false;
 }
 
-/** The app's Home: Study's card for today, read when Home asks and when Study's data changed. */
+function registerHome(context, token = stActivation()) {
+  const id = (v) => (v == null || v === '' ? 0 : Number(v) || 0);
+  for (const [name, handler] of [
+    ['study.home.tickTask', async (taskId) => (id(taskId) ? !!(await stRecTaskToggle(id(taskId))) : undefined)],
+    ['study.home.taskMinutes', async (taskId, minutes) => (id(taskId) && Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecTaskUpdate(id(taskId), { minutes: Number(minutes) }) : undefined)],
+    ['study.home.moveTask', (taskId, to) => (id(taskId) ? stHomeMoveTask(id(taskId), to) : undefined)],
+    ['study.home.openTask', (taskId) => (id(taskId) ? stHomeOpenTask(id(taskId)) : undefined)],
+    ['study.home.start', (planId) => stHomeStart(id(planId))],
+    ['study.home.addTask', (arg) => stHomeAddTask(arg)],
+    ['study.home.reorderTask', (taskId, how) => (!id(taskId) ? undefined : how && typeof how === 'object' ? stRecTaskReorder(id(taskId), Number(how.to) || 0) : stRecTaskMoveBy(id(taskId), Number(how) < 0 ? -1 : 1))],
+    ['study.home.taskMenu', (taskId) => (_stHome.view && id(taskId) ? _stHome.view.menu(id(taskId)) : undefined)],
+    ['study.record.importAgain', () => { stRecordImportSoon(token, 0); return true; }],
+  ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
+}
+
+// ── The app's Home ──────────────────────────────────────────────────────────
+
+/** Study's card for the app's Home, from the record: today's hours, phase and tasks of each subject's plan. */
+async function stHomeCardNow(today = stPlanToday()) {
+  const subjects = await db.all('SELECT id, name, bank_id FROM st_subjects ORDER BY created_at, id');
+  const plans = [];
+  for (const s of subjects) {
+    const plan = await stRecPlanOfSubject(s.id, today);
+    if (!plan) continue;
+    const tasks = await stRecTasks(plan.id, today);
+    const doneToday = (await stRecTasksBetween(plan.id)).filter((t) => stDayTaskDone(t) && (t.doneOn || t.date) === today).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    const phase = stDayPhaseOn(plan.phases, today);
+    plans.push({ subject: { id: s.id, name: s.name, bankId: s.bank_id || 0 }, eff: stDayEffective(plan, today), phase: phase ? phase.name : '', tasks, carried: await stRecCarried(plan.id, today), doneHours: stPlanRound(doneToday / 60) });
+  }
+  return stHomeCard(stHomeCardModel(plans));
+}
+
 function registerHomeCard(context) {
   if (typeof _api.home?.registerCardProvider !== 'function') return;
   context.subscriptions.push(_api.home.registerCardProvider({
     id: 'today',
-    read: async () => stHomeCard(stHomeModel(stPlanToday())),
-    onDidChange: (listener) => onDataChanged(() => listener()),
+    read: () => stHomeCardNow(),
+    onDidChange: (listener) => { const offs = [onRecordChanged(() => listener()), onDataChanged(() => listener())]; return { dispose: () => { for (const off of offs) stOff(off); } }; },
   }));
-}
-
-// ── Changing a day ──────────────────────────────────────────────────────────
-
-/** A plan's Days rows by date, read now. */
-async function stHomeDayRows(st) {
-  const door = stSubjectDoor();
-  if (!door) return null;
-  const rows = await door.listRows(st.plan.daysDb);
-  const map = new Map();
-  for (const r of rows) { const date = stPlanDateOf(stPlanCell(r.values, 'Date')); if (date) map.set(date, r); }
-  return { door, map };
-}
-
-const stHomeCellsOf = (row) => Object.fromEntries(ST_HOME_CELLS.map((c) => { const v = stPlanCell(row.values, c); return [c, v === undefined || v === '' ? null : v]; }));
-const stHomeRestCells = () => ({ Type: 'Rest', Phase: null, Work: 0, Floor: 0, Standard: 0, Stretch: 0 });
-
-/** Run a change to a plan's days after whatever the plan is doing; false when it could not be made. */
-async function stHomeChange(planId, change) {
-  const st = _stPlans.get(Number(planId));
-  if (!st || st.problem || !st.synced) return false;
-  let ok = false;
-  await stPlanEnqueue(st, async () => {
-    const got = await stHomeDayRows(st);
-    if (!got) return;
-    const updates = change(got.map, st) || [];
-    if (!updates.length) return;
-    stPlanLive(st);
-    await got.door.updateRows(st.plan.daysDb, updates);
-    ok = true;
-  });
-  return ok;
-}
-
-/** Two days change places: each takes the other's Type, Phase and hours. */
-function stHomeMoveDay(planId, from, to) {
-  if (from === to) return Promise.resolve(false);
-  return stHomeChange(planId, (rows) => {
-    const a = rows.get(from); const b = rows.get(to);
-    if (!a || !b) return [];
-    return [{ pageId: a.pageId, values: stHomeCellsOf(b) }, { pageId: b.pageId, values: stHomeCellsOf(a) }];
-  });
-}
-
-/** The day is a rest day: its work is dropped. */
-function stHomeDayOff(planId, date) {
-  return stHomeChange(planId, (rows) => { const r = rows.get(date); return r ? [{ pageId: r.pageId, values: stHomeRestCells() }] : []; });
-}
-
-/**
- * The day is taken off and its work pushed on: each day after it takes the
- * work of the day before, up to the next day with no hours, which takes the
- * last of it. With no free day before the exam, nothing is changed.
- */
-function stHomePushDay(planId, date) {
-  return stHomeChange(planId, (rows, st) => {
-    const days = st.days.filter((d) => d.date >= date);
-    const free = days.findIndex((d, i) => i > 0 && !(d.planned > 0));
-    if (free < 1) return [];
-    const span = days.slice(0, free + 1).map((d) => rows.get(d.date));
-    if (span.some((r) => !r)) return [];
-    const updates = [{ pageId: span[0].pageId, values: stHomeRestCells() }];
-    for (let i = 1; i < span.length; i++) updates.push({ pageId: span[i].pageId, values: stHomeCellsOf(span[i - 1]) });
-    return updates;
-  });
-}
-
-/** The day's hours in the plan he follows are set to `hours` (study time at work first, as the day had it). */
-function stHomeSetHours(planId, date, hours) {
-  const want = Math.max(0, Math.round((Number(hours) || 0) * 100) / 100);
-  return stHomeChange(planId, (rows, st) => {
-    const r = rows.get(date);
-    if (!r) return [];
-    const cells = stHomeCellsOf(r);
-    const work = Math.min(stPlanHours(cells.Work), want);
-    const values = { ...cells, Work: work, [st.rules.following]: stPlanRound(want - work) };
-    if (want > 0 && (!values.Type || values.Type === 'Rest')) values.Type = 'Study';
-    if (!(want > 0)) values.Type = 'Rest';
-    return [{ pageId: r.pageId, values }];
-  });
-}
-
-/**
- * Last week's slipped hours, absorbed as he chose: 'spread' adds them in
- * equal parts to this week's study days still to come, 'free' puts them on
- * the next day with no hours as a catch-up day, 'none' changes nothing. The
- * week is then answered: the offer is not made for it again.
- */
-async function stCmdHomeAbsorb(planId, how) {
-  const st = _stPlans.get(Number(planId));
-  if (!st || !Array.isArray(st.days) || !st.rules) return false;
-  const today = stPlanToday();
-  const look = stHomeLookBack(st.days, st.done, today);
-  if (!look) return false;
-  let ok = true;
-  if (how === 'spread' && look.slipped > 0 && look.spread.length) {
-    const each = Math.round((look.slipped / look.spread.length) * 4) / 4;
-    ok = await stHomeChange(planId, (rows) => look.spread.map((date) => rows.get(date)).filter(Boolean).map((r) => { const c = stHomeCellsOf(r); return { pageId: r.pageId, values: { ...c, [st.rules.following]: stPlanRound(stPlanHours(c[st.rules.following]) + each) } }; }));
-  } else if (how === 'free' && look.slipped > 0 && look.free) {
-    ok = await stHomeChange(planId, (rows) => { const r = rows.get(look.free); return r ? [{ pageId: r.pageId, values: { ...stHomeCellsOf(r), Type: 'Catch-up', Work: 0, [st.rules.following]: look.slipped } }] : []; });
-  } else if (how !== 'none') return false;
-  if (!ok) return false;
-  stPlanLive(st);
-  await db.run('UPDATE st_plans SET lookback_week = ? WHERE id = ?', [look.monday, st.plan.id]);
-  st.plan.lookbackWeek = look.monday;
-  _emitDataChanged();
-  return true;
-}
-
-/** Whether a day's work can be pushed on: a free day lies between it and the exam. */
-function stHomeCanPush(planId, date) {
-  const st = _stPlans.get(Number(planId));
-  if (!st || !Array.isArray(st.days)) return false;
-  return st.days.filter((d) => d.date >= date).findIndex((d, i) => i > 0 && !(d.planned > 0)) >= 1;
 }
 
 // ── The page ────────────────────────────────────────────────────────────────
 
-function stOpenHome() {
-  return stOpenPane({ view: 'home' });
+async function renderHome(host, route, ctx) {
+  const ui = _api.ui;
+  const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
+  if (route && route.planId) _stHome.planId = Number(route.planId) || _stHome.planId;
+
+  const page = block(host, 'st-home');
+  const inner = block(page, 'st-home__in');
+  const head = block(inner, 'st-home__head');
+  // Drawn at once, so the tab has its title while the record is read.
+  ui.createPageHeader(head, { title: 'Study', front: true });
+  const note = block(inner, 'st-home__notes');
+  const empty = block(inner, 'st-home__empty');
+  const main = block(inner, 'st-home__main');
+  const weeks = block(main, 'st-home__weeksbox');
+  const stripHost = block(main, 'st-home__striphost');
+  const cols = block(main, 'st-home__cols');
+  const card = block(cols, 'st-home__day', { attrs: { role: 'region', 'aria-label': 'The day' } });
+  const closed = block(card, 'st-home__closed');
+  const dayline = block(card, 'st-home__dayline');
+  const papersHost = block(card, 'st-home__papers');
+  const list = block(card, 'st-home__tasks', { attrs: { role: 'list', 'aria-label': 'Tasks' } });
+  const none = block(card, 'st-home__none');
+  const formHost = block(card, 'st-home__formhost');
+  const carryHost = block(card, 'st-home__carried', { attrs: { role: 'group', 'aria-label': 'Left from the days before' } });
+  const sofar = block(cols, 'st-home__sofar', { attrs: { role: 'region', 'aria-label': 'So far' } });
+  const said = block(inner, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
+  for (const n of [note, empty, main, closed, none, formHost, carryHost]) n.hidden = true;
+  // The page arrives once: each part settles into place a beat after the one before (the app's settle motion).
+  [head, weeks, stripHost, card, sofar].forEach((n, i) => { n.classList.add('px-settle'); n.style.setProperty('--px-i', String(i)); });
+  let filled = false;
+
+  let data = null;
+  let today = stPlanToday();
+  let shown = today;
+  let strip = null;
+  let form = null;
+  let fields = new Map();
+  let listOwned = [];
+  const cards = new Map();
+  const keys = new Map();
+  /** Draw a part only when what it shows changed: the focus and the scroll stay where they are. */
+  const part = (name, key, draw) => { const k = JSON.stringify(key); if (keys.get(name) === k) return; keys.set(name, k); draw(); };
+  const say = (words) => { said.textContent = ''; said.textContent = words; };
+  const run = (command, ...args) => void _api.commands.executeCommand(command, ...args);
+  const paperName = (id) => { const p = data && data.papers.find((x) => x.id === Number(id)); return p ? p.name : ''; };
+  const rowsOf = () => Array.from(list.children).filter((n) => n.classList.contains('st-home__task'));
+
+  const reorder = ui.makeReorderable(list, {
+    rows: rowsOf,
+    handle: (row) => row.querySelector('.st-home__grip'),
+    nameOf: (row) => row.getAttribute('data-name') || 'Task',
+    onMove: (from, to) => { const row = rowsOf()[from]; if (row) run('study.home.reorderTask', Number(row.getAttribute('data-task-id')), { to }); },
+  });
+  ctx.add(reorder);
+
+  // ── The parts ──
+  const drawHead = (line) => {
+    head.replaceChildren();
+    const more = [
+      { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
+      ...data.others.map((p) => ({ label: `Show ${p.name}`, icon: 'calendar', onSelect: () => { _stHome.planId = p.id; shown = today; keys.clear(); schedule(); } })),
+    ];
+    ui.createPageHeader(head, { title: data.subject.name, subtitle: `${data.plan.name} · Exam on ${line.date}`, front: true, more });
+    const stats = block(head, 'st-home__stats');
+    const stat = (figure, label) => { const s = block(stats, 'st-home__stat'); block(s, 'st-home__statn', { text: figure }); block(s, 'st-home__statw', { text: label }); };
+    if (line.over) stat('Exam day', 'has come');
+    else {
+      if (line.before) stat(`${line.week.of} ${line.week.of === 1 ? 'week' : 'weeks'}`, `from ${stHomeDate(data.plan.start)}`);
+      else stat(`Week ${line.week.n} of ${line.week.of}`, line.phase || 'no phase');
+      stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
+    }
+    stat(`${line.done} of ${line.planned} h`, 'this week');
+  };
+
+  const drawWeeks = (w) => {
+    weeks.replaceChildren();
+    const line = block(weeks, 'st-home__weeks', { attrs: { role: 'img', 'aria-label': w.label } });
+    for (const wk of w.weeks) block(line, `st-home__week st-home__week--${wk.state}${wk.rest ? ' st-home__week--rest' : ''}`, { tag: 'span' });
+    const names = block(weeks, 'st-home__phases', { attrs: { role: 'list', 'aria-label': 'Phases of the plan' } });
+    for (const p of w.phases) {
+      const item = block(names, `st-home__phase${p.now ? ' st-home__phase--now' : ''}`, { tag: 'span', text: p.name, attrs: { role: 'listitem', ...(p.now ? { 'aria-current': 'step' } : {}) } });
+      item.style.flexGrow = String(p.weeks);
+    }
+  };
+
+  const drawDayline = (eff, tasks) => {
+    dayline.replaceChildren();
+    block(dayline, 'st-home__dayname', { tag: 'span', text: stHomeDayName(shown, today), attrs: { role: 'heading', 'aria-level': '2' } });
+    block(dayline, 'st-home__daywords', { tag: 'span', text: stHomeDayLine(eff, tasks, today) });
+    const add = ui.createButton(dayline, { id: 'study.home.addTask', label: 'Add Task', icon: 'plus', kind: 'ghost', size: 'sm', title: `Add a task to ${stHomeDayName(shown, today).toLowerCase()}.`, command: 'study.home.addTask' });
+    add.classList.add('st-home__add');
+    add.setAttribute('data-st-key', 'add');
+  };
+
+  const drawPapers = (ids) => {
+    for (const [id, c] of [...cards]) if (!ids.includes(id)) { c.dispose(); cards.delete(id); }
+    ids.forEach((id) => {
+      if (!cards.has(id)) cards.set(id, stPaperCard(null, id, { level: 3 }));
+      papersHost.appendChild(cards.get(id).element);
+    });
+    papersHost.hidden = !ids.length;
+  };
+
+  const focusKey = () => { const a = document.activeElement; const k = a && card.contains(a) ? a.closest('[data-st-key]') : null; return k ? k.getAttribute('data-st-key') : ''; };
+  const focusOn = (key) => {
+    const n = key ? card.querySelector(`[data-st-key="${key}"]`) : null;
+    if (!n) return false;
+    (n.matches('button, input') ? n : n.querySelector('input, button') || n).focus();
+    return true;
+  };
+
+  const drawList = (rows) => {
+    const held = focusKey();
+    for (const d of listOwned) { try { d.dispose(); } catch { /* gone */ } }
+    listOwned = [];
+    fields = new Map();
+    list.replaceChildren();
+    for (const r of rows) {
+      const t = r.task;
+      const start = r.next && stHomeCanOpen(t, stHomeHas(data, t));
+      const row = block(list, `st-home__task${r.done ? ' st-home__task--done' : ''}${start ? ' st-home__task--next' : ''}`, { attrs: { role: 'listitem', 'data-task-id': String(t.id), 'data-name': t.title } });
+      block(row, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true', title: 'Drag to reorder' } });
+      const tick = ui.createIconButton(row, { id: `study.home.tick.${t.id}`, icon: r.done ? 'circle-check' : 'circle', title: t.title, size: 'sm', command: 'study.home.tickTask', args: [t.id] });
+      tick.setAttribute('aria-pressed', r.done ? 'true' : 'false');
+      tick.classList.add('st-home__tick');
+      tick.setAttribute('data-st-key', `tick:${t.id}`);
+      block(row, 'st-home__words', { tag: 'span', text: t.title });
+      const mins = ui.createNumberField(row, {
+        id: `study.home.minutes.${t.id}`, label: `Minutes for ${t.title}`, value: r.minutes, min: 0, max: 1440, step: 5, unit: 'min',
+        hint: r.done ? 'The minutes it took.' : 'The minutes it is planned at.',
+        onChange: (n) => run('study.home.taskMinutes', t.id, n === null ? 0 : n),
+      });
+      mins.element.classList.add('st-home__mins');
+      mins.element.setAttribute('data-st-key', `min:${t.id}`);
+      fields.set(t.id, mins);
+      listOwned.push(mins);
+      if (start) {
+        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: 'primary', size: 'sm', title: `Open what "${t.title}" works on.`, command: 'study.home.openTask', args: [t.id] });
+        go.setAttribute('aria-label', `Start: ${t.title}`);
+        go.setAttribute('data-st-key', `start:${t.id}`);
+      }
+      const more = ui.createIconButton(row, { id: `study.home.more.${t.id}`, icon: 'ellipsis', title: `More Actions: ${t.title}`, size: 'sm', command: 'study.home.taskMenu', args: [t.id] });
+      more.setAttribute('aria-haspopup', 'menu');
+      more.setAttribute('data-st-key', `more:${t.id}`);
+    }
+    list.hidden = !rows.length;
+    reorder.refresh();
+    if (held && !card.contains(document.activeElement)) { if (!focusOn(held)) focusOn('add'); }
+  };
+
+  const drawCarried = (tasks) => {
+    const held = focusKey();
+    carryHost.replaceChildren();
+    carryHost.hidden = !tasks.length;
+    for (const t of tasks) {
+      const row = block(carryHost, 'st-home__carry');
+      block(row, 'st-home__carryfrom', { tag: 'span', text: stHomeFrom(t.date, today) });
+      block(row, 'st-home__carrywords', { tag: 'span', text: t.title });
+      const to = ui.createButton(row, { id: `study.home.carry.today.${t.id}`, label: 'Move to Today', icon: 'calendar-check', size: 'sm', title: `Put "${t.title}" among today's tasks.`, command: 'study.home.moveTask', args: [t.id, 'today'] });
+      to.setAttribute('aria-label', `Move to Today: ${t.title}`);
+      to.setAttribute('data-st-key', `carry:${t.id}`);
+      const tm = ui.createButton(row, { id: `study.home.carry.tomorrow.${t.id}`, label: 'Tomorrow', icon: 'arrow-right', kind: 'ghost', size: 'sm', title: `Put "${t.title}" on tomorrow.`, command: 'study.home.moveTask', args: [t.id, 'tomorrow'] });
+      tm.setAttribute('aria-label', `Tomorrow: ${t.title}`);
+      tm.setAttribute('data-st-key', `carrytm:${t.id}`);
+    }
+    if (held && held.startsWith('carry') && !card.contains(document.activeElement)) { if (!focusOn(held)) focusOn('add'); }
+  };
+
+  const drawSoFar = (rows) => {
+    sofar.replaceChildren();
+    block(sofar, 'st-home__sofarh', { text: 'So far', attrs: { role: 'heading', 'aria-level': '2' } });
+    for (const r of rows) {
+      const row = block(sofar, 'st-home__sofarrow');
+      const words = block(row, 'st-home__sofarwords');
+      block(words, 'st-home__sofarlabel', { tag: 'span', text: r.label });
+      block(words, 'st-home__sofarfig', { tag: 'span', text: ` ${r.figure}` });
+      const bar = block(row, 'st-home__sofarbar', { attrs: { 'aria-hidden': 'true' } });
+      // The bars fill from their base the first time the page is drawn, and only then.
+      block(bar, filled ? '' : 'px-fill-x', { tag: 'span' }).style.width = `${Math.round(r.part * 100)}%`;
+    }
+    filled = true;
+  };
+
+  const drawClosed = (c) => {
+    closed.replaceChildren();
+    closed.hidden = !c;
+    if (!c) return;
+    block(closed, 'st-home__closedh', { text: 'Done for today', attrs: { role: 'heading', 'aria-level': '2' } });
+    block(closed, 'st-home__closedline', { text: c.done });
+    if (c.tomorrow) block(closed, 'st-home__closedtm', { text: c.tomorrow });
+  };
+
+  const drawNotes = (partial) => {
+    note.replaceChildren();
+    note.hidden = !partial.length;
+    for (const p of partial) {
+      const line = block(note, 'st-home__note', { attrs: { role: 'status' } });
+      block(line, 'st-home__notewords', { tag: 'span', text: `${p.name || 'A plan'} could not be read in full. ${p.note || ''}`.trim() });
+      ui.createButton(line, { id: `study.home.importAgain.${p.key}`, label: 'Try Again', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'Read it again from its page and databases.', command: 'study.record.importAgain' });
+    }
+  };
+
+  const drawEmpty = (state) => {
+    head.replaceChildren();
+    ui.createPageHeader(head, { title: 'Study', front: true });
+    empty.replaceChildren();
+    const words = state === 'noSubject' ? 'No subject yet. A subject holds an exam\'s papers and your work on them.'
+      : state === 'waiting' ? 'Reading the plan…'
+      : state === 'partial' ? 'The plan is not on Home yet.'
+      : 'No plan yet. A plan gives each day its paper and its tasks.';
+    block(empty, 'st-home__emptywords', { text: words, attrs: { role: 'status' } });
+    if (state === 'noSubject') ui.createButton(empty, { id: 'study.home.newSubject', label: 'New Subject…', icon: 'plus', title: 'A subject: its papers, their files and your notes.', command: 'study.newSubject' });
+    else if (state === 'noPlan') ui.createButton(empty, { id: 'study.home.newPlan', label: 'New Plan…', icon: 'calendar-plus', title: 'A plan: the exam\'s date, your week and the phases.', command: 'study.newPlan' });
+  };
+
+  // ── The form of Add Task ──
+  const closeForm = (refocus) => {
+    if (!form) return;
+    for (const d of form.owned) { try { d.dispose(); } catch { /* gone */ } }
+    form = null;
+    formHost.replaceChildren();
+    formHost.hidden = true;
+    if (refocus) focusOn('add');
+  };
+  const openForm = () => {
+    if (!data || data.state !== 'plan') return false;
+    if (form) { form.titleInput.focus(); return true; }
+    formHost.hidden = false;
+    const box = block(formHost, 'st-home__form', { attrs: { role: 'group', 'aria-label': `New task, ${stHomeDayName(shown, today).toLowerCase()}` } });
+    const title = ui.createInput(box, { id: 'study.home.add.title', label: 'Task title', placeholder: 'What to do' });
+    title.element.classList.add('st-home__formtitle');
+    const titleInput = title.element.querySelector('input');
+    const eff = stDayEffective(data.plan, shown);
+    const paper = ui.createDropdown(box, { id: 'study.home.add.paper', ariaLabel: 'Paper', selected: String(stHomePaperOfDay(eff, data.tasksByDate.get(shown) || []) || 0), items: [{ value: '0', label: 'No paper' }, ...data.papers.filter((p) => !p.removed).map((p) => ({ value: String(p.id), label: p.name }))] });
+    const kind = ui.createDropdown(box, { id: 'study.home.add.kind', ariaLabel: 'Kind of task', selected: 'other', items: ST_TASK_KINDS.map((k) => ({ value: k, label: ST_HOME_KIND_WORDS[k] || k })) });
+    const minutes = ui.createNumberField(box, { id: 'study.home.add.minutes', label: 'Minutes', min: 0, max: 1440, step: 5, unit: 'min', onSubmit: () => void commit() });
+    const acts = block(box, 'st-home__formacts');
+    ui.createButton(acts, { id: 'study.home.add.commit', label: 'Add', icon: 'check', size: 'sm', title: 'Add the task to the day.', command: 'study.home.addTask', args: ['commit'] });
+    ui.createButton(acts, { id: 'study.home.add.cancel', label: 'Cancel', icon: 'x', kind: 'ghost', size: 'sm', command: 'study.home.addTask', args: ['cancel'] });
+    const why = block(box, 'st-home__formwhy', { attrs: { role: 'alert' } });
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeForm(true); }
+      else if (e.key === 'Enter' && e.target === titleInput) { e.preventDefault(); void commit(); }
+    };
+    box.addEventListener('keydown', onKey);
+    form = { box, title, titleInput, paper, kind, minutes, why, date: shown, owned: [title, minutes, paper, kind, { dispose: () => box.removeEventListener('keydown', onKey) }] };
+    titleInput.focus();
+    return true;
+  };
+  const commit = async () => {
+    if (!form || form.busy) return false;
+    const task = stHomeDraftTask({ title: form.title.value, kind: form.kind.value, paperId: form.paper.value, minutes: form.minutes.value });
+    if (!task) {
+      form.why.textContent = 'A task needs a title.';
+      form.titleInput.setAttribute('aria-invalid', 'true');
+      form.titleInput.focus();
+      return false;
+    }
+    form.busy = true;
+    const made = await stRecTaskAdd(data.plan.id, form.date, task).catch(() => null);
+    if (ctx.disposed()) return false;
+    if (!made) { form.busy = false; form.why.textContent = 'The task could not be added.'; return false; }
+    closeForm(true);
+    say(`${task.title} added.`);
+    return true;
+  };
+
+  // ── The task menu ──
+  const menu = (taskId) => {
+    const row = rowsOf().find((n) => n.getAttribute('data-task-id') === String(taskId));
+    const task = data && data.state === 'plan' ? (data.tasksByDate.get(shown) || []).find((t) => t.id === taskId) : null;
+    if (!row || !task) return false;
+    const tomorrow = stPlanAddDays(today, 1);
+    const items = [
+      ...(stHomeCanOpen(task, stHomeHas(data, task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id) }] : []),
+      { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { const f = fields.get(task.id); if (f && !ctx.disposed()) f.focus(); }, 60); } },
+      { separator: true },
+      ...reorder.menuItems(row),
+      { separator: true },
+      ...(task.date !== today ? [{ label: 'Move to Today', icon: 'calendar-check', onSelect: () => run('study.home.moveTask', task.id, 'today') }] : []),
+      ...(task.date !== tomorrow ? [{ label: 'Move to Tomorrow', icon: 'arrow-right', onSelect: () => run('study.home.moveTask', task.id, 'tomorrow') }] : []),
+      { label: 'Move to…', icon: 'calendar', onSelect: () => run('study.home.moveTask', task.id) },
+      { separator: true },
+      { label: 'Remove', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveTask(task.id) },
+    ];
+    ui.showContextMenu(row.querySelector(`[data-st-key="more:${taskId}"]`) || row, items);
+    return true;
+  };
+
+  // ── Drawing ──
+  const draw = () => {
+    if (!data) return;
+    const isPlan = data.state === 'plan';
+    main.hidden = !isPlan;
+    empty.hidden = isPlan;
+    part('notes', data.partial, () => drawNotes(data.partial));
+    if (!isPlan) { closeForm(false); part('head', ['empty', data.state], () => drawEmpty(data.state)); return; }
+    const plan = data.plan;
+    const week = stDayWeek(plan, today);
+    if (!week.some((d) => d.date === shown)) shown = today;
+    const tasks = data.tasksByDate.get(shown) || [];
+    const eff = stDayEffective(plan, shown);
+    const line = stHomeExamLine(plan, today, data.hoursWeek);
+    part('head', [data.subject.name, plan.name, line, data.others.map((p) => [p.id, p.name])], () => drawHead(line));
+    const w = stHomeWeeks(plan, today);
+    part('weeks', w, () => drawWeeks(w));
+    const days = stHomeStrip(plan, today, data.tasksByDate, paperName);
+    part('strip', [days, shown], () => {
+      if (strip) { strip.update(days, shown); return; }
+      strip = ui.createDayStrip(stripHost, { id: 'study.home.days', label: 'Days, Monday to Sunday', days, value: shown, onChange: (date) => { shown = date; closeForm(false); draw(); } });
+      ctx.add(strip);
+    });
+    const rows = stHomeRows(tasks);
+    const isToday = shown === today;
+    const c = isToday && stDayClosed(tasks) ? stHomeClosed(plan, today, tasks, data.tasksByDate, paperName) : null;
+    part('closed', c, () => drawClosed(c));
+    part('dayline', [shown, today, eff, stHomeDayLine(eff, tasks, today)], () => drawDayline(eff, tasks));
+    const paperIds = stHomePapersOfDay(eff, tasks);
+    part('papers', paperIds, () => drawPapers(paperIds));
+    // A field he is typing in is not drawn over: the rows wait for it.
+    const a = document.activeElement;
+    const typing = [...fields.values()].some((f) => f.input === a && a.value.trim() !== (f.value === null ? '' : String(f.value)));
+    if (typing) schedule(600);
+    else part('list', [shown, rows.map((r) => [r.task.id, r.task.title, r.done, r.minutes, r.next && stHomeCanOpen(r.task, stHomeHas(data, r.task))])], () => drawList(rows));
+    const offWords = eff.off && !tasks.length ? (eff.breakName ? `A day off: ${eff.breakName}. Nothing is planned.` : 'A day off. Nothing is planned.') : !tasks.length ? 'No tasks on this day yet.' : '';
+    part('none', offWords, () => { none.textContent = offWords; none.hidden = !offWords; });
+    const carried = isToday ? data.carried : [];
+    part('carried', [today, carried.map((t) => [t.id, t.title, t.date])], () => drawCarried(carried));
+    const far = stHomeSoFar(data.soFar, stHomeTools(data.papers));
+    part('sofar', far, () => drawSoFar(far));
+  };
+
+  let timer = 0;
+  let loading = false;
+  let again = false;
+  const load = async () => {
+    if (loading) { again = true; return; }
+    loading = true;
+    try {
+      do {
+        again = false;
+        today = stPlanToday();
+        const next = await stHomeLoad(today, _stHome.planId).catch((err) => { if (!stIsStopped(err)) console.warn('[Study] Home could not be read:', err && err.message); return null; });
+        if (ctx.disposed()) return;
+        if (next) { data = next; draw(); }
+      } while (again && !ctx.disposed());
+    } finally { loading = false; }
+  };
+  function schedule(delay = 40) {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (!ctx.disposed()) void load(); }, delay);
+  }
+
+  const view = { openForm, commit, cancel: () => { closeForm(true); return true; }, menu, planId: () => (data && data.plan ? data.plan.id : 0), ready: () => !!data };
+  _stHome.view = view;
+  // The tools' reports ("So far", a task's Start) are read once something shows them.
+  stProgressWant();
+  const offs = [onRecordChanged(() => schedule()), onDataChanged(() => schedule()), bus.on('progress', () => schedule()), stAtEachNewDay(() => { shown = stPlanToday(); schedule(0); })];
+  ctx.add({
+    dispose: () => {
+      clearTimeout(timer);
+      for (const off of offs) stOff(off);
+      for (const d of listOwned) { try { d.dispose(); } catch { /* gone */ } }
+      for (const c of cards.values()) c.dispose();
+      closeForm(false);
+      if (_stHome.view === view) _stHome.view = null;
+    },
+  });
+  await load();
 }
 
-/** The Home page on screen: what its commands reach (null while none is drawn). */
-let _stHome = null;
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 61a: THE PAPER CARD — a paper's name and its doors
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// One paper, given by its id, as every screen shows it: its name as a
+// heading and a row of doors, each a way into the paper's work. Guide and
+// Source are its files (st_paper_files), Notes its page in the subject's
+// Notes, and one door for each tool that reports work on the paper through
+// the progress seam (28-progress.js), named as the tool names its work
+// ("Problems", "Cards"). A door is there only while something is behind it:
+// no file, no door; the tool turned off, its door goes at once and comes
+// back with the tool. Study names no tool here: a door's word, its figure
+// and what it opens are the provider's.
+//
+// The card is self-contained: stPaperCard(host, paperId) draws itself from
+// the record and draws again when the record or the tools' reports change.
+// Home uses it; the Plan and the Papers screens are to use the same.
 
-/** Home's calendar: 'prev', 'next' or 'today'. */
-function stCmdHomeShow(what) {
-  if (!_stHome) return false;
-  _stHome.show(String(what || ''));
+/** The groups of a tool's items that are a paper's (as Progress matches them: by name, then Also Called). */
+function stPaperGroups(paper, providerGroups) {
+  if (!paper) return [];
+  return stProgressMatch([{ name: paper.name, also: paper.alsoCalled }], providerGroups || []).matched[0] || [];
+}
+
+/**
+ * A paper's doors, in their order: [{ door: 'guide' | 'source' | 'notes' |
+ * 'tool', ref (the file's id, or the provider's), label, icon, figure,
+ * figureLabel, hint }]. `files` are the paper's (stRecPaperFiles),
+ * `providers` the tools' reports ([{ id, name, canOpen, groups }]). Only a
+ * door with something behind it is in the list.
+ */
+function stPaperDoors(paper, files, providers = []) {
+  if (!paper) return [];
+  const out = [];
+  const list = files || [];
+  const guide = list.find((f) => f.kind === 'guide' && f.path);
+  if (guide) {
+    const pages = Number(guide.pages) || Number(paper.guidePages) || 0;
+    const at = Math.max(1, Math.min(pages || Infinity, Number(guide.pageReached) || 1));
+    out.push({ door: 'guide', ref: guide.id, label: 'Guide', icon: 'book-open', figure: pages ? `p. ${at} of ${pages}` : '', figureLabel: pages ? `page ${at} of ${pages}` : '', hint: `Open the guide of ${paper.name}${pages ? ` at page ${at}` : ''}.` });
+  }
+  const source = list.find((f) => f.kind === 'source' && f.path);
+  if (source) out.push({ door: 'source', ref: source.id, label: 'Source', icon: 'file-text', figure: '', figureLabel: '', hint: `Open the source of ${paper.name}.` });
+  const notesFile = list.find((f) => f.kind === 'notes' && f.pageId);
+  if (paper.notesPageId || notesFile) out.push({ door: 'notes', ref: paper.notesPageId || notesFile.pageId, label: 'Notes', icon: 'pencil', figure: '', figureLabel: '', hint: `Open your notes on ${paper.name}.` });
+  for (const p of providers || []) {
+    if (!p || !p.canOpen) continue;
+    const mine = stPaperGroups(paper, p.groups);
+    const counts = mine.reduce((a, g) => stProgressAdd(a, stProgressCountsOf(g)), stProgressZero());
+    const total = counts[0] + counts[1] + counts[2] + counts[3];
+    if (!total) continue;
+    out.push({ door: 'tool', ref: p.id, label: p.name, icon: 'square-pen', figure: `${counts[0]} of ${total}`, figureLabel: `${counts[0]} right of ${total}`, hint: `Open ${p.name.toLowerCase()} of ${paper.name}.` });
+  }
+  return out;
+}
+
+/** The tools' reports as stPaperDoors takes them: each with its name, its groups and whether it can open its work. */
+function stPaperProviders() {
+  return [..._stProgressProviders.values()].map(({ provider, groups }) => ({
+    id: provider.id, name: String(provider.displayName || provider.id),
+    canOpen: typeof provider.openWork === 'function' || typeof provider.open === 'function',
+    groups: groups || [],
+  }));
+}
+
+/** A paper with its files and doors, read now: { paper, files, doors }, or null when Study has no such paper. */
+async function stPaperCardData(paperId) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return null;
+  const files = await stRecPaperFiles(paper.subjectId, paper.id);
+  return { paper, files, doors: stPaperDoors(paper, files, stPaperProviders()) };
+}
+
+/** Open a file of a paper, at a page when one is given. */
+async function stPaperOpenFile(file, page = 0) {
+  const path = file && file.path ? stSubjectFolderPath(file.path) : '';
+  if (!path) return false;
+  await _api.editors.openFileEditor(stUriOf(path), page > 0 ? { reveal: { page } } : {});
   return true;
 }
 
-/** The menu of one subject's work on one day, opened at its button on Home. */
-function stCmdHomeDay(planId, date) {
-  if (!_stHome) return false;
-  return _stHome.day(Number(planId) || 0, String(date || ''));
+/**
+ * Open a tool on a paper's work: the provider's openWork with the paper's
+ * groups (and what a task adds: a range, a count, the hard ones), else its
+ * open on the items not yet done. `providerId` left out: each provider in
+ * turn. Resolves false when no tool took it.
+ */
+async function stPaperOpenTool(paper, providerId = '', more = {}) {
+  for (const [id, { provider, groups }] of _stProgressProviders) {
+    if (providerId && id !== String(providerId)) continue;
+    const mine = [...new Set(stPaperGroups(paper, groups).map((g) => String(g.group ?? '')).filter(Boolean))];
+    if (!mine.length) continue;
+    try {
+      if (typeof provider.openWork === 'function' && (await provider.openWork({ what: 'problems', groups: mine, title: paper.name, ...more })) === true) return true;
+      if (typeof provider.open === 'function' && !Object.keys(more).length && (await provider.open(mine, 'rest')) !== false) return true;
+    } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
+  }
+  return false;
 }
 
-async function renderHome(host, route, ctx) {
-  const ui = _api.ui;
-  const page = ui.createBlock(host, 'div', { className: 'st-home' });
-  const inner = ui.createBlock(page, 'div', { className: 'st-home__in' });
-  const view = { mode: 'week', anchor: '' };
-  let parts = [];
-  let drawn = '';
-  let first = true;
-  let dragged = false;
-  const chips = new Map();
-  stProgressWant();
-
-  const say = ui.createBlock(page, 'div', { className: 'st-sr', attrs: { role: 'status', 'aria-live': 'polite' } });
-  const tell = (text) => { say.textContent = ''; say.textContent = text; };
-
-  const act = async (run, done) => {
-    try {
-      const ok = await run();
-      tell(ok ? done : 'Nothing was changed.');
-    } catch (err) {
-      if (!stIsStopped(err)) { console.warn('[Study] the day could not be changed:', err && err.message); tell('The day could not be changed.'); }
-    }
-  };
-
-  const dayMenu = (anchor, item) => {
-    const words = stPlanDateWords(item.date);
-    const items = [
-      { label: 'Move One Day Earlier', icon: 'arrow-left', disabled: item.past || stPlanAddDays(item.date, -1) < stPlanToday(), onSelect: () => void act(() => stHomeMoveDay(item.planId, item.date, stPlanAddDays(item.date, -1)), `${item.subject.name}: ${words} and the day before changed places.`) },
-      { label: 'Move One Day Later', icon: 'arrow-right', disabled: item.past, onSelect: () => void act(() => stHomeMoveDay(item.planId, item.date, stPlanAddDays(item.date, 1)), `${item.subject.name}: ${words} and the day after changed places.`) },
-      { label: 'Push to the Next Free Day', icon: 'chevrons-right', disabled: item.past || !(item.planned > 0) || !stHomeCanPush(item.planId, item.date), tooltip: 'This day is taken off and its work, and the work of the days after it, moves on a day, up to the next day with no hours.', onSelect: () => void act(() => stHomePushDay(item.planId, item.date), `${item.subject.name}: ${words} is a rest day and its work moved on.`) },
-      { label: 'Take the Day Off', icon: 'moon', disabled: item.past || !(item.planned > 0), onSelect: () => void act(() => stHomeDayOff(item.planId, item.date), `${item.subject.name}: ${words} is a rest day.`) },
-      { label: 'Set Hours…', icon: 'clock', disabled: item.past, onSelect: async () => {
-        const typed = await _api.window.showInputBox({ title: `${item.subject.name}, ${words}`, prompt: `Hours in the ${_stPlans.get(item.planId)?.rules?.following || 'Standard'} plan`, value: String(item.planned || 0) });
-        if (typed === undefined) return;
-        const n = Number(String(typed).replace(',', '.'));
-        if (!Number.isFinite(n) || n < 0 || n > 24) { tell('Hours are a number from 0 to 24.'); return; }
-        await act(() => stHomeSetHours(item.planId, item.date, n), `${item.subject.name}: ${words} is ${stHomeHours(n)}.`);
-      } },
-      { separator: true },
-      { label: 'Open Plan', icon: 'calendar', onSelect: () => void stOpenPlan(item.planId) },
-    ];
-    ui.showContextMenu(anchor, items, { anchorPosition: 'below' });
-  };
-
-  /** One subject's work on one day: a button (its menu), and something to drag to another day. */
-  const chip = (cell, item, { detail }) => {
-    const off = !(item.planned > 0);
-    const hours = off ? (item.type && item.type !== 'Study' ? item.type : 'Rest') : stHomeHours(item.planned);
-    const name = [item.subject.name, stPlanDateWords(item.date), off ? hours : `${hours} planned`, item.phase || '', item.done > 0 ? `${stHomeHours(item.done)} done` : '', item.edited ? 'changed by you' : ''].filter(Boolean).join(', ');
-    const btn = ui.createButton(cell, { id: `study.home.day.${item.planId}.${item.date}`, label: item.subject.name, icon: 'circle', kind: 'ghost', size: 'sm', title: name, command: 'study.home.day', args: [item.planId, item.date] });
-    btn.classList.add('st-home__chip', `st-home__chip--h${item.subject.hue}`);
-    if (off) btn.classList.add('st-home__chip--off');
-    if (item.past) btn.classList.add('st-home__chip--past');
-    btn.setAttribute('aria-label', name);
-    btn.setAttribute('aria-haspopup', 'menu');
-    ui.createBlock(btn, 'span', { className: 'st-home__chiphours', text: item.done > 0 ? `${stHomeHours(item.done)} of ${stPlanH(item.planned)}` : hours });
-    chips.set(`${item.planId}.${item.date}`, { btn, item });
-    if (detail && item.phase && !off) ui.createBlock(cell, 'div', { className: 'st-home__chipphase', text: item.phase });
-    if (!item.past) {
-      parts.push(ui.onDragPress(btn, (down) => {
-        if (down.button) return;
-        const x0 = down.clientX; const y0 = down.clientY;
-        let over = null; let moving = false;
-        const cellAt = (x, y) => { const n = document.elementFromPoint(x, y); const c = n && n.closest ? n.closest('.st-home__cell') : null; return c && page.contains(c) && c.dataset.date && c.dataset.date >= stPlanToday() ? c : null; };
-        const move = (e) => {
-          if (!moving && Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
-          moving = true; btn.classList.add('st-home__chip--drag');
-          const c = cellAt(e.clientX, e.clientY);
-          if (c !== over) { if (over) over.classList.remove('st-home__cell--drop'); over = c; if (over) over.classList.add('st-home__cell--drop'); }
-        };
-        const up = () => {
-          document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
-          btn.classList.remove('st-home__chip--drag');
-          if (over) over.classList.remove('st-home__cell--drop');
-          if (!moving) return;
-          dragged = true; setTimeout(() => { dragged = false; }, 0);  // the press that ended a drag opens no menu
-          const to = over ? over.dataset.date : '';
-          if (to && to !== item.date) void act(() => stHomeMoveDay(item.planId, item.date, to), `${item.subject.name}: ${stPlanDateWords(item.date)} and ${stPlanDateWords(to)} changed places.`);
-        };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
-      }, { hold: true }));
-    }
-    return btn;
-  };
-
-  function paint() {
-    if (ctx.disposed()) return;
-    const today = stPlanToday();
-    const m = stHomeModel(today);
-    if (!view.anchor) view.anchor = today;
-    const key = JSON.stringify([today, view, m.subjects, [...m.byDate]]);
-    if (key === drawn) return;
-    drawn = key;
-    const active = document.activeElement;
-    const focusedId = inner.contains(active) ? (active.closest('[data-px-id]') || active).getAttribute('data-px-id') : '';
-    const scroll = page.scrollTop;
-    for (const p of parts) { try { p.dispose(); } catch { /* noop */ } }
-    parts = [];
-    chips.clear();
-    inner.replaceChildren();
-    let order = 0;
-    const settle = (node) => { if (first) { node.classList.add('px-settle'); node.style.setProperty('--px-i', String(order++)); } return node; };
-
-    if (!m.subjects.length) {
-      ui.createPageHeader(inner, { front: true, title: 'Study' });
-      ui.createEmptyState(inner, { icon: 'px-study', headline: 'No subject yet.', hint: 'A subject holds what you study for one exam: its units, its questions, its plan and the record of your work.', action: { id: 'study.home.newSubject', label: 'New Subject…', command: 'study.newSubject' } });
-      first = false;
-      return;
-    }
-
-    // ── The head: the day, the hours it asks for, and the exam nearest.
-    const planned = m.subjects.reduce((t, s) => t + (s.plan && s.plan.today ? s.plan.today.planned : 0), 0);
-    const doneToday = m.subjects.reduce((t, s) => t + (s.plan && s.plan.today ? s.plan.today.done : 0), 0);
-    const head = settle(ui.createBlock(inner, 'header', { className: 'st-home__head' }));
-    const hours = planned > 0 ? stHomeHours(planned).replace(' h', planned === 1 ? ' hour' : ' hours') : 'a free day';
-    ui.createPageHeader(head, { front: true, title: `Today, ${hours}`, subtitle: [stPlanDateWords(today, { year: true, long: true }), planned > 0 ? (doneToday > 0 ? `${stHomeHours(doneToday)} done so far` : 'nothing done yet') : ''].filter(Boolean).join(' · ') });
-    const exams = m.subjects.filter((s) => s.plan && s.plan.daysLeft >= 0).sort((a, b) => a.plan.daysLeft - b.plan.daysLeft);
-    if (exams.length) {
-      const next = exams[0];
-      const count = ui.createBlock(head, 'div', { className: 'st-home__count', attrs: { role: 'group', 'aria-label': `${next.plan.daysLeft} ${next.plan.daysLeft === 1 ? 'day' : 'days'} to the ${next.name} exam` } });
-      ui.createBlock(count, 'span', { className: 'st-home__countn', text: String(next.plan.daysLeft) });
-      ui.createBlock(count, 'span', { className: 'st-home__countw', text: `${next.plan.daysLeft === 1 ? 'day' : 'days'} to ${next.name}` });
-    }
-
-    // ── Today: a card per subject, each line opening the thing to work on.
-    const todaySec = settle(ui.createBlock(inner, 'section', { className: 'st-home__today', attrs: { 'aria-label': 'Today' } }));
-    for (const s of m.subjects) {
-      const card = ui.createBlock(todaySec, 'section', { className: `st-home__card st-home__card--h${s.hue}`, attrs: { 'aria-label': s.name } });
-      const top = ui.createBlock(card, 'div', { className: 'st-home__cardtop' });
-      const names = ui.createBlock(top, 'div', { className: 'st-home__cardnames' });
-      ui.createBlock(names, 'div', { className: 'st-home__cardname', text: s.name, attrs: { role: 'heading', 'aria-level': '2' } });
-      let line = '';
-      if (s.plan && s.plan.today) {
-        const t = s.plan.today;
-        line = t.planned > 0 ? [`${stHomeHours(t.planned)} planned`, t.phase, t.done > 0 ? `${stHomeHours(t.done)} done` : ''].filter(Boolean).join(' · ') : `${t.type && t.type !== 'Study' ? t.type : 'Rest'} day`;
-      } else if (s.plan) line = s.plan.daysLeft < 0 ? 'The exam has passed.' : 'The plan has not started yet.';
-      else if (s.waiting) line = 'Working out the plan…';
-      else line = 'No plan yet.';
-      ui.createBlock(names, 'div', { className: 'st-home__cardline', text: line });
-      if (s.plan) {
-        const b = s.plan.behind;
-        const where = b > 0.25 ? { text: `${stHomeHours(b)} behind`, cls: 'behind' } : b < -0.25 ? { text: `${stHomeHours(-b)} ahead`, cls: 'ahead' } : { text: 'On track', cls: 'on' };
-        ui.createBlock(top, 'span', { className: `st-home__where st-home__where--${where.cls}`, text: where.text, attrs: { title: `Hours done against the ${s.plan.following} plan, up to yesterday.` } });
-      }
-      if (s.plan && s.plan.today && s.plan.today.planned > 0) {
-        const t = s.plan.today;
-        const bar = ui.createBlock(card, 'div', { className: 'st-home__bar', attrs: { role: 'img', 'aria-label': `${stHomeHours(t.done)} of ${stHomeHours(t.planned)} done today` } });
-        const fill = ui.createBlock(bar, 'span', { className: first ? 'px-fill-x' : '' });
-        fill.style.width = `${Math.min(100, Math.round((t.done / t.planned) * 100))}%`;
-      }
-      // The weekly look back: what slipped last week, and his choice of what to do with it. Nothing moves by itself.
-      const look = s.plan ? s.plan.lookBack : null;
-      if (look && look.slipped >= 0.5) {
-        const box = ui.createBlock(card, 'div', { className: 'st-home__look', attrs: { role: 'group', 'aria-label': `Last week, ${s.name}` } });
-        ui.createBlock(box, 'div', { className: 'st-home__looktext', text: `Last week: ${stHomeHours(look.done)} done of ${stHomeHours(look.planned)} planned. ${stHomeHours(look.slipped)} slipped.` });
-        const offers = ui.createBlock(box, 'div', { className: 'st-home__acts' });
-        if (look.spread.length) ui.createButton(offers, { id: `study.home.absorb.spread.${s.id}`, label: 'Spread Over This Week', icon: 'chevrons-right', kind: 'ghost', size: 'sm', title: `Adds ${stHomeHours(look.slipped)} in equal parts to this week's ${look.spread.length} study ${look.spread.length === 1 ? 'day' : 'days'} still to come.`, command: 'study.home.absorb', args: [s.plan.id, 'spread'] });
-        if (look.free) ui.createButton(offers, { id: `study.home.absorb.free.${s.id}`, label: 'Put on the Next Free Day', icon: 'calendar-plus', kind: 'ghost', size: 'sm', title: `Makes ${stPlanDateWords(look.free)} a catch-up day of ${stHomeHours(look.slipped)}.`, command: 'study.home.absorb', args: [s.plan.id, 'free'] });
-        ui.createButton(offers, { id: `study.home.absorb.none.${s.id}`, label: 'Let It Go', icon: 'x', kind: 'ghost', size: 'sm', title: 'Changes nothing in the plan. The hours stay counted as behind.', command: 'study.home.absorb', args: [s.plan.id, 'none'] });
-      }
-      // The plan's tasks: where today is in it, what was left from the days before, and today's, each ticked when done.
-      const tasks = s.plan ? s.plan.tasks : [];
-      const carry = s.plan ? s.plan.carry : [];
-      if (tasks.length || carry.length) stHomeTaskList(ui, card, s, today, (d) => parts.push(d));
-      const list = ui.createBlock(card, 'div', { className: 'st-home__work', attrs: { role: 'group', 'aria-label': `Work on, ${s.name}` } });
-      if (tasks.length) list.hidden = true;
-      else if (s.blocks.length) {
-        ui.createBlock(list, 'div', { className: 'st-home__worklabel', text: 'Work on today, the weakest first' });
-        s.blocks.forEach((b, n) => {
-          const kindWord = b.kind.toLowerCase();
-          const what = `${b.n} ${b.n === 1 ? kindWord.replace(/s$/, '') : kindWord} ${b.word}${b.minutes ? `, about ${b.minutes} min` : ''}`;
-          const mine = b.kindId === ST_PROGRESS_QUESTIONS;
-          const run = mine ? { command: 'study.studySubject', args: [s.id, b.unit, b.state] }
-            : b.canOpen ? { command: 'study.openProgress', args: [s.id, { provider: b.kindId, groups: b.groups, state: b.state }] }
-              : { command: 'study.openUnit', args: [s.id, b.rowId] };
-          const row = ui.createButton(list, { id: `study.home.block.${s.id}.${n}`, label: b.unit, icon: 'play', kind: 'ghost', title: `Start: ${b.unit}, ${what}.`, ...run });
-          row.classList.add('st-home__unit', `st-home__unit--${b.state}`);
-          ui.createBlock(row, 'span', { className: 'st-home__unitwords', text: what });
-        });
-      } else {
-        if (s.units.length) ui.createBlock(list, 'div', { className: 'st-home__worklabel', text: 'Nothing is wrong or waiting. Open a unit to go on.' });
-        for (const u of s.units) {
-          const row = ui.createButton(list, { id: `study.home.unit.${s.id}.${u.rowId}`, label: u.name, icon: 'book-open', kind: 'ghost', title: `Open ${u.name}: ${u.words}.`, command: 'study.openUnit', args: [s.id, u.rowId] });
-          row.classList.add('st-home__unit');
-          ui.createBlock(row, 'span', { className: 'st-home__unitwords', text: u.words });
-        }
-      }
-      const acts = ui.createBlock(card, 'div', { className: 'st-home__acts' });
-      // The main button: the first task not done, opened where it is worked; a session when there is none.
-      const next = [...carry, ...tasks].find((t) => !t.done && stTodayTarget(t.task));
-      ui.createButton(acts, { id: `study.home.study.${s.id}`, label: 'Study', icon: 'play', kind: 'primary', title: next ? `Open the next task: ${next.task}.` : `Start a session on ${s.name}.`, command: 'study.home.start', args: [s.id] });
-      ui.createButton(acts, { id: `study.home.progress.${s.id}`, label: 'Progress', icon: 'bar-chart-3', kind: 'ghost', title: `What you know of ${s.name}, unit by unit.`, command: 'study.openProgress', args: [s.id] });
-      if (s.plan) ui.createButton(acts, { id: `study.home.plan.${s.id}`, label: 'Plan', icon: 'calendar', kind: 'ghost', title: `The rules of ${s.plan.name}: its week, its phases, the three plans.`, command: 'study.openPlan', args: [{ planId: s.plan.id }] });
-      else if (!s.waiting) ui.createButton(acts, { id: `study.home.newPlan.${s.id}`, label: 'New Plan…', icon: 'calendar-plus', kind: 'ghost', command: 'study.newPlan', args: [s.id] });
-    }
-
-    // ── The plan, every subject on one calendar.
-    if (m.byDate.size) {
-      const cal = settle(ui.createBlock(inner, 'section', { className: 'st-home__cal', attrs: { 'aria-label': 'The plan' } }));
-      const bar = ui.createBlock(cal, 'div', { className: 'st-home__calbar' });
-      const week = view.mode === 'week';
-      const start = week ? stHomeMonday(view.anchor) : stHomeMonthStart(view.anchor);
-      const label = week
-        ? stPlanSpanWords(start, stPlanAddDays(start, 6))
-        : `${ST_HOME_MONTHS[Number(start.slice(5, 7)) - 1]} ${start.slice(0, 4)}`;
-      ui.createBlock(bar, 'div', { className: 'st-home__calh', text: label, attrs: { role: 'heading', 'aria-level': '2', 'aria-live': 'polite' } });
-      const nav = ui.createBlock(bar, 'div', { className: 'st-home__calnav' });
-      ui.createIconButton(nav, { id: 'study.home.prev', icon: 'chevron-left', title: week ? 'The Week Before' : 'The Month Before', size: 'sm', command: 'study.home.show', args: ['prev'] });
-      ui.createButton(nav, { id: 'study.home.today', label: 'Today', icon: 'calendar-check', kind: 'ghost', size: 'sm', title: 'Back to this week or month.', command: 'study.home.show', args: ['today'] });
-      ui.createIconButton(nav, { id: 'study.home.next', icon: 'chevron-right', title: week ? 'The Week After' : 'The Month After', size: 'sm', command: 'study.home.show', args: ['next'] });
-      parts.push(ui.createSegmented(bar, { id: 'study.home.mode', ariaLabel: 'Show the plan by', value: view.mode, items: [{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }], onChange: (value) => { view.mode = value; paint(); } }));
-
-      const first1 = week ? start : stHomeMonday(start);
-      const monthEnd = week ? '' : stPlanAddDays(stHomeAddMonths(start, 1), -1);
-      const weeks = week ? 1 : Math.ceil((stPlanDaysBetween(first1, monthEnd) + 1) / 7);
-      const grid = ui.createBlock(cal, 'div', { className: `st-home__grid st-home__grid--${view.mode}`, attrs: { role: 'grid', 'aria-label': label } });
-      const heads = ui.createBlock(grid, 'div', { className: 'st-home__row st-home__row--head', attrs: { role: 'row' } });
-      for (const d of ST_HOME_DAYS) ui.createBlock(heads, 'div', { className: 'st-home__dayname', text: d, attrs: { role: 'columnheader' } });
-      let col = 0;
-      for (let w = 0; w < weeks; w++) {
-        const row = ui.createBlock(grid, 'div', { className: 'st-home__row', attrs: { role: 'row' } });
-        for (let i = 0; i < 7; i++) {
-          const date = stPlanAddDays(first1, w * 7 + i);
-          const items = m.byDate.get(date) || [];
-          const outside = !week && (date < start || date > monthEnd);
-          const total = items.reduce((t, x) => t + x.planned, 0);
-          const done = items.reduce((t, x) => t + x.done, 0);
-          const exam = m.subjects.filter((s) => s.plan && s.plan.exam === date);
-          const cell = ui.createBlock(row, 'div', { className: `st-home__cell${date === today ? ' st-home__cell--today' : ''}${date < today ? ' st-home__cell--past' : ''}${outside ? ' st-home__cell--outside' : ''}`, attrs: { role: 'gridcell', 'data-date': date, ...(date === today ? { 'aria-current': 'date' } : {}) } });
-          const top = ui.createBlock(cell, 'div', { className: 'st-home__celltop' });
-          ui.createBlock(top, 'span', { className: 'st-home__date', text: date === today ? `Today ${Number(date.slice(8))}` : String(Number(date.slice(8))), attrs: { 'aria-label': stPlanDateWords(date, { long: true }) } });
-          if (total > 0 || done > 0) ui.createBlock(top, 'span', { className: 'st-home__sum', text: done > 0 ? `${stPlanH(done)} / ${stPlanH(total)} h` : `${stPlanH(total)} h` });
-          if (week) {
-            // The week's moment: a column of the day's hours done, filling against what was planned.
-            const colBox = ui.createBlock(cell, 'div', { className: `st-home__col${total > 0 ? '' : ' st-home__col--rest'}`, attrs: { 'aria-hidden': 'true' } });
-            if (total > 0 && done > 0) {
-              const fill = ui.createBlock(colBox, 'span', { className: first ? 'px-fill-y' : '' });
-              fill.style.height = `${Math.min(100, Math.round((done / total) * 100))}%`;
-              fill.style.setProperty('--px-i', String(col));
-            }
-          }
-          for (const s of exam) ui.createBlock(cell, 'div', { className: `st-home__exam st-home__chip--h${s.hue}`, text: `${s.name} exam` });
-          for (const item of items) chip(cell, item, { detail: week });
-          col++;
-        }
-      }
-      ui.createBlock(cal, 'p', { className: 'st-home__hint', text: 'Press a day\'s work to move it, take the day off, push it on or set its hours. Drag it to another day to change places. A day you change stays as you left it.' });
-    }
-
-    first = false;
-    page.scrollTop = scroll;
-    if (focusedId) {
-      const all = Array.from(inner.querySelectorAll('[data-px-id]'));
-      let again = all.find((n) => n.getAttribute('data-px-id') === focusedId);
-      // A task ticked off a day gone by, or moved to today, leaves its line: the focus goes to the card's first task, not out of the page.
-      const card = /^study\.home\.task(?:Move)?\.(\d+)\./.exec(focusedId);
-      if (!again && card) again = all.find((n) => (n.getAttribute('data-px-id') || '').startsWith(`study.home.task.${card[1]}.`)) || inner.querySelector(`[aria-label^="Tasks, "]`);
-      // A field is focused in its box (the kit names the box), so the caret is back where he was typing.
-      const field = again && again.tagName !== 'INPUT' ? again.querySelector('input') : null;
-      if (field) again = field;
-      if (again) { if (!again.hasAttribute('tabindex') && again.tagName !== 'BUTTON' && again.tagName !== 'INPUT') again.tabIndex = -1; again.focus(); }
-    }
+/**
+ * Go through a door of a paper: 'guide' (at `page`, else the page reached,
+ * else its first), 'source', 'notes', or 'tool' with the provider's id as
+ * `ref`. Resolves false when nothing is behind it any more.
+ */
+async function stPaperOpen(paperId, door, ref = '', page = 0) {
+  const data = await stPaperCardData(paperId);
+  if (!data) return false;
+  const { paper, files } = data;
+  if (door === 'guide' || door === 'source') {
+    const file = files.find((f) => f.kind === door && f.path && (!ref || f.id === Number(ref))) || files.find((f) => f.kind === door && f.path);
+    return stPaperOpenFile(file, door === 'guide' ? Number(page) || Number(file && file.pageReached) || 1 : 0);
   }
+  if (door === 'notes') {
+    const pageId = paper.notesPageId || (files.find((f) => f.kind === 'notes' && f.pageId) || {}).pageId;
+    if (!pageId) return false;
+    await _api.commands.executeCommand('canvas.openPage', pageId);
+    return true;
+  }
+  if (door === 'tool') return stPaperOpenTool(paper, ref);
+  return false;
+}
 
-  const home = {
-    show(what) {
-      const today = stPlanToday();
-      const week = view.mode === 'week';
-      const start = week ? stHomeMonday(view.anchor || today) : stHomeMonthStart(view.anchor || today);
-      const n = what === 'prev' ? -1 : what === 'next' ? 1 : 0;
-      view.anchor = n ? (week ? stPlanAddDays(start, 7 * n) : stHomeAddMonths(start, n)) : today;
-      paint();
-    },
-    day(planId, date) {
-      if (dragged) { dragged = false; return false; }
-      const c = chips.get(`${planId}.${date}`);
-      if (!c || !c.btn.isConnected) return false;
-      dayMenu(c.btn, c.item);
-      return true;
-    },
+/**
+ * Draw a paper in `host`: its name (a heading of `level`), a note after it
+ * when one is given, and its doors. Returns { element, refresh(), dispose()
+ * }: it draws itself again when the record or a tool's report changes;
+ * refresh() asks for that now.
+ */
+function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
+  const ui = _api.ui;
+  const root = ui.createBlock(host, 'div', { className: 'st-paper', attrs: { 'data-paper-id': String(paperId) } });
+  const head = ui.createBlock(root, 'div', { className: 'st-paper__head' });
+  const doors = ui.createBlock(root, 'div', { className: 'st-paper__doors', attrs: { role: 'group' } });
+  let gone = false;
+  let seq = 0;
+  let shown = '';
+  const draw = async () => {
+    const mine = ++seq;
+    const data = await stPaperCardData(paperId).catch(() => null);
+    if (gone || mine !== seq || !data) return;
+    const key = JSON.stringify([data.paper.name, note, data.doors]);
+    if (key === shown) return;
+    shown = key;
+    // The door the focus was on keeps it.
+    const active = document.activeElement;
+    const held = active && doors.contains(active) ? active.getAttribute('data-door') : null;
+    head.replaceChildren();
+    ui.createBlock(head, 'span', { className: 'st-paper__name', text: data.paper.name, attrs: { role: 'heading', 'aria-level': String(level) } });
+    if (note) ui.createBlock(head, 'span', { className: 'st-paper__note', text: note });
+    doors.replaceChildren();
+    doors.setAttribute('aria-label', `${data.paper.name}: ways in`);
+    doors.hidden = !data.doors.length;
+    for (const d of data.doors) {
+      const b = ui.createFigureButton(doors, { id: `study.paper.${paperId}.${d.door}.${d.ref}`, label: d.label, icon: d.icon, size: 'sm', title: d.hint, figure: d.figure, figureLabel: d.figureLabel, command: 'study.paper.open', args: [paperId, d.door, d.ref] });
+      b.element.classList.add('st-paper__door');
+      b.element.setAttribute('data-door', `${d.door}:${d.ref}`);
+      if (held === `${d.door}:${d.ref}`) b.element.focus();
+    }
   };
-  _stHome = home;
-  ctx.add({ dispose() { if (_stHome === home) _stHome = null; } });
-  paint();
-  ctx.add(onDataChanged(() => paint()));
-  ctx.add(stAtEachNewDay(() => paint()));
-  ctx.add({ dispose() { for (const p of parts) { try { p.dispose(); } catch { /* noop */ } } parts = []; } });
+  // The tools' reports are read once something shows them.
+  stProgressWant();
+  const offs = [onRecordChanged(() => void draw()), bus.on('progress', () => void draw())];
+  void draw();
+  return {
+    element: root,
+    refresh: () => draw(),
+    dispose() { gone = true; for (const off of offs) stOff(off); root.remove(); },
+  };
+}
+
+function registerPaperCard(context) {
+  context.subscriptions.push(_api.commands.registerCommand('study.paper.open', async (paperId, door, ref, page) => {
+    if (paperId == null || !door) return undefined;
+    const opened = await stPaperOpen(paperId, String(door), ref, page).catch(() => false);
+    if (!opened) await _api.window.showInformationMessage('Nothing to open here any more: the file, the page or the tool behind this is gone.');
+    return opened;
+  }));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -18484,7 +18667,8 @@ async function stCmdNewPlan(arg) {
     const s = arg.subjectId ? null : await stPickSubject(arg.subject, 'A plan for which subject?');
     if (!arg.subjectId && !s) return null;
     const plan = await stCreatePlan({ ...arg, subjectId: arg.subjectId || s.id });
-    await stOpenPlan(plan.id);
+    // Home shows it once the record has taken it.
+    await stOpenHome(plan.id);
     return plan.id;
   }
   const s = await stPickSubject(arg, 'A plan for which subject?');
@@ -18675,7 +18859,7 @@ async function renderNewPlan(host, route, ctx) {
       const plan = await stCreatePlan(form);
       form.made = true;
       await ctx.closeTab();
-      await stOpenPlan(plan.id);
+      await stOpenHome(plan.id);
     } catch (err) {
       form.busy = false;
       createBtn.disabled = false;
@@ -18964,6 +19148,9 @@ let _stPlanFocusFor = 0;
 
 /** Open a plan's tab and put the focus in it. */
 async function stOpenPlan(planId) {
+  // A plan the record holds is Home's: its old tab has nothing to read any more.
+  const kept = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [Number(planId) || 0]).catch(() => null);
+  if (kept && Number(kept.imported_at)) return stOpenHome(planId);
   // A place: the core puts the keys on its title.
   if (stPlacesOn()) return stOpenPane({ view: 'plan', planId: Number(planId) || 0 });
   _stPlanFocusFor = Number(planId) || 0;
@@ -19013,6 +19200,9 @@ async function renderPlan(host, route, ctx) {
   const inner = ui.createBlock(page, 'div', { className: 'st-plan__in' });
   const st0 = _stPlans.get(planId);
   if (!st0) {
+    // A tab of a plan the record holds now (one that came back with the app): Home, on that plan.
+    const mine = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [planId]).catch(() => null);
+    if (mine && Number(mine.imported_at)) { page.remove(); return renderHome(host, { view: 'home', planId }, ctx); }
     // A tab that came back with the app is drawn before Study has read its plans: it waits, and says so only when Study does not have it.
     ctx.add(onDataChanged(() => { if (_stPlans.get(planId)) ctx.rerender(); }));
     const kept = await db.get('SELECT id FROM st_plans WHERE id = ?', [planId]).catch(() => null);
@@ -20932,10 +21122,7 @@ async function stCmdImportReport(arg) {
 function registerCommands(context) {
   const cmds = [
     ['study.open', (arg) => stCmdOpen(arg)],
-    ['study.openHome', () => stOpenHome()],
-    ['study.home.show', (what) => stCmdHomeShow(what)],
-    ['study.home.day', (planId, date) => stCmdHomeDay(planId, date)],
-    ['study.home.absorb', (planId, how) => stCmdHomeAbsorb(planId, how)],
+    ['study.openHome', (planId) => stOpenHome(planId && typeof planId !== 'object' ? planId : 0)],
     ['study.stopMaking', (sessionId) => stStopRun(sessionId)],
     ['study.makeAgain', (sessionId) => stMakeAgain(sessionId)],
     ['study.studyDocument', (arg) => stCmdStudyDocument(arg)],
@@ -21678,7 +21865,8 @@ export async function activate(api, context) {
   registerSubjects(owned, token);
   registerPlans(owned, token);
   registerRecordImport(owned, token);
-  registerTodayTasks(owned, token);
+  registerHome(owned, token);
+  registerPaperCard(owned);
   registerProgress(owned, 0, token);
   registerUnits(owned, token);
   registerWork(owned, token);
@@ -21856,12 +22044,12 @@ export const __testables = {
   ST_SUBJECT_ROLES, ST_SUBJECT_ROLE_LABELS, ST_SUBJECT_KEPT,
   stSubjectColumns, stSubjectRoleColumn, stSubjectGuessMapping, stSubjectResultCell, stSubjectMeansRight, stSubjectResultOfItem,
   stSubjectUnitNames, stSubjectCounts, stSubjectUnitChanges, stSubjectItems, stSubjectUnitsFromListing,
-  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stTodayWhere, stTodayCarry, stTodayMovedTo, stTodayMinutes, stTodayTarget, stTodayParts, stTodayMarkKey, stTodayIdsOf, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
+  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stTodayWhere, stTodayMinutes, stTodayTarget, stTodayParts, stTodayMarkKey, stTodayIdsOf, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
   stSubjectLocalDate, stSubjectLocalDateTime, stSubjectMinutes, stSubjectLogValues,
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,
   stProgressFold, stProgressAliases, stProgressMatch, stProgressCountsOf, stProgressQuestionState, stProgressQuestions,
-  stHomeBlocks, stHomeAddMonths, stHomeHours, stHomeLookBack, stHomeCard, stPlanPace, stPlanPaceWords,
+  stHomeCard, stPlanPace, stPlanPaceWords,
   stProgressBuild, stProgressWeakestFirst, stProgressBarName, stProgressPartName, stProgressCountText, stProgressCountsLine, stProgressUnmatchedText, stProgressFilterByResult,
   // 15-unit-model, 31-unit-material, 67-unit-view: a unit's material
   ST_UNIT_MATERIAL, stUnitRelative, stUnitPageSrc, stUnitFileSrc, stUnitParse, stUnitKey, stUnitItems, stUnitEntry, stUnitAdd, stUnitRemove,
@@ -21887,7 +22075,10 @@ export const __testables = {
   stRecPlan, stRecPlans, stRecPlanOfSubject, stRecDay, stRecDaySet, stRecDayClear,
   stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove,
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
-  stRecordImport, stRecordImportSoon, registerRecordImport, stRecordImportReset,
+  stRecordImport, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
+  // 18-home-model, 61-paper-card, 61-home: Home, drawn from the record
+  stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeExamLine, stHomeWeeks, stHomeStrip, stHomeDayLine, stHomeRows, stHomeFrom, stHomeClosed, stHomeSoFar,
+  stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,
   // 28-progress, 63-progress-view: the providers as they are now, and the tab
   registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOfSubject, stProgressOpenItems, stCmdOpenProgress,
   // 27-subjects, 62-subject-view: the record in canvas databases

@@ -32,7 +32,9 @@
 /** The import's run in order, its timer and how often it has waited for a plan to be read. */
 const _stRecImport = { chain: Promise.resolve(), timer: 0, waits: 0 };
 
-const ST_REC_IMPORT_WAITS = 40;
+const ST_REC_IMPORT_WAITS = 80;
+/** How long an old plan must have been left alone before the record takes it, when the import runs by itself (ms): its tasks are placed again as the tools' counts arrive. */
+const ST_REC_IMPORT_QUIET = 2500;
 
 async function stRecImportNote(key, state, note = '') {
   const was = await db.get('SELECT state, note FROM st_import WHERE key = ?', [key]);
@@ -227,13 +229,14 @@ function stRecImportTickOps(planId, subjectId, t) {
  * or 'partial' (its databases cannot be read: the ticks and moves Study
  * holds came over, the rest waits).
  */
-async function stRecImportPlan(row, token, today = stPlanToday()) {
+async function stRecImportPlan(row, token, today = stPlanToday(), quiet = 0) {
   if (Number(row.imported_at)) return 'done';
   const planId = Number(row.id);
   const subjectId = Number(row.subject_id) || 0;
   const door = stSubjectDoor();
   const live = _stPlans.get(planId) || null;
-  if (door && (!live || !live.synced || (live.dirty && !live.problem))) return 'waiting';
+  // The old plan places its tasks again when the tools' counts arrive: it is taken once it is still.
+  if (door && (!live || !stHomePlanSettled(live, Date.now(), quiet))) return 'waiting';
   const papers = await stRecPapers(subjectId, { removed: true });
   const paperOf = (name) => { const p = name ? papers.find((x) => stSubjectSameName(x.name, name)) : null; return p ? p.id : 0; };
   const marks = new Map((await db.all('SELECT * FROM st_task_marks WHERE plan_id = ?', [planId])).map((m) => [stTodayMarkKey(planId, m.date, m.task), m]));
@@ -320,6 +323,8 @@ async function stRecImportPlan(row, token, today = stPlanToday()) {
   const again = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [planId]);
   if (!again || Number(again.imported_at)) return 'done';
   await db.runAll([...head, ...ops, ...tail]);
+  // The record's from here on: the old plan is no longer followed, so nothing writes its databases again.
+  if (_stPlans.get(planId) === live) { stPlanForget(live); _emitDataChanged(); }
   return 'imported';
 }
 
@@ -329,7 +334,7 @@ async function stRecImportPlan(row, token, today = stPlanToday()) {
  * record is not imported again. Returns { changed, partial: [keys], waiting
  * }. Runs one at a time (stRecordImportSoon is the way to ask from an event).
  */
-async function stRecordImport(token = stActivation(), { today = stPlanToday() } = {}) {
+async function stRecordImport(token = stActivation(), { today = stPlanToday(), quiet = 0 } = {}) {
   if (!stIsCurrent(token)) return { changed: false, partial: [], waiting: false };
   let changed = await stRecSweep();
   const partial = [];
@@ -343,7 +348,7 @@ async function stRecordImport(token = stActivation(), { today = stPlanToday() } 
   }
   for (const row of await db.all('SELECT * FROM st_plans ORDER BY created_at, id')) {
     if (!stIsCurrent(token)) return { changed, partial, waiting };
-    const state = await stRecImportPlan(row, token, today);
+    const state = await stRecImportPlan(row, token, today, quiet);
     if (state === 'imported') changed = true;
     if (state === 'waiting') waiting = true;
     if (state === 'partial') { partial.push(`plan:${row.id}`); changed = true; }
@@ -360,9 +365,9 @@ function stRecordImportSoon(token = stActivation(), delay = 250) {
     const run = async () => {
       if (!stIsCurrent(token)) return;
       try {
-        const r = await stRecordImport(token);
+        const r = await stRecordImport(token, { quiet: ST_REC_IMPORT_QUIET });
         if (!r.waiting) _stRecImport.waits = 0;
-        else if (_stRecImport.waits < ST_REC_IMPORT_WAITS) { _stRecImport.waits += 1; stRecordImportSoon(token, 1500); }
+        else if (_stRecImport.waits < ST_REC_IMPORT_WAITS) { _stRecImport.waits += 1; stRecordImportSoon(token, 750); }
       } catch (err) {
         if (!stIsStopped(err) && stIsCurrent(token)) console.warn('[Study] the record could not be carried over:', err && err.message);
       }

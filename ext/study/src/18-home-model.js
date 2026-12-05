@@ -1,0 +1,249 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 18b: HOME — what the page says, worked out (pure)
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// The words and figures Home draws (61-home.js), from the record as
+// 21-record.js hands it over and the day arithmetic of 18-day-model.js:
+// the exam line, the line of weeks, the week as seven days, a day's line,
+// its tasks as rows, the row a carried task is, the closed day, "So far".
+// Nothing here reads a table, the clock or the screen: `today` is handed in.
+
+const ST_HOME_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** A date as it is said: "5 December", with `year` "5 December 2026", with `weekday` "Saturday 5 December". */
+function stHomeDate(iso, { year = false, weekday = false } = {}) {
+  if (!stPlanDateOf(iso)) return '';
+  const words = `${Number(iso.slice(8, 10))} ${ST_HOME_MONTHS[Number(iso.slice(5, 7)) - 1]}${year ? ` ${iso.slice(0, 4)}` : ''}`;
+  return weekday ? `${ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(iso)]} ${words}` : words;
+}
+
+/** What a day is called from today: "Today", "Tomorrow", "Yesterday", its weekday inside a week either way, else its date. */
+function stHomeDayName(date, today) {
+  const by = stPlanDaysBetween(today, date);
+  if (by === 0) return 'Today';
+  if (by === 1) return 'Tomorrow';
+  if (by === -1) return 'Yesterday';
+  return Math.abs(by) < 7 ? ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(date)] : stHomeDate(date);
+}
+
+/** Hours as a figure: "3 h", "1.5 h". */
+const stHomeHours = (h) => `${stPlanH(Number(h) || 0)} h`;
+
+/** A number of hours to two places with no trailing zeros: 0, 0.5, 9, 71.25. */
+const stHomeNum = (n) => String(stPlanRound(Number(n) || 0));
+
+/** The paper a day is on: the one he put on it, else the paper most of its tasks are of (the first of them on a tie); 0 for none. */
+function stHomePaperOfDay(eff, tasks) {
+  if (eff && eff.paperId) return Number(eff.paperId);
+  return stHomePapersOfDay(eff, tasks)[0] || 0;
+}
+
+/** Every paper of a day, the day's own first, then by how many of its tasks are of each (the earlier task first on a tie). */
+function stHomePapersOfDay(eff, tasks) {
+  const count = new Map();
+  for (const t of stDayOrdered(tasks || [])) { const id = Number(t.paperId) || 0; if (id) count.set(id, (count.get(id) || 0) + 1); }
+  const own = eff && eff.paperId ? Number(eff.paperId) : 0;
+  const rest = [...count.keys()].filter((id) => id !== own).sort((a, b) => count.get(b) - count.get(a));
+  return own ? [own, ...rest] : rest;
+}
+
+/**
+ * The exam line: { date ("30 April 2027"), week: { n, of }, phase (today's,
+ * '' for none), daysToGo, done, planned (hours this week), before (the plan
+ * has not started), over (the exam is past) }.
+ */
+function stHomeExamLine(plan, today, hoursWeek) {
+  const week = stDayWeekOf(plan.start, plan.exam, today);
+  const phase = stDayPhaseOn(plan.phases, today);
+  return {
+    date: stHomeDate(plan.exam, { year: true }),
+    week,
+    phase: phase ? String(phase.name || '') : '',
+    daysToGo: stDayDaysToGo(plan.exam, today),
+    done: stHomeNum(hoursWeek ? hoursWeek.done : 0),
+    planned: stHomeNum(hoursWeek ? hoursWeek.planned : 0),
+    before: today < plan.start,
+    over: today >= plan.exam,
+  };
+}
+
+/**
+ * The line of weeks to the exam: { label (for a screen reader), weeks: [{ n,
+ * state: 'past' | 'now' | 'next', phase, rest (no day of it has hours) }],
+ * phases: [{ name, weeks (how many weeks it is the phase of, at least one),
+ * now }] } with every phase of the plan named once, in the plan's order.
+ */
+function stHomeWeeks(plan, today) {
+  const at = stDayWeekOf(plan.start, plan.exam, today);
+  const weeks = stDayWeeks(plan.start, plan.exam, plan.phases).map((w) => {
+    let hours = 0;
+    for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
+    return { n: w.n, state: w.n < at.n ? 'past' : w.n === at.n ? 'now' : 'next', phase: w.phase, rest: !(hours > 0) };
+  });
+  const nowPhase = stDayPhaseOn(plan.phases, today);
+  const phases = (plan.phases || []).slice().sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (Number(a.ord) || 0) - (Number(b.ord) || 0)))
+    .map((p) => ({ name: String(p.name || ''), weeks: Math.max(1, weeks.filter((w) => w.phase === p.name).length), now: !!nowPhase && nowPhase === p }))
+    .filter((p) => p.name);
+  const where = at.n > 0 ? `week ${at.n} of ${at.of}` : `${at.of} ${at.of === 1 ? 'week' : 'weeks'}`;
+  return { label: `Weeks to the exam: ${where}${nowPhase ? `, ${nowPhase.name}` : ''}`, weeks, phases };
+}
+
+/**
+ * The week as the day strip takes it: seven days, Monday to Sunday, each {
+ * value (its date), name ("Sat"), figure ("3 h" or "Off"), sub (its paper),
+ * progress (the ticked minutes of its hours, 0 to 1; none for a day off),
+ * off, today, label ("Saturday 5 December, today, 3 h, Mack (1994)") }.
+ * `tasksByDate` is a Map of date → tasks, `paperName` gives a paper's name.
+ */
+function stHomeStrip(plan, today, tasksByDate, paperName) {
+  return stDayWeek(plan, today).map((eff) => {
+    const tasks = tasksByDate.get(eff.date) || [];
+    const paper = paperName(stHomePaperOfDay(eff, tasks)) || '';
+    const done = tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    const figure = eff.off ? 'Off' : stHomeHours(eff.hours);
+    const sub = eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper;
+    return {
+      value: eff.date,
+      name: ST_PLAN_WEEKDAYS[stPlanWeekdayIndex(eff.date)],
+      figure, sub,
+      ...(eff.off ? {} : { progress: Math.min(1, done / (eff.hours * 60)) }),
+      off: eff.off, today: eff.date === today,
+      label: [stHomeDate(eff.date, { weekday: true }), eff.date === today ? 'today' : '', eff.off ? 'off' : figure, sub].filter(Boolean).join(', '),
+    };
+  });
+}
+
+/** A day's line under its name: "Saturday · 3 h planned · 50 min done", a day off said so. */
+function stHomeDayLine(eff, tasks, today) {
+  const parts = [];
+  if (Math.abs(stPlanDaysBetween(today, eff.date)) < 2) parts.push(ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(eff.date)]);
+  else parts.push(stHomeDate(eff.date));
+  if (eff.off) parts.push(eff.breakName ? `Day off, ${eff.breakName}` : 'Day off');
+  else parts.push(`${stHomeHours(eff.hours)} planned`);
+  const done = (tasks || []).filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+  if (done > 0) parts.push(`${stWorkTimeWords(done)} done`);
+  return parts.join(' · ');
+}
+
+/**
+ * A day's tasks as rows, in their order: [{ task, done, minutes (what the
+ * field holds: what it took once ticked, else what it is planned at), next
+ * (the first one not ticked) }].
+ */
+function stHomeRows(tasks) {
+  const list = stDayOrdered(tasks || []);
+  const next = list.find((t) => !stDayTaskDone(t)) || null;
+  return list.map((task) => ({ task, done: stDayTaskDone(task), minutes: Math.round(stDayMinutesOf(task)), next: task === next }));
+}
+
+/** The mark of a carried task: "From yesterday", "From Friday", "From 27 November". */
+function stHomeFrom(date, today) {
+  const name = stHomeDayName(date, today);
+  return `From ${name === 'Yesterday' ? 'yesterday' : name}`;
+}
+
+/**
+ * The closed day: { done ("3 tasks, 1 h 15 min"), tomorrow ("Tomorrow: Mack
+ * (1994), 3 h planned") }. Tomorrow is the day after today; when it is off
+ * the line says so and names the next day with hours.
+ */
+function stHomeClosed(plan, today, tasksToday, tasksByDate, paperName) {
+  const minutes = (tasksToday || []).reduce((a, t) => a + (stDayTaskDone(t) ? stDayMinutesOf(t) : 0), 0);
+  const n = (tasksToday || []).length;
+  const done = `${n} ${n === 1 ? 'task' : 'tasks'}${minutes > 0 ? `, ${stWorkTimeWords(minutes)}` : ''}`;
+  const dayWords = (date) => {
+    const eff = stDayEffective(plan, date);
+    const paper = paperName(stHomePaperOfDay(eff, tasksByDate.get(date) || []));
+    return [paper, `${stHomeHours(eff.hours)} planned`].filter(Boolean).join(', ');
+  };
+  const next = stPlanAddDays(today, 1);
+  if (next >= plan.exam) return { done, tomorrow: next === plan.exam ? 'Tomorrow: the exam.' : '' };
+  if (stDayEffective(plan, next).hours > 0) return { done, tomorrow: `Tomorrow: ${dayWords(next)}` };
+  const after = stDayNextStudyDay(plan, next);
+  return { done, tomorrow: `Tomorrow: a day off.${after ? ` Next: ${stHomeDayName(after, today)}, ${dayWords(after)}` : ''}` };
+}
+
+/**
+ * "So far" as rows: [{ label, figure, part (0 to 1) }]: the papers done of
+ * the subject's, the hours done of the plan's, and a row for each tool that
+ * reports work on the subject's papers (`tools`: [{ name, good, tried }]).
+ */
+function stHomeSoFar(soFar, tools = []) {
+  if (!soFar) return [];
+  const part = (a, b) => (b > 0 ? Math.min(1, a / b) : 0);
+  return [
+    { label: 'Papers', figure: `${soFar.papersDone} of ${soFar.papers} papers`, part: part(soFar.papersDone, soFar.papers) },
+    { label: 'Hours', figure: `${stHomeNum(soFar.hoursDone)} of ${stHomeNum(soFar.hours)}`, part: part(soFar.hoursDone, soFar.hours) },
+    ...tools.filter((t) => t && t.tried > 0).map((t) => ({ label: `${t.name} right`, figure: `${t.good} of ${t.tried} tried`, part: part(t.good, t.tried) })),
+  ];
+}
+
+/** What a kind of task is called where he picks one. */
+const ST_HOME_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Mixed problems', hard: 'Hard problems', cards: 'Cards', quiz: 'Quiz', exam: 'Practice exam', other: 'Other' };
+
+/**
+ * Add Task's form as a task for the record, or null when it has no title: {
+ * title, kind, paperId, minutes }. A kind not known is 'other'; minutes not a
+ * number, or below none, are none.
+ */
+function stHomeDraftTask(draft) {
+  const d = draft || {};
+  const title = String(d.title || '').replace(/\s+/g, ' ').trim();
+  if (!title) return null;
+  const minutes = Number(d.minutes);
+  return { title, kind: ST_TASK_KINDS.includes(String(d.kind)) ? String(d.kind) : 'other', paperId: Number(d.paperId) || 0, minutes: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : 0 };
+}
+
+/**
+ * Study's card on the app's Home, from the record: the model stHomeCard
+ * reads. `plans` are [{ subject: { id, name, bankId }, eff (today), phase,
+ * tasks (today's), carried, doneHours }].
+ */
+function stHomeCardModel(plans) {
+  return {
+    subjects: (plans || []).map((p) => ({
+      id: p.subject.id, name: p.subject.name, bankId: p.subject.bankId,
+      plan: { today: { planned: p.eff.hours, done: p.doneHours, phase: p.phase }, tasks: p.tasks, carry: p.carried },
+    })),
+  };
+}
+
+/**
+ * What Study has for the app's Home: one card for today. The number is the
+ * hours the plans give today (every subject's together), the line says the
+ * phase and what is done, and the action opens Study's Home when the day has
+ * tasks, a session on the subject with the most hours when it has none.
+ * Null when no plan gives today any hours.
+ */
+function stHomeCard(model) {
+  const withToday = model.subjects.filter((s) => s.plan && s.plan.today && s.plan.today.planned > 0);
+  if (!withToday.length) return null;
+  const planned = stPlanRound(withToday.reduce((sum, s) => sum + s.plan.today.planned, 0));
+  const done = stPlanRound(withToday.reduce((sum, s) => sum + (s.plan.today.done || 0), 0));
+  const lead = withToday.slice().sort((a, b) => b.plan.today.planned - a.plan.today.planned)[0];
+  const doneWords = done > 0 ? `${done < 0.1 ? `${Math.max(1, Math.round(done * 60))} min` : stHomeHours(done)} done.` : 'Not started.';
+  const where = withToday.length === 1
+    ? `${lead.name}${lead.plan.today.phase ? `, ${lead.plan.today.phase}` : ''}.`
+    : `${withToday.length} subjects.`;
+  return {
+    id: 'today', icon: 'px-study', number: String(planned), unit: planned === 1 ? 'hour planned' : 'hours planned',
+    line: `${where} ${doneWords}`,
+    // Today's tasks when the plan placed any, a session when not.
+    action: withToday.some((s) => (s.plan.tasks || []).length || (s.plan.carry || []).length)
+      ? { label: 'Open Today', icon: 'calendar-check', command: 'study.openHome' }
+      : { label: 'Start Session', icon: 'play', command: 'study.open', args: [{ bankIds: [lead.bankId] }] },
+  };
+}
+
+/**
+ * Has the old plan stopped changing? True once it is read, not waiting to be
+ * read again, and nothing touched it for `quiet` ms: its tasks are placed
+ * again when the tools' counts arrive, and the record takes them once, so it
+ * waits for the last of that. `live` is 29-plans.js's state of the plan.
+ */
+function stHomePlanSettled(live, now, quiet = 2500) {
+  if (!live || !live.synced) return false;
+  if (live.problem) return true;
+  if (live.dirty) return false;
+  return now - Math.max(Number(live.touchedAt) || 0, Number(live.readAt) || 0) >= quiet;
+}

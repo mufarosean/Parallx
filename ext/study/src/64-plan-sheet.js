@@ -30,7 +30,8 @@ async function stCmdNewPlan(arg) {
     const s = arg.subjectId ? null : await stPickSubject(arg.subject, 'A plan for which subject?');
     if (!arg.subjectId && !s) return null;
     const plan = await stCreatePlan({ ...arg, subjectId: arg.subjectId || s.id });
-    await stOpenPlan(plan.id);
+    // Home shows it once the record has taken it.
+    await stOpenHome(plan.id);
     return plan.id;
   }
   const s = await stPickSubject(arg, 'A plan for which subject?');
@@ -221,7 +222,7 @@ async function renderNewPlan(host, route, ctx) {
       const plan = await stCreatePlan(form);
       form.made = true;
       await ctx.closeTab();
-      await stOpenPlan(plan.id);
+      await stOpenHome(plan.id);
     } catch (err) {
       form.busy = false;
       createBtn.disabled = false;

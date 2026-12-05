@@ -321,14 +321,14 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.editQuestion` | Edit Question… | study | Study |  |  |
 | `study.findMatches` | Find Matches… | study | Study |  |  |
 | `study.gradeAgain` | Grade Answer Again | study | Study |  |  |
-| `study.home.absorb` | Absorb Last Week's Slipped Hours | study | Study |  |  |
-| `study.home.day` | Change a Day of the Plan | study | Study |  |  |
-| `study.home.moveTask` | Move a Task to Today | study | Study |  |  |
-| `study.home.openTask` | Open a Task of Today | study | Study |  |  |
-| `study.home.show` | Show Another Week or Month of the Plan | study | Study |  |  |
-| `study.home.start` | Open the Next Task of a Subject | study | Study |  |  |
-| `study.home.taskMinutes` | Change the Minutes of a Ticked Task | study | Study |  |  |
-| `study.home.tickTask` | Tick a Task of Today | study | Study |  |  |
+| `study.home.addTask` | Add Task | study | Study |  |  |
+| `study.home.moveTask` | Move a Task to Another Day… | study | Study |  |  |
+| `study.home.openTask` | Open What a Task Works On | study | Study |  |  |
+| `study.home.reorderTask` | Move a Task Up or Down in Its Day | study | Study |  |  |
+| `study.home.start` | Start the Next Task of Today | study | Study |  |  |
+| `study.home.taskMenu` | Show a Task's Actions | study | Study |  |  |
+| `study.home.taskMinutes` | Change the Minutes of a Task | study | Study |  |  |
+| `study.home.tickTask` | Tick or Untick a Task | study | Study |  |  |
 | `study.importQuestions` | Import Questions… | study | Study |  |  |
 | `study.importReport` | Import Examiner's Report… | study | Study |  |  |
 | `study.makeAgain` | Make Questions Again | study | Study |  |  |
@@ -345,6 +345,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.openSubject` | Open Subject… | study | Study |  |  |
 | `study.openUnit` | Open Unit… | study | Study |  |  |
 | `study.openUnitItem` | Open an Attached Item | study | Study |  |  |
+| `study.paper.open` | Open a Paper's Guide, Source, Notes or Work | study | Study |  |  |
 | `study.plan.addBreak` | Add a Break to New Plan | study | Study |  |  |
 | `study.plan.addPhase` | Add a Phase to New Plan | study | Study |  |  |
 | `study.plan.checkDays` | Check Every Day of New Plan | study | Study |  |  |
@@ -352,6 +353,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.plan.removePhase` | Remove a Phase from New Plan | study | Study |  |  |
 | `study.previousQuestion` | Previous Question | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
+| `study.record.importAgain` | Read the Plans and Papers Again | study | Study |  |  |
 | `study.removeUnitItem` | Remove an Attached Item | study | Study |  |  |
 | `study.stopMaking` | Stop Making Questions | study | Study |  |  |
 | `study.studyDocument` | Study This Document… | study | Study |  |  |

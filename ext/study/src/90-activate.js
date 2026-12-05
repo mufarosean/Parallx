@@ -82,7 +82,8 @@ export async function activate(api, context) {
   registerSubjects(owned, token);
   registerPlans(owned, token);
   registerRecordImport(owned, token);
-  registerTodayTasks(owned, token);
+  registerHome(owned, token);
+  registerPaperCard(owned);
   registerProgress(owned, 0, token);
   registerUnits(owned, token);
   registerWork(owned, token);
@@ -260,12 +261,12 @@ export const __testables = {
   ST_SUBJECT_ROLES, ST_SUBJECT_ROLE_LABELS, ST_SUBJECT_KEPT,
   stSubjectColumns, stSubjectRoleColumn, stSubjectGuessMapping, stSubjectResultCell, stSubjectMeansRight, stSubjectResultOfItem,
   stSubjectUnitNames, stSubjectCounts, stSubjectUnitChanges, stSubjectItems, stSubjectUnitsFromListing,
-  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stTodayWhere, stTodayCarry, stTodayMovedTo, stTodayMinutes, stTodayTarget, stTodayParts, stTodayMarkKey, stTodayIdsOf, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
+  stSyllabusFromReply, stSyllabusPapers, stSyllabusUser, stMaterialsPlace, stMaterialsMove, stMaterialsAll, stWorkspaceFilesUnder, stWorkspaceDocuments, stPlanSpread, stPlanTasks, stTodayWhere, stTodayMinutes, stTodayTarget, stTodayParts, stTodayMarkKey, stTodayIdsOf, stMaterialWholeKind, stMaterialPaperOf, stMaterialPaperKind,
   stSubjectLocalDate, stSubjectLocalDateTime, stSubjectMinutes, stSubjectLogValues,
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,
   stProgressFold, stProgressAliases, stProgressMatch, stProgressCountsOf, stProgressQuestionState, stProgressQuestions,
-  stHomeBlocks, stHomeAddMonths, stHomeHours, stHomeLookBack, stHomeCard, stPlanPace, stPlanPaceWords,
+  stHomeCard, stPlanPace, stPlanPaceWords,
   stProgressBuild, stProgressWeakestFirst, stProgressBarName, stProgressPartName, stProgressCountText, stProgressCountsLine, stProgressUnmatchedText, stProgressFilterByResult,
   // 15-unit-model, 31-unit-material, 67-unit-view: a unit's material
   ST_UNIT_MATERIAL, stUnitRelative, stUnitPageSrc, stUnitFileSrc, stUnitParse, stUnitKey, stUnitItems, stUnitEntry, stUnitAdd, stUnitRemove,
@@ -291,7 +292,10 @@ export const __testables = {
   stRecPlan, stRecPlans, stRecPlanOfSubject, stRecDay, stRecDaySet, stRecDayClear,
   stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove,
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
-  stRecordImport, stRecordImportSoon, registerRecordImport, stRecordImportReset,
+  stRecordImport, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
+  // 18-home-model, 61-paper-card, 61-home: Home, drawn from the record
+  stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeExamLine, stHomeWeeks, stHomeStrip, stHomeDayLine, stHomeRows, stHomeFrom, stHomeClosed, stHomeSoFar,
+  stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,
   // 28-progress, 63-progress-view: the providers as they are now, and the tab
   registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOfSubject, stProgressOpenItems, stCmdOpenProgress,
   // 27-subjects, 62-subject-view: the record in canvas databases

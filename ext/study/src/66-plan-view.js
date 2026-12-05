@@ -21,6 +21,9 @@ let _stPlanFocusFor = 0;
 
 /** Open a plan's tab and put the focus in it. */
 async function stOpenPlan(planId) {
+  // A plan the record holds is Home's: its old tab has nothing to read any more.
+  const kept = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [Number(planId) || 0]).catch(() => null);
+  if (kept && Number(kept.imported_at)) return stOpenHome(planId);
   // A place: the core puts the keys on its title.
   if (stPlacesOn()) return stOpenPane({ view: 'plan', planId: Number(planId) || 0 });
   _stPlanFocusFor = Number(planId) || 0;
@@ -70,6 +73,9 @@ async function renderPlan(host, route, ctx) {
   const inner = ui.createBlock(page, 'div', { className: 'st-plan__in' });
   const st0 = _stPlans.get(planId);
   if (!st0) {
+    // A tab of a plan the record holds now (one that came back with the app): Home, on that plan.
+    const mine = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [planId]).catch(() => null);
+    if (mine && Number(mine.imported_at)) { page.remove(); return renderHome(host, { view: 'home', planId }, ctx); }
     // A tab that came back with the app is drawn before Study has read its plans: it waits, and says so only when Study does not have it.
     ctx.add(onDataChanged(() => { if (_stPlans.get(planId)) ctx.rerender(); }));
     const kept = await db.get('SELECT id FROM st_plans WHERE id = ?', [planId]).catch(() => null);

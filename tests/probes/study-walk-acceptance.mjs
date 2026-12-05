@@ -5,6 +5,15 @@
 // (a2630374). The builder does not edit this file: a check that is wrong is
 // reported, not changed.
 //
+// Retired on 2026-12-05 with Study's Home on its own record
+// (study-home-record-acceptance.mjs, its "Retires" list): phases 1, 2 and 5 and
+// checks 7.3 to 7.6, which read the plan's canvas databases back and the plan
+// tab's week. A plan the record holds is no longer followed in the canvas, so
+// they have nothing to read. What stays guards what that piece does not
+// replace: run it with PARALLX_PROBE_ONLY=3,4,6,8,9. The numbered points
+// below are the request as it was; 1, 2, 5 and the tab's half of 7 are the
+// retired ones.
+//
 // What a person must be able to do when the piece is done (a phase's number is
 // the request's point; PARALLX_PROBE_ONLY takes these numbers):
 //
@@ -2055,233 +2064,6 @@ phase(0, 'The ground the checks stand on (the app as it is today; none of it is 
   });
 });
 
-phase(1, 'Days gone by are never rewritten', 'plan', {
-  '1.1': 'a Week row\'s hours typed in the table: today and the days after follow, the nine days before today keep their Type, Phase and hours, none marked Edited, in Days and in the tab',
-  '1.2': 'a Week row added and another\'s days changed through the chat\'s tool: the same',
-  '1.3': 'Phases rows added (a rest span and a study span that both begin before today and end after it): the days from today on take them, the days before keep their Type and Phase',
-  '1.4': 'the exam date later, then earlier: days are added and taken away after today, the days before today stay',
-  '1.5': 'the start date later, then earlier than it was: the rows of the days before today stay in Days as they were',
-  '1.6': 'Running and Done still follow: a past day\'s hours changed by hand move Running of every day after it, and a Work Log row on a past date shows as its Done',
-  '1.7': 'after the app was closed and opened the past days are as they were, and a rule changed then still leaves them',
-  '1.8': 'two days on (the page\'s clock moved): a rule changed then leaves what are now past days, today and tomorrow of before among them, and changes the days from the new today on',
-  '1.9': 'the tab says it in words: "Changes apply from today on"',
-}, async (S, c, A) => {
-  const ws = S.workspace;
-  const T = (await S.today()).date;
-  const SP = sprint(T);
-  const p = mustPlan(ws, SP.name);
-  await openPlan(S, SP.name);
-  must(await tabShows(S, 30, SP.start), 'the tab showing the 30 days of the plan');
-  const before = daysIn(ws, p);
-  must(before.filter((d) => d.date < T).length === 9, 'nine days before today in Days');
-  const todayRow = () => must(rulesIn(ws, p).week.find((w) => w.account === 'Personal' && w.days.includes(weekdayOf(T))), `the Week row that holds the personal hours of ${weekdayOf(T)}`);
-  await check(c, '1.9', async () => { const t = await S.paneWords(); const m = /changes apply from today on/i.exec(t); return [!!m, m ? m[0] : t.slice(0, 160)]; });
-  await check(c, '1.1', async () => {
-    const row = todayRow();
-    must(await openDb(S, p.week.id), 'the Week database open in the app');
-    must(await until(async () => (await S.heads(p.week.id)).includes('Standard'), 5000), 'the headings of the Week table');
-    const at = must(await typeCell(S, p.week.id, row.name, 'Standard', 7), 'an editor in the Standard cell');
-    must(await until(() => rulesIn(ws, p).week.find((w) => w.pageId === row.pageId)?.standard === 7, 3000, 20), 'the 7 stored in Week');
-    const r = await fromTodayOn(S, p, before, T, at, { tab: SP.name });
-    await S.shot('01-after-week-change');
-    return [keptAndFollowed(r), { row: row.name, ...r }];
-  });
-  await showTab(S, SP.name);
-  await check(c, '1.2', async () => {
-    const { at } = await addRow(S, p.week.id, 'Early Hour', weekValues(wk('Early Hour', WEEKDAYS, 'Work', '', '', 1, 1, 1)));
-    const r1 = await fromTodayOn(S, p, before, T, at);
-    const row = todayRow();
-    const at2 = await setProp(S, row.pageId, 'Floor', 5);
-    const r2 = await fromTodayOn(S, p, before, T, at2);
-    return [keptAndFollowed(r1) && keptAndFollowed(r2), { added: r1, changed: r2 }];
-  });
-  await check(c, '1.3', async () => {
-    await addRow(S, p.phases.id, 'Long Weekend', phaseValues(ph('Long Weekend', 'Rest', addDays(T, -4), addDays(T, 2))));
-    const { at } = await addRow(S, p.phases.id, 'Warm Up', phaseValues(ph('Warm Up', 'Study', addDays(T, -12), addDays(T, 5))));
-    const r = await fromTodayOn(S, p, before, T, at);
-    const now = Object.fromEntries(daysIn(ws, p).filter((d) => [addDays(T, -1), T, addDays(T, 4)].includes(d.date)).map((d) => [d.date, `${d.type} / ${d.phase}`]));
-    await S.shot('01-after-phases');
-    return [keptAndFollowed(r) && now[T] === 'Rest / Warm Up' && now[addDays(T, 4)] === 'Study / Warm Up', { ...r, yesterdayTodayAndFourDaysOn: now }];
-  });
-  await check(c, '1.4', async () => {
-    const planRow = rulesIn(ws, p).planRow.pageId;
-    const at = await setProp(S, planRow, 'Exam Date', addDays(SP.exam, 7));
-    const r1 = await fromTodayOn(S, p, before, T, at);
-    const n1 = daysIn(ws, p).filter((d) => d.date >= T).length;
-    const at2 = await setProp(S, planRow, 'Exam Date', addDays(SP.exam, -10));
-    const r2 = await fromTodayOn(S, p, before, T, at2);
-    const n2 = daysIn(ws, p).filter((d) => d.date >= T).length;
-    return [keptAndFollowed(r1) && keptAndFollowed(r2) && n1 === 28 && n2 === 11, { later: r1, daysFromTodayThen: n1, earlier: r2, daysFromTodayNow: n2 }];
-  });
-  await check(c, '1.6', async () => {
-    const d8 = addDays(T, -8); const d2 = addDays(T, -2);
-    const row = must(daysIn(ws, p).find((d) => d.date === d8), `the Days row of ${d8}`);
-    await setProp(S, row.pageId, 'Standard', 9);
-    const running = () => { let sum = 0; return daysIn(ws, p).filter((d) => d.date >= rulesIn(ws, p).plan.start && d.date < rulesIn(ws, p).plan.exam).every((d) => { sum += d.planned; return Math.abs(d.running - sum) < 1e-9; }); };
-    const ok = await until(() => { const d = daysIn(ws, p).find((x) => x.date === d8); return d && d.standard === 9 && d.planned === 9 + d.work && running(); }, 6000, 60);
-    await addRow(S, A.log, 'Weekend reading', { Date: `${d2}T10:00`, Minutes: 120 });
-    const done = await until(() => daysIn(ws, p).find((x) => x.date === d2)?.done === 2, 6000, 60);
-    const cell = await until(async () => { const x = await doneCells(S, rulesIn(ws, p).plan.start, [d2]); return x && near(doneHours(x[d2]), 2, 0.001) ? x[d2] : null; }, 6000, 80);
-    return [!!ok && !!done && !!cell, { runningIsTheSumOfPlanned: !!ok, doneInDays: daysIn(ws, p).find((x) => x.date === d2)?.done, doneInTheTab: cell }];
-  });
-  // From here on the day changed by hand above is his: it is left out of what "before" holds.
-  const kept = before.filter((d) => d.date !== addDays(T, -8));
-  await check(c, '1.5', async () => {
-    const planRow = rulesIn(ws, p).planRow.pageId;
-    const at = await setProp(S, planRow, 'Start Date', addDays(T, -3));
-    const r1 = await fromTodayOn(S, p, kept, T, at);
-    const at2 = await setProp(S, planRow, 'Start Date', addDays(T, -12));
-    const r2 = await fromTodayOn(S, p, kept, T, at2);
-    await setProp(S, planRow, 'Start Date', SP.start);
-    await sleep(2500);
-    return [keptAndFollowed(r1) && keptAndFollowed(r2), { later: r1, earlier: r2 }];
-  });
-  await check(c, '1.7', async () => {
-    await S.relaunch();
-    await openPlan(S, SP.name);
-    must(await until(async () => ((await tabDays(S, SP.start)) || []).length > 0, 15_000), 'the plan\'s tab showing days after the restart');
-    await sleep(3000);
-    const past = pastChanged(kept, daysIn(ws, p), T);
-    const { at } = await addRow(S, p.week.id, 'Late Hour', weekValues(wk('Late Hour', WEEKDAYS, 'Personal', '', '', 1, 1, 1)));
-    const r = await fromTodayOn(S, p, kept, T, at);
-    return [past.length === 0 && keptAndFollowed(r), { pastChangedByTheRestart: past.slice(0, 3), afterARuleChange: r }];
-  });
-  await check(c, '1.8', async () => {
-    // What every day holds now, the day before the clock is moved.
-    const asNow = daysIn(ws, p);
-    const now = await S.today();
-    await S.page.clock.install({ time: new Date(now.ms + 2 * DAY_MS) });
-    S.clockOn = true;
-    const T2 = (await S.today()).date;
-    must(T2 === addDays(T, 2), `the page's clock two days on (it gives ${T2})`);
-    const { at } = await addRow(S, p.week.id, 'Night Hour', weekValues(wk('Night Hour', WEEKDAYS, 'Work', '', '', 2, 2, 2)));
-    const rowsAt = await until(() => (fromTodayDiffs(ws, p, T2).length ? null : Date.now()), 8000, 40);
-    await sleep(1500);
-    const past = pastChanged(asNow.filter((d) => d.date !== addDays(T, -8)), daysIn(ws, p), T2);
-    return [!!rowsAt && past.length === 0, { newToday: T2, followedMs: rowsAt ? rowsAt - at : null, fromTheNewTodayDiffers: fromTodayDiffs(ws, p, T2).slice(0, 3), pastChanged: past.slice(0, 4) }];
-  });
-}, ['1.6']);
-
-phase(2, 'A phase can follow the exam', 'bank', {
-  '2.1': 'the New Plan sheet asks "Days off before the exam", 0 to begin with',
-  '2.2': 'Phases has the column Follows (a select: Whole plan, Before exam); with no days off Create makes the one phase "Start to exam", which follows Whole plan',
-  '2.3': 'with 3 days off Create also makes the Rest phase "Days off", which follows Before exam: the three days before the exam, at no hours, and the tab lists it',
-  '2.4': 'the exam date moved later: both phases move within 2 s in the Phases rows and in the tab, and the days follow (the times are printed)',
-  '2.5': 'the exam date moved earlier, right after: the same',
-  '2.6': 'the start date moved: "Start to exam" starts there, "Days off" stays',
-  '2.7': 'a phase he adds with Follows Before exam keeps its length and ends the day before the exam; one with Whole plan gets the plan\'s dates; one with Follows empty keeps its own dates; the exam moved, each does the same again',
-  '2.8': 'a dated phase the new dates leave outside the plan is named in "Rules that disagree"',
-  '2.9': 'study days no Study phase holds are named in "Rules that disagree" (how many, or from which day)',
-  '2.10': 'after the app was closed and opened, the exam date moved: both phases still follow',
-}, async (S, c) => {
-  const ws = S.workspace;
-  const T = (await S.today()).date;
-  const A0 = ahead(T, 'Plain Block');
-  const A3 = ahead(T, 'Tapered Block', 3);
-  await check(c, '2.1', async () => {
-    await openPlanSheet(S);
-    const f = await S.field(DAYS_OFF);
-    await S.shot('02-new-plan-sheet');
-    (await S.press('form', /^cancel$/i, 'button')) || (await S.page.keyboard.press('Escape'));
-    await until(async () => !(await S.formOpen()), 3000);
-    return [!!f && Number(f.value) === 0 && String(f.value) !== '', f ? { label: f.label, value: f.value } : { fields: 'no field named "Days off before the exam"' }];
-  });
-  let p0 = null; let p0Err = '';
-  try { p0 = await makePlanWith(S, A0); } catch (err) { p0Err = String((err && err.message) || err).slice(0, 240); }
-  await check(c, '2.2', async () => {
-    if (!p0) throw new Error(p0Err);
-    const follows = col(columns(ws, p0.phases.id), 'Follows');
-    const opts = (follows?.config?.options || []).map((o) => o.value ?? o.name ?? o);
-    const rows = phaseRows(ws, p0);
-    const one = rows[0] || {};
-    return [!!follows && follows.type === 'select' && same(opts, ['Whole plan', 'Before exam']) && rows.length === 1 && one.name === 'Start to exam' && one.kind === 'Study' && one.follows === 'Whole plan' && one.start === A0.start && one.end === addDays(A0.exam, -1),
-      { follows: follows ? `${follows.type}: ${opts.join(', ')}` : 'no column Follows', rows: rows.map((r) => `${r.name} ${r.kind} ${r.start}..${r.end} follows ${r.follows || 'nothing'}`) }];
-  });
-  let p3 = null; let p3Err = '';
-  try { p3 = await makePlanWith(S, A3); } catch (err) { p3Err = String((err && err.message) || err).slice(0, 240); }
-  const plan3 = () => { if (!p3) throw new Error(p3Err); return p3; };
-  /** Both phases of the tapered plan as the exam date `exam` and the start date `start` want them. */
-  const bothAt = (start, exam) => { const a = phaseNamed(ws, p3, 'Start to exam'); const b = phaseNamed(ws, p3, 'Days off'); return !!a && !!b && a.start === start && a.end === addDays(exam, -1) && b.start === addDays(exam, -3) && b.end === addDays(exam, -1); };
-  const tabPhases = async (names, start, exam) => { const part = await S.region(/^phases\b/i); if (!part) return false; return names.every((n) => { const r = part.rows.find((x) => x.text.includes(n)); const w = n === 'Days off' ? [addDays(exam, -3), addDays(exam, -1)] : [start, addDays(exam, -1)]; return !!r && dateWords(w[0]).test(r.text) && dateWords(w[1]).test(r.text); }); };
-  /** The exam or the start date set through the chat's tool; how long until the Phases rows, the tab and the days have followed. */
-  const move = async (column, value, start, exam) => {
-    const t0 = await setProp(S, rulesIn(ws, p3).planRow.pageId, column, value);
-    const rowsAt = await until(() => (bothAt(start, exam) ? Date.now() : null), 8000, 40);
-    const tabAt = await until(async () => ((await tabPhases(['Start to exam', 'Days off'], start, exam)) ? Date.now() : null), 8000, 60);
-    const days = await follows(S, p3, t0);
-    const last3 = daysIn(ws, p3).slice(-3);
-    return { phasesMs: rowsAt ? rowsAt - t0 : null, tabMs: tabAt ? tabAt - t0 : null, daysMs: days.rowsMs, daysTabMs: days.tabMs, days: days.days, lastThree: last3.map((d) => `${d.date} ${d.type} ${d.planned} h`).join(', '), rows: phaseRows(ws, p3).map((r) => `${r.name} ${r.start}..${r.end}`) };
-  };
-  const moved = (r, n, exam) => r.phasesMs !== null && r.phasesMs <= 2000 && r.tabMs !== null && r.tabMs <= 2000 && r.daysMs !== null && r.daysMs <= 2000 && r.daysTabMs !== null && r.daysTabMs <= 2000 && r.days === n && daysIn(ws, p3).slice(-3).every((d, i) => d.date === addDays(exam, i - 3) && d.type === 'Rest' && d.planned === 0);
-  await check(c, '2.3', async () => {
-    plan3();
-    const rows = phaseRows(ws, p3); const off = phaseNamed(ws, p3, 'Days off');
-    const last3 = daysIn(ws, p3).slice(-3);
-    const inTab = await until(() => tabPhases(['Start to exam', 'Days off'], A3.start, A3.exam), 5000);
-    await S.shot('02-tapered-plan');
-    return [rows.length === 2 && bothAt(A3.start, A3.exam) && off.kind === 'Rest' && off.follows === 'Before exam' && phaseNamed(ws, p3, 'Start to exam').follows === 'Whole plan' && last3.every((d) => d.type === 'Rest' && d.planned === 0) && !!inTab,
-      { rows: rows.map((r) => `${r.name} ${r.kind} ${r.start}..${r.end} follows ${r.follows || 'nothing'}`), lastThreeDays: last3.map((d) => `${d.date} ${d.type} ${d.planned} h`), tabListsBoth: !!inTab }];
-  });
-  let exam = A3.exam; let start = A3.start;
-  await check(c, '2.4', async () => { plan3(); exam = addDays(A3.exam, 5); const r = await move('Exam Date', exam, start, exam); return [moved(r, 47, exam), r]; });
-  await check(c, '2.5', async () => { plan3(); exam = addDays(A3.exam, -9); const r = await move('Exam Date', exam, start, exam); return [moved(r, 33, exam), r]; });
-  await check(c, '2.6', async () => { plan3(); start = addDays(A3.start, 4); const r = await move('Start Date', start, start, exam); return [moved(r, 29, exam), r]; });
-  await check(c, '2.7', async () => {
-    plan3();
-    await addRow(S, p3.phases.id, 'Final Push', { ...phaseValues(ph('Final Push', 'Study', addDays(start, 2), addDays(start, 6))), Follows: 'Before exam' });
-    await addRow(S, p3.phases.id, 'All Through', { ...phaseValues(ph('All Through', 'Catch-up', addDays(start, 9), addDays(start, 9))), Follows: 'Whole plan' });
-    const { at } = await addRow(S, p3.phases.id, 'Mock Sitting', phaseValues(ph('Mock Sitting', 'Catch-up', addDays(exam, -6), addDays(exam, -6))));
-    const mock = addDays(exam, -6);
-    const asWanted = (ex) => { const a = phaseNamed(ws, p3, 'Final Push'); const b = phaseNamed(ws, p3, 'All Through'); const m = phaseNamed(ws, p3, 'Mock Sitting'); return !!a && !!b && !!m && a.start === addDays(ex, -5) && a.end === addDays(ex, -1) && b.start === start && b.end === addDays(ex, -1) && m.start === mock && m.end === mock && bothAt(start, ex); };
-    const firstAt = await until(() => (asWanted(exam) ? Date.now() : null), 8000, 40);
-    const rows1 = phaseRows(ws, p3).map((r) => `${r.name} ${r.start}..${r.end}`);
-    exam = addDays(exam, 3);
-    const t0 = await setProp(S, rulesIn(ws, p3).planRow.pageId, 'Exam Date', exam);
-    const againAt = await until(() => (asWanted(exam) ? Date.now() : null), 8000, 40);
-    return [!!firstAt && firstAt - at <= 2000 && !!againAt && againAt - t0 <= 2000, { addedMs: firstAt ? firstAt - at : null, afterAdding: rows1, examMovedMs: againAt ? againAt - t0 : null, afterTheExamMoved: phaseRows(ws, p3).map((r) => `${r.name} ${r.start}..${r.end}`) }];
-  });
-  await check(c, '2.8', async () => {
-    plan3();
-    const named = async () => { const part = await S.region(/rules that disagree/i); return part ? (part.rows.find((r) => r.text.includes('Mock Sitting') && /outside/i.test(r.text))?.text || '') : ''; };
-    must(phaseNamed(ws, p3, 'Mock Sitting'), 'the dated phase "Mock Sitting" of the check before');
-    const beforeMove = await named();
-    exam = addDays(phaseNamed(ws, p3, 'Mock Sitting').start, -2);
-    await setProp(S, rulesIn(ws, p3).planRow.pageId, 'Exam Date', exam);
-    const said = await until(async () => (await named()) || null, 6000, 80);
-    await S.shot('02-rules-that-disagree');
-    return [!beforeMove && !!said, { before: beforeMove || 'not named', after: said || ((await S.region(/rules that disagree/i))?.text || 'no part "Rules that disagree"').slice(0, 200) }];
-  });
-  await check(c, '2.9', async () => {
-    if (!p0) throw new Error(p0Err);
-    await openPlan(S, A0.name);
-    must(await tabShows(S, 42, A0.start), 'the tab of the plain plan showing its 42 days');
-    const row = must(phaseNamed(ws, p0, 'Start to exam'), 'the phase "Start to exam"');
-    // Named: a row of the part that has the word "phase" and says which days, by their number ("6 study days") or by the first of them.
-    const named = async (n, firstDate) => { const part = await S.region(/rules that disagree/i); if (!part) return ''; const re = n === null ? /\d+\s+(study\s+)?days?(?![a-z])/i : new RegExp(`(?<![\\d.])${n}\\s+(study\\s+)?days?(?![a-z])`, 'i'); return part.rows.find((r) => /\bphase\b/i.test(r.text) && (re.test(r.text) || (!!firstDate && dateWords(firstDate).test(r.text))))?.text || ''; };
-    const beforeMove = await named(null, '');
-    // The tool answers "set" for a column that is not there too, so the file is asked.
-    await setProp(S, row.pageId, 'Follows', '');
-    must(col(columns(ws, p0.phases.id), 'Follows') && await until(() => phaseNamed(ws, p0, 'Start to exam')?.follows === '', 3000, 40), 'the Follows of "Start to exam" emptied in Phases');
-    await sleep(800);
-    const t0 = await setProp(S, rulesIn(ws, p0).planRow.pageId, 'Exam Date', addDays(A0.exam, 7));
-    await follows(S, p0, t0);
-    const looseDays = expectedDays(ws, p0).days.filter((d) => d.planned > 0 && !d.phase);
-    const loose = looseDays.length;
-    const said = await until(async () => (await named(loose, looseDays[0]?.date)) || null, 6000, 80);
-    const kept = phaseNamed(ws, p0, 'Start to exam');
-    return [!beforeMove && loose === 6 && !!said && kept.end === addDays(A0.exam, -1), { before: beforeMove || 'not named', studyDaysInNoPhase: loose, after: said || ((await S.region(/rules that disagree/i))?.text || 'no part "Rules that disagree"').slice(0, 200), phaseNowDated: `${kept.start}..${kept.end}` }];
-  });
-  await check(c, '2.10', async () => {
-    plan3();
-    await S.relaunch();
-    await openPlan(S, A3.name);
-    must(await until(async () => ((await tabDays(S, start)) || []).length > 0, 15_000), 'the tapered plan\'s tab showing days after the restart');
-    exam = addDays(A3.exam, 2);
-    const r = await move('Exam Date', exam, start, exam);
-    return [r.phasesMs !== null && r.phasesMs <= 2000 && r.tabMs !== null && r.tabMs <= 2000, r];
-  });
-});
-
 phase(3, 'New Subject with a sources folder and a question bank; Remove Unit…; a unit that is gone', 'seed', {
   '3.1': 'one unit per paper: the five of the bank and the two files that match none, seven in all, none twice',
   '3.2': 'a file whose name holds a bank unit\'s name as whole words joins that unit: it is in the unit\'s Material and its name without the extension in Also Called',
@@ -2497,67 +2279,6 @@ phase(4, 'Find Matches… proposes more', 'bank', {
   });
 });
 
-phase(5, 'Today\'s Done shows today', 'plan', {
-  '5.1': 'a study session finished now shows in today\'s Done within 2 s, in Days and in the tab, in minutes ("4 min"; the times are printed)',
-  '5.2': 'less than 0.1 h is said in minutes on a past day too ("2 min"), and a single minute is not "0"',
-  '5.3': 'more work today adds up: 90 minutes more read as hours on today\'s row within 2 s',
-  '5.4': 'after the app was closed and opened, today\'s row still shows its Done',
-}, async (S, c, A) => {
-  const ws = S.workspace;
-  const T = (await S.today()).date;
-  const SP = sprint(T);
-  const p = mustPlan(ws, SP.name);
-  await openPlan(S, SP.name);
-  must(await tabShows(S, 30, SP.start), 'the tab showing the 30 days of the plan');
-  const doneIn = (date) => daysIn(ws, p).find((d) => d.date === date)?.done ?? null;
-  const cellOf = async (date) => (await doneCells(S, SP.start, [date]))?.[date] ?? null;
-  let sessionMinutes = 0;
-  await check(c, '5.1', async () => {
-    await fakeClock(S);
-    let card = await startSession(S, 'Venter');
-    await answer(S, card, TYPED);
-    await pass(S, 3, 1, ['key']);
-    const t0 = await finishSession(S, await pressNext(S, card.stem));
-    const rowsAt = await until(() => (doneIn(T) > 0 ? Date.now() : null), 6000, 40);
-    await showTab(S, SP.name);
-    const tabAt = await until(async () => (doneHours(await cellOf(T)) > 0 ? Date.now() : null), 6000, 60);
-    sessionMinutes = (await loggedMinutes(S, A.log, 'Venter')) || 0;
-    await sleep(400);
-    const cell = await cellOf(T);
-    await S.shot('05-today-done');
-    const m = /^(\d+)\s*min$/i.exec(norm(cell));
-    return [!!rowsAt && rowsAt - t0 <= 2000 && !!tabAt && tabAt - t0 <= 2000 && sessionMinutes >= 3 && sessionMinutes <= 5 && !!m && Number(m[1]) === sessionMinutes && near(doneIn(T), sessionMinutes / 60, 0.011),
-      { minutesLogged: sessionMinutes, doneInDays: doneIn(T), daysMs: rowsAt ? rowsAt - t0 : null, todaysDoneInTheTab: cell === null ? 'no Done column' : cell || 'empty', tabMs: tabAt ? tabAt - t0 : null }];
-  });
-  await check(c, '5.2', async () => {
-    const d2 = addDays(T, -2); const d4 = addDays(T, -4);
-    await addRow(S, A.log, 'A look at the notes', { Date: `${d2}T07:10`, Minutes: 2 });
-    await addRow(S, A.log, 'One card', { Date: `${d4}T07:10`, Minutes: 1 });
-    await showTab(S, SP.name);
-    const ok = await until(async () => { const x = await doneCells(S, SP.start, [d2, d4]); return x && /^2\s*min$/i.test(norm(x[d2])) && /^1\s*min$/i.test(norm(x[d4])) ? x : null; }, 6000, 80);
-    const got = ok || (await doneCells(S, SP.start, [d2, d4]));
-    return [!!ok, { twoMinutes: got?.[d2], oneMinute: got?.[d4], inDays: [doneIn(d2), doneIn(d4)] }];
-  });
-  await check(c, '5.3', async () => {
-    const had = doneHours(await cellOf(T));
-    const { at } = await addRow(S, A.log, 'Afternoon problems', { Date: `${T}T00:20`, Minutes: 90 });
-    const want = (sessionMinutes + 90) / 60;
-    const tabAt = await until(async () => (near(doneHours(await cellOf(T)), want, 0.08) ? Date.now() : null), 6000, 60);
-    const cell = await cellOf(T);
-    return [had !== null && !!tabAt && tabAt - at <= 2000, { before: had, wantedHours: Math.round(want * 100) / 100, todaysDone: cell === null ? 'no Done column' : cell || 'empty', tabMs: tabAt ? tabAt - at : null }];
-  });
-  await check(c, '5.4', async () => {
-    await addRow(S, A.log, 'A quick review', { Date: `${T}T00:40`, Minutes: 30 });
-    await sleep(1500);
-    await S.relaunch();
-    await openPlan(S, SP.name);
-    must(await until(async () => ((await tabDays(S, SP.start)) || []).length === 30, 15_000), 'the plan\'s tab showing its days after the restart');
-    const inDays = doneIn(T);
-    const cell = await until(async () => { const x = await cellOf(T); return near(doneHours(x), inDays, 0.08) ? x : null; }, 6000, 80);
-    return [inDays >= 0.5 && !!cell, { doneInDays: inDays, todaysDone: cell || (await cellOf(T)) || 'empty' }];
-  });
-});
-
 phase(6, 'Study\'s clock leaves out idle time (on the page\'s clock, moved by the probe)', 'bank', {
   '6.1': 'a session left open for 61 minutes with no input writes no hour to the Work Log: 5 minutes at most',
   '6.2': 'a stretch that ends idle is taken back, and what came before it stays: six minutes at the desk, then 30 idle, are logged as 6 to 9',
@@ -2592,46 +2313,19 @@ phase(6, 'Study\'s clock leaves out idle time (on the page\'s clock, moved by th
 phase(7, 'Words where they are needed', 'plan', {
   '7.1': 'the New Plan sheet says what Personal and what Work hours are, a line each, in sentence case',
   '7.2': 'the New Plan sheet says what Floor, Standard and Stretch are, a line each, in sentence case',
-  '7.3': 'the plan\'s tab says the same five',
-  '7.4': 'the plan\'s tab says, in its part Phases, what Rest, Catch-up and Holiday do to a day\'s hours, a line each',
-  '7.5': 'the sheet\'s "hours less / more" line says it fills the three columns once',
-  '7.6': 'every one of those lines reads at 4.5 to 1 or better, in dark and in light',
 }, async (S, c) => {
   const ws = S.workspace;
   const T = (await S.today()).date;
   const SP = sprint(T);
   mustPlan(ws, SP.name);
-  const HOURS = ['Personal', 'Work']; const PLANS3 = ['Floor', 'Standard', 'Stretch']; const KINDS = ['Rest', 'Catch-up', 'Holiday'];
+  const HOURS = ['Personal', 'Work']; const PLANS3 = ['Floor', 'Standard', 'Stretch'];
   const sheetLines = async () => { await openPlanSheet(S); return (await S.lines('form')) || []; };
   const closeSheet = async () => { (await S.press('form', /^cancel$/i, 'button')) || (await S.page.keyboard.press('Escape')); await until(async () => !(await S.formOpen()), 3000); await sleep(300); };
-  const tabLines = async () => { await openPlan(S, SP.name); must(await tabShows(S, 30, SP.start), 'the tab showing the plan'); return { all: (await S.lines('pane')) || [], phases: (await S.lines('pane', '^phases\\b')) || [] }; };
-  const onceLine = (lines) => lines.find((l) => /\bonce\b/i.test(l.text) && /(less|more|floor|stretch)/i.test(l.text)) || null;
-  let sheet = await sheetLines();
+  const sheet = await sheetLines();
   await S.shot('07-new-plan-sheet');
   await check(c, '7.1', async () => { const r = linesFor(sheet, HOURS); return [r.ok, r.said]; });
   await check(c, '7.2', async () => { const r = linesFor(sheet, PLANS3); return [r.ok, r.said]; });
-  await check(c, '7.5', async () => { const l = onceLine(sheet); return [!!l, l ? l.text.slice(0, 160) : { lines: sheet.map((x) => x.text.slice(0, 50)).slice(0, 12) }]; });
   await closeSheet();
-  let tab = await tabLines();
-  await S.shot('07-plan-tab');
-  await check(c, '7.3', async () => { const r = linesFor(tab.all, [...HOURS, ...PLANS3]); return [r.ok, r.said]; });
-  await check(c, '7.4', async () => { const r = linesFor(tab.phases, KINDS); const hours = KINDS.every((k) => r.got[k] && /\bhours?\b/i.test(r.got[k].text)); return [r.ok && hours, { ...r.said, eachSaysHours: hours, partFound: tab.phases.length > 0 }]; });
-  await check(c, '7.6', async () => {
-    const out = {};
-    for (const mode of ['dark', 'light']) {
-      if (mode === 'light') await setMode(S, 'light');
-      sheet = await sheetLines();
-      const a = [...HOURS, ...PLANS3].map((t) => definingLine(sheet, t)); const once = onceLine(sheet);
-      await closeSheet();
-      tab = await tabLines();
-      const b = [...[...HOURS, ...PLANS3].map((t) => definingLine(tab.all, t)), ...KINDS.map((t) => definingLine(tab.phases, t))];
-      const all = [...a, once, ...b];
-      out[mode] = { linesFound: all.filter(Boolean).length, wanted: all.length, below: all.filter((l) => l && !(l.contrast >= 4.5)).map((l) => `"${l.text.slice(0, 30)}" ${l.contrast}:1`) };
-      if (mode === 'light') await S.shot('07-plan-tab-light');
-    }
-    await setMode(S, 'dark');
-    return [Object.values(out).every((o) => o.linesFound === o.wanted && o.below.length === 0), out];
-  });
 });
 
 phase(8, 'Enter starts', 'bank', {

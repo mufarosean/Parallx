@@ -66,44 +66,6 @@ const stTodayMarkKey = (planId, date, id) => `${planId}|${date}|${id}`;
 /** The key of a move: the task's own day and id, as a tick's. */
 const stTodayMoveKey = stTodayMarkKey;
 
-/**
- * The tasks of the days before today that are not ticked, whenever they were
- * (they stay until ticked or moved): [{ date, task, id, shown }], oldest
- * first (by the day each is marked with), in each day's order. `moves` (Map stTodayMoveKey → the day it was
- * moved to) takes a task to that day: it is carried only when that day too
- * is gone, marked with it (`shown`); moved to today or later it is not
- * carried (stTodayMovedTo lists it there).
- */
-function stTodayCarry(planId, days, tasks, marks, today, moves = new Map()) {
-  const out = [];
-  for (const d of (days || []).filter((x) => x.date < today).sort((a, b) => (a.date < b.date ? -1 : 1))) {
-    const parts = stTodayParts(tasks && tasks.get(d.date));
-    stTodayIdsOf(parts).forEach((id, i) => {
-      const key = stTodayMarkKey(planId, d.date, id);
-      if (marks.has(key)) return;
-      const to = moves.get(key) || '';
-      if (to && to >= today) return;
-      out.push(to && to > d.date ? { date: d.date, task: parts[i], id, shown: to } : { date: d.date, task: parts[i], id });
-    });
-  }
-  const at = (c) => c.shown || c.date;
-  return out.map((c, i) => ({ c, i })).sort((a, b) => (at(a.c) < at(b.c) ? -1 : at(a.c) > at(b.c) ? 1 : a.i - b.i)).map((x) => x.c);
-}
-
-/**
- * The tasks of other days moved to `day`, ticked or not: [{ date, task, id }]
- * in their own days' order. A task whose day no longer holds it (the plan
- * placed the work again) is not listed.
- */
-function stTodayMovedTo(planId, days, tasks, moves, day) {
-  const out = [];
-  for (const d of (days || []).filter((x) => x.date !== day).sort((a, b) => (a.date < b.date ? -1 : 1))) {
-    const parts = stTodayParts(tasks && tasks.get(d.date));
-    stTodayIdsOf(parts).forEach((id, i) => { if (moves.get(stTodayMoveKey(planId, d.date, id)) === day) out.push({ date: d.date, task: parts[i], id }); });
-  }
-  return out;
-}
-
 /** How much of the day's work a task is: its pages or problems, its count, else one (an exam, a quiz, a part named whole takes the average of the rest). */
 function stTodaySize(task) {
   const t = String(task || '');

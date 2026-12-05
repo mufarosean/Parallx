@@ -286,3 +286,41 @@ describe('databases in the Trash or gone', () => {
     expect(['st_papers', 'st_paper_files', 'st_tasks', 'st_plan_phases', 'st_plan_breaks', 'st_plan_days', 'st_work_log', 'st_import'].map((t) => h.one(`SELECT COUNT(*) AS n FROM ${t}`).n)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   });
 });
+
+describe('a plan the record holds is the record\'s', () => {
+  it('is no longer followed by the old plan code: its databases are not read or written again', async () => {
+    const h = await made();
+    await h.settle();
+    expect(h.S._stPlans.has(h.plan.id)).toBe(true);
+    await h.run();
+    expect(h.S._stPlans.has(h.plan.id)).toBe(false);
+    const writes = h.writes.length;
+    const tasks = h.all('SELECT date, title FROM st_tasks ORDER BY date, ord, id');
+    // The old Days database changed afterwards: nothing of Study follows it any more.
+    h.person.edit(h.db('Days'), h.day('2027-01-07').title, { values: { Edited: true, Tasks: 'Something else' } });
+    await h.settle();
+    await h.run();
+    expect(h.S._stPlans.has(h.plan.id)).toBe(false);
+    expect(h.writes.length).toBe(writes);
+    expect(h.all('SELECT date, title FROM st_tasks ORDER BY date, ord, id')).toEqual(tasks);
+  });
+
+  it('run by itself, the import waits until the old plan has been left alone a while: its tasks are placed again as the tools\' counts arrive', async () => {
+    const h = await made();
+    await h.settle();
+    const st = h.S._stPlans.get(h.plan.id);
+    // The tools' counts touched the plan just now, and it was read again.
+    st.touchedAt = Date.now(); st.readAt = Date.now();
+    const early = await h.T.stRecordImport(h.T.stActivation(), { today: TODAY, quiet: 2500 });
+    expect(early.waiting).toBe(true);
+    expect(h.one('SELECT imported_at FROM st_plans').imported_at).toBe(0);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_tasks').n).toBe(0);
+    vi.setSystemTime(Date.now() + 2499);
+    expect((await h.T.stRecordImport(h.T.stActivation(), { today: TODAY, quiet: 2500 })).waiting).toBe(true);
+    vi.setSystemTime(Date.now() + 1);
+    const later = await h.T.stRecordImport(h.T.stActivation(), { today: TODAY, quiet: 2500 });
+    expect(later.waiting).toBe(false);
+    expect(h.one('SELECT imported_at > 0 AS done FROM st_plans').done).toBe(1);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_tasks').n).toBeGreaterThan(0);
+  });
+});

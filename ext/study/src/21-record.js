@@ -107,6 +107,17 @@ async function stRecPaperFiles(subjectId, paperId = 0) {
   return (await db.all('SELECT * FROM st_paper_files WHERE subject_id = ? AND paper_id = ? ORDER BY ord, id', [Number(subjectId) || 0, Number(paperId) || 0])).map(stRecFileOf);
 }
 
+/** Every file and page of a subject's papers (and of the whole exam, paper 0), by paper: a Map of paper id → files. */
+async function stRecFilesOfSubject(subjectId) {
+  const out = new Map();
+  for (const r of await db.all('SELECT * FROM st_paper_files WHERE subject_id = ? ORDER BY ord, id', [Number(subjectId) || 0])) {
+    const f = stRecFileOf(r);
+    if (!out.has(f.paperId)) out.set(f.paperId, []);
+    out.get(f.paperId).push(f);
+  }
+  return out;
+}
+
 /**
  * Make a paper's files what `files` says ([{ kind, path, pageId, label,
  * pages }], in order): new ones added, gone ones taken out, a file that

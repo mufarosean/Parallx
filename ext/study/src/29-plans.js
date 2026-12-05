@@ -34,6 +34,16 @@ async function stListPlans() {
 }
 
 /**
+ * The plans this section still works out: the ones not yet carried into
+ * Study's record. A plan the record holds (imported_at) is the record's from
+ * then on (21-record.js, Home): its canvas databases are no longer read,
+ * followed or written.
+ */
+async function stListPlansFollowed() {
+  return (await db.all('SELECT * FROM st_plans WHERE imported_at = 0 ORDER BY created_at, id')).map(stRowToPlan);
+}
+
+/**
  * The columns of a plan's four databases (each has its title column, "Name",
  * first), each with the width it opens at: narrow numbers and dates, so the
  * cells he types into (a block's hours, a day's hours and Edited) are on
@@ -344,12 +354,14 @@ async function stPlanFlush(st) {
     if (st.tries >= 20) st.problem = 'Its databases could not be read.';
     return;
   }
+  st.readAt = Date.now();
   if (stIsCurrent(st.token) && stPlanShownKey(st) !== shown) _emitDataChanged();
 }
 
 /** One of the plan's databases (or its subject's Work Log) changed: read again shortly. */
 function stPlanTouched(st, kind) {
   st.dirty = true;
+  st.touchedAt = Date.now();
   // A column deleted is put back with the next change of rows or cells, not under his hands.
   if (kind !== 'columns') st.ensure = true;
   clearTimeout(st.timer);
@@ -419,7 +431,7 @@ async function stPlanSetFollowing(planId, value) {
 /** Follow every plan for this activation. */
 function registerPlans(context, token = stActivation()) {
   if (!stSubjectDoor() || !stIsCurrent(token)) return;
-  stListPlans()
+  stListPlansFollowed()
     .then((plans) => {
       if (!stIsCurrent(token)) return;
       for (const plan of plans) stPlanWatch(context, plan, token);
