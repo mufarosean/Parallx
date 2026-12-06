@@ -135,6 +135,48 @@ describe('reorderable rows', () => {
     expect(r.menuItems(rows()[2])[1].disabled).toBe(true);
   });
 
+  it('Move Up from the row\'s menu puts the focus back on the control that opened the menu, in the moved row', () => {
+    // Rows of a tick and a menu button; the first row has one control more (a Start), as the next task's row does.
+    const list = document.createElement('div');
+    document.body.appendChild(list);
+    let names = ['One', 'Two', 'Three'];
+    const draw = (): void => {
+      list.replaceChildren();
+      names.forEach((n, i) => {
+        const row = document.createElement('div');
+        row.dataset.name = n;
+        const mk = (kind: string): HTMLButtonElement => { const b = document.createElement('button'); b.textContent = `${kind} ${n}`; b.setAttribute('data-px-id', `t.${kind}.${n}`); row.appendChild(b); return b; };
+        mk('tick');
+        if (i === 0) mk('start');
+        mk('more').setAttribute('aria-haspopup', 'menu');
+        list.appendChild(row);
+      });
+    };
+    draw();
+    const rows = (): HTMLElement[] => Array.from(list.children) as HTMLElement[];
+    const r = makeReorderable(list, {
+      rows, nameOf: (row) => row.dataset.name ?? '',
+      onMove: (from, to) => { const next = names.slice(); next.splice(to, 0, next.splice(from, 1)[0]); names = next; draw(); r.refresh(); },
+    });
+    // The menu is asked for with the focus on the row's More button; by the time an item is chosen the focus is in the menu.
+    (rows()[1].querySelector('[aria-haspopup="menu"]') as HTMLElement).focus();
+    const items = r.menuItems(rows()[1]);
+    const inMenu = document.createElement('button'); document.body.appendChild(inMenu); inMenu.focus();
+    items[0].onSelect?.();
+    expect(names.join(' ')).toBe('Two One Three');
+    expect((document.activeElement as HTMLElement).textContent).toBe('more Two');
+    // A menu opened with the focus elsewhere (a right-click): the row's menu button.
+    inMenu.focus();
+    r.menuItems(rows()[2])[0].onSelect?.();
+    expect((document.activeElement as HTMLElement).textContent).toBe('more Three');
+    // Alt+Arrow keeps the focus on the control it was pressed on.
+    const tick = rows()[2].querySelector('button') as HTMLElement;
+    tick.focus();
+    key(tick, 'ArrowUp', { altKey: true });
+    expect((document.activeElement as HTMLElement).textContent).toBe(tick.textContent);
+    r.dispose();
+  });
+
   it('dispose takes the live region and the key handler away', () => {
     const { list, rows, r, moves } = build();
     r.dispose();
@@ -157,6 +199,8 @@ describe('the day strip', () => {
     expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(days.map((d) => d.label));
     expect(btns.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
     expect(btns.map((b) => b.tabIndex)).toEqual([-1, -1, 0]);
+    // Today is told to a screen reader as the current date, not by colour alone.
+    expect(btns.map((b) => b.getAttribute('aria-current'))).toEqual([null, null, 'date']);
     expect(s.element.getAttribute('role')).toBe('group');
     expect(btns[0].textContent).toContain('2 h');
     expect(btns[1].textContent).toContain('Off');

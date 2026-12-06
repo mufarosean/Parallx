@@ -443,6 +443,14 @@ export namespace views {
   ): void;
 
   /**
+   * Hear the person's own press of a view container's icon in the activity
+   * bar (a mouse, a finger, Enter or Space on it). It does not fire when the
+   * column comes into view some other way: the app's start, a command, a
+   * restored layout.
+   */
+  export function onDidPressContainer(containerId: string, listener: () => void): IDisposable;
+
+  /**
    * Register a menu provider for the sidebar header ⋯ button.
    * The tool owns both the items and their execution — the workbench just renders.
    */

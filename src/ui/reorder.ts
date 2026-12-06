@@ -47,7 +47,13 @@ export function makeReorderable(list: HTMLElement, options: IKitReorderOptions):
   list.classList.add('px-reorder');
   let grips: IDisposable[] = [];
   /** The row that just moved and the control of it that had the focus, until the rows are drawn again. */
-  let pending: { to: number; stop: number } | null = null;
+  let pending: { to: number; stop: number; id: string } | null = null;
+
+  /** Where a control is among its row's: its place, and its kit id when it has one (a row drawn again may hold one control more or fewer). */
+  const stopOf = (row: HTMLElement, node: Element | null): { stop: number; id: string } => {
+    const stop = node && row.contains(node) ? Array.from(row.querySelectorAll(FOCUSABLE)).indexOf(node) : -1;
+    return { stop, id: stop >= 0 ? node!.getAttribute('data-px-id') ?? '' : '' };
+  };
 
   const rowOf = (node: Element | null): HTMLElement | null => {
     const rows = options.rows();
@@ -55,13 +61,12 @@ export function makeReorderable(list: HTMLElement, options: IKitReorderOptions):
     return null;
   };
 
-  const moveTo = (from: number, to: number, keepFocus: boolean): boolean => {
+  const moveTo = (from: number, to: number, keepFocus: boolean, back?: { stop: number; id: string }): boolean => {
     const rows = options.rows();
     if (from < 0 || to < 0 || to >= rows.length || from === to) return false;
     const row = rows[from];
-    const active = document.activeElement;
-    const stop = keepFocus && active && row.contains(active) ? Array.from(row.querySelectorAll(FOCUSABLE)).indexOf(active) : -1;
-    pending = keepFocus ? { to, stop } : null;
+    // The focus goes back to the control it was on; from the row's menu, to the control that opened the menu.
+    pending = keepFocus ? { to, ...(back ?? stopOf(row, document.activeElement)) } : null;
     const name = options.nameOf(row);
     options.onMove(from, to);
     say.textContent = '';
@@ -69,9 +74,9 @@ export function makeReorderable(list: HTMLElement, options: IKitReorderOptions):
     return true;
   };
 
-  const move = (row: HTMLElement, by: -1 | 1): boolean => {
+  const move = (row: HTMLElement, by: -1 | 1, back?: { stop: number; id: string }): boolean => {
     const from = options.rows().indexOf(row);
-    return moveTo(from, from + by, true);
+    return moveTo(from, from + by, true, back);
   };
 
   const onKey = (e: KeyboardEvent): void => {
@@ -143,12 +148,15 @@ export function makeReorderable(list: HTMLElement, options: IKitReorderOptions):
     menuItems(row) {
       const rows = options.rows();
       const i = rows.indexOf(row);
+      // The control that opened the menu: the one the focus is on as the menu is asked for, else the row's menu button.
+      let back = stopOf(row, document.activeElement);
+      if (back.stop < 0) back = stopOf(row, row.querySelector('[aria-haspopup="menu"]'));
       return [
-        { label: 'Move Up', icon: 'arrow-up', keybinding: 'Alt+Up', disabled: i <= 0, onSelect: () => { move(row, -1); } },
-        { label: 'Move Down', icon: 'arrow-down', keybinding: 'Alt+Down', disabled: i < 0 || i >= rows.length - 1, onSelect: () => { move(row, 1); } },
+        { label: 'Move Up', icon: 'arrow-up', keybinding: 'Alt+Up', disabled: i <= 0, onSelect: () => { move(row, -1, back); } },
+        { label: 'Move Down', icon: 'arrow-down', keybinding: 'Alt+Down', disabled: i < 0 || i >= rows.length - 1, onSelect: () => { move(row, 1, back); } },
       ];
     },
-    move,
+    move: (row, by) => move(row, by),
     refresh() {
       bind();
       const p = pending;
@@ -157,7 +165,7 @@ export function makeReorderable(list: HTMLElement, options: IKitReorderOptions):
       const row = options.rows()[p.to];
       if (!row) return;
       const stops = Array.from(row.querySelectorAll<HTMLElement>(FOCUSABLE));
-      (stops[p.stop] ?? stops[0])?.focus();
+      ((p.id ? stops.find((s) => s.getAttribute('data-px-id') === p.id) : undefined) ?? stops[p.stop] ?? stops[0])?.focus();
     },
     dispose() {
       for (const g of grips) g.dispose();

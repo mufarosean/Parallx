@@ -83,7 +83,7 @@ function stPlaceOfInstance(instanceId) {
 // Read from what Study holds (its subjects and plans): titleOf is asked synchronously.
 
 const stPlaceSubject = (id) => stSubjectsShown().find((s) => s.id === Number(id)) || null;
-const stPlacePlan = (id) => { const st = _stPlans.get(Number(id)); return st ? st.plan : null; };
+const stPlacePlan = (id) => { const st = _stPlans.get(Number(id)) || _stRecKept.get(Number(id)); return st ? st.plan : null; };
 
 function stPlaceTitle(location) {
   const p = (location && location.params) || {};

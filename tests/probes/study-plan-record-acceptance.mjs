@@ -1,7 +1,8 @@
 // @acceptance: Plan is Study's view by plan, on Study's own record: the weeks to the exam, each day with its hours and its tasks, phases and breaks shown, spare or over hours said; what he places stays placed, Study moves nothing on its own, Replan… previews, applies on confirm and is undone exactly; New Plan… makes a plan in the same format and no canvas page
 // Written from the request and the agreed drawing alone, before the build, by
-// a verifier that builds none of it. The builder does not edit this file: a
-// check that is wrong is reported, not changed.
+// a verifier that builds none of it, and seen to fail on the app as it was
+// (dev at 0d79b4d8, 2026-12-05). The builder does not edit this file: a check
+// that is wrong is reported, not changed.
 //
 // The request (docs/MASTER_LIST.md, "He said go on the second drawing" and
 // "Build it all. No stops.", 2026-12-05; the drawing docs/study-one-system.html,
@@ -63,6 +64,22 @@
 //       as it is makes the subject; the plan of run 1 is written into Study's
 //       record with the app closed and Home shows it). Its checks pass before
 //       the build and must go on passing.
+//       Three more hold before the build because the old New Plan sheet did
+//       them too, and are printed as kept: N2 (it asks the exam date, the
+//       start and each weekday's hours), N3 (an exam on or before the start
+//       refused in words), N6 (the plan's tasks carried into the record lie
+//       on days with hours, the first guide's pages once, in order). Every
+//       other check fails before the build.
+//
+// On the app as it was (0d79b4d8, 2026-12-05, Linux, America/Chicago, a
+// Saturday; run 1 of 146 s, run 2 of 65 s): 46 checks, 6 ok, 40 FAIL. The
+// ground 3 of 3 ok; the three kept 3 of 3 ok; the new behaviour 0 of 40 ok
+// (Z2, no page errors, counts only on a run in which a check of the new
+// behaviour passed, so it fails before the build). There study.openPlan
+// leads to Home, which names the phases, the exam date and this week's days:
+// A3 and A4 therefore count only with Plan in front (every week named), and
+// Z1 only on a run in which Plan opened. With no Plan the checks after A2 are
+// still run, each failing on what it cannot find.
 //
 // How it runs. One workspace made once by the app through New Subject… (a
 // syllabus and a folder of Rising Fellow files; a scripted model stands in for
@@ -1422,8 +1439,8 @@ const phase = (n, title, checks, fn) => PHASES.push({ n, title, checks, fn });
 async function check(c, id, fn) {
   try { const [ok, got] = await fn(); c(id, ok, got); } catch (err) { c(id, false, `stopped: ${String((err && err.message) || err).split('\n')[0].slice(0, 300)}`); }
 }
-// Checks that hold on the app as it was: kept behaviour, not new (filled in from the run before the build).
-const KEPT = new Set([]);
+// Checks that hold on the app as it was: kept behaviour, not new (see the header).
+const KEPT = new Set(['N2', 'N3', 'N6']);
 const ZEBRA = 'Zebra drill'; const QUOKKA = 'Quokka review'; const HIPPO = 'Hippo marathon'; const BREAK = 'Okapi trip';
 const K = { zebra: [fold(ZEBRA)], quokka: [fold(QUOKKA)], hippo: [fold(HIPPO)] };
 
@@ -1510,12 +1527,14 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const w = await onPlan(S, P.M, 8000);
     return [!!w, { pressed: b.name, active: await hm(S, 'active'), weeksNamed: (await hm(S, 'weeks', P.M)).filter(Boolean).length }];
   });
-  if (!(await openPlan(S, P.M, 8000))) throw new Error('Plan does not open with the plan\'s eight weeks named ("Week 1" to "Week 8") by study.openPlan');
+  // Without Plan the checks below are still run: each then fails on what it cannot find.
+  let planOpened = !!(await openPlan(S, P.M, 8000));
   await check(c, 'A3', async () => {
     const t = await pageText(S);
     const missing = PHASE_NAMES.filter((n) => !t.toLowerCase().includes(n.toLowerCase()));
     const dated = dateWordsRe(P.exam).exec(t);
-    return [missing.length === 0 && !!dated, { phasesNotNamed: missing, examDate: P.exam, said: dated ? dated[0] : 'not in words on Plan' }];
+    const onIt = !!(await onPlan(S, P.M, 500));   // Home names them too: this is a check of Plan
+    return [onIt && missing.length === 0 && !!dated, { planInFront: onIt, phasesNotNamed: missing, examDate: P.exam, said: dated ? dated[0] : 'not in words on Plan' }];
   });
   await check(c, 'A4', async () => {
     const { list, days } = await openWeek(S, P, 2);
@@ -1523,7 +1542,8 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const said = (i) => (days[i] ? `${days[i].name} ${days[i].text}` : '');
     const hoursOk = list.map((d, i) => { const h = RULE[d.wd]; return !!days[i] && (h > 0 ? hoursSaidRe(h).test(said(i)) : OFF_WORDS.test(said(i))); });
     const todays = list.filter((d, i) => days[i] && days[i].today).map((d) => d.date);
-    return [days.every(Boolean) && hoursOk.every(Boolean) && same(todays, [B]), { days: list.map((d, i) => (days[i] ? `${d.wd} ${d.d}: "${said(i).slice(0, 50)}"` : `${d.wd} ${d.d}: no control`)), hoursSaid: hoursOk, markedToday: todays, today: B }];
+    const onIt = !!(await onPlan(S, P.M, 500));   // Home has this week's strip too: this is a check of Plan's open week
+    return [onIt && days.every(Boolean) && hoursOk.every(Boolean) && same(todays, [B]), { planInFront: onIt, days: list.map((d, i) => (days[i] ? `${d.wd} ${d.d}: "${said(i).slice(0, 50)}"` : `${d.wd} ${d.d}: no control`)), hoursSaid: hoursOk, markedToday: todays, today: B }];
   });
   await check(c, 'A5', async () => {
     const a = await planShowsOn(S, P, kToday, B);
@@ -1580,7 +1600,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   });
 
   // B. Add Task on any day.
-  if (!(await openPlan(S, P.M, 8000))) throw new Error('Plan does not open');
+  planOpened = !!(await openPlan(S, P.M, 8000)) || planOpened;
   let zebraId = 0; let quokkaId = 0;
   await check(c, 'B1', async () => {
     const d = await showDay(S, P, D.fri);
@@ -1726,7 +1746,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   });
 
   // K. Names, copy, the keys.
-  if (!(await openPlan(S, P.M, 8000))) throw new Error('Plan does not open');
+  planOpened = !!(await openPlan(S, P.M, 8000)) || planOpened;
   await check(c, 'K1', async () => {
     await showDay(S, P, D.fri);
     const un = await hm(S, 'unnamed');
@@ -1768,7 +1788,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   });
 
   // G. Replan… and Undo.
-  if (!(await openPlan(S, P.M, 8000))) throw new Error('Plan does not open');
+  planOpened = !!(await openPlan(S, P.M, 8000)) || planOpened;
   const movable = (t) => t.placed_by === 'study' && t.pinned === 0 && !t.done_at && t.date >= B;
   const before = tasks();
   const beforeById = new Map(before.map((t) => [t.id, t]));
@@ -1901,7 +1921,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   });
   await check(c, 'Z1', async () => {
     const diff = canvasDiff(canvasBefore, canvasState(ws));
-    return [diff.ok, diff];
+    return [diff.ok && planOpened, { ...diff, planWasOpened: planOpened }];
   });
 });
 

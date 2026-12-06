@@ -211,6 +211,26 @@ function stRecImportTaskOp(planId, t) {
   };
 }
 
+/**
+ * The statement that brings a task taken from its tick or move alone
+ * (`stub`: what that run wrote) up to what the plan says of it (`full`), or
+ * null when nothing is to change. Only its words, kind, paper, range,
+ * planned minutes and phase, and each only while the row (`was`) still holds
+ * what the stub gave it: his day, his order, his tick and its minutes, and
+ * anything he changed since are not touched.
+ */
+function stRecImportUpgradeOp(planId, was, stub, full) {
+  const want = { title: [stub.title, full.title], kind: [stub.kind, full.kind], target_from: [stub.from, full.from], target_to: [stub.to, full.to], target_count: [stub.count, full.count], minutes_planned: [stub.minutes, full.minutes] };
+  const cols = Object.keys(want).filter((k) => String(was[k]) === String(want[k][0]) && String(want[k][0]) !== String(want[k][1]));
+  const sets = cols.map((k) => `${k} = ?`);
+  const params = cols.map((k) => want[k][1]);
+  // The paper and the phase the stub could not name.
+  if (!Number(was.paper_id) && full.paperId) { sets.push('paper_id = ?'); params.push(full.paperId); }
+  if (!Number(was.phase_id) && full.phase) { sets.push('phase_id = COALESCE((SELECT id FROM st_plan_phases WHERE plan_id = ? AND name = ? ORDER BY ord, id LIMIT 1), 0)'); params.push(planId, full.phase); }
+  if (!sets.length) return null;
+  return { sql: `UPDATE st_tasks SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`, params: [...params, stNow(), was.id] };
+}
+
 /** A ticked task's row in the work log, for a task just imported: the row carried from the Work Log when there is one (given the task's slot), else one made from the tick. */
 function stRecImportTickOps(planId, subjectId, t) {
   const slot = `task:${t.legacy}`;
@@ -285,6 +305,20 @@ async function stRecImportPlan(row, token, today = stPlanToday(), quiet = 0) {
     tasks.push(taskOf(stDayWordsOfId(m.task), m.date, legacy, 0, 500 + tasks.length, ''));
   }
   const ops = tasks.map((t) => stRecImportTaskOp(planId, t));
+  // A task an earlier, partial run took from its tick or its move alone (the plan could not be read then): what the plan
+  // says of it now is filled in where the row still says what that run wrote. His tick, his day and anything changed since stay.
+  if (ok) {
+    const have = new Map((await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND legacy_key <> ''", [planId])).map((r) => [r.legacy_key, r]));
+    for (const t of tasks) {
+      const was = have.get(t.legacy);
+      const mark = marks.get(t.legacy) || null;
+      const move = moves.get(t.legacy) || null;
+      if (!was || (!mark && !move)) continue;
+      const stub = mark ? taskOf(String(mark.words || '') || stDayWordsOfId(mark.task), mark.date, t.legacy, Number(mark.minutes) || 0, 0, '') : taskOf(stDayWordsOfId(move.task), move.date, t.legacy, 0, 0, '');
+      const op = stRecImportUpgradeOp(planId, was, stub, t);
+      if (op) ops.push(op);
+    }
+  }
   for (const t of tasks) if (t.doneAt && subjectId) ops.push(...stRecImportTickOps(planId, subjectId, t));
   if (!ok) {
     const reason = !door ? 'This version of Parallx has no canvas databases to read.' : live.problem || 'Its dates make no plan yet.';
@@ -324,6 +358,7 @@ async function stRecImportPlan(row, token, today = stPlanToday(), quiet = 0) {
   if (!again || Number(again.imported_at)) return 'done';
   await db.runAll([...head, ...ops, ...tail]);
   // The record's from here on: the old plan is no longer followed, so nothing writes its databases again.
+  await stRecKeptRead();
   if (_stPlans.get(planId) === live) { stPlanForget(live); _emitDataChanged(); }
   return 'imported';
 }
@@ -353,6 +388,8 @@ async function stRecordImport(token = stActivation(), { today = stPlanToday(), q
     if (state === 'waiting') waiting = true;
     if (state === 'partial') { partial.push(`plan:${row.id}`); changed = true; }
   }
+  // The plans the record holds, for the column and the menus (read at the app's start too, when nothing is imported).
+  if ((await stRecKeptRead()) && stIsCurrent(token)) _emitDataChanged();
   if (changed && stIsCurrent(token)) stRecordChanged('import');
   return { changed, partial, waiting };
 }
@@ -389,4 +426,5 @@ function stRecordImportReset() {
   _stRecImport.timer = 0;
   _stRecImport.waits = 0;
   _stRecImport.chain = Promise.resolve();
+  _stRecKept.clear();
 }

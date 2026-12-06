@@ -29,7 +29,8 @@
 .px-day-strip__day:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
 .px-day-strip__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--px-space-2); min-width: 0; }
 .px-day-strip__name { color: var(--px-text); font-weight: 600; white-space: nowrap; }
-.px-day-strip__day--today .px-day-strip__name { color: var(--px-accent-text); }
+/* Today, by more than colour: its name underlined. */
+.px-day-strip__day--today .px-day-strip__name { color: var(--px-accent-text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .px-day-strip__figure { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .px-day-strip__bar { display: block; height: 3px; border-radius: var(--px-radius-full); background: var(--px-bg-inset); overflow: hidden; }
 .px-day-strip__bar--none { background: none; }
