@@ -961,6 +961,8 @@ function installPlanHelpers() {
   };
   const dayReOf = (d) => new RegExp(`\\b(?:${d.wd}|${d.long})\\b[^\\d]{0,12}\\b${d.d}\\b`, 'i');
   const isOn = (x) => !!x && (x.getAttribute('aria-selected') === 'true' || x.getAttribute('aria-pressed') === 'true' || x.getAttribute('aria-checked') === 'true' || (x.hasAttribute('aria-current') && x.getAttribute('aria-current') !== 'false'));
+  // A day shown: as isOn, but aria-current="date" says today, not the day shown (Y1 asks for it on today).
+  const isShownDay = (x) => isOn(x) && !(x.getAttribute('aria-current') === 'date' && x.getAttribute('aria-selected') !== 'true' && x.getAttribute('aria-pressed') !== 'true' && x.getAttribute('aria-checked') !== 'true');
 
   // The weeks of Plan: for each n, the smallest element whose aria-label or words begin "Week n".
   const weekMarks = (M) => {
@@ -1042,6 +1044,11 @@ function installPlanHelpers() {
     weeks(M) {
       return weekMarks(M).map((m) => (m ? { name: (norm(m.ctl.getAttribute('aria-label')) || norm(m.ctl.textContent)).slice(0, 120), expanded: m.exp ? m.exp.getAttribute('aria-expanded') || '' : '', control: m.ctl.matches(CONTROLS), ...centre(m.ctl) } : null));
     },
+    /** Week n alone, brought on screen and read where it then is (weeks() centres each in turn, so an early week's place is stale by its end). */
+    weekAt(n, M) {
+      const m = weekMarks(M)[n - 1];
+      return m ? { name: (norm(m.ctl.getAttribute('aria-label')) || norm(m.ctl.textContent)).slice(0, 120), expanded: m.exp ? m.exp.getAttribute('aria-expanded') || '' : '', control: m.ctl.matches(CONTROLS), ...centre(m.ctl) } : null;
+    },
     /** What a person reads in a week's own block. */
     weekText(n, M) { return weekParts(n, M).map(seen).join('\n'); },
     /** The control of each day of `list` ({ wd, long, d }): inside week n of M's block (the whole editor with n 0, or when the block holds none of them). */
@@ -1056,7 +1063,7 @@ function installPlanHelpers() {
         if (!hit) return null;
         const x = hit.n;
         x.setAttribute('data-probe-day', String(i));
-        return { name: hit.name.slice(0, 200), text: seen(x).replace(/\n/g, ' · ').slice(0, 200), marked: isOn(x) || isOn(x.parentElement), today: /\btoday\b/i.test(`${hit.name} ${hit.text}`) || x.getAttribute('aria-current') === 'date', current: x.getAttribute('aria-current') || '', popup: !!x.getAttribute('aria-haspopup'), ...centre(x) };
+        return { name: hit.name.slice(0, 200), text: seen(x).replace(/\n/g, ' · ').slice(0, 200), marked: isShownDay(x) || isShownDay(x.parentElement), today: /\btoday\b/i.test(`${hit.name} ${hit.text}`) || x.getAttribute('aria-current') === 'date', current: x.getAttribute('aria-current') || '', popup: !!x.getAttribute('aria-haspopup'), ...centre(x) };
       });
     },
     /** The day a task's line is filed under by an element named for a day of `list`, or null. */
@@ -1517,7 +1524,7 @@ async function openPlan(S, M, ms = 8000) {
 /** A week of Plan opened (where it opens and closes): its seven day controls. */
 async function openWeek(S, P, n) {
   const list = weekOf(addDays(mondayOf(P.start), (n - 1) * 7));
-  const w = (await hm(S, 'weeks', P.M))[n - 1];
+  const w = await hm(S, 'weekAt', n, P.M);
   if (!w) return { list, days: list.map(() => null) };
   let days = await hm(S, 'days', list, n, P.M);
   if (w.expanded === 'false' || (!days.some(Boolean) && w.control)) {
@@ -1636,10 +1643,18 @@ async function dragTask(S, keys, target) {
   const from = handle || L.words;
   const to = await target();
   if (!to) return { ok: false, why: 'no day control to drop on' };
-  // Reading the target may have scrolled: the task is read again where it now is.
-  const L2 = await hm(S, 'line', keys);
-  const f2 = handle ? L2.controls.find((c) => c.name === handle.name && c.j === handle.j) || from : L2.words;
-  const to2 = (await target()) || to;
+  // Reading the target may scroll: both are read again until neither moves between two reads.
+  const fromOf = (L) => (handle ? L.controls.find((c) => c.name === handle.name && c.j === handle.j) || L.words : L.words);
+  let f2 = from; let to2 = to;
+  for (let k = 0; k < 5; k++) {
+    const La = await hm(S, 'line', keys); const ta = (await target()) || to2;
+    await sleep(150);
+    const Lb = await hm(S, 'line', keys); const tb = (await target()) || ta;
+    if (!La || !Lb) return { ok: false, why: 'the task\'s line went while the day to drop on was found' };
+    f2 = fromOf(Lb); to2 = tb;
+    const fa = fromOf(La);
+    if (Math.abs(fa.x - f2.x) < 2 && Math.abs(fa.y - f2.y) < 2 && Math.abs(ta.x - tb.x) < 2 && Math.abs(ta.y - tb.y) < 2) break;
+  }
   const m = S.page.mouse;
   await m.move(f2.x, f2.y); await sleep(80);
   await m.down(); await sleep(180);
@@ -2345,6 +2360,8 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   let preview = '';
   await check(c, 'G1', async () => {
     if (!stuck.length) return [false, 'no task Study placed sits on a day without hours (Monday of week 4 taken off, with Study\'s notes on Venter), so there is nothing a replan must move'];
+    // What is kept for Undo before the preview (the break E1 added again keeps one): a cancelled replan must leave it as it was.
+    const undoBefore = JSON.stringify(recUndo(ws, P.planId));
     const r = await openReplan(S);
     if (r.text === null) return [false, r.why];
     preview = r.text;
@@ -2360,8 +2377,8 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     if (!closed) { const cancel = (await S.find('dialog', /^cancel$/i, 'button'))[0]; if (cancel) await S.click(cancel); await until(async () => !(await S.formOpen()), 3000, 100); }
     await sleep(500);
     const after = same(placedOf(tasks()), placedOf(before));
-    const kept = recUndo(ws, P.planId).length;
-    return [named.every((n) => n.named && n.fromDaySaid) && untouched && after && kept === 0, { opened: r.button, mustMove: named, unchangedWhileOpen: untouched, unchangedAfterCancel: after, keptForUndo: kept, preview: preview.slice(0, 260) }];
+    const undoAfter = JSON.stringify(recUndo(ws, P.planId));
+    return [named.every((n) => n.named && n.fromDaySaid) && untouched && after && undoAfter === undoBefore, { opened: r.button, mustMove: named, unchangedWhileOpen: untouched, unchangedAfterCancel: after, keptForUndoUnchangedByTheCancel: undoAfter === undoBefore, undoBefore, undoAfter, preview: preview.slice(0, 260) }];
   });
   let afterFirst = null;
   const replanNow = async () => { const r = await openReplan(S); if (r.text === null) return { ok: false, why: r.why }; const yes = await confirmReplan(S); if (!yes) { await S.page.keyboard.press('Escape'); return { ok: false, why: `the preview has no button to confirm (Replan, Apply, Move, Confirm or OK): ${r.text.slice(0, 160)}` }; } return { ok: true, text: r.text, pressed: yes }; };
