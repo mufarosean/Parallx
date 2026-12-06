@@ -106,6 +106,16 @@
 //   - Escape closes the sheet with the focus in a new control (the syllabus
 //     control) once the papers are shown
 //
+// Retired with piece 3 (2026-12-06, Papers on Study's record; the Retires
+// list of study-papers-record-acceptance.mjs): C1 to C9 (Create makes the
+// subject page with Units, Notes, Questions and a Work Log) and D2 (Study off
+// keeps those page and databases). New Subject now writes Study's record and
+// makes no canvas page; study-papers-record-acceptance N2 to N4 hold the
+// sheet's reading and where Create writes. A, B, E and D3 stay. D1 (no
+// syllabus still makes a subject, one paper per file in name order) stays and
+// reads the subject's papers from Study's record (st_papers by ord) where it
+// read the Units database's rows.
+//
 // Not checked here: a PDF syllabus read through Docling, a real model's
 // reading, piece 2-5 of the request (importing problems and cards, the plan).
 import { _electron as electron } from 'playwright';
@@ -694,6 +704,14 @@ function subjectOf(ws, name) {
   return { page, under, units: named(/^units$/i), questions: named(/^questions$/i), log: named(/^work log$/i), notes: named(/notes/i) };
 }
 
+/** Study's own record (<workspace>/.parallx/extensions/study/data.db), read as the app left it; null while there is none. */
+function studyAll(ws, sql, params = []) {
+  const file = path.join(ws, '.parallx', 'extensions', 'study', 'data.db');
+  if (!existsSync(file)) return null;
+  const d = new DatabaseSync(file, { readOnly: true });
+  try { return d.prepare(sql).all(...params); } catch { return null; } finally { d.close(); }
+}
+
 // ── The phases ───────────────────────────────────────────────────────────────
 const PHASES = [];
 const phase = (n, title, checks, fn) => PHASES.push({ n, title, checks, fn });
@@ -710,16 +728,6 @@ phase(1, 'From the syllabus to the subject', {
   B4: 'a file assigned to a paper is shown with that paper',
   E1: 'Tab from the sheet\'s start reaches the name field, the syllabus and materials controls, each unplaced file\'s control and Create',
   E2: 'every control of the sheet has a name a screen reader reads',
-  C1: 'Create makes a page with the edited name, and under it Units, a Notes database, Questions and Work Log',
-  C2: 'Units has one row per paper, in the syllabus\'s order',
-  C3: 'each unit\'s Section is its section and its Source is the syllabus\'s link (empty where there is none)',
-  C4: 'each unit\'s Material holds its placed files and only those; the assigned file is with its paper; the left-out file is nowhere',
-  C5: 'the Notes database has one page per paper titled with its name, in order',
-  C6: 'the whole-exam files are kept with the subject, shown by name where he can see them',
-  C7: 'Questions and Work Log have the columns they have today',
-  C8: 'Study\'s sidebar lists the subject with its seven units',
-  D2: 'Study off: the page and its databases stay as they are and still open; on again, the subject is back',
-  C9: 'after the app is closed and opened, the subject, its units and its whole-exam files are still there',
 }, async (S, c) => {
   const ws = S.workspace;
   await openNewSubject(S);
@@ -841,79 +849,7 @@ phase(1, 'From the syllabus to the subject', {
   c('B4', brehmSeg.some((s) => holdsFile(s, ASSIGN.file)) || (!!nowCtl && /brehm/i.test(nowCtl.value || '')), { assigned, rowShows: nowCtl ? nowCtl.value : null });
   await S.shot('B-assigned');
 
-  // The name, edited by keys; then Create.
-  if (nameField) {
-    const nf = await S.control(/^(subject )?name\b/i, SYLLABUS);
-    await S.click(nf); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(SUBJECT);
-  }
-  const closed = await pressCreate(S);
-  const s = await until(() => { const x = subjectOf(ws, SUBJECT); return x.page && x.units && x.log && rowsOf(ws, x.units.id).length >= PAPERS.length ? x : null; }, 20_000, 200) || subjectOf(ws, SUBJECT);
-  await sleep(1200);
-  await S.shot('C-after-create');
-  c('C1', closed && !!s.page && !!s.units && !!s.notes && !!s.questions && !!s.log, { sheetClosed: closed, page: !!s.page, under: s.under.map((d) => d.title), pagesNamedFromSyllabus: pagesTitled(ws, SUBJECT_FROM_SYLLABUS).length });
-  if (!s.page || !s.units) return;
-  const units = rowsOf(ws, s.units.id);
-  const inOrder = [...units].sort((a, b) => (Number(a.values.Order) || 0) - (Number(b.values.Order) || 0) || a.sort - b.sort);
-  const unitOf = (p) => units.find((r) => isPaper(r.title, p));
-  c('C2', units.length === PAPERS.length && PAPERS.every((p, i) => isPaper(units[i].title, p) && isPaper(inOrder[i].title, p)), { units: units.map((r) => [r.title, r.values.Order]) });
-  const ucols = columns(ws, s.units.id);
-  const secCol = col(ucols, 'Section'); const srcCol = col(ucols, 'Source', 'Link', 'Source Link');
-  const secBad = PAPERS.map((p) => { const r = unitOf(p); if (!r) return `${p.name}: no unit`; const sec = cellWords(secCol ? r.values[secCol.name] : null); const src = cellWords(srcCol ? r.values[srcCol.name] : null); const b = []; if (!fold(sec).includes(fold(SECTIONS[p.section]))) b.push(`Section "${sec}"`); if (p.link ? !src.includes(p.link) : /https?:/.test(src)) b.push(`Source "${src}"`); return b.length ? `${p.name}: ${b.join(', ')}` : null; }).filter(Boolean);
-  c('C3', !!secCol && !!srcCol && secBad.length === 0, { columns: ucols.map((x) => `${x.name}:${x.type}`), problems: secBad });
-  const matCol = col(ucols, 'Material');
-  const matBad = [];
-  for (const p of PAPERS) {
-    const r = unitOf(p);
-    if (!r) { matBad.push(`${p.name}: no unit`); continue; }
-    const words = materialWords(matCol ? r.values[matCol.name] : null);
-    const mine = [...Object.values(PLACED[p.name]), ...(p.name === ASSIGN.to ? [ASSIGN.file] : [])];
-    for (const f of mine) if (!holdsFile(words, f)) matBad.push(`${p.name} lacks ${path.basename(f)}`);
-    for (const f of ALL_FILES) if (!mine.includes(f) && holdsFile(words, f)) matBad.push(`${p.name} holds ${path.basename(f)}`);
-  }
-  c('C4', !!matCol && matBad.length === 0, matBad);
-  const notes = s.notes ? rowsOf(ws, s.notes.id) : [];
-  c('C5', notes.length === PAPERS.length && PAPERS.every((p, i) => isPaper(notes[i].title, p)), { notes: s.notes ? s.notes.title : null, pages: notes.map((r) => r.title) });
-  // Where he can see the whole-exam files: the subject's page, Study's sidebar, the databases under the page.
-  const visibleWords = async () => {
-    const parts = [];
-    await S.cmd('canvas.openPage', s.page.id); await sleep(1500);
-    parts.push(await S.text('editor'));
-    parts.push((await subjectUnitsText(S, SUBJECT)) || '');
-    for (const d of databases(ws, s.page.id)) { await S.cmd('canvas.openPage', d.id); await sleep(1000); parts.push(await S.text('editor')); }
-    await S.cmd('canvas.openPage', s.page.id); await sleep(800);
-    return parts.join('\n');
-  };
-  const vw = await visibleWords();
-  await S.shot('C-subject-page');
-  const wholeMissing = WHOLE.filter((w) => !holdsFile(vw, w.file)).map((w) => path.basename(w.file));
-  c('C6', wholeMissing.length === 0 && !holdsFile(vw, LEAVE), { missing: wholeMissing, leftOutShown: holdsFile(vw, LEAVE) });
-  const qc = s.questions ? columns(ws, s.questions.id).map((x) => x.name) : []; const lc = columns(ws, s.log.id).map((x) => x.name);
-  const qWant = ['Answer', 'Unit', 'Kind', 'Source', 'Attempts', 'Correct', 'Last Result', 'Last Answered']; const lWant = ['Date', 'Minutes', 'Unit', 'Tool', 'Kind', 'Items', 'Right', 'Confirmed', 'Origin'];
-  c('C7', !!s.questions && qWant.every((n) => qc.includes(n)) && lWant.every((n) => lc.includes(n)), { questions: qc, log: lc });
-  const sb = (await subjectUnitsText(S, SUBJECT)) || '';
-  await S.shot('C-sidebar');
-  c('C8', sb.includes(SUBJECT) && PAPERS.every((p) => fold(sb).includes(fold(p.authors))), norm(sb).slice(0, 400) || 'no Subjects section');
-
-  // D. Study off and on.
-  const ids = [s.page.id, s.units.id, s.notes?.id, s.questions?.id, s.log.id];
-  const fp = fingerprint(ws, ids);
-  must((await setStudy(S, false)) === true, 'Study turned off');
-  await sleep(2500);
-  const offSame = fingerprint(ws, ids) === fp; const gone = !(await S.hasCommand('study.newSubject'));
-  await S.cmd('canvas.openPage', s.units.id); await sleep(1500);
-  const offTable = await S.text('editor');
-  const offRows = PAPERS.every((p) => fold(offTable).includes(fold(p.authors)));
-  await S.shot('D-study-off-units');
-  must((await setStudy(S, true)) === true, 'Study turned on again');
-  await waitStudy(S.page);
-  const back = await until(async () => { await showStudySidebar(S); const t = await subjectsText(S); return t && t.includes(SUBJECT) ? t : null; }, 10_000);
-  c('D2', offSame && gone && offRows && !!back && fingerprint(ws, ids) === fp, { unchangedOff: offSame, commandsGone: gone, unitsOpenOff: offRows, backInSidebar: !!back, unchangedOn: fingerprint(ws, ids) === fp });
-
-  // Closed and opened.
-  await S.relaunch();
-  const sb2 = (await subjectUnitsText(S, SUBJECT)) || '';
-  const vw2 = await visibleWords();
-  c('C9', sb2.includes(SUBJECT) && rowsOf(ws, s.units.id).length === PAPERS.length && WHOLE.every((w) => holdsFile(vw2, w.file)), { sidebar: sb2.includes(SUBJECT), units: rowsOf(ws, s.units.id).length, wholeMissing: WHOLE.filter((w) => !holdsFile(vw2, w.file)).map((w) => path.basename(w.file)) });
+  // Create, and what it makes (C, the half of D that read the canvas): retired with piece 3, see the top.
 });
 
 phase(2, 'A reply that cannot be used, Try Again, and Escape', {
@@ -964,8 +900,9 @@ phase(3, 'No syllabus, as today', {
   const how = await pointAt(S, folder, path.join(ws, FLAT), new RegExp(`^${esc(FLAT)}$`, 'i'), [path.join(ws, FLAT)]);
   await sleep(800);
   const closed = await pressCreate(S);
-  const s = await until(() => { const x = subjectOf(ws, 'GLMs'); return x.page && x.units && x.log && rowsOf(ws, x.units.id).length >= FLAT_UNITS.length ? x : null; }, 15_000, 200) || subjectOf(ws, 'GLMs');
-  const units = s.units ? rowsOf(ws, s.units.id).map((r) => r.title) : [];
+  // Read from Study's record since piece 3 (New Subject writes no canvas page): the subject's papers in order.
+  const recPapers = () => (studyAll(ws, "SELECT p.name FROM st_papers p JOIN st_subjects s ON s.id = p.subject_id WHERE s.name = 'GLMs' AND p.removed = 0 ORDER BY p.ord, p.id") || []).map((r) => r.name);
+  const units = (await until(() => { const u = recPapers(); return u.length >= FLAT_UNITS.length ? u : null; }, 15_000, 200)) || recPapers();
   await S.shot('D-no-syllabus');
   c('D1', closed && JSON.stringify(units) === JSON.stringify(FLAT_UNITS) && (await syllabusCalls(S)).length === 0, { how, closed, units, syllabusCalls: (await syllabusCalls(S)).length });
 });
