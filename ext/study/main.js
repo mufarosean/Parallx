@@ -8746,9 +8746,12 @@ async function stExportConfirm() {
     stExportClose();
     const words = r.made ? `Database made, with ${r.added} ${r.added === 1 ? 'row' : 'rows'}.` : r.added || r.updated ? `Database brought up to date: ${r.added} added, ${r.updated} changed.` : 'The database was already up to date.';
     stSay(words);
-    // Made now: shown, so he sees where it is.
-    if (r.made) { try { await _api.commands.executeCommand('canvas.openPage', r.id); } catch { /* the sidebar of pages shows it */ } }
-    else void _api.window.showInformationMessage(words);
+    // Said where he is; made now, the message offers to open it (he stays on Papers, his sidebar on Study, until he asks).
+    const go = r.made ? [{ title: 'Open Database' }] : [];
+    void Promise.resolve(_api.window.showInformationMessage(words, ...go)).then((pick) => {
+      if (pick && pick.title === 'Open Database') return _api.commands.executeCommand('canvas.openPage', r.id);
+      return undefined;
+    }).catch(() => { /* the pages' own sidebar lists it */ });
     return true;
   } catch (err) {
     ask.busy = false;
@@ -18896,7 +18899,7 @@ async function renderPapers(host, route, ctx) {
   ui.createPageHeader(head, { title: 'Papers', front: true });
   const empty = block(inner, 'st-home__empty');
   const main = block(inner, 'st-papers__main');
-  const listCol = block(main, 'st-papers__list', { tag: 'nav', attrs: { 'aria-label': 'Papers of the subject' } });
+  const listCol = block(main, 'st-papers__list', { tag: 'section', attrs: { role: 'navigation', 'aria-label': 'Papers of the subject' } });
   const detail = block(main, 'st-papers__detail', { attrs: { role: 'region', 'aria-label': 'The paper open' } });
   const whole = block(inner, 'st-papers__whole', { attrs: { role: 'region', 'aria-label': 'For the whole exam' } });
   for (const n of [empty, main, whole]) n.hidden = true;
@@ -20273,6 +20276,9 @@ async function renderPlan(host, route, ctx) {
     if (open.has(n)) open.delete(n); else open.add(n);
     if (!open.has(n) && data && weekOf(shown) === n) rows.closeForm(false);
     draw();
+    // A week opened low on the page brings its days into view, so what he asked for is where he looks.
+    const s = open.has(n) ? secs.get(n) : null;
+    if (s && s.body && typeof s.body.scrollIntoView === 'function') s.body.scrollIntoView({ block: 'nearest' });
     say(`Week ${n} ${open.has(n) ? 'shown' : 'hidden'}.`);
     return true;
   };

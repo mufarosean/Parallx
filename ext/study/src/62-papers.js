@@ -299,7 +299,7 @@ async function renderPapers(host, route, ctx) {
   ui.createPageHeader(head, { title: 'Papers', front: true });
   const empty = block(inner, 'st-home__empty');
   const main = block(inner, 'st-papers__main');
-  const listCol = block(main, 'st-papers__list', { tag: 'nav', attrs: { 'aria-label': 'Papers of the subject' } });
+  const listCol = block(main, 'st-papers__list', { tag: 'section', attrs: { role: 'navigation', 'aria-label': 'Papers of the subject' } });
   const detail = block(main, 'st-papers__detail', { attrs: { role: 'region', 'aria-label': 'The paper open' } });
   const whole = block(inner, 'st-papers__whole', { attrs: { role: 'region', 'aria-label': 'For the whole exam' } });
   for (const n of [empty, main, whole]) n.hidden = true;

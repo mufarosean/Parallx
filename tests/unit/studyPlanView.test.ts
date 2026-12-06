@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // studyPlanView.test.ts — Plan (ext/study/src/66-plan.js), New Plan
-// (64-new-plan.js) and the day's rows Home and Plan share (61-task-rows.js),
+// (64-new-plan.js), Papers (62-papers.js) and the day's rows Home and Plan share (61-task-rows.js),
 // drawn for real: the generated main.js over SQLite with every migration,
 // the app's own kit as api.ui, and its commands run as the app runs them.
 // The date is held (Wednesday 6 January 2027), so nothing here depends on
@@ -12,7 +12,7 @@ import { createUiApi } from '../../src/api/bridges/uiBridge';
 import { installKitCommands, createSurface } from '../../src/ui/kit';
 import { closeDialogCommand } from '../../src/commands/viewCommands';
 
-const NAMES = ['__testables', 'renderPlan', 'renderHome', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
+const NAMES = ['__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
 const TODAY = '2027-01-06';
 type Any = any;
 
@@ -90,6 +90,7 @@ async function study({ plan = true } = {}) {
   const context = { subscriptions: [] as Any[] };
   S.registerHome(context);
   S.registerPlan(context);
+  S.registerPapers(context);
   context.subscriptions.push(h.api.commands.registerCommand('study.newPlan', (arg: Any, more: Any) => S.stCmdNewPlan(arg, more)));
   disposers.push(() => { for (const d of context.subscriptions.splice(0)) d.dispose(); });
 
@@ -109,14 +110,15 @@ async function study({ plan = true } = {}) {
     disposers.push(() => { gone = true; for (const d of owned.splice(0)) { try { d.dispose(); } catch { /* gone */ } } });
     return { add: (d: Any) => { owned.push(d); }, disposed: () => gone, rerender: () => {}, closeTab: async () => {} };
   };
-  const mount = async (view: 'plan' | 'home', planId = 0) => {
+  const mount = async (view: 'plan' | 'home' | 'papers', planId = 0) => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     hosts.push(host);
     // Each pane is a surface of its own, as an editor's tab is in the app.
     const surface = createSurface(host, { id: 'study.test.pane', owner: 'test', instance: String(hosts.length), label: 'Study' });
     disposers.push(() => surface.dispose());
-    await (view === 'plan' ? S.renderPlan : S.renderHome)(host, { view, planId }, ctxOf());
+    if (view === 'papers') await S.renderPapers(host, { view, subjectId: 1 }, ctxOf());
+    else await (view === 'plan' ? S.renderPlan : S.renderHome)(host, { view, planId }, ctxOf());
     return host;
   };
   const exec = (id: string, ...args: Any[]) => h.api.commands.executeCommand(id, ...args);
@@ -781,5 +783,38 @@ describe('Fix round: the day shown, Enter, Settings said', () => {
     await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-25' });
     await waitFor(() => /^The exam is on .*No task moved\.$/.test(text(d.querySelector('.st-sr[role="status"]'))), 'the exam change said in the dialog');
     expect(d.querySelector('.st-plan__sparewords')).toBe(spare);
+  });
+});
+
+describe('Papers, drawn with the kit', () => {
+  const rows = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>('.st-papers__row')).map((r) => r.getAttribute('data-name'));
+  const open = (host: HTMLElement) => host.querySelector<HTMLElement>('.st-papers__row [aria-current="true"]');
+
+  it('lists the papers as controls named for them, opens one beside them, and a row pressed opens that paper', async () => {
+    const s = await study();
+    const host = await s.mount('papers');
+    await waitFor(() => rows(host).length === 2, 'the papers');
+    expect(rows(host)).toEqual(['Mack (1994)', 'Clark (2003)']);
+    expect(text(host.querySelector('.px-page-header'))).toContain('Exam 7');
+    const clark = button(host, 'Clark (2003)')!;
+    expect(clark).not.toBeNull();
+    expect(clark.querySelector('svg, .svg-icon, [data-icon]')).not.toBeNull();
+    // The list is a landmark of its own, named.
+    expect(host.querySelector('[role="navigation"][aria-label="Papers of the subject"]')).not.toBeNull();
+    clark.click();
+    await waitFor(() => text(open(host)) === 'Clark (2003)', 'Clark open');
+    await waitFor(() => text(host.querySelector('.st-papers__detail [role="heading"], .st-papers__detail h2')) === 'Clark (2003)', 'Clark as the heading beside the list');
+    expect(document.activeElement).toBe(button(host, 'Clark (2003)'));
+  });
+
+  it('the keys move a paper: Alt+ArrowUp on Clark puts it first, on the record and on the page', async () => {
+    const s = await study();
+    const host = await s.mount('papers');
+    await waitFor(() => rows(host).length === 2, 'the papers');
+    const clark = button(host, 'Clark (2003)')!;
+    clark.focus();
+    clark.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
+    await waitFor(() => rows(host)[0] === 'Clark (2003)', 'Clark first');
+    expect(s.all('SELECT name FROM st_papers ORDER BY ord').map((r: Any) => r.name)).toEqual(['Clark (2003)', 'Mack (1994)']);
   });
 });

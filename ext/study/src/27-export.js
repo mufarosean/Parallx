@@ -83,9 +83,12 @@ async function stExportConfirm() {
     stExportClose();
     const words = r.made ? `Database made, with ${r.added} ${r.added === 1 ? 'row' : 'rows'}.` : r.added || r.updated ? `Database brought up to date: ${r.added} added, ${r.updated} changed.` : 'The database was already up to date.';
     stSay(words);
-    // Made now: shown, so he sees where it is.
-    if (r.made) { try { await _api.commands.executeCommand('canvas.openPage', r.id); } catch { /* the sidebar of pages shows it */ } }
-    else void _api.window.showInformationMessage(words);
+    // Said where he is; made now, the message offers to open it (he stays on Papers, his sidebar on Study, until he asks).
+    const go = r.made ? [{ title: 'Open Database' }] : [];
+    void Promise.resolve(_api.window.showInformationMessage(words, ...go)).then((pick) => {
+      if (pick && pick.title === 'Open Database') return _api.commands.executeCommand('canvas.openPage', r.id);
+      return undefined;
+    }).catch(() => { /* the pages' own sidebar lists it */ });
     return true;
   } catch (err) {
     ask.busy = false;

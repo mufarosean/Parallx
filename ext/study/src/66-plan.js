@@ -195,6 +195,9 @@ async function renderPlan(host, route, ctx) {
     if (open.has(n)) open.delete(n); else open.add(n);
     if (!open.has(n) && data && weekOf(shown) === n) rows.closeForm(false);
     draw();
+    // A week opened low on the page brings its days into view, so what he asked for is where he looks.
+    const s = open.has(n) ? secs.get(n) : null;
+    if (s && s.body && typeof s.body.scrollIntoView === 'function') s.body.scrollIntoView({ block: 'nearest' });
     say(`Week ${n} ${open.has(n) ? 'shown' : 'hidden'}.`);
     return true;
   };

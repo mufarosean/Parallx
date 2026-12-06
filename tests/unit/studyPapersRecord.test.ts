@@ -45,7 +45,7 @@ function harness() {
     showDialog: (o: any) => { const d = { ...o, body: {}, closed: false, close() { d.closed = true; } }; dialogs.push(d); return d; },
     createBlock: () => ({}),
   };
-  h.api.window = { showInformationMessage: async (m: string) => { said.push(m); }, showInputBox: async () => undefined, showQuickPick: async () => undefined };
+  h.api.window = { showInformationMessage: async (m: string, ...actions: any[]) => { said.push(m); return actions[0]; }, showInputBox: async () => undefined, showQuickPick: async () => undefined };
   h.api.commands = { executeCommand: async (...a: any[]) => { commands.push(a); } };
   const papers = async (sid: number) => (await h.S.stRecPapers(sid)).map((p: any) => p.name);
   return { ...h, toasts, dialogs, commands, said, papers };
@@ -146,8 +146,10 @@ describe('Export to a Database…', () => {
     const db = h.byTitle('Exam 7 Papers');
     expect(db.rows.map((r) => [r.title, r.values.Order])).toEqual([['Brosius 1993 - Loss Development', 1], ['Clark 2003 - LDF Curve Fitting', 2], ['Mack 1994 - Measuring the Variability', 3]]);
     expect(h.one('SELECT export_db FROM st_subjects').export_db).toBe(db.id);
-    // Made now: it is opened, so he sees where it is.
-    expect(h.commands.at(-1)).toEqual(['canvas.openPage', db.id]);
+    // Said, with the way to open it; pressed, it opens (nothing is opened before he asks).
+    expect(h.said.at(-1)).toBe('Database made, with 3 rows.');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.commands).toEqual([['canvas.openPage', db.id]]);
   });
 
   it('run again fills the same database: a new paper gets a row, a moved one its order, nothing is added twice', async () => {
