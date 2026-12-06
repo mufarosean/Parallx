@@ -1169,7 +1169,7 @@ function createPagePane(container, input, opts = {}) {
     });
     const r = content.getBoundingClientRect();
     const vr = pane.viewRect || { x: 0, y: 0 };
-    void showMenu({ x: r.left + vr.x + (p.x || 0), y: r.top + vr.y + (p.y || 0) }, items, menuOver(true, 'Page'));
+    void showMenu({ x: r.left + vr.x + (p.x || 0), y: r.top + vr.y + (p.y || 0) }, items, { ...menuOver(true, 'Page'), armFirst: !!p.byKey }); // by mouse: Enter runs nothing until an arrow key, as in a browser
   }
   function sendToChat() {
     if (!isWebUrl(pane.url)) return;

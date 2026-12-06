@@ -49,7 +49,8 @@ export function createLayerMenus(bridge) {
     warm() { if (usable()) call('warm').catch(() => {}); },
     /**
      * items: { label, handler, danger, disabled, checked } or { separator: true }. anchor: an element, a rect or a point.
-     * opts: tabId and fromPage (the menu belongs to the page: the keyboard returns to it), label, onClose.
+     * opts: tabId and fromPage (the menu belongs to the page: the keyboard returns to it), label, onClose,
+     * armFirst (false: no row is armed until an arrow key, for a menu the mouse opened).
      */
     async show(anchor, items, opts = {}) {
       if (!usable()) return false;
@@ -67,7 +68,7 @@ export function createLayerMenus(bridge) {
       open = mine;
       let shown = null;
       try {
-        shown = await call('show', { request: { items: rows, anchor: rectOf(anchor), label: opts.label, autoSelectFirst: !!opts.autoSelectFirst, look: lookNow() }, focus: opts.fromPage ? 'page' : 'app' }, opts.tabId);
+        shown = await call('show', { request: { items: rows, anchor: rectOf(anchor), label: opts.label, autoSelectFirst: !!opts.autoSelectFirst, armFirst: opts.armFirst !== false, look: lookNow() }, focus: opts.fromPage ? 'page' : 'app' }, opts.tabId);
       } catch { shown = null; }
       if (open !== mine) return true; // closed already: it was shown and is done
       if (!shown) { open = null; return false; }

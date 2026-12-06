@@ -637,9 +637,9 @@ function setupBrowserBridge(ipcMain, opts) {
     // sight, so it is back with its picture at once. rec.attached still means "the user can see it" (the assistant waits for that).
     if (bounds) {
       if (!rec.added) { win.contentView.addChildView(rec.view); rec.added = true; }
-      rec.view.setBounds(rec.parked ? { ...bounds, x: -bounds.width - 4096 } : bounds);
+      rec.view.setBounds(rec.parked && !rec.fullscreen ? { ...bounds, x: -bounds.width - 4096 } : bounds); // full screen is never parked
     } else if (rec.added) { try { win.contentView.removeChildView(rec.view); } catch { /* already gone */ } rec.added = false; }
-    rec.attached = !!bounds && !rec.parked;
+    rec.attached = !!bounds && !(rec.parked && !rec.fullscreen);
   }
   // Between two documents the compositor shows the view's own background
   // until the new page first paints. Chromium's default is white, which in a
@@ -726,7 +726,7 @@ function setupBrowserBridge(ipcMain, opts) {
       if (rec.kind === 'agent' && !rec.fullscreen) return;
       rec.fullscreen = false; applyBounds(rec); emitView(rec, 'fullscreen', { on: false });
     });
-    wc.on('context-menu', (_e, p) => emitView(rec, 'context-menu', { params: { x: p.x, y: p.y, linkURL: p.linkURL, srcURL: p.srcURL, mediaType: p.mediaType, selectionText: p.selectionText, isEditable: p.isEditable, pageURL: p.pageURL, frameURL: p.frameURL, hasImageContents: !!p.hasImageContents, editFlags: p.editFlags || {}, mediaFlags: p.mediaFlags || {}, misspelledWord: p.misspelledWord || '', dictionarySuggestions: Array.isArray(p.dictionarySuggestions) ? p.dictionarySuggestions.slice(0, 5) : [] } }));
+    wc.on('context-menu', (_e, p) => emitView(rec, 'context-menu', { params: { x: p.x, y: p.y, byKey: p.menuSourceType === 'keyboard', linkURL: p.linkURL, srcURL: p.srcURL, mediaType: p.mediaType, selectionText: p.selectionText, isEditable: p.isEditable, pageURL: p.pageURL, frameURL: p.frameURL, hasImageContents: !!p.hasImageContents, editFlags: p.editFlags || {}, mediaFlags: p.mediaFlags || {}, misspelledWord: p.misspelledWord || '', dictionarySuggestions: Array.isArray(p.dictionarySuggestions) ? p.dictionarySuggestions.slice(0, 5) : [] } }));
     // The page has keyboard focus when the user is in it; the browser's own
     // chords still have to reach the workbench dispatcher.
     wc.on('before-input-event', (e, input) => {

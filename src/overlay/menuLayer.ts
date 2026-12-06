@@ -44,6 +44,8 @@ interface ILayerRequest {
   readonly anchor: { x: number; y: number; width?: number; height?: number };
   readonly anchorPosition?: 'below' | 'above' | 'right' | 'right-end' | 'left';
   readonly autoSelectFirst?: boolean;
+  /** False: no row is armed until an arrow key (the menu was opened by the mouse). */
+  readonly armFirst?: boolean;
   readonly label?: string;
   readonly look?: ILayerLook;
   /** This showing changes the document's size: the menu is drawn once that has happened. */
@@ -108,6 +110,10 @@ if (host && stage) {
   host.onShow(async (request) => {
     open?.dismiss();
     const mine = ++asked;
+    // A failure here must end the showing: the layer is over the whole window with the keyboard until it says closed.
+    try { await draw(request, mine); } catch (err) { console.warn('[menu layer] could not draw the menu', err); host.closed(request.token); }
+  });
+  const draw = async (request: ILayerRequest, mine: number): Promise<void> => {
     applyLook(request.look);
     await sized(request.resized);
     if (mine !== asked) { host.closed(request.token); return; } // hidden, or another menu asked for, meanwhile
@@ -117,13 +123,13 @@ if (host && stage) {
     stage.focus({ preventScroll: true });
     const a = request.anchor;
     const anchor = typeof a.width === 'number' && typeof a.height === 'number' ? new DOMRect(a.x, a.y, a.width, a.height) : { x: a.x, y: a.y };
-    const menu = ContextMenu.show({ items: toMenuItems(request.items), anchor, anchorPosition: request.anchorPosition, autoSelectFirst: request.autoSelectFirst, label: request.label });
+    const menu = ContextMenu.show({ items: toMenuItems(request.items), anchor, anchorPosition: request.anchorPosition, autoSelectFirst: request.autoSelectFirst, armFirst: request.armFirst, label: request.label });
     open = menu;
     menu.onDidSelect((e) => host.select(request.token, e.item.id));
     menu.onDidDismiss(() => { if (open === menu) open = null; host.closed(request.token); });
     // Told once the menu has been drawn (the second frame callback runs after the first frame is out).
     requestAnimationFrame(() => requestAnimationFrame(() => host.shown(request.token)));
-  });
+  };
   host.onHide(() => { asked++; open?.dismiss(); });
   host.ready();
 }
