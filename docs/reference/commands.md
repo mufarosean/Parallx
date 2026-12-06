@@ -349,6 +349,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.paper.open` | Open a Paper's Guide, Source, Notes or Work | study | Study |  |  |
 | `study.papers.action` | Do Something to a Paper | study | Study |  |  |
 | `study.papers.add` | Add a Paper… | study | Study |  |  |
+| `study.papers.fileMenu` | Show a Whole-Exam File's Actions | study | Study |  |  |
 | `study.papers.openFile` | Open a File of the Whole Exam | study | Study |  |  |
 | `study.plan.addBreak` | Add Break… | study | Study |  |  |
 | `study.plan.pinPaper` | Put a Paper on a Day… | study | Study |  |  |

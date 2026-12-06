@@ -12,7 +12,7 @@ import { createUiApi } from '../../src/api/bridges/uiBridge';
 import { installKitCommands, createSurface } from '../../src/ui/kit';
 import { closeDialogCommand } from '../../src/commands/viewCommands';
 
-const NAMES = ['__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
+const NAMES = ['__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
 const TODAY = '2027-01-06';
 type Any = any;
 
@@ -817,6 +817,26 @@ describe('Papers, drawn with the kit', () => {
     const items = Array.from(host.querySelectorAll<HTMLElement>('.st-papers__item'));
     expect(items.map((li) => text(li.querySelector('button')))).toEqual(['Guide: Clark summary', 'Guide: Clark guide']);
     expect(items.map((li) => li.querySelectorAll('button')[1]?.getAttribute('aria-label'))).toEqual(['Take Guide: Clark summary off Clark (2003)', 'Take Guide: Clark guide off Clark (2003)']);
+  });
+
+  it('offers on a whole-exam file what the tools that are on offer for it, through api.fileActions alone, and runs the one chosen', async () => {
+    const s = await study();
+    s.sql.prepare("INSERT INTO st_paper_files (id, subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (41, 1, 0, 'problems', 'Exam 7/Workbook.pdf', '', 'Workbook.pdf', 0, 0), (42, 1, 0, 'other', 'Exam 7/Syllabus.pdf', '', 'Syllabus.pdf', 0, 1)").run();
+    const asked: Any[] = []; const ran: string[] = [];
+    s.api.fileActions = { actionsFor: (f: Any) => { asked.push(f); return f.kind === 'problems' ? [{ providerId: 'tool.x', label: 'Import into Problems…', toolName: 'Problems', run: async () => { ran.push(f.name); } }] : []; } };
+    const host = await s.mount('papers');
+    await waitFor(() => !!host.querySelector('.st-papers__whole:not([hidden])'), 'the whole exam');
+    // The workbook has its menu; the syllabus, with nothing on offer, has none.
+    const more = host.querySelector<HTMLElement>('[data-px-id="study.papers.filemore.41"]');
+    expect(more?.getAttribute('aria-label')).toBe('More Actions for Workbook');
+    expect(host.querySelector('[data-px-id="study.papers.filemore.42"]')).toBeNull();
+    expect(asked.some((f) => f.kind === 'problems' && f.name === 'Workbook.pdf' && /Exam 7\/Workbook\.pdf$/.test(f.path))).toBe(true);
+    const items = s.S.stPapersFileMenuItems({ id: 41, kind: 'problems', path: 'Exam 7/Workbook.pdf', label: 'Workbook.pdf' });
+    expect(items.map((i: Any) => i.label)).toEqual(['Open', 'Import into Problems…']);
+    s.api.commands.registerCommand('study.subject.fileAction', (providerId: string, file: Any) => s.S.stRunWholeFileAction(providerId, file));
+    items[1].onSelect();
+    await waitFor(() => ran.length === 1, 'the offer run');
+    expect(ran).toEqual(['Workbook.pdf']);
   });
 
   it('the keys move a paper: Alt+ArrowUp on Clark puts it first, on the record and on the page', async () => {

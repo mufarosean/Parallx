@@ -19160,6 +19160,33 @@ async function stPapersOpenFile(fileId) {
   return opened;
 }
 
+/** A whole-exam file of the record as the tools' file offers take it: { path (absolute), name, kind }. */
+function stPapersWholeFile(f) {
+  return { path: stSubjectFolderPath(f.path), name: f.label || String(f.path).split('/').pop(), ...(f.kind && f.kind !== 'other' ? { kind: f.kind } : {}) };
+}
+
+/** A whole-exam file's menu: Open, then what the tools that are on offer for it (api.fileActions, through stWholeFileActions). */
+function stPapersFileMenuItems(f) {
+  const file = stPapersWholeFile(f);
+  return [
+    { label: 'Open', icon: 'file-text', onSelect: () => void _api.commands.executeCommand('study.papers.openFile', f.id) },
+    ...stWholeFileActions(file).map((a) => ({ label: a.label, icon: 'arrow-up-right', onSelect: () => void _api.commands.executeCommand('study.subject.fileAction', a.providerId, file) })),
+  ];
+}
+
+/** A whole-exam file's menu at its More Actions button, else as a pick. */
+async function stPapersFileMenu(fileId) {
+  const r = await db.get('SELECT * FROM st_paper_files WHERE id = ? AND paper_id = 0', [Number(fileId) || 0]);
+  if (!r) return false;
+  const items = stPapersFileMenuItems(stRecFileOf(r));
+  const at = Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === `study.papers.filemore.${r.id}` && n.getClientRects().length);
+  if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
+  const pick = await _api.window.showQuickPick(items.map((i) => ({ label: i.label })), { placeholder: r.label || 'File' });
+  const chosen = pick && !Array.isArray(pick) ? items.find((i) => i.label === pick.label) : null;
+  if (chosen) chosen.onSelect();
+  return !!chosen;
+}
+
 /** A paper's actions, in Title Case, for its More Actions menu, its right-click and Shift+F10. `hasNotes`: it has a notes page (Open Notes, not Make Notes Page). */
 function stPaperMenuItems(paper, place, hasNotes = !!(paper && paper.notesPageId)) {
   const run = (what) => () => void _api.commands.executeCommand('study.papers.action', paper.id, what);
@@ -19248,6 +19275,7 @@ function registerPapers(context) {
     ['study.papers.add', (subjectId, name) => stPapersAdd(subjectId, name)],
     ['study.papers.action', (paperId, what, value) => stPapersAction(paperId, String(what || ''), value)],
     ['study.papers.openFile', (fileId) => (fileId ? stPapersOpenFile(fileId) : undefined)],
+    ['study.papers.fileMenu', (fileId) => (fileId ? stPapersFileMenu(fileId) : undefined)],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
 }
 
@@ -19436,7 +19464,13 @@ async function renderPapers(host, route, ctx) {
     const row = block(whole, 'st-papers__wholefiles');
     for (const f of files) {
       const name = stUnitStem(f.label || f.path.split('/').pop());
-      ui.createButton(row, { id: `study.papers.file.${f.id}`, label: name, icon: 'file-text', kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
+      const one = block(row, 'st-papers__wholeitem');
+      ui.createButton(one, { id: `study.papers.file.${f.id}`, label: name, icon: 'file-text', kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
+      // What the tools that are on offer for it ("Import into …"), in its menu.
+      if (stWholeFileActions(stPapersWholeFile(f)).length) {
+        const more = ui.createIconButton(one, { id: `study.papers.filemore.${f.id}`, icon: 'ellipsis', title: `More Actions for ${name}`, size: 'sm', command: 'study.papers.fileMenu', args: [f.id] });
+        more.setAttribute('aria-haspopup', 'menu');
+      }
     }
   };
 
@@ -19466,7 +19500,7 @@ async function renderPapers(host, route, ctx) {
     const x = openPaper();
     const files = x ? data.files.get(x.id) || [] : [];
     part('detail', [openId, x ? [x.name, x.notesPageId, x.guidePages] : null, files.map((f) => [f.id, f.kind, f.path, f.pageId, f.pages]), x ? stPaperLine(stPaperStanding(x.id, data.tasks), stPaperNext(x.id, data.tasks, today), today) : ''], drawDetail);
-    const wf = (data.files.get(0) || []).map((f) => [f.id, f.label, f.path]);
+    const wf = (data.files.get(0) || []).map((f) => [f.id, f.label, f.path, stWholeFileActions(stPapersWholeFile(f)).map((a) => a.providerId)]);
     part('whole', wf, drawWhole);
   };
 

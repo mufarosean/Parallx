@@ -60,6 +60,7 @@
       { "id": "study.papers.add", "title": "Add a Paper…", "category": "Study" },
       { "id": "study.papers.action", "title": "Do Something to a Paper", "category": "Study" },
       { "id": "study.papers.openFile", "title": "Open a File of the Whole Exam", "category": "Study" },
+      { "id": "study.papers.fileMenu", "title": "Show a Whole-Exam File's Actions", "category": "Study" },
       { "id": "study.openSubject", "title": "Open a Subject's Papers", "category": "Study" },
       { "id": "study.openProgress", "title": "Open a Subject's Papers from an Older Link", "category": "Study" },
       { "id": "study.openUnit", "title": "Open a Paper from an Older Link", "category": "Study" },
@@ -78,6 +79,7 @@
       "commandPalette": [
         { "command": "study.papers.action", "when": "false" },
         { "command": "study.papers.openFile", "when": "false" },
+        { "command": "study.papers.fileMenu", "when": "false" },
         { "command": "study.openSubject", "when": "false" },
         { "command": "study.openProgress", "when": "false" },
         { "command": "study.openUnit", "when": "false" },
