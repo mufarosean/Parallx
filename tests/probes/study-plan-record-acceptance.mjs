@@ -19,7 +19,7 @@
 // past, and a snapshot is kept for Undo; New Plan creates no database pages.
 //
 // What a person must find when the piece is done (the letter is the
-// statement; PARALLX_PROBE_ONLY=1,2 takes the runs of this file):
+// statement; PARALLX_PROBE_ONLY=1,2,3,4 takes the runs of this file):
 //
 //   A  Plan, opened by study.openPlan and from Home: the weeks of the plan as
 //      a list ("Week 1" to "Week M"), the phases named, the exam date in
@@ -60,6 +60,46 @@
 //      plan; it is there after a restart.
 //   Z  Nothing Plan did made, trashed or deleted a canvas page; no page
 //      errors.
+//
+//   The second build round (added 2026-12-06, before it was built, from the
+//   caller's list of what the round must do):
+//   O  Replan keeps the order of the work (O1); it leaves no Study task on a
+//      day without hours, the exam day or after while a day with hours
+//      remains (O2); with none left it says so in words and moves none (O3).
+//   W  The week's line uses the hours LEFT this week (today on) against the
+//      open work on those days: on a late day, the earlier days ticked and
+//      today over, it says over and offers "Replan…" (W1 Home, W2 Plan).
+//   U  Undo after Replan… pressed on Home is offered on Home, even with Plan
+//      open in another tab (U1).
+//   N  New Plan… (more): the exam and start in the kit's date field (N9);
+//      the hours of each weekday (N10); time off as a range of days (N11);
+//      the paper order by drag and by keys (N12); a preview that is the plan
+//      as Plan shows it, with its spare hours, then Create (N13); a press
+//      outside the form loses nothing (N14); a plan with no day with hours in
+//      its dates refused in words (N15); problem phases laid when a tool
+//      holds problems, New Plan run from the palette right after launch (N16).
+//   E  Add Break… (more): its dates in the kit's date field (E4); it shows
+//      where its tasks would go before Add (E5); a removed break can be
+//      undone (E6) and is announced (S4).
+//   V  Home and Plan share one header with the views as one set (tabs or a
+//      segmented control), the current one marked, reached by keys (V1-V3).
+//   T  Plan's settings after creation: exam date, each weekday's hours, time
+//      off and a figure of spare hours for the whole plan (T1); changing one
+//      moves no task, the figure follows (T2) and offers Replan… when over
+//      (T3).
+//   M  His tasks, his days and the paper he put on a day are told apart from
+//      Study's by sight and in the spoken name: on Plan (M1 tasks, M3 days)
+//      and on Home (M2).
+//   S  A move (S1), a replan (S2), an Undo (S3) and a removed break (S4) are
+//      said in a live region that was there before the words came.
+//   Y  Plan marks today with aria-current="date" (Y1) and by sight in a
+//      narrow pane (Y2); the current week is said to be "this week" (Y3).
+//   X  A task dropped onto the exam day (X1) or a day gone by (X2) stays
+//      where it was, and the refusal is said in words.
+//   Q  Each phase named once, as a heading over its weeks (Q1); a week's row
+//      names its papers (Q2); this week reads "0 of 13 h", done of planned
+//      (Q3).
+//   K4 The day-off control is "Day off", in sentence case.
 //    0  is not in the request: the ground the other checks stand on (the app
 //       as it is makes the subject; the plan of run 1 is written into Study's
 //       record with the app closed and Home shows it). Its checks pass before
@@ -70,6 +110,14 @@
 //       refused in words), N6 (the plan's tasks carried into the record lie
 //       on days with hours, the first guide's pages once, in order). Every
 //       other check fails before the build.
+//       Of the second round three hold on the app as it is, and are printed
+//       as kept: N10 (the form already has a field for each weekday), N16
+//       (problem phases were laid in the run here: the palette used as soon
+//       as Study's command was there, Worksheets already on from the last
+//       launch; the race between New Plan and the tools' progress could not
+//       be made to show), O3 (with no day left, the preview already says "4
+//       tasks have no day with room before the exam" and moves nothing).
+//       KEPT therefore holds N2, N3, N6, N10, N16, O3.
 //
 // On the app as it was (0d79b4d8, 2026-12-05, Linux, America/Chicago, a
 // Saturday; one run of 202 s): 45 checks, 6 ok, 39 FAIL. The
@@ -80,6 +128,14 @@
 // A3 and A4 therefore count only with Plan in front (every week named), and
 // Z1 only on a run in which Plan opened. With no Plan the checks after A2 are
 // still run, each failing on what it cannot find.
+//
+// Before the second round was built (dev at e79645b6, 2026-12-06, Linux;
+// runs 1 and 2 in Pacific/Kiritimati, a Monday; run 3 in America/Chicago, a
+// Sunday; one run of 187 s): 86 checks, 50 ok, 36 FAIL. The ground 5 of 5
+// ok; kept 6 of 6 ok (N2 N3 N6 N10 N16 O3); every check of the first round
+// ok as before; every new check of the second round FAIL, 36 of 36: Y1 Y2
+// Y3 Q1 Q2 Q3 V1 V2 V3 S1 S2 S3 S4 M1 M2 M3 K4 E4 E5 E6 X1 X2 N9 N11 N12
+// N13 N14 N15 W1 W2 U1 O1 O2 T1 T2 T3.
 //
 // How it runs. One workspace made once by the app through New Subject… (a
 // syllabus and a folder of Rising Fellow files; a scripted model stands in for
@@ -114,7 +170,34 @@
 //     replans; removes the break.
 //   run 2 (no plan). New Plan… from the empty Plan: start today, exam 40
 //     days on, Mon to Fri 2 h, Sat 3 h, Sun none where the form asks each
-//     weekday, else 13 hours a week.
+//     weekday, else 13 hours a week. While filling it: a press on the
+//     workbench beside the form (N14); time off today+10 to today+12 (N11);
+//     Clark dragged to the top of the papers, Brehm moved up one by the keys
+//     (N12, wanted Clark, Mack, Venter, Brehm, Goldfarb); the preview pressed
+//     (Preview, See Plan, Show Plan, Next or Continue) before Create (N13).
+//     At its end, New Plan… again with start today, exam today+3 and hours
+//     only on the weekday of today+4 (N15).
+//   run 3 (zone: of Chicago, Kiritimati, Pago Pago, London, Tokyo and Los
+//     Angeles the one where today is latest in its week; today B on weekday
+//     e >= 1, W its Monday). "Late Block", start W-7, exam W+30, every day
+//     2 h, one phase "First Pass". Written with the app closed: a ticked
+//     "Warm-up" (120 min) on each day before B; a "Filler" (120 min) on each
+//     day after B this week; on B Mack's reading, 180 min: the hours left
+//     this week 2(7-e) against 2(7-e)+1 of open work (1 h over), the seven
+//     days 14 h against less. W+7 is the break "Okapi trip" holding Venter's
+//     (ord 1) and Clark's (ord 2) readings, 60 min each; W+8 is his day of
+//     4 h with Goldfarb's reading (Study's, ord 1) and his own "Hippo review"
+//     (pinned, ord 2); the exam day holds Brehm's reading. The probe then:
+//     Home's line (W1), "Yak notes" added on Home (M2), Plan's line (W2),
+//     today's reading dragged onto yesterday (X2), Plan in one editor group
+//     and Home in another, replanned from Home and undone there (U1), today
+//     ticked, replanned from Plan (O1, O2) and undone, the plan's settings
+//     (T1 to T3), then with the app closed a break over every day from today
+//     to the day before the exam, and Replan… (O3).
+//   run 4 (no plan; Worksheets turned on, its table made, the app closed,
+//     four problems of Mack (1994) written into ws_items). The app opened
+//     and, as soon as Study's command is there, the palette: "New Plan",
+//     Enter, the form filled as in run 2, Create (N16).
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/study-plan-record-acceptance.mjs [outDir]
 //
@@ -125,13 +208,16 @@
 // st_plan_days, st_plan_breaks, st_tasks, st_plan_undo, as
 // study_014_record.sql made them); the canvas from the workspace's file
 // (<workspace>/.parallx/data.db: pages, databases). What a week's line must
-// say is worked out by the probe from the record: the hours of its seven days
-// (the week rule, none in a break, a day he set standing over both) less the
-// planned minutes of its tasks not ticked.
+// say is worked out by the probe from the record: the hours of its days from
+// today on (all seven for a week ahead; the week rule, none in a break, a day
+// he set standing over both) less the planned minutes of its tasks not ticked
+// on those days. Changed 2026-12-06 for the second round, as asked: it was
+// the hours of all seven days against all the week's work not ticked. The
+// checks of a week ahead (A6, B2, D1 to D3, E1, E3) read the same either way.
 //
 // Fixed words (the builder keeps them): "Plan" (the control on Home that
 // opens it), "Replan…", "Undo", "Add Task", "Add Break…", "New Plan…",
-// "Day Off", "Week N" (each week of the list), "spare" and "over" (the week's
+// "Day off" (sentence case, from the second round), "Week N" (each week of the list), "spare" and "over" (the week's
 // line: "5 h to spare", "2 h over"), "Move to…" (a task's menu). The "…" is
 // the one character U+2026.
 //
@@ -230,12 +316,50 @@
 //     the start to the day before the exam that have hours; the first paper's
 //     readings (kind 'read', target_from to target_to) cover its guide's
 //     pages once, in order
+// Settled for the second round (the caller or the owner may overrule):
+//   - E5: Add Break…, its days set and before Add, shows in its dialog each
+//     of Study's tasks on the break's days with a day it would go to, and
+//     nothing moves; E1 still holds that adding the break moves nothing by
+//     itself, so Replan… is what moves them
+//   - "before the plan start" can only be tried where it is also a day gone
+//     by (X2); the exam day is X1
+//   - the whole-plan figure (T) is taken with or without the work left
+//     undone before today: today to the day before the exam, its hours less
+//     the open work on those days (or less all open work)
+//   - his, by words: "placed by you", "added by you", "moved by you", "set
+//     by you", "put by you", "chosen by you", "by you", "you placed", "you
+//     moved", "you added", "you set", "you put", "you chose", "pinned",
+//     "yours". By sight: the line's or the day's visible words, or an icon on
+//     it (an element with no words and a title or aria-label) saying so.
+//     Spoken: the tick's or the day's name or description
+//   - the views (V): a control named "Home" and one named "Plan" inside one
+//     tablist, radiogroup, group, toolbar or navigation of at most six
+//     controls; current by aria-current, aria-selected, aria-checked or
+//     aria-pressed
+//   - a live region (S): an element with aria-live polite or assertive, or
+//     role status or alert, on the page before the act; its new words count
+//   - kit date field: button.px-pickfield; pressed it opens a month with a
+//     field to type a date; YYYY-MM-DD and Enter pick it; its spoken name
+//     then holds the date in words ("Apr 30, 2027")
+//   - O1's order: Study's tasks on each day that received a moved task,
+//     sorted by ord (then id) in the record and by their place on Plan, must
+//     be in the order of their (date, ord, id) before the replan. His tasks
+//     on the day are left out
+//   - U1: Plan open in another tab is Plan kept on screen in a second editor
+//     group (Split Editor Right, then Home opened in the first); Undo counts
+//     on Home in Home's group or in a notice. Where Home offers no Replan…
+//     (the app as it is, its line not over), study.plan.replan is run with
+//     Home in front, so the Undo is still tried
+//   - Y2's narrow pane: the window narrowed (never under 640 px) so the
+//     editor part is about 500 px wide; today's day must be whole on screen
+//     and differ in look from the day beside it, or show "today"
 //
 // Not checked here: a drag by a finger and the drag's key route as the kit
 // has them (touch-drag-probe and keyboard-audit-probe are the place); breaks
 // read from Planner (a later piece; here only that breaks work with Planner
-// off); New Plan's paper order by drag, its time off, its preview step and
-// the phases changed before Create; practice exams and coverage quizzes laid
+// off); the phases changed before Create; time off and the paper order
+// changed in the plan's settings after creation; a drag of a task before the
+// plan's start that is not also in the past; practice exams and coverage quizzes laid
 // on days; a second plan; a plan whose exam has passed; the look of Plan
 // (light, dark, narrow), which visual-consistency-probe reads; a real model.
 //
@@ -493,12 +617,35 @@ function hoursOn(ws, plan, date) {
   if (own) h = Number(own.off) ? 0 : own.hours === null || own.hours === undefined ? h : Number(own.hours) || 0;
   return h;
 }
-/** A week from the record: its hours, its planned work not ticked (hours) and the hours to spare (below none: over). */
-function weekFigures(ws, plan, monday) {
-  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+/** A week from the record: the hours LEFT in it (today and the days after; a week ahead has all seven), its work not ticked on those days (hours) and the hours to spare (below none: over). */
+function weekFigures(ws, plan, monday, today = '') {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => !today || d >= today);
   const hours = days.reduce((a, d) => a + hoursOn(ws, plan, d), 0);
   const work = recTasks(ws, plan.id).filter((t) => days.includes(t.date) && !t.done_at).reduce((a, t) => a + t.minutes_planned, 0) / 60;
   return { hours, work, spare: Math.round((hours - work) * 100) / 100 };
+}
+/** The whole plan from the record, today to the day before the exam: its hours, its work not ticked on those days, and the hours to spare; `spareWithMissed` counts the work left undone before today too. */
+function planFigures(ws, plan, today) {
+  let hours = 0;
+  for (let d = today; d < plan.exam_date; d = addDays(d, 1)) hours += hoursOn(ws, plan, d);
+  const open = recTasks(ws, plan.id).filter((t) => !t.done_at);
+  const ahead = open.filter((t) => t.date >= today).reduce((a, t) => a + t.minutes_planned, 0) / 60;
+  const behind = open.filter((t) => t.date < today).reduce((a, t) => a + t.minutes_planned, 0) / 60;
+  const r = (x) => Math.round(x * 100) / 100;
+  return { hours, work: ahead, spare: r(hours - ahead), spareWithMissed: r(hours - ahead - behind) };
+}
+/** Every figure of spare or over hours a text says, in its order. */
+function sparesSaid(text) {
+  const out = [];
+  let rest = String(text || '');
+  for (let k = 0; k < 40; k++) {
+    const s = spareSaid(rest);
+    if (!s) break;
+    out.push(s);
+    const at = rest.indexOf(s.said);
+    rest = rest.slice(at + Math.max(1, s.said.length));
+  }
+  return out;
 }
 /** "5 h to spare", "2 h over", "over by 2 h", "30 min to spare" in a text: the hours, below none when over; null when it says neither. */
 function spareSaid(text) {
@@ -609,7 +756,7 @@ function installPageHelpers() {
     return out.join('').split('\n').map(norm).filter(Boolean).join('\n');
   };
   const markField = (n) => { document.querySelectorAll('[data-probe-field]').forEach((x) => x.removeAttribute('data-probe-field')); n.setAttribute('data-probe-field', '1'); };
-  const describe = (n, label) => ({ ...point(n), label, tag: n.tagName, role: n.getAttribute('role') || '', type: n.getAttribute('type') || '', value: fieldValue(n), options: n.tagName === 'SELECT' ? Array.from(n.options).map((o) => norm(o.textContent)) : null });
+  const describe = (n, label) => ({ ...point(n), label, tag: n.tagName, role: n.getAttribute('role') || '', type: n.getAttribute('type') || '', value: fieldValue(n), kit: n.matches('button.px-pickfield'), spoken: norm(n.getAttribute('aria-label')), options: n.tagName === 'SELECT' ? Array.from(n.options).map((o) => norm(o.textContent)) : null });
   window.__ap = {
     seen: (scope) => seen(scopeEl(scope)),
     find(scope, source, flags, sel) {
@@ -670,6 +817,56 @@ function installPageHelpers() {
     /** Is the focus inside the open dialog? */
     focusInDialog: () => { const d = dialog(); const a = document.activeElement; return !!d && !!a && d.contains(a); },
     tabs: () => Array.from(document.querySelectorAll('.ui-tab')).map((t) => ({ active: t.classList.contains('ui-tab--active'), label: norm(t.querySelector('.ui-tab-label')?.textContent) })),
+    /** The field of a month opened by a date field: the newest dialog on screen holding a grid of days and a field to type in. */
+    monthField() {
+      const pops = Array.from(document.querySelectorAll('[role="dialog"]')).filter((n) => shown(n) && n.querySelector('[role="grid"]') && n.querySelector('input'));
+      const p = pops[pops.length - 1];
+      const i = p ? Array.from(p.querySelectorAll('input')).find(shown) : null;
+      if (!i) return null;
+      const r = i.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, label: norm(i.getAttribute('aria-label')) };
+    },
+    /** What the field found last says now (its spoken name, its value). */
+    markedField() { const n = document.querySelector('[data-probe-field]'); return n ? { spoken: norm(n.getAttribute('aria-label')), value: fieldValue(n), kit: n.matches('button.px-pickfield'), connected: n.isConnected } : null; },
+    /** The date fields of the form (the kit's, a date input, or one labelled for a day or a date), each marked by its place. */
+    dateCtls() {
+      const f = form();
+      if (!f) return [];
+      const all = Array.from(f.querySelectorAll('button.px-pickfield, input')).filter((n) => shown(n) && (n.matches('button.px-pickfield') || n.type === 'date' || (n.type === 'text' && labelsOf(n).some((l) => /\b(date|day|from|until|start|end|first|last)\b/i.test(l)))));
+      return all.map((n, i) => { n.setAttribute('data-probe-date', String(i)); return { i, label: labelsOf(n)[0] || '', kit: n.matches('button.px-pickfield') }; });
+    },
+    /** How many dialogs are on screen. */
+    dialogs: () => Array.from(document.querySelectorAll('[role="dialog"], .parallx-modal-box')).filter(shown).length,
+    /** The papers of the form in their order on screen: each row's place, and a handle on it named for dragging when there is one. */
+    paperRows(names) {
+      const f = form();
+      if (!f) return [];
+      const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+      const out = [];
+      for (const name of names) {
+        const want = fold(name);
+        const w = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);
+        let el = null;
+        while (w.nextNode()) { const p = w.currentNode.parentElement; if (p && shown(p) && fold(w.currentNode.nodeValue).startsWith(want)) { el = p; break; } }
+        if (!el) { out.push(null); continue; }
+        const row = el.closest('[role="listitem"], [role="option"], [role="row"], li, [draggable="true"]') || el;
+        row.setAttribute('data-probe-row', fold(name));
+        const r = row.getBoundingClientRect();
+        const h = Array.from(row.querySelectorAll('button, [role="button"], [tabindex]')).find((n) => shown(n) && /drag|reorder|grip|handle|\bmove\b/i.test(`${n.getAttribute('aria-label') || ''} ${n.getAttribute('title') || ''}`));
+        const hr = h ? h.getBoundingClientRect() : null;
+        out.push({ name, y: r.y + r.height / 2, x: r.x + Math.min(40, r.width / 2), top: r.y, h: r.height, handle: hr ? { x: hr.x + hr.width / 2, y: hr.y + hr.height / 2 } : null });
+      }
+      return out;
+    },
+    /** Is the focus inside the row of a paper. */
+    focusInRow(name) { const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); const row = document.querySelector(`[data-probe-row="${fold(name)}"]`); const a = document.activeElement; return !!row && !!a && row.contains(a); },
+    /** A plan shown before it is made: the weeks "Week 1" to "Week M" named on screen, and a figure of spare or over hours. */
+    previewShown(M) {
+      const all = Array.from(document.querySelectorAll('body *')).filter(shown);
+      const named = (n) => all.some((el) => new RegExp(`^week\\s+${n}\\b`, 'i').test(norm(el.getAttribute('aria-label'))) || new RegExp(`^week\\s+${n}\\b`, 'i').test(norm((el.textContent || '').slice(0, 24))));
+      const text = norm(document.body.innerText || '');
+      return { first: named(1), last: named(M), spare: /\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|min|minutes?)\s*(?:to\s+)?spare\b|\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|min|minutes?)\s*over\b|\bover(?:\s+by)?\s+\d/i.test(text) };
+    },
   };
   return true;
 }
@@ -840,6 +1037,7 @@ function installPlanHelpers() {
     weekText(n, M) { return weekParts(n, M).map(seen).join('\n'); },
     /** The control of each day of `list` ({ wd, long, d }): inside week n of M's block (the whole editor with n 0, or when the block holds none of them). */
     days(list, n = 0, M = 0) {
+      document.querySelectorAll('[data-probe-day]').forEach((x) => x.removeAttribute('data-probe-day'));
       let nodes = dayNodes(n, M).map((x) => ({ n: x, name: accName(x), text: norm(x.textContent) }));
       const res = list.map(dayReOf);
       if (n && !nodes.some((h) => res.some((re) => re.test(h.name) || re.test(h.text)))) nodes = dayNodes(0, 0).map((x) => ({ n: x, name: accName(x), text: norm(x.textContent) }));
@@ -848,7 +1046,8 @@ function installPlanHelpers() {
         const hit = nodes.filter((h) => re.test(h.name) || re.test(h.text)).sort((a, b) => a.name.length - b.name.length)[0];
         if (!hit) return null;
         const x = hit.n;
-        return { name: hit.name.slice(0, 200), text: seen(x).replace(/\n/g, ' · ').slice(0, 200), marked: isOn(x) || isOn(x.parentElement), today: /\btoday\b/i.test(`${hit.name} ${hit.text}`) || x.getAttribute('aria-current') === 'date', popup: !!x.getAttribute('aria-haspopup'), ...centre(x) };
+        x.setAttribute('data-probe-day', String(i));
+        return { name: hit.name.slice(0, 200), text: seen(x).replace(/\n/g, ' · ').slice(0, 200), marked: isOn(x) || isOn(x.parentElement), today: /\btoday\b/i.test(`${hit.name} ${hit.text}`) || x.getAttribute('aria-current') === 'date', current: x.getAttribute('aria-current') || '', popup: !!x.getAttribute('aria-haspopup'), ...centre(x) };
       });
     },
     /** The day a task's line is filed under by an element named for a day of `list`, or null. */
@@ -932,6 +1131,107 @@ function installPlanHelpers() {
       }
       return best ? { name: accName(best.b), ...centre(best.b) } : null;
     },
+    /** The live regions on screen now (role status, alert or log, or aria-live), each marked with what it says: words that come later into one of these are said to a screen reader. */
+    liveMark() {
+      document.querySelectorAll('[data-probe-live]').forEach((x) => x.removeAttribute('data-probe-live'));
+      const was = {};
+      let i = 0;
+      for (const n of document.querySelectorAll('[role="status"], [role="alert"], [role="log"], [aria-live]:not([aria-live="off"])')) { n.setAttribute('data-probe-live', String(i)); was[i] = norm(n.textContent); i++; }
+      window.__probeLiveWas = was;
+      window.__probeNoticesWas = window.__hm.notices();
+      return i;
+    },
+    /** What the regions marked before say now that they did not say then. */
+    liveSaid() {
+      const was = window.__probeLiveWas || {};
+      return Array.from(document.querySelectorAll('[data-probe-live]')).map((n) => ({ k: n.getAttribute('data-probe-live'), t: norm(n.textContent) })).filter((x) => x.t && x.t !== was[x.k]).map((x) => x.t.slice(0, 240));
+    },
+    /** Words on screen as an alert, a status or a notice (toast), anywhere. */
+    notices() {
+      return Array.from(document.querySelectorAll('[role="alert"], [role="status"], [aria-live]:not([aria-live="off"]), [class*="toast"], [class*="notification"]')).filter(shown).map((n) => norm(n.textContent)).filter(Boolean).map((t) => t.slice(0, 240));
+    },
+    /** The notices on screen now that were not before the last liveMark. */
+    newNotices() { const was = new Set(window.__probeNoticesWas || []); return window.__hm.notices().filter((t) => !was.has(t)); },
+    /** How a task's line says whose it is: what is spoken for it (its tick's name, what describes it, the line's label) and what is seen on it (its words, and the names of icons on it). */
+    whose(keys) {
+      const m = markLine(keys);
+      if (!m) return null;
+      const t = m.h.n;
+      const desc = (n) => (n.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).map((id) => norm(document.getElementById(id)?.textContent)).join(' ');
+      const spoken = [accName(t), desc(t), norm(m.line.getAttribute('aria-label')), desc(m.line)].filter(Boolean).join(' | ');
+      const icons = Array.from(m.line.querySelectorAll('*')).filter((n) => n !== t && shown(n) && !norm(n.textContent) && (n.getAttribute('title') || n.getAttribute('aria-label'))).map((n) => norm(n.getAttribute('title') || n.getAttribute('aria-label')));
+      return { spoken: spoken.slice(0, 300), seen: seen(m.line).replace(/\n/g, ' · ').slice(0, 300), icons };
+    },
+    /** How the day control marked i by the last `days` says whose it is: spoken and seen. */
+    dayWhose(i) {
+      const x = document.querySelector(`[data-probe-day="${i}"]`);
+      if (!x) return null;
+      const desc = (x.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).map((id) => norm(document.getElementById(id)?.textContent)).join(' ');
+      const icons = Array.from(x.querySelectorAll('*')).filter((n) => shown(n) && !norm(n.textContent) && (n.getAttribute('title') || n.getAttribute('aria-label'))).map((n) => norm(n.getAttribute('title') || n.getAttribute('aria-label')));
+      return { spoken: [accName(x), desc].filter(Boolean).join(' | ').slice(0, 300), seen: seen(x).replace(/\n/g, ' · ').slice(0, 200), icons };
+    },
+    /** The look of the day controls marked a and b by the last `days`: their styles and those of what is in them; whether a is on screen whole, inside the editor; whether "today" is seen on it. */
+    dayLook(a, b) {
+      const x = document.querySelector(`[data-probe-day="${a}"]`); const y = document.querySelector(`[data-probe-day="${b}"]`);
+      if (!x || !y) return null;
+      const st = (n) => { const c = getComputedStyle(n); return [c.borderTopColor, c.borderTopWidth, c.borderBottomColor, c.borderBottomWidth, c.outlineStyle, c.outlineColor, c.boxShadow, c.backgroundColor, c.fontWeight, c.textDecorationLine, c.color].join(','); };
+      const sig = (n) => JSON.stringify([st(n), ...Array.from(n.querySelectorAll('*')).filter(shown).map(st)]);
+      const r = x.getBoundingClientRect(); const ed = scope().getBoundingClientRect();
+      let clip = false;
+      for (let p = x.parentElement; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (/(hidden|auto|scroll|clip)/.test(cs.overflowX)) { const pr = p.getBoundingClientRect(); if (r.left < pr.left - 1 || r.right > pr.right + 1) clip = true; } }
+      return { differs: sig(x) !== sig(y), whole: r.width > 0 && r.left >= ed.left - 1 && r.right <= ed.right + 1 && !clip, todaySeen: /\btoday\b/i.test(seen(x)), width: Math.round(r.width), editorWidth: Math.round(ed.width) };
+    },
+    /** The set of views: controls named Home and Plan inside one small group (a tab list, radio group, group, toolbar or navigation); which is marked as the current one. */
+    views() {
+      const ctl = Array.from(scope().querySelectorAll('button, [role="button"], [role="tab"], [role="radio"], a[href], [role="link"], [role="menuitemradio"]')).filter((n) => shown(n) && /^(home|plan|papers)$/i.test(accName(n)));
+      const home = ctl.find((n) => /^home$/i.test(accName(n))); const plan = ctl.find((n) => /^plan$/i.test(accName(n)));
+      if (!home || !plan) return { found: false, named: ctl.map(accName) };
+      let a = home.parentElement;
+      while (a && !a.contains(plan)) a = a.parentElement;
+      const set = a ? a.closest('[role="tablist"], [role="radiogroup"], [role="group"], [role="toolbar"], [role="navigation"], nav') : null;
+      const n = set ? Array.from(set.querySelectorAll('button, [role="button"], [role="tab"], [role="radio"], a[href]')).filter(shown).length : 0;
+      const cur = (x) => (x.hasAttribute('aria-current') && x.getAttribute('aria-current') !== 'false') || x.getAttribute('aria-selected') === 'true' || x.getAttribute('aria-checked') === 'true' || x.getAttribute('aria-pressed') === 'true';
+      return { found: true, set: set ? set.getAttribute('role') || set.tagName.toLowerCase() : '', small: !!set && n <= 6, home: { current: cur(home), ...centre(home) }, plan: { current: cur(plan), ...centre(plan) } };
+    },
+    /** The name of the view the focus is on ("Home", "Plan"), or ''. */
+    activeView() { const a = document.activeElement; const n = a ? accName(a) : ''; return /^(home|plan|papers)$/i.test(n) ? n : ''; },
+    /** Each phase in the list of weeks: how often its name is written there, whether that once is a heading, and whether it stands over its weeks (`spans`: [first, last] week of each). */
+    phasesOverWeeks(M, names, spans) {
+      const marks = weekMarks(M);
+      if (marks.some((m) => !m)) return { weeks: false };
+      let box = marks[0].small.parentElement;
+      while (box && !marks.every((m) => box.contains(m.small))) box = box.parentElement;
+      if (!box) return { weeks: false };
+      const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return { weeks: true, phases: names.map((name, p) => {
+        const f = fold(name);
+        const hits = [];
+        const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        while (w.nextNode()) { const el = w.currentNode.parentElement; if (el && shown(el) && fold(w.currentNode.nodeValue).includes(f)) hits.push(el); }
+        const head = hits.length === 1 ? hits[0].closest(HEAD) : null;
+        const el = head || (hits.length === 1 ? hits[0] : null);
+        const [a, b] = spans[p];
+        const over = !!el && before(el, marks[a - 1].small) && (p === 0 || before(marks[spans[p - 1][1] - 1].small, el));
+        return { name, times: hits.length, heading: !!head, overItsWeeks: over, weeks: `${a} to ${b}` };
+      }) };
+    },
+    /** Is a button matching `source` near some words: in a block around them that holds a few controls and little else. */
+    nearButton(words, source, flags) {
+      const re = new RegExp(source, flags);
+      const f = fold(words);
+      const els = Array.from(scope().querySelectorAll('*')).filter((n) => shown(n) && fold(n.textContent).includes(f)).sort((a, b) => (a.textContent || '').length - (b.textContent || '').length);
+      const el = els[0];
+      if (!el) return { words: false };
+      for (let a = el, i = 0; a && a !== scope() && i < 6; a = a.parentElement, i++) {
+        const btns = Array.from(a.querySelectorAll(CLICK)).filter(shown);
+        if ((a.textContent || '').length > 700 || btns.length > 8) break;
+        const hit = btns.find((b) => re.test(accName(b)));
+        if (hit) return { words: true, button: accName(hit) };
+      }
+      return { words: true, button: '' };
+    },
+    /** Elements on the open editor whose own words are exactly `words` (case kept). */
+    ownWords(words) { return Array.from(scope().querySelectorAll('*')).filter((n) => shown(n) && norm(Array.from(n.childNodes).filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join(' ')) === words).length; },
     active() {
       const es = window.__parallx_workbench__._services.get({ id: 'IEditorService' });
       const e = es.activeEditor;
@@ -948,7 +1248,7 @@ const STUDY = 'parallx-community.study';
 const PLANNER = 'parallx.planner';
 const pageErrors = [];
 let shotN = 0;
-async function launch(dir, workspace, zone) {
+async function launch(dir, workspace, zone, fast = false) {
   const appRoot = path.join(dir, 'app');
   await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: workspace }));
   const extDir = path.join(appRoot, 'ext');
@@ -966,6 +1266,8 @@ async function launch(dir, workspace, zone) {
   await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
   await page.waitForSelector('.parallx-ready', { state: 'attached', timeout: 120_000 });
   await page.waitForFunction(() => !!window.__parallx_workbench__?._services, null, { timeout: 60_000 });
+  // Fast: back as soon as the workbench is up, Study and the tools still starting (what was on stays on).
+  if (fast) { await page.evaluate(installPageHelpers); await page.evaluate(installPlanHelpers); return { app, page }; }
   await page.waitForTimeout(1_200);
   const set = (id, on) => page.evaluate(async ({ id, on }) => { try { await window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).setEnablement(id, on); return true; } catch (e) { return String(e); } }, { id, on });
   // Planner off: breaks added in Plan must work without it.
@@ -985,8 +1287,8 @@ const waitStudy = (page) => page.waitForFunction(() => { try { return !!window._
 
 function makeSession({ dir, workspace }, zone = ZONE) {
   const S = {
-    dir, workspace, zone, app: null, page: null,
-    async open() { const a = await launch(dir, workspace, S.zone); S.app = a.app; S.page = a.page; },
+    dir, workspace, zone, app: null, page: null, fills: [],
+    async open(fast = false) { const a = await launch(dir, workspace, S.zone, fast); S.app = a.app; S.page = a.page; },
     async close() { try { await S.app?.close(); } catch { /* gone */ } S.app = null; S.page = null; },
     hasCommand: (id) => S.page.evaluate((id) => !!window.__parallx_workbench__._services.get({ id: 'ICommandService' }).hasCommand(id), id),
     cmd: (id, ...args) => S.page.evaluate(async ({ id, args }) => {
@@ -1099,10 +1401,41 @@ async function typeOver(S, text) {
 async function fillField(S, re, value, not = null) {
   const f = await S.field(re, not);
   if (!f) return false;
+  if (f.kit) { const k = await kitDate(S, f, value); S.fills.push({ label: f.label, kit: true, value, said: k.said, ok: k.ok, why: k.why || '' }); return f.label; }
   if (f.tag === 'INPUT' && f.type === 'date') await S.page.locator('[data-probe-field]').fill(String(value));
   else { await S.click(f); await typeOver(S, value); await S.page.keyboard.press('Tab'); }
   await sleep(80);
+  S.fills.push({ label: f.label, kit: false, value, said: String(value), ok: true });
   return f.label;
+}
+/** "Apr 30, 2027", "30 April 2027": a date as the kit's field speaks it, the year with it. */
+const dateSpokenRe = (date) => dateWordsRe(date);
+/**
+ * The kit's date field (src/ui/dateTimeField.ts) set as a person does: the
+ * field pressed opens a month with a field to type a date in; the date typed
+ * there (YYYY-MM-DD) and Enter pick it. Read back: the field's spoken name
+ * then holds the date in words.
+ */
+async function kitDate(S, f, iso) {
+  await S.click(f);
+  const inp = await until(() => S.page.evaluate(() => window.__ap.monthField()), 3000, 100);
+  if (!inp) { await S.page.keyboard.press('Escape'); return { ok: false, said: '', why: 'the date field was pressed and no month with a field to type a date in came up' }; }
+  await S.page.mouse.click(inp.x, inp.y);
+  await typeOver(S, iso);
+  await S.page.keyboard.press('Enter');
+  await sleep(300);
+  const now = await S.page.evaluate(() => window.__ap.markedField());
+  const said = now ? now.spoken : '';
+  return { ok: dateSpokenRe(iso).test(said), said };
+}
+/** A date control of the form marked by dateCtls (`i`) set: the kit's route, else typed. */
+async function setDateAt(S, i, iso) {
+  const pt = await S.page.evaluate((i) => { const n = document.querySelector(`[data-probe-date="${i}"]`); if (!n) return null; document.querySelectorAll('[data-probe-field]').forEach((x) => x.removeAttribute('data-probe-field')); n.setAttribute('data-probe-field', '1'); const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, kit: n.matches('button.px-pickfield'), tag: n.tagName, type: n.getAttribute('type') || '' }; }, i);
+  if (!pt) return { ok: false, why: `no date control ${i}` };
+  if (pt.kit) return { ...(await kitDate(S, pt, iso)), kit: true };
+  if (pt.type === 'date') await S.page.locator('[data-probe-field]').fill(iso);
+  else { await S.click(pt); await typeOver(S, iso); await S.page.keyboard.press('Tab'); }
+  return { ok: true, kit: false, said: iso };
 }
 
 // ── The plan of run 1, written into Study's record with the app closed ──────
@@ -1216,12 +1549,16 @@ async function planShowsOn(S, P, keys, date) {
 const weekLine = async (S, P, n) => flat(await hm(S, 'weekText', n, P.M));
 /** What a week's line says of spare hours against what the record gives. */
 async function spareCheck(S, P, ws, n) {
-  const want = weekFigures(ws, recPlans(ws).find((p) => Number(p.id) === P.planId), addDays(mondayOf(P.start), (n - 1) * 7));
+  const want = weekFigures(ws, recPlans(ws).find((p) => Number(p.id) === P.planId), addDays(mondayOf(P.start), (n - 1) * 7), P.today);
   const said = await until(async () => { const s = spareSaid(await weekLine(S, P, n)); return s && near(s.hours, want.spare) ? s : null; }, 4000, 200);
   const now = said || spareSaid(await weekLine(S, P, n));
   return { ok: !!said, want: `${Math.abs(want.spare)} h ${want.spare < 0 ? 'over' : 'to spare'} (${want.work} h of work in ${want.hours} h)`, said: now ? now.said : 'no figure with "spare" or "over" in the week\'s block' };
 }
 const MORE = /\b(more|actions?|menu|options)\b|…|\.\.\./i;
+/** What marks a task or a day as his, in words seen or spoken. */
+const HIS = /\b(placed by you|added by you|moved by you|set by you|put by you|chosen by you|by you|you placed|you moved|you added|you set|you put|you chose|pinned|yours)\b/i;
+const mineSaid = (w) => !!w && HIS.test(w.spoken);
+const mineSeen = (w) => !!w && (HIS.test(w.seen) || w.icons.some((t) => HIS.test(t)));
 /** A task's menu, opened as a person does: its button on the line, else a right click on its words. */
 async function taskMenu(S, keys) {
   const L = await hm(S, 'line', keys);
@@ -1393,7 +1730,7 @@ async function pressDayAction(S, P, date, re) {
   return { ok: true, how: `"${a.hit.name}" ${a.how}` };
 }
 /** Add Break…: its form filled and its button pressed. `press` false leaves the form open. */
-async function addBreak(S, { name, start, end }) {
+async function addBreak(S, { name, start, end }, beforeAdd = null) {
   const btn = (await hm(S, 'buttons', '^add (a )?break\\b', 'i')).find((b) => !b.disabled);
   if (!btn) return { ok: false, why: `no "Add Break…" control on Plan (buttons: ${(await hm(S, 'buttons', '.', '')).map((b) => b.name.slice(0, 20)).slice(0, 16).join(' / ')})` };
   await S.page.mouse.click(btn.x, btn.y);
@@ -1403,15 +1740,19 @@ async function addBreak(S, { name, start, end }) {
   if (!got) { await S.loose(false); return { ok: false, why: `"${btn.name}" was pressed and no field for the break's start came up` }; }
   await sleep(250);
   if (name) await fillField(S, /\bname\b|\bcalled\b|\btitle\b/i, name, /task/i);
+  const from = S.fills.length;
   const a = await fillField(S, START, start, /hours?|exam/i);
   const b = await fillField(S, END, end, /hours?|exam|\b(start|from|first)\b/i);
   if (!a || !b) { await S.loose(false); return { ok: false, why: `the break's form has no ${!a ? 'start' : 'end'} field` }; }
+  const dates = S.fills.slice(from);
+  await sleep(400);
+  const seenBefore = beforeAdd ? await beforeAdd() : null;
   const scope = (await S.formOpen()) ? 'dialog' : 'editor';
   const add = (await S.find(scope, /^(add( break)?|save|done|create)$/i, 'button')).find((h) => !h.disabled);
   if (add) await S.click(add); else await S.page.keyboard.press('Enter');
   await sleep(700);
   await S.loose(false);
-  return { ok: true, how: `"${btn.name}", fields "${a}" and "${b}", ${add ? `"${add.name}"` : 'Enter'}`, scope };
+  return { ok: true, how: `"${btn.name}", fields "${a}" and "${b}", ${add ? `"${add.name}"` : 'Enter'}`, scope, dates, seenBefore };
 }
 const REPLAN = '^replan\\s*(…|\\.\\.\\.)?$';
 /** Replan… pressed: the preview's words, or null when no dialog came. */
@@ -1448,7 +1789,7 @@ async function check(c, id, fn) {
   try { const [ok, got] = await fn(); c(id, ok, got); } catch (err) { c(id, false, `stopped: ${String((err && err.message) || err).split('\n')[0].slice(0, 300)}`); }
 }
 // Checks that hold on the app as it was: kept behaviour, not new (see the header).
-const KEPT = new Set(['N2', 'N3', 'N6']);
+const KEPT = new Set(['N2', 'N3', 'N6', 'N10', 'N16', 'O3']);
 const ZEBRA = 'Zebra drill'; const QUOKKA = 'Quokka review'; const HIPPO = 'Hippo marathon'; const BREAK = 'Okapi trip';
 const K = { zebra: [fold(ZEBRA)], quokka: [fold(QUOKKA)], hippo: [fold(HIPPO)] };
 
@@ -1488,11 +1829,31 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   R2: 'Study turned off: its commands are gone and Plan with them; turned on: Plan opens as he left it',
   E3: 'the break removed: the record has none; its days have their hours again; no task moved by itself',
   Z1: 'nothing Plan did touched the canvas: no page or database was made, put in the Trash or deleted',
+  Y1: 'Plan marks today with aria-current="date" in this week\'s strip, and no other day',
+  Y3: 'the week holding today is said to be this week ("this week" in its row or its name)',
+  Q2: 'a week\'s row names its papers: next week\'s row, closed, names the papers of its tasks (Venter, Clark, Goldfarb, Brehm)',
+  Q3: 'this week\'s row says done of planned hours ("0 of 13 h"), as the record gives them',
+  Q1: 'each phase is named once in the list of weeks, as a heading standing over its weeks (First Pass over weeks 1 to 4, Problem Drill over 5 to 8)',
+  Y2: 'in a narrow pane (the editor about 500 px wide), today\'s day is on screen whole and still marked by sight (its look differs from the day beside it, or "today" is seen on it)',
+  V1: 'Plan has the views as one set (a tab list, radio group, group, toolbar or navigation holding Home and Plan), Plan marked as the current one, Home not',
+  V2: 'Home has the same set, Home marked as the current one, Plan not',
+  V3: 'by the keys alone from Home: Tab reaches the views with the focus shown, the arrows (or Tab) reach Plan, Enter shows Plan, marked current',
+  S1: 'a task moved to another day (Move to…) is said in words, naming the day, in a live region that was there before',
+  M1: 'on Plan a task he moved is told apart from Study\'s by sight and in its spoken name ("placed by you", "pinned"); Study\'s is not',
+  M3: 'on Plan a day whose hours he set and a day he put a paper on are told apart by sight and in their spoken names; a day of Study\'s is not',
+  K4: 'the day-off control is named "Day off", in sentence case, and no "Day Off" is written on Plan',
+  E4: 'Add Break… takes its first and last day in the kit\'s date field, set by its own route (the month, the date typed there): each then says its date',
+  E5: 'Add Break…, its days set and before Add, says in its dialog where the break\'s tasks would go (Venter\'s reading, to a day with hours), and nothing has moved yet',
+  S2: 'a replan is said in words in a live region that was there before',
+  S3: 'an Undo of the replan is said in words in a live region that was there before',
+  S4: 'the break removed is said in words in a live region that was there before',
+  E6: 'the break removed is offered as Undo, and Undo puts it back as it was',
+  X1: 'a task dragged onto the exam day stays where it was, and the refusal is said in words',
 }, async (S, c, ctx) => {
   const ws = S.workspace;
   const B = (await S.today()).date;
   if (B !== ctx.day) throw new Error(`today is ${B} in the app and the plan was written for ${ctx.day}: run it again`);
-  const P = { planId: ctx.seed.planId, start: ctx.seed.start, exam: ctx.seed.exam, M: 8 };
+  const P = { planId: ctx.seed.planId, start: ctx.seed.start, exam: ctx.seed.exam, M: 8, today: B };
   const W = ctx.seed.W; const W1 = addDays(W, 7); const W2 = addDays(W, 14);
   const ids = ctx.seed.ids;
   const D = { mon: W1, tue: addDays(W1, 1), wed: addDays(W1, 2), thu: addDays(W1, 3), fri: addDays(W1, 4), sat: addDays(W1, 5), pin: addDays(W2, 3) };
@@ -1553,6 +1914,61 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const onIt = !!(await onPlan(S, P.M, 500));   // Home has this week's strip too: this is a check of Plan's open week
     return [onIt && days.every(Boolean) && hoursOk.every(Boolean) && same(todays, [B]), { planInFront: onIt, days: list.map((d, i) => (days[i] ? `${d.wd} ${d.d}: "${said(i).slice(0, 50)}"` : `${d.wd} ${d.d}: no control`)), hoursSaid: hoursOk, markedToday: todays, today: B }];
   });
+  // Y, Q. Today and this week marked; the phases over their weeks; each week's papers; done of planned. Week 3 is read while it is closed.
+  await check(c, 'Y1', async () => {
+    const { list, days } = await openWeek(S, P, 2);
+    const cur = list.filter((d, i) => days[i] && days[i].current === 'date').map((d) => d.date);
+    const onIt = !!(await onPlan(S, P.M, 500));
+    return [onIt && same(cur, [B]), { planInFront: onIt, ariaCurrentDate: cur, today: B, days: list.map((d, i) => (days[i] ? `${d.wd} ${d.d}: ${days[i].current || '-'}` : `${d.wd} ${d.d}: no control`)) }];
+  });
+  await check(c, 'Y3', async () => {
+    const t = await weekLine(S, P, 2);
+    const w = (await hm(S, 'weeks', P.M))[1];
+    const said = /\bthis week\b/i.test(t) || /\bthis week\b/i.test(w ? w.name : '');
+    return [said, { weekTwoNamed: w ? w.name : 'no "Week 2"', weekTwoSays: t.slice(0, 220) }];
+  });
+  await check(c, 'Q2', async () => {
+    const w = (await hm(S, 'weeks', P.M))[2];
+    if (w && w.expanded === 'true') { await S.page.mouse.click(w.x, w.y); await sleep(400); }
+    const row = await weekLine(S, P, 3);
+    const days = weekOf(W1).map((d) => d.date);
+    const papers = [...new Set(tasks().filter((t) => days.includes(t.date)).map((t) => t.paper_id))].map((id) => recPapers(ws).find((p) => Number(p.id) === id)).filter(Boolean).map((p) => p.name);
+    const missing = papers.filter((n) => !fold(row).includes(fold(n.split(/[\s(]/)[0])));
+    return [papers.length >= 3 && missing.length === 0, { papersOfTheWeek: papers, notNamedInItsRow: missing, row: row.slice(0, 220) }];
+  });
+  await check(c, 'Q3', async () => {
+    const days = weekOf(B).map((d) => d.date);
+    const planned = days.reduce((a, d) => a + hoursOn(ws, plan(), d), 0);
+    const done = tasks().filter((t) => days.includes(t.date) && t.done_at).reduce((a, t) => a + t.minutes_planned, 0) / 60;
+    const t = await weekLine(S, P, 2);
+    const re = new RegExp(`(^|[^\\d.])${done}\\s*(?:h|hrs?|hours?)?\\s+of\\s+${planned}\\s*(?:h|hrs?|hours?)\\b`, 'i');
+    return [re.test(t), { want: `${done} of ${planned} h`, weekTwoSays: t.slice(0, 220) }];
+  });
+  await check(c, 'Q1', async () => {
+    const spans = recPhases(ws, P.planId).map((p) => [weekNo(P, p.start_date), weekNo(P, p.end_date)]);
+    const r = await hm(S, 'phasesOverWeeks', P.M, PHASE_NAMES, spans);
+    await S.shot('1-plan-weeks');
+    return [r.weeks && r.phases.every((p) => p.times === 1 && p.heading && p.overItsWeeks), r];
+  });
+  await check(c, 'Y2', async () => {
+    const list = weekOf(B);
+    const ti = list.findIndex((d) => d.date === B);
+    const other = ti + 1 <= 5 ? ti + 1 : ti - 1;
+    const third = list.findIndex((d, i) => i !== ti && i !== other && RULE[d.wd] > 0);
+    const vp = S.page.viewportSize() || { width: 1440, height: 900 };
+    const ed = await S.page.evaluate(() => document.querySelector('[data-part-id="workbench.parts.editor"]').getBoundingClientRect().width);
+    await S.page.setViewportSize({ width: Math.max(640, Math.round(vp.width - (ed - 500))), height: vp.height });
+    await sleep(900);
+    try {
+      let { days } = await openWeek(S, P, 2);
+      // Another day shown, so that today's mark is not the mark of the day shown.
+      if (days[third]) { await S.page.mouse.click(days[third].x, days[third].y); await sleep(500); }
+      ({ days } = await openWeek(S, P, 2));
+      const look = days[ti] && days[other] ? await hm(S, 'dayLook', ti, other) : null;
+      await S.shot('1-plan-narrow');
+      return [!!look && look.whole && (look.differs || look.todaySeen), look || 'no control for today or the day beside it'];
+    } finally { await S.page.setViewportSize(vp); await sleep(600); }
+  });
   await check(c, 'A5', async () => {
     const a = await planShowsOn(S, P, kToday, B);
     const b = await planShowsOn(S, P, SEED.clark.keys, D.tue);
@@ -1565,6 +1981,35 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const line = await weekLine(S, P, 3);
     const s = await spareCheck(S, P, ws, 3);
     return [s.ok && hoursSaidRe(WEEK_HOURS).test(line) && near(weekFigures(ws, plan(), W1).spare, 5), { ...s, saysItsHours: hoursSaidRe(WEEK_HOURS).test(line), block: line.slice(0, 200) }];
+  });
+
+  // V. Home and Plan, one header with the views as a set.
+  await check(c, 'V1', async () => {
+    if (!(await openPlan(S, P.M, 8000))) return [false, 'Plan is not in front'];
+    const v = await hm(S, 'views');
+    return [v.found && v.small && v.plan.current && !v.home.current, v];
+  });
+  await check(c, 'V2', async () => {
+    await openHome(S, [kToday], 8000);
+    const v = await hm(S, 'views');
+    return [v.found && v.small && v.home.current && !v.plan.current, v];
+  });
+  await check(c, 'V3', async () => {
+    await openHome(S, [kToday], 8000);
+    const st = await hm(S, 'start');
+    if (!st) return [false, 'no heading on Home to start from'];
+    await S.page.mouse.click(st.x, st.y);
+    let at = ''; const passed = [];
+    for (let k = 0; k < 90 && !at; k++) { await S.page.keyboard.press('Tab'); await sleep(35); at = await hm(S, 'activeView'); if (!at) passed.push((await hm(S, 'activeName')).slice(0, 20)); }
+    if (!at) return [false, { viewsReachedByTab: false, passed: passed.slice(-10) }];
+    const ring = await hm(S, 'focusRing');
+    for (let k = 0; k < 3 && !/^plan$/i.test(at); k++) { await S.page.keyboard.press('ArrowRight'); await sleep(120); at = await hm(S, 'activeView'); }
+    if (!/^plan$/i.test(at)) { await S.page.keyboard.press('Tab'); await sleep(100); at = await hm(S, 'activeView'); }
+    if (!/^plan$/i.test(at)) return [false, { viewsReachedByTab: true, planReached: false, focusOn: await hm(S, 'activeName') }];
+    await S.page.keyboard.press('Enter');
+    const w = await onPlan(S, P.M, 6000);
+    const v = await hm(S, 'views');
+    return [!!w && ring && v.found && v.small && v.plan.current, { planInFront: !!w, focusShown: ring, views: v }];
   });
 
   // H. Home: spare hours, over, a drag onto the strip.
@@ -1630,7 +2075,12 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   await check(c, 'C1', async () => {
     const was = await planShowsOn(S, P, SEED.clark.keys, D.tue);
     if (!was.on) return [false, { clarkNotOnTuesdayToBeginWith: was }];
+    await hm(S, 'liveMark');
     const r = await menuMove(S, SEED.clark.keys, D.sat);
+    if (r.ok) {
+      const said = await until(async () => { const s = await hm(S, 'liveSaid'); return s.find((t) => /\bmov(e|ed|es|ing)\b/i.test(t) && (dayMarks(D.sat).some((re) => re.test(t)) || /\bsaturday\b/i.test(t))) || null; }, 3000, 150);
+      c('S1', !!said, said || { saidInARegionThatWasThere: await hm(S, 'liveSaid') });
+    }
     if (!r.ok) return [false, r.why];
     const rec = await until(() => { const t = byId(ids.clark); return t && t.date === D.sat ? t : null; }, 4000, 150);
     const t = byId(ids.clark);
@@ -1664,6 +2114,14 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     settle(quokkaId);
     return [!!rec && mine(t), { how: r.how, record: t ? { date: t.date, placed_by: t.placed_by, pinned: t.pinned } : 'gone', want: D.tue }];
   });
+  await check(c, 'M1', async () => {
+    const a = await planShowsOn(S, P, SEED.clark.keys, D.sat);
+    const his = a.on ? await hm(S, 'whose', SEED.clark.keys) : null;
+    const b = await planShowsOn(S, P, SEED.venter.keys, D.mon);
+    const st = b.on ? await hm(S, 'whose', SEED.venter.keys) : null;
+    if (!his || !st) return [false, { hisListed: a, studysListed: b }];
+    return [mineSaid(his) && mineSeen(his) && !mineSaid(st) && !mineSeen(st), { his, studys: st }];
+  });
   await check(c, 'C4', async () => {
     const d = drift();
     const acted = [ids.today, ids.clark, ids.brehm].map(byId).filter((t) => t && t.placed_by === 'user').length;
@@ -1679,6 +2137,12 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const s = await spareCheck(S, P, ws, 3);
     await S.shot('1-plan-hours');
     return [!!row && Number(row.pinned) === 1 && !Number(row.off) && !!d && s.ok, { how: r.how, record: row || recDays(ws, P.planId), daySays: d ? d.name.slice(0, 60) : ((await dayCtl(S, P, D.fri)) || { name: 'no control' }).name.slice(0, 60), line: s }];
+  });
+  await check(c, 'K4', async () => {
+    const a = await dayAction(S, P, D.sat, /^day off\b/i);
+    if (a.hit && /^(in a right click|behind)/.test(a.how)) { await S.page.keyboard.press('Escape'); await sleep(150); }
+    const capital = await hm(S, 'ownWords', 'Day Off');
+    return [!!a.hit && a.hit.name === 'Day off' && capital === 0, { control: a.hit ? a.hit.name : `none (${a.how})`, wordsDayOffInTitleCase: capital }];
   });
   await check(c, 'D2', async () => {
     const r = await pressDayAction(S, P, D.sat, /^day off\b/i);
@@ -1707,7 +2171,18 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
 
   // E. Breaks.
   await check(c, 'E1', async () => {
-    const r = await addBreak(S, { name: BREAK, start: D.mon, end: D.wed });
+    const snap = placedOf(tasks());
+    const r = await addBreak(S, { name: BREAK, start: D.mon, end: D.wed }, async () => ({ dialog: await S.formOpen(), text: flat(await S.seen('form')), untouched: same(placedOf(tasks()), snap) }));
+    // E4: its days set in the kit's date field. E5: before Add, it says where the break's tasks would go, and nothing has moved.
+    c('E4', r.ok && r.dates.length === 2 && r.dates.every((x) => x.kit && x.ok), r.ok ? r.dates : r.why);
+    if (r.ok) {
+      const pl = plan();
+      const elsewhere = [];
+      for (let d = B; d < P.exam; d = addDays(d, 1)) if (!(d >= D.mon && d <= D.wed) && hoursOn(ws, pl, d) > 0) elsewhere.push(d);
+      const t = r.seenBefore ? r.seenBefore.text : '';
+      const goesTo = elsewhere.filter((d) => dayMarks(d).some((re) => re.test(t)));
+      c('E5', !!r.seenBefore && r.seenBefore.dialog && fold(t).includes('venter') && goesTo.length > 0 && r.seenBefore.untouched, { inADialog: r.seenBefore ? r.seenBefore.dialog : false, namesVenter: fold(t).includes('venter'), daysItWouldGoTo: goesTo, nothingMovedYet: r.seenBefore ? r.seenBefore.untouched : 'not read', dialogSays: t.slice(0, 300) });
+    }
     if (!r.ok) return [false, r.why];
     const row = await until(() => recBreaks(ws, P.planId).find((b) => b.start_date === D.mon && b.end_date === D.wed) || null, 5000, 150);
     if (await S.formOpen()) { await S.page.keyboard.press('Escape'); await sleep(200); }
@@ -1751,6 +2226,21 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     for (const t of tasks().filter((x) => x.paper_id === Number(goldfarb.id))) placed.set(t.id, t.date);
     for (const t of tasks()) if (!placed.has(t.id)) placed.set(t.id, t.date);
     return [!!row && Number(row.pinned) === 1 && its.length > 0 && its.every(mine) && !!d, { how: `"${a.hit.name}" ${a.how}, "${pick.name}"`, record: row || recDays(ws, P.planId).filter((x) => x.date === D.pin), itsTasks: its.map((t) => ({ title: t.title, placed_by: t.placed_by, pinned: t.pinned })), dayNamesThePaper: !!d }];
+  });
+
+  await check(c, 'M3', async () => {
+    const at = async (date) => {
+      const n = weekNo(P, date); const list = weekOf(date);
+      await openWeek(S, P, n);
+      const days = await hm(S, 'days', list, n, P.M);
+      const i = list.findIndex((d) => d.date === date);
+      return days[i] ? hm(S, 'dayWhose', i) : null;
+    };
+    const fri = await at(D.fri); const thu = await at(D.thu);
+    const pin = await at(D.pin); const plain = await at(addDays(D.pin, 1));
+    const his = (w) => !!w && HIS.test(w.spoken) && (HIS.test(w.seen) || w.icons.some((t) => HIS.test(t)));
+    const studys = (w) => !!w && !HIS.test(w.spoken) && !HIS.test(w.seen) && !w.icons.some((t) => HIS.test(t));
+    return [his(fri) && his(pin) && studys(thu) && studys(plain), { hoursHeSet: fri, paperHePut: pin, dayNotHis: thu, dayNotHis2: plain }];
   });
 
   // K. Names, copy, the keys.
@@ -1826,8 +2316,13 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   let afterFirst = null;
   const replanNow = async () => { const r = await openReplan(S); if (r.text === null) return { ok: false, why: r.why }; const yes = await confirmReplan(S); if (!yes) { await S.page.keyboard.press('Escape'); return { ok: false, why: `the preview has no button to confirm (Replan, Apply, Move, Confirm or OK): ${r.text.slice(0, 160)}` }; } return { ok: true, text: r.text, pressed: yes }; };
   await check(c, 'G2', async () => {
+    await hm(S, 'liveMark');
     const r = await replanNow();
     if (!r.ok) return [false, r.why];
+    {
+      const said = await until(async () => (await hm(S, 'liveSaid')).find((t) => /\b(moved|replann?ed)\b/i.test(t)) || null, 3000, 150);
+      c('S2', !!said, said || { saidInARegionThatWasThere: await hm(S, 'liveSaid') });
+    }
     await until(() => (same(placedOf(tasks()), placedOf(before)) ? null : true), 5000, 200);
     await sleep(600);
     const now = tasks(); afterFirst = now;
@@ -1847,9 +2342,14 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   });
   await check(c, 'G3', async () => {
     if (same(placedOf(tasks()), placedOf(before))) return [false, 'the replan changed nothing (G2), so there is nothing to undo'];
+    await hm(S, 'liveMark');
     const u = await pressUndo(S);
     if (!u) return [false, 'no "Undo" button after the replan, on Plan or in a notice'];
     const back = await until(() => (same(placedOf(tasks()), placedOf(before)) ? true : null), 5000, 200);
+    {
+      const said = await until(async () => (await hm(S, 'liveSaid')).find((t) => /\b(undone|undid|put back|back where|moved back|restored|undo)\b/i.test(t)) || null, 3000, 150);
+      c('S3', !!said, said || { saidInARegionThatWasThere: await hm(S, 'liveSaid') });
+    }
     const diff = tasks().filter((t) => !same(placedOf([t]), placedOf([beforeById.get(t.id) || {}]))).map((t) => `${t.title}: ${t.date}`);
     return [!!back, { pressed: u, everyTaskBack: !!back, notBack: diff }];
   });
@@ -1919,14 +2419,45 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
       if (a.hit) { rm = a.hit; how = `"${a.hit.name}" ${a.how}`; }
     }
     if (!rm) return [false, `no control beginning Remove or Delete for the break "${BREAK}" (by its name on Plan, or for a day of it)`];
+    await hm(S, 'liveMark');
     await S.page.mouse.click(rm.x, rm.y); await sleep(450);
     if (await S.formOpen()) { const yes = (await S.find('dialog', /^(remove|delete|yes|ok|confirm)\b/i, 'button')).find((h) => !h.disabled); if (yes) { await S.click(yes); await sleep(400); } }
     const gone = await until(() => (recBreaks(ws, P.planId).length === 0 ? true : null), 5000, 150);
     const back = await until(async () => { const x = (await openWeek(S, P, 3)).days; return [0, 1, 2].every((i) => x[i] && hoursSaidRe(2).test(`${x[i].name} ${x[i].text}`)) ? true : null; }, 4000, 250);
     const s = await spareCheck(S, P, ws, 3);
     const d = drift();
+    if (gone) {
+      const said = await until(async () => (await hm(S, 'liveSaid')).find((t) => /\b(removed|taken off|deleted)\b/i.test(t) && (/\bbreak\b/i.test(t) || fold(t).includes(fold(BREAK)))) || null, 3000, 150);
+      c('S4', !!said, said || { saidInARegionThatWasThere: await hm(S, 'liveSaid') });
+    }
     return [!!gone && !!back && s.ok && d.length === 0, { how, scrolledIntoViewFromUnder: rm.wasUnder || 'no', breaksInRecord: recBreaks(ws, P.planId).length, daysHaveTheirHours: !!back, line: s, movedWithoutHim: d }];
   });
+  await check(c, 'E6', async () => {
+    if (recBreaks(ws, P.planId).length) return [false, 'the break is still in the record (E3)'];
+    const u = await until(async () => (await S.find('body', /^undo\b/i, 'button, [role="button"]')).find((h) => !h.disabled), 4000, 200);
+    if (!u) return [false, 'no "Undo" offered after the break was removed'];
+    await S.click(u); await sleep(900);
+    const back = await until(() => recBreaks(ws, P.planId).find((b) => b.name === BREAK && b.start_date === D.mon && b.end_date === D.wed) || null, 4000, 150);
+    return [!!back, { pressed: u.name, breakBack: back || recBreaks(ws, P.planId) }];
+  });
+
+  // X. A task dropped on a day it cannot go to: the exam day, a day gone by. Refused in words; it stays.
+  const dropRefused = async (keys, id, date, wordsRe) => {
+    const was = byId(id);
+    if (!was) return [false, 'the task is not in the record'];
+    if (!(await planShowsOn(S, P, keys, was.date)).on) return [false, `the task is not listed on its day (${was.date})`];
+    await hm(S, 'liveMark');
+    const r = await dragTask(S, keys, () => dayCtl(S, P, date));
+    if (!r.ok) return [false, r.why];
+    await sleep(900);
+    const now = byId(id);
+    const words = [...(await hm(S, 'liveSaid')), ...(await hm(S, 'newNotices'))].join(' / ');
+    const stayed = !!now && now.date === was.date;
+    // Put back where it was, so nothing after leans on what this did.
+    if (now && !stayed) await S.cmd('study.home.moveTask', id, was.date);
+    return [stayed && wordsRe.test(words), { how: r.how, onto: date, record: now ? now.date : 'gone', itWasOn: was.date, said: words || 'nothing new in a live region or a notice' }];
+  };
+  await check(c, 'X1', async () => dropRefused(K.zebra, zebraId, P.exam, /\bexam\b.*\b(can.?t|cannot|not|no|only|before)\b|\b(can.?t|cannot|not|no|only|before)\b.*\bexam\b/i));
   await check(c, 'Z1', async () => {
     const diff = canvasDiff(canvasBefore, canvasState(ws));
     return [diff.ok && planOpened, { ...diff, planWasOpened: planOpened }];
@@ -1943,6 +2474,13 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
   N6: 'tasks are laid on days: all Study\'s (not pinned), each on a day from the start to the day before the exam that has hours, and the first paper\'s readings cover its guide\'s 30 pages once, in order',
   N7: 'when done Study shows the plan (Home with today\'s task, or Plan); Plan lists its weeks, names its phases, marks today, lists the first reading on today, and the first week\'s line says its spare or over hours as the record gives them',
   N8: 'the plan is there after the app is closed and opened: the record the same, Plan with its weeks',
+  N9: 'the exam and start dates are the kit\'s date field (src/ui/dateTimeField.ts), set by its own route (the month, the date typed there); each then says its date, and the record has them',
+  N14: 'a press outside the form, on the workbench beside it, loses nothing typed: the form is still open with its name and exam date',
+  N11: 'time off is given as a range of days in the form (two date fields), and the plan made has it as a break (st_plan_breaks) from its first to its last day',
+  N12: 'the papers are put in order in the form, Clark dragged to the top with the mouse and Brehm moved up one by the keys alone: the form shows Clark, Mack, Venter, Brehm, Goldfarb; the record has that order (paper_order_json) and the first reading laid is Clark\'s',
+  N13: 'before Create the form shows the plan it would make as Plan shows one (its weeks, Week 1 to the last, with a figure of spare or over hours), while nothing is in the record',
+  N10: 'the form asks the hours of each weekday, a field for each of the seven',
+  N15: 'a plan with no day with hours inside its dates (start today, exam in three days, hours only on a weekday after it) is refused in words and not made',
 }, async (S, c, ctx) => {
   const ws = S.workspace;
   const B = (await S.today()).date;
@@ -2016,21 +2554,77 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
     return [plans === 0 && (ref.alerts.length > 0 || ref.invalid > 0 || words || !pressed), { plansMade: plans, createPressed: pressed || 'not available', alerts: ref.alerts, fieldsMarkedWrong: ref.invalid, saysWhy: words }];
   });
   let made = null;
+  // What the second round asks of the form, read while N4 fills it.
+  const OFF = { start: addDays(B, 10), end: addDays(B, 12) };
+  const ORDER_WANT = [2, 0, 1, 4, 3].map((i) => PAPERS[i].name);
+  let outside = null; let timeOff = null; let ordered = null; let preview = null;
+  const NEXT2 = /^(next|continue|preview|see (the )?plan|show (the )?plan)\b/i;
+  /** Time off as a range of days: its control pressed, then the two new date controls of the form set. */
+  const addTimeOff = async () => {
+    const before = (await S.page.evaluate(() => window.__ap.dateCtls())).length;
+    const btn = (await S.find((await S.formOpen()) ? 'dialog' : 'editor', /time off|days? off|add (a )?break/i, 'button')).find((h) => !h.disabled);
+    if (btn) { await S.click(btn); await sleep(500); }
+    const ctls = await S.page.evaluate(() => window.__ap.dateCtls());
+    const fresh = ctls.slice(before);
+    const named = ctls.filter((x) => /time off|off|break|away/i.test(x.label));
+    const two = fresh.length >= 2 ? fresh.slice(0, 2) : named.length >= 2 ? named.slice(0, 2) : null;
+    if (!two) return { ok: false, why: `no fields for time off as a range of days (pressed: ${btn ? btn.name : 'nothing named for time off'}; date fields: ${ctls.map((x) => x.label || '?').join(', ')})` };
+    const a = await setDateAt(S, two[0].i, OFF.start); const b = await setDateAt(S, two[1].i, OFF.end);
+    return { ok: a.ok && b.ok, fields: two.map((x) => x.label), said: [a.said, b.said] };
+  };
+  /** The papers put in order: Clark dragged to the top with the mouse, then Brehm moved up one by the keys. */
+  const orderPapers = async () => {
+    const names = PAPERS.map((p) => p.name);
+    let rows = await S.page.evaluate((n) => window.__ap.paperRows(n), names);
+    if (rows.some((r) => !r)) return { ok: false, why: `the form does not list the papers (${rows.map((r, i) => (r ? '' : names[i])).filter(Boolean).join(', ')} not found)` };
+    const clark = rows[2]; const top = rows.reduce((a, r) => (r.top < a.top ? r : a));
+    const from = clark.handle || clark;
+    await S.page.mouse.move(from.x, from.y); await S.page.mouse.down();
+    for (let k = 1; k <= 12; k++) { await S.page.mouse.move(from.x, from.y + ((top.top + 2 - from.y) * k) / 12); await sleep(30); }
+    await S.page.mouse.up(); await sleep(500);
+    rows = await S.page.evaluate((n) => window.__ap.paperRows(n), names);
+    const afterDrag = names.map((n, i) => ({ n, y: rows[i] ? rows[i].y : 1e9 })).sort((a, b) => a.y - b.y).map((x) => x.n);
+    // By the keys: Tab until the focus is in Brehm's row, then Alt+ArrowUp; else Space, ArrowUp, Space.
+    let reached = false;
+    for (let k = 0; k < 40 && !reached; k++) { await S.page.keyboard.press('Tab'); reached = await S.page.evaluate((n) => window.__ap.focusInRow(n), PAPERS[4].name); }
+    let how = reached ? 'Alt+ArrowUp' : 'the focus never reached Brehm\'s row by Tab';
+    const order = async () => { const r = await S.page.evaluate((n) => window.__ap.paperRows(n), names); return names.map((n, i) => ({ n, y: r[i] ? r[i].y : 1e9 })).sort((a, b) => a.y - b.y).map((x) => x.n); };
+    if (reached) {
+      const was = await order();
+      await S.page.keyboard.press('Alt+ArrowUp'); await sleep(300);
+      if (same(await order(), was)) { how = 'Space, ArrowUp, Space'; await S.page.keyboard.press('Space'); await S.page.keyboard.press('ArrowUp'); await S.page.keyboard.press('Space'); await sleep(300); }
+    }
+    const shown = await order();
+    return { ok: same(shown, ORDER_WANT), afterDrag, byKeys: how, shown };
+  };
   await check(c, 'N4', async () => {
     if (!(await openForm())) return [false, 'the New Plan form is not open'];
     const f = await fillForm(B, exam);
     if (!f.exam || !f.start || !f.week) return [false, { filled: f }];
+    // A press outside the form, on the workbench beside it.
+    {
+      const vp = S.page.viewportSize() || { width: 1440, height: 900 };
+      await S.page.mouse.click(8, Math.round(vp.height / 2)); await sleep(600);
+      const name = await S.field(/^(plan )?name\b/i); const ex = await S.field(EXAM);
+      outside = { formStillOpen: !!(await S.field(EXAM)), name: name ? name.value : 'gone', exam: ex ? (ex.kit ? ex.spoken : ex.value) : 'gone' };
+      if (!outside.formStillOpen && (await openForm())) await fillForm(B, exam);
+    }
+    timeOff = await addTimeOff();
+    ordered = await orderPapers();
     const steps = [];
     for (let i = 0; i < 7 && !recPlans(ws).some((p) => p.exam_date === exam); i++) {
       // A later step may hold the week's fields.
       if (!typedDays && (await S.field(dayField('Mon')))) { for (const d of WEEKDAYS) await fillField(S, dayField(d), RULE[d]); typedDays = true; }
       const scope = (await S.formOpen()) ? 'dialog' : 'editor';
+      const pv = await S.page.evaluate((M) => window.__ap.previewShown(M), M);
+      if (!preview && pv.first && pv.last && pv.spare && !recPlans(ws).length) { preview = pv; await S.shot('2-new-plan-preview'); }
       const create = (await S.find(scope, CREATE, 'button')).find((h) => !h.disabled);
-      const next = create || (await S.find(scope, NEXT, 'button')).find((h) => !h.disabled);
+      const ahead = (await S.find(scope, NEXT2, 'button')).find((h) => !h.disabled);
+      const next = (!preview && ahead) || create || ahead;
       if (!next) break;
       if (i === 0) await S.shot('2-new-plan-filled');
       await S.click(next); steps.push(next.name);
-      await until(() => (recPlans(ws).some((p) => p.exam_date === exam) ? true : null), create ? 20_000 : 900, 150);
+      await until(() => (recPlans(ws).some((p) => p.exam_date === exam) ? true : null), next === create ? 20_000 : 900, 150);
     }
     made = await until(() => recPlans(ws).find((p) => p.exam_date === exam) || null, 5000, 200);
     if (!made) return [false, { filled: f, pressed: steps, plansInRecord: recPlans(ws).length }];
@@ -2045,8 +2639,27 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
   });
   await S.loose(false);
   if (!made) throw new Error('New Plan… made no plan in Study\'s record (st_plans with the exam date typed)');
-  const P = { planId: Number(made.id), start: B, exam, M };
+  const P = { planId: Number(made.id), start: B, exam, M, today: B };
   const tasks = () => recTasks(ws, P.planId);
+  await check(c, 'N9', async () => {
+    const dates = S.fills.filter((x) => EXAM.test(x.label) || START.test(x.label)).slice(-2);
+    return [dates.length === 2 && dates.every((x) => x.kit && x.ok) && made.start_date === B, { fields: dates, recordStart: made.start_date, recordExam: made.exam_date }];
+  });
+  await check(c, 'N14', async () => [!!outside && outside.formStillOpen && outside.name === 'Summer Sitting' && (dateWordsRe(exam).test(outside.exam) || outside.exam === exam), outside || 'not reached']);
+  await check(c, 'N11', async () => {
+    const br = recBreaks(ws, P.planId);
+    return [!!timeOff && timeOff.ok && br.some((b) => b.start_date === OFF.start && b.end_date === OFF.end), { form: timeOff, breaksInRecord: br.map((b) => `${b.name}: ${b.start_date} to ${b.end_date}`), want: `${OFF.start} to ${OFF.end}` }];
+  });
+  await check(c, 'N12', async () => {
+    const ids = (() => { try { return JSON.parse(made.paper_order_json || '[]').map(Number); } catch { return []; } })();
+    const pap = recPapers(ws);
+    const rec = ids.map((id) => (pap.find((p) => Number(p.id) === id) || { name: `#${id}` }).name);
+    const first = tasks().filter((t) => t.kind === 'read').sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ord - b.ord))[0];
+    const firstPaper = first ? (pap.find((p) => Number(p.id) === first.paper_id) || {}).name : 'none';
+    return [!!ordered && ordered.ok && same(rec, ORDER_WANT) && firstPaper === PAPERS[2].name, { form: ordered, want: ORDER_WANT, record: rec, firstReading: first ? first.title : 'none' }];
+  });
+  await check(c, 'N13', async () => [!!preview, preview || 'no preview of the plan (its weeks and a spare figure) was on screen before Create']);
+  await check(c, 'N10', async () => [typedDays, typedDays ? 'a field for the hours of each of the seven weekdays' : 'no field a weekday (the week\'s hours as one figure, or none)']);
   // The tasks are laid right after; they are waited for, then left to settle.
   let last = ''; let since = Date.now();
   await until(() => { const t = JSON.stringify(placedOf(tasks())); if (t !== last) { last = t; since = Date.now(); } return tasks().length > 0 && Date.now() - since > 2500; }, 30_000, 250);
@@ -2093,6 +2706,374 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
     const diff = canvasDiff(canvasBefore, canvasState(ws));
     return [!!w && same(was, now) && was.tasks.length > 0 && diff.ok, { planListsItsWeeks: !!w, recordTheSame: same(was, now), tasks: now.tasks.length, canvas: diff }];
   });
+  await check(c, 'N15', async () => {
+    const exam2 = addDays(B, 3); const only = weekdayOf(addDays(B, 4));
+    S.run('study.newPlan');
+    const subj = new RegExp(`^${esc(SUBJECT)}(?![A-Za-z0-9])`);
+    const sel = '.parallx-quickpick-row, [role="dialog"] [role="option"]';
+    const seen = await until(async () => ((await S.field(EXAM)) ? 'form' : (await S.find('body', subj, sel)).length ? 'asked' : null), 8000, 100);
+    if (seen === 'asked') await S.press('body', subj, sel);
+    if (!(await until(() => S.field(EXAM), 8000, 100))) return [false, 'New Plan… did not open its form with a plan already made'];
+    await S.loose(true);
+    await fillField(S, /^(plan )?name\b/i, 'No Days');
+    await fillField(S, EXAM, exam2); await fillField(S, START, B);
+    for (const d of WEEKDAYS) await fillField(S, dayField(d), d === only ? 2 : 0);
+    let pressed = '';
+    for (let i = 0; i < 5; i++) {
+      const scope = (await S.formOpen()) ? 'dialog' : 'editor';
+      const create = (await S.find(scope, CREATE, 'button')).find((h) => !h.disabled);
+      const next = create || (await S.find(scope, NEXT2, 'button')).find((h) => !h.disabled);
+      if (!next) break;
+      await S.click(next); if (create) { pressed = create.name; break; }
+      await sleep(700);
+    }
+    await sleep(1500);
+    const ref = await S.refusal();
+    await S.loose(false);
+    const madeIt = recPlans(ws).some((p) => p.exam_date === exam2);
+    const words = /\bno (study )?days?\b(?! (off|yet))|\bno days? (with|that ha(s|ve)) hours\b|\bno hours (inside|between|before)\b/i.test(`${ref.text} ${ref.alerts.join(' ')}`);
+    await S.shot('2-no-study-day');
+    if (await S.formOpen()) await S.page.keyboard.press('Escape');
+    return [!madeIt && words, { createPressed: pressed || 'not available', planMade: madeIt, alerts: ref.alerts, saysWhy: words, text: flat(ref.text).slice(0, 200) }];
+  });
+});
+
+// ── Run 3: a late day of the week, with days gone by ticked ────────────────
+/** The zone where today is latest in its week (never a Monday where another is later): the days before today are gone by. */
+const ZONE_LATE = ['America/Chicago', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Europe/London', 'Asia/Tokyo', 'America/Los_Angeles'].reduce((a, z) => (wdIndex(todayIn(z)) > wdIndex(todayIn(a)) ? z : a), 'America/Chicago');
+const LATE_RULE = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 };
+/**
+ * The plan of run 3, written with the app closed. Every day has 2 h; today
+ * is weekday e (Monday 0). Each day before today holds a ticked warm-up;
+ * each day after today this week a filler of 2 h; today Mack's reading of
+ * 3 h. So the hours left this week are 2(7-e) against 2(7-e)+1 of open
+ * work (1 h over), while the seven days come to 14 h against less (over
+ * none). Next Monday is a break holding two of Study's readings (Venter,
+ * Clark); next Tuesday is his 4 h day with Goldfarb's reading (Study's)
+ * then his own "Hippo review"; the exam day holds Brehm's reading.
+ */
+function seedLate(ws, B) {
+  const W = mondayOf(B); const e = wdIndex(B);
+  if (e < 1) throw new Error(`today (${B}) is a Monday in every zone tried: run 3 needs a day gone by in this week`);
+  const start = addDays(W, -7); const exam = addDays(W, 30);
+  const d = new DatabaseSync(studyFile(ws));
+  try {
+    if (d.prepare('SELECT COUNT(*) AS n FROM st_plans').get().n !== 0) throw new Error('a plan exists already in the base workspace');
+    const sid = d.prepare('SELECT id FROM st_subjects ORDER BY id LIMIT 1').get()?.id;
+    const papers = d.prepare('SELECT id, name FROM st_papers WHERE subject_id = ? AND removed = 0 ORDER BY ord, id').all(sid);
+    const pid = (i) => Number(papers.find((x) => x.name === PAPERS[i].name).id);
+    const now = Date.now();
+    const planId = Number(d.prepare('INSERT INTO st_plans (subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, paper_order_json, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(sid, 'Late Block', now - 8 * DAY_MS, start, exam, 14, JSON.stringify(LATE_RULE), JSON.stringify(PAPERS.map((_, i) => pid(i))), now).lastInsertRowid);
+    d.prepare("INSERT OR REPLACE INTO st_import (key, state, note, at) VALUES (?, 'done', '', ?)").run(`plan:${planId}`, now);
+    const p1 = Number(d.prepare("INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, 'First Pass', 'read', ?, ?, 0, 1)").run(planId, start, addDays(exam, -1)).lastInsertRowid);
+    const ins = d.prepare('INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, minutes_planned, minutes_done, done_at, done_on, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const put = (date, paper, kind, title, from, to, minutes, ord, { done = false, his = false } = {}) => Number(ins.run(planId, date, pid(paper), kind, title, from ?? 0, to ?? 0, minutes, done ? minutes : null, done ? now - DAY_MS : 0, done ? date : '', ord, his ? 'user' : 'study', his ? 1 : 0, p1, now).lastInsertRowid);
+    for (let i = 0; i < e; i++) put(addDays(W, i), 0, 'other', `Warm-up ${i + 1}`, null, null, 120, 1, { done: true });
+    for (let i = e + 1; i < 7; i++) put(addDays(W, i), 0, 'other', `Filler ${i + 1}`, null, null, 120, 1);
+    const ids = {
+      today: put(B, 0, 'read', read(0, 1, 10).title, 1, 10, 180, 1),
+      a1: put(addDays(W, 7), 1, 'read', read(1, 1, 7).title, 1, 7, 60, 1),
+      a2: put(addDays(W, 7), 2, 'read', read(2, 1, 9).title, 1, 9, 60, 2),
+      bt: put(addDays(W, 8), 3, 'read', read(3, 1, 6).title, 1, 6, 60, 1),
+      hippo: put(addDays(W, 8), 0, 'other', 'Hippo review', null, null, 60, 2, { his: true }),
+      s: put(exam, 4, 'read', read(4, 1, 10).title, 1, 10, 60, 1),
+    };
+    d.prepare("INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source) VALUES (?, 'Okapi trip', ?, ?, 'user')").run(planId, addDays(W, 7), addDays(W, 7));
+    d.prepare('INSERT INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned) VALUES (?, ?, 4, 0, 0, 1)').run(planId, addDays(W, 8));
+    return { planId, ids, start, exam, W, e };
+  } finally { d.close(); }
+}
+function studyWrite(ws, fn) { const d = new DatabaseSync(studyFile(ws)); try { return fn(d); } finally { d.close(); } }
+
+phase(3, 'A late day of the week: the week\'s line from today on, a drop on a day gone by, his task told apart, Undo on Home, the order a replan keeps, the plan\'s settings, no day left (W, X2, M2, U1, O, T)', {
+  '0.5': 'ground: the plan written with the app closed holds, by the record, 1 h over for the days of this week left (today on) and hours to spare over all seven days',
+  W1: 'Home\'s week line counts the hours left this week (today on) against the open work on those days: it says "1 h over" and offers "Replan…"',
+  W2: 'Plan\'s line for this week says what the record gives from today on (over, with "Yak notes" added)',
+  X2: 'a task dragged onto a day gone by (yesterday) stays where it was, and the refusal is said in words',
+  M2: 'a task he adds on Home ("Yak notes") is told apart from Study\'s by sight and in its spoken name; Study\'s reading of today is not',
+  U1: 'Replan… pressed on Home with Plan open in another tab: Undo is offered on Home (in Home\'s editor or a notice), and it puts every task back',
+  O1: 'a replan keeps the order of the work: on each day that received a moved task, Study\'s tasks stand in the order they had before (by day, then their order), in the record and on Plan',
+  O2: 'a replan leaves none of Study\'s open tasks on a day without hours, the exam day or after while a day with hours remains: the reading on the exam day goes to a day with hours before it',
+  T1: 'Plan has its settings after creation: the exam date in the kit\'s date field, the hours of each weekday, time off, and a figure of spare (or over) hours for the whole plan as the record gives it',
+  T2: 'Saturday set to 3 h in the settings: the record has it, no task moved, and the whole-plan figure follows',
+  T3: 'the exam set to tomorrow by the kit\'s date field: the record has it, no task moved, the whole-plan figure says over and "Replan…" is offered beside it',
+  O3: 'with no day with hours left before the exam (a break over every one), Replan… says so in words and moves nothing',
+}, async (S, c, ctx) => {
+  const ws = S.workspace;
+  const B = (await S.today()).date;
+  if (B !== ctx.day) throw new Error(`today is ${B} in the app and the plan was written for ${ctx.day}: run it again`);
+  const { planId, ids, W, e } = ctx.seed;
+  const P = { planId, start: ctx.seed.start, exam: ctx.seed.exam, M: weeksBetween(ctx.seed.start, ctx.seed.exam) + 1, today: B };
+  const plan = () => recPlans(ws).find((p) => Number(p.id) === planId);
+  const tasks = () => recTasks(ws, planId);
+  const byId = (id) => tasks().find((t) => t.id === id) || null;
+  const kToday = read(0, 1, 10).keys;
+  const left = weekFigures(ws, plan(), W, B); const all7 = weekFigures(ws, plan(), W);
+  await check(c, '0.5', async () => [near(left.spare, -1) && all7.spare > 0, { today: B, weekday: WEEKDAY_LONG[e], zone: S.zone, leftThisWeek: left, allSevenDays: all7 }]);
+  const EXAM = /^exam( date)?\b/i;
+  const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?!.*\\bwork\\b)`, 'i');
+
+  await openHome(S, [kToday], 10_000);
+  await check(c, 'W1', async () => {
+    const said = await until(async () => { const s = spareSaid(await pageText(S)); return s && near(s.hours, -1) ? s : null; }, 4000, 200);
+    const replan = (await hm(S, 'buttons', REPLAN, 'i')).find((b) => !b.disabled);
+    await S.shot('3-home-late');
+    return [!!said && !!replan, { want: '1 h over (record, today on)', said: (said || spareSaid(await pageText(S)) || { said: 'no figure' }).said, replanOffered: replan ? replan.name : 'no' }];
+  });
+  await check(c, 'M2', async () => {
+    const r = await addTask(S, 'Yak notes', 30);
+    if (!r.ok) return [false, r.why];
+    const his = await until(() => hm(S, 'whose', [fold('Yak notes')]), 3000, 150);
+    const studys = await hm(S, 'whose', kToday);
+    const told = mineSaid(his) && mineSeen(his) && !mineSaid(studys) && !mineSeen(studys);
+    return [told, { his, studys }];
+  });
+  if (!(await openPlan(S, P.M, 10_000))) throw new Error('study.openPlan does not list the weeks of run 3');
+  await check(c, 'W2', async () => { const s = await spareCheck(S, P, ws, weekNo(P, B)); return [s.ok, s]; });
+  await check(c, 'X2', async () => {
+    const was = byId(ids.today);
+    if (!(await planShowsOn(S, P, kToday, B)).on) return [false, 'today\'s reading is not listed on today'];
+    await hm(S, 'liveMark');
+    const r = await dragTask(S, kToday, () => dayCtl(S, P, addDays(B, -1)));
+    if (!r.ok) return [false, r.why];
+    await sleep(900);
+    const now = byId(ids.today);
+    const words = [...(await hm(S, 'liveSaid')), ...(await hm(S, 'newNotices'))].join(' / ');
+    const stayed = !!now && now.date === was.date;
+    if (now && !stayed) await S.cmd('study.home.moveTask', ids.today, was.date);
+    return [stayed && /\b(past|gone by|before today|already|earlier than today|has passed)\b/i.test(words), { how: r.how, onto: addDays(B, -1), record: now ? now.date : 'gone', itWasOn: was.date, said: words || 'nothing new in a live region or a notice' }];
+  });
+
+  // U1: Plan open in one tab, Home in another; Replan… pressed on Home.
+  await check(c, 'U1', async () => {
+    const before = placedOf(tasks());
+    const groupsNow = () => S.page.evaluate(() => Array.from(document.querySelectorAll('.editor-group')).map((g) => ({ tab: (g.querySelector('.tab.active, [role="tab"][aria-selected="true"]') || {}).textContent || '', plan: Array.from(g.querySelectorAll('*')).some((n) => /^week 1$/i.test((n.getAttribute('aria-label') || n.textContent || '').trim())), home: /\btoday\b/i.test(g.innerText || '') && /add task/i.test(g.innerText || '') })));
+    const steps = [];
+    await openPlan(S, P.M, 8000); steps.push({ plan: await groupsNow() });
+    await S.cmd('workbench.action.splitEditor'); await sleep(800); steps.push({ split: await groupsNow() });
+    await openHome(S, [kToday], 8000); await sleep(500); steps.push({ home: await groupsNow() });
+    const where = () => S.page.evaluate(() => {
+      const isPlan = (g) => !!g && Array.from(g.querySelectorAll('*')).some((n) => /^week 1$/i.test((n.getAttribute('aria-label') || n.textContent || '').trim()));
+      const shownN = (n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const groups = Array.from(document.querySelectorAll('.editor-group'));
+      const plan = groups.some(isPlan);
+      const name = (n) => (n.getAttribute('aria-label') || n.textContent || '').trim();
+      const btns = Array.from(document.querySelectorAll('button, [role="button"]')).filter(shownN);
+      const home = (n) => { const g = n.closest('.editor-group'); return !!g && !isPlan(g); };
+      const r = (n) => { const b = n.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, name: name(n), toast: !!n.closest('.px-toast-region') }; };
+      const replan = btns.find((n) => /^replan\s*(…|\.\.\.)?$/i.test(name(n)) && home(n));
+      const undo = btns.find((n) => /^undo\b/i.test(name(n)) && (n.closest('.px-toast-region') || home(n)));
+      return { planInAnotherTab: plan, groups: groups.length, replan: replan ? r(replan) : null, undo: undo ? r(undo) : null };
+    });
+    const w = await where();
+    if (!w.planInAnotherTab) return [false, { setUp: 'Plan could not be kept open in another tab beside Home', steps }];
+    let how = '';
+    if (w.replan) { await S.click(w.replan); how = 'Home\'s "Replan…"'; } else { S.run('study.plan.replan', { planId }); how = 'no "Replan…" on Home: study.plan.replan run from Home'; }
+    if (!(await until(() => S.formOpen(), 6000, 150))) return [false, { how, setUp: 'no preview came up' }];
+    await sleep(500);
+    const yes = await confirmReplan(S);
+    if (!yes) { await S.page.keyboard.press('Escape'); return [false, { how, setUp: 'the preview has no button to confirm' }]; }
+    const moved = await until(() => (same(placedOf(tasks()), before) ? null : true), 5000, 200);
+    if (!moved) return [false, { how, setUp: 'the replan moved nothing' }];
+    const u = await until(async () => (await where()).undo, 4000, 200);
+    await S.shot('3-home-undo');
+    if (u) { await S.click(u); await sleep(1000); }
+    const back = u ? await until(() => (same(placedOf(tasks()), before) ? true : null), 5000, 200) : null;
+    if (!back) await S.cmd('study.plan.undo', { planId });
+    return [!!u && !!back, { how, planInAnotherTab: true, undoOnHome: u ? `${u.name}${u.toast ? ' (a notice)' : ' (in Home\'s editor)'}` : 'none on Home', everyTaskBack: !!back }];
+  });
+  // The second group closed: Plan and Home back to one editor.
+  for (let k = 0; k < 6 && (await S.page.evaluate(() => document.querySelectorAll('.editor-group').length)) > 1; k++) { await S.cmd('workbench.action.focusSecondEditorGroup'); await sleep(200); await S.cmd('workbench.action.closeActiveEditor'); await sleep(400); }
+  await S.cmd('workbench.action.focusFirstEditorGroup');
+  // Every editor closed, so Study opens afresh in one place.
+  for (let k = 0; k < 8; k++) { const r = await S.cmd('workbench.action.closeActiveEditor'); if (!r.ok) break; await sleep(250); }
+  // Today's reading ticked: the replan has a day of the past and a tick to keep.
+  await openHome(S, [kToday], 10_000);
+  { const t = await tickOf(S, kToday); if (t && !t.checked) { await S.click(t); await sleep(800); } }
+  if (!byId(ids.today).done_at) await S.cmd('study.home.tickTask', ids.today);
+
+  if (!(await openPlan(S, P.M, 10_000))) throw new Error(`study.openPlan does not list the weeks of run 3 after Undo on Home (${await S.page.evaluate(() => document.querySelectorAll('.editor-group').length)} editor groups)`);
+  const before = tasks(); const beforeById = new Map(before.map((t) => [t.id, t]));
+  const key = (t) => [t.date, t.ord, t.id];
+  const cmpKey = (a, b) => { for (let i = 0; i < 3; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; } return 0; };
+  let after = null;
+  const r = await (async () => { const o = await openReplan(S); if (o.text === null) return { ok: false, why: o.why }; const yes = await confirmReplan(S); if (!yes) { await S.page.keyboard.press('Escape'); return { ok: false, why: 'the preview has no button to confirm' }; } return { ok: true, text: o.text }; })();
+  if (r.ok) { await until(() => (same(placedOf(tasks()), placedOf(before)) ? null : true), 5000, 200); await sleep(600); after = tasks(); }
+  await check(c, 'O1', async () => {
+    if (!after) return [false, r.why || 'the replan did not run'];
+    const moved = after.filter((t) => beforeById.get(t.id).date !== t.date);
+    const days = [...new Set(moved.map((t) => t.date))].sort();
+    const out = []; let ok = moved.length > 0;
+    for (const day of days) {
+      const st = after.filter((t) => t.date === day && t.placed_by === 'study');
+      const byOrd = [...st].sort((a, b) => a.ord - b.ord || a.id - b.id).map((t) => t.id);
+      const want = [...st].sort((a, b) => cmpKey(key(beforeById.get(a.id)), key(beforeById.get(b.id)))).map((t) => t.id);
+      const n = weekNo(P, day);
+      let shown = null;
+      if (await showDay(S, P, day)) {
+        const ks = st.map((t) => (t.kind === 'read' ? ['read', `pages${t.target_from}to${t.target_to}`, fold(PAPERS.find((p) => t.title.includes(p.name)).authors)] : [fold(t.title)]));
+        const ticks = await hm(S, 'ticks', ks);
+        shown = ticks.every(Boolean) ? st.map((t, i) => ({ id: t.id, at: ticks[i].order })).sort((a, b) => a.at - b.at).map((x) => x.id) : null;
+      }
+      const title = (id) => after.find((t) => t.id === id).title.replace(/, pages.*/, '');
+      const good = same(byOrd, want) && same(shown, want);
+      ok = ok && good;
+      out.push({ day, week: n, want: want.map(title), record: byOrd.map(title), onPlan: shown ? shown.map(title) : 'not all listed' });
+    }
+    await S.shot('3-replanned');
+    return [ok, { moved: moved.map((t) => `${t.title.replace(/, pages.*/, '')}: ${beforeById.get(t.id).date} -> ${t.date}`), days: out }];
+  });
+  await check(c, 'O2', async () => {
+    if (!after) return [false, r.why || 'the replan did not run'];
+    const pl = plan();
+    const open = (t) => t.placed_by === 'study' && !t.pinned && !t.done_at && t.date >= B;
+    const stuck = after.filter((t) => open(t) && (t.date >= pl.exam_date || hoursOn(ws, pl, t.date) === 0)).map((t) => `${t.title.replace(/, pages.*/, '')} on ${t.date}${t.date >= pl.exam_date ? ' (the exam day or after)' : ' (no hours)'}`);
+    const s = after.find((t) => t.id === ids.s);
+    return [!stuck.length && s.date < pl.exam_date && hoursOn(ws, pl, s.date) > 0, { examDayReading: `${beforeById.get(ids.s).date} -> ${s.date}`, leftOnADayWithoutHours: stuck }];
+  });
+  if (after) { await pressUndo(S).catch(() => null); await sleep(500); }
+
+  // T. The plan's settings.
+  const figureNear = (text, f) => sparesSaid(text).find((s) => near(s.hours, f.spare) || near(s.hours, f.spareWithMissed)) || null;
+  const scopeText = async () => ((await S.formOpen()) ? flat(await S.formText()) : await pageText(S));
+  const openSettings = async () => {
+    if (await S.field(EXAM)) return 'open';
+    const SET = '^((plan )?settings|edit plan|plan settings|change plan)\\s*(…|\\.\\.\\.)?$';
+    let b = (await hm(S, 'buttons', SET, 'i')).find((x) => !x.disabled);
+    if (b) { await S.page.mouse.click(b.x, b.y); } else {
+      const more = (await hm(S, 'buttons', '^more\\b', 'i')).find((x) => !x.disabled);
+      if (!more) return '';
+      await S.page.mouse.click(more.x, more.y); await sleep(300);
+      const item = (await S.find('body', new RegExp(SET, 'i'), '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'))[0];
+      if (!item) { await S.page.keyboard.press('Escape'); return ''; }
+      b = item; await S.click(item);
+    }
+    return (await until(() => S.field(EXAM), 4000, 150)) ? b.name : '';
+  };
+  const saveSettings = async () => { if (!(await S.formOpen())) return ''; const y = (await S.find('dialog', /^(save|apply|done|ok)$/i, 'button')).find((h) => !h.disabled); if (y) { await S.click(y); await sleep(800); return y.name; } return ''; };
+  let opened = '';
+  await check(c, 'T1', async () => {
+    opened = await openSettings();
+    if (!opened) return [false, `no settings for the plan on Plan (a control named Settings, Plan Settings or Edit Plan, in its header or its More menu); buttons: ${(await hm(S, 'buttons', '.', '')).map((b) => b.name.slice(0, 20)).slice(0, 16).join(' / ')}`];
+    const ex = await S.field(EXAM);
+    const wk = []; for (const d of WEEKDAYS) wk.push(!!(await S.field(dayField(d))));
+    const off = (await hm(S, 'buttons', 'time off', 'i')).length > 0 || !!(await S.field(/time off/i));
+    const want = planFigures(ws, plan(), B);
+    const fig = figureNear(await scopeText(), want);
+    await S.shot('3-settings');
+    return [!!ex && ex.kit && wk.every(Boolean) && off && !!fig, { opened, examField: ex ? (ex.kit ? 'the kit date field' : `${ex.tag} ${ex.type}`) : 'none', weekdayFields: wk, timeOff: off, want: want, figure: fig ? fig.said : 'none matching' }];
+  });
+  await check(c, 'T2', async () => {
+    if (!opened && !(opened = await openSettings())) return [false, 'no settings for the plan (T1)'];
+    const was = placedOf(tasks());
+    const f = await fillField(S, dayField('Sat'), 3);
+    if (!f) return [false, 'no field for Saturday\'s hours'];
+    const saved = await saveSettings();
+    const rule = await until(() => { try { const r = JSON.parse(plan().study_days_json || '{}'); return Number(r.Sat) === 3 ? r : null; } catch { return null; } }, 4000, 200);
+    if (saved) opened = await openSettings();
+    const want = planFigures(ws, plan(), B);
+    const fig = await until(async () => figureNear(await scopeText(), want), 3000, 200);
+    return [!!rule && same(placedOf(tasks()), was) && !!fig, { field: f, saved: saved || 'no save button (or none needed)', recordSat: rule ? rule.Sat : JSON.parse(plan().study_days_json || '{}').Sat, nothingMoved: same(placedOf(tasks()), was), want, figure: fig ? fig.said : 'none matching' }];
+  });
+  await check(c, 'T3', async () => {
+    if (!opened && !(opened = await openSettings())) return [false, 'no settings for the plan (T1)'];
+    const was = placedOf(tasks());
+    const ex = await S.field(EXAM);
+    if (!ex) return [false, 'no exam date field'];
+    if (!ex.kit) return [false, `the exam date is not the kit's date field (${ex.tag} ${ex.type})`];
+    const k = await kitDate(S, ex, addDays(B, 1));
+    const saved = await saveSettings();
+    const rec = await until(() => (plan().exam_date === addDays(B, 1) ? true : null), 4000, 200);
+    if (saved) opened = await openSettings();
+    const want = planFigures(ws, plan(), B);
+    const text = await scopeText();
+    const fig = figureNear(text, want);
+    const replan = (await hm(S, 'buttons', REPLAN, 'i')).find((b) => !b.disabled);
+    await S.shot('3-settings-over');
+    return [k.ok && !!rec && same(placedOf(tasks()), was) && !!fig && fig.hours < 0 && !!replan, { fieldSays: k.said, recordExam: plan().exam_date, nothingMoved: same(placedOf(tasks()), was), want, figure: fig ? fig.said : 'none matching', replanOffered: replan ? replan.name : 'no' }];
+  });
+  if (await S.formOpen()) { await S.page.keyboard.press('Escape'); await sleep(300); }
+
+  // O3: no day with hours left; written with the app closed.
+  await S.close();
+  const exam = plan().exam_date;
+  studyWrite(ws, (d) => d.prepare("INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source) VALUES (?, 'Long leave', ?, ?, 'user')").run(planId, B, addDays(exam, -1)));
+  studyWrite(ws, (d) => d.prepare('DELETE FROM st_plan_days WHERE plan_id = ? AND date >= ?').run(planId, B));
+  await openApp(S);
+  await check(c, 'O3', async () => {
+    if (!(await openPlan(S, weeksBetween(P.start, exam) + 1, 10_000))) return [false, 'Plan does not open'];
+    const was = placedOf(tasks());
+    const o = await openReplan(S);
+    let words = o.text || '';
+    if (o.text !== null && (await S.formOpen())) { const yes = await confirmReplan(S); if (yes) { await sleep(800); words += ' / ' + [...(await hm(S, 'notices'))].join(' / '); } else await S.page.keyboard.press('Escape'); }
+    else words += ' / ' + (await pageText(S));
+    const said = /\bno (day|days|study day|room|hours?)\b|\bnowhere\b|\bnot enough (days|hours|room)\b|\bno .{0,20}day.{0,20}hours\b/i.test(words);
+    return [said && same(placedOf(tasks()), was), { saidInWords: said, nothingMoved: same(placedOf(tasks()), was), said: flat(words).slice(0, 300) }];
+  });
+});
+
+// ── Run 4: New Plan… as the first thing opened, with a tool holding problems ─
+const WS_TOOL = 'parallx.worksheet';
+phase(4, 'New Plan… from the palette right after launch, Worksheets holding problems for Mack (N16)', {
+  '0.6': 'ground: Worksheets is on and holds four problems for Mack (1994) (ws_items), and there is no plan',
+  N16: 'New Plan… run from the command palette as the first thing after launch, filled and created: the plan\'s phases include problems (a phase of problems, mixed or hard ones)',
+}, async (S, c) => {
+  const ws = S.workspace;
+  // Worksheets turned on once, its table made, then four problems written with the app closed.
+  const on = await S.page.evaluate(async (id) => { try { await window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).setEnablement(id, true); return true; } catch (e) { return String(e); } }, WS_TOOL);
+  if (on !== true) throw new Error(`Worksheets could not be turned on: ${on}`);
+  await until(() => (coreAll(ws, "SELECT name FROM sqlite_master WHERE name = 'ws_items'").length ? true : null), 20_000, 250);
+  await sleep(1500);
+  await S.close();
+  {
+    const d = new DatabaseSync(coreFile(ws));
+    try {
+      const sheet = (title) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: { 0: { 0: { v: title } }, 2: { 1: { v: 'Given the following information:' } }, 7: { 1: { v: 'Question: estimate the ultimate loss.' } } } } } });
+      const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, 'mack1994', 'rf', 'quant', 1, ?, 'Probe workbook')");
+      for (let i = 1; i <= 4; i++) { const t = `RF Mack 1994 - ${i}`; ins.run(t, Date.now() - (40 + i) * DAY_MS, sheet(t), t); }
+    } finally { d.close(); }
+  }
+  // Opened as he opens it: the palette is used as soon as the workbench is up.
+  await S.open(true);
+  const B = todayIn(S.zone);
+  await S.page.waitForFunction(() => { try { return window.__parallx_workbench__._services.get({ id: 'ICommandService' }).hasCommand('study.newPlan'); } catch { return false; } }, null, { timeout: 60_000 });
+  const wsOn = await S.page.evaluate((id) => window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).isEnabled(id), WS_TOOL);
+  const problems = coreAll(ws, "SELECT COUNT(*) AS n FROM ws_items WHERE paper = 'mack1994'")[0]?.n ?? 0;
+  await check(c, '0.6', async () => [wsOn && problems === 4 && recPlans(ws).length === 0, { worksheetsOn: wsOn, problemsForMack: problems, plans: recPlans(ws).length }]);
+  await check(c, 'N16', async () => {
+    await S.page.keyboard.press('Control+Shift+P');
+    await sleep(500);
+    await S.page.keyboard.type('New Plan');
+    await sleep(500);
+    await S.page.keyboard.press('Enter');
+    const EXAM = /^exam( date)?\b/i; const START = /^start( date)?\b/i;
+    const subj = new RegExp(`^${esc(SUBJECT)}(?![A-Za-z0-9])`);
+    const sel = '.parallx-quickpick-row, [role="dialog"] [role="option"]';
+    const seen = await until(async () => ((await S.field(EXAM)) ? 'form' : (await S.find('body', subj, sel)).length ? 'asked' : null), 8000, 100);
+    if (seen === 'asked') await S.press('body', subj, sel);
+    if (!(await until(() => S.field(EXAM), 8000, 100))) return [false, 'no New Plan form came up from the palette'];
+    const exam = addDays(B, 60);
+    await S.loose(true);
+    await fillField(S, /^(plan )?name\b/i, 'Palette Plan');
+    await fillField(S, EXAM, exam);
+    await fillField(S, START, B);
+    const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?!.*\\bwork\\b)`, 'i');
+    for (const d of WEEKDAYS) await fillField(S, dayField(d), RULE[d]);
+    const steps = [];
+    for (let i = 0; i < 7 && !recPlans(ws).some((p) => p.exam_date === exam); i++) {
+      const scope = (await S.formOpen()) ? 'dialog' : 'editor';
+      const next = (await S.find(scope, /^(create( plan)?|make plan|finish|done)$/i, 'button')).find((h) => !h.disabled) || (await S.find(scope, /^(next|continue|preview|see (the )?plan|show (the )?plan)\b/i, 'button')).find((h) => !h.disabled);
+      if (!next) break;
+      await S.click(next); steps.push(next.name);
+      await until(() => (recPlans(ws).some((p) => p.exam_date === exam) ? true : null), 3000, 150);
+    }
+    await S.loose(false);
+    const made = await until(() => recPlans(ws).find((p) => p.exam_date === exam) || null, 8000, 200);
+    if (!made) return [false, { pressed: steps, plans: recPlans(ws).length }];
+    const phases = await until(() => { const p = recPhases(ws, made.id); return p.length ? p : null; }, 8000, 250) || [];
+    const prob = phases.filter((p) => /problem|mixed|hard/i.test(`${p.work} ${p.name}`));
+    return [prob.length > 0, { pressed: steps, phases: phases.map((p) => `${p.name} (${p.work}) ${p.start_date} to ${p.end_date}`) }];
+  });
 });
 
 // ── The workspace the runs start from: made by the app, once ────────────────
@@ -2138,9 +3119,11 @@ async function main() {
     try {
       const b = await baseOf();
       const root = await newRoot(`run-${p.n}`, b.snapshot, BASE_WORKSPACE);
-      const ctx = { day: todayIn(ZONE), seed: null };
+      const zone = p.n === 3 ? ZONE_LATE : ZONE;
+      const ctx = { day: todayIn(zone), seed: null };
       if (p.n === 1) ctx.seed = seedPlan(root.workspace, ctx.day);
-      S = makeSession(root, ZONE);
+      if (p.n === 3) ctx.seed = seedLate(root.workspace, ctx.day);
+      S = makeSession(root, zone);
       await openApp(S);
       await p.fn(S, c, ctx);
     } catch (err) {
