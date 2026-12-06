@@ -110,6 +110,31 @@
 // kept 8 of 8 (A2 D2 K1 L2 L3 Z1 N1 N2), the rest 36 of 36, every check of
 // before keeping its result. PARALLX_PROBE_ONLY=1,2,3 takes the runs.
 //
+// Re-based for piece 3 (2026-12-06, by a second verifier; on dev at baf21af0
+// it was 0 of 49: makeSubject waited for New Subject to make the subject's
+// canvas page with Units and Materials, which piece 3 removes on purpose):
+//   - the subject is still made through the New Subject… sheet, and is read
+//     from Study's record (st_subjects, st_papers, st_paper_files) where it
+//     was read from the canvas page, its Units and its Materials: "the units"
+//     are the record's papers in order, "a paper's material" its file rows.
+//   - New Subject makes no notes page now, so in runs 1 and 2 Mack's notes
+//     page is made in the base as a person makes it: Papers, Mack (1994),
+//     Make Notes Page. 0.1 asked for a Notes page of every paper; it now asks
+//     that Mack's, the one Home's Notes door opens (D5, K2, D7), is in the
+//     record and alive in the canvas. D5 reads the page from the record
+//     (st_papers.notes_page_id) where it read the Notes database's row.
+//   - 0.3's "no paper has a source file" reads no file row of kind source,
+//     where it read no "Papers/" path in the Materials column.
+//   - run 3 seeds his real data's shape: with the app closed, the subject New
+//     Subject wrote is turned back into what an older build left (a canvas
+//     page with a Units database: Order, Section, Guide Pages; the record's
+//     papers and files taken out, the subject not imported), the old plan
+//     under that page, so the app carries the subject, then the plan, once.
+//     Without the Units the old plan places no task (29-plan-carry.js reads
+//     them) and 0.5 fails: that was the probe's ground, not the app.
+// On baf21af0 after this (Linux, 126 s): 49 checks, 49 ok (ground 5 of 5,
+// kept 8 of 8, the rest 36 of 36). No check changed what it holds Home to.
+//
 // How it runs. Two workspaces, each made once by the app itself through its
 // own sheets (New Subject… from a syllabus and a folder of Rising Fellow
 // files, a scripted model standing in for the owner's to read the syllabus:
@@ -463,12 +488,18 @@ function rowsOf(ws, dbId) {
   return [...by.values()];
 }
 const colNamed = (ws, dbId, name) => columns(ws, dbId).find((c) => norm(c.name).toLowerCase() === name.toLowerCase()) || null;
+// The subject is read from Study's record (st_subjects, st_papers, st_paper_files): since piece 3 New
+// Subject… writes it there and makes no canvas page, no Units and no Materials; what the checks call the
+// units are its papers in the record's order, and a paper's material its files there.
 function subjectOf(ws) {
-  const page = pagesTitled(ws, SUBJECT)[0] || null;
-  const under = page ? databases(ws, page.id) : [];
-  const named = (t) => under.find((d) => norm(d.title) === t) || null;
-  return { page, units: named('Units'), materials: named('Materials'), log: named('Work Log') };
+  const rec = (studyAll(ws, 'SELECT * FROM st_subjects WHERE name = ? ORDER BY id', [SUBJECT]) || [])[0] || null;
+  const papers = rec ? (studyAll(ws, 'SELECT * FROM st_papers WHERE subject_id = ? AND removed = 0 ORDER BY ord, id', [rec.id]) || []) : [];
+  return { rec, papers };
 }
+const paperNamed = (s, name) => s.papers.find((x) => norm(x.name) === norm(name)) || null;
+const paperFiles = (ws, s, name) => { const x = paperNamed(s, name); return x ? (studyAll(ws, 'SELECT * FROM st_paper_files WHERE subject_id = ? AND paper_id = ? ORDER BY ord, id', [s.rec.id, x.id]) || []) : []; };
+/** The canvas page the record holds as the paper's notes ('' none): st_papers.notes_page_id, or a file row of kind notes. */
+const notesPageOf = (ws, s, name) => { const x = paperNamed(s, name); if (!x) return ''; return x.notes_page_id || (paperFiles(ws, s, name).find((f) => f.kind === 'notes' && f.page_id) || {}).page_id || ''; };
 // The plan is read from Study's record (st_plans and its tables): since piece 2 New Plan… writes it there
 // and makes no canvas page. What the checks call the plan's Tasks are the tasks Study placed (placed_by
 // 'study'), by date, in their words.
@@ -478,7 +509,7 @@ function planOf(ws) {
   return { subject: s, rec, id: rec ? Number(rec.id) : 0 };
 }
 const wholePlan = (p) => !!(p.rec && p.rec.start_date && p.rec.exam_date);
-const mustPlan = (ws) => { const p = planOf(ws); if (!wholePlan(p) || !p.subject.units) throw new Error(`no plan "${PLAN}" with its dates in Study's record under the subject "${SUBJECT}"`); return p; };
+const mustPlan = (ws) => { const p = planOf(ws); if (!wholePlan(p) || !p.subject.rec || !p.subject.papers.length) throw new Error(`no plan "${PLAN}" with its dates in Study's record under the subject "${SUBJECT}"`); return p; };
 /** The plan's phases as the record holds them, in order. */
 const phasesIn = (ws, p) => studyAll(ws, 'SELECT name, work, start_date, end_date FROM st_plan_phases WHERE plan_id = ? ORDER BY ord, id', [p.id]) || [];
 const text = (v) => (v === null || v === undefined ? '' : typeof v === 'string' ? v : Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join('\n') : typeof v === 'object' ? (v.text ?? v.value ?? JSON.stringify(v)) : String(v));
@@ -499,12 +530,12 @@ function daysIn(ws, p) {
   }
   return out;
 }
-/** The units in Units order, with what they go by in Tasks. */
+/** The papers in the record's order, with their files ("kind:path", as the record holds them) and what they go by in Tasks. */
 function unitsIn(ws, p) {
-  return rowsOf(ws, p.subject.units.id).map((r) => {
-    const paper = PAPERS.find((x) => norm(x.name) === norm(r.title)) || null;
-    return { pageId: r.pageId, name: r.title, order: num(r.values.Order), guidePages: r.values['Guide Pages'], material: JSON.stringify(r.values.Material ?? ''), aliases: [r.title, ...(paper ? [noExt(base(paper.guide))] : [])] };
-  }).sort((a, b) => a.order - b.order);
+  return p.subject.papers.map((r) => {
+    const paper = PAPERS.find((x) => norm(x.name) === norm(r.name)) || null;
+    return { id: Number(r.id), name: r.name, order: Number(r.ord), guidePages: Number(r.guide_pages), material: paperFiles(ws, p.subject, r.name).map((f) => `${f.kind}:${f.path || f.page_id}`).join(' '), aliases: [r.name, ...(paper ? [noExt(base(paper.guide))] : [])] };
+  });
 }
 const tasksByDate = (ws, p) => Object.fromEntries(daysIn(ws, p).map((d) => [d.date, d.tasks]));
 const blank = (t) => !norm(t);
@@ -835,8 +866,24 @@ async function makeSubject(S) {
     await until(async () => !(await S.formOpen()), 8000);
     await sleep(400);
   }
-  must(await until(() => { const s = subjectOf(S.workspace); return s.page && s.units && s.materials ? s : null; }, 20_000, 200), 'the subject page with Units and Materials made by Create');
+  must(await until(() => { const s = subjectOf(S.workspace); return s.rec && s.papers.length === PAPERS.length ? s : null; }, 20_000, 200), `the subject and its ${PAPERS.length} papers in Study's record, made by Create`);
   await sleep(1500);
+}
+const PAPER_CTL = 'button, [role="button"], [role="option"], [role="treeitem"], [role="tab"], [role="link"], a[href]';
+/** A paper's notes page made as a person makes it since piece 3: Papers, the paper, Make Notes Page. */
+async function makeNotesPage(S, name) {
+  must(await S.hasCommand('study.openPapers'), 'the command study.openPapers');
+  await S.cmd('study.openPapers');
+  const ctl = new RegExp(`^${esc(name)}`);
+  must(await until(async () => (await S.find('editor', ctl, PAPER_CTL)).length > 0, 10_000, 150), `${name} on Papers`);
+  await S.press('editor', ctl, PAPER_CTL);
+  const make = must(await until(async () => (await S.find('editor', /^make notes page\b/i, 'button, [role="button"], [role="menuitem"]')).find((h) => !h.disabled) || null, 6000, 150), `Make Notes Page on ${name}`);
+  await S.click(make);
+  const id = must(await until(() => notesPageOf(S.workspace, subjectOf(S.workspace), name) || null, 10_000, 150), `${name}'s notes page in Study's record`);
+  must(await until(() => coreAll(S.workspace, 'SELECT id FROM pages WHERE id = ? AND is_archived = 0', [id]).length === 1, 10_000, 150), `${name}'s notes page in the canvas`);
+  await sleep(800);
+  await S.cmd('workbench.action.closeAllEditors');
+  await sleep(400);
 }
 // New Plan…, as piece 2 made it: a dialog with Name, Exam date, Start date and the hours of each weekday.
 const PF = {
@@ -1327,7 +1374,7 @@ const onStudyHome = (S, keys) => until(async () => { const a = await hm(S, 'acti
 const setTool = async (S, id, on) => S.page.evaluate(async ({ id, on }) => { try { await window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).setEnablement(id, on); return true; } catch (e) { return String(e); } }, { id, on });
 
 phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the paper and its doors, the tasks changed in place, the day closing, a restart (A to J)', 'full', {
-  '0.1': 'ground: the app made the subject (its five papers, a Notes page for each, Mack (1994) holding its guide and its source file), Worksheets holds four problems of Mack (1994), and New Plan made "Spring Block" with its phases',
+  '0.1': 'ground: the app made the subject (its five papers in Study\'s record, Mack (1994) with a notes page made on Papers and holding its guide and its source file), Worksheets holds four problems of Mack (1994), and New Plan made "Spring Block" with its phases',
   '0.2': 'ground: the plan as New Plan wrote it: today is a study day whose Tasks are one reading of Mack (1994), and tomorrow holds Tasks',
   A1: 'the Study icon of the activity bar pressed: Home is in front, in a tab, with today\'s task on it',
   A2: 'the app Home\'s Study card still leads to Study\'s Home with today\'s task (kept: the old Home had it)',
@@ -1375,14 +1422,14 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   const mack = PAPERS[0];
   await check(c, '0.1', async () => {
     const s = subjectOf(ws);
-    const notes = s.page ? databases(ws, s.page.id).find((d) => norm(d.title) === 'Notes') : null;
-    const notePages = notes ? rowsOf(ws, notes.id).map((r) => r.title) : [];
+    const mackNotes = notesPageOf(ws, s, mack.name);
+    const notesAlive = !!mackNotes && coreAll(ws, 'SELECT id FROM pages WHERE id = ? AND is_archived = 0', [mackNotes]).length === 1;
     const units = unitsIn(ws, p);
     const mat = units[0] ? units[0].material : '';
     const problems = coreAll(ws, 'SELECT COUNT(*) AS n FROM ws_items WHERE paper = ?', [WS_PAPER])[0]?.n ?? 0;
     const phases = phasesIn(ws, p).map((r) => `${r.name} (${r.work})`);
-    const ok = same(units.map((u) => u.name), PAPERS.map((x) => x.name)) && PAPERS.every((x) => notePages.includes(x.name)) && mat.includes(base(mack.guide)) && mat.includes(base(V.source.file)) && problems === V.problems && phases.length > 0;
-    return [ok, { papers: units.map((u) => u.name), notePages: notePages.length, mackHoldsGuide: mat.includes(base(mack.guide)), mackHoldsSource: mat.includes(base(V.source.file)), problems, phases, days: daysIn(ws, p).length }];
+    const ok = same(units.map((u) => u.name), PAPERS.map((x) => x.name)) && notesAlive && mat.includes(base(mack.guide)) && mat.includes(base(V.source.file)) && problems === V.problems && phases.length > 0;
+    return [ok, { papers: units.map((u) => u.name), mackNotesPage: mackNotes || 'none', notesAlive, mackHoldsGuide: mat.includes(base(mack.guide)), mackHoldsSource: mat.includes(base(V.source.file)), problems, phases, days: daysIn(ws, p).length }];
   });
   await check(c, '0.2', async () => {
     const r = dayRow(ws, p, B);
@@ -1498,9 +1545,8 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   await check(c, 'D5', async () => {
     const d = await pressDoor(S, 'Notes');
     if (!d) return [false, `no Notes door (${doorsWords(await doorsOn(S))})`];
-    const s = subjectOf(ws);
-    const notesDb = databases(ws, s.page.id).find((x) => norm(x.title) === 'Notes');
-    const pageRow = notesDb ? rowsOf(ws, notesDb.id).find((r) => r.title === mack.name) : null;
+    const notesId = notesPageOf(ws, subjectOf(ws), mack.name);
+    const pageRow = notesId ? { pageId: notesId } : null;
     const a = await until(async () => { const x = await hm(S, 'active'); return x && pageRow && x.all.includes(pageRow.pageId) ? x : null; }, 8000, 150);
     return [!!a, { door: d.name, notesPage: pageRow ? pageRow.pageId : 'none', active: a || (await hm(S, 'active')) }];
   });
@@ -1733,7 +1779,7 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
     const done = (recordTasks(ws, E) || []).filter((x) => Number(x.done_at) > 0).map((x) => x.title);
     const mats = unitsIn(ws, p).map((u) => u.material).join(' ');
     const problems = coreAll(ws, 'SELECT COUNT(*) AS n FROM ws_items')[0]?.n ?? 0;
-    return [!!eMack && !!eOther && done.length === 1 && done[0] === eMack.words && !/Papers\//.test(mats) && problems === 0, { E, tasks: eTasks.map((t) => t.words), tickedInRecord: done, problems }];
+    return [!!eMack && !!eOther && done.length === 1 && done[0] === eMack.words && !/(^|\s)source:/.test(mats) && problems === 0, { E, tasks: eTasks.map((t) => t.words), tickedInRecord: done, problems }];
   });
   if (!eMack || !eOther) throw new Error(`today (${E}) has not Mack's reading and a second task: "${dayRow(ws, p, E)?.tasks}"`);
   const shown = await openHome(S, [eMack.keys, eOther.keys], 12_000);
@@ -1854,6 +1900,7 @@ async function baseOf(kind) {
       await S.open();
     }
     await makeSubject(S);
+    if (!V.oldPlan) await makeNotesPage(S, PAPERS[0].name);
     const start = addDays(day, -V.startBack); const exam = addDays(day, V.examOn);
     if (V.oldPlan) {
       await sleep(2000);
@@ -1907,8 +1954,8 @@ function seedOldPlan(ws, { start, exam }) {
     const subject = d.prepare('SELECT id, page_id FROM st_subjects ORDER BY id LIMIT 1').get();
     if (!subject) throw new Error('no subject in Study\'s record to give the old plan to');
     if (d.prepare('SELECT COUNT(*) AS n FROM st_plans').get().n !== 0) throw new Error('a plan exists already');
-    const font = subject.page_id ? (c.prepare('SELECT font_family FROM pages WHERE id = ?').get(subject.page_id) || {}).font_family ?? null : null;
     const content = JSON.stringify({ schemaVersion: 2, doc: { type: 'doc', content: [{ type: 'paragraph' }] } });
+    let font = 'default';
     const page = (parent, title) => {
       const id = uuid();
       const max = parent ? c.prepare('SELECT MAX(sort_order) AS m FROM pages WHERE parent_id = ?').get(parent).m : c.prepare('SELECT MAX(sort_order) AS m FROM pages WHERE parent_id IS NULL').get().m;
@@ -1916,6 +1963,7 @@ function seedOldPlan(ws, { start, exam }) {
       return id;
     };
     const opts = (list) => list.map((value, i) => ({ value, color: ['blue', 'green', 'orange', 'purple', 'pink', 'red', 'yellow', 'gray'][i % 8] }));
+    font = (c.prepare('SELECT font_family FROM pages WHERE id = ?').get(subject.page_id || '') || {}).font_family || 'default';
     const kept = { computedBy: STUDY };
     const COLS = {
       Plan: [['Exam Date', 'date', {}], ['Start Date', 'date', {}], ['Hours Goal', 'number', { format: 'number' }], ['Following', 'select', { options: opts(['Floor', 'Standard', 'Stretch']) }]],
@@ -1923,7 +1971,30 @@ function seedOldPlan(ws, { start, exam }) {
       Phases: [['Kind', 'select', { options: opts(['Study', 'Rest', 'Catch-up', 'Holiday']) }], ['Start', 'date', {}], ['End', 'date', {}], ['Follows', 'select', { options: opts(['Whole plan', 'Before exam']) }], ['Items', 'number', { format: 'number' }], ['Minutes per Item', 'number', { format: 'number' }], ['Work', 'select', { options: opts(['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Practice Exams']) }]],
       Days: [['Date', 'date', {}], ['Type', 'select', { options: opts(['Study', 'Rest', 'Catch-up', 'Holiday']) }], ['Phase', 'text', {}], ['Work', 'number', { format: 'number' }], ['Floor', 'number', { format: 'number' }], ['Standard', 'number', { format: 'number' }], ['Stretch', 'number', { format: 'number' }], ['Planned', 'number', { format: 'number', ...kept }], ['Running', 'number', { format: 'number', ...kept }], ['Done', 'number', { format: 'number', ...kept }], ['Edited', 'checkbox', {}], ['Note', 'text', {}], ['Tasks', 'text', kept]],
     };
-    const top = page(subject.page_id || null, OLD_PLAN);
+    // Since piece 3 New Subject… writes the subject to Study's record alone. In his workspace the subject is
+    // as an older build made it: a canvas page with a Units database (a row a paper: Order, Section, Guide
+    // Pages), the plan's page under it, and none of it carried into the record yet. The old plan places its
+    // work from those Units. So the subject New Subject wrote is turned back into that, with the app closed:
+    // its page and Units written, its papers and files taken out of the record and the subject marked not
+    // imported, for the app to carry it, then the plan, the way it will carry his.
+    if (!subject.page_id) {
+      subject.page_id = page(null, SUBJECT);
+      const units = page(subject.page_id, 'Units');
+      c.prepare('INSERT INTO databases (id, page_id) VALUES (?, ?)').run(units, units);
+      c.prepare('INSERT INTO database_views (id, database_id, name, type, sort_order) VALUES (?, ?, ?, ?, ?)').run(uuid(), units, 'Table', 'table', 1);
+      const ucol = {};
+      [['Order', 'number', { format: 'number' }], ['Section', 'text', {}], ['Guide Pages', 'number', { format: 'number' }]].forEach(([col, type, config], i) => { const pid = uuid(); ucol[col] = pid; c.prepare('INSERT INTO database_properties (id, database_id, name, type, config, sort_order) VALUES (?, ?, ?, ?, ?, ?)').run(pid, units, col, type, JSON.stringify(config), i + 1); });
+      PAPERS.forEach((x, i) => {
+        const id = page(units, x.name);
+        c.prepare('INSERT INTO database_pages (database_id, page_id, sort_order) VALUES (?, ?, ?)').run(units, id, i + 1);
+        for (const [col, v] of [['Order', i + 1], ['Section', SECTIONS[x.section]], ['Guide Pages', x.pages]]) c.prepare("INSERT INTO page_property_values (page_id, property_id, database_id, value, updated_at) VALUES (?, ?, ?, ?, datetime('now'))").run(id, ucol[col], units, JSON.stringify(v));
+      });
+      d.prepare('UPDATE st_subjects SET page_id = ?, units_db = ?, imported_at = 0 WHERE id = ?').run(subject.page_id, units, subject.id);
+      d.prepare('DELETE FROM st_paper_files WHERE subject_id = ?').run(subject.id);
+      d.prepare('DELETE FROM st_papers WHERE subject_id = ?').run(subject.id);
+      d.prepare('DELETE FROM st_import WHERE key = ?').run(`subject:${subject.id}`);
+    }
+    const top = page(subject.page_id, OLD_PLAN);
     const dbs = {}; const props = {};
     for (const [name, cols] of Object.entries(COLS)) {
       const id = page(top, name);
