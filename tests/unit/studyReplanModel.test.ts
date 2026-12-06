@@ -1,0 +1,205 @@
+// studyReplanModel.test.ts — Plan's rules, the pure part
+// (ext/study/src/13-replan-model.js): the week's line, what a replan moves
+// and what it never does, what Undo puts back, a break's rules, a paper put
+// on a day, and New Plan's phases and tasks. Every date is handed in:
+// nothing here reads the clock or the machine's zone.
+
+import { describe, it, expect } from 'vitest';
+// @ts-expect-error — JS module with no types
+import { __testables } from '../../ext/study/main.js';
+
+const { stWeekLine, stWeekLineWords, stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks, stNewPlanWeek, stNewPlanProblem, stNewPlanCounts, stNewPlanPhases, stNewPlanTasks, stDayEffective } = __testables;
+
+// Monday 2027-01-04 to the exam on Monday 2027-02-01. Two hours Monday to Friday, three on Saturday.
+const plan = (more: Record<string, unknown> = {}) => ({
+  id: 1, start: '2027-01-04', exam: '2027-02-01',
+  studyDays: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 3 },
+  breaks: [] as any[], phases: [] as any[], days: new Map<string, any>(), ...more,
+});
+const task = (id: number, date: string, more: Record<string, unknown> = {}) => ({ id, date, ord: 1, title: `Task ${id}`, paperId: 0, minutesPlanned: 120, minutesDone: null, doneAt: 0, doneOn: '', placedBy: 'study', pinned: false, carriedFrom: '', ...more });
+const TODAY = '2027-01-06';
+
+describe('the line of a week', () => {
+  it('is the hours of its seven days less the planned minutes of its tasks not ticked', () => {
+    const tasks = [task(1, '2027-01-11'), task(2, '2027-01-12'), task(3, '2027-01-13', { minutesPlanned: 240 }), task(4, '2027-01-14', { doneAt: 5, minutesDone: 200 }), task(5, '2027-01-18')];
+    expect(stWeekLine(plan(), tasks, '2027-01-11')).toEqual({ hours: 13, minutes: 480, spare: 5 });
+    expect(stWeekLineWords(stWeekLine(plan(), tasks, '2027-01-11'))).toBe('5 h to spare');
+  });
+
+  it('follows a break, a day he set and a day off, and says over when the work is more than the hours', () => {
+    const tasks = [task(1, '2027-01-11', { minutesPlanned: 600 })];
+    const p = plan({ breaks: [{ name: 'Trip', start: '2027-01-11', end: '2027-01-13' }], days: new Map([['2027-01-15', { hours: 5, off: false, paperId: 0, pinned: true }], ['2027-01-16', { hours: null, off: true, paperId: 0, pinned: true }]]) });
+    // Thursday 2, Friday set to 5; Monday to Wednesday in the break, Saturday off.
+    expect(stWeekLine(p, tasks, '2027-01-11')).toEqual({ hours: 7, minutes: 600, spare: -3 });
+    expect(stWeekLineWords({ spare: -3 })).toBe('3 h over');
+    expect(stWeekLineWords({ spare: 0 })).toBe('0 h to spare');
+    expect(stWeekLineWords({ spare: 0.75 })).toBe('45 min to spare');
+    expect(stWeekLineWords({ spare: -0.5 })).toBe('30 min over');
+    expect(stWeekLineWords({ spare: 2.5 })).toBe('2.5 h to spare');
+  });
+
+  it('counts no hours outside the plan (before its start, from the exam on)', () => {
+    expect(stWeekLine(plan({ start: '2027-01-07' }), [], '2027-01-04').hours).toBe(7);
+    expect(stWeekLine(plan(), [], '2027-02-01').hours).toBe(0);
+  });
+});
+
+describe('a replan', () => {
+  it('may move only what Study laid down, not pinned, not ticked, not of a day gone by', () => {
+    expect(stReplanMovable(task(1, TODAY), TODAY)).toBe(true);
+    expect(stReplanMovable(task(1, TODAY, { placedBy: 'user', pinned: true }), TODAY)).toBe(false);
+    expect(stReplanMovable(task(1, TODAY, { pinned: true }), TODAY)).toBe(false);
+    expect(stReplanMovable(task(1, TODAY, { doneAt: 9 }), TODAY)).toBe(false);
+    expect(stReplanMovable(task(1, '2027-01-05'), TODAY)).toBe(false);
+  });
+
+  it('takes Study\'s tasks off the days of a break onto the next days with hours and room, in their order', () => {
+    const p = plan({ breaks: [{ name: 'Trip', start: '2027-01-11', end: '2027-01-13' }] });
+    const tasks = [task(1, '2027-01-11'), task(2, '2027-01-12'), task(3, '2027-01-13'), task(4, '2027-01-14'), task(5, '2027-01-19')];
+    const r = stReplan(p, tasks, TODAY);
+    // Thursday and Friday hold one two-hour task each, Saturday three hours (one), then Monday; the task of the 19th fits where it is and stays.
+    expect(r.moves.map((m: any) => [m.id, m.from, m.to])).toEqual([[1, '2027-01-11', '2027-01-14'], [2, '2027-01-12', '2027-01-15'], [3, '2027-01-13', '2027-01-16'], [4, '2027-01-14', '2027-01-18']]);
+    expect(r.left).toEqual([]);
+    for (const m of r.moves) expect(stDayEffective(p, m.to).hours).toBeGreaterThan(0);
+  });
+
+  it('moves nothing he placed, pinned or ticked, nothing of a day gone by, and counts his tasks against a day\'s room', () => {
+    const p = plan({ breaks: [{ name: 'Trip', start: '2027-01-11', end: '2027-01-12' }] });
+    const tasks = [
+      task(1, '2027-01-04'),                                              // gone by, left where it is
+      task(2, '2027-01-11', { placedBy: 'user', pinned: true }),         // his, on a break day: stays
+      task(3, '2027-01-11', { doneAt: 3 }),                               // ticked
+      task(4, '2027-01-11', { pinned: true }),                            // pinned
+      task(5, '2027-01-12'),                                              // Study's, on a break day: moves
+      task(6, '2027-01-13', { placedBy: 'user', pinned: true, minutesPlanned: 120 }), // his, fills Wednesday
+    ];
+    const r = stReplan(p, tasks, TODAY);
+    expect(r.moves.map((m: any) => [m.id, m.to])).toEqual([[5, '2027-01-14']]);
+  });
+
+  it('leaves a task that fits where it is, keeps its place after what stays on the day it goes to, and never adds, drops or splits', () => {
+    const tasks = [task(1, TODAY, { ord: 1 }), task(2, TODAY, { ord: 2, minutesPlanned: 90 }), task(3, '2027-01-07', { ord: 4, placedBy: 'user', pinned: true, minutesPlanned: 30 }), task(4, '2027-01-08')];
+    const r = stReplan(plan(), tasks, TODAY);
+    // Today holds two hours: the second task goes to Thursday, after his task there (ord 4), and Friday's stays.
+    expect(r.moves).toEqual([{ id: 2, title: 'Task 2', paperId: 0, minutes: 90, from: TODAY, to: '2027-01-07', ord: 5 }]);
+    expect(stReplan(plan(), [task(1, TODAY), task(2, '2027-01-07')], TODAY).moves).toEqual([]);
+  });
+
+  it('gives a task longer than any day a day of its own, and with no day with hours left says which it could not place', () => {
+    const r = stReplan(plan(), [task(1, TODAY, { minutesPlanned: 600 }), task(2, TODAY, { ord: 2 })], TODAY);
+    expect(r.moves.map((m: any) => [m.id, m.to])).toEqual([[2, '2027-01-07']]);
+    const none = stReplan(plan({ studyDays: {} }), [task(1, TODAY)], TODAY);
+    expect([none.moves.length, none.left.map((t: any) => t.id)]).toEqual([0, [1]]);
+    // Past the room of every day: the last day with hours takes what is left, none on a day without hours.
+    const tight = plan({ exam: '2027-01-09' });
+    const many = [1, 2, 3, 4, 5].map((i) => task(i, TODAY, { ord: i }));
+    const t = stReplan(tight, many, TODAY);
+    expect(t.moves.map((m: any) => [m.id, m.to])).toEqual([[2, '2027-01-07'], [3, '2027-01-08'], [4, '2027-01-08'], [5, '2027-01-08']]);
+  });
+
+  it('is undone exactly: every moved task as it was, except one he has moved, pinned or removed since', () => {
+    const p = plan({ breaks: [{ name: 'Trip', start: '2027-01-11', end: '2027-01-12' }] });
+    const tasks = [task(1, '2027-01-11', { ord: 3, carriedFrom: '2027-01-08' }), task(2, '2027-01-12', { ord: 7 }), task(3, '2027-01-12', { ord: 8 })];
+    const r = stReplan(p, tasks, TODAY);
+    const snap = stReplanSnapshot(tasks, r.moves, TODAY);
+    expect(snap.tasks.map((t: any) => [t.id, t.date, t.ord, t.placedBy, t.pinned, t.carriedFrom, t.to])).toEqual([[1, '2027-01-11', 3, 'study', 0, '2027-01-08', '2027-01-13'], [2, '2027-01-12', 7, 'study', 0, '', '2027-01-14'], [3, '2027-01-12', 8, 'study', 0, '', '2027-01-15']]);
+    const after = [task(1, '2027-01-13'), task(2, '2027-01-20', { placedBy: 'user', pinned: true })];
+    // Task 2 he moved on: it stays his. Task 3 he removed. Task 1 goes back.
+    expect(stReplanRestores(snap, after)).toEqual([{ id: 1, date: '2027-01-11', ord: 3, placedBy: 'study', pinned: 0, carriedFrom: '2027-01-08' }]);
+    expect(stReplanRestores(null, after)).toEqual([]);
+  });
+
+  it('names each move with the day it is on and the day it goes to', () => {
+    expect(stReplanLines([{ id: 4, title: 'Read Venter (1998), pages 1 to 7', from: '2027-01-11', to: '2027-01-14' }])).toEqual([{ id: 4, title: 'Read Venter (1998), pages 1 to 7', from: 'Monday 11 January', to: 'Thursday 14 January' }]);
+  });
+});
+
+describe('a break', () => {
+  it('is refused in words when it ends before it starts, has no dates, or is outside the plan', () => {
+    expect(stBreakOf({ name: '  Okapi   trip ', start: '2027-01-11', end: '2027-01-13' })).toEqual({ name: 'Okapi trip', start: '2027-01-11', end: '2027-01-13' });
+    expect(stBreakOf({ start: '2027-01-11', end: 'soon' })).toEqual({ name: 'Break', start: '2027-01-11', end: '' });
+    expect(stBreakProblem({ start: '2027-01-11', end: '2027-01-13' }, plan())).toEqual({ words: '', field: '' });
+    expect(stBreakProblem({ start: '2027-01-13', end: '2027-01-11' }, plan())).toEqual({ words: 'The break ends before it starts. The last day must be on or after the first day.', field: 'end' });
+    expect(stBreakProblem({ start: '', end: '2027-01-11' }, plan()).field).toBe('start');
+    expect(stBreakProblem({ start: '2027-01-11', end: '11 Jan' }, plan()).field).toBe('end');
+    expect(stBreakProblem({ start: '2027-03-01', end: '2027-03-02' }, plan()).words).toBe('The break is outside the plan, which runs 4 January 2027 to 31 January 2027.');
+    // One day, and a break that runs past the plan's end, are good.
+    expect(stBreakProblem({ start: '2027-01-30', end: '2027-02-03' }, plan()).words).toBe('');
+  });
+
+  it('says its days', () => {
+    expect([stBreakSpanWords('2027-01-11', '2027-01-13'), stBreakSpanWords('2026-12-30', '2027-01-02'), stBreakSpanWords('2027-01-11', '2027-01-11')]).toEqual(['11 to 13 January', '30 December to 2 January', '11 January']);
+  });
+});
+
+describe('a paper put on a day', () => {
+  const paper = { id: 7, name: 'Goldfarb (2010)' };
+  it('makes its tasks on the day his', () => {
+    const tasks = [task(1, '2027-01-14', { paperId: 7 }), task(2, '2027-01-14', { paperId: 7, doneAt: 4 }), task(3, '2027-01-14', { paperId: 2 }), task(4, '2027-01-18', { paperId: 7 })];
+    expect(stPinPaperPicks(plan(), tasks, '2027-01-14', paper, TODAY)).toEqual({ pin: [1], move: [], add: null });
+  });
+
+  it('with none there brings the paper\'s next work Study laid down, in its order, to fill the day\'s hours', () => {
+    const tasks = [task(1, '2027-01-18', { paperId: 7, minutesPlanned: 60 }), task(2, '2027-01-19', { paperId: 7, minutesPlanned: 60 }), task(3, '2027-01-20', { paperId: 7, minutesPlanned: 60 }), task(4, '2027-01-12', { paperId: 7, placedBy: 'user', pinned: true }), task(5, '2027-01-05', { paperId: 7 })];
+    expect(stPinPaperPicks(plan(), tasks, '2027-01-14', paper, TODAY)).toEqual({ pin: [], move: [1, 2], add: null });
+    // One task at least, however long.
+    expect(stPinPaperPicks(plan(), [task(1, '2027-01-18', { paperId: 7, minutesPlanned: 500 })], '2027-01-14', paper, TODAY).move).toEqual([1]);
+  });
+
+  it('with no work of the paper to bring makes a task for it', () => {
+    expect(stPinPaperPicks(plan(), [task(1, '2027-01-18', { paperId: 2 })], '2027-01-14', paper, TODAY)).toEqual({ pin: [], move: [], add: { title: 'Work on Goldfarb (2010)', kind: 'other', paperId: 7, minutes: 120 } });
+    expect(stPinPaperPicks(plan(), [], '2027-01-14', null, TODAY)).toEqual({ pin: [], move: [], add: null });
+  });
+});
+
+describe('New Plan', () => {
+  it('refuses an exam on or before the start, a date that is none, no name and a week with no hours', () => {
+    const good = { name: 'Spring', start: '2027-01-04', exam: '2027-02-01', studyDays: { Mon: 2 } };
+    expect(stNewPlanProblem(good)).toEqual({ words: '', field: '' });
+    expect(stNewPlanProblem({ ...good, exam: '2027-01-04' })).toEqual({ words: 'The exam date must be after the start date.', field: 'exam' });
+    expect(stNewPlanProblem({ ...good, exam: '2027-01-03' }).field).toBe('exam');
+    expect(stNewPlanProblem({ ...good, exam: 'April' }).field).toBe('exam');
+    expect(stNewPlanProblem({ ...good, start: '' }).field).toBe('start');
+    expect(stNewPlanProblem({ ...good, name: ' ' }).field).toBe('name');
+    expect(stNewPlanProblem({ ...good, studyDays: { Mon: 0, Tue: '' } }).field).toBe('week');
+    expect(stNewPlanWeek({ Mon: '2', Tue: 1.5, Wed: 0, Thu: -1, Fri: 'x', Sat: 30 })).toEqual({ Mon: 2, Tue: 1.5, Sat: 24 });
+  });
+
+  it('counts what the subject holds', () => {
+    expect(stNewPlanCounts({ units: [{ pages: 30, problems: 8, hard: 1 }, { pages: 7.9, problems: 0 }], exams: ['Fall 2019'] })).toEqual({ pages: 37, problems: 8, hard: 2, exams: 1 });
+    expect(stNewPlanCounts()).toEqual({ pages: 0, problems: 0, hard: 0, exams: 0 });
+  });
+
+  it('gives the kinds of work the subject holds a run of days each, in order, with no day between two phases', () => {
+    const phases = stNewPlanPhases(plan(), { pages: 100, problems: 20, hard: 5, exams: 2 });
+    expect(phases.map((p: any) => p.work)).toEqual(['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Practice Exams']);
+    expect(phases[0].start).toBe('2027-01-04');
+    expect(phases[phases.length - 1].end).toBe('2027-01-31');
+    for (let i = 1; i < phases.length; i++) expect(phases[i].start > phases[i - 1].end).toBe(true);
+    for (const p of phases) expect(p.start <= p.end).toBe(true);
+    // More to do, more days: reading 100 pages at 6 minutes outlasts 5 hard problems at 15.
+    const len = (p: any) => (new Date(p.end).getTime() - new Date(p.start).getTime());
+    expect(len(phases[0])).toBeGreaterThan(len(phases[4]));
+    expect(stNewPlanPhases(plan(), { pages: 0, problems: 0, hard: 0, exams: 0 })).toEqual([{ name: 'Study', work: '', items: 0, start: '2027-01-04', end: '2027-01-31' }]);
+    expect(stNewPlanPhases(plan({ studyDays: {} }), { pages: 10 })).toEqual([]);
+  });
+
+  it('lays each paper\'s pages on the days with hours once, in order, and shares a day\'s hours among its tasks', () => {
+    const p = plan({ exam: '2027-01-18' });
+    const units = [{ id: 11, name: 'Mack (1994)', pages: 30 }, { id: 12, name: 'Venter (1998)', pages: 7 }];
+    const phases = stNewPlanPhases(p, stNewPlanCounts({ units, exams: [] }));
+    const tasks = stNewPlanTasks(p, phases, { units, exams: [] });
+    const reads = tasks.filter((t: any) => t.kind === 'read' && t.paperId === 11);
+    let next = 1;
+    for (const t of reads) { expect(t.from).toBe(next); expect(t.to >= t.from).toBe(true); next = t.to + 1; }
+    expect(next).toBe(31);
+    for (const t of tasks) expect(stDayEffective(p, t.date).hours).toBeGreaterThan(0);
+    // No Sunday (no hours), and each day's tasks come to the day's hours.
+    const by = new Map<string, number>();
+    for (const t of tasks) by.set(t.date, (by.get(t.date) || 0) + t.minutes);
+    for (const [date, m] of by) expect(Math.abs(m - stDayEffective(p, date).hours * 60)).toBeLessThanOrEqual(tasks.filter((t: any) => t.date === date).length);
+    expect(tasks.filter((t: any) => t.kind === 'notes').length).toBeGreaterThan(0);
+    expect(tasks.map((t: any) => t.phase).every((i: number) => i >= 0 && i < phases.length)).toBe(true);
+    expect(tasks[0]).toMatchObject({ date: '2027-01-04', ord: 1, kind: 'read', paperId: 11, from: 1 });
+  });
+});

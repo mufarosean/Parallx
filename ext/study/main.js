@@ -3292,6 +3292,317 @@ function stPlanView(rules, days, { today = '', outside = [], done = null, pace =
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 13b: PLAN'S RULES — the week's line, Replan, a break, a paper put on
+// a day, and New Plan (pure)
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// What Plan (66-plan.js), Home (61-home.js) and New Plan (64-new-plan.js)
+// work out before anything is written, over the record as 21-record.js hands
+// it (a plan as stRecPlan gives it, tasks as stRecTasks gives them) and the
+// day arithmetic of 18-day-model.js. No database, no DOM, no clock: `today`
+// is a local day handed in.
+//
+// The one rule all of it keeps: what he placed stays placed. Nothing here
+// moves a task he added, moved, reordered or pinned, a task he ticked, or a
+// task of a day gone by. Replan is the only mover and it moves only what
+// Study itself laid down.
+
+// ── The week's line ─────────────────────────────────────────────────────────
+
+/**
+ * A week against its work: { hours (of its seven days), minutes (planned, of
+ * its tasks not ticked), spare (hours left over, below none when the work is
+ * more than the hours) }. `monday` is the week's first day; `tasks` any tasks
+ * of the plan (the week's are picked out).
+ */
+function stWeekLine(plan, tasks, monday) {
+  const sunday = stPlanAddDays(monday, 6);
+  let hours = 0;
+  for (let i = 0; i < 7; i++) hours += stDayEffective(plan, stPlanAddDays(monday, i)).hours;
+  let minutes = 0;
+  for (const t of tasks || []) if (t.date >= monday && t.date <= sunday && !stDayTaskDone(t)) minutes += Math.max(0, Number(t.minutesPlanned) || 0);
+  return { hours: stPlanRound(hours), minutes: Math.round(minutes), spare: stPlanRound(hours - minutes / 60) };
+}
+
+/** The line in words: "5 h to spare", "2 h over", under an hour in minutes ("45 min to spare"). */
+function stWeekLineWords(line) {
+  const spare = Number(line && line.spare) || 0;
+  const by = Math.abs(spare);
+  const figure = by > 0 && by < 1 ? `${Math.max(1, Math.round(by * 60))} min` : `${stPlanRound(by)} h`;
+  return spare < 0 ? `${figure} over` : `${figure} to spare`;
+}
+
+// ── Replan ──────────────────────────────────────────────────────────────────
+
+/** May a replan move this task: Study laid it down, he did not pin it, it is not ticked and its day has not gone by. */
+function stReplanMovable(task, today) {
+  return !!task && task.placedBy === 'study' && !task.pinned && !stDayTaskDone(task) && task.date >= today;
+}
+
+/**
+ * What a replan would do: { moves: [{ id, title, paperId, minutes, from, to,
+ * ord }], left: [tasks it found no day for] }. The tasks it may move
+ * (stReplanMovable), in their order (day, then place in the day), each go to
+ * the first day from their own on that has hours and room for them, never
+ * before the task ahead of them: the order of the work is kept. A task that
+ * fits where it is stays. Room is the day's hours less what he placed or
+ * pinned on it and less what was put there before. A task longer than any day
+ * takes the first day with hours and nothing of Study's on it yet; with no
+ * such day, the last day that has hours. Nothing is added, dropped or cut in
+ * two, and a day without hours is left with none of Study's tasks.
+ */
+function stReplan(plan, tasks, today) {
+  const all = tasks || [];
+  const out = { moves: [], left: [] };
+  if (!plan || !plan.exam || !stPlanDateOf(today)) return out;
+  const movable = all.filter((t) => stReplanMovable(t, today)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id))));
+  if (!movable.length) return out;
+  const moving = new Set(movable.map((t) => t.id));
+  const minutesOf = (t) => Math.max(0, Number(t.minutesPlanned) || 0);
+  // What each day already holds that stays: his tasks and Study's that may not move, not ticked.
+  const used = new Map(); const mine = new Map(); const ords = new Map();
+  for (const t of all) {
+    if (moving.has(t.id)) continue;
+    ords.set(t.date, Math.max(ords.get(t.date) || 0, Number(t.ord) || 0));
+    if (!stDayTaskDone(t)) used.set(t.date, (used.get(t.date) || 0) + minutesOf(t));
+  }
+  const hours = new Map();
+  const hoursOn = (d) => { if (!hours.has(d)) hours.set(d, stDayEffective(plan, d).hours); return hours.get(d); };
+  let lastWithHours = '';
+  for (let d = today; d < plan.exam; d = stPlanAddDays(d, 1)) if (hoursOn(d) > 0) lastWithHours = d;
+  let cursor = today;
+  for (const t of movable) {
+    const from = t.date > cursor ? t.date : cursor;
+    const need = minutesOf(t);
+    let to = '';
+    for (let d = from; d < plan.exam; d = stPlanAddDays(d, 1)) {
+      const h = hoursOn(d);
+      if (!(h > 0)) continue;
+      const taken = (used.get(d) || 0) + (mine.get(d) || 0);
+      if (taken + need <= h * 60 + 1e-6 || !(mine.get(d) > 0) && need > h * 60 && !(used.get(d) > 0)) { to = d; break; }
+    }
+    if (!to) to = lastWithHours && lastWithHours >= from ? lastWithHours : '';
+    if (!to) { out.left.push(t); continue; }
+    cursor = to;
+    mine.set(to, (mine.get(to) || 0) + need);
+    if (to === t.date) { ords.set(to, Math.max(ords.get(to) || 0, Number(t.ord) || 0)); continue; }
+    const ord = (ords.get(to) || 0) + 1;
+    ords.set(to, ord);
+    out.moves.push({ id: t.id, title: t.title, paperId: Number(t.paperId) || 0, minutes: need, from: t.date, to, ord });
+  }
+  return out;
+}
+
+/**
+ * What Undo needs of a replan: { today, tasks: [{ id, date, ord, placedBy,
+ * pinned, carriedFrom, to, toOrd }] }, each moved task as it was and where it
+ * went. `tasks` are the plan's tasks before the replan.
+ */
+function stReplanSnapshot(tasks, moves, today) {
+  const by = new Map((tasks || []).map((t) => [t.id, t]));
+  return {
+    today,
+    tasks: (moves || []).filter((m) => by.has(m.id)).map((m) => {
+      const t = by.get(m.id);
+      return { id: t.id, date: t.date, ord: Number(t.ord) || 0, placedBy: t.placedBy || 'study', pinned: t.pinned ? 1 : 0, carriedFrom: t.carriedFrom || '', to: m.to, toOrd: m.ord };
+    }),
+  };
+}
+
+/**
+ * What Undo puts back: [{ id, date, ord, placedBy, pinned, carriedFrom }],
+ * the snapshot's tasks that are still where the replan put them and still
+ * Study's. A task he moved, pinned or removed since is his now and stays.
+ */
+function stReplanRestores(snapshot, tasksNow) {
+  const now = new Map((tasksNow || []).map((t) => [t.id, t]));
+  return ((snapshot && snapshot.tasks) || []).filter((s) => {
+    const t = now.get(s.id);
+    return !!t && t.date === s.to && t.placedBy === 'study' && !t.pinned;
+  }).map((s) => ({ id: s.id, date: s.date, ord: s.ord, placedBy: s.placedBy, pinned: s.pinned ? 1 : 0, carriedFrom: s.carriedFrom || '' }));
+}
+
+/** A replan's preview in words, a line a task: "Read Venter (1998), pages 1 to 7: Monday 14 December to Thursday 17 December". */
+function stReplanLines(moves) {
+  return (moves || []).map((m) => ({ id: m.id, title: m.title, from: stHomeDate(m.from, { weekday: true }), to: stHomeDate(m.to, { weekday: true }) }));
+}
+
+// ── A break ─────────────────────────────────────────────────────────────────
+
+/** A break as it is kept: its name on one line ("Break" when none is given), its first and last day. */
+function stBreakOf(draft) {
+  const d = draft || {};
+  return { name: String(d.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Break', start: stPlanDateOf(String(d.start ?? '').trim()), end: stPlanDateOf(String(d.end ?? '').trim()) };
+}
+
+/** What is wrong with a break, in words; '' when nothing is. `field` names the field to mark ('start' or 'end'). */
+function stBreakProblem(draft, plan) {
+  const b = stBreakOf(draft);
+  if (!b.start) return { words: 'Give the first day as a date, for example 2027-01-04.', field: 'start' };
+  if (!b.end) return { words: 'Give the last day as a date, for example 2027-01-06.', field: 'end' };
+  if (b.end < b.start) return { words: 'The break ends before it starts. The last day must be on or after the first day.', field: 'end' };
+  if (plan && plan.start && plan.exam && (b.end < plan.start || b.start >= plan.exam)) return { words: `The break is outside the plan, which runs ${stHomeDate(plan.start, { year: true })} to ${stHomeDate(stPlanAddDays(plan.exam, -1), { year: true })}.`, field: 'start' };
+  return { words: '', field: '' };
+}
+
+/** A break's days in words: "14 to 16 December", "30 December to 2 January", one day "14 December". */
+function stBreakSpanWords(start, end) {
+  if (!start || !end || start === end) return stHomeDate(start || end);
+  return start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8, 10))} to ${stHomeDate(end)}` : `${stHomeDate(start)} to ${stHomeDate(end)}`;
+}
+
+// ── A paper put on a day ────────────────────────────────────────────────────
+
+/**
+ * What putting a paper on a day does to the tasks: { pin: [ids already on
+ * the day, his from now], move: [ids brought to the day], add (a task to
+ * make, or null) }. The paper's tasks on the day not ticked become his. With
+ * none there, the paper's next work Study laid down (not ticked, not his,
+ * from today on) comes to the day, in its order, until the day's hours are
+ * filled (one task at least). With none of that either, a task "Work on
+ * <paper>" is made, so the day he gave the paper has work of it.
+ */
+function stPinPaperPicks(plan, tasks, date, paper, today) {
+  const pid = Number(paper && paper.id) || 0;
+  const out = { pin: [], move: [], add: null };
+  if (!pid) return out;
+  const open = (tasks || []).filter((t) => Number(t.paperId) === pid && !stDayTaskDone(t));
+  out.pin = open.filter((t) => t.date === date).map((t) => t.id);
+  if (out.pin.length) return out;
+  const room = stDayEffective(plan, date).hours * 60;
+  const next = open.filter((t) => stReplanMovable(t, today)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id))));
+  let sum = 0;
+  for (const t of next) {
+    const m = Math.max(0, Number(t.minutesPlanned) || 0);
+    if (out.move.length && sum + m > room + 1e-6) break;
+    out.move.push(t.id); sum += m;
+  }
+  if (!out.move.length) out.add = { title: `Work on ${paper.name}`, kind: 'other', paperId: pid, minutes: Math.round(room) };
+  return out;
+}
+
+// ── New Plan ────────────────────────────────────────────────────────────────
+
+/** The week of a form as weekday → hours ({ Mon: 2, … }), only the days that have hours; hours past a day's 24 are 24. */
+function stNewPlanWeek(hoursOf) {
+  const out = {};
+  for (const d of ST_PLAN_WEEKDAYS) { const h = Math.min(24, stPlanHours((hoursOf || {})[d])); if (h > 0) out[d] = h; }
+  return out;
+}
+
+/** What is wrong with New Plan's answers ({ name, start, exam, studyDays }): { words, field }, words '' when nothing is. */
+function stNewPlanProblem(form) {
+  const f = form || {};
+  if (!String(f.name || '').trim()) return { words: 'Give the plan a name.', field: 'name' };
+  if (!stPlanDateOf(String(f.exam || '').trim())) return { words: 'Give the exam date as a date, for example 2027-04-20.', field: 'exam' };
+  if (!stPlanDateOf(String(f.start || '').trim())) return { words: 'Give the start date as a date, for example 2027-01-04.', field: 'start' };
+  if (String(f.exam).trim() <= String(f.start).trim()) return { words: 'The exam date must be after the start date.', field: 'exam' };
+  if (!Object.keys(stNewPlanWeek(f.studyDays)).length) return { words: 'Give at least one day of the week some hours.', field: 'week' };
+  return { words: '', field: '' };
+}
+
+/**
+ * What each kind of work is called as a phase and the minutes an item of it
+ * takes to begin with: the guides' pages read, then noted; the problems
+ * worked, then all of them again mixed, then the hard ones; the practice
+ * exams, one sitting each.
+ */
+const ST_NEW_PLAN_WORKS = [
+  { work: 'Read', name: 'Read the guides', of: 'pages', minutes: 6 },
+  { work: 'Notes', name: 'Notes', of: 'pages', minutes: 8 },
+  { work: 'Problems', name: 'Problems', of: 'problems', minutes: 15 },
+  { work: 'Mixed', name: 'Every problem, mixed', of: 'problems', minutes: 10 },
+  { work: 'Hard Ones', name: 'The hard ones', of: 'hard', minutes: 15 },
+  { work: 'Practice Exams', name: 'Practice exams', of: 'exams', minutes: 240 },
+];
+
+/** What a subject holds to plan: { pages, problems, hard, exams } from its papers ([{ pages, problems, hard }]) and practice exams ([names]). */
+function stNewPlanCounts({ units = [], exams = [] } = {}) {
+  const sum = (k) => units.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
+  const problems = sum('problems');
+  // The hard ones are those he rates hard; before he has rated, a quarter of the problems stands for them.
+  return { pages: sum('pages'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length };
+}
+
+/** The days of a plan that have hours, in order: [{ date, hours }]. */
+function stNewPlanStudyDays(plan) {
+  const out = [];
+  if (!plan || !plan.start || !plan.exam) return out;
+  for (let d = plan.start; d < plan.exam; d = stPlanAddDays(d, 1)) { const h = stDayEffective(plan, d).hours; if (h > 0) out.push({ date: d, hours: h }); }
+  return out;
+}
+
+/**
+ * The phases a new plan starts with: [{ name, work, items, start, end }], the
+ * kinds of work the subject holds in their order, one after another, each
+ * given a run of study days whose hours are in proportion to what it needs
+ * (a day at least while there are days). The first begins on the plan's
+ * start, each ends the day before the next begins and the last the day
+ * before the exam, so no day is between two phases. With nothing to count,
+ * one phase "Study" for the whole plan. Empty when the plan has no day with
+ * hours.
+ */
+function stNewPlanPhases(plan, counts) {
+  const days = stNewPlanStudyDays(plan);
+  if (!days.length) return [];
+  const last = stPlanAddDays(plan.exam, -1);
+  const want = ST_NEW_PLAN_WORKS.filter((p) => ((counts || {})[p.of] || 0) > 0).map((p) => ({ name: p.name, work: p.work, items: counts[p.of], minutes: p.minutes }));
+  if (!want.length) return [{ name: 'Study', work: '', items: 0, start: plan.start, end: last }];
+  const needs = want.map((p) => (p.items * p.minutes) / 60);
+  const total = needs.reduce((a, b) => a + b, 0);
+  const hours = days.reduce((a, d) => a + d.hours, 0);
+  const runs = [];
+  let at = 0; let cum = 0; let given = 0;
+  want.forEach((p, i) => {
+    if (at >= days.length) return;
+    given += needs[i];
+    const left = want.length - i - 1;
+    const goal = i === want.length - 1 ? hours : (hours * given) / total;
+    let end = at;
+    cum += days[at].hours;
+    // Take days while the run is short of its share and the phases after it still have a day each.
+    while (end + 1 < days.length - left && cum + days[end + 1].hours / 2 <= goal) { end++; cum += days[end].hours; }
+    if (i === want.length - 1) end = days.length - 1;
+    runs.push({ name: p.name, work: p.work, items: p.items, first: days[at].date });
+    at = end + 1;
+  });
+  return runs.map((r, i) => ({ name: r.name, work: r.work, items: r.items, start: i === 0 ? plan.start : r.first, end: i === runs.length - 1 ? last : stPlanAddDays(runs[i + 1].first, -1) }));
+}
+
+/**
+ * The tasks a new plan lays on its days: [{ date, ord, kind, title, paperId,
+ * from, to, count, minutes, phase (the index of its phase in `phases`) }], by
+ * day and order. The work of each phase is cut over its days with hours by
+ * 17-placing-model.js (a paper's pages in ranges, each day a share by its
+ * hours); a day's hours are shared among its tasks by their size. `units`
+ * are the papers in the plan's order ([{ id, name, pages, problems, hard }]),
+ * `exams` the practice exams' names.
+ */
+function stNewPlanTasks(plan, phases, { units = [], exams = [] } = {}) {
+  const list = phases || [];
+  const days = [];
+  for (let d = plan.start; d < plan.exam; d = stPlanAddDays(d, 1)) {
+    const at = list.findIndex((p) => p.start <= d && d <= p.end);
+    days.push({ date: d, type: 'Study', planned: stDayEffective(plan, d).hours, phase: at < 0 ? '' : `#${at}`, kept: false, frozen: false });
+  }
+  // The phases go by their place, not their name: two of one name stay two.
+  const rules = { phases: list.map((p, i) => ({ kind: 'Study', work: p.work, name: `#${i}`, start: p.start, end: p.end, items: p.items })) };
+  const lines = stPlanTaskLists(rules, days, { units, exams });
+  const paperOf = (name) => { const u = name ? units.find((x) => x.name === name) : null; return u ? Number(u.id) || 0 : 0; };
+  const out = [];
+  for (const day of days) {
+    const words = lines.get(day.date) || [];
+    if (!words.length) continue;
+    const minutes = stTodayMinutes(words, day.planned);
+    words.forEach((w, i) => {
+      const t = stDayTaskFromWords(w);
+      out.push({ date: day.date, ord: i + 1, kind: t.kind, title: t.title, paperId: paperOf(t.paper), from: t.from, to: t.to, count: t.count, minutes: minutes[i] || 0, phase: Number(day.phase.slice(1)) || 0 });
+    });
+  }
+  return out;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 14: PROGRESS — the pure part
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -4193,7 +4504,12 @@ function stPlanCovered(work, texts) {
  * hours whose Phase is the phase's name. What the days that stand cover
  * counts as placed; the rest is shared by the other days by their hours.
  */
-function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), today = '' } = {}) {
+function stPlanTasks(rules, days, more = {}) {
+  return new Map([...stPlanTaskLists(rules, days, more)].map(([d, l]) => [d, l.join('; ')]));
+}
+
+/** As stPlanTasks, each date's tasks as a list: Map date → [task, task], in their order. */
+function stPlanTaskLists(rules, days, { units = [], exams = [], fixed = new Map(), today = '' } = {}) {
   const lines = new Map();
   const add = (date, text) => { if (text) lines.set(date, [...(lines.get(date) || []), text]); };
   const phases = (rules.phases || []).filter((p) => p.kind === 'Study' && p.work && p.start && p.end && p.start <= p.end);
@@ -4252,7 +4568,7 @@ function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), t
       });
     }
   }
-  return new Map([...lines].map(([d, l]) => [d, l.join('; ')]));
+  return lines;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -7077,6 +7393,165 @@ async function stRecDaySet(planId, date, change = {}) {
 async function stRecDayClear(planId, date) {
   await db.run('DELETE FROM st_plan_days WHERE plan_id = ? AND date = ?', [Number(planId) || 0, String(date)]);
   stRecordChanged('days');
+}
+
+/**
+ * Day Off, pressed: a day with hours becomes a day off (his, pinned), with
+ * its own hours kept under it; pressed again it has its hours back (the ones
+ * he set, else the week rule's), or, on a day the rule or a break gives no
+ * hours, the `hours` handed in (2 when none are). Returns the day as it now
+ * is (stDayEffective), or null when the plan is gone.
+ */
+async function stRecDayOffToggle(planId, date, hours = 2) {
+  const plan = await stRecPlan(planId);
+  if (!plan || !stPlanDateOf(date)) return null;
+  const eff = stDayEffective(plan, date);
+  const own = plan.days.get(date) || null;
+  if (!eff.off) await stRecDaySet(plan.id, date, { off: true });
+  else if (own && own.off) {
+    const under = stDayEffective({ ...plan, days: new Map([...plan.days].map(([d, v]) => (d === date ? [d, { ...v, off: false }] : [d, v]))) }, date);
+    // Nothing of his left on the day once it is on again: the row goes, and the week rule has the day back.
+    if (under.hours > 0 && (own.hours === null || own.hours === undefined) && !own.paperId) await stRecDayClear(plan.id, date);
+    else await stRecDaySet(plan.id, date, under.hours > 0 ? { off: false } : { off: false, hours: stPlanHours(hours) || 2 });
+  } else await stRecDaySet(plan.id, date, { off: false, hours: stPlanHours(hours) || 2 });
+  return stRecDay(plan.id, date);
+}
+
+/**
+ * New Plan: a plan made in the record, with its phases and the tasks laid on
+ * its days. `plan` is { subjectId, name, start, exam, studyDays, paperOrder
+ * }, `phases` [{ name, work, items, start, end }] in order, `tasks` what
+ * stNewPlanTasks gives. No canvas page or database is made. The tasks are
+ * Study's (not pinned), so Replan may move them. The plan and all of it are
+ * written together; returns the plan's id.
+ */
+async function stRecPlanCreate(plan, phases = [], tasks = []) {
+  const sid = Number(plan.subjectId) || 0;
+  const name = String(plan.name || '').replace(/\s+/g, ' ').trim();
+  const start = stPlanDateOf(plan.start); const exam = stPlanDateOf(plan.exam);
+  if (!sid || !name || !start || !exam || !(start < exam)) throw new Error('A plan needs a subject, a name, and an exam date after its start.');
+  const week = {};
+  for (const d of ST_PLAN_WEEKDAYS) { const h = stPlanHours((plan.studyDays || {})[d]); if (h > 0) week[d] = h; }
+  const at = stNow() || 1;
+  const res = await db.run(
+    'INSERT INTO st_plans (subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, paper_order_json, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [sid, name, at, start, exam, stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)), stJsonCol(week, '{}'), stJsonCol((plan.paperOrder || []).map(Number).filter(Boolean), '[]'), at],
+  );
+  const id = Number(res.lastInsertRowid);
+  const ops = [
+    ...phases.map((p, i) => ({ sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, ?, ?)', params: [id, String(p.name || 'Study'), String(p.work || ''), p.start, p.end, Math.max(0, Math.floor(stRecNum(p.items))), i] })),
+    ...tasks.map((t) => ({
+      sql: "INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'study', 0, COALESCE((SELECT id FROM st_plan_phases WHERE plan_id = ? AND ord = ?), 0), ?)",
+      params: [id, t.date, Number(t.paperId) || 0, stRecKind(t.kind), String(t.title || ''), Math.floor(stRecNum(t.from)), Math.floor(stRecNum(t.to)), Math.floor(stRecNum(t.count)), stRecMinutes(t.minutes), stRecNum(t.ord), id, Number(t.phase) || 0, at],
+    })),
+    { sql: "INSERT OR REPLACE INTO st_import (key, state, note, at) VALUES (?, 'done', '', ?)", params: [`plan:${id}`, at] },
+  ];
+  try { await db.runAll(ops); } catch (err) {
+    // Half a plan is no plan: what was written of it goes.
+    await db.runAll([...['st_tasks', 'st_plan_phases'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]).catch(() => {});
+    throw err;
+  }
+  await stRecKeptRead();
+  stRecordChanged('plan');
+  return id;
+}
+
+/** Add a break to a plan ({ name, start, end }, good as stBreakProblem reads it): his, so source 'user'. No task is moved for it. Returns its id, 0 when it is not a good break. */
+async function stRecBreakAdd(planId, draft) {
+  const id = Number(planId) || 0;
+  const b = stBreakOf(draft);
+  if (!id || !b.start || !b.end || b.end < b.start) return 0;
+  const res = await db.run("INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", [id, b.name, b.start, b.end]);
+  stRecordChanged('breaks');
+  return Number(res.lastInsertRowid);
+}
+
+/** Remove a break: its days have their hours again. No task is moved. */
+async function stRecBreakRemove(breakId) {
+  const res = await db.run('DELETE FROM st_plan_breaks WHERE id = ?', [Number(breakId) || 0]);
+  if (res.changes) stRecordChanged('breaks');
+  return Number(res.changes) > 0;
+}
+
+/**
+ * Put a paper on a day (`paperId` 0: take it off). The day is his (pinned)
+ * and names the paper; the paper's work comes to the day as stPinPaperPicks
+ * says, every task of it his from then on (placed_by 'user', pinned). Returns
+ * { pinned, moved, added } (how many tasks each), or null when the plan or
+ * the paper is gone.
+ */
+async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
+  const plan = await stRecPlan(planId);
+  if (!plan || !stPlanDateOf(date)) return null;
+  const pid = Number(paperId) || 0;
+  if (!pid) { await stRecDaySet(plan.id, date, { paperId: 0 }); return { pinned: 0, moved: 0, added: 0 }; }
+  const paper = await stRecPaper(pid);
+  if (!paper) return null;
+  const picks = stPinPaperPicks(plan, await stRecTasksBetween(plan.id), date, paper, today);
+  await stRecDaySet(plan.id, date, { paperId: pid });
+  const at = stNow();
+  if (picks.pin.length) await db.runAll(picks.pin.map((id) => ({ sql: "UPDATE st_tasks SET placed_by = 'user', pinned = 1, updated_at = ? WHERE id = ?", params: [at, id] })));
+  for (const id of picks.move) await stRecTaskMove(id, date);
+  if (picks.add) await stRecTaskAdd(plan.id, date, picks.add);
+  stRecordChanged('tasks');
+  return { pinned: picks.pin.length, moved: picks.move.length, added: picks.add ? 1 : 0 };
+}
+
+// ── Replan and its Undo ─────────────────────────────────────────────────────
+
+/** What a replan of a plan would do now (stReplan), with the plan and its tasks: { plan, tasks, moves, left }, or null with no plan. */
+async function stRecReplanPreview(planId, today = stPlanToday()) {
+  const plan = await stRecPlan(planId);
+  if (!plan) return null;
+  const tasks = await stRecTasksBetween(plan.id);
+  return { plan, tasks, ...stReplan(plan, tasks, today) };
+}
+
+/**
+ * Replan, confirmed: the moves worked out again from the record as it is now
+ * and written together with what Undo needs (st_plan_undo, one row a plan:
+ * each moved task as it was). Only Study's own tasks move, and they stay
+ * Study's. Returns how many moved.
+ */
+async function stRecReplanApply(planId, today = stPlanToday()) {
+  const p = await stRecReplanPreview(planId, today);
+  if (!p || !p.moves.length) return 0;
+  const at = stNow() || 1;
+  const snapshot = stReplanSnapshot(p.tasks, p.moves, today);
+  await db.runAll([
+    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [p.plan.id, `Replan of ${stHomeDate(today)}`, JSON.stringify(snapshot), at] },
+    ...p.moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })),
+  ]);
+  stRecordChanged('tasks');
+  return p.moves.length;
+}
+
+/** The replan a plan can still undo: { label, at, tasks (how many it moved) }, or null. */
+async function stRecUndoOf(planId) {
+  const r = await db.get('SELECT label, snapshot_json, at FROM st_plan_undo WHERE plan_id = ?', [Number(planId) || 0]);
+  if (!r) return null;
+  const snap = stParseJson(r.snapshot_json, null);
+  return { label: r.label || 'Replan', at: stRecNum(r.at), tasks: snap && Array.isArray(snap.tasks) ? snap.tasks.length : 0 };
+}
+
+/**
+ * Undo the last replan: every task it moved goes back exactly as it was (its
+ * day, place, who placed it, its pin, where it was carried from), except one
+ * he has moved, pinned or removed since, which is his now. The replan is then
+ * no longer kept. Returns how many went back, or null when none is kept.
+ */
+async function stRecReplanUndo(planId) {
+  const id = Number(planId) || 0;
+  const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [id]);
+  if (!r) return null;
+  const back = stReplanRestores(stParseJson(r.snapshot_json, null), await stRecTasksBetween(id));
+  const at = stNow();
+  await db.runAll([
+    ...back.map((t) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, placed_by = ?, pinned = ?, carried_from = ?, updated_at = ? WHERE id = ?', params: [t.date, t.ord, t.placedBy, t.pinned, t.carriedFrom, at, t.id] })),
+    { sql: 'DELETE FROM st_plan_undo WHERE plan_id = ?', params: [id] },
+  ]);
+  stRecordChanged('tasks');
+  return back.length;
 }
 
 // ── Tasks ───────────────────────────────────────────────────────────────────
@@ -22358,6 +22833,10 @@ export const __testables = {
   stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove, stRecTaskKeep, stRecTaskRestore,
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
   stRecordImport, stRecImportUpgradeOp, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
+  // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
+  stWeekLine, stWeekLineWords, stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanCounts, stNewPlanStudyDays, stNewPlanPhases, stNewPlanTasks, stPlanTaskLists,
+  stRecDayOffToggle, stRecPlanCreate, stRecBreakAdd, stRecBreakRemove, stRecPinPaper, stRecReplanPreview, stRecReplanApply, stRecUndoOf, stRecReplanUndo,
   // 18-home-model, 61-paper-card, 61-home: Home, drawn from the record
   stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeExamLine, stHomeWeekHours, stHomePhaseSpans, stHomeWeeks, stHomeStrip, stHomeDayLine, stHomeRows, stHomeFrom, stHomeClosed, stHomeSoFar,
   stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stHomeHas, stHomeUnitsOf, stHomeOpenTaskNow, stHomeRemoveTask, stHomeMinutesWords, stWorkHolders, stWorkCanOpen, stWorkOpen, stPaperOpenTool, _stProgressProviders, stLandsOnHome, stIsStudyEditor, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,

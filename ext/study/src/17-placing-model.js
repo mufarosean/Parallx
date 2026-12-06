@@ -98,7 +98,12 @@ function stPlanCovered(work, texts) {
  * hours whose Phase is the phase's name. What the days that stand cover
  * counts as placed; the rest is shared by the other days by their hours.
  */
-function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), today = '' } = {}) {
+function stPlanTasks(rules, days, more = {}) {
+  return new Map([...stPlanTaskLists(rules, days, more)].map(([d, l]) => [d, l.join('; ')]));
+}
+
+/** As stPlanTasks, each date's tasks as a list: Map date → [task, task], in their order. */
+function stPlanTaskLists(rules, days, { units = [], exams = [], fixed = new Map(), today = '' } = {}) {
   const lines = new Map();
   const add = (date, text) => { if (text) lines.set(date, [...(lines.get(date) || []), text]); };
   const phases = (rules.phases || []).filter((p) => p.kind === 'Study' && p.work && p.start && p.end && p.start <= p.end);
@@ -157,5 +162,5 @@ function stPlanTasks(rules, days, { units = [], exams = [], fixed = new Map(), t
       });
     }
   }
-  return new Map([...lines].map(([d, l]) => [d, l.join('; ')]));
+  return lines;
 }
