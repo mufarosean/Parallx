@@ -169,12 +169,21 @@ try {
   await page.keyboard.press('Alt+ArrowUp'); await wait(700);
   const o2 = await rows();
   check('3 Alt+ArrowUp puts it back; once more at the top changes nothing and says it is first', JSON.stringify(o2) === JSON.stringify(o0) && (await said()).some((s) => /is first/.test(s)), { after: o2, said: await said() });
-  // Alt+Arrow from the minutes field of a row too.
-  await tabTo((f) => /Minutes for/.test(f.name));
+  // Alt+Arrow from the minutes field of a row too. A row's minutes are a button ("N minutes, change")
+  // that swaps in the field when pressed (since 2d3a67ce): Tab to it, Enter, then the field has the focus.
+  const showMin = await tabTo((f) => /study\.home\.minutes\.show\./.test(f.id) || /minutes, change$/.test(f.name));
+  await page.keyboard.press('Enter'); await wait(400);
   const fm = await focused();
+  const fmTag = await page.evaluate(() => document.activeElement?.tagName);
+  // After the move the focus is on the same row's minutes: the field still, or the button it closed to.
+  const rowOfMinutes = (f) => (/study\.home\.minutes\.(?:show\.)?(\d+)$/.exec(f?.id || '') || [])[1] || '';
+  const sameRowMinutes = (a, b) => !!rowOfMinutes(a) && rowOfMinutes(a) === rowOfMinutes(b);
+  const minutesOf = () => tasksDb().filter((t) => t.date === today).map((t) => [t.id, t.minutes_planned, t.minutes_done]).sort((x, y) => x[0] - y[0]);
+  const minutesWas = minutesOf();
+  note('the minutes button pressed by Enter, and where the focus went', { button: showMin?.name, focus: fm?.name, id: fm?.id, tag: await page.evaluate(() => document.activeElement?.tagName) });
   await page.keyboard.press('Alt+ArrowDown'); await wait(700);
   const o3 = await rows(); const fm2 = await focused();
-  check('3 Alt+ArrowDown from a row\'s minutes field moves that row and leaves its minutes as they were', o3[1] === o2[0] && fm2?.name === fm?.name, { after: o3, focusBefore: fm?.name, focusAfter: fm2?.name, value: await page.evaluate(() => document.activeElement?.value) });
+  check('3 Alt+ArrowDown from a row\'s minutes field moves that row and leaves its minutes as they were', o3[1] === o2[0] && /^INPUT$/.test(fmTag) && sameRowMinutes(fm, fm2) && JSON.stringify(minutesOf()) === JSON.stringify(minutesWas), { after: o3, focusBefore: fm?.name, focusAfter: fm2?.name, minutesBefore: minutesWas, minutesAfter: minutesOf() });
 
   // 4. The row menu by keys.
   await focusHead();
