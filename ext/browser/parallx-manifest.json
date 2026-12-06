@@ -127,6 +127,11 @@
             "default": true,
             "description": "Show your starred pages as a row of chips under the address bar."
           },
+          "browser.menusAbovePage": {
+            "type": "boolean",
+            "default": true,
+            "description": "Draw the page's menus above the live page. Off: while a menu is open the page is replaced by a still picture of itself (the earlier way; use it only if menus over a page do not draw correctly on this machine)."
+          },
           "browser.openLinksInApp": {
             "type": "boolean",
             "default": true,

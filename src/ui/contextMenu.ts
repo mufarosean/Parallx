@@ -73,6 +73,11 @@ export interface IContextMenuOptions {
   readonly anchorPosition?: 'below' | 'above' | 'right' | 'right-end' | 'left';
   /** Whether to auto-select the first item. Default false. */
   readonly autoSelectFirst?: boolean;
+  /**
+   * False: focus still moves into the menu, but no row is armed until an arrow key
+   * (a menu opened by the mouse over a web page, as a browser's is: Enter runs nothing). Default true.
+   */
+  readonly armFirst?: boolean;
   /** The menu's name in the scene (docs/SELF_DESCRIBING_UI_DESIGN.md); 'Menu' when absent. */
   readonly label?: string;
   /** Additional CSS class(es) for the root element. */
@@ -207,7 +212,7 @@ export class ContextMenu extends Disposable {
     if (this._focusRows) {
       const first = this._getEnabledIndices()[0];
       if (this._highlightIndex >= 0) this._itemEls[this._highlightIndex]?.focus({ preventScroll: true });
-      else if (first !== undefined) this._highlight(first);
+      else if (first !== undefined && _options.armFirst !== false) this._highlight(first);
     }
 
     // A pointer that LEAVES the menu un-arms it: merely grazing a row on

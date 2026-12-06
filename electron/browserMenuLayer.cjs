@@ -19,14 +19,15 @@
 
 const path = require('path');
 
-function createMenuLayer({ ipcMain, WebContentsView, getMainWindow, send }) {
+function createMenuLayer({ ipcMain, WebContentsView, getMainWindow, send, isActive, focusPage }) {
   let view = null;
   let whenReady = null;
   let markReady = null;
   let token = 0;
-  let open = null; // { token, focusBack(), shown }
+  let open = null; // { token, focusBack(), shown(), selected }
   let listening = false;
   let onResize = null;
+  let sizeShown = '';
   let resized = null;
   const alive = () => !!view && !view.webContents.isDestroyed();
   const fromLayer = (e) => alive() && e.sender === view.webContents;
@@ -36,20 +37,29 @@ function createMenuLayer({ ipcMain, WebContentsView, getMainWindow, send }) {
     if (!win || win.isDestroyed() || !alive()) return;
     const [width, height] = win.getContentSize();
     view.setBounds({ x: shown ? 0 : -width - 4096, y: 0, width, height });
-    if (shown) win.contentView.addChildView(view); // again: above every page view added since
+    if (!shown) return false;
+    win.contentView.addChildView(view); // again: above every page view added since
+    // Out of sight the document is not laid out at the window's size: the first showing, and the
+    // first after the window changed size, resizes it. It is told, so it draws the menu after that
+    // (a menu closes when its window is resized).
+    const size = `${width}x${height}`;
+    const resized = size !== sizeShown;
+    sizeShown = size;
+    return resized;
   }
   function finish(t) {
     if (!open || open.token !== t) return;
     const was = open; open = null;
     place(false);
     try { was.focusBack(); } catch { /* the page or the window is gone */ }
-    send('browser:menu:event', { type: 'close', token: t });
+    // One event, after the keyboard is back: the choice (if any) runs with focus where the menu found it.
+    send('browser:menu:event', { type: 'close', token: t, selected: was.selected || null });
   }
   function listen() {
     if (listening) return;
     listening = true;
     ipcMain.on('menu-layer:ready', (e) => { if (fromLayer(e) && markReady) markReady(true); });
-    ipcMain.on('menu-layer:select', (e, t, id) => { if (fromLayer(e) && open && open.token === t) send('browser:menu:event', { type: 'select', token: t, id: String(id) }); });
+    ipcMain.on('menu-layer:select', (e, t, id) => { if (fromLayer(e) && open && open.token === t) open.selected = String(id); });
     ipcMain.on('menu-layer:closed', (e, t) => { if (fromLayer(e)) finish(t); });
     ipcMain.on('menu-layer:shown', (e, t) => { if (fromLayer(e) && open && open.token === t && open.shown) open.shown(); });
   }
@@ -93,9 +103,9 @@ function createMenuLayer({ ipcMain, WebContentsView, getMainWindow, send }) {
     const t = ++token;
     try { view.webContents.setZoomFactor(win.webContents.getZoomFactor()); } catch { /* keeps its own */ }
     const drawn = new Promise((resolve) => { open = { token: t, focusBack, shown: resolve }; setTimeout(resolve, 500); });
-    place(true);
+    const resized = place(true);
     view.webContents.focus();
-    view.webContents.send('menu-layer:show', { ...request, token: t });
+    view.webContents.send('menu-layer:show', { ...request, token: t, resized });
     await drawn;
     return open && open.token === t ? { token: t } : null;
   }
@@ -107,9 +117,23 @@ function createMenuLayer({ ipcMain, WebContentsView, getMainWindow, send }) {
       try { if (!view.webContents.isDestroyed()) view.webContents.close(); } catch { /* gone */ }
     }
     try { if (resized && onResize && !resized.isDestroyed()) resized.removeListener('resize', onResize); } catch { /* gone */ }
-    view = null; whenReady = null; markReady = null; open = null; onResize = null; resized = null;
+    view = null; whenReady = null; markReady = null; open = null; onResize = null; resized = null; sizeShown = '';
   }
-  return { ensure, show, hide, destroy, isOpen: () => !!open };
+  // The pane's calls (browser.view('menu', tabId, method, payload); the bridge has checked the caller
+  // is the app window). Nothing is made until the Browser is on and asks.
+  const methods = {
+    menu: async (tabId, method, payload) => {
+      const win = getMainWindow();
+      if (!win || win.isDestroyed() || !isActive()) return null;
+      const p = payload || {};
+      if (method === 'warm') return ensure();
+      if (method === 'hide') { hide(p.token); return true; }
+      if (method === 'focusApp') { win.webContents.focus(); return true; } // a choice that put the keyboard in the pane's own controls
+      if (method !== 'show' || !p.request || !Array.isArray(p.request.items)) return null;
+      return show(p.request, () => { if (p.focus === 'page') focusPage(tabId); else win.webContents.focus(); });
+    },
+  };
+  return { methods, ensure, show, hide, destroy, isOpen: () => !!open };
 }
 
 module.exports = { createMenuLayer };

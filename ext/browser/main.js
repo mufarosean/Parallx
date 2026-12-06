@@ -28,6 +28,7 @@ import { INTERNAL_PAGES, NEWTAB, displayUrl, hostOf, isLocalHost, isWebUrl, pars
 import { fmtBytes, fmtDay, fmtTime, fmtWhen } from './format.js';
 import { showHistoryOnce } from './history-once.js';
 import { browserTabLabel, nameBrowserTab } from './tab-title.js';
+import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
@@ -176,8 +177,18 @@ function iconBtn(name, title, onClick, className, id, command) {
 // Items are { label, handler, danger, disabled } or { separator: true }; the
 // anchor is the element the menu belongs to or a point.
 let _openMenu = null;
-function showMenu(anchor, items, onClose) {
+let _layerMenus = null;
+// Over a web page the menu is drawn above the page (menu-layer.js) and the page is left alone. Where
+// that cannot be done (an older bridge, the setting off), the pane shows a still picture of the page
+// and the workbench draws the menu over it: opts.picture is { open, close } for that.
+/** The pane whose menu is (or was last) above its page: the menu goes when that page stops showing. */
+let _menuOwner = null;
+async function showMenu(anchor, items, opts = {}) {
   dismissMenu();
+  if (!_layerMenus) _layerMenus = createLayerMenus(bridge());
+  if (opts.overPage && cfg('menusAbovePage', true)) { _menuOwner = opts.owner || null; if (await _layerMenus.show(anchor, items, opts)) return; }
+  if (opts.picture) void opts.picture.open();
+  const onClose = opts.picture ? opts.picture.close : opts.onClose;
   const entries = items.map((it) => it.separator ? { separator: true } : {
     label: it.label,
     danger: !!it.danger,
@@ -196,6 +207,7 @@ function showMenu(anchor, items, onClose) {
 function dismissMenu() {
   const m = _openMenu;
   _openMenu = null;
+  if (_layerMenus) _layerMenus.hide();
   if (m) m.dispose();
 }
 
@@ -471,8 +483,7 @@ function createPagePane(container, input, opts = {}) {
     h.entries.forEach((en, i) => { if (back ? i < h.index : i > h.index) rows.push({ label: (en.title || en.url || '').slice(0, 70) || en.url, handler: () => { if (pane.isAgent) agentUserDrove(pane); V('goToIndex', pane.tabId, i).catch(() => {}); if (!pane.viewVisible) showOnly('view'); } }); });
     if (back) rows.reverse();
     if (!rows.length) return;
-    void overlayOpen();
-    showMenu(btn, rows.slice(0, 15), overlayClose);
+    void showMenu(btn, rows.slice(0, 15), menuOver(false, back ? 'Back' : 'Forward'));
   };
   for (const [btn, back] of [[backBtn, true], [fwdBtn, false]]) { btn.setAttribute('aria-haspopup', 'menu'); btn.addEventListener('contextmenu', (e) => { e.preventDefault(); void historyMenu(btn, back); }); }
   root.appendChild(toolbar);
@@ -665,6 +676,8 @@ function createPagePane(container, input, opts = {}) {
         const r = await V('create', pane.tabId, partitionKind, { background: pane.pageColor || surfaceColor() });
         if (pane.disposed) return false;
         pane.hasView = true;
+        if (!_layerMenus) _layerMenus = createLayerMenus(bridge());
+        if (cfg('menusAbovePage', true)) _layerMenus.warm(); // loaded now, so the first menu is not the slow one
         pane.wcId = r.webContentsId;
         _panesByWc.set(pane.wcId, pane);
         applyPageTheme(pane);
@@ -693,6 +706,11 @@ function createPagePane(container, input, opts = {}) {
   function coveredBy(r) {
     const inset = 5;
     if (r.width <= 2 * inset || r.height <= 2 * inset) return false;
+    // A menu is small enough to fall between the sampled points (a tab's own menu hangs into the top of the page).
+    for (const m of document.querySelectorAll('[role="menu"]')) {
+      const q = content.contains(m) ? null : m.getBoundingClientRect();
+      if (q && q.width > 0 && q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom) return true;
+    }
     for (let i = 0; i < 4; i++) {
       for (let j = 0; j < 4; j++) {
         const x = r.left + inset + ((r.width - 2 * inset) * i) / 3;
@@ -731,6 +749,8 @@ function createPagePane(container, input, opts = {}) {
     const rectKey = `${r.left},${r.top},${r.width},${r.height}`;
     if (displayed && rectKey !== lastRectKey) { lastRectKey = rectKey; insets = sashInsets(r); }
     const wantsView = displayed && pane.viewVisible && !document.hidden;
+    if (pane.wasWanted && !wantsView && _menuOwner === pane) { _menuOwner = null; dismissMenu(); } // another tab took the pane's place: its menu is not left over that tab
+    pane.wasWanted = wantsView;
     if (wantsView && pane.overlays === 0 && !pane.covered && coveredBy(r)) { pane.covered = true; void overlayOpen(); }
     else if (pane.covered && pane.overlays > 0 && (!wantsView || !coveredBy(r))) { pane.covered = false; overlayClose(); }
     const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible: wantsView, parked: pane.overlays > 0 };
@@ -742,6 +762,8 @@ function createPagePane(container, input, opts = {}) {
   }
   rafId = requestAnimationFrame(tick);
   // Overlays over the page area: a still picture of the page, the live view out of sight (overlay.js).
+  // A menu of the pane's: above the live page when one is showing, else (or as the fallback) over the picture.
+  const menuOver = (fromPage, label) => ({ overPage: pane.hasView && pane.viewVisible, picture: { open: overlayOpen, close: overlayClose }, tabId: pane.tabId, fromPage, label, owner: pane });
   const overlay = createPageOverlay({ ui: _api.ui, content, pane, snapshot: () => V('snapshot', pane.tabId) });
   const overlayOpen = () => overlay.open(); const overlayClose = () => overlay.close();
   function waitLoad(timeoutMs) {
@@ -1115,8 +1137,7 @@ function createPagePane(container, input, opts = {}) {
   const keepsPrivate = () => isPrivate || (!!pane.isAgent && _agentPrivate.has(instanceId));
   function showPageMenu(anchor) {
     const web = isWebUrl(pane.url);
-    void overlayOpen();
-    showMenu(anchor, [
+    void showMenu(anchor, [
       { label: 'New Tab', handler: () => openTab(undefined, { private: keepsPrivate() }) },
       ...(isPrivate ? [{ label: 'New Regular Tab', handler: () => openTab() }] : [{ label: 'New Private Tab', handler: () => openTab(undefined, { private: true }) }]),
       { separator: true },
@@ -1139,7 +1160,7 @@ function createPagePane(container, input, opts = {}) {
       { label: 'Reopen Closed Tab', handler: () => reopenClosedTab(), disabled: !_closedTabs.length },
       { separator: true },
       { label: 'Clear Browsing Data', danger: true, handler: () => clearBrowsingData() },
-    ], overlayClose);
+    ], menuOver(false, 'Page Menu'));
   }
   function printPage() { if (pane.hasView && isWebUrl(pane.url)) V('print', pane.tabId).catch(() => {}); }
   function saveFailed(err) { _api.window.showErrorMessage('Could not save: ' + (err && err.message || err)); }
@@ -1157,8 +1178,7 @@ function createPagePane(container, input, opts = {}) {
     });
     const r = content.getBoundingClientRect();
     const vr = pane.viewRect || { x: 0, y: 0 };
-    void overlayOpen();
-    showMenu({ x: r.left + vr.x + (p.x || 0), y: r.top + vr.y + (p.y || 0) }, items, overlayClose);
+    void showMenu({ x: r.left + vr.x + (p.x || 0), y: r.top + vr.y + (p.y || 0) }, items, { ...menuOver(true, 'Page'), armFirst: !!p.byKey }); // by mouse: Enter runs nothing until an arrow key, as in a browser
   }
   function sendToChat() {
     if (!isWebUrl(pane.url)) return;
@@ -2020,6 +2040,7 @@ export async function activate(api, context) {
 
 export function deactivate() {
   pushInAppLinks(false);
+  if (_layerMenus) { _layerMenus.dispose(); _layerMenus = null; }
   try { if (_unsubscribeBridge) _unsubscribeBridge(); } catch { /* ignore */ }
   _unsubscribeBridge = null;
   const b = bridge();

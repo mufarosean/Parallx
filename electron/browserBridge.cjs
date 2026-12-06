@@ -357,7 +357,7 @@ function setupBrowserBridge(ipcMain, opts) {
       void loadLists(false);
       listTimer = setInterval(() => { void loadLists(false); }, LIST_CHECK_MS);
       listTimer.unref?.();
-    } else if (!on && active) { pageActions.methods.forgetClosed(); // turned off: closed tabs are forgotten
+    } else if (!on && active) { pageActions.methods.forgetClosed(); menuLayer.destroy(); // turned off: closed tabs are forgotten, the menu layer goes
       active = false;
       if (listTimer) clearInterval(listTimer);
       listTimer = null;
@@ -623,7 +623,7 @@ function setupBrowserBridge(ipcMain, opts) {
       zoomFactor: Math.round(wc.getZoomFactor() * 100) / 100,
     };
   };
-
+  const menuLayer = require('./browserMenuLayer.cjs').createMenuLayer({ ipcMain, WebContentsView, getMainWindow, send, isActive: () => active, focusPage: (tabId) => { const r = views.get(tabId); if (r && !r.wc.isDestroyed()) r.wc.focus(); } });
   const scrollKeeper = createScrollKeeper(BRIDGE_WORLD_ID);
   const describeView = (rec) => ({ tabId: rec.tabId, webContentsId: rec.wc.id, kind: rec.kind, private: !!rec.private, owned: !!rec.owned, crashed: rec.crashed || null, ...navState(rec.wc) });
   const emitView = (rec, type, payload) => send('browser:view:event', { tabId: rec.tabId, type, ...(payload || {}) });
@@ -637,9 +637,9 @@ function setupBrowserBridge(ipcMain, opts) {
     // sight, so it is back with its picture at once. rec.attached still means "the user can see it" (the assistant waits for that).
     if (bounds) {
       if (!rec.added) { win.contentView.addChildView(rec.view); rec.added = true; }
-      rec.view.setBounds(rec.parked ? { ...bounds, x: -bounds.width - 4096 } : bounds);
+      rec.view.setBounds(rec.parked && !rec.fullscreen ? { ...bounds, x: -bounds.width - 4096 } : bounds); // full screen is never parked
     } else if (rec.added) { try { win.contentView.removeChildView(rec.view); } catch { /* already gone */ } rec.added = false; }
-    rec.attached = !!bounds && !rec.parked;
+    rec.attached = !!bounds && !(rec.parked && !rec.fullscreen);
   }
   // Between two documents the compositor shows the view's own background
   // until the new page first paints. Chromium's default is white, which in a
@@ -726,7 +726,7 @@ function setupBrowserBridge(ipcMain, opts) {
       if (rec.kind === 'agent' && !rec.fullscreen) return;
       rec.fullscreen = false; applyBounds(rec); emitView(rec, 'fullscreen', { on: false });
     });
-    wc.on('context-menu', (_e, p) => emitView(rec, 'context-menu', { params: { x: p.x, y: p.y, linkURL: p.linkURL, srcURL: p.srcURL, mediaType: p.mediaType, selectionText: p.selectionText, isEditable: p.isEditable, pageURL: p.pageURL, frameURL: p.frameURL, hasImageContents: !!p.hasImageContents, editFlags: p.editFlags || {}, mediaFlags: p.mediaFlags || {}, misspelledWord: p.misspelledWord || '', dictionarySuggestions: Array.isArray(p.dictionarySuggestions) ? p.dictionarySuggestions.slice(0, 5) : [] } }));
+    wc.on('context-menu', (_e, p) => emitView(rec, 'context-menu', { params: { x: p.x, y: p.y, byKey: p.menuSourceType === 'keyboard', linkURL: p.linkURL, srcURL: p.srcURL, mediaType: p.mediaType, selectionText: p.selectionText, isEditable: p.isEditable, pageURL: p.pageURL, frameURL: p.frameURL, hasImageContents: !!p.hasImageContents, editFlags: p.editFlags || {}, mediaFlags: p.mediaFlags || {}, misspelledWord: p.misspelledWord || '', dictionarySuggestions: Array.isArray(p.dictionarySuggestions) ? p.dictionarySuggestions.slice(0, 5) : [] } }));
     // The page has keyboard focus when the user is in it; the browser's own
     // chords still have to reach the workbench dispatcher.
     wc.on('before-input-event', (e, input) => {
@@ -786,7 +786,7 @@ function setupBrowserBridge(ipcMain, opts) {
   }
   const pageActions = createPageActions({ dialog, policy, getMainWindow, downloadDir, liveView, BRIDGE_WORLD_ID });
   const VIEW_METHODS = {
-    ...pageActions.methods,
+    ...pageActions.methods, ...menuLayer.methods,
     create: (tabId, kind, opts) => viewCreate(tabId, kind, opts),
     background: (tabId, color) => {
       const rec = liveView(tabId);
