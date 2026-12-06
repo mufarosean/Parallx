@@ -111,18 +111,21 @@ const stPlanWeekDates = (w) => stBreakSpanWords(w.monday, w.sunday);
  * once. Returns the lines by week number: { section, head, name, dates,
  * papers, figure, line }.
  */
+let _stPlanPhaseSeq = 0;
 function stPlanWeekRows(host, p, groups, o = {}) {
   const out = new Map();
   host.replaceChildren();
   for (const g of groups) {
     const sec = p.block(host, 'st-plan__phase');
-    if (g.heading) p.block(sec, 'st-plan__phaseh', { text: g.heading, attrs: { role: 'heading', 'aria-level': '2' } });
-    const ul = p.block(sec, 'st-plan__weeks', { attrs: { role: 'list', 'aria-label': g.phase ? `Weeks of ${g.phase}` : 'Weeks' } });
+    // The list is named by its heading: the phase is said once.
+    const hid = `st-plan-phase-${++_stPlanPhaseSeq}`;
+    if (g.heading) p.block(sec, 'st-plan__phaseh', { text: g.heading, attrs: { role: 'heading', 'aria-level': '2', id: hid } });
+    const ul = p.block(sec, 'st-plan__weeks', { attrs: { role: 'list', ...(g.heading ? { 'aria-labelledby': hid } : { 'aria-label': 'Weeks' }) } });
     for (const w of g.weeks) {
       const section = p.block(ul, 'st-plan__week', { attrs: { role: 'listitem' } });
       const head = p.block(section, 'st-plan__weekhead');
       const name = o.weekHead ? o.weekHead(head, w) : p.block(head, 'st-plan__weekname', { tag: 'span', text: `Week ${w.n}` });
-      const s = { section, head, name, dates: p.block(head, 'st-plan__weekdates', { tag: 'span' }), papers: p.block(head, 'st-plan__weekpapers', { tag: 'span' }), figure: p.block(head, 'st-plan__weekhours', { tag: 'span' }), line: p.block(head, 'st-plan__weekline st-plan__weekline--over', { tag: 'span' }) };
+      const s = { section, head, name, dates: p.block(head, 'st-plan__weekdates', { tag: 'span' }), papers: p.block(head, 'st-plan__weekpapers', { tag: 'span' }), figure: p.block(head, 'st-plan__weekhours', { tag: 'span' }), line: p.block(head, 'st-plan__weekline', { tag: 'span' }) };
       out.set(w.n, s);
       if (o.fill) stPlanWeekFill(s, w);
     }
@@ -130,21 +133,22 @@ function stPlanWeekRows(host, p, groups, o = {}) {
   return out;
 }
 
-/** A week's line, in words: its dates, papers and time off, its hours, and how far over its work is (nothing when it is not). */
+/** A week's line, in words: its dates, papers and time off, its hours, and its work against its hours from today on ("5 h to spare", "1 h over: …"); a week gone by says none. */
 function stPlanWeekFill(s, w) {
   s.section.classList.toggle('st-plan__week--now', !!w.now);
   s.dates.textContent = stPlanWeekDates(w);
   s.papers.textContent = [w.papers.join(', '), ...w.breaks.map((b) => `off: ${b}`)].filter(Boolean).join(' · ');
   s.figure.textContent = w.figure;
   const over = !!w.line && w.line.spare < 0;
-  s.line.textContent = over ? `${stWeekLineWords(w.line)}: ${stWeekLineDetail(w.line)}` : '';
-  s.line.hidden = !over;
+  s.line.textContent = !w.line ? '' : over ? `${stWeekLineWords(w.line)}: ${stWeekLineDetail(w.line)}` : stWeekLineWords(w.line);
+  s.line.hidden = !w.line;
+  s.line.classList.toggle('st-plan__weekline--over', over);
 }
 
 /** The whole plan's spare hours in words, from today to the exam. */
 function stPlanSpareWords(s) {
-  if (s.spare < 0) return `The work not ticked is ${stHomeNum(-s.spare)} h more than the ${stHomeNum(s.hours)} h left to the exam.`;
-  return `${stHomeNum(s.hours)} h left to the exam, ${stHomeNum(s.spare)} h of them to spare.`;
+  if (s.spare < 0) return `${stHomeNum(-s.spare)} h over: the work not ticked is more than the ${stHomeNum(s.hours)} h left to the exam.`;
+  return `${stHomeNum(s.spare)} h to spare of the ${stHomeNum(s.hours)} h left to the exam.`;
 }
 
 async function renderPlan(host, route, ctx) {
@@ -160,7 +164,7 @@ async function renderPlan(host, route, ctx) {
   const main = block(inner, 'st-home__main');
   const undoHost = block(main, 'st-plan__undo');
   const about = block(main, 'st-plan__about');
-  const setHost = block(about, 'st-plan__group', { attrs: { role: 'group', 'aria-label': 'Settings of the plan' } });
+  const setHost = block(about, 'st-plan__group', { attrs: { role: 'group', 'aria-label': 'The whole plan' } });
   const breaksHost = block(about, 'st-plan__group', { attrs: { role: 'group', 'aria-label': 'Time off' } });
   const weeksHost = block(main, 'st-plan__phases');
   // The day shown: one card, moved under the week it is in.
@@ -178,7 +182,6 @@ async function renderPlan(host, route, ctx) {
   let open = null;
   let secs = new Map();
   const tools = { owned: [], hours: null, off: null, words: null, paper: null, labels: [] };
-  const sets = { owned: [], exam: null, days: {}, spare: null, spareHost: null };
   const weekOf = (date) => stDayWeekOf(data.plan.start, data.plan.exam, date).n;
 
   let schedule = () => {};
@@ -197,7 +200,7 @@ async function renderPlan(host, route, ctx) {
   };
   _stPlanPanes.set(rows.key, { pane: page, planId: () => (data && data.state === 'plan' ? data.plan.id : 0), toggleWeek });
   const disposeStrips = () => { for (const s of secs.values()) if (s.strip) s.strip.dispose(); };
-  ctx.add({ dispose: () => { _stPlanPanes.delete(rows.key); for (const d of [...tools.owned, ...sets.owned]) d.dispose(); disposeStrips(); } });
+  ctx.add({ dispose: () => { _stPlanPanes.delete(rows.key); for (const d of tools.owned) d.dispose(); disposeStrips(); } });
 
   // ── The parts ──
   const drawHead = () => {
@@ -222,41 +225,16 @@ async function renderPlan(host, route, ctx) {
     } else if (held) { const b = head.querySelector('[aria-current="page"]') || head.querySelector('button'); if (b) b.focus({ preventScroll: true }); }
   };
 
-  /** The plan's settings, made once a plan: the exam date, the hours of each day of the week, and the hours to spare over the whole plan. A change moves no task. */
-  const buildSettings = () => {
-    for (const d of sets.owned) d.dispose();
-    sets.owned = [];
+  /** The whole plan against its work: the hours to spare from today to the exam, with Replan… when there are none, and Plan Settings… (the exam date, the hours of each weekday, the time off). */
+  const drawSpare = (spare) => {
+    const held = setHost.contains(document.activeElement) ? (document.activeElement.getAttribute('data-px-id') || '') : '';
     setHost.replaceChildren();
-    const plan = data.plan;
-    block(setHost, 'st-plan__grouph', { text: 'Settings', attrs: { role: 'heading', 'aria-level': '2' } });
-    const exam = block(setHost, 'st-plan__setrow');
-    block(exam, 'st-plan__toollabel', { tag: 'span', text: 'Exam date', attrs: { 'aria-hidden': 'true' } });
-    sets.exam = ui.createDateField(exam, { id: 'study.plan.set.exam', label: 'Exam date', value: plan.exam, onChange: async (v) => {
-      const ok = await _api.commands.executeCommand('study.plan.setExam', { planId: plan.id, exam: v });
-      if (!ok && data && data.state === 'plan') sets.exam.value = data.plan.exam;
-    } });
-    sets.owned.push(sets.exam);
-    const week = block(setHost, 'st-ask__week', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
-    block(week, 'st-plan__toollabel', { text: 'Hours on each day of the week' });
-    const grid = block(week, 'st-ask__days');
-    ST_PLAN_WEEKDAYS.forEach((d, i) => {
-      const cell = block(grid, 'st-ask__dayfield');
-      block(cell, 'st-ask__label', { tag: 'span', text: d, attrs: { 'aria-hidden': 'true' } });
-      sets.days[d] = ui.createNumberField(cell, { id: `study.plan.set.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, onChange: (v) => run('study.plan.setWeekday', { planId: plan.id, day: d, hours: v === null ? 0 : v }) });
-      sets.owned.push(sets.days[d]);
-    });
-    sets.spareHost = block(setHost, 'st-plan__spare');
-  };
-
-  const drawSettings = (spare) => {
-    const plan = data.plan;
-    if (sets.exam.element !== document.activeElement) sets.exam.value = plan.exam;
-    for (const d of ST_PLAN_WEEKDAYS) if (sets.days[d].input !== document.activeElement) sets.days[d].value = stPlanHours((plan.studyDays || {})[d]) || null;
-    const held = sets.spareHost.contains(document.activeElement);
-    sets.spareHost.replaceChildren();
-    block(sets.spareHost, `st-plan__sparewords${spare.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
-    if (spare.spare < 0) ui.createButton(sets.spareHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: plan.id }] });
-    else if (held) sets.exam.element.focus();
+    block(setHost, 'st-plan__grouph', { text: 'The whole plan', attrs: { role: 'heading', 'aria-level': '2' } });
+    const line = block(setHost, 'st-plan__spare');
+    block(line, `st-plan__sparewords${spare.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
+    if (spare.spare < 0) ui.createButton(line, { id: 'study.plan.spare.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id }] });
+    ui.createButton(line, { id: 'study.plan.settings', label: 'Plan Settings…', icon: 'settings', kind: 'ghost', size: 'sm', title: 'The exam date, the hours of each day of the week and your time off. A change moves no task.', command: 'study.plan.settings', args: [{ planId: data.plan.id }] });
+    if (held) { const b = setHost.querySelector(`[data-px-id="${held}"]`) || setHost.querySelector('button'); if (b) b.focus(); }
   };
 
   const drawBreaks = () => {
@@ -347,14 +325,13 @@ async function renderPlan(host, route, ctx) {
     if (card.parentElement !== where) where.appendChild(card);
     const refusal = stDayRefusal(plan, shown, '', { past: false });
     part('day', [shown, plan.id, !refusal], () => buildDay(!refusal));
-    const phase = stDayPhaseOn(plan.phases, shown);
     const own = plan.days && plan.days.get ? plan.days.get(shown) : null;
     const paperId = stHomePaperOfDay(eff, tasks);
     const paper = paperName(paperId);
     const planned = tasks.filter((t) => !stDayTaskDone(t)).reduce((a, t) => a + stDayMinutesOf(t), 0);
     const mine = !refusal && own ? [own.off ? 'Off by you' : own.hours !== null && own.hours !== undefined ? 'Hours set by you' : ''] : [];
     const words = refusal ? [shown === today ? 'Today' : '', shown === plan.exam ? 'The exam' : 'Not a day of the plan'].filter(Boolean).join(' · ')
-      : [shown === today ? 'Today' : '', phase ? phase.name : '', eff.breakName ? `Break: ${eff.breakName}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
+      : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
     part('dayvals', [eff.hours, eff.off, words, !refusal], () => {
       tools.words.textContent = words;
       if (refusal) return;
@@ -381,9 +358,8 @@ async function renderPlan(host, route, ctx) {
     if (!open) open = new Set([weekOf(shown)]);
     part('head', [plan.id, plan.name, data.subject.name, plan.exam, plan.start, today, data.hoursWeek, data.others.map((o) => [o.id, o.name])], drawHead);
     part('undo', data.undo, () => drawUndo(data.undo));
-    part('settings', [plan.id], buildSettings);
     const spare = stPlanSpare(plan, data.tasks, today);
-    part('setvals', [plan.exam, plan.studyDays, spare], () => drawSettings(spare));
+    part('spare', [plan.id, spare], () => drawSpare(spare));
     part('breaks', [plan.breaks, shown], drawBreaks);
     const groups = stPlanWeekGroups(plan, data.tasks, today, paperName);
     part('weeks', [plan.id, groups.map((g) => [g.heading, g.weeks.map((w) => [w.n, w.monday])])], () => { for (const k of [...keys.keys()]) if (/^(week|strip):/.test(k) || k === 'day') keys.delete(k); buildWeeks(groups); });

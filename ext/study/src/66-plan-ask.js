@@ -88,7 +88,8 @@ async function stPlanSetting(arg, what) {
     said = `${ST_PLAN_WEEKDAY_NAMES[i]}s have ${stHomeHours(h)}. No task moved.`;
   }
   const problem = await stRecPlanSet(plan.id, change).catch((err) => stSentence(stErrText(err)));
-  if (problem) return stPlanRefuse(problem);
+  if (problem) { if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.why.textContent = problem; return stPlanRefuse(problem); }
+  if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.why.textContent = '';
   stSay(said);
   return true;
 }
@@ -129,6 +130,7 @@ async function stPlanReplan(arg) {
   const lines = stReplanLines(p.moves);
   const n = lines.length;
   const left = p.noHours ? ` ${stReplanLeftWords(p)}` : '';
+  stPlanAskClose();
   const ask = { kind: 'replan', planId, dialog: null, busy: false, why: null, origin: stPlanOrigin(planId, arg && typeof arg === 'object' ? arg.from : '') };
   ask.dialog = ui.showDialog({
     id: 'study.plan.replan', title: 'Replan',
@@ -242,6 +244,7 @@ async function stPlanAddBreak(arg) {
   const ui = _api.ui;
   const today = stPlanToday();
   const first = stPlanDateOf(arg && typeof arg === 'object' ? arg.date : '') || (today > plan.start ? today : plan.start);
+  stPlanAskClose();
   const ask = { kind: 'break', planId: plan.id, dialog: null, busy: false, fields: {}, inputs: {}, why: null, moving: 0, tasks: await stRecTasksBetween(plan.id), papers: await stRecPapers(plan.subjectId, { removed: true }) };
   ask.dialog = ui.showDialog({
     id: 'study.plan.break', title: 'Add Break', form: true,
@@ -296,6 +299,82 @@ async function stPlanRemoveBreak(id) {
   return true;
 }
 
+/**
+ * Plan Settings…: the plan's settings after it is made, in a form dialog
+ * (a press outside does not close it): the hours of each day of the week,
+ * the exam date (the kit's date field), the hours to spare over the whole
+ * plan with Replan… when there are none, and the time off with Add Time
+ * Off…. Each change is saved as it is made and moves no task; the figures
+ * follow the record while it is open.
+ */
+async function stPlanSettings(arg) {
+  const planId = await stPlanIdFor(arg);
+  const plan = planId ? await stRecPlan(planId) : null;
+  if (!plan) return false;
+  stPlanAskClose();
+  const ui = _api.ui;
+  const owned = [];
+  const ask = { kind: 'settings', planId: plan.id, dialog: null, busy: false, why: null };
+  ask.dialog = ui.showDialog({
+    id: 'study.plan.settingsDialog', title: 'Plan Settings', form: true,
+    description: 'Each change is saved as you make it. No task moves: the hours to spare follow, and Replan… moves Study\'s own tasks when you ask.',
+    cancelLabel: 'Close',
+    onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; for (const d of owned) d.dispose(); },
+  });
+  _stPlanAsk = ask;
+  const body = ask.dialog.body;
+  const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
+  // The week first: its fields are the ones named for the days.
+  const week = block(body, 'st-ask__week', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
+  block(week, 'st-ask__label', { text: 'Hours on each day of the week' });
+  const grid = block(week, 'st-ask__days');
+  const days = {};
+  ST_PLAN_WEEKDAYS.forEach((d, i) => {
+    const cell = block(grid, 'st-ask__dayfield');
+    block(cell, 'st-ask__label', { tag: 'span', text: d, attrs: { 'aria-hidden': 'true' } });
+    days[d] = ui.createNumberField(cell, { id: `study.plan.set.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, value: stPlanHours((plan.studyDays || {})[d]) || null,
+      onChange: (v) => void _api.commands.executeCommand('study.plan.setWeekday', { planId: plan.id, day: d, hours: v === null ? 0 : v }) });
+    owned.push(days[d]);
+  });
+  const exam = stAskDate(body, { id: 'study.plan.set.exam', label: 'Exam date', value: plan.exam, prefill: plan.exam, onChange: async (v) => {
+    const ok = await _api.commands.executeCommand('study.plan.setExam', { planId: plan.id, exam: v });
+    if (!ok) { const now = await stRecPlan(plan.id); if (now) exam.value = now.exam; }
+  } });
+  owned.push(exam);
+  ask.why = block(body, 'st-ask__why', { attrs: { role: 'alert' } });
+  const spareHost = block(body, 'st-plan__spare');
+  const off = block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
+  const draw = async () => {
+    if (_stPlanAsk !== ask) return;
+    const now = await stRecPlan(plan.id);
+    if (!now || _stPlanAsk !== ask) return;
+    const spare = stPlanSpare(now, await stRecTasksBetween(now.id), stPlanToday());
+    if (_stPlanAsk !== ask) return;
+    for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]) || null;
+    if (exam.element !== document.activeElement) exam.value = now.exam;
+    const held = spareHost.contains(document.activeElement) || off.contains(document.activeElement);
+    spareHost.replaceChildren();
+    block(spareHost, `st-plan__sparewords${spare.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
+    if (spare.spare < 0) ui.createButton(spareHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
+    off.replaceChildren();
+    block(off, 'st-ask__label', { text: 'Time off' });
+    const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });
+    if (!now.breaks.length) block(ul, 'st-plan__line st-plan__line--none', { text: 'None.', attrs: { role: 'listitem' } });
+    for (const b of now.breaks) {
+      const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
+      block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
+      block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
+    }
+    ui.createButton(off, { id: 'study.plan.set.addOff', label: 'Add Time Off…', icon: 'calendar-off', kind: 'ghost', size: 'sm', title: 'Days you will not study. Shows what it would move before anything is saved.', command: 'study.plan.addBreak', args: [{ planId: now.id }] });
+    if (held && !body.contains(document.activeElement)) exam.element.focus();
+  };
+  const off1 = onRecordChanged(() => { void draw(); });
+  owned.push({ dispose: () => stOff(off1) });
+  await draw();
+  if (_stPlanAsk === ask) days.Mon.input.focus();
+  return true;
+}
+
 function registerPlan(context) {
   const cmds = [
     ['study.openPlan', (arg) => stCmdOpenPlan(arg)],
@@ -308,6 +387,7 @@ function registerPlan(context) {
     ['study.plan.removeBreak', (id) => (Number(id) ? stPlanRemoveBreak(Number(id)) : undefined)],
     ['study.plan.setExam', (arg) => stPlanSetting(arg, 'exam')],
     ['study.plan.setWeekday', (arg) => stPlanSetting(arg, 'weekday')],
+    ['study.plan.settings', (arg) => stPlanSettings(arg)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
   // Study turned off: a dialog of Plan's goes with it.

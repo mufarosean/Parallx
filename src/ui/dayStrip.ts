@@ -87,7 +87,7 @@ export function createDayStrip(container: HTMLElement | null | undefined, option
       const head = createBlock(btn, 'span', { className: 'px-day-strip__head' });
       createBlock(head, 'span', { className: 'px-day-strip__name', text: day.name });
       const figure = createBlock(head, 'span', { className: 'px-day-strip__figure', text: day.figure });
-      if (day.pinned) { const pin = createIconElement('pin', 11); pin.classList.add('px-day-strip__pin'); pin.setAttribute('aria-hidden', 'true'); figure.prepend(pin); }
+      if (day.pinned) { const pin = createIconElement('pin', 11); pin.classList.add('px-day-strip__pin'); pin.setAttribute('aria-hidden', 'true'); pin.setAttribute('title', 'Set by you'); figure.prepend(pin); }
       const bar = createBlock(btn, 'span', { className: 'px-day-strip__bar' });
       if (day.progress === undefined) bar.classList.add('px-day-strip__bar--none');
       else createBlock(bar, 'span').style.width = `${Math.round(Math.min(1, Math.max(0, day.progress)) * 100)}%`;

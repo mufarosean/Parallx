@@ -67,7 +67,7 @@ function stPlanSpare(plan, tasks, today) {
  * for weeks with none), heading ("First Pass, to 17 January"; '' for none),
  * weeks: [{ n, monday, sunday, papers (the names of the papers its tasks
  * are of, in plan order), breaks (["Okapi trip, 11 to 13 January"]), hours
- * (of its seven days), done (hours ticked in it), figure ("9 of 14 h" for
+ * (of its seven days), done (hours of its own tasks ticked), figure ("9 of 14 h" for
  * this week and the weeks gone by, "14 h" for a week to come), now, past,
  * line (stWeekLine from today; null for a week gone by) }] }]. Consecutive
  * weeks of one phase are one group, so a phase is named once, over its
@@ -81,7 +81,8 @@ function stPlanWeekGroups(plan, tasks, today, paperName = () => '') {
     for (const t of all) { const id = Number(t.paperId) || 0; if (id && t.date >= w.monday && t.date <= w.sunday && !ids.includes(id)) ids.push(id); }
     let hours = 0;
     for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
-    const doneMinutes = all.filter((t) => stDayTaskDone(t) && (t.doneOn || t.date) >= w.monday && (t.doneOn || t.date) <= w.sunday).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    // Done of planned: the week's own tasks ticked (a task of another week ticked in this one counts in its own).
+    const doneMinutes = all.filter((t) => stDayTaskDone(t) && t.date >= w.monday && t.date <= w.sunday).reduce((a, t) => a + stDayMinutesOf(t), 0);
     const past = w.sunday < today;
     const now = !past && today >= w.monday;
     const done = stPlanRound(doneMinutes / 60);

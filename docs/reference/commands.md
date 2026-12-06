@@ -353,6 +353,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.plan.replan` | Replan… | study | Study |  |  |
 | `study.plan.setDay` | Set a Day's Hours or Take It Off | study | Study |  |  |
 | `study.plan.setExam` | Set the Exam Date of a Plan | study | Study |  |  |
+| `study.plan.settings` | Plan Settings… | study | Study |  |  |
 | `study.plan.setWeekday` | Set the Hours of a Day of the Week | study | Study |  |  |
 | `study.plan.showWeek` | Show or Hide a Week of the Plan | study | Study |  |  |
 | `study.plan.undo` | Undo the Last Replan | study | Study |  |  |

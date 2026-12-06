@@ -147,9 +147,9 @@ describe('Plan', () => {
     expect(day(host, TODAY).classList.contains('px-day-strip__day--today')).toBe(true);
     const heads = Array.from(host.querySelectorAll('.st-plan__weekhead')).map(parts);
     // 12 h a week; two hours of work this week, two next week.
-    // Round two: a week names its papers, this week reads done of planned, and a week says what is over only when it is.
-    expect(heads[0]).toBe('Week 1 4 to 10 January Mack (1994) 0 of 12 h');
-    expect(heads[1]).toBe('Week 2 11 to 17 January Clark (2003) 12 h');
+    // Round two: a week names its papers, this week reads done of planned, and its work against its hours from today on.
+    expect(heads[0]).toBe('Week 1 4 to 10 January Mack (1994) 0 of 12 h 4 h to spare');
+    expect(heads[1]).toBe('Week 2 11 to 17 January Clark (2003) 12 h 10 h to spare');
     expect(heads[4]).toContain('0 h');
     // Round two: a phase is named once, as a heading over its weeks (the separate Phases block is gone).
     const phaseHeads = Array.from(host.querySelectorAll('.st-plan__phaseh[role="heading"]')).map(text);
@@ -301,7 +301,7 @@ describe('Plan', () => {
     await waitFor(() => text(host.querySelector('.st-plan__undo')).startsWith('The break Okapi trip moved 1 task.'), 'Undo offered');
     rm.click();
     await waitFor(() => s.all('SELECT id FROM st_plan_breaks').length === 0, 'the break removed');
-    await waitFor(() => parts(host.querySelectorAll('.st-plan__weekhead')[1]).endsWith(' 12 h'), 'the week with its hours back');
+    await waitFor(() => parts(host.querySelectorAll('.st-plan__weekhead')[1]).includes(' 12 h '), 'the week with its hours back');
   });
 
   it('Replan… shows what would move and changes nothing until confirmed; Undo puts every task back exactly', async () => {
@@ -588,7 +588,10 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     const s = await study();
     const host = await s.mount('plan', 1);
     const before = s.tasks();
-    const settings = host.querySelector<HTMLElement>('[aria-label="Settings of the plan"]')!;
+    // Plan Settings… is a form dialog; the whole plan's spare hours are on the page and in it.
+    button(host, 'Plan Settings…')!.click();
+    const settings = await waitFor(dialog, 'Plan Settings');
+    expect(text(host.querySelector('.st-plan__spare'))).toContain('to spare');
     expect(dateField(settings, 'Exam date')).not.toBeNull();
     expect(field(settings, 'Friday hours')).not.toBeNull();
     const spare = () => text(settings.querySelector('.st-plan__spare'));
@@ -603,7 +606,7 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     expect(s.tasks()).toEqual(before);
     // Today and Thursday (6 h) are left; ten more hours of work today puts the plan over.
     await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 600 });
-    await waitFor(() => spare().startsWith('The work not ticked is'), 'the plan over');
+    await waitFor(() => / h over: the work not ticked/.test(spare()), 'the plan over');
     expect(button(settings, 'Replan…')).not.toBeNull();
   });
 

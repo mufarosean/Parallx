@@ -98,9 +98,14 @@ async function stRecBreakRestore(row) {
   return taken ? Number(res.lastInsertRowid) : row.id;
 }
 
-/** Remove a break: its days have their hours again. No task is moved. */
+/** Remove a break: its days have their hours again. No task is moved. An Undo kept for adding it goes too: it would put back a break that is not there. */
 async function stRecBreakRemove(breakId) {
-  const res = await db.run('DELETE FROM st_plan_breaks WHERE id = ?', [Number(breakId) || 0]);
+  const id = Number(breakId) || 0;
+  const row = await db.get('SELECT plan_id FROM st_plan_breaks WHERE id = ?', [id]);
+  const undo = row ? await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [row.plan_id]) : null;
+  let snap = null; try { snap = undo ? JSON.parse(undo.snapshot_json || 'null') : null; } catch { snap = null; }
+  if (snap && Number(snap.breakId) === id) await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [row.plan_id]);
+  const res = await db.run('DELETE FROM st_plan_breaks WHERE id = ?', [id]);
   if (res.changes) stRecordChanged('breaks');
   return Number(res.changes) > 0;
 }

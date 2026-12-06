@@ -36,6 +36,7 @@ const ST_CSS_PLAN = `
 .st-ask__to, .st-ask__none { color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .st-ask__papers { display: grid; gap: 1px; }
 .st-ask__paper { display: flex; align-items: center; gap: var(--px-space-2); min-height: var(--px-control-h); padding: 0 var(--px-space-2); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
+.st-ask__paperdrag { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--px-space-2); align-self: stretch; cursor: grab; }
 .st-ask__papername { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .st-ask__preview { display: grid; gap: var(--px-space-2); padding-top: var(--px-space-3); border-top: 1px solid var(--px-divider); }
 .st-ask__previewh { font-weight: 600; }

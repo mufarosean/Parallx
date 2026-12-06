@@ -159,16 +159,18 @@ function stNewPlanPapers(ask, units) {
   ask.order = units.map((u) => u.id);
   for (const u of units) {
     const row = ui.createBlock(ask.paperList, 'div', { className: 'st-ask__paper', attrs: { role: 'listitem', 'data-paper-id': String(u.id), 'data-name': u.name } });
-    ui.createBlock(row, 'span', { className: 'st-home__grip', attrs: { 'aria-hidden': 'true' } });
-    ui.createBlock(row, 'span', { className: 'st-ask__papername', text: u.name });
-    const more = ui.createIconButton(row, { id: `study.newPlan.paper.${u.id}`, icon: 'ellipsis', title: `Move: ${u.name}`, size: 'sm', command: 'study.newPlan', args: ['paperMenu', u.id] });
-    more.setAttribute('aria-label', `Move ${u.name}`);
+    // The grip and the name are one thing to drag by.
+    const drag = ui.createBlock(row, 'span', { className: 'st-ask__paperdrag' });
+    ui.createBlock(drag, 'span', { className: 'st-home__grip', attrs: { 'aria-hidden': 'true' } });
+    ui.createBlock(drag, 'span', { className: 'st-ask__papername', text: u.name });
+    const more = ui.createIconButton(row, { id: `study.newPlan.paper.${u.id}`, icon: 'ellipsis', title: `More Actions: ${u.name}`, size: 'sm', command: 'study.newPlan', args: ['paperMenu', u.id] });
+    more.setAttribute('aria-label', `More Actions: ${u.name}`);
   }
   const rowsOf = () => [...ask.paperList.querySelectorAll('.st-ask__paper')];
   if (ask.reorder) ask.reorder.dispose();
   ask.reorder = ui.makeReorderable(ask.paperList, {
     rows: rowsOf,
-    handle: (row) => row.querySelector('.st-home__grip'),
+    handle: (row) => row.querySelector('.st-ask__paperdrag'),
     nameOf: (row) => row.getAttribute('data-name') || 'Paper',
     onMove: (from, to) => {
       const rows = rowsOf();
@@ -204,13 +206,7 @@ async function stNewPlanAsk(subject) {
   ask.fields.name = name.field;
   ask.inputs.name = name.input;
   name.input.addEventListener('input', () => ask.update());
-  const dates = block(form, 'st-ask__dates');
-  for (const [key, label, value, placeholder, prefill] of [['exam', 'Exam date', '', 'Choose the exam date', stPlanAddDays(today, 120)], ['start', 'Start date', today, 'Choose the day you start', today]]) {
-    const box = block(dates, 'st-ask__field');
-    block(box, 'st-ask__label', { tag: 'span', text: label, attrs: { 'aria-hidden': 'true' } });
-    ask.fields[key] = ui.createDateField(box, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => ask.update() });
-    ask.inputs[key] = ask.fields[key].element;
-  }
+  // The week first: its fields are the ones named for the days of the week.
   const week = block(form, 'st-ask__week', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
   block(week, 'st-ask__label st-ask__weekh', { text: 'Hours on each day of the week' });
   const grid = block(week, 'st-ask__days');
@@ -221,6 +217,13 @@ async function stNewPlanAsk(subject) {
     ask.days[d].input.addEventListener('input', () => ask.update());
   });
   ask.inputs.week = ask.days.Mon.input;
+  const dates = block(form, 'st-ask__dates');
+  for (const [key, label, value, placeholder, prefill] of [['exam', 'Exam date', '', 'Choose the exam date', stPlanAddDays(today, 120)], ['start', 'Start date', today, 'Choose the day you start', today]]) {
+    const box = block(dates, 'st-ask__field');
+    block(box, 'st-ask__label', { tag: 'span', text: label, attrs: { 'aria-hidden': 'true' } });
+    ask.fields[key] = ui.createDateField(box, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => ask.update() });
+    ask.inputs[key] = ask.fields[key].element;
+  }
   const off = block(form, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
   block(off, 'st-ask__label', { text: 'Time off: days with no study, a trip, a holiday' });
   ask.offList = block(off, 'st-ask__offs');
