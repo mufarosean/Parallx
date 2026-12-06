@@ -105,6 +105,43 @@ describe('kit date and time fields', () => {
     expect(document.querySelector('.px-datepicker')).toBeNull();
   });
 
+  it('a date field is typed into as well as picked: a digit on the field opens it with the typed field holding it, and Enter takes the date', () => {
+    const changes: string[] = [];
+    const f = createDateField(host, { id: 'test.type-on', label: 'Exam date', value: '2026-12-07', onChange: (v) => changes.push(v) });
+    f.element.focus();
+    expect(key(f.element, '2')).toBe(false);
+    const input = document.querySelector<HTMLInputElement>('.px-datepicker__input')!;
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('2');
+    input.value = '2027-04-30';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    key(input, 'Enter');
+    expect([f.value, changes, document.activeElement]).toEqual(['2027-04-30', ['2027-04-30'], f.element]);
+    // A letter, or a digit with Ctrl, is not typing a date: nothing opens.
+    key(f.element, 'a');
+    f.element.dispatchEvent(new KeyboardEvent('keydown', { key: '3', ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(document.querySelector('.px-datepicker')).toBeNull();
+  });
+
+  it('a date field can be empty: it shows its placeholder, its value is none, and the month opens on its prefill until a day is picked', () => {
+    const changes: string[] = [];
+    const f = createDateField(host, { id: 'test.empty', label: 'Exam date', value: '', placeholder: 'Choose the exam date', prefill: '2027-04-20', onChange: (v) => changes.push(v) });
+    expect([f.value, f.element.textContent, f.element.getAttribute('aria-label')]).toEqual(['', 'Choose the exam date', 'Exam date, none chosen']);
+    expect(f.element.classList.contains('px-pickfield--empty')).toBe(true);
+    expect(scene.find('test.empty')[0].state?.()).toEqual({ kind: 'value', value: '' });
+    f.element.click();
+    expect(document.querySelector('.px-datepicker [role="grid"]')!.getAttribute('aria-label')).toBe('April 2027');
+    // Nothing is chosen in the month it opens on, and closing it chooses nothing.
+    expect(document.querySelectorAll('.px-datepicker [aria-selected="true"]').length).toBe(0);
+    key(document.querySelector('.px-datepicker [role="grid"]')!, 'Enter');
+    expect([f.value, changes]).toEqual(['2027-04-20', ['2027-04-20']]);
+    expect(f.element.classList.contains('px-pickfield--empty')).toBe(false);
+    f.value = '';
+    expect([f.value, f.element.textContent]).toEqual(['', 'Choose the exam date']);
+    // Without a placeholder it says so plainly.
+    expect(createDateField(host, { id: 'test.empty2', label: 'Date', value: '' }).element.textContent).toBe('Choose a date');
+  });
+
   it('Tab stays inside an open date picker (it is on the body, outside any dialog)', () => {
     const f = createDateField(host, { id: 'test.loop', label: 'Date', value: '2026-10-15' });
     f.element.click();

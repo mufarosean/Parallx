@@ -163,26 +163,53 @@ abstract class PickerField extends Disposable {
 
 // ─── DateField ───────────────────────────────────────────────────────────────
 
+/** What a date field may be given beyond its value and name. */
+export interface IDateFieldMore {
+  /** Shown while the field has no date (its value ''): "Choose a date" when left out. */
+  readonly placeholder?: string;
+  /** YYYY-MM-DD: the day the month opens on while the field has no date (today when left out). The field stays empty until a day is picked. */
+  readonly prefill?: string;
+}
+
 export class DateField extends PickerField {
-  private _value: Ymd;
+  /** The day chosen; null while there is none (a field opened with ''). */
+  private _value: Ymd | null;
   /** The day the keyboard is on inside the open grid. */
   private _cursor: Ymd;
+  private readonly _placeholder: string;
+  private readonly _prefill: Ymd | null;
+  /** What was typed on the closed field, handed to the typed field of the popup it opens. */
+  private _typed = '';
 
-  constructor(container: HTMLElement | null, options: { value: string; ariaLabel: string }) {
+  constructor(container: HTMLElement | null, options: { value: string; ariaLabel: string } & IDateFieldMore) {
     super(container, options.ariaLabel, 'calendar', 'dialog');
-    this._value = parseYmd(options.value) ?? today();
-    this._cursor = this._value;
+    this._placeholder = options.placeholder || 'Choose a date';
+    this._prefill = parseYmd(options.prefill ?? '');
+    this._value = options.value === '' ? null : parseYmd(options.value) ?? today();
+    this._cursor = this._value ?? this._prefill ?? today();
     this._showDate(this._value);
+    // Typed into as well as picked: a digit typed on the field opens it with the typed field holding it.
+    this.element.addEventListener('keydown', (e) => {
+      if (this._popup || e.altKey || e.ctrlKey || e.metaKey || !/^[0-9]$/.test(e.key)) return;
+      e.preventDefault();
+      this._typed = e.key;
+      this.open();
+    });
   }
 
-  /** The year only when it is not this one, so the field stays short. */
-  private _showDate(d: Ymd): void {
+  /** The year only when it is not this one, so the field stays short; with no day, the placeholder. */
+  private _showDate(d: Ymd | null): void {
+    this.element.classList.toggle('px-pickfield--empty', !d);
+    if (!d) { this._show(this._placeholder, 'none chosen'); return; }
     const full = dateWords(d);
     this._show(d.y === today().y ? dateWords(d, { weekday: 'short', month: 'short', day: 'numeric' }) : full, full);
   }
 
-  get value(): string { return formatYmd(this._value); }
+  /** YYYY-MM-DD, or '' while no day is chosen. */
+  get value(): string { return this._value ? formatYmd(this._value) : ''; }
+  /** A day (YYYY-MM-DD), or '' to empty the field; anything else is ignored. */
   set value(v: string) {
+    if (v === '') { this._value = null; this._showDate(null); return; }
     const d = parseYmd(v);
     if (!d) return;
     this._value = d;
@@ -200,7 +227,7 @@ export class DateField extends PickerField {
     popup.classList.add('px-datepicker');
     popup.setAttribute('role', 'dialog');
     popup.setAttribute('aria-label', `Choose ${this._label.toLowerCase()}`);
-    this._cursor = this._value;
+    this._cursor = this._value ?? this._prefill ?? today();
     // A date far off is quicker typed: the field above the month takes YYYY-MM-DD, shows that month as it is typed, and Enter picks it.
     const input = document.createElement('input');
     input.type = 'text';
@@ -222,7 +249,13 @@ export class DateField extends PickerField {
       else input.setAttribute('aria-invalid', 'true');
     });
     popup.append(input, month);
-    return this._paint(month);
+    const day = this._paint(month);
+    // Opened by typing: the keys stay in the typed field, after what was typed.
+    if (!this._typed) return day;
+    input.value = this._typed;
+    this._typed = '';
+    input.addEventListener('focus', () => input.setSelectionRange(input.value.length, input.value.length), { once: true });
+    return input;
   }
 
   /** Draw the month holding the cursor; returns the day button to focus. */

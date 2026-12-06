@@ -25,7 +25,6 @@ import {
   createInput as kitCreateInput,
   createSelect as kitCreateSelect,
   createDateField as kitCreateDateField,
-  type IKitPickerFieldOptions,
   createSlider as kitCreateSlider,
   createTabs as kitCreateTabs,
   createMenu as kitCreateMenu,
@@ -164,7 +163,7 @@ export function createUiApi() {
     createInput: (container: HTMLElement | null, options: IKitInputOptions) => kitCreateInput(container, options),
     createSelect: (container: HTMLElement | null, options: IKitSelectOptions) => kitCreateSelect(container, options),
     // A date: shown in words, picked on the app's month grid (keys: arrows, Page Up/Down, Enter, Escape).
-    createDateField: (container: HTMLElement | null, options: IKitPickerFieldOptions) => kitCreateDateField(container, options),
+    createDateField: (container: HTMLElement | null, options: Parameters<typeof kitCreateDateField>[1]) => kitCreateDateField(container, options),
     // A field for one number, rows a person can put in their own order, a
     // week of day buttons, and a button with a figure after its words.
     createNumberField: (container: HTMLElement | null, options: IKitNumberFieldOptions) => kitCreateNumberField(container, options),

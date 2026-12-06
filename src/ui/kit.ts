@@ -26,7 +26,7 @@ import { Toggle } from './toggle.js';
 import { InputBox } from './inputBox.js';
 import { createSelect as createSelectControl, type SelectOption } from './dropdown.js';
 import { Slider } from './slider.js';
-import { DateField, TimeField } from './dateTimeField.js';
+import { DateField, TimeField, type IDateFieldMore } from './dateTimeField.js';
 import { TabBar, type ITabBarItem, type ITabBarOptions } from './tabBar.js';
 import { scene, type SceneKind, type SceneState, type ISceneEntry } from './scene.js';
 import type { IDisposable } from '../platform/lifecycle.js';
@@ -634,8 +634,8 @@ function pickerField(field: DateField | TimeField, container: HTMLElement | null
 }
 
 /** A date: shows it in words, opens the app's month grid (dateTimeField.ts). */
-export function createDateField(container: HTMLElement | null | undefined, options: IKitPickerFieldOptions): IKitPickerField {
-  return pickerField(new DateField(null, { value: options.value, ariaLabel: options.label }), container, options);
+export function createDateField(container: HTMLElement | null | undefined, options: IKitPickerFieldOptions & IDateFieldMore): IKitPickerField {
+  return pickerField(new DateField(null, { value: options.value, ariaLabel: options.label, placeholder: options.placeholder, prefill: options.prefill }), container, options);
 }
 
 /** A time of day: shows it in words, opens a typed field over a 15-minute list. */

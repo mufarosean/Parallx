@@ -76,6 +76,24 @@ describe('the dialog', () => {
     expect(d.open).toBe(false);
   });
 
+  it('a press outside closes a question, but not a form: what is typed in a form is not lost to a stray press', async () => {
+    const q = showDialog({ id: 'test.q', title: 'Replan', primary: { label: 'Replan', icon: 'refresh-cw', command: 'test.replan' } });
+    const backdrop = () => document.querySelector('.ui-overlay') as HTMLElement;
+    backdrop().dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(q.open).toBe(false);
+    const f = showDialog({ id: 'test.form', title: 'New Plan', form: true, wide: true, primary: { label: 'Create', icon: 'plus', command: 'test.create' } });
+    const name = createInput(f.body, { id: 'test.form.name', label: 'Name' });
+    name.value = 'Spring';
+    backdrop().dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(f.open).toBe(true);
+    expect(name.value).toBe('Spring');
+    expect(f.element.classList.contains('px-dialog--wide')).toBe(true);
+    // Escape still closes it.
+    await tick();
+    key(document.activeElement as Element, 'Escape');
+    expect(f.open).toBe(false);
+  });
+
   it('keeps Tab inside it, and a second dialog closes the first', async () => {
     // jsdom lays nothing out: every control counts as on screen.
     vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);

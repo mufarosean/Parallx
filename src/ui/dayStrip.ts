@@ -5,11 +5,15 @@
 // page shows. Left and Right (Home, End) move between the days, one of them
 // is in the Tab order, Enter or Space shows the day the focus is on. Each
 // day's whole name is spoken in full (`label`); the day that is today is
-// marked by more than colour (its name underlined), is aria-current="date"
-// and says so in its name.
+// marked by more than colour (its name underlined, at every width), is
+// aria-current="date" and says so in its name. Two marks, two meanings:
+// pressed is the day shown, current is today; they may be one day or two,
+// and neither turns the other off. A day the person set himself (`pinned`)
+// carries a pin, and says so in its name.
 
 import { declareControl, type IKitControlDeclaration } from './kit.js';
 import { createBlock } from './block.js';
+import { createIconElement } from './iconRegistry.js';
 import './dayStrip.css';
 
 export interface IKitDayStripDay {
@@ -26,6 +30,8 @@ export interface IKitDayStripDay {
   /** A day without work: drawn with a dashed edge. */
   readonly off?: boolean;
   readonly today?: boolean;
+  /** A day the person set himself (its hours, a day off, a paper put on it): drawn with a pin; its `label` says so in words. */
+  readonly pinned?: boolean;
   /** The day spoken in full: "Saturday 5 December, today, 3 h planned, Mack (1994)". */
   readonly label: string;
 }
@@ -80,7 +86,8 @@ export function createDayStrip(container: HTMLElement | null | undefined, option
       btn.title = day.label;
       const head = createBlock(btn, 'span', { className: 'px-day-strip__head' });
       createBlock(head, 'span', { className: 'px-day-strip__name', text: day.name });
-      createBlock(head, 'span', { className: 'px-day-strip__figure', text: day.figure });
+      const figure = createBlock(head, 'span', { className: 'px-day-strip__figure', text: day.figure });
+      if (day.pinned) { const pin = createIconElement('pin', 11); pin.classList.add('px-day-strip__pin'); pin.setAttribute('aria-hidden', 'true'); figure.prepend(pin); }
       const bar = createBlock(btn, 'span', { className: 'px-day-strip__bar' });
       if (day.progress === undefined) bar.classList.add('px-day-strip__bar--none');
       else createBlock(bar, 'span').style.width = `${Math.round(Math.min(1, Math.max(0, day.progress)) * 100)}%`;

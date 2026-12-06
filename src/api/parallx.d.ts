@@ -958,15 +958,21 @@ export namespace ui {
 
   export interface DateFieldOptions extends ControlDeclaration {
     readonly label: string;
-    /** YYYY-MM-DD, or '' for none yet. */
+    /** YYYY-MM-DD, or '' for none yet (the field shows `placeholder` and its value stays '' until a day is picked). */
     readonly value: string;
+    /** Shown while no day is chosen: "Choose a date" when left out. */
+    readonly placeholder?: string;
+    /** YYYY-MM-DD: the day the month opens on while no day is chosen (today when left out). */
+    readonly prefill?: string;
     readonly onChange?: (value: string) => void;
   }
   export interface DateField { readonly element: HTMLButtonElement; value: string; disabled: boolean; dispose(): void; }
   /**
    * A date: a button that shows it in words and opens the app's month grid
    * (arrows move a day or a week, Page Up and Down a month, Enter picks,
-   * Escape closes, Today jumps). Never a raw `<input type="date">`.
+   * Escape closes, Today jumps). It is typed into as well: a digit typed on
+   * the field opens it with the typed field (YYYY-MM-DD, Enter takes it)
+   * holding what was typed. Never a raw `<input type="date">`.
    */
   export function createDateField(container: HTMLElement | null, options: DateFieldOptions): DateField;
 
@@ -1028,7 +1034,10 @@ export namespace ui {
     /** How full the bar is, 0 to 1. */
     readonly progress?: number;
     readonly off?: boolean;
+    /** Today: aria-current="date" and its name underlined, whichever day is pressed (pressed is the day shown). */
     readonly today?: boolean;
+    /** A day the person set himself: drawn with a pin. Say it in `label` too ("hours set by you"). */
+    readonly pinned?: boolean;
     /** The whole day in words, for a screen reader ("Saturday 5 December, 3 h"). */
     readonly label: string;
   }
@@ -1114,6 +1123,10 @@ export namespace ui {
     readonly cancelLabel?: string;
     /** Told once, however it closed. */
     readonly onClose?: () => void;
+    /** Fields he fills in: a press outside does not close it, so the form is not lost (Cancel and Escape still close it). */
+    readonly form?: boolean;
+    /** Room for more than a few fields: a form with a preview under it. */
+    readonly wide?: boolean;
   }
   export interface Dialog {
     readonly element: HTMLElement;
@@ -1126,7 +1139,7 @@ export namespace ui {
   /**
    * A dialog over the window: a preview to confirm before something changes,
    * or a few fields. A modal to a screen reader, Tab stays inside it, Escape
-   * and a press outside close it without doing anything, and the focus goes
+   * and a press outside (not for a `form`) close it without doing anything, and the focus goes
    * back to what opened it. One at a time. Its main button runs your command;
    * Cancel closes it. Fill `body` with kit controls right after the call;
    * the focus goes to its first field, else to its main button.

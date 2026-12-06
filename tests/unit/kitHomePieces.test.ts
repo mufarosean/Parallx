@@ -234,6 +234,26 @@ describe('the day strip', () => {
     expect(s.value).toBe('a');
   });
 
+  it('pressed is the day shown and current is today: two days, both marked, neither turning the other off', () => {
+    const s = createDayStrip(document.body, { id: 't.days', label: 'Days', days, value: 'a' });
+    const btns = Array.from(s.element.querySelectorAll('button'));
+    expect(btns.map((b) => [b.getAttribute('aria-pressed'), b.getAttribute('aria-current')])).toEqual([['true', null], ['false', null], ['false', 'date']]);
+    // Today's mark is on its name, not on the line a narrow strip hides.
+    expect(btns[2].classList.contains('px-day-strip__day--today')).toBe(true);
+    expect(btns[2].querySelector('.px-day-strip__name')).not.toBeNull();
+    btns[2].click();
+    expect(btns.map((b) => [b.getAttribute('aria-pressed'), b.getAttribute('aria-current')])).toEqual([['false', null], ['false', null], ['true', 'date']]);
+  });
+
+  it('a day he set carries a pin beside its figure', () => {
+    const s = createDayStrip(document.body, { id: 't.days', label: 'Days', days: [{ ...days[0], pinned: true, label: 'Monday 1 June, 2 h, set by you' }, days[1]], value: 'a' });
+    const btns = Array.from(s.element.querySelectorAll('button'));
+    expect(btns[0].querySelector('.px-day-strip__figure .px-day-strip__pin svg')).not.toBeNull();
+    expect(btns[0].querySelector('.px-day-strip__pin')!.getAttribute('aria-hidden')).toBe('true');
+    expect(btns[0].getAttribute('aria-label')).toBe('Monday 1 June, 2 h, set by you');
+    expect(btns[1].querySelector('.px-day-strip__pin')).toBeNull();
+  });
+
   it('update draws new days and keeps the choice', () => {
     const s = createDayStrip(document.body, { id: 't.days', label: 'Days', days, value: 'a' });
     s.update([{ ...days[0], figure: '4 h' }, days[1]], 'b');

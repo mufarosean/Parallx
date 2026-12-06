@@ -23,6 +23,8 @@
 .px-pickfield:focus-visible, .px-pickfield[aria-expanded="true"] { outline: none; border-color: var(--px-accent); box-shadow: var(--px-ring-accent); }
 .px-pickfield:disabled { opacity: 0.45; cursor: default; }
 .px-pickfield__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.px-pickfield--empty .px-pickfield__text { color: var(--px-text-muted); }
+.px-pickfield[aria-invalid="true"] { border-color: var(--px-danger); }
 .px-pickfield .svg-icon { flex-shrink: 0; color: var(--px-text-muted); }
 
 .px-picker {

@@ -5,7 +5,8 @@
 // change) or a few fields (a name and two dates). It is the app's Overlay: a
 // modal to a screen reader (role="dialog", aria-modal), Tab stays inside it,
 // Escape and a press outside close it without doing anything, and the focus
-// goes back to what opened it. Its buttons are kit buttons that run commands:
+// goes back to what opened it. A form (`form: true`) is not lost to a stray
+// press outside it: only Cancel and Escape close it. Its buttons are kit buttons that run commands:
 // Cancel (Close Dialog), and one that runs the tool's own command, which
 // closes the dialog when it has done the thing. One at a time: a new dialog closes the one before.
 // Styling is `.px-dialog` in dialog.css. Extensions get it as
@@ -44,6 +45,10 @@ export interface IKitDialogOptions {
   readonly cancelLabel?: string;
   /** Told once, however it closed. */
   readonly onClose?: () => void;
+  /** Fields he fills in: a press outside does not close it (Cancel and Escape still do). */
+  readonly form?: boolean;
+  /** Room for more than a few fields (a form with a preview under it). */
+  readonly wide?: boolean;
 }
 
 export interface IKitDialog {
@@ -67,8 +72,9 @@ export function closeDialog(): boolean {
 /** Shows a dialog over the window, replacing any other. The focus goes to its first field, else to its main button. */
 export function showDialog(options: IKitDialogOptions): IKitDialog {
   current?.close();
-  const overlay = new Overlay(document.body, { centered: true, contentClass: 'px-dialog', label: options.title });
+  const overlay = new Overlay(document.body, { centered: true, contentClass: 'px-dialog', label: options.title, closeOnClickOutside: !options.form });
   const box = overlay.contentElement;
+  if (options.wide) box.classList.add('px-dialog--wide');
   createBlock(box, 'div', { className: 'px-dialog__title', text: options.title, attrs: { role: 'heading', 'aria-level': '2' } });
   if (options.description) createBlock(box, 'p', { className: 'px-dialog__words', text: options.description });
   const body = createBlock(box, 'div', { className: 'px-dialog__body' });
