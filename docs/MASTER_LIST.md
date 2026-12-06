@@ -3086,6 +3086,70 @@ named in the piece's record. Kit gaps to fill in the core first: a
 number input, reorderable rows with a key and a menu route, an anchored
 popover, a day strip, a button with a trailing figure.
 
+**Piece 1 shipped: Study's record and the new Home, 2026-12-06.**
+Commits `27c0a3e7` and `b011f81e` (the acceptance probe, before the
+build), `9e300f37` (the record and its import), `26003e2e`, `a3925e72`
+(kit: number field, reorderable rows, day strip, button with a figure),
+`7bf6b746` (Home), `2d3a67ce` (the review's fixes).
+
+- What is there. Study keeps its own tables (`study_014_record.sql`);
+  the old plan is imported once, never writing or deleting a canvas page.
+  Home shows the exam line (week of weeks, phase, days to go, hours this
+  week), the phase bar, the day strip, today's tasks with a tick, minutes
+  and a menu (Move Up, Move Down, Move to Today, Tomorrow, Move to…,
+  Change Minutes, Remove with Undo), carried rows for unfinished work,
+  Add Task, "So far", and the paper card with its doors (Guide, Source,
+  Notes, Problems where a tool holds them). Pressing Study's icon opens
+  Home through a new core point, `api.views.onDidPressContainer`.
+- How it was checked. `tests/probes/study-home-record-acceptance.mjs`,
+  48 of 48 on the real app, unedited by the builders. Typecheck, build
+  and the full unit suite pass. Three reviewers who did not see the
+  build, then a skeptic; twelve findings fixed, each with a test except
+  the lost tick, which was reproduced on the real app (2 of 4 presses
+  lost before, 0 of 4 after). The verifier's keyboard probe on Home with
+  tasks: 28 of 28, dark and light. Touch drag of a task: 3 of 3 by the
+  verifier's finger script. `getting-around-study-acceptance` 78 of 78.
+- Not finished or not run. The keyboard audit was killed by its hour
+  limit in the light pass: every Study screen it reached reported 0; no
+  totals line. Light-mode low contrast was seen on two Budget screens
+  and one Flashcards screen, not compared with before. Its seed still
+  makes a plan through the old sheet and so reaches no Plan screen.
+- Decided, his to overrule. A new tick writes only Study's log, so the
+  old Progress view does not count it until piece 3. Carried rows have
+  no tick; they are moved first. Home shows the plan with the soonest
+  exam. "Move to…" is a list of the next 14 days. Pressing the icon does
+  not replace a Study tab or sheet that is in front. A flashcards task
+  shows no Start until piece 4, because Flashcards cannot yet open a
+  paper's cards. Open Plan shows Home until piece 2 builds Plan.
+- Reported and left. The import can overwrite a log row he changed
+  between two imports; the import waits at most a fixed time for the old
+  sync; task kinds are a fixed list; an out-of-range minutes value snaps
+  back without a word; the day's progress is not in the strip's spoken
+  label; the drag grip is 9 by 14 px under touch (keys and the menu also
+  reorder). `study-places-review-fixes-probe` H6 fails: it takes Home's
+  tab for a subject page. "Day 1 of 3 on this paper" is not drawn.
+- Checks changed, each for the reason given. Deleted:
+  `study-today-acceptance.mjs` (the old Today, replaced; it already
+  failed 23 of 24 at setup) and `study-journey-acceptance.mjs` (the old
+  Home's journey, later parts never built). `study-walk-acceptance.mjs`
+  lost phases 1, 2, 5 and checks 7.3 to 7.6 (27 assertions on the old
+  Home); the builder removed them following the verifier's written list,
+  which is the one edit of a probe by a builder in this piece.
+  `studyHome.test.ts` lost 19 assertions and `studyToday.test.ts` 9 (the
+  functions they tested are gone). `rawDomRatchet` does not count
+  `src/ui/dayStrip.ts`, a kit control like the choice grid; no baseline
+  rose. `studyRecordImport.test.ts`: one expected title changed from
+  "Read Mack (1994)" to "Read Mack (1994), pages 3 to 4", which is the
+  stub-upgrade fix itself. `studyPane.test.ts`: table count 19 to 29.
+- Still failing until their piece: `study-plan-acceptance`,
+  `study-plan-tab-probe`, `study-placing-acceptance`,
+  `study-phases-acceptance` (28 of 31), `coverage-quizzes-acceptance`
+  run 2 (piece 2 retires them); `study-progress-acceptance` 7.2 to 7.8
+  and `study-work-acceptance` failed the same way before this piece.
+- Only his machine can show: the import of his real Exam 7 plan (it runs
+  once; the old pages are left as they were), and how Home reads at his
+  window size.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
