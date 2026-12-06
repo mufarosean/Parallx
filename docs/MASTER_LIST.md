@@ -3892,33 +3892,42 @@ every menu over a page therefore swapped the page for a picture of
 itself first, and that swap was both the wait and the flash. A browser
 does not do this: it draws its own menus in a separate surface above
 the page (in Chromium a menu is its own top-level widget; read from its
-source, not from a vendor page). The Browser now does the same. A
+source in this session, and no note of that reading is kept). The Browser now does the same. A
 transparent view sits above the page views and draws the workbench's
 own menu in the current look; the page is not captured, hidden or
 moved, and stays live under the menu (`electron/browserMenuLayer.cjs`,
 `src/overlay/menuLayer.ts`, `ext/browser/menu-layer.js`). It carries
 the right-click menu, the Page Menu and the Back and Forward history
-lists. It is made the first time a page shows and destroyed when the
+lists (Forward is read in code; only Back was run). It is made when the
+first page view is created, with the setting on, and destroyed when the
 Browser is turned off. A right-click menu also has the keyboard now
-(arrows, Enter, Escape), which it did not before.
+(arrows, Enter, Escape); before, on Linux here, nothing held the
+keyboard while it was open.
 
 Checked by `tests/probes/browser-menu-layer-acceptance.mjs` (the
-verifier's, written first, 13 of its 27 lines failing on the app as it
-was): 27 pass on the final build. On this machine a right-click menu is
-on screen a median 88 ms after the button (104 ms before, 64 ms in a
-quieter run; one frame is 16.7 ms), with no changed frame of the page
+verifier's, written before the layer was wired in, when its unwired
+surface was already committed; 15 of its 27 lines fail in the
+before-run kept on disk): 27 pass on the final run. Its timing line
+could not be judged in two of the four runs kept, when other runs were
+loading the machine. On this machine a right-click menu is on screen a
+median 72 ms after the button on the final run (89 ms until fully
+drawn; 72 to 89 ms across the runs kept), against 121 ms in the
+before-run on disk; one frame is 16.7 ms. No frame of the page changed
 around either menu. `tests/probes/browser-menu-layer-probe.mjs` (also
 the verifier's) covers what surrounds it: typing lands in Find and Zoom
-after they are chosen from the menu, the light look matches the app's
-other menus, a resize closes the menu and leaves the page in place, the
-Browser off and on, the setting off, the new-tab page, and the cases
-below: 32 lines, all pass.
+after they are chosen from the menu, in the light look the menu's
+background is that of the app's other menus, a resize closes the menu and leaves the page in place, the
+Browser off and on, the setting off, the new-tab page, and the first
+four of the five cases below: 32 lines, all pass.
 
 Fixed from the review (three reviewers who had not seen the build, a
-skeptic on their findings, the verifier on the real app):
+skeptic on their findings, the verifier on the real app; the
+reviewers' and the skeptic's reports are in the session, not on disk):
 - Right-click then Enter ran the first row, for example a spelling
-  suggestion. A menu the mouse opened lights no row until an arrow key,
-  as a browser's does; one opened by the keyboard lights the first.
+  suggestion. The page's right-click menu, opened by the mouse, lights
+  no row until an arrow key, as a browser's does; opened by the
+  keyboard it lights the first. The Page Menu and the history lists
+  still light the first row, as the app's other button menus do.
 - A page in full screen was moved out of sight whenever a toast or a
   dialog lay over the pane (from the morning's change). Full screen is
   never moved.
@@ -3926,7 +3935,8 @@ skeptic on their findings, the verifier on the real app):
   switched with the menu open.
 - An editor tab's own menu was cut off by the page under it. The pane
   noticed things over the page by sampling 16 points and a small menu
-  fell between them. This was there before today.
+  fell between them. Seen on the files from before the menu layer; the
+  16 points are in the history by 2026-12-02.
 - If the layer ever failed to draw a menu it would have stayed over the
   whole window. A failed draw closes it (no way to cause this was
   found; it is a guard).
