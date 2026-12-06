@@ -72,8 +72,8 @@
 //       other check fails before the build.
 //
 // On the app as it was (0d79b4d8, 2026-12-05, Linux, America/Chicago, a
-// Saturday; run 1 of 146 s, run 2 of 65 s): 46 checks, 6 ok, 40 FAIL. The
-// ground 3 of 3 ok; the three kept 3 of 3 ok; the new behaviour 0 of 40 ok
+// Saturday; one run of 202 s): 45 checks, 6 ok, 39 FAIL. The
+// ground 3 of 3 ok; the three kept 3 of 3 ok; the new behaviour 0 of 39 ok
 // (Z2, no page errors, counts only on a run in which a check of the new
 // behaviour passed, so it fails before the build). There study.openPlan
 // leads to Home, which names the phases, the exam date and this week's days:
