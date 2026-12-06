@@ -63,6 +63,7 @@ import { onDragPress } from '../../ui/touchDrag.js';
 import { markCurrent, bindPlaceLink } from '../../ui/link.js';
 import { keepTabInside } from '../../ui/dom.js';
 import { createNumberField as kitCreateNumberField, type IKitNumberFieldOptions } from '../../ui/numberField.js';
+import { showDialog as kitShowDialog, type IKitDialogOptions } from '../../ui/dialog.js';
 import { makeReorderable as kitMakeReorderable, type IKitReorderOptions } from '../../ui/reorder.js';
 import { createDayStrip as kitCreateDayStrip, type IKitDayStripOptions } from '../../ui/dayStrip.js';
 import { createFigureButton as kitCreateFigureButton, type IKitFigureButtonOptions } from '../../ui/figureButton.js';
@@ -176,6 +177,8 @@ export function createUiApi() {
     createList: (element: HTMLElement, options: IKitListOptions) => kitCreateList(element, options),
     createTree: (element: HTMLElement, options: IKitListOptions) => kitCreateTree(element, options),
     sceneSlug: (value: string) => kitSceneSlug(value),
+    // A dialog over the window: a preview to confirm, or a few fields (Tab kept inside, Escape closes).
+    showDialog: (options: IKitDialogOptions) => kitShowDialog(options),
     // The Undo toast: what was just removed, with the way back for a few seconds.
     showUndoToast: (options: IUndoToastOptions) => kitShowUndoToast(options),
   });

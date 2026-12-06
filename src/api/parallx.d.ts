@@ -1090,6 +1090,49 @@ export namespace ui {
   /** A dynamic value as an id segment: lower case, words joined by dashes ('Match Case' is 'match-case'; empty is 'none'). */
   export function sceneSlug(value: string): string;
 
+  export interface DialogAction {
+    /** What it does, Title Case: "Replan", "Add Break". */
+    readonly label: string;
+    /** Registry icon id: the button leads with it. */
+    readonly icon: string;
+    /** Default 'primary'. */
+    readonly kind?: 'primary' | 'secondary' | 'ghost' | 'danger';
+    /** The command the button runs (one of yours). It closes the dialog (`close()`) when it has done the thing, and leaves it open when the form is not yet right. */
+    readonly command: string;
+    readonly args?: readonly unknown[];
+  }
+  export interface DialogOptions {
+    /** Stable id of the dialog: its buttons are '<id>.confirm' and '<id>.cancel'. */
+    readonly id: string;
+    /** Its heading, and its name for a screen reader. */
+    readonly title: string;
+    /** One or two sentences under the heading. */
+    readonly description?: string;
+    /** The button that does the thing. Left out: the dialog only says something, and its one button closes it. */
+    readonly primary?: DialogAction;
+    /** The other button's words. Default 'Cancel' ('Close' with no primary). */
+    readonly cancelLabel?: string;
+    /** Told once, however it closed. */
+    readonly onClose?: () => void;
+  }
+  export interface Dialog {
+    readonly element: HTMLElement;
+    /** Where the tool puts what the dialog shows: a list, fields. */
+    readonly body: HTMLElement;
+    readonly open: boolean;
+    /** Closes it without doing anything. Safe to call twice. */
+    close(): void;
+  }
+  /**
+   * A dialog over the window: a preview to confirm before something changes,
+   * or a few fields. A modal to a screen reader, Tab stays inside it, Escape
+   * and a press outside close it without doing anything, and the focus goes
+   * back to what opened it. One at a time. Its main button runs your command;
+   * Cancel closes it. Fill `body` with kit controls right after the call;
+   * the focus goes to its first field, else to its main button.
+   */
+  export function showDialog(options: DialogOptions): Dialog;
+
   export interface UndoToastOptions {
     /** What happened, in a few words: "Widget removed". */
     readonly message: string;

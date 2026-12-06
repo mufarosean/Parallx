@@ -3533,6 +3533,33 @@ function stNewPlanStudyDays(plan) {
 }
 
 /**
+ * Cut a run of study days ([{ hours }], in order) among kinds of work that
+ * need `needs` hours each: [{ from, to }] (places in `days`), one after
+ * another, each a run whose hours are in proportion to what it needs, a day
+ * at least while there are days (a kind past the last day gets none).
+ */
+function stPlanRunsByShare(days, needs) {
+  const total = needs.reduce((a, b) => a + b, 0);
+  const hours = days.reduce((a, d) => a + d.hours, 0);
+  const out = [];
+  let at = 0; let cum = 0; let given = 0;
+  needs.forEach((need, i) => {
+    if (at >= days.length) return;
+    given += need;
+    const left = needs.length - i - 1;
+    const goal = i === needs.length - 1 ? hours : (hours * given) / total;
+    let end = at;
+    cum += days[at].hours;
+    // Take days while the run is short of its share and the kinds after it still have a day each.
+    while (end + 1 < days.length - left && cum + days[end + 1].hours / 2 <= goal) { end++; cum += days[end].hours; }
+    if (i === needs.length - 1) end = days.length - 1;
+    out.push({ from: at, to: end });
+    at = end + 1;
+  });
+  return out;
+}
+
+/**
  * The phases a new plan starts with: [{ name, work, items, start, end }], the
  * kinds of work the subject holds in their order, one after another, each
  * given a run of study days whose hours are in proportion to what it needs
@@ -3548,24 +3575,7 @@ function stNewPlanPhases(plan, counts) {
   const last = stPlanAddDays(plan.exam, -1);
   const want = ST_NEW_PLAN_WORKS.filter((p) => ((counts || {})[p.of] || 0) > 0).map((p) => ({ name: p.name, work: p.work, items: counts[p.of], minutes: p.minutes }));
   if (!want.length) return [{ name: 'Study', work: '', items: 0, start: plan.start, end: last }];
-  const needs = want.map((p) => (p.items * p.minutes) / 60);
-  const total = needs.reduce((a, b) => a + b, 0);
-  const hours = days.reduce((a, d) => a + d.hours, 0);
-  const runs = [];
-  let at = 0; let cum = 0; let given = 0;
-  want.forEach((p, i) => {
-    if (at >= days.length) return;
-    given += needs[i];
-    const left = want.length - i - 1;
-    const goal = i === want.length - 1 ? hours : (hours * given) / total;
-    let end = at;
-    cum += days[at].hours;
-    // Take days while the run is short of its share and the phases after it still have a day each.
-    while (end + 1 < days.length - left && cum + days[end + 1].hours / 2 <= goal) { end++; cum += days[end].hours; }
-    if (i === want.length - 1) end = days.length - 1;
-    runs.push({ name: p.name, work: p.work, items: p.items, first: days[at].date });
-    at = end + 1;
-  });
+  const runs = stPlanRunsByShare(days, want.map((p) => (p.items * p.minutes) / 60)).map((r, i) => ({ name: want[i].name, work: want[i].work, items: want[i].items, first: days[r.from].date }));
   return runs.map((r, i) => ({ name: r.name, work: r.work, items: r.items, start: i === 0 ? plan.start : r.first, end: i === runs.length - 1 ? last : stPlanAddDays(runs[i + 1].first, -1) }));
 }
 
@@ -5414,25 +5424,7 @@ function stPlanProposePhases(form, counts) {
   const want = ST_PLAN_PROPOSE.filter((p) => (counts[p.of] || 0) > 0).map((p) => ({ name: p.name, work: p.work, items: counts[p.of], minutes: p.minutes }));
   const days = stPlanFormStudyDays(form);
   if (!want.length || !days.length) return [];
-  const needs = want.map((p) => (p.items * p.minutes) / 60);
-  const total = needs.reduce((a, b) => a + b, 0);
-  const hours = days.reduce((a, d) => a + d.hours, 0);
-  const out = [];
-  let at = 0; let cum = 0; let given = 0;
-  want.forEach((p, i) => {
-    if (at >= days.length) return;
-    given += needs[i];
-    const left = want.length - i - 1;
-    const goal = i === want.length - 1 ? hours : (hours * given) / total;
-    let end = at;
-    cum += days[at].hours;
-    // Take days while the run is short of its share and the phases after it still have a day each.
-    while (end + 1 < days.length - left && cum + days[end + 1].hours / 2 <= goal) { end++; cum += days[end].hours; }
-    if (i === want.length - 1) end = days.length - 1;
-    out.push({ ...p, start: days[at].date, end: days[end].date });
-    at = end + 1;
-  });
-  return out;
+  return stPlanRunsByShare(days, want.map((p) => (p.items * p.minutes) / 60)).map((r, i) => ({ ...want[i], start: days[r.from].date, end: days[r.to].date }));
 }
 
 /** A phase's fit on the form: { needs, has, short } in hours (Standard), short 0 when it fits. */

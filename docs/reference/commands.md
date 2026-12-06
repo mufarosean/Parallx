@@ -142,6 +142,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `workbench.action.adoptWidget` | Move Widget to Workbench | core | View |  |  |
 | `workbench.action.applyLayout` | Apply Saved Layout | core | View |  |  |
 | `workbench.action.closeActiveEditor` | Close Editor | core | Editor | Ctrl+W |  |
+| `workbench.action.closeDialog` | Close Dialog | core | View |  |  |
 | `workbench.action.closeWindow` | Close Window | core | Window |  |  |
 | `workbench.action.container.dock` | Dock Container to Rail | core | View |  |  |
 | `workbench.action.container.float` | Float Container | core | View |  |  |

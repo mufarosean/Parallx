@@ -7,6 +7,7 @@ import { wb } from './structuralCommandTypes.js';
 import type { WorkbenchLike, ViewContainerLike } from './structuralCommandTypes.js';
 import { Orientation } from '../layout/layoutTypes.js';
 import { resizeFromFocus } from '../ui/keyboardResize.js';
+import { CLOSE_DIALOG_COMMAND, closeDialog } from '../ui/dialog.js';
 
 // ─── View Commands ───────────────────────────────────────────────────────────
 
@@ -140,6 +141,16 @@ export const toggleStatusBar: CommandDescriptor = {
   handler(ctx) {
     const w = wb(ctx);
     w.toggleStatusBar();
+  },
+};
+
+/** Close Dialog: what the Cancel button of a kit dialog (src/ui/dialog.ts, api.ui.showDialog) runs. Escape does the same from inside it; with none open it does nothing. */
+export const closeDialogCommand: CommandDescriptor = {
+  id: CLOSE_DIALOG_COMMAND,
+  title: 'Close Dialog',
+  category: 'View',
+  handler() {
+    return closeDialog();
   },
 };
 

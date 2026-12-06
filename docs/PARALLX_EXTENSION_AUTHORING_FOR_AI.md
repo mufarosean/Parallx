@@ -1467,7 +1467,13 @@ const menu = api.ui.showContextMenu(btn, build(), { anchorPosition: 'above' }); 
 // Confirmations: the app's modal, never confirm().
 const ok = await api.window.showConfirmModal({ message: 'Delete this deck?', detail: 'Its 42 cards go too.', confirmLabel: 'Delete', danger: true });
 
-// A dialog you build yourself (role="dialog", aria-modal="true") keeps Tab inside it; dispose when it closes.
+// A look before something changes (a preview, a few fields): the kit's dialog. Its main button runs YOUR command,
+// which closes the dialog when it has done the thing and leaves it open when the form is not yet right. Cancel and
+// Escape close it; Tab stays inside; the focus goes back to what opened it. Fill `body` with kit controls.
+const dialog = api.ui.showDialog({ id: 'myExt.replan', title: 'Replan', description: 'Three tasks would move.', primary: { label: 'Replan', icon: 'refresh-cw', command: 'myExt.replan', args: ['confirm'] } });
+api.ui.createBlock(dialog.body, 'div', { text: 'Read Mack, pages 1 to 9: Monday to Thursday' });
+
+// Any other dialog you build yourself (role="dialog", aria-modal="true") keeps Tab inside it; dispose when it closes.
 const tabs = api.ui.keepTabInside(dialog, backdrop);
 
 // Removed with a way back (the row can be put back): the Undo toast, not a question first.

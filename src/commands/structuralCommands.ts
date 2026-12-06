@@ -27,7 +27,7 @@ import { ALL_EDITOR_MORE_ACTIONS_COMMANDS } from '../editor/editorMoreActions.js
 //  Import for aggregation 
 import {
   showCommands, quickOpen, gotoLine,
-  toggleSidebar, togglePanel, toggleMaximizedPanel, toggleAuxiliaryBar, toggleStatusBar, toggleZenMode, saveLayout, addWidget, adoptWidget,
+  toggleSidebar, togglePanel, toggleMaximizedPanel, toggleAuxiliaryBar, toggleStatusBar, toggleZenMode, closeDialogCommand, saveLayout, addWidget, adoptWidget,
   viewMoveToSidebar, viewMoveToPanel, partResize,
   increaseViewWidth, decreaseViewWidth, increaseViewHeight, decreaseViewHeight,
   showExplorerView, showView,
@@ -335,6 +335,7 @@ const ALL_BUILTIN_COMMANDS: CommandDescriptor[] = [
   toggleStatusBar,
   toggleZenMode,
   ...ALL_TEXT_SIZE_COMMANDS,
+  closeDialogCommand,
   // Layout gestures: widgets, containers, parts, saved layouts, window
   // (SYSTEM_INTEGRITY.md Phase B — every gesture has a command)
   ...ALL_LAYOUT_COMMANDS,
