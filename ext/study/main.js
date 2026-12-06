@@ -3445,7 +3445,8 @@ function stReplanPlace(list, key) {
  * `only`, those of them `only` takes), in plan order, each go to the first
  * day from their own on that has hours and room for them, never before the
  * task ahead of them; with no such day ahead, the nearest day before that has
- * room; with none, the last day with hours. So while a day before the exam
+ * room and is not before the day the task ahead of it went to; with none, the
+ * last day with hours, over its hours. So while a day before the exam
  * has hours, none of them is left on a break, a day without hours, the exam
  * day or after it. A task that fits where it is stays. Room is the day's
  * hours less what stays on it and what was put there before; a day with
@@ -3483,7 +3484,8 @@ function stReplan(plan, tasks, today, { only = null } = {}) {
   for (const t of movable) {
     const from = t.date > cursor ? t.date : cursor;
     const need = minutesOf(t);
-    const to = open.find((d) => d >= from && fits(d, need)) || open.filter((d) => d < from).reverse().find((d) => fits(d, need)) || open[open.length - 1];
+    // Back from its own day only as far as the task ahead of it went; else the last day, over its hours.
+    const to = open.find((d) => d >= from && fits(d, need)) || open.filter((d) => d < from && d >= cursor).reverse().find((d) => fits(d, need)) || open[open.length - 1];
     if (to > cursor) cursor = to;
     mine.set(to, (mine.get(to) || 0) + need);
     if (to === t.date) continue;
@@ -20122,8 +20124,8 @@ async function stPlanSetting(arg, what) {
   }
   const problem = await stRecPlanSet(plan.id, change).catch((err) => stSentence(stErrText(err)));
   if (problem) { if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.why.textContent = problem; return stPlanRefuse(problem); }
-  if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.why.textContent = '';
-  stSay(said);
+  // With Settings open (aria-modal: the page behind is not read), it is said in the dialog's own live region.
+  if (_stPlanAsk && _stPlanAsk.kind === 'settings') { _stPlanAsk.why.textContent = ''; _stPlanAsk.say(said); } else stSay(said);
   return true;
 }
 
@@ -20229,10 +20231,16 @@ function stAskRefuse(ask, problem) {
   if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); }
 }
 
-/** Enter in a field of a dialog runs its main button's command. */
+/**
+ * Enter in a text field of a dialog (its name) runs its main button's
+ * command, as a one-line form does. Enter in a number field only takes the
+ * number (the kit's number field, as Plan's hours teach): the form is not
+ * sent from half its week.
+ */
 function stAskEnter(ask, command) {
   ask.dialog.body.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing || !e.target || e.target.tagName !== 'INPUT') return;
+    if (e.target.type === 'number' || e.target.closest('.px-number-field')) return;
     e.preventDefault();
     void _api.commands.executeCommand(command, 'confirm');
   });
@@ -20357,6 +20365,9 @@ async function stPlanSettings(arg) {
   _stPlanAsk = ask;
   const body = ask.dialog.body;
   const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
+  // Its own live region, there from the start: what a change did is said where he is.
+  const said = block(body, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
+  ask.say = (w) => { said.textContent = ''; setTimeout(() => { said.textContent = w; }, 30); };
   // The week first: its fields are the ones named for the days.
   const week = block(body, 'st-ask__week', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
   block(week, 'st-ask__label', { text: 'Hours on each day of the week' });
@@ -20375,8 +20386,11 @@ async function stPlanSettings(arg) {
   } });
   owned.push(exam);
   ask.why = block(body, 'st-ask__why', { attrs: { role: 'alert' } });
+  // The spare line stands from the start and is updated in place; Replan… beside it comes and goes.
   const spareHost = block(body, 'st-plan__spare');
-  const off = block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
+  const spareWords = block(spareHost, 'st-plan__sparewords', { tag: 'span', attrs: { role: 'status' } });
+  const replanHost = block(spareHost, 'st-plan__sparereplan', { tag: 'span' });
+  const off =block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
   const draw = async () => {
     if (_stPlanAsk !== ask) return;
     const now = await stRecPlan(plan.id);
@@ -20386,9 +20400,12 @@ async function stPlanSettings(arg) {
     for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]) || null;
     if (exam.element !== document.activeElement) exam.value = now.exam;
     const held = spareHost.contains(document.activeElement) || off.contains(document.activeElement);
-    spareHost.replaceChildren();
-    block(spareHost, `st-plan__sparewords${spare.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
-    if (spare.spare < 0) ui.createButton(spareHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
+    const words = stPlanSpareWords(spare);
+    if (spareWords.textContent !== words) spareWords.textContent = words;
+    spareWords.classList.toggle('st-home__weekwords--over', spare.spare < 0);
+    const hasReplan = !!replanHost.firstChild;
+    if (hasReplan && !(spare.spare < 0)) replanHost.replaceChildren();
+    if (!hasReplan && spare.spare < 0) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
     off.replaceChildren();
     block(off, 'st-ask__label', { text: 'Time off' });
     const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });
@@ -20761,7 +20778,8 @@ async function renderPlan(host, route, ctx) {
     const mine = !refusal && own ? [own.off ? 'Off by you' : own.hours !== null && own.hours !== undefined ? 'Hours set by you' : ''] : [];
     const words = refusal ? [shown === today ? 'Today' : '', shown === plan.exam ? 'The exam' : 'Not a day of the plan'].filter(Boolean).join(' · ')
       : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
-    part('dayvals', [eff.hours, eff.off, words, !refusal], () => {
+    // The day shown is in the key: buildDay makes its fields afresh for each day, empty until filled here.
+    part('dayvals', [shown, eff.hours, eff.off, words, !refusal], () => {
       tools.words.textContent = words;
       if (refusal) return;
       if (document.activeElement !== tools.hours.input) tools.hours.value = eff.off ? null : eff.hours;

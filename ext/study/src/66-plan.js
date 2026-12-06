@@ -332,7 +332,8 @@ async function renderPlan(host, route, ctx) {
     const mine = !refusal && own ? [own.off ? 'Off by you' : own.hours !== null && own.hours !== undefined ? 'Hours set by you' : ''] : [];
     const words = refusal ? [shown === today ? 'Today' : '', shown === plan.exam ? 'The exam' : 'Not a day of the plan'].filter(Boolean).join(' · ')
       : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
-    part('dayvals', [eff.hours, eff.off, words, !refusal], () => {
+    // The day shown is in the key: buildDay makes its fields afresh for each day, empty until filled here.
+    part('dayvals', [shown, eff.hours, eff.off, words, !refusal], () => {
       tools.words.textContent = words;
       if (refusal) return;
       if (document.activeElement !== tools.hours.input) tools.hours.value = eff.off ? null : eff.hours;

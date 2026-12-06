@@ -716,3 +716,68 @@ describe('Round two: New Plan\'s form', () => {
     expect(dialog()).toBe(d);
   });
 });
+
+describe('Fix round: the day shown, Enter, Settings said', () => {
+  const shownIs = (host: HTMLElement, name: string) => host.querySelector('.st-plan__day')!.getAttribute('aria-label') === name;
+
+  it('the day\'s Hours and Day off follow each day pressed, though two days in a row have the same hours, words and off', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    const hours = () => field(host, 'Hours for this day')!.value;
+    const offOn = () => button(host, 'Day off')!.getAttribute('aria-checked');
+    expect(hours()).toBe('3');
+    day(host, '2027-01-07').click();
+    await waitFor(() => shownIs(host, 'Thursday 7 January'), 'Thursday shown');
+    expect(hours()).toBe('3');
+    day(host, '2027-01-04').click();
+    await waitFor(() => shownIs(host, 'Monday 4 January'), 'Monday shown');
+    expect(hours()).toBe('3');
+    await s.exec('study.plan.setDay', { planId: 1, date: '2027-01-08', off: true });
+    await s.exec('study.plan.setDay', { planId: 1, date: '2027-01-09', off: true });
+    await waitFor(() => /, off\b/.test(day(host, '2027-01-09').getAttribute('aria-label')!) && /hours set by you|off by you|, off\b/i.test(day(host, '2027-01-08').getAttribute('aria-label')!), 'Friday and Saturday off');
+    day(host, '2027-01-08').click();
+    await waitFor(() => shownIs(host, 'Friday 8 January'), 'Friday shown');
+    expect(offOn()).toBe('true');
+    day(host, '2027-01-09').click();
+    await waitFor(() => shownIs(host, 'Saturday 9 January'), 'Saturday shown');
+    expect(offOn()).toBe('true');
+    day(host, '2027-01-07').click();
+    await waitFor(() => shownIs(host, 'Thursday 7 January'), 'Thursday again');
+    expect([hours(), offOn()]).toEqual(['3', 'false']);
+  });
+
+  it('Enter in an hours field of New Plan takes the hours and makes no plan; Enter in the name field makes it', async () => {
+    const s = await study({ plan: false });
+    await s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' });
+    const d = await waitFor(dialog, 'the dialog');
+    typeDate(dateField(d, 'Exam date')!, '2027-02-01');
+    const mon = field(d, 'Monday hours')!;
+    typeIn(mon, '2');
+    enter(mon);
+    await tick(30);
+    expect(s.all('SELECT id FROM st_plans')).toEqual([]);
+    expect(dialog()).toBe(d);
+    typeIn(field(d, 'Tuesday hours')!, '2');
+    enter(field(d, 'Tuesday hours')!);
+    enter(field(d, 'Name')!);
+    await waitFor(() => s.all('SELECT id FROM st_plans').length === 1, 'the plan made from the name field');
+    expect(JSON.parse(s.one('SELECT study_days_json FROM st_plans').study_days_json)).toMatchObject({ Mon: 2, Tue: 2 });
+  });
+
+  it('Plan Settings says each change inside its dialog, and its spare line is one standing region updated in place', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    button(host, 'Plan Settings…')!.click();
+    const d = await waitFor(dialog, 'Plan Settings');
+    const spare = await waitFor(() => d.querySelector<HTMLElement>('.st-plan__sparewords'), 'the spare line');
+    expect(spare.getAttribute('role')).toBe('status');
+    const was = text(spare);
+    await s.exec('study.plan.setWeekday', { planId: 1, day: 'Fri', hours: 2 });
+    await waitFor(() => text(d.querySelector('.st-sr[role="status"]')) === 'Fridays have 2 h. No task moved.', 'the change said in the dialog');
+    await waitFor(() => text(d.querySelector('.st-plan__sparewords')) !== was, 'the spare hours followed');
+    expect(d.querySelector('.st-plan__sparewords')).toBe(spare);
+    await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-25' });
+    await waitFor(() => /^The exam is on .*No task moved\.$/.test(text(d.querySelector('.st-sr[role="status"]'))), 'the exam change said in the dialog');
+    expect(d.querySelector('.st-plan__sparewords')).toBe(spare);
+  });
+});

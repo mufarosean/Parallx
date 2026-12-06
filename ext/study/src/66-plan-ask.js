@@ -89,8 +89,8 @@ async function stPlanSetting(arg, what) {
   }
   const problem = await stRecPlanSet(plan.id, change).catch((err) => stSentence(stErrText(err)));
   if (problem) { if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.why.textContent = problem; return stPlanRefuse(problem); }
-  if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.why.textContent = '';
-  stSay(said);
+  // With Settings open (aria-modal: the page behind is not read), it is said in the dialog's own live region.
+  if (_stPlanAsk && _stPlanAsk.kind === 'settings') { _stPlanAsk.why.textContent = ''; _stPlanAsk.say(said); } else stSay(said);
   return true;
 }
 
@@ -196,10 +196,16 @@ function stAskRefuse(ask, problem) {
   if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); }
 }
 
-/** Enter in a field of a dialog runs its main button's command. */
+/**
+ * Enter in a text field of a dialog (its name) runs its main button's
+ * command, as a one-line form does. Enter in a number field only takes the
+ * number (the kit's number field, as Plan's hours teach): the form is not
+ * sent from half its week.
+ */
 function stAskEnter(ask, command) {
   ask.dialog.body.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing || !e.target || e.target.tagName !== 'INPUT') return;
+    if (e.target.type === 'number' || e.target.closest('.px-number-field')) return;
     e.preventDefault();
     void _api.commands.executeCommand(command, 'confirm');
   });
@@ -324,6 +330,9 @@ async function stPlanSettings(arg) {
   _stPlanAsk = ask;
   const body = ask.dialog.body;
   const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
+  // Its own live region, there from the start: what a change did is said where he is.
+  const said = block(body, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
+  ask.say = (w) => { said.textContent = ''; setTimeout(() => { said.textContent = w; }, 30); };
   // The week first: its fields are the ones named for the days.
   const week = block(body, 'st-ask__week', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
   block(week, 'st-ask__label', { text: 'Hours on each day of the week' });
@@ -342,8 +351,11 @@ async function stPlanSettings(arg) {
   } });
   owned.push(exam);
   ask.why = block(body, 'st-ask__why', { attrs: { role: 'alert' } });
+  // The spare line stands from the start and is updated in place; Replan… beside it comes and goes.
   const spareHost = block(body, 'st-plan__spare');
-  const off = block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
+  const spareWords = block(spareHost, 'st-plan__sparewords', { tag: 'span', attrs: { role: 'status' } });
+  const replanHost = block(spareHost, 'st-plan__sparereplan', { tag: 'span' });
+  const off =block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
   const draw = async () => {
     if (_stPlanAsk !== ask) return;
     const now = await stRecPlan(plan.id);
@@ -353,9 +365,12 @@ async function stPlanSettings(arg) {
     for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]) || null;
     if (exam.element !== document.activeElement) exam.value = now.exam;
     const held = spareHost.contains(document.activeElement) || off.contains(document.activeElement);
-    spareHost.replaceChildren();
-    block(spareHost, `st-plan__sparewords${spare.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
-    if (spare.spare < 0) ui.createButton(spareHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
+    const words = stPlanSpareWords(spare);
+    if (spareWords.textContent !== words) spareWords.textContent = words;
+    spareWords.classList.toggle('st-home__weekwords--over', spare.spare < 0);
+    const hasReplan = !!replanHost.firstChild;
+    if (hasReplan && !(spare.spare < 0)) replanHost.replaceChildren();
+    if (!hasReplan && spare.spare < 0) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
     off.replaceChildren();
     block(off, 'st-ask__label', { text: 'Time off' });
     const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });

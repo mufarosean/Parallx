@@ -52,16 +52,25 @@ describe('a replan leaves no work of Study\'s on a day without hours while a day
     expect(r.left).toEqual([]);
     for (const m of r.moves) expect(T.stDayEffective(plan(), m.to).hours).toBeGreaterThan(0);
     expect(r.moves.map((m: any) => m.id).sort()).toEqual([1, 2]);
-    // The nearest days with room before the exam: Saturday 30 and Friday 29 January.
-    expect(r.moves.map((m: any) => m.to)).toEqual(['2027-01-30', '2027-01-29']);
+    // The nearest day with room before the exam, Saturday 30 January, takes the first; the second may not go
+    // before it in plan order (fix round, C4), so Saturday takes it too, over its hours.
+    expect(r.moves.map((m: any) => m.to)).toEqual(['2027-01-30', '2027-01-30']);
   });
 
   it('searches back when every day ahead is full or without hours', () => {
-    // A break from Monday 25 to the exam: the task on 26 January has nothing ahead, so it goes back to the nearest day with room.
+    // A break from Monday 25 to the exam: the task on 26 January has nothing ahead, so it goes back, but no
+    // further than the day of the task ahead of it in plan order (Saturday 23, full): there, over its hours
+    // (fix round, C4: never before the task ahead).
     const p = plan({ breaks: [{ name: 'Trip', start: '2027-01-25', end: '2027-01-31' }] });
     const tasks = [task(1, '2027-01-26'), task(2, '2027-01-23', { minutesPlanned: 180 })];
     const r = T.stReplan(p, tasks, TODAY);
-    expect(r.moves).toEqual([expect.objectContaining({ id: 1, from: '2027-01-26', to: '2027-01-22' })]);
+    expect(r.moves).toEqual([expect.objectContaining({ id: 1, from: '2027-01-26', to: '2027-01-23' })]);
+    // With nothing of Study's ahead of it, it goes back to the nearest day with room.
+    const alone = T.stReplan(p, [task(1, '2027-01-26')], TODAY);
+    expect(alone.moves).toEqual([expect.objectContaining({ id: 1, from: '2027-01-26', to: '2027-01-23' })]);
+    // Saturday filled by a task of his, the task ahead of it on Wednesday: back past Saturday to Friday 22.
+    const behind = T.stReplan(p, [task(1, '2027-01-26'), task(2, '2027-01-20'), task(3, '2027-01-23', { placedBy: 'user', pinned: true, minutesPlanned: 180 })], TODAY);
+    expect(behind.moves).toEqual([expect.objectContaining({ id: 1, from: '2027-01-26', to: '2027-01-22' })]);
   });
 
   it('puts work on the last day with hours when no day has room, never on a day without', () => {
