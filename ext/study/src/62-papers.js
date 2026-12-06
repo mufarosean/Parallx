@@ -115,7 +115,7 @@ async function stPapersMove(paperId, { by = 0, to = null } = {}) {
 /** The kinds of file a paper is given here, as a person names them. */
 const ST_PAPERS_FILE_KINDS = { guide: 'Guide', source: 'Source' };
 
-/** Attach Guide… or Attach Source…: a file of the workspace picked; it takes the place of the one before. */
+/** Attach Guide… or Attach Source…: a file of the workspace picked, added to what the paper holds and made the one its door opens; the others stay, each reachable from the paper open. */
 async function stPapersAttach(paperId, kind, givenPath) {
   const paper = await stRecPaper(paperId);
   if (!paper || !ST_PAPERS_FILE_KINDS[kind]) return false;
@@ -130,11 +130,13 @@ async function stPapersAttach(paperId, kind, givenPath) {
     path = c.item.rel || c.item.abs;
     label = c.label;
   }
-  // One file of each kind: the one before gives way (and the same file held as another kind moves here).
-  const had = await db.all('SELECT id FROM st_paper_files WHERE subject_id = ? AND paper_id = ? AND (kind = ? OR (path = ? AND page_id = \'\'))', [paper.subjectId, paper.id, kind, path]);
+  // Added first, so its door opens it; the same file held already (as any kind) moves here rather than being held twice.
+  const had = await db.all('SELECT id FROM st_paper_files WHERE subject_id = ? AND paper_id = ? AND path = ? AND page_id = \'\'', [paper.subjectId, paper.id, path]);
+  const first = await db.get('SELECT MIN(ord) AS o FROM st_paper_files WHERE subject_id = ? AND paper_id = ?', [paper.subjectId, paper.id]);
+  const ord = (first && first.o !== null && first.o !== undefined ? Number(first.o) : 1) - 1;
   await db.runAll([
     ...had.map((f) => ({ sql: 'DELETE FROM st_paper_files WHERE id = ?', params: [f.id] })),
-    { sql: 'INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, ?, ?, \'\', ?, 0, ?)', params: [paper.subjectId, paper.id, kind, path, label, kind === 'guide' ? 0 : 1] },
+    { sql: 'INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, ?, ?, \'\', ?, 0, ?)', params: [paper.subjectId, paper.id, kind, path, label, ord] },
   ]);
   stRecordChanged('files');
   stSay(`${label} attached as the ${kind} of ${paper.name}.`);
@@ -148,21 +150,34 @@ async function stPapersSetPages(paperId, pages) {
   if (!paper) return false;
   await db.runAll([
     { sql: 'UPDATE st_papers SET guide_pages = ? WHERE id = ?', params: [n, paper.id] },
-    { sql: 'UPDATE st_paper_files SET pages = ? WHERE paper_id = ? AND kind = \'guide\'', params: [n, paper.id] },
+    // The guide its door opens (a paper may hold several).
+    { sql: 'UPDATE st_paper_files SET pages = ? WHERE id = (SELECT id FROM st_paper_files WHERE paper_id = ? AND kind = \'guide\' AND path <> \'\' ORDER BY ord, id LIMIT 1)', params: [n, paper.id] },
   ]);
   stRecordChanged('files');
   stSay(`${paper.name}: ${n} ${n === 1 ? 'page' : 'pages'}.`);
   return true;
 }
 
-/** Make Notes Page: a canvas page named for the paper, made now and kept as its notes. */
+/** A paper's notes page made `pageId`: the one it had before stays among its attached items, reachable and removable. */
+async function stPapersSetNotes(paper, pageId) {
+  const was = String(paper.notesPageId || '');
+  const ops = [{ sql: 'UPDATE st_papers SET notes_page_id = ? WHERE id = ?', params: [pageId, paper.id] }];
+  if (was && was !== pageId && !(await db.get("SELECT id FROM st_paper_files WHERE paper_id = ? AND kind = 'notes' AND page_id = ?", [paper.id, was]))) {
+    ops.push({ sql: "INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, 'notes', '', ?, 'Notes', 0, 100)", params: [paper.subjectId, paper.id, was] });
+  }
+  // The page made the notes is not also held as an attached item.
+  ops.push({ sql: "DELETE FROM st_paper_files WHERE paper_id = ? AND kind = 'notes' AND page_id = ?", params: [paper.id, pageId] });
+  await db.runAll(ops);
+}
+
+/** Make Notes Page: a canvas page named for the paper, made now and kept as its notes (offered while it has none). */
 async function stPapersMakeNotes(paperId) {
   const paper = await stRecPaper(paperId);
   const door = stSubjectDoor();
   if (!paper) return false;
   if (!door) { void _api.window.showInformationMessage('Pages cannot be made here: the canvas is not running.'); return false; }
   const page = await door.createPage({ title: paper.name });
-  await db.run('UPDATE st_papers SET notes_page_id = ? WHERE id = ?', [String(page.id), paper.id]);
+  await stPapersSetNotes(paper, String(page.id));
   stRecordChanged('papers');
   stSay(`A notes page for ${paper.name} made.`);
   return true;
@@ -181,9 +196,62 @@ async function stPapersAttachNotes(paperId, givenPageId) {
     if (!c) return false;
     pageId = String(c.item.id);
   }
-  await db.run('UPDATE st_papers SET notes_page_id = ? WHERE id = ?', [pageId, paper.id]);
+  await stPapersSetNotes(paper, pageId);
   stRecordChanged('papers');
   stSay(`Notes page attached to ${paper.name}.`);
+  return true;
+}
+
+/** What a paper holds, as the paper open lists it: its notes page first, then its files and pages in order: [{ key, fileId, kind, label, pageId, path }]. */
+async function stPapersItems(paper) {
+  return stPapersItemsOf(paper, await stRecPaperFiles(paper.subjectId, paper.id));
+}
+
+/** The same, from the paper's files as read (stRecPaperFiles, in order). */
+function stPapersItemsOf(paper, files) {
+  const out = [];
+  if (paper.notesPageId) out.push({ key: 'notes', fileId: 0, kind: 'notes', label: 'Notes page', pageId: paper.notesPageId, path: '' });
+  for (const f of files) {
+    if (!f.path && !f.pageId) continue;
+    if (f.kind === 'notes' && f.pageId === paper.notesPageId) continue;
+    out.push({ key: String(f.id), fileId: f.id, kind: f.kind, label: f.label || (f.path ? f.path.split('/').pop() : 'Page'), pageId: f.pageId, path: f.path });
+  }
+  return out;
+}
+
+/** The word for what an item of a paper is. */
+const ST_PAPERS_ITEM_WORDS = { guide: 'Guide', source: 'Source', notes: 'Notes' };
+
+/** Open one item a paper holds ('notes': its notes page; else a file's id). */
+async function stPapersOpenItem(paperId, key) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const it = (await stPapersItems(paper)).find((x) => x.key === String(key));
+  if (!it) { await _api.window.showInformationMessage('Nothing to open here any more: it was taken off the paper.'); return false; }
+  if (it.pageId) { await _api.commands.executeCommand('canvas.openPage', it.pageId); return true; }
+  return stPapersOpenFile(it.fileId);
+}
+
+/** Take one item off a paper ('notes': its notes page; else a file's id); Undo puts it back as it was. The file or page itself stays. */
+async function stPapersDetach(paperId, key) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const it = (await stPapersItems(paper)).find((x) => x.key === String(key));
+  if (!it) return false;
+  let undo;
+  if (it.key === 'notes') {
+    await db.run("UPDATE st_papers SET notes_page_id = '' WHERE id = ?", [paper.id]);
+    undo = () => db.run('UPDATE st_papers SET notes_page_id = ? WHERE id = ?', [it.pageId, paper.id]);
+  } else {
+    const row = await db.get('SELECT * FROM st_paper_files WHERE id = ?', [it.fileId]);
+    await db.run('DELETE FROM st_paper_files WHERE id = ?', [it.fileId]);
+    const cols = Object.keys(row);
+    undo = () => db.run(`INSERT OR IGNORE INTO st_paper_files (${cols.join(', ')}) VALUES (${stPlaceholders(cols)})`, cols.map((c) => row[c]));
+  }
+  const what = `${ST_PAPERS_ITEM_WORDS[it.kind] || 'File'} ${it.key === 'notes' ? '' : `${it.label} `}taken off ${paper.name}`.replace(/\s+/g, ' ');
+  stRecordChanged('files');
+  stSay(`${what}.`);
+  _api.ui.showUndoToast({ message: what, undo: async () => { await undo(); stRecordChanged('files'); stSay(`Put back on ${paper.name}.`); } });
   return true;
 }
 
@@ -195,8 +263,8 @@ async function stPapersOpenFile(fileId) {
   return opened;
 }
 
-/** A paper's actions, in Title Case, for its More Actions menu, its right-click and Shift+F10. */
-function stPaperMenuItems(paper, place) {
+/** A paper's actions, in Title Case, for its More Actions menu, its right-click and Shift+F10. `hasNotes`: it has a notes page (Open Notes, not Make Notes Page). */
+function stPaperMenuItems(paper, place, hasNotes = !!(paper && paper.notesPageId)) {
   const run = (what) => () => void _api.commands.executeCommand('study.papers.action', paper.id, what);
   return [
     { label: 'Rename…', icon: 'pencil', onSelect: run('rename') },
@@ -205,8 +273,8 @@ function stPaperMenuItems(paper, place) {
     { separator: true },
     { label: 'Attach Guide…', icon: 'book-open', onSelect: run('attachGuide') },
     { label: 'Attach Source…', icon: 'file-text', onSelect: run('attachSource') },
-    { label: 'Make Notes Page', icon: 'file-plus', onSelect: run('makeNotes') },
-    { label: 'Attach Notes Page…', icon: 'link', onSelect: run('attachNotes') },
+    hasNotes ? { label: 'Open Notes', icon: 'pencil', onSelect: run('openNotes') } : { label: 'Make Notes Page', icon: 'file-plus', onSelect: run('makeNotes') },
+    { label: hasNotes ? 'Attach Another Notes Page…' : 'Attach Notes Page…', icon: 'link', onSelect: run('attachNotes') },
     { separator: true },
     { label: 'Study…', icon: 'px-study', onSelect: run('study') },
     { label: 'Discuss in Chat', icon: 'message-square', onSelect: run('discuss') },
@@ -227,7 +295,7 @@ async function stPaperPlace(paper) {
 async function stPapersMenu(paperId) {
   const paper = await stRecPaper(paperId);
   if (!paper) return false;
-  const items = stPaperMenuItems(paper, await stPaperPlace(paper));
+  const items = stPaperMenuItems(paper, await stPaperPlace(paper), (await stPapersItems(paper)).some((it) => it.kind === 'notes'));
   const shown = (id) => Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === id && n.getClientRects().length);
   const at = shown(`study.papers.more.${paper.id}`) || shown(`study.papers.row.${paper.id}`);
   if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
@@ -264,6 +332,9 @@ async function stPapersAction(paperId, what, value) {
     case 'makeNotes': return stPapersMakeNotes(id);
     case 'attachNotes': return stPapersAttachNotes(id, value);
     case 'menu': return stPapersMenu(id);
+    case 'openItem': return stPapersOpenItem(id, value);
+    case 'detach': return stPapersDetach(id, value);
+    case 'openNotes': return stPaperOpen(id, 'notes');
     case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
     case 'study': {
       const p = await stRecPaper(id);
@@ -434,6 +505,19 @@ async function renderPapers(host, route, ctx) {
     }
     const more = ui.createIconButton(acts, { id: `study.papers.more.${x.id}`, icon: 'ellipsis', title: `More Actions for ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'menu'] });
     more.setAttribute('aria-haspopup', 'menu');
+    // Everything the paper holds, each reachable and each taken off on its own (the door opens the first of a kind).
+    const items = stPapersItemsOf(x, files);
+    if (items.length) {
+      block(detail, 'st-papers__itemsh', { text: 'Attached', attrs: { role: 'heading', 'aria-level': '3' } });
+      const ul = block(detail, 'st-papers__items', { tag: 'ul', attrs: { 'aria-label': `${x.name}: attached` } });
+      for (const it of items) {
+        const li = block(ul, 'st-papers__item', { tag: 'li' });
+        const word = ST_PAPERS_ITEM_WORDS[it.kind] || 'File';
+        const name = it.key === 'notes' ? 'Notes page' : `${word}: ${stUnitStem(it.label)}`;
+        ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name}.`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
+        ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Take ${name} off ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
+      }
+    }
     const guide = files.find((f) => f.kind === 'guide' && f.path);
     if (guide) {
       const box = block(detail, 'st-papers__pages');

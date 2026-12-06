@@ -32,6 +32,7 @@ const NAMES = [
   '__testables', ...OLD_SUBJECT_NAMES, 'stCreateSubjectRecord', 'stSubjectsReset', 'stRemoveSubject', 'stSubjectScope', 'stFixedScopeQuestions', 'stCreateSession', 'stAddSessionItems', 'stAnswerItem',
   'stQuestionsReconcile', 'stInsertQuestions', 'stImportedToQuestion', 'stRecordImport', 'stActivation',
   'stPapersAdd', 'stPapersRename', 'stPapersRemove', 'stPapersMove', 'stPapersAttach', 'stPapersSetPages', 'stRecPapers', 'stRecPaperFiles',
+  'stPapersAttachNotes', 'stPapersItems', 'stPapersOpenItem', 'stPapersDetach', 'stPaperMenuItems', 'stRecPaper',
   'stExportPapers', 'stCmdExportToDatabase', 'stQuestionsTiePapers', 'stCmdAttachQuestions', 'stRecordImportReset',
 ];
 let live: Study | null = null;
@@ -123,18 +124,48 @@ describe('a paper on Papers', () => {
     expect(await h.S.stPapersMove(ps[2].id, { by: -1 })).toBe(false);
   });
 
-  it('is given a guide that takes the place of the one before, and the guide\'s pages', async () => {
+  it('is given a guide that is added to the one before and becomes the one its door opens, and the guide\'s pages', async () => {
     const h = harness();
     const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
     const id = await h.S.stPapersAdd(s.id, 'Mack (1994)');
     expect(await h.S.stPapersAttach(id, 'guide', 'Guides/Mack guide.pdf')).toBe(true);
     expect(await h.S.stPapersAttach(id, 'guide', 'Guides/Mack summary.pdf')).toBe(true);
     expect(await h.S.stPapersAttach(id, 'source', 'Readings/Mack 1994.pdf')).toBe(true);
-    expect(h.all('SELECT kind, path FROM st_paper_files WHERE paper_id = ? ORDER BY ord, id', id)).toEqual([{ kind: 'guide', path: 'Guides/Mack summary.pdf' }, { kind: 'source', path: 'Readings/Mack 1994.pdf' }]);
+    // Each attached last comes first (its door opens it); the guide before stays.
+    expect(h.all('SELECT kind, path FROM st_paper_files WHERE paper_id = ? ORDER BY ord, id', id)).toEqual([{ kind: 'source', path: 'Readings/Mack 1994.pdf' }, { kind: 'guide', path: 'Guides/Mack summary.pdf' }, { kind: 'guide', path: 'Guides/Mack guide.pdf' }]);
     expect(await h.S.stPapersAttach(id, 'exam', 'x.pdf')).toBe(false);
     expect(await h.S.stPapersSetPages(id, 30.7)).toBe(true);
     expect(h.one('SELECT guide_pages FROM st_papers WHERE id = ?', id).guide_pages).toBe(30);
-    expect(h.one("SELECT pages FROM st_paper_files WHERE paper_id = ? AND kind = 'guide'", id).pages).toBe(30);
+    expect(h.all("SELECT path, pages FROM st_paper_files WHERE paper_id = ? AND kind = 'guide' ORDER BY ord, id", id)).toEqual([{ path: 'Guides/Mack summary.pdf', pages: 30 }, { path: 'Guides/Mack guide.pdf', pages: 0 }]);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('holds every item it was given, each reachable from the paper open and taken off on its own with Undo; Make Notes Page only while it has no notes page', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
+    const id = await h.S.stPapersAdd(s.id, 'Mack (1994)');
+    await h.S.stPapersAttach(id, 'guide', 'Guides/Mack guide.pdf');
+    await h.S.stPapersAttach(id, 'guide', 'Guides/Mack summary.pdf');
+    await h.S.stPapersAttachNotes(id, 'page-one');
+    await h.S.stPapersAttachNotes(id, 'page-two');
+    const paper = await h.S.stRecPaper(id);
+    const items = await h.S.stPapersItems(paper);
+    expect(items.map((it: any) => [it.kind, it.label || '', it.pageId || it.path])).toEqual([
+      ['notes', 'Notes page', 'page-two'], ['guide', 'Mack summary.pdf', 'Guides/Mack summary.pdf'], ['guide', 'Mack guide.pdf', 'Guides/Mack guide.pdf'], ['notes', 'Notes', 'page-one'],
+    ]);
+    // Each opens.
+    await h.S.stPapersOpenItem(id, items[3].key);
+    expect(h.commands.at(-1)).toEqual(['canvas.openPage', 'page-one']);
+    // One taken off, the others stay; Undo puts it back.
+    expect(await h.S.stPapersDetach(id, items[2].key)).toBe(true);
+    expect((await h.S.stPapersItems(paper)).map((it: any) => it.pageId || it.path)).toEqual(['page-two', 'Guides/Mack summary.pdf', 'page-one']);
+    await h.toasts.at(-1).undo();
+    expect((await h.S.stPapersItems(paper)).map((it: any) => it.pageId || it.path)).toEqual(['page-two', 'Guides/Mack summary.pdf', 'Guides/Mack guide.pdf', 'page-one']);
+    // The menu: Open Notes while it has one, Make Notes Page when it has none.
+    const labels = (has: boolean) => h.S.stPaperMenuItems(paper, { first: true, last: true }, has).map((i: any) => i.label).filter(Boolean);
+    expect(labels(true)).toEqual(expect.arrayContaining(['Open Notes', 'Attach Another Notes Page…']));
+    expect(labels(true)).not.toContain('Make Notes Page');
+    expect(labels(false)).toEqual(expect.arrayContaining(['Make Notes Page', 'Attach Notes Page…']));
     expect(h.writes).toEqual([]);
   });
 });

@@ -807,6 +807,18 @@ describe('Papers, drawn with the kit', () => {
     expect(document.activeElement).toBe(button(host, 'Clark (2003)'));
   });
 
+  it('lists under the paper open everything it holds, each a control to open it beside one to take it off', async () => {
+    const s = await study();
+    s.sql.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (1, 8, 'guide', 'Guides/Clark summary.pdf', '', 'Clark summary.pdf', 0, 0), (1, 8, 'guide', 'Guides/Clark guide.pdf', '', 'Clark guide.pdf', 0, 1)").run();
+    const host = await s.mount('papers');
+    await waitFor(() => rows(host).length === 2, 'the papers');
+    button(host, 'Clark (2003)')!.click();
+    await waitFor(() => !!host.querySelector('.st-papers__items'), 'the items of Clark');
+    const items = Array.from(host.querySelectorAll<HTMLElement>('.st-papers__item'));
+    expect(items.map((li) => text(li.querySelector('button')))).toEqual(['Guide: Clark summary', 'Guide: Clark guide']);
+    expect(items.map((li) => li.querySelectorAll('button')[1]?.getAttribute('aria-label'))).toEqual(['Take Guide: Clark summary off Clark (2003)', 'Take Guide: Clark guide off Clark (2003)']);
+  });
+
   it('the keys move a paper: Alt+ArrowUp on Clark puts it first, on the record and on the page', async () => {
     const s = await study();
     const host = await s.mount('papers');
