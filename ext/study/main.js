@@ -5421,25 +5421,51 @@ function stPaperOrdAfter(papers) {
   return (papers || []).reduce((m, p) => Math.max(m, Number(p.ord) || 0), 0) + 1;
 }
 
+/** The column of an exported row that holds its paper's id (kept by Study: a row is its paper's, whatever either is called). */
+const ST_EXPORT_ID = 'Paper ID';
+/** The column of an exported row whose paper was removed: the row is marked, never deleted (it is his). */
+const ST_EXPORT_REMOVED = 'Removed';
+
 /**
  * What an export to a canvas database still has to do: the papers with no
- * row of their name yet (`add`, in order), and the rows whose order or
- * section is not the paper's (`update`: [{ pageId, values }]). `rows` are the
- * database's ([{ pageId, title, values }]). A paper is one row: a name found
- * twice is matched once.
+ * row yet (`add`, in order), and the rows whose name, order, section or
+ * mark is not the paper's (`update`: [{ pageId, title?, values }]). A row is
+ * its paper's by the id it holds (`Paper ID`), so a paper renamed renames its
+ * row; a row with no id yet (an export before ids) is matched once by name.
+ * A removed paper's row (`removed`: the record's removed papers) is marked
+ * Removed, a paper back again unmarked; no row is deleted. `rows` are the
+ * database's ([{ pageId, title, values }]).
  */
-function stPaperExportPlan(papers, rows) {
+function stPaperExportPlan(papers, rows, removed = []) {
   const left = (rows || []).slice();
+  const idOf = (r) => Number((r.values || {})[ST_EXPORT_ID]) || 0;
+  const take = (p) => {
+    let at = left.findIndex((r) => idOf(r) === Number(p.id));
+    if (at < 0) at = left.findIndex((r) => !idOf(r) && stSubjectSameName(String(r.title || ''), p.name));
+    return at < 0 ? null : left.splice(at, 1)[0];
+  };
   const add = [];
   const update = [];
   (papers || []).forEach((p, i) => {
-    const at = left.findIndex((r) => stSubjectSameName(String(r.title || ''), p.name));
-    const values = { Section: String(p.section || ''), Order: i + 1 };
-    if (at < 0) { add.push({ title: p.name, values }); return; }
-    const [r] = left.splice(at, 1);
+    const r = take(p);
+    const values = { Section: String(p.section || ''), Order: i + 1, [ST_EXPORT_ID]: Number(p.id) || 0 };
+    if (!r) { add.push({ title: p.name, values }); return; }
     const v = r.values || {};
-    if (String(v.Section ?? '') !== values.Section || Number(v.Order) !== values.Order) update.push({ pageId: r.pageId, values });
+    const patch = {};
+    for (const k of Object.keys(values)) if (String(v[k] ?? '') !== String(values[k])) patch[k] = values[k];
+    if (v[ST_EXPORT_REMOVED]) patch[ST_EXPORT_REMOVED] = false;
+    const renamed = !stSubjectSameName(String(r.title || ''), p.name);
+    if (renamed || Object.keys(patch).length) update.push({ pageId: r.pageId, ...(renamed ? { title: p.name } : {}), values: patch });
   });
+  for (const p of removed || []) {
+    const r = take(p);
+    if (!r) continue;
+    const v = r.values || {};
+    const patch = {};
+    if (!v[ST_EXPORT_REMOVED]) patch[ST_EXPORT_REMOVED] = true;
+    if (idOf(r) !== Number(p.id)) patch[ST_EXPORT_ID] = Number(p.id) || 0;
+    if (Object.keys(patch).length) update.push({ pageId: r.pageId, values: patch });
+  }
   return { add, update };
 }
 
@@ -6844,10 +6870,13 @@ async function stWeakConcepts({ limit = 50 } = {}) {
 // st_subject_logs. It only reads the canvas: no page or database is made,
 // written or deleted here.
 //
-//   papers   pulled one way, again whenever a subject's databases change
-//            (they stay the canvas's until the Papers piece): a Units row is
-//            a paper (by src_row), its Material cell the paper's files, its
-//            Notes row the notes page, Materials the whole exam's files.
+//   papers   once (st_subjects.papers_at), whatever the state of the other
+//            databases: a Units row is a paper (by src_row), its Material
+//            cell the paper's files, its Notes row the notes page. While Units
+//            is gone or in the Trash, the papers its questions name, once.
+//            From then on the papers are his to change on Papers; nothing is
+//            pulled over them again.
+//   files    the whole exam's files from Materials, once (files_at).
 //   log      the Work Log's rows, by the row they came from (src_row). A row
 //            of a ticked task comes over once: from then on a tick's row is
 //            the record's own.
@@ -6862,7 +6891,7 @@ async function stWeakConcepts({ limit = 50 } = {}) {
 // A database missing or in the Trash: what Study's own tables hold comes over
 // (ticks with their words, moves, the log values Study last wrote, paper
 // names from the questions), st_import says 'partial' with the reason, and
-// the import runs again when anything changes, until it is whole.
+// the import runs again when anything changes, for the parts not carried yet.
 
 /** The import's run in order, its timer and how often it has waited for a plan to be read. */
 const _stRecImport = { chain: Promise.resolve(), timer: 0, waits: 0 };
@@ -6932,7 +6961,12 @@ async function stRecImportSubject(row, token) {
  * subject's Questions database says them (the columns the subject mapped,
  * else their usual names), onto the question's own row in Study's file;
  * once (st_subjects.questions_at). A row with nothing in those columns leaves
- * what Study's own answers came to (study_015). Returns { changed, partial }.
+ * what Study's own answers came to (study_015). The canvas held his counts
+ * with every answer Study wrote there (a mark with its row); the answers
+ * Study counted only on the record (a mark with no row: each one since the
+ * switch) are added to it, never lost, so the carry may come late (the
+ * database in the Trash, then restored) and in any order with
+ * stQuestionsRecover. Returns { changed, partial }.
  */
 async function stRecImportQuestions(subject, token) {
   const none = { changed: false, partial: '' };
@@ -6950,16 +6984,21 @@ async function stRecImportQuestions(subject, token) {
   const cell = (v, role) => { const k = Object.keys(v).find((c) => stSubjectSameName(c, name(role))); return k ? v[k] : undefined; };
   const empty = (x) => x === undefined || x === null || x === '';
   const pid = stSubjectProviderId(subject.id);
+  // What Study counted that the canvas never held: its marks with no row.
+  const own = new Map((await db.all("SELECT i.question_id AS qid, COUNT(*) AS n, COALESCE(SUM(m.correct), 0) AS c FROM st_subject_marks m JOIN st_session_items i ON i.id = m.item_id WHERE m.subject_id = ? AND m.row_id = '' GROUP BY i.question_id", [subject.id])).map((r) => [Number(r.qid), { n: Number(r.n) || 0, c: Number(r.c) || 0 }]));
   const ops = [];
   for (const qr of await db.all('SELECT id, provider_ref, attempts, correct, last_result, last_answered_at FROM st_questions WHERE provider_id IN (?, ?)', [pid, `${pid}:gone`])) {
     const v = byRow.get(stProviderRefOf({ providerRef: qr.provider_ref }));
     if (!v) continue;
     const a = cell(v, 'attempts'); const c = cell(v, 'correct'); const r = cell(v, 'lastResult'); const t = cell(v, 'lastAnswered');
+    const mine = own.get(Number(qr.id)) || { n: 0, c: 0 };
+    // His last answer counted only here is newer than anything the canvas says: it stays the last.
+    const lastHere = mine.n > 0;
     const want = {
-      attempts: empty(a) ? Number(qr.attempts) : Math.max(0, Math.floor(Number(a) || 0)),
-      correct: empty(c) ? Number(qr.correct) : Math.max(0, Math.floor(Number(c) || 0)),
-      last_result: ST_REC_IMPORT_RESULT[stProgressQuestionState(r, !empty(a) && Number(a) > 0)] ?? String(qr.last_result),
-      last_answered_at: empty(t) || !Number.isFinite(Date.parse(String(t))) ? Number(qr.last_answered_at) : Date.parse(String(t).length === 10 ? `${t}T12:00:00` : String(t)),
+      attempts: empty(a) ? Number(qr.attempts) : Math.max(0, Math.floor(Number(a) || 0)) + mine.n,
+      correct: empty(c) ? Number(qr.correct) : Math.max(0, Math.floor(Number(c) || 0)) + mine.c,
+      last_result: lastHere ? String(qr.last_result) : ST_REC_IMPORT_RESULT[stProgressQuestionState(r, !empty(a) && Number(a) > 0)] ?? String(qr.last_result),
+      last_answered_at: lastHere || empty(t) || !Number.isFinite(Date.parse(String(t))) ? Number(qr.last_answered_at) : Date.parse(String(t).length === 10 ? `${t}T12:00:00` : String(t)),
     };
     const cols = Object.keys(want).filter((k) => String(qr[k]) !== String(want[k]));
     if (cols.length) ops.push({ sql: `UPDATE st_questions SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, params: [...cols.map((k) => want[k]), qr.id] });
@@ -6972,10 +7011,29 @@ async function stRecImportQuestions(subject, token) {
 /** A Last Result cell's state (14-progress-model.js) as a result on the question's row; 'rest' (nothing said) leaves the row's own. */
 const ST_REC_IMPORT_RESULT = { good: 'right', middling: 'partly', poor: 'wrong' };
 
+/**
+ * The papers a subject's questions name, when its Units database cannot be
+ * read and the record has no paper of it at all (removed ones count): made
+ * once, each name once, and the questions tied to them by id. After that a
+ * paper is known by its id, so one he renames or removes is not made again
+ * from its questions' old name. Returns whether any was made.
+ */
+async function stRecImportPapersFromQuestions(subject) {
+  if ((await stRecPapers(subject.id, { removed: true })).length) return false;
+  const names = [];
+  for (const q of await db.all('SELECT provider_ref FROM st_questions WHERE provider_id = ? ORDER BY id', [stSubjectProviderId(subject.id)])) {
+    const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '').trim();
+    if (name && !names.some((n) => stSubjectSameName(n, name))) names.push(name);
+  }
+  let changed = false;
+  for (let i = 0; i < names.length; i++) changed = (await stRecPaperUpsert(subject.id, { name: names[i], ord: i + 1 })).changed || changed;
+  if (changed) await stQuestionsTiePapers();
+  return changed;
+}
+
 /** The papers and the Work Log of a subject kept in canvas databases. */
 async function stRecImportPapers(row, subject, token) {
-  // Carried once: from then on the record is his to change on Papers (a paper renamed, removed, moved), and nothing
-  // is pulled from the canvas over it. A subject carried only in part is tried again until it is whole.
+  // A subject whose every part was carried: nothing more to read.
   const was = await db.get('SELECT state FROM st_import WHERE key = ?', [`subject:${subject.id}`]);
   if (was && was.state === 'done' && Number(row.imported_at)) return { changed: false, partial: '', waiting: false };
   const door = stSubjectDoor();
@@ -6983,11 +7041,14 @@ async function stRecImportPapers(row, subject, token) {
   let changed = false;
   const reasons = [];
   const root = stWorkspaceRoot();
+  const at = (await db.get('SELECT papers_at, files_at FROM st_subjects WHERE id = ?', [subject.id])) || { papers_at: 0, files_at: 0 };
+  const done = [];
 
-  // ── Papers ──
-  const units = await stRecImportDb(door, subject.unitsDb, 'Units database');
+  // ── Papers: once, whatever the state of the other databases. From then on the record is his to change on Papers
+  // (a paper renamed, removed, moved, a file attached), and nothing is pulled from the canvas over it. ──
+  const units = Number(at.papers_at) ? { reason: '' } : await stRecImportDb(door, subject.unitsDb, 'Units database');
   live2();
-  if (!units.reason) {
+  if (Number(at.papers_at)) { /* carried before */ } else if (!units.reason) {
     const rows = ((await door.listRows(subject.unitsDb)) || []).filter((r) => String(r.title || '').trim());
     const notes = await stRecImportDb(door, subject.notesDb, 'Notes database');
     const noteRows = !notes.reason ? (await door.listRows(subject.notesDb).catch(() => null)) : null;
@@ -7012,28 +7073,23 @@ async function stRecImportPapers(row, subject, token) {
       live2();
     }
     changed = (await stRecPapersRemovedExcept(subject.id, rows.map((r) => r.pageId))) > 0 || changed;
-    // The whole exam's files, while its Materials database can be read (a subject without one has none).
-    if (subject.materialsDb) {
-      const mats = await stRecImportDb(door, subject.materialsDb, 'Materials database');
-      if (!mats.reason) changed = (await stRecPaperFilesSet(subject.id, 0, (await stSubjectWholeFiles(subject)).map((f) => ({ kind: f.kind || 'other', path: f.rel || f.path, label: f.name })))) || changed;
-      else reasons.push(mats.reason);
-    }
+    done.push('papers_at');
   } else {
     reasons.push(units.reason);
-    // The papers Study's own tables name: the questions' labels, each once, where the record has none of that name.
-    const names = [];
-    for (const q of await db.all('SELECT provider_ref FROM st_questions WHERE provider_id = ? ORDER BY id', [stSubjectProviderId(subject.id)])) {
-      const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '').trim();
-      if (name && !names.some((n) => stSubjectSameName(n, name))) names.push(name);
-    }
-    const have = await stRecPapers(subject.id, { removed: true });
-    let next = have.reduce((m, p) => Math.max(m, p.ord), 0);
-    for (const name of names) {
-      if (have.some((p) => stSubjectSameName(p.name, name))) continue;
-      next += 1;
-      changed = (await stRecPaperUpsert(subject.id, { name, ord: next })).changed || changed;
-    }
+    // Meanwhile the papers Study's own tables name (once); Units restored is carried then, once.
+    if (door) changed = (await stRecImportPapersFromQuestions(subject)) || changed;
   }
+  live2();
+
+  // ── The whole exam's files: once, while its Materials database can be read (a subject without one has none). ──
+  if (subject.materialsDb && !Number(at.files_at)) {
+    const mats = await stRecImportDb(door, subject.materialsDb, 'Materials database');
+    if (!mats.reason) {
+      changed = (await stRecPaperFilesSet(subject.id, 0, (await stSubjectWholeFiles(subject)).map((f) => ({ kind: f.kind || 'other', path: f.rel || f.path, label: f.name })))) || changed;
+      done.push('files_at');
+    } else reasons.push(mats.reason);
+  }
+  if (done.length) await db.run(`UPDATE st_subjects SET ${done.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...done.map(() => stNow() || 1), subject.id]);
   live2();
 
   // ── The Work Log ──
@@ -8672,15 +8728,17 @@ async function stRunWholeFileAction(providerId, file) {
 // subject (a row a paper, its section and its place in the order) and
 // remembers it (st_subjects.export_db). Run again, it fills the same
 // database: a paper with no row yet gets one, a row whose section or order
-// changed is brought up to date, and nothing is added twice. A database he
-// put in the Trash is made again. What the export still has to do is worked
+// changed is brought up to date, and nothing is added twice. A row is its
+// paper's by the paper's id (its Paper ID column): a paper renamed renames
+// its row, a paper removed marks its row Removed (never deleted, the row is
+// his). A database he put in the Trash is made again. What the export still has to do is worked
 // out in 18-papers-model.js (stPaperExportPlan).
 
 /** The dialog open now: { subjectId, dialog, busy }, or null. */
 let _stExportAsk = null;
 
 /** The columns of an exported database, after its title column (each paper's name). */
-const ST_EXPORT_COLUMNS = [{ name: 'Section', type: 'text', width: 260 }, { name: 'Order', type: 'number', width: 80 }];
+const ST_EXPORT_COLUMNS = [{ name: 'Section', type: 'text', width: 260 }, { name: 'Order', type: 'number', width: 80 }, { name: ST_EXPORT_ID, type: 'number', width: 90 }, { name: ST_EXPORT_REMOVED, type: 'checkbox', width: 80 }];
 
 /** Make or fill the subject's database: { id, made, added, updated }. */
 async function stExportPapers(subjectId) {
@@ -8697,7 +8755,8 @@ async function stExportPapers(subjectId) {
   } else {
     await door.ensureColumns(info.id, ST_EXPORT_COLUMNS);
   }
-  const plan = stPaperExportPlan(await stRecPapers(s.id), await door.listRows(info.id));
+  const all = await stRecPapers(s.id, { removed: true });
+  const plan = stPaperExportPlan(all.filter((p) => !p.removed), await door.listRows(info.id), all.filter((p) => p.removed));
   if (plan.add.length) await door.addRows(info.id, plan.add);
   if (plan.update.length) await door.updateRows(info.id, plan.update);
   return { id: String(info.id), made, added: plan.add.length, updated: plan.update.length };
@@ -8727,7 +8786,7 @@ async function stCmdExportToDatabase(arg) {
     id: 'study.export',
     title: 'Export to a Database',
     description: again
-      ? `The database made for ${s.name} before is brought up to date: a paper with no row gets one, and no row is added twice. Its other rows and columns stay as they are.`
+      ? `The database made for ${s.name} before is brought up to date: a paper with no row gets one, a renamed paper's row takes its name, a removed paper's row is marked Removed, and no row is added twice. Its other rows and columns stay as they are.`
       : `A database is made in your pages for ${s.name}: a row for each of its ${papers.length} ${papers.length === 1 ? 'paper' : 'papers'}, with its section and its place in the order. Study keeps the subject as before; run it again to bring the database up to date.`,
     primary: { label: again ? 'Export Again' : 'Export', icon: 'database', command: 'study.exportToDatabase', args: ['confirm'] },
     onClose: () => { if (_stExportAsk === ask) _stExportAsk = null; },
@@ -8838,11 +8897,17 @@ function stSubjectScope(subject, unit = '') {
 /**
  * A fixed scope's questions narrowed to its paper, when it names one, and to
  * one state of their last result (`scope.result`, one of the four progress
- * states), as the questions' own rows hold it now.
+ * states), as the questions' own rows hold it now. The paper is its id
+ * (`scope.paperId`): a question tied to it is its, whatever the paper is
+ * called now; a question tied to none counts by the paper name it asks
+ * under. A scope saved with a name alone (`scope.unit`) goes by the name.
  */
 function stScopeUnitFilter(scope, questions) {
   const unit = scope && scope.unit ? String(scope.unit) : '';
-  const ofUnit = unit ? (questions || []).filter((q) => stSubjectSameName(stQuestionMeta(q).paper, unit)) : (questions || []);
+  const paperId = Number(scope && scope.paperId) || 0;
+  const named = (q) => !!unit && stSubjectSameName(stQuestionMeta(q).paper, unit);
+  const ofUnit = paperId ? (questions || []).filter((q) => (Number(q.paperId) ? Number(q.paperId) === paperId : named(q)))
+    : unit ? (questions || []).filter(named) : (questions || []);
   const result = scope && scope.result ? String(scope.result) : '';
   if (!result) return ofUnit;
   if (!ST_PROGRESS_STATES.includes(result)) return [];
@@ -14941,7 +15006,7 @@ function stOpenSetup(partial) {
   stNoteSheetOpener();
   const route = { view: 'setup', materialIds: Array.isArray(p.materialIds) ? p.materialIds.slice() : [] };
   if (Array.isArray(p.bankIds) && p.bankIds.length) route.bankIds = p.bankIds.slice();
-  for (const k of ['unit', 'result', 'sectionId', 'pageFrom', 'pageTo', 'selectionText', 'selectionPage']) if (p[k] != null) route[k] = p[k];
+  for (const k of ['unit', 'paperId', 'result', 'sectionId', 'pageFrom', 'pageTo', 'selectionText', 'selectionPage']) if (p[k] != null) route[k] = p[k];
   return stOpenPane(route);
 }
 
@@ -15649,7 +15714,7 @@ async function renderBankSetup(host, route, ctx) {
   }
   const scope = { kind: 'bank', bankIds: banks.map((b) => b.id), materialIds: [], label: banks.map((b) => b.name).join(' + ') };
   // One unit of a subject: its bank, narrowed.
-  if (route.unit && banks.length === 1) { scope.unit = String(route.unit); scope.label = `${banks[0].name} · ${scope.unit}`; }
+  if (route.unit && banks.length === 1) { scope.unit = String(route.unit); scope.label = `${banks[0].name} · ${scope.unit}`; if (Number(route.paperId)) scope.paperId = Number(route.paperId); }
   // And to one last result (from a bar of Progress): the same scope, filtered.
   if (ST_PROGRESS_STATES.includes(route.result) && banks.length === 1 && stIsSubjectBank(banks[0])) { scope.result = route.result; scope.label = `${scope.label} · ${ST_PROGRESS_WORDS[route.result]}`; }
   const ofSubject = banks.length === 1 && stIsSubjectBank(banks[0]);
@@ -18190,7 +18255,7 @@ async function stCmdStudySubject(arg, unit, result) {
   if (!s) return null;
   const papers = unit != null && unit !== '' ? await stRecPapers(s.id) : [];
   const named = papers.find((p) => String(p.id) === String(unit)) || papers.find((p) => stSubjectSameName(p.name, unit)) || null;
-  return stOpenSetup({ bankIds: [s.subject.bankId], ...(named ? { unit: named.name } : {}), ...(named && ST_PROGRESS_STATES.includes(result) ? { result } : {}) });
+  return stOpenSetup({ bankIds: [s.subject.bankId], ...(named ? { unit: named.name, paperId: named.id } : {}), ...(named && ST_PROGRESS_STATES.includes(result) ? { result } : {}) });
 }
 
 /** Subject Actions…: the menu at the subject's row when it is on screen, else a pick. */
@@ -18868,7 +18933,7 @@ async function stPapersAction(paperId, what, value) {
     case 'study': {
       const p = await stRecPaper(id);
       const s = p ? await db.get('SELECT bank_id FROM st_subjects WHERE id = ?', [p.subjectId]) : null;
-      return s && s.bank_id ? stOpenSetup({ bankIds: [s.bank_id], unit: p.name }) : false;
+      return s && s.bank_id ? stOpenSetup({ bankIds: [s.bank_id], unit: p.name, paperId: p.id }) : false;
     }
     default: return undefined;
   }

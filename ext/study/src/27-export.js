@@ -9,15 +9,17 @@
 // subject (a row a paper, its section and its place in the order) and
 // remembers it (st_subjects.export_db). Run again, it fills the same
 // database: a paper with no row yet gets one, a row whose section or order
-// changed is brought up to date, and nothing is added twice. A database he
-// put in the Trash is made again. What the export still has to do is worked
+// changed is brought up to date, and nothing is added twice. A row is its
+// paper's by the paper's id (its Paper ID column): a paper renamed renames
+// its row, a paper removed marks its row Removed (never deleted, the row is
+// his). A database he put in the Trash is made again. What the export still has to do is worked
 // out in 18-papers-model.js (stPaperExportPlan).
 
 /** The dialog open now: { subjectId, dialog, busy }, or null. */
 let _stExportAsk = null;
 
 /** The columns of an exported database, after its title column (each paper's name). */
-const ST_EXPORT_COLUMNS = [{ name: 'Section', type: 'text', width: 260 }, { name: 'Order', type: 'number', width: 80 }];
+const ST_EXPORT_COLUMNS = [{ name: 'Section', type: 'text', width: 260 }, { name: 'Order', type: 'number', width: 80 }, { name: ST_EXPORT_ID, type: 'number', width: 90 }, { name: ST_EXPORT_REMOVED, type: 'checkbox', width: 80 }];
 
 /** Make or fill the subject's database: { id, made, added, updated }. */
 async function stExportPapers(subjectId) {
@@ -34,7 +36,8 @@ async function stExportPapers(subjectId) {
   } else {
     await door.ensureColumns(info.id, ST_EXPORT_COLUMNS);
   }
-  const plan = stPaperExportPlan(await stRecPapers(s.id), await door.listRows(info.id));
+  const all = await stRecPapers(s.id, { removed: true });
+  const plan = stPaperExportPlan(all.filter((p) => !p.removed), await door.listRows(info.id), all.filter((p) => p.removed));
   if (plan.add.length) await door.addRows(info.id, plan.add);
   if (plan.update.length) await door.updateRows(info.id, plan.update);
   return { id: String(info.id), made, added: plan.add.length, updated: plan.update.length };
@@ -64,7 +67,7 @@ async function stCmdExportToDatabase(arg) {
     id: 'study.export',
     title: 'Export to a Database',
     description: again
-      ? `The database made for ${s.name} before is brought up to date: a paper with no row gets one, and no row is added twice. Its other rows and columns stay as they are.`
+      ? `The database made for ${s.name} before is brought up to date: a paper with no row gets one, a renamed paper's row takes its name, a removed paper's row is marked Removed, and no row is added twice. Its other rows and columns stay as they are.`
       : `A database is made in your pages for ${s.name}: a row for each of its ${papers.length} ${papers.length === 1 ? 'paper' : 'papers'}, with its section and its place in the order. Study keeps the subject as before; run it again to bring the database up to date.`,
     primary: { label: again ? 'Export Again' : 'Export', icon: 'database', command: 'study.exportToDatabase', args: ['confirm'] },
     onClose: () => { if (_stExportAsk === ask) _stExportAsk = null; },

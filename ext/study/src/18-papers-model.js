@@ -92,24 +92,50 @@ function stPaperOrdAfter(papers) {
   return (papers || []).reduce((m, p) => Math.max(m, Number(p.ord) || 0), 0) + 1;
 }
 
+/** The column of an exported row that holds its paper's id (kept by Study: a row is its paper's, whatever either is called). */
+const ST_EXPORT_ID = 'Paper ID';
+/** The column of an exported row whose paper was removed: the row is marked, never deleted (it is his). */
+const ST_EXPORT_REMOVED = 'Removed';
+
 /**
  * What an export to a canvas database still has to do: the papers with no
- * row of their name yet (`add`, in order), and the rows whose order or
- * section is not the paper's (`update`: [{ pageId, values }]). `rows` are the
- * database's ([{ pageId, title, values }]). A paper is one row: a name found
- * twice is matched once.
+ * row yet (`add`, in order), and the rows whose name, order, section or
+ * mark is not the paper's (`update`: [{ pageId, title?, values }]). A row is
+ * its paper's by the id it holds (`Paper ID`), so a paper renamed renames its
+ * row; a row with no id yet (an export before ids) is matched once by name.
+ * A removed paper's row (`removed`: the record's removed papers) is marked
+ * Removed, a paper back again unmarked; no row is deleted. `rows` are the
+ * database's ([{ pageId, title, values }]).
  */
-function stPaperExportPlan(papers, rows) {
+function stPaperExportPlan(papers, rows, removed = []) {
   const left = (rows || []).slice();
+  const idOf = (r) => Number((r.values || {})[ST_EXPORT_ID]) || 0;
+  const take = (p) => {
+    let at = left.findIndex((r) => idOf(r) === Number(p.id));
+    if (at < 0) at = left.findIndex((r) => !idOf(r) && stSubjectSameName(String(r.title || ''), p.name));
+    return at < 0 ? null : left.splice(at, 1)[0];
+  };
   const add = [];
   const update = [];
   (papers || []).forEach((p, i) => {
-    const at = left.findIndex((r) => stSubjectSameName(String(r.title || ''), p.name));
-    const values = { Section: String(p.section || ''), Order: i + 1 };
-    if (at < 0) { add.push({ title: p.name, values }); return; }
-    const [r] = left.splice(at, 1);
+    const r = take(p);
+    const values = { Section: String(p.section || ''), Order: i + 1, [ST_EXPORT_ID]: Number(p.id) || 0 };
+    if (!r) { add.push({ title: p.name, values }); return; }
     const v = r.values || {};
-    if (String(v.Section ?? '') !== values.Section || Number(v.Order) !== values.Order) update.push({ pageId: r.pageId, values });
+    const patch = {};
+    for (const k of Object.keys(values)) if (String(v[k] ?? '') !== String(values[k])) patch[k] = values[k];
+    if (v[ST_EXPORT_REMOVED]) patch[ST_EXPORT_REMOVED] = false;
+    const renamed = !stSubjectSameName(String(r.title || ''), p.name);
+    if (renamed || Object.keys(patch).length) update.push({ pageId: r.pageId, ...(renamed ? { title: p.name } : {}), values: patch });
   });
+  for (const p of removed || []) {
+    const r = take(p);
+    if (!r) continue;
+    const v = r.values || {};
+    const patch = {};
+    if (!v[ST_EXPORT_REMOVED]) patch[ST_EXPORT_REMOVED] = true;
+    if (idOf(r) !== Number(p.id)) patch[ST_EXPORT_ID] = Number(p.id) || 0;
+    if (Object.keys(patch).length) update.push({ pageId: r.pageId, values: patch });
+  }
   return { add, update };
 }

@@ -76,11 +76,17 @@ function stSubjectScope(subject, unit = '') {
 /**
  * A fixed scope's questions narrowed to its paper, when it names one, and to
  * one state of their last result (`scope.result`, one of the four progress
- * states), as the questions' own rows hold it now.
+ * states), as the questions' own rows hold it now. The paper is its id
+ * (`scope.paperId`): a question tied to it is its, whatever the paper is
+ * called now; a question tied to none counts by the paper name it asks
+ * under. A scope saved with a name alone (`scope.unit`) goes by the name.
  */
 function stScopeUnitFilter(scope, questions) {
   const unit = scope && scope.unit ? String(scope.unit) : '';
-  const ofUnit = unit ? (questions || []).filter((q) => stSubjectSameName(stQuestionMeta(q).paper, unit)) : (questions || []);
+  const paperId = Number(scope && scope.paperId) || 0;
+  const named = (q) => !!unit && stSubjectSameName(stQuestionMeta(q).paper, unit);
+  const ofUnit = paperId ? (questions || []).filter((q) => (Number(q.paperId) ? Number(q.paperId) === paperId : named(q)))
+    : unit ? (questions || []).filter(named) : (questions || []);
   const result = scope && scope.result ? String(scope.result) : '';
   if (!result) return ofUnit;
   if (!ST_PROGRESS_STATES.includes(result)) return [];

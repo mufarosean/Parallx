@@ -268,7 +268,7 @@ async function stPapersAction(paperId, what, value) {
     case 'study': {
       const p = await stRecPaper(id);
       const s = p ? await db.get('SELECT bank_id FROM st_subjects WHERE id = ?', [p.subjectId]) : null;
-      return s && s.bank_id ? stOpenSetup({ bankIds: [s.bank_id], unit: p.name }) : false;
+      return s && s.bank_id ? stOpenSetup({ bankIds: [s.bank_id], unit: p.name, paperId: p.id }) : false;
     }
     default: return undefined;
   }

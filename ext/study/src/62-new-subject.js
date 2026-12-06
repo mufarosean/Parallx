@@ -58,7 +58,7 @@ async function stCmdStudySubject(arg, unit, result) {
   if (!s) return null;
   const papers = unit != null && unit !== '' ? await stRecPapers(s.id) : [];
   const named = papers.find((p) => String(p.id) === String(unit)) || papers.find((p) => stSubjectSameName(p.name, unit)) || null;
-  return stOpenSetup({ bankIds: [s.subject.bankId], ...(named ? { unit: named.name } : {}), ...(named && ST_PROGRESS_STATES.includes(result) ? { result } : {}) });
+  return stOpenSetup({ bankIds: [s.subject.bankId], ...(named ? { unit: named.name, paperId: named.id } : {}), ...(named && ST_PROGRESS_STATES.includes(result) ? { result } : {}) });
 }
 
 /** Subject Actions…: the menu at the subject's row when it is on screen, else a pick. */

@@ -79,10 +79,28 @@ describe('sections and the order', () => {
 });
 
 describe('what an export still lacks', () => {
-  const papers = [{ name: 'Mack (1994)', section: 'A' }, { name: 'Venter (1998)', section: 'A' }, { name: 'Quokka (2015)', section: '' }];
-  it('adds a row for each paper with none of its name and puts the others in order', () => {
-    const rows = [{ pageId: 'r1', title: 'Venter (1998)', values: { Section: 'A', Order: 2 } }, { pageId: 'r2', title: 'mack (1994)', values: { Section: 'A', Order: 5 } }];
-    expect(T.stPaperExportPlan(papers, rows)).toEqual({ add: [{ title: 'Quokka (2015)', values: { Section: '', Order: 3 } }], update: [{ pageId: 'r2', values: { Section: 'A', Order: 1 } }] });
+  const papers = [{ id: 1, name: 'Mack (1994)', section: 'A' }, { id: 2, name: 'Venter (1998)', section: 'A' }, { id: 3, name: 'Quokka (2015)', section: '' }];
+  it('adds a row for each paper with none, gives a row of an earlier export (no id yet, matched once by name) its paper\'s id, and puts the others in order', () => {
+    const rows = [{ pageId: 'r1', title: 'Venter (1998)', values: { Section: 'A', Order: 2, 'Paper ID': 2 } }, { pageId: 'r2', title: 'mack (1994)', values: { Section: 'A', Order: 5 } }];
+    expect(T.stPaperExportPlan(papers, rows)).toEqual({ add: [{ title: 'Quokka (2015)', values: { Section: '', Order: 3, 'Paper ID': 3 } }], update: [{ pageId: 'r2', values: { Order: 1, 'Paper ID': 1 } }] });
+  });
+  it('knows a row by its paper\'s id: a paper renamed renames its row and adds none', () => {
+    const rows = [{ pageId: 'r1', title: 'Mack (1994)', values: { Section: 'A', Order: 1, 'Paper ID': 1 } }, { pageId: 'r2', title: 'Venter (1998)', values: { Section: 'A', Order: 2, 'Paper ID': 2 } }, { pageId: 'r3', title: 'Quokka (2015)', values: { Order: 3, 'Paper ID': 3 } }];
+    const renamed = [papers[0], { ...papers[1], name: 'Venter, Correlation (1998)' }, papers[2]];
+    expect(T.stPaperExportPlan(renamed, rows)).toEqual({ add: [], update: [{ pageId: 'r2', title: 'Venter, Correlation (1998)', values: {} }] });
+    // A row he gave another paper's name is still its own paper's.
+    const his = [rows[0], { ...rows[1], title: 'Quokka (2015)' }, { ...rows[2], title: 'Venter (1998)' }];
+    expect(T.stPaperExportPlan(papers, his).update.map((u: { pageId: string; title?: string }) => [u.pageId, u.title])).toEqual([['r2', 'Venter (1998)'], ['r3', 'Quokka (2015)']]);
+  });
+  it('marks a removed paper\'s row Removed, never deletes it, and unmarks it when the paper is back', () => {
+    const rows = [{ pageId: 'r1', title: 'Mack (1994)', values: { Section: 'A', Order: 1, 'Paper ID': 1 } }, { pageId: 'r2', title: 'Venter (1998)', values: { Section: 'A', Order: 2, 'Paper ID': 2 } }];
+    const live = [papers[0], papers[2]];
+    const plan = T.stPaperExportPlan(live, rows, [papers[1]]);
+    expect(plan.update).toContainEqual({ pageId: 'r2', values: { Removed: true } });
+    expect(plan.add.map((a: { title: string }) => a.title)).toEqual(['Quokka (2015)']);
+    const marked = [rows[0], { ...rows[1], values: { ...rows[1].values, Removed: true } }];
+    expect(T.stPaperExportPlan(live, marked, [papers[1]]).update.filter((u: { pageId: string }) => u.pageId === 'r2')).toEqual([]);
+    expect(T.stPaperExportPlan(papers, marked).update).toEqual([{ pageId: 'r2', values: { Removed: false } }]);
   });
   it('makes nothing twice: run again over its own rows, it has nothing to do', () => {
     const first = T.stPaperExportPlan(papers, []);

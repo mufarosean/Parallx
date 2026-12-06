@@ -16,6 +16,13 @@
 // the same verdict told again changes nothing; an older subject's own counts
 // come over once; Remove Subject writes nothing to the canvas and leaves an
 // exported database where it is.
+//
+// And what his old subject (carried from the canvas once) needs of it: what
+// he changes on Papers is never pulled back from the canvas, whatever state
+// its other databases are in; papers made from his questions' names are made
+// once and known by id after; Study… on a renamed paper finds its questions;
+// an export follows a rename and marks a removal on the same row; counts
+// Study made before his Questions database could be read are added to it.
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { studyHarness, type Study } from './fixtures/studyDoor';
@@ -25,7 +32,7 @@ const NAMES = [
   '__testables', ...OLD_SUBJECT_NAMES, 'stCreateSubjectRecord', 'stSubjectsReset', 'stRemoveSubject', 'stSubjectScope', 'stFixedScopeQuestions', 'stCreateSession', 'stAddSessionItems', 'stAnswerItem',
   'stQuestionsReconcile', 'stInsertQuestions', 'stImportedToQuestion', 'stRecordImport', 'stActivation',
   'stPapersAdd', 'stPapersRename', 'stPapersRemove', 'stPapersMove', 'stPapersAttach', 'stPapersSetPages', 'stRecPapers', 'stRecPaperFiles',
-  'stExportPapers', 'stCmdExportToDatabase',
+  'stExportPapers', 'stCmdExportToDatabase', 'stQuestionsTiePapers',
 ];
 let live: Study | null = null;
 afterEach(() => { live?.stSubjectsReset(); live = null; });
@@ -240,6 +247,115 @@ describe('an older subject\'s Questions database', () => {
     q.edit(qdb, 'Q1 about Mack?', { values: { Attempts: 40 } });
     await h.S.stRecordImport(h.S.stActivation());
     expect(rows()[0].attempts).toBe(3);
+  });
+});
+
+/** Ask the import as the app does, at its start and after each change. */
+const carry = (h: ReturnType<typeof harness>) => h.S.stRecordImport(h.S.stActivation());
+
+/** Questions of a subject under a paper name (each its row ref), on the record. */
+async function questionsOf(h: ReturnType<typeof harness>, s: { id: number; bankId: number }, paper: string, stems: string[], refs: string[] = stems.map((_, i) => `${paper}-${i}`)) {
+  await h.S.stInsertQuestions(stems.map((stem, i) => h.S.stImportedToQuestion({ kind: 'short', question: stem, answer: 'A', paper }, { origin: 'provider', bankId: s.bankId, providerId: `subject:${s.id}`, ref: refs[i] })));
+}
+
+describe('his old subject, carried from the canvas once', () => {
+  it('with its Work Log in the Trash, the papers are carried once: a rename, a removal and a file he attached on Papers stay, run after run', async () => {
+    const h = harness();
+    const old = await makeOldSubject(h, { name: 'Exam 7' });
+    const units = h.dbs.get(old.unitsDb)!;
+    h.person.add(units, 'Mack (1994)', { Order: 1, Section: 'Reserving' });
+    h.person.add(units, 'Clark (2003)', { Order: 2, Section: 'Reserving' });
+    h.person.trash(h.dbs.get(old.logDb)!);
+    expect((await carry(h)).partial).toEqual([`subject:${old.id}`]);
+    expect(await h.papers(old.id)).toEqual(['Mack (1994)', 'Clark (2003)']);
+    const [mack, clark] = await h.S.stRecPapers(old.id);
+    expect(await h.S.stPapersRename(mack.id, 'Mack, Chain Ladder (1994)')).toBe(true);
+    expect(await h.S.stPapersRemove(clark.id)).toBe(true);
+    expect(await h.S.stPapersAttach(mack.id, 'guide', 'Guides/Mack guide.pdf')).toBe(true);
+    expect(await h.S.stPapersMove(mack.id, { to: 0 })).toBe(false);
+    // Each start, each change of the canvas, each finished session asks again: nothing of the canvas comes back over his.
+    await carry(h);
+    h.person.edit(units, 'Mack (1994)', { values: { Section: 'Other' } });
+    await carry(h);
+    expect(h.all('SELECT name, section, removed FROM st_papers ORDER BY ord, id')).toEqual([
+      { name: 'Mack, Chain Ladder (1994)', section: 'Reserving', removed: 0 },
+      { name: 'Clark (2003)', section: 'Reserving', removed: 1 },
+    ]);
+    expect(h.all('SELECT kind, path FROM st_paper_files WHERE paper_id = ?', mack.id)).toEqual([{ kind: 'guide', path: 'Guides/Mack guide.pdf' }]);
+    // The Work Log restored is still carried.
+    h.person.restore(h.dbs.get(old.logDb)!);
+    expect((await carry(h)).partial).toEqual([]);
+    expect(h.one('SELECT name FROM st_papers WHERE id = ?', mack.id).name).toBe('Mack, Chain Ladder (1994)');
+  });
+
+  it('with its Units in the Trash, the papers its questions name are made once and tied by id: a renamed one is not made again', async () => {
+    const h = harness();
+    const old = await makeOldSubject(h, { name: 'Exam 7' });
+    await questionsOf(h, old, 'Mack', ['Q1 about Mack?', 'Q2 about Mack?']);
+    await questionsOf(h, old, 'Clark', ['Q1 about Clark?']);
+    h.person.trash(h.dbs.get(old.unitsDb)!);
+    await carry(h);
+    expect(await h.papers(old.id)).toEqual(['Mack', 'Clark']);
+    const [mack] = await h.S.stRecPapers(old.id);
+    expect(h.all('SELECT stem FROM st_questions WHERE paper_id = ? ORDER BY stem', mack.id).map((r: any) => r.stem)).toEqual(['Q1 about Mack?', 'Q2 about Mack?']);
+    expect(await h.S.stPapersRename(mack.id, 'Mack (1994)')).toBe(true);
+    await carry(h);
+    await carry(h);
+    expect(await h.papers(old.id)).toEqual(['Mack (1994)', 'Clark']);
+  });
+
+  it('Study… on a paper he renamed asks its questions, by the paper\'s id', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
+    const id = await h.S.stPapersAdd(s.id, 'Mack');
+    await questionsOf(h, s, 'Mack', ['Q1 about Mack?', 'Q2 about Mack?']);
+    await questionsOf(h, s, 'Clark', ['Q1 about Clark?']);
+    await h.S.stQuestionsTiePapers();
+    expect(await h.S.stPapersRename(id, 'Mack (1994)')).toBe(true);
+    const scope = { ...h.S.stSubjectScope(s, 'Mack (1994)'), paperId: id };
+    expect((await h.S.stFixedScopeQuestions(scope)).map((q: any) => q.stem).sort()).toEqual(['Q1 about Mack?', 'Q2 about Mack?']);
+    // A scope kept from before ids (a name alone) still goes by the name.
+    expect((await h.S.stFixedScopeQuestions(h.S.stSubjectScope(s, 'Clark'))).map((q: any) => q.stem)).toEqual(['Q1 about Clark?']);
+  });
+
+  it('his Questions database read late (in the Trash, then restored): what Study counted meanwhile is added to his counts, not replaced', async () => {
+    const h = harness();
+    const old = await makeOldSubject(h, { name: 'Exam 7' });
+    const qdb = h.dbs.get(old.questionsDb)!;
+    h.person.add(qdb, 'Q1 about Mack?', { Attempts: 3, Correct: 2, 'Last Result': 'Right', 'Last Answered': '2026-11-02' });
+    await questionsOf(h, old, 'Mack', ['Q1 about Mack?'], [qdb.rows[0].pageId]);
+    h.person.trash(qdb);
+    await carry(h);
+    expect(h.one('SELECT questions_at FROM st_subjects').questions_at).toBe(0);
+    // A session meanwhile: one answer, wrong, counted on the record only.
+    const scope = h.S.stSubjectScope({ ...old, bankId: old.bankId }, '');
+    const questions = await h.S.stFixedScopeQuestions(scope);
+    const session = await h.S.stCreateSession({ name: 'Exam 7', scope, mode: 'practice', answerFormat: 'type', size: 20 });
+    const [item] = await h.S.stAddSessionItems(session.id, 0, questions.map((q: any) => q.id), questions.map(() => 'short'));
+    await h.S.stAnswerItem(item.id, { status: 'wrong', typed: 'x', verdict: { rating: 1 } });
+    await h.S.stQuestionsReconcile(session.id);
+    expect(h.one('SELECT attempts, correct, last_result FROM st_questions')).toEqual({ attempts: 1, correct: 0, last_result: 'wrong' });
+    h.person.restore(qdb);
+    await carry(h);
+    // His three with Study's one; the last answer is Study's, the newer.
+    expect(h.one('SELECT attempts, correct, last_result FROM st_questions')).toEqual({ attempts: 4, correct: 2, last_result: 'wrong' });
+    expect(h.one('SELECT questions_at > 0 AS done FROM st_subjects').done).toBe(1);
+  });
+});
+
+describe('Export to a Database…, after he changed his papers', () => {
+  it('a paper renamed renames its row, a paper removed marks its row Removed; no row is added or deleted', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    await h.S.stExportPapers(s.id);
+    const db = h.byTitle('Exam 7 Papers');
+    const [brosius, clark] = await h.S.stRecPapers(s.id);
+    await h.S.stPapersRename(brosius.id, 'Brosius (1993)');
+    await h.S.stPapersRemove(clark.id);
+    const r = await h.S.stExportPapers(s.id);
+    expect(r).toMatchObject({ made: false, added: 0 });
+    expect(db.rows.map((x) => [x.title, !!x.values.Removed])).toEqual([['Brosius (1993)', false], ['Clark 2003 - LDF Curve Fitting', true], ['Mack 1994 - Measuring the Variability', false]]);
+    expect(await h.S.stExportPapers(s.id)).toMatchObject({ added: 0, updated: 0 });
   });
 });
 
