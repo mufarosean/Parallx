@@ -5717,6 +5717,7 @@ function stRowToQuestion(row) {
     difficulty: row.difficulty || '',
     hidden: !!row.hidden,
     edited: !!row.edited, marked: !!row.marked,
+    paperId: Number(row.paper_id) || 0, attempts: Number(row.attempts) || 0, correct: Number(row.correct) || 0, lastResult: row.last_result || '', lastAnsweredAt: Number(row.last_answered_at) || 0,
     runId: row.run_id || 0,
     model: row.model || '',
     createdAt: row.created_at || 0,
@@ -6913,15 +6914,71 @@ function stRecImportLogEntry(values, paperBySrc) {
 }
 
 /**
- * One subject: its papers and their files pulled from the canvas, its Work
- * Log carried over. Returns { changed, partial (the reason, '' when whole),
+ * One subject an older build kept in canvas databases: its papers and their
+ * files pulled from the canvas, its Work Log carried over, once. Returns { changed, partial (the reason, '' when whole),
  * waiting (its databases are not read yet) }.
  */
 async function stRecImportSubject(row, token) {
   const subject = stRowToSubject(row);
+  // What the subject's questions came to, as its Questions database held it (his own counts with Study's): once.
+  const q = await stRecImportQuestions(subject, token);
+  if (!subject.unitsDb) return q;
+  const p = await stRecImportPapers(row, subject, token);
+  return { changed: q.changed || p.changed, partial: [p.partial, q.partial].filter(Boolean).join(' '), waiting: false };
+}
+
+/**
+ * A question's attempts, correct answers and last result as its row of the
+ * subject's Questions database says them (the columns the subject mapped,
+ * else their usual names), onto the question's own row in Study's file;
+ * once (st_subjects.questions_at). A row with nothing in those columns leaves
+ * what Study's own answers came to (study_015). Returns { changed, partial }.
+ */
+async function stRecImportQuestions(subject, token) {
+  const none = { changed: false, partial: '' };
+  if (!subject.questionsDb) return none;
+  const was = await db.get('SELECT questions_at FROM st_subjects WHERE id = ?', [subject.id]);
+  if (!was || Number(was.questions_at)) return none;
   const door = stSubjectDoor();
-  const live = _stSubjects.get(subject.id) || null;
-  if (door && live && !live.synced) return { changed: false, partial: '', waiting: true };
+  const there = await stRecImportDb(door, subject.questionsDb, 'Questions database');
+  if (there.reason) return { changed: false, partial: there.reason };
+  const rows = (await door.listRows(subject.questionsDb).catch(() => null)) || null;
+  if (!stIsCurrent(token)) throw stStoppedError();
+  if (!rows) return none;
+  const byRow = new Map(rows.map((r) => [String(r.pageId), r.values || {}]));
+  const name = (role) => String((subject.mapping[role] && subject.mapping[role].name) || ST_SUBJECT_ROLE_LABELS[role]);
+  const cell = (v, role) => { const k = Object.keys(v).find((c) => stSubjectSameName(c, name(role))); return k ? v[k] : undefined; };
+  const empty = (x) => x === undefined || x === null || x === '';
+  const pid = stSubjectProviderId(subject.id);
+  const ops = [];
+  for (const qr of await db.all('SELECT id, provider_ref, attempts, correct, last_result, last_answered_at FROM st_questions WHERE provider_id IN (?, ?)', [pid, `${pid}:gone`])) {
+    const v = byRow.get(stProviderRefOf({ providerRef: qr.provider_ref }));
+    if (!v) continue;
+    const a = cell(v, 'attempts'); const c = cell(v, 'correct'); const r = cell(v, 'lastResult'); const t = cell(v, 'lastAnswered');
+    const want = {
+      attempts: empty(a) ? Number(qr.attempts) : Math.max(0, Math.floor(Number(a) || 0)),
+      correct: empty(c) ? Number(qr.correct) : Math.max(0, Math.floor(Number(c) || 0)),
+      last_result: ST_REC_IMPORT_RESULT[stProgressQuestionState(r, !empty(a) && Number(a) > 0)] ?? String(qr.last_result),
+      last_answered_at: empty(t) || !Number.isFinite(Date.parse(String(t))) ? Number(qr.last_answered_at) : Date.parse(String(t).length === 10 ? `${t}T12:00:00` : String(t)),
+    };
+    const cols = Object.keys(want).filter((k) => String(qr[k]) !== String(want[k]));
+    if (cols.length) ops.push({ sql: `UPDATE st_questions SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, params: [...cols.map((k) => want[k]), qr.id] });
+  }
+  ops.push({ sql: 'UPDATE st_subjects SET questions_at = ? WHERE id = ? AND questions_at = 0', params: [stNow() || 1, subject.id] });
+  await db.runAll(ops);
+  return { changed: ops.length > 1, partial: '' };
+}
+
+/** A Last Result cell's state (14-progress-model.js) as a result on the question's row; 'rest' (nothing said) leaves the row's own. */
+const ST_REC_IMPORT_RESULT = { good: 'right', middling: 'partly', poor: 'wrong' };
+
+/** The papers and the Work Log of a subject kept in canvas databases. */
+async function stRecImportPapers(row, subject, token) {
+  // Carried once: from then on the record is his to change on Papers (a paper renamed, removed, moved), and nothing
+  // is pulled from the canvas over it. A subject carried only in part is tried again until it is whole.
+  const was = await db.get('SELECT state FROM st_import WHERE key = ?', [`subject:${subject.id}`]);
+  if (was && was.state === 'done' && Number(row.imported_at)) return { changed: false, partial: '', waiting: false };
+  const door = stSubjectDoor();
   const live2 = () => { if (!stIsCurrent(token)) throw stStoppedError(); };
   let changed = false;
   const reasons = [];
@@ -8605,47 +8662,126 @@ async function stRunWholeFileAction(providerId, file) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 27: SUBJECTS — the record kept in canvas databases
+// SECTION 27x: EXPORT TO A DATABASE… — the subject's papers as a canvas table,
+// only when he asks
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// A subject (st_subjects, migration study_004) names a canvas page and the
-// canvas databases under it: Units, Questions, a Work Log. They are read and
-// written through the core's door, api.canvas.databases; nothing here knows
-// how the canvas stores them. The Questions database is the record:
-//
-//   in    every row is a question of the subject's bank (st_questions, by the
-//         row's page id), taken in again whenever the database changes, so a
-//         row added, retitled, re-answered or deleted in the table is what
-//         the next session asks. One read of the rows, one batch of inserts.
-//   out   each final verdict on a session item goes to its row (Attempts,
-//         Correct, Last Result, Last Answered) as a difference from what that
-//         item already added (st_subject_marks), so a hand edit is added to
-//         and a changed verdict never counts an attempt twice. One row written.
-//   then  the unit's kept columns in Units follow, and the session's one row
-//         in the Work Log (st_subject_logs holds which row).
-//
-// Everything a subject has running (its change listeners, its timer) belongs
-// to the activation and goes with it; nothing is written when Study goes off.
-// The pure part is 12-subject-model.js.
+// Study keeps its subjects on its own record; nothing of them is in the
+// canvas until he asks for it. Export to a Database… asks first (a dialog
+// that says what will be made); confirmed, it makes one database for the
+// subject (a row a paper, its section and its place in the order) and
+// remembers it (st_subjects.export_db). Run again, it fills the same
+// database: a paper with no row yet gets one, a row whose section or order
+// changed is brought up to date, and nothing is added twice. A database he
+// put in the Trash is made again. What the export still has to do is worked
+// out in 18-papers-model.js (stPaperExportPlan).
 
-/** id → the live state of a subject: { subject, rows, unitRows, counts, ... }. */
-const _stSubjects = new Map();
+/** The dialog open now: { subjectId, dialog, busy }, or null. */
+let _stExportAsk = null;
 
-function stSubjectDoor() {
-  return _api && _api.canvas && _api.canvas.databases ? _api.canvas.databases : null;
+/** The columns of an exported database, after its title column (each paper's name). */
+const ST_EXPORT_COLUMNS = [{ name: 'Section', type: 'text', width: 260 }, { name: 'Order', type: 'number', width: 80 }];
+
+/** Make or fill the subject's database: { id, made, added, updated }. */
+async function stExportPapers(subjectId) {
+  const door = stSubjectDoor();
+  if (!door) throw new Error('Databases cannot be made here: the canvas is not running.');
+  const s = await db.get('SELECT id, name, export_db FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
+  if (!s) throw new Error('That subject is no longer in Study.');
+  let info = s.export_db ? await door.get(String(s.export_db)).catch(() => null) : null;
+  let made = false;
+  if (!info || info.trashed) {
+    info = await door.create({ title: `${s.name} Papers`, columns: ST_EXPORT_COLUMNS });
+    await db.run('UPDATE st_subjects SET export_db = ? WHERE id = ?', [String(info.id), s.id]);
+    made = true;
+  } else {
+    await door.ensureColumns(info.id, ST_EXPORT_COLUMNS);
+  }
+  const plan = stPaperExportPlan(await stRecPapers(s.id), await door.listRows(info.id));
+  if (plan.add.length) await door.addRows(info.id, plan.add);
+  if (plan.update.length) await door.updateRows(info.id, plan.update);
+  return { id: String(info.id), made, added: plan.add.length, updated: plan.update.length };
 }
 
-/** The door, or the reason there is none (an older shell). */
-function stSubjectDoorOrThrow() {
-  const door = stSubjectDoor();
-  if (!door) throw new Error('This version of Parallx has no canvas databases for Study to keep a subject in.');
-  return door;
+function stExportClose() {
+  const a = _stExportAsk;
+  _stExportAsk = null;
+  if (a && a.dialog) a.dialog.close();
+}
+
+/**
+ * Export to a Database…: the dialog on the subject (its id; else the one
+ * Papers shows, else the only one, else his pick). 'confirm' is the
+ * dialog's own button.
+ */
+async function stCmdExportToDatabase(arg) {
+  if (arg === 'confirm') return stExportConfirm();
+  const s = arg != null && arg !== '' ? await stPickSubject(arg) : await stPickSubject(null, 'Export which subject?');
+  if (!s) return false;
+  stExportClose();
+  const row = await db.get('SELECT export_db FROM st_subjects WHERE id = ?', [s.id]);
+  const papers = await stRecPapers(s.id);
+  const again = !!(row && row.export_db);
+  const ask = { subjectId: s.id, dialog: null, busy: false, why: null };
+  ask.dialog = _api.ui.showDialog({
+    id: 'study.export',
+    title: 'Export to a Database',
+    description: again
+      ? `The database made for ${s.name} before is brought up to date: a paper with no row gets one, and no row is added twice. Its other rows and columns stay as they are.`
+      : `A database is made in your pages for ${s.name}: a row for each of its ${papers.length} ${papers.length === 1 ? 'paper' : 'papers'}, with its section and its place in the order. Study keeps the subject as before; run it again to bring the database up to date.`,
+    primary: { label: again ? 'Export Again' : 'Export', icon: 'database', command: 'study.exportToDatabase', args: ['confirm'] },
+    onClose: () => { if (_stExportAsk === ask) _stExportAsk = null; },
+  });
+  _stExportAsk = ask;
+  ask.why = _api.ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  return true;
+}
+
+async function stExportConfirm() {
+  const ask = _stExportAsk;
+  if (!ask || ask.busy) return false;
+  ask.busy = true;
+  try {
+    const r = await stExportPapers(ask.subjectId);
+    stExportClose();
+    const words = r.made ? `Database made, with ${r.added} ${r.added === 1 ? 'row' : 'rows'}.` : r.added || r.updated ? `Database brought up to date: ${r.added} added, ${r.updated} changed.` : 'The database was already up to date.';
+    stSay(words);
+    // Made now: shown, so he sees where it is.
+    if (r.made) { try { await _api.commands.executeCommand('canvas.openPage', r.id); } catch { /* the sidebar of pages shows it */ } }
+    else void _api.window.showInformationMessage(words);
+    return true;
+  } catch (err) {
+    ask.busy = false;
+    if (!stIsStopped(err) && ask.why) ask.why.textContent = stSentence(stErrText(err));
+    return false;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 27: SUBJECTS — on Study's own record
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// A subject is a row of st_subjects with its papers and their files in
+// st_papers and st_paper_files (21-record.js). New Subject… writes them here
+// and makes no canvas page and no database: a canvas database is made only
+// when he asks for one (Export to a Database…, 27-export.js). A subject an
+// older build kept in canvas databases is carried into the record once by
+// 21-record-import.js, through the canvas's door, and is the record's from
+// then on.
+//
+// Its questions are rows of st_questions (its bank, kind 'subject'): what a
+// session's answers come to (attempts, right, the last result) is written on
+// the question's own row (migration study_015), and the session's time to
+// the work log (st_work_log). Nothing here runs while Study is off.
+
+/** The canvas's door to its databases, or null on a host without one. */
+function stSubjectDoor() {
+  return _api && _api.canvas && _api.canvas.databases ? _api.canvas.databases : null;
 }
 
 const stSubjectProviderId = (id) => `subject:${Number(id) || 0}`;
 
 function stRowToSubject(row) {
-  const mapping = stParseJson(row.mapping_json, {}) || {};
   return {
     id: row.id,
     name: row.name,
@@ -8655,53 +8791,41 @@ function stRowToSubject(row) {
     logDb: row.log_db || '',
     notesDb: row.notes_db || '',
     materialsDb: row.materials_db || '',
+    exportDb: row.export_db || '',
     syllabusPath: row.syllabus_path || '',
     sourcesFolder: row.sources_folder || '',
-    mapping,
-    removedUnits: (stParseJson(row.removed_units, []) || []).map((n) => String(n)).filter(Boolean),
+    mapping: stParseJson(row.mapping_json, {}) || {},
     bankId: row.bank_id || 0,
-    folded: !!row.folded,
     createdAt: row.created_at || 0,
   };
 }
 
 async function stListSubjects() {
-  const rows = await db.all('SELECT * FROM st_subjects ORDER BY created_at, id');
-  return rows.map(stRowToSubject);
+  return (await db.all('SELECT * FROM st_subjects ORDER BY created_at, id')).map(stRowToSubject);
 }
 
-/** A subject's mapping as column names by role. */
-function stSubjectNames(subject) {
-  const out = {};
-  for (const role of ST_SUBJECT_ROLES) out[role] = String((subject.mapping[role] && subject.mapping[role].name) || ST_SUBJECT_ROLE_LABELS[role]);
-  return out;
+/** The subjects as last read, for what is asked without waiting (a tab's name, the column, a pick). */
+let _stSubjectList = [];
+
+/** Read the subjects again; resolves whether anything differs. */
+async function stSubjectsLoad() {
+  const next = await stListSubjects();
+  const same = JSON.stringify(next) === JSON.stringify(_stSubjectList);
+  _stSubjectList = next;
+  return !same;
 }
 
-/** The columns Study makes sure a subject's Questions database has: all of them in one it made, the mapped ones in one of his. */
-function stSubjectQuestionSpecs(subject) {
-  if (subject.mapping.own) return stSubjectColumns(subject.unitsDb).questions;
-  const names = stSubjectNames(subject);
-  // A column of his is never given options: only its absence is mended.
-  return ST_SUBJECT_ROLES.map((role) => {
-    const c = stSubjectRoleColumn(role, subject.unitsDb);
-    return { name: names[role], type: c.type, ...(c.type === 'relation' ? { config: c.config } : {}) };
-  });
+/** The subjects as the column and the picks show them: [{ id, name, subject }]. */
+function stSubjectsShown() {
+  return _stSubjectList.map((subject) => ({ id: subject.id, name: subject.name, subject }));
 }
 
-/** The live subject a session scope draws from, or null. */
-function stSubjectOfScope(scope) {
-  if (!scope || scope.kind !== 'bank' || !Array.isArray(scope.bankIds) || scope.bankIds.length !== 1) return null;
-  const bankId = Number(scope.bankIds[0]);
-  for (const st of _stSubjects.values()) if (Number(st.subject.bankId) === bankId) return st;
-  return null;
-}
-
-/** Is this bank a subject's (shown under Subjects, not under Question banks)? */
+/** Is this bank a subject's (shown under its subject, not under Question banks)? */
 function stIsSubjectBank(bank) {
   return !!bank && bank.kind === 'subject';
 }
 
-/** The scope of a session over a subject, or over one of its units. */
+/** The scope of a session over a subject, or over one of its papers. */
 function stSubjectScope(subject, unit = '') {
   const scope = { kind: 'bank', bankIds: [subject.bankId], materialIds: [], label: unit ? `${subject.name} · ${unit}` : subject.name };
   if (unit) scope.unit = unit;
@@ -8709,322 +8833,20 @@ function stSubjectScope(subject, unit = '') {
 }
 
 /**
- * A fixed scope's questions narrowed to its unit, when it names one, and to
- * one last result, when it names that too (`scope.result`, one of the four
- * progress states: a session started from a bar of Progress). The result is
- * read from the subject's rows as they are now.
+ * A fixed scope's questions narrowed to its paper, when it names one, and to
+ * one state of their last result (`scope.result`, one of the four progress
+ * states), as the questions' own rows hold it now.
  */
 function stScopeUnitFilter(scope, questions) {
   const unit = scope && scope.unit ? String(scope.unit) : '';
-  const ofUnit = unit ? (questions || []).filter((q) => stSubjectSameName(stQuestionMeta(q).paper, unit)) : questions;
+  const ofUnit = unit ? (questions || []).filter((q) => stSubjectSameName(stQuestionMeta(q).paper, unit)) : (questions || []);
   const result = scope && scope.result ? String(scope.result) : '';
   if (!result) return ofUnit;
-  const st = stSubjectOfScope(scope);
-  return st ? stProgressFilterByResult(ofUnit, st.rows, st.names, result) : [];
+  if (!ST_PROGRESS_STATES.includes(result)) return [];
+  return ofUnit.filter((q) => stProgressQuestionState(q.lastResult || '', (Number(q.attempts) || 0) > 0) === result);
 }
 
-/**
- * What the sidebar shows: every subject with its units in the Units
- * database's order (Order, then the table's own), each "answered of total"
- * as the Questions rows say now.
- */
-function stSubjectsShown() {
-  const out = [];
-  for (const st of _stSubjects.values()) {
-    const counts = st.counts || { total: 0, answered: 0, units: [] };
-    const order = (r) => { const n = Number((r.values || {}).Order); return Number.isFinite(n) && (r.values || {}).Order !== '' && (r.values || {}).Order != null ? n : Infinity; };
-    const units = (st.unitRows || []).map((r, i) => ({ r, i })).filter((x) => String(x.r.title || '').trim())
-      .sort((a, b) => (order(a.r) - order(b.r)) || (a.i - b.i))
-      .map(({ r }) => {
-        const c = counts.units.find((u) => stSubjectSameName(u.name, r.title));
-        return { name: String(r.title).trim(), rowId: r.pageId, total: c ? c.total : 0, answered: c ? c.answered : 0 };
-      });
-    out.push({ id: st.subject.id, name: st.subject.name, subject: st.subject, folded: !!st.subject.folded, total: counts.total, answered: counts.answered, units, ready: !!st.synced, problem: st.problem || '', problemTag: !st.problem ? '' : /in the Trash/.test(st.problem) ? 'in the Trash' : 'missing' });
-  }
-  return out;
-}
-
-/** Before each write to a database: work that outlived its activation (Study went off under it) stops here, so nothing is written after. */
-function stSubjectLive(st) {
-  if (!stIsCurrent(st.token) || _stSubjects.get(st.subject.id) !== st) throw stStoppedError();
-}
-
-// ── Taking the rows in ──────────────────────────────────────────────────────
-
-/** The questions of a subject follow its rows: inserted, changed (whatever was edited in Study), or put aside when the row is gone. */
-async function stSubjectIngest(st, items) {
-  const subject = st.subject;
-  const pid = stSubjectProviderId(subject.id);
-  const existing = await db.all('SELECT id, stem, answer, format, provider_id, provider_ref, rubric_origin, bank_id, edited FROM st_questions WHERE provider_id IN (?, ?) ORDER BY id', [pid, `${pid}:gone`]);
-  const byRef = new Map();
-  // Put aside when its row went (deleted, or in the Trash): it comes back as itself, with its marks and its history, when the row does.
-  const goneByRef = new Map();
-  for (const r of existing) {
-    const ref = stProviderRefOf({ providerRef: r.provider_ref });
-    if (r.provider_id === pid) byRef.set(ref, r);
-    else if (!goneByRef.has(ref)) goneByRef.set(ref, r);
-  }
-  const now = stNow();
-  const statements = [];
-  const insertSql = `INSERT INTO st_questions (${ST_QUESTION_COLS.join(', ')}) VALUES (${stPlaceholders(ST_QUESTION_COLS)})`;
-  const seen = new Set();
-  for (const item of items) {
-    if (seen.has(item.ref)) continue;
-    seen.add(item.ref);
-    const mapped = stImportedToQuestion({ kind: item.kind, question: item.question, answer: item.answer, paper: item.unit }, { origin: 'provider', bankId: subject.bankId, providerId: pid, ref: item.ref });
-    const live = byRef.get(item.ref);
-    const prior = live || goneByRef.get(item.ref);
-    if (!prior) { statements.push({ sql: insertSql, params: stQuestionParams(mapped, now) }); continue; }
-    const answerChanged = String(prior.answer || '') !== mapped.answer;
-    if (live && prior.stem === mapped.stem && !answerChanged && prior.format === mapped.format && prior.provider_ref === mapped.providerRef && Number(prior.bank_id) === Number(subject.bankId) && !prior.edited) continue;
-    // A changed answer drops a rubric made from the old one (an examiner's report keeps its own).
-    const dropRubric = answerChanged && prior.rubric_origin !== 'report';
-    statements.push({
-      sql: `UPDATE st_questions SET stem = ?, answer = ?, format = ?, origin_label = ?, provider_ref = ?, bank_id = ?, edited = 0${live ? '' : ', provider_id = ?, hidden = 0'}${dropRubric ? ", rubric_json = '[]', rubric_origin = ''" : ''} WHERE id = ?`,
-      params: [mapped.stem, mapped.answer, mapped.format, mapped.originLabel, mapped.providerRef, subject.bankId, ...(live ? [] : [pid]), prior.id],
-    });
-    if (dropRubric && typeof _stTypedRubrics !== 'undefined') _stTypedRubrics.delete(prior.id);
-  }
-  // A row that is gone is no longer asked; its question stays for the sessions that asked it.
-  for (const [ref, r] of byRef) {
-    if (seen.has(ref)) continue;
-    statements.push({ sql: 'UPDATE st_questions SET provider_id = ?, bank_id = 0, hidden = 1 WHERE id = ?', params: [`${pid}:gone`, r.id] });
-  }
-  if (!statements.length) return false;
-  await db.runAll(statements);
-  await db.run('UPDATE st_banks SET count = (SELECT COUNT(*) FROM st_questions WHERE provider_id = ?), name = ? WHERE id = ?', [pid, subject.name, subject.bankId]);
-  return true;
-}
-
-/** The mapped columns by the names they have now: a renamed column is followed by its id. */
-async function stSubjectFollowRenames(st, columns) {
-  const subject = st.subject;
-  let changed = false;
-  for (const role of ST_SUBJECT_ROLES) {
-    const m = subject.mapping[role];
-    if (!m || !m.name) continue;
-    const byName = columns.find((c) => stSubjectSameName(c.name, m.name));
-    const byId = m.id ? columns.find((c) => c.id === m.id) : null;
-    // The id first: a column renamed is still his column, whatever now carries its old name.
-    const now = byId || byName;
-    if (!now) continue;
-    if (now.name !== m.name || now.id !== m.id) { subject.mapping[role] = { id: now.id, name: now.name }; changed = true; }
-  }
-  if (changed) await db.run('UPDATE st_subjects SET mapping_json = ? WHERE id = ?', [stJsonCol(subject.mapping, '{}'), subject.id]);
-}
-
-/**
- * Read a subject's databases and make Study agree with them. With `ensure`,
- * the columns Study needs are put back first (one he deleted returns empty;
- * Study's own are then worked out again below). Writes only what differs, so
- * the changes this causes end in a run that writes nothing.
- */
-async function stSubjectSyncNow(st, { ensure = false } = {}) {
-  const door = stSubjectDoor();
-  if (!door) return;
-  const subject = st.subject;
-  const specs = stSubjectColumns(subject.unitsDb);
-  const read = () => Promise.all([door.get(subject.questionsDb), door.get(subject.unitsDb), subject.logDb ? door.get(subject.logDb).catch(() => null) : null]);
-  let [qInfo, uInfo, logInfo] = await read();
-  if (!qInfo || !uInfo) {
-    // He deleted one of them: said in the sidebar, nothing made in its place.
-    st.problem = !qInfo ? 'Its questions database is gone.' : 'Its Units database is gone.';
-    st.rows = new Map(); st.unitRows = []; st.counts = { total: 0, answered: 0, units: [] }; st.synced = true;
-    return;
-  }
-  // In the Trash: said in the sidebar. Nothing is written and no question is put aside; Restore brings it all back as it was.
-  const trashed = qInfo.trashed ? 'questions database' : uInfo.trashed ? 'Units database' : logInfo && logInfo.trashed ? 'Work Log' : '';
-  if (trashed) {
-    st.problem = `Its ${trashed} is in the Trash.`;
-    st.synced = true;
-    return;
-  }
-  // Before a column is put back: one renamed while Study was off is followed, not given an empty twin under its old name.
-  await stSubjectFollowRenames(st, qInfo.columns);
-  if (ensure) {
-    stSubjectLive(st);
-    await door.ensureColumns(subject.unitsDb, specs.units);
-    await door.ensureColumns(subject.questionsDb, stSubjectQuestionSpecs(subject));
-    if (logInfo) await door.ensureColumns(subject.logDb, specs.log);
-    [qInfo, uInfo, logInfo] = await read();
-    if (!qInfo || !uInfo) return;
-    await stSubjectFollowRenames(st, qInfo.columns);
-  }
-  st.problem = '';
-  const names = stSubjectNames(subject);
-  // The Work Log's rows too: where the subject's minutes came from is read from them (16-work-model.js), never from a tool.
-  const [rows, unitRows, logRows] = await Promise.all([door.listRows(subject.questionsDb).then((r) => r.slice()), door.listRows(subject.unitsDb).then((r) => r.slice()), logInfo ? door.listRows(subject.logDb).then((r) => r.slice(), () => []) : []]);
-  const unitColumn = qInfo.columns.find((c) => stSubjectSameName(c.name, names.unit));
-  const relation = !!unitColumn && unitColumn.type === 'relation';
-  const titleById = new Map(unitRows.map((r) => [r.pageId, r.title]));
-  // A relation to another database of his: its rows are what the cells name.
-  const related = relation ? String((unitColumn.config || {}).databaseId || '') : '';
-  if (related && related !== subject.unitsDb) {
-    try { for (const r of await door.listRows(related)) titleById.set(r.pageId, r.title); } catch { /* that database is gone: its ids name no unit */ }
-  }
-  let counts = stSubjectCounts(rows, names, titleById, relation);
-
-  // A unit renamed in Units, where the questions name their unit in words (a select, a text): the questions follow the row, so the old name does not come back as a second unit.
-  if (unitColumn && !relation) {
-    const before = new Map((st.unitRows || []).map((r) => [r.pageId, String(r.title || '')]));
-    const renames = [];
-    for (const r of unitRows) {
-      const from = before.get(r.pageId);
-      const to = String(r.title || '').trim();
-      if (!from || !from.trim() || !to || stSubjectSameName(from, to)) continue;
-      if (unitRows.some((x) => stSubjectSameName(x.title, from)) || !counts.units.some((u) => stSubjectSameName(u.name, from))) continue;
-      renames.push({ from, to });
-    }
-    if (renames.length) {
-      stSubjectLive(st);
-      // A select takes only a word it has: the new name is made one of its options first.
-      if (['select', 'status', 'tags'].includes(unitColumn.type)) await door.ensureColumns(subject.questionsDb, [{ name: unitColumn.name, type: unitColumn.type, config: { options: renames.map((r) => r.to) } }]);
-      const renamed = (v) => { const hit = typeof v === 'string' ? renames.find((r) => stSubjectSameName(r.from, v)) : null; return hit ? hit.to : v; };
-      for (let i = 0; i < rows.length; i++) {
-        const now = (rows[i].values || {})[unitColumn.name];
-        const next = Array.isArray(now) ? now.map(renamed) : renamed(now);
-        if (JSON.stringify(next) === JSON.stringify(now)) continue;
-        stSubjectLive(st);
-        await door.updateRow(subject.questionsDb, rows[i].pageId, { values: { [unitColumn.name]: next } });
-        rows[i] = { ...rows[i], values: { ...rows[i].values, [unitColumn.name]: next } };
-      }
-      counts = stSubjectCounts(rows, names, titleById, relation);
-    }
-  }
-
-  // A unit he removed (Remove Unit…) is not made again from the questions that still name it; a row of its name in Units again is the unit back.
-  const removed = (subject.removedUnits || []).filter((n) => !unitRows.some((r) => stSubjectSameName(r.title, n)));
-  if (removed.length !== (subject.removedUnits || []).length) {
-    subject.removedUnits = removed;
-    await db.run('UPDATE st_subjects SET removed_units = ? WHERE id = ?', [stJsonCol(removed, '[]'), subject.id]);
-  }
-  // A unit the questions name and Units lacks gets its row (a select's own order, else as first named).
-  const rank = stSubjectUnitRank(unitColumn);
-  const missing = counts.units.filter((u) => !unitRows.some((r) => stSubjectSameName(r.title, u.name)) && !removed.some((n) => stSubjectSameName(n, u.name))).sort((a, b) => rank(a.name) - rank(b.name));
-  const unitColumnNames = uInfo.columns.map((c) => c.name);
-  const hasOrder = unitColumnNames.some((n) => stSubjectSameName(n, 'Order'));
-  let nextOrder = unitRows.reduce((m, r) => Math.max(m, Number((r.values || {}).Order) || 0), 0);
-  for (const u of missing) {
-    nextOrder += 1;
-    stSubjectLive(st);
-    const made = await door.addRow(subject.unitsDb, { title: u.name, values: hasOrder ? { Order: nextOrder } : {} });
-    unitRows.push({ pageId: made.pageId, title: made.title, values: { ...(made.values || {}) } });
-    titleById.set(made.pageId, made.title);
-  }
-
-  for (const change of stSubjectUnitChanges(unitRows, counts, unitColumnNames)) {
-    stSubjectLive(st);
-    await door.updateRow(subject.unitsDb, change.pageId, { values: change.values });
-    const at = unitRows.findIndex((r) => r.pageId === change.pageId);
-    if (at >= 0) unitRows[at] = { ...unitRows[at], values: { ...(unitRows[at].values || {}), ...change.values } };
-  }
-
-  stSubjectLive(st);
-  await stSubjectIngest(st, stSubjectItems(rows, names, titleById, relation));
-  st.rows = new Map(rows.map((r) => [r.pageId, r]));
-  st.unitRows = unitRows;
-  st.counts = counts;
-  st.titleById = titleById;
-  st.unitRelation = relation;
-  st.names = names;
-  st.columns = qInfo.columns;
-  st.logColumns = logInfo ? logInfo.columns.map((c) => c.name) : [];
-  st.logRows = logRows;
-  st.synced = true;
-}
-
-// ── One subject's work, in order ────────────────────────────────────────────
-
-/** Run `fn` after whatever this subject is doing; a failure is said once and does not stop what follows. */
-function stSubjectEnqueue(st, fn) {
-  const token = st.token;
-  const run = () => (stIsCurrent(token) && _stSubjects.get(st.subject.id) === st ? fn() : undefined);
-  st.chain = st.chain.then(run, run);
-  return st.chain;
-}
-
-/** The sync the last changes asked for, now. */
-async function stSubjectFlush(st) {
-  if (!st.dirty && st.synced) return;
-  const ensure = st.ensure || !st.synced;
-  st.dirty = false;
-  st.ensure = false;
-  clearTimeout(st.timer);
-  const hadProblem = !!st.problem;
-  try {
-    await stSubjectSyncNow(st, { ensure });
-    st.tries = 0;
-    // Back from the Trash: what was answered meanwhile goes to its rows now (after this read, not inside it).
-    if (hadProblem && !st.problem) setTimeout(() => { stSubjectRecover(st.token).catch((err) => { if (!stIsStopped(err) && stIsCurrent(st.token)) console.warn('[Study] results could not be written back:', err); }); }, 0);
-  } catch (err) {
-    if (stIsStopped(err) || !stIsCurrent(st.token)) return;
-    // The canvas is still starting (the door says so): look again shortly.
-    st.dirty = true; st.ensure = st.ensure || ensure;
-    st.tries = (st.tries || 0) + 1;
-    if (st.tries <= 20) st.timer = setTimeout(() => void stSubjectEnqueue(st, () => stSubjectFlush(st)), 1500);
-    if (st.tries === 1 || st.tries === 20) console.warn(`[Study] ${st.subject.name}: its databases could not be read:`, err && err.message);
-    st.problem = st.tries >= 20 ? 'Its databases could not be read.' : '';
-    return;
-  }
-  if (stIsCurrent(st.token)) _emitDataChanged();
-}
-
-/** One of the subject's databases changed (the person, the chat, another tool, or Study itself): read again shortly. */
-function stSubjectTouched(st, kind) {
-  st.dirty = true;
-  // A column deleted is not put back under his hands: it returns with the next change of rows or values, or at the next start.
-  if (kind !== 'columns') st.ensure = true;
-  clearTimeout(st.timer);
-  st.timer = setTimeout(() => void stSubjectEnqueue(st, () => stSubjectFlush(st)), 200);
-}
-
-/** Start following a subject: hear its databases, and read them once. */
-function stSubjectWatch(context, subject, token = stActivation()) {
-  const door = stSubjectDoor();
-  if (!door || !stIsCurrent(token)) return null;
-  const st = { subject, token, rows: new Map(), unitRows: [], counts: null, names: stSubjectNames(subject), columns: [], logColumns: [], synced: false, dirty: true, ensure: true, timer: 0, tries: 0, chain: Promise.resolve(), listeners: [], problem: '' };
-  _stSubjects.set(subject.id, st);
-  for (const id of new Set([subject.questionsDb, subject.unitsDb, subject.logDb].filter(Boolean))) {
-    const off = stOwn(context, token, door.onDidChange(id, (e) => { if (stIsCurrent(token) && _stSubjects.get(subject.id) === st) stSubjectTouched(st, e && e.kind); }));
-    st.listeners.push(off);
-  }
-  void stSubjectEnqueue(st, () => stSubjectFlush(st));
-  return st;
-}
-
-/** Show or hide a subject's units in the sidebar; kept with the subject. */
-async function stSetSubjectFolded(id, on) {
-  await db.run('UPDATE st_subjects SET folded = ? WHERE id = ?', [on ? 1 : 0, id]);
-  const st = _stSubjects.get(id);
-  if (st) st.subject.folded = !!on;
-  _emitDataChanged();
-}
-
-/** Stop following every subject (deactivate): no timer left, nothing written. */
-function stSubjectsReset() {
-  for (const st of _stSubjects.values()) clearTimeout(st.timer);
-  _stSubjects.clear();
-}
-
-/**
- * The databases New Subject offers as Questions: every database of
- * the canvas but the ones a subject is already made of (its Units, its
- * Questions, its Work Log), by what Study has stored, so it holds before the
- * subjects are loaded too.
- */
-async function stSubjectDatabasesOffered() {
-  const door = stSubjectDoor();
-  if (!door) return [];
-  let databases = [];
-  try { databases = (await door.list()) || []; } catch { databases = []; }
-  const used = new Set();
-  for (const subject of [...(await stListSubjects()), ...[..._stSubjects.values()].map((st) => st.subject)]) for (const id of [subject.unitsDb, subject.questionsDb, subject.logDb]) if (id) used.add(id);
-  return databases.filter((d) => d && !used.has(d.id)).sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { numeric: true }));
-}
-
-// ── Making and removing a subject ───────────────────────────────────────────
-
-/** A folder's whole path (given whole, or as a path inside the workspace); '' for none. */
+/** A folder named for a subject as a whole path (one inside the workspace is read from its root). */
 function stSubjectFolderPath(folder) {
   let p = String(folder || '').trim();
   if (!p) return '';
@@ -9040,350 +8862,187 @@ async function stSubjectFolderListing(folder) {
   try { return (await fs.readdir(stUriOf(p))) || []; } catch { return []; }
 }
 
-/** Where a unit's name stands in its column's own order (a select's options); past them all when it has none. */
-function stSubjectUnitRank(unitColumn) {
-  const options = unitColumn && unitColumn.config && Array.isArray(unitColumn.config.options) ? unitColumn.config.options.map((o) => String(o && typeof o === 'object' ? o.value : o)) : [];
-  return (name) => { const i = options.findIndex((o) => stSubjectSameName(o, name)); return i < 0 ? options.length : i; };
-}
-
-/** The units a questions database he has already names, in its column's own order, else as its rows first name them. */
-async function stSubjectBankUnits(door, info, unitName) {
-  const column = unitName ? (info.columns || []).find((c) => c.type !== 'title' && stSubjectSameName(c.name, unitName)) : null;
-  if (!column) return [];
-  const rows = await door.listRows(info.id);
-  const relation = column.type === 'relation';
-  const titleById = new Map();
-  const related = relation ? String((column.config || {}).databaseId || '') : '';
-  if (related) { try { for (const r of await door.listRows(related)) titleById.set(r.pageId, r.title); } catch { /* that database is gone: its ids name no unit */ } }
-  const rank = stSubjectUnitRank(column);
-  return stSubjectCounts(rows, { unit: column.name }, titleById, relation).units.map((u) => u.name).sort((a, b) => rank(a) - rank(b));
-}
+/** What a file of the whole exam is in the record, by the kind the sheet placed it as. */
+const ST_SUBJECT_WHOLE_KIND = { workbook: 'problems', cookbook: 'recipes', cards: 'cards', exam: 'exam' };
 
 /**
- * New Subject: a page named after it, Units and a Work Log under it, and its
- * Questions: a new database there, or one he has (`questionsDb`), used in
- * place with `mapping` ({ role: column name, or '' to add the column }).
- * Returns the subject; its rows are taken in right after.
+ * New Subject on the record: the subject, its papers in the syllabus's order
+ * with their sections, each paper's files as the sheet placed them, and the
+ * whole exam's files (paper 0). Without a syllabus, a paper per subfolder or
+ * file of the first materials folder. No canvas page and no database is made.
+ * Returns the subject.
  */
-async function stCreateSubject({ name, folder = '', questionsDb = '', notesDb = '', mapping = null, syllabus = null, syllabusPath = '', placed = null }) {
-  const door = stSubjectDoorOrThrow();
+async function stCreateSubjectRecord({ name, folder = '', syllabus = null, syllabusPath = '', placed = null }) {
   const title = String(name || '').trim();
   if (!title) throw new Error('Give the subject a name.');
-  let adopted = null;
-  if (questionsDb) {
-    adopted = await door.get(questionsDb);
-    if (!adopted) throw new Error('That database is no longer there.');
-  }
-  const page = await door.createPage({ title });
-  const units = await door.create({ title: 'Units', parentPageId: page.id, columns: stSubjectColumns('').units });
-  const specs = stSubjectColumns(units.id);
-  const stored = {};
-  let questionsId = questionsDb;
-  if (!adopted) {
-    const made = await door.create({ title: 'Questions', parentPageId: page.id, columns: specs.questions });
-    questionsId = made.id;
-    stored.own = true;
-    for (const role of ST_SUBJECT_ROLES) { const c = made.columns.find((x) => x.name === ST_SUBJECT_ROLE_LABELS[role]); stored[role] = { id: c ? c.id : '', name: ST_SUBJECT_ROLE_LABELS[role] }; }
-  } else {
-    const chosen = mapping || stSubjectGuessMapping(adopted.columns);
-    const taken = new Set(adopted.columns.map((c) => stSubjectFold(c.name)));
-    const add = [];
-    for (const role of ST_SUBJECT_ROLES) {
-      const have = chosen[role] ? adopted.columns.find((c) => c.type !== 'title' && stSubjectSameName(c.name, chosen[role])) : null;
-      if (have) { stored[role] = { id: have.id, name: have.name }; continue; }
-      // A column is added under the role's name; when he already has one of that name doing something else, under "Study <name>".
-      let colName = ST_SUBJECT_ROLE_LABELS[role];
-      if (taken.has(stSubjectFold(colName))) colName = `Study ${colName}`;
-      taken.add(stSubjectFold(colName));
-      add.push({ ...stSubjectRoleColumn(role, units.id), name: colName });
-      stored[role] = { id: '', name: colName };
-    }
-    if (add.length) await door.ensureColumns(questionsId, add);
-  }
-  const log = await door.create({ title: 'Work Log', parentPageId: page.id, columns: specs.log });
-  // From a syllabus: a unit per reading in its order, with its section, its link and the files placed for it; a Notes
-  // database with a page per reading; and the files for the whole exam in a Materials database, by kind.
+  const bank = await stInsertBank({ name: title, kind: 'subject', providerId: '', count: 0 });
+  const now = stNow();
+  const res = await db.run('INSERT INTO st_subjects (name, sources_folder, bank_id, created_at, syllabus_path, imported_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [title, String(folder || '').trim(), bank.id, now, String(syllabusPath || ''), now || 1]);
+  const sid = Number(res.lastInsertRowid);
+  await db.run('UPDATE st_banks SET provider_id = ? WHERE id = ?', [stSubjectProviderId(sid), bank.id]);
+  const guides = [];
   const papers = syllabus ? stSyllabusPapers(syllabus) : [];
-  let notesId = String(notesDb || '');
-  let materialsId = '';
   if (papers.length) {
-    const root = stWorkspaceRoot();
     for (let i = 0; i < papers.length; i++) {
       const p = papers[i];
-      const mine = placed && placed.papers[p.name] ? ST_MATERIAL_PAPER_KINDS.flatMap((k) => placed.papers[p.name][k]) : [];
-      const material = mine.length ? stUnitAdd(undefined, mine.map((f) => stSubjectFileEntry(f.rel)), root) : null;
-      await door.addRow(units.id, { title: p.name, values: { Order: i + 1, Section: p.section || null, Source: p.source || null, ...(material ? { [ST_UNIT_MATERIAL]: material } : {}) } });
+      const up = await stRecPaperUpsert(sid, { name: p.name, section: p.section || '', ord: i + 1, sourceUrl: p.source || '' });
+      const mine = placed && placed.papers[p.name] ? placed.papers[p.name] : null;
+      const files = mine ? ST_MATERIAL_PAPER_KINDS.flatMap((k) => mine[k].map((f) => ({ kind: k, path: f.rel, label: f.name }))) : [];
+      if (files.length) await stRecPaperFilesSet(sid, up.id, files);
+      for (const f of files) if (f.kind === 'guide' && stMaterialExt(f.label) === 'pdf') guides.push({ paperId: up.id, path: f.path });
     }
-    const notes = await door.create({ title: 'Notes', parentPageId: page.id, columns: [{ name: 'Section', type: 'text' }] });
-    notesId = notes.id;
-    for (const p of papers) await door.addRow(notes.id, { title: p.name, values: { Section: p.section || null } });
-    const whole = placed ? ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k].map((f) => ({ f, k }))) : [];
-    if (whole.length) {
-      const kinds = ST_MATERIAL_WHOLE_KINDS.map((k) => ST_MATERIAL_LABELS[k]);
-      const mats = await door.create({ title: 'Materials', parentPageId: page.id, columns: [{ name: 'Kind', type: 'select', config: { options: kinds } }, { name: 'File', type: 'files' }] });
-      materialsId = mats.id;
-      for (const { f, k } of whole) await door.addRow(mats.id, { title: f.name, values: { Kind: ST_MATERIAL_LABELS[k], File: stUnitAdd(undefined, [stSubjectFileEntry(f.rel)], root) } });
+    const whole = placed ? ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k].map((f) => ({ kind: ST_SUBJECT_WHOLE_KIND[k] || 'other', path: f.rel, label: f.name }))) : [];
+    if (whole.length) await stRecPaperFilesSet(sid, 0, whole);
+  } else if (folder) {
+    const proposed = stSubjectUnitsFromFolder(await stSubjectFolderListing(folder), []);
+    const dir = stUnitSlashes(String(folder).trim()).replace(/\/+$/, '');
+    for (let i = 0; i < proposed.length; i++) {
+      const u = proposed[i];
+      const up = await stRecPaperUpsert(sid, { name: u.name, ord: i + 1, alsoCalled: u.also.join(', ') });
+      const files = u.files.map((f) => ({ kind: stMaterialPaperKind(f), path: `${dir}/${f}`, label: f }));
+      if (files.length) await stRecPaperFilesSet(sid, up.id, files);
     }
   }
-  // Without one, one unit per paper: a file of the folder joins the unit of his bank whose name it holds, any other file
-  // is its own unit. Each unit made from a file holds that file in Material, and a joined file's name is another name it goes by.
-  const listing = papers.length ? [] : await stSubjectFolderListing(folder);
-  const bankUnits = adopted && listing.length ? await stSubjectBankUnits(door, adopted, stored.unit && stored.unit.id ? stored.unit.name : '') : [];
-  const proposed = stSubjectUnitsFromFolder(listing, bankUnits);
-  const dir = stUnitSlashes(stSubjectFolderPath(folder)).replace(/\/+$/, '');
-  const root = stWorkspaceRoot();
-  const fileItem = (name) => { const abs = `${dir}/${name}`; const rel = stUnitRelative(abs, root); return { kind: 'file', rel, abs: rel ? '' : abs, name }; };
-  for (let i = 0; i < proposed.length; i++) {
-    const u = proposed[i];
-    const material = u.files.length ? stUnitAdd(undefined, u.files.map(fileItem), root) : null;
-    await door.addRow(units.id, { title: u.name, values: { Order: i + 1, ...(u.also.length ? { [ST_PROGRESS_ALSO]: u.also.join(', ') } : {}), ...(material ? { [ST_UNIT_MATERIAL]: material } : {}) } });
-  }
-
-  const bank = await stInsertBank({ name: title, kind: 'subject', providerId: '', count: 0 });
-  const res = await db.run(
-    'INSERT INTO st_subjects (name, page_id, units_db, questions_db, log_db, notes_db, sources_folder, mapping_json, bank_id, created_at, syllabus_path, materials_db) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [title, page.id, units.id, questionsId, log.id, notesId, String(folder || '').trim(), stJsonCol(stored, '{}'), bank.id, stNow(), String(syllabusPath || ''), materialsId],
-  );
-  await db.run('UPDATE st_banks SET provider_id = ? WHERE id = ?', [stSubjectProviderId(res.lastInsertRowid), bank.id]);
-  const subject = stRowToSubject(await db.get('SELECT * FROM st_subjects WHERE id = ?', [res.lastInsertRowid]));
-  // Its rows are read behind this (a long database takes a moment): the sidebar shows the subject now and its numbers as they arrive.
-  stSubjectWatch(null, subject);
+  // The import has nothing to carry for a subject made here.
+  await db.run("INSERT OR REPLACE INTO st_import (key, state, note, at) VALUES (?, 'done', '', ?)", [`subject:${sid}`, now]);
+  await stSubjectsLoad();
+  stRecordChanged('papers');
   _emitDataChanged();
-  return subject;
+  // Each guide's pages, read from the PDF behind this (the Guide door says "p. 4 of 30").
+  void stSubjectGuidePages(sid, guides);
+  return stRowToSubject(await db.get('SELECT * FROM st_subjects WHERE id = ?', [sid]));
 }
 
-/** Remove Subject: Study forgets it (its bank, the sessions over it, what it noted of them). The page and every database stay as they are. */
-async function stRemoveSubject(id) {
-  const st = _stSubjects.get(id);
-  if (st) {
-    clearTimeout(st.timer);
-    for (const off of st.listeners) off.dispose();
-    _stSubjects.delete(id);
+/** Fill the pages of guides that have none, from their PDFs. */
+async function stSubjectGuidePages(subjectId, guides, token = stActivation()) {
+  let changed = false;
+  for (const g of guides || []) {
+    if (!stIsCurrent(token)) return;
+    const pages = await stGuidePagesOf(stSubjectFolderPath(g.path)).catch(() => 0);
+    if (!pages || !stIsCurrent(token)) continue;
+    const r = await db.run("UPDATE st_paper_files SET pages = ? WHERE subject_id = ? AND paper_id = ? AND kind = 'guide' AND path = ? AND pages = 0", [pages, Number(subjectId) || 0, g.paperId, g.path]);
+    if (r.changes) changed = true;
   }
+  if (changed && stIsCurrent(token)) stRecordChanged('files');
+}
+
+/** Remove Subject: Study forgets it (its papers, its bank and the sessions over it, its plans). A database he exported stays. */
+async function stRemoveSubject(id) {
   const row = await db.get('SELECT * FROM st_subjects WHERE id = ?', [id]);
   if (!row) return;
   await db.run('DELETE FROM st_subject_marks WHERE subject_id = ?', [id]);
   await db.run('DELETE FROM st_subject_logs WHERE subject_id = ?', [id]);
   await db.run('DELETE FROM st_questions WHERE provider_id IN (?, ?)', [stSubjectProviderId(id), `${stSubjectProviderId(id)}:gone`]);
   if (row.bank_id) await stDeleteBank(row.bank_id);
-  // Its plans are forgotten with it; their pages and databases stay too.
   await stForgetSubjectPlans(id);
+  await db.run('DELETE FROM st_plans WHERE subject_id = ?', [id]);
   await db.run('DELETE FROM st_subjects WHERE id = ?', [id]);
+  await stRecSweep();
+  await stSubjectsLoad();
+  stRecordChanged('papers');
   _emitDataChanged();
 }
 
+// ── A session's answers, on the questions' own rows ─────────────────────────
+
+/** The subject a question belongs to (its bank's provider id), or 0. */
+const stSubjectOfQuestionRow = (q) => { const m = /^subject:(\d+)(?::gone)?$/.exec(String((q && q.provider_id) || '')); return m ? Number(m[1]) : 0; };
+
 /**
- * Remove Unit: the unit's row of Units goes to the Trash (the door's own
- * removal of a row). Its questions stay where they are, and its pages and
- * files are untouched. Study remembers the name, so the questions that still
- * name the unit do not make its row again. It runs in the subject's own
- * order of work, so no read of Units falls between the two.
+ * Make the questions' rows say what a session's items say: every item with a
+ * final verdict has added one attempt to its question, and Correct and Last
+ * Result follow the verdict as it stands now (the grader's, or his over it):
+ * a verdict changed later corrects the row (st_subject_marks holds what each
+ * item added). Then the session's row of each subject's work log. `seconds`
+ * is the session's own time when the caller knows it better than the row.
  */
-async function stRemoveUnit(subjectId, rowId) {
-  const door = stSubjectDoorOrThrow();
-  const st = _stSubjects.get(Number(subjectId));
-  if (!st) throw new Error('That subject is no longer in Study.');
-  let removed = false;
-  await stSubjectEnqueue(st, async () => {
-    const row = (st.unitRows || []).find((r) => r.pageId === rowId);
-    if (!row) return;
-    stSubjectLive(st);
-    await door.removeRow(st.subject.unitsDb, rowId);
-    const name = String(row.title || '').trim();
-    const names = [...(st.subject.removedUnits || []).filter((n) => !stSubjectSameName(n, name)), ...(name ? [name] : [])];
-    st.subject.removedUnits = names;
-    await db.run('UPDATE st_subjects SET removed_units = ? WHERE id = ?', [stJsonCol(names, '[]'), st.subject.id]);
-    st.unitRows = st.unitRows.filter((r) => r.pageId !== rowId);
-    removed = true;
-  });
-  if (removed) _emitDataChanged();
-  return removed;
-}
-
-// ── Results back to the rows ────────────────────────────────────────────────
-
-/** The session's row in a subject's Work Log: made with the first answer to one of its questions, then only what changed is written. `items` are the session's items over this subject. */
-async function stSubjectWriteLog(st, session, items, questionsById) {
-  const door = stSubjectDoor();
-  const subject = st.subject;
-  if (!door || !subject.logDb) return;
-  const unitIds = [];
-  for (const item of items) {
-    if (!(item.status === 'right' || item.status === 'wrong' || item.status === 'answered')) continue;
-    const q = questionsById.get(item.questionId);
-    const unit = q ? String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '') : '';
-    const row = unit ? st.unitRows.find((r) => stSubjectSameName(r.title, unit)) : null;
-    if (row && !unitIds.includes(row.pageId)) unitIds.push(row.pageId);
+async function stQuestionsReconcile(sessionId, { seconds = 0 } = {}) {
+  const session = await stGetSession(sessionId);
+  if (!session) return false;
+  session.seconds = Math.max(Number(session.seconds) || 0, Number(seconds) || 0);
+  const all = await stListSessionItems(sessionId);
+  const qids = [...new Set(all.map((i) => Number(i.questionId)).filter((n) => n > 0))];
+  if (!qids.length) return false;
+  const byId = new Map((await db.all(`SELECT id, provider_id, provider_ref, paper_id FROM st_questions WHERE id IN (${stPlaceholders(qids)})`, qids)).map((q) => [q.id, q]));
+  const marks = new Map((await db.all('SELECT * FROM st_subject_marks WHERE session_id = ?', [sessionId])).map((m) => [m.item_id, m]));
+  const subjects = new Map();
+  const ops = [];
+  for (const item of all) {
+    const q = byId.get(item.questionId);
+    const sid = q ? stSubjectOfQuestionRow(q) : 0;
+    if (!sid) continue;
+    if (!subjects.has(sid)) subjects.set(sid, []);
+    subjects.get(sid).push(item);
+    const result = stSubjectResultOfItem(item);
+    const mark = marks.get(item.id);
+    if (!result || (mark && mark.result === result)) continue;
+    const correct = result === 'right' ? 1 : 0;
+    const addCorrect = correct - (mark ? Number(mark.correct) || 0 : 0);
+    ops.push({ sql: 'UPDATE st_questions SET attempts = attempts + ?, correct = MAX(0, correct + ?), last_result = ?, last_answered_at = ? WHERE id = ?', params: [mark ? 0 : 1, addCorrect, result, Number(item.answeredAt) || stNow(), q.id] });
+    ops.push({ sql: 'INSERT OR REPLACE INTO st_subject_marks (item_id, session_id, subject_id, row_id, correct, result) VALUES (?, ?, ?, ?, ?, ?)', params: [item.id, sessionId, sid, '', correct, result] });
   }
-  const want = stSubjectLogValues(session, items, unitIds);
-  if (!want) return;
-  stSubjectLive(st);
-  const has = (name) => st.logColumns.some((c) => stSubjectSameName(c, name));
-  const values = Object.fromEntries(Object.entries(want.values).filter(([name]) => has(name)));
-  const rec = await db.get('SELECT * FROM st_subject_logs WHERE session_id = ? AND subject_id = ?', [session.id, subject.id]);
-  const written = rec ? (stParseJson(rec.written_json, {}) || {}) : {};
-  if (rec && rec.row_id) {
-    const changed = Object.fromEntries(Object.entries(values).filter(([name, v]) => JSON.stringify(written[name]) !== JSON.stringify(v)));
-    if (!Object.keys(changed).length) return;
-    try {
-      await door.updateRow(subject.logDb, rec.row_id, { values: changed });
-      await db.run('UPDATE st_subject_logs SET written_json = ? WHERE session_id = ? AND subject_id = ?', [stJsonCol({ ...written, ...changed }, '{}'), session.id, subject.id]);
-      return;
-    } catch (err) {
-      if (stIsStopped(err)) throw err;
-      // The row is gone from the Work Log: the work is logged again below.
-    }
+  if (ops.length) await db.runAll(ops);
+  for (const [sid, items] of subjects) {
+    if (!(await db.get('SELECT id FROM st_subjects WHERE id = ?', [sid]))) continue;
+    const want = stSubjectLogValues(session, items, []);
+    if (!want) continue;
+    await stRecLogUpsert({ subjectId: sid, paperId: 0, day: String(want.values.Date || '').slice(0, 10), source: 'study:session', slot: `session:${session.id}`, kind: 'Questions', tool: 'Study', minutes: want.values.Minutes, items: want.values.Items, right: want.values.Right, origin: 'App' });
   }
-  const made = await door.addRow(subject.logDb, { title: want.title, values });
-  await db.run('INSERT OR REPLACE INTO st_subject_logs (session_id, subject_id, row_id, written_json) VALUES (?, ?, ?, ?)', [session.id, subject.id, made.pageId, stJsonCol(values, '{}')]);
+  if (ops.length) _emitDataChanged();
+  return ops.length > 0;
 }
 
-/** The live subjects a session has questions of, whatever it was drawn from (a subject, a unit, the marked set, weak spots). */
-async function stSubjectsOfSession(sessionId) {
-  if (!_stSubjects.size) return [];
-  const rows = await db.all("SELECT DISTINCT q.provider_id AS pid FROM st_session_items i JOIN st_questions q ON q.id = i.question_id WHERE i.session_id = ? AND q.provider_id LIKE 'subject:%'", [sessionId]);
-  const ids = new Set(rows.map((r) => Number(String(r.pid).split(':')[1]) || 0));
-  return [..._stSubjects.values()].filter((st) => ids.has(Number(st.subject.id)));
+/** The questions of a subject's papers tied to their paper by its name, where they are not yet (a question asks under a paper's name). */
+async function stQuestionsTiePapers() {
+  const rows = await db.all("SELECT id, provider_id, provider_ref FROM st_questions WHERE paper_id = 0 AND provider_id LIKE 'subject:%'");
+  if (!rows.length) return;
+  const papers = new Map();
+  const ops = [];
+  for (const q of rows) {
+    const sid = stSubjectOfQuestionRow(q);
+    if (!sid) continue;
+    if (!papers.has(sid)) papers.set(sid, await stRecPapers(sid, { removed: true }));
+    const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '');
+    const p = name ? papers.get(sid).find((x) => stSubjectSameName(x.name, name)) : null;
+    if (p) ops.push({ sql: 'UPDATE st_questions SET paper_id = ? WHERE id = ?', params: [p.id, q.id] });
+  }
+  if (ops.length) await db.runAll(ops);
 }
 
-/**
- * Make the rows say what a session's items say: every item with a final
- * verdict has added one attempt to its question's row, and Correct and Last
- * Result follow the verdict as it stands now (the grader's, or his over it).
- * Then the units' kept columns and the session's Work Log row follow. The
- * subject is the question's own, so an answer given in a session over the
- * marked set or the weak spots reaches its row too; a session over several
- * subjects writes to each, and logs in each what it did there.
- * `seconds` is the session's own time when the caller knows it better than
- * the stored row (the pane, as its tab closes).
- */
-async function stSubjectReconcile(sessionId, { seconds = 0 } = {}) {
-  if (!stSubjectDoor()) return;
-  let subjects = [];
-  try { subjects = await stSubjectsOfSession(sessionId); } catch (err) { if (!stIsStopped(err)) console.warn('[Study] results could not be written back:', err); return; }
-  for (const st of subjects) await stSubjectReconcileIn(st, sessionId, seconds);
+/** An answer whose write was cut short (the app closed): every session with a final verdict on a subject's question not marked yet. */
+async function stQuestionsRecover(token = stActivation()) {
+  for (const r of await db.all("SELECT DISTINCT i.session_id AS id FROM st_session_items i JOIN st_questions q ON q.id = i.question_id LEFT JOIN st_subject_marks m ON m.item_id = i.id WHERE q.provider_id LIKE 'subject:%' AND i.status IN ('right', 'wrong') AND m.item_id IS NULL")) {
+    if (!stIsCurrent(token)) return;
+    await stQuestionsReconcile(r.id);
+  }
 }
 
-async function stSubjectReconcileIn(st, sessionId, seconds) {
-  const door = stSubjectDoor();
-  await stSubjectEnqueue(st, async () => {
-    await stSubjectFlush(st);
-    if (!st.synced || st.problem) return;
-    const session = await stGetSession(sessionId);
-    if (!session) return;
-    session.seconds = Math.max(Number(session.seconds) || 0, Number(seconds) || 0);
-    const subject = st.subject;
-    const pid = stSubjectProviderId(subject.id);
-    const all = await stListSessionItems(sessionId);
-    const marks = new Map((await db.all('SELECT * FROM st_subject_marks WHERE session_id = ?', [sessionId])).map((m) => [m.item_id, m]));
-    const qids = [...new Set(all.map((i) => Number(i.questionId)).filter((n) => n > 0))];
-    const questionsById = new Map(qids.length ? (await db.all(`SELECT id, provider_id, provider_ref FROM st_questions WHERE id IN (${stPlaceholders(qids)})`, qids)).map((q) => [q.id, q]) : []);
-    // This subject's share of the session.
-    const items = all.filter((item) => { const q = questionsById.get(item.questionId); return !!q && (q.provider_id === pid || q.provider_id === `${pid}:gone`); });
-    const names = st.names;
-    const columnOf = (name) => st.columns.find((c) => stSubjectSameName(c.name, name)) || null;
-    let wrote = false;
-    for (const item of items) {
-      const result = stSubjectResultOfItem(item);
-      const mark = marks.get(item.id);
-      if (!result || (mark && mark.result === result)) continue;
-      const q = questionsById.get(item.questionId);
-      const rowId = stProviderRefOf({ providerRef: q.provider_ref });
-      const row = st.rows.get(rowId);
-      const correct = result === 'right' ? 1 : 0;
-      if (row) {
-        const values = {};
-        const addCorrect = correct - (mark ? Number(mark.correct) || 0 : 0);
-        if (!mark && columnOf(names.attempts)) values[columnOf(names.attempts).name] = stSubjectNum(row.values[columnOf(names.attempts).name]) + 1;
-        const correctColumn = columnOf(names.correct);
-        if (correctColumn) {
-          const have = row.values[correctColumn.name];
-          if (addCorrect) values[correctColumn.name] = Math.max(0, stSubjectNum(have) + addCorrect);
-          // A first answer that is not right: none correct is a number, not an empty cell.
-          else if (!mark && (have === undefined || have === null || have === '')) values[correctColumn.name] = 0;
-        }
-        const resultColumn = columnOf(names.lastResult);
-        if (resultColumn) values[resultColumn.name] = stSubjectResultCell(resultColumn, result);
-        const whenColumn = columnOf(names.lastAnswered);
-        if (whenColumn) values[whenColumn.name] = whenColumn.type === 'datetime' ? stSubjectLocalDateTime(item.answeredAt || stNow()) : stSubjectLocalDate(item.answeredAt || stNow());
-        try {
-          stSubjectLive(st);
-          await door.updateRow(subject.questionsDb, rowId, { values });
-          row.values = { ...row.values, ...values };
-          wrote = true;
-        } catch (err) {
-          if (stIsStopped(err)) throw err;
-          console.warn('[Study] a result could not be written to its row:', err && err.message);
-          continue;
-        }
-      }
-      await db.run('INSERT OR REPLACE INTO st_subject_marks (item_id, session_id, subject_id, row_id, correct, result) VALUES (?, ?, ?, ?, ?, ?)', [item.id, sessionId, subject.id, row ? rowId : '', correct, result]);
-    }
-    if (wrote) {
-      st.counts = stSubjectCounts([...st.rows.values()], names, st.titleById, st.unitRelation);
-      const unitInfo = await door.get(subject.unitsDb);
-      for (const change of stSubjectUnitChanges(st.unitRows, st.counts, unitInfo ? unitInfo.columns.map((c) => c.name) : [])) {
-        stSubjectLive(st);
-        await door.updateRow(subject.unitsDb, change.pageId, { values: change.values });
-        const at = st.unitRows.findIndex((r) => r.pageId === change.pageId);
-        if (at >= 0) st.unitRows[at] = { ...st.unitRows[at], values: { ...(st.unitRows[at].values || {}), ...change.values } };
-      }
-    }
-    await stSubjectWriteLog(st, session, items, questionsById);
-    if (wrote && stIsCurrent(st.token)) _emitDataChanged();
-  }).catch((err) => { if (!stIsStopped(err) && stIsCurrent(st.token)) console.warn('[Study] results could not be written back:', err); });
-}
-
-/** His edit of a subject's question inside Study goes to its row, so the database stays the record. */
-async function stSubjectPushEdit(q) {
-  const door = stSubjectDoor();
-  const st = q && q.bankId ? stSubjectOfScope({ kind: 'bank', bankIds: [q.bankId] }) : null;
-  if (!door || !st || q.providerId !== stSubjectProviderId(st.subject.id)) return false;
-  const rowId = stProviderRefOf(q);
-  const answerColumn = st.columns.find((c) => stSubjectSameName(c.name, st.names.answer));
-  await door.updateRow(st.subject.questionsDb, rowId, { title: q.stem, values: answerColumn && q.format !== 'mc' ? { [answerColumn.name]: q.answer } : {} });
-  return true;
-}
-
-/**
- * Write what was answered and never reached its row: every session, open or
- * finished, with an answer to a subject's question that has no mark yet, and
- * the open ones (a verdict he changed). A session already written is found
- * marked and writes nothing.
- */
-async function stSubjectRecover(token = stActivation()) {
-  if (!stIsCurrent(token) || !_stSubjects.size) return;
-  const ids = new Set((await stListSessions({ open: true })).map((session) => session.id));
-  for (const r of await db.all("SELECT DISTINCT i.session_id AS id FROM st_session_items i JOIN st_questions q ON q.id = i.question_id LEFT JOIN st_subject_marks m ON m.item_id = i.id WHERE q.provider_id LIKE 'subject:%' AND i.status IN ('right', 'wrong') AND m.item_id IS NULL")) ids.add(r.id);
-  for (const id of ids) { if (!stIsCurrent(token)) return; await stSubjectReconcile(id); }
-}
-
-// ── Activation ──────────────────────────────────────────────────────────────
-
-/**
- * Follow every subject for this activation: hear their databases, read them
- * once (the columns Study needs are put back then), and write each answered
- * item's result back as sessions report it. With no door (an older shell)
- * nothing is registered.
- */
+/** Read the subjects, and write each session's answers to its questions as sessions report them, for this activation. */
 function registerSubjects(context, token = stActivation()) {
-  if (!stSubjectDoor() || !stIsCurrent(token)) return;
-  // After the bus has told everyone else, and only while this activation runs: a tab closing because Study went off writes nothing.
+  if (!stIsCurrent(token)) return;
   context.subscriptions.push(bus.on('session', (e) => {
     const sessionId = e && Number(e.sessionId);
     if (!sessionId) return;
-    setTimeout(() => { if (stIsCurrent(token)) void stSubjectReconcile(sessionId, { seconds: e.seconds }); }, 0);
-  }));
-  stListSubjects()
-    .then(async (subjects) => {
+    setTimeout(() => {
       if (!stIsCurrent(token)) return;
-      for (const subject of subjects) stSubjectWatch(context, subject, token);
+      stQuestionsReconcile(sessionId, { seconds: e.seconds }).catch((err) => { if (!stIsStopped(err) && stIsCurrent(token)) console.warn('[Study] results could not be kept:', err && err.message); });
+    }, 0);
+  }));
+  context.subscriptions.push(onRecordChanged(() => { stSubjectsLoad().then((changed) => { if (changed && stIsCurrent(token)) _emitDataChanged(); }).catch(() => {}); }));
+  stSubjectsLoad()
+    .then(async () => {
+      if (!stIsCurrent(token)) return;
       _emitDataChanged();
-      // An answer whose write was cut short (the app closed) is written now.
-      await Promise.all([..._stSubjects.values()].map((st) => st.chain));
-      await stSubjectRecover(token);
+      await stQuestionsTiePapers();
+      await stQuestionsRecover(token);
     })
     .catch((err) => { if (!stIsStopped(err) && stIsCurrent(token)) console.warn('[Study] subjects could not be loaded:', err); });
+}
+
+/** Forget the subjects as read (deactivate). */
+function stSubjectsReset() {
+  _stSubjectList = [];
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9394,9 +9053,9 @@ function registerSubjects(context, token = stActivation()) {
 // (the core command `progress.getRegistry`, the same door as the question
 // providers): Study names no tool, it lists whatever is registered. A
 // provider's groups are read only once something of Study shows progress
-// (a subject in the sidebar, an open Progress tab), then again whenever the
-// provider says its counts changed. A tool turned off takes its provider out
-// of the registry, and its bars go with the next paint. Everything here
+// (a paper's doors on Home or Papers, the plan's "So far"), then again
+// whenever the provider says its counts changed. A tool turned off takes its
+// provider out of the registry, and its doors go with the next paint. Everything here
 // belongs to the activation: Study off, no provider is listened to or read.
 // The pure part is 14-progress-model.js.
 
@@ -9557,26 +9216,6 @@ function stProgressProviders() {
   }));
 }
 
-/** Units' order in the Units database: Order, then the table's own. */
-function stProgressUnitsOf(st) {
-  const order = (r) => { const v = (r.values || {}).Order; const n = Number(v); return Number.isFinite(n) && v !== '' && v != null ? n : Infinity; };
-  const also = (r) => { const key = Object.keys(r.values || {}).find((k) => stSubjectSameName(k, ST_PROGRESS_ALSO)); return key ? r.values[key] : ''; };
-  return (st.unitRows || []).map((r, i) => ({ r, i })).filter((x) => String(x.r.title || '').trim())
-    .sort((a, b) => (order(a.r) - order(b.r)) || (a.i - b.i))
-    .map(({ r }) => ({ name: String(r.title).trim(), rowId: r.pageId, also: also(r) }));
-}
-
-/**
- * A subject's progress as it is now (stProgressBuild's view), or null while
- * the subject is not read yet or has a problem (its database in the Trash).
- */
-function stProgressOfSubject(subjectId) {
-  const st = _stSubjects.get(Number(subjectId));
-  if (!st || !st.synced || st.problem) return null;
-  const questions = stProgressQuestions([...st.rows.values()], st.names, st.titleById, st.unitRelation);
-  return stProgressBuild({ units: stProgressUnitsOf(st), questions, providers: stProgressProviders() });
-}
-
 /**
  * Open a tool on the items behind one part of its bar: the provider's own
  * `open`, on every group the unit matched, so what opens is what the part
@@ -9617,83 +9256,6 @@ function stProgressReset() {
   for (const id of [..._stProgressProviders.keys()]) stProgressDrop(id);
   _stProgressRegistry = null;
   _stProgressWanted = false;
-  _stProgressFocusFor = 0;
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 29b: WHAT THE PLAN PLACES — read from the subject
-// ═══════════════════════════════════════════════════════════════════════════════
-//
-// What 17-placing-model.js cuts into the days: the subject's units in their
-// order, each with its guide's pages (the Units column Guide Pages, filled
-// here from the guide PDF's page count while it is empty; a number he types
-// stays), its problems and the hard ones among them (what the tools report
-// to Study's Progress), and the practice exams of its Materials. Read when a
-// plan is worked out; nothing here runs while Study is off.
-
-/** Page counts read from guide PDFs, by path: each guide is read once a run. */
-const _stGuidePages = new Map();
-
-async function stGuidePagesOf(path) {
-  if (_stGuidePages.has(path)) return _stGuidePages.get(path);
-  let n = 0;
-  try {
-    // The reader's own count: a guide with little text (pictures, a scan) still has its pages.
-    const electron = electronBridge();
-    const res = electron && electron.document && electron.document.extractText ? await electron.document.extractText(path) : null;
-    n = res && !res.error ? (Number(res.metadata && res.metadata.pageCount) || (Array.isArray(res.pageTexts) ? res.pageTexts.length : 0)) : 0;
-  } catch { n = 0; }
-  _stGuidePages.set(path, n);
-  return n;
-}
-
-/** A unit's guide in its Material: the first PDF whose name says guide or summary. */
-function stUnitGuideOf(material, root) {
-  return stUnitItems(material, root).find((it) => it.kind === 'file' && stMaterialExt(it.name) === 'pdf' && stMaterialPaperKind(it.name) === 'guide') || null;
-}
-
-/**
- * The plan's material: { units: [{ name, pages, problems, hard }], exams:
- * [names] }, or null when the subject cannot be read. Fills Guide Pages where
- * it is empty and the unit has a guide (one write for all), which makes the
- * plan work itself out again with the counts.
- */
-async function stPlanPlacing(subjectId, st) {
-  const door = stSubjectDoor();
-  const row = await db.get('SELECT * FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
-  if (!door || !row) return null;
-  const subject = stRowToSubject(row);
-  let rows = [];
-  try { rows = (await door.listRows(subject.unitsDb)) || []; } catch { return null; }
-  const order = (r) => { const n = Number((r.values || {}).Order); return Number.isFinite(n) && (r.values || {}).Order !== '' && (r.values || {}).Order != null ? n : Infinity; };
-  const sorted = rows.map((r, i) => ({ r, i })).filter((x) => String(x.r.title || '').trim()).sort((a, b) => (order(a.r) - order(b.r)) || (a.i - b.i)).map((x) => x.r);
-  const root = stWorkspaceRoot();
-  const fill = [];
-  const units = [];
-  // The tools' reports are read once something wants them; a plan does (they come in after, and place the work again).
-  stProgressWant();
-  const progress = stProgressOfSubject(subject.id);
-  const poor = ST_PROGRESS_STATES.indexOf('poor');
-  for (const r of sorted) {
-    const v = r.values || {};
-    let pages = Math.floor(Number(stPlanCell(v, 'Guide Pages')) || 0);
-    if (!pages) {
-      const guide = stUnitGuideOf(v[ST_UNIT_MATERIAL], root);
-      const path = guide ? (guide.abs || stSubjectFolderPath(guide.rel)) : '';
-      if (path) { if (st) stPlanLive(st); pages = await stGuidePagesOf(path); if (pages) fill.push({ pageId: r.pageId, values: { 'Guide Pages': pages } }); }
-    }
-    const name = String(r.title).trim();
-    const prow = progress ? progress.rows.find((x) => stSubjectSameName(x.name, name)) : null;
-    const problems = prow ? prow.kinds.filter((k) => k.kind === 'Problems') : [];
-    units.push({
-      name, pages,
-      problems: problems.reduce((a, k) => a + k.counts.reduce((x, y) => x + y, 0), 0),
-      hard: problems.reduce((a, k) => a + (k.counts[poor] || 0), 0),
-    });
-  }
-  if (fill.length) { if (st) stPlanLive(st); await door.updateRows(subject.unitsDb, fill).catch(() => {}); }
-  const exams = (await stSubjectWholeFiles(subject)).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.name));
-  return { units, exams };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9991,6 +9553,74 @@ function registerPlans(context, token = stActivation()) {
       _emitDataChanged();
     })
     .catch((err) => { if (!stIsStopped(err) && stIsCurrent(token)) console.warn('[Study] plans could not be loaded:', err); });
+}
+
+// ── What a plan of before places: read from its subject's Units, while it is carried over ──
+
+/** Page counts read from guide PDFs, by path: each guide is read once a run. */
+const _stGuidePages = new Map();
+
+async function stGuidePagesOf(path) {
+  if (_stGuidePages.has(path)) return _stGuidePages.get(path);
+  let n = 0;
+  try {
+    // The reader's own count: a guide with little text (pictures, a scan) still has its pages.
+    const electron = electronBridge();
+    const res = electron && electron.document && electron.document.extractText ? await electron.document.extractText(path) : null;
+    n = res && !res.error ? (Number(res.metadata && res.metadata.pageCount) || (Array.isArray(res.pageTexts) ? res.pageTexts.length : 0)) : 0;
+  } catch { n = 0; }
+  _stGuidePages.set(path, n);
+  return n;
+}
+
+/** A unit's guide in its Material: the first PDF whose name says guide or summary. */
+function stUnitGuideOf(material, root) {
+  return stUnitItems(material, root).find((it) => it.kind === 'file' && stMaterialExt(it.name) === 'pdf' && stMaterialPaperKind(it.name) === 'guide') || null;
+}
+
+/**
+ * The plan's material: { units: [{ name, pages, problems, hard }], exams:
+ * [names] }, or null when the subject cannot be read. Fills Guide Pages where
+ * it is empty and the unit has a guide (one write for all), which makes the
+ * plan work itself out again with the counts.
+ */
+async function stPlanPlacing(subjectId, st) {
+  const door = stSubjectDoor();
+  const row = await db.get('SELECT * FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
+  if (!door || !row) return null;
+  const subject = stRowToSubject(row);
+  let rows = [];
+  try { rows = (await door.listRows(subject.unitsDb)) || []; } catch { return null; }
+  const order = (r) => { const n = Number((r.values || {}).Order); return Number.isFinite(n) && (r.values || {}).Order !== '' && (r.values || {}).Order != null ? n : Infinity; };
+  const sorted = rows.map((r, i) => ({ r, i })).filter((x) => String(x.r.title || '').trim()).sort((a, b) => (order(a.r) - order(b.r)) || (a.i - b.i)).map((x) => x.r);
+  const root = stWorkspaceRoot();
+  const fill = [];
+  const units = [];
+  // The tools' reports are read once something wants them; a plan does (they come in after, and place the work again).
+  stProgressWant();
+  const also = (r) => { const key = Object.keys(r.values || {}).find((k) => stSubjectSameName(k, ST_PROGRESS_ALSO)); return key ? r.values[key] : ''; };
+  const progress = stProgressBuild({ units: sorted.map((r) => ({ name: String(r.title).trim(), rowId: r.pageId, also: also(r) })), questions: null, providers: stProgressProviders() });
+  const poor = ST_PROGRESS_STATES.indexOf('poor');
+  for (const r of sorted) {
+    const v = r.values || {};
+    let pages = Math.floor(Number(stPlanCell(v, 'Guide Pages')) || 0);
+    if (!pages) {
+      const guide = stUnitGuideOf(v[ST_UNIT_MATERIAL], root);
+      const path = guide ? (guide.abs || stSubjectFolderPath(guide.rel)) : '';
+      if (path) { if (st) stPlanLive(st); pages = await stGuidePagesOf(path); if (pages) fill.push({ pageId: r.pageId, values: { 'Guide Pages': pages } }); }
+    }
+    const name = String(r.title).trim();
+    const prow = progress ? progress.rows.find((x) => stSubjectSameName(x.name, name)) : null;
+    const problems = prow ? prow.kinds.filter((k) => k.kind === 'Problems') : [];
+    units.push({
+      name, pages,
+      problems: problems.reduce((a, k) => a + k.counts.reduce((x, y) => x + y, 0), 0),
+      hard: problems.reduce((a, k) => a + (k.counts[poor] || 0), 0),
+    });
+  }
+  if (fill.length) { if (st) stPlanLive(st); await door.updateRows(subject.unitsDb, fill).catch(() => {}); }
+  const exams = (await stSubjectWholeFiles(subject)).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.name));
+  return { units, exams };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -12072,21 +11702,19 @@ async function stNextDraw(session, { token = null, onProgress = null } = {}) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 31: A UNIT'S MATERIAL — read, written, followed
+// SECTION 31: WHAT A PAPER CAN BE GIVEN — the canvas's pages and the
+// workspace's files, and a file followed when the app moves it
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// What a unit has attached lives in its row of Units, the column Material
-// (15-unit-model.js says how an entry is written). This part reads it as
-// things to show (a page by its title now and where it lives, a file by its
-// name and its folders, each one missing when it is gone), writes what he
-// attaches and removes, and keeps an entry on its file when the app moves
-// the file (the Explorer's Rename, its cut and paste or drag). The pages and
-// files themselves are never touched.
-//
-// The canvas's page tree is read once a unit tab or a picker wants it, and
-// again when a page changes; whether an attached file is there is asked
-// once and again when the workspace says that file changed. Everything here
-// belongs to the activation: Study off, nothing is heard or read.
+// Papers (62-papers.js) attaches a file to a paper (its guide, its source)
+// and a page as its notes: the pickers offer every file of the workspace and
+// every canvas page, read here. A file the app moves (the Explorer's Rename,
+// its cut and paste or drag) is followed in the record (st_paper_files), so a
+// door keeps leading to it. The files and pages themselves are never touched.
+// A Units row's Material cell (15-unit-model.js says how it is written) is
+// read only by the import of a subject an older build kept in canvas
+// databases (21-record-import.js). Everything here belongs to the activation:
+// Study off, nothing is heard or read.
 
 /** The canvas's pages as Study last read them: id → { id, parentId, title }, or null until read. */
 let _stUnitPages = null;
@@ -12094,9 +11722,7 @@ let _stUnitPages = null;
 let _stUnitPagesAsk = null;
 /** Bumped when the pages change, so a read that started before it is not kept. */
 let _stUnitPagesSeq = 0;
-/** A file's path → whether it is there, as last asked. */
-const _stUnitFiles = new Map();
-/** Has a unit tab or a picker asked for the pages in this activation? */
+/** Has a picker asked for the pages in this activation? */
 let _stUnitWanted = false;
 let _stUnitPagesTimer = 0;
 
@@ -12107,19 +11733,6 @@ function stUnitCell(row) {
   const values = (row && row.values) || {};
   const key = Object.keys(values).find((k) => stSubjectSameName(k, ST_UNIT_MATERIAL));
   return key ? values[key] : undefined;
-}
-
-/** The column's name as Units has it (he may have changed its case), or the one Study adds. */
-function stUnitColumnName(row) {
-  const values = (row && row.values) || {};
-  return Object.keys(values).find((k) => stSubjectSameName(k, ST_UNIT_MATERIAL)) || ST_UNIT_MATERIAL;
-}
-
-/** A live subject and one of its Units rows. */
-function stUnitRowOf(subjectId, rowId) {
-  const st = _stSubjects.get(Number(subjectId));
-  const row = st ? (st.unitRows || []).find((r) => r.pageId === rowId) || null : null;
-  return { st, row };
 }
 
 /** The canvas's pages, read now if they never were (or changed since). */
@@ -12167,104 +11780,11 @@ function stUnitAbs(item) {
   return root ? `${root}/${item.rel}` : item.rel;
 }
 
-/** Is this file there? Asked once, then known until the workspace says it changed. */
-async function stUnitFileThere(item) {
-  const abs = stUnitAbs(item);
-  if (_stUnitFiles.has(abs)) return _stUnitFiles.get(abs);
-  const fs = _api.workspace && _api.workspace.fs;
-  let there = true;
-  try { there = fs && typeof fs.exists === 'function' ? !!(await fs.exists(stUriOf(abs))) : true; } catch { there = false; }
-  _stUnitFiles.set(abs, there);
-  return there;
-}
-
-/** The workspace says these files changed: what Study knew of them is asked again, and every tab looks again. */
-function stUnitFilesTouched(events, token) {
-  if (!stIsCurrent(token) || !_stUnitFiles.size) return;
-  let touched = false;
-  for (const e of events || []) {
-    const p = stUnitSlashes(stFsPathOf(e && e.uri)).replace(/\/+$/, '');
-    for (const k of [..._stUnitFiles.keys()]) {
-      const known = stUnitSlashes(k);
-      if (known === p || known.startsWith(`${p}/`)) { _stUnitFiles.delete(k); touched = true; }
-    }
-  }
-  if (touched) bus.emit('unit');
-}
-
-/** Forget what was known of the files (a tab shown again looks afresh). */
-function stUnitFilesForget() {
-  _stUnitFiles.clear();
-}
-
-/**
- * A unit's material as the tab shows it: [{ key, kind, title, where,
- * missing, item }] in the cell's order. `pages` is the page index (null:
- * not read yet, then nothing is said missing and each page keeps the name
- * the cell gives it).
- */
-async function stUnitShown(value, pages) {
-  const root = stUnitRoot();
-  const items = stUnitItems(value, root);
-  return Promise.all(items.map(async (item) => {
-    if (item.kind === 'page') {
-      const page = pages ? pages.get(item.id) : null;
-      return { key: item.key, kind: 'page', title: page ? page.title : (item.name || 'Untitled page'), where: page ? stUnitPageWhere(item.id, pages) : '', missing: !!pages && !page, item };
-    }
-    const there = await stUnitFileThere(item);
-    return { key: item.key, kind: stUnitKindOf(item), title: stUnitBase(item.rel || item.abs) || item.name, where: stUnitFileWhere(item), missing: !there, item };
-  }));
-}
-
-/** Write a unit's cell, and show it at once (the next read of Units says the same). */
-async function stUnitWrite(st, rowId, next) {
-  const door = stSubjectDoorOrThrow();
-  const row = (st.unitRows || []).find((r) => r.pageId === rowId);
-  if (!row) throw new Error('That unit is no longer in Units.');
-  const name = stUnitColumnName(row);
-  stSubjectLive(st);
-  // The column first, for a subject made before it (a person who deleted it gets it back, empty, as for Study's other columns).
-  await door.ensureColumns(st.subject.unitsDb, [{ name: ST_UNIT_MATERIAL, type: 'files' }]);
-  await door.updateRow(st.subject.unitsDb, rowId, { values: { [name]: next } });
-  row.values = { ...(row.values || {}), [name]: next };
-  _emitDataChanged();
-}
-
-/** Attach these items to a unit: pages [{ kind: 'page', id, name }] and files [{ kind: 'file', rel, abs, name }]. One already there stays once. */
-async function stUnitAttach(subjectId, rowId, items) {
-  const { st, row } = stUnitRowOf(subjectId, rowId);
-  if (!st || !row) throw new Error('That unit is no longer in Units.');
-  const next = stUnitAdd(stUnitCell(row), items, stUnitRoot());
-  if (next) await stUnitWrite(st, rowId, next);
-  return !!next;
-}
-
-/** Take one item off a unit (its key). The page or the file itself is untouched. */
-async function stUnitDetach(subjectId, rowId, key) {
-  const { st, row } = stUnitRowOf(subjectId, rowId);
-  if (!st || !row) return false;
-  const next = stUnitRemove(stUnitCell(row), key, stUnitRoot());
-  if (next) await stUnitWrite(st, rowId, next);
-  return !!next;
-}
-
-/** Open an item in its own editor: a page in the canvas, a file in what the app opens it with. */
-async function stUnitOpen(shown) {
-  if (shown.missing) {
-    await _api.window.showWarningMessage(shown.kind === 'page' ? `${shown.title} is not there any more. It may be in the Trash.` : `${shown.title} is not there any more. It was moved or deleted.`);
-    return;
-  }
-  if (shown.item.kind === 'page') await _api.commands.executeCommand('canvas.openPage', shown.item.id);
-  else await _api.editors.openFileEditor(stUriOf(stUnitAbs(shown.item)));
-}
-
-/** The pages and databases a subject is made of: its Units, Questions and Work Log, and their rows. Not material. */
-function stUnitInternalIds() {
+/** The pages and databases Study made or kept a subject in (an export, an older build's Units, Questions and Work Log): not a paper's notes. */
+async function stUnitInternalIds() {
   const out = new Set();
-  for (const st of _stSubjects.values()) {
-    for (const id of [st.subject.unitsDb, st.subject.questionsDb, st.subject.logDb]) if (id) out.add(id);
-    for (const r of st.unitRows || []) out.add(r.pageId);
-    for (const id of (st.rows && st.rows.keys ? st.rows.keys() : [])) out.add(id);
+  for (const r of await db.all('SELECT page_id, units_db, questions_db, log_db, notes_db, materials_db, export_db FROM st_subjects')) {
+    for (const id of Object.values(r)) if (id) out.add(String(id));
   }
   return out;
 }
@@ -12279,7 +11799,7 @@ async function stUnitCandidates() {
     stUnitPages(),
     typeof _api.workspace.listFiles === 'function' ? _api.workspace.listFiles().catch(() => []) : Promise.resolve([]),
   ]);
-  const internal = stUnitInternalIds();
+  const internal = await stUnitInternalIds();
   const out = [];
   for (const p of pages.values()) {
     if (internal.has(p.id)) continue;
@@ -12297,32 +11817,34 @@ async function stUnitCandidates() {
   return out;
 }
 
-/** The app moved a file or a folder: every unit's entry for it, or under it, follows. */
+/** The app moved a file or a folder: every paper's file at it, or under it, follows (st_paper_files). */
 async function stUnitFollowMoves(moves, token) {
-  if (!stIsCurrent(token) || !_stSubjects.size) return;
+  if (!stIsCurrent(token)) return;
   const root = stUnitRoot();
+  const ops = [];
+  const files = await db.all("SELECT id, path FROM st_paper_files WHERE path <> ''");
   for (const m of moves || []) {
-    const from = stUnitRelative(stFsPathOf(m && m.from), root);
-    const to = stUnitRelative(stFsPathOf(m && m.to), root);
-    if (!from || !to) continue;
-    for (const st of _stSubjects.values()) {
-      for (const row of st.unitRows || []) {
-        const next = stUnitMoved(stUnitCell(row), from, to, root);
-        if (!next) continue;
-        try { await stUnitWrite(st, row.pageId, next); } catch (err) { if (!stIsStopped(err)) console.warn('[Study] a moved file could not be followed:', err && err.message); }
-      }
+    const fromAbs = stUnitSlashes(stFsPathOf(m && m.from)).replace(/\/+$/, '');
+    const toAbs = stUnitSlashes(stFsPathOf(m && m.to)).replace(/\/+$/, '');
+    if (!fromAbs || !toAbs) continue;
+    const from = stUnitRelative(fromAbs, root) || fromAbs;
+    const to = stUnitRelative(toAbs, root) || toAbs;
+    for (const f of files) {
+      const p = stUnitSlashes(f.path);
+      const next = p === from ? to : p.startsWith(`${from}/`) ? `${to}${p.slice(from.length)}` : p === fromAbs ? toAbs : p.startsWith(`${fromAbs}/`) ? `${toAbs}${p.slice(fromAbs.length)}` : '';
+      if (next && next !== p) { ops.push({ sql: 'UPDATE OR IGNORE st_paper_files SET path = ? WHERE id = ?', params: [next, f.id] }); f.path = next; }
     }
   }
-  stUnitFilesForget();
-  bus.emit('unit');
+  if (!ops.length || !stIsCurrent(token)) return;
+  await db.runAll(ops);
+  stRecordChanged('files');
 }
 
-/** Hear the pages, the files and the moves for this activation. */
+/** Hear the pages and the moves for this activation. */
 function registerUnits(context, token = stActivation()) {
   const ws = _api.workspace;
   if (!ws) return;
   if (typeof ws.onDidChangeCanvasPages === 'function') context.subscriptions.push(ws.onDidChangeCanvasPages(() => stUnitPagesTouched(token)));
-  if (typeof ws.onDidFilesChange === 'function') context.subscriptions.push(ws.onDidFilesChange((events) => stUnitFilesTouched(events, token)));
   if (typeof ws.onDidMoveFiles === 'function') context.subscriptions.push(ws.onDidMoveFiles((moves) => { void stUnitFollowMoves(moves, token); }));
 }
 
@@ -12332,7 +11854,6 @@ function stUnitsReset() {
   _stUnitPages = null;
   _stUnitPagesAsk = null;
   _stUnitPagesSeq += 1;
-  _stUnitFiles.clear();
   _stUnitWanted = false;
 }
 
@@ -12340,31 +11861,28 @@ function stUnitsReset() {
 // SECTION 32: THE WORK LOG FROM OTHER WORK — the reports read, the rows written
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// A subject's Work Log is the one record; the plan's Done is its sum. Besides
-// a session's own row (27-subjects.js), a day's work reaches it from reports:
+// A subject's work log (st_work_log, 21-record.js) is the one record of
+// what was done; the plan's hours done are its ticked tasks. Besides a
+// session's own row (27-subject-record.js) and a ticked task's (21-record.js),
+// a day's work reaches it from reports:
 //
 //   the tools   whatever is registered with the core's work providers
 //               (api.work). Study names no tool: it lists the providers and
 //               reads each one's days. A tool turned off takes its provider
 //               away; the rows it led to stay, and carry on when it is back.
-//   reading     time with a PDF of a unit's Material showing, counted here by
-//               the app's clock (only Study knows which file is a unit's)
-//   discussion  time in a chat he opened from a unit (Discuss in Chat on the
-//               unit's tab, or on a question of a session), counted the same
+//   reading     time with a PDF of a paper's files showing, counted here by
+//               the app's clock (only Study knows which file is a paper's).
+//               A ticked Read task's minutes come off the clock's time on
+//               that paper and day, so no minute is counted twice.
+//   discussion  time in a chat he opened from a paper (Discuss in Chat on
+//               Papers, or on a question of a session), counted the same
 //               way; any other chat counts for nothing
-//   the tasks   a plan's task ticked on Today: a row of its own, of the
-//               minutes the tick holds (his to change on the task), dated the
-//               day it was ticked; unticked, the row is taken out. A Read
-//               tick's minutes come off the reading clock's time on that
-//               paper and day, so no minute is counted twice and none the
-//               clock measured beyond the tick is lost.
 //
-// One row per source, unit and local day, which grows with the day's work
-// (st_work_rows remembers which, and what was written). A row he changed, or
-// took out, is his: never written again, and no second row is made. A row he
-// did not touch follows its source. Nothing is written when nothing changed.
-// Seconds are counted once: a session showing counts for the session, a PDF
-// showing beside the chat counts as reading.
+// One row per source, paper and local day, which grows with the day's work.
+// A row he changed is his: never written again. A row he did not touch
+// follows its source. Nothing is written when nothing changed. Seconds are
+// counted once: a session showing counts for the session, a PDF showing
+// beside the chat counts as reading.
 //
 // Everything here belongs to the activation: Study off, no provider is heard,
 // no clock runs, nothing is written. The pure part is 16-work-model.js.
@@ -12382,14 +11900,14 @@ const _stWorkSubs = new Map();
 /** Study's own seconds on their way to st_work_time, in order. */
 let _stWorkKeeping = Promise.resolve();
 
-/** Something a row depends on changed (a report, a unit, the tools that are on): follow it shortly. */
+/** Something a row depends on changed (a report, a paper, the tools that are on): follow it shortly. */
 function stWorkTouch(token = stActivation()) {
   if (!stIsCurrent(token) || !stWorkApi()) return;
   clearTimeout(_stWorkTimer);
   _stWorkTimer = setTimeout(() => { void stWorkSync(token); }, 400);
 }
 
-/** Every source as it reports now: the tools' providers, then Study's own two clocks. A tool that cannot say now is left out, so its rows stay as they are. */
+/** Every source as it reports now: the tools' providers, then Study's own two clocks (by paper). A tool that cannot say now is left out, so its rows stay as they are. */
 async function stWorkSources() {
   const work = stWorkApi();
   const out = [];
@@ -12402,103 +11920,36 @@ async function stWorkSources() {
   for (const kind of [ST_WORK_READING, ST_WORK_DISCUSSION]) {
     out.push({ id: `study:${kind.toLowerCase()}`, tool: 'Study', kind, own: true, entries: own.filter((r) => r.kind === kind).map((r) => ({ day: r.day, subjectId: Number(r.subject_id), unitRow: String(r.unit_row), minutes: Number(r.seconds) / 60, items: 0 })) });
   }
-  const ticks = await db.all('SELECT plan_id, date, task, minutes, on_day, words, subject_id FROM st_task_marks WHERE minutes IS NOT NULL AND subject_id > 0');
-  out.push({ id: ST_WORK_TASKS, tool: 'Study', kind: 'Tasks', own: true, entries: ticks.map(stWorkTaskEntry).filter(Boolean) });
   return out;
 }
 
-/** What a task's work is called in the Work Log's Kind. */
-const ST_WORK_TASK_KINDS = { read: ST_WORK_READING, notes: 'Notes', problems: 'Problems', mixed: 'Problems', hard: 'Problems', exam: 'Practice Exam', quiz: 'Quiz' };
-
-/** A tick as the Work Log takes it: its own row, of the paper it names. */
-function stWorkTaskEntry(r) {
-  const words = String(r.words || '');
-  const target = stTodayTarget(words);
-  const day = String(r.on_day || r.date || '');
-  if (!words || !day) return null;
-  return { day, subjectId: Number(r.subject_id), slot: `task:${r.plan_id}|${r.date}|${r.task}`, unit: target && target.kind !== 'exam' ? target.unit : '', label: words, kind: (target && ST_WORK_TASK_KINDS[target.kind]) || 'Tasks', minutes: Number(r.minutes) || 0 };
+/** The Read tasks of a subject's plans that are ticked, as the reading clock's time is lessened by them: [{ day, unit, kind, minutes }]. */
+async function stWorkReadTicks(subjectId) {
+  const rows = await db.all("SELECT t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.kind = 'read' AND t.done_at > 0", [Number(subjectId) || 0]);
+  return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name, kind: ST_WORK_READING, minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
 }
 
-/** Make one subject's Work Log say what the sources say, row by row; returns how many rows were written. Runs in the subject's own order of work. */
-async function stWorkSyncSubject(st, sources) {
-  const door = stSubjectDoor();
-  const subject = st.subject;
-  if (!door || !subject.logDb || !st.synced || st.problem) return 0;
-  const has = (name) => (st.logColumns || []).some((c) => stSubjectSameName(c, name));
-  // A Work Log without its Date or its Minutes is not one Study can add a day's work to.
-  if (!has('Date') || !has('Minutes')) return 0;
-  const units = stProgressUnitsOf(st);
-  const wanted = [];
+/** Make one subject's work log say what the sources say, paper by paper; returns how many rows were written. */
+async function stWorkSyncSubject(subject, sources) {
+  const units = (await stRecPapers(subject.id, { removed: true })).map((p) => ({ name: p.name, rowId: String(p.id), also: p.alsoCalled }));
+  if (!units.length) return 0;
+  const ticks = await stWorkReadTicks(subject.id);
   const mine = (s) => (s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)) : s.entries);
-  const ticks = mine(sources.find((s) => s.id === ST_WORK_TASKS) || { own: true, entries: [] });
+  const wanted = [];
   for (const s of sources) wanted.push(...stWorkWanted(s, s.id === `study:${ST_WORK_READING.toLowerCase()}` ? stWorkReadingLeft(mine(s), ticks, units) : mine(s), units));
-  const where = 'subject_id = ? AND source = ? AND unit_row = ? AND day = ?';
-  const recs = new Map((await db.all('SELECT * FROM st_work_rows WHERE subject_id = ?', [subject.id])).map((r) => [`${r.source}\u0000${r.unit_row}\u0000${r.day}`, {
-    rowId: r.row_id, written: stParseJson(r.written_json, {}) || {}, pending: r.pending_json ? stParseJson(r.pending_json, null) : null, his: !!r.his,
-  }]));
   // What a source reported earlier today and reports no more (time taken back for idleness) is brought down to nothing.
+  const logged = await db.all("SELECT source, paper_id, day, his FROM st_work_log WHERE subject_id = ? AND slot = '' AND (source LIKE 'tool:%' OR source LIKE 'study:%')", [subject.id]);
+  const recs = new Map(logged.map((r) => [`${r.source}\u0000${r.paper_id}\u0000${r.day}`, { his: !!r.his }]));
   wanted.push(...stWorkGone(sources, recs, wanted, units, stPlanToday()));
-  // A task unticked: its row goes, unless he changed it in the Work Log (then it is his).
-  const unticked = stWorkUnticked(recs, wanted);
-  if (!wanted.length && !unticked.length) return 0;
-  const todo = [];
-  for (const w of wanted) {
-    const full = stWorkRowValues(w);
-    const values = Object.fromEntries(Object.entries(full.values).filter(([name]) => has(name)));
-    const rec = recs.get(w.key) || null;
-    if (rec && (rec.his || stWorkSame(values, rec.written))) continue;
-    todo.push({ w, title: full.title, values, rec, at: [subject.id, w.source, w.slot || w.unitRow, w.day] });
-  }
-  if (!todo.length && !unticked.length) return 0;
-  stSubjectLive(st);
-  const rows = new Map((await door.listRows(subject.logDb)).map((r) => [r.pageId, r]));
   let written = 0;
-  for (const key of unticked) {
-    const rec = recs.get(key);
-    const at = [subject.id, ...String(key).split('\u0000')];
-    const row = rows.get(rec.rowId) || null;
-    // Changed by him since it was written: his, and kept.
-    if (row && !stWorkSame(rec.written, row.values) && !(rec.pending && stWorkSame(rec.pending, row.values))) { await db.run(`UPDATE st_work_rows SET his = 1, pending_json = '' WHERE ${where}`, at); continue; }
-    if (row) { stSubjectLive(st); await door.removeRow(subject.logDb, rec.rowId); written += 1; }
-    await db.run(`DELETE FROM st_work_rows WHERE ${where}`, at);
-  }
-  // A select takes only a word it has: a new tool's name, a new kind, is made one of its options first. A column he
-  // deleted is not put back for it.
-  const adds = todo.filter((t) => !t.rec);
-  const options = [['Tool', [...new Set(adds.map((t) => t.w.tool))]], ['Kind', [...new Set(adds.map((t) => t.w.kind))]]].filter(([name, list]) => has(name) && list.some(Boolean));
-  if (options.length) {
-    stSubjectLive(st);
-    await door.ensureColumns(subject.logDb, options.map(([name, list]) => ({ name, type: 'select', config: { options: list.filter(Boolean) } })));
-  }
-  // The rows never written before go in together: one write and one change, however many days a tool reports the first time.
-  if (adds.length) {
-    stSubjectLive(st);
-    const made = await door.addRows(subject.logDb, adds.map((t) => ({ title: t.title, values: t.values })));
-    for (let i = 0; i < adds.length; i++) {
-      const row = made && made[i];
-      if (!row || !row.pageId) continue;
-      await db.run('INSERT OR REPLACE INTO st_work_rows (subject_id, source, unit_row, day, row_id, written_json, pending_json, his) VALUES (?, ?, ?, ?, ?, ?, \'\', 0)', [...adds[i].at, row.pageId, stJsonCol(adds[i].values, '{}')]);
-      written += 1;
-    }
-  }
-  for (const t of todo) {
-    if (!t.rec) continue;
-    stSubjectLive(st);
-    const d = stWorkDecide(t.values, t.rec, rows.get(t.rec.rowId) || null);
-    if (d.act === 'his') { await db.run(`UPDATE st_work_rows SET his = 1, pending_json = '' WHERE ${where}`, t.at); continue; }
-    if (d.act === 'update') {
-      // What is about to be written is remembered first: a write that stops half way is not read as his edit.
-      await db.run(`UPDATE st_work_rows SET pending_json = ? WHERE ${where}`, [stJsonCol(t.values, '{}'), ...t.at]);
-      stSubjectLive(st);
-      await door.updateRow(subject.logDb, t.rec.rowId, { values: d.values });
-      written += 1;
-    }
-    if (d.act === 'update' || d.settle) await db.run(`UPDATE st_work_rows SET written_json = ?, pending_json = '' WHERE ${where}`, [stJsonCol(t.values, '{}'), ...t.at]);
+  for (const w of wanted) {
+    const r = await stRecLogUpsert({ subjectId: subject.id, paperId: Number(w.unitRow) || 0, day: w.day, source: w.source, slot: '', kind: w.kind, tool: w.tool, minutes: w.minutes, items: w.items, right: w.right, origin: 'App' }, { quiet: true });
+    if (r === 'added' || r === 'updated') written += 1;
   }
   return written;
 }
 
-/** Every subject's Work Log follows the sources, one run at a time; a touch during a run asks for one more. */
+/** Every subject's work log follows the sources, one run at a time; a touch during a run asks for one more. */
 async function stWorkSync(token = stActivation()) {
   if (!stIsCurrent(token) || !stWorkApi()) return;
   if (_stWorkRunning) { _stWorkAgain = true; return; }
@@ -12508,13 +11959,15 @@ async function stWorkSync(token = stActivation()) {
       _stWorkAgain = false;
       await _stWorkKeeping;
       const sources = await stWorkSources();
-      for (const st of [..._stSubjects.values()]) {
+      let written = 0;
+      for (const subject of await stListSubjects()) {
         if (!stIsCurrent(token)) return;
-        try { await stSubjectEnqueue(st, () => stWorkSyncSubject(st, sources)); } catch (err) {
+        try { written += await stWorkSyncSubject(subject, sources); } catch (err) {
           if (stIsStopped(err) || !stIsCurrent(token)) return;
-          console.warn(`[Study] ${st.subject.name}: its Work Log could not follow the day's work:`, err && err.message);
+          console.warn(`[Study] ${subject.name}: its work log could not follow the day's work:`, err && err.message);
         }
       }
+      if (written && stIsCurrent(token)) stRecordChanged('log');
     } while (_stWorkAgain && stIsCurrent(token));
   } catch (err) {
     if (!stIsStopped(err) && stIsCurrent(token)) console.warn('[Study] the day\'s work could not be read:', err && err.message);
@@ -12541,13 +11994,13 @@ function stWorkHear(context, token) {
 
 // ── Study's own clocks: reading and discussion ──────────────────────────────
 
-/** When a session's tab, and a unit's PDF, was last seen showing: what keeps one second from being counted twice. */
+/** When a session's tab, and a paper's PDF, was last seen showing: what keeps one second from being counted twice. */
 let _stSessionShownAt = 0;
 let _stReadingShownAt = 0;
 const stShownJust = (at) => Date.now() - at < 1500;
 const stWindowShown = () => !(typeof document !== 'undefined' && typeof document.visibilityState === 'string' && document.visibilityState !== 'visible');
 
-/** A clock's seconds kept for the unit they were counted for ('subjectId|unitRow', several joined by ';'), then the rows follow. */
+/** A clock's seconds kept for the paper they were counted for ('subjectId|paperId', several joined by ';'), then the rows follow. */
 function stWorkKeep(kind, credits, token) {
   const rows = [];
   for (const c of credits || []) {
@@ -12573,22 +12026,32 @@ function stWorkSamePath(a, b) {
   return /^[a-zA-Z]:\//.test(x) ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
 
+/** The papers' files as the reading clock looks for them: [{ subjectId, bucket, abs }], read again when the record changes. */
+let _stReadingFiles = [];
+
+async function stReadingFilesRead(token = stActivation()) {
+  const rows = await db.all("SELECT subject_id, paper_id, path FROM st_paper_files WHERE paper_id > 0 AND path <> '' ORDER BY subject_id, paper_id, ord, id");
+  if (!stIsCurrent(token)) return;
+  _stReadingFiles = rows.map((r) => ({ subjectId: Number(r.subject_id), bucket: `${r.subject_id}|${r.paper_id}`, abs: stSubjectFolderPath(r.path) }));
+  stReadingLook(token);
+}
+
 /**
- * The units a PDF that is showing belongs to: for the PDF in front (the
- * active group's first, then any other group's), the first unit of each
- * subject whose Material holds that file. Empty when no PDF of a unit shows.
+ * The papers a PDF that is showing belongs to: for the PDF in front (the
+ * active group's first, then any other group's), the first paper of each
+ * subject with that file. Empty when no PDF of a paper shows.
  */
 function stReadingTargets() {
   let editors = [];
   try { editors = (_api.editors && _api.editors.openEditors) || []; } catch { editors = []; }
   const shown = editors.filter((e) => e && e.isShowing && e.typeId === 'parallx.editor.pdf' && e.filePath).sort((a, b) => Number(!!b.isActive) - Number(!!a.isActive));
-  const root = stUnitRoot();
   for (const e of shown) {
     const hits = [];
-    for (const st of _stSubjects.values()) {
-      if (!st.synced || st.problem) continue;
-      const row = (st.unitRows || []).find((r) => stUnitItems(stUnitCell(r), root).some((i) => i.kind === 'file' && stWorkSamePath(stUnitAbs(i), e.filePath)));
-      if (row) hits.push(`${st.subject.id}|${row.pageId}`);
+    const seen = new Set();
+    for (const f of _stReadingFiles) {
+      if (seen.has(f.subjectId) || !stWorkSamePath(f.abs, e.filePath)) continue;
+      seen.add(f.subjectId);
+      hits.push(f.bucket);
     }
     if (hits.length) return hits;
   }
@@ -12598,7 +12061,7 @@ function stReadingTargets() {
 let _stReadingClock = null;
 let _stReadingTargets = [];
 
-/** The editors, or a unit's Material, changed: the reading clock runs only while a unit's PDF is in front somewhere. */
+/** The editors, or a paper's files, changed: the reading clock runs only while a paper's PDF is in front somewhere. */
 function stReadingLook(token = stActivation()) {
   const work = stWorkApi();
   if (!work || !stIsCurrent(token)) return;
@@ -12621,10 +12084,10 @@ function stReadingLook(token = stActivation()) {
 }
 
 let _stChatClock = null;
-/** The chat conversation that is open now and the unit it was opened from: { sessionId, bucket }, or null. */
+/** The chat conversation that is open now and the paper it was opened from: { sessionId, bucket }, or null. */
 let _stChatTarget = null;
 
-/** The chat opened another conversation, or one was just tied to a unit: the discussion clock runs only while the chat is on one opened from a unit. */
+/** The chat opened another conversation, or one was just tied to a paper: the discussion clock runs only while the chat is on one opened from a paper. */
 async function stChatLook(token = stActivation()) {
   const work = stWorkApi();
   const chat = _api && _api.chat;
@@ -12652,28 +12115,26 @@ async function stChatLook(token = stActivation()) {
   }
 }
 
-/** The conversation the chat has open now was opened from this unit: its time counts for the unit from here on. */
-async function stWorkTieChat(subjectId, unitRow, token = stActivation()) {
+/** The conversation the chat has open now was opened from this paper: its time counts for the paper from here on. */
+async function stWorkTieChat(subjectId, paperId, token = stActivation()) {
   const chat = _api && _api.chat;
-  if (!stWorkApi() || !chat || typeof chat.shownSession !== 'function' || !(Number(subjectId) > 0) || !unitRow) return false;
+  if (!stWorkApi() || !chat || typeof chat.shownSession !== 'function' || !(Number(subjectId) > 0) || !(Number(paperId) > 0)) return false;
   let shown = null;
   try { shown = chat.shownSession() || null; } catch { shown = null; }
   if (!shown || !shown.id) return false;
-  await db.run('INSERT OR REPLACE INTO st_unit_chats (session_id, subject_id, unit_row, at) VALUES (?, ?, ?, ?)', [String(shown.id), Number(subjectId), String(unitRow), Date.now()]);
+  await db.run('INSERT OR REPLACE INTO st_unit_chats (session_id, subject_id, unit_row, at) VALUES (?, ?, ?, ?)', [String(shown.id), Number(subjectId), String(Number(paperId)), Date.now()]);
   await stChatLook(token);
   return true;
 }
 
-/** The subject and the unit's row a question belongs to, when it is a question of a subject's unit. */
+/** The subject and the paper a question belongs to, when it is a question of a subject's paper. */
 function stWorkUnitOfQuestion(q) {
   const m = /^subject:(\d+)$/.exec(String((q && q.providerId) || ''));
-  const st = m ? _stSubjects.get(Number(m[1])) : null;
-  const unit = st ? String(stQuestionMeta(q).paper || '') : '';
-  const row = unit ? (st.unitRows || []).find((r) => stSubjectSameName(r.title, unit)) : null;
-  return row ? { subjectId: st.subject.id, unitRow: row.pageId } : null;
+  const paperId = Number(q && q.paperId) || 0;
+  return m && paperId > 0 ? { subjectId: Number(m[1]), unitRow: String(paperId) } : null;
 }
 
-/** The prompt staged in the chat for a unit: what to talk through, and from what. */
+/** The prompt staged in the chat for a paper: what to talk through, and from what. */
 function stDiscussUnitPrompt(subjectName, unitName, material) {
   const lines = [`I want to talk through ${unitName} (${subjectName}).`, ''];
   if (material.length) lines.push(`Its material in my workspace: ${material.join('; ')}.`);
@@ -12685,17 +12146,18 @@ function stDiscussUnitPrompt(subjectName, unitName, material) {
   return lines.join('\n');
 }
 
-/** Discuss in Chat on a unit's tab: the chat opens with a prompt about the unit staged, and the time in that chat counts for the unit. */
-async function stCmdDiscussUnit(subjectId, rowId) {
-  const { st, row } = stUnitRowOf(subjectId, rowId);
-  if (!st || !row) return false;
+/** Discuss in Chat on a paper: the chat opens with a prompt about the paper staged, and the time in that chat counts for the paper. */
+async function stCmdDiscussUnit(subjectId, paperId) {
+  const paper = await stRecPaper(paperId);
+  const subject = paper ? await db.get('SELECT name FROM st_subjects WHERE id = ?', [paper.subjectId]) : null;
+  if (!paper || !subject) return false;
   if (!(await stChatAvailable())) {
     await _api.window.showInformationMessage('The chat is not available.');
     return false;
   }
-  const material = stUnitItems(stUnitCell(row), stUnitRoot()).map((i) => String(i.name || '')).filter(Boolean).slice(0, 12);
-  await _api.commands.executeCommand('chat.stagePrompt', { text: stDiscussUnitPrompt(st.subject.name, String(row.title || '').trim(), material) });
-  await stWorkTieChat(st.subject.id, row.pageId).catch((err) => { if (!stIsStopped(err)) console.warn('[Study] the chat could not be tied to the unit:', err && err.message); });
+  const material = (await stRecPaperFiles(paper.subjectId, paper.id)).map((f) => String(f.label || f.path.split('/').pop() || '')).filter(Boolean).slice(0, 12);
+  await _api.commands.executeCommand('chat.stagePrompt', { text: stDiscussUnitPrompt(subject.name, paper.name, material) });
+  await stWorkTieChat(paper.subjectId, paper.id).catch((err) => { if (!stIsStopped(err)) console.warn('[Study] the chat could not be tied to the paper:', err && err.message); });
   return true;
 }
 
@@ -12705,10 +12167,10 @@ function registerWork(context, token = stActivation()) {
   if (!work) return;
   context.subscriptions.push(work.onDidChangeProviders(() => stWorkHear(context, token)));
   stWorkHear(context, token);
-  // A unit read, renamed or given another name; a file put in a unit's Material: the rows and the reading clock follow.
-  context.subscriptions.push(onDataChanged(() => { stWorkTouch(token); stReadingLook(token); }));
+  // A paper added, renamed or given another file: the rows and the reading clock follow.
+  context.subscriptions.push(onRecordChanged((what) => { if (what === 'log') return; stWorkTouch(token); void stReadingFilesRead(token); }));
   if (_api.editors && typeof _api.editors.onDidChangeOpenEditors === 'function') context.subscriptions.push(_api.editors.onDidChangeOpenEditors(() => stReadingLook(token)));
-  stReadingLook(token);
+  void stReadingFilesRead(token);
   if (_api.chat && typeof _api.chat.onDidChangeShownSession === 'function') context.subscriptions.push(_api.chat.onDidChangeShownSession(() => { void stChatLook(token); }));
   void stChatLook(token);
 }
@@ -12724,6 +12186,7 @@ function stWorkReset() {
   _stReadingClock = null;
   _stChatClock = null;
   _stReadingTargets = [];
+  _stReadingFiles = [];
   _stChatTarget = null;
   _stSessionShownAt = 0;
   _stReadingShownAt = 0;
@@ -13608,7 +13071,6 @@ function injectStyles() {
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
-.st-prog__spent { font-size: var(--px-text-sm); color: var(--px-text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-whole__item { flex-wrap: wrap; }
 .st-whole__name { min-width: 0; overflow-wrap: anywhere; }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }
@@ -13771,131 +13233,37 @@ function injectStyles() {
 /* Review rows (Weak Spots, Marked): kit buttons laid out as the rows around them. */
 .st-sb__sec--review .st-sb__nav, .st-sb__sec--subjects .st-sb__nav { display: flex; width: 100%; justify-content: flex-start; gap: var(--px-space-2); height: var(--px-control-h); padding: 0 var(--px-sidebar-inset); border-radius: 0; color: var(--px-text-secondary); font-weight: 400; }
 .st-sb__nav .px-btn__label { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
-/* A subject: its name studies all of it, More Actions beside it; a unit is a row under it, its mark filling as it is answered. */
+/* A subject: its name opens its Papers, More Actions beside it; its plan is the row under it. */
 .st-sb__subj { display: flex; align-items: center; padding-right: var(--px-space-2); }
 .st-sb__subj .st-sb__nav { flex: 1; min-width: 0; width: auto; padding-right: var(--px-space-1); color: var(--px-text); font-weight: 500; }
 .st-sb__sec--subjects .st-sb__nav .svg-icon { color: var(--px-text-muted); flex: none; }
-/* A unit is set in under its subject, by less on a sidebar too narrow to spare it (the bar's left edge follows: it starts under the name). */
-.st-sb__sec--subjects .st-sb__nav--unit { padding-left: min(var(--px-space-8), 15%); }
-.st-sb__sec--subjects .st-sb__nav--unit .svg-icon { color: var(--px-text-faint); }
-.st-sb__sec--subjects .st-sb__nav--done .svg-icon { color: var(--px-success); }
 .st-sb__sec--subjects .st-sb__nav:hover { background: var(--px-surface-hover); color: var(--px-text); }
 .st-sb__nav .st-sb__r { flex: none; font-weight: 400; }
 /* A name is never squeezed to a letter by its count: on a sidebar too narrow for both (or zoomed), the count goes under the name, at the end of the row. */
-.st-sb__sec--subjects .st-sb__subj .st-sb__nav, .st-sb__sec--subjects .st-sb__nav--unit { flex-wrap: wrap; align-content: center; row-gap: 0; height: auto; min-height: var(--px-control-h); padding-block: var(--px-space-1); }
+.st-sb__sec--subjects .st-sb__subj .st-sb__nav { flex-wrap: wrap; align-content: center; row-gap: 0; height: auto; min-height: var(--px-control-h); padding-block: var(--px-space-1); }
 .st-sb__sec--subjects .st-sb__nav .px-btn__label { flex: 1 1 min(7ch, calc(100% - 16px - var(--px-space-2))); }
 .st-sb__sec--subjects .st-sb__nav .st-sb__r { margin-left: auto; }
-.st-sb__none--unit { padding-left: min(var(--px-space-8), 15%); }
-/* A unit with a bar is two lines: its name has the whole first line, whatever the sidebar's width; under it the thin bar (the
-   kit's stacked bar) runs from the name's edge to the "N of M" at the end of its line (--st-count-w is the count's width,
-   50-sidebar.js). Bar and count lie over the foot of the button, which stays the whole row to press. On a sidebar so narrow
-   (or zoomed) that under 24px is left between the two, the bar is not drawn: a sliver says nothing, the count says it. */
-.st-sb__unit { position: relative; container-type: inline-size; }
-.st-sb__sec--subjects .st-sb__unit--bar .st-sb__nav--unit { position: relative; flex-wrap: nowrap; height: calc(var(--px-control-h) + var(--px-space-3)); padding-block: 0 var(--px-space-4); }
-.st-sb__sec--subjects .st-sb__unit--bar .st-sb__nav--unit .st-sb__r { position: absolute; right: var(--px-sidebar-inset); bottom: var(--px-space-1); line-height: 1; }
-.st-sb__unit > .px-stacked-bar { position: absolute; bottom: var(--px-space-2); left: calc(min(var(--px-space-8), 15%) + 16px + var(--px-space-2)); right: calc(var(--px-sidebar-inset) + var(--st-count-w, 8ch) + var(--px-space-2)); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; overflow: hidden; pointer-events: none; }
-@container (max-width: 136px) { .st-sb__unit > .px-stacked-bar { display: none; } }
-/* A unit's own More Actions sits at the end of its first line, in a slot of its own so it never covers the count. Shown while
-   the row is hovered, holds the focus, or is used by touch. */
-.st-sb__sec--subjects .st-sb__unit { display: flex; align-items: flex-start; padding-right: var(--px-space-2); }
-.st-sb__sec--subjects .st-sb__unit > .st-sb__nav--unit { flex: 1; min-width: 0; width: auto; padding-right: var(--px-space-1); }
-.st-sb__unitmore { flex: none; margin-top: calc((var(--px-control-h) - var(--px-control-h-sm)) / 2); opacity: 0; }
-.st-sb__unit--bar > .st-sb__unitmore { margin-top: 0; }
-.st-sb__unit:hover > .st-sb__unitmore, .st-sb__unit:focus-within > .st-sb__unitmore, [data-input-modality="touch"] .st-sb__unit > .st-sb__unitmore { opacity: 1; }
-.st-sb__sec--subjects .st-sb__unit--bar .st-sb__nav--unit .st-sb__r { right: var(--px-space-1); }
-.st-sb__sec--subjects .st-sb__unit > .px-stacked-bar { right: calc(var(--px-space-2) + var(--px-control-h-sm) + var(--px-space-1) + var(--st-count-w, 8ch) + var(--px-space-2)); }
 .st-sb .px-empty .px-btn--ghost { margin-top: var(--px-space-2); }
 .st-sb .px-empty { padding: var(--px-space-6) var(--px-sidebar-inset); }
 .st-sb__none { padding: var(--px-space-1) var(--px-sidebar-inset); font-size: var(--px-text-xs); color: var(--px-text-muted); }
 
-/* ── Progress (63-progress-view.js): totals, a row per unit, a bar per kind ── */
-/* The bars are the kit's (.px-stacked-bar); these rules only lay them out. One grid template for the head and
-   every row, so every bar of a kind has the same length and the counts stand in one column. */
-.st-prog { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
-.st-prog__in { max-width: 68rem; margin: 0 auto; }
-.st-prog__body { display: flex; flex-direction: column; gap: var(--px-space-4); padding: 0 var(--px-space-6) var(--px-space-8); }
-.st-prog__top:empty, .st-prog__under:empty, .st-prog__bar[hidden] { display: none; }
-.st-prog__top { display: flex; flex-direction: column; gap: var(--px-space-3); }
-.st-prog__totals { display: flex; flex-direction: column; gap: var(--px-space-3); padding: var(--px-space-4) var(--px-space-5); border: 1px solid var(--px-border); border-radius: var(--px-radius-lg); background: var(--px-bg-elevated); }
-.st-prog__cell { display: flex; align-items: center; gap: var(--px-space-3); min-width: 0; }
-.st-prog__cell .px-stacked-bar { flex: 1; }
-.st-prog__kind { flex: none; width: 6rem; color: var(--px-text-secondary); font-size: var(--px-text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-prog__n { flex: none; min-width: 7ch; text-align: right; color: var(--px-text-muted); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.st-prog__totals .st-prog__kind { color: var(--px-text); font-weight: 600; }
-.st-prog__totals .st-prog__n { min-width: 9ch; }
-.st-prog__totals .px-stacked-bar { height: 14px; }
-/* The totals lie on a card: the bars' textures are cut in its colour. Under each bar, its numbers in the kind's own words. */
-.st-prog__totals { --px-bar-cut: var(--px-bg-elevated); }
-.st-prog__totals .st-prog__cell { flex-wrap: wrap; row-gap: var(--px-space-1); }
-.st-prog__words { flex: 0 0 100%; box-sizing: border-box; padding-left: calc(6rem + var(--px-space-3)); color: var(--px-text-muted); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; line-height: 1.4; }
-.st-prog__legend { display: flex; flex-wrap: wrap; gap: var(--px-space-4); padding: 0 var(--px-space-5); color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-prog__time { display: flex; flex-direction: column; gap: var(--px-space-2); }
-.st-prog__timehd { display: flex; align-items: center; gap: var(--px-space-2); }
-.st-prog__timetable { border-collapse: collapse; width: 100%; max-width: 32rem; font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-prog__timetable th, .st-prog__timetable td { padding: var(--px-space-1) var(--px-space-3) var(--px-space-1) 0; text-align: left; border-bottom: 1px solid var(--px-divider); }
-.st-prog__timetable thead th { color: var(--px-text-secondary); font-weight: 500; }
-.st-prog__timetable tbody th { color: var(--px-text); font-weight: 500; }
-.st-prog__timetable td { color: var(--px-text); }
-.st-prog__timesum th, .st-prog__timesum td { font-weight: 600; border-bottom: none; }
-.st-prog__timenone, .st-prog__timenote { color: var(--px-text-secondary); font-size: var(--px-text-xs); line-height: 1.4; }
-.st-prog__time:empty { display: none; }
-.st-prog__key { display: inline-flex; align-items: center; gap: var(--px-space-2); }
-.st-prog__bar { display: flex; align-items: center; gap: var(--px-space-2); margin-top: var(--px-space-2); }
-.st-prog__bar .px-section-label { padding: 0; }
-.st-prog__list { display: flex; flex-direction: column; }
-.st-prog__row { display: grid; grid-template-columns: minmax(7rem, 12rem) repeat(var(--st-prog-kinds, 1), minmax(0, 1fr)); align-items: center; column-gap: var(--px-space-6); min-height: 36px; padding: 0 var(--px-space-2); border-top: 1px solid var(--px-divider); }
-.st-prog__row--head { min-height: 28px; border-top: 0; color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-prog__row--head > span:first-child { padding-left: var(--px-space-2); }
-.st-prog__row .st-prog__kind { display: none; }
-.st-prog__name { justify-content: flex-start; min-width: 0; max-width: 100%; justify-self: start; color: var(--px-text); font-weight: 500; }
-.st-prog__name .px-btn__label { overflow: hidden; text-overflow: ellipsis; }
-.st-prog__name .svg-icon { color: var(--px-text-faint); flex: none; }
-.st-prog__name--done .svg-icon { color: var(--px-success); }
-.st-prog__under { display: flex; flex-direction: column; gap: var(--px-space-2); padding: var(--px-space-3) var(--px-space-2) 0; border-top: 1px solid var(--px-divider); color: var(--px-text-muted); font-size: var(--px-text-sm); line-height: 1.5; }
-.st-prog__hint { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2); color: var(--px-text-faint); font-size: var(--px-text-xs); }
-.st-prog .px-empty { padding-top: var(--px-space-8); }
-
-/* ── A unit's tab (67-unit-view.js): the header, then its groups as quiet lists. Each group's name with its count, its
-   actions at the end of that line; under it one line per item (its icon, its title, where it lives, faint) whose press
-   opens it, and its Remove; or the kinds' bars with their counts in words. ── */
-.st-unit { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
+/* ── Weak Spots and Marked (68-place-pages.js): the header, then their groups as quiet lists. Each group's name with
+   its count, its actions at the end of that line; under it one line per item. ── */
 .st-place { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
 .st-place__in { max-width: 52rem; margin: 0 auto; }
 .st-place__line { padding: var(--px-space-1) var(--px-space-2); min-height: var(--px-control-h); }
 .st-place__line:hover { background: transparent; }
 .st-place__text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text); }
-.st-unit__in { max-width: 52rem; margin: 0 auto; }
 .st-unit__body { display: flex; flex-direction: column; gap: var(--px-space-6); padding: 0 var(--px-space-6) var(--px-space-8); }
-.st-unit__tools { display: contents; }
 .st-unit__sec { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
 .st-unit__hd { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-1) var(--px-space-2); min-height: var(--px-control-h); border-bottom: 1px solid var(--px-divider); padding-bottom: var(--px-space-1); }
 .st-unit__name { flex: 1; min-width: 0; margin: 0; font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
 .st-unit__n { margin-left: var(--px-space-1); font-weight: 400; color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
 .st-unit__acts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-1); }
-.st-unit__none { color: var(--px-text-muted); font-size: var(--px-text-sm); line-height: 1.5; padding: var(--px-space-1) 0; }
 .st-unit__list { display: flex; flex-direction: column; }
 .st-unit__item { display: flex; align-items: center; gap: var(--px-space-1); min-width: 0; border-radius: var(--px-radius-sm); }
 .st-unit__item:hover { background: var(--px-surface-hover); }
-.st-unit__open { flex: 1; min-width: 0; justify-content: flex-start; height: auto; min-height: var(--px-control-h); color: var(--px-text); font-weight: 400; }
-.st-unit__open:hover { background: transparent; }
-.st-unit__open .svg-icon { flex: none; color: var(--px-text-muted); }
-.st-unit__open .px-btn__label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .st-unit__where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text-muted); font-size: var(--px-text-sm); }
-.st-unit__where--gone { color: var(--px-text-secondary); font-style: italic; }
-.st-unit__item--gone .st-unit__open .px-btn__label { color: var(--px-text-secondary); text-decoration: line-through; text-decoration-color: var(--px-text-muted); }
-.st-unit__rm { flex: none; color: var(--px-text-muted); opacity: 0; }
-.st-unit__item:hover > .st-unit__rm, .st-unit__item:focus-within > .st-unit__rm, [data-input-modality="touch"] .st-unit__item > .st-unit__rm, .st-unit__item--gone > .st-unit__rm { opacity: 1; }
-.st-unit__bar { display: flex; align-items: center; min-width: 0; padding-top: var(--px-space-1); }
-.st-unit__bar .px-stacked-bar { flex: 1; }
-.st-unit__words { color: var(--px-text-muted); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; line-height: 1.5; }
-/* A tab too narrow for its columns (the more kinds, the sooner; 63-progress-view.js measures it): a unit's kinds
-   stack under its name, each bar named in words where the column heads were, so a bar always has room for its parts and its count. */
-.st-prog__list--stacked .st-prog__row--head { display: none; }
-/* The bars are a finger's height apart (WCAG 2.5.8): each part's press area is 24px tall or more and none lies over the next bar's. */
-.st-prog__list--stacked .st-prog__row { grid-template-columns: minmax(0, 1fr); row-gap: var(--px-space-3); padding: var(--px-space-3) var(--px-space-2); }
-.st-prog__list--stacked .st-prog__cell { min-height: var(--px-space-4); }
-.st-prog__list--stacked .st-prog__row .st-prog__kind { display: block; padding-left: var(--px-space-2); }
-.st-prog__list--stacked .st-prog__cell--none { display: none; }
 
 /* ── Plan (66-plan.js): the plan by its weeks, in Home's page and with Home's task rows. Its phases and breaks side by
    side (one over the other when narrow); a week is a line (its name, dates, phase, hours and what is to spare or over),
@@ -14076,7 +13444,7 @@ function injectStyles() {
   .st-home__week--now { background: Highlight; }
   .st-home__task--next { outline: 1px solid Highlight; }
 }
-` + ST_CSS_PLAN;
+` + ST_CSS_PLAN + ST_CSS_PAPERS;
   document.head.appendChild(style);
 }
 
@@ -14124,6 +13492,44 @@ const ST_CSS_PLAN = `
 .st-ask__previewh { font-weight: 600; }
 .st-ask__previewwords { font-size: var(--px-text-sm); color: var(--px-text-secondary); }
 .st-ask__previewweeks { display: grid; gap: var(--px-space-3); max-height: 22rem; overflow-y: auto; }
+`;
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 42: CSS OF PAPERS — the list by section, the paper open beside it,
+// the whole exam's files under them
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// Written into the same <style id="study-styles"> as 40-css.js (injectStyles
+// adds it after its own rules). Papers (62-papers.js) sits in Home's frame
+// (.st-home, .st-home__in) and keeps Home's measure and rhythm: two columns
+// on a wide pane, one under the other on a narrow one.
+
+const ST_CSS_PAPERS = `
+/* ── Papers: the list on the left, the paper open on the right ── */
+.st-papers__main { display: grid; grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr); gap: var(--px-space-8); align-items: start; }
+.st-papers__main[hidden], .st-papers__whole[hidden] { display: none; }
+.st-papers__list { display: grid; gap: var(--px-space-4); min-width: 0; }
+.st-papers__h { font: 600 var(--px-text-base)/var(--px-leading-tight) var(--px-font-ui); color: var(--px-text); }
+.st-papers__section { display: grid; gap: var(--px-space-1); }
+.st-papers__sech { font-size: var(--px-text-sm); font-weight: 500; color: var(--px-text-secondary); padding: 0 var(--px-space-2); }
+.st-papers__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.st-papers__row { display: grid; gap: 0; padding: var(--px-space-1) 0; border-radius: var(--px-radius-md); }
+.st-papers__row--open { background: var(--px-accent-faint); box-shadow: inset 0 0 0 1px var(--px-accent-soft); }
+.st-papers__pick { justify-content: flex-start; width: 100%; text-align: left; font-weight: 500; }
+.st-papers__pick .px-btn__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-papers__row--open .st-papers__pick { color: var(--px-accent-text); }
+.st-papers__line { font-size: var(--px-text-sm); color: var(--px-text-muted); padding: 0 var(--px-space-2); }
+.st-papers__row--done .st-papers__line { color: var(--px-text-secondary); }
+.st-papers__add { justify-self: start; }
+.st-papers__none { color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.st-papers__detail { display: grid; gap: var(--px-space-4); min-width: 0; padding: var(--px-space-5); border-radius: var(--px-radius-lg); background: var(--px-bg-elevated); box-shadow: inset 0 0 0 1px var(--px-divider); }
+.st-papers__acts { display: flex; flex-wrap: wrap; gap: var(--px-space-2); align-items: center; }
+.st-papers__pages { display: flex; align-items: center; gap: var(--px-space-2); }
+.st-papers__whole { display: grid; gap: var(--px-space-2); padding-top: var(--px-space-4); border-top: 1px solid var(--px-divider); }
+.st-papers__wholefiles { display: flex; flex-wrap: wrap; gap: var(--px-space-2); }
+@container st-home (max-width: 40rem) {
+  .st-papers__main { grid-template-columns: 1fr; gap: var(--px-space-5); }
+}
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -14419,76 +13825,30 @@ function createSidebarView(container) {
     return row;
   };
 
-  // A subject: its name opens the setup sheet on all of it, its actions are
-  // behind More Actions and the context menu (62-subject-view.js), then each
-  // unit is a row that opens the unit's tab (67-unit-view.js), its setup one
-  // press away in its own More Actions. The numbers are the
-  // Questions database's, as it is now; a unit's mark says how far it is.
-  const countText = (answered, total) => `${answered} of ${total}`;
-  const subjectRows = (host, s) => {
+  // A subject: its name opens Papers on it (62-papers.js), its actions are
+  // behind More Actions and the context menu (62-new-subject.js), and its
+  // plan is the row under it. The count is its papers done of all of them,
+  // as Papers and Home's "So far" count them.
+  const subjectRows = (host, s, count) => {
     const row = _api.ui.createBlock(host, 'div', { className: 'st-sb__subj' });
     row.dataset.subjectId = String(s.id);
-    // The units' bars take in the tools that report progress, and so do the counts: "answered of total" stays the questions'
-    // (answered is Attempts over zero, as the Units database keeps it), and what each tool has rated of its own is added to both.
-    // The count on the row is the one its tooltip gives and its mark follows: all three are `shown`.
-    const progress = s.problem || typeof _api.ui.createStackedBar !== 'function' ? null : stProgressOfSubject(s.id);
-    const others = (kinds) => (kinds || []).filter((k) => k.id !== ST_PROGRESS_QUESTIONS).reduce((t, k) => stProgressAdd(t, k.counts), stProgressZero());
-    const shown = (answered, total, t) => {
-      const n = answered + t[0] + t[1] + t[2];
-      const m = total + t[0] + t[1] + t[2] + t[3];
-      const tools = t[0] + t[1] + t[2] + t[3] > 0;
-      return { n, m, text: countText(n, m), done: m > 0 && n >= m, started: n > 0, says: (questions) => `${countText(n, m)} ${tools ? 'answered or rated' : questions ? 'questions answered' : 'answered'}.` };
-    };
-    const whole = shown(s.answered, s.total, others(progress && progress.totals));
-    // The subject's name goes to its place (its plan, Progress and units), Study… being in its actions; with no places point, to its setup.
-    const toPlace = stPlacesOn();
+    const words = count && count.n ? `${count.done} of ${count.n} ${count.n === 1 ? 'paper' : 'papers'} done` : '';
     const head = _api.ui.createButton(row, { id: `study.side.subject.${s.id}`, label: s.name, icon: 'graduation-cap', kind: 'ghost', size: 'sm',
-      title: s.problem || `${toPlace ? 'Open' : 'Study'} ${s.name}: ${whole.says(true)}`, command: toPlace ? 'study.openSubject' : 'study.studySubject', args: [s.id] });
+      title: `Open ${s.name} on Papers${words ? `: ${words}` : ''}.`, command: 'study.openPapers', args: [{ subjectId: s.id }] });
     head.classList.add('st-sb__nav');
-    stPlaceLink(head, { view: 'subject', subjectId: s.id }, { menu: false });
-    _api.ui.createBlock(head, 'span', { className: 'st-sb__r' + (s.problem ? ' st-sb__r--weak' : ''), text: s.problem ? (s.problemTag || 'missing') : s.ready ? whole.text : '' });
+    stPlaceLink(head, { view: 'papers', subjectId: s.id }, { menu: false });
+    if (count && count.n) _api.ui.createBlock(head, 'span', { className: 'st-sb__r', text: `${count.done} of ${count.n}` });
     _api.ui.createIconButton(row, { id: `study.side.subject.${s.id}.more`, icon: 'ellipsis', title: 'More Actions', size: 'sm', command: 'study.subjectActions', args: [s.id] });
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      const own = stPlaceMenuItem({ view: 'subject', subjectId: s.id });
+      const own = stPlaceMenuItem({ view: 'papers', subjectId: s.id });
       _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [...own, ...(own.length ? [{ separator: true }] : []), ...stSubjectMenuItems(s)]);
     });
     planRow(host, s);
-    progressRow(host, s);
-    if (s.folded) return;
-    // Each unit's thin bar is over every kind of work together, with that "N of M".
-    for (const u of s.units) {
-      const row = progress ? progress.rows.find((r) => r.rowId === u.rowId) : null;
-      const all = row ? row.all : null;
-      const line = _api.ui.createBlock(host, 'div', { className: 'st-sb__unit' });
-      const count = shown(u.answered, u.total, others(row && row.kinds));
-      const unit = _api.ui.createButton(line, { id: `study.side.unit.${s.id}.${u.rowId}`, label: u.name, icon: count.done ? 'circle-check' : count.started ? 'circle-dot' : 'circle', kind: 'ghost', size: 'sm',
-        title: `Open ${u.name}: ${count.says(false)}`, command: 'study.openUnit', args: [s.id, u.rowId] });
-      unit.classList.add('st-sb__nav', 'st-sb__nav--unit');
-      stPlaceLink(unit, { view: 'unit', subjectId: s.id, rowId: u.rowId }, { menu: false });
-      if (count.done) unit.classList.add('st-sb__nav--done');
-      const counted = _api.ui.createBlock(unit, 'span', { className: 'st-sb__r', text: count.text });
-      // The unit's own actions (its setup, Study…): More Actions beside the row, and its context menu.
-      const more = _api.ui.createIconButton(line, { id: `study.side.unit.${s.id}.${u.rowId}.more`, icon: 'ellipsis', title: 'More Actions', size: 'sm', command: 'study.unitActions', args: [s.id, u.rowId] });
-      more.classList.add('st-sb__unitmore');
-      line.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        const own = stPlaceMenuItem({ view: 'unit', subjectId: s.id, rowId: u.rowId });
-        _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [...own, ...(own.length ? [{ separator: true }] : []), ...stUnitMenuItems(s, u)]);
-      });
-      if (!all || all[0] + all[1] + all[2] + all[3] === 0) continue;
-      // Beside the button, not inside it: a button's contents are not read one by one, and the bar has its own name.
-      // The name has the first line to itself; the bar runs under it, up to the count at the end of its line.
-      line.classList.add('st-sb__unit--bar');
-      const wide = counted.getBoundingClientRect().width;
-      line.style.setProperty('--st-count-w', wide > 0 ? `${Math.ceil(wide)}px` : `${count.text.length}ch`);
-      _api.ui.createStackedBar(line, { size: 'sm', label: stProgressBarName(u.name, '', all, ST_PROGRESS_WORDS), parts: stProgressParts(u.name, 'All work', all, ST_PROGRESS_WORDS) });
-    }
-    if (s.ready && !s.problem && !s.units.length) _api.ui.createBlock(host, 'div', { className: 'st-sb__none st-sb__none--unit', text: 'No units yet. Add them in Open Units.' });
   };
 
-  // The subject's plan, under its name and over its units: the one whose exam has not passed and is soonest
-  // (29-plans.js), its name and the days left; pressing it opens the plan's tab (66-plan-view.js).
+  // The subject's plan, under its name: the one whose exam has not passed and is soonest
+  // (29-plan-carry.js), its name and the days left; pressing it opens Plan (66-plan.js).
   const planRow = (host, s) => {
     const { shown } = stPlansOfSubject(s.id);
     if (!shown) return;
@@ -14501,16 +13861,6 @@ function createSidebarView(container) {
     btn.classList.add('st-sb__nav', 'st-sb__nav--plan');
     stPlaceLink(btn, { view: 'plan', planId: shown.plan.id });
     if (words) _api.ui.createBlock(btn, 'span', { className: 'st-sb__r', text: words });
-  };
-
-  // What he knows of the subject, unit by unit: its Progress tab (63-progress-view.js), under the plan and over the units.
-  const progressRow = (host, s) => {
-    if (s.problem || !s.ready) return;
-    const line = _api.ui.createBlock(host, 'div', { className: 'st-sb__plan' });
-    const btn = _api.ui.createButton(line, { id: `study.side.progress.${s.id}`, label: 'Progress', icon: 'bar-chart-3', kind: 'ghost', size: 'sm',
-      title: `What you know of ${s.name}, unit by unit.`, command: 'study.openProgress', args: [s.id] });
-    btn.classList.add('st-sb__nav', 'st-sb__nav--plan');
-    stPlaceLink(btn, { view: 'progress', subjectId: s.id });
   };
 
   // ── Destructive flows, each behind the app's confirm modal ──
@@ -14592,11 +13942,17 @@ function createSidebarView(container) {
     const done = (await stListSessions({ open: false })) || [];
     const itemsBySession = new Map();
     for (const s of [...open, ...done]) itemsBySession.set(s.id, (await stListSessionItems(s.id)) || []);
-    // A subject's bank is shown under Subjects, with its units.
+    // A subject's bank is the subject's: it is not listed among the banks.
     const banks = ((await stListBanks()) || []).filter((b) => !stIsSubjectBank(b));
     const subjects = stSubjectsShown();
-    // The units' bars take in the tools that report progress: they are read once there is a subject to show them on.
-    if (subjects.length) stProgressWant();
+    const today = stPlanToday();
+    const counts = new Map();
+    for (const s of subjects) {
+      const papers = await stRecPapers(s.id);
+      const plan = await stRecPlanOfSubject(s.id, today);
+      const tasks = plan ? await stRecTasksBetween(plan.id) : [];
+      counts.set(s.id, { n: papers.length, done: papers.filter((x) => stPaperStanding(x.id, tasks).state === 'done').length });
+    }
     const marked = (await stListMarkedQuestions()) || [];
     if (state.disposed) return;
 
@@ -14608,10 +13964,10 @@ function createSidebarView(container) {
       const empty = _api.ui.createEmptyState(body, {
         icon: 'px-study',
         headline: 'Nothing to study yet.',
-        hint: 'Open a PDF and choose Study This Document, or add one here. A subject keeps its units, questions and work log in databases you can open.',
+        hint: 'Open a PDF and choose Study This Document, or add one here. A subject keeps an exam\'s papers, their files and your plan.',
         action: { id: 'study.addPdf', label: 'Add PDF…', onClick: () => void stAddPdfFlow() },
       });
-      if (stSubjectDoor()) _api.ui.createButton(empty, { id: 'study.side.newSubject', label: 'New Subject…', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A subject: a page with its units, questions and work log.', command: 'study.newSubject' });
+      _api.ui.createButton(empty, { id: 'study.side.newSubject', label: 'New Subject…', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A subject: an exam\'s papers, in the syllabus\'s order, with their files.', command: 'study.newSubject' });
       return;
     }
 
@@ -14647,15 +14003,15 @@ function createSidebarView(container) {
       body.appendChild(bar);
     }
 
-    // Subjects, each with its units.
-    if (stSubjectDoor()) {
+    // Subjects, each with its plan.
+    {
       const subSec = _api.ui.createBlock(body, 'div', { className: 'st-sb__sec st-sb__sec--subjects' });
       sectionLabel(subSec, 'Subjects', subjects.length || null, { actions: (row) => {
         _api.ui.createBlock(row, 'span', { className: 'st-sp' });
         _api.ui.createIconButton(row, { id: 'study.side.newSubject', icon: 'plus', title: 'New Subject…', size: 'sm', command: 'study.newSubject' });
       } });
       if (!subjects.length) _api.ui.createBlock(subSec, 'div', { className: 'st-sb__none', text: 'No subjects yet.' });
-      for (const s of subjects) subjectRows(subSec, s);
+      for (const s of subjects) subjectRows(subSec, s, counts.get(s.id));
     }
 
     // Materials.
@@ -14705,7 +14061,7 @@ function createSidebarView(container) {
 
   const offData = onDataChanged(() => void paint());
   const offSession = bus.on('session', () => void paint());
-  const offProgress = bus.on('progress', () => void paint());
+  const offRecord = onRecordChanged(() => void paint());
   // A plan's days left move at local midnight.
   const newDay = stAtEachNewDay(() => void paint());
   const marks = stFollowMarks(body);
@@ -14722,7 +14078,7 @@ function createSidebarView(container) {
   return {
     dispose() {
       state.disposed = true;
-      stOff(offData); stOff(offSession); stOff(offProgress); stOff(offRoute); newDay.dispose(); marks.dispose();
+      stOff(offData); stOff(offSession); stOff(offRecord); stOff(offRoute); newDay.dispose(); marks.dispose();
       root.remove();
     },
   };
@@ -15450,7 +14806,7 @@ function stSetupCountText({ mode, concepts, clean, questions, size }) {
 function stBankOriginText(bank, questions) {
   if (bank && bank.kind === 'report') return "examiner's report";
   if (bank && bank.kind === 'provider') return 'from another tool';
-  if (bank && bank.kind === 'subject') return 'from its Questions database';
+  if (bank && bank.kind === 'subject') return "the subject's questions";
   const counts = new Map();
   for (const q of questions || []) counts.set(q.origin, (counts.get(q.origin) || 0) + 1);
   let top = '', n = -1;
@@ -15475,7 +14831,7 @@ async function stSheetModels() {
 // SECTION 60: EDITOR PANE — setup, generation, session, results, review, learn
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// A place (Home, a subject, its Progress and Plan, a unit, Weak Spots, Marked)
+// A place (Home, Papers, a Plan, Weak Spots, Marked)
 // is drawn here for Study's one place tab (68-places.js); a thing keeps a tab
 // of its own: a session ('session-<id>'), a Learn page ('learn-<m>-<s>'), and
 // the setup sheet ('setup') and the other sheets, dialogs. The pane renders by
@@ -15498,10 +14854,8 @@ function stRouteInstanceId(route) {
   if (route.view === 'setup') return 'setup';
   if (route.view === 'home') return 'home';
   if (route.view === 'newSubject') return 'new-subject';
-  if (route.view === 'subject') return `subject-${Number(route.subjectId) || 0}`;
+  if (route.view === 'papers') return `papers-${Number(route.subjectId) || 0}-${Number(route.paperId) || 0}`;
   if (route.view === 'weak' || route.view === 'marked') return route.view;
-  if (route.view === 'progress') return `progress-${Number(route.subjectId) || 0}`;
-  if (route.view === 'unit') return stUnitInstanceId(route.subjectId, route.rowId);
   if (route.view === 'plan') return `plan-${Number(route.planId) || 0}`;
   if (route.view === 'learn') return `learn-${route.materialId}-${route.sectionId || 0}`;
   return `session-${route.sessionId}`;
@@ -15518,10 +14872,11 @@ function stRouteFromInstanceId(instanceId) {
   if (m) return { view: 'learn', materialId: Number(m[1]), sectionId: Number(m[2]) };
   if (id === 'home') return { view: 'home' };
   if (id === 'new-subject') return { view: 'newSubject' };
-  m = /^progress-(\d+)$/.exec(id);
-  if (m) return { view: 'progress', subjectId: Number(m[1]) };
-  m = /^unit-(\d+)-(.+)$/.exec(id);
-  if (m) return { view: 'unit', subjectId: Number(m[1]), rowId: m[2] };
+  m = /^papers-(\d+)-(\d+)$/.exec(id);
+  if (m) return { view: 'papers', ...(Number(m[1]) ? { subjectId: Number(m[1]) } : {}), ...(Number(m[2]) ? { paperId: Number(m[2]) } : {}) };
+  // An older build's subject, its Progress and a unit: Papers on the subject.
+  m = /^(?:subject|progress|unit)-(\d+)(?:-.+)?$/.exec(id);
+  if (m) return { view: 'papers', subjectId: Number(m[1]) };
   m = /^plan-(\d+)$/.exec(id);
   if (m) return { view: 'plan', planId: Number(m[1]) };
   return { view: 'setup', materialIds: [] };
@@ -15532,15 +14887,7 @@ async function stRouteTitle(route) {
     if (route.view === 'home') return 'Study';
     if (route.view === 'setup') return 'New Session';
     if (route.view === 'newSubject') return 'New Subject';
-    if (route.view === 'progress') {
-      const st = _stSubjects.get(Number(route.subjectId));
-      return st ? `${st.subject.name} Progress` : 'Progress';
-    }
-    if (route.view === 'unit') {
-      const s = stSubjectsShown().find((x) => x.id === Number(route.subjectId));
-      const u = s ? s.units.find((x) => x.rowId === route.rowId) : null;
-      return s && u ? `${s.name} · ${u.name}` : 'Unit';
-    }
+    if (route.view === 'papers') return 'Papers';
     if (route.view === 'plan') {
       const st = _stPlans.get(Number(route.planId));
       if (st) return st.plan.name;
@@ -16096,10 +15443,10 @@ async function renderSetup(host, route, ctx) {
     const empty = _api.ui.createEmptyState(host, {
       icon: 'px-study',
       headline: 'Nothing to study yet.',
-      hint: 'Open a PDF or a notes file and choose Study This Document…, or add one here. A subject keeps its units, questions and work log in databases you can open.',
+      hint: 'Open a PDF or a notes file and choose Study This Document…, or add one here. A subject keeps an exam\'s papers, their files and your plan.',
       action: { id: 'study.addPdf', label: 'Add Document…', onClick: () => void stAddPdfFlow() },
     });
-    if (stSubjectDoor()) _api.ui.createButton(empty, { id: 'study.home.newSubject', label: 'New Subject…', icon: 'plus', kind: 'ghost', title: 'A subject: a page with its units, questions and work log.', command: 'study.newSubject' });
+    _api.ui.createButton(empty, { id: 'study.home.newSubject', label: 'New Subject…', icon: 'plus', kind: 'ghost', title: 'A subject: an exam\'s papers, in the syllabus\'s order, with their files.', command: 'study.newSubject' });
     return;
   }
   const primary = materials[0];
@@ -16326,8 +15673,8 @@ async function renderBankSetup(host, route, ctx) {
     onChange: () => {},
   });
   const { startBtn } = stSheetFooter(sheet, ctx, { models, activeModel, st, onPrefs: async () => {}, onStart: () => start() });
-  if (!count) { startBtn.disabled = true; startBtn.title = ofSubject ? 'No question with an answer here yet. Add rows to its Questions database.' : 'This bank has no questions to draw.'; }
-  else startBtn.title = `Draws ${Math.min(count, Number(cfg('sessionSize', 20)) || 20)} questions from ${ofSubject ? 'its Questions database' : 'the bank'}.`;
+  if (!count) { startBtn.disabled = true; startBtn.title = ofSubject ? 'No question with an answer here yet.' : 'This bank has no questions to draw.'; }
+  else startBtn.title = `Draws ${Math.min(count, Number(cfg('sessionSize', 20)) || 20)} questions from ${ofSubject ? 'the subject\'s questions' : 'the bank'}.`;
 
   async function start() {
     if (st.starting || !count) return;
@@ -17882,7 +17229,7 @@ async function renderHome(host, route, ctx) {
   const drawPapers = (ids) => {
     for (const [id, c] of [...cards]) if (!ids.includes(id)) { c.dispose(); cards.delete(id); }
     ids.forEach((id) => {
-      if (!cards.has(id)) cards.set(id, stPaperCard(null, id, { level: 3 }));
+      if (!cards.has(id)) cards.set(id, stPaperCard(null, id, { level: 3, open: true }));
       papersHost.appendChild(cards.get(id).element);
     });
     papersHost.hidden = !ids.length;
@@ -18014,10 +17361,11 @@ async function renderHome(host, route, ctx) {
 // marked as current; the arrow keys walk them), and the same words for a
 // page with no plan yet or a day with nothing on it.
 
-/** Study's views as a set, in their order. A view is one line here: piece 3 adds Papers below. */
+/** Study's views as a set, in their order. A view is one line here. */
 const ST_VIEWS = [
   { view: 'home', label: 'Home', icon: 'house', command: 'study.openHome', args: (planId) => [planId] },
   { view: 'plan', label: 'Plan', icon: 'calendar-days', command: 'study.openPlan', args: (planId) => [{ planId }] },
+  { view: 'papers', label: 'Papers', icon: 'files', command: 'study.openPapers', args: (planId, subjectId) => [subjectId ? { subjectId } : {}] },
 ];
 
 /** The pages of Study on screen that can say something: { pane, say }. */
@@ -18058,11 +17406,11 @@ function stPageParts(ctx, pane, inner, data) {
 }
 
 /** Study's views as a set, the one shown marked as current (aria-current="page"); Left and Right walk them. */
-function stViewNav(host, p, view, planId) {
+function stViewNav(host, p, view, planId, subjectId = 0) {
   const nav = p.block(host, 'st-views', { attrs: { role: 'navigation', 'aria-label': 'Study views' } });
   const buttons = ST_VIEWS.map((v) => {
     const on = v.view === view;
-    const b = p.ui.createButton(nav, { id: `study.view.${v.view}`, label: v.label, icon: v.icon, kind: on ? 'secondary' : 'ghost', size: 'sm', title: on ? `${v.label}, shown now.` : `Show ${v.label}.`, command: v.command, args: v.args(planId) });
+    const b = p.ui.createButton(nav, { id: `study.view.${v.view}`, label: v.label, icon: v.icon, kind: on ? 'secondary' : 'ghost', size: 'sm', title: on ? `${v.label}, shown now.` : `Show ${v.label}.`, command: v.command, args: v.args(planId, subjectId) });
     b.classList.add('st-views__item');
     if (on) b.setAttribute('aria-current', 'page');
     return b;
@@ -18080,14 +17428,14 @@ function stViewNav(host, p, view, planId) {
  * The one header of Home and Plan, drawn again in `head`: the subject, the
  * plan and its exam, the week of how many and its phase, the days to go,
  * the hours done this week of planned, and the views. `o`: { view, plan,
- * subject, hoursWeek, today, secondary, more }; with no plan, only the views
- * under Study's name.
+ * subject, hoursWeek, today, secondary, more, title }; with no plan, only the
+ * views under `title` (Study's name when none is given).
  */
 function stStudyHead(head, p, o) {
   stHeadRedraw(head, () => {
     if (!o.plan) {
-      p.ui.createPageHeader(head, { title: 'Study', front: true });
-      stViewNav(head, p, o.view, 0);
+      p.ui.createPageHeader(head, { title: o.title || 'Study', front: true, more: o.more || [] });
+      stViewNav(head, p, o.view, 0, o.subject ? o.subject.id : 0);
       return;
     }
     const line = stHomeExamLine(o.plan, o.today, o.hoursWeek);
@@ -18101,7 +17449,7 @@ function stStudyHead(head, p, o) {
       stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
     }
     stat(stHomeWeekHours(o.hoursWeek), 'this week');
-    stViewNav(head, p, o.view, o.plan.id);
+    stViewNav(head, p, o.view, o.plan.id, o.subject ? o.subject.id : 0);
   });
 }
 
@@ -18142,7 +17490,8 @@ function stHomeNoneWords(eff, tasks, plan) {
 //
 // The card is self-contained: stPaperCard(host, paperId) draws itself from
 // the record and draws again when the record or the tools' reports change.
-// Home uses it; the Plan and the Papers screens are to use the same.
+// Home and Papers (62-papers.js) use it; on Home it also offers "Open
+// <paper>", which shows the paper on Papers.
 
 /** The groups of a tool's items that are a paper's (as Progress matches them: by name, then Also Called). */
 function stPaperGroups(paper, providerGroups) {
@@ -18299,11 +17648,11 @@ async function stPaperOpen(paperId, door, ref = '', page = 0) {
 
 /**
  * Draw a paper in `host`: its name (a heading of `level`), a note after it
- * when one is given, and its doors. Returns { element, refresh(), dispose()
- * }: it draws itself again when the record or a tool's report changes;
- * refresh() asks for that now.
+ * when one is given, "Open <paper>" with `open` (the paper on Papers), and
+ * its doors. Returns { element, refresh(), dispose() }: it draws itself again
+ * when the record or a tool's report changes; refresh() asks for that now.
  */
-function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
+function stPaperCard(host, paperId, { level = 3, note = '', open = false } = {}) {
   const ui = _api.ui;
   const root = ui.createBlock(host, 'div', { className: 'st-paper', attrs: { 'data-paper-id': String(paperId) } });
   const head = ui.createBlock(root, 'div', { className: 'st-paper__head' });
@@ -18315,7 +17664,7 @@ function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
     const mine = ++seq;
     const data = await stPaperCardData(paperId).catch(() => null);
     if (gone || mine !== seq || !data) return;
-    const key = JSON.stringify([data.paper.name, note, data.doors]);
+    const key = JSON.stringify([data.paper.name, note, open, data.doors]);
     if (key === shown) return;
     shown = key;
     // The door the focus was on keeps it.
@@ -18324,6 +17673,10 @@ function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
     head.replaceChildren();
     ui.createBlock(head, 'span', { className: 'st-paper__name', text: data.paper.name, attrs: { role: 'heading', 'aria-level': String(level) } });
     if (note) ui.createBlock(head, 'span', { className: 'st-paper__note', text: note });
+    if (open) {
+      const b = ui.createButton(head, { id: `study.paper.${paperId}.papers`, label: `Open ${data.paper.name}`, icon: 'arrow-up-right', kind: 'ghost', size: 'sm', title: `Show ${data.paper.name} on Papers, with its files and notes.`, command: 'study.openPapers', args: [{ subjectId: data.paper.subjectId, paperId: data.paper.id }] });
+      b.classList.add('st-paper__open');
+    }
     doors.replaceChildren();
     doors.setAttribute('aria-label', `${data.paper.name}: ways in`);
     doors.hidden = !data.doors.length;
@@ -18775,60 +18128,42 @@ function stTaskRows(ctx, o) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 62: NEW SUBJECT — the sheet that makes a subject
+// SECTION 62n: NEW SUBJECT — the sheet that makes a subject on Study's record,
+// and a subject's actions
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// One sheet, the setup sheet's frame: Name (the only thing it needs), a
-// sources folder, and the Questions (a new database, or one he already has).
-// His notes are whatever pages and files he attaches to a unit, in any
-// layout (67-unit-view.js), so the sheet no longer asks for a notes database;
-// a subject made with one keeps it, untouched. Choosing a database he has shows which of its columns Study
-// would use for what, each guess a choice he can change; nothing of his is
-// copied or renamed, only a missing column is added. Create makes the page
-// and its databases (27-subjects.js) and opens the page.
+// One sheet, the setup sheet's frame: Name (the only thing it needs), the
+// syllabus (read by the model into its readings, by section) and the
+// materials folders (each file placed against a reading, his own placings on
+// top). Create writes the subject, its papers in order with their sections
+// and their files to Study's record (stCreateSubjectRecord, 27-subject-record.js)
+// and opens Papers on it: no canvas page and no database is made. His notes
+// are a page he makes or attaches from Papers; a canvas table of the papers
+// is Export to a Database…, when he asks.
+//
+// The old subject page, its unit tabs and its Progress went with the canvas
+// databases they read: study.openSubject, study.openProgress and
+// study.openUnit stay for what calls them and open Papers in Study's one tab.
 
-/** "Add a column" in a mapping choice. */
-const ST_SUBJECT_ADD = '+add';
-
-/** Open one of a subject's databases in the editor; say so when it is gone. */
-async function stOpenSubjectDatabase(databaseId) {
-  const door = stSubjectDoor();
-  try {
-    if (!door || !databaseId) throw new Error('gone');
-    await door.open(databaseId);
-  } catch (err) {
-    if (stIsStopped(err)) return;
-    try { await _api.window.showWarningMessage('That database is no longer there. It may be in the Trash.'); } catch { /* noop */ }
-  }
-}
-
-/** A subject's actions: its More Actions menu, its context menu, and the Subject Actions… command. */
+/** A subject's actions: its row's menu in the column, and the Subject Actions… command. */
 function stSubjectMenuItems(s) {
   return [
-    { label: 'Open Progress', icon: 'chart-column', onSelect: () => void stOpenProgress(s.id) },
-    { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [s.subject.bankId] }) },
-    { label: 'Find Matches…', icon: 'paperclip', onSelect: () => void stUnitFindMatches(s.id) },
-    { separator: true },
+    { label: 'Open Papers', icon: 'files', onSelect: () => void stOpenPapers({ subjectId: s.id }) },
     ...(stPlansOfSubject(s.id).all.length ? [{ label: 'Open Plan', icon: 'calendar', onSelect: () => void stCmdOpenPlan(s.id) }] : []),
+    { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [s.subject.bankId] }) },
+    { separator: true },
     { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => void stCmdNewPlan(s.id) },
-    { separator: true },
-    { label: 'Open Units', icon: 'database', onSelect: () => void stOpenSubjectDatabase(s.subject.unitsDb) },
-    { label: 'Open Questions', icon: 'database', onSelect: () => void stOpenSubjectDatabase(s.subject.questionsDb) },
-    { label: 'Open Work Log', icon: 'database', onSelect: () => void stOpenSubjectDatabase(s.subject.logDb) },
-    { separator: true },
-    s.folded
-      ? { label: 'Show Units', icon: 'chevron-down', onSelect: () => void stSetSubjectFolded(s.id, false) }
-      : { label: 'Hide Units', icon: 'chevron-right', onSelect: () => void stSetSubjectFolded(s.id, true) },
+    { label: 'Export to a Database…', icon: 'database', onSelect: () => void stCmdExportToDatabase(s.id) },
     { separator: true },
     { label: 'Remove Subject…', icon: 'trash', danger: true, onSelect: () => void stRemoveSubjectFlow(s) },
   ];
 }
 
-/** Remove Subject…: asks first. Study forgets it; the page and the databases stay. */
+/** Remove Subject…: asks first. Study forgets it, with its papers and plans; a page or database he made from it stays. */
 async function stRemoveSubjectFlow(s) {
   const ok = await _api.window.showConfirmModal({
     message: `Remove the subject ${s.name}?`,
-    detail: 'Study forgets it, with the sessions over it. Its page, Units, Questions and Work Log stay exactly as they are.',
+    detail: 'Study forgets it, with its papers, its plans and the sessions over it. Your files, your notes pages and an exported database stay exactly as they are.',
     confirmLabel: 'Remove', danger: true,
   });
   if (!ok) return;
@@ -18842,15 +18177,16 @@ async function stPickSubject(arg, placeholder) {
   if (arg != null && arg !== '') return all.find((s) => s.id === Number(arg)) || all.find((s) => stSubjectSameName(s.name, arg)) || null;
   if (!all.length) { await _api.window.showInformationMessage('No subjects yet. New Subject… makes one.'); return null; }
   if (all.length === 1) return all[0];
-  const pick = await _api.window.showQuickPick(all.map((s) => ({ label: s.name, description: `${s.answered} of ${s.total}`, id: s.id })), { placeholder });
+  const pick = await _api.window.showQuickPick(all.map((s) => ({ label: s.name, id: s.id })), { placeholder });
   return pick ? all.find((s) => s.id === pick.id) || null : null;
 }
 
-/** Study a Subject…: the setup sheet on the subject, or on one of its units, or on that unit's questions in one state (`result`, from a bar of Progress). */
+/** Study a Subject…: the setup sheet on the subject, or on one of its papers (its id or its name), and on one state of their last result (a progress state). */
 async function stCmdStudySubject(arg, unit, result) {
   const s = await stPickSubject(arg, 'Study which subject?');
   if (!s) return null;
-  const named = unit ? s.units.find((u) => u.rowId === unit) || s.units.find((u) => stSubjectSameName(u.name, unit)) : null;
+  const papers = unit != null && unit !== '' ? await stRecPapers(s.id) : [];
+  const named = papers.find((p) => String(p.id) === String(unit)) || papers.find((p) => stSubjectSameName(p.name, unit)) || null;
   return stOpenSetup({ bankIds: [s.subject.bankId], ...(named ? { unit: named.name } : {}), ...(named && ST_PROGRESS_STATES.includes(result) ? { result } : {}) });
 }
 
@@ -18867,7 +18203,15 @@ async function stCmdSubjectActions(arg) {
   return null;
 }
 
-/** With no material to open the sheet on: the first subject, else Study's empty home. */
+/** What an older build's subject page, unit tab or Progress opened: Papers on the subject, with the paper named (its id, the row it came from, or its name) open. */
+async function stCmdOpenOldView(subject, unit) {
+  const named = subject != null && subject !== '';
+  const s = named ? stSubjectsShown().find((x) => x.id === Number(subject)) || stSubjectsShown().find((x) => stSubjectSameName(x.name, subject)) || null : null;
+  if (!s) return stOpenPapers({});
+  const papers = unit != null && unit !== '' ? await stRecPapers(s.id) : [];
+  const paper = papers.find((p) => String(p.id) === String(unit)) || papers.find((p) => p.srcRow && p.srcRow === String(unit)) || papers.find((p) => stSubjectSameName(p.name, unit)) || null;
+  return stOpenPapers({ subjectId: s.id, ...(paper ? { paperId: paper.id } : {}) });
+}
 
 /** The New Subject sheet on screen: its form, and what its Create does. */
 let _stSubjectSheet = null;
@@ -18915,9 +18259,9 @@ function stRefocusSubjectOpener() {
 }
 
 /**
- * New Subject…: the sheet. Given what the sheet would ask ({ name, folder,
- * questions, mapping }: the chat, a script, or the sheet's own
- * Create handing over its form), the subject is made without it.
+ * New Subject…: the sheet. Given what the sheet would ask ({ name, folder }:
+ * the chat, a script, or the sheet's own Create handing over its form), the
+ * subject is made without it, on the record.
  */
 async function stCmdNewSubject(arg) {
   if (!arg || typeof arg !== 'object') {
@@ -18926,7 +18270,7 @@ async function stCmdNewSubject(arg) {
     return stOpenPane({ view: 'newSubject' });
   }
   if (_stSubjectSheet && arg === _stSubjectSheet.form) return _stSubjectSheet.create();
-  return stCreateSubject({ name: arg.name, folder: arg.folder, questionsDb: arg.questions, mapping: arg.mapping || null });
+  return stCreateSubjectRecord({ name: arg.name, folder: arg.folder });
 }
 
 function registerSubjectCommands(context) {
@@ -18937,16 +18281,14 @@ function registerSubjectCommands(context) {
     ['study.subject.removeFolder', (f) => (_stSubjectSheet && typeof f === 'string' ? _stSubjectSheet.removeFolder(f) : undefined)],
     ['study.subject.placeFile', (rel) => (_stSubjectSheet && typeof rel === 'string' ? _stSubjectSheet.placeFile(rel) : undefined)],
     ['study.studySubject', (subject, unit, result) => stCmdStudySubject(subject, unit, result)],
-    ['study.openProgress', (subject, where) => stCmdOpenProgress(subject, where)],
     ['study.subjectActions', (subject) => stCmdSubjectActions(subject)],
-    ['study.openUnit', (subject, unit) => stCmdOpenUnit(subject, unit)],
+    // The subject's page, its Progress and a unit's tab are gone: what still calls them lands on Papers.
+    ['study.openSubject', (subject) => stCmdOpenOldView(subject)],
+    ['study.openProgress', (subject) => stCmdOpenOldView(subject)],
+    ['study.openUnit', (subject, unit) => stCmdOpenOldView(subject, unit)],
     ['study.discussUnit', (subject, unit) => stCmdDiscussUnit(subject, unit)],
-    ['study.unitActions', (subject, unit) => stCmdUnitActions(subject, unit)],
-    ['study.addNotesOrFiles', (subject, unit) => stCmdAddNotesOrFiles(subject, unit)],
-    ['study.openUnitItem', (subject, unit, key) => stCmdOpenUnitItem(subject, unit, key)],
-    ['study.removeUnitItem', (subject, unit, key) => stCmdRemoveUnitItem(subject, unit, key)],
+    ['study.exportToDatabase', (arg) => stCmdExportToDatabase(arg)],
     ['study.newPlan', (arg) => stCmdNewPlan(arg)],
-    ['study.findMatches', async (subject) => { const s = await stPickSubject(subject, 'Find matches for which subject?'); return s ? stUnitFindMatches(s.id) : false; }],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }
@@ -18979,17 +18321,11 @@ async function stWorkspaceFolders() {
 }
 
 async function renderNewSubject(host, route, ctx) {
-  const door = stSubjectDoor();
-  if (!door) {
-    _api.ui.createEmptyState(host, { icon: 'database', headline: 'Subjects need canvas databases.', hint: 'This version of Parallx does not offer them to Study.', action: { label: 'Close', command: ST_CLOSE_TAB } });
-    return;
-  }
-  const offered = await stSubjectDatabasesOffered();
   const workspaceFolders = await stWorkspaceFolders();
   const documents = await stWorkspaceDocuments();
   if (ctx.disposed()) return;
   // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folders: [], questions: '', columns: [], mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
+  const st = { name: '', folders: [], busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
   const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
     removeFolder: async (f) => {
       const i = st.folders.indexOf(f);
@@ -19004,7 +18340,7 @@ async function renderNewSubject(host, route, ctx) {
   _stSubjectSheet = sheetActions;
   ctx.add({ dispose: () => { if (_stSubjectSheet === sheetActions) _stSubjectSheet = null; if (st.made) _stSubjectOpener = null; } });
 
-  const { sheet, bd } = stSheetFrame(host, ctx, 'A page with its units, questions and work log.', { title: 'New Subject' });
+  const { sheet, bd } = stSheetFrame(host, ctx, 'Its papers, in the syllabus\'s order, with their files. Kept in Study; no page is made.', { title: 'New Subject' });
   bd.classList.add('st-subj');
   let seq = 0;
   const field = (label, { hint = '' } = {}) => {
@@ -19219,49 +18555,13 @@ async function renderNewSubject(host, route, ctx) {
     }
   }
 
-  // Questions, and the columns of a database he already has.
-  const dbItems = (first) => [{ value: '', label: first }, ...offered.map((d) => ({ value: d.id, label: String(d.title || 'Untitled') }))];
-  const questions = _api.ui.createSelect(field('Questions'), { id: 'study.subject.questions', label: 'Questions', items: dbItems('New database'), value: '', onChange: (v) => void chooseQuestions(v) });
-  ctx.add(questions);
-  const mapHost = _api.ui.createBlock(bd, 'div', { className: 'st-subj__map' });
-  mapHost.hidden = true;
-  let mapSelects = [];
-  const clearMap = () => { for (const s of mapSelects) s.dispose(); mapSelects = []; mapHost.replaceChildren(); mapHost.hidden = true; };
-  ctx.add({ dispose: () => { for (const s of mapSelects) s.dispose(); } });
-
-  async function chooseQuestions(id) {
-    st.questions = id;
-    st.mapping = null;
-    clearMap();
-    say('');
-    if (!id) return;
-    let info = null;
-    try { info = await door.get(id); } catch { info = null; }
-    if (ctx.disposed() || st.questions !== id) return;
-    if (!info) { say('That database is no longer there.'); return; }
-    st.columns = info.columns.filter((c) => c.type !== 'title');
-    st.mapping = stSubjectGuessMapping(info.columns);
-    const head = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__maphd' });
-    _api.ui.createBlock(head, 'span', { className: 'st-subj__mapt', text: 'Its columns' });
-    _api.ui.createBlock(head, 'span', { className: 'st-subj__hint', text: 'The database is used where it is. Only a column it lacks is added; your rows stay as they are.' });
-    const grid = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__grid' });
-    const items = [...st.columns.map((c) => ({ value: c.name, label: c.name })), { value: ST_SUBJECT_ADD, label: 'Add a column' }];
-    for (const role of ST_SUBJECT_ROLES) {
-      const pair = _api.ui.createBlock(grid, 'div', { className: 'st-subj__pair' });
-      _api.ui.createBlock(pair, 'span', { className: 'st-row__lab', text: ST_SUBJECT_ROLE_LABELS[role] });
-      mapSelects.push(_api.ui.createSelect(pair, { id: `study.subject.map.${role}`, label: ST_SUBJECT_ROLE_LABELS[role], items, value: st.mapping[role] || ST_SUBJECT_ADD,
-        onChange: (v) => { st.mapping[role] = v === ST_SUBJECT_ADD ? '' : v; say(''); } }));
-    }
-    mapHost.hidden = false;
-  }
-
   // Footer: what is wrong (when something is), Cancel, Create.
   const ft = _api.ui.createBlock(sheet, 'div', { className: 'st-sheet__ft' });
   const problem = _api.ui.createBlock(ft, 'div', { className: 'st-subj__problem', attrs: { role: 'alert' } });
   const say = (text) => { problem.textContent = text; };
   const acts = _api.ui.createBlock(ft, 'span', { className: 'st-sheet__acts' });
   _api.ui.createButton(acts, { id: 'study.subject.cancel', label: 'Cancel', kind: 'ghost', command: ST_CLOSE_TAB });
-  const createBtn = _api.ui.createButton(acts, { id: 'study.subject.create', label: 'Create', icon: 'plus', kind: 'primary', title: 'Make the page and its databases.', command: 'study.newSubject', args: [st] });
+  const createBtn = _api.ui.createButton(acts, { id: 'study.subject.create', label: 'Create', icon: 'plus', kind: 'primary', title: 'Make the subject in Study, with its papers and their files.', command: 'study.newSubject', args: [st] });
 
   async function create() {
     if (st.busy) return;
@@ -19269,22 +18569,16 @@ async function renderNewSubject(host, route, ctx) {
     if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
     if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
     if (st.placing) { say('The folders are still being read. Try again in a moment.'); return; }
-    if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
-    if (st.mapping) {
-      const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);
-      const twice = picked.find((c, i) => picked.indexOf(c) !== i);
-      if (twice) { say(`${twice} is chosen twice. A column can stand for one thing.`); return; }
-    }
     st.busy = true;
     createBtn.disabled = true;
     say('');
     try {
-      const subject = await stCreateSubject({ name: title, folder: st.folders[0] || '', questionsDb: st.questions, mapping: st.mapping,
+      const subject = await stCreateSubjectRecord({ name: title, folder: st.folders[0] || '',
         syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null });
       st.made = true;
       await ctx.closeTab();
-      // What was made, on screen: the subject's page, with its databases under it.
-      try { if (subject.pageId) await _api.commands.executeCommand('canvas.openPage', subject.pageId); } catch { /* the sidebar shows it all the same */ }
+      // What was made, on screen: the subject's papers.
+      await stOpenPapers({ subjectId: subject.id });
     } catch (err) {
       st.busy = false;
       createBtn.disabled = false;
@@ -19302,280 +18596,504 @@ async function renderNewSubject(host, route, ctx) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 63: PROGRESS — the tab
+// SECTION 62: PAPERS — Study's view by paper, on Study's own record
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// One tab per subject ('progress-<subjectId>', titled "<Subject> Progress"):
-// the subject's totals per kind, then a row for every unit in the Units
-// order with one bar per kind of work. Each bar is the kit's stacked bar
-// (api.ui.createStackedBar), never Study's own: green, yellow, red and the
-// rest, with "N of M" beside it. A part of a Questions bar starts the unit's
-// setup on the questions in that state; a part of a tool's bar opens that
-// tool on those items when the tool offers it. Under the rows, what a tool
-// has that matched no unit. The tab redraws when a count changes (Study's
-// own data, or a provider's event), only if what it shows differs, and the
-// control that had the focus has it again. The arithmetic is
-// 14-progress-model.js; the providers are 28-progress.js.
+// One place of Study's one tab ('papers'), beside Home and Plan. On the left,
+// every paper of the subject in the syllabus's order under its section, each
+// saying where it stands (from the plan's tasks, as Home's "So far" counts)
+// and when it is next planned; on the right, the paper open: the same card
+// Home shows (its name and its doors, 61-paper-card.js), and what it still
+// lacks offered as buttons (Attach Guide…, Make Notes Page…). Under them the
+// whole exam's files, each opening its file.
+//
+// Everything is read from and written to the record (st_papers,
+// st_paper_files, st_tasks): a paper added, renamed, removed (with Undo),
+// moved (its menu, Alt+Arrow, a drag), a file attached as its guide or its
+// source, its guide's pages, its notes page made or attached. Only "Make
+// Notes Page" makes a canvas page, and Export to a Database… (27-export.js)
+// a database, when he asks. The model of it is 18-papers-model.js.
 
-/** Progress is in order unless he chose weakest first (the setting study.progressSort). */
-function stProgressSort() {
-  return cfg('progressSort', 'order') === 'weakest' ? 'weakest' : 'order';
+/** Open Papers: on a subject (its id, or { subjectId, paperId }), with a paper open when one is named. */
+async function stOpenPapers(arg) {
+  const a = arg && typeof arg === 'object' ? arg : { subjectId: arg };
+  let subjectId = Number(a.subjectId) || 0;
+  const paperId = Number(a.paperId) || 0;
+  if (paperId && !subjectId) { const p = await stRecPaper(paperId); subjectId = p ? p.subjectId : 0; }
+  return stOpenPane({ view: 'papers', ...(subjectId ? { subjectId } : {}), ...(paperId ? { paperId } : {}) });
 }
 
-/** Remember the order he chose, for every Progress tab and the next start. */
-function stProgressSetSort(value) {
-  try {
-    const config = _api.workspace.getConfiguration('study');
-    if (config && typeof config.update === 'function') return Promise.resolve(config.update('progressSort', value)).catch(() => {});
-  } catch { /* a host that keeps no settings: the choice lasts while the tab does */ }
-  return Promise.resolve();
-}
-
-/** Open Progress…: a subject's Progress tab. With `where` ({ provider, groups, state }) it opens that tool on the items behind one part of a bar instead. */
-async function stCmdOpenProgress(arg, where) {
-  if (where && typeof where === 'object' && where.provider) return stProgressOpenItems(where.provider, where.groups, where.state);
-  const s = await stPickSubject(arg, 'Progress of which subject?');
-  if (!s) return null;
-  return stOpenProgress(s.id);
-}
-
-/** The subject whose Progress tab was just asked for and has not taken the focus yet (0: none). */
-let _stProgressFocusFor = 0;
-
-/** Open a subject's Progress tab and put the focus in it: whoever asked by keyboard (the palette, a menu) goes on from the tab, not from where they were. */
-async function stOpenProgress(subjectId) {
-  // A place: the core puts the keys on its title.
-  if (stPlacesOn()) return stOpenPane({ view: 'progress', subjectId });
-  _stProgressFocusFor = Number(subjectId) || 0;
-  const opened = await stOpenPane({ view: 'progress', subjectId });
-  // A tab that was already open is not drawn again: it takes the focus here. A new one takes it when it is drawn.
-  const page = Array.from(document.querySelectorAll('.st-prog')).find((n) => n.isConnected && n.dataset.subjectId === String(subjectId));
-  if (page) stProgressTakeFocus(subjectId, page.closest('.st-root'));
-  return opened;
-}
-
-/** The focus into the pane of the Progress tab that was asked for, once: as Study's other views take it. A tab drawn for any other reason takes none. */
-function stProgressTakeFocus(subjectId, root) {
-  if (!root || _stProgressFocusFor !== Number(subjectId)) return;
-  _stProgressFocusFor = 0;
-  if (!root.contains(document.activeElement)) root.focus();
-}
-
-/** The parts of a kit bar for `counts`. `act(state, i)` gives a part's command, or nothing for a plain part. */
-function stProgressParts(owner, kind, counts, words, { idBase = '', act = null, action = '' } = {}) {
-  return ST_PROGRESS_STATES.map((state, i) => {
-    const word = stProgressWord(words, state);
-    const run = act ? act(state, i) : null;
-    const said = `${word.charAt(0).toUpperCase()}${word.slice(1)}: ${counts[i]}`;
-    return {
-      state, count: counts[i],
-      label: stProgressPartName(owner, kind, word, counts[i], run ? action : ''),
-      // The row and the column already say whose bar it is: the tooltip is the state and its count.
-      title: run ? `${said}. ${action}` : said,
-      ...(run ? { id: `${idBase}.${state}`, command: run.command, args: run.args } : {}),
-    };
-  });
+/** The subject Papers shows when none is named: the one of the soonest plan to come, else the first. */
+async function stPapersSubjectNow(subjects, today) {
+  const plans = await stRecPlans();
+  const plan = plans.find((p) => p.exam >= today) || plans[plans.length - 1] || null;
+  return (plan && subjects.find((s) => s.id === Number(plan.subjectId))) || subjects[0] || null;
 }
 
 /**
- * Where the minutes came from: a table of the Work Log's minutes by kind, for
- * today and for this week (Monday to Sunday), each time with its unit. It is
- * read from the Work Log's rows alone, so a row he changes changes it.
+ * Everything Papers draws, read now: { state: 'noSubject' } or { state:
+ * 'papers', subject, others, plan, papers, tasks, files, hoursWeek }.
  */
-function stProgressTimeWorked(into, worked, subject) {
-  const ui = _api.ui;
-  const head = ui.createBlock(into, 'div', { className: 'st-prog__timehd' });
-  ui.createSectionLabel(head, 'Time worked');
-  ui.createBlock(head, 'span', { className: 'st-sp' });
-  ui.createButton(head, { id: 'study.progress.openWorkLog', label: 'Open Work Log', icon: 'database', kind: 'ghost', size: 'sm', command: 'canvas.openPage', args: [subject.logDb] });
-  if (!worked.rows.length) {
-    ui.createBlock(into, 'div', { className: 'st-prog__timenone', text: 'No time in the Work Log this week. Minutes from sessions, problems, cards, reading and discussion show here by kind.' });
-    return;
-  }
-  const table = ui.createBlock(into, 'table', { className: 'st-prog__timetable' });
-  ui.createBlock(table, 'caption', { className: 'px-visually-hidden', text: 'Time worked by kind' });
-  const top = ui.createBlock(ui.createBlock(table, 'thead'), 'tr');
-  ui.createBlock(top, 'th', { text: 'Kind', attrs: { scope: 'col' } });
-  ui.createBlock(top, 'th', { text: 'Today', attrs: { scope: 'col' } });
-  ui.createBlock(top, 'th', { text: 'This week', attrs: { scope: 'col' } });
-  const rows = ui.createBlock(table, 'tbody');
-  const line = (name, today, week, className = '') => {
-    const tr = ui.createBlock(rows, 'tr', className ? { className } : {});
-    ui.createBlock(tr, 'th', { text: name, attrs: { scope: 'row' } });
-    ui.createBlock(tr, 'td', { text: stWorkTimeWords(today) });
-    ui.createBlock(tr, 'td', { text: stWorkTimeWords(week) });
+async function stPapersLoad(subjectId, today) {
+  const subjects = await db.all('SELECT id, name, bank_id FROM st_subjects ORDER BY created_at, id');
+  if (!subjects.length) return { state: 'noSubject' };
+  const s = subjects.find((x) => x.id === Number(subjectId)) || (await stPapersSubjectNow(subjects, today));
+  const plan = await stRecPlanOfSubject(s.id, today);
+  return {
+    state: 'papers',
+    subject: { id: s.id, name: s.name, bankId: s.bank_id || 0 },
+    others: subjects.filter((x) => x.id !== s.id).map((x) => ({ id: x.id, name: x.name })),
+    plan,
+    papers: await stRecPapers(s.id),
+    tasks: plan ? await stRecTasksBetween(plan.id) : [],
+    files: await stRecFilesOfSubject(s.id),
+    hoursWeek: plan ? await stRecHoursThisWeek(plan.id, today) : 0,
   };
-  for (const r of worked.rows) line(r.name, r.today, r.week);
-  line('Total', worked.today, worked.week, 'st-prog__timesum');
-  ui.createBlock(into, 'div', { className: 'st-prog__timenote', text: 'From the Work Log, Monday to Sunday. The plan counts the same minutes as Done.' });
 }
 
-async function renderProgress(host, route, ctx) {
-  const subjectId = Number(route.subjectId) || 0;
-  const ui = _api.ui;
-  const page = ui.createBlock(host, 'div', { className: 'st-prog', attrs: { 'data-subject-id': String(subjectId) } });
-  const inner = ui.createBlock(page, 'div', { className: 'st-prog__in' });
-  const shownNow = () => stSubjectsShown().find((s) => s.id === subjectId) || null;
-  const first = shownNow();
-  const st = _stSubjects.get(subjectId);
-  if (!first || !st) {
-    // A tab that came back with the app is drawn before Study has read its subjects: it waits for this one, and says so only when Study does not have it at all.
-    ctx.add(onDataChanged(() => { if (shownNow() && _stSubjects.get(subjectId)) ctx.rerender(); }));
-    const kept = await db.get('SELECT id FROM st_subjects WHERE id = ?', [subjectId]).catch(() => null);
-    if (!kept && !ctx.disposed()) ui.createEmptyState(inner, { icon: 'graduation-cap', headline: 'This subject is no longer in Study.', hint: 'It was removed. Its page and its databases are where they were.', action: { label: 'Close', command: ST_CLOSE_TAB } });
-    return;
+// ── What he does to a paper, on the record ──────────────────────────────────
+
+/** Add Paper: the name asked for (or given), the paper put after every other. */
+async function stPapersAdd(subjectId, given) {
+  const sid = Number(subjectId) || 0;
+  if (!sid) return 0;
+  const name = String(given ?? (await _api.window.showInputBox({ prompt: 'The new paper\'s name', placeholder: 'For example, Friedland (2010)' })) ?? '').trim();
+  if (!name) return 0;
+  const all = await stRecPapers(sid, { removed: true });
+  if (all.some((p) => !p.removed && stSubjectSameName(p.name, name))) { void _api.window.showInformationMessage(`${name} is already a paper of the subject.`); return 0; }
+  const res = await db.run('INSERT INTO st_papers (subject_id, name, section, ord, created_at) VALUES (?, ?, \'\', ?, ?)', [sid, name, stPaperOrdAfter(all), stNow()]);
+  stRecordChanged('papers');
+  stSay(`${name} added.`);
+  return Number(res.lastInsertRowid) || 0;
+}
+
+/** Rename…: the same paper (its tasks, files and notes) under the name typed. */
+async function stPapersRename(paperId, given) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const name = String(given ?? (await _api.window.showInputBox({ prompt: `Rename ${paper.name}`, value: paper.name })) ?? '').trim();
+  if (!name || name === paper.name) return false;
+  const live = await stRecPapers(paper.subjectId);
+  if (live.some((p) => p.id !== paper.id && stSubjectSameName(p.name, name))) { void _api.window.showInformationMessage(`${name} is already a paper of the subject.`); return false; }
+  await db.run('UPDATE st_papers SET name = ? WHERE id = ?', [name, paper.id]);
+  stRecordChanged('papers');
+  stSay(`${paper.name} renamed ${name}.`);
+  return true;
+}
+
+/** Remove: the paper is taken off Papers (its tasks and files are kept); Undo puts it back where it was. */
+async function stPapersRemove(paperId) {
+  const paper = await stRecPaper(paperId);
+  if (!paper || paper.removed) return false;
+  await db.run('UPDATE st_papers SET removed = 1 WHERE id = ?', [paper.id]);
+  stRecordChanged('papers');
+  stSay(`${paper.name} removed.`);
+  _api.ui.showUndoToast({
+    message: `${paper.name} removed`,
+    undo: async () => { await db.run('UPDATE st_papers SET removed = 0 WHERE id = ?', [paper.id]); stRecordChanged('papers'); stSay(`${paper.name} put back.`); },
+  });
+  return true;
+}
+
+/** A paper moved within its section: `by` places (-1 up, 1 down), or to place `to` of the section. */
+async function stPapersMove(paperId, { by = 0, to = null } = {}) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const group = stPaperSections(await stRecPapers(paper.subjectId)).find((g) => g.papers.some((p) => p.id === paper.id));
+  if (!group) return false;
+  const from = group.papers.findIndex((p) => p.id === paper.id);
+  const changes = stPaperReorder(group.papers, from, to === null ? from + by : Number(to));
+  if (!changes.length) return false;
+  await db.runAll(changes.map((c) => ({ sql: 'UPDATE st_papers SET ord = ? WHERE id = ?', params: [c.ord, c.id] })));
+  stRecordChanged('papers');
+  return true;
+}
+
+/** The kinds of file a paper is given here, as a person names them. */
+const ST_PAPERS_FILE_KINDS = { guide: 'Guide', source: 'Source' };
+
+/** Attach Guide… or Attach Source…: a file of the workspace picked; it takes the place of the one before. */
+async function stPapersAttach(paperId, kind, givenPath) {
+  const paper = await stRecPaper(paperId);
+  if (!paper || !ST_PAPERS_FILE_KINDS[kind]) return false;
+  let path = String(givenPath || '');
+  let label = path ? path.split('/').pop() : '';
+  if (!path) {
+    const files = (await stUnitCandidates()).filter((c) => c.item.kind === 'file');
+    if (!files.length) { void _api.window.showInformationMessage('No files in the workspace to attach.'); return false; }
+    const pick = await _api.window.showQuickPick(files.map((c) => ({ label: c.label, description: c.where, key: c.key })), { placeholder: `Which file is the ${kind} of ${paper.name}?`, matchOnDescription: true });
+    const c = pick && !Array.isArray(pick) ? files.find((x) => x.key === pick.key) : null;
+    if (!c) return false;
+    path = c.item.rel || c.item.abs;
+    label = c.label;
   }
-  const subject = st.subject;
-  const slug = (v) => (typeof ui.sceneSlug === 'function' ? ui.sceneSlug(String(v)) : String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-  ui.createPageHeader(inner, {
-    title: `${subject.name} Progress`,
-    more: [
-      { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [subject.bankId] }) },
-      { separator: true },
-      { label: 'Open Units', icon: 'database', onSelect: () => void stOpenSubjectDatabase(subject.unitsDb) },
-      { label: 'Open Questions', icon: 'database', onSelect: () => void stOpenSubjectDatabase(subject.questionsDb) },
-    ],
-  });
-  const body = ui.createBlock(inner, 'div', { className: 'st-prog__body' });
-  const top = ui.createBlock(body, 'div', { className: 'st-prog__top' });
-  // Where the subject's minutes came from, today and this week, read from its Work Log.
-  const time = ui.createBlock(body, 'section', { className: 'st-prog__time', attrs: { 'aria-label': 'Time worked' } });
-  const bar = ui.createBlock(body, 'div', { className: 'st-prog__bar' });
-  ui.createSectionLabel(bar, 'Units');
-  ui.createBlock(bar, 'span', { className: 'st-sp' });
-  let sort = stProgressSort();
-  const order = ui.createSegmented(bar, {
-    id: 'study.progress.sort', ariaLabel: 'Order of the units', value: sort,
-    items: [{ value: 'order', label: 'In Order' }, { value: 'weakest', label: 'Weakest First' }],
-    onChange: (value) => { sort = value === 'weakest' ? 'weakest' : 'order'; void stProgressSetSort(sort); paint(); },
-  });
-  ctx.add(order);
-  const list = ui.createBlock(body, 'div', { className: 'st-prog__list' });
-  const under = ui.createBlock(body, 'div', { className: 'st-prog__under' });
+  // One file of each kind: the one before gives way (and the same file held as another kind moves here).
+  const had = await db.all('SELECT id FROM st_paper_files WHERE subject_id = ? AND paper_id = ? AND (kind = ? OR (path = ? AND page_id = \'\'))', [paper.subjectId, paper.id, kind, path]);
+  await db.runAll([
+    ...had.map((f) => ({ sql: 'DELETE FROM st_paper_files WHERE id = ?', params: [f.id] })),
+    { sql: 'INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, ?, ?, \'\', ?, 0, ?)', params: [paper.subjectId, paper.id, kind, path, label, kind === 'guide' ? 0 : 1] },
+  ]);
+  stRecordChanged('files');
+  stSay(`${label} attached as the ${kind} of ${paper.name}.`);
+  return true;
+}
 
-  let bars = [];
-  let drawn = '';
-  // Columns while each kind has room for a bar with its count (four parts a finger can press, and "N of M"); stacked under the name when not.
-  let kinds = 0;
-  const fit = () => { const w = list.clientWidth; list.classList.toggle('st-prog__list--stacked', w > 0 && w < 200 * (kinds + 1)); };
-  if (typeof ResizeObserver === 'function') { const seen = new ResizeObserver(fit); seen.observe(list); ctx.add({ dispose: () => seen.disconnect() }); }
-  const clear = () => { for (const b of bars) b.dispose(); bars = []; top.replaceChildren(); time.replaceChildren(); list.replaceChildren(); under.replaceChildren(); };
-  const stacked = (into, options) => { const b = ui.createStackedBar(into, options); bars.push(b); return b; };
-  /** One kind's bar with its "N of M": the cell of a row, or a line of the totals. */
-  const cell = (into, kindName, options, counts) => {
-    const box = ui.createBlock(into, 'div', { className: 'st-prog__cell' });
-    ui.createBlock(box, 'span', { className: 'st-prog__kind', text: kindName });
-    stacked(box, options);
-    ui.createBlock(box, 'span', { className: 'st-prog__n', text: stProgressCountText(counts) });
-    return box;
+/** The guide's pages: on its file and on the paper, so a reading is cut to them. */
+async function stPapersSetPages(paperId, pages) {
+  const n = Math.max(0, Math.floor(Number(pages) || 0));
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  await db.runAll([
+    { sql: 'UPDATE st_papers SET guide_pages = ? WHERE id = ?', params: [n, paper.id] },
+    { sql: 'UPDATE st_paper_files SET pages = ? WHERE paper_id = ? AND kind = \'guide\'', params: [n, paper.id] },
+  ]);
+  stRecordChanged('files');
+  stSay(`${paper.name}: ${n} ${n === 1 ? 'page' : 'pages'}.`);
+  return true;
+}
+
+/** Make Notes Page: a canvas page named for the paper, made now and kept as its notes. */
+async function stPapersMakeNotes(paperId) {
+  const paper = await stRecPaper(paperId);
+  const door = stSubjectDoor();
+  if (!paper) return false;
+  if (!door) { void _api.window.showInformationMessage('Pages cannot be made here: the canvas is not running.'); return false; }
+  const page = await door.createPage({ title: paper.name });
+  await db.run('UPDATE st_papers SET notes_page_id = ? WHERE id = ?', [String(page.id), paper.id]);
+  stRecordChanged('papers');
+  stSay(`A notes page for ${paper.name} made.`);
+  return true;
+}
+
+/** Attach Notes Page…: a page he already has, picked, kept as the paper's notes. */
+async function stPapersAttachNotes(paperId, givenPageId) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  let pageId = String(givenPageId || '');
+  if (!pageId) {
+    const pages = (await stUnitCandidates()).filter((c) => c.item.kind === 'page');
+    if (!pages.length) { void _api.window.showInformationMessage('No pages to attach yet.'); return false; }
+    const pick = await _api.window.showQuickPick(pages.map((c) => ({ label: c.label, description: c.where, key: c.key })), { placeholder: `Which page holds your notes on ${paper.name}?`, matchOnDescription: true });
+    const c = pick && !Array.isArray(pick) ? pages.find((x) => x.key === pick.key) : null;
+    if (!c) return false;
+    pageId = String(c.item.id);
+  }
+  await db.run('UPDATE st_papers SET notes_page_id = ? WHERE id = ?', [pageId, paper.id]);
+  stRecordChanged('papers');
+  stSay(`Notes page attached to ${paper.name}.`);
+  return true;
+}
+
+/** Open a file of the whole exam (or any paper's), by its id in the record. */
+async function stPapersOpenFile(fileId) {
+  const r = await db.get('SELECT * FROM st_paper_files WHERE id = ?', [Number(fileId) || 0]);
+  const opened = r ? await stPaperOpenFile(stRecFileOf(r)).catch(() => false) : false;
+  if (!opened) await _api.window.showInformationMessage('Nothing to open here any more: the file is gone.');
+  return opened;
+}
+
+/** A paper's actions, in Title Case, for its More Actions menu, its right-click and Shift+F10. */
+function stPaperMenuItems(paper, place) {
+  const run = (what) => () => void _api.commands.executeCommand('study.papers.action', paper.id, what);
+  return [
+    { label: 'Rename…', icon: 'pencil', onSelect: run('rename') },
+    { label: 'Move Up', icon: 'arrow-up', disabled: !place || place.first, onSelect: run('up') },
+    { label: 'Move Down', icon: 'arrow-down', disabled: !place || place.last, onSelect: run('down') },
+    { separator: true },
+    { label: 'Attach Guide…', icon: 'book-open', onSelect: run('attachGuide') },
+    { label: 'Attach Source…', icon: 'file-text', onSelect: run('attachSource') },
+    { label: 'Make Notes Page', icon: 'file-plus', onSelect: run('makeNotes') },
+    { label: 'Attach Notes Page…', icon: 'link', onSelect: run('attachNotes') },
+    { separator: true },
+    { label: 'Study…', icon: 'px-study', onSelect: run('study') },
+    { label: 'Discuss in Chat', icon: 'message-square', onSelect: run('discuss') },
+    { separator: true },
+    { label: 'Remove', icon: 'trash-2', danger: true, onSelect: run('remove') },
+  ];
+}
+
+/** Where a paper is in its section: { first, last }. */
+async function stPaperPlace(paper) {
+  const group = stPaperSections(await stRecPapers(paper.subjectId)).find((g) => g.papers.some((p) => p.id === paper.id));
+  if (!group) return null;
+  const i = group.papers.findIndex((p) => p.id === paper.id);
+  return { first: i === 0, last: i === group.papers.length - 1 };
+}
+
+/** A paper's menu, at its More Actions button on screen, else at its row, else as a pick. */
+async function stPapersMenu(paperId) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const items = stPaperMenuItems(paper, await stPaperPlace(paper));
+  const shown = (id) => Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === id && n.getClientRects().length);
+  const at = shown(`study.papers.more.${paper.id}`) || shown(`study.papers.row.${paper.id}`);
+  if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
+  const pick = await _api.window.showQuickPick(items.filter((i) => !i.separator && !i.disabled).map((i) => ({ label: i.label })), { placeholder: paper.name });
+  const chosen = pick && !Array.isArray(pick) ? items.find((i) => i.label === pick.label) : null;
+  if (chosen) chosen.onSelect();
+  return !!chosen;
+}
+
+/** One action on a paper, by name: what the buttons, the menu and the keys run. */
+/** The Papers pages on screen, each with the way it shows one of its papers ({ show(id) → whether it holds the paper }). */
+const _stPapersPages = new Set();
+
+/** Show a paper: on a Papers page that holds it, else Papers opened on it. */
+async function stPapersShow(id) {
+  let shown = false;
+  for (const pg of _stPapersPages) if (pg.show(id)) shown = true;
+  return shown || stOpenPapers({ paperId: id });
+}
+
+async function stPapersAction(paperId, what, value) {
+  const id = Number(paperId) || 0;
+  if (!id) return undefined;
+  switch (what) {
+    case 'show': return stPapersShow(id);
+    case 'rename': return stPapersRename(id, value);
+    case 'remove': return stPapersRemove(id);
+    case 'up': return stPapersMove(id, { by: -1 });
+    case 'down': return stPapersMove(id, { by: 1 });
+    case 'to': return stPapersMove(id, { to: Number(value) || 0 });
+    case 'attachGuide': return stPapersAttach(id, 'guide', value);
+    case 'attachSource': return stPapersAttach(id, 'source', value);
+    case 'pages': return stPapersSetPages(id, value);
+    case 'makeNotes': return stPapersMakeNotes(id);
+    case 'attachNotes': return stPapersAttachNotes(id, value);
+    case 'menu': return stPapersMenu(id);
+    case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
+    case 'study': {
+      const p = await stRecPaper(id);
+      const s = p ? await db.get('SELECT bank_id FROM st_subjects WHERE id = ?', [p.subjectId]) : null;
+      return s && s.bank_id ? stOpenSetup({ bankIds: [s.bank_id], unit: p.name }) : false;
+    }
+    default: return undefined;
+  }
+}
+
+function registerPapers(context) {
+  for (const [name, handler] of [
+    ['study.openPapers', (arg) => stOpenPapers(arg)],
+    ['study.papers.add', (subjectId, name) => stPapersAdd(subjectId, name)],
+    ['study.papers.action', (paperId, what, value) => stPapersAction(paperId, String(what || ''), value)],
+    ['study.papers.openFile', (fileId) => (fileId ? stPapersOpenFile(fileId) : undefined)],
+  ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
+}
+
+// ── The page ────────────────────────────────────────────────────────────────
+
+async function renderPapers(host, route, ctx) {
+  let data = null;
+  /** The paper open on the right (0: the one planned soonest). */
+  let openId = route && route.paperId ? Number(route.paperId) || 0 : 0;
+  let today = stPlanToday();
+
+  const page = _api.ui.createBlock(host, 'div', { className: 'st-home st-papers' });
+  const inner = _api.ui.createBlock(page, 'div', { className: 'st-home__in' });
+  const p = stPageParts(ctx, page, inner, () => data);
+  const { ui, block, part, run } = p;
+  const head = block(inner, 'st-home__head');
+  ui.createPageHeader(head, { title: 'Papers', front: true });
+  const empty = block(inner, 'st-home__empty');
+  const main = block(inner, 'st-papers__main');
+  const listCol = block(main, 'st-papers__list', { tag: 'nav', attrs: { 'aria-label': 'Papers of the subject' } });
+  const detail = block(main, 'st-papers__detail', { attrs: { role: 'region', 'aria-label': 'The paper open' } });
+  const whole = block(inner, 'st-papers__whole', { attrs: { role: 'region', 'aria-label': 'For the whole exam' } });
+  for (const n of [empty, main, whole]) n.hidden = true;
+  [head, main, whole].forEach((n, i) => { n.classList.add('px-settle'); n.style.setProperty('--px-i', String(i)); });
+
+  let reorders = [];
+  let card = null;
+  let pagesField = null;
+  const dropReorders = () => { for (const r of reorders) r.dispose(); reorders = []; };
+  ctx.add({ dispose: () => { dropReorders(); if (card) card.dispose(); if (pagesField) pagesField.dispose(); } });
+
+  const live = () => (data && data.papers) || [];
+  const openPaper = () => live().find((x) => x.id === openId) || null;
+  /** The paper open when none was asked for: the one planned soonest from today, else the first. */
+  const soonest = () => {
+    const next = live().map((x) => ({ x, n: stPaperNext(x.id, data.tasks, today) })).filter((y) => y.n && !y.n.behind).sort((a, b) => (a.n.date < b.n.date ? -1 : a.n.date > b.n.date ? 1 : 0));
+    return next.length ? next[0].x.id : live().length ? live()[0].id : 0;
   };
-  const says = (headline, hint, action) => {
-    clear();
-    bar.hidden = true;
-    ui.createEmptyState(top, { icon: 'chart-column', headline, hint, ...(action ? { action } : {}) });
+  const rowButtons = () => Array.from(listCol.querySelectorAll('.st-papers__pick'));
+
+  /** Mark the paper open: its row current, the only one in the Tab order. */
+  const markOpen = () => {
+    for (const b of rowButtons()) {
+      const on = Number(b.getAttribute('data-paper-id')) === openId;
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+      b.tabIndex = on ? 0 : -1;
+      b.closest('.st-papers__row').classList.toggle('st-papers__row--open', on);
+    }
+    if (openId && !rowButtons().some((b) => b.tabIndex === 0) && rowButtons()[0]) rowButtons()[0].tabIndex = 0;
   };
 
-  function paint() {
-    if (ctx.disposed()) return;
-    const s = shownNow();
-    if (!s) { ctx.rerender(); return; }
-    const view = s.problem || !s.ready ? null : stProgressOfSubject(subjectId);
-    const live = _stSubjects.get(subjectId);
-    const worked = view && live && subject.logDb ? stWorkBreakdown(live.logRows || [], stPlanToday(), stPlanLocalDate) : null;
-    const byUnit = view && live && subject.logDb ? stWorkByUnit(live.logRows || []) : new Map();
-    const key = JSON.stringify([s.problem, s.ready, sort, view, worked, [...byUnit]]);
-    if (key === drawn) return;
-    drawn = key;
-    const focused = body.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
-    const scroll = page.scrollTop;
-    if (s.problem) {
-      const inTrash = /in the Trash/.test(s.problem);
-      says(s.problem, inTrash ? 'Restore it from the Trash and its progress is here again, as it was.' : 'Study has nothing to count without it. Remove the subject, or put the database back.');
-      return;
-    }
-    if (!view) { clear(); bar.hidden = true; return; }
-    if (!view.kinds.length) {
-      says('No questions yet.', 'Add rows to its Questions database, each with its unit, and the units show here as bars.', { id: 'study.progress.openQuestions', label: 'Open Questions', icon: 'database', command: 'canvas.openPage', args: [subject.questionsDb] });
-      return;
-    }
-    clear();
-    bar.hidden = false;
-    order.value = sort;
+  const choose = (id, { focus = false } = {}) => {
+    if (!live().some((x) => x.id === id)) return false;
+    openId = id;
+    draw();
+    if (focus) { const b = rowButtons().find((x) => Number(x.getAttribute('data-paper-id')) === id); if (b) b.focus(); }
+    return true;
+  };
+  // Its rows run the command that shows a paper (study.papers.action 'show'); this page is where it lands.
+  const shownHere = { show: (id) => choose(Number(id) || 0, { focus: true }) };
+  _stPapersPages.add(shownHere);
+  ctx.add({ dispose: () => { _stPapersPages.delete(shownHere); } });
 
-    // The subject's totals, one line per kind, and the legend in words.
-    const totals = ui.createBlock(top, 'div', { className: 'st-prog__totals' });
-    for (const t of view.totals) {
-      const box = cell(totals, t.kind, { label: stProgressBarName('All units', t.kind, t.counts, t.words), parts: stProgressParts('All units', t.kind, t.counts, t.words) }, t.counts);
-      // The numbers in the kind's own words, there to read without a hover (a screen reader has them in the bar's name).
-      ui.createBlock(box, 'div', { className: 'st-prog__words', text: stProgressCountsLine(t.counts, t.words), attrs: { 'aria-hidden': 'true' } });
-    }
-    const legend = ui.createBlock(top, 'div', { className: 'st-prog__legend' });
-    for (const state of ST_PROGRESS_STATES) {
-      const item = ui.createBlock(legend, 'span', { className: 'st-prog__key' });
-      // The kit's own swatch: the tone and the texture of that state in a bar.
-      ui.createBlock(item, 'span', { className: 'px-stacked-bar-key st-prog__sw', attrs: { 'data-state': state, 'aria-hidden': 'true' } });
-      ui.createBlock(item, 'span', { text: ST_PROGRESS_WORDS[state] });
-    }
-
-    if (worked) stProgressTimeWorked(time, worked, subject);
-
-    // A row per unit: its name (the unit's setup, as in the sidebar), then one bar per kind.
-    list.style.setProperty('--st-prog-kinds', String(view.kinds.length));
-    kinds = view.kinds.length;
-    fit();
-    list.setAttribute('role', 'list');
-    const head = ui.createBlock(list, 'div', { className: 'st-prog__row st-prog__row--head', attrs: { 'aria-hidden': 'true' } });
-    ui.createBlock(head, 'span', { text: 'Unit' });
-    for (const k of view.kinds) ui.createBlock(head, 'span', { text: k.kind });
-    const rows = sort === 'weakest' ? stProgressWeakestFirst(view.rows) : view.rows;
-    for (const row of rows) {
-      const line = ui.createBlock(list, 'div', { className: 'st-prog__row', attrs: { role: 'listitem' } });
-      const done = row.all[3] === 0 && row.all[0] + row.all[1] + row.all[2] > 0;
-      const started = row.all[0] + row.all[1] + row.all[2] > 0;
-      const name = ui.createButton(line, { id: `study.progress.unit.${row.rowId}`, label: row.name, icon: done ? 'circle-check' : started ? 'circle-dot' : 'circle', kind: 'ghost', size: 'sm',
-        title: `Study ${row.name}`, command: 'study.studySubject', args: [subjectId, row.name] });
-      name.classList.add('st-prog__name');
-      if (done) name.classList.add('st-prog__name--done');
-      // The time the Work Log has for the paper, every day of it.
-      const spent = byUnit.get(String(row.rowId)) || 0;
-      if (spent > 0) ui.createBlock(name, 'span', { className: 'st-prog__spent', text: ` ${stWorkTimeWords(spent)} ` });
-      for (const k of view.kinds) {
-        const own = row.kinds.find((x) => x.id === k.id);
-        if (!own) { ui.createBlock(line, 'div', { className: 'st-prog__cell st-prog__cell--none', attrs: { 'aria-hidden': 'true' } }); continue; }
-        const idBase = `study.progress.part.${row.rowId}.${slug(k.id)}`;
-        const mine = own.id === ST_PROGRESS_QUESTIONS;
-        const act = !own.canOpen ? null : mine
-          ? (state) => ({ command: 'study.studySubject', args: [subjectId, row.name, state] })
-          : (state) => ({ command: 'study.openProgress', args: [subjectId, { provider: own.id, groups: own.groups.map((g) => g.group), state }] });
-        cell(line, own.kind, { label: stProgressBarName(row.name, own.kind, own.counts, own.words), parts: stProgressParts(row.name, own.kind, own.counts, own.words, { idBase, act, action: mine ? 'Study these' : 'Open these' }) }, own.counts);
+  // ── The list ──
+  const drawList = () => {
+    const a = document.activeElement;
+    const heldId = a && listCol.contains(a) ? Number((a.closest('[data-paper-id]') || {}).getAttribute?.('data-paper-id')) || 0 : 0;
+    dropReorders();
+    listCol.replaceChildren();
+    block(listCol, 'st-papers__h', { text: 'Papers', attrs: { role: 'heading', 'aria-level': '2' } });
+    const groups = stPaperSections(live());
+    if (!groups.length) block(listCol, 'st-papers__none', { text: 'No papers yet. Add Paper puts one here.', attrs: { role: 'status' } });
+    for (const g of groups) {
+      const sec = block(listCol, 'st-papers__section');
+      if (g.section) block(sec, 'st-papers__sech', { text: g.section, attrs: { role: 'heading', 'aria-level': '3' } });
+      else if (groups.length > 1) block(sec, 'st-papers__sech', { text: 'Other papers', attrs: { role: 'heading', 'aria-level': '3' } });
+      const ul = block(sec, 'st-papers__rows', { tag: 'ul', attrs: { 'aria-label': g.section || 'Papers' } });
+      for (const x of g.papers) {
+        const standing = stPaperStanding(x.id, data.tasks);
+        const line = stPaperLine(standing, stPaperNext(x.id, data.tasks, today), today);
+        const li = block(ul, `st-papers__row st-papers__row--${standing.state}`, { tag: 'li', attrs: { 'data-paper-id': String(x.id), 'data-name': x.name } });
+        const b = ui.createButton(li, { id: `study.papers.row.${x.id}`, label: x.name, kind: 'ghost', size: 'sm', icon: 'book-open', title: `Show ${x.name}: its files, its notes and its work.`, command: 'study.papers.action', args: [x.id, 'show'] });
+        b.classList.add('st-papers__pick');
+        b.setAttribute('data-paper-id', String(x.id));
+        block(li, 'st-papers__line', { tag: 'span', text: line });
       }
-      if (!row.kinds.length) line.classList.add('st-prog__row--none');
+      const rows = () => Array.from(ul.children).filter((n) => n.classList.contains('st-papers__row'));
+      reorders.push(ui.makeReorderable(ul, {
+        rows,
+        handle: (row) => row.querySelector('.st-papers__pick'),
+        nameOf: (row) => row.getAttribute('data-name') || 'Paper',
+        onMove: (from, to) => { const row = rows()[from]; if (row) run('study.papers.action', Number(row.getAttribute('data-paper-id')), 'to', to); },
+      }));
     }
+    const add = ui.createButton(listCol, { id: 'study.papers.add', label: 'Add Paper', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A paper of the subject the syllabus did not list.', command: 'study.papers.add', args: [data.subject.id] });
+    add.classList.add('st-papers__add');
+    markOpen();
+    // The keys stay on the paper they were on (it moved, or the list was drawn again).
+    if (heldId) { const back = rowButtons().find((x) => Number(x.getAttribute('data-paper-id')) === heldId); if (back) back.focus(); }
+  };
 
-    // What a tool has that no unit claims, and the questions that name no unit: said, not dropped.
-    for (const u of view.unmatched) ui.createBlock(under, 'div', { className: 'st-prog__loose', text: stProgressUnmatchedText(u.kind, u.groups) });
-    if (view.unmatched.length) {
-      const hint = ui.createBlock(under, 'div', { className: 'st-prog__hint' });
-      ui.createBlock(hint, 'span', { text: 'To match one, add its name to Also Called in Units, on the row of the unit it belongs to. Commas separate several.' });
-      ui.createButton(hint, { id: 'study.progress.openUnits', label: 'Open Units', icon: 'database', kind: 'ghost', size: 'sm', command: 'canvas.openPage', args: [subject.unitsDb] });
+  // The rows' keys: the arrows walk them, Enter opens (the button's own), Shift+F10 its menu, Delete removes, F2 renames.
+  listCol.addEventListener('keydown', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('.st-papers__pick') : null;
+    if (!b || e.ctrlKey || e.metaKey) return;
+    const id = Number(b.getAttribute('data-paper-id'));
+    const all = rowButtons();
+    const i = all.indexOf(b);
+    const go = (j) => { const n = all[Math.max(0, Math.min(all.length - 1, j))]; if (n) { for (const x of all) x.tabIndex = -1; n.tabIndex = 0; n.focus(); } };
+    if (!e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); go(i + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (!e.altKey && !e.shiftKey && (e.key === 'Home' || e.key === 'End')) { e.preventDefault(); go(e.key === 'Home' ? 0 : all.length - 1); }
+    else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { e.preventDefault(); run('study.papers.action', id, 'menu'); }
+    else if (!e.altKey && !e.shiftKey && e.key === 'Delete') { e.preventDefault(); run('study.papers.action', id, 'remove'); }
+    else if (!e.altKey && !e.shiftKey && e.key === 'F2') { e.preventDefault(); run('study.papers.action', id, 'rename'); }
+  });
+  listCol.addEventListener('contextmenu', (e) => {
+    const row = e.target && e.target.closest ? e.target.closest('.st-papers__row') : null;
+    if (!row) return;
+    e.preventDefault();
+    run('study.papers.action', Number(row.getAttribute('data-paper-id')), 'menu');
+  });
+  // Alt+ArrowUp and Alt+ArrowDown from any control of the paper open move it too.
+  detail.addEventListener('keydown', (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !openId) return;
+    if (e.target && e.target.tagName === 'INPUT') return;
+    e.preventDefault();
+    run('study.papers.action', openId, e.key === 'ArrowUp' ? 'up' : 'down');
+  });
+
+  // ── The paper open ──
+  const drawDetail = () => {
+    const x = openPaper();
+    const held = document.activeElement && detail.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
+    if (card) { card.dispose(); card = null; }
+    if (pagesField) { pagesField.dispose(); pagesField = null; }
+    detail.replaceChildren();
+    if (!x) { block(detail, 'st-papers__none', { text: live().length ? 'Choose a paper to see its files and notes.' : 'Add a paper to give it its files and notes.' }); return; }
+    const standing = stPaperStanding(x.id, data.tasks);
+    const next = stPaperNext(x.id, data.tasks, today);
+    const note = standing.n ? `${stPaperLine(standing, next, today)}, ${standing.done} of ${standing.n} ${standing.n === 1 ? 'task' : 'tasks'} ticked` : 'Not started, no tasks planned yet';
+    card = stPaperCard(detail, x.id, { level: 2, note });
+    const files = data.files.get(x.id) || [];
+    const has = (kind) => files.some((f) => f.kind === kind && (f.path || f.pageId));
+    const hasNotes = !!x.notesPageId || files.some((f) => f.kind === 'notes' && f.pageId);
+    const acts = block(detail, 'st-papers__acts', { attrs: { role: 'group', 'aria-label': `${x.name}: what to add` } });
+    const act = (what, label, icon, title) => ui.createButton(acts, { id: `study.papers.${what}.${x.id}`, label, icon, kind: 'ghost', size: 'sm', title, command: 'study.papers.action', args: [x.id, what] });
+    if (!has('guide')) act('attachGuide', 'Attach Guide…', 'book-open', `A file of the workspace as the guide you read for ${x.name}.`);
+    if (!has('source')) act('attachSource', 'Attach Source…', 'file-text', `A file of the workspace as the paper itself.`);
+    if (!hasNotes) {
+      act('makeNotes', 'Make Notes Page', 'file-plus', `A page for your notes on ${x.name}, made now.`);
+      act('attachNotes', 'Attach Notes Page…', 'link', 'A page you already have, as your notes on the paper.');
     }
-    if (view.noUnit) ui.createBlock(under, 'div', { className: 'st-prog__loose', text: `${view.noUnit} ${view.noUnit === 1 ? 'question names' : 'questions name'} no unit. Give each its unit in Questions and it joins that unit's bar.` });
-
-    page.scrollTop = scroll;
-    if (focused) {
-      const again = Array.from(body.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === focused);
-      if (again) again.focus();
+    const more = ui.createIconButton(acts, { id: `study.papers.more.${x.id}`, icon: 'ellipsis', title: `More Actions for ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'menu'] });
+    more.setAttribute('aria-haspopup', 'menu');
+    const guide = files.find((f) => f.kind === 'guide' && f.path);
+    if (guide) {
+      const box = block(detail, 'st-papers__pages');
+      pagesField = ui.createNumberField(box, {
+        id: `study.papers.pages.${x.id}`, label: 'Guide pages', value: Number(guide.pages) || Number(x.guidePages) || null, min: 0, max: 5000, step: 1, unit: 'pages',
+        onSubmit: (v) => { if (v !== null) run('study.papers.action', x.id, 'pages', v); },
+      });
     }
-  }
+    if (held) { const n = Array.from(detail.querySelectorAll('[data-px-id]')).find((m) => m.getAttribute('data-px-id') === held); if (n) n.focus(); }
+  };
 
-  let timer = 0;
-  const later = () => { clearTimeout(timer); timer = setTimeout(paint, 30); };
-  ctx.add(onDataChanged(later));
-  ctx.add(bus.on('progress', later));
-  ctx.add({ dispose: () => { clearTimeout(timer); clear(); } });
+  // ── The whole exam's files ──
+  const drawWhole = () => {
+    whole.replaceChildren();
+    const files = (data.files.get(0) || []).filter((f) => f.path);
+    whole.hidden = !files.length;
+    if (!files.length) return;
+    block(whole, 'st-papers__h', { text: 'For the whole exam', attrs: { role: 'heading', 'aria-level': '2' } });
+    const row = block(whole, 'st-papers__wholefiles');
+    for (const f of files) {
+      const name = stUnitStem(f.label || f.path.split('/').pop());
+      ui.createButton(row, { id: `study.papers.file.${f.id}`, label: name, icon: 'file-text', kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
+    }
+  };
+
+  // ── Drawing ──
+  const draw = () => {
+    if (!data) return;
+    const isPapers = data.state === 'papers';
+    main.hidden = !isPapers;
+    empty.hidden = isPapers;
+    if (!isPapers) {
+      whole.hidden = true;
+      part('head', ['empty'], () => { stStudyHead(head, p, { view: 'papers', plan: null, title: 'Papers', more: [{ label: 'New Subject…', icon: 'plus', onSelect: () => run('study.newSubject') }] }); stPageEmpty(empty, p, 'noSubject', 'study.papers'); });
+      return;
+    }
+    if (!openId || !live().some((x) => x.id === openId)) openId = soonest();
+    const more = [
+      { label: 'Export to a Database…', icon: 'database', onSelect: () => run('study.exportToDatabase', data.subject.id) },
+      { label: 'New Subject…', icon: 'plus', onSelect: () => run('study.newSubject') },
+      ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'files', onSelect: () => run('study.openPapers', { subjectId: o.id }) })),
+    ];
+    part('head', [data.subject.name, data.plan ? [data.plan.id, data.plan.name, data.plan.exam, data.plan.start] : null, today, data.hoursWeek, data.others.map((o) => [o.id, o.name])],
+      () => stStudyHead(head, p, { view: 'papers', plan: data.plan, subject: data.subject, hoursWeek: data.hoursWeek, today, title: data.subject.name, more }));
+    const listKey = [today, data.subject.id, live().map((x) => [x.id, x.name, x.section, stPaperLine(stPaperStanding(x.id, data.tasks), stPaperNext(x.id, data.tasks, today), today)])];
+    part('list', listKey, drawList);
+    markOpen();
+    const x = openPaper();
+    const files = x ? data.files.get(x.id) || [] : [];
+    part('detail', [openId, x ? [x.name, x.notesPageId, x.guidePages] : null, files.map((f) => [f.id, f.kind, f.path, f.pageId, f.pages]), x ? stPaperLine(stPaperStanding(x.id, data.tasks), stPaperNext(x.id, data.tasks, today), today) : ''], drawDetail);
+    const wf = (data.files.get(0) || []).map((f) => [f.id, f.label, f.path]);
+    part('whole', wf, drawWhole);
+  };
+
+  // The tools' reports (the doors into a tool) are read once something shows them.
   stProgressWant();
-  paint();
-  stProgressTakeFocus(subjectId, ctx.root);
+  const pageOf = stRecordPage(ctx, () => { today = stPlanToday(); return stPapersLoad(route && route.subjectId, today); }, (next) => {
+    // A paper chosen here stays open while the record changes under it; one removed gives way to the next.
+    data = next;
+    if (data.state === 'papers' && openId && !live().some((x) => x.id === openId)) { openId = 0; p.keys.delete('detail'); }
+    draw();
+  });
+  await pageOf.load();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -20098,8 +19616,6 @@ async function stSaveQuestionEdit(q, { stem, answer }) {
   }
   await stUpdateQuestion(next);
   if (typeof _stTypedRubrics !== 'undefined') _stTypedRubrics.delete(q.id);
-  // A subject's question lives in its database: the edit goes to its row.
-  try { await stSubjectPushEdit(next); } catch (err) { if (!stIsStopped(err)) console.warn('[Study] the edit did not reach its row:', err && err.message); }
   return next;
 }
 
@@ -20944,380 +20460,13 @@ async function renderPlan(host, route, ctx) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 67: A UNIT — the tab
+// SECTION 68: THE PLACES' OWN PAGES — Weak Spots, Marked
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// One tab per unit ('unit-<subjectId>-<rowId>', titled "<Subject> · <Unit>"):
-// everything of the unit in one place, by kind. Notes and files (what he
-// attached, each opened in its own editor with one press), Questions (its
-// questions by their last result; Study Questions… and Open Questions), then
-// one group per tool that reports progress, in that tool's words, whose bar
-// opens the tool on those items through its provider (no tool is named
-// here). The header has the unit's setup, Study…, as its main action.
-// "Add Notes or Files…" picks from every page and file; "Find Matches…" on
-// the subject proposes what is named like a unit, and attaches only what he
-// ticks. The arithmetic is 15-unit-model.js; the reading and writing
-// 31-unit-material.js; the bars are Progress's (14, 28).
-
-/** An item's icon by its kind: a canvas page, a PDF, a picture, text, any other file. */
-const ST_UNIT_ICONS = { page: 'notebook-text', pdf: 'file-text', image: 'file-image', text: 'file-type', file: 'file' };
-
-const stUnitInstanceId = (subjectId, rowId) => `unit-${Number(subjectId) || 0}-${rowId}`;
-
-/** The unit tab that was just asked for and has not taken the focus yet ('': none). */
-let _stUnitFocusFor = '';
-
-/** Open a unit's tab (or bring it forward) and put the focus on its Study…: a press from the sidebar goes on from there. */
-async function stOpenUnit(subjectId, rowId) {
-  // A place: the core puts the keys on its title.
-  if (stPlacesOn()) return stOpenPane({ view: 'unit', subjectId: Number(subjectId) || 0, rowId: String(rowId) });
-  const instanceId = stUnitInstanceId(subjectId, rowId);
-  _stUnitFocusFor = instanceId;
-  const opened = await stOpenPane({ view: 'unit', subjectId: Number(subjectId) || 0, rowId: String(rowId) });
-  const page = Array.from(document.querySelectorAll('.st-unit')).find((n) => n.isConnected && n.dataset.instance === instanceId);
-  if (page) stUnitTakeFocus(instanceId, page);
-  return opened;
-}
-
-/** The focus onto the tab's Study…, once, for the tab that was asked for. */
-function stUnitTakeFocus(instanceId, page) {
-  if (!page || _stUnitFocusFor !== instanceId) return;
-  _stUnitFocusFor = '';
-  const study = page.querySelector('[data-px-id="study.unit.study"]');
-  if (study && typeof study.focus === 'function') study.focus();
-}
-
-/** The unit a command names: its row id, or its name (the subject's first unit of that name). */
-function stUnitNamed(s, unit) {
-  if (!s || unit === undefined || unit === null || unit === '') return null;
-  return s.units.find((u) => u.rowId === unit) || s.units.find((u) => stSubjectSameName(u.name, unit)) || null;
-}
-
-/** Open Unit…: a unit's tab; with no unit named, his pick of the subject's units. */
-async function stCmdOpenUnit(subject, unit) {
-  const s = await stPickSubject(subject, 'Which subject?');
-  const u = s ? await stPickUnit(s, unit, 'Open which unit?') : null;
-  return u ? stOpenUnit(s.id, u.rowId) : null;
-}
-
-/** A subject's unit: the one named (row id or name), else his pick among its units. */
-async function stPickUnit(s, unit, placeholder) {
-  const named = stUnitNamed(s, unit);
-  if (named) return named;
-  if (!s.units.length) { await _api.window.showInformationMessage(`${s.name} has no units yet. Add them in Open Units.`); return null; }
-  const pick = await _api.window.showQuickPick(s.units.map((x) => ({ label: x.name, rowId: x.rowId })), { placeholder });
-  return pick ? s.units.find((x) => x.rowId === pick.rowId) || null : null;
-}
-
-/** Open one of a unit's items (its key) in its own editor. */
-async function stCmdOpenUnitItem(subjectId, rowId, key) {
-  const { row } = stUnitRowOf(subjectId, rowId);
-  if (!row) return false;
-  const shown = (await stUnitShown(stUnitCell(row), await stUnitPages())).find((i) => i.key === key);
-  if (!shown) return false;
-  await stUnitOpen(shown);
-  return true;
-}
-
-/** Take one item (its key) off a unit; the page or the file stays as it is. */
-async function stCmdRemoveUnitItem(subjectId, rowId, key) {
-  try { return await stUnitDetach(subjectId, rowId, key); } catch (err) {
-    if (!stIsStopped(err)) await _api.window.showWarningMessage(stSentence(stErrText(err)));
-    return false;
-  }
-}
-
-let _stUnitWhereSeq = 0;
-
-/** Add Notes or Files…: the picker for a unit (by its row id or its name); with none named, his pick. */
-async function stCmdAddNotesOrFiles(subject, unit) {
-  const s = await stPickSubject(subject, 'Which subject?');
-  const u = s ? await stPickUnit(s, unit, 'Add to which unit?') : null;
-  return u ? stUnitPick(s.id, u.rowId) : false;
-}
-
-/** Unit Actions…: the unit's menu at its row's More Actions in the sidebar, else a pick. */
-async function stCmdUnitActions(subject, unit) {
-  const s = await stPickSubject(subject, 'Which subject?');
-  const u = s ? stUnitNamed(s, unit) : null;
-  if (!s || !u) return null;
-  const items = stUnitMenuItems(s, u);
-  const at = Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === `study.side.unit.${s.id}.${u.rowId}.more` && n.getClientRects().length);
-  if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return null; }
-  const pick = await _api.window.showQuickPick(items.filter((i) => !i.separator).map((i) => ({ label: i.label })), { placeholder: u.name });
-  const chosen = pick ? items.find((i) => i.label === pick.label) : null;
-  if (chosen) chosen.onSelect();
-  return null;
-}
-
-/** A unit's actions: its row's More Actions and context menu in the sidebar. */
-function stUnitMenuItems(s, u) {
-  return [
-    { label: 'Study…', icon: 'px-study', onSelect: () => { stNoteSheetOpener(); void stOpenSetup({ bankIds: [s.subject.bankId], unit: u.name }); } },
-    { separator: true },
-    { label: 'Remove Unit…', icon: 'trash', danger: true, onSelect: () => void stRemoveUnitFlow(s, u) },
-  ];
-}
-
-/** Remove Unit…: asks first. The unit's row of Units goes to the Trash; its questions, pages and files stay. */
-async function stRemoveUnitFlow(s, u) {
-  const ok = await _api.window.showConfirmModal({
-    message: `Remove the unit ${u.name}?`,
-    detail: `Its row in Units goes to the Trash. Its questions stay where they are, and are still asked in a session over ${s.name}. Its pages and files are not touched. To have the unit again, add a row named ${u.name} to Units.`,
-    confirmLabel: 'Remove', danger: true,
-  });
-  if (!ok) return false;
-  try { return await stRemoveUnit(s.id, u.rowId); } catch (err) {
-    if (!stIsStopped(err)) await _api.window.showWarningMessage(stSentence(stErrText(err)));
-    return false;
-  }
-}
-
-/** What the picker says of an item: its kind when the name does not, and where it lives. */
-function stUnitDescribe(c) {
-  return [c.kind === 'page' ? 'Page' : '', c.where].filter(Boolean).join(' · ');
-}
-
-/** Add Notes or Files…: every page and file, searchable by name and place, several at once; the ticked ones are attached to the unit. */
-async function stUnitPick(subjectId, rowId) {
-  const { st, row } = stUnitRowOf(subjectId, rowId);
-  if (!st || !row) return false;
-  const unit = String(row.title || '').trim();
-  const all = await stUnitCandidates();
-  const have = new Set(stUnitItems(stUnitCell(row), stUnitRoot()).map((i) => i.key));
-  const items = all.map((c) => ({ label: c.label, description: [stUnitDescribe(c), have.has(c.key) ? 'attached' : ''].filter(Boolean).join(' · '), candidate: c }));
-  const picked = await _api.window.showQuickPick(items, { placeholder: `Find pages and files to attach to ${unit}`, canPickMany: true, matchOnDescription: true, confirmLabel: 'Attach' });
-  if (!Array.isArray(picked) || !picked.length) return false;
-  try {
-    await stUnitAttach(subjectId, rowId, picked.map((p) => p.candidate.item));
-  } catch (err) {
-    if (!stIsStopped(err)) await _api.window.showWarningMessage(stSentence(stErrText(err)));
-    return false;
-  }
-  return true;
-}
-
-/**
- * Find Matches…: the pages and files named like a unit (or an Also Called of
- * it), then the ones whose name holds such a name as whole words, each with
- * its unit and why, all unticked; Attach Selected attaches the ticked ones.
- * It opens whenever there is something to propose, and says so when not.
- */
-async function stUnitFindMatches(subjectId) {
-  const st = _stSubjects.get(Number(subjectId));
-  if (!st || !st.synced) return false;
-  const root = stUnitRoot();
-  const units = stProgressUnitsOf(st).map((u) => {
-    const row = (st.unitRows || []).find((r) => r.pageId === u.rowId);
-    return { ...u, attached: new Set(stUnitItems(stUnitCell(row), root).map((i) => i.key)) };
-  });
-  const all = await stUnitCandidates();
-  const proposals = stUnitProposals(units, all.map((c) => ({ ...c, label: c.kind === 'page' ? c.label : stUnitStem(c.label), shown: c.label })));
-  if (!proposals.length) {
-    await _api.window.showInformationMessage(`Nothing to propose for ${st.subject.name}: no page or file that is not attached has a unit's name in its own. Add the names the units go by to Also Called in Units.`);
-    return false;
-  }
-  const items = proposals.map((p) => ({ label: p.candidate.shown, description: [`to ${p.unit}`, p.why, stUnitDescribe(p.candidate)].filter(Boolean).join(' · '), proposal: p }));
-  const picked = await _api.window.showQuickPick(items, { placeholder: `Tick what belongs to its unit in ${st.subject.name}`, canPickMany: true, matchOnDescription: true, confirmLabel: 'Attach Selected' });
-  if (!Array.isArray(picked) || !picked.length) return false;
-  const byUnit = new Map();
-  for (const p of picked) {
-    const u = units.find((x) => x.name === p.proposal.unit);
-    if (!u) continue;
-    if (!byUnit.has(u.rowId)) byUnit.set(u.rowId, []);
-    byUnit.get(u.rowId).push(p.proposal.candidate.item);
-  }
-  for (const [rowId, list] of byUnit) await stUnitAttach(subjectId, rowId, list);
-  return true;
-}
-
-async function renderUnit(host, route, ctx) {
-  const subjectId = Number(route.subjectId) || 0;
-  const rowId = String(route.rowId || '');
-  const instanceId = stUnitInstanceId(subjectId, rowId);
-  const ui = _api.ui;
-  const page = ui.createBlock(host, 'div', { className: 'st-unit', attrs: { 'data-instance': instanceId } });
-  const inner = ui.createBlock(page, 'div', { className: 'st-unit__in' });
-  const now = () => {
-    const s = stSubjectsShown().find((x) => x.id === subjectId) || null;
-    return { s, u: s ? s.units.find((x) => x.rowId === rowId) || null : null };
-  };
-  const first = now();
-  if (!first.s || !first.u) {
-    // A tab that came back with the app is drawn before Study has read its subjects: it waits for them, and says so
-    // once they are read and the unit is not among them (a tab of a unit that is gone, after a restart too).
-    let said = false;
-    const say = async () => {
-      const kept = await db.get('SELECT id FROM st_subjects WHERE id = ?', [subjectId]).catch(() => null);
-      const st = _stSubjects.get(subjectId);
-      if (said || ctx.disposed() || (kept && !(st && st.synced && !now().u))) return;
-      said = true;
-      ui.createEmptyState(inner, { icon: 'graduation-cap', headline: kept ? 'This unit is no longer in Units.' : 'This subject is no longer in Study.', hint: 'Its pages and files are where they were.', action: { label: 'Close', command: ST_CLOSE_TAB } });
-    };
-    ctx.add(onDataChanged(() => { const n = now(); if (n.s && n.u) ctx.rerender(); else if (!said) void say(); }));
-    await say();
-    return;
-  }
-  const subject = first.s.subject;
-  let unitName = first.u.name;
-
-  const header = ui.createPageHeader(inner, {
-    title: `${subject.name} · ${unitName}`,
-    primary: { id: 'study.unit.study', label: 'Study…', icon: 'px-study', title: `Study ${unitName}`, command: 'study.studySubject', args: [subjectId, rowId] },
-    // The chat opened from here is the unit's: the time in it counts for the unit as Discussion (32-work.js).
-    secondary: [{ id: 'study.unit.discuss', label: 'Discuss in Chat', icon: 'messages-square', title: `Opens the chat with a prompt about ${unitName} for you to edit and send. Time in that chat counts for ${unitName}.`, command: 'study.discussUnit', args: [subjectId, rowId] }],
-    more: [
-      { label: 'Open Progress', icon: 'chart-column', onSelect: () => void stOpenProgress(subjectId) },
-      { label: 'Open Units', icon: 'database', onSelect: () => void stOpenSubjectDatabase(subject.unitsDb) },
-    ],
-  });
-  const title = header.querySelector('.px-page-header__title');
-  const body = ui.createBlock(inner, 'div', { className: 'st-unit__body' });
-  let seq = 0;
-  /** A group: its heading with its count, its actions, then what it holds. */
-  const group = (into, name) => {
-    const sec = ui.createBlock(into, 'section', { className: 'st-unit__sec' });
-    const hd = ui.createBlock(sec, 'div', { className: 'st-unit__hd' });
-    const h = ui.createBlock(hd, 'div', { className: 'st-unit__name', text: name, attrs: { role: 'heading', 'aria-level': '2' } });
-    h.id = `st-unit-${instanceId}-${++seq}`;
-    sec.setAttribute('aria-labelledby', h.id);
-    h.appendChild(document.createTextNode(' '));
-    const n = ui.createBlock(h, 'span', { className: 'st-unit__n' });
-    const acts = ui.createBlock(hd, 'div', { className: 'st-unit__acts' });
-    const box = ui.createBlock(sec, 'div', { className: 'st-unit__box' });
-    return { sec, h, n, acts, box, count: (k) => { n.textContent = String(k); } };
-  };
-
-  // The two groups every unit has: drawn once, so their buttons stay what they are while the lists under them change.
-  const notes = group(body, 'Notes and files');
-  ui.createButton(notes.acts, { id: 'study.unit.add', label: 'Add Notes or Files…', icon: 'plus', kind: 'ghost', size: 'sm', command: 'study.addNotesOrFiles', args: [subjectId, rowId] });
-  const questions = group(body, 'Questions');
-  ui.createButton(questions.acts, { id: 'study.unit.studyQuestions', label: 'Study Questions…', icon: 'px-study', kind: 'ghost', size: 'sm', command: 'study.studySubject', args: [subjectId, rowId] });
-  ui.createButton(questions.acts, { id: 'study.unit.openQuestions', label: 'Open Questions', icon: 'database', kind: 'ghost', size: 'sm', command: 'canvas.openPage', args: [subject.questionsDb] });
-  const tools = ui.createBlock(body, 'div', { className: 'st-unit__tools' });
-
-  let bars = [];
-  let drawn = '';
-  const dropBars = () => { for (const b of bars) b.dispose(); bars = []; };
-  /** A kind's bar and its counts in its own words. */
-  const counted = (box, owner, kind, counts, words, act, action) => {
-    const line = ui.createBlock(box, 'div', { className: 'st-unit__bar' });
-    bars.push(ui.createStackedBar(line, { label: stProgressBarName(owner, kind, counts, words), parts: stProgressParts(owner, kind, counts, words, { idBase: `study.unit.${slug(kind)}`, act, action }) }));
-    ui.createBlock(box, 'div', { className: 'st-unit__words', text: stUnitCountsLine(counts, words), attrs: { 'aria-hidden': 'true' } });
-  };
-  const slug = (v) => (typeof ui.sceneSlug === 'function' ? ui.sceneSlug(String(v)) : String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-  const focusKey = (n) => (n ? n.getAttribute('data-px-id') || n.getAttribute('aria-label') || '' : '');
-
-  async function paint() {
-    if (ctx.disposed()) return;
-    const n = now();
-    if (!n.s || !n.u) { ctx.rerender(); return; }
-    unitName = n.u.name;
-    const { st, row } = stUnitRowOf(subjectId, rowId);
-    const cell = stUnitCell(row);
-    const progress = stProgressOfSubject(subjectId);
-    const prow = progress ? progress.rows.find((r) => r.rowId === rowId) : null;
-    const pages = stUnitPagesNow();
-    const shown = await stUnitShown(cell, pages);
-    if (ctx.disposed()) return;
-    const key = JSON.stringify([unitName, n.s.problem, shown.map((i) => [i.key, i.title, i.where, i.missing]), prow ? prow.kinds.map((k) => [k.id, k.kind, k.counts, k.words, k.canOpen, k.groups]) : null]);
-    if (key === drawn) return;
-    drawn = key;
-    const focused = body.contains(document.activeElement) ? focusKey(document.activeElement) : '';
-    const scroll = page.scrollTop;
-    const label = `${subject.name} · ${unitName}`;
-    if (title && title.textContent !== label) title.textContent = label;
-    dropBars();
-
-    // Notes and files.
-    notes.count(shown.length);
-    notes.box.replaceChildren();
-    if (!shown.length) ui.createBlock(notes.box, 'div', { className: 'st-unit__none', text: 'Nothing attached yet. Add the pages and files that are your notes for this unit.' });
-    else {
-      const list = ui.createBlock(notes.box, 'div', { className: 'st-unit__list', attrs: { role: 'list' } });
-      for (const it of shown) {
-        const line = ui.createBlock(list, 'div', { className: `st-unit__item${it.missing ? ' st-unit__item--gone' : ''}`, attrs: { role: 'listitem' } });
-        const icon = it.missing ? 'file-question' : ST_UNIT_ICONS[it.kind] || 'file';
-        const open = ui.createButton(line, { id: null, label: it.title, icon, kind: 'ghost', size: 'sm', command: 'study.openUnitItem', args: [subjectId, rowId, it.key] });
-        open.classList.add('st-unit__open');
-        const where = it.missing ? (it.kind === 'page' ? 'Missing: in the Trash or deleted' : 'Missing: moved or deleted') : it.where;
-        open.setAttribute('aria-label', `Open ${it.title}`);
-        if (where) {
-          // Where it lives, or that it is missing, is the button's description: the name stays "Open <title>".
-          const whereId = `st-unit-where-${++_stUnitWhereSeq}`;
-          ui.createBlock(open, 'span', { className: `st-unit__where${it.missing ? ' st-unit__where--gone' : ''}`, text: where, attrs: { id: whereId } });
-          open.setAttribute('aria-describedby', whereId);
-        }
-        const rm = ui.createIconButton(line, { id: null, icon: 'x', title: `Remove ${it.title} from ${unitName}`, size: 'sm', command: 'study.removeUnitItem', args: [subjectId, rowId, it.key] });
-        rm.classList.add('st-unit__rm');
-      }
-    }
-
-    // Questions, in his words.
-    const own = prow ? prow.kinds.find((k) => k.id === ST_PROGRESS_QUESTIONS) : null;
-    const qCounts = own ? own.counts : stProgressZero();
-    questions.count(qCounts[0] + qCounts[1] + qCounts[2] + qCounts[3]);
-    questions.box.replaceChildren();
-    if (!own) ui.createBlock(questions.box, 'div', { className: 'st-unit__none', text: 'No questions in this unit yet. Add them to its Questions database, with this unit as their Unit.' });
-    else counted(questions.box, unitName, 'Questions', qCounts, ST_PROGRESS_WORDS, (state) => ({ command: 'study.studySubject', args: [subjectId, unitName, state] }), 'Study these');
-
-    // One group per tool that reports progress for this unit, in its own words.
-    tools.replaceChildren();
-    for (const k of prow ? prow.kinds.filter((x) => x.id !== ST_PROGRESS_QUESTIONS) : []) {
-      const g = group(tools, k.kind);
-      g.count(k.counts[0] + k.counts[1] + k.counts[2] + k.counts[3]);
-      const act = k.canOpen ? (state) => ({ command: 'study.openProgress', args: [subjectId, { provider: k.id, groups: k.groups.map((x) => x.group), state }] }) : null;
-      counted(g.box, unitName, k.kind, k.counts, k.words, act, 'Open these');
-    }
-
-    page.scrollTop = scroll;
-    if (focused) {
-      const again = Array.from(body.querySelectorAll('button, [tabindex]')).find((x) => focusKey(x) === focused);
-      if (again) again.focus();
-    }
-    // A page renamed since it was attached: its entry in Material is named as it is now, so the table says the same.
-    if (pages && st && row) {
-      const next = stUnitRetitled(cell, (id) => (pages.get(id) ? pages.get(id).title : undefined), stUnitRoot());
-      if (next) void stUnitWrite(st, rowId, next).catch(() => { /* the tab shows the title all the same */ });
-    }
-  }
-
-  let timer = 0;
-  let painting = Promise.resolve();
-  const later = () => { clearTimeout(timer); timer = setTimeout(() => { painting = painting.then(paint, paint); }, 30); };
-  ctx.add(onDataChanged(later));
-  ctx.add(bus.on('progress', later));
-  ctx.add(bus.on('unit', later));
-  ctx.add({ dispose: () => { clearTimeout(timer); dropBars(); } });
-  // Shown again (its tab brought forward): what is on disk and in the canvas is looked at afresh.
-  if (typeof IntersectionObserver === 'function') {
-    let wasShown = true;
-    const seen = new IntersectionObserver((entries) => {
-      const on = entries.some((e) => e.isIntersecting);
-      if (on && !wasShown) { stUnitFilesForget(); later(); }
-      wasShown = on;
-    });
-    seen.observe(page);
-    ctx.add({ dispose: () => seen.disconnect() });
-  }
-  stProgressWant();
-  painting = paint();
-  await painting;
-  stUnitTakeFocus(instanceId, page);
-  // The pages' titles and places, read once, then the list again.
-  void stUnitPages().then(() => { if (!ctx.disposed()) later(); });
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 68: THE PLACES' OWN PAGES — a subject, Weak Spots, Marked
-// ═══════════════════════════════════════════════════════════════════════════════
-//
-// Three places that had no screen before (68-places.js). A subject: its
-// header (Study…, its actions), its plan and Progress, then its units, each a
-// link to the unit's place. Weak Spots and Marked: what they hold, listed,
-// with Start Session at the header (the commands Study Weak Spots and Study
-// Marked Questions, as before). They draw in the lists' quiet style of a
-// unit's page (40-css.js), and draw again only when what they show changed.
+// Two places that had no screen before (68-places.js): what they hold,
+// listed, with Start Session at the header (the commands Study Weak Spots
+// and Study Marked Questions, as before). They draw in the lists' quiet
+// style (40-css.js), and draw again only when what they show changed.
 
 /** A page of a place: the frame, its inner column, and the body under the header. */
 function stPlacePage(host, className) {
@@ -21327,7 +20476,7 @@ function stPlacePage(host, className) {
   return { page, inner };
 }
 
-/** A group: its heading with its count, then a list; as a unit's page draws its groups. */
+/** A group: its heading with its count, then a list. */
 function stPlaceGroup(into, name, count) {
   const ui = _api.ui;
   const sec = ui.createBlock(into, 'section', { className: 'st-unit__sec' });
@@ -21362,110 +20511,6 @@ async function stPlaceRedrawn(ctx, read, draw) {
   };
   ctx.add(onDataChanged(() => void paint().catch(() => {})));
   await paint();
-}
-
-/** A subject whose page came back with the app before Study read its subjects waits for it, and says so when it is gone. */
-async function stPlaceWaitForSubject(inner, subjectId, ctx) {
-  ctx.add(onDataChanged(() => { if (stPlaceSubject(subjectId)) ctx.rerender(); }));
-  const kept = await db.get('SELECT id FROM st_subjects WHERE id = ?', [subjectId]).catch(() => null);
-  if (!kept && !ctx.disposed()) _api.ui.createEmptyState(inner, { icon: 'graduation-cap', headline: 'This subject is no longer in Study.', hint: 'It was removed. Its page and its databases are where they were.', action: { label: 'Close', command: ST_CLOSE_TAB } });
-}
-
-// ── A subject ──────────────────────────────────────────────────────────────
-
-async function renderSubject(host, route, ctx) {
-  const ui = _api.ui;
-  const subjectId = Number(route.subjectId) || 0;
-  const { inner } = stPlacePage(host, 'st-subj');
-  if (!stPlaceSubject(subjectId)) { await stPlaceWaitForSubject(inner, subjectId, ctx); return; }
-  // A tool turned on or off: the actions it offers on the whole exam's files come or go at once.
-  if (_api.fileActions && typeof _api.fileActions.onDidChangeProviders === 'function') ctx.add(_api.fileActions.onDidChangeProviders(() => ctx.rerender()));
-  // A row of its Materials database added, removed or changed (Open Materials): the list follows.
-  const door = stSubjectDoor();
-  const subj = stPlaceSubject(subjectId);
-  if (door && subj && subj.subject.materialsDb) ctx.add(door.onDidChange(subj.subject.materialsDb, () => { if (!ctx.disposed()) _emitDataChanged(); }));
-  const head = ui.createBlock(inner, 'div', { className: 'st-place__head' });
-  const body = ui.createBlock(inner, 'div', { className: 'st-unit__body' });
-  await stPlaceRedrawn(ctx, async () => {
-    const s = stPlaceSubject(subjectId);
-    const { shown } = s ? stPlansOfSubject(s.id) : { shown: null };
-    return s ? {
-      name: s.name, answered: s.answered, total: s.total, problem: s.problem, ready: s.ready, folded: s.folded, plans: stPlansOfSubject(s.id).all.length,
-      plan: shown ? { id: shown.plan.id, name: String(shown.plan.name), exam: (shown.rules && shown.rules.exam) || '' } : null,
-      units: s.units.map((u) => [u.rowId, u.name, u.answered, u.total]),
-      whole: (await stSubjectWholeFiles(s.subject)).map((f) => ({ ...f, actions: stWholeFileActions(f) })),
-    } : null;
-  }, (d) => {
-    if (!d) { ctx.rerender(); return; }
-    const s = stPlaceSubject(subjectId);
-    const focused = inner.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
-    const left = d.plan && d.plan.exam ? stPlanDaysBetween(stPlanToday(), d.plan.exam) : null;
-    const sub = [d.problem || (d.ready ? `${d.answered} of ${d.total} questions answered` : ''), d.plan && d.plan.exam ? `exam ${stPlanDateWords(d.plan.exam, { year: true, long: true })}` : ''].filter(Boolean).join(' · ');
-    // The header is drawn again with what changed (its subtitle, its menu: Open Plan, Show or Hide Units); the keys stay on its title.
-    const onTitle = !!document.activeElement && document.activeElement.classList.contains('px-page-header__title') && head.contains(document.activeElement);
-    head.replaceChildren();
-    ui.createPageHeader(head, {
-      title: d.name,
-      ...(sub ? { subtitle: sub } : {}),
-      primary: { id: 'study.subject.study', label: 'Study…', icon: 'px-study', title: `Study ${d.name}`, command: 'study.studySubject', args: [subjectId] },
-      more: stSubjectMenuItems(s),
-    });
-    const title = head.querySelector('.px-page-header__title');
-    if (onTitle && title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
-    body.replaceChildren();
-
-    // Its plan and its Progress: the two places inside it besides its units.
-    const about = stPlaceGroup(body, 'Plan and progress', null);
-    const list = about.list();
-    if (d.plan) {
-      const words = left === null ? '' : left === 0 ? 'exam today' : `${left} ${left === 1 ? 'day' : 'days'} left`;
-      const line = ui.createBlock(list, 'div', { className: 'st-unit__item', attrs: { role: 'listitem' } });
-      const btn = ui.createButton(line, { id: 'study.subject.plan', label: d.plan.name, icon: 'calendar', kind: 'ghost', size: 'sm', title: `Open the plan ${d.plan.name}${words ? `: ${words}` : ''}.`, command: 'study.openPlan', args: [{ planId: d.plan.id }] });
-      btn.classList.add('st-unit__open');
-      stPlaceLink(btn, { view: 'plan', planId: d.plan.id });
-      if (words) ui.createBlock(line, 'span', { className: 'st-unit__where', text: words });
-    } else {
-      ui.createButton(about.acts, { id: 'study.subject.newPlan', label: 'New Plan…', icon: 'calendar-plus', kind: 'ghost', size: 'sm', title: `A plan for ${d.name}: its exam, when you start and the hours of your week.`, command: 'study.newPlan', args: [subjectId] });
-    }
-    if (!d.problem && d.ready) {
-      const line = ui.createBlock(list, 'div', { className: 'st-unit__item', attrs: { role: 'listitem' } });
-      const btn = ui.createButton(line, { id: 'study.subject.progress', label: 'Progress', icon: 'bar-chart-3', kind: 'ghost', size: 'sm', title: `What you know of ${d.name}, unit by unit.`, command: 'study.openProgress', args: [subjectId] });
-      btn.classList.add('st-unit__open');
-      stPlaceLink(btn, { view: 'progress', subjectId });
-    }
-
-    // The files for the whole exam (its Materials database), each with what the tools that are on can do with it.
-    if (d.whole.length) {
-      const whole = stPlaceGroup(body, 'For the whole exam', d.whole.length);
-      ui.createButton(whole.acts, { id: 'study.subject.openMaterials', label: 'Open Materials', icon: 'database', kind: 'ghost', size: 'sm', command: 'canvas.openPage', args: [s.subject.materialsDb] });
-      const ul = whole.list();
-      d.whole.forEach((f) => {
-        const line = ui.createBlock(ul, 'div', { className: 'st-unit__item st-whole__item', attrs: { role: 'listitem' } });
-        ui.createBlock(line, 'span', { className: 'st-whole__name', text: f.name, attrs: { title: f.rel } });
-        if (f.label) ui.createBlock(line, 'span', { className: 'st-unit__where', text: f.label });
-        for (const a of f.actions) {
-          const btn = ui.createButton(line, { id: `study.subject.whole.${String(f.rel || f.name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${a.providerId}`, label: a.label, icon: 'download', kind: 'ghost', size: 'sm', title: `${a.label.replace(/…$/, '')}: ${f.name}`, command: 'study.subject.fileAction', args: [a.providerId, { path: f.path, name: f.name, kind: f.kind }] });
-          btn.setAttribute('aria-label', `${a.label.replace(/…$/, '')}: ${f.name}`);
-        }
-      });
-    }
-
-    // Its units, each a place inside it.
-    const units = stPlaceGroup(body, 'Units', d.units.length);
-    ui.createButton(units.acts, { id: 'study.subject.openUnits', label: 'Open Units', icon: 'database', kind: 'ghost', size: 'sm', command: 'canvas.openPage', args: [s.subject.unitsDb] });
-    if (!d.units.length) ui.createBlock(units.sec, 'div', { className: 'st-unit__none', text: 'No units yet. Add them in Open Units.' });
-    else {
-      const ul = units.list();
-      for (const [rowId, name, answered, total] of d.units) {
-        const line = ui.createBlock(ul, 'div', { className: 'st-unit__item', attrs: { role: 'listitem' } });
-        const btn = ui.createButton(line, { id: `study.subject.unit.${rowId}`, label: name, icon: total > 0 && answered >= total ? 'circle-check' : answered > 0 ? 'circle-dot' : 'circle', kind: 'ghost', size: 'sm', title: `Open ${name}: ${answered} of ${total} questions answered.`, command: 'study.openUnit', args: [subjectId, rowId] });
-        btn.classList.add('st-unit__open');
-        stPlaceLink(btn, { view: 'unit', subjectId, rowId });
-        ui.createBlock(line, 'span', { className: 'st-unit__where', text: `${answered} of ${total}` });
-      }
-    }
-    if (focused) { const again = Array.from(inner.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === focused); if (again) again.focus(); }
-  });
 }
 
 // ── Weak Spots ─────────────────────────────────────────────────────────────
@@ -21533,20 +20578,23 @@ async function renderMarked(host, route, ctx) {
 // SECTION 68: PLACES — Study's screens in ONE tab (the core's api.places)
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// A place is a screen of Study: Home, a subject, its Progress, its Plan, a
-// unit (a place inside its subject), Weak Spots, Marked. They share ONE tab,
-// named for the place with Study's icon; the core keeps the tab, the trail in
-// the bar under the tabs (`Study › Exam 7 › Mack`), the address
-// (parallx://place/study/unit?subject=3&unit=r7), Back and Forward, and where
-// the keys land (the page header's title). A thing keeps a tab of its own: a
+// A place is a screen of Study: Home, Papers (a subject's, with a paper
+// open), a Plan, Weak Spots, Marked. They share ONE tab, named for the place
+// with Study's icon; the core keeps the tab, the trail in the bar under the
+// tabs (`Study › Exam 7 › Papers`), the address
+// (parallx://place/study/papers?subject=3&paper=7), Back and Forward, and
+// where the keys land (the page header's title). A thing keeps a tab of its own: a
 // session (its making, its questions, results and review stay inside it) and
 // a chapter read in Learn. The sheets (New Session, New Subject) are
 // dialogs, each in a tab of its own that closes when it is done, as before.
 //
 // Each place is drawn by the pane that drew its tab before (createEditorPane,
 // given the place's route), so a place and a tab an older build saved draw
-// alike; that build's tabs (editor type 'study', 'home', 'progress-3',
-// 'unit-3-r7', 'plan-2') come back as the place in the one tab (formerTabs).
+// alike; that build's tabs (editor type 'study', 'home', 'plan-2', and the
+// subject's, its Progress's and a unit's that are gone: 'subject-3',
+// 'progress-3', 'unit-3-r7') come back as the place in the one tab, those
+// three as Papers (formerTabs). A place of the build before this one
+// ('subject', 'progress', 'unit') opens Papers too.
 
 const ST_PLACES_ID = 'study';
 /** The editor type of the one place tab; the things keep 'study'. */
@@ -21555,10 +20603,8 @@ const ST_PLACE_TYPE = 'study-place';
 /** Study's places; the first is where the tool opens. */
 const ST_PLACES = [
   { id: 'home', title: 'Home' },
-  { id: 'subject', title: 'Subject' },
-  { id: 'progress', title: 'Progress' },
+  { id: 'papers', title: 'Papers' },
   { id: 'plan', title: 'Plan' },
-  { id: 'unit', title: 'Unit' },
   { id: 'weak', title: 'Weak Spots' },
   { id: 'marked', title: 'Marked' },
 ];
@@ -21580,10 +20626,13 @@ function stPlaceOfRoute(route) {
     case 'home': return Number(route.planId) ? { place: 'home', params: { plan: stPlaceId(route.planId) } } : { place: 'home' };
     case 'weak': return { place: 'weak' };
     case 'marked': return { place: 'marked' };
-    case 'subject': return { place: 'subject', params: { subject: stPlaceId(route.subjectId) } };
-    case 'progress': return { place: 'progress', params: { subject: stPlaceId(route.subjectId) } };
+    case 'papers': {
+      const params = {};
+      if (Number(route.subjectId)) params.subject = stPlaceId(route.subjectId);
+      if (Number(route.paperId)) params.paper = stPlaceId(route.paperId);
+      return Object.keys(params).length ? { place: 'papers', params } : { place: 'papers' };
+    }
     case 'plan': return { place: 'plan', params: { plan: stPlaceId(route.planId) } };
-    case 'unit': return { place: 'unit', params: { subject: stPlaceId(route.subjectId), unit: String(route.rowId || '') } };
     default: return null;
   }
 }
@@ -21595,18 +20644,20 @@ function stRouteOfPlace(location) {
   switch (location && location.place) {
     case 'weak': return { view: 'weak' };
     case 'marked': return { view: 'marked' };
-    case 'subject': return num(p.subject) ? { view: 'subject', subjectId: num(p.subject) } : { view: 'home' };
-    case 'progress': return num(p.subject) ? { view: 'progress', subjectId: num(p.subject) } : { view: 'home' };
+    case 'papers': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...(num(p.paper) ? { paperId: num(p.paper) } : {}) };
+    // The subject's page, its Progress and a unit's place are gone: an address of one opens Papers on the subject.
+    case 'subject': case 'progress': case 'unit': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
     case 'plan': return { view: 'plan', planId: num(p.plan) };
-    case 'unit': return num(p.subject) && p.unit ? { view: 'unit', subjectId: num(p.subject), rowId: String(p.unit) } : { view: 'home' };
     default: return num(p.plan) ? { view: 'home', planId: num(p.plan) } : { view: 'home' };
   }
 }
 
-/** The place an older build's tab named ('home', 'progress-3', 'unit-3-r7', 'plan-2'), or undefined for a thing or a sheet. */
+/** The place an older build's tab named ('home', 'plan-2'; 'subject-3', 'progress-3' and 'unit-3-r7' as Papers on the subject), or undefined for a thing or a sheet. */
 function stPlaceOfInstance(instanceId) {
   const id = String(instanceId || '');
-  if (!/^(home|progress-\d+|unit-\d+-.+|plan-\d+)$/.test(id)) return undefined;
+  const old = /^(?:subject|progress|unit)-(\d+)(?:-.+)?$/.exec(id);
+  if (old) return stPlaceOfRoute({ view: 'papers', subjectId: Number(old[1]) });
+  if (!/^(home|plan-\d+)$/.test(id)) return undefined;
   return stPlaceOfRoute(stRouteFromInstanceId(id)) || undefined;
 }
 
@@ -21619,27 +20670,21 @@ const stPlacePlan = (id) => { const st = _stPlans.get(Number(id)) || _stRecKept.
 function stPlaceTitle(location) {
   const p = (location && location.params) || {};
   switch (location && location.place) {
-    case 'subject': { const s = stPlaceSubject(p.subject); return s ? s.name : 'Subject'; }
-    case 'unit': {
-      const s = stPlaceSubject(p.subject);
-      const u = s ? s.units.find((x) => x.rowId === String(p.unit)) : null;
-      return u ? u.name : 'Unit';
-    }
     case 'plan': { const plan = stPlacePlan(p.plan); return plan ? String(plan.name) : 'Plan'; }
     default: return (ST_PLACES.find((x) => x.id === (location && location.place)) || ST_PLACES[0]).title;
   }
 }
 
-/** The trail after Study: the subject, then the place inside it (Progress, its plan, a unit). */
+/** The trail after Study: the subject (its Papers), then the place inside it (its plan). */
 function stPlaceTrail(location) {
   const p = (location && location.params) || {};
   const here = { label: stPlaceTitle(location), location };
   const subjectStep = (id) => {
     const s = stPlaceSubject(id);
-    return { label: s ? s.name : 'Subject', location: { place: 'subject', params: { subject: stPlaceId(id) } } };
+    return { label: s ? s.name : 'Subject', location: { place: 'papers', params: { subject: stPlaceId(id) } } };
   };
   switch (location && location.place) {
-    case 'progress': case 'unit': return [subjectStep(p.subject), here];
+    case 'papers': return Number(p.subject) && stPlaceSubject(p.subject) ? [subjectStep(p.subject), here] : [here];
     case 'plan': {
       const plan = stPlacePlan(p.plan);
       return plan && Number(plan.subjectId) ? [subjectStep(plan.subjectId), here] : [here];
@@ -21679,7 +20724,7 @@ function stPlaceLink(element, route, { menu = true } = {}) {
   if (typeof _api.ui.bindPlaceLink === 'function') _api.ui.bindPlaceLink(element, address, { menu });
 }
 
-/** Open in Its Own Tab, for a row's own menu (a subject's, a unit's). */
+/** Open in Its Own Tab, for a row's own menu (a subject's). */
 function stPlaceMenuItem(route) {
   return stPlacesOn() ? [{ label: 'Open in Its Own Tab', icon: 'external-link', onSelect: () => void stOpenPlace(route, { newTab: true }) }] : [];
 }
@@ -21791,19 +20836,11 @@ function registerPlaces(context) {
 /** The drawing of a route's view (the pane's render), or null for none. */
 function stViewRenderer(view) {
   const views = {
-    home: renderHome, setup: renderSetup, newSubject: renderNewSubject, progress: renderProgress, unit: renderUnit,
+    home: renderHome, papers: renderPapers, setup: renderSetup, newSubject: renderNewSubject,
     plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
-    review: renderReview, learn: renderLearn, subject: renderSubject, weak: renderWeakSpots, marked: renderMarked,
+    review: renderReview, learn: renderLearn, weak: renderWeakSpots, marked: renderMarked,
   };
   return Object.prototype.hasOwnProperty.call(views, view) ? views[view] : null;
-}
-
-/** Open Subject…: the subject's place (it had no screen before). */
-function registerPlaceCommands(context) {
-  const cmds = [
-    ['study.openSubject', async (subject) => { const s = await stPickSubject(subject, 'Open which subject?'); return s ? stOpenPane({ view: 'subject', subjectId: s.id }) : null; }],
-  ];
-  for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -23220,8 +22257,8 @@ function stCompanionSubject(subject) {
   return {
     id: `subject-${subject.id}`,
     title: String(subject.name),
-    text: 'A subject in Study: its units, questions and work log.',
-    open: () => { void stOpenPane({ view: 'subject', subjectId: subject.id }); },
+    text: 'A subject in Study: its papers, their files and its plan.',
+    open: () => { void stOpenPapers({ subjectId: subject.id }); },
   };
 }
 
@@ -23352,7 +22389,7 @@ export async function activate(api, context) {
   registerPlaces(owned);
   registerLanding(owned);
   registerCommands(owned);
-  registerPlaceCommands(owned);
+  registerPapers(owned);
   registerSessionCommands(owned);
   registerSelectionAction(owned, 0, token);
   registerQuestionProviders(owned, 0, token);
@@ -23411,7 +22448,6 @@ export async function deactivate() {
   stProgressReset();
   stWorkReset();
   stUnitsReset();
-  _stUnitFocusFor = '';
   _stSubjectSheet = null;
   _stSubjectOpener = null;
   _dbBridge = null;
@@ -23550,11 +22586,11 @@ export const __testables = {
   // 15-unit-model, 31-unit-material, 67-unit-view: a unit's material
   ST_UNIT_MATERIAL, stUnitRelative, stUnitPageSrc, stUnitFileSrc, stUnitParse, stUnitKey, stUnitItems, stUnitEntry, stUnitAdd, stUnitRemove,
   stUnitMoved, stUnitRetitled, stUnitStem, stUnitProposals, stUnitPageWhere, stUnitFileWhere, stUnitKindOf, stUnitCountsLine,
-  stUnitShown, stUnitAttach, stUnitDetach, stUnitCandidates, stUnitFollowMoves, stUnitPick, stUnitFindMatches, stOpenUnit, stUnitsReset, registerUnits, renderUnit,
+  stUnitCandidates, stUnitFollowMoves, stUnitsReset, registerUnits,
   // 13-plan-model: a plan, the pure part
   ST_PLAN_WEEKDAYS, ST_PLAN_PLANS, ST_PLAN_KINDS, ST_PLAN_RULE_CELLS,
   ST_PLAN_FOLLOWS, ST_PLAN_WORDS, stPlanFollow, stPlanFollowSettled, stPlanDoneWords,
-  stUnitHolds, stUnitWords, stSubjectUnitsFromFolder, stRemoveUnit, stSubjectBankUnits,
+  stUnitHolds, stUnitWords, stSubjectUnitsFromFolder,
   // 16-work-model, 32-work: the Work Log's rows from the tools' reports and Study's own clocks
   ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, ST_WORK_TASKS, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkUnticked, stWorkReadingLeft, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown, stWorkByUnit,
   stWorkSources, stWorkSyncSubject, stWorkSync, stWorkTouch, stWorkKeep, stReadingTargets, stReadingLook, stChatLook, stWorkTieChat, stWorkUnitOfQuestion, stDiscussUnitPrompt, stCmdDiscussUnit, registerWork, stWorkReset,
@@ -23585,10 +22621,10 @@ export const __testables = {
   stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stHomeHas, stHomeUnitsOf, stHomeOpenTaskNow, stHomeRemoveTask, stHomeMinutesWords, stWorkHolders, stWorkCanOpen, stWorkOpen, stPaperOpenTool, _stProgressProviders, stLandsOnHome, stIsStudyEditor, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,
   // 18-papers-model, 62-papers, 62-new-subject, 27-export: Papers, New Subject on the record, Export to a Database…
   stPaperStanding, stPaperNext, stPaperDayWords, stPaperLine, stPaperSections, stPaperReorder, stPaperOrdAfter, stPaperExportPlan,
-  // 28-progress, 63-progress-view: the providers as they are now, and the tab
-  registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOfSubject, stProgressOpenItems, stCmdOpenProgress,
-  // 27-subjects, 62-subject-view: the record in canvas databases
-  stListSubjects, stSubjectsShown, stCreateSubject, stRemoveSubject, stSubjectSyncNow, stSubjectReconcile, stSubjectScope, stScopeUnitFilter, registerSubjects, stSubjectsReset,
+  // 28-progress: the providers as they are now
+  registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOpenItems,
+  // 27-subject-record, 20-data: subjects and their questions on Study's own record
+  stInsertQuestions, stImportedToQuestion, stListSubjects, stSubjectsShown, stCreateSubjectRecord, stRemoveSubject, stQuestionsReconcile, stSubjectScope, stScopeUnitFilter, registerSubjects, stSubjectsReset,
   // 70-integration: state and pure helpers
   stPicked,
   stSetPicked,

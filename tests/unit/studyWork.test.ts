@@ -3,14 +3,15 @@
 // 32-work.js), through the generated main.js against SQLite with every
 // migration, the stand-in for the core's door, and the core's real work point.
 //
-// What is held here: a report becomes one row per tool, unit and local day;
-// the unit is found as Progress finds it (name, then Also Called; a card's tag
-// before its deck); work for no unit is in no row; the row grows; a second
-// sync writes nothing; a row he changed or took out is his and no second row
-// is made; a row he adds is never touched; a tool turned off leaves its rows
-// and carries them on when it is back; reading counts for the unit whose
-// Material holds the PDF in front, discussion for the unit a chat was opened
-// from; and where the minutes came from is read from the Work Log alone.
+// What is held here: a report becomes one row of the subject's work log
+// (st_work_log, Study's own record) per tool, paper and local day; the paper
+// is found as a paper's doors find it (name, then Also Called; a card's tag
+// before its deck); work for no paper is in no row; the row grows; a second
+// sync writes nothing; a row he changed is his and no second row is made; a
+// tool turned off leaves its rows and carries them on when it is back;
+// reading counts for the paper whose files hold the PDF in front, discussion
+// for the paper a chat was opened from; and where the minutes came from is
+// read from the work log alone. Nothing is written to the canvas.
 // No test depends on today's date, the zone or the machine's speed.
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -18,40 +19,32 @@ import { studyHarness, type Study } from './fixtures/studyDoor';
 import { registerWorkProvider, type IWorkEntry } from '../../src/services/workProviders';
 
 const NAMES = [
-  '__testables', '_stSubjects', 'stCreateSubject', 'stSubjectEnqueue', 'stSubjectFlush', 'stSubjectsReset', 'stActivation', 'deactivate',
+  '__testables', 'stCreateSubjectRecord', 'stRecLogSetMinutes', 'stReadingFilesRead', 'stSubjectsReset', 'stActivation', 'deactivate',
   'stWorkSync', 'stWorkReset', 'stWorkKeep', 'stReadingTargets', 'stReadingLook', 'stChatLook', 'stWorkTieChat', 'stWorkUnitOfQuestion', 'stDiscussUnitPrompt', 'registerWork',
 ];
 let live: Study | null = null;
 const registered: { dispose(): void }[] = [];
 afterEach(() => { for (const d of registered.splice(0)) d.dispose(); live?.stWorkReset(); live?.stSubjectsReset(); live = null; vi.useRealTimers(); });
 
-const BANK_COLUMNS = [{ name: 'Model Answer', type: 'text' }, { name: 'Paper', type: 'select', options: ['Mack', 'Clark'] }];
-const BANK_ROWS = [{ title: 'Q1 about Mack?', values: { 'Model Answer': 'A1', Paper: 'Mack' } }, { title: 'Q2 about Clark?', values: { 'Model Answer': 'A2', Paper: 'Clark' } }];
 const DAY = '2026-03-10';
 
-/** A subject with the units Mack (also called Chain Ladder) and Clark, and a tool's provider whose report the test sets. */
+/** A subject on Study's record with the papers Mack (also called Chain Ladder) and Clark, and a tool's provider whose report the test sets. */
 async function setup() {
   const h = studyHarness(NAMES);
   const S = h.S;
   live = S;
-  const settle = async () => { for (let i = 0; i < 4; i++) for (const st of [...S._stSubjects.values()]) await S.stSubjectEnqueue(st, () => S.stSubjectFlush(st)); };
-  const bank = h.person.database('Conceptual Questions', BANK_COLUMNS, BANK_ROWS);
-  const subject = await S.stCreateSubject({ name: 'Exam 7', questionsDb: bank.id });
-  await settle();
-  const units = h.byTitle('Units');
-  const log = h.byTitle('Work Log');
-  const mack = units.rows.find((r) => r.title === 'Mack')!;
-  const clark = units.rows.find((r) => r.title === 'Clark')!;
-  await h.door.updateRow(units.id, mack.pageId, { values: { 'Also Called': 'Chain Ladder' } });
-  await settle();
+  const subject = await S.stCreateSubjectRecord({ name: 'Exam 7' });
+  const paper = (name: string, ord: number, also = '') => Number(h.sql.prepare('INSERT INTO st_papers (subject_id, name, ord, also_called, created_at) VALUES (?, ?, ?, ?, 1)').run(subject.id, name, ord, also).lastInsertRowid);
+  const mack = paper('Mack', 1, 'Chain Ladder');
+  const clark = paper('Clark', 2);
   let report: IWorkEntry[] = [];
   const provider = { id: 'drills.items', displayName: 'Drills', kind: 'Problems', toolId: 'drills', work: () => report, onDidChange: () => ({ dispose() {} }) };
   let reg = registerWorkProvider(provider);
   registered.push({ dispose: () => reg.dispose() });
-  const sync = async () => { await S.stWorkSync(S.stActivation()); await settle(); };
-  const rowsOf = (): Record<string, any>[] => log.rows.map((r) => ({ title: r.title, ...r.values }));
+  const sync = async () => { await S.stWorkSync(S.stActivation()); };
+  const rowsOf = (): Record<string, any>[] => h.all('SELECT id, paper_id, day, source, kind, tool, minutes, items, right_n, origin, his FROM st_work_log ORDER BY id');
   return {
-    ...h, S, subject, units, log, mack, clark, settle, sync, rowsOf,
+    ...h, S, subject, mack, clark, sync, rowsOf,
     says: (entries: IWorkEntry[]) => { report = entries; },
     off: () => reg.dispose(),
     on: () => { reg = registerWorkProvider(provider); },
@@ -178,96 +171,69 @@ describe('the pure part', () => {
   });
 });
 
-describe('a tool\'s report becomes rows of the Work Log', () => {
-  it('one row per tool, unit and day, by name and by Also Called; work for no unit is in no row; a second sync writes nothing', async () => {
+describe('a tool\'s report becomes rows of the work log', () => {
+  const row = (paper: number, minutes: number, items: number, right: number | null = null, day = DAY) => ({ paper_id: paper, day, source: 'tool:drills.items', kind: 'Problems', tool: 'Drills', minutes, items, right_n: right, origin: 'App', his: 0 });
+  const plain = (rows: Record<string, any>[]) => rows.map(({ id: _id, ...r }) => r);
+
+  it('one row per tool, paper and day, by name and by Also Called; work for no paper is in no row; a second sync writes nothing', async () => {
     const h = await setup();
     h.says([entry('Clark', 15, 1), entry('Clark', 10, 1), entry('Hürlimann', 30, 1), entry('chain-ladder', 3.2, 1, DAY, 1)]);
     await h.sync();
-    expect(h.rowsOf()).toEqual([
-      { title: 'Drills · Clark', Date: `${DAY}T00:00`, Minutes: 25, Unit: [h.clark.pageId], Tool: 'Drills', Kind: 'Problems', Items: 2, Right: null, Confirmed: true, Origin: 'App' },
-      { title: 'Drills · Mack', Date: `${DAY}T00:00`, Minutes: 3, Unit: [h.mack.pageId], Tool: 'Drills', Kind: 'Problems', Items: 1, Right: 1, Confirmed: true, Origin: 'App' },
-    ]);
-    // The tool's name is one of the Tool column's options now, beside Study's own.
-    expect((h.log.columns.find((c) => c.name === 'Tool')!.config.options as { value: string }[]).map((o) => o.value)).toEqual(['Study', 'Drills']);
-    const settled = h.writes.length;
+    expect(plain(h.rowsOf())).toEqual([row(h.clark, 25, 2), row(h.mack, 3, 1, 1)]);
+    const settled = h.rowsOf();
     await h.sync();
     await h.sync();
-    expect(h.writes.slice(settled)).toEqual([]);
+    expect(h.rowsOf()).toEqual(settled);
+    // Nothing of it is in the canvas.
+    expect(h.writes).toEqual([]);
   });
 
   it('the row grows with the day\'s work: the same row, only the cells that changed', async () => {
     const h = await setup();
     h.says([entry('Clark', 5, 1)]);
     await h.sync();
-    const row = h.log.rows[0].pageId;
-    const settled = h.writes.length;
+    const id = h.rowsOf()[0].id;
     h.says([entry('Clark', 9.4, 2)]);
     await h.sync();
-    expect(h.log.rows.map((r) => [r.pageId, r.values.Minutes, r.values.Items])).toEqual([[row, 9, 2]]);
-    expect(h.writes.slice(settled)).toEqual(['update Work Log: Drills · Clark {"Minutes":9,"Items":2}']);
+    expect(h.rowsOf().map((r) => [r.id, r.minutes, r.items])).toEqual([[id, 9, 2]]);
     // It follows the tool down too: a stretch that ended idle was taken back.
     h.says([entry('Clark', 6, 2)]);
     await h.sync();
-    expect(h.log.rows[0].values.Minutes).toBe(6);
+    expect(h.rowsOf().map((r) => [r.id, r.minutes])).toEqual([[id, 6]]);
   });
 
-  it('a row he changed is his: it is not written again, and no second row is made for that tool, unit and day', async () => {
+  it('a row he changed is his: it is not written again, and no second row is made for that tool, paper and day', async () => {
     const h = await setup();
     h.says([entry('Clark', 25, 2)]);
     await h.sync();
-    const row = h.log.rows[0].pageId;
-    await h.door.updateRow(h.log.id, row, { values: { Minutes: 40 } });
-    await h.settle();
+    const id = h.rowsOf()[0].id;
+    await h.S.stRecLogSetMinutes(id, 40);
     h.says([entry('Clark', 31, 3)]);
     await h.sync();
     h.says([entry('Clark', 55, 4)]);
     await h.sync();
-    expect(h.log.rows.map((r) => [r.pageId, r.values.Minutes, r.values.Items])).toEqual([[row, 40, 2]]);
-    expect(h.one('SELECT his FROM st_work_rows').his).toBe(1);
-    // Even typed back to what Study wrote, it stays his.
-    await h.door.updateRow(h.log.id, row, { values: { Minutes: 25 } });
+    expect(h.rowsOf().map((r) => [r.id, r.minutes, r.items, r.his])).toEqual([[id, 40, 2, 1]]);
+    // Even set back to what Study wrote, it stays his.
+    await h.S.stRecLogSetMinutes(id, 25);
     h.says([entry('Clark', 60, 4)]);
     await h.sync();
-    expect(h.log.rows[0].values.Minutes).toBe(25);
-  });
-
-  it('a row he adds for the same tool, unit and day is never touched, and Study\'s own row goes on beside it', async () => {
-    const h = await setup();
-    h.says([entry('Clark', 25, 2)]);
-    await h.sync();
-    const mine = await h.door.addRow(h.log.id, { title: 'My own count', values: { Date: `${DAY}T20:00`, Minutes: 50, Unit: [h.clark.pageId], Tool: 'Drills', Kind: 'Problems', Origin: 'Manual' } });
-    const before = JSON.stringify(h.log.rows.find((r) => r.pageId === mine.pageId));
-    h.says([entry('Clark', 30, 3)]);
-    await h.sync();
-    expect(JSON.stringify(h.log.rows.find((r) => r.pageId === mine.pageId))).toBe(before);
-    expect(h.log.rows.map((r) => r.values.Minutes)).toEqual([30, 50]);
-  });
-
-  it('a row he took out stays out', async () => {
-    const h = await setup();
-    h.says([entry('Clark', 25, 2)]);
-    await h.sync();
-    await h.door.removeRow(h.log.id, h.log.rows[0].pageId);
-    await h.settle();
-    h.says([entry('Clark', 30, 3)]);
-    await h.sync();
-    expect(h.log.rows).toEqual([]);
+    expect(h.rowsOf().map((r) => [r.id, r.minutes])).toEqual([[id, 25]]);
   });
 
   it('a tool turned off leaves its rows; on again, the same rows carry on with no second copy', async () => {
     const h = await setup();
     h.says([entry('Clark', 25, 2), entry('Clark', 3, 1, '2026-03-11')]);
     await h.sync();
-    const ids = h.log.rows.map((r) => r.pageId);
+    const ids = h.rowsOf().map((r) => r.id);
     h.off();
-    const settled = h.writes.length;
+    const settled = h.rowsOf();
     await h.sync();
-    expect(h.writes.slice(settled)).toEqual([]);
-    expect(h.log.rows.map((r) => r.values.Minutes)).toEqual([25, 3]);
+    expect(h.rowsOf()).toEqual(settled);
+    expect(h.rowsOf().map((r) => r.minutes)).toEqual([25, 3]);
     h.on();
     h.says([entry('Clark', 25, 2), entry('Clark', 7, 2, '2026-03-11')]);
     await h.sync();
-    expect(h.log.rows.map((r) => [r.pageId, r.values.Minutes])).toEqual([[ids[0], 25], [ids[1], 7]]);
+    expect(h.rowsOf().map((r) => [r.id, r.minutes])).toEqual([[ids[0], 25], [ids[1], 7]]);
   });
 
   it('a tool that cannot say now leaves its rows as they are', async () => {
@@ -279,7 +245,7 @@ describe('a tool\'s report becomes rows of the Work Log', () => {
     const broken = registerWorkProvider({ id: 'drills.items', displayName: 'Drills', kind: 'Problems', toolId: 'drills', work: () => { throw new Error('closed'); }, onDidChange: () => ({ dispose() {} }) });
     registered.push(broken);
     await h.sync();
-    expect(h.log.rows.map((r) => r.values.Minutes)).toEqual([25]);
+    expect(h.rowsOf().map((r) => r.minutes)).toEqual([25]);
     warn.mockRestore();
   });
 
@@ -288,10 +254,8 @@ describe('a tool\'s report becomes rows of the Work Log', () => {
     h.says([entry('Clark', 25, 2)]);
     const token = h.S.stActivation();
     await h.S.deactivate();
-    const settled = h.writes.length;
     await h.S.stWorkSync(token);
-    expect(h.writes.slice(settled)).toEqual([]);
-    expect(h.log.rows).toEqual([]);
+    expect(h.rowsOf()).toEqual([]);
   });
 });
 
@@ -299,14 +263,14 @@ describe('reading and discussion', () => {
   const PDF = '/ws/Readings/Mack 1994.pdf';
   async function withMaterial() {
     const h = await setup();
-    await h.door.updateRow(h.units.id, h.mack.pageId, { values: { Material: [{ name: 'Mack 1994.pdf', src: 'parallx-media://workspace/Readings/Mack%201994.pdf' }] } });
-    await h.settle();
+    h.sql.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, 'guide', 'Readings/Mack 1994.pdf', '', 'Mack 1994.pdf', 0, 0)").run(h.subject.id, h.mack);
     const editors: { isShowing: boolean; isActive: boolean; typeId: string; filePath?: string }[] = [];
     h.api.editors = { get openEditors() { return editors; }, onDidChangeOpenEditors: () => ({ dispose() {} }) };
-    return { ...h, editors, bucket: `${h.subject.id}|${h.mack.pageId}` };
+    await h.S.stReadingFilesRead(h.S.stActivation());
+    return { ...h, editors, bucket: `${h.subject.id}|${h.mack}` };
   }
 
-  it('a PDF in front that a unit\'s Material holds is that unit\'s reading; behind another tab, or of no unit, it is nobody\'s', async () => {
+  it('a PDF in front that a paper\'s files hold is that paper\'s reading; behind another tab, or of no paper, it is nobody\'s', async () => {
     const h = await withMaterial();
     h.editors.push({ isShowing: true, isActive: true, typeId: 'parallx.editor.pdf', filePath: PDF });
     expect(h.S.stReadingTargets()).toEqual([h.bucket]);
@@ -318,10 +282,11 @@ describe('reading and discussion', () => {
     expect(h.S.stReadingTargets()).toEqual([]);
   });
 
-  it('the reading clock runs only while such a PDF is in front, and its seconds become a Reading row of the unit', async () => {
-    vi.useFakeTimers({ now: new Date(2026, 2, 10, 12, 0, 0).getTime(), toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  it('the reading clock runs only while such a PDF is in front, and its seconds become a Reading row of the paper', async () => {
     const h = await withMaterial();
+    vi.useFakeTimers({ now: new Date(2026, 2, 10, 12, 0, 0).getTime(), toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const timers = vi.getTimerCount();
+    h.editors.length = 0;
     h.S.stReadingLook(h.S.stActivation());
     expect(vi.getTimerCount()).toBe(timers);
     h.editors.push({ isShowing: true, isActive: true, typeId: 'parallx.editor.pdf', filePath: PDF });
@@ -336,10 +301,10 @@ describe('reading and discussion', () => {
     await new Promise((r) => setTimeout(r, 0));
     await h.sync();
     const day = h.api.work.dayOf(new Date(2026, 2, 10, 12, 0, 0).getTime());
-    expect(h.rowsOf()).toEqual([{ title: 'Study · Mack', Date: `${day}T00:00`, Minutes: 6, Unit: [h.mack.pageId], Tool: 'Study', Kind: 'Reading', Items: 0, Right: null, Confirmed: true, Origin: 'App' }]);
+    expect(h.rowsOf().map(({ id: _id, ...r }) => r)).toEqual([{ paper_id: h.mack, day, source: 'study:reading', kind: 'Reading', tool: 'Study', minutes: 6, items: 0, right_n: null, origin: 'App', his: 0 }]);
   });
 
-  it('a chat counts only when it was opened from a unit, and only while it is the one on screen', async () => {
+  it('a chat counts only when it was opened from a paper, and only while it is the one on screen', async () => {
     vi.useFakeTimers({ now: new Date(2026, 2, 10, 12, 0, 0).getTime(), toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     const h = await setup();
     let shown: { id: string; showing: boolean } | undefined = { id: 'chat-1', showing: true };
@@ -347,7 +312,7 @@ describe('reading and discussion', () => {
     const timers = vi.getTimerCount();
     await h.S.stChatLook(h.S.stActivation());
     expect(vi.getTimerCount()).toBe(timers);                 // any other chat: no clock
-    expect(await h.S.stWorkTieChat(h.subject.id, h.clark.pageId)).toBe(true);
+    expect(await h.S.stWorkTieChat(h.subject.id, h.clark)).toBe(true);
     expect(vi.getTimerCount()).toBeGreaterThan(timers);
     vi.advanceTimersByTime(3 * 60_000);
     shown = { id: 'chat-1', showing: false };                // its panel closed: nothing counts
@@ -360,14 +325,15 @@ describe('reading and discussion', () => {
     vi.useRealTimers();
     await new Promise((r) => setTimeout(r, 0));
     await h.sync();
-    expect(h.rowsOf().map((r) => [r.title, r.Kind, r.Minutes, r.Unit])).toEqual([['Study · Clark', 'Discussion', 3, [h.clark.pageId]]]);
-    expect(h.one('SELECT session_id, unit_row FROM st_unit_chats')).toEqual({ session_id: 'chat-1', unit_row: h.clark.pageId });
+    expect(h.rowsOf().map((r) => [r.source, r.kind, r.minutes, r.paper_id])).toEqual([['study:discussion', 'Discussion', 3, h.clark]]);
+    expect(h.one('SELECT session_id, unit_row FROM st_unit_chats')).toEqual({ session_id: 'chat-1', unit_row: String(h.clark) });
   });
 
-  it('knows the unit of a subject\'s question, and stages a prompt that names the unit and its material', async () => {
+  it('knows the paper of a subject\'s question, and stages a prompt that names the paper and its material', async () => {
     const h = await setup();
-    expect(h.S.stWorkUnitOfQuestion({ providerId: `subject:${h.subject.id}`, providerRef: JSON.stringify({ paper: 'clark' }) })).toEqual({ subjectId: h.subject.id, unitRow: h.clark.pageId });
-    expect(h.S.stWorkUnitOfQuestion({ providerId: 'bank:1', providerRef: '{"paper":"Clark"}' })).toBeNull();
+    expect(h.S.stWorkUnitOfQuestion({ providerId: `subject:${h.subject.id}`, paperId: h.clark })).toEqual({ subjectId: h.subject.id, unitRow: String(h.clark) });
+    expect(h.S.stWorkUnitOfQuestion({ providerId: `subject:${h.subject.id}`, paperId: 0 })).toBeNull();
+    expect(h.S.stWorkUnitOfQuestion({ providerId: 'bank:1', paperId: h.clark })).toBeNull();
     const text = h.S.stDiscussUnitPrompt('Exam 7', 'Clark', ['Clark 2003.pdf']);
     expect(text).toMatch(/^I want to talk through Clark \(Exam 7\)\./);
     expect(text).toMatch(/Clark 2003\.pdf/);

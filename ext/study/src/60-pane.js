@@ -2,7 +2,7 @@
 // SECTION 60: EDITOR PANE — setup, generation, session, results, review, learn
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// A place (Home, a subject, its Progress and Plan, a unit, Weak Spots, Marked)
+// A place (Home, Papers, a Plan, Weak Spots, Marked)
 // is drawn here for Study's one place tab (68-places.js); a thing keeps a tab
 // of its own: a session ('session-<id>'), a Learn page ('learn-<m>-<s>'), and
 // the setup sheet ('setup') and the other sheets, dialogs. The pane renders by
@@ -25,10 +25,8 @@ function stRouteInstanceId(route) {
   if (route.view === 'setup') return 'setup';
   if (route.view === 'home') return 'home';
   if (route.view === 'newSubject') return 'new-subject';
-  if (route.view === 'subject') return `subject-${Number(route.subjectId) || 0}`;
+  if (route.view === 'papers') return `papers-${Number(route.subjectId) || 0}-${Number(route.paperId) || 0}`;
   if (route.view === 'weak' || route.view === 'marked') return route.view;
-  if (route.view === 'progress') return `progress-${Number(route.subjectId) || 0}`;
-  if (route.view === 'unit') return stUnitInstanceId(route.subjectId, route.rowId);
   if (route.view === 'plan') return `plan-${Number(route.planId) || 0}`;
   if (route.view === 'learn') return `learn-${route.materialId}-${route.sectionId || 0}`;
   return `session-${route.sessionId}`;
@@ -45,10 +43,11 @@ function stRouteFromInstanceId(instanceId) {
   if (m) return { view: 'learn', materialId: Number(m[1]), sectionId: Number(m[2]) };
   if (id === 'home') return { view: 'home' };
   if (id === 'new-subject') return { view: 'newSubject' };
-  m = /^progress-(\d+)$/.exec(id);
-  if (m) return { view: 'progress', subjectId: Number(m[1]) };
-  m = /^unit-(\d+)-(.+)$/.exec(id);
-  if (m) return { view: 'unit', subjectId: Number(m[1]), rowId: m[2] };
+  m = /^papers-(\d+)-(\d+)$/.exec(id);
+  if (m) return { view: 'papers', ...(Number(m[1]) ? { subjectId: Number(m[1]) } : {}), ...(Number(m[2]) ? { paperId: Number(m[2]) } : {}) };
+  // An older build's subject, its Progress and a unit: Papers on the subject.
+  m = /^(?:subject|progress|unit)-(\d+)(?:-.+)?$/.exec(id);
+  if (m) return { view: 'papers', subjectId: Number(m[1]) };
   m = /^plan-(\d+)$/.exec(id);
   if (m) return { view: 'plan', planId: Number(m[1]) };
   return { view: 'setup', materialIds: [] };
@@ -59,15 +58,7 @@ async function stRouteTitle(route) {
     if (route.view === 'home') return 'Study';
     if (route.view === 'setup') return 'New Session';
     if (route.view === 'newSubject') return 'New Subject';
-    if (route.view === 'progress') {
-      const st = _stSubjects.get(Number(route.subjectId));
-      return st ? `${st.subject.name} Progress` : 'Progress';
-    }
-    if (route.view === 'unit') {
-      const s = stSubjectsShown().find((x) => x.id === Number(route.subjectId));
-      const u = s ? s.units.find((x) => x.rowId === route.rowId) : null;
-      return s && u ? `${s.name} · ${u.name}` : 'Unit';
-    }
+    if (route.view === 'papers') return 'Papers';
     if (route.view === 'plan') {
       const st = _stPlans.get(Number(route.planId));
       if (st) return st.plan.name;
@@ -623,10 +614,10 @@ async function renderSetup(host, route, ctx) {
     const empty = _api.ui.createEmptyState(host, {
       icon: 'px-study',
       headline: 'Nothing to study yet.',
-      hint: 'Open a PDF or a notes file and choose Study This Document…, or add one here. A subject keeps its units, questions and work log in databases you can open.',
+      hint: 'Open a PDF or a notes file and choose Study This Document…, or add one here. A subject keeps an exam\'s papers, their files and your plan.',
       action: { id: 'study.addPdf', label: 'Add Document…', onClick: () => void stAddPdfFlow() },
     });
-    if (stSubjectDoor()) _api.ui.createButton(empty, { id: 'study.home.newSubject', label: 'New Subject…', icon: 'plus', kind: 'ghost', title: 'A subject: a page with its units, questions and work log.', command: 'study.newSubject' });
+    _api.ui.createButton(empty, { id: 'study.home.newSubject', label: 'New Subject…', icon: 'plus', kind: 'ghost', title: 'A subject: an exam\'s papers, in the syllabus\'s order, with their files.', command: 'study.newSubject' });
     return;
   }
   const primary = materials[0];
@@ -853,8 +844,8 @@ async function renderBankSetup(host, route, ctx) {
     onChange: () => {},
   });
   const { startBtn } = stSheetFooter(sheet, ctx, { models, activeModel, st, onPrefs: async () => {}, onStart: () => start() });
-  if (!count) { startBtn.disabled = true; startBtn.title = ofSubject ? 'No question with an answer here yet. Add rows to its Questions database.' : 'This bank has no questions to draw.'; }
-  else startBtn.title = `Draws ${Math.min(count, Number(cfg('sessionSize', 20)) || 20)} questions from ${ofSubject ? 'its Questions database' : 'the bank'}.`;
+  if (!count) { startBtn.disabled = true; startBtn.title = ofSubject ? 'No question with an answer here yet.' : 'This bank has no questions to draw.'; }
+  else startBtn.title = `Draws ${Math.min(count, Number(cfg('sessionSize', 20)) || 20)} questions from ${ofSubject ? 'the subject\'s questions' : 'the bank'}.`;
 
   async function start() {
     if (st.starting || !count) return;

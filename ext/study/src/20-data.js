@@ -146,6 +146,7 @@ function stRowToQuestion(row) {
     difficulty: row.difficulty || '',
     hidden: !!row.hidden,
     edited: !!row.edited, marked: !!row.marked,
+    paperId: Number(row.paper_id) || 0, attempts: Number(row.attempts) || 0, correct: Number(row.correct) || 0, lastResult: row.last_result || '', lastAnsweredAt: Number(row.last_answered_at) || 0,
     runId: row.run_id || 0,
     model: row.model || '',
     createdAt: row.created_at || 0,

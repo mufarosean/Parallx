@@ -14,8 +14,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { studyHarness, type Study } from './fixtures/studyDoor';
 import { makeOldPlan, OLD_PLAN_NAMES } from './fixtures/studyOldPlan';
+import { makeOldSubject, OLD_SUBJECT_NAMES } from './fixtures/studyOldSubject';
 
-const NAMES = ['__testables', '_stSubjects', '_stPlans', 'stRouteInstanceId', 'stRouteFromInstanceId', 'stSubjectMenuItems', 'stSubjectsShown', 'stCreateSubject', ...OLD_PLAN_NAMES, 'stPlanEnqueue', 'stPlanFlush', 'stPlansOfSubject', 'stSubjectsReset', 'stPlansReset', 'stAtEachNewDay', 'registerPlans', 'deactivate', 'stRemoveSubject'];
+const NAMES = ['__testables', '_stPlans', 'stRouteInstanceId', 'stRouteFromInstanceId', 'stSubjectMenuItems', 'stSubjectsShown', ...OLD_SUBJECT_NAMES, ...OLD_PLAN_NAMES, 'stPlanEnqueue', 'stPlanFlush', 'stPlansOfSubject', 'stSubjectsReset', 'stPlansReset', 'stAtEachNewDay', 'registerPlans', 'deactivate', 'stRemoveSubject'];
 
 let live: Study | null = null;
 // The plans here run from 2027-01-04 to 2027-03-01, and Study keeps the days gone by as they are. So the date is
@@ -32,7 +33,7 @@ async function planned() {
   const settle = async () => {
     for (let i = 0; i < 4; i++) for (const st of [...h.S._stPlans.values()]) await h.S.stPlanEnqueue(st, () => h.S.stPlanFlush(st));
   };
-  const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
+  const subject = await makeOldSubject(h, { name: 'Exam 7' });
   const plan = await makeOldPlan(h, { subjectId: subject.id, ...BASIC });
   await settle();
   const db = (t: string) => [...h.dbs.values()].find((d) => d.title === t && d.parentPageId === plan.pageId)!;
@@ -107,7 +108,7 @@ describe('a phase that follows the exam', () => {
     const h = studyHarness(NAMES);
     live = h.S;
     const settle = async () => { for (let i = 0; i < 4; i++) for (const st of [...h.S._stPlans.values()]) await h.S.stPlanEnqueue(st, () => h.S.stPlanFlush(st)); };
-    const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
+    const subject = await makeOldSubject(h, { name: 'Exam 7' });
     const plan = await makeOldPlan(h, { subjectId: subject.id, ...BASIC, off: 3 });
     await settle();
     const db = (t: string) => [...h.dbs.values()].find((d) => d.title === t && d.parentPageId === plan.pageId)!;
@@ -280,7 +281,7 @@ describe('finding a plan', () => {
 
   it('a subject\'s More Actions has New Plan…, and Open Plan once it has a plan', async () => {
     const h = studyHarness(NAMES); live = h.S;
-    const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
+    const subject = await makeOldSubject(h, { name: 'Exam 7' });
     const labels = () => h.S.stSubjectMenuItems(h.S.stSubjectsShown().find((s: any) => s.id === subject.id)).map((i: any) => i.label).filter(Boolean);
     expect(labels()).toContain('New Plan…');
     expect(labels()).not.toContain('Open Plan');

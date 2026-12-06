@@ -1,0 +1,259 @@
+// studyPapersRecord.test.ts — Papers on Study's own record (piece 3 of the
+// rebuild): New Subject (27-subject-record.js), what he does to a paper on
+// Papers (62-papers.js), Export to a Database… (27-export.js), a session's
+// answers on the questions' own rows (27-subject-record.js), what an older
+// subject's Questions database said carried over once (21-record-import.js)
+// and Remove Subject, through the generated main.js against SQLite with every
+// migration and the in-memory door of tests/unit/fixtures/studyDoor.ts, which
+// counts every write made to the canvas.
+//
+// What is held here: New Subject makes no canvas page or database, one paper
+// per file of its folder; a paper added, renamed, removed (and put back by
+// Undo), moved within its section, given a file and its guide's pages, all on
+// the record; the export asks first, makes one database once, fills it again
+// with nothing added twice, and makes it again when it is in the Trash; an
+// answer adds one attempt to its question, a changed verdict corrects it and
+// the same verdict told again changes nothing; an older subject's own counts
+// come over once; Remove Subject writes nothing to the canvas and leaves an
+// exported database where it is.
+
+import { describe, it, expect, afterEach } from 'vitest';
+import { studyHarness, type Study } from './fixtures/studyDoor';
+import { makeOldSubject, OLD_SUBJECT_NAMES } from './fixtures/studyOldSubject';
+
+const NAMES = [
+  '__testables', ...OLD_SUBJECT_NAMES, 'stCreateSubjectRecord', 'stSubjectsReset', 'stRemoveSubject', 'stSubjectScope', 'stFixedScopeQuestions', 'stCreateSession', 'stAddSessionItems', 'stAnswerItem',
+  'stQuestionsReconcile', 'stInsertQuestions', 'stImportedToQuestion', 'stRecordImport', 'stActivation',
+  'stPapersAdd', 'stPapersRename', 'stPapersRemove', 'stPapersMove', 'stPapersAttach', 'stPapersSetPages', 'stRecPapers', 'stRecPaperFiles',
+  'stExportPapers', 'stCmdExportToDatabase',
+];
+let live: Study | null = null;
+afterEach(() => { live?.stSubjectsReset(); live = null; });
+
+const FILES = ['Mack 1994 - Measuring the Variability.pdf', 'Clark 2003 - LDF Curve Fitting.pdf', 'Brosius 1993 - Loss Development.pdf'];
+
+function harness() {
+  const h = studyHarness(NAMES);
+  live = h.S;
+  const toasts: any[] = [];
+  const dialogs: any[] = [];
+  const commands: any[][] = [];
+  const said: string[] = [];
+  h.api.workspace.fs.readdir = async (uri: any) => (/Readings$/.test(String(uri && (uri.fsPath || uri.path || uri))) ? FILES.map((name) => ({ name, type: 1 })) : []);
+  h.api.ui = {
+    showUndoToast: (o: any) => { toasts.push(o); return { dispose() {} }; },
+    showDialog: (o: any) => { const d = { ...o, body: {}, closed: false, close() { d.closed = true; } }; dialogs.push(d); return d; },
+    createBlock: () => ({}),
+  };
+  h.api.window = { showInformationMessage: async (m: string) => { said.push(m); }, showInputBox: async () => undefined, showQuickPick: async () => undefined };
+  h.api.commands = { executeCommand: async (...a: any[]) => { commands.push(a); } };
+  const papers = async (sid: number) => (await h.S.stRecPapers(sid)).map((p: any) => p.name);
+  return { ...h, toasts, dialogs, commands, said, papers };
+}
+
+describe('New Subject on the record', () => {
+  it('makes no canvas page or database, and one paper per file of its folder, each holding its file', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    expect(h.writes).toEqual([]);
+    expect(h.one('SELECT name, page_id, units_db, questions_db, log_db FROM st_subjects')).toEqual({ name: 'Exam 7', page_id: '', units_db: '', questions_db: '', log_db: '' });
+    expect(await h.papers(s.id)).toEqual(['Brosius 1993 - Loss Development', 'Clark 2003 - LDF Curve Fitting', 'Mack 1994 - Measuring the Variability']);
+    const mack = (await h.S.stRecPapers(s.id)).find((p: any) => p.name.startsWith('Mack'));
+    expect((await h.S.stRecPaperFiles(s.id, mack.id)).map((f: any) => f.path)).toEqual(['Readings/Mack 1994 - Measuring the Variability.pdf']);
+    // Its bank is the subject's, and the import has nothing to carry for it.
+    expect(h.one('SELECT kind, provider_id FROM st_banks WHERE id = ?', s.bankId)).toEqual({ kind: 'subject', provider_id: `subject:${s.id}` });
+    expect(await h.S.stRecordImport(h.S.stActivation())).toMatchObject({ changed: false });
+    expect(h.writes).toEqual([]);
+  });
+
+  it('with no folder, a subject with no papers yet', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 9' });
+    expect(await h.papers(s.id)).toEqual([]);
+    await expect(h.S.stCreateSubjectRecord({ name: '  ' })).rejects.toThrow(/name/);
+  });
+});
+
+describe('a paper on Papers', () => {
+  it('is added after every other, once by its name, and renamed as the same paper', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    const id = await h.S.stPapersAdd(s.id, 'Friedland (2010)');
+    expect(id).toBeGreaterThan(0);
+    expect((await h.papers(s.id)).at(-1)).toBe('Friedland (2010)');
+    expect(await h.S.stPapersAdd(s.id, 'friedland (2010)')).toBe(0);
+    expect(h.said.at(-1)).toMatch(/already a paper/);
+    expect(await h.S.stPapersRename(id, 'Friedland (2010), Chapter 7')).toBe(true);
+    expect(h.one('SELECT id, name FROM st_papers WHERE id = ?', id)).toEqual({ id, name: 'Friedland (2010), Chapter 7' });
+    // A name another paper has is refused.
+    expect(await h.S.stPapersRename(id, 'Brosius 1993 - Loss Development')).toBe(false);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('removed is off Papers with its files kept, and Undo puts it back where it was', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    const before = await h.papers(s.id);
+    const clark = (await h.S.stRecPapers(s.id)).find((p: any) => p.name.startsWith('Clark'));
+    expect(await h.S.stPapersRemove(clark.id)).toBe(true);
+    expect(await h.papers(s.id)).toEqual(before.filter((n: string) => !n.startsWith('Clark')));
+    expect(h.one('SELECT COUNT(*) AS n FROM st_paper_files WHERE paper_id = ?', clark.id).n).toBe(1);
+    expect(h.toasts).toHaveLength(1);
+    expect(h.toasts[0].message).toBe(`${clark.name} removed`);
+    await h.toasts[0].undo();
+    expect(await h.papers(s.id)).toEqual(before);
+    expect(await h.S.stPapersRemove(999)).toBe(false);
+  });
+
+  it('moves within its section, by a place or to one, and not past its ends', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    const ps = await h.S.stRecPapers(s.id);
+    expect(await h.S.stPapersMove(ps[2].id, { by: -1 })).toBe(true);
+    expect(await h.papers(s.id)).toEqual([ps[0].name, ps[2].name, ps[1].name]);
+    expect(await h.S.stPapersMove(ps[2].id, { to: 0 })).toBe(true);
+    expect(await h.papers(s.id)).toEqual([ps[2].name, ps[0].name, ps[1].name]);
+    expect(await h.S.stPapersMove(ps[2].id, { by: -1 })).toBe(false);
+  });
+
+  it('is given a guide that takes the place of the one before, and the guide\'s pages', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
+    const id = await h.S.stPapersAdd(s.id, 'Mack (1994)');
+    expect(await h.S.stPapersAttach(id, 'guide', 'Guides/Mack guide.pdf')).toBe(true);
+    expect(await h.S.stPapersAttach(id, 'guide', 'Guides/Mack summary.pdf')).toBe(true);
+    expect(await h.S.stPapersAttach(id, 'source', 'Readings/Mack 1994.pdf')).toBe(true);
+    expect(h.all('SELECT kind, path FROM st_paper_files WHERE paper_id = ? ORDER BY ord, id', id)).toEqual([{ kind: 'guide', path: 'Guides/Mack summary.pdf' }, { kind: 'source', path: 'Readings/Mack 1994.pdf' }]);
+    expect(await h.S.stPapersAttach(id, 'exam', 'x.pdf')).toBe(false);
+    expect(await h.S.stPapersSetPages(id, 30.7)).toBe(true);
+    expect(h.one('SELECT guide_pages FROM st_papers WHERE id = ?', id).guide_pages).toBe(30);
+    expect(h.one("SELECT pages FROM st_paper_files WHERE paper_id = ? AND kind = 'guide'", id).pages).toBe(30);
+    expect(h.writes).toEqual([]);
+  });
+});
+
+describe('Export to a Database…', () => {
+  it('asks first and makes nothing until it is confirmed; then one database, a row a paper', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    expect(await h.S.stCmdExportToDatabase(s.id)).toBe(true);
+    expect(h.dialogs).toHaveLength(1);
+    expect(h.dialogs[0]).toMatchObject({ title: 'Export to a Database', primary: { label: 'Export', command: 'study.exportToDatabase', args: ['confirm'] } });
+    expect(h.writes).toEqual([]);
+    expect(await h.S.stCmdExportToDatabase('confirm')).toBe(true);
+    expect(h.dialogs[0].closed).toBe(true);
+    expect(h.writes).toEqual(['create Exam 7 Papers', 'add 3 to Exam 7 Papers']);
+    const db = h.byTitle('Exam 7 Papers');
+    expect(db.rows.map((r) => [r.title, r.values.Order])).toEqual([['Brosius 1993 - Loss Development', 1], ['Clark 2003 - LDF Curve Fitting', 2], ['Mack 1994 - Measuring the Variability', 3]]);
+    expect(h.one('SELECT export_db FROM st_subjects').export_db).toBe(db.id);
+    // Made now: it is opened, so he sees where it is.
+    expect(h.commands.at(-1)).toEqual(['canvas.openPage', db.id]);
+  });
+
+  it('run again fills the same database: a new paper gets a row, a moved one its order, nothing is added twice', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    await h.S.stExportPapers(s.id);
+    expect(await h.S.stExportPapers(s.id)).toMatchObject({ made: false, added: 0, updated: 0 });
+    await h.S.stPapersAdd(s.id, 'Friedland (2010)');
+    const ps = await h.S.stRecPapers(s.id);
+    await h.S.stPapersMove(ps[0].id, { to: 2 });
+    const r = await h.S.stExportPapers(s.id);
+    expect(r).toMatchObject({ made: false, added: 1 });
+    expect(r.updated).toBeGreaterThan(0);
+    const db = h.byTitle('Exam 7 Papers');
+    expect(db.rows.map((x) => x.title).sort()).toEqual([...(await h.papers(s.id))].sort());
+    expect(new Set(db.rows.map((x) => x.title)).size).toBe(db.rows.length);
+    expect(h.writes.filter((w) => w.startsWith('create'))).toEqual(['create Exam 7 Papers']);
+    // The dialog says it is the same database this time.
+    await h.S.stCmdExportToDatabase(s.id);
+    expect(h.dialogs.at(-1).primary.label).toBe('Export Again');
+  });
+
+  it('a database he put in the Trash is made again, once', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    const first = await h.S.stExportPapers(s.id);
+    h.person.trash(h.byTitle('Exam 7 Papers'));
+    const again = await h.S.stExportPapers(s.id);
+    expect(again).toMatchObject({ made: true, added: 3 });
+    expect(again.id).not.toBe(first.id);
+    expect(await h.S.stExportPapers(s.id)).toMatchObject({ made: false, added: 0, updated: 0 });
+  });
+});
+
+describe('a session\'s answers, on the questions\' own rows', () => {
+  async function answered() {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
+    await h.S.stInsertQuestions(['Q1 about Mack?', 'Q2 about Mack?'].map((stem, i) => h.S.stImportedToQuestion({ kind: 'short', question: stem, answer: `A${i + 1}`, paper: 'Mack' }, { origin: 'provider', bankId: s.bankId, providerId: `subject:${s.id}`, ref: `r${i + 1}` })));
+    const scope = h.S.stSubjectScope(s, 'Mack');
+    const questions = await h.S.stFixedScopeQuestions(scope);
+    const session = await h.S.stCreateSession({ name: scope.label, scope, mode: 'practice', answerFormat: 'type', size: 20 });
+    const items = await h.S.stAddSessionItems(session.id, 0, questions.map((q: any) => q.id), questions.map(() => 'short'));
+    const row = (stem: string) => h.one('SELECT attempts, correct, last_result FROM st_questions WHERE stem = ?', stem);
+    return { ...h, s, session, items, questions, row };
+  }
+
+  it('one attempt each, the verdict as it stands; a changed verdict corrects it; the same verdict told again changes nothing', async () => {
+    const h = await answered();
+    const item = h.items[h.questions.findIndex((q: any) => q.stem === 'Q2 about Mack?')];
+    await h.S.stAnswerItem(item.id, { status: 'wrong', typed: 'x', verdict: { rating: 1 } });
+    expect(await h.S.stQuestionsReconcile(h.session.id)).toBe(true);
+    expect(h.row('Q2 about Mack?')).toEqual({ attempts: 1, correct: 0, last_result: 'wrong' });
+    expect(await h.S.stQuestionsReconcile(h.session.id)).toBe(false);
+    await h.S.stAnswerItem(item.id, { status: 'right', verdict: { rating: 3, overruled: 'right' } });
+    await h.S.stQuestionsReconcile(h.session.id);
+    expect(h.row('Q2 about Mack?')).toEqual({ attempts: 1, correct: 1, last_result: 'right' });
+    // The other question was not answered: nothing on its row.
+    expect(h.row('Q1 about Mack?')).toEqual({ attempts: 0, correct: 0, last_result: '' });
+    // The session's row of the subject's work log, on the record; nothing in the canvas.
+    expect(h.all("SELECT source, kind FROM st_work_log WHERE slot LIKE 'session:%'")).toEqual([{ source: 'study:session', kind: 'Questions' }]);
+    expect(h.writes).toEqual([]);
+    // A session limited to the poor ones asks only what is poor on its own row now.
+    expect((await h.S.stFixedScopeQuestions({ ...h.S.stSubjectScope(h.s, 'Mack'), result: 'good' })).map((q: any) => q.stem)).toEqual(['Q2 about Mack?']);
+  });
+});
+
+describe('an older subject\'s Questions database', () => {
+  it('is carried over once: his counts onto the questions\' own rows, a row with none leaves what Study counted', async () => {
+    const h = harness();
+    const old = await makeOldSubject(h, { name: 'Exam 7' });
+    const q = h.person;
+    const qdb = h.byTitle('Questions');
+    q.add(qdb, 'Q1 about Mack?', { Attempts: 3, Correct: 2, 'Last Result': 'Right' });
+    q.add(qdb, 'Q2 about Mack?', {});
+    q.add(qdb, 'Q3 about Mack?', { Attempts: 2, Correct: 1, 'Last Result': 'Partly', 'Last Answered': '2026-11-02' });
+    const refs = qdb.rows.map((r) => r.pageId);
+    await h.S.stInsertQuestions(['Q1 about Mack?', 'Q2 about Mack?', 'Q3 about Mack?'].map((stem, i) => h.S.stImportedToQuestion({ kind: 'short', question: stem, answer: 'A', paper: 'Mack' }, { origin: 'provider', bankId: old.bankId, providerId: `subject:${old.id}`, ref: refs[i] })));
+    h.sql.prepare("UPDATE st_questions SET attempts = 1, last_result = 'wrong' WHERE stem = 'Q2 about Mack?'").run();
+    await h.S.stRecordImport(h.S.stActivation());
+    const rows = () => h.all('SELECT stem, attempts, correct, last_result, last_answered_at > 0 AS dated FROM st_questions ORDER BY stem');
+    expect(rows()).toEqual([
+      { stem: 'Q1 about Mack?', attempts: 3, correct: 2, last_result: 'right', dated: 0 },
+      { stem: 'Q2 about Mack?', attempts: 1, correct: 0, last_result: 'wrong', dated: 0 },
+      { stem: 'Q3 about Mack?', attempts: 2, correct: 1, last_result: 'partly', dated: 1 },
+    ]);
+    // Once: what the canvas says after that is not read again.
+    q.edit(qdb, 'Q1 about Mack?', { values: { Attempts: 40 } });
+    await h.S.stRecordImport(h.S.stActivation());
+    expect(rows()[0].attempts).toBe(3);
+  });
+});
+
+describe('Remove Subject', () => {
+  it('forgets the subject, its papers and its questions, writes nothing to the canvas, and leaves an exported database', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    await h.S.stInsertQuestions([h.S.stImportedToQuestion({ kind: 'short', question: 'Q?', answer: 'A', paper: 'Mack' }, { origin: 'provider', bankId: s.bankId, providerId: `subject:${s.id}`, ref: 'r1' })]);
+    await h.S.stExportPapers(s.id);
+    const writes = h.writes.length;
+    await h.S.stRemoveSubject(s.id);
+    expect(h.writes.slice(writes)).toEqual([]);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_subjects').n).toBe(0);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_questions').n).toBe(0);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_papers').n).toBe(0);
+    expect(h.byTitle('Exam 7 Papers').trashed).toBeFalsy();
+    expect(h.byTitle('Exam 7 Papers').rows).toHaveLength(3);
+  });
+});

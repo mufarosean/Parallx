@@ -49,7 +49,6 @@ import { renderMarkdown } from '../../src/ui/renderMarkdown.js';
 import { getIcon, hasIcon, registerIcon } from '../../src/ui/iconRegistry.js';
 // @ts-expect-error — JS module with no types
 import { activate, deactivate, __testables } from '../../ext/study/main.js';
-import { fakeDoor } from './fixtures/studyFakeDoor';
 
 type AnyRec = Record<string, any>;
 const T = __testables as AnyRec;
@@ -2137,18 +2136,17 @@ describe('Study end to end', { timeout: 60_000 }, () => {
   // 8c. A subject's own questions: no wait before the first one
   // ═════════════════════════════════════════════════════════════════════════
 
-  /** A subject "Exam 7" over his Questions database: 22 questions of unit Taylor, each with a written answer and no rubric. */
+  /** A subject "Exam 7" with its own questions on Study's record: 22 questions of paper Taylor, each with a written answer and no rubric. */
   async function taylorSubject() {
-    const fake = fakeDoor();
-    env.api.canvas = { databases: fake.door };
     env.settings.sessionSize = 20; // his session size
     await boot();
-    const rows = Array.from({ length: 22 }, (_, i) => ({
-      title: `Taylor question ${i + 1}: why does the reserve change in case ${i + 1}?`,
-      values: { 'Model Answer': `The reserve changes because case ${i + 1} moves the development. The tail factor follows the case.`, Paper: 'Taylor' },
-    }));
-    const bank = fake.person.database('Questions', [{ name: 'Model Answer', type: 'text' }, { name: 'Paper', type: 'select', options: ['Taylor'] }], rows);
-    const subject = await T.stCreateSubject({ name: 'Exam 7', questionsDb: bank.id });
+    const subject = await T.stCreateSubjectRecord({ name: 'Exam 7' });
+    await T.stInsertQuestions(Array.from({ length: 22 }, (_, i) => T.stImportedToQuestion({
+      kind: 'short',
+      question: `Taylor question ${i + 1}: why does the reserve change in case ${i + 1}?`,
+      answer: `The reserve changes because case ${i + 1} moves the development. The tail factor follows the case.`,
+      paper: 'Taylor',
+    }, { origin: 'provider', bankId: subject.bankId, providerId: `subject:${subject.id}`, ref: `r${i + 1}` })));
     await waitFor(() => one("SELECT COUNT(*) AS n FROM st_questions WHERE stem LIKE 'Taylor question%'").n === 22, 'the 22 questions');
     expect(all("SELECT rubric_json FROM st_questions WHERE stem LIKE 'Taylor question%'").every((r) => JSON.parse(r.rubric_json || '[]').length === 0)).toBe(true);
     return { subject, scope: T.stSubjectScope(subject, 'Taylor') };

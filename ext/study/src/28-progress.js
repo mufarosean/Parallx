@@ -6,9 +6,9 @@
 // (the core command `progress.getRegistry`, the same door as the question
 // providers): Study names no tool, it lists whatever is registered. A
 // provider's groups are read only once something of Study shows progress
-// (a subject in the sidebar, an open Progress tab), then again whenever the
-// provider says its counts changed. A tool turned off takes its provider out
-// of the registry, and its bars go with the next paint. Everything here
+// (a paper's doors on Home or Papers, the plan's "So far"), then again
+// whenever the provider says its counts changed. A tool turned off takes its
+// provider out of the registry, and its doors go with the next paint. Everything here
 // belongs to the activation: Study off, no provider is listened to or read.
 // The pure part is 14-progress-model.js.
 
@@ -169,26 +169,6 @@ function stProgressProviders() {
   }));
 }
 
-/** Units' order in the Units database: Order, then the table's own. */
-function stProgressUnitsOf(st) {
-  const order = (r) => { const v = (r.values || {}).Order; const n = Number(v); return Number.isFinite(n) && v !== '' && v != null ? n : Infinity; };
-  const also = (r) => { const key = Object.keys(r.values || {}).find((k) => stSubjectSameName(k, ST_PROGRESS_ALSO)); return key ? r.values[key] : ''; };
-  return (st.unitRows || []).map((r, i) => ({ r, i })).filter((x) => String(x.r.title || '').trim())
-    .sort((a, b) => (order(a.r) - order(b.r)) || (a.i - b.i))
-    .map(({ r }) => ({ name: String(r.title).trim(), rowId: r.pageId, also: also(r) }));
-}
-
-/**
- * A subject's progress as it is now (stProgressBuild's view), or null while
- * the subject is not read yet or has a problem (its database in the Trash).
- */
-function stProgressOfSubject(subjectId) {
-  const st = _stSubjects.get(Number(subjectId));
-  if (!st || !st.synced || st.problem) return null;
-  const questions = stProgressQuestions([...st.rows.values()], st.names, st.titleById, st.unitRelation);
-  return stProgressBuild({ units: stProgressUnitsOf(st), questions, providers: stProgressProviders() });
-}
-
 /**
  * Open a tool on the items behind one part of its bar: the provider's own
  * `open`, on every group the unit matched, so what opens is what the part
@@ -229,5 +209,4 @@ function stProgressReset() {
   for (const id of [..._stProgressProviders.keys()]) stProgressDrop(id);
   _stProgressRegistry = null;
   _stProgressWanted = false;
-  _stProgressFocusFor = 0;
 }

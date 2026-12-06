@@ -14,7 +14,8 @@
 //
 // The card is self-contained: stPaperCard(host, paperId) draws itself from
 // the record and draws again when the record or the tools' reports change.
-// Home uses it; the Plan and the Papers screens are to use the same.
+// Home and Papers (62-papers.js) use it; on Home it also offers "Open
+// <paper>", which shows the paper on Papers.
 
 /** The groups of a tool's items that are a paper's (as Progress matches them: by name, then Also Called). */
 function stPaperGroups(paper, providerGroups) {
@@ -171,11 +172,11 @@ async function stPaperOpen(paperId, door, ref = '', page = 0) {
 
 /**
  * Draw a paper in `host`: its name (a heading of `level`), a note after it
- * when one is given, and its doors. Returns { element, refresh(), dispose()
- * }: it draws itself again when the record or a tool's report changes;
- * refresh() asks for that now.
+ * when one is given, "Open <paper>" with `open` (the paper on Papers), and
+ * its doors. Returns { element, refresh(), dispose() }: it draws itself again
+ * when the record or a tool's report changes; refresh() asks for that now.
  */
-function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
+function stPaperCard(host, paperId, { level = 3, note = '', open = false } = {}) {
   const ui = _api.ui;
   const root = ui.createBlock(host, 'div', { className: 'st-paper', attrs: { 'data-paper-id': String(paperId) } });
   const head = ui.createBlock(root, 'div', { className: 'st-paper__head' });
@@ -187,7 +188,7 @@ function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
     const mine = ++seq;
     const data = await stPaperCardData(paperId).catch(() => null);
     if (gone || mine !== seq || !data) return;
-    const key = JSON.stringify([data.paper.name, note, data.doors]);
+    const key = JSON.stringify([data.paper.name, note, open, data.doors]);
     if (key === shown) return;
     shown = key;
     // The door the focus was on keeps it.
@@ -196,6 +197,10 @@ function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
     head.replaceChildren();
     ui.createBlock(head, 'span', { className: 'st-paper__name', text: data.paper.name, attrs: { role: 'heading', 'aria-level': String(level) } });
     if (note) ui.createBlock(head, 'span', { className: 'st-paper__note', text: note });
+    if (open) {
+      const b = ui.createButton(head, { id: `study.paper.${paperId}.papers`, label: `Open ${data.paper.name}`, icon: 'arrow-up-right', kind: 'ghost', size: 'sm', title: `Show ${data.paper.name} on Papers, with its files and notes.`, command: 'study.openPapers', args: [{ subjectId: data.paper.subjectId, paperId: data.paper.id }] });
+      b.classList.add('st-paper__open');
+    }
     doors.replaceChildren();
     doors.setAttribute('aria-label', `${data.paper.name}: ways in`);
     doors.hidden = !data.doors.length;

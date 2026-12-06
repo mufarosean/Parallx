@@ -1,0 +1,500 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 62: PAPERS — Study's view by paper, on Study's own record
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// One place of Study's one tab ('papers'), beside Home and Plan. On the left,
+// every paper of the subject in the syllabus's order under its section, each
+// saying where it stands (from the plan's tasks, as Home's "So far" counts)
+// and when it is next planned; on the right, the paper open: the same card
+// Home shows (its name and its doors, 61-paper-card.js), and what it still
+// lacks offered as buttons (Attach Guide…, Make Notes Page…). Under them the
+// whole exam's files, each opening its file.
+//
+// Everything is read from and written to the record (st_papers,
+// st_paper_files, st_tasks): a paper added, renamed, removed (with Undo),
+// moved (its menu, Alt+Arrow, a drag), a file attached as its guide or its
+// source, its guide's pages, its notes page made or attached. Only "Make
+// Notes Page" makes a canvas page, and Export to a Database… (27-export.js)
+// a database, when he asks. The model of it is 18-papers-model.js.
+
+/** Open Papers: on a subject (its id, or { subjectId, paperId }), with a paper open when one is named. */
+async function stOpenPapers(arg) {
+  const a = arg && typeof arg === 'object' ? arg : { subjectId: arg };
+  let subjectId = Number(a.subjectId) || 0;
+  const paperId = Number(a.paperId) || 0;
+  if (paperId && !subjectId) { const p = await stRecPaper(paperId); subjectId = p ? p.subjectId : 0; }
+  return stOpenPane({ view: 'papers', ...(subjectId ? { subjectId } : {}), ...(paperId ? { paperId } : {}) });
+}
+
+/** The subject Papers shows when none is named: the one of the soonest plan to come, else the first. */
+async function stPapersSubjectNow(subjects, today) {
+  const plans = await stRecPlans();
+  const plan = plans.find((p) => p.exam >= today) || plans[plans.length - 1] || null;
+  return (plan && subjects.find((s) => s.id === Number(plan.subjectId))) || subjects[0] || null;
+}
+
+/**
+ * Everything Papers draws, read now: { state: 'noSubject' } or { state:
+ * 'papers', subject, others, plan, papers, tasks, files, hoursWeek }.
+ */
+async function stPapersLoad(subjectId, today) {
+  const subjects = await db.all('SELECT id, name, bank_id FROM st_subjects ORDER BY created_at, id');
+  if (!subjects.length) return { state: 'noSubject' };
+  const s = subjects.find((x) => x.id === Number(subjectId)) || (await stPapersSubjectNow(subjects, today));
+  const plan = await stRecPlanOfSubject(s.id, today);
+  return {
+    state: 'papers',
+    subject: { id: s.id, name: s.name, bankId: s.bank_id || 0 },
+    others: subjects.filter((x) => x.id !== s.id).map((x) => ({ id: x.id, name: x.name })),
+    plan,
+    papers: await stRecPapers(s.id),
+    tasks: plan ? await stRecTasksBetween(plan.id) : [],
+    files: await stRecFilesOfSubject(s.id),
+    hoursWeek: plan ? await stRecHoursThisWeek(plan.id, today) : 0,
+  };
+}
+
+// ── What he does to a paper, on the record ──────────────────────────────────
+
+/** Add Paper: the name asked for (or given), the paper put after every other. */
+async function stPapersAdd(subjectId, given) {
+  const sid = Number(subjectId) || 0;
+  if (!sid) return 0;
+  const name = String(given ?? (await _api.window.showInputBox({ prompt: 'The new paper\'s name', placeholder: 'For example, Friedland (2010)' })) ?? '').trim();
+  if (!name) return 0;
+  const all = await stRecPapers(sid, { removed: true });
+  if (all.some((p) => !p.removed && stSubjectSameName(p.name, name))) { void _api.window.showInformationMessage(`${name} is already a paper of the subject.`); return 0; }
+  const res = await db.run('INSERT INTO st_papers (subject_id, name, section, ord, created_at) VALUES (?, ?, \'\', ?, ?)', [sid, name, stPaperOrdAfter(all), stNow()]);
+  stRecordChanged('papers');
+  stSay(`${name} added.`);
+  return Number(res.lastInsertRowid) || 0;
+}
+
+/** Rename…: the same paper (its tasks, files and notes) under the name typed. */
+async function stPapersRename(paperId, given) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const name = String(given ?? (await _api.window.showInputBox({ prompt: `Rename ${paper.name}`, value: paper.name })) ?? '').trim();
+  if (!name || name === paper.name) return false;
+  const live = await stRecPapers(paper.subjectId);
+  if (live.some((p) => p.id !== paper.id && stSubjectSameName(p.name, name))) { void _api.window.showInformationMessage(`${name} is already a paper of the subject.`); return false; }
+  await db.run('UPDATE st_papers SET name = ? WHERE id = ?', [name, paper.id]);
+  stRecordChanged('papers');
+  stSay(`${paper.name} renamed ${name}.`);
+  return true;
+}
+
+/** Remove: the paper is taken off Papers (its tasks and files are kept); Undo puts it back where it was. */
+async function stPapersRemove(paperId) {
+  const paper = await stRecPaper(paperId);
+  if (!paper || paper.removed) return false;
+  await db.run('UPDATE st_papers SET removed = 1 WHERE id = ?', [paper.id]);
+  stRecordChanged('papers');
+  stSay(`${paper.name} removed.`);
+  _api.ui.showUndoToast({
+    message: `${paper.name} removed`,
+    undo: async () => { await db.run('UPDATE st_papers SET removed = 0 WHERE id = ?', [paper.id]); stRecordChanged('papers'); stSay(`${paper.name} put back.`); },
+  });
+  return true;
+}
+
+/** A paper moved within its section: `by` places (-1 up, 1 down), or to place `to` of the section. */
+async function stPapersMove(paperId, { by = 0, to = null } = {}) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const group = stPaperSections(await stRecPapers(paper.subjectId)).find((g) => g.papers.some((p) => p.id === paper.id));
+  if (!group) return false;
+  const from = group.papers.findIndex((p) => p.id === paper.id);
+  const changes = stPaperReorder(group.papers, from, to === null ? from + by : Number(to));
+  if (!changes.length) return false;
+  await db.runAll(changes.map((c) => ({ sql: 'UPDATE st_papers SET ord = ? WHERE id = ?', params: [c.ord, c.id] })));
+  stRecordChanged('papers');
+  return true;
+}
+
+/** The kinds of file a paper is given here, as a person names them. */
+const ST_PAPERS_FILE_KINDS = { guide: 'Guide', source: 'Source' };
+
+/** Attach Guide… or Attach Source…: a file of the workspace picked; it takes the place of the one before. */
+async function stPapersAttach(paperId, kind, givenPath) {
+  const paper = await stRecPaper(paperId);
+  if (!paper || !ST_PAPERS_FILE_KINDS[kind]) return false;
+  let path = String(givenPath || '');
+  let label = path ? path.split('/').pop() : '';
+  if (!path) {
+    const files = (await stUnitCandidates()).filter((c) => c.item.kind === 'file');
+    if (!files.length) { void _api.window.showInformationMessage('No files in the workspace to attach.'); return false; }
+    const pick = await _api.window.showQuickPick(files.map((c) => ({ label: c.label, description: c.where, key: c.key })), { placeholder: `Which file is the ${kind} of ${paper.name}?`, matchOnDescription: true });
+    const c = pick && !Array.isArray(pick) ? files.find((x) => x.key === pick.key) : null;
+    if (!c) return false;
+    path = c.item.rel || c.item.abs;
+    label = c.label;
+  }
+  // One file of each kind: the one before gives way (and the same file held as another kind moves here).
+  const had = await db.all('SELECT id FROM st_paper_files WHERE subject_id = ? AND paper_id = ? AND (kind = ? OR (path = ? AND page_id = \'\'))', [paper.subjectId, paper.id, kind, path]);
+  await db.runAll([
+    ...had.map((f) => ({ sql: 'DELETE FROM st_paper_files WHERE id = ?', params: [f.id] })),
+    { sql: 'INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, ?, ?, \'\', ?, 0, ?)', params: [paper.subjectId, paper.id, kind, path, label, kind === 'guide' ? 0 : 1] },
+  ]);
+  stRecordChanged('files');
+  stSay(`${label} attached as the ${kind} of ${paper.name}.`);
+  return true;
+}
+
+/** The guide's pages: on its file and on the paper, so a reading is cut to them. */
+async function stPapersSetPages(paperId, pages) {
+  const n = Math.max(0, Math.floor(Number(pages) || 0));
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  await db.runAll([
+    { sql: 'UPDATE st_papers SET guide_pages = ? WHERE id = ?', params: [n, paper.id] },
+    { sql: 'UPDATE st_paper_files SET pages = ? WHERE paper_id = ? AND kind = \'guide\'', params: [n, paper.id] },
+  ]);
+  stRecordChanged('files');
+  stSay(`${paper.name}: ${n} ${n === 1 ? 'page' : 'pages'}.`);
+  return true;
+}
+
+/** Make Notes Page: a canvas page named for the paper, made now and kept as its notes. */
+async function stPapersMakeNotes(paperId) {
+  const paper = await stRecPaper(paperId);
+  const door = stSubjectDoor();
+  if (!paper) return false;
+  if (!door) { void _api.window.showInformationMessage('Pages cannot be made here: the canvas is not running.'); return false; }
+  const page = await door.createPage({ title: paper.name });
+  await db.run('UPDATE st_papers SET notes_page_id = ? WHERE id = ?', [String(page.id), paper.id]);
+  stRecordChanged('papers');
+  stSay(`A notes page for ${paper.name} made.`);
+  return true;
+}
+
+/** Attach Notes Page…: a page he already has, picked, kept as the paper's notes. */
+async function stPapersAttachNotes(paperId, givenPageId) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  let pageId = String(givenPageId || '');
+  if (!pageId) {
+    const pages = (await stUnitCandidates()).filter((c) => c.item.kind === 'page');
+    if (!pages.length) { void _api.window.showInformationMessage('No pages to attach yet.'); return false; }
+    const pick = await _api.window.showQuickPick(pages.map((c) => ({ label: c.label, description: c.where, key: c.key })), { placeholder: `Which page holds your notes on ${paper.name}?`, matchOnDescription: true });
+    const c = pick && !Array.isArray(pick) ? pages.find((x) => x.key === pick.key) : null;
+    if (!c) return false;
+    pageId = String(c.item.id);
+  }
+  await db.run('UPDATE st_papers SET notes_page_id = ? WHERE id = ?', [pageId, paper.id]);
+  stRecordChanged('papers');
+  stSay(`Notes page attached to ${paper.name}.`);
+  return true;
+}
+
+/** Open a file of the whole exam (or any paper's), by its id in the record. */
+async function stPapersOpenFile(fileId) {
+  const r = await db.get('SELECT * FROM st_paper_files WHERE id = ?', [Number(fileId) || 0]);
+  const opened = r ? await stPaperOpenFile(stRecFileOf(r)).catch(() => false) : false;
+  if (!opened) await _api.window.showInformationMessage('Nothing to open here any more: the file is gone.');
+  return opened;
+}
+
+/** A paper's actions, in Title Case, for its More Actions menu, its right-click and Shift+F10. */
+function stPaperMenuItems(paper, place) {
+  const run = (what) => () => void _api.commands.executeCommand('study.papers.action', paper.id, what);
+  return [
+    { label: 'Rename…', icon: 'pencil', onSelect: run('rename') },
+    { label: 'Move Up', icon: 'arrow-up', disabled: !place || place.first, onSelect: run('up') },
+    { label: 'Move Down', icon: 'arrow-down', disabled: !place || place.last, onSelect: run('down') },
+    { separator: true },
+    { label: 'Attach Guide…', icon: 'book-open', onSelect: run('attachGuide') },
+    { label: 'Attach Source…', icon: 'file-text', onSelect: run('attachSource') },
+    { label: 'Make Notes Page', icon: 'file-plus', onSelect: run('makeNotes') },
+    { label: 'Attach Notes Page…', icon: 'link', onSelect: run('attachNotes') },
+    { separator: true },
+    { label: 'Study…', icon: 'px-study', onSelect: run('study') },
+    { label: 'Discuss in Chat', icon: 'message-square', onSelect: run('discuss') },
+    { separator: true },
+    { label: 'Remove', icon: 'trash-2', danger: true, onSelect: run('remove') },
+  ];
+}
+
+/** Where a paper is in its section: { first, last }. */
+async function stPaperPlace(paper) {
+  const group = stPaperSections(await stRecPapers(paper.subjectId)).find((g) => g.papers.some((p) => p.id === paper.id));
+  if (!group) return null;
+  const i = group.papers.findIndex((p) => p.id === paper.id);
+  return { first: i === 0, last: i === group.papers.length - 1 };
+}
+
+/** A paper's menu, at its More Actions button on screen, else at its row, else as a pick. */
+async function stPapersMenu(paperId) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const items = stPaperMenuItems(paper, await stPaperPlace(paper));
+  const shown = (id) => Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === id && n.getClientRects().length);
+  const at = shown(`study.papers.more.${paper.id}`) || shown(`study.papers.row.${paper.id}`);
+  if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
+  const pick = await _api.window.showQuickPick(items.filter((i) => !i.separator && !i.disabled).map((i) => ({ label: i.label })), { placeholder: paper.name });
+  const chosen = pick && !Array.isArray(pick) ? items.find((i) => i.label === pick.label) : null;
+  if (chosen) chosen.onSelect();
+  return !!chosen;
+}
+
+/** One action on a paper, by name: what the buttons, the menu and the keys run. */
+/** The Papers pages on screen, each with the way it shows one of its papers ({ show(id) → whether it holds the paper }). */
+const _stPapersPages = new Set();
+
+/** Show a paper: on a Papers page that holds it, else Papers opened on it. */
+async function stPapersShow(id) {
+  let shown = false;
+  for (const pg of _stPapersPages) if (pg.show(id)) shown = true;
+  return shown || stOpenPapers({ paperId: id });
+}
+
+async function stPapersAction(paperId, what, value) {
+  const id = Number(paperId) || 0;
+  if (!id) return undefined;
+  switch (what) {
+    case 'show': return stPapersShow(id);
+    case 'rename': return stPapersRename(id, value);
+    case 'remove': return stPapersRemove(id);
+    case 'up': return stPapersMove(id, { by: -1 });
+    case 'down': return stPapersMove(id, { by: 1 });
+    case 'to': return stPapersMove(id, { to: Number(value) || 0 });
+    case 'attachGuide': return stPapersAttach(id, 'guide', value);
+    case 'attachSource': return stPapersAttach(id, 'source', value);
+    case 'pages': return stPapersSetPages(id, value);
+    case 'makeNotes': return stPapersMakeNotes(id);
+    case 'attachNotes': return stPapersAttachNotes(id, value);
+    case 'menu': return stPapersMenu(id);
+    case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
+    case 'study': {
+      const p = await stRecPaper(id);
+      const s = p ? await db.get('SELECT bank_id FROM st_subjects WHERE id = ?', [p.subjectId]) : null;
+      return s && s.bank_id ? stOpenSetup({ bankIds: [s.bank_id], unit: p.name }) : false;
+    }
+    default: return undefined;
+  }
+}
+
+function registerPapers(context) {
+  for (const [name, handler] of [
+    ['study.openPapers', (arg) => stOpenPapers(arg)],
+    ['study.papers.add', (subjectId, name) => stPapersAdd(subjectId, name)],
+    ['study.papers.action', (paperId, what, value) => stPapersAction(paperId, String(what || ''), value)],
+    ['study.papers.openFile', (fileId) => (fileId ? stPapersOpenFile(fileId) : undefined)],
+  ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
+}
+
+// ── The page ────────────────────────────────────────────────────────────────
+
+async function renderPapers(host, route, ctx) {
+  let data = null;
+  /** The paper open on the right (0: the one planned soonest). */
+  let openId = route && route.paperId ? Number(route.paperId) || 0 : 0;
+  let today = stPlanToday();
+
+  const page = _api.ui.createBlock(host, 'div', { className: 'st-home st-papers' });
+  const inner = _api.ui.createBlock(page, 'div', { className: 'st-home__in' });
+  const p = stPageParts(ctx, page, inner, () => data);
+  const { ui, block, part, run } = p;
+  const head = block(inner, 'st-home__head');
+  ui.createPageHeader(head, { title: 'Papers', front: true });
+  const empty = block(inner, 'st-home__empty');
+  const main = block(inner, 'st-papers__main');
+  const listCol = block(main, 'st-papers__list', { tag: 'nav', attrs: { 'aria-label': 'Papers of the subject' } });
+  const detail = block(main, 'st-papers__detail', { attrs: { role: 'region', 'aria-label': 'The paper open' } });
+  const whole = block(inner, 'st-papers__whole', { attrs: { role: 'region', 'aria-label': 'For the whole exam' } });
+  for (const n of [empty, main, whole]) n.hidden = true;
+  [head, main, whole].forEach((n, i) => { n.classList.add('px-settle'); n.style.setProperty('--px-i', String(i)); });
+
+  let reorders = [];
+  let card = null;
+  let pagesField = null;
+  const dropReorders = () => { for (const r of reorders) r.dispose(); reorders = []; };
+  ctx.add({ dispose: () => { dropReorders(); if (card) card.dispose(); if (pagesField) pagesField.dispose(); } });
+
+  const live = () => (data && data.papers) || [];
+  const openPaper = () => live().find((x) => x.id === openId) || null;
+  /** The paper open when none was asked for: the one planned soonest from today, else the first. */
+  const soonest = () => {
+    const next = live().map((x) => ({ x, n: stPaperNext(x.id, data.tasks, today) })).filter((y) => y.n && !y.n.behind).sort((a, b) => (a.n.date < b.n.date ? -1 : a.n.date > b.n.date ? 1 : 0));
+    return next.length ? next[0].x.id : live().length ? live()[0].id : 0;
+  };
+  const rowButtons = () => Array.from(listCol.querySelectorAll('.st-papers__pick'));
+
+  /** Mark the paper open: its row current, the only one in the Tab order. */
+  const markOpen = () => {
+    for (const b of rowButtons()) {
+      const on = Number(b.getAttribute('data-paper-id')) === openId;
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+      b.tabIndex = on ? 0 : -1;
+      b.closest('.st-papers__row').classList.toggle('st-papers__row--open', on);
+    }
+    if (openId && !rowButtons().some((b) => b.tabIndex === 0) && rowButtons()[0]) rowButtons()[0].tabIndex = 0;
+  };
+
+  const choose = (id, { focus = false } = {}) => {
+    if (!live().some((x) => x.id === id)) return false;
+    openId = id;
+    draw();
+    if (focus) { const b = rowButtons().find((x) => Number(x.getAttribute('data-paper-id')) === id); if (b) b.focus(); }
+    return true;
+  };
+  // Its rows run the command that shows a paper (study.papers.action 'show'); this page is where it lands.
+  const shownHere = { show: (id) => choose(Number(id) || 0, { focus: true }) };
+  _stPapersPages.add(shownHere);
+  ctx.add({ dispose: () => { _stPapersPages.delete(shownHere); } });
+
+  // ── The list ──
+  const drawList = () => {
+    const a = document.activeElement;
+    const heldId = a && listCol.contains(a) ? Number((a.closest('[data-paper-id]') || {}).getAttribute?.('data-paper-id')) || 0 : 0;
+    dropReorders();
+    listCol.replaceChildren();
+    block(listCol, 'st-papers__h', { text: 'Papers', attrs: { role: 'heading', 'aria-level': '2' } });
+    const groups = stPaperSections(live());
+    if (!groups.length) block(listCol, 'st-papers__none', { text: 'No papers yet. Add Paper puts one here.', attrs: { role: 'status' } });
+    for (const g of groups) {
+      const sec = block(listCol, 'st-papers__section');
+      if (g.section) block(sec, 'st-papers__sech', { text: g.section, attrs: { role: 'heading', 'aria-level': '3' } });
+      else if (groups.length > 1) block(sec, 'st-papers__sech', { text: 'Other papers', attrs: { role: 'heading', 'aria-level': '3' } });
+      const ul = block(sec, 'st-papers__rows', { tag: 'ul', attrs: { 'aria-label': g.section || 'Papers' } });
+      for (const x of g.papers) {
+        const standing = stPaperStanding(x.id, data.tasks);
+        const line = stPaperLine(standing, stPaperNext(x.id, data.tasks, today), today);
+        const li = block(ul, `st-papers__row st-papers__row--${standing.state}`, { tag: 'li', attrs: { 'data-paper-id': String(x.id), 'data-name': x.name } });
+        const b = ui.createButton(li, { id: `study.papers.row.${x.id}`, label: x.name, kind: 'ghost', size: 'sm', icon: 'book-open', title: `Show ${x.name}: its files, its notes and its work.`, command: 'study.papers.action', args: [x.id, 'show'] });
+        b.classList.add('st-papers__pick');
+        b.setAttribute('data-paper-id', String(x.id));
+        block(li, 'st-papers__line', { tag: 'span', text: line });
+      }
+      const rows = () => Array.from(ul.children).filter((n) => n.classList.contains('st-papers__row'));
+      reorders.push(ui.makeReorderable(ul, {
+        rows,
+        handle: (row) => row.querySelector('.st-papers__pick'),
+        nameOf: (row) => row.getAttribute('data-name') || 'Paper',
+        onMove: (from, to) => { const row = rows()[from]; if (row) run('study.papers.action', Number(row.getAttribute('data-paper-id')), 'to', to); },
+      }));
+    }
+    const add = ui.createButton(listCol, { id: 'study.papers.add', label: 'Add Paper', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A paper of the subject the syllabus did not list.', command: 'study.papers.add', args: [data.subject.id] });
+    add.classList.add('st-papers__add');
+    markOpen();
+    // The keys stay on the paper they were on (it moved, or the list was drawn again).
+    if (heldId) { const back = rowButtons().find((x) => Number(x.getAttribute('data-paper-id')) === heldId); if (back) back.focus(); }
+  };
+
+  // The rows' keys: the arrows walk them, Enter opens (the button's own), Shift+F10 its menu, Delete removes, F2 renames.
+  listCol.addEventListener('keydown', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('.st-papers__pick') : null;
+    if (!b || e.ctrlKey || e.metaKey) return;
+    const id = Number(b.getAttribute('data-paper-id'));
+    const all = rowButtons();
+    const i = all.indexOf(b);
+    const go = (j) => { const n = all[Math.max(0, Math.min(all.length - 1, j))]; if (n) { for (const x of all) x.tabIndex = -1; n.tabIndex = 0; n.focus(); } };
+    if (!e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); go(i + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (!e.altKey && !e.shiftKey && (e.key === 'Home' || e.key === 'End')) { e.preventDefault(); go(e.key === 'Home' ? 0 : all.length - 1); }
+    else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { e.preventDefault(); run('study.papers.action', id, 'menu'); }
+    else if (!e.altKey && !e.shiftKey && e.key === 'Delete') { e.preventDefault(); run('study.papers.action', id, 'remove'); }
+    else if (!e.altKey && !e.shiftKey && e.key === 'F2') { e.preventDefault(); run('study.papers.action', id, 'rename'); }
+  });
+  listCol.addEventListener('contextmenu', (e) => {
+    const row = e.target && e.target.closest ? e.target.closest('.st-papers__row') : null;
+    if (!row) return;
+    e.preventDefault();
+    run('study.papers.action', Number(row.getAttribute('data-paper-id')), 'menu');
+  });
+  // Alt+ArrowUp and Alt+ArrowDown from any control of the paper open move it too.
+  detail.addEventListener('keydown', (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !openId) return;
+    if (e.target && e.target.tagName === 'INPUT') return;
+    e.preventDefault();
+    run('study.papers.action', openId, e.key === 'ArrowUp' ? 'up' : 'down');
+  });
+
+  // ── The paper open ──
+  const drawDetail = () => {
+    const x = openPaper();
+    const held = document.activeElement && detail.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
+    if (card) { card.dispose(); card = null; }
+    if (pagesField) { pagesField.dispose(); pagesField = null; }
+    detail.replaceChildren();
+    if (!x) { block(detail, 'st-papers__none', { text: live().length ? 'Choose a paper to see its files and notes.' : 'Add a paper to give it its files and notes.' }); return; }
+    const standing = stPaperStanding(x.id, data.tasks);
+    const next = stPaperNext(x.id, data.tasks, today);
+    const note = standing.n ? `${stPaperLine(standing, next, today)}, ${standing.done} of ${standing.n} ${standing.n === 1 ? 'task' : 'tasks'} ticked` : 'Not started, no tasks planned yet';
+    card = stPaperCard(detail, x.id, { level: 2, note });
+    const files = data.files.get(x.id) || [];
+    const has = (kind) => files.some((f) => f.kind === kind && (f.path || f.pageId));
+    const hasNotes = !!x.notesPageId || files.some((f) => f.kind === 'notes' && f.pageId);
+    const acts = block(detail, 'st-papers__acts', { attrs: { role: 'group', 'aria-label': `${x.name}: what to add` } });
+    const act = (what, label, icon, title) => ui.createButton(acts, { id: `study.papers.${what}.${x.id}`, label, icon, kind: 'ghost', size: 'sm', title, command: 'study.papers.action', args: [x.id, what] });
+    if (!has('guide')) act('attachGuide', 'Attach Guide…', 'book-open', `A file of the workspace as the guide you read for ${x.name}.`);
+    if (!has('source')) act('attachSource', 'Attach Source…', 'file-text', `A file of the workspace as the paper itself.`);
+    if (!hasNotes) {
+      act('makeNotes', 'Make Notes Page', 'file-plus', `A page for your notes on ${x.name}, made now.`);
+      act('attachNotes', 'Attach Notes Page…', 'link', 'A page you already have, as your notes on the paper.');
+    }
+    const more = ui.createIconButton(acts, { id: `study.papers.more.${x.id}`, icon: 'ellipsis', title: `More Actions for ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'menu'] });
+    more.setAttribute('aria-haspopup', 'menu');
+    const guide = files.find((f) => f.kind === 'guide' && f.path);
+    if (guide) {
+      const box = block(detail, 'st-papers__pages');
+      pagesField = ui.createNumberField(box, {
+        id: `study.papers.pages.${x.id}`, label: 'Guide pages', value: Number(guide.pages) || Number(x.guidePages) || null, min: 0, max: 5000, step: 1, unit: 'pages',
+        onSubmit: (v) => { if (v !== null) run('study.papers.action', x.id, 'pages', v); },
+      });
+    }
+    if (held) { const n = Array.from(detail.querySelectorAll('[data-px-id]')).find((m) => m.getAttribute('data-px-id') === held); if (n) n.focus(); }
+  };
+
+  // ── The whole exam's files ──
+  const drawWhole = () => {
+    whole.replaceChildren();
+    const files = (data.files.get(0) || []).filter((f) => f.path);
+    whole.hidden = !files.length;
+    if (!files.length) return;
+    block(whole, 'st-papers__h', { text: 'For the whole exam', attrs: { role: 'heading', 'aria-level': '2' } });
+    const row = block(whole, 'st-papers__wholefiles');
+    for (const f of files) {
+      const name = stUnitStem(f.label || f.path.split('/').pop());
+      ui.createButton(row, { id: `study.papers.file.${f.id}`, label: name, icon: 'file-text', kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
+    }
+  };
+
+  // ── Drawing ──
+  const draw = () => {
+    if (!data) return;
+    const isPapers = data.state === 'papers';
+    main.hidden = !isPapers;
+    empty.hidden = isPapers;
+    if (!isPapers) {
+      whole.hidden = true;
+      part('head', ['empty'], () => { stStudyHead(head, p, { view: 'papers', plan: null, title: 'Papers', more: [{ label: 'New Subject…', icon: 'plus', onSelect: () => run('study.newSubject') }] }); stPageEmpty(empty, p, 'noSubject', 'study.papers'); });
+      return;
+    }
+    if (!openId || !live().some((x) => x.id === openId)) openId = soonest();
+    const more = [
+      { label: 'Export to a Database…', icon: 'database', onSelect: () => run('study.exportToDatabase', data.subject.id) },
+      { label: 'New Subject…', icon: 'plus', onSelect: () => run('study.newSubject') },
+      ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'files', onSelect: () => run('study.openPapers', { subjectId: o.id }) })),
+    ];
+    part('head', [data.subject.name, data.plan ? [data.plan.id, data.plan.name, data.plan.exam, data.plan.start] : null, today, data.hoursWeek, data.others.map((o) => [o.id, o.name])],
+      () => stStudyHead(head, p, { view: 'papers', plan: data.plan, subject: data.subject, hoursWeek: data.hoursWeek, today, title: data.subject.name, more }));
+    const listKey = [today, data.subject.id, live().map((x) => [x.id, x.name, x.section, stPaperLine(stPaperStanding(x.id, data.tasks), stPaperNext(x.id, data.tasks, today), today)])];
+    part('list', listKey, drawList);
+    markOpen();
+    const x = openPaper();
+    const files = x ? data.files.get(x.id) || [] : [];
+    part('detail', [openId, x ? [x.name, x.notesPageId, x.guidePages] : null, files.map((f) => [f.id, f.kind, f.path, f.pageId, f.pages]), x ? stPaperLine(stPaperStanding(x.id, data.tasks), stPaperNext(x.id, data.tasks, today), today) : ''], drawDetail);
+    const wf = (data.files.get(0) || []).map((f) => [f.id, f.label, f.path]);
+    part('whole', wf, drawWhole);
+  };
+
+  // The tools' reports (the doors into a tool) are read once something shows them.
+  stProgressWant();
+  const pageOf = stRecordPage(ctx, () => { today = stPlanToday(); return stPapersLoad(route && route.subjectId, today); }, (next) => {
+    // A paper chosen here stays open while the record changes under it; one removed gives way to the next.
+    data = next;
+    if (data.state === 'papers' && openId && !live().some((x) => x.id === openId)) { openId = 0; p.keys.delete('detail'); }
+    draw();
+  });
+  await pageOf.load();
+}

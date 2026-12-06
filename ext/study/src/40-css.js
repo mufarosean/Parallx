@@ -233,7 +233,6 @@ function injectStyles() {
 .st-subj__kind { display: inline-block; min-width: 9em; color: var(--px-text-muted); }
 .st-subj__fname { overflow-wrap: anywhere; }
 .st-subj__loose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); }
-.st-prog__spent { font-size: var(--px-text-sm); color: var(--px-text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-whole__item { flex-wrap: wrap; }
 .st-whole__name { min-width: 0; overflow-wrap: anywhere; }
 .st-subj__problem { flex: 1; min-width: 0; font-size: var(--px-text-sm); color: var(--px-danger); }
@@ -396,131 +395,37 @@ function injectStyles() {
 /* Review rows (Weak Spots, Marked): kit buttons laid out as the rows around them. */
 .st-sb__sec--review .st-sb__nav, .st-sb__sec--subjects .st-sb__nav { display: flex; width: 100%; justify-content: flex-start; gap: var(--px-space-2); height: var(--px-control-h); padding: 0 var(--px-sidebar-inset); border-radius: 0; color: var(--px-text-secondary); font-weight: 400; }
 .st-sb__nav .px-btn__label { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
-/* A subject: its name studies all of it, More Actions beside it; a unit is a row under it, its mark filling as it is answered. */
+/* A subject: its name opens its Papers, More Actions beside it; its plan is the row under it. */
 .st-sb__subj { display: flex; align-items: center; padding-right: var(--px-space-2); }
 .st-sb__subj .st-sb__nav { flex: 1; min-width: 0; width: auto; padding-right: var(--px-space-1); color: var(--px-text); font-weight: 500; }
 .st-sb__sec--subjects .st-sb__nav .svg-icon { color: var(--px-text-muted); flex: none; }
-/* A unit is set in under its subject, by less on a sidebar too narrow to spare it (the bar's left edge follows: it starts under the name). */
-.st-sb__sec--subjects .st-sb__nav--unit { padding-left: min(var(--px-space-8), 15%); }
-.st-sb__sec--subjects .st-sb__nav--unit .svg-icon { color: var(--px-text-faint); }
-.st-sb__sec--subjects .st-sb__nav--done .svg-icon { color: var(--px-success); }
 .st-sb__sec--subjects .st-sb__nav:hover { background: var(--px-surface-hover); color: var(--px-text); }
 .st-sb__nav .st-sb__r { flex: none; font-weight: 400; }
 /* A name is never squeezed to a letter by its count: on a sidebar too narrow for both (or zoomed), the count goes under the name, at the end of the row. */
-.st-sb__sec--subjects .st-sb__subj .st-sb__nav, .st-sb__sec--subjects .st-sb__nav--unit { flex-wrap: wrap; align-content: center; row-gap: 0; height: auto; min-height: var(--px-control-h); padding-block: var(--px-space-1); }
+.st-sb__sec--subjects .st-sb__subj .st-sb__nav { flex-wrap: wrap; align-content: center; row-gap: 0; height: auto; min-height: var(--px-control-h); padding-block: var(--px-space-1); }
 .st-sb__sec--subjects .st-sb__nav .px-btn__label { flex: 1 1 min(7ch, calc(100% - 16px - var(--px-space-2))); }
 .st-sb__sec--subjects .st-sb__nav .st-sb__r { margin-left: auto; }
-.st-sb__none--unit { padding-left: min(var(--px-space-8), 15%); }
-/* A unit with a bar is two lines: its name has the whole first line, whatever the sidebar's width; under it the thin bar (the
-   kit's stacked bar) runs from the name's edge to the "N of M" at the end of its line (--st-count-w is the count's width,
-   50-sidebar.js). Bar and count lie over the foot of the button, which stays the whole row to press. On a sidebar so narrow
-   (or zoomed) that under 24px is left between the two, the bar is not drawn: a sliver says nothing, the count says it. */
-.st-sb__unit { position: relative; container-type: inline-size; }
-.st-sb__sec--subjects .st-sb__unit--bar .st-sb__nav--unit { position: relative; flex-wrap: nowrap; height: calc(var(--px-control-h) + var(--px-space-3)); padding-block: 0 var(--px-space-4); }
-.st-sb__sec--subjects .st-sb__unit--bar .st-sb__nav--unit .st-sb__r { position: absolute; right: var(--px-sidebar-inset); bottom: var(--px-space-1); line-height: 1; }
-.st-sb__unit > .px-stacked-bar { position: absolute; bottom: var(--px-space-2); left: calc(min(var(--px-space-8), 15%) + 16px + var(--px-space-2)); right: calc(var(--px-sidebar-inset) + var(--st-count-w, 8ch) + var(--px-space-2)); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; overflow: hidden; pointer-events: none; }
-@container (max-width: 136px) { .st-sb__unit > .px-stacked-bar { display: none; } }
-/* A unit's own More Actions sits at the end of its first line, in a slot of its own so it never covers the count. Shown while
-   the row is hovered, holds the focus, or is used by touch. */
-.st-sb__sec--subjects .st-sb__unit { display: flex; align-items: flex-start; padding-right: var(--px-space-2); }
-.st-sb__sec--subjects .st-sb__unit > .st-sb__nav--unit { flex: 1; min-width: 0; width: auto; padding-right: var(--px-space-1); }
-.st-sb__unitmore { flex: none; margin-top: calc((var(--px-control-h) - var(--px-control-h-sm)) / 2); opacity: 0; }
-.st-sb__unit--bar > .st-sb__unitmore { margin-top: 0; }
-.st-sb__unit:hover > .st-sb__unitmore, .st-sb__unit:focus-within > .st-sb__unitmore, [data-input-modality="touch"] .st-sb__unit > .st-sb__unitmore { opacity: 1; }
-.st-sb__sec--subjects .st-sb__unit--bar .st-sb__nav--unit .st-sb__r { right: var(--px-space-1); }
-.st-sb__sec--subjects .st-sb__unit > .px-stacked-bar { right: calc(var(--px-space-2) + var(--px-control-h-sm) + var(--px-space-1) + var(--st-count-w, 8ch) + var(--px-space-2)); }
 .st-sb .px-empty .px-btn--ghost { margin-top: var(--px-space-2); }
 .st-sb .px-empty { padding: var(--px-space-6) var(--px-sidebar-inset); }
 .st-sb__none { padding: var(--px-space-1) var(--px-sidebar-inset); font-size: var(--px-text-xs); color: var(--px-text-muted); }
 
-/* ── Progress (63-progress-view.js): totals, a row per unit, a bar per kind ── */
-/* The bars are the kit's (.px-stacked-bar); these rules only lay them out. One grid template for the head and
-   every row, so every bar of a kind has the same length and the counts stand in one column. */
-.st-prog { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
-.st-prog__in { max-width: 68rem; margin: 0 auto; }
-.st-prog__body { display: flex; flex-direction: column; gap: var(--px-space-4); padding: 0 var(--px-space-6) var(--px-space-8); }
-.st-prog__top:empty, .st-prog__under:empty, .st-prog__bar[hidden] { display: none; }
-.st-prog__top { display: flex; flex-direction: column; gap: var(--px-space-3); }
-.st-prog__totals { display: flex; flex-direction: column; gap: var(--px-space-3); padding: var(--px-space-4) var(--px-space-5); border: 1px solid var(--px-border); border-radius: var(--px-radius-lg); background: var(--px-bg-elevated); }
-.st-prog__cell { display: flex; align-items: center; gap: var(--px-space-3); min-width: 0; }
-.st-prog__cell .px-stacked-bar { flex: 1; }
-.st-prog__kind { flex: none; width: 6rem; color: var(--px-text-secondary); font-size: var(--px-text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-prog__n { flex: none; min-width: 7ch; text-align: right; color: var(--px-text-muted); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.st-prog__totals .st-prog__kind { color: var(--px-text); font-weight: 600; }
-.st-prog__totals .st-prog__n { min-width: 9ch; }
-.st-prog__totals .px-stacked-bar { height: 14px; }
-/* The totals lie on a card: the bars' textures are cut in its colour. Under each bar, its numbers in the kind's own words. */
-.st-prog__totals { --px-bar-cut: var(--px-bg-elevated); }
-.st-prog__totals .st-prog__cell { flex-wrap: wrap; row-gap: var(--px-space-1); }
-.st-prog__words { flex: 0 0 100%; box-sizing: border-box; padding-left: calc(6rem + var(--px-space-3)); color: var(--px-text-muted); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; line-height: 1.4; }
-.st-prog__legend { display: flex; flex-wrap: wrap; gap: var(--px-space-4); padding: 0 var(--px-space-5); color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-prog__time { display: flex; flex-direction: column; gap: var(--px-space-2); }
-.st-prog__timehd { display: flex; align-items: center; gap: var(--px-space-2); }
-.st-prog__timetable { border-collapse: collapse; width: 100%; max-width: 32rem; font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-prog__timetable th, .st-prog__timetable td { padding: var(--px-space-1) var(--px-space-3) var(--px-space-1) 0; text-align: left; border-bottom: 1px solid var(--px-divider); }
-.st-prog__timetable thead th { color: var(--px-text-secondary); font-weight: 500; }
-.st-prog__timetable tbody th { color: var(--px-text); font-weight: 500; }
-.st-prog__timetable td { color: var(--px-text); }
-.st-prog__timesum th, .st-prog__timesum td { font-weight: 600; border-bottom: none; }
-.st-prog__timenone, .st-prog__timenote { color: var(--px-text-secondary); font-size: var(--px-text-xs); line-height: 1.4; }
-.st-prog__time:empty { display: none; }
-.st-prog__key { display: inline-flex; align-items: center; gap: var(--px-space-2); }
-.st-prog__bar { display: flex; align-items: center; gap: var(--px-space-2); margin-top: var(--px-space-2); }
-.st-prog__bar .px-section-label { padding: 0; }
-.st-prog__list { display: flex; flex-direction: column; }
-.st-prog__row { display: grid; grid-template-columns: minmax(7rem, 12rem) repeat(var(--st-prog-kinds, 1), minmax(0, 1fr)); align-items: center; column-gap: var(--px-space-6); min-height: 36px; padding: 0 var(--px-space-2); border-top: 1px solid var(--px-divider); }
-.st-prog__row--head { min-height: 28px; border-top: 0; color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-prog__row--head > span:first-child { padding-left: var(--px-space-2); }
-.st-prog__row .st-prog__kind { display: none; }
-.st-prog__name { justify-content: flex-start; min-width: 0; max-width: 100%; justify-self: start; color: var(--px-text); font-weight: 500; }
-.st-prog__name .px-btn__label { overflow: hidden; text-overflow: ellipsis; }
-.st-prog__name .svg-icon { color: var(--px-text-faint); flex: none; }
-.st-prog__name--done .svg-icon { color: var(--px-success); }
-.st-prog__under { display: flex; flex-direction: column; gap: var(--px-space-2); padding: var(--px-space-3) var(--px-space-2) 0; border-top: 1px solid var(--px-divider); color: var(--px-text-muted); font-size: var(--px-text-sm); line-height: 1.5; }
-.st-prog__hint { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2); color: var(--px-text-faint); font-size: var(--px-text-xs); }
-.st-prog .px-empty { padding-top: var(--px-space-8); }
-
-/* ── A unit's tab (67-unit-view.js): the header, then its groups as quiet lists. Each group's name with its count, its
-   actions at the end of that line; under it one line per item (its icon, its title, where it lives, faint) whose press
-   opens it, and its Remove; or the kinds' bars with their counts in words. ── */
-.st-unit { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
+/* ── Weak Spots and Marked (68-place-pages.js): the header, then their groups as quiet lists. Each group's name with
+   its count, its actions at the end of that line; under it one line per item. ── */
 .st-place { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
 .st-place__in { max-width: 52rem; margin: 0 auto; }
 .st-place__line { padding: var(--px-space-1) var(--px-space-2); min-height: var(--px-control-h); }
 .st-place__line:hover { background: transparent; }
 .st-place__text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text); }
-.st-unit__in { max-width: 52rem; margin: 0 auto; }
 .st-unit__body { display: flex; flex-direction: column; gap: var(--px-space-6); padding: 0 var(--px-space-6) var(--px-space-8); }
-.st-unit__tools { display: contents; }
 .st-unit__sec { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
 .st-unit__hd { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-1) var(--px-space-2); min-height: var(--px-control-h); border-bottom: 1px solid var(--px-divider); padding-bottom: var(--px-space-1); }
 .st-unit__name { flex: 1; min-width: 0; margin: 0; font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
 .st-unit__n { margin-left: var(--px-space-1); font-weight: 400; color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
 .st-unit__acts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-1); }
-.st-unit__none { color: var(--px-text-muted); font-size: var(--px-text-sm); line-height: 1.5; padding: var(--px-space-1) 0; }
 .st-unit__list { display: flex; flex-direction: column; }
 .st-unit__item { display: flex; align-items: center; gap: var(--px-space-1); min-width: 0; border-radius: var(--px-radius-sm); }
 .st-unit__item:hover { background: var(--px-surface-hover); }
-.st-unit__open { flex: 1; min-width: 0; justify-content: flex-start; height: auto; min-height: var(--px-control-h); color: var(--px-text); font-weight: 400; }
-.st-unit__open:hover { background: transparent; }
-.st-unit__open .svg-icon { flex: none; color: var(--px-text-muted); }
-.st-unit__open .px-btn__label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .st-unit__where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text-muted); font-size: var(--px-text-sm); }
-.st-unit__where--gone { color: var(--px-text-secondary); font-style: italic; }
-.st-unit__item--gone .st-unit__open .px-btn__label { color: var(--px-text-secondary); text-decoration: line-through; text-decoration-color: var(--px-text-muted); }
-.st-unit__rm { flex: none; color: var(--px-text-muted); opacity: 0; }
-.st-unit__item:hover > .st-unit__rm, .st-unit__item:focus-within > .st-unit__rm, [data-input-modality="touch"] .st-unit__item > .st-unit__rm, .st-unit__item--gone > .st-unit__rm { opacity: 1; }
-.st-unit__bar { display: flex; align-items: center; min-width: 0; padding-top: var(--px-space-1); }
-.st-unit__bar .px-stacked-bar { flex: 1; }
-.st-unit__words { color: var(--px-text-muted); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; line-height: 1.5; }
-/* A tab too narrow for its columns (the more kinds, the sooner; 63-progress-view.js measures it): a unit's kinds
-   stack under its name, each bar named in words where the column heads were, so a bar always has room for its parts and its count. */
-.st-prog__list--stacked .st-prog__row--head { display: none; }
-/* The bars are a finger's height apart (WCAG 2.5.8): each part's press area is 24px tall or more and none lies over the next bar's. */
-.st-prog__list--stacked .st-prog__row { grid-template-columns: minmax(0, 1fr); row-gap: var(--px-space-3); padding: var(--px-space-3) var(--px-space-2); }
-.st-prog__list--stacked .st-prog__cell { min-height: var(--px-space-4); }
-.st-prog__list--stacked .st-prog__row .st-prog__kind { display: block; padding-left: var(--px-space-2); }
-.st-prog__list--stacked .st-prog__cell--none { display: none; }
 
 /* ── Plan (66-plan.js): the plan by its weeks, in Home's page and with Home's task rows. Its phases and breaks side by
    side (one over the other when narrow); a week is a line (its name, dates, phase, hours and what is to spare or over),
@@ -701,6 +606,6 @@ function injectStyles() {
   .st-home__week--now { background: Highlight; }
   .st-home__task--next { outline: 1px solid Highlight; }
 }
-` + ST_CSS_PLAN;
+` + ST_CSS_PLAN + ST_CSS_PAPERS;
   document.head.appendChild(style);
 }

@@ -11,10 +11,11 @@
 // marked as current; the arrow keys walk them), and the same words for a
 // page with no plan yet or a day with nothing on it.
 
-/** Study's views as a set, in their order. A view is one line here: piece 3 adds Papers below. */
+/** Study's views as a set, in their order. A view is one line here. */
 const ST_VIEWS = [
   { view: 'home', label: 'Home', icon: 'house', command: 'study.openHome', args: (planId) => [planId] },
   { view: 'plan', label: 'Plan', icon: 'calendar-days', command: 'study.openPlan', args: (planId) => [{ planId }] },
+  { view: 'papers', label: 'Papers', icon: 'files', command: 'study.openPapers', args: (planId, subjectId) => [subjectId ? { subjectId } : {}] },
 ];
 
 /** The pages of Study on screen that can say something: { pane, say }. */
@@ -55,11 +56,11 @@ function stPageParts(ctx, pane, inner, data) {
 }
 
 /** Study's views as a set, the one shown marked as current (aria-current="page"); Left and Right walk them. */
-function stViewNav(host, p, view, planId) {
+function stViewNav(host, p, view, planId, subjectId = 0) {
   const nav = p.block(host, 'st-views', { attrs: { role: 'navigation', 'aria-label': 'Study views' } });
   const buttons = ST_VIEWS.map((v) => {
     const on = v.view === view;
-    const b = p.ui.createButton(nav, { id: `study.view.${v.view}`, label: v.label, icon: v.icon, kind: on ? 'secondary' : 'ghost', size: 'sm', title: on ? `${v.label}, shown now.` : `Show ${v.label}.`, command: v.command, args: v.args(planId) });
+    const b = p.ui.createButton(nav, { id: `study.view.${v.view}`, label: v.label, icon: v.icon, kind: on ? 'secondary' : 'ghost', size: 'sm', title: on ? `${v.label}, shown now.` : `Show ${v.label}.`, command: v.command, args: v.args(planId, subjectId) });
     b.classList.add('st-views__item');
     if (on) b.setAttribute('aria-current', 'page');
     return b;
@@ -77,14 +78,14 @@ function stViewNav(host, p, view, planId) {
  * The one header of Home and Plan, drawn again in `head`: the subject, the
  * plan and its exam, the week of how many and its phase, the days to go,
  * the hours done this week of planned, and the views. `o`: { view, plan,
- * subject, hoursWeek, today, secondary, more }; with no plan, only the views
- * under Study's name.
+ * subject, hoursWeek, today, secondary, more, title }; with no plan, only the
+ * views under `title` (Study's name when none is given).
  */
 function stStudyHead(head, p, o) {
   stHeadRedraw(head, () => {
     if (!o.plan) {
-      p.ui.createPageHeader(head, { title: 'Study', front: true });
-      stViewNav(head, p, o.view, 0);
+      p.ui.createPageHeader(head, { title: o.title || 'Study', front: true, more: o.more || [] });
+      stViewNav(head, p, o.view, 0, o.subject ? o.subject.id : 0);
       return;
     }
     const line = stHomeExamLine(o.plan, o.today, o.hoursWeek);
@@ -98,7 +99,7 @@ function stStudyHead(head, p, o) {
       stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
     }
     stat(stHomeWeekHours(o.hoursWeek), 'this week');
-    stViewNav(head, p, o.view, o.plan.id);
+    stViewNav(head, p, o.view, o.plan.id, o.subject ? o.subject.id : 0);
   });
 }
 

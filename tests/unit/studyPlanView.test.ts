@@ -500,7 +500,7 @@ describe('Home, with Plan beside it', () => {
 const said = (host: HTMLElement) => text(host.querySelector('.st-sr[role="status"]'));
 
 describe('Round two: one header, his own told apart, refusals and moves said', () => {
-  it('Home and Plan share one header whose views are a set: the one shown is current, the arrow keys walk them, Plan reaches Home', async () => {
+  it('Home, Plan and Papers share one header whose views are a set: the one shown is current, the arrow keys walk them, Plan reaches Home', async () => {
     const s = await study();
     const home = await s.mount('home', 1);
     const plan = await s.mount('plan', 1);
@@ -508,7 +508,7 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
       const nav = host.querySelector<HTMLElement>('[role="navigation"][aria-label="Study views"]')!;
       expect(nav).not.toBeNull();
       const views = Array.from(nav.querySelectorAll<HTMLElement>('button'));
-      expect(views.map(text)).toEqual(['Home', 'Plan']);
+      expect(views.map(text)).toEqual(['Home', 'Plan', 'Papers']);
       expect(views.filter((b) => b.getAttribute('aria-current') === 'page').map(text)).toEqual([current]);
       // The same header: the subject over the plan and its exam.
       expect(text(host.querySelector('.px-page-header'))).toContain('Exam 7');
@@ -517,6 +517,8 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
       views[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
       expect(document.activeElement).toBe(views[1]);
       views[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(views[2]);
+      views[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
       expect(document.activeElement).toBe(views[0]);
     }
     // Home's way to Plan has an id of its own.

@@ -235,7 +235,7 @@ function stSetupCountText({ mode, concepts, clean, questions, size }) {
 function stBankOriginText(bank, questions) {
   if (bank && bank.kind === 'report') return "examiner's report";
   if (bank && bank.kind === 'provider') return 'from another tool';
-  if (bank && bank.kind === 'subject') return 'from its Questions database';
+  if (bank && bank.kind === 'subject') return "the subject's questions";
   const counts = new Map();
   for (const q of questions || []) counts.set(q.origin, (counts.get(q.origin) || 0) + 1);
   let top = '', n = -1;
