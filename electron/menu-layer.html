@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; img-src 'self' data:" />
+  <title>Menu</title>
+  <!-- The app's own stylesheet, so a menu here is the menu everywhere else. -->
+  <link rel="stylesheet" href="/dist/renderer/main.css" />
+  <!-- What the workbench added at run time (a theme's colours), sent with each menu. -->
+  <style id="menu-layer-look"></style>
+  <!-- Last, so it wins: this surface is see-through but for the menu. -->
+  <style>
+    html, body { background: transparent !important; margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    #menu-layer-stage { position: fixed; inset: 0; outline: none; }
+  </style>
+</head>
+<body>
+  <div id="menu-layer-stage" tabindex="-1"></div>
+  <script type="module" src="/dist/renderer/menu-layer.js"></script>
+</body>
+</html>

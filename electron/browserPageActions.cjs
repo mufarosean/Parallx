@@ -21,6 +21,29 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
       }
     } catch { /* nothing to keep */ }
   }
+  /** The view's pixels as they are on screen, for the pane's still picture: raw RGBA, nothing encoded. */
+  async function capture(rec) {
+    const img = await rec.wc.capturePage();
+    if (img.isEmpty()) return null;
+    const { width, height } = img.getSize();
+    const px = img.toBitmap(); // BGRA, at the display's scale
+    const k = Math.round(Math.sqrt(px.length / 4 / (width * height))) || 1;
+    for (let i = 0; i < px.length; i += 4) { const b = px[i]; px[i] = px[i + 2]; px[i + 2] = b; }
+    return { width: width * k, height: height * k, rgba: px };
+  }
+  // The page menu opens when the right button comes up; the picture is started when it goes
+  // down, so most of the copying is done by the time the menu asks for it.
+  function onInput(rec, input) {
+    if (!input || input.type !== 'mouseDown' || input.button !== 'right' || !rec.attached || rec.wc.isDestroyed()) return;
+    const early = { at: Date.now(), shot: capture(rec).catch(() => null) };
+    rec.earlyShot = early;
+    setTimeout(() => { if (rec.earlyShot === early) rec.earlyShot = null; }, 1500);
+  }
+  async function snapshot(rec) {
+    if (!rec.attached) return null;
+    const early = rec.earlyShot; rec.earlyShot = null;
+    return (early && Date.now() - early.at < 1000 && await early.shot) || capture(rec);
+  }
   const pendingSaves = new Map(); // address -> the path the user picked in a Save As dialog
   // A Save As dialog opens in the folder the last one saved to, as browsers do: the downloads folder
   // the first time, then wherever the user went. Kept in memory, so each run of the app starts over.
@@ -92,7 +115,7 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
       return liveView(tabId).wc.executeJavaScriptInIsolatedWorld(BRIDGE_WORLD_ID, [{ code }], true);
     },
   };
-  return { methods, keepClosed, askedPath };
+  return { methods, keepClosed, askedPath, snapshot, onInput };
 }
 
 module.exports = { createPageActions };

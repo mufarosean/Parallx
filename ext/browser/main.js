@@ -28,6 +28,7 @@ import { INTERNAL_PAGES, NEWTAB, displayUrl, hostOf, isLocalHost, isWebUrl, pars
 import { fmtBytes, fmtDay, fmtTime, fmtWhen } from './format.js';
 import { showHistoryOnce } from './history-once.js';
 import { browserTabLabel, nameBrowserTab } from './tab-title.js';
+import { createPageOverlay } from './overlay.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
 
@@ -229,6 +230,7 @@ const CSS = `
 .br-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: var(--px-radius-md); background: transparent; color: inherit; cursor: pointer; padding: 0; position: relative; }
 .br-btn:hover { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
 .br-btn:disabled { opacity: 0.35; cursor: default; }
+.br-snapshot { position: absolute; pointer-events: none; }
 .br-zoom { display: inline-flex; align-items: center; gap: var(--px-space-1); flex: 0 0 auto; }
 .br-zoom input { width: 52px; height: var(--px-control-h-sm); padding: 0 var(--px-space-1); text-align: center; }
 .br-btn:disabled:hover { background: transparent; }
@@ -263,7 +265,6 @@ const CSS = `
 /* The hidden attribute must win over every display rule below, or the New Tab
    page, the web page and the error panel all show at once. */
 .br-pane [hidden] { display: none !important; }
-.br-content { background-size: 100% 100%; background-repeat: no-repeat; background-position: 0 0; }
 .br-status { position: absolute; left: 0; bottom: 0; max-width: 70%; padding: 2px 8px; font-size: 11px; background: var(--vscode-editorWidget-background, var(--px-bg-elevated)); border: 1px solid var(--vscode-panel-border, var(--px-border)); border-left: none; border-bottom: none; border-radius: 0 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; z-index: 3; }
 .br-panel { position: absolute; top: 40px; right: 8px; width: 320px; z-index: 6; background: var(--vscode-editorWidget-background, var(--px-bg-elevated)); border: 1px solid var(--vscode-panel-border, var(--px-border)); border-radius: var(--px-radius-md); box-shadow: 0 8px 24px rgba(0,0,0,0.3); padding: 12px; font-size: 12px; }
 .br-panel h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
@@ -545,7 +546,6 @@ function createPagePane(container, input, opts = {}) {
   function showOnly(which) {
     for (const child of [newtabView, internalView, errorView, readerView]) if (child) child.hidden = child !== which;
     pane.viewVisible = which === 'view';
-    if (!pane.viewVisible) content.style.backgroundImage = '';
     updateZoomUi();
   }
   function showNewTab() {
@@ -733,48 +733,17 @@ function createPagePane(container, input, opts = {}) {
     const wantsView = displayed && pane.viewVisible && !document.hidden;
     if (wantsView && pane.overlays === 0 && !pane.covered && coveredBy(r)) { pane.covered = true; void overlayOpen(); }
     else if (pane.covered && pane.overlays > 0 && (!wantsView || !coveredBy(r))) { pane.covered = false; overlayClose(); }
-    const visible = wantsView && pane.overlays === 0;
-    const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible };
+    const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible: wantsView, parked: pane.overlays > 0 };
     pane.viewRect = { x: b.x - r.left, y: b.y - r.top, width: b.width, height: b.height };
-    const key = `${b.x},${b.y},${b.width},${b.height},${b.visible}`;
+    const key = `${b.x},${b.y},${b.width},${b.height},${b.visible},${b.parked}`;
     if (key === lastBounds) return;
     lastBounds = key;
     V('bounds', pane.tabId, b).catch(() => {});
   }
   rafId = requestAnimationFrame(tick);
-  // Overlays over the page area: freeze the page into a snapshot, hide the view.
-  // The snapshot goes exactly where the view is (which stops short of the
-  // sash strips), and the view is hidden only once the picture is decoded and
-  // has had a frame to paint: hiding first showed a blank page, and a picture
-  // stretched over the whole area showed the page a few pixels out of place.
-  // An open is counted at once (overlayWanted) and hides the view only if it
-  // is still wanted when the picture is up: a close that came first used to
-  // be lost, and the view then stayed hidden behind the picture.
-  async function overlayOpen() {
-    const first = ++pane.overlayWanted === 1;
-    if (first && pane.hasView && pane.viewVisible && pane.overlays === 0) pane.overlayShown = showSnapshot();
-    await pane.overlayShown; // a second overlay waits for the first one's picture
-    pane.overlays = pane.overlayWanted;
-    if (pane.overlays === 0) content.style.backgroundImage = '';
-  }
-  async function showSnapshot() {
-    try {
-      const data = await V('snapshot', pane.tabId);
-      if (!data || pane.disposed || pane.overlayWanted === 0) return;
-      const img = new Image(); img.src = data;
-      try { await img.decode(); } catch { /* shown undecoded */ }
-      const vr = pane.viewRect;
-      if (vr) { content.style.backgroundPosition = `${vr.x}px ${vr.y}px`; content.style.backgroundSize = `${vr.width}px ${vr.height}px`; }
-      content.style.backgroundImage = `url("${data}")`;
-      // Two frames to paint it; a hidden window draws no frame, so a timer ends the wait too.
-      await new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 150); });
-    } catch { /* no snapshot, the area is plain */ }
-  }
-  function overlayClose() {
-    pane.overlayWanted = Math.max(0, pane.overlayWanted - 1);
-    pane.overlays = Math.min(pane.overlays, pane.overlayWanted);
-    if (pane.overlayWanted === 0) setTimeout(() => { if (pane.overlayWanted === 0) content.style.backgroundImage = ''; }, 150);
-  }
+  // Overlays over the page area: a still picture of the page, the live view out of sight (overlay.js).
+  const overlay = createPageOverlay({ ui: _api.ui, content, pane, snapshot: () => V('snapshot', pane.tabId) });
+  const overlayOpen = () => overlay.open(); const overlayClose = () => overlay.close();
   function waitLoad(timeoutMs) {
     return new Promise((resolve) => {
       const done = (ok) => { pane._loadWaiters = pane._loadWaiters.filter((w) => w !== done); resolve(ok); };

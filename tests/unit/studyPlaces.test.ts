@@ -174,6 +174,10 @@ describe("Study's places", () => {
     S.stRefocusSubjectOpener();
     await new Promise((r) => setTimeout(r, 150));
     expect(focused).toEqual(['parallx-community.study:study-place:main']);
+    // The refocus looks again every 50 ms for a second while the keys are nowhere. Give them a home and
+    // let one look pass, so nothing of it runs on after the test (it then found no document: an unhandled error).
+    opener.focus();
+    await new Promise((r) => setTimeout(r, 120));
     opener.remove();
   });
 });
