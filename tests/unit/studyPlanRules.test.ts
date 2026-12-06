@@ -188,3 +188,56 @@ describe('Plan\'s weeks', () => {
     expect(w1.line).toEqual(T.stWeekLine(p, tasks, '2027-01-04', TODAY));
   });
 });
+
+describe('a day his: the strip says what he set, and the day with nothing on it says why', () => {
+  it('a day whose hours he set, a day he took off and a paper he put on a day are marked pinned and named so; the exam day is named', () => {
+    const days = new Map<string, any>([
+      ['2027-01-05', { hours: 4, off: false, paperId: 0, pinned: true }],
+      ['2027-01-07', { hours: null, off: true, paperId: 0, pinned: true }],
+      ['2027-01-06', { hours: null, off: false, paperId: 7, pinned: true }],
+    ]);
+    const p = plan({ days });
+    const name = (id: number) => (id === 7 ? 'Mack (1994)' : '');
+    const strip = T.stHomeStrip(p, TODAY, new Map(), name);
+    const of = (d: string) => strip.find((x: any) => x.value === d);
+    expect([of('2027-01-04').pinned, of('2027-01-05').pinned, of('2027-01-06').pinned, of('2027-01-07').pinned]).toEqual([false, true, true, true]);
+    expect(of('2027-01-05').label).toContain('hours set by you');
+    expect(of('2027-01-07').label).toContain('off by you');
+    expect(of('2027-01-06').label).toContain('Mack (1994), put there by you');
+    expect(of('2027-01-04').label).not.toContain('by you');
+    const exam = T.stHomeStrip(p, TODAY, new Map(), name, { of: '2027-02-01' })[0];
+    expect([exam.sub, exam.label]).toEqual(['Exam', expect.stringContaining('exam day')]);
+  });
+
+  it('a day with nothing on it says whether it is the exam, outside the plan, a day off or simply empty', () => {
+    const p = plan({ breaks: [{ name: 'Okapi trip', start: '2027-01-11', end: '2027-01-12' }] });
+    const words = (d: string) => T.stHomeNoneWords(T.stDayEffective(p, d), [], p);
+    expect(words('2027-02-01')).toBe('The exam. Nothing else is planned.');
+    expect(words('2027-02-03')).toBe('Not a day of the plan. Nothing is planned.');
+    expect(words('2027-01-11')).toBe('A day off: Okapi trip. Nothing is planned.');
+    expect(words('2027-01-10')).toBe('A day off. Nothing is planned.');
+    expect(words('2027-01-06')).toBe('No tasks on this day yet.');
+    expect(T.stHomeNoneWords(T.stDayEffective(p, TODAY), [task(1, TODAY)], p)).toBe('');
+  });
+});
+
+describe('New Plan\'s preview', () => {
+  const material = { units: [{ id: 7, name: 'Mack (1994)', pages: 30, problems: 0, hard: 0 }, { id: 8, name: 'Clark (2003)', pages: 20, problems: 0, hard: 0 }], exams: [] };
+  const form = (more: Record<string, unknown> = {}) => ({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-02-01', studyDays: { Mon: 2, Thu: 2 }, timeOff: [], paperOrder: [], ...more });
+
+  it('takes the papers in the order he chose, the rest after in their own', () => {
+    expect(T.stNewPlanOrdered(material, [8]).units.map((u: any) => u.id)).toEqual([8, 7]);
+    expect(T.stNewPlanOrdered(material, []).units.map((u: any) => u.id)).toEqual([7, 8]);
+    const first = T.stNewPlanPreview(form({ paperOrder: [8, 7] }), material, TODAY).tasks[0];
+    expect(first.paperId).toBe(8);
+  });
+
+  it('is the plan as Plan would list it: its weeks under their phases, its spare hours, and no task on his time off', () => {
+    const v = T.stNewPlanPreview(form({ timeOff: [{ start: '2027-01-11', end: '2027-01-14' }] }), material, TODAY);
+    expect(v.plan.breaks).toEqual([{ name: 'Time off', start: '2027-01-11', end: '2027-01-14' }]);
+    expect(v.tasks.some((t: any) => t.date >= '2027-01-11' && t.date <= '2027-01-14')).toBe(false);
+    expect(v.groups.flatMap((g: any) => g.weeks).map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5]);
+    expect(v.groups[0].heading).toMatch(/, to \d+ \w+$/);
+    expect(v.words).toMatch(/^\d+(\.\d+)? h to study, \d+(\.\d+)? h of them to spare\.|^The work is/);
+  });
+});

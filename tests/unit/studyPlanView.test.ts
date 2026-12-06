@@ -68,7 +68,7 @@ async function study({ plan = true } = {}) {
   const h = studyHarness(NAMES);
   const S = h.S; const T = S.__testables;
   const handlers = new Map<string, (...a: Any[]) => Any>();
-  const opened: string[] = []; const toasts: Any[] = [];
+  const opened: string[] = []; const toasts: Any[] = []; const messages: string[] = [];
   let pick: (items: Any[]) => Any = (items) => items[0];
   const ui = { ...createUiApi(), showUndoToast: (o: Any) => { toasts.push(o); return { dismiss() {} }; } };
   Object.assign(h.api, {
@@ -83,14 +83,14 @@ async function study({ plan = true } = {}) {
       },
       async getCommands() { return [...handlers.keys()]; },
     },
-    window: { showQuickPick: async (items: Any[]) => pick(items), showInformationMessage: async () => undefined },
+    window: { showQuickPick: async (items: Any[]) => pick(items), showInformationMessage: async (m: string) => { messages.push(m); return undefined; } },
     editors: { openEditors: [], openEditor: async (o: Any) => { opened.push(o.instanceId); }, focusEditor: async () => true },
   });
   installKitCommands({ executeCommand: (id: string, ...args: unknown[]) => h.api.commands.executeCommand(id, ...args) });
   const context = { subscriptions: [] as Any[] };
   S.registerHome(context);
   S.registerPlan(context);
-  context.subscriptions.push(h.api.commands.registerCommand('study.newPlan', (arg: Any) => S.stCmdNewPlan(arg)));
+  context.subscriptions.push(h.api.commands.registerCommand('study.newPlan', (arg: Any, more: Any) => S.stCmdNewPlan(arg, more)));
   disposers.push(() => { for (const d of context.subscriptions.splice(0)) d.dispose(); });
 
   h.sql.prepare("INSERT INTO st_subjects (id, name, created_at) VALUES (1, 'Exam 7', 1)").run();
@@ -121,7 +121,7 @@ async function study({ plan = true } = {}) {
   };
   const exec = (id: string, ...args: Any[]) => h.api.commands.executeCommand(id, ...args);
   const tasks = () => h.all('SELECT id, date, ord, placed_by, pinned, carried_from, title FROM st_tasks ORDER BY id');
-  return { ...h, S, T, ids, opened, toasts, mount, exec, tasks, setPick: (fn: (items: Any[]) => Any) => { pick = fn; } };
+  return { ...h, S, T, ids, opened, toasts, messages, mount, exec, tasks, setPick: (fn: (items: Any[]) => Any) => { pick = fn; } };
 }
 
 // This week's button is named "Week n, this week" (round two: the current week said to a screen reader).
@@ -493,5 +493,223 @@ describe('Home, with Plan beside it', () => {
     await waitFor(() => !host.querySelector(`.st-home__task[data-task-id="${s.ids.today}"]`), 'the row gone');
     expect(document.activeElement).not.toBe(document.body);
     expect(host.querySelector('.st-home__day')!.contains(document.activeElement)).toBe(true);
+  });
+});
+
+/** What a page has said to a screen reader last (its standing live region). */
+const said = (host: HTMLElement) => text(host.querySelector('.st-sr[role="status"]'));
+
+describe('Round two: one header, his own told apart, refusals and moves said', () => {
+  it('Home and Plan share one header whose views are a set: the one shown is current, the arrow keys walk them, Plan reaches Home', async () => {
+    const s = await study();
+    const home = await s.mount('home', 1);
+    const plan = await s.mount('plan', 1);
+    for (const [host, current] of [[home, 'Home'], [plan, 'Plan']] as const) {
+      const nav = host.querySelector<HTMLElement>('[role="navigation"][aria-label="Study views"]')!;
+      expect(nav).not.toBeNull();
+      const views = Array.from(nav.querySelectorAll<HTMLElement>('button'));
+      expect(views.map(text)).toEqual(['Home', 'Plan']);
+      expect(views.filter((b) => b.getAttribute('aria-current') === 'page').map(text)).toEqual([current]);
+      // The same header: the subject over the plan and its exam.
+      expect(text(host.querySelector('.px-page-header'))).toContain('Exam 7');
+      expect(text(host.querySelector('.px-page-header'))).toContain('Spring · Exam on');
+      views[0].focus();
+      views[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(views[1]);
+      views[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      expect(document.activeElement).toBe(views[0]);
+    }
+    // Home's way to Plan has an id of its own.
+    expect(home.querySelector('[data-px-id="study.view.plan"]')).not.toBeNull();
+    const asked: Any[] = [];
+    s.api.commands.registerCommand('study.openHome', (...a: Any[]) => { asked.push(a); });
+    button(plan.querySelector('[aria-label="Study views"]')!, 'Home')!.click();
+    await waitFor(() => asked.length === 1, 'Home asked for');
+    expect(asked[0]).toEqual([1]);
+  });
+
+  it('a task he placed is told apart from Study\'s by sight and by name', async () => {
+    const s = await study();
+    s.sql.prepare("UPDATE st_tasks SET placed_by = 'user' WHERE id = ?").run(s.ids.today2);
+    const host = await s.mount('home', 1);
+    const row = (id: number) => host.querySelector<HTMLElement>(`.st-home__task[data-task-id="${id}"]`)!;
+    await waitFor(() => row(s.ids.today2), 'the rows');
+    expect(nameOf(row(s.ids.today2).querySelector('.st-home__tick')!)).toBe('Mack (1994): read pages 11 to 20, placed by you');
+    expect(text(row(s.ids.today2).querySelector('.st-home__mine'))).toBe('Yours');
+    expect(row(s.ids.today2).querySelector('.st-home__mine .st-home__mineicon')).not.toBeNull();
+    expect(row(s.ids.today2).querySelector('.st-home__mine')!.getAttribute('aria-hidden')).toBe('true');
+    expect(nameOf(row(s.ids.today).querySelector('.st-home__tick')!)).toBe('Mack (1994): read pages 1 to 10');
+    expect(row(s.ids.today).querySelector('.st-home__mine')).toBeNull();
+    // No fact waits for a hover: the task words carry no title, the way to move a task is shown.
+    expect(row(s.ids.today).querySelector('.st-home__words')!.hasAttribute('title')).toBe(false);
+    expect(text(host.querySelector('.st-home__hint'))).toContain('Move to…');
+  });
+
+  it('a move to a day that cannot take work is refused in words and moves nothing; a move is said, and the keys go to the row\'s neighbour', async () => {
+    const s = await study();
+    const host = await s.mount('home', 1);
+    await waitFor(() => host.querySelector(`[data-st-key="tick:${s.ids.today}"]`), 'the rows');
+    const before = s.tasks();
+    for (const [to, words] of [['2027-02-01', 'is the exam day'], ['2027-02-03', 'is after the exam'], ['2027-01-05', 'has gone by'], ['2027-01-02', 'is before the plan starts']]) {
+      expect(await s.exec('study.home.moveTask', s.ids.today, to)).toBe(false);
+      expect(s.messages[s.messages.length - 1]).toContain(words);
+      await waitFor(() => said(host).includes(words), `"${words}" said`);
+    }
+    expect(s.tasks()).toEqual(before);
+    host.querySelector<HTMLElement>(`[data-st-key="tick:${s.ids.today}"]`)!.focus();
+    expect(await s.exec('study.home.moveTask', s.ids.today, 'tomorrow')).toBe(true);
+    await waitFor(() => said(host) === 'Moved Mack (1994): read pages 1 to 10 to Thursday 7 January.', 'the move said');
+    await waitFor(() => !host.querySelector(`[data-st-key="tick:${s.ids.today}"]`), 'the row gone from today');
+    expect(document.activeElement).toBe(host.querySelector(`[data-st-key="tick:${s.ids.today2}"]`));
+  });
+
+  it('a day outside the plan takes no hours, no day off and no paper: each refused in words', async () => {
+    const s = await study();
+    for (const arg of [{ planId: 1, date: '2027-02-01', hours: 4 }, { planId: 1, date: '2027-02-01', off: true }, { planId: 1, date: '2027-01-02', hours: 2 }]) {
+      expect(await s.exec('study.plan.setDay', arg)).toBe(false);
+    }
+    expect(s.messages.filter((m) => /exam day|before the plan starts/.test(m)).length).toBe(3);
+    expect(s.all('SELECT date FROM st_plan_days')).toEqual([]);
+    const pinned = await s.exec('study.plan.pinPaper', { planId: 1, date: '2027-02-01', paperId: 7 });
+    expect(pinned.refused).toContain('is the exam day');
+    expect(s.all('SELECT date FROM st_plan_days')).toEqual([]);
+    // Plan's own day card on the exam's day has no hours, Day off or paper to set.
+    const host = await s.mount('plan', 1);
+    weekButtons(host)[4].click();
+    await waitFor(() => day(host, '2027-02-01'), 'the exam week open');
+    day(host, '2027-02-01').click();
+    await waitFor(() => host.querySelector('.st-plan__day')!.getAttribute('aria-label') === 'Monday 1 February', 'the exam day shown');
+    expect(field(host, 'Hours for this day')).toBeNull();
+    expect(button(host, 'Day off')).toBeNull();
+    expect(text(host.querySelector('.st-plan__daywords'))).toContain('The exam');
+  });
+
+  it('Plan\'s settings change the exam and the hours of a weekday without moving a task; the spare hours follow, with Replan… when there are none', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    const before = s.tasks();
+    const settings = host.querySelector<HTMLElement>('[aria-label="Settings of the plan"]')!;
+    expect(dateField(settings, 'Exam date')).not.toBeNull();
+    expect(field(settings, 'Friday hours')).not.toBeNull();
+    const spare = () => text(settings.querySelector('.st-plan__spare'));
+    await waitFor(() => spare().includes('to spare'), 'the spare hours');
+    expect(await s.exec('study.plan.setWeekday', { planId: 1, day: 'Fri', hours: 2 })).toBe(true);
+    expect(JSON.parse(s.one('SELECT study_days_json FROM st_plans WHERE id = 1').study_days_json)).toEqual({ Mon: 3, Tue: 3, Wed: 3, Thu: 3, Fri: 2 });
+    await waitFor(() => field(settings, 'Friday hours')!.value === '2', 'Friday shown with its hours');
+    expect(await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-02' })).toBe(false);
+    expect(s.messages[s.messages.length - 1]).toContain('must be after the plan starts');
+    expect(await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-08' })).toBe(true);
+    expect(s.one('SELECT exam_date FROM st_plans WHERE id = 1').exam_date).toBe('2027-01-08');
+    expect(s.tasks()).toEqual(before);
+    // Today and Thursday (6 h) are left; ten more hours of work today puts the plan over.
+    await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 600 });
+    await waitFor(() => spare().startsWith('The work not ticked is'), 'the plan over');
+    expect(button(settings, 'Replan…')).not.toBeNull();
+  });
+
+  it('Replan… started from Home offers Undo where he is, though a Plan tab of the plan is open behind', async () => {
+    const s = await study();
+    const plan = await s.mount('plan', 1);
+    plan.hidden = true;
+    const home = await s.mount('home', 1);
+    await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 1200 });
+    const replan = await waitFor(() => button(home, 'Replan…'), 'Replan… on Home');
+    replan.focus();
+    replan.click();
+    const d = await waitFor(dialog, 'the preview');
+    button(d, 'Replan')!.click();
+    await waitFor(() => s.toasts.length === 1, 'Undo offered');
+    expect(s.toasts[0].message).toMatch(/moved/);
+    await s.toasts[0].undo();
+    expect(s.one('SELECT label FROM st_plan_undo WHERE plan_id = 1')).toBeUndefined();
+  });
+
+  it('Add Break… pressed twice adds one break', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    button(host, 'Add Break…')!.click();
+    const d = await waitFor(dialog, 'the dialog');
+    typeIn(field(d, 'Name')!, 'Okapi trip');
+    typeDate(dateField(d, 'First day')!, '2027-01-18');
+    typeDate(dateField(d, 'Last day')!, '2027-01-19');
+    button(d, 'Add Break')!.click();
+    button(d, 'Add Break')!.click();
+    await waitFor(() => dialog() === null, 'the dialog closed');
+    await tick(20);
+    expect(s.all('SELECT name FROM st_plan_breaks')).toEqual([{ name: 'Okapi trip' }]);
+  });
+
+  it('a break removed is said and can be put back', async () => {
+    const s = await study();
+    s.sql.prepare("INSERT INTO st_plan_breaks (id, plan_id, name, start_date, end_date, source, source_ref) VALUES (5, 1, 'Okapi trip', '2027-01-18', '2027-01-19', 'user', '')").run();
+    const host = await s.mount('plan', 1);
+    const rm = await waitFor(() => button(host, 'Remove break: Okapi trip'), 'the break listed');
+    rm.click();
+    await waitFor(() => s.toasts.length === 1, 'Undo offered');
+    expect(s.all('SELECT id FROM st_plan_breaks')).toEqual([]);
+    await waitFor(() => said(host).startsWith('The break Okapi trip removed'), 'the removal said');
+    await waitFor(() => !button(host, 'Remove break: Okapi trip'), 'the break gone');
+    await s.toasts[0].undo();
+    expect(s.all('SELECT id, name, start_date, end_date FROM st_plan_breaks')).toEqual([{ id: 5, name: 'Okapi trip', start_date: '2027-01-18', end_date: '2027-01-19' }]);
+  });
+});
+
+describe('Round two: the companion', () => {
+  it('Study\'s exam expectation is told of a change to the record (a plan\'s exam date), not only of Study\'s data', async () => {
+    const s = await study();
+    let provider: Any = null;
+    s.api.companion = { registerExpectations: (p: Any) => { provider = p; return { dispose() {} }; } };
+    const context = { subscriptions: [] as Any[] };
+    s.T.registerCompanion(context);
+    disposers.push(() => { for (const d of context.subscriptions.splice(0)) d.dispose(); });
+    let told = 0;
+    const sub = provider.onDidChange(() => { told += 1; });
+    await s.exec('study.plan.setExam', { planId: 1, exam: '2027-02-08' });
+    expect(told).toBeGreaterThan(0);
+    const list = await provider.list();
+    expect(list.find((e: Any) => e.id === 'exam-1').detail).toBe('Exam date 2027-02-08');
+    sub.dispose();
+  });
+});
+
+describe('Round two: New Plan\'s form', () => {
+  it('takes time off as ranges and the papers\' order, shows the plan as it would be made, refuses a plan with no study day in words, and makes it in that order', async () => {
+    const s = await study({ plan: false });
+    await s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' });
+    const d = await waitFor(dialog, 'the dialog');
+    typeDate(dateField(d, 'Exam date')!, '2027-01-11');
+    typeIn(field(d, 'Thursday hours')!, '2');
+    // The plan as it would be made: its weeks, and its hours to spare.
+    await waitFor(() => d.querySelector('.st-ask__previewweeks .st-plan__weekhead'), 'the preview');
+    expect(text(d.querySelector('.st-ask__previewwords'))).toMatch(/h to study|more than the plan/);
+    // Time off over the only study day before the exam: refused in words, nothing made.
+    button(d, 'Add Time Off')!.click();
+    typeDate(dateField(d, 'First day off')!, '2027-01-07');
+    typeDate(dateField(d, 'Last day off')!, '2027-01-07');
+    button(d, 'Create')!.click();
+    await waitFor(() => text(d.querySelector('[role="alert"]')), 'the refusal');
+    expect(text(d.querySelector('[role="alert"]'))).toMatch(/^No day from .* has hours to study/);
+    expect(s.all('SELECT id FROM st_plans')).toEqual([]);
+    button(d, 'Remove time off 1')!.click();
+    expect(dateField(d, 'First day off')).toBeNull();
+    // The papers' order, by keys: Clark first.
+    const clark = await waitFor(() => d.querySelector<HTMLElement>('.st-ask__paper[data-paper-id="8"] button'), 'the papers listed');
+    clark.focus();
+    clark.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
+    await waitFor(() => d.querySelector('.st-ask__paper')!.getAttribute('data-paper-id') === '8', 'Clark first');
+    button(d, 'Create')!.click();
+    await waitFor(() => s.all('SELECT id FROM st_plans').length === 1, 'the plan');
+    expect(JSON.parse(s.one('SELECT paper_order_json FROM st_plans').paper_order_json)).toEqual([8, 7]);
+  });
+
+  it('is not lost to a press outside it', async () => {
+    const s = await study({ plan: false });
+    await s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' });
+    const d = await waitFor(dialog, 'the dialog');
+    const outside = d.parentElement!;
+    outside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    outside.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await tick(10);
+    expect(dialog()).toBe(d);
   });
 });

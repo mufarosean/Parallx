@@ -20,10 +20,10 @@ const ST_VIEWS = [
 /** The pages of Study on screen that can say something: { pane, say }. */
 const _stSayers = new Set();
 
-/** Say words to a screen reader on the Study page in front (the one with the focus, else the last on screen); false when none is. */
+/** Say words to a screen reader on the Study page in front (the one with the focus, else the last on screen, else the last made); false when none is. */
 function stSay(words) {
   const live = [..._stSayers].filter((s) => s.pane.isConnected);
-  const at = live.find((s) => s.pane.contains(document.activeElement)) || live.filter((s) => s.pane.getClientRects().length > 0).pop() || null;
+  const at = live.find((s) => s.pane.contains(document.activeElement)) || live.filter((s) => s.pane.getClientRects().length > 0).pop() || live.pop() || null;
   if (!at) return false;
   at.say(words);
   return true;
