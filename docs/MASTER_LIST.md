@@ -3882,6 +3882,92 @@ removed, so it keeps painting and is back at once
 before the early capture; no changed frame in four recordings. Whether
 the flash is gone on his display only his machine can show.
 
+**Menus above the page (2026-12-06, later the same day).** He still saw
+the delay and the white flash, and asked whether these were one
+problem; then, of the first answer: "this is not the first time a
+browser has been built... make sure you are right and fix all these
+issues." They were one problem. A web page here is a native view
+stacked over the window, so a menu the workbench draws opens under it;
+every menu over a page therefore swapped the page for a picture of
+itself first, and that swap was both the wait and the flash. A browser
+does not do this: it draws its own menus in a separate surface above
+the page (in Chromium a menu is its own top-level widget; read from its
+source, not from a vendor page). The Browser now does the same. A
+transparent view sits above the page views and draws the workbench's
+own menu in the current look; the page is not captured, hidden or
+moved, and stays live under the menu (`electron/browserMenuLayer.cjs`,
+`src/overlay/menuLayer.ts`, `ext/browser/menu-layer.js`). It carries
+the right-click menu, the Page Menu and the Back and Forward history
+lists. It is made the first time a page shows and destroyed when the
+Browser is turned off. A right-click menu also has the keyboard now
+(arrows, Enter, Escape), which it did not before.
+
+Checked by `tests/probes/browser-menu-layer-acceptance.mjs` (the
+verifier's, written first, 13 of its 27 lines failing on the app as it
+was): 27 pass on the final build. On this machine a right-click menu is
+on screen a median 88 ms after the button (104 ms before, 64 ms in a
+quieter run; one frame is 16.7 ms), with no changed frame of the page
+around either menu. `tests/probes/browser-menu-layer-probe.mjs` (also
+the verifier's) covers what surrounds it: typing lands in Find and Zoom
+after they are chosen from the menu, the light look matches the app's
+other menus, a resize closes the menu and leaves the page in place, the
+Browser off and on, the setting off, the new-tab page, and the cases
+below: 32 lines, all pass.
+
+Fixed from the review (three reviewers who had not seen the build, a
+skeptic on their findings, the verifier on the real app):
+- Right-click then Enter ran the first row, for example a spelling
+  suggestion. A menu the mouse opened lights no row until an arrow key,
+  as a browser's does; one opened by the keyboard lights the first.
+- A page in full screen was moved out of sight whenever a toast or a
+  dialog lay over the pane (from the morning's change). Full screen is
+  never moved.
+- A page's menu stayed on screen over the next tab when the tab was
+  switched with the menu open.
+- An editor tab's own menu was cut off by the page under it. The pane
+  noticed things over the page by sampling 16 points and a small menu
+  fell between them. This was there before today.
+- If the layer ever failed to draw a menu it would have stayed over the
+  whole window. A failed draw closes it (no way to cause this was
+  found; it is a guard).
+
+Two of the verifier's probes were changed by the verifier, both because
+the check was wrong, neither loosened: the older Browser probe looked
+for menus only in the window's own document (bc35a7f9), and the new
+probe's arrow key was a name Electron never delivers, so its keyboard
+line had been passing on a row that was already lit (5e10294c; the line
+now needs a key to have moved the lit row).
+
+Decided for him: `browser.menusAbovePage` (Settings, on by default)
+turns the layer off and goes back to the picture; it is there in case
+the layer misbehaves on his card. The shield panel, the address
+suggestions and anything of the workbench's that covers the page
+(dialogs, the command palette, a tab's menu, toasts) still use the
+picture: they are panels with controls, not menus, and moving them is
+a larger piece. In full screen a toast or the palette opens behind the
+page and cannot be seen.
+
+Reported and left (held by reading or simulation, not reachable by
+hand): a second menu asked for within one message hop of the first is
+drawn but its rows do nothing; the keyboard is not handed back if a tab
+is closed by the page or the assistant under its open menu; a tab that
+first shows while a menu is open is stacked above the menu; on a very
+slow first showing the menu could close itself once; the idle layer
+keeps the last menu's name for a screen reader's object navigation;
+the layer's four message listeners stay registered (inert) after the
+Browser is turned off; turning the setting off does not release the
+hidden view until the Browser is turned off. From the shared menu
+component, in every menu of the app: disabled rows are not announced
+as disabled, rows are 28 px for a finger, and no forced-colours rule
+marks the lit row.
+
+Only his machine can show: that the layer is transparent on Windows
+with his card, that the flash is gone, and the speed on his display.
+The modularity reviewer's note for the audit: the layer's page
+(`src/overlay/menuLayer.ts`, about 450 KB built) is generic but only
+the Browser can reach it; it is built and shipped, and not loaded,
+when the Browser is off.
+
 **How it was checked.** The acceptance probe, unedited by the builder
 (the verifier made one more fix to it, aa8019f0: it sent a key-up to a
 tab the key-down had just closed). Three reviewer agents read the diff

@@ -749,7 +749,8 @@ function createPagePane(container, input, opts = {}) {
     const rectKey = `${r.left},${r.top},${r.width},${r.height}`;
     if (displayed && rectKey !== lastRectKey) { lastRectKey = rectKey; insets = sashInsets(r); }
     const wantsView = displayed && pane.viewVisible && !document.hidden;
-    if (!wantsView && _menuOwner === pane) { _menuOwner = null; dismissMenu(); } // another tab took the pane's place: its menu is not left over that tab
+    if (pane.wasWanted && !wantsView && _menuOwner === pane) { _menuOwner = null; dismissMenu(); } // another tab took the pane's place: its menu is not left over that tab
+    pane.wasWanted = wantsView;
     if (wantsView && pane.overlays === 0 && !pane.covered && coveredBy(r)) { pane.covered = true; void overlayOpen(); }
     else if (pane.covered && pane.overlays > 0 && (!wantsView || !coveredBy(r))) { pane.covered = false; overlayClose(); }
     const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible: wantsView, parked: pane.overlays > 0 };
