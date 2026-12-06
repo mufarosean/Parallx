@@ -1,10 +1,10 @@
 // @acceptance: Papers is Study's view by paper, on Study's own record: every paper of the subject in syllabus order under its section, each saying where it stands and when it is planned and opening to the same paper with its doors as Home's; each door opens the real thing; a paper is added, renamed, removed (with Undo), reordered and given its files, its pages and its notes page by mouse, keys and menu; New Subject… writes Study's record and no canvas page; Export to a Database… makes the canvas database only when asked, once
 // Written from the request and the agreed drawing alone, before the build, by
-// a verifier that builds none of it. DRAFT: not yet run. It was written while
-// the piece before it (Plan) was still being built, so the app could not be
-// started; "On the app as it was" below and the KEPT set are filled in on the
-// first run, before the build of this piece starts. The builder does not edit
-// this file: a check that is wrong is reported, not changed.
+// a verifier that builds none of it. It was written while the piece before it
+// (Plan) was still being built, so the app could not be started then; it was
+// first run on the app as it was afterwards (see "On the app as it was"). The
+// builder does not edit this file: a check that is wrong is reported, not
+// changed.
 //
 // The request (docs/MASTER_LIST.md, "The first drawing rejected too; redrawn
 // as one system", "He said go on the second drawing" and "Build it all. No
@@ -70,9 +70,20 @@
 //    0  is not in the request: the ground the other checks stand on. Its
 //       checks pass before the build and must go on passing.
 //
-// On the app as it was: NOT YET RUN (see the top). To be filled in: the
-// commit, the day, the counts, and which checks hold before the build because
-// the app as it was did them too (KEPT below, empty in this draft).
+// On the app as it was: run 2026-12-06 by a second verifier on 54123a3e (dev
+// before piece 3; the probe file there is this one, unchanged), built with
+// scripts/bundle-study.mjs and npm run build: 52 checks, 5 ok, 47 FAIL. The
+// ground (0.1, 0.2, 0.3) held, so the seeding stands as written. N3 held:
+// New Subject… already wrote the subject, its papers in order with their
+// sections and their guide and source files to Study's record (study_014), so
+// N3 is KEPT. Z2 held only because N3 then counted as new behaviour; with N3
+// kept it fails there, as it should. Every other check of the new behaviour
+// failed for the reason it names: study.openPapers not registered, no
+// "Papers" or "Open Mack (1994)" on Home, a Progress tab restored (O3), New
+// Subject making 20 canvas pages and 5 databases (N4). It was run only after
+// the piece was built (baf21af0), not before the build began: the order the
+// ship-piece skill asks for was not kept for this probe. On baf21af0: 52 of
+// 52 ok. No check or seeding was changed by that run.
 //
 // How it runs. A scripted model stands in for the owner's to read the
 // syllabus (the plumbing only). Planner is turned off. The zone is
@@ -1774,7 +1785,7 @@ async function check(c, id, fn) {
   try { const [ok, got] = await fn(); c(id, ok, got); } catch (err) { c(id, false, `stopped: ${String((err && err.message) || err).split('\n')[0].slice(0, 300)}`); }
 }
 // Checks that hold on the app as it was: kept behaviour, not new. DRAFT: empty until the first run fills it (see the header).
-const KEPT = new Set([]);
+const KEPT = new Set(['N3']);
 const PANE = '.editor-pane-container';
 const PRESS = 'button, [role="button"], a[href], [role="link"]';
 const FRIEDLAND = 'Friedland (2010)'; const QUOKKA = 'Quokka (2015)'; const CLARK_NEW = 'Clark (2003), LDF Curves';
