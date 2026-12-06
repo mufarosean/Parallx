@@ -59,6 +59,23 @@ await build({
 // recent-error log's console wrapper (scripts/sourceMapIgnoreList.mjs).
 addIgnoreList('dist/renderer/main.js');
 
+// The menu layer: the document that draws a menu above a native view
+// (electron/menu-layer.html, src/overlay/menuLayer.ts). It links main.css, so
+// the CSS this bundle would carry is the app's own and is not written twice.
+await build({
+  entryPoints: ['src/overlay/menuLayer.ts'],
+  bundle: true,
+  outfile: 'dist/renderer/menu-layer.js',
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2022',
+  sourcemap: isProduction ? 'external' : true,
+  minify: isProduction,
+  logLevel: 'info',
+  loader: { ...assetLoaders, '.css': 'empty' },
+  plugins: [rawTextPlugin],
+});
+
 // ── Vendor bundles ─────────────────────────────────────────────────────────
 // pdf.js, highlight.js and JSZip are parsed when something first needs them
 // (a PDF, a Markdown preview, an Excel import), not at every boot. Each is

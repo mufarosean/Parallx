@@ -357,7 +357,7 @@ function setupBrowserBridge(ipcMain, opts) {
       void loadLists(false);
       listTimer = setInterval(() => { void loadLists(false); }, LIST_CHECK_MS);
       listTimer.unref?.();
-    } else if (!on && active) { pageActions.methods.forgetClosed(); // turned off: closed tabs are forgotten
+    } else if (!on && active) { pageActions.methods.forgetClosed(); menuLayer.destroy(); // turned off: closed tabs are forgotten, the menu layer goes
       active = false;
       if (listTimer) clearInterval(listTimer);
       listTimer = null;
@@ -623,7 +623,7 @@ function setupBrowserBridge(ipcMain, opts) {
       zoomFactor: Math.round(wc.getZoomFactor() * 100) / 100,
     };
   };
-
+  const menuLayer = require('./browserMenuLayer.cjs').createMenuLayer({ ipcMain, WebContentsView, getMainWindow, send, isActive: () => active, focusPage: (tabId) => { const r = views.get(tabId); if (r && !r.wc.isDestroyed()) r.wc.focus(); } });
   const scrollKeeper = createScrollKeeper(BRIDGE_WORLD_ID);
   const describeView = (rec) => ({ tabId: rec.tabId, webContentsId: rec.wc.id, kind: rec.kind, private: !!rec.private, owned: !!rec.owned, crashed: rec.crashed || null, ...navState(rec.wc) });
   const emitView = (rec, type, payload) => send('browser:view:event', { tabId: rec.tabId, type, ...(payload || {}) });
@@ -786,7 +786,7 @@ function setupBrowserBridge(ipcMain, opts) {
   }
   const pageActions = createPageActions({ dialog, policy, getMainWindow, downloadDir, liveView, BRIDGE_WORLD_ID });
   const VIEW_METHODS = {
-    ...pageActions.methods,
+    ...pageActions.methods, ...menuLayer.methods,
     create: (tabId, kind, opts) => viewCreate(tabId, kind, opts),
     background: (tabId, color) => {
       const rec = liveView(tabId);

@@ -46,6 +46,8 @@ interface ILayerRequest {
   readonly autoSelectFirst?: boolean;
   readonly label?: string;
   readonly look?: ILayerLook;
+  /** This showing changes the document's size: the menu is drawn once that has happened. */
+  readonly resized?: boolean;
 }
 
 interface ILayerHost {
@@ -66,8 +68,10 @@ function applyLook(look: ILayerLook | undefined): void {
   const root = document.documentElement;
   if (root.className !== look.rootClass) root.className = look.rootClass;
   if (root.style.cssText !== look.rootStyle) root.style.cssText = look.rootStyle;
-  for (const key of Object.keys(root.dataset)) if (!(key in look.rootData)) delete root.dataset[key];
-  for (const [key, value] of Object.entries(look.rootData)) if (root.dataset[key] !== value) root.dataset[key] = value;
+  // The workbench's data attributes (theme, input modality), but not the ones this document's own menu keeps.
+  const own = (key: string): boolean => key === 'pxModes' || key === 'pxLastExit';
+  for (const key of Object.keys(root.dataset)) if (!own(key) && !(key in look.rootData)) delete root.dataset[key];
+  for (const [key, value] of Object.entries(look.rootData)) if (!own(key) && root.dataset[key] !== value) root.dataset[key] = value;
   if (document.body.className !== look.bodyClass) document.body.className = look.bodyClass;
   if (sheets && sheets.textContent !== look.sheets) sheets.textContent = look.sheets;
 }
@@ -88,10 +92,25 @@ function toMenuItems(items: readonly ILayerItem[]): IContextMenuItem[] {
 
 let open: ContextMenu | null = null;
 
+/** Resolves once the document has taken its new size (or shortly, if it already had it). */
+function sized(resized: boolean | undefined): Promise<void> {
+  if (!resized) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = (): void => { window.removeEventListener('resize', done); resolve(); };
+    window.addEventListener('resize', done);
+    setTimeout(done, 250);
+  });
+}
+
+let asked = 0;
+
 if (host && stage) {
-  host.onShow((request) => {
+  host.onShow(async (request) => {
     open?.dismiss();
+    const mine = ++asked;
     applyLook(request.look);
+    await sized(request.resized);
+    if (mine !== asked) { host.closed(request.token); return; } // hidden, or another menu asked for, meanwhile
     // The keyboard is here while the menu is open: the stage holds the focus the
     // menu takes its rows from, so the arrows move and a screen reader reads each row.
     if (request.label) stage.setAttribute('aria-label', request.label); else stage.removeAttribute('aria-label');
@@ -105,6 +124,6 @@ if (host && stage) {
     // Told once the menu has been drawn (the second frame callback runs after the first frame is out).
     requestAnimationFrame(() => requestAnimationFrame(() => host.shown(request.token)));
   });
-  host.onHide(() => open?.dismiss());
+  host.onHide(() => { asked++; open?.dismiss(); });
   host.ready();
 }
