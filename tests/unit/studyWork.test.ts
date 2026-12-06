@@ -52,6 +52,16 @@ async function setup() {
 }
 const entry = (label: string, minutes: number, items = 0, day = DAY, right?: number): IWorkEntry => ({ day, groups: [{ group: label.toLowerCase(), label }], minutes, items, ...(right === undefined ? {} : { right }) });
 
+describe('seconds still kept by a Units row (his first start: the migration ran before the import made the papers)', () => {
+  it('count for the paper that came from that row, so its row of the day is not brought down to nothing', async () => {
+    const h = await setup();
+    h.sql.prepare("UPDATE st_papers SET src_row = 'units-row-mack' WHERE id = ?").run(h.mack);
+    h.sql.prepare("INSERT INTO st_work_time (day, subject_id, unit_row, kind, seconds) VALUES (?, ?, 'units-row-mack', 'Reading', 1200)").run(DAY, h.subject.id);
+    await h.sync();
+    expect(h.rowsOf().filter((r) => r.source === 'study:reading').map((r) => [r.paper_id, r.day, r.minutes])).toEqual([[h.mack, DAY, 20]]);
+  });
+});
+
 describe('the pure part', () => {
   const T = studyHarness(['__testables']).S.__testables;
   const units = [{ name: 'Mack', rowId: 'u1', also: 'Chain Ladder' }, { name: 'Clark', rowId: 'u2', also: '' }];

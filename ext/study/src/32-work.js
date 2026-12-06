@@ -72,10 +72,15 @@ async function stWorkReadTicks(subjectId) {
 
 /** Make one subject's work log say what the sources say, paper by paper; returns how many rows were written. */
 async function stWorkSyncSubject(subject, sources) {
-  const units = (await stRecPapers(subject.id, { removed: true })).map((p) => ({ name: p.name, rowId: String(p.id), also: p.alsoCalled }));
+  const papers = await stRecPapers(subject.id, { removed: true });
+  const units = papers.map((p) => ({ name: p.name, rowId: String(p.id), also: p.alsoCalled }));
   if (!units.length) return 0;
   const ticks = await stWorkReadTicks(subject.id);
-  const mine = (s) => (s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)) : s.entries);
+  // Seconds still kept by the Units row a paper came from (not re-keyed yet, 21-record-import.js) count for that paper:
+  // dropped, the paper's row of today would be brought down to nothing.
+  const bySrc = new Map(papers.filter((p) => p.srcRow).map((p) => [p.srcRow, String(p.id)]));
+  const ofPaper = (e) => (bySrc.has(e.unitRow) ? { ...e, unitRow: bySrc.get(e.unitRow) } : e);
+  const mine = (s) => (s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)).map(ofPaper) : s.entries);
   const wanted = [];
   for (const s of sources) wanted.push(...stWorkWanted(s, s.id === `study:${ST_WORK_READING.toLowerCase()}` ? stWorkReadingLeft(mine(s), ticks, units) : mine(s), units));
   // What a source reported earlier today and reports no more (time taken back for idleness) is brought down to nothing.

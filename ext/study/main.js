@@ -7150,6 +7150,33 @@ async function stRecImportPapers(row, subject, token) {
   return { changed, partial, waiting: false };
 }
 
+/**
+ * Study's own clocks (st_work_time) and the chats tied to a paper
+ * (st_unit_chats) were kept by the Units row a paper came from; from the
+ * record on, by the paper's id. study_015 re-keyed what was carried when it
+ * ran; this does it for papers carried after (his first start runs the
+ * migration before the import has made a paper). Each Units row's seconds
+ * are added to the paper's of the same day and kind, then that row goes: a
+ * second run finds nothing to do. Returns whether anything moved.
+ */
+async function stRecRekeyClocks(subjectId) {
+  const sid = Number(subjectId) || 0;
+  const papers = (await db.all("SELECT id, src_row FROM st_papers WHERE subject_id = ? AND src_row <> ''", [sid])).filter((p) => String(p.src_row) !== String(p.id));
+  if (!papers.length) return false;
+  const ops = [];
+  for (const p of papers) {
+    const [time] = await db.all('SELECT COUNT(*) AS n FROM st_work_time WHERE subject_id = ? AND unit_row = ?', [sid, p.src_row]);
+    const [chats] = await db.all('SELECT COUNT(*) AS n FROM st_unit_chats WHERE subject_id = ? AND unit_row = ?', [sid, p.src_row]);
+    if (Number(time.n)) {
+      ops.push({ sql: 'INSERT INTO st_work_time (day, subject_id, unit_row, kind, seconds) SELECT day, subject_id, ?, kind, seconds FROM st_work_time WHERE subject_id = ? AND unit_row = ? ON CONFLICT(day, subject_id, unit_row, kind) DO UPDATE SET seconds = seconds + excluded.seconds', params: [String(p.id), sid, p.src_row] });
+      ops.push({ sql: 'DELETE FROM st_work_time WHERE subject_id = ? AND unit_row = ?', params: [sid, p.src_row] });
+    }
+    if (Number(chats.n)) ops.push({ sql: 'UPDATE st_unit_chats SET unit_row = ? WHERE subject_id = ? AND unit_row = ?', params: [String(p.id), sid, p.src_row] });
+  }
+  if (ops.length) await db.runAll(ops);
+  return ops.length > 0;
+}
+
 /** The statements that put one task in the record, by its legacy key (a second run adds nothing). */
 function stRecImportTaskOp(planId, t) {
   return {
@@ -7325,6 +7352,8 @@ async function stRecordImport(token = stActivation(), { today = stPlanToday(), q
     if (!stIsCurrent(token)) return { changed, partial, waiting };
     const r = await stRecImportSubject(row, token);
     changed = r.changed || changed;
+    // Its clocks and chats, by the papers' ids now there are papers.
+    if (await stRecRekeyClocks(row.id)) { changed = true; stWorkTouch(token); }
     waiting = r.waiting || waiting;
     if (r.partial) partial.push(`subject:${row.id}`);
   }
@@ -11999,10 +12028,15 @@ async function stWorkReadTicks(subjectId) {
 
 /** Make one subject's work log say what the sources say, paper by paper; returns how many rows were written. */
 async function stWorkSyncSubject(subject, sources) {
-  const units = (await stRecPapers(subject.id, { removed: true })).map((p) => ({ name: p.name, rowId: String(p.id), also: p.alsoCalled }));
+  const papers = await stRecPapers(subject.id, { removed: true });
+  const units = papers.map((p) => ({ name: p.name, rowId: String(p.id), also: p.alsoCalled }));
   if (!units.length) return 0;
   const ticks = await stWorkReadTicks(subject.id);
-  const mine = (s) => (s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)) : s.entries);
+  // Seconds still kept by the Units row a paper came from (not re-keyed yet, 21-record-import.js) count for that paper:
+  // dropped, the paper's row of today would be brought down to nothing.
+  const bySrc = new Map(papers.filter((p) => p.srcRow).map((p) => [p.srcRow, String(p.id)]));
+  const ofPaper = (e) => (bySrc.has(e.unitRow) ? { ...e, unitRow: bySrc.get(e.unitRow) } : e);
+  const mine = (s) => (s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)).map(ofPaper) : s.entries);
   const wanted = [];
   for (const s of sources) wanted.push(...stWorkWanted(s, s.id === `study:${ST_WORK_READING.toLowerCase()}` ? stWorkReadingLeft(mine(s), ticks, units) : mine(s), units));
   // What a source reported earlier today and reports no more (time taken back for idleness) is brought down to nothing.
@@ -22673,7 +22707,7 @@ export const __testables = {
   // 18-day-model, 21-record, 21-record-import: Study's own record of papers, plans, days and tasks
   ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
   stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
-  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
+  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
   stRecPlan, stRecPlans, stRecPlanOfSubject, stRecKeptRead, stPlansAll, stCmdOpenPlan, stRecDay, stRecDaySet, stRecDayClear,
   stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove, stRecTaskKeep, stRecTaskRestore,
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,

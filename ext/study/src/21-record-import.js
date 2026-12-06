@@ -289,6 +289,33 @@ async function stRecImportPapers(row, subject, token) {
   return { changed, partial, waiting: false };
 }
 
+/**
+ * Study's own clocks (st_work_time) and the chats tied to a paper
+ * (st_unit_chats) were kept by the Units row a paper came from; from the
+ * record on, by the paper's id. study_015 re-keyed what was carried when it
+ * ran; this does it for papers carried after (his first start runs the
+ * migration before the import has made a paper). Each Units row's seconds
+ * are added to the paper's of the same day and kind, then that row goes: a
+ * second run finds nothing to do. Returns whether anything moved.
+ */
+async function stRecRekeyClocks(subjectId) {
+  const sid = Number(subjectId) || 0;
+  const papers = (await db.all("SELECT id, src_row FROM st_papers WHERE subject_id = ? AND src_row <> ''", [sid])).filter((p) => String(p.src_row) !== String(p.id));
+  if (!papers.length) return false;
+  const ops = [];
+  for (const p of papers) {
+    const [time] = await db.all('SELECT COUNT(*) AS n FROM st_work_time WHERE subject_id = ? AND unit_row = ?', [sid, p.src_row]);
+    const [chats] = await db.all('SELECT COUNT(*) AS n FROM st_unit_chats WHERE subject_id = ? AND unit_row = ?', [sid, p.src_row]);
+    if (Number(time.n)) {
+      ops.push({ sql: 'INSERT INTO st_work_time (day, subject_id, unit_row, kind, seconds) SELECT day, subject_id, ?, kind, seconds FROM st_work_time WHERE subject_id = ? AND unit_row = ? ON CONFLICT(day, subject_id, unit_row, kind) DO UPDATE SET seconds = seconds + excluded.seconds', params: [String(p.id), sid, p.src_row] });
+      ops.push({ sql: 'DELETE FROM st_work_time WHERE subject_id = ? AND unit_row = ?', params: [sid, p.src_row] });
+    }
+    if (Number(chats.n)) ops.push({ sql: 'UPDATE st_unit_chats SET unit_row = ? WHERE subject_id = ? AND unit_row = ?', params: [String(p.id), sid, p.src_row] });
+  }
+  if (ops.length) await db.runAll(ops);
+  return ops.length > 0;
+}
+
 /** The statements that put one task in the record, by its legacy key (a second run adds nothing). */
 function stRecImportTaskOp(planId, t) {
   return {
@@ -464,6 +491,8 @@ async function stRecordImport(token = stActivation(), { today = stPlanToday(), q
     if (!stIsCurrent(token)) return { changed, partial, waiting };
     const r = await stRecImportSubject(row, token);
     changed = r.changed || changed;
+    // Its clocks and chats, by the papers' ids now there are papers.
+    if (await stRecRekeyClocks(row.id)) { changed = true; stWorkTouch(token); }
     waiting = r.waiting || waiting;
     if (r.partial) partial.push(`subject:${row.id}`);
   }

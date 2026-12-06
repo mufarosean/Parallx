@@ -288,6 +288,26 @@ describe('his old subject, carried from the canvas once', () => {
     expect(h.one('SELECT name FROM st_papers WHERE id = ?', mack.id).name).toBe('Mack, Chain Ladder (1994)');
   });
 
+  it('his clocks and chats kept by a Units row are kept by the paper once it is carried, added to the paper\'s own, and a second run moves nothing', async () => {
+    const h = harness();
+    const old = await makeOldSubject(h, { name: 'Exam 7' });
+    const units = h.dbs.get(old.unitsDb)!;
+    h.person.add(units, 'Mack (1994)', { Order: 1 });
+    const src = units.rows[0].pageId;
+    const time = h.sql.prepare("INSERT INTO st_work_time (day, subject_id, unit_row, kind, seconds) VALUES ('2026-03-10', ?, ?, 'Reading', ?)");
+    time.run(old.id, src, 600);
+    h.sql.prepare("INSERT INTO st_unit_chats (session_id, subject_id, unit_row, at) VALUES ('chat-1', ?, ?, 1)").run(old.id, src);
+    await carry(h);
+    const [mack] = await h.S.stRecPapers(old.id);
+    expect(h.all('SELECT day, unit_row, kind, seconds FROM st_work_time')).toEqual([{ day: '2026-03-10', unit_row: String(mack.id), kind: 'Reading', seconds: 600 }]);
+    expect(h.one('SELECT unit_row FROM st_unit_chats').unit_row).toBe(String(mack.id));
+    // Seconds kept by the old row meanwhile (a clock still running): added to the paper's of the same day.
+    time.run(old.id, src, 300);
+    await carry(h);
+    await carry(h);
+    expect(h.all('SELECT unit_row, seconds FROM st_work_time')).toEqual([{ unit_row: String(mack.id), seconds: 900 }]);
+  });
+
   it('with its Units in the Trash, the papers its questions name are made once and tied by id: a renamed one is not made again', async () => {
     const h = harness();
     const old = await makeOldSubject(h, { name: 'Exam 7' });
