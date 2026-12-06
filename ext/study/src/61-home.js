@@ -156,7 +156,11 @@ async function stHomeMoveTask(taskId, to) {
     date = pick && !Array.isArray(pick) ? pick.id : '';
   }
   if (!date || date === task.date) return false;
+  // A day that cannot take work is refused in words, where he is: none is moved there.
+  const refused = stDayRefusal(await stRecPlan(task.planId), date, today);
+  if (refused) { stSay(refused); void _api.window.showInformationMessage(refused); return false; }
   await stRecTaskMove(task.id, date);
+  stSay(`Moved ${task.title} to ${stHomeDate(date, { weekday: true })}.`);
   return true;
 }
 
@@ -165,7 +169,8 @@ async function stHomeRemoveTask(taskId) {
   const kept = await stRecTaskKeep(taskId);
   if (!kept) return false;
   await stRecTaskRemove(kept.task.id);
-  _api.ui.showUndoToast({ message: 'Task removed', undo: async () => { await stRecTaskRestore(kept); } });
+  stSay(`${kept.task.title} removed.`);
+  _api.ui.showUndoToast({ message: 'Task removed', undo: async () => { await stRecTaskRestore(kept); stSay(`${kept.task.title} put back.`); } });
   return true;
 }
 
@@ -241,13 +246,14 @@ function registerHomeCard(context) {
 // ── The page ────────────────────────────────────────────────────────────────
 
 async function renderHome(host, route, ctx) {
-  const ui = _api.ui;
-  const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
   /** The plan this pane is on (0: the soonest); its own, so two panes can be on two plans. */
   let wantPlan = route && route.planId ? Number(route.planId) || 0 : 0;
+  let data = null;
 
-  const page = block(host, 'st-home');
-  const inner = block(page, 'st-home__in');
+  const page = _api.ui.createBlock(host, 'div', { className: 'st-home' });
+  const inner = _api.ui.createBlock(page, 'div', { className: 'st-home__in' });
+  const p = stPageParts(ctx, page, inner, () => data);
+  const { ui, block, part, keys, say, run, paperName } = p;
   const head = block(inner, 'st-home__head');
   // Drawn at once, so the tab has its title while the record is read.
   ui.createPageHeader(head, { title: 'Study', front: true });
@@ -267,23 +273,15 @@ async function renderHome(host, route, ctx) {
   const formHost = block(card, 'st-home__formhost');
   const carryHost = block(card, 'st-home__carried', { attrs: { role: 'group', 'aria-label': 'Left from the days before' } });
   const sofar = block(cols, 'st-home__sofar', { attrs: { role: 'region', 'aria-label': 'So far' } });
-  const said = block(inner, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
   for (const n of [note, empty, main, closed, none, formHost, carryHost, weekline]) n.hidden = true;
   // The page arrives once: each part settles into place a beat after the one before (the app's settle motion).
   [head, weeks, stripHost, card, sofar].forEach((n, i) => { n.classList.add('px-settle'); n.style.setProperty('--px-i', String(i)); });
   let filled = false;
 
-  let data = null;
   let today = stPlanToday();
   let shown = today;
   let strip = null;
   const cards = new Map();
-  const keys = new Map();
-  /** Draw a part only when what it shows changed: the focus and the scroll stay where they are. */
-  const part = (name, key, draw) => { const k = JSON.stringify(key); if (keys.get(name) === k) return; keys.set(name, k); draw(); };
-  const say = (words) => { said.textContent = ''; said.textContent = words; };
-  const run = (command, ...args) => void _api.commands.executeCommand(command, ...args);
-  const paperName = (id) => { const p = data && data.papers.find((x) => x.id === Number(id)); return p ? p.name : ''; };
 
   let schedule = () => {};
   const rows = stTaskRows(ctx, {
@@ -296,24 +294,13 @@ async function renderHome(host, route, ctx) {
   const focusOn = (key) => rows.focusOn(key);
 
   // ── The parts ──
-  const drawHead = (line) => stHeadRedraw(head, () => {
+  const drawHead = () => {
     const more = [
       { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
-      ...data.others.map((p) => ({ label: `Show ${p.name}`, icon: 'calendar', onSelect: () => { wantPlan = p.id; shown = today; keys.clear(); rows.reset(); schedule(); } })),
+      ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'calendar', onSelect: () => { wantPlan = o.id; shown = today; keys.clear(); rows.reset(); schedule(); } })),
     ];
-    // Plan: the same plan by its weeks, every day of it.
-    const secondary = [{ label: 'Plan', icon: 'calendar-days', title: 'The plan by its weeks: every day, its hours and its tasks.', command: 'study.openPlan', args: [{ planId: data.plan.id }] }];
-    ui.createPageHeader(head, { title: data.subject.name, subtitle: `${data.plan.name} · Exam on ${line.date}`, front: true, secondary, more });
-    const stats = block(head, 'st-home__stats');
-    const stat = (figure, label) => { const s = block(stats, 'st-home__stat'); block(s, 'st-home__statn', { text: figure }); block(s, 'st-home__statw', { text: label }); };
-    if (line.over) stat('Exam day', 'has come');
-    else {
-      if (line.before) stat(`${line.week.of} ${line.week.of === 1 ? 'week' : 'weeks'}`, `from ${stHomeDate(data.plan.start)}`);
-      else stat(`Week ${line.week.n} of ${line.week.of}`, line.phase || 'no phase');
-      stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
-    }
-    stat(stHomeWeekHours(data.hoursWeek), 'this week');
-  });
+    stStudyHead(head, p, { view: 'home', plan: data.plan, subject: data.subject, hoursWeek: data.hoursWeek, today, more });
+  };
 
   const drawWeeks = (w) => {
     weeks.replaceChildren();
@@ -323,11 +310,12 @@ async function renderHome(host, route, ctx) {
     const line = block(grid, 'st-home__weeks', { attrs: { role: 'img', 'aria-label': w.label } });
     for (const wk of w.weeks) block(line, `st-home__week st-home__week--${wk.state}${wk.rest ? ' st-home__week--rest' : ''}`, { tag: 'span' });
     const names = block(grid, 'st-home__phases', { attrs: { role: 'list', 'aria-label': 'Phases of the plan' } });
-    const startOf = (name) => { const p = (data.plan.phases || []).find((x) => x.name === name); return p ? stDayWeekOf(data.plan.start, data.plan.exam, p.start).n : 1; };
+    const startOf = (name) => { const ph = (data.plan.phases || []).find((x) => x.name === name); return ph ? stDayWeekOf(data.plan.start, data.plan.exam, ph.start).n : 1; };
     for (const c of stHomePhaseSpans(w, startOf)) {
       const cell = block(names, `st-home__phasecell${c.now ? ' st-home__phasecell--now' : ''}`, { tag: 'span', attrs: { role: 'presentation' } });
       cell.style.gridColumn = `${c.from} / span ${c.span}`;
-      for (const p of c.phases) block(cell, `st-home__phase${p.now ? ' st-home__phase--now' : ''}`, { tag: 'span', text: p.name, attrs: { role: 'listitem', title: p.name, ...(p.now ? { 'aria-current': 'step' } : {}) } });
+      // A name cut short in a narrow pane is whole in the list's words: each phase is a list item read in full.
+      for (const ph of c.phases) block(cell, `st-home__phase${ph.now ? ' st-home__phase--now' : ''}`, { tag: 'span', text: ph.name, attrs: { role: 'listitem', ...(ph.now ? { 'aria-current': 'step' } : {}) } });
     }
   };
 
@@ -349,12 +337,14 @@ async function renderHome(host, route, ctx) {
     papersHost.hidden = !ids.length;
   };
 
-  /** The week against its work: the hours to spare, or how far over, with Replan… offered when it is over. */
+  /** What is left of the week (today and the days after it) against its work not ticked: the hours to spare, or how far over, with Replan… offered when it is over. */
   const drawWeekline = (w) => {
     weekline.replaceChildren();
     weekline.hidden = false;
-    block(weekline, `st-home__weekwords${w.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: `${stWeekLineWords(w)} this week`, attrs: { role: 'status', title: `${stHomeNum(w.hours)} h in the week, ${stWorkTimeWords(w.minutes)} of work not ticked.` } });
-    if (w.spare < 0) ui.createButton(weekline, { id: 'study.home.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id }] });
+    const words = block(weekline, `st-home__weekwords${w.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', attrs: { role: 'status' } });
+    block(words, '', { tag: 'span', text: `${stWeekLineWords(w)} this week` });
+    block(words, 'st-home__weekdetail', { tag: 'span', text: ` · ${stWeekLineDetail(w)}` });
+    if (w.spare < 0) ui.createButton(weekline, { id: 'study.home.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id, from: 'home' }] });
   };
 
   const drawCarried = (tasks) => {
@@ -375,10 +365,10 @@ async function renderHome(host, route, ctx) {
     if (held && held.startsWith('carry') && !card.contains(document.activeElement)) { if (!focusOn(held)) focusOn('add'); }
   };
 
-  const drawSoFar = (rows) => {
+  const drawSoFar = (far) => {
     sofar.replaceChildren();
     block(sofar, 'st-home__sofarh', { text: 'So far', attrs: { role: 'heading', 'aria-level': '2' } });
-    for (const r of rows) {
+    for (const r of far) {
       const row = block(sofar, 'st-home__sofarrow');
       const words = block(row, 'st-home__sofarwords');
       block(words, 'st-home__sofarlabel', { tag: 'span', text: r.label });
@@ -402,23 +392,11 @@ async function renderHome(host, route, ctx) {
   const drawNotes = (partial) => {
     note.replaceChildren();
     note.hidden = !partial.length;
-    for (const p of partial) {
+    for (const n of partial) {
       const line = block(note, 'st-home__note', { attrs: { role: 'status' } });
-      block(line, 'st-home__notewords', { tag: 'span', text: `${p.name || 'A plan'} could not be read in full. ${p.note || ''}`.trim() });
-      ui.createButton(line, { id: `study.home.importAgain.${p.key}`, label: 'Try Again', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'Read it again from its page and databases.', command: 'study.record.importAgain' });
+      block(line, 'st-home__notewords', { tag: 'span', text: `${n.name || 'A plan'} could not be read in full. ${n.note || ''}`.trim() });
+      ui.createButton(line, { id: `study.home.importAgain.${n.key}`, label: 'Try Again', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'Read it again from its page and databases.', command: 'study.record.importAgain' });
     }
-  };
-
-  const drawEmpty = (state) => {
-    stHeadRedraw(head, () => { ui.createPageHeader(head, { title: 'Study', front: true }); });
-    empty.replaceChildren();
-    const words = state === 'noSubject' ? 'No subject yet. A subject holds an exam\'s papers and your work on them.'
-      : state === 'waiting' ? 'Reading the plan…'
-      : state === 'partial' ? 'The plan is not on Home yet.'
-      : 'No plan yet. A plan gives each day its paper and its tasks.';
-    block(empty, 'st-home__emptywords', { text: words, attrs: { role: 'status' } });
-    if (state === 'noSubject') ui.createButton(empty, { id: 'study.home.newSubject', label: 'New Subject…', icon: 'plus', title: 'A subject: its papers, their files and your notes.', command: 'study.newSubject' });
-    else if (state === 'noPlan') ui.createButton(empty, { id: 'study.home.newPlan', label: 'New Plan…', icon: 'calendar-plus', title: 'A plan: the exam\'s date, your week and the phases.', command: 'study.newPlan' });
   };
 
   // ── Drawing ──
@@ -428,18 +406,21 @@ async function renderHome(host, route, ctx) {
     main.hidden = !isPlan;
     empty.hidden = isPlan;
     part('notes', data.partial, () => drawNotes(data.partial));
-    if (!isPlan) { closeForm(false); part('head', ['empty', data.state], () => drawEmpty(data.state)); return; }
+    if (!isPlan) {
+      closeForm(false);
+      part('head', ['empty', data.state], () => { stStudyHead(head, p, { view: 'home', plan: null }); stPageEmpty(empty, p, data.state, 'study.home'); });
+      return;
+    }
     const plan = data.plan;
     const week = stDayWeek(plan, today);
     if (!week.some((d) => d.date === shown)) shown = today;
     const tasks = data.tasksByDate.get(shown) || [];
     const eff = stDayEffective(plan, shown);
-    const line = stHomeExamLine(plan, today, data.hoursWeek);
-    part('head', [data.subject.name, plan.name, line, data.others.map((p) => [p.id, p.name])], () => drawHead(line));
+    part('head', [data.subject.name, plan.name, plan.exam, plan.start, today, data.hoursWeek, data.others.map((o) => [o.id, o.name])], drawHead);
     const w = stHomeWeeks(plan, today);
     part('weeks', w, () => drawWeeks(w));
     const days = stHomeStrip(plan, today, data.tasksByDate, paperName);
-    const wl = stWeekLine(plan, [...data.tasksByDate.values()].flat(), week[0].date);
+    const wl = stWeekLine(plan, [...data.tasksByDate.values()].flat(), week[0].date, today);
     part('weekline', wl, () => drawWeekline(wl));
     part('strip', [days, shown], () => {
       if (strip) { strip.update(days, shown); return; }
@@ -453,8 +434,8 @@ async function renderHome(host, route, ctx) {
     const paperIds = stHomePapersOfDay(eff, tasks);
     part('papers', paperIds, () => drawPapers(paperIds));
     rows.draw();
-    const offWords = eff.off && !tasks.length ? (eff.breakName ? `A day off: ${eff.breakName}. Nothing is planned.` : 'A day off. Nothing is planned.') : !tasks.length ? 'No tasks on this day yet.' : '';
-    part('none', offWords, () => { none.textContent = offWords; none.hidden = !offWords; });
+    const noneWords = stHomeNoneWords(eff, tasks, plan);
+    part('none', noneWords, () => { none.textContent = noneWords; none.hidden = !noneWords; });
     const carried = isToday ? data.carried : [];
     part('carried', [today, carried.map((t) => [t.id, t.title, t.date])], () => drawCarried(carried));
     const far = stHomeSoFar(data.soFar, stHomeTools(data.papers));

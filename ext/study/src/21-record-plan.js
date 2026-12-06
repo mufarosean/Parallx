@@ -1,0 +1,233 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 21b: THE RECORD OF A PLAN — making one, its settings, its breaks, a
+// paper put on a day, Replan and its Undo
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// The writes of 21-record.js that change a plan as a whole (kept apart so each
+// file reads in one sitting). What he places stays placed: a break, a day or
+// a paper he puts down is his; Replan moves only Study's own tasks, only when
+// he says so, with Undo kept in st_plan_undo.
+
+/**
+ * New Plan: a plan made in the record, with its phases, its time off and the
+ * tasks laid on its days. `plan` is { subjectId, name, start, exam,
+ * studyDays, paperOrder, breaks ([{ name, start, end }]: his time off) },
+ * `phases` [{ name, work, items, start, end }] in order, `tasks` what
+ * stNewPlanTasks gives. No canvas page or database is made. The tasks are
+ * Study's (not pinned), so Replan may move them. The plan and all of it are
+ * written together; returns the plan's id.
+ */
+async function stRecPlanCreate(plan, phases = [], tasks = []) {
+  const sid = Number(plan.subjectId) || 0;
+  const name = String(plan.name || '').replace(/\s+/g, ' ').trim();
+  const start = stPlanDateOf(plan.start); const exam = stPlanDateOf(plan.exam);
+  if (!sid || !name || !start || !exam || !(start < exam)) throw new Error('A plan needs a subject, a name, and an exam date after its start.');
+  const week = {};
+  for (const d of ST_PLAN_WEEKDAYS) { const h = stPlanHours((plan.studyDays || {})[d]); if (h > 0) week[d] = h; }
+  const at = stNow() || 1;
+  const res = await db.run(
+    'INSERT INTO st_plans (subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, paper_order_json, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [sid, name, at, start, exam, stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)), stJsonCol(week, '{}'), stJsonCol((plan.paperOrder || []).map(Number).filter(Boolean), '[]'), at],
+  );
+  const id = Number(res.lastInsertRowid);
+  const ops = [
+    ...(plan.breaks || []).map(stBreakOf).filter((b) => b.start && b.end && b.start <= b.end).map((b) => ({ sql: "INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", params: [id, b.name, b.start, b.end] })),
+    ...phases.map((p, i) => ({ sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, ?, ?)', params: [id, String(p.name || 'Study'), String(p.work || ''), p.start, p.end, Math.max(0, Math.floor(stRecNum(p.items))), i] })),
+    ...tasks.map((t) => ({
+      sql: "INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'study', 0, COALESCE((SELECT id FROM st_plan_phases WHERE plan_id = ? AND ord = ?), 0), ?)",
+      params: [id, t.date, Number(t.paperId) || 0, stRecKind(t.kind), String(t.title || ''), Math.floor(stRecNum(t.from)), Math.floor(stRecNum(t.to)), Math.floor(stRecNum(t.count)), stRecMinutes(t.minutes), stRecNum(t.ord), id, Number(t.phase) || 0, at],
+    })),
+    { sql: "INSERT OR REPLACE INTO st_import (key, state, note, at) VALUES (?, 'done', '', ?)", params: [`plan:${id}`, at] },
+  ];
+  try { await db.runAll(ops); } catch (err) {
+    // Half a plan is no plan: what was written of it goes.
+    await db.runAll([...['st_tasks', 'st_plan_phases', 'st_plan_breaks'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]).catch(() => {});
+    throw err;
+  }
+  await stRecKeptRead();
+  stRecordChanged('plan');
+  return id;
+}
+
+/**
+ * Add a break to a plan ({ name, start, end }, good as stBreakProblem reads
+ * it): his, so source 'user'. With `moves` (what stBreakMoves showed him),
+ * Study's tasks on its days go where the preview said, worked out again from
+ * the record as it is now, and written with the break and what Undo needs
+ * (st_plan_undo: the tasks as they were, and the break, so Undo takes both
+ * back). Without, no task is moved. Returns its id, 0 when it is not a good
+ * break.
+ */
+async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday() } = {}) {
+  const id = Number(planId) || 0;
+  const b = stBreakOf(draft);
+  if (!id || !b.start || !b.end || b.end < b.start) return 0;
+  const plan = moves ? await stRecPlan(id) : null;
+  const tasks = plan ? await stRecTasksBetween(id) : [];
+  const r = plan ? stBreakMoves(plan, tasks, b, today) : { moves: [] };
+  const res = await db.run("INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", [id, b.name, b.start, b.end]);
+  const breakId = Number(res.lastInsertRowid);
+  if (r.moves.length) {
+    const at = stNow() || 1;
+    try {
+      await db.runAll([
+        { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [id, `The break ${b.name}`, JSON.stringify({ ...stReplanSnapshot(tasks, r.moves, today), breakId }), at] },
+        ...r.moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })),
+      ]);
+    } catch (err) {
+      // A break without the moves he was shown is not what he asked for: it goes too.
+      await db.run('DELETE FROM st_plan_breaks WHERE id = ?', [breakId]).catch(() => {});
+      throw err;
+    }
+  }
+  stRecordChanged('breaks');
+  return breakId;
+}
+
+/** A break as it is kept, to put back after Remove (stRecBreakRestore); null when there is none. */
+async function stRecBreakKeep(breakId) {
+  return (await db.get('SELECT * FROM st_plan_breaks WHERE id = ?', [Number(breakId) || 0])) || null;
+}
+
+/** Put a removed break back as it was (its own id unless one made since has it). Returns its id, 0 when its plan is gone. */
+async function stRecBreakRestore(row) {
+  if (!row || !(await db.get('SELECT id FROM st_plans WHERE id = ?', [row.plan_id]))) return 0;
+  const taken = await db.get('SELECT id FROM st_plan_breaks WHERE id = ?', [row.id]);
+  const res = await db.run(`INSERT INTO st_plan_breaks (${taken ? '' : 'id, '}plan_id, name, start_date, end_date, source, source_ref) VALUES (${taken ? '' : '?, '}?, ?, ?, ?, ?, ?)`, [...(taken ? [] : [row.id]), row.plan_id, row.name, row.start_date, row.end_date, row.source || 'user', row.source_ref || '']);
+  stRecordChanged('breaks');
+  return taken ? Number(res.lastInsertRowid) : row.id;
+}
+
+/** Remove a break: its days have their hours again. No task is moved. */
+async function stRecBreakRemove(breakId) {
+  const res = await db.run('DELETE FROM st_plan_breaks WHERE id = ?', [Number(breakId) || 0]);
+  if (res.changes) stRecordChanged('breaks');
+  return Number(res.changes) > 0;
+}
+
+/**
+ * What is wrong with a change to a plan's settings ({ exam, studyDays }),
+ * in words; '' when nothing is. The exam must be after the start.
+ */
+function stPlanSettingsProblem(plan, change) {
+  if ('exam' in change) {
+    const exam = stPlanDateOf(String(change.exam || ''));
+    if (!exam) return 'Choose the exam date.';
+    if (plan && exam <= plan.start) return `The exam date must be after the plan starts on ${stHomeDate(plan.start, { year: true })}.`;
+  }
+  return '';
+}
+
+/**
+ * Change a plan's settings after it is made: its exam date (`exam`), the
+ * hours of each day of the week (`studyDays`: weekday → hours, a day left
+ * out has none), its name. No task moves: the spare hours follow, and
+ * Replan… moves what no longer fits when he asks. Returns '' when done, else
+ * what is wrong in words.
+ */
+async function stRecPlanSet(planId, change = {}) {
+  const plan = await stRecPlan(planId);
+  if (!plan) return 'That plan is not in Study.';
+  const problem = stPlanSettingsProblem(plan, change);
+  if (problem) return problem;
+  const set = []; const params = [];
+  if ('exam' in change) { set.push('exam_date = ?'); params.push(stPlanDateOf(String(change.exam))); }
+  if ('studyDays' in change) {
+    const week = stNewPlanWeek(change.studyDays);
+    set.push('study_days_json = ?', 'hours_week = ?');
+    params.push(stJsonCol(week, '{}'), stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)));
+  }
+  if ('name' in change && String(change.name || '').trim()) { set.push('name = ?'); params.push(String(change.name).replace(/\s+/g, ' ').trim()); }
+  if (!set.length) return '';
+  await db.run(`UPDATE st_plans SET ${set.join(', ')} WHERE id = ?`, [...params, plan.id]);
+  await stRecKeptRead();
+  stRecordChanged('plan');
+  return '';
+}
+
+/**
+ * Put a paper on a day (`paperId` 0: take it off). The day is his (pinned)
+ * and names the paper; the paper's work comes to the day as stPinPaperPicks
+ * says, every task of it his from then on (placed_by 'user', pinned). Returns
+ * { pinned, moved, added } (how many tasks each), with `refused` (in words)
+ * when the day cannot take it, or null when the plan or the paper is gone.
+ */
+async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
+  const plan = await stRecPlan(planId);
+  if (!plan || !stPlanDateOf(date)) return null;
+  const pid = Number(paperId) || 0;
+  if (!pid) { await stRecDaySet(plan.id, date, { paperId: 0 }); return { pinned: 0, moved: 0, added: 0 }; }
+  // A paper goes on a day of the plan from today on, never on the exam's day or one gone by.
+  const refused = stDayRefusal(plan, date, today);
+  if (refused) return { refused, pinned: 0, moved: 0, added: 0 };
+  const paper = await stRecPaper(pid);
+  if (!paper) return null;
+  const picks = stPinPaperPicks(plan, await stRecTasksBetween(plan.id), date, paper, today);
+  await stRecDaySet(plan.id, date, { paperId: pid });
+  const at = stNow();
+  if (picks.pin.length) await db.runAll(picks.pin.map((id) => ({ sql: "UPDATE st_tasks SET placed_by = 'user', pinned = 1, updated_at = ? WHERE id = ?", params: [at, id] })));
+  for (const id of picks.move) await stRecTaskMove(id, date);
+  if (picks.add) await stRecTaskAdd(plan.id, date, picks.add);
+  stRecordChanged('tasks');
+  return { pinned: picks.pin.length, moved: picks.move.length, added: picks.add ? 1 : 0 };
+}
+
+// ── Replan and its Undo ─────────────────────────────────────────────────────
+
+/** What a replan of a plan would do now (stReplan), with the plan and its tasks: { plan, tasks, moves, left }, or null with no plan. */
+async function stRecReplanPreview(planId, today = stPlanToday()) {
+  const plan = await stRecPlan(planId);
+  if (!plan) return null;
+  const tasks = await stRecTasksBetween(plan.id);
+  return { plan, tasks, ...stReplan(plan, tasks, today) };
+}
+
+/**
+ * Replan, confirmed: the moves worked out again from the record as it is now
+ * and written together with what Undo needs (st_plan_undo, one row a plan:
+ * each moved task as it was). Only Study's own tasks move, and they stay
+ * Study's. Returns how many moved.
+ */
+async function stRecReplanApply(planId, today = stPlanToday()) {
+  const p = await stRecReplanPreview(planId, today);
+  if (!p || !p.moves.length) return 0;
+  const at = stNow() || 1;
+  const snapshot = stReplanSnapshot(p.tasks, p.moves, today);
+  await db.runAll([
+    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [p.plan.id, `Replan of ${stHomeDate(today)}`, JSON.stringify(snapshot), at] },
+    ...p.moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })),
+  ]);
+  stRecordChanged('tasks');
+  return p.moves.length;
+}
+
+/** The replan a plan can still undo: { label, at, tasks (how many it moved) }, or null. */
+async function stRecUndoOf(planId) {
+  const r = await db.get('SELECT label, snapshot_json, at FROM st_plan_undo WHERE plan_id = ?', [Number(planId) || 0]);
+  if (!r) return null;
+  const snap = stParseJson(r.snapshot_json, null);
+  return { label: r.label || 'Replan', at: stRecNum(r.at), tasks: snap && Array.isArray(snap.tasks) ? snap.tasks.length : 0 };
+}
+
+/**
+ * Undo the last replan: every task it moved goes back exactly as it was (its
+ * day, place, who placed it, its pin, where it was carried from), except one
+ * he has moved, pinned or removed since, which is his now. The replan is then
+ * no longer kept. Returns how many went back, or null when none is kept.
+ */
+async function stRecReplanUndo(planId) {
+  const id = Number(planId) || 0;
+  const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [id]);
+  if (!r) return null;
+  const snap = stParseJson(r.snapshot_json, null);
+  const back = stReplanRestores(snap, await stRecTasksBetween(id));
+  const at = stNow();
+  await db.runAll([
+    ...back.map((t) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, placed_by = ?, pinned = ?, carried_from = ?, updated_at = ? WHERE id = ?', params: [t.date, t.ord, t.placedBy, t.pinned, t.carriedFrom, at, t.id] })),
+    // A break that moved them goes with them.
+    ...(snap && Number(snap.breakId) ? [{ sql: 'DELETE FROM st_plan_breaks WHERE id = ? AND plan_id = ?', params: [Number(snap.breakId), id] }] : []),
+    { sql: 'DELETE FROM st_plan_undo WHERE plan_id = ?', params: [id] },
+  ]);
+  stRecordChanged('tasks');
+  return back.length;
+}

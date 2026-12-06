@@ -67,7 +67,8 @@ function registerCompanion(context) {
     if (typeof companion.registerExpectations === 'function') {
       context.subscriptions.push(companion.registerExpectations({
         list: () => stCompanionExams(),
-        onDidChange: (listener) => onDataChanged(listener),
+        // The exam's date lives in the record (a plan's settings) as well as in Study's data: either change is told.
+        onDidChange: (listener) => { const offs = [onDataChanged(() => listener()), onRecordChanged(() => listener())]; return { dispose: () => { for (const off of offs) stOff(off); } }; },
       }));
     }
   } catch (err) {

@@ -115,6 +115,10 @@ function stTaskRows(ctx, o) {
   /** A pointer is down on the card: its rows are not drawn over until it is let go, so the press lands on what it began on. */
   let held = false;
 
+  // How a task goes to another day, shown: no fact here waits for a pointer to hover.
+  const hint = block(null, 'st-home__hint', { text: 'Drag a task by its words onto a day to move it there, or use Move to… in its actions.' });
+  list.after(hint);
+  hint.hidden = true;
   const reorder = ui.makeReorderable(list, {
     rows: rowsOf,
     handle: (row) => row.querySelector('.st-home__grip'),
@@ -184,8 +188,19 @@ function stTaskRows(ctx, o) {
     return true;
   };
 
+  /** The row the focus was in when the rows are drawn again, and its place: when it is gone, the focus goes to its neighbour. */
+  const heldRow = () => { const a = document.activeElement; const r = a && list.contains(a) ? a.closest('.st-home__task') : null; return r ? rowsOf().indexOf(r) : -1; };
+  const focusNeighbour = (at) => {
+    const rows = rowsOf();
+    const row = rows[Math.min(at, rows.length - 1)];
+    const to = row ? row.querySelector('.st-home__tick') : null;
+    if (to) { to.focus(); return true; }
+    return focusOn('add');
+  };
+
   const drawList = (st, rows) => {
     const heldKey = focusKey();
+    const heldAt = heldRow();
     // A minutes field open and untouched when the rows are drawn again is opened again on its row (the keys with it when they were in it).
     const open = editing ? { id: editing.id, focused: document.activeElement === editing.field.input } : null;
     dropMinutes();
@@ -193,13 +208,21 @@ function stTaskRows(ctx, o) {
     for (const r of rows) {
       const t = r.task;
       const start = r.next && stHomeCanOpen(t, st.has(t));
-      const row = block(list, `st-home__task${r.done ? ' st-home__task--done' : ''}${start ? ' st-home__task--next' : ''}`, { attrs: { role: 'listitem', 'data-task-id': String(t.id), 'data-name': t.title } });
-      block(row, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true', title: 'Drag to reorder' } });
+      const mine = stTaskMine(t);
+      const row = block(list, `st-home__task${r.done ? ' st-home__task--done' : ''}${start ? ' st-home__task--next' : ''}${mine ? ' st-home__task--mine' : ''}`, { attrs: { role: 'listitem', 'data-task-id': String(t.id), 'data-name': t.title } });
+      block(row, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true' } });
       const tick = ui.createIconButton(row, { id: `study.home.tick.${t.id}`, icon: r.done ? 'circle-check' : 'circle', title: t.title, size: 'sm', command: 'study.home.tickTask', args: [t.id] });
       tick.setAttribute('aria-pressed', r.done ? 'true' : 'false');
+      // His task is told apart from Study's in its name, as it is by sight.
+      if (mine) tick.setAttribute('aria-label', `${t.title}, placed by you`);
       tick.classList.add('st-home__tick');
       tick.setAttribute('data-st-key', `tick:${t.id}`);
-      block(row, 'st-home__words', { tag: 'span', text: t.title, attrs: { title: 'Drag onto a day to move it there' } });
+      block(row, 'st-home__words', { tag: 'span', text: t.title });
+      if (mine) {
+        const mark = block(row, 'st-home__mine', { tag: 'span', attrs: { 'aria-hidden': 'true' } });
+        stIconEl(mark, 'st-home__mineicon', 'pin', 12);
+        block(mark, 'st-home__minewords', { tag: 'span', text: 'Yours' });
+      }
       // The minutes as text; pressing them (or Change Minutes in the row's menu) shows the field.
       const mins = ui.createButton(row, { id: `study.home.minutes.show.${t.id}`, label: stHomeMinutesWords(r.minutes).text, icon: 'clock', kind: 'ghost', size: 'sm', title: r.done ? `The minutes "${t.title}" took. Press to change them.` : `The minutes "${t.title}" is planned at. Press to change them.`, command: 'study.home.taskMinutes', args: [t.id, null, key] });
       mins.classList.add('st-home__minsbtn');
@@ -215,10 +238,13 @@ function stTaskRows(ctx, o) {
       more.setAttribute('data-st-key', `more:${t.id}`);
     }
     list.hidden = !rows.length;
+    hint.hidden = !rows.length;
     reorder.refresh();
+    // The keys were on a row that went (moved to another day, removed): they go to its neighbour, never to the page.
+    const back = () => focusOn(heldKey) || (heldAt >= 0 ? focusNeighbour(heldAt) : focusOn('add'));
     if (open && minutesButton(open.id)) editMinutes(open.id, { focus: open.focused });
-    else if (open && open.focused) { if (!focusOn(heldKey)) focusOn('add'); }
-    if (heldKey && !card.contains(document.activeElement)) { if (!focusOn(heldKey)) focusOn('add'); }
+    else if (open && open.focused) back();
+    if (heldKey && !card.contains(document.activeElement)) back();
   };
 
   /** The minutes alone changed: each row's are said again where they are, nothing is drawn over. */
@@ -347,7 +373,12 @@ function stTaskRows(ctx, o) {
       row.classList.remove('st-home__task--lifted');
       o.pane.classList.remove('st-dragging');
       const date = to ? to.getAttribute('data-value') : '';
-      if (date) run('study.home.moveTask', taskId, date);
+      if (!date) return;
+      // A day that cannot take work (gone by, before the plan, the exam's day or after) is refused in words where he is.
+      const st = o.state();
+      const refused = st ? stDayRefusal(st.plan, date, st.today) : '';
+      if (refused) { o.say(refused); void _api.window.showInformationMessage(refused); return; }
+      run('study.home.moveTask', taskId, date);
     };
     document.addEventListener('mousemove', onMove, true);
     document.addEventListener('mouseup', end, true);
@@ -361,7 +392,7 @@ function stTaskRows(ctx, o) {
   document.addEventListener('pointercancel', onUp, true);
 
   const view = {
-    key, pane: o.pane, draw, openForm, commit, menu, editMinutes, focusKey, focusOn,
+    key, pane: o.pane, draw, openForm, commit, menu, editMinutes, focusKey, focusOn, say: (words) => o.say(words),
     cancel: () => { closeForm(true); return true; },
     closeForm,
     /** Everything is drawn again from nothing next time (another day, another plan). */

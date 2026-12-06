@@ -132,8 +132,10 @@ function stHomeWeeks(plan, today) {
  * The week as the day strip takes it: seven days, Monday to Sunday, each {
  * value (its date), name ("Sat"), figure ("3 h" or "Off"), sub (its paper),
  * progress (the ticked minutes of its hours, 0 to 1; none for a day off),
- * off, today, label ("Saturday 5 December, today, 3 h, Mack (1994)") }.
+ * off, today, pinned (he set the day: its hours, off, or a paper on it),
+ * label ("Saturday 5 December, today, 3 h, hours set by you, Mack (1994)") }.
  * `tasksByDate` is a Map of date → tasks, `paperName` gives a paper's name.
+ * The exam's day is named so.
  */
 function stHomeStrip(plan, today, tasksByDate, paperName, { of = today, numbered = false } = {}) {
   return stDayWeek(plan, of).map((eff) => {
@@ -141,14 +143,19 @@ function stHomeStrip(plan, today, tasksByDate, paperName, { of = today, numbered
     const paper = paperName(stHomePaperOfDay(eff, tasks)) || '';
     const done = tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
     const figure = eff.off ? 'Off' : stHomeHours(eff.hours);
-    const sub = eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper;
+    const isExam = eff.date === plan.exam;
+    const sub = isExam ? 'Exam' : eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper;
+    const own = plan.days && typeof plan.days.get === 'function' ? plan.days.get(eff.date) : null;
+    // What he set on the day, in words: its hours or its day off, and a paper he put on it.
+    const set = eff.inPlan && own ? [own.off ? 'off by you' : own.hours !== null && own.hours !== undefined ? 'hours set by you' : ''].filter(Boolean) : [];
+    const paperWords = paper && eff.paperId && Number(eff.paperId) === stHomePaperOfDay(eff, tasks) ? `${paper}, put there by you` : paper;
     return {
       value: eff.date,
       name: `${ST_PLAN_WEEKDAYS[stPlanWeekdayIndex(eff.date)]}${numbered ? ` ${Number(eff.date.slice(8))}` : ''}`,
       figure, sub,
       ...(eff.off ? {} : { progress: Math.min(1, done / (eff.hours * 60)) }),
-      off: eff.off, today: eff.date === today,
-      label: [stHomeDate(eff.date, { weekday: true }), eff.date === today ? 'today' : '', eff.off ? 'off' : figure, sub].filter(Boolean).join(', '),
+      off: eff.off, today: eff.date === today, pinned: !!(eff.inPlan && own),
+      label: [stHomeDate(eff.date, { weekday: true }), eff.date === today ? 'today' : '', isExam ? 'exam day' : '', eff.off ? (set[0] === 'off by you' ? '' : 'off') : figure, ...set, isExam ? '' : eff.off ? sub : paperWords].filter(Boolean).join(', '),
     };
   });
 }

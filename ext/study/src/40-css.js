@@ -542,8 +542,6 @@ function injectStyles() {
 .st-plan__weekbtn[aria-expanded="true"] .svg-icon { transform: rotate(90deg); }
 .st-plan__week--now .st-plan__weekbtn { text-decoration: underline; text-underline-offset: 3px; }
 .st-plan__weekdates { min-width: 11rem; color: var(--px-text-secondary); }
-.st-plan__weekphase { flex: 1; min-width: 6rem; color: var(--px-text-muted); overflow-wrap: anywhere; }
-.st-plan__weekphase:empty { visibility: hidden; }
 .st-plan__weekhours { color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-plan__weekline { min-width: 7rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-plan__weekline--over, .st-home__weekwords--over { font-weight: 600; color: var(--px-text); }
@@ -703,6 +701,6 @@ function injectStyles() {
   .st-home__week--now { background: Highlight; }
   .st-home__task--next { outline: 1px solid Highlight; }
 }
-`;
+` + ST_CSS_PLAN;
   document.head.appendChild(style);
 }

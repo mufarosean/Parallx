@@ -35,6 +35,15 @@ const button = (root: ParentNode, name: string | RegExp) => buttons(root, name)[
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const typeIn = (input: HTMLInputElement, value: string) => { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); };
 const enter = (input: HTMLElement) => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+/** A kit date field (a button named "Label, date"), and a date typed into it as he would: the field pressed, its typed field filled, Enter. */
+const dateField = (root: ParentNode, label: string) => Array.from(root.querySelectorAll<HTMLButtonElement>('button.px-pickfield')).find((b) => (b.getAttribute('aria-label') || '').startsWith(label)) || null;
+const typeDate = (btn: HTMLElement, ymd: string) => {
+  btn.click();
+  const input = document.querySelector<HTMLInputElement>('.px-datepicker__input')!;
+  input.value = ymd;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+};
 const field = (root: ParentNode, label: string) => Array.from(root.querySelectorAll<HTMLInputElement>('input')).find((i) => (i.getAttribute('aria-label') || '').startsWith(label)) || null;
 
 let hosts: HTMLElement[] = [];
@@ -115,7 +124,8 @@ async function study({ plan = true } = {}) {
   return { ...h, S, T, ids, opened, toasts, mount, exec, tasks, setPick: (fn: (items: Any[]) => Any) => { pick = fn; } };
 }
 
-const weekButtons = (host: HTMLElement) => buttons(host, /^Week \d+$/);
+// This week's button is named "Week n, this week" (round two: the current week said to a screen reader).
+const weekButtons = (host: HTMLElement) => buttons(host, /^Week \d+(, this week)?$/);
 const days = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>('.px-day-strip__day'));
 const day = (host: HTMLElement, date: string) => days(host).find((d) => d.dataset.value === date)!;
 const rowTitles = (host: HTMLElement) => Array.from(host.querySelectorAll('.st-home__task')).map((r) => r.getAttribute('data-name'));
@@ -132,16 +142,20 @@ describe('Plan', () => {
     ]);
     // Today is said in the day's words; which day is pressed says which is shown, and only that.
     expect(days(host).filter((d) => d.getAttribute('aria-pressed') === 'true').map((d) => d.dataset.value)).toEqual([TODAY]);
-    expect(days(host).some((d) => d.hasAttribute('aria-current'))).toBe(false);
-    expect(text(day(host, TODAY))).toContain('Today');
+    // Round two: today is marked by the strip itself (aria-current="date", its name underlined), not only in words.
+    expect(days(host).filter((d) => d.getAttribute('aria-current') === 'date').map((d) => d.dataset.value)).toEqual([TODAY]);
+    expect(day(host, TODAY).classList.contains('px-day-strip__day--today')).toBe(true);
     const heads = Array.from(host.querySelectorAll('.st-plan__weekhead')).map(parts);
     // 12 h a week; two hours of work this week, two next week.
-    expect(heads[0]).toBe('Week 1 4 to 10 January First Pass 12 h 10 h to spare');
-    expect(heads[1]).toBe('Week 2 11 to 17 January First Pass 12 h 10 h to spare');
+    // Round two: a week names its papers, this week reads done of planned, and a week says what is over only when it is.
+    expect(heads[0]).toBe('Week 1 4 to 10 January Mack (1994) 0 of 12 h');
+    expect(heads[1]).toBe('Week 2 11 to 17 January Clark (2003) 12 h');
     expect(heads[4]).toContain('0 h');
-    // The plan's phases and its exam, in words.
-    expect(text(host.querySelector('[aria-label="Phases"]'))).toContain('First Pass');
-    expect(text(host.querySelector('[aria-label="Phases"]'))).toContain('Problem Drill');
+    // Round two: a phase is named once, as a heading over its weeks (the separate Phases block is gone).
+    const phaseHeads = Array.from(host.querySelectorAll('.st-plan__phaseh[role="heading"]')).map(text);
+    expect(phaseHeads.some((h) => h.startsWith('First Pass'))).toBe(true);
+    expect(phaseHeads.some((h) => h.startsWith('Problem Drill'))).toBe(true);
+    expect(host.querySelector('[aria-label="Phases"]')).toBeNull();
     expect(text(host.querySelector('.px-page-header'))).toContain('Exam on 1 February 2027');
     expect(['Replan…', 'Add Break…', 'Add Task'].map((n) => !!button(host, n))).toEqual([true, true, true]);
   });
@@ -175,15 +189,17 @@ describe('Plan', () => {
     expect(s.one('SELECT hours, off, pinned FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY)).toEqual({ hours: 5, off: 0, pinned: 1 });
     await waitFor(() => day(host, TODAY).getAttribute('aria-label')!.includes('5 h'), 'the day saying 5 h');
     // 14 h in the week now, two of work.
-    expect(parts(host.querySelector('.st-plan__weekhead'))).toContain('14 h 12 h to spare');
-    const off = button(host, 'Day Off')!;
+    // Round two: this week reads done of planned.
+    expect(parts(host.querySelector('.st-plan__weekhead'))).toContain('0 of 14 h');
+    // Round two: "Day off" in sentence case.
+    const off = button(host, 'Day off')!;
     expect(off.getAttribute('role')).toBe('switch');
     off.click();
     await waitFor(() => s.one('SELECT off FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY).off === 1, 'the day off');
     await waitFor(() => /, off\b/.test(day(host, TODAY).getAttribute('aria-label')!), 'the day saying off');
     expect(day(host, TODAY).getAttribute('aria-label')).not.toContain('5 h');
     expect(s.one('SELECT pinned FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY).pinned).toBe(1);
-    button(host, 'Day Off')!.click();
+    button(host, 'Day off')!.click();
     await waitFor(() => day(host, TODAY).getAttribute('aria-label')!.includes('5 h'), 'the day with its hours back');
     expect(s.tasks()).toEqual(before);
   });
@@ -254,29 +270,38 @@ describe('Plan', () => {
     const d = await waitFor(dialog, 'the dialog');
     expect(d.getAttribute('aria-modal')).toBe('true');
     typeIn(field(d, 'Name')!, 'Okapi trip');
-    typeIn(field(d, 'First day')!, '2027-01-13');
-    typeIn(field(d, 'Last day')!, '2027-01-11');
+    // Round two: the days are the kit's date fields, typed into as well as picked.
+    typeDate(dateField(d, 'First day')!, '2027-01-13');
+    typeDate(dateField(d, 'Last day')!, '2027-01-11');
     button(d, 'Add Break')!.click();
     await waitFor(() => text(d.querySelector('[role="alert"]')), 'the refusal');
     expect(text(d.querySelector('[role="alert"]'))).toBe('The break ends before it starts. The last day must be on or after the first day.');
-    expect(field(d, 'Last day')!.getAttribute('aria-invalid')).toBe('true');
+    expect(dateField(d, 'Last day')!.getAttribute('aria-invalid')).toBe('true');
     expect(s.all('SELECT id FROM st_plan_breaks')).toEqual([]);
     expect(dialog()).toBe(d);
-    typeIn(field(d, 'First day')!, '2027-01-11');
-    typeIn(field(d, 'Last day')!, '2027-01-13');
-    enter(field(d, 'Last day')!);
+    typeDate(dateField(d, 'First day')!, '2027-01-11');
+    typeDate(dateField(d, 'Last day')!, '2027-01-13');
+    // Round two: before anything is saved, the dialog shows where Study's task on those days would go.
+    await waitFor(() => text(d.querySelector('[aria-label="Tasks the break would move"]')).includes('Clark (2003): read pages 1 to 20'), 'the preview of the moves');
+    expect(text(d.querySelector('[aria-label="Tasks the break would move"]'))).not.toContain('Mack');
+    expect(s.all('SELECT id FROM st_plan_breaks')).toEqual([]);
+    button(d, 'Add Break')!.click();
     await waitFor(() => s.all('SELECT name, start_date, end_date, source FROM st_plan_breaks').length === 1, 'the break');
     expect(s.all('SELECT name, start_date, end_date, source FROM st_plan_breaks')).toEqual([{ name: 'Okapi trip', start_date: '2027-01-11', end_date: '2027-01-13', source: 'user' }]);
     expect(dialog()).toBeNull();
     const rm = await waitFor(() => button(host, 'Remove break: Okapi trip'), 'the break listed with its Remove');
-    expect(parts(host.querySelector('[aria-label="Breaks"] .st-plan__line'))).toContain('Okapi trip 11 to 13 January');
-    // Its three days have no hours: 3 h left in week 2, two of work.
-    expect(parts(host.querySelectorAll('.st-plan__weekhead')[1])).toContain('3 h 1 h to spare');
-    // No task moved for it.
-    expect(s.one('SELECT date, placed_by FROM st_tasks WHERE id = ?', s.ids.tue)).toEqual({ date: '2027-01-12', placed_by: 'study' });
+    // Round two: the breaks are listed as the plan's time off.
+    expect(parts(host.querySelector('[aria-label="Time off"] .st-plan__line'))).toContain('Okapi trip 11 to 13 January');
+    // Its three days have no hours: 3 h left in week 2, and the week names its time off.
+    expect(parts(host.querySelectorAll('.st-plan__weekhead')[1])).toContain('off: Okapi trip, 11 to 13 January 3 h');
+    // Round two: Study's task on those days went to a day of the plan with room, and is still Study's; Undo is offered.
+    const moved = s.one('SELECT date, placed_by FROM st_tasks WHERE id = ?', s.ids.tue);
+    expect(moved.placed_by).toBe('study');
+    expect(moved.date < '2027-01-11' || moved.date > '2027-01-13').toBe(true);
+    await waitFor(() => text(host.querySelector('.st-plan__undo')).startsWith('The break Okapi trip moved 1 task.'), 'Undo offered');
     rm.click();
     await waitFor(() => s.all('SELECT id FROM st_plan_breaks').length === 0, 'the break removed');
-    await waitFor(() => parts(host.querySelectorAll('.st-plan__weekhead')[1]).includes('12 h 10 h to spare'), 'the week with its hours back');
+    await waitFor(() => parts(host.querySelectorAll('.st-plan__weekhead')[1]).endsWith(' 12 h'), 'the week with its hours back');
   });
 
   it('Replan… shows what would move and changes nothing until confirmed; Undo puts every task back exactly', async () => {
@@ -345,18 +370,22 @@ describe('New Plan…', () => {
     const host = await s.mount('plan', 0);
     s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' });
     const d = await waitFor(dialog, 'the dialog');
-    expect(['Name', 'Exam date', 'Start date', 'Monday hours', 'Tuesday hours', 'Wednesday hours', 'Thursday hours', 'Friday hours', 'Saturday hours', 'Sunday hours'].map((l) => !!field(d, l))).toEqual(Array(10).fill(true));
-    expect(field(d, 'Start date')!.value).toBe(TODAY);
+    // Round two: the exam and the start are the kit's date fields (the exam empty until chosen, the start today).
+    expect(['Name', 'Monday hours', 'Tuesday hours', 'Wednesday hours', 'Thursday hours', 'Friday hours', 'Saturday hours', 'Sunday hours'].map((l) => !!field(d, l))).toEqual(Array(8).fill(true));
+    expect(dateField(d, 'Exam date')!.getAttribute('aria-label')).toBe('Exam date, none chosen');
+    // The date's words follow the machine's locale; that a day is chosen, and its year, do not.
+    expect(dateField(d, 'Start date')!.getAttribute('aria-label')).not.toContain('none chosen');
+    expect(dateField(d, 'Start date')!.getAttribute('aria-label')).toContain('2027');
     typeIn(field(d, 'Name')!, 'Summer Sitting');
-    typeIn(field(d, 'Exam date')!, TODAY);
+    typeDate(dateField(d, 'Exam date')!, TODAY);
     for (const [label, hours] of [['Monday', '2'], ['Tuesday', '2'], ['Saturday', '3']]) typeIn(field(d, `${label} hours`)!, hours);
     button(d, 'Create')!.click();
     await waitFor(() => text(d.querySelector('[role="alert"]')), 'the refusal');
     expect(text(d.querySelector('[role="alert"]'))).toBe('The exam date must be after the start date.');
-    expect(field(d, 'Exam date')!.getAttribute('aria-invalid')).toBe('true');
+    expect(dateField(d, 'Exam date')!.getAttribute('aria-invalid')).toBe('true');
     expect(s.all('SELECT id FROM st_plans')).toEqual([]);
     const writes = s.writes.length;
-    typeIn(field(d, 'Exam date')!, '2027-02-15');
+    typeDate(dateField(d, 'Exam date')!, '2027-02-15');
     button(d, 'Create')!.click();
     await waitFor(() => s.all('SELECT id FROM st_plans').length === 1, 'the plan');
     const made = s.one('SELECT * FROM st_plans');
@@ -401,14 +430,16 @@ describe('Home, with Plan beside it', () => {
     const s = await study();
     const host = await s.mount('home', 1);
     const line = () => text(host.querySelector('.st-home__weekwords'));
-    expect(line()).toBe('10 h to spare this week');
+    // Round two: the hours left this week (today on) against the work not ticked on those days, said in full.
+    expect(line()).toBe('4 h to spare this week · 6 h left, 2 h of work not ticked');
     expect(button(host, 'Replan…')).toBeNull();
     expect(nameOf(button(host, 'Plan')!)).toBe('Plan');
     const big = await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 1200 });
-    await waitFor(() => line() === '10 h over this week', 'the week over');
+    await waitFor(() => line().startsWith('16 h over this week'), 'the week over');
+    expect(line()).toBe('16 h over this week · 6 h left, 22 h of work not ticked');
     expect(nameOf(button(host, 'Replan…')!)).toBe('Replan…');
     await s.T.stRecTaskRemove(big.id);
-    await waitFor(() => line() === '10 h to spare this week', 'the week as before');
+    await waitFor(() => line() === '4 h to spare this week · 6 h left, 2 h of work not ticked', 'the week as before');
     expect(button(host, 'Replan…')).toBeNull();
     button(host, 'Plan')!.click();
     await waitFor(() => s.opened.length === 1, 'Plan asked for');

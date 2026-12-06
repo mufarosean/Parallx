@@ -139,6 +139,24 @@ function stProgressWant(token = stActivation()) {
   for (const [id, entry] of _stProgressProviders) if ((entry.groups === null && entry.seq === 0) || entry.failed) stProgressRead(id, token);
 }
 
+/**
+ * Read every provider (stProgressWant) and resolve once each has answered or
+ * failed, so what is worked out from their counts (New Plan's problems) is
+ * not worked out before they land. A provider that never answers is waited
+ * for `atMost` ms and then left out.
+ */
+function stProgressReady(atMost = 5000, token = stActivation()) {
+  stProgressWant(token);
+  const done = () => [..._stProgressProviders.values()].every((e) => e.groups !== null || e.failed);
+  if (done()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let off = null;
+    const finish = (ok) => { clearTimeout(timer); if (off) stOff(off); resolve(ok); };
+    const timer = setTimeout(() => finish(false), atMost);
+    off = bus.on('progress', () => { if (done() || !stIsCurrent(token)) finish(done()); });
+  });
+}
+
 /** The providers as the view model takes them: [{ id, kind, words, canOpen, groups }], in registration order; with `counted` for one whose groups can share items. */
 function stProgressProviders() {
   return [..._stProgressProviders.values()].map(({ provider, groups }) => ({

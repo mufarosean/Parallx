@@ -3,8 +3,11 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 //
 // New Plan… asks, in one dialog, what only he knows: the plan's name, the
-// exam's date, the day he starts, and the hours he has on each day of the
-// week. Study does the rest from what the subject holds: its phases (the
+// exam's date and the day he starts (the kit's date fields), the hours he
+// has on each day of the week, his time off as ranges, and the order he
+// takes the papers in. Under the form, the plan as it would be made: its
+// weeks under their phases as Plan lists them, its spare hours, and the
+// kinds of work a short plan has no days for. Study does the rest from what the subject holds: its phases (the
 // guides read, then noted, the problems, then mixed, then the hard ones, the
 // practice exams; 13-replan-model.js), one after another from the start to
 // the day before the exam, and the tasks of each laid on the days that have
@@ -48,13 +51,18 @@ async function stNewPlanMaterial(subjectId) {
   return { units, exams };
 }
 
-/** Make the plan a form describes ({ subjectId, name, start, exam, studyDays }) in the record: its phases and tasks worked out from the subject. Returns its id. */
-async function stNewPlanMake(form) {
-  const plan = { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), breaks: [], days: new Map() };
-  const material = await stNewPlanMaterial(plan.subjectId);
-  const phases = stNewPlanPhases(plan, stNewPlanCounts(material));
-  const tasks = stNewPlanTasks(plan, phases, material);
-  return stRecPlanCreate({ ...plan, paperOrder: material.units.map((u) => u.id) }, phases, tasks);
+/**
+ * Make the plan a form describes ({ subjectId, name, start, exam, studyDays,
+ * timeOff, paperOrder }) in the record: its phases and tasks worked out from
+ * the subject (what the tools hold is awaited first, so their problems are
+ * counted), its time off as breaks of his. Returns its id.
+ */
+async function stNewPlanMake(form, material = null) {
+  let m = material;
+  if (!m) { await stProgressReady(5000).catch(() => false); m = await stNewPlanMaterial(Number(form.subjectId) || 0); }
+  const v = stNewPlanPreview(form, m);
+  const plan = { subjectId: v.plan.subjectId, name: v.plan.name, start: v.plan.start, exam: v.plan.exam, studyDays: v.plan.studyDays, breaks: v.plan.breaks, days: new Map() };
+  return stRecPlanCreate({ ...plan, paperOrder: stNewPlanOrdered(m, form.paperOrder).units.map((u) => u.id) }, v.phases, v.tasks);
 }
 
 /** The week a caller hands in: hours by weekday (`studyDays` or `hours`), or the older personal and work hours of each day added up. */
@@ -68,65 +76,228 @@ function stNewPlanWeekOf(arg) {
 
 /**
  * New Plan…: the dialog for a subject (its id or name, else the only one,
- * else his pick). 'confirm' is the dialog's own Create. Given the answers ({
- * subject or subjectId, name, start, exam, studyDays }: a script, the
- * assistant), the plan is made without the dialog. Returns the plan's id once
- * it is made.
+ * else his pick). 'confirm' is the dialog's own Create; 'addOff', ['offRemove',
+ * i] and ['paperMenu', paperId] are its other buttons. Given the answers ({
+ * subject or subjectId, name, start, exam, studyDays, timeOff, paperOrder }:
+ * a script, the assistant), the plan is made without the dialog. Returns the
+ * plan's id once it is made.
  */
-async function stCmdNewPlan(arg) {
+async function stCmdNewPlan(arg, more) {
   if (arg === 'confirm') return stNewPlanConfirm();
+  if (arg === 'addOff' || arg === 'offRemove' || arg === 'paperMenu') return stNewPlanAskDo(arg, more);
   if (arg && typeof arg === 'object' && arg.start && arg.exam) {
     const s = arg.subjectId ? null : await stPickSubject(arg.subject, 'A plan for which subject?');
     if (!arg.subjectId && !s) return null;
-    const form = { subjectId: arg.subjectId || s.id, name: arg.name || (s ? s.name : 'Plan'), start: arg.start, exam: arg.exam, studyDays: stNewPlanWeekOf(arg) };
-    if (stNewPlanProblem(form).words) return null;
+    const form = { subjectId: arg.subjectId || s.id, name: arg.name || (s ? s.name : 'Plan'), start: arg.start, exam: arg.exam, studyDays: stNewPlanWeekOf(arg), timeOff: arg.timeOff || [], paperOrder: arg.paperOrder || [] };
+    const problem = stNewPlanProblem(form);
+    if (problem.words) { await _api.window.showInformationMessage(problem.words); return null; }
     const id = await stNewPlanMake(form);
     await stOpenPlan(id);
     return id;
   }
   const s = await stPickSubject(arg && typeof arg === 'object' ? arg.subject : arg, 'A plan for which subject?');
   if (!s) return null;
-  stNewPlanAsk(s);
+  await stNewPlanAsk(s);
   return true;
 }
 
-function stNewPlanAsk(subject) {
+/** The dialog's own buttons besides Create: a range of time off added or taken away, a paper's place in the order. */
+function stNewPlanAskDo(what, more) {
+  const ask = _stNewPlanAsk;
+  if (!ask) return false;
+  if (what === 'addOff') { stNewPlanOffRow(ask, { start: '', end: '' }, true); ask.update(); return true; }
+  if (what === 'offRemove') {
+    const at = ask.off.findIndex((r) => r.n === Number(more));
+    if (at < 0) return false;
+    const [gone] = ask.off.splice(at, 1);
+    gone.dispose();
+    stNewPlanOffKeys(ask);
+    ask.update();
+    // The keys go to the next range, else to Add Time Off: never to the page.
+    const next = ask.off[Math.min(at, ask.off.length - 1)];
+    (next ? next.startField.element : ask.addOff).focus();
+    ask.say('Time off removed.');
+    return true;
+  }
+  const row = ask.paperList.querySelector(`[data-paper-id="${Number(more) || 0}"]`);
+  if (!row) return false;
+  _api.ui.showContextMenu(row.querySelector('button') || row, ask.reorder.menuItems(row));
+  return true;
+}
+
+/** A range of time off in the dialog: its first and last day (the kit's date fields) and Remove. */
+function stNewPlanOffRow(ask, value, focus = false) {
   const ui = _api.ui;
-  const ask = { subjectId: subject.id, dialog: null, fields: {}, inputs: {}, days: {}, why: null, busy: false };
+  const n = ++ask.offSeq;
+  const row = ui.createBlock(ask.offList, 'div', { className: 'st-ask__off', attrs: { role: 'group', 'aria-label': `Time off ${ask.off.length + 1}` } });
+  const startField = ui.createDateField(row, { id: `study.newPlan.off.${n}.start`, label: 'First day off', value: value.start || '', placeholder: 'First day', prefill: ask.fields.start.value || stPlanToday(), onChange: () => ask.update() });
+  ui.createBlock(row, 'span', { className: 'st-ask__to', text: 'to', attrs: { 'aria-hidden': 'true' } });
+  const endField = ui.createDateField(row, { id: `study.newPlan.off.${n}.end`, label: 'Last day off', value: value.end || '', placeholder: 'Last day', prefill: value.start || ask.fields.start.value || stPlanToday(), onChange: () => ask.update() });
+  const rm = ui.createButton(row, { id: `study.newPlan.off.${n}.remove`, label: 'Remove', icon: 'trash-2', kind: 'ghost', size: 'sm', title: 'Take this time off away.', command: 'study.newPlan', args: ['offRemove', n] });
+  const entry = { n, row, startField, endField, rm, dispose: () => { startField.dispose(); endField.dispose(); row.remove(); } };
+  ask.off.push(entry);
+  stNewPlanOffKeys(ask);
+  if (focus) startField.element.focus();
+  return entry;
+}
+
+/** Each range's names and the field a refusal marks, after one is added or removed. */
+function stNewPlanOffKeys(ask) {
+  for (const k of Object.keys(ask.inputs)) if (k.startsWith('timeoff:')) delete ask.inputs[k];
+  ask.off.forEach((r, i) => {
+    r.row.setAttribute('aria-label', `Time off ${i + 1}`);
+    r.rm.setAttribute('aria-label', `Remove time off ${i + 1}`);
+    ask.inputs[`timeoff:${i}`] = r.startField.element;
+  });
+  ask.offNone.hidden = ask.off.length > 0;
+}
+
+/** The subject's papers in the order the plan takes them: each row dragged by its grip, moved with Alt+Up and Alt+Down, or by its menu. */
+function stNewPlanPapers(ask, units) {
+  const ui = _api.ui;
+  ask.paperList.replaceChildren();
+  ask.order = units.map((u) => u.id);
+  for (const u of units) {
+    const row = ui.createBlock(ask.paperList, 'div', { className: 'st-ask__paper', attrs: { role: 'listitem', 'data-paper-id': String(u.id), 'data-name': u.name } });
+    ui.createBlock(row, 'span', { className: 'st-home__grip', attrs: { 'aria-hidden': 'true' } });
+    ui.createBlock(row, 'span', { className: 'st-ask__papername', text: u.name });
+    const more = ui.createIconButton(row, { id: `study.newPlan.paper.${u.id}`, icon: 'ellipsis', title: `Move: ${u.name}`, size: 'sm', command: 'study.newPlan', args: ['paperMenu', u.id] });
+    more.setAttribute('aria-label', `Move ${u.name}`);
+  }
+  const rowsOf = () => [...ask.paperList.querySelectorAll('.st-ask__paper')];
+  if (ask.reorder) ask.reorder.dispose();
+  ask.reorder = ui.makeReorderable(ask.paperList, {
+    rows: rowsOf,
+    handle: (row) => row.querySelector('.st-home__grip'),
+    nameOf: (row) => row.getAttribute('data-name') || 'Paper',
+    onMove: (from, to) => {
+      const rows = rowsOf();
+      const row = rows[from];
+      if (!row) return;
+      const at = rows[to];
+      if (to > from) at.after(row); else at.before(row);
+      ask.order = rowsOf().map((r) => Number(r.getAttribute('data-paper-id')));
+      ask.reorder.refresh();
+      ask.update();
+    },
+  });
+  ask.paperBox.hidden = units.length < 2;
+}
+
+async function stNewPlanAsk(subject) {
+  const ui = _api.ui;
+  const today = stPlanToday();
+  const ask = { subjectId: subject.id, dialog: null, fields: {}, inputs: {}, days: {}, off: [], offSeq: 0, order: [], reorder: null, material: null, why: null, busy: false, update: () => {}, say: () => {} };
   ask.dialog = ui.showDialog({
-    id: 'study.newPlan', title: 'New Plan',
-    description: `For ${subject.name}. Study lays its guides, problems and practice exams on your days, from the start to the day before the exam. Dates are written year-month-day.`,
+    id: 'study.newPlan', title: 'New Plan', form: true, wide: true,
+    description: `For ${subject.name}. Study lays its guides, problems and practice exams on your days, from the start to the day before the exam, in the order of the papers below. The plan is shown under the form as it would be made.`,
     primary: { label: 'Create', icon: 'plus', command: 'study.newPlan', args: ['confirm'] },
-    onClose: () => { if (_stNewPlanAsk === ask) _stNewPlanAsk = null; },
+    onClose: () => { if (_stNewPlanAsk === ask) _stNewPlanAsk = null; if (ask.reorder) ask.reorder.dispose(); for (const r of ask.off) r.dispose(); clearTimeout(ask.timer); },
   });
   _stNewPlanAsk = ask;
   const body = ask.dialog.body;
-  const today = stPlanToday();
-  for (const [key, label, placeholder, value] of [['name', 'Name', 'Spring sitting', subject.name], ['exam', 'Exam date', stPlanAddDays(today, 120), ''], ['start', 'Start date', today, today]]) {
-    const f = stAskField(body, { id: `study.newPlan.${key}`, label, placeholder, value });
-    ask.fields[key] = f.field;
-    ask.inputs[key] = f.input;
+  const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
+  const said = block(body, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
+  ask.say = (w) => { said.textContent = ''; setTimeout(() => { said.textContent = w; }, 30); };
+  const form = block(body, 'st-ask__form');
+  const name = stAskField(form, { id: 'study.newPlan.name', label: 'Name', placeholder: 'Spring sitting', value: subject.name });
+  ask.fields.name = name.field;
+  ask.inputs.name = name.input;
+  name.input.addEventListener('input', () => ask.update());
+  const dates = block(form, 'st-ask__dates');
+  for (const [key, label, value, placeholder, prefill] of [['exam', 'Exam date', '', 'Choose the exam date', stPlanAddDays(today, 120)], ['start', 'Start date', today, 'Choose the day you start', today]]) {
+    const box = block(dates, 'st-ask__field');
+    block(box, 'st-ask__label', { tag: 'span', text: label, attrs: { 'aria-hidden': 'true' } });
+    ask.fields[key] = ui.createDateField(box, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => ask.update() });
+    ask.inputs[key] = ask.fields[key].element;
   }
-  const week = ui.createBlock(body, 'div', { className: 'st-ask__week', attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
-  ui.createBlock(week, 'div', { className: 'st-ask__label st-ask__weekh', text: 'Hours on each day of the week' });
-  const grid = ui.createBlock(week, 'div', { className: 'st-ask__days' });
+  const week = block(form, 'st-ask__week', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
+  block(week, 'st-ask__label st-ask__weekh', { text: 'Hours on each day of the week' });
+  const grid = block(week, 'st-ask__days');
   ST_PLAN_WEEKDAYS.forEach((d, i) => {
-    const cell = ui.createBlock(grid, 'div', { className: 'st-ask__dayfield' });
-    ui.createBlock(cell, 'span', { className: 'st-ask__label', text: d, attrs: { 'aria-hidden': 'true' } });
-    ask.days[d] = ui.createNumberField(cell, { id: `study.newPlan.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5 });
+    const cell = block(grid, 'st-ask__dayfield');
+    block(cell, 'st-ask__label', { tag: 'span', text: d, attrs: { 'aria-hidden': 'true' } });
+    ask.days[d] = ui.createNumberField(cell, { id: `study.newPlan.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, onChange: () => ask.update() });
+    ask.days[d].input.addEventListener('input', () => ask.update());
   });
   ask.inputs.week = ask.days.Mon.input;
-  ask.why = ui.createBlock(body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  const off = block(form, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
+  block(off, 'st-ask__label', { text: 'Time off: days with no study, a trip, a holiday' });
+  ask.offList = block(off, 'st-ask__offs');
+  ask.offNone = block(off, 'st-ask__none', { text: 'None.' });
+  ask.addOff = ui.createButton(off, { id: 'study.newPlan.addOff', label: 'Add Time Off', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A first and a last day with no study.', command: 'study.newPlan', args: ['addOff'] });
+  ask.paperBox = block(form, 'st-ask__paperbox', { attrs: { role: 'group', 'aria-label': 'Order of the papers' } });
+  block(ask.paperBox, 'st-ask__label', { text: 'Order of the papers: drag one by its grip, or press Alt with Up or Down' });
+  ask.paperList = block(ask.paperBox, 'st-ask__papers', { attrs: { role: 'list', 'aria-label': 'Papers, in the order the plan takes them' } });
+  ask.paperBox.hidden = true;
+  ask.why = block(body, 'st-ask__why', { attrs: { role: 'alert' } });
+  // The plan as it would be made: its weeks under their phases, as Plan draws them, with its spare hours.
+  const preview = block(body, 'st-ask__preview', { attrs: { role: 'region', 'aria-label': 'The plan as it would be made' } });
+  block(preview, 'st-ask__previewh', { text: 'The plan as it would be made', attrs: { role: 'heading', 'aria-level': '3' } });
+  const previewWords = block(preview, 'st-ask__previewwords', { attrs: { role: 'status' } });
+  const previewWeeks = block(preview, 'st-ask__previewweeks');
+  stNewPlanOffKeys(ask);
+  const paint = () => {
+    const f = stNewPlanFormOf(ask);
+    const problem = stNewPlanProblem(f);
+    previewWeeks.replaceChildren();
+    if (problem.words) { previewWords.textContent = problem.field === 'week' && /No day from/.test(problem.words) ? problem.words : 'Fill in the form to see the plan.'; return; }
+    if (!ask.material) { previewWords.textContent = 'Reading what the subject holds…'; return; }
+    const v = stNewPlanPreview(f, ask.material);
+    previewWords.textContent = v.words;
+    stPlanWeekRows(previewWeeks, { ui, block }, v.groups, { fill: true });
+  };
+  ask.update = () => { clearTimeout(ask.timer); ask.timer = setTimeout(paint, 120); };
   stAskEnter(ask, 'study.newPlan');
   ask.inputs.name.focus();
   ask.inputs.name.select();
+  paint();
+  // What the tools hold is counted before a task is laid: their reports are awaited (a few seconds at most).
+  await stProgressReady(5000).catch(() => false);
+  if (_stNewPlanAsk !== ask) return;
+  ask.material = await stNewPlanMaterial(subject.id).catch(() => ({ units: [], exams: [] }));
+  if (_stNewPlanAsk !== ask) return;
+  stNewPlanPapers(ask, ask.material.units);
+  paint();
+}
+
+/**
+ * The plan a form would make, from what the subject holds: { plan (with
+ * its phases and time off), phases, tasks, groups (its weeks as Plan lists
+ * them), spare, dropped (the kinds of work that get no phase), words (the
+ * spare hours over the plan, and what gets no days) }.
+ */
+function stNewPlanPreview(form, material, today = stPlanToday()) {
+  const ordered = stNewPlanOrdered(material, form.paperOrder);
+  const plan = { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), breaks: stNewPlanTimeOff(form.timeOff), days: new Map() };
+  const counts = stNewPlanCounts(ordered);
+  const phases = stNewPlanPhases(plan, counts);
+  const tasks = stNewPlanTasks(plan, phases, ordered);
+  const named = { ...plan, phases: phases.map((p, i) => ({ ...p, id: i + 1 })) };
+  const laid = tasks.map((t, i) => ({ id: i + 1, date: t.date, ord: t.ord, paperId: t.paperId, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }));
+  const names = new Map(ordered.units.map((u) => [u.id, u.name]));
+  const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
+  const dropped = stNewPlanDropped(counts, phases);
+  const spareWords = spare.spare < 0 ? `The work is ${stHomeNum(-spare.spare)} h more than the plan's ${stHomeNum(spare.hours)} h.` : `${stHomeNum(spare.hours)} h to study, ${stHomeNum(spare.spare)} h of them to spare.`;
+  return { plan: named, phases, tasks, groups: stPlanWeekGroups(named, laid, today, (id) => names.get(Number(id)) || ''), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
+}
+
+/** The subject's material with its papers in the order he chose (any he did not place keep theirs, after). */
+function stNewPlanOrdered(material, order) {
+  const units = (material && material.units) || [];
+  const at = (id) => { const i = (order || []).map(Number).indexOf(Number(id)); return i < 0 ? Infinity : i; };
+  return { ...material, units: units.map((u, i) => ({ u, i })).sort((a, b) => (at(a.u.id) - at(b.u.id)) || (a.i - b.i)).map((x) => x.u) };
 }
 
 /** What the dialog holds now: what is typed in a day's field counts, taken (Tab, Enter) or not. */
 function stNewPlanFormOf(ask) {
   const studyDays = {};
   for (const d of ST_PLAN_WEEKDAYS) { const typed = ask.days[d].input.value.trim(); studyDays[d] = typed === '' ? ask.days[d].value : typed; }
-  return { subjectId: ask.subjectId, name: ask.fields.name.value, exam: ask.fields.exam.value.trim(), start: ask.fields.start.value.trim(), studyDays };
+  return {
+    subjectId: ask.subjectId, name: ask.fields.name.value, exam: ask.fields.exam.value, start: ask.fields.start.value, studyDays,
+    timeOff: ask.off.map((r) => ({ name: 'Time off', start: r.startField.value, end: r.endField.value })),
+    paperOrder: ask.order.slice(),
+  };
 }
 
 async function stNewPlanConfirm() {
@@ -137,7 +308,7 @@ async function stNewPlanConfirm() {
   if (problem.words) { stAskRefuse(ask, problem); return null; }
   ask.busy = true;
   try {
-    const id = await stNewPlanMake(form);
+    const id = await stNewPlanMake(form, ask.material);
     stNewPlanAskClose();
     await stOpenPlan(id);
     return id;

@@ -267,6 +267,9 @@ async function stRecDay(planId, date) {
 async function stRecDaySet(planId, date, change = {}) {
   const id = Number(planId) || 0;
   if (!id || !stPlanDateOf(date)) return false;
+  // Only a day of the plan has hours to set: not the exam's day, nor one outside the plan.
+  const plan = await stRecPlan(id);
+  if (!plan || stDayRefusal(plan, date, '', { past: false })) return false;
   const was = await db.get('SELECT * FROM st_plan_days WHERE plan_id = ? AND date = ?', [id, date]);
   const hours = 'hours' in change ? (change.hours === null || change.hours === undefined ? null : stPlanHours(change.hours)) : was ? was.hours : null;
   const off = 'off' in change ? (change.off ? 1 : 0) : 'hours' in change && hours > 0 ? 0 : was ? was.off : 0;
@@ -291,7 +294,7 @@ async function stRecDayClear(planId, date) {
  */
 async function stRecDayOffToggle(planId, date, hours = 2) {
   const plan = await stRecPlan(planId);
-  if (!plan || !stPlanDateOf(date)) return null;
+  if (!plan || !stPlanDateOf(date) || stDayRefusal(plan, date, '', { past: false })) return null;
   const eff = stDayEffective(plan, date);
   const own = plan.days.get(date) || null;
   if (!eff.off) await stRecDaySet(plan.id, date, { off: true });
@@ -302,143 +305,6 @@ async function stRecDayOffToggle(planId, date, hours = 2) {
     else await stRecDaySet(plan.id, date, under.hours > 0 ? { off: false } : { off: false, hours: stPlanHours(hours) || 2 });
   } else await stRecDaySet(plan.id, date, { off: false, hours: stPlanHours(hours) || 2 });
   return stRecDay(plan.id, date);
-}
-
-/**
- * New Plan: a plan made in the record, with its phases and the tasks laid on
- * its days. `plan` is { subjectId, name, start, exam, studyDays, paperOrder
- * }, `phases` [{ name, work, items, start, end }] in order, `tasks` what
- * stNewPlanTasks gives. No canvas page or database is made. The tasks are
- * Study's (not pinned), so Replan may move them. The plan and all of it are
- * written together; returns the plan's id.
- */
-async function stRecPlanCreate(plan, phases = [], tasks = []) {
-  const sid = Number(plan.subjectId) || 0;
-  const name = String(plan.name || '').replace(/\s+/g, ' ').trim();
-  const start = stPlanDateOf(plan.start); const exam = stPlanDateOf(plan.exam);
-  if (!sid || !name || !start || !exam || !(start < exam)) throw new Error('A plan needs a subject, a name, and an exam date after its start.');
-  const week = {};
-  for (const d of ST_PLAN_WEEKDAYS) { const h = stPlanHours((plan.studyDays || {})[d]); if (h > 0) week[d] = h; }
-  const at = stNow() || 1;
-  const res = await db.run(
-    'INSERT INTO st_plans (subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, paper_order_json, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [sid, name, at, start, exam, stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)), stJsonCol(week, '{}'), stJsonCol((plan.paperOrder || []).map(Number).filter(Boolean), '[]'), at],
-  );
-  const id = Number(res.lastInsertRowid);
-  const ops = [
-    ...phases.map((p, i) => ({ sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, ?, ?)', params: [id, String(p.name || 'Study'), String(p.work || ''), p.start, p.end, Math.max(0, Math.floor(stRecNum(p.items))), i] })),
-    ...tasks.map((t) => ({
-      sql: "INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'study', 0, COALESCE((SELECT id FROM st_plan_phases WHERE plan_id = ? AND ord = ?), 0), ?)",
-      params: [id, t.date, Number(t.paperId) || 0, stRecKind(t.kind), String(t.title || ''), Math.floor(stRecNum(t.from)), Math.floor(stRecNum(t.to)), Math.floor(stRecNum(t.count)), stRecMinutes(t.minutes), stRecNum(t.ord), id, Number(t.phase) || 0, at],
-    })),
-    { sql: "INSERT OR REPLACE INTO st_import (key, state, note, at) VALUES (?, 'done', '', ?)", params: [`plan:${id}`, at] },
-  ];
-  try { await db.runAll(ops); } catch (err) {
-    // Half a plan is no plan: what was written of it goes.
-    await db.runAll([...['st_tasks', 'st_plan_phases'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]).catch(() => {});
-    throw err;
-  }
-  await stRecKeptRead();
-  stRecordChanged('plan');
-  return id;
-}
-
-/** Add a break to a plan ({ name, start, end }, good as stBreakProblem reads it): his, so source 'user'. No task is moved for it. Returns its id, 0 when it is not a good break. */
-async function stRecBreakAdd(planId, draft) {
-  const id = Number(planId) || 0;
-  const b = stBreakOf(draft);
-  if (!id || !b.start || !b.end || b.end < b.start) return 0;
-  const res = await db.run("INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", [id, b.name, b.start, b.end]);
-  stRecordChanged('breaks');
-  return Number(res.lastInsertRowid);
-}
-
-/** Remove a break: its days have their hours again. No task is moved. */
-async function stRecBreakRemove(breakId) {
-  const res = await db.run('DELETE FROM st_plan_breaks WHERE id = ?', [Number(breakId) || 0]);
-  if (res.changes) stRecordChanged('breaks');
-  return Number(res.changes) > 0;
-}
-
-/**
- * Put a paper on a day (`paperId` 0: take it off). The day is his (pinned)
- * and names the paper; the paper's work comes to the day as stPinPaperPicks
- * says, every task of it his from then on (placed_by 'user', pinned). Returns
- * { pinned, moved, added } (how many tasks each), or null when the plan or
- * the paper is gone.
- */
-async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
-  const plan = await stRecPlan(planId);
-  if (!plan || !stPlanDateOf(date)) return null;
-  const pid = Number(paperId) || 0;
-  if (!pid) { await stRecDaySet(plan.id, date, { paperId: 0 }); return { pinned: 0, moved: 0, added: 0 }; }
-  const paper = await stRecPaper(pid);
-  if (!paper) return null;
-  const picks = stPinPaperPicks(plan, await stRecTasksBetween(plan.id), date, paper, today);
-  await stRecDaySet(plan.id, date, { paperId: pid });
-  const at = stNow();
-  if (picks.pin.length) await db.runAll(picks.pin.map((id) => ({ sql: "UPDATE st_tasks SET placed_by = 'user', pinned = 1, updated_at = ? WHERE id = ?", params: [at, id] })));
-  for (const id of picks.move) await stRecTaskMove(id, date);
-  if (picks.add) await stRecTaskAdd(plan.id, date, picks.add);
-  stRecordChanged('tasks');
-  return { pinned: picks.pin.length, moved: picks.move.length, added: picks.add ? 1 : 0 };
-}
-
-// ── Replan and its Undo ─────────────────────────────────────────────────────
-
-/** What a replan of a plan would do now (stReplan), with the plan and its tasks: { plan, tasks, moves, left }, or null with no plan. */
-async function stRecReplanPreview(planId, today = stPlanToday()) {
-  const plan = await stRecPlan(planId);
-  if (!plan) return null;
-  const tasks = await stRecTasksBetween(plan.id);
-  return { plan, tasks, ...stReplan(plan, tasks, today) };
-}
-
-/**
- * Replan, confirmed: the moves worked out again from the record as it is now
- * and written together with what Undo needs (st_plan_undo, one row a plan:
- * each moved task as it was). Only Study's own tasks move, and they stay
- * Study's. Returns how many moved.
- */
-async function stRecReplanApply(planId, today = stPlanToday()) {
-  const p = await stRecReplanPreview(planId, today);
-  if (!p || !p.moves.length) return 0;
-  const at = stNow() || 1;
-  const snapshot = stReplanSnapshot(p.tasks, p.moves, today);
-  await db.runAll([
-    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [p.plan.id, `Replan of ${stHomeDate(today)}`, JSON.stringify(snapshot), at] },
-    ...p.moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })),
-  ]);
-  stRecordChanged('tasks');
-  return p.moves.length;
-}
-
-/** The replan a plan can still undo: { label, at, tasks (how many it moved) }, or null. */
-async function stRecUndoOf(planId) {
-  const r = await db.get('SELECT label, snapshot_json, at FROM st_plan_undo WHERE plan_id = ?', [Number(planId) || 0]);
-  if (!r) return null;
-  const snap = stParseJson(r.snapshot_json, null);
-  return { label: r.label || 'Replan', at: stRecNum(r.at), tasks: snap && Array.isArray(snap.tasks) ? snap.tasks.length : 0 };
-}
-
-/**
- * Undo the last replan: every task it moved goes back exactly as it was (its
- * day, place, who placed it, its pin, where it was carried from), except one
- * he has moved, pinned or removed since, which is his now. The replan is then
- * no longer kept. Returns how many went back, or null when none is kept.
- */
-async function stRecReplanUndo(planId) {
-  const id = Number(planId) || 0;
-  const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [id]);
-  if (!r) return null;
-  const back = stReplanRestores(stParseJson(r.snapshot_json, null), await stRecTasksBetween(id));
-  const at = stNow();
-  await db.runAll([
-    ...back.map((t) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, placed_by = ?, pinned = ?, carried_from = ?, updated_at = ? WHERE id = ?', params: [t.date, t.ord, t.placedBy, t.pinned, t.carriedFrom, at, t.id] })),
-    { sql: 'DELETE FROM st_plan_undo WHERE plan_id = ?', params: [id] },
-  ]);
-  stRecordChanged('tasks');
-  return back.length;
 }
 
 // ── Tasks ───────────────────────────────────────────────────────────────────
