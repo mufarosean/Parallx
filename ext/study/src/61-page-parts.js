@@ -83,14 +83,22 @@ function stViewNav(host, p, view, planId, subjectId = 0) {
  */
 function stStudyHead(head, p, o) {
   stHeadRedraw(head, () => {
+    // The title block holds the title and the line under it, never cut; the figures, the views and the actions (Replan…, ⋯)
+    // are one group beside it that goes under it as a whole in a narrow pane.
+    const header = (opts) => {
+      const h = p.ui.createPageHeader(head, { ...opts, front: true });
+      const side = p.block(head, 'st-home__side');
+      return { side, actions: h.querySelector('.px-page-header__actions') };
+    };
     if (!o.plan) {
-      p.ui.createPageHeader(head, { title: o.title || 'Study', front: true, more: o.more || [] });
-      stViewNav(head, p, o.view, 0, o.subject ? o.subject.id : 0);
+      const { side, actions } = header({ title: o.title || 'Study', more: o.more || [] });
+      stViewNav(side, p, o.view, 0, o.subject ? o.subject.id : 0);
+      if (actions) side.appendChild(actions);
       return;
     }
     const line = stHomeExamLine(o.plan, o.today, o.hoursWeek);
-    p.ui.createPageHeader(head, { title: o.subject.name, subtitle: `${o.plan.name} · Exam on ${line.date}`, front: true, secondary: o.secondary || [], more: o.more || [] });
-    const stats = p.block(head, 'st-home__stats');
+    const { side, actions } = header({ title: o.subject.name, subtitle: `Exam on ${line.date}`, secondary: o.secondary || [], more: o.more || [] });
+    const stats = p.block(side, 'st-home__stats');
     const stat = (figure, label) => { const s = p.block(stats, 'st-home__stat'); p.block(s, 'st-home__statn', { text: figure }); p.block(s, 'st-home__statw', { text: label }); };
     if (line.over) stat('Exam day', 'has come');
     else {
@@ -99,7 +107,8 @@ function stStudyHead(head, p, o) {
       stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
     }
     stat(stHomeWeekHours(o.hoursWeek), 'this week');
-    stViewNav(head, p, o.view, o.plan.id, o.subject ? o.subject.id : 0);
+    stViewNav(side, p, o.view, o.plan.id, o.subject ? o.subject.id : 0);
+    if (actions) side.appendChild(actions);
   });
 }
 

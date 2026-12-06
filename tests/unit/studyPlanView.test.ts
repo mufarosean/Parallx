@@ -512,9 +512,15 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
       const views = Array.from(nav.querySelectorAll<HTMLElement>('button'));
       expect(views.map(text)).toEqual(['Home', 'Plan', 'Papers']);
       expect(views.filter((b) => b.getAttribute('aria-current') === 'page').map(text)).toEqual([current]);
-      // The same header: the subject over the plan and its exam.
-      expect(text(host.querySelector('.px-page-header'))).toContain('Exam 7');
-      expect(text(host.querySelector('.px-page-header'))).toContain('Spring · Exam on');
+      // The same header: the subject, the exam's date alone under it; the figures, the views and the actions (⋯) one group beside it, none of them inside the title block.
+      const titleBlock = host.querySelector<HTMLElement>('.px-page-header')!;
+      expect(text(titleBlock.querySelector('.px-page-header__title'))).toBe('Exam 7');
+      expect(text(titleBlock.querySelector('.px-page-header__subtitle'))).toBe('Exam on 1 February 2027');
+      expect(titleBlock.querySelector('button, [role="navigation"]')).toBeNull();
+      const side = host.querySelector<HTMLElement>('.st-home__head > .st-home__side')!;
+      expect(side.contains(nav)).toBe(true);
+      expect(side.querySelector('.st-home__stats')).not.toBeNull();
+      expect(side.querySelector('[aria-label="More Actions"]')).not.toBeNull();
       views[0].focus();
       views[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
       expect(document.activeElement).toBe(views[1]);

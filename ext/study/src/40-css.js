@@ -533,8 +533,13 @@ function injectStyles() {
 .st-home [hidden] { display: none !important; }
 .st-home__in { max-width: 62rem; margin: 0 auto; padding: var(--px-space-8) var(--px-space-8) calc(2 * var(--px-space-8)); display: grid; gap: var(--px-space-5); container-type: inline-size; container-name: st-home; }
 .st-home__main { display: grid; gap: var(--px-space-5); min-width: 0; }
-.st-home__head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--px-space-6); flex-wrap: wrap; }
-.st-home__head .px-page-header { padding: 0; flex: 1; min-width: 16rem; }
+/* The header (61-page-parts.js): the title block (the subject, the exam's date under it) and beside it one group (the
+   figures, the views, the actions); in a narrow pane the group goes under the title as a whole. The title is never cut. */
+.st-home__head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--px-space-4) var(--px-space-6); flex-wrap: wrap; }
+.st-home__head .px-page-header { padding: 0; flex: 1 1 14rem; min-width: 0; }
+.st-home__head .px-page-header__title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+.st-home__side { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--px-space-3) var(--px-space-5); min-width: 0; }
+.st-home__side > .px-page-header__actions { flex-shrink: 0; }
 .st-home__stats { display: flex; gap: var(--px-space-6); text-align: right; }
 .st-home__statn { font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-home__statw { font-size: var(--px-text-sm); color: var(--px-text-muted); white-space: nowrap; }
@@ -601,6 +606,7 @@ function injectStyles() {
 @container st-home (max-width: 44rem) {
   .st-home__cols { grid-template-columns: 1fr; }
   .st-home__stats { text-align: left; gap: var(--px-space-4); flex-wrap: wrap; }
+  .st-home__side { justify-content: flex-start; flex-basis: 100%; }
 }
 @media (forced-colors: active) {
   .st-home__week--now { background: Highlight; }

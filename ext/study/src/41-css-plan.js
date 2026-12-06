@@ -7,9 +7,12 @@
 // adds it after its own rules); kept apart so each file reads in one sitting.
 
 const ST_CSS_PLAN = `
-/* ── The views as a set, beside the header (61-page-parts.js): the one shown marked by its fill and aria-current. ── */
-.st-views { display: flex; gap: var(--px-space-1); align-items: center; flex-wrap: wrap; }
-.st-views__item[aria-current="page"] { font-weight: 600; }
+/* ── The views as a set, beside the header (61-page-parts.js): one compact segmented control, the one shown marked by its fill and aria-current. ── */
+.st-views { display: inline-flex; align-items: stretch; gap: 0; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); overflow: hidden; flex: none; }
+.st-views__item { border-radius: 0; }
+.st-views__item + .st-views__item { border-left: 1px solid var(--px-border); }
+.st-views__item[aria-current="page"] { font-weight: 600; background: var(--px-accent-faint); color: var(--px-accent-text); }
+@media (forced-colors: active) { .st-views__item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 
 /* ── His own: a task he placed, said in words and by the pin, not by colour alone. ── */
 .st-home__mine { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--px-text-xs); color: var(--px-text-secondary); }

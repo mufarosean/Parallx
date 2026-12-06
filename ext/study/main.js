@@ -13664,8 +13664,13 @@ function injectStyles() {
 .st-home [hidden] { display: none !important; }
 .st-home__in { max-width: 62rem; margin: 0 auto; padding: var(--px-space-8) var(--px-space-8) calc(2 * var(--px-space-8)); display: grid; gap: var(--px-space-5); container-type: inline-size; container-name: st-home; }
 .st-home__main { display: grid; gap: var(--px-space-5); min-width: 0; }
-.st-home__head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--px-space-6); flex-wrap: wrap; }
-.st-home__head .px-page-header { padding: 0; flex: 1; min-width: 16rem; }
+/* The header (61-page-parts.js): the title block (the subject, the exam's date under it) and beside it one group (the
+   figures, the views, the actions); in a narrow pane the group goes under the title as a whole. The title is never cut. */
+.st-home__head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--px-space-4) var(--px-space-6); flex-wrap: wrap; }
+.st-home__head .px-page-header { padding: 0; flex: 1 1 14rem; min-width: 0; }
+.st-home__head .px-page-header__title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+.st-home__side { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--px-space-3) var(--px-space-5); min-width: 0; }
+.st-home__side > .px-page-header__actions { flex-shrink: 0; }
 .st-home__stats { display: flex; gap: var(--px-space-6); text-align: right; }
 .st-home__statn { font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-home__statw { font-size: var(--px-text-sm); color: var(--px-text-muted); white-space: nowrap; }
@@ -13732,6 +13737,7 @@ function injectStyles() {
 @container st-home (max-width: 44rem) {
   .st-home__cols { grid-template-columns: 1fr; }
   .st-home__stats { text-align: left; gap: var(--px-space-4); flex-wrap: wrap; }
+  .st-home__side { justify-content: flex-start; flex-basis: 100%; }
 }
 @media (forced-colors: active) {
   .st-home__week--now { background: Highlight; }
@@ -13750,9 +13756,12 @@ function injectStyles() {
 // adds it after its own rules); kept apart so each file reads in one sitting.
 
 const ST_CSS_PLAN = `
-/* ── The views as a set, beside the header (61-page-parts.js): the one shown marked by its fill and aria-current. ── */
-.st-views { display: flex; gap: var(--px-space-1); align-items: center; flex-wrap: wrap; }
-.st-views__item[aria-current="page"] { font-weight: 600; }
+/* ── The views as a set, beside the header (61-page-parts.js): one compact segmented control, the one shown marked by its fill and aria-current. ── */
+.st-views { display: inline-flex; align-items: stretch; gap: 0; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); overflow: hidden; flex: none; }
+.st-views__item { border-radius: 0; }
+.st-views__item + .st-views__item { border-left: 1px solid var(--px-border); }
+.st-views__item[aria-current="page"] { font-weight: 600; background: var(--px-accent-faint); color: var(--px-accent-text); }
+@media (forced-colors: active) { .st-views__item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 
 /* ── His own: a task he placed, said in words and by the pin, not by colour alone. ── */
 .st-home__mine { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--px-text-xs); color: var(--px-text-secondary); }
@@ -17731,14 +17740,22 @@ function stViewNav(host, p, view, planId, subjectId = 0) {
  */
 function stStudyHead(head, p, o) {
   stHeadRedraw(head, () => {
+    // The title block holds the title and the line under it, never cut; the figures, the views and the actions (Replan…, ⋯)
+    // are one group beside it that goes under it as a whole in a narrow pane.
+    const header = (opts) => {
+      const h = p.ui.createPageHeader(head, { ...opts, front: true });
+      const side = p.block(head, 'st-home__side');
+      return { side, actions: h.querySelector('.px-page-header__actions') };
+    };
     if (!o.plan) {
-      p.ui.createPageHeader(head, { title: o.title || 'Study', front: true, more: o.more || [] });
-      stViewNav(head, p, o.view, 0, o.subject ? o.subject.id : 0);
+      const { side, actions } = header({ title: o.title || 'Study', more: o.more || [] });
+      stViewNav(side, p, o.view, 0, o.subject ? o.subject.id : 0);
+      if (actions) side.appendChild(actions);
       return;
     }
     const line = stHomeExamLine(o.plan, o.today, o.hoursWeek);
-    p.ui.createPageHeader(head, { title: o.subject.name, subtitle: `${o.plan.name} · Exam on ${line.date}`, front: true, secondary: o.secondary || [], more: o.more || [] });
-    const stats = p.block(head, 'st-home__stats');
+    const { side, actions } = header({ title: o.subject.name, subtitle: `Exam on ${line.date}`, secondary: o.secondary || [], more: o.more || [] });
+    const stats = p.block(side, 'st-home__stats');
     const stat = (figure, label) => { const s = p.block(stats, 'st-home__stat'); p.block(s, 'st-home__statn', { text: figure }); p.block(s, 'st-home__statw', { text: label }); };
     if (line.over) stat('Exam day', 'has come');
     else {
@@ -17747,7 +17764,8 @@ function stStudyHead(head, p, o) {
       stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
     }
     stat(stHomeWeekHours(o.hoursWeek), 'this week');
-    stViewNav(head, p, o.view, o.plan.id, o.subject ? o.subject.id : 0);
+    stViewNav(side, p, o.view, o.plan.id, o.subject ? o.subject.id : 0);
+    if (actions) side.appendChild(actions);
   });
 }
 
