@@ -84,6 +84,7 @@ export function fcProgressProvider({ all, onDidChange }) {
     displayName: 'Cards',
     toolId: 'parallx-community.flashcards',
     words: FC_PROGRESS_WORDS,
+    workKinds: ['cards'],
     groups: async () => fcProgressGroups(await all(FC_PROGRESS_SQL)),
     count: async (groups) => fcProgressCount(await all(FC_PROGRESS_SQL), groups),
     onDidChange: (listener) => onDidChange(listener),

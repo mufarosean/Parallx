@@ -45,6 +45,7 @@ export function worksheetProgressProvider(deps: {
     displayName: 'Problems',
     toolId: 'parallx.worksheet',
     words: WORKSHEET_PROGRESS_WORDS,
+    workKinds: ['problems', 'quiz'],
     async groups() {
       return worksheetProgressGroups(await deps.listItems());
     },

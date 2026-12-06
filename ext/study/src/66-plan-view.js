@@ -21,11 +21,11 @@ let _stPlanFocusFor = 0;
 
 /** Open a plan's tab and put the focus in it. */
 async function stOpenPlan(planId) {
-  // A plan the record holds is Home's: its old tab has nothing to read any more.
+  // A place: the core puts the keys on its title. A plan the record holds is drawn there as Home on that plan (renderPlan), until the Plan screen is built.
+  if (stPlacesOn()) return stOpenPane({ view: 'plan', planId: Number(planId) || 0 });
+  // With no places: a plan the record holds is Home's, its old tab has nothing to read any more.
   const kept = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [Number(planId) || 0]).catch(() => null);
   if (kept && Number(kept.imported_at)) return stOpenHome(planId);
-  // A place: the core puts the keys on its title.
-  if (stPlacesOn()) return stOpenPane({ view: 'plan', planId: Number(planId) || 0 });
   _stPlanFocusFor = Number(planId) || 0;
   const opened = await stOpenPane({ view: 'plan', planId: Number(planId) || 0 });
   const page = Array.from(document.querySelectorAll('.st-plan')).find((n) => n.isConnected && n.dataset.planId === String(planId));
@@ -51,7 +51,7 @@ async function stCmdOpenPlan(arg) {
   const named = arg != null && arg !== '' && typeof arg !== 'object';
   const subject = named ? stSubjectsShown().find((s) => s.id === Number(arg) || stSubjectSameName(s.name, arg)) : null;
   if (named && !subject) { await _api.window.showInformationMessage('That subject is not in Study.'); return null; }
-  const all = [..._stPlans.values()].filter((st) => !subject || Number(st.plan.subjectId) === subject.id);
+  const all = stPlansAll().filter((st) => !subject || Number(st.plan.subjectId) === subject.id);
   if (!all.length) { await _api.window.showInformationMessage('No plans yet. New Plan… makes one for a subject.'); return null; }
   if (subject) { const { shown } = stPlansOfSubject(subject.id); if (shown) return stOpenPlan(shown.plan.id); }
   if (all.length === 1) return stOpenPlan(all[0].plan.id);

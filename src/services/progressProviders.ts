@@ -44,6 +44,9 @@ export interface IProgressGroup {
 /** Counts with no group to belong to: a set of groups taken together. */
 export type IProgressCounts = Pick<IProgressGroup, 'total' | 'good' | 'middling' | 'poor'>;
 
+/** The kinds of planned work a provider can hold: problems to work, cards to go through, a quiz of a series it made. */
+export type ProgressWorkKind = 'problems' | 'cards' | 'quiz';
+
 export interface IProgressProvider {
   /** Stable, unique across tools: `<tool>.<store>`. */
   readonly id: string;
@@ -64,6 +67,12 @@ export interface IProgressProvider {
    * adds them.
    */
   count?(groups: readonly string[]): Promise<IProgressCounts> | IProgressCounts;
+  /**
+   * The kinds of planned work its items are. A reader sends a task of a kind
+   * only to a provider that names it here (a task of cards never opens
+   * another tool's problems); a provider that names none is sent no task.
+   */
+  readonly workKinds?: readonly ProgressWorkKind[];
   /** Show the items of these groups in that state where they live, all of them together. Resolves false when it could not. */
   open?(groups: readonly string[], state: ProgressState): Promise<boolean>;
   /**
@@ -78,11 +87,12 @@ export interface IProgressProvider {
  * A piece of planned work, as a reader's plan names it. `what` is the kind of
  * work: 'problems' (these groups' items; `from` to `to` in the provider's own
  * order, numbered from 1, all when there is no range; `count` of them drawn
- * at random instead; `state` only those in that state), or 'quiz' (the
- * `index`-th of a series of `of`, both from 1, that the provider made).
+ * at random instead; `state` only those in that state), 'cards' (these
+ * groups' cards, the same way), or 'quiz' (the `index`-th of a series of
+ * `of`, both from 1, that the provider made).
  */
 export interface IProgressWork {
-  readonly what: 'problems' | 'quiz';
+  readonly what: ProgressWorkKind;
   readonly groups?: readonly string[];
   readonly from?: number;
   readonly to?: number;

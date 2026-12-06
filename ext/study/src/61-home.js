@@ -81,37 +81,37 @@ function stHomeCanOpen(task, has) {
   }
 }
 
-/** What stHomeCanOpen asks of a task, from the day's data. */
-function stHomeHas(data, task) {
+/** The papers a task's work in a tool is of, as the tools' groups are matched ([{ name, also }]): its own paper (by id, else the one its words name), every paper of the subject for mixed and hard problems. */
+function stHomeUnitsOf(task, papers) {
+  const live = (papers || []).filter((p) => !p.removed);
+  if (task.kind === 'mixed' || task.kind === 'hard') return live.map((p) => ({ name: p.name, also: p.alsoCalled }));
+  const named = stTodayTarget(task.title);
+  const paper = (papers || []).find((p) => p.id === Number(task.paperId)) || (named && named.unit ? (papers || []).find((p) => stSubjectSameName(p.name, named.unit)) : null) || null;
+  return paper ? [{ name: paper.name, also: paper.alsoCalled }] : [];
+}
+
+/** What stHomeCanOpen asks of a task, from the day's data: `tool` only when a tool holds work of the task's kind for its paper and can open it. */
+function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
   const paper = data.papers.find((p) => p.id === Number(task.paperId)) || null;
   const files = data.files.get(Number(task.paperId)) || [];
+  const what = ST_WORK_OF_KIND[task.kind] || '';
   return {
     guide: files.some((f) => f.kind === 'guide' && f.path),
     notes: !!(paper && paper.notesPageId) || files.some((f) => f.kind === 'notes' && f.pageId),
-    tool: [..._stProgressProviders.values()].some(({ provider }) => typeof provider.openWork === 'function'),
+    tool: !!what && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
     exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path),
   };
 }
 
 // ── What the commands do ────────────────────────────────────────────────────
 
-/** A tool that opens planned work of this kind: each progress provider with openWork is asked in turn. */
-async function stHomeOpenWork(work) {
-  for (const { provider } of _stProgressProviders.values()) {
-    if (typeof provider.openWork !== 'function') continue;
-    try { if ((await provider.openWork(work)) === true) return true; } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
-  }
-  return false;
-}
-
-/** Open what a task works on: a reading its paper's guide at the task's first page, notes the paper's page, a practice exam its file, problems and the like the tool that holds them. */
+/** Open what a task works on: a reading its paper's guide at the task's first page, notes the paper's page, a practice exam its file, problems, cards and quizzes the tool that holds that kind of work for its paper. */
 async function stHomeOpenTaskNow(task) {
   const plan = await stRecPlan(task.planId);
   if (!plan) return false;
   const named = stTodayTarget(task.title);
   let paper = task.paperId ? await stRecPaper(task.paperId) : null;
   if (!paper && named && named.unit) paper = await stRecPaperByName(plan.subjectId, named.unit);
-  const range = { title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}) };
   switch (task.kind) {
     case 'read': return paper ? stPaperOpen(paper.id, 'guide', '', task.from || (named && named.page) || 1) : false;
     case 'notes': return paper ? stPaperOpen(paper.id, 'notes') : false;
@@ -120,18 +120,10 @@ async function stHomeOpenTaskNow(task) {
       const exams = (await stRecPaperFiles(plan.subjectId, 0)).filter((f) => f.kind === 'exam' && f.path);
       return stPaperOpenFile(exams.find((f) => stSubjectSameName(stUnitStem(f.label), want)) || (exams.length === 1 ? exams[0] : null));
     }
-    case 'quiz': return stHomeOpenWork({ what: 'quiz', index: task.from, of: task.to, title: task.title });
-    case 'problems': case 'cards': return paper ? stPaperOpenTool(paper, '', range) : false;
-    case 'mixed': case 'hard': {
-      // Of every paper of the subject, in whichever tool holds them.
-      const units = (await stRecPapers(plan.subjectId)).map((p) => ({ name: p.name, also: p.alsoCalled }));
-      for (const { provider, groups } of _stProgressProviders.values()) {
-        if (typeof provider.openWork !== 'function') continue;
-        const mine = [...new Set(stProgressMatch(units, groups || []).matched.flat().map((g) => String(g.group ?? '')).filter(Boolean))];
-        if (!mine.length) continue;
-        try { if ((await provider.openWork({ what: 'problems', groups: mine, ...range, ...(task.kind === 'hard' ? { state: 'poor' } : {}) })) === true) return true; } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
-      }
-      return false;
+    case 'quiz': return stWorkOpen('quiz', [], { index: task.from, of: task.to, title: task.title });
+    case 'problems': case 'cards': case 'mixed': case 'hard': {
+      const range = { title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}), ...(task.kind === 'hard' ? { state: 'poor' } : {}) };
+      return stWorkOpen(ST_WORK_OF_KIND[task.kind], stHomeUnitsOf(task, await stRecPapers(plan.subjectId, { removed: true })), range);
     }
     default: return false;
   }
@@ -177,21 +169,12 @@ async function stHomeMoveTask(taskId, to) {
   return true;
 }
 
-/** Remove a task, with a way back for a moment. */
+/** Remove a task, with a way back for a moment: Undo puts it back exactly as it was (stRecTaskRestore). */
 async function stHomeRemoveTask(taskId) {
-  const task = await stRecTask(taskId);
-  if (!task) return false;
-  const at = stDayOrdered(await stRecTasks(task.planId, task.date)).findIndex((t) => t.id === task.id);
-  await stRecTaskRemove(task.id);
-  _api.ui.showUndoToast({
-    message: 'Task removed',
-    undo: async () => {
-      const back = await stRecTaskAdd(task.planId, task.date, { title: task.title, kind: task.kind, paperId: task.paperId, minutes: task.minutesPlanned, from: task.from, to: task.to, count: task.count }, { by: task.placedBy === 'user' ? 'user' : 'study' });
-      if (!back) return;
-      if (at >= 0) await stRecTaskReorder(back.id, at);
-      if (task.doneAt) await stRecTaskTick(back.id, { today: task.doneOn || task.date, minutes: task.minutesDone });
-    },
-  });
+  const kept = await stRecTaskKeep(taskId);
+  if (!kept) return false;
+  await stRecTaskRemove(kept.task.id);
+  _api.ui.showUndoToast({ message: 'Task removed', undo: async () => { await stRecTaskRestore(kept); } });
   return true;
 }
 
@@ -221,7 +204,10 @@ function registerHome(context, token = stActivation()) {
   const id = (v) => (v == null || v === '' ? 0 : Number(v) || 0);
   for (const [name, handler] of [
     ['study.home.tickTask', async (taskId) => (id(taskId) ? !!(await stRecTaskToggle(id(taskId))) : undefined)],
-    ['study.home.taskMinutes', async (taskId, minutes) => (id(taskId) && Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecTaskUpdate(id(taskId), { minutes: Number(minutes) }) : undefined)],
+    // With the minutes: they are set. Without: Home shows the field to type them in.
+    ['study.home.taskMinutes', async (taskId, minutes) => (!id(taskId) ? undefined
+      : minutes === undefined || minutes === null || minutes === '' ? (_stHome.view ? _stHome.view.editMinutes(id(taskId)) : undefined)
+      : Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecTaskUpdate(id(taskId), { minutes: Number(minutes) }) : undefined)],
     ['study.home.moveTask', (taskId, to) => (id(taskId) ? stHomeMoveTask(id(taskId), to) : undefined)],
     ['study.home.openTask', (taskId) => (id(taskId) ? stHomeOpenTask(id(taskId)) : undefined)],
     ['study.home.start', (planId) => stHomeStart(id(planId))],
@@ -296,8 +282,10 @@ async function renderHome(host, route, ctx) {
   let shown = today;
   let strip = null;
   let form = null;
-  let fields = new Map();
-  let listOwned = [];
+  /** The minutes field while he types in one row's: { id, field, button, was, next, off }; null when none is open. */
+  let editing = null;
+  /** A pointer is down on the day's card: its rows are not drawn over until it is let go, so the press lands on what it began on. */
+  let held = false;
   const cards = new Map();
   const keys = new Map();
   /** Draw a part only when what it shows changed: the focus and the scroll stay where they are. */
@@ -316,7 +304,11 @@ async function renderHome(host, route, ctx) {
   ctx.add(reorder);
 
   // ── The parts ──
+  // The header drawn again (the record read, a figure changed): the keys stay on its title when they were there.
+  const titleHeld = () => { const a = document.activeElement; return !!a && a.classList.contains('px-page-header__title') && head.contains(a); };
+  const titleKeep = (was) => { const t = was ? head.querySelector('.px-page-header__title') : null; if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } };
   const drawHead = (line) => {
+    const onTitle = titleHeld();
     head.replaceChildren();
     const more = [
       { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
@@ -331,17 +323,23 @@ async function renderHome(host, route, ctx) {
       else stat(`Week ${line.week.n} of ${line.week.of}`, line.phase || 'no phase');
       stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
     }
-    stat(`${line.done} of ${line.planned} h`, 'this week');
+    stat(stHomeWeekHours(data.hoursWeek), 'this week');
+    titleKeep(onTitle);
   };
 
   const drawWeeks = (w) => {
     weeks.replaceChildren();
-    const line = block(weeks, 'st-home__weeks', { attrs: { role: 'img', 'aria-label': w.label } });
+    // One grid for the bar and the names: a column a week, so each name sits under its own weeks.
+    const grid = block(weeks, 'st-home__weekgrid');
+    grid.style.setProperty('--st-weeks', String(Math.max(1, w.weeks.length)));
+    const line = block(grid, 'st-home__weeks', { attrs: { role: 'img', 'aria-label': w.label } });
     for (const wk of w.weeks) block(line, `st-home__week st-home__week--${wk.state}${wk.rest ? ' st-home__week--rest' : ''}`, { tag: 'span' });
-    const names = block(weeks, 'st-home__phases', { attrs: { role: 'list', 'aria-label': 'Phases of the plan' } });
-    for (const p of w.phases) {
-      const item = block(names, `st-home__phase${p.now ? ' st-home__phase--now' : ''}`, { tag: 'span', text: p.name, attrs: { role: 'listitem', ...(p.now ? { 'aria-current': 'step' } : {}) } });
-      item.style.flexGrow = String(p.weeks);
+    const names = block(grid, 'st-home__phases', { attrs: { role: 'list', 'aria-label': 'Phases of the plan' } });
+    const startOf = (name) => { const p = (data.plan.phases || []).find((x) => x.name === name); return p ? stDayWeekOf(data.plan.start, data.plan.exam, p.start).n : 1; };
+    for (const c of stHomePhaseSpans(w, startOf)) {
+      const cell = block(names, `st-home__phasecell${c.now ? ' st-home__phasecell--now' : ''}`, { tag: 'span', attrs: { role: 'presentation' } });
+      cell.style.gridColumn = `${c.from} / span ${c.span}`;
+      for (const p of c.phases) block(cell, `st-home__phase${p.now ? ' st-home__phase--now' : ''}`, { tag: 'span', text: p.name, attrs: { role: 'listitem', title: p.name, ...(p.now ? { 'aria-current': 'step' } : {}) } });
     }
   };
 
@@ -371,11 +369,60 @@ async function renderHome(host, route, ctx) {
     return true;
   };
 
+  // ── A row's minutes: said as text, a field only while he changes them ──
+  const minutesButton = (taskId) => list.querySelector(`[data-st-key="min:${taskId}"]`);
+  const sayMinutes = (button, minutes) => {
+    const w = stHomeMinutesWords(minutes);
+    const label = button.querySelector('.px-btn__label');
+    if (label && label.textContent !== w.text) label.textContent = w.text;
+    button.setAttribute('aria-label', w.label);
+  };
+  /** Close the field: 'commit' takes what was typed, 'cancel' leaves the minutes; `refocus` puts the keys back on the minutes. */
+  const closeMinutes = (how, refocus) => {
+    const e = editing;
+    if (!e) return;
+    editing = null;
+    e.off();
+    const typed = e.field.input.value.trim();
+    const n = typed === '' ? 0 : Number(typed);
+    const take = how === 'commit' && Number.isFinite(n) && n >= 0 && n <= 1440 && Math.round(n) !== e.was;
+    e.field.dispose();
+    e.button.hidden = false;
+    if (take) {
+      // Said at once, in place: the row is not drawn again for it, so a press that follows lands where it was aimed.
+      sayMinutes(e.button, n);
+      keys.set('mins', '');
+      run('study.home.taskMinutes', e.id, Math.round(n));
+    }
+    if (refocus && e.button.isConnected) e.button.focus();
+  };
+  const editMinutes = (taskId) => {
+    const button = minutesButton(taskId);
+    const row = button ? button.closest('.st-home__task') : null;
+    const r = data && data.state === 'plan' ? stHomeRows(data.tasksByDate.get(shown) || []).find((x) => x.task.id === taskId) : null;
+    if (!button || !row || !r) return false;
+    if (editing && editing.id === taskId) { editing.field.focus(); return true; }
+    closeMinutes('commit', false);
+    const field = ui.createNumberField(null, {
+      id: `study.home.minutes.${taskId}`, label: `Minutes for ${r.task.title}`, value: r.minutes, min: 0, max: 1440, step: 5, unit: 'min',
+      hint: r.done ? 'The minutes it took. Enter sets them, Escape leaves them.' : 'The minutes it is planned at. Enter sets them, Escape leaves them.',
+      onSubmit: () => closeMinutes('commit', true),
+    });
+    field.element.classList.add('st-home__mins');
+    row.insertBefore(field.element, button);
+    button.hidden = true;
+    const onKey = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMinutes('cancel', true); } };
+    const onBlur = () => { if (editing && editing.field === field) closeMinutes('commit', false); };
+    field.input.addEventListener('keydown', onKey);
+    field.input.addEventListener('blur', onBlur);
+    editing = { id: taskId, field, button, was: r.minutes, off: () => { field.input.removeEventListener('keydown', onKey); field.input.removeEventListener('blur', onBlur); } };
+    field.focus();
+    return true;
+  };
+
   const drawList = (rows) => {
-    const held = focusKey();
-    for (const d of listOwned) { try { d.dispose(); } catch { /* gone */ } }
-    listOwned = [];
-    fields = new Map();
+    const heldKey = focusKey();
+    if (editing) { const e = editing; editing = null; e.off(); e.field.dispose(); }
     list.replaceChildren();
     for (const r of rows) {
       const t = r.task;
@@ -387,15 +434,11 @@ async function renderHome(host, route, ctx) {
       tick.classList.add('st-home__tick');
       tick.setAttribute('data-st-key', `tick:${t.id}`);
       block(row, 'st-home__words', { tag: 'span', text: t.title });
-      const mins = ui.createNumberField(row, {
-        id: `study.home.minutes.${t.id}`, label: `Minutes for ${t.title}`, value: r.minutes, min: 0, max: 1440, step: 5, unit: 'min',
-        hint: r.done ? 'The minutes it took.' : 'The minutes it is planned at.',
-        onChange: (n) => run('study.home.taskMinutes', t.id, n === null ? 0 : n),
-      });
-      mins.element.classList.add('st-home__mins');
-      mins.element.setAttribute('data-st-key', `min:${t.id}`);
-      fields.set(t.id, mins);
-      listOwned.push(mins);
+      // The minutes as text; pressing them (or Change Minutes in the row's menu) shows the field.
+      const mins = ui.createButton(row, { id: `study.home.minutes.show.${t.id}`, label: stHomeMinutesWords(r.minutes).text, icon: 'clock', kind: 'ghost', size: 'sm', title: r.done ? `The minutes "${t.title}" took. Press to change them.` : `The minutes "${t.title}" is planned at. Press to change them.`, command: 'study.home.taskMinutes', args: [t.id] });
+      mins.classList.add('st-home__minsbtn');
+      mins.setAttribute('data-st-key', `min:${t.id}`);
+      sayMinutes(mins, r.minutes);
       if (start) {
         const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: 'primary', size: 'sm', title: `Open what "${t.title}" works on.`, command: 'study.home.openTask', args: [t.id] });
         go.setAttribute('aria-label', `Start: ${t.title}`);
@@ -407,7 +450,15 @@ async function renderHome(host, route, ctx) {
     }
     list.hidden = !rows.length;
     reorder.refresh();
-    if (held && !card.contains(document.activeElement)) { if (!focusOn(held)) focusOn('add'); }
+    if (heldKey && !card.contains(document.activeElement)) { if (!focusOn(heldKey)) focusOn('add'); }
+  };
+
+  /** The minutes alone changed: each row's are said again where they are, nothing is drawn over. */
+  const drawMinutes = (rows) => {
+    for (const r of rows) {
+      const button = minutesButton(r.task.id);
+      if (button && !(editing && editing.id === r.task.id)) sayMinutes(button, r.minutes);
+    }
   };
 
   const drawCarried = (tasks) => {
@@ -463,8 +514,10 @@ async function renderHome(host, route, ctx) {
   };
 
   const drawEmpty = (state) => {
+    const onTitle = titleHeld();
     head.replaceChildren();
     ui.createPageHeader(head, { title: 'Study', front: true });
+    titleKeep(onTitle);
     empty.replaceChildren();
     const words = state === 'noSubject' ? 'No subject yet. A subject holds an exam\'s papers and your work on them.'
       : state === 'waiting' ? 'Reading the plan…'
@@ -535,7 +588,8 @@ async function renderHome(host, route, ctx) {
     const tomorrow = stPlanAddDays(today, 1);
     const items = [
       ...(stHomeCanOpen(task, stHomeHas(data, task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id) }] : []),
-      { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { const f = fields.get(task.id); if (f && !ctx.disposed()) f.focus(); }, 60); } },
+      // After the menu has closed and given the keys back to its button.
+      { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { if (!ctx.disposed()) run('study.home.taskMinutes', task.id); }, 60); } },
       { separator: true },
       ...reorder.menuItems(row),
       { separator: true },
@@ -579,11 +633,14 @@ async function renderHome(host, route, ctx) {
     part('dayline', [shown, today, eff, stHomeDayLine(eff, tasks, today)], () => drawDayline(eff, tasks));
     const paperIds = stHomePapersOfDay(eff, tasks);
     part('papers', paperIds, () => drawPapers(paperIds));
-    // A field he is typing in is not drawn over: the rows wait for it.
-    const a = document.activeElement;
-    const typing = [...fields.values()].some((f) => f.input === a && a.value.trim() !== (f.value === null ? '' : String(f.value)));
+    // The rows are not drawn over while he types minutes in one, nor while a press on the card is still down
+    // (the press would end on a row that is no longer the one it began on): they wait, and are drawn when it ends.
+    const typing = !!editing && document.activeElement === editing.field.input && editing.field.input.value.trim() !== String(editing.was);
     if (typing) schedule(600);
-    else part('list', [shown, rows.map((r) => [r.task.id, r.task.title, r.done, r.minutes, r.next && stHomeCanOpen(r.task, stHomeHas(data, r.task))])], () => drawList(rows));
+    else if (!held) {
+      part('list', [shown, rows.map((r) => [r.task.id, r.task.title, r.done, r.next && stHomeCanOpen(r.task, stHomeHas(data, r.task))])], () => { keys.delete('mins'); drawList(rows); });
+      part('mins', rows.map((r) => [r.task.id, r.minutes]), () => drawMinutes(rows));
+    }
     const offWords = eff.off && !tasks.length ? (eff.breakName ? `A day off: ${eff.breakName}. Nothing is planned.` : 'A day off. Nothing is planned.') : !tasks.length ? 'No tasks on this day yet.' : '';
     part('none', offWords, () => { none.textContent = offWords; none.hidden = !offWords; });
     const carried = isToday ? data.carried : [];
@@ -613,7 +670,15 @@ async function renderHome(host, route, ctx) {
     timer = setTimeout(() => { if (!ctx.disposed()) void load(); }, delay);
   }
 
-  const view = { openForm, commit, cancel: () => { closeForm(true); return true; }, menu, planId: () => (data && data.plan ? data.plan.id : 0), ready: () => !!data };
+  // A press on the card: its rows stay as they are until it is let go, then what waited is drawn.
+  const onDown = () => { held = true; };
+  const onUp = () => { if (!held) return; held = false; setTimeout(() => { if (!ctx.disposed()) draw(); }, 0); };
+  card.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('pointerup', onUp, true);
+  document.addEventListener('pointercancel', onUp, true);
+  ctx.add({ dispose: () => { card.removeEventListener('pointerdown', onDown, true); document.removeEventListener('pointerup', onUp, true); document.removeEventListener('pointercancel', onUp, true); } });
+
+  const view = { openForm, commit, cancel: () => { closeForm(true); return true; }, menu, editMinutes, planId: () => (data && data.plan ? data.plan.id : 0), ready: () => !!data };
   _stHome.view = view;
   // The tools' reports ("So far", a task's Start) are read once something shows them.
   stProgressWant();
@@ -622,7 +687,7 @@ async function renderHome(host, route, ctx) {
     dispose: () => {
       clearTimeout(timer);
       for (const off of offs) stOff(off);
-      for (const d of listOwned) { try { d.dispose(); } catch { /* gone */ } }
+      if (editing) { const e = editing; editing = null; e.off(); e.field.dispose(); }
       for (const c of cards.values()) c.dispose();
       closeForm(false);
       if (_stHome.view === view) _stHome.view = null;

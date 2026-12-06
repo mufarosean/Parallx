@@ -253,9 +253,16 @@ describe('databases in the Trash or gone', () => {
     // The three from before as they were left (the moved one ticked on the record, not replaced by the plan's line), and the plan's other days.
     expect(tasks.map((x) => [x.date, x.title, x.done])).toEqual([
       ['2027-01-03', 'Old thing', 1], ['2027-01-04', 'Read Mack (1994), pages 1 to 2', 1],
-      ['2027-01-06', 'Read Mack (1994), pages 5 to 6', 0], ['2027-01-06', 'Read Mack (1994)', 1],
+      ['2027-01-06', 'Read Mack (1994), pages 5 to 6', 0], ['2027-01-06', 'Read Mack (1994), pages 3 to 4', 1],
       ['2027-01-07', 'Read Mack (1994), pages 7 to 8', 0], ['2027-01-11', 'Read Venter (1998), pages 1 to 2', 0], ['2027-01-14', 'Read Venter (1998), pages 3 to 4', 0],
     ]);
+    // The moved one was known only by what it was; the plan's line now gives it its pages and its minutes, and his day, his tick and its 15 minutes stand.
+    const upgraded = h.one("SELECT title, target_from, target_to, minutes_planned, minutes_done, date, carried_from, placed_by, pinned, done_on, phase_id > 0 AS phased FROM st_tasks WHERE carried_from = '2027-01-05'");
+    expect(upgraded).toEqual({ title: 'Read Mack (1994), pages 3 to 4', target_from: 3, target_to: 4, minutes_planned: 120, minutes_done: 15, date: '2027-01-06', carried_from: '2027-01-05', placed_by: 'user', pinned: 1, done_on: TODAY, phased: 1 });
+    // A third run changes nothing more.
+    const settled = JSON.stringify(h.dump());
+    await h.run();
+    expect(JSON.stringify(h.dump())).toBe(settled);
     // Each tick has one row in the log, and his evening has come over now.
     expect(h.all('SELECT day, source, minutes FROM st_work_log ORDER BY day, id')).toEqual([
       { day: '2027-01-02', source: 'manual', minutes: 50 }, { day: '2027-01-03', source: 'study:tasks', minutes: 20 }, { day: '2027-01-04', source: 'study:tasks', minutes: 35 }, { day: TODAY, source: 'study:tasks', minutes: 15 },

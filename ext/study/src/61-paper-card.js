@@ -79,20 +79,62 @@ async function stPaperOpenFile(file, page = 0) {
   return true;
 }
 
+/** The kind of planned work a task of each kind is, as the progress seam names it. */
+const ST_WORK_OF_KIND = { problems: 'problems', mixed: 'problems', hard: 'problems', cards: 'cards', quiz: 'quiz' };
+
 /**
- * Open a tool on a paper's work: the provider's openWork with the paper's
- * groups (and what a task adds: a range, a count, the hard ones), else its
- * open on the items not yet done. `providerId` left out: each provider in
- * turn. Resolves false when no tool took it.
+ * The tools that hold a kind of planned work ('problems', 'cards', 'quiz')
+ * for these papers ([{ name, also }]): [{ id, provider, groups: [the
+ * provider's keys] }]. A tool is one only when it says it holds that kind
+ * (its provider's workKinds) and reports items in a group that is one of the
+ * papers'; a quiz is a series of the tool's own, of no paper. `providers`
+ * are the tools' reports ([{ provider, groups }]).
  */
-async function stPaperOpenTool(paper, providerId = '', more = {}) {
+function stWorkHolders(what, units, providers) {
+  const out = [];
+  for (const { provider, groups } of providers || []) {
+    if (!provider || !Array.isArray(provider.workKinds) || !provider.workKinds.includes(what)) continue;
+    if (what === 'quiz') { out.push({ id: String(provider.id), provider, groups: [] }); continue; }
+    const mine = stProgressMatch(units || [], groups || []).matched.flat().filter((g) => stProgressCountsOf(g).reduce((a, n) => a + n, 0) > 0);
+    const keys = [...new Set(mine.map((g) => String(g.group ?? '')).filter(Boolean))];
+    if (keys.length) out.push({ id: String(provider.id), provider, groups: keys });
+  }
+  return out;
+}
+
+/** Can one of these holders open the work: by openWork, or (not a quiz) by showing its groups. */
+const stWorkCanOpen = (what, holders) => holders.some((h) => typeof h.provider.openWork === 'function' || (what !== 'quiz' && typeof h.provider.open === 'function'));
+
+/**
+ * Open planned work of a kind on these papers in the tool that holds it:
+ * its openWork with the groups and what the task adds (`more`: a range, a
+ * count, a state, the title), else its open on those groups. Each holder in
+ * turn; resolves false when none took it.
+ */
+async function stWorkOpen(what, units, more = {}, providers = [..._stProgressProviders.values()]) {
+  for (const { provider, groups } of stWorkHolders(what, units, providers)) {
+    try {
+      if (typeof provider.openWork === 'function' && (await provider.openWork({ what, ...(groups.length ? { groups } : {}), ...more })) === true) return true;
+      if (what !== 'quiz' && typeof provider.open === 'function' && (await provider.open(groups, more.state || 'rest')) !== false) return true;
+    } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
+  }
+  return false;
+}
+
+/**
+ * A paper's door into a tool (`providerId`): the tool's openWork with the
+ * paper's groups, as the kind of work the tool says it holds, else its open
+ * on the items not yet done. Resolves false when the tool did not take it.
+ */
+async function stPaperOpenTool(paper, providerId = '') {
   for (const [id, { provider, groups }] of _stProgressProviders) {
     if (providerId && id !== String(providerId)) continue;
     const mine = [...new Set(stPaperGroups(paper, groups).map((g) => String(g.group ?? '')).filter(Boolean))];
     if (!mine.length) continue;
+    const what = (Array.isArray(provider.workKinds) ? provider.workKinds : []).find((k) => k !== 'quiz') || '';
     try {
-      if (typeof provider.openWork === 'function' && (await provider.openWork({ what: 'problems', groups: mine, title: paper.name, ...more })) === true) return true;
-      if (typeof provider.open === 'function' && !Object.keys(more).length && (await provider.open(mine, 'rest')) !== false) return true;
+      if (what && typeof provider.openWork === 'function' && (await provider.openWork({ what, groups: mine, title: paper.name })) === true) return true;
+      if (typeof provider.open === 'function' && (await provider.open(mine, 'rest')) !== false) return true;
     } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
   }
   return false;

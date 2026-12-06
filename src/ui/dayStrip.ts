@@ -5,7 +5,8 @@
 // page shows. Left and Right (Home, End) move between the days, one of them
 // is in the Tab order, Enter or Space shows the day the focus is on. Each
 // day's whole name is spoken in full (`label`); the day that is today is
-// marked in its type and says so in its name.
+// marked by more than colour (its name underlined), is aria-current="date"
+// and says so in its name.
 
 import { declareControl, type IKitControlDeclaration } from './kit.js';
 import { createBlock } from './block.js';
@@ -74,6 +75,7 @@ export function createDayStrip(container: HTMLElement | null | undefined, option
       btn.type = 'button';
       btn.className = `px-day-strip__day${day.off ? ' px-day-strip__day--off' : ''}${day.today ? ' px-day-strip__day--today' : ''}`;
       btn.dataset.value = day.value;
+      if (day.today) btn.setAttribute('aria-current', 'date');
       btn.setAttribute('aria-label', day.label);
       btn.title = day.label;
       const head = createBlock(btn, 'span', { className: 'px-day-strip__head' });

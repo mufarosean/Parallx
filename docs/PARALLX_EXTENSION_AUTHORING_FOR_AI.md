@@ -312,6 +312,7 @@ api.commands.getCommands()                       // → Promise<string[]>
 ```js
 api.views.registerViewProvider(viewId, { createView(container) { /* return IDisposable */ } })
 api.views.setBadge(containerId, { count: 3 })   // or { dot: true } or undefined
+api.views.onDidPressContainer(containerId, () => {})   // the person's own press of the container's icon; returns IDisposable
 ```
 
 `createView(container)` receives a real `HTMLElement`. Append children to it. Return a disposable that cleans up listeners.

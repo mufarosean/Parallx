@@ -591,20 +591,41 @@ function createSidebarView(container) {
 
   void paint();
 
-  // Study opened from the activity bar: Home comes to the front. The sidebar coming into view under his own
-  // press is that moment; the app's start, which restores what was open, is not (nothing was pressed).
-  const landing = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
-    if (state.disposed || !entries.some((e) => e.isIntersecting)) return;
-    if (typeof navigator !== 'undefined' && navigator.userActivation && navigator.userActivation.isActive) void stOpenHome();
-  }) : null;
-  if (landing) landing.observe(root);
-
   return {
     dispose() {
       state.disposed = true;
-      if (landing) landing.disconnect();
       stOff(offData); stOff(offSession); stOff(offProgress); stOff(offRoute); newDay.dispose(); marks.dispose();
       root.remove();
     },
   };
+}
+
+// ── Landing: Study's icon in the activity bar opens Home ────────────────────
+
+/** Study's view container, as the manifest names it. */
+const ST_CONTAINER = 'study-container';
+
+/** Is this editor a tab of Study's: its place tab, a session, a sheet? */
+const stIsStudyEditor = (id) => /:(?:study|study-place):/.test(String(id || ''));
+
+/**
+ * Does his press of Study's icon in the activity bar bring Home to the
+ * front? Not while Study is already what he is in: a sheet of Study's on
+ * screen (`sheet`), or a tab of Study's in front (`activeEditor`, its id).
+ * Nothing but that press asks: the column coming into view, a command and
+ * the app's start open nothing.
+ */
+function stLandsOnHome({ sheet, activeEditor }) {
+  return !sheet && !stIsStudyEditor(activeEditor);
+}
+
+/** For this activation: his press of Study's icon opens Home (stLandsOnHome). */
+function registerLanding(context) {
+  if (!_api.views || typeof _api.views.onDidPressContainer !== 'function') return;
+  context.subscriptions.push(_api.views.onDidPressContainer(ST_CONTAINER, () => {
+    let activeEditor = '';
+    try { const a = ((_api.editors && _api.editors.openEditors) || []).find((x) => x.isActive); activeEditor = a ? String(a.id || '') : ''; } catch { activeEditor = ''; }
+    const sheet = Array.from(document.querySelectorAll('.st-sheet, .st-root [role="dialog"]')).some((n) => n.getClientRects().length > 0);
+    if (stLandsOnHome({ sheet, activeEditor })) void stOpenHome();
+  }));
 }

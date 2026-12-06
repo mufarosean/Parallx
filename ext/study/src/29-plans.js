@@ -396,6 +396,7 @@ function stPlanForget(st) {
 /** Forget the plans of a subject Study forgets (its pages and databases stay). */
 async function stForgetSubjectPlans(subjectId) {
   for (const st of [..._stPlans.values()]) if (Number(st.plan.subjectId) === Number(subjectId)) stPlanForget(st);
+  for (const st of [..._stRecKept.values()]) if (Number(st.plan.subjectId) === Number(subjectId)) _stRecKept.delete(st.plan.id);
   await db.run('DELETE FROM st_plans WHERE subject_id = ?', [Number(subjectId) || 0]);
 }
 
@@ -408,9 +409,14 @@ function stPlansReset() {
 
 // ── What others ask of a plan ───────────────────────────────────────────────
 
+/** Every plan Study has: the ones followed the old way and the ones the record holds (`kept`: { plan, rules: { exam } } only), each once. */
+function stPlansAll() {
+  return [..._stPlans.values(), ...[..._stRecKept.values()].filter((st) => !_stPlans.has(st.plan.id))];
+}
+
 /** A subject's plans, the soonest exam first; `shown` is the one whose exam has not passed and is soonest. */
 function stPlansOfSubject(subjectId, today = stPlanToday()) {
-  const all = [..._stPlans.values()].filter((st) => Number(st.plan.subjectId) === Number(subjectId));
+  const all = stPlansAll().filter((st) => Number(st.plan.subjectId) === Number(subjectId));
   const exam = (st) => (st.rules && st.rules.exam) || '';
   all.sort((a, b) => (exam(a) || '9999') < (exam(b) || '9999') ? -1 : (exam(a) || '9999') > (exam(b) || '9999') ? 1 : a.plan.id - b.plan.id);
   const shown = all.find((st) => exam(st) && exam(st) >= today) || null;

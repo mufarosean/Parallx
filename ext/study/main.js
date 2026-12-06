@@ -4593,6 +4593,46 @@ function stHomeExamLine(plan, today, hoursWeek) {
   };
 }
 
+/** The hours of this week as the page says them: "50 min of 12 h", "1 h 30 min of 12 h", "0 h of 12 h" (`hoursWeek`: { done, planned } in hours). */
+function stHomeWeekHours(hoursWeek) {
+  const minutes = Math.round((Number(hoursWeek && hoursWeek.done) || 0) * 60);
+  return `${minutes > 0 ? stWorkTimeWords(minutes) : '0 h'} of ${stHomeNum(hoursWeek ? hoursWeek.planned : 0)} h`;
+}
+
+/** A task's minutes as its row says them: { text ("45 min"), label (what the button is called: "45 minutes, change") }. */
+function stHomeMinutesWords(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  return { text: `${m} min`, label: `${m} ${m === 1 ? 'minute' : 'minutes'}, change` };
+}
+
+/**
+ * Where the phases' names go under the line of weeks (`w`: what stHomeWeeks
+ * gives): [{ from (the first week, 1 first), span (how many weeks), now (the
+ * current phase is one of them), phases: [{ name, now }] }] in the order of
+ * the weeks, so a name sits under its own weeks. A phase that is no week's
+ * own (shorter than a week, inside another's) is named beside the phase of
+ * the week `fallback(name)` says it starts in, under that week when it is
+ * nobody's.
+ */
+function stHomePhaseSpans(w, fallback = () => 1) {
+  const weeks = w.weeks || [];
+  const cells = [];
+  const late = [];
+  for (const p of w.phases || []) {
+    const mine = weeks.map((wk, i) => (wk.phase === p.name ? i + 1 : 0)).filter(Boolean);
+    if (mine.length) cells.push({ from: mine[0], span: mine[mine.length - 1] - mine[0] + 1, now: !!p.now, phases: [{ name: p.name, now: !!p.now }] });
+    else late.push(p);
+  }
+  for (const p of late) {
+    const at = Math.max(1, Math.min(weeks.length || 1, Number(fallback(p.name)) || 1));
+    let cell = cells.find((c) => at >= c.from && at < c.from + c.span);
+    if (!cell) { cell = { from: at, span: 1, now: false, phases: [] }; cells.push(cell); }
+    cell.phases.push({ name: p.name, now: !!p.now });
+    cell.now = cell.now || !!p.now;
+  }
+  return cells.sort((x, y) => x.from - y.from);
+}
+
 /**
  * The line of weeks to the exam: { label (for a screen reader), weeks: [{ n,
  * state: 'past' | 'now' | 'next', phase, rest (no day of it has hours) }],
@@ -6583,6 +6623,26 @@ function stRecImportTaskOp(planId, t) {
   };
 }
 
+/**
+ * The statement that brings a task taken from its tick or move alone
+ * (`stub`: what that run wrote) up to what the plan says of it (`full`), or
+ * null when nothing is to change. Only its words, kind, paper, range,
+ * planned minutes and phase, and each only while the row (`was`) still holds
+ * what the stub gave it: his day, his order, his tick and its minutes, and
+ * anything he changed since are not touched.
+ */
+function stRecImportUpgradeOp(planId, was, stub, full) {
+  const want = { title: [stub.title, full.title], kind: [stub.kind, full.kind], target_from: [stub.from, full.from], target_to: [stub.to, full.to], target_count: [stub.count, full.count], minutes_planned: [stub.minutes, full.minutes] };
+  const cols = Object.keys(want).filter((k) => String(was[k]) === String(want[k][0]) && String(want[k][0]) !== String(want[k][1]));
+  const sets = cols.map((k) => `${k} = ?`);
+  const params = cols.map((k) => want[k][1]);
+  // The paper and the phase the stub could not name.
+  if (!Number(was.paper_id) && full.paperId) { sets.push('paper_id = ?'); params.push(full.paperId); }
+  if (!Number(was.phase_id) && full.phase) { sets.push('phase_id = COALESCE((SELECT id FROM st_plan_phases WHERE plan_id = ? AND name = ? ORDER BY ord, id LIMIT 1), 0)'); params.push(planId, full.phase); }
+  if (!sets.length) return null;
+  return { sql: `UPDATE st_tasks SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`, params: [...params, stNow(), was.id] };
+}
+
 /** A ticked task's row in the work log, for a task just imported: the row carried from the Work Log when there is one (given the task's slot), else one made from the tick. */
 function stRecImportTickOps(planId, subjectId, t) {
   const slot = `task:${t.legacy}`;
@@ -6657,6 +6717,20 @@ async function stRecImportPlan(row, token, today = stPlanToday(), quiet = 0) {
     tasks.push(taskOf(stDayWordsOfId(m.task), m.date, legacy, 0, 500 + tasks.length, ''));
   }
   const ops = tasks.map((t) => stRecImportTaskOp(planId, t));
+  // A task an earlier, partial run took from its tick or its move alone (the plan could not be read then): what the plan
+  // says of it now is filled in where the row still says what that run wrote. His tick, his day and anything changed since stay.
+  if (ok) {
+    const have = new Map((await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND legacy_key <> ''", [planId])).map((r) => [r.legacy_key, r]));
+    for (const t of tasks) {
+      const was = have.get(t.legacy);
+      const mark = marks.get(t.legacy) || null;
+      const move = moves.get(t.legacy) || null;
+      if (!was || (!mark && !move)) continue;
+      const stub = mark ? taskOf(String(mark.words || '') || stDayWordsOfId(mark.task), mark.date, t.legacy, Number(mark.minutes) || 0, 0, '') : taskOf(stDayWordsOfId(move.task), move.date, t.legacy, 0, 0, '');
+      const op = stRecImportUpgradeOp(planId, was, stub, t);
+      if (op) ops.push(op);
+    }
+  }
   for (const t of tasks) if (t.doneAt && subjectId) ops.push(...stRecImportTickOps(planId, subjectId, t));
   if (!ok) {
     const reason = !door ? 'This version of Parallx has no canvas databases to read.' : live.problem || 'Its dates make no plan yet.';
@@ -6696,6 +6770,7 @@ async function stRecImportPlan(row, token, today = stPlanToday(), quiet = 0) {
   if (!again || Number(again.imported_at)) return 'done';
   await db.runAll([...head, ...ops, ...tail]);
   // The record's from here on: the old plan is no longer followed, so nothing writes its databases again.
+  await stRecKeptRead();
   if (_stPlans.get(planId) === live) { stPlanForget(live); _emitDataChanged(); }
   return 'imported';
 }
@@ -6725,6 +6800,8 @@ async function stRecordImport(token = stActivation(), { today = stPlanToday(), q
     if (state === 'waiting') waiting = true;
     if (state === 'partial') { partial.push(`plan:${row.id}`); changed = true; }
   }
+  // The plans the record holds, for the column and the menus (read at the app's start too, when nothing is imported).
+  if ((await stRecKeptRead()) && stIsCurrent(token)) _emitDataChanged();
   if (changed && stIsCurrent(token)) stRecordChanged('import');
   return { changed, partial, waiting };
 }
@@ -6761,6 +6838,7 @@ function stRecordImportReset() {
   _stRecImport.timer = 0;
   _stRecImport.waits = 0;
   _stRecImport.chain = Promise.resolve();
+  _stRecKept.clear();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -6946,6 +7024,24 @@ async function stRecPlans() {
   const out = [];
   for (const r of rows) { const p = await stRecPlan(r.id); if (p) out.push(p); }
   return out;
+}
+
+/**
+ * The plans the record holds, as last read: id → { plan: { id, subjectId,
+ * name }, rules: { exam }, kept: true }, in the shape 29-plans.js gives a
+ * plan it follows, for what is asked without waiting (a tab's name, the
+ * column's row, a menu). stRecKeptRead brings it up to date.
+ */
+const _stRecKept = new Map();
+
+/** Read the plans the record holds into _stRecKept; resolves whether anything differs. */
+async function stRecKeptRead() {
+  const rows = await db.all("SELECT id, subject_id, name, exam_date FROM st_plans WHERE imported_at > 0 AND start_date <> '' AND exam_date <> '' ORDER BY exam_date, id");
+  const next = rows.map((r) => ({ plan: { id: Number(r.id), subjectId: Number(r.subject_id) || 0, name: String(r.name || '') }, rules: { exam: String(r.exam_date) }, kept: true }));
+  if (JSON.stringify(next) === JSON.stringify([..._stRecKept.values()])) return false;
+  _stRecKept.clear();
+  for (const st of next) _stRecKept.set(st.plan.id, st);
+  return true;
 }
 
 /** The plan of a subject to show on `today`: the soonest whose exam has not passed, else the last one; null with none. */
@@ -7178,6 +7274,51 @@ async function stRecTaskRemove(id) {
   ]);
   stRecordChanged('tasks');
   return true;
+}
+
+/**
+ * A task as its rows are, to put back exactly after Remove: { task (its
+ * st_tasks row, every column), log (its st_work_log rows) }, or null when
+ * there is no such task.
+ */
+async function stRecTaskKeep(id) {
+  const task = await db.get('SELECT * FROM st_tasks WHERE id = ?', [Number(id) || 0]);
+  if (!task) return null;
+  const sid = await stRecSubjectOfPlan(task.plan_id);
+  return { task, log: await db.all('SELECT * FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ?', [sid, ST_REC_TASKS, `task:${task.id}`]) };
+}
+
+/**
+ * Put a removed task back as it was (what stRecTaskKeep read): the same
+ * place, order, minutes, range, who placed it, pinned, where it was carried
+ * from, its tick, and its work-log rows, none of them twice (a row of his
+ * that stayed through Remove is not doubled). Resolves the task, or null
+ * when its plan is gone.
+ */
+async function stRecTaskRestore(kept) {
+  if (!kept || !kept.task) return null;
+  const row = { ...kept.task };
+  if (!(await db.get('SELECT id FROM st_plans WHERE id = ?', [row.plan_id]))) return null;
+  // Its own id again unless a task made meanwhile has it.
+  if (await db.get('SELECT id FROM st_tasks WHERE id = ?', [row.id])) delete row.id;
+  const cols = Object.keys(row);
+  const res = await db.run(`INSERT INTO st_tasks (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, cols.map((k) => row[k]));
+  const id = row.id || Number(res.lastInsertRowid);
+  const slot = `task:${id}`;
+  const ops = [];
+  for (const l of kept.log || []) {
+    const { id: _was, ...rest } = { ...l, slot };
+    const lc = Object.keys(rest);
+    ops.push({
+      sql: `INSERT INTO st_work_log (${lc.join(', ')}) SELECT ${lc.map(() => '?').join(', ')} WHERE NOT EXISTS (SELECT 1 FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ?)`,
+      params: [...lc.map((k) => rest[k]), rest.subject_id, rest.source, slot],
+    });
+  }
+  // A row of his that stayed through Remove under the old id follows the task.
+  if (id !== kept.task.id) ops.unshift({ sql: 'UPDATE OR IGNORE st_work_log SET slot = ? WHERE source = ? AND slot = ?', params: [slot, ST_REC_TASKS, `task:${kept.task.id}`] });
+  if (ops.length) await db.runAll(ops);
+  stRecordChanged('tasks');
+  return stRecTask(id);
 }
 
 // ── The work log ────────────────────────────────────────────────────────────
@@ -9203,6 +9344,7 @@ function stPlanForget(st) {
 /** Forget the plans of a subject Study forgets (its pages and databases stay). */
 async function stForgetSubjectPlans(subjectId) {
   for (const st of [..._stPlans.values()]) if (Number(st.plan.subjectId) === Number(subjectId)) stPlanForget(st);
+  for (const st of [..._stRecKept.values()]) if (Number(st.plan.subjectId) === Number(subjectId)) _stRecKept.delete(st.plan.id);
   await db.run('DELETE FROM st_plans WHERE subject_id = ?', [Number(subjectId) || 0]);
 }
 
@@ -9215,9 +9357,14 @@ function stPlansReset() {
 
 // ── What others ask of a plan ───────────────────────────────────────────────
 
+/** Every plan Study has: the ones followed the old way and the ones the record holds (`kept`: { plan, rules: { exam } } only), each once. */
+function stPlansAll() {
+  return [..._stPlans.values(), ...[..._stRecKept.values()].filter((st) => !_stPlans.has(st.plan.id))];
+}
+
 /** A subject's plans, the soonest exam first; `shown` is the one whose exam has not passed and is soonest. */
 function stPlansOfSubject(subjectId, today = stPlanToday()) {
-  const all = [..._stPlans.values()].filter((st) => Number(st.plan.subjectId) === Number(subjectId));
+  const all = stPlansAll().filter((st) => Number(st.plan.subjectId) === Number(subjectId));
   const exam = (st) => (st.rules && st.rules.exam) || '';
   all.sort((a, b) => (exam(a) || '9999') < (exam(b) || '9999') ? -1 : (exam(a) || '9999') > (exam(b) || '9999') ? 1 : a.plan.id - b.plan.id);
   const shown = all.find((st) => exam(st) && exam(st) >= today) || null;
@@ -13329,13 +13476,18 @@ function injectStyles() {
 .st-home__stats { display: flex; gap: var(--px-space-6); text-align: right; }
 .st-home__statn { font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-home__statw { font-size: var(--px-text-sm); color: var(--px-text-muted); white-space: nowrap; }
-.st-home__weeks { display: flex; gap: 2px; height: 6px; }
-.st-home__week { flex: 1; border-radius: var(--px-radius-full); background: var(--px-bg-inset); }
+.st-home__weekgrid { display: grid; grid-template-columns: repeat(var(--st-weeks, 1), minmax(0, 1fr)); column-gap: 2px; }
+.st-home__weeks, .st-home__phases { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.st-home__weeks { height: 6px; }
+.st-home__week { border-radius: var(--px-radius-full); background: var(--px-bg-inset); }
 .st-home__week--past { background: var(--px-accent-soft); }
 .st-home__week--now { background: var(--px-accent); }
 .st-home__week--rest.st-home__week--next { background: repeating-linear-gradient(-45deg, var(--px-surface-active) 0 3px, transparent 3px 6px); }
-.st-home__phases { display: flex; gap: var(--px-space-2); margin-top: var(--px-space-2); font-size: var(--px-text-xs); color: var(--px-text-muted); }
-.st-home__phase { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-home__phases { margin-top: var(--px-space-1); row-gap: var(--px-space-1); font-size: var(--px-text-xs); color: var(--px-text-muted); }
+.st-home__phasecell { display: flex; gap: var(--px-space-2); min-width: 0; padding-top: var(--px-space-1); border-top: 2px solid transparent; }
+.st-home__phasecell--now { border-top-color: var(--px-accent); }
+.st-home__phase { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-home__phase + .st-home__phase::before { content: "· "; }
 .st-home__phase--now { color: var(--px-accent-text); font-weight: 600; }
 .st-home__cols { display: grid; grid-template-columns: minmax(0, 1fr) 14.5rem; gap: var(--px-space-5); align-items: start; }
 .st-home__day { display: grid; gap: var(--px-space-3); padding: var(--px-space-5); border: 1px solid var(--px-border); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); min-width: 0; }
@@ -13359,6 +13511,7 @@ function injectStyles() {
 .st-home__words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .st-home__task--done .st-home__words { color: var(--px-text-muted); text-decoration: line-through; }
 .st-home__mins { flex: none; }
+.st-home__minsbtn { flex: none; color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
 .st-home__none, .st-home__emptywords { color: var(--px-text-muted); }
 .st-home__form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); padding: var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
 .st-home__formtitle { flex: 1 1 14rem; min-width: 10rem; }
@@ -13988,22 +14141,43 @@ function createSidebarView(container) {
 
   void paint();
 
-  // Study opened from the activity bar: Home comes to the front. The sidebar coming into view under his own
-  // press is that moment; the app's start, which restores what was open, is not (nothing was pressed).
-  const landing = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
-    if (state.disposed || !entries.some((e) => e.isIntersecting)) return;
-    if (typeof navigator !== 'undefined' && navigator.userActivation && navigator.userActivation.isActive) void stOpenHome();
-  }) : null;
-  if (landing) landing.observe(root);
-
   return {
     dispose() {
       state.disposed = true;
-      if (landing) landing.disconnect();
       stOff(offData); stOff(offSession); stOff(offProgress); stOff(offRoute); newDay.dispose(); marks.dispose();
       root.remove();
     },
   };
+}
+
+// ── Landing: Study's icon in the activity bar opens Home ────────────────────
+
+/** Study's view container, as the manifest names it. */
+const ST_CONTAINER = 'study-container';
+
+/** Is this editor a tab of Study's: its place tab, a session, a sheet? */
+const stIsStudyEditor = (id) => /:(?:study|study-place):/.test(String(id || ''));
+
+/**
+ * Does his press of Study's icon in the activity bar bring Home to the
+ * front? Not while Study is already what he is in: a sheet of Study's on
+ * screen (`sheet`), or a tab of Study's in front (`activeEditor`, its id).
+ * Nothing but that press asks: the column coming into view, a command and
+ * the app's start open nothing.
+ */
+function stLandsOnHome({ sheet, activeEditor }) {
+  return !sheet && !stIsStudyEditor(activeEditor);
+}
+
+/** For this activation: his press of Study's icon opens Home (stLandsOnHome). */
+function registerLanding(context) {
+  if (!_api.views || typeof _api.views.onDidPressContainer !== 'function') return;
+  context.subscriptions.push(_api.views.onDidPressContainer(ST_CONTAINER, () => {
+    let activeEditor = '';
+    try { const a = ((_api.editors && _api.editors.openEditors) || []).find((x) => x.isActive); activeEditor = a ? String(a.id || '') : ''; } catch { activeEditor = ''; }
+    const sheet = Array.from(document.querySelectorAll('.st-sheet, .st-root [role="dialog"]')).some((n) => n.getClientRects().length > 0);
+    if (stLandsOnHome({ sheet, activeEditor })) void stOpenHome();
+  }));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -16884,37 +17058,37 @@ function stHomeCanOpen(task, has) {
   }
 }
 
-/** What stHomeCanOpen asks of a task, from the day's data. */
-function stHomeHas(data, task) {
+/** The papers a task's work in a tool is of, as the tools' groups are matched ([{ name, also }]): its own paper (by id, else the one its words name), every paper of the subject for mixed and hard problems. */
+function stHomeUnitsOf(task, papers) {
+  const live = (papers || []).filter((p) => !p.removed);
+  if (task.kind === 'mixed' || task.kind === 'hard') return live.map((p) => ({ name: p.name, also: p.alsoCalled }));
+  const named = stTodayTarget(task.title);
+  const paper = (papers || []).find((p) => p.id === Number(task.paperId)) || (named && named.unit ? (papers || []).find((p) => stSubjectSameName(p.name, named.unit)) : null) || null;
+  return paper ? [{ name: paper.name, also: paper.alsoCalled }] : [];
+}
+
+/** What stHomeCanOpen asks of a task, from the day's data: `tool` only when a tool holds work of the task's kind for its paper and can open it. */
+function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
   const paper = data.papers.find((p) => p.id === Number(task.paperId)) || null;
   const files = data.files.get(Number(task.paperId)) || [];
+  const what = ST_WORK_OF_KIND[task.kind] || '';
   return {
     guide: files.some((f) => f.kind === 'guide' && f.path),
     notes: !!(paper && paper.notesPageId) || files.some((f) => f.kind === 'notes' && f.pageId),
-    tool: [..._stProgressProviders.values()].some(({ provider }) => typeof provider.openWork === 'function'),
+    tool: !!what && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
     exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path),
   };
 }
 
 // ── What the commands do ────────────────────────────────────────────────────
 
-/** A tool that opens planned work of this kind: each progress provider with openWork is asked in turn. */
-async function stHomeOpenWork(work) {
-  for (const { provider } of _stProgressProviders.values()) {
-    if (typeof provider.openWork !== 'function') continue;
-    try { if ((await provider.openWork(work)) === true) return true; } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
-  }
-  return false;
-}
-
-/** Open what a task works on: a reading its paper's guide at the task's first page, notes the paper's page, a practice exam its file, problems and the like the tool that holds them. */
+/** Open what a task works on: a reading its paper's guide at the task's first page, notes the paper's page, a practice exam its file, problems, cards and quizzes the tool that holds that kind of work for its paper. */
 async function stHomeOpenTaskNow(task) {
   const plan = await stRecPlan(task.planId);
   if (!plan) return false;
   const named = stTodayTarget(task.title);
   let paper = task.paperId ? await stRecPaper(task.paperId) : null;
   if (!paper && named && named.unit) paper = await stRecPaperByName(plan.subjectId, named.unit);
-  const range = { title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}) };
   switch (task.kind) {
     case 'read': return paper ? stPaperOpen(paper.id, 'guide', '', task.from || (named && named.page) || 1) : false;
     case 'notes': return paper ? stPaperOpen(paper.id, 'notes') : false;
@@ -16923,18 +17097,10 @@ async function stHomeOpenTaskNow(task) {
       const exams = (await stRecPaperFiles(plan.subjectId, 0)).filter((f) => f.kind === 'exam' && f.path);
       return stPaperOpenFile(exams.find((f) => stSubjectSameName(stUnitStem(f.label), want)) || (exams.length === 1 ? exams[0] : null));
     }
-    case 'quiz': return stHomeOpenWork({ what: 'quiz', index: task.from, of: task.to, title: task.title });
-    case 'problems': case 'cards': return paper ? stPaperOpenTool(paper, '', range) : false;
-    case 'mixed': case 'hard': {
-      // Of every paper of the subject, in whichever tool holds them.
-      const units = (await stRecPapers(plan.subjectId)).map((p) => ({ name: p.name, also: p.alsoCalled }));
-      for (const { provider, groups } of _stProgressProviders.values()) {
-        if (typeof provider.openWork !== 'function') continue;
-        const mine = [...new Set(stProgressMatch(units, groups || []).matched.flat().map((g) => String(g.group ?? '')).filter(Boolean))];
-        if (!mine.length) continue;
-        try { if ((await provider.openWork({ what: 'problems', groups: mine, ...range, ...(task.kind === 'hard' ? { state: 'poor' } : {}) })) === true) return true; } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
-      }
-      return false;
+    case 'quiz': return stWorkOpen('quiz', [], { index: task.from, of: task.to, title: task.title });
+    case 'problems': case 'cards': case 'mixed': case 'hard': {
+      const range = { title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}), ...(task.kind === 'hard' ? { state: 'poor' } : {}) };
+      return stWorkOpen(ST_WORK_OF_KIND[task.kind], stHomeUnitsOf(task, await stRecPapers(plan.subjectId, { removed: true })), range);
     }
     default: return false;
   }
@@ -16980,21 +17146,12 @@ async function stHomeMoveTask(taskId, to) {
   return true;
 }
 
-/** Remove a task, with a way back for a moment. */
+/** Remove a task, with a way back for a moment: Undo puts it back exactly as it was (stRecTaskRestore). */
 async function stHomeRemoveTask(taskId) {
-  const task = await stRecTask(taskId);
-  if (!task) return false;
-  const at = stDayOrdered(await stRecTasks(task.planId, task.date)).findIndex((t) => t.id === task.id);
-  await stRecTaskRemove(task.id);
-  _api.ui.showUndoToast({
-    message: 'Task removed',
-    undo: async () => {
-      const back = await stRecTaskAdd(task.planId, task.date, { title: task.title, kind: task.kind, paperId: task.paperId, minutes: task.minutesPlanned, from: task.from, to: task.to, count: task.count }, { by: task.placedBy === 'user' ? 'user' : 'study' });
-      if (!back) return;
-      if (at >= 0) await stRecTaskReorder(back.id, at);
-      if (task.doneAt) await stRecTaskTick(back.id, { today: task.doneOn || task.date, minutes: task.minutesDone });
-    },
-  });
+  const kept = await stRecTaskKeep(taskId);
+  if (!kept) return false;
+  await stRecTaskRemove(kept.task.id);
+  _api.ui.showUndoToast({ message: 'Task removed', undo: async () => { await stRecTaskRestore(kept); } });
   return true;
 }
 
@@ -17024,7 +17181,10 @@ function registerHome(context, token = stActivation()) {
   const id = (v) => (v == null || v === '' ? 0 : Number(v) || 0);
   for (const [name, handler] of [
     ['study.home.tickTask', async (taskId) => (id(taskId) ? !!(await stRecTaskToggle(id(taskId))) : undefined)],
-    ['study.home.taskMinutes', async (taskId, minutes) => (id(taskId) && Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecTaskUpdate(id(taskId), { minutes: Number(minutes) }) : undefined)],
+    // With the minutes: they are set. Without: Home shows the field to type them in.
+    ['study.home.taskMinutes', async (taskId, minutes) => (!id(taskId) ? undefined
+      : minutes === undefined || minutes === null || minutes === '' ? (_stHome.view ? _stHome.view.editMinutes(id(taskId)) : undefined)
+      : Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecTaskUpdate(id(taskId), { minutes: Number(minutes) }) : undefined)],
     ['study.home.moveTask', (taskId, to) => (id(taskId) ? stHomeMoveTask(id(taskId), to) : undefined)],
     ['study.home.openTask', (taskId) => (id(taskId) ? stHomeOpenTask(id(taskId)) : undefined)],
     ['study.home.start', (planId) => stHomeStart(id(planId))],
@@ -17099,8 +17259,10 @@ async function renderHome(host, route, ctx) {
   let shown = today;
   let strip = null;
   let form = null;
-  let fields = new Map();
-  let listOwned = [];
+  /** The minutes field while he types in one row's: { id, field, button, was, next, off }; null when none is open. */
+  let editing = null;
+  /** A pointer is down on the day's card: its rows are not drawn over until it is let go, so the press lands on what it began on. */
+  let held = false;
   const cards = new Map();
   const keys = new Map();
   /** Draw a part only when what it shows changed: the focus and the scroll stay where they are. */
@@ -17119,7 +17281,11 @@ async function renderHome(host, route, ctx) {
   ctx.add(reorder);
 
   // ── The parts ──
+  // The header drawn again (the record read, a figure changed): the keys stay on its title when they were there.
+  const titleHeld = () => { const a = document.activeElement; return !!a && a.classList.contains('px-page-header__title') && head.contains(a); };
+  const titleKeep = (was) => { const t = was ? head.querySelector('.px-page-header__title') : null; if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } };
   const drawHead = (line) => {
+    const onTitle = titleHeld();
     head.replaceChildren();
     const more = [
       { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
@@ -17134,17 +17300,23 @@ async function renderHome(host, route, ctx) {
       else stat(`Week ${line.week.n} of ${line.week.of}`, line.phase || 'no phase');
       stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
     }
-    stat(`${line.done} of ${line.planned} h`, 'this week');
+    stat(stHomeWeekHours(data.hoursWeek), 'this week');
+    titleKeep(onTitle);
   };
 
   const drawWeeks = (w) => {
     weeks.replaceChildren();
-    const line = block(weeks, 'st-home__weeks', { attrs: { role: 'img', 'aria-label': w.label } });
+    // One grid for the bar and the names: a column a week, so each name sits under its own weeks.
+    const grid = block(weeks, 'st-home__weekgrid');
+    grid.style.setProperty('--st-weeks', String(Math.max(1, w.weeks.length)));
+    const line = block(grid, 'st-home__weeks', { attrs: { role: 'img', 'aria-label': w.label } });
     for (const wk of w.weeks) block(line, `st-home__week st-home__week--${wk.state}${wk.rest ? ' st-home__week--rest' : ''}`, { tag: 'span' });
-    const names = block(weeks, 'st-home__phases', { attrs: { role: 'list', 'aria-label': 'Phases of the plan' } });
-    for (const p of w.phases) {
-      const item = block(names, `st-home__phase${p.now ? ' st-home__phase--now' : ''}`, { tag: 'span', text: p.name, attrs: { role: 'listitem', ...(p.now ? { 'aria-current': 'step' } : {}) } });
-      item.style.flexGrow = String(p.weeks);
+    const names = block(grid, 'st-home__phases', { attrs: { role: 'list', 'aria-label': 'Phases of the plan' } });
+    const startOf = (name) => { const p = (data.plan.phases || []).find((x) => x.name === name); return p ? stDayWeekOf(data.plan.start, data.plan.exam, p.start).n : 1; };
+    for (const c of stHomePhaseSpans(w, startOf)) {
+      const cell = block(names, `st-home__phasecell${c.now ? ' st-home__phasecell--now' : ''}`, { tag: 'span', attrs: { role: 'presentation' } });
+      cell.style.gridColumn = `${c.from} / span ${c.span}`;
+      for (const p of c.phases) block(cell, `st-home__phase${p.now ? ' st-home__phase--now' : ''}`, { tag: 'span', text: p.name, attrs: { role: 'listitem', title: p.name, ...(p.now ? { 'aria-current': 'step' } : {}) } });
     }
   };
 
@@ -17174,11 +17346,60 @@ async function renderHome(host, route, ctx) {
     return true;
   };
 
+  // ── A row's minutes: said as text, a field only while he changes them ──
+  const minutesButton = (taskId) => list.querySelector(`[data-st-key="min:${taskId}"]`);
+  const sayMinutes = (button, minutes) => {
+    const w = stHomeMinutesWords(minutes);
+    const label = button.querySelector('.px-btn__label');
+    if (label && label.textContent !== w.text) label.textContent = w.text;
+    button.setAttribute('aria-label', w.label);
+  };
+  /** Close the field: 'commit' takes what was typed, 'cancel' leaves the minutes; `refocus` puts the keys back on the minutes. */
+  const closeMinutes = (how, refocus) => {
+    const e = editing;
+    if (!e) return;
+    editing = null;
+    e.off();
+    const typed = e.field.input.value.trim();
+    const n = typed === '' ? 0 : Number(typed);
+    const take = how === 'commit' && Number.isFinite(n) && n >= 0 && n <= 1440 && Math.round(n) !== e.was;
+    e.field.dispose();
+    e.button.hidden = false;
+    if (take) {
+      // Said at once, in place: the row is not drawn again for it, so a press that follows lands where it was aimed.
+      sayMinutes(e.button, n);
+      keys.set('mins', '');
+      run('study.home.taskMinutes', e.id, Math.round(n));
+    }
+    if (refocus && e.button.isConnected) e.button.focus();
+  };
+  const editMinutes = (taskId) => {
+    const button = minutesButton(taskId);
+    const row = button ? button.closest('.st-home__task') : null;
+    const r = data && data.state === 'plan' ? stHomeRows(data.tasksByDate.get(shown) || []).find((x) => x.task.id === taskId) : null;
+    if (!button || !row || !r) return false;
+    if (editing && editing.id === taskId) { editing.field.focus(); return true; }
+    closeMinutes('commit', false);
+    const field = ui.createNumberField(null, {
+      id: `study.home.minutes.${taskId}`, label: `Minutes for ${r.task.title}`, value: r.minutes, min: 0, max: 1440, step: 5, unit: 'min',
+      hint: r.done ? 'The minutes it took. Enter sets them, Escape leaves them.' : 'The minutes it is planned at. Enter sets them, Escape leaves them.',
+      onSubmit: () => closeMinutes('commit', true),
+    });
+    field.element.classList.add('st-home__mins');
+    row.insertBefore(field.element, button);
+    button.hidden = true;
+    const onKey = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMinutes('cancel', true); } };
+    const onBlur = () => { if (editing && editing.field === field) closeMinutes('commit', false); };
+    field.input.addEventListener('keydown', onKey);
+    field.input.addEventListener('blur', onBlur);
+    editing = { id: taskId, field, button, was: r.minutes, off: () => { field.input.removeEventListener('keydown', onKey); field.input.removeEventListener('blur', onBlur); } };
+    field.focus();
+    return true;
+  };
+
   const drawList = (rows) => {
-    const held = focusKey();
-    for (const d of listOwned) { try { d.dispose(); } catch { /* gone */ } }
-    listOwned = [];
-    fields = new Map();
+    const heldKey = focusKey();
+    if (editing) { const e = editing; editing = null; e.off(); e.field.dispose(); }
     list.replaceChildren();
     for (const r of rows) {
       const t = r.task;
@@ -17190,15 +17411,11 @@ async function renderHome(host, route, ctx) {
       tick.classList.add('st-home__tick');
       tick.setAttribute('data-st-key', `tick:${t.id}`);
       block(row, 'st-home__words', { tag: 'span', text: t.title });
-      const mins = ui.createNumberField(row, {
-        id: `study.home.minutes.${t.id}`, label: `Minutes for ${t.title}`, value: r.minutes, min: 0, max: 1440, step: 5, unit: 'min',
-        hint: r.done ? 'The minutes it took.' : 'The minutes it is planned at.',
-        onChange: (n) => run('study.home.taskMinutes', t.id, n === null ? 0 : n),
-      });
-      mins.element.classList.add('st-home__mins');
-      mins.element.setAttribute('data-st-key', `min:${t.id}`);
-      fields.set(t.id, mins);
-      listOwned.push(mins);
+      // The minutes as text; pressing them (or Change Minutes in the row's menu) shows the field.
+      const mins = ui.createButton(row, { id: `study.home.minutes.show.${t.id}`, label: stHomeMinutesWords(r.minutes).text, icon: 'clock', kind: 'ghost', size: 'sm', title: r.done ? `The minutes "${t.title}" took. Press to change them.` : `The minutes "${t.title}" is planned at. Press to change them.`, command: 'study.home.taskMinutes', args: [t.id] });
+      mins.classList.add('st-home__minsbtn');
+      mins.setAttribute('data-st-key', `min:${t.id}`);
+      sayMinutes(mins, r.minutes);
       if (start) {
         const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: 'primary', size: 'sm', title: `Open what "${t.title}" works on.`, command: 'study.home.openTask', args: [t.id] });
         go.setAttribute('aria-label', `Start: ${t.title}`);
@@ -17210,7 +17427,15 @@ async function renderHome(host, route, ctx) {
     }
     list.hidden = !rows.length;
     reorder.refresh();
-    if (held && !card.contains(document.activeElement)) { if (!focusOn(held)) focusOn('add'); }
+    if (heldKey && !card.contains(document.activeElement)) { if (!focusOn(heldKey)) focusOn('add'); }
+  };
+
+  /** The minutes alone changed: each row's are said again where they are, nothing is drawn over. */
+  const drawMinutes = (rows) => {
+    for (const r of rows) {
+      const button = minutesButton(r.task.id);
+      if (button && !(editing && editing.id === r.task.id)) sayMinutes(button, r.minutes);
+    }
   };
 
   const drawCarried = (tasks) => {
@@ -17266,8 +17491,10 @@ async function renderHome(host, route, ctx) {
   };
 
   const drawEmpty = (state) => {
+    const onTitle = titleHeld();
     head.replaceChildren();
     ui.createPageHeader(head, { title: 'Study', front: true });
+    titleKeep(onTitle);
     empty.replaceChildren();
     const words = state === 'noSubject' ? 'No subject yet. A subject holds an exam\'s papers and your work on them.'
       : state === 'waiting' ? 'Reading the plan…'
@@ -17338,7 +17565,8 @@ async function renderHome(host, route, ctx) {
     const tomorrow = stPlanAddDays(today, 1);
     const items = [
       ...(stHomeCanOpen(task, stHomeHas(data, task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id) }] : []),
-      { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { const f = fields.get(task.id); if (f && !ctx.disposed()) f.focus(); }, 60); } },
+      // After the menu has closed and given the keys back to its button.
+      { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { if (!ctx.disposed()) run('study.home.taskMinutes', task.id); }, 60); } },
       { separator: true },
       ...reorder.menuItems(row),
       { separator: true },
@@ -17382,11 +17610,14 @@ async function renderHome(host, route, ctx) {
     part('dayline', [shown, today, eff, stHomeDayLine(eff, tasks, today)], () => drawDayline(eff, tasks));
     const paperIds = stHomePapersOfDay(eff, tasks);
     part('papers', paperIds, () => drawPapers(paperIds));
-    // A field he is typing in is not drawn over: the rows wait for it.
-    const a = document.activeElement;
-    const typing = [...fields.values()].some((f) => f.input === a && a.value.trim() !== (f.value === null ? '' : String(f.value)));
+    // The rows are not drawn over while he types minutes in one, nor while a press on the card is still down
+    // (the press would end on a row that is no longer the one it began on): they wait, and are drawn when it ends.
+    const typing = !!editing && document.activeElement === editing.field.input && editing.field.input.value.trim() !== String(editing.was);
     if (typing) schedule(600);
-    else part('list', [shown, rows.map((r) => [r.task.id, r.task.title, r.done, r.minutes, r.next && stHomeCanOpen(r.task, stHomeHas(data, r.task))])], () => drawList(rows));
+    else if (!held) {
+      part('list', [shown, rows.map((r) => [r.task.id, r.task.title, r.done, r.next && stHomeCanOpen(r.task, stHomeHas(data, r.task))])], () => { keys.delete('mins'); drawList(rows); });
+      part('mins', rows.map((r) => [r.task.id, r.minutes]), () => drawMinutes(rows));
+    }
     const offWords = eff.off && !tasks.length ? (eff.breakName ? `A day off: ${eff.breakName}. Nothing is planned.` : 'A day off. Nothing is planned.') : !tasks.length ? 'No tasks on this day yet.' : '';
     part('none', offWords, () => { none.textContent = offWords; none.hidden = !offWords; });
     const carried = isToday ? data.carried : [];
@@ -17416,7 +17647,15 @@ async function renderHome(host, route, ctx) {
     timer = setTimeout(() => { if (!ctx.disposed()) void load(); }, delay);
   }
 
-  const view = { openForm, commit, cancel: () => { closeForm(true); return true; }, menu, planId: () => (data && data.plan ? data.plan.id : 0), ready: () => !!data };
+  // A press on the card: its rows stay as they are until it is let go, then what waited is drawn.
+  const onDown = () => { held = true; };
+  const onUp = () => { if (!held) return; held = false; setTimeout(() => { if (!ctx.disposed()) draw(); }, 0); };
+  card.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('pointerup', onUp, true);
+  document.addEventListener('pointercancel', onUp, true);
+  ctx.add({ dispose: () => { card.removeEventListener('pointerdown', onDown, true); document.removeEventListener('pointerup', onUp, true); document.removeEventListener('pointercancel', onUp, true); } });
+
+  const view = { openForm, commit, cancel: () => { closeForm(true); return true; }, menu, editMinutes, planId: () => (data && data.plan ? data.plan.id : 0), ready: () => !!data };
   _stHome.view = view;
   // The tools' reports ("So far", a task's Start) are read once something shows them.
   stProgressWant();
@@ -17425,7 +17664,7 @@ async function renderHome(host, route, ctx) {
     dispose: () => {
       clearTimeout(timer);
       for (const off of offs) stOff(off);
-      for (const d of listOwned) { try { d.dispose(); } catch { /* gone */ } }
+      if (editing) { const e = editing; editing = null; e.off(); e.field.dispose(); }
       for (const c of cards.values()) c.dispose();
       closeForm(false);
       if (_stHome.view === view) _stHome.view = null;
@@ -17515,20 +17754,62 @@ async function stPaperOpenFile(file, page = 0) {
   return true;
 }
 
+/** The kind of planned work a task of each kind is, as the progress seam names it. */
+const ST_WORK_OF_KIND = { problems: 'problems', mixed: 'problems', hard: 'problems', cards: 'cards', quiz: 'quiz' };
+
 /**
- * Open a tool on a paper's work: the provider's openWork with the paper's
- * groups (and what a task adds: a range, a count, the hard ones), else its
- * open on the items not yet done. `providerId` left out: each provider in
- * turn. Resolves false when no tool took it.
+ * The tools that hold a kind of planned work ('problems', 'cards', 'quiz')
+ * for these papers ([{ name, also }]): [{ id, provider, groups: [the
+ * provider's keys] }]. A tool is one only when it says it holds that kind
+ * (its provider's workKinds) and reports items in a group that is one of the
+ * papers'; a quiz is a series of the tool's own, of no paper. `providers`
+ * are the tools' reports ([{ provider, groups }]).
  */
-async function stPaperOpenTool(paper, providerId = '', more = {}) {
+function stWorkHolders(what, units, providers) {
+  const out = [];
+  for (const { provider, groups } of providers || []) {
+    if (!provider || !Array.isArray(provider.workKinds) || !provider.workKinds.includes(what)) continue;
+    if (what === 'quiz') { out.push({ id: String(provider.id), provider, groups: [] }); continue; }
+    const mine = stProgressMatch(units || [], groups || []).matched.flat().filter((g) => stProgressCountsOf(g).reduce((a, n) => a + n, 0) > 0);
+    const keys = [...new Set(mine.map((g) => String(g.group ?? '')).filter(Boolean))];
+    if (keys.length) out.push({ id: String(provider.id), provider, groups: keys });
+  }
+  return out;
+}
+
+/** Can one of these holders open the work: by openWork, or (not a quiz) by showing its groups. */
+const stWorkCanOpen = (what, holders) => holders.some((h) => typeof h.provider.openWork === 'function' || (what !== 'quiz' && typeof h.provider.open === 'function'));
+
+/**
+ * Open planned work of a kind on these papers in the tool that holds it:
+ * its openWork with the groups and what the task adds (`more`: a range, a
+ * count, a state, the title), else its open on those groups. Each holder in
+ * turn; resolves false when none took it.
+ */
+async function stWorkOpen(what, units, more = {}, providers = [..._stProgressProviders.values()]) {
+  for (const { provider, groups } of stWorkHolders(what, units, providers)) {
+    try {
+      if (typeof provider.openWork === 'function' && (await provider.openWork({ what, ...(groups.length ? { groups } : {}), ...more })) === true) return true;
+      if (what !== 'quiz' && typeof provider.open === 'function' && (await provider.open(groups, more.state || 'rest')) !== false) return true;
+    } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
+  }
+  return false;
+}
+
+/**
+ * A paper's door into a tool (`providerId`): the tool's openWork with the
+ * paper's groups, as the kind of work the tool says it holds, else its open
+ * on the items not yet done. Resolves false when the tool did not take it.
+ */
+async function stPaperOpenTool(paper, providerId = '') {
   for (const [id, { provider, groups }] of _stProgressProviders) {
     if (providerId && id !== String(providerId)) continue;
     const mine = [...new Set(stPaperGroups(paper, groups).map((g) => String(g.group ?? '')).filter(Boolean))];
     if (!mine.length) continue;
+    const what = (Array.isArray(provider.workKinds) ? provider.workKinds : []).find((k) => k !== 'quiz') || '';
     try {
-      if (typeof provider.openWork === 'function' && (await provider.openWork({ what: 'problems', groups: mine, title: paper.name, ...more })) === true) return true;
-      if (typeof provider.open === 'function' && !Object.keys(more).length && (await provider.open(mine, 'rest')) !== false) return true;
+      if (what && typeof provider.openWork === 'function' && (await provider.openWork({ what, groups: mine, title: paper.name })) === true) return true;
+      if (typeof provider.open === 'function' && (await provider.open(mine, 'rest')) !== false) return true;
     } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
   }
   return false;
@@ -19148,11 +19429,11 @@ let _stPlanFocusFor = 0;
 
 /** Open a plan's tab and put the focus in it. */
 async function stOpenPlan(planId) {
-  // A plan the record holds is Home's: its old tab has nothing to read any more.
+  // A place: the core puts the keys on its title. A plan the record holds is drawn there as Home on that plan (renderPlan), until the Plan screen is built.
+  if (stPlacesOn()) return stOpenPane({ view: 'plan', planId: Number(planId) || 0 });
+  // With no places: a plan the record holds is Home's, its old tab has nothing to read any more.
   const kept = await db.get('SELECT imported_at FROM st_plans WHERE id = ?', [Number(planId) || 0]).catch(() => null);
   if (kept && Number(kept.imported_at)) return stOpenHome(planId);
-  // A place: the core puts the keys on its title.
-  if (stPlacesOn()) return stOpenPane({ view: 'plan', planId: Number(planId) || 0 });
   _stPlanFocusFor = Number(planId) || 0;
   const opened = await stOpenPane({ view: 'plan', planId: Number(planId) || 0 });
   const page = Array.from(document.querySelectorAll('.st-plan')).find((n) => n.isConnected && n.dataset.planId === String(planId));
@@ -19178,7 +19459,7 @@ async function stCmdOpenPlan(arg) {
   const named = arg != null && arg !== '' && typeof arg !== 'object';
   const subject = named ? stSubjectsShown().find((s) => s.id === Number(arg) || stSubjectSameName(s.name, arg)) : null;
   if (named && !subject) { await _api.window.showInformationMessage('That subject is not in Study.'); return null; }
-  const all = [..._stPlans.values()].filter((st) => !subject || Number(st.plan.subjectId) === subject.id);
+  const all = stPlansAll().filter((st) => !subject || Number(st.plan.subjectId) === subject.id);
   if (!all.length) { await _api.window.showInformationMessage('No plans yet. New Plan… makes one for a subject.'); return null; }
   if (subject) { const { shown } = stPlansOfSubject(subject.id); if (shown) return stOpenPlan(shown.plan.id); }
   if (all.length === 1) return stOpenPlan(all[0].plan.id);
@@ -20117,7 +20398,7 @@ function stPlaceOfInstance(instanceId) {
 // Read from what Study holds (its subjects and plans): titleOf is asked synchronously.
 
 const stPlaceSubject = (id) => stSubjectsShown().find((s) => s.id === Number(id)) || null;
-const stPlacePlan = (id) => { const st = _stPlans.get(Number(id)); return st ? st.plan : null; };
+const stPlacePlan = (id) => { const st = _stPlans.get(Number(id)) || _stRecKept.get(Number(id)); return st ? st.plan : null; };
 
 function stPlaceTitle(location) {
   const p = (location && location.params) || {};
@@ -21856,6 +22137,7 @@ export async function activate(api, context) {
   );
 
   registerPlaces(owned);
+  registerLanding(owned);
   registerCommands(owned);
   registerPlaceCommands(owned);
   registerSessionCommands(owned);
@@ -22072,13 +22354,13 @@ export const __testables = {
   ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
   stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
   ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
-  stRecPlan, stRecPlans, stRecPlanOfSubject, stRecDay, stRecDaySet, stRecDayClear,
-  stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove,
+  stRecPlan, stRecPlans, stRecPlanOfSubject, stRecKeptRead, stPlansAll, stCmdOpenPlan, stRecDay, stRecDaySet, stRecDayClear,
+  stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove, stRecTaskKeep, stRecTaskRestore,
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
-  stRecordImport, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
+  stRecordImport, stRecImportUpgradeOp, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
   // 18-home-model, 61-paper-card, 61-home: Home, drawn from the record
-  stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeExamLine, stHomeWeeks, stHomeStrip, stHomeDayLine, stHomeRows, stHomeFrom, stHomeClosed, stHomeSoFar,
-  stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,
+  stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeExamLine, stHomeWeekHours, stHomePhaseSpans, stHomeWeeks, stHomeStrip, stHomeDayLine, stHomeRows, stHomeFrom, stHomeClosed, stHomeSoFar,
+  stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stHomeHas, stHomeUnitsOf, stHomeOpenTaskNow, stHomeRemoveTask, stHomeMinutesWords, stWorkHolders, stWorkCanOpen, stWorkOpen, stPaperOpenTool, _stProgressProviders, stLandsOnHome, stIsStudyEditor, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,
   // 28-progress, 63-progress-view: the providers as they are now, and the tab
   registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOfSubject, stProgressOpenItems, stCmdOpenProgress,
   // 27-subjects, 62-subject-view: the record in canvas databases

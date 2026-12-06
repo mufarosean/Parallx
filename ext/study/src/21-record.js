@@ -183,6 +183,24 @@ async function stRecPlans() {
   return out;
 }
 
+/**
+ * The plans the record holds, as last read: id → { plan: { id, subjectId,
+ * name }, rules: { exam }, kept: true }, in the shape 29-plans.js gives a
+ * plan it follows, for what is asked without waiting (a tab's name, the
+ * column's row, a menu). stRecKeptRead brings it up to date.
+ */
+const _stRecKept = new Map();
+
+/** Read the plans the record holds into _stRecKept; resolves whether anything differs. */
+async function stRecKeptRead() {
+  const rows = await db.all("SELECT id, subject_id, name, exam_date FROM st_plans WHERE imported_at > 0 AND start_date <> '' AND exam_date <> '' ORDER BY exam_date, id");
+  const next = rows.map((r) => ({ plan: { id: Number(r.id), subjectId: Number(r.subject_id) || 0, name: String(r.name || '') }, rules: { exam: String(r.exam_date) }, kept: true }));
+  if (JSON.stringify(next) === JSON.stringify([..._stRecKept.values()])) return false;
+  _stRecKept.clear();
+  for (const st of next) _stRecKept.set(st.plan.id, st);
+  return true;
+}
+
 /** The plan of a subject to show on `today`: the soonest whose exam has not passed, else the last one; null with none. */
 async function stRecPlanOfSubject(subjectId, today) {
   const mine = (await stRecPlans()).filter((p) => Number(p.subjectId) === Number(subjectId));
@@ -413,6 +431,51 @@ async function stRecTaskRemove(id) {
   ]);
   stRecordChanged('tasks');
   return true;
+}
+
+/**
+ * A task as its rows are, to put back exactly after Remove: { task (its
+ * st_tasks row, every column), log (its st_work_log rows) }, or null when
+ * there is no such task.
+ */
+async function stRecTaskKeep(id) {
+  const task = await db.get('SELECT * FROM st_tasks WHERE id = ?', [Number(id) || 0]);
+  if (!task) return null;
+  const sid = await stRecSubjectOfPlan(task.plan_id);
+  return { task, log: await db.all('SELECT * FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ?', [sid, ST_REC_TASKS, `task:${task.id}`]) };
+}
+
+/**
+ * Put a removed task back as it was (what stRecTaskKeep read): the same
+ * place, order, minutes, range, who placed it, pinned, where it was carried
+ * from, its tick, and its work-log rows, none of them twice (a row of his
+ * that stayed through Remove is not doubled). Resolves the task, or null
+ * when its plan is gone.
+ */
+async function stRecTaskRestore(kept) {
+  if (!kept || !kept.task) return null;
+  const row = { ...kept.task };
+  if (!(await db.get('SELECT id FROM st_plans WHERE id = ?', [row.plan_id]))) return null;
+  // Its own id again unless a task made meanwhile has it.
+  if (await db.get('SELECT id FROM st_tasks WHERE id = ?', [row.id])) delete row.id;
+  const cols = Object.keys(row);
+  const res = await db.run(`INSERT INTO st_tasks (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, cols.map((k) => row[k]));
+  const id = row.id || Number(res.lastInsertRowid);
+  const slot = `task:${id}`;
+  const ops = [];
+  for (const l of kept.log || []) {
+    const { id: _was, ...rest } = { ...l, slot };
+    const lc = Object.keys(rest);
+    ops.push({
+      sql: `INSERT INTO st_work_log (${lc.join(', ')}) SELECT ${lc.map(() => '?').join(', ')} WHERE NOT EXISTS (SELECT 1 FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ?)`,
+      params: [...lc.map((k) => rest[k]), rest.subject_id, rest.source, slot],
+    });
+  }
+  // A row of his that stayed through Remove under the old id follows the task.
+  if (id !== kept.task.id) ops.unshift({ sql: 'UPDATE OR IGNORE st_work_log SET slot = ? WHERE source = ? AND slot = ?', params: [slot, ST_REC_TASKS, `task:${kept.task.id}`] });
+  if (ops.length) await db.runAll(ops);
+  stRecordChanged('tasks');
+  return stRecTask(id);
 }
 
 // ── The work log ────────────────────────────────────────────────────────────

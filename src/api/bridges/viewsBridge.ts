@@ -4,6 +4,7 @@
 // View providers are wrapped into IViewDescriptor objects and registered
 // with the ViewManager.
 
+import { onDidPressViewContainer } from '../../services/viewContainerPress.js';
 import { IDisposable, toDisposable } from '../../platform/lifecycle.js';
 import { Emitter } from '../../platform/events.js';
 import { $,  hide, show } from '../../ui/dom.js';
@@ -113,6 +114,15 @@ export class ViewsBridge {
       return;
     }
     this._badgeHost.setBadge(containerId, badge);
+  }
+
+  /** Hear the person's own press of a view container's icon in the activity bar. */
+  onDidPressContainer(containerId: string, listener: () => void): IDisposable {
+    this._throwIfDisposed();
+    const sub = onDidPressViewContainer((id) => { if (id === containerId) listener(); });
+    this._registrations.push(sub);
+    this._subscriptions.push(sub);
+    return sub;
   }
 
   dispose(): void {

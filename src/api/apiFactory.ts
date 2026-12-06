@@ -127,6 +127,7 @@ export interface ParallxApiObject {
   readonly views: {
     registerViewProvider(viewId: string, provider: { createView(container: HTMLElement): IDisposable }, options?: { name?: string; icon?: string; defaultContainerId?: string; when?: string }): IDisposable;
     setBadge(containerId: string, badge: { count?: number; dot?: boolean } | undefined): void;
+    onDidPressContainer(containerId: string, listener: () => void): IDisposable;
   };
   /** The app's widgets, formatters and the scene, for extensions (see parallx.d.ts `ui` namespace). */
   readonly ui: UiApi;
@@ -568,6 +569,7 @@ export function createToolApi(
         viewsBridge.registerViewProvider(viewId, provider, options),
       setBadge: (containerId, badge) =>
         viewsBridge.setBadge(containerId, badge),
+      onDidPressContainer: (containerId, listener) => viewsBridge.onDidPressContainer(containerId, listener),
     }),
 
     ui: createUiApi(),

@@ -26,6 +26,7 @@
 //   - Badge: absolute positioned, top-right, z-index 2
 //   - Interaction: click inactive → show sidebar + switch. Click active → toggle sidebar.
 
+import { reportViewContainerPressed } from '../services/viewContainerPress.js';
 import { Part } from './part.js';
 import { PartId, PartPosition, PartDescriptor } from './partTypes.js';
 import { SizeConstraints } from '../layout/layoutTypes.js';
@@ -631,7 +632,9 @@ export class ActivityBarPart extends Part {
     // In the scene as the tab it is: pressed while its view container is the active one.
     declareControl(btn, { id: `activitybar.${descriptor.id}`, label: descriptor.label, kind: 'iconButton', state: () => ({ kind: 'pressed', value: btn.getAttribute('aria-selected') === 'true' }) });
 
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      // His own press (not a script's click): told to the tool that asked about this container.
+      if (e.isTrusted) reportViewContainerPressed(descriptor.id);
       this._onDidClickIcon.fire({
         iconId: descriptor.id,
         source: descriptor.source,
