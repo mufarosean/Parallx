@@ -23,7 +23,7 @@
 // piece) shows on the new Home after import.
 //
 // What a person must find when the piece is done (the letter is the
-// statement; PARALLX_PROBE_ONLY=1,2 takes the runs of this file):
+// statement; PARALLX_PROBE_ONLY=1,2,3 takes the runs of this file):
 //
 //   A  Study is opened from the activity bar and Home is in front.
 //   B  The exam line, set as type: the exam's name, its date in words, "Week N
@@ -85,13 +85,30 @@
 //     made now is never imported, so the tick is written into st_tasks with
 //     the app closed and K1 reads that Home shows it. The carrying of old
 //     ticks is tested in tests/unit/studyRecordImport.test.ts.
-//   - N1 and N2 are gone: their subject was a plan's canvas page and four
-//     databases in the Trash, and a plan made now has none (the Plan probe's
-//     N5 holds New Plan to making none), so every tick is one without a
-//     canvas row. Z1's "the plan's Days hold the Tasks New Plan wrote" now
+//   - N1 and N2 were gone (their subject was a plan's canvas page and four
+//     databases in the Trash, and a plan made now has none) and are back
+//     (2026-12-06, asked by the caller) as run 3: a plan made the old way is
+//     written with the app closed into the canvas (a page under the
+//     subject's page with the four databases Plan, Week, Phases and Days and
+//     their columns as stPlanColumns gives them) and st_plans, in the shape
+//     of tests/unit/fixtures/studyOldPlan.ts; the app imports it into the
+//     record; the plan's page and everything under it are put in the Trash
+//     (is_archived, as the Trash does) with the app closed; then N1, Home
+//     still shows today's tasks, and N2, a tick works and stays over a
+//     restart. Both hold on the app as it is (the import is built) and are
+//     printed as kept.
+//   - makePlan passes a preview step (Preview, Next, Continue, See Plan,
+//     Show Plan) before Create where the dialog has one, and sets a date in
+//     the kit's date field (button.px-pickfield: pressed, the month's field
+//     typed YYYY-MM-DD, Enter) where the dialog uses it: New Plan's second
+//     round asks for both, and the Home checks do not test them. Z1's "the plan's Days hold the Tasks New Plan wrote" now
 //     reads the record: the tasks Study placed are on the days it put them.
 // Where the header below speaks of the sheet, Days or Tasks cells, read it so.
-// On 57bf277e after this: 46 checks.
+// On 57bf277e after this: 46 checks. On e79645b6 with run 3 (2026-12-06,
+// Linux; runs 1 and 3 in America/Chicago, a Sunday; one run of 119 s): 49
+// checks, 49 ok: the ground 5 of 5 (0.5 is run 3's: the old plan imported),
+// kept 8 of 8 (A2 D2 K1 L2 L3 Z1 N1 N2), the rest 36 of 36, every check of
+// before keeping its result. PARALLX_PROBE_ONLY=1,2,3 takes the runs.
 //
 // How it runs. Two workspaces, each made once by the app itself through its
 // own sheets (New Subject… from a syllabus and a folder of Rising Fellow
@@ -347,6 +364,8 @@ const BASE_PAPERS = [
 const VARIANTS = {
   full: { pages: [40, 7, 9, 6, 10], source: { file: `${RF}/Papers/Mack 1994.pdf`, pages: 5 }, problems: 4, zone: 'America/Chicago', startBack: 3, examOn: 25 },
   bare: { pages: [3, 7, 9, 6, 10], source: null, problems: 0, zone: 'Pacific/Pago_Pago', startBack: 0, examOn: 30 },
+  // old: the plan written the old way, into the canvas, with the app closed (run 3).
+  old: { pages: [3, 7, 9, 6, 10], source: null, problems: 0, zone: 'America/Chicago', startBack: 3, examOn: 25, oldPlan: true },
 };
 let PAPERS = BASE_PAPERS.map((p, i) => ({ ...p, link: '', pages: VARIANTS.full.pages[i] }));
 const useVariant = (kind) => { PAPERS = BASE_PAPERS.map((p, i) => ({ ...p, link: '', pages: VARIANTS[kind].pages[i] })); };
@@ -826,6 +845,15 @@ const PF = {
 };
 async function fillField(S, re, value, what) {
   const f = must(await S.field(re), what);
+  // The kit's date field (src/ui/dateTimeField.ts): pressed, it opens a month with a field to type the date in; Enter picks it.
+  if (await S.page.evaluate(() => !!document.querySelector('[data-probe-field]')?.matches('button.px-pickfield'))) {
+    await S.click(f);
+    const inp = must(await until(() => S.page.evaluate(() => { const box = Array.from(document.querySelectorAll('[role="dialog"]')).find((n) => /^choose\b/i.test(n.getAttribute('aria-label') || '')); const i = box && box.querySelector('input'); if (!i) return null; const r = i.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), 3000, 100), `the month of ${what}`);
+    await S.page.mouse.click(inp.x, inp.y);
+    await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(String(value)); await S.page.keyboard.press('Enter');
+    await sleep(250);
+    return;
+  }
   if (f.tag === 'INPUT' && f.type === 'date') await S.page.locator('[data-probe-field]').fill(String(value));
   else { await S.click(f); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(String(value)); }
   await sleep(50);
@@ -843,7 +871,14 @@ async function makePlan(S, { start, exam }) {
   await fillField(S, PF.exam, exam, 'the Exam date field');
   await fillField(S, PF.start, start, 'the Start date field');
   for (const d of WEEKDAYS) await fillField(S, PF.day(d), PERSONAL[d], `the hours field of ${d}`);
-  must(await S.press('form', /^create( plan)?$/i, 'button'), 'the Create button of the New Plan dialog');
+  // Create; where the dialog first shows the plan it would make (Preview, Next), that step is passed first.
+  let created = null;
+  for (let i = 0; i < 4 && !created; i++) {
+    created = await S.press('form', /^create( plan)?$/i, 'button');
+    if (!created && !(await S.press('form', /^(preview|next|continue|see (the )?plan|show (the )?plan)\b/i, 'button'))) break;
+    await sleep(600);
+  }
+  must(created, 'the Create button of the New Plan dialog');
   must(await until(async () => !(await S.formOpen()), 20_000, 80), 'the New Plan dialog closed after Create');
 }
 
@@ -1284,7 +1319,7 @@ async function check(c, id, fn) {
   try { const [ok, got] = await fn(); c(id, ok, got); } catch (err) { c(id, false, `stopped: ${String((err && err.message) || err).split('\n')[0].slice(0, 300)}`); }
 }
 // Checks that hold on the app as it was: kept behaviour, not new (see the header).
-const KEPT = new Set(['A2', 'D2', 'K1', 'L2', 'L3', 'Z1']);
+const KEPT = new Set(['A2', 'D2', 'K1', 'L2', 'L3', 'Z1', 'N1', 'N2']);
 const ZEBRA = 'Zebra drill'; const QUOKKA = 'Quokka review'; const WOMBAT = 'Wombat recap';
 const K = { zebra: [fold(ZEBRA)], quokka: [fold(QUOKKA)], wombat: [fold(WOMBAT)] };
 /** Study's Home is in front: the active editor is Study's and shows the task. */
@@ -1820,6 +1855,13 @@ async function baseOf(kind) {
     }
     await makeSubject(S);
     const start = addDays(day, -V.startBack); const exam = addDays(day, V.examOn);
+    if (V.oldPlan) {
+      await sleep(2000);
+      await S.close();
+      b.old = seedOldPlan(ws, { start, exam });
+      console.log(`[probe] base "${kind}" was made by the app (zone ${V.zone}, today ${day}): the subject from the syllabus; the plan "${OLD_PLAN}" ${start} to ${exam} written the old way into the canvas and st_plans, app closed`);
+      throw Object.assign(new Error('done'), { done: true });
+    }
     await makePlan(S, { start, exam });
     const span = V.startBack + V.examOn;
     const p = must(await until(() => { const x = planOf(ws); return wholePlan(x) && daysIn(ws, x).length === span ? x : null; }, 40_000, 150), `the plan "${PLAN}" with its ${span} days in Study's record`);
@@ -1830,9 +1872,11 @@ async function baseOf(kind) {
     console.log(`[probe] base "${kind}" was made by the app (zone ${V.zone}, today ${day}): the subject from the syllabus, the plan "${PLAN}" ${start} to ${exam}, no hours on ${off}; today's Tasks: ${dayRow(ws, p, day)?.tasks || 'none'}`);
     await sleep(2500);
   } catch (err) {
+    if (err && err.done) { /* the old plan's base: nothing more to make */ } else {
     b.failed = `the base workspace (${kind}): ${String((err && err.message) || err).split('\n')[0].slice(0, 280)}`;
     if (S.page) await S.shot(`base-${kind}-stopped`);
     console.log(`[probe] ${b.failed}`);
+    }
   } finally {
     await S.close();
   }
@@ -1843,6 +1887,121 @@ async function baseOf(kind) {
   await fs.rename(BASE_WORKSPACE, path.join(OUT, 'runs', `base-${kind}`, 'workspace-after')).catch(() => {});
   return b;
 }
+
+// ── Run 3: a plan made the old way, in the canvas, imported, its pages then in the Trash ──
+/**
+ * A plan as Study made it before plans moved into its own record, written
+ * with the app closed in the shape of tests/unit/fixtures/studyOldPlan.ts:
+ * a page under the subject's page holding four databases (Plan, Week,
+ * Phases, Days) with the columns of stPlanColumns (ext/study/src/
+ * 29-plan-carry.js), the Plan row, the Week rows of the usual week (Floor
+ * one under, Stretch one over), one Study phase reading from the start to
+ * the day before the exam, Days empty (Study fills it when it follows the
+ * plan), and the st_plans row naming them, not imported.
+ */
+function seedOldPlan(ws, { start, exam }) {
+  const uuid = () => globalThis.crypto.randomUUID();
+  const c = new DatabaseSync(coreFile(ws));
+  const d = new DatabaseSync(studyFile(ws));
+  try {
+    const subject = d.prepare('SELECT id, page_id FROM st_subjects ORDER BY id LIMIT 1').get();
+    if (!subject) throw new Error('no subject in Study\'s record to give the old plan to');
+    if (d.prepare('SELECT COUNT(*) AS n FROM st_plans').get().n !== 0) throw new Error('a plan exists already');
+    const font = subject.page_id ? (c.prepare('SELECT font_family FROM pages WHERE id = ?').get(subject.page_id) || {}).font_family ?? null : null;
+    const content = JSON.stringify({ schemaVersion: 2, doc: { type: 'doc', content: [{ type: 'paragraph' }] } });
+    const page = (parent, title) => {
+      const id = uuid();
+      const max = parent ? c.prepare('SELECT MAX(sort_order) AS m FROM pages WHERE parent_id = ?').get(parent).m : c.prepare('SELECT MAX(sort_order) AS m FROM pages WHERE parent_id IS NULL').get().m;
+      c.prepare('INSERT INTO pages (id, parent_id, title, content, content_schema_version, sort_order, font_family) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, parent, title, content, 2, (Number(max) || 0) + 1, font);
+      return id;
+    };
+    const opts = (list) => list.map((value, i) => ({ value, color: ['blue', 'green', 'orange', 'purple', 'pink', 'red', 'yellow', 'gray'][i % 8] }));
+    const kept = { computedBy: STUDY };
+    const COLS = {
+      Plan: [['Exam Date', 'date', {}], ['Start Date', 'date', {}], ['Hours Goal', 'number', { format: 'number' }], ['Following', 'select', { options: opts(['Floor', 'Standard', 'Stretch']) }]],
+      Week: [['Days', 'tags', { options: opts(WEEKDAYS) }], ['Account', 'select', { options: opts(['Personal', 'Work']) }], ['From', 'date', {}], ['Until', 'date', {}], ['Floor', 'number', { format: 'number' }], ['Standard', 'number', { format: 'number' }], ['Stretch', 'number', { format: 'number' }]],
+      Phases: [['Kind', 'select', { options: opts(['Study', 'Rest', 'Catch-up', 'Holiday']) }], ['Start', 'date', {}], ['End', 'date', {}], ['Follows', 'select', { options: opts(['Whole plan', 'Before exam']) }], ['Items', 'number', { format: 'number' }], ['Minutes per Item', 'number', { format: 'number' }], ['Work', 'select', { options: opts(['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Practice Exams']) }]],
+      Days: [['Date', 'date', {}], ['Type', 'select', { options: opts(['Study', 'Rest', 'Catch-up', 'Holiday']) }], ['Phase', 'text', {}], ['Work', 'number', { format: 'number' }], ['Floor', 'number', { format: 'number' }], ['Standard', 'number', { format: 'number' }], ['Stretch', 'number', { format: 'number' }], ['Planned', 'number', { format: 'number', ...kept }], ['Running', 'number', { format: 'number', ...kept }], ['Done', 'number', { format: 'number', ...kept }], ['Edited', 'checkbox', {}], ['Note', 'text', {}], ['Tasks', 'text', kept]],
+    };
+    const top = page(subject.page_id || null, OLD_PLAN);
+    const dbs = {}; const props = {};
+    for (const [name, cols] of Object.entries(COLS)) {
+      const id = page(top, name);
+      c.prepare('INSERT INTO databases (id, page_id) VALUES (?, ?)').run(id, id);
+      c.prepare('INSERT INTO database_views (id, database_id, name, type, sort_order) VALUES (?, ?, ?, ?, ?)').run(uuid(), id, 'Table', 'table', 1);
+      props[name] = {};
+      cols.forEach(([col, type, config], i) => { const pid = uuid(); props[name][col] = pid; c.prepare('INSERT INTO database_properties (id, database_id, name, type, config, sort_order) VALUES (?, ?, ?, ?, ?, ?)').run(pid, id, col, type, JSON.stringify(config), i + 1); });
+      dbs[name] = id;
+    }
+    const row = (db, title, values) => {
+      const id = page(dbs[db], title);
+      const max = c.prepare('SELECT MAX(sort_order) AS m FROM database_pages WHERE database_id = ?').get(dbs[db]).m;
+      c.prepare('INSERT INTO database_pages (database_id, page_id, sort_order) VALUES (?, ?, ?)').run(dbs[db], id, (Number(max) || 0) + 1);
+      for (const [col, v] of Object.entries(values)) c.prepare("INSERT INTO page_property_values (page_id, property_id, database_id, value, updated_at) VALUES (?, ?, ?, ?, datetime('now'))").run(id, props[db][col], dbs[db], JSON.stringify(v));
+      return id;
+    };
+    row('Plan', OLD_PLAN, { 'Start Date': start, 'Exam Date': exam, 'Hours Goal': 0, Following: 'Standard' });
+    // The usual week as the old sheet wrote it: the weekdays with the same hours share a row.
+    const groups = new Map();
+    for (const day of WEEKDAYS) { const h = PERSONAL[day]; if (!h) continue; if (!groups.has(h)) groups.set(h, []); groups.get(h).push(day); }
+    for (const [h, days] of groups) row('Week', `Personal, ${days.length > 2 ? `${days[0]} to ${days[days.length - 1]}` : days.join(' and ')}`, { Days: days, Account: 'Personal', Floor: Math.max(0, h - 1), Standard: h, Stretch: h + 1 });
+    row('Phases', 'First pass', { Kind: 'Study', Start: start, End: addDays(exam, -1), Work: 'Read', Items: 0, 'Minutes per Item': 0 });
+    d.prepare('INSERT INTO st_plans (subject_id, name, page_id, plan_db, week_db, phases_db, days_db, written_json, follows_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(subject.id, OLD_PLAN, top, dbs.Plan, dbs.Week, dbs.Phases, dbs.Days, '{}', '{}', 1);
+    return { page: top, dbs };
+  } finally { c.close(); d.close(); }
+}
+const OLD_PLAN = 'Spring Block';
+const taskKeys = (t) => (t.kind === 'read' && Number(t.target_from) > 0 ? ['read', `pages${t.target_from}to${t.target_to}`] : [fold(t.title)]);
+
+phase(3, 'A plan made the old way: imported from the canvas, its pages then put in the Trash (N)', 'old', {
+  '0.5': 'ground: the old plan written into the canvas and st_plans with the app closed is imported by Study once the app runs (st_plans.imported_at set, today\'s tasks in st_tasks), while its page and four databases are still in the canvas',
+  N1: 'with the plan\'s page and its four databases put in the Trash and the app closed and opened, Home still shows today\'s tasks (each of today\'s tasks in the record, by its words)',
+  N2: 'a tick on Home on today\'s first task works (the record has it done) and after the app is closed and opened it still shows ticked, the record unchanged',
+}, async (S, c, ctx) => {
+  const ws = S.workspace;
+  const B = (await S.today()).date;
+  const plan = () => (studyAll(ws, 'SELECT * FROM st_plans WHERE name = ? ORDER BY id', [OLD_PLAN]) || [])[0] || null;
+  const todays = () => (recordTasks(ws, B) || []).filter((t) => Number(t.plan_id) === Number(plan()?.id));
+  const imported = await until(() => (plan() && Number(plan().imported_at) > 0 && todays().length > 0 ? true : null), 90_000, 500);
+  await check(c, '0.5', async () => {
+    const p = plan();
+    const alive = coreAll(ws, 'SELECT COUNT(*) AS n FROM pages WHERE id IN (?, ?, ?, ?, ?) AND is_archived = 0', [ctx.old.page, ...Object.values(ctx.old.dbs)])[0]?.n;
+    return [!!imported && alive === 5, { today: B, zone: S.zone, importedAt: p ? Number(p.imported_at) : 'no plan', tasksToday: todays().map((t) => t.title), canvasPagesAlive: alive }];
+  });
+  if (!imported) throw new Error('the old plan was not imported within 90 s');
+  await sleep(2000);
+  await S.close();
+  {
+    const cdb = new DatabaseSync(coreFile(ws));
+    // As the Trash takes a page: the page and every page under it.
+    try {
+      let level = [ctx.old.page];
+      while (level.length) { for (const id of level) cdb.prepare('UPDATE pages SET is_archived = 1 WHERE id = ?').run(id); level = level.flatMap((id) => cdb.prepare('SELECT id FROM pages WHERE parent_id = ?').all(id).map((r) => r.id)); }
+    } finally { cdb.close(); }
+  }
+  await openApp(S);
+  const list = todays().sort((a, b) => Number(a.ord) - Number(b.ord));
+  await check(c, 'N1', async () => {
+    const shown = await openHome(S, list.map(taskKeys), 12_000);
+    const ticks = await hm(S, 'ticks', list.map(taskKeys));
+    await S.shot('3-home-old-plan-trashed');
+    const trashed = coreAll(ws, 'SELECT COUNT(*) AS n FROM pages WHERE id IN (?, ?, ?, ?, ?) AND is_archived = 1', [ctx.old.page, ...Object.values(ctx.old.dbs)])[0]?.n;
+    return [shown && list.length > 0 && trashed === 5, { trashed, today: list.map((t, i) => `${t.title}: ${ticks[i] ? 'shown' : 'not on Home'}`) }];
+  });
+  await check(c, 'N2', async () => {
+    const first = list[0];
+    if (!first) return [false, 'no task today in the record'];
+    const keys = taskKeys(first);
+    if (!(await clickTick(S, keys))) return [false, 'today\'s first task has no tick on Home'];
+    const on = await waitTick(S, keys, true);
+    const rec = await until(() => { const t = (recordTasks(ws, B) || []).find((x) => Number(x.id) === Number(first.id)); return t && Number(t.done_at) > 0 ? t : null; }, 4000, 150);
+    await restart(S);
+    await openHome(S, [keys], 12_000);
+    const after = await tickOf(S, keys);
+    const still = (recordTasks(ws, B) || []).find((x) => Number(x.id) === Number(first.id));
+    return [!!on && !!rec && !!after && after.checked && Number(still?.done_at) > 0, { task: first.title, tickedOnHome: !!on, recordDone: !!rec, afterRestart: after ? (after.checked ? 'ticked' : 'not ticked') : 'not on Home', recordAfter: still ? Number(still.done_at) > 0 : 'gone' }];
+  });
+});
 
 async function main() {
   await fs.mkdir(path.join(OUT, 'shots'), { recursive: true });
