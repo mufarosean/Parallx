@@ -736,16 +736,18 @@ try {
     if (!m) { put(L.keys, false, { why: 'no rows to read: see the rows line' }); }
     else {
       const loads0 = loadsOf(t.url); const w0 = await pageWitness(t.wcId);
-      const trail = []; let onReload = false;
+      const trail = []; let onReload = false; let moved = false;
       const enabled = m.rows.filter((r) => !r.disabled);
       const idx = enabled.findIndex((r) => /^reload\b/.test(norm(r.label)));
       const startActive = m.rows.find((r) => r.active);
       for (let i = 0; i < m.rows.length + 2 && !onReload; i++) {
-        const k = await key('ArrowDown'); await sleep(120);
+        const k = await key('Down'); await sleep(120); // Electron's name for the key: sendInputEvent delivers nothing for 'ArrowDown'
         if (k.noFocus) { trail.push({ key: 'no webContents held the keyboard focus: the key had nowhere to go' }); break; }
         const now = await menuRows(); const a = now && now.rows.find((r) => r.active);
         trail.push({ keyWentTo: k.wcId ?? k, active: a ? a.label : null });
-        if (a && /^reload\b/.test(norm(a.label))) onReload = true;
+        // A key has to have moved the lit row: a row that was lit when the menu opened proves no key.
+        if ((a ? a.label : null) !== (startActive ? startActive.label : null)) moved = true;
+        if (moved && a && /^reload\b/.test(norm(a.label))) onReload = true;
         // The lit row cannot be read: count instead, from nothing lit, one ArrowDown per row that is not disabled.
         if (!a && !startActive && i === idx) { onReload = true; trail.push({ counted: idx + 1 }); }
         if (!now) break;
@@ -753,7 +755,7 @@ try {
       const e = onReload ? await key('Enter') : null;
       const reloaded = onReload && await waitFor(async () => loadsOf(t.url) > loads0 && (await pageWitness(t.wcId)).loadedAt !== w0.loadedAt, 5000);
       const gone = await waitNoMenu(2000);
-      put(L.keys, !!reloaded && !!gone, { arrowDowns: trail, enterWentTo: e && (e.wcId ?? e), pageLoads: { before: loads0, after: loadsOf(t.url) }, menuGone: !!gone, pageView: t.wcId });
+      put(L.keys, !!reloaded && !!gone, { litAtOpen: startActive ? startActive.label : null, aKeyMovedTheLitRow: moved, arrowDowns: trail, enterWentTo: e && (e.wcId ?? e), pageLoads: { before: loads0, after: loadsOf(t.url) }, menuGone: !!gone, pageView: t.wcId });
       if (!gone) { await page.keyboard.press('Escape'); await sleep(400); }
     }
     await sleep(600);
