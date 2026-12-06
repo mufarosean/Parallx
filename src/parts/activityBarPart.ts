@@ -526,10 +526,16 @@ export class ActivityBarPart extends Part {
         this._focusAt(buttons, buttons.length - 1);
         break;
       case 'Enter':
-      case ' ':
+      case ' ': {
         // Activate the button that has focus (the gear too, which the arrows do not walk).
-        (document.activeElement instanceof HTMLButtonElement && this.element.contains(document.activeElement) ? document.activeElement : buttons[this._focusedIndex])?.click();
+        const target = document.activeElement instanceof HTMLButtonElement && this.element.contains(document.activeElement) ? document.activeElement : buttons[this._focusedIndex];
+        // His own press, by keys: the click below is a script's (not trusted), so the
+        // click listener stays silent and the press is told here, once.
+        const pressedId = target?.dataset.iconId;
+        if (pressedId && this._icons.has(pressedId)) reportViewContainerPressed(pressedId);
+        target?.click();
         break;
+      }
       default:
         handled = false;
     }

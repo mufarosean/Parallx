@@ -67,6 +67,26 @@ describe('the tool a task\'s work opens in', () => {
     expect(calls).toEqual([['problems.openWork', { what: 'problems', groups: ['mack'], title: 'Mack, problems 1 to 3', from: 1, to: 3 }]]);
   });
 
+  it('a tool that says a task is not its work is not opened on all its groups instead: the next tool is asked, and with none nothing opens', async () => {
+    const { T } = record();
+    const calls: any[] = [];
+    const refuses = { id: 'a.problems', displayName: 'Problems', workKinds: ['problems'], openWork: async (w: any) => { calls.push(['a.openWork', w.from, w.to, w.count]); return false; }, open: async () => { calls.push(['a.open']); return true; } };
+    const takes = { id: 'b.problems', displayName: 'More Problems', workKinds: ['problems'], openWork: async (w: any) => { calls.push(['b.openWork', w.from, w.to, w.count]); return true; } };
+    const plain = { id: 'c.problems', displayName: 'Plain Problems', workKinds: ['problems'], open: async (g: string[], s: string) => { calls.push(['c.open', g, s]); return true; } };
+    const of = (...ps: any[]) => ps.map((provider) => ({ provider, groups: [group('Mack', 6)] }));
+    // A range: the first refuses, the second takes it; the first's open is never called.
+    expect(await T.stWorkOpen('problems', mack, { title: 'Mack, problems 4 to 6', from: 4, to: 6 }, of(refuses, takes))).toBe(true);
+    expect(calls).toEqual([['a.openWork', 4, 6, undefined], ['b.openWork', 4, 6, undefined]]);
+    // A count, and no other tool: nothing opens (Home then says so in words).
+    calls.length = 0;
+    expect(await T.stWorkOpen('problems', mack, { title: 'Mack, 5 problems', count: 5 }, of(refuses))).toBe(false);
+    expect(calls).toEqual([['a.openWork', undefined, undefined, 5]]);
+    // A tool with no openWork is still opened on the paper's groups.
+    calls.length = 0;
+    expect(await T.stWorkOpen('problems', mack, { title: 'Mack, problems 4 to 6', from: 4, to: 6 }, of(refuses, plain))).toBe(true);
+    expect(calls).toEqual([['a.openWork', 4, 6, undefined], ['c.open', ['mack'], 'rest']]);
+  });
+
   it('a tool that does not say what kind of work it holds is sent no task, and one with nothing for the paper is not asked', async () => {
     const { T } = record();
     const { calls, list } = tools();

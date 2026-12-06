@@ -108,13 +108,19 @@ const stWorkCanOpen = (what, holders) => holders.some((h) => typeof h.provider.o
 /**
  * Open planned work of a kind on these papers in the tool that holds it:
  * its openWork with the groups and what the task adds (`more`: a range, a
- * count, a state, the title), else its open on those groups. Each holder in
- * turn; resolves false when none took it.
+ * count, a state, the title). A tool that answers false is not asked to show
+ * its groups instead: that would open all of them where the task named
+ * problems 4 to 6, so the next holder is asked. Only a tool with no openWork
+ * is opened on its groups. Each holder in turn; resolves false when none took
+ * it, and the caller says there is nothing to open.
  */
 async function stWorkOpen(what, units, more = {}, providers = [..._stProgressProviders.values()]) {
   for (const { provider, groups } of stWorkHolders(what, units, providers)) {
     try {
-      if (typeof provider.openWork === 'function' && (await provider.openWork({ what, ...(groups.length ? { groups } : {}), ...more })) === true) return true;
+      if (typeof provider.openWork === 'function') {
+        if ((await provider.openWork({ what, ...(groups.length ? { groups } : {}), ...more })) === true) return true;
+        continue;
+      }
       if (what !== 'quiz' && typeof provider.open === 'function' && (await provider.open(groups, more.state || 'rest')) !== false) return true;
     } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
   }
