@@ -181,10 +181,12 @@ let _layerMenus = null;
 // Over a web page the menu is drawn above the page (menu-layer.js) and the page is left alone. Where
 // that cannot be done (an older bridge, the setting off), the pane shows a still picture of the page
 // and the workbench draws the menu over it: opts.picture is { open, close } for that.
+/** The pane whose menu is (or was last) above its page: the menu goes when that page stops showing. */
+let _menuOwner = null;
 async function showMenu(anchor, items, opts = {}) {
   dismissMenu();
   if (!_layerMenus) _layerMenus = createLayerMenus(bridge());
-  if (opts.overPage && cfg('menusAbovePage', true) && await _layerMenus.show(anchor, items, opts)) return;
+  if (opts.overPage && cfg('menusAbovePage', true)) { _menuOwner = opts.owner || null; if (await _layerMenus.show(anchor, items, opts)) return; }
   if (opts.picture) void opts.picture.open();
   const onClose = opts.picture ? opts.picture.close : opts.onClose;
   const entries = items.map((it) => it.separator ? { separator: true } : {
@@ -704,6 +706,11 @@ function createPagePane(container, input, opts = {}) {
   function coveredBy(r) {
     const inset = 5;
     if (r.width <= 2 * inset || r.height <= 2 * inset) return false;
+    // A menu is small enough to fall between the sampled points (a tab's own menu hangs into the top of the page).
+    for (const m of document.querySelectorAll('[role="menu"]')) {
+      const q = content.contains(m) ? null : m.getBoundingClientRect();
+      if (q && q.width > 0 && q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom) return true;
+    }
     for (let i = 0; i < 4; i++) {
       for (let j = 0; j < 4; j++) {
         const x = r.left + inset + ((r.width - 2 * inset) * i) / 3;
@@ -742,6 +749,7 @@ function createPagePane(container, input, opts = {}) {
     const rectKey = `${r.left},${r.top},${r.width},${r.height}`;
     if (displayed && rectKey !== lastRectKey) { lastRectKey = rectKey; insets = sashInsets(r); }
     const wantsView = displayed && pane.viewVisible && !document.hidden;
+    if (!wantsView && _menuOwner === pane) { _menuOwner = null; dismissMenu(); } // another tab took the pane's place: its menu is not left over that tab
     if (wantsView && pane.overlays === 0 && !pane.covered && coveredBy(r)) { pane.covered = true; void overlayOpen(); }
     else if (pane.covered && pane.overlays > 0 && (!wantsView || !coveredBy(r))) { pane.covered = false; overlayClose(); }
     const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible: wantsView, parked: pane.overlays > 0 };
@@ -754,7 +762,7 @@ function createPagePane(container, input, opts = {}) {
   rafId = requestAnimationFrame(tick);
   // Overlays over the page area: a still picture of the page, the live view out of sight (overlay.js).
   // A menu of the pane's: above the live page when one is showing, else (or as the fallback) over the picture.
-  const menuOver = (fromPage, label) => ({ overPage: pane.hasView && pane.viewVisible, picture: { open: overlayOpen, close: overlayClose }, tabId: pane.tabId, fromPage, label });
+  const menuOver = (fromPage, label) => ({ overPage: pane.hasView && pane.viewVisible, picture: { open: overlayOpen, close: overlayClose }, tabId: pane.tabId, fromPage, label, owner: pane });
   const overlay = createPageOverlay({ ui: _api.ui, content, pane, snapshot: () => V('snapshot', pane.tabId) });
   const overlayOpen = () => overlay.open(); const overlayClose = () => overlay.close();
   function waitLoad(timeoutMs) {
