@@ -316,11 +316,10 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `workspace.importConfig` | Workspace: Import Configuration | settings |  |  |  |
 | `workspace.resetConfig` | Workspace: Reset Configuration | settings |  |  |  |
 | `study.addMaterial` | Add Material… | study | Study |  |  |
-| `study.addNotesOrFiles` | Add Notes or Files… | study | Study |  |  |
 | `study.discussInChat` | Discuss in Chat | study | Study |  |  |
-| `study.discussUnit` | Discuss a Unit in Chat | study | Study |  |  |
+| `study.discussUnit` | Discuss a Paper in Chat | study | Study |  |  |
 | `study.editQuestion` | Edit Question… | study | Study |  |  |
-| `study.findMatches` | Find Matches… | study | Study |  |  |
+| `study.exportToDatabase` | Export to a Database… | study | Study |  |  |
 | `study.gradeAgain` | Grade Answer Again | study | Study |  |  |
 | `study.home.addTask` | Add Task | study | Study |  |  |
 | `study.home.moveTask` | Move a Task to Another Day… | study | Study |  |  |
@@ -341,12 +340,15 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.nextQuestion` | Next Question | study | Study |  |  |
 | `study.open` | Open Study | study | Study |  |  |
 | `study.openHome` | Open Home | study | Study |  |  |
+| `study.openPapers` | Open Papers | study | Study |  |  |
 | `study.openPlan` | Open Plan | study | Study |  |  |
-| `study.openProgress` | Open Progress… | study | Study |  |  |
-| `study.openSubject` | Open Subject… | study | Study |  |  |
-| `study.openUnit` | Open Unit… | study | Study |  |  |
-| `study.openUnitItem` | Open an Attached Item | study | Study |  |  |
+| `study.openProgress` | Open a Subject's Papers from an Older Link | study | Study |  |  |
+| `study.openSubject` | Open a Subject's Papers | study | Study |  |  |
+| `study.openUnit` | Open a Paper from an Older Link | study | Study |  |  |
 | `study.paper.open` | Open a Paper's Guide, Source, Notes or Work | study | Study |  |  |
+| `study.papers.action` | Do Something to a Paper | study | Study |  |  |
+| `study.papers.add` | Add a Paper… | study | Study |  |  |
+| `study.papers.openFile` | Open a File of the Whole Exam | study | Study |  |  |
 | `study.plan.addBreak` | Add Break… | study | Study |  |  |
 | `study.plan.pinPaper` | Put a Paper on a Day… | study | Study |  |  |
 | `study.plan.removeBreak` | Remove a Break from the Plan | study | Study |  |  |
@@ -360,7 +362,6 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.previousQuestion` | Previous Question | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
 | `study.record.importAgain` | Read the Plans and Papers Again | study | Study |  |  |
-| `study.removeUnitItem` | Remove an Attached Item | study | Study |  |  |
 | `study.stopMaking` | Stop Making Questions | study | Study |  |  |
 | `study.studyDocument` | Study This Document… | study | Study |  |  |
 | `study.studyMarked` | Study Marked Questions | study | Study |  |  |
@@ -371,7 +372,6 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.subject.readSyllabusAgain` | Read the Syllabus Again | study | Study |  |  |
 | `study.subject.removeFolder` | Remove a Materials Folder from New Subject | study | Study |  |  |
 | `study.subjectActions` | Subject Actions… | study | Study |  |  |
-| `study.unitActions` | Unit Actions… | study | Study |  |  |
 | `study.weakSpots` | Study Weak Spots | study | Study |  |  |
 | `terminal.clear` | Terminal: Clear | terminal |  |  |  |
 | `terminal.restart` | Terminal: Restart Shell | terminal |  |  |  |

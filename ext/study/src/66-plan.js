@@ -195,6 +195,9 @@ async function renderPlan(host, route, ctx) {
     if (open.has(n)) open.delete(n); else open.add(n);
     if (!open.has(n) && data && weekOf(shown) === n) rows.closeForm(false);
     draw();
+    // A week opened low on the page brings its days into view, so what he asked for is where he looks.
+    const s = open.has(n) ? secs.get(n) : null;
+    if (s && s.body && typeof s.body.scrollIntoView === 'function') s.body.scrollIntoView({ block: 'nearest' });
     say(`Week ${n} ${open.has(n) ? 'shown' : 'hidden'}.`);
     return true;
   };
@@ -332,7 +335,8 @@ async function renderPlan(host, route, ctx) {
     const mine = !refusal && own ? [own.off ? 'Off by you' : own.hours !== null && own.hours !== undefined ? 'Hours set by you' : ''] : [];
     const words = refusal ? [shown === today ? 'Today' : '', shown === plan.exam ? 'The exam' : 'Not a day of the plan'].filter(Boolean).join(' · ')
       : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
-    part('dayvals', [eff.hours, eff.off, words, !refusal], () => {
+    // The day shown is in the key: buildDay makes its fields afresh for each day, empty until filled here.
+    part('dayvals', [shown, eff.hours, eff.off, words, !refusal], () => {
       tools.words.textContent = words;
       if (refusal) return;
       if (document.activeElement !== tools.hours.input) tools.hours.value = eff.off ? null : eff.hours;

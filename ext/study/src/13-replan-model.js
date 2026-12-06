@@ -152,7 +152,8 @@ function stReplanPlace(list, key) {
  * `only`, those of them `only` takes), in plan order, each go to the first
  * day from their own on that has hours and room for them, never before the
  * task ahead of them; with no such day ahead, the nearest day before that has
- * room; with none, the last day with hours. So while a day before the exam
+ * room and is not before the day the task ahead of it went to; with none, the
+ * last day with hours, over its hours. So while a day before the exam
  * has hours, none of them is left on a break, a day without hours, the exam
  * day or after it. A task that fits where it is stays. Room is the day's
  * hours less what stays on it and what was put there before; a day with
@@ -190,7 +191,8 @@ function stReplan(plan, tasks, today, { only = null } = {}) {
   for (const t of movable) {
     const from = t.date > cursor ? t.date : cursor;
     const need = minutesOf(t);
-    const to = open.find((d) => d >= from && fits(d, need)) || open.filter((d) => d < from).reverse().find((d) => fits(d, need)) || open[open.length - 1];
+    // Back from its own day only as far as the task ahead of it went; else the last day, over its hours.
+    const to = open.find((d) => d >= from && fits(d, need)) || open.filter((d) => d < from && d >= cursor).reverse().find((d) => fits(d, need)) || open[open.length - 1];
     if (to > cursor) cursor = to;
     mine.set(to, (mine.get(to) || 0) + need);
     if (to === t.date) continue;

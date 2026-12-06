@@ -75,7 +75,7 @@ export async function activate(api, context) {
   registerPlaces(owned);
   registerLanding(owned);
   registerCommands(owned);
-  registerPlaceCommands(owned);
+  registerPapers(owned);
   registerSessionCommands(owned);
   registerSelectionAction(owned, 0, token);
   registerQuestionProviders(owned, 0, token);
@@ -134,7 +134,6 @@ export async function deactivate() {
   stProgressReset();
   stWorkReset();
   stUnitsReset();
-  _stUnitFocusFor = '';
   _stSubjectSheet = null;
   _stSubjectOpener = null;
   _dbBridge = null;
@@ -273,11 +272,11 @@ export const __testables = {
   // 15-unit-model, 31-unit-material, 67-unit-view: a unit's material
   ST_UNIT_MATERIAL, stUnitRelative, stUnitPageSrc, stUnitFileSrc, stUnitParse, stUnitKey, stUnitItems, stUnitEntry, stUnitAdd, stUnitRemove,
   stUnitMoved, stUnitRetitled, stUnitStem, stUnitProposals, stUnitPageWhere, stUnitFileWhere, stUnitKindOf, stUnitCountsLine,
-  stUnitShown, stUnitAttach, stUnitDetach, stUnitCandidates, stUnitFollowMoves, stUnitPick, stUnitFindMatches, stOpenUnit, stUnitsReset, registerUnits, renderUnit,
+  stUnitCandidates, stUnitFollowMoves, stUnitsReset, registerUnits,
   // 13-plan-model: a plan, the pure part
   ST_PLAN_WEEKDAYS, ST_PLAN_PLANS, ST_PLAN_KINDS, ST_PLAN_RULE_CELLS,
   ST_PLAN_FOLLOWS, ST_PLAN_WORDS, stPlanFollow, stPlanFollowSettled, stPlanDoneWords,
-  stUnitHolds, stUnitWords, stSubjectUnitsFromFolder, stRemoveUnit, stSubjectBankUnits,
+  stUnitHolds, stUnitWords, stSubjectUnitsFromFolder,
   // 16-work-model, 32-work: the Work Log's rows from the tools' reports and Study's own clocks
   ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, ST_WORK_TASKS, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkUnticked, stWorkReadingLeft, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown, stWorkByUnit,
   stWorkSources, stWorkSyncSubject, stWorkSync, stWorkTouch, stWorkKeep, stReadingTargets, stReadingLook, stChatLook, stWorkTieChat, stWorkUnitOfQuestion, stDiscussUnitPrompt, stCmdDiscussUnit, registerWork, stWorkReset,
@@ -306,10 +305,12 @@ export const __testables = {
   // 18-home-model, 61-paper-card, 61-home: Home, drawn from the record
   stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeExamLine, stHomeWeekHours, stHomePhaseSpans, stHomeWeeks, stHomeStrip, stHomeDayLine, stHomeRows, stHomeFrom, stHomeClosed, stHomeSoFar,
   stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stHomeHas, stHomeUnitsOf, stHomeOpenTaskNow, stHomeRemoveTask, stHomeMinutesWords, stWorkHolders, stWorkCanOpen, stWorkOpen, stPaperOpenTool, _stProgressProviders, stLandsOnHome, stIsStudyEditor, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,
-  // 28-progress, 63-progress-view: the providers as they are now, and the tab
-  registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOfSubject, stProgressOpenItems, stCmdOpenProgress,
-  // 27-subjects, 62-subject-view: the record in canvas databases
-  stListSubjects, stSubjectsShown, stCreateSubject, stRemoveSubject, stSubjectSyncNow, stSubjectReconcile, stSubjectScope, stScopeUnitFilter, registerSubjects, stSubjectsReset,
+  // 18-papers-model, 62-papers, 62-new-subject, 27-export: Papers, New Subject on the record, Export to a Database…
+  stPaperStanding, stPaperNext, stPaperDayWords, stPaperLine, stPaperSections, stPaperReorder, stPaperOrdAfter, stPaperExportPlan,
+  // 28-progress: the providers as they are now
+  registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOpenItems,
+  // 27-subject-record, 20-data: subjects and their questions on Study's own record
+  stInsertQuestions, stImportedToQuestion, stListSubjects, stSubjectsShown, stCreateSubjectRecord, stRemoveSubject, stQuestionsReconcile, stSubjectScope, stScopeUnitFilter, registerSubjects, stSubjectsReset,
   // 70-integration: state and pure helpers
   stPicked,
   stSetPicked,

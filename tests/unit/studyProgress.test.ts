@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
-// studyProgress.test.ts — Study's Progress over the generated main.js: the
-// providers as they are now (ext/study/src/28-progress.js), a session limited
-// to one last result (27-subjects.js), the tab (63-progress-view.js) and the
-// sidebar's thin bar, against SQLite with every migration, a stand-in for the
-// core's door that keeps its databases in memory, the core's own progress
-// registry, and the kit as the app has it.
+// studyProgress.test.ts — what Study reads of the tools' progress over the
+// generated main.js: the providers as they are now (ext/study/src/28-progress.js)
+// and a session limited to one last result (27-subject-record.js), against
+// SQLite with every migration, the core's own progress registry, and the kit
+// as the app has it. The Progress tab and the sidebar's bars are gone with
+// Papers (piece 3 of the rebuild); a paper's doors on Home and Papers show
+// what the tools report (studyHome.test.ts).
 //
 // What is held here: Study reads no provider until something shows progress,
 // reads one again when it says its counts changed, drops one whose tool went,
-// and listens to none once it is off; a unit's bar per kind with the names a
-// screen reader speaks; a part of a Questions bar runs the unit's setup on
-// that state and a tool's part its own open; the tab follows a change
-// without being reopened; and the cases with nothing to draw say what is so.
+// and listens to none once it is off; a paper's groups are counted together
+// through the tool's own count; a tool's part opens through its own open; and
+// a session limited to one last result asks only the questions whose own row
+// is in that state now.
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -26,12 +27,11 @@ import { scene } from '../../src/ui/scene.js';
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 
 const NAMES = [
-  '__testables', '_stSubjects', 'stCreateSubject', 'stSubjectEnqueue', 'stSubjectFlush', 'stSubjectsReset', 'stSubjectScope', 'stFixedScopeQuestions', 'stCountScopeQuestions',
-  'registerProgress', 'stProgressReset', 'stProgressWant', 'stProgressProviders', 'stProgressOfSubject', 'stProgressOpenItems', 'stCmdOpenProgress', 'stCmdStudySubject',
-  'createEditorPane', 'createSidebarView', 'stSubjectMenuItems', 'stSubjectsShown', 'stRouteFromInstanceId', 'stRouteInstanceId', 'stRouteTitle', 'bus',
+  '__testables', 'stCreateSubjectRecord', 'stInsertQuestions', 'stImportedToQuestion', 'stSubjectsReset', 'stSubjectScope', 'stFixedScopeQuestions', 'stCountScopeQuestions',
+  'registerProgress', 'stProgressReset', 'stProgressWant', 'stProgressProviders', 'stProgressBuild', 'stProgressOpenItems', 'stCmdStudySubject',
+  'createEditorPane', 'bus',
 ];
 const MIGRATIONS = join(__dirname, '../../ext/study/db/migrations');
-const MANIFEST = JSON.parse(readFileSync(join(__dirname, '../../ext/study/parallx-manifest.json'), 'utf8'));
 
 type Row = { pageId: string; title: string; values: Record<string, unknown> };
 type Col = { id: string; name: string; type: string; config: Record<string, unknown> };
@@ -174,39 +174,32 @@ function harness() {
   S.__testables.__setApi(api);
   const context = { subscriptions: [] as { dispose(): void }[] };
   cleanup.push(() => { for (const d of context.subscriptions) d.dispose(); S.stProgressReset(); S.stSubjectsReset(); });
-  const settle = async () => { for (let i = 0; i < 4; i++) for (const st of [...S._stSubjects.values()]) await S.stSubjectEnqueue(st, () => S.stSubjectFlush(st)); };
   const register = (t: ReturnType<typeof tool>) => { const d = progressProviderRegistry.register(t.provider); cleanup.push(() => d.dispose()); return d; };
-  return { S, api, calls, settings, context, handlers, settle, register, ...fake };
+  return { S, sql, api, calls, settings, context, handlers, register, ...fake };
 }
 
-const BANK_COLUMNS = [{ name: 'Model Answer', type: 'text' }, { name: 'Paper', type: 'select' }, { name: 'Times Attempted', type: 'number' }, { name: 'Times Correct', type: 'number' }, { name: 'Last Result', type: 'select' }];
-type BankRow = { title: string; values: Record<string, unknown> };
-const q = (paper: string, n: number, result = ''): BankRow => ({ title: `Q${n} about ${paper}?`, values: { 'Model Answer': `A${n}`, Paper: paper, ...(result ? { 'Times Attempted': 1, 'Last Result': result } : {}) } });
+type BankRow = { stem: string; paper: string; result: string };
+const q = (paper: string, n: number, result = ''): BankRow => ({ stem: `Q${n} about ${paper}?`, paper, result });
 // Mack: 2 right, 1 partly, 1 wrong, 1 not yet. Clark: 1 wrong, 1 not yet. Venter: 2 right.
-const BANK_ROWS = [q('Mack', 1, 'Right'), q('Mack', 2, 'Right'), q('Mack', 3, 'Partly'), q('Mack', 4, 'Wrong'), q('Mack', 5), q('Clark', 6, 'Wrong'), q('Clark', 7), q('Venter', 8, 'Right'), q('Venter', 9, 'Right')];
+const PAPERS = ['Mack', 'Clark', 'Venter'];
+const BANK_ROWS = [q('Mack', 1, 'right'), q('Mack', 2, 'right'), q('Mack', 3, 'partly'), q('Mack', 4, 'wrong'), q('Mack', 5), q('Clark', 6, 'wrong'), q('Clark', 7), q('Venter', 8, 'right'), q('Venter', 9, 'right')];
 
+/** A subject on Study's record with its own questions, each with what its answers came to on its own row. */
 async function subject(rows: BankRow[] = BANK_ROWS) {
   const h = harness();
-  const bank = h.person.database('Conceptual Questions', BANK_COLUMNS, rows);
-  const made = await h.S.stCreateSubject({ name: 'Exam 7', questionsDb: bank.id });
-  await h.settle();
-  return { ...h, bank, subject: made, units: h.byTitle('Units') };
+  const made = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
+  PAPERS.forEach((name, i) => h.sql.prepare('INSERT INTO st_papers (subject_id, name, ord, created_at) VALUES (?, ?, ?, 1)').run(made.id, name, i + 1));
+  await h.S.stInsertQuestions(rows.map((r, i) => h.S.stImportedToQuestion({ kind: 'short', question: r.stem, answer: `A${i + 1}`, paper: r.paper }, { origin: 'provider', bankId: made.bankId, providerId: `subject:${made.id}`, ref: `r${i + 1}` })));
+  for (const r of rows) if (r.result) h.sql.prepare('UPDATE st_questions SET attempts = 1, last_result = ? WHERE stem = ?').run(r.result, r.stem);
+  return { ...h, subject: made };
 }
 async function started(h: Awaited<ReturnType<typeof subject>>) {
   h.S.registerProgress(h.context);
   await until(() => h.calls.commands.some((c) => c.id === 'progress.getRegistry'), 'the registry request');
   await wait(0);
 }
-function tab(h: Awaited<ReturnType<typeof subject>>) {
-  const host = document.createElement('div');
-  document.body.appendChild(host);
-  const pane = h.S.createEditorPane(host, { instanceId: `progress-${h.subject.id}`, id: `parallx-community.study:study:progress-${h.subject.id}` });
-  cleanup.push(() => pane.dispose());
-  return Object.assign(host, { close: () => { pane.dispose(); host.remove(); } });
-}
-const barsIn = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.px-stacked-bar')].map((b) => b.getAttribute('aria-label') || '');
-const rowNames = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.st-prog__row:not(.st-prog__row--head) .st-prog__name')].map((b) => b.textContent!.trim());
-const part = (host: HTMLElement, name: string) => [...host.querySelectorAll<HTMLElement>('.px-stacked-bar__part')].find((p) => (p.getAttribute('aria-label') || p.title) === name);
+/** The tools' counts by paper, as a paper's doors read them (stProgressBuild over the providers as they are now). */
+const papersView = (h: Awaited<ReturnType<typeof subject>>) => h.S.stProgressBuild({ units: PAPERS.map((name) => ({ name })), questions: null, providers: h.S.stProgressProviders() });
 
 describe('the providers as they are now', () => {
   it('reads no provider until something shows progress, then each once', async () => {
@@ -268,8 +261,8 @@ describe('the providers as they are now', () => {
     await wait(20);
     expect(h.S.stProgressProviders()[0].groups).toEqual([]);
     expect(h.S.stProgressProviders()[1].groups).toEqual([{ group: '', label: 'Mack', total: '4', good: 9, middling: undefined, poor: undefined }]);
-    const row = h.S.stProgressOfSubject(h.subject.id).rows.find((r: Any) => r.name === 'Mack');
-    expect(row.kinds.map((k: Any) => [k.kind, k.counts])).toEqual([['Questions', [2, 1, 1, 1]], ['Odd', [4, 0, 0, 0]]]);
+    const row = papersView(h).rows.find((r: Any) => r.name === 'Mack');
+    expect(row.kinds.map((k: Any) => [k.kind, k.counts])).toEqual([['Odd', [4, 0, 0, 0]]]);
   });
 
   it('keeps the last counts when a later read fails, and asks again the next time progress is shown', async () => {
@@ -289,7 +282,7 @@ describe('the providers as they are now', () => {
     await until(() => failures === 1, 'the failed read');
     await wait(20);
     expect(h.S.stProgressProviders()[0].groups).toEqual([g('Clark', 10, 3, 1, 2)]);
-    expect(h.S.stProgressOfSubject(h.subject.id).rows.find((r: Any) => r.name === 'Clark').kinds.map((k: Any) => k.kind)).toEqual(['Questions', 'Problems']);
+    expect(papersView(h).rows.find((r: Any) => r.name === 'Clark').kinds.map((k: Any) => k.kind)).toEqual(['Problems']);
     // The next thing that shows progress asks again, with no change from the tool; once it answers, nothing more is asked.
     problems.provider.groups = good;
     h.S.stProgressWant();
@@ -335,11 +328,12 @@ describe('the providers as they are now', () => {
     h.S.stProgressWant();
     const heard = vi.fn();
     cleanup.push(h.S.bus.on('progress', heard));
-    const cardsOf = (name: string) => (h.S.stProgressOfSubject(h.subject.id).rows.find((r: Any) => r.name === name).kinds.find((k: Any) => k.kind === 'Cards') || {}).counts;
+    const view = () => papersView(h);
+    const cardsOf = (name: string) => (view().rows.find((r: Any) => r.name === name).kinds.find((k: Any) => k.kind === 'Cards') || {}).counts;
     await until(() => cardsOf('Mack'), 'the counted bar');
     expect(cardsOf('Mack')).toEqual([2, 0, 1, 2]);
     expect(cardsOf('Clark')).toEqual([1, 0, 0, 2]);
-    expect(h.S.stProgressOfSubject(h.subject.id).totals.find((x: Any) => x.kind === 'Cards').counts).toEqual([3, 0, 1, 4]);
+    expect(view().totals.find((x: Any) => x.kind === 'Cards').counts).toEqual([3, 0, 1, 4]);
     expect(counts.map((c) => c.join('+')).sort()).toEqual(['deck:1+tag:clark+tag:mack', 'deck:1+tag:mack']);
     expect(heard).toHaveBeenCalled();
     // The card is rated Good: the groups and the counted sets arrive together, the bar never falls back to a sum.
@@ -389,47 +383,8 @@ describe('the providers as they are now', () => {
   });
 });
 
-describe('a subject\'s progress', () => {
-  it('has the units in the Units order, each with its questions by last result, and reads Also Called', async () => {
-    const h = await subject();
-    const problems = tool('test.problems', 'Problems', [g('Clark', 10, 3, 1, 2), g('Mack (1994)', 7, 4, 1, 1, 'mack1994'), g('Brosius', 6, 2, 2, 1)]);
-    h.register(problems);
-    await started(h);
-    h.S.stProgressWant();
-    await until(() => problems.state.reads === 1, 'the read');
-    await wait(0);
-    let view = h.S.stProgressOfSubject(h.subject.id);
-    expect(view.rows.map((r: Any) => [r.name, r.kinds.map((k: Any) => `${k.kind} ${k.counts.join('/')}`)])).toEqual([
-      ['Mack', ['Questions 2/1/1/1']], ['Clark', ['Questions 0/0/1/1', 'Problems 3/1/2/4']], ['Venter', ['Questions 2/0/0/0']],
-    ]);
-    expect(view.unmatched[0].groups.map((x: Any) => x.label)).toEqual(['Mack (1994)', 'Brosius']);
-    expect(h.units.columns.find((c) => c.name === 'Also Called')).toMatchObject({ type: 'text' });
-
-    h.person.edit(h.units, 'Mack', { 'Also Called': 'Mack 1994, something else' });
-    h.person.edit(h.units, 'Venter', { Order: 0 });
-    await wait(250);
-    await h.settle();
-    view = h.S.stProgressOfSubject(h.subject.id);
-    expect(view.rows.map((r: Any) => r.name)).toEqual(['Venter', 'Mack', 'Clark']);
-    expect(view.rows[1].kinds.map((k: Any) => `${k.kind} ${k.counts.join('/')}`)).toEqual(['Questions 2/1/1/1', 'Problems 4/1/1/1']);
-    expect(view.unmatched[0].groups.map((x: Any) => x.label)).toEqual(['Brosius']);
-    // His column is never written by Study.
-    expect(h.units.rows.find((r) => r.title === 'Mack')!.values['Also Called']).toBe('Mack 1994, something else');
-    expect(h.units.rows.filter((r) => r.title !== 'Mack').every((r) => !('Also Called' in r.values))).toBe(true);
-  });
-
-  it('is nothing to show while the database is in the Trash', async () => {
-    const h = await subject();
-    h.person.trash(h.bank);
-    await wait(250);
-    await h.settle();
-    expect(h.S.stProgressOfSubject(h.subject.id)).toBeNull();
-    expect(h.S.stProgressOfSubject(999)).toBeNull();
-  });
-});
-
 describe('a session limited to one last result', () => {
-  it('is the unit\'s scope with a filter: only the questions whose row is in that state now', async () => {
+  it('is the paper\'s scope with a filter: only the questions whose own row is in that state now', async () => {
     const h = await subject();
     const scope = (unit: string, result?: string) => ({ ...h.S.stSubjectScope(h.subject, unit), ...(result ? { result } : {}) });
     const stems = async (s: Any) => (await h.S.stFixedScopeQuestions(s)).map((x: Any) => x.stem).sort();
@@ -441,9 +396,7 @@ describe('a session limited to one last result', () => {
     expect(await stems(scope('Venter', 'poor'))).toEqual([]);
     expect(await h.S.stCountScopeQuestions(scope('Clark', 'poor'))).toBe(1);
 
-    h.person.edit(h.bank, 'Q4 about Mack?', { 'Last Result': 'Right' });
-    await wait(250);
-    await h.settle();
+    h.sql.prepare("UPDATE st_questions SET last_result = 'right' WHERE stem = 'Q4 about Mack?'").run();
     expect(await stems(scope('Mack', 'poor'))).toEqual([]);
     expect(await stems(scope('Mack', 'good'))).toHaveLength(3);
   });
@@ -459,334 +412,5 @@ describe('a session limited to one last result', () => {
     await until(() => host.querySelector('.st-sheet__count'), 'the setup sheet');
     expect(host.querySelector('.st-sheet')!.textContent).toContain('Exam 7 · Mack · Wrong');
     expect(host.querySelector('.st-sheet__count')!.textContent).toMatch(/^1 question\b/);
-  });
-});
-
-describe('Open Progress', () => {
-  it('is a command of the manifest, first in a subject\'s menu, and opens one tab per subject titled "<Subject> Progress"', async () => {
-    const h = await subject();
-    expect(MANIFEST.contributes.commands.find((c: Any) => c.id === 'study.openProgress')).toEqual({ id: 'study.openProgress', title: 'Open Progress…', category: 'Study' });
-    const shown = h.S.stSubjectsShown()[0];
-    expect(h.S.stSubjectMenuItems(shown)[0].label).toBe('Open Progress');
-    await h.S.stCmdOpenProgress(h.subject.id);
-    expect(h.calls.opened).toHaveLength(1);
-    expect(h.calls.opened[0]).toMatchObject({ typeId: 'study', title: 'Exam 7 Progress', instanceId: `progress-${h.subject.id}` });
-    await h.S.stCmdOpenProgress('Exam 7');
-    expect(h.calls.opened).toHaveLength(1);
-    expect(h.calls.focused).toEqual([`parallx-community.study:study:progress-${h.subject.id}`]);
-    expect(h.S.stRouteFromInstanceId(`progress-${h.subject.id}`)).toEqual({ view: 'progress', subjectId: h.subject.id });
-  });
-
-  it('puts the focus in the tab it opened: its pane, as Study\'s other views', async () => {
-    const h = await subject();
-    await started(h);
-    const outside = document.createElement('button');
-    document.body.appendChild(outside);
-    outside.focus();
-    const host = tab(h);
-    await until(() => host.querySelector('.st-prog'), 'the tab drawn');
-    expect(host.querySelector<HTMLElement>('.st-prog')!.dataset.subjectId).toBe(String(h.subject.id));
-    expect(document.activeElement).toBe(outside);
-    await h.S.stCmdOpenProgress('Exam 7');
-    await until(() => host.querySelector('.st-root') === document.activeElement, 'the focus in the Progress tab');
-    // The menu's Open Progress goes the same way.
-    outside.focus();
-    h.S.stSubjectMenuItems(h.S.stSubjectsShown()[0])[0].onSelect();
-    await until(() => host.querySelector('.st-root') === document.activeElement, 'the focus in the Progress tab from the menu');
-    // A tab that is drawn for another reason (it came back with the app) takes no focus.
-    outside.focus();
-    host.close();
-    const again = tab(h);
-    await until(() => again.querySelector('.st-prog'), 'the tab drawn again');
-    await wait(120);
-    expect(document.activeElement).toBe(outside);
-  });
-
-  it('asks which subject when there is more than one', async () => {
-    const h = await subject();
-    const second = await h.S.stCreateSubject({ name: 'GLMs' });
-    await h.settle();
-    await h.S.stCmdOpenProgress();
-    expect(h.calls.picks[0].items.map((i: Any) => i.label)).toEqual(['Exam 7', 'GLMs']);
-    expect(h.calls.opened.at(-1)).toMatchObject({ title: 'GLMs Progress', instanceId: `progress-${second.id}` });
-  });
-});
-
-describe('the Progress tab', () => {
-  async function open(tools: ReturnType<typeof tool>[] = [], rows: BankRow[] = BANK_ROWS) {
-    const h = await subject(rows);
-    for (const t of tools) h.register(t);
-    await started(h);
-    const host = tab(h);
-    await until(() => host.querySelector('.px-page-header__title'), 'the tab');
-    return { ...h, host };
-  }
-
-  it('shows the totals, a row per unit in order, and a bar per kind with its name and "N of M"', async () => {
-    const problems = tool('test.problems', 'Problems', [g('Clark', 10, 3, 1, 2), g('Brosius', 6, 2, 2, 1), g('Hürlimann', 3, 0, 0, 3)], { open: true });
-    const h = await open([problems]);
-    await until(() => barsIn(h.host).some((n) => n.startsWith('Clark, Problems')), 'the tool\'s bar');
-    expect(h.host.querySelector('.px-page-header__title')!.textContent).toBe('Exam 7 Progress');
-    expect(barsIn(h.host)).toEqual([
-      'All units, Questions: 4 right, 1 partly, 2 wrong, 2 not yet',
-      'All units, Problems: 3 easy, 1 medium, 2 hard, 4 not rated',
-      'Mack, Questions: 2 right, 1 partly, 1 wrong, 1 not yet',
-      'Clark, Questions: 0 right, 0 partly, 1 wrong, 1 not yet',
-      'Clark, Problems: 3 easy, 1 medium, 2 hard, 4 not rated',
-      'Venter, Questions: 2 right, 0 partly, 0 wrong, 0 not yet',
-    ]);
-    expect(rowNames(h.host)).toEqual(['Mack', 'Clark', 'Venter']);
-    expect([...h.host.querySelectorAll('.st-prog__cell:not(.st-prog__cell--none) .st-prog__n')].map((n) => n.textContent)).toEqual(['7 of 9', '6 of 10', '4 of 5', '1 of 2', '6 of 10', '2 of 2']);
-    expect([...h.host.querySelectorAll('.st-prog__key')].map((n) => n.textContent)).toEqual(['Right', 'Partly', 'Wrong', 'Not yet']);
-    expect([...h.host.querySelectorAll('.st-prog__row--head > span')].map((n) => n.textContent)).toEqual(['Unit', 'Questions', 'Problems']);
-    // A unit with nothing in a kind has no bar for it: an empty cell keeps the columns in line.
-    expect(h.host.querySelectorAll('.st-prog__cell--none')).toHaveLength(2);
-    expect([...h.host.querySelectorAll('.st-prog__loose')].map((n) => n.textContent)).toEqual(['Problems not matched to a unit: Brosius 6, Hürlimann 3']);
-    expect(h.host.querySelector('.st-prog__hint')!.textContent).toMatch(/Also Called in Units/);
-    // Under each total, its numbers in the kind's own words, there to read (the bar's name speaks them).
-    expect([...h.host.querySelectorAll('.st-prog__totals .st-prog__words')].map((n) => [n.textContent, n.getAttribute('aria-hidden')])).toEqual([
-      ['Right 4 · Partly 1 · Wrong 2 · Not yet 2', 'true'], ['Easy 3 · Medium 1 · Hard 2 · Not rated 4', 'true'],
-    ]);
-    expect(h.host.querySelectorAll('.st-prog__row .st-prog__words')).toHaveLength(0);
-    // The legend's swatches are the kit's own, one per state in the bar's order.
-    expect([...h.host.querySelectorAll('.st-prog__key .px-stacked-bar-key')].map((n) => n.getAttribute('data-state'))).toEqual(['good', 'middling', 'poor', 'rest']);
-    // The totals are read, not pressed; every bar is the kit's.
-    expect([...h.host.querySelectorAll('.st-prog__totals .px-stacked-bar')].map((b) => b.getAttribute('role'))).toEqual(['img', 'img']);
-  });
-
-  it('a part of a Questions bar is a button that runs the unit\'s setup on that state; the unit\'s name runs it on the unit', async () => {
-    const h = await open();
-    await until(() => part(h.host, 'Mack, Questions, wrong: 1. Study these'), 'the bar');
-    const mack = [...h.host.querySelectorAll<HTMLElement>('.px-stacked-bar')].find((b) => b.getAttribute('aria-label')!.startsWith('Mack, Questions'))!;
-    expect(mack.getAttribute('role')).toBe('group');
-    expect([...mack.querySelectorAll<HTMLElement>('[data-state]')].map((p) => [p.tagName, p.dataset.state, p.getAttribute('aria-label')])).toEqual([
-      ['BUTTON', 'good', 'Mack, Questions, right: 2. Study these'], ['BUTTON', 'middling', 'Mack, Questions, partly: 1. Study these'],
-      ['BUTTON', 'poor', 'Mack, Questions, wrong: 1. Study these'], ['BUTTON', 'rest', 'Mack, Questions, not yet: 1. Study these'],
-    ]);
-    // A part with nothing in it is not there.
-    const venter = [...h.host.querySelectorAll<HTMLElement>('.px-stacked-bar')].find((b) => b.getAttribute('aria-label')!.startsWith('Venter, Questions'))!;
-    expect([...venter.querySelectorAll<HTMLElement>('[data-state]')].map((p) => p.dataset.state)).toEqual(['good']);
-    h.calls.commands.length = 0;
-    part(h.host, 'Mack, Questions, wrong: 1. Study these')!.click();
-    [...h.host.querySelectorAll<HTMLElement>('.st-prog__name')].find((b) => b.textContent!.trim() === 'Clark')!.click();
-    expect(h.calls.commands).toEqual([
-      { id: 'study.studySubject', args: [h.subject.id, 'Mack', 'poor'] },
-      { id: 'study.studySubject', args: [h.subject.id, 'Clark'] },
-    ]);
-  });
-
-  it('a part of a tool\'s bar opens the tool when it offers that, and is plain when it does not', async () => {
-    const drills = tool('test.drills', 'Drills', [g('Mack', 9, 4, 2, 1)], { open: true });
-    const reps = tool('test.reps', 'Reps', [g('clark', 6, 1, 2, 3)]);
-    const h = await open([drills, reps]);
-    h.handlers.set('study.openProgress', (s: unknown, where: unknown) => h.S.stCmdOpenProgress(s, where));
-    const blank = await until(() => part(h.host, 'Mack, Drills, hard: 1. Open these'), 'the tool\'s part');
-    expect(blank.tagName).toBe('BUTTON');
-    blank.click();
-    await until(() => drills.state.opened.length, 'the tool opened');
-    expect(drills.state.opened).toEqual([[['mack'], 'poor']]);
-    expect(h.calls.opened).toHaveLength(0);
-    const plain = [...h.host.querySelectorAll<HTMLElement>('.px-stacked-bar')].find((b) => b.getAttribute('aria-label') === 'Clark, Reps: 1 easy, 2 medium, 3 hard, 0 not rated')!;
-    expect(plain.getAttribute('role')).toBe('img');
-    expect([...plain.querySelectorAll<HTMLElement>('[data-state]')].map((p) => [p.tagName, p.tabIndex, p.title])).toEqual([['SPAN', -1, 'Easy: 1'], ['SPAN', -1, 'Medium: 2'], ['SPAN', -1, 'Hard: 3']]);
-    // A part that acts says so in its tooltip too; its spoken name stays whole.
-    expect([blank.title, blank.getAttribute('aria-label')]).toEqual(['Hard: 1. Open these', 'Mack, Drills, hard: 1. Open these']);
-  });
-
-  it('In Order and Weakest First: the rows move, and the choice is kept in the setting study.progressSort', async () => {
-    const h = await open();
-    await until(() => rowNames(h.host).length === 3, 'the rows');
-    const choice = (label: string) => [...h.host.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => r.textContent!.trim() === label)!;
-    expect([choice('In Order').getAttribute('aria-checked'), choice('Weakest First').getAttribute('aria-checked')]).toEqual(['true', 'false']);
-    choice('Weakest First').click();
-    // Clark has none right of 2, Mack 2 of 5, Venter 2 of 2.
-    expect(rowNames(h.host)).toEqual(['Clark', 'Mack', 'Venter']);
-    expect(choice('Weakest First').getAttribute('aria-checked')).toBe('true');
-    await until(() => h.settings.progressSort === 'weakest', 'the setting');
-    expect(MANIFEST.contributes.configuration[0].properties['study.progressSort']).toMatchObject({ type: 'string', default: 'order' });
-    choice('In Order').click();
-    expect(rowNames(h.host)).toEqual(['Mack', 'Clark', 'Venter']);
-    choice('Weakest First').click();
-    await until(() => h.settings.progressSort === 'weakest', 'the setting again');
-    // The tab closed and opened again starts as he left it.
-    h.host.close();
-    const again = tab(h);
-    await until(() => rowNames(again).length === 3, 'the tab opened again');
-    expect(rowNames(again)).toEqual(['Clark', 'Mack', 'Venter']);
-    expect([...again.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => r.textContent!.trim() === 'Weakest First')!.getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('follows a change without being reopened: a row edited, a provider\'s event, a tool turned off', async () => {
-    const problems = tool('test.problems', 'Problems', [g('Clark', 10, 3, 1, 2)]);
-    const h = await open([problems]);
-    const reg = progressProviderRegistry.register(problems.provider);
-    await until(() => barsIn(h.host).includes('Clark, Problems: 3 easy, 1 medium, 2 hard, 4 not rated'), 'the tool\'s bar');
-    h.person.edit(h.bank, 'Q4 about Mack?', { 'Last Result': 'Right' });
-    await until(() => barsIn(h.host).includes('Mack, Questions: 3 right, 1 partly, 0 wrong, 1 not yet'), 'the edited row in the bar');
-    problems.set([g('Clark', 10, 4, 1, 2)]);
-    await until(() => barsIn(h.host).includes('Clark, Problems: 4 easy, 1 medium, 2 hard, 3 not rated'), 'the provider\'s new counts');
-    reg.dispose();
-    await until(() => !barsIn(h.host).some((n) => /Problems/.test(n)), 'the tool\'s bars gone');
-    expect(barsIn(h.host)).toContain('Mack, Questions: 3 right, 1 partly, 0 wrong, 1 not yet');
-    expect([...h.host.querySelectorAll('.st-prog__row--head > span')].map((n) => n.textContent)).toEqual(['Unit', 'Questions']);
-  });
-
-  it('keeps the focus on the part he was on when the counts change', async () => {
-    const h = await open();
-    const wrong = await until(() => part(h.host, 'Mack, Questions, wrong: 1. Study these'), 'the part');
-    wrong.focus();
-    h.person.edit(h.bank, 'Q5 about Mack?', { 'Last Result': 'Wrong', 'Times Attempted': 1 });
-    const now = await until(() => part(h.host, 'Mack, Questions, wrong: 2. Study these'), 'the new count');
-    expect(document.activeElement).toBe(now);
-  });
-
-  it('says "No questions yet." with the way to add them, and draws no bar', async () => {
-    const h = await open([], []);
-    const headline = await until(() => h.host.querySelector('.px-empty__headline'), 'the empty state');
-    expect(headline.textContent).toBe('No questions yet.');
-    expect(barsIn(h.host)).toEqual([]);
-    expect((h.host.querySelector('.st-prog__bar') as HTMLElement).hidden).toBe(true);
-    h.calls.commands.length = 0;
-    [...h.host.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent!.trim() === 'Open Questions')!.click();
-    expect(h.calls.commands).toEqual([{ id: 'canvas.openPage', args: [h.bank.id] }]);
-    // The first question added draws the bars, in the same tab.
-    h.person.add(h.bank, 'Q1 about Mack?', { 'Model Answer': 'A', Paper: 'Mack' });
-    await until(() => barsIn(h.host).includes('Mack, Questions: 0 right, 0 partly, 0 wrong, 1 not yet'), 'the first bar');
-    expect(h.host.querySelector('.px-empty')).toBeNull();
-  });
-
-  it('says the database is in the Trash in place of bars', async () => {
-    const h = await open();
-    await until(() => barsIn(h.host).length, 'the bars');
-    h.person.trash(h.bank);
-    const headline = await until(() => h.host.querySelector('.px-empty__headline'), 'the Trash state');
-    expect(headline.textContent).toBe('Its questions database is in the Trash.');
-    expect(barsIn(h.host)).toEqual([]);
-  });
-
-  it('a tab that comes back with the app before Study has read its subjects waits for its subject, and says so only when it is gone', async () => {
-    const h = await subject();
-    await started(h);
-    // As at the start of the app: the subject is in Study's database, not yet followed.
-    const live = h.S._stSubjects.get(h.subject.id);
-    h.S._stSubjects.delete(h.subject.id);
-    const host = tab(h);
-    await wait(60);
-    expect(host.querySelector('.px-empty')).toBeNull();
-    expect(barsIn(host)).toEqual([]);
-    h.S._stSubjects.set(h.subject.id, live);
-    h.S.bus.emit('data');
-    await until(() => barsIn(host).length, 'the bars once the subject is read');
-    expect(host.querySelector('.px-page-header__title')!.textContent).toBe('Exam 7 Progress');
-    host.close();
-    // A subject Study does not have at all.
-    const gone = document.createElement('div');
-    document.body.appendChild(gone);
-    const pane = h.S.createEditorPane(gone, { instanceId: 'progress-999' });
-    cleanup.push(() => pane.dispose());
-    const headline = await until(() => gone.querySelector('.px-empty__headline'), 'the message');
-    expect(headline.textContent).toBe('This subject is no longer in Study.');
-  });
-
-  it('says how many questions name no unit', async () => {
-    const h = await open([], [...BANK_ROWS, { title: 'Loose?', values: { 'Model Answer': 'A' } }]);
-    await until(() => barsIn(h.host).length, 'the bars');
-    expect([...h.host.querySelectorAll('.st-prog__loose')].map((n) => n.textContent)).toEqual(['1 question names no unit. Give each its unit in Questions and it joins that unit\'s bar.']);
-    expect(barsIn(h.host)[0]).toBe('All units, Questions: 4 right, 1 partly, 2 wrong, 3 not yet');
-  });
-});
-
-describe('the sidebar', () => {
-  it('gives each unit a thin bar over every kind together, beside its "N of M", and follows a provider', async () => {
-    const h = await subject();
-    const problems = tool('test.problems', 'Problems', [g('Clark', 10, 3, 1, 2)]);
-    h.register(problems);
-    await started(h);
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const view = h.S.createSidebarView(host);
-    cleanup.push(() => view.dispose());
-    await until(() => barsIn(host).includes('Clark: 3 right, 1 partly, 3 wrong, 5 not yet'), 'the bars with the tool\'s counts');
-    expect(barsIn(host)).toEqual(['Mack: 2 right, 1 partly, 1 wrong, 1 not yet', 'Clark: 3 right, 1 partly, 3 wrong, 5 not yet', 'Venter: 2 right, 0 partly, 0 wrong, 0 not yet']);
-    const units = [...host.querySelectorAll<HTMLElement>('.st-sb__unit')];
-    expect(units.map((u) => u.querySelector('.st-sb__r')!.textContent)).toEqual(['4 of 5', '7 of 12', '2 of 2']);
-    // The counts stay "answered of total" of the questions, with what the tool has rated of its own added: the subject's 7 of 9 questions and 6 of 10 problems.
-    expect(host.querySelector('.st-sb__subj .st-sb__r')!.textContent).toBe('13 of 19');
-    // The bar is the kit's small one, beside the button, never inside it, and nothing in it can be pressed.
-    expect(units.every((u) => u.querySelector(':scope > .px-stacked-bar.px-stacked-bar--sm') && !u.querySelector('button .px-stacked-bar') && !u.querySelector('.px-stacked-bar button'))).toBe(true);
-    expect(units[0].querySelector('.px-stacked-bar')!.getAttribute('role')).toBe('img');
-    problems.set([g('Clark', 10, 10)]);
-    await until(() => barsIn(host).includes('Clark: 10 right, 0 partly, 1 wrong, 1 not yet'), 'the provider\'s change in the sidebar');
-    expect([...host.querySelectorAll<HTMLElement>('.st-sb__unit')].map((u) => u.querySelector('.st-sb__r')!.textContent)).toEqual(['4 of 5', '11 of 12', '2 of 2']);
-    // The tooltip and the mark say what the count says: Clark's 11 of 12 is questions and problems, and it is not done.
-    const buttons = () => [...host.querySelectorAll<HTMLElement>('.st-sb__unit .st-sb__nav--unit')];
-    const said = (b: HTMLElement) => b.getAttribute('title') || b.getAttribute('data-parallx-title');
-    expect(buttons().map(said)).toEqual(['Open Mack: 4 of 5 answered.', 'Open Clark: 11 of 12 answered or rated.', 'Open Venter: 2 of 2 answered.']);
-    expect(buttons().map((b) => b.classList.contains('st-sb__nav--done'))).toEqual([false, false, true]);
-    expect(said(host.querySelector<HTMLElement>('.st-sb__subj .st-sb__nav')!)).toBe('Study Exam 7: 17 of 19 answered or rated.');
-    // The name comes first in the row, then the count; the bar is told how much room the count takes at the end of its line.
-    expect(buttons().map((b) => [...b.children].filter((c) => !c.classList.contains('svg-icon')).map((c) => c.textContent!.trim()))).toEqual([['Mack', '4 of 5'], ['Clark', '11 of 12'], ['Venter', '2 of 2']]);
-    expect([...host.querySelectorAll<HTMLElement>('.st-sb__unit')].map((u) => u.style.getPropertyValue('--st-count-w'))).toEqual(['6ch', '8ch', '6ch']);
-    // A question attempted with no result yet is answered, as the piece before counted it: the count says so, the bar has no colour for it.
-    h.person.edit(h.bank, 'Q7 about Clark?', { 'Times Attempted': 2 });
-    await until(() => host.querySelectorAll<HTMLElement>('.st-sb__unit')[1]?.querySelector('.st-sb__r')!.textContent === '12 of 12', 'the hand edit of Attempts in the count');
-    expect(barsIn(host)).toContain('Clark: 10 right, 0 partly, 1 wrong, 1 not yet');
-    // Every question and every problem of Clark is done: the mark fills when the count does.
-    expect(buttons().map((b) => b.classList.contains('st-sb__nav--done'))).toEqual([false, true, true]);
-    expect(said(buttons()[1])).toBe('Open Clark: 12 of 12 answered or rated.');
-  });
-
-  it('a unit with questions only says "answered", and a subject "questions answered"', async () => {
-    const h = await subject();
-    await started(h);
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const view = h.S.createSidebarView(host);
-    cleanup.push(() => view.dispose());
-    await until(() => host.querySelector('.st-sb__subj .st-sb__r')?.textContent === '7 of 9', 'the subject row');
-    const said = (b: HTMLElement) => b.getAttribute('title') || b.getAttribute('data-parallx-title');
-    expect(said(host.querySelector<HTMLElement>('.st-sb__subj .st-sb__nav')!)).toBe('Study Exam 7: 7 of 9 questions answered.');
-  });
-});
-
-describe('the styles Study lays its bars out with', () => {
-  const css = () => [...document.head.querySelectorAll('style')].map((s) => s.textContent || '').find((t) => t.includes('.st-sb__unit')) || '';
-  const rule = (selector: string) => { const all = css(); const at = all.indexOf(`${selector} {`); expect(at, `a rule for ${selector}`).toBeGreaterThanOrEqual(0); return all.slice(at, all.indexOf('}', at)); };
-  async function drawn() {
-    const h = await subject();
-    const host = tab(h);
-    await until(() => host.querySelector('.st-prog'), 'the tab');
-    return h;
-  }
-
-  it('the sidebar gives a unit\'s name the whole first line: the count is at the end of the bar\'s line, and the bar stops before it', async () => {
-    await drawn();
-    expect(rule('.st-sb__sec--subjects .st-sb__unit--bar .st-sb__nav--unit .st-sb__r')).toMatch(/position:\s*absolute;\s*right:\s*var\(--px-sidebar-inset\);\s*bottom:/);
-    expect(rule('.st-sb__unit > .px-stacked-bar')).toMatch(/right:\s*calc\(var\(--px-sidebar-inset\) \+ var\(--st-count-w, 8ch\) \+ var\(--px-space-2\)\)/);
-    // With under 24px left for it the bar is not drawn (never over the count), and a unit's inset gives way on a narrow sidebar.
-    expect(css()).toMatch(/@container \(max-width: 136px\) \{ \.st-sb__unit > \.px-stacked-bar \{ display: none; \} \}/);
-    expect(rule('.st-sb__unit')).toMatch(/container-type:\s*inline-size/);
-    expect(rule('.st-sb__sec--subjects .st-sb__nav--unit')).toMatch(/padding-left:\s*min\(var\(--px-space-8\), 15%\)/);
-    expect(rule('.st-sb__sec--subjects .st-sb__unit--bar .st-sb__nav--unit')).toMatch(/height:\s*calc\(var\(--px-control-h\) \+ var\(--px-space-3\)\)/);
-  });
-
-  it('a row with no bar keeps name and count on one line while both fit, and the count goes under the name when they do not', async () => {
-    await drawn();
-    expect(rule('.st-sb__sec--subjects .st-sb__subj .st-sb__nav, .st-sb__sec--subjects .st-sb__nav--unit')).toMatch(/flex-wrap:\s*wrap;[^}]*height:\s*auto;\s*min-height:\s*var\(--px-control-h\);\s*padding-block:\s*var\(--px-space-1\)/);
-    expect(rule('.st-sb__sec--subjects .st-sb__nav .px-btn__label')).toMatch(/flex:\s*1 1 min\(7ch, calc\(100% - 16px - var\(--px-space-2\)\)\)/);
-    expect(rule('.st-sb__sec--subjects .st-sb__nav .st-sb__r')).toMatch(/margin-left:\s*auto/);
-  });
-
-  it('stacked, the bars of a unit are a finger\'s height apart: 16px of cell and 12px between, under a press area of 28', async () => {
-    await drawn();
-    expect(rule('.st-prog__list--stacked .st-prog__row')).toMatch(/row-gap:\s*var\(--px-space-3\)/);
-    expect(rule('.st-prog__list--stacked .st-prog__cell')).toMatch(/min-height:\s*var\(--px-space-4\)/);
-  });
-
-  it('the legend has no colours of its own, and the totals\' textures are cut in the card\'s colour', async () => {
-    await drawn();
-    expect(css()).not.toMatch(/st-prog__sw--/);
-    expect(rule('.st-prog__totals')).toMatch(/border|background/);
-    expect(css()).toMatch(/\.st-prog__totals \{ --px-bar-cut:\s*var\(--px-bg-elevated\); \}/);
   });
 });

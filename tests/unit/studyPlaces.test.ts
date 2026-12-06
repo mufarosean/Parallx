@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
 // studyPlaces.test.ts — Study's places (ext/study/src/68-places.js) over the
 // generated main.js: every screen an older build opened as a tab of its own
-// ('home', 'progress-3', 'unit-3-r7', 'plan-2') maps to a place and back to
-// the route that draws it; a session, a Learn page and the sheets stay things;
-// the tab and the trail are named from the subject, the unit and the plan
-// (`Study › Exam 7 › Mack`); a place goes to the places point, a thing to its
-// own tab, and with no places point (an older host) a place opens a tab as before.
+// ('home', 'plan-2') maps to a place and back to the route that draws it, and
+// the tabs of the subject, its Progress and a unit, which are gone
+// ('subject-3', 'progress-3', 'unit-3-r7'), come back as Papers on the
+// subject; a session, a Learn page and the sheets stay things; the tab and
+// the trail are named from the subject and the plan (`Study › Exam 7 ›
+// Papers`); a place goes to the places point, a thing to its own tab, and
+// with no places point (an older host) a place opens a tab as before.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createUiApi } from '../../src/api/bridges/uiBridge.js';
 
 type Any = Record<string, any>;
 type Loc = { place: string; params?: Record<string, string> };
 
-const NAMES = ['__testables', '_stSubjects', '_stPlans', 'stPlaceOfInstance', 'stPlaceOfRoute', 'stRouteOfPlace', 'stRouteInstanceId', 'stRouteFromInstanceId', 'registerPlaces', 'stOpenPane', 'stPlacesOn', 'stViewRenderer', 'renderSubject', '_emitDataChanged', 'stNoteSheetOpener', 'stRefocusSubjectOpener'];
+const NAMES = ['__testables', '_stSubjectList', '_stPlans', 'stPlaceOfInstance', 'stPlaceOfRoute', 'stRouteOfPlace', 'stRouteInstanceId', 'stRouteFromInstanceId', 'registerPlaces', 'stOpenPane', 'stPlacesOn', 'stViewRenderer', '_emitDataChanged', 'stNoteSheetOpener', 'stRefocusSubjectOpener'];
 
 function loadStudy(): Any {
   const src = readFileSync(join(__dirname, '../../ext/study/main.js'), 'utf8').replace(/^export\s+(?=(?:async\s+)?function|const|let)/gm, '');
@@ -45,7 +46,7 @@ function withApi(S: Any, places: boolean) {
 }
 
 function seed(S: Any) {
-  S._stSubjects.set(3, { subject: { id: 3, name: 'Exam 7' }, synced: true, unitRows: [{ pageId: 'r7', title: 'Mack', values: {} }, { pageId: 'r8', title: 'Clark', values: {} }], counts: { total: 0, answered: 0, units: [] } });
+  S._stSubjectList.push({ id: 3, name: 'Exam 7' });
   S._stPlans.set(2, { plan: { id: 2, name: 'Sitting in May', subjectId: 3 } });
 }
 
@@ -54,14 +55,25 @@ describe("Study's places", () => {
     const S = loadStudy();
     const cases: [string, Loc][] = [
       ['home', { place: 'home' }],
-      ['progress-3', { place: 'progress', params: { subject: '3' } }],
-      ['unit-3-r7', { place: 'unit', params: { subject: '3', unit: 'r7' } }],
       ['plan-2', { place: 'plan', params: { plan: '2' } }],
     ];
     for (const [id, at] of cases) {
       expect(S.stPlaceOfInstance(id), id).toEqual(at);
       expect(S.stRouteInstanceId(S.stRouteOfPlace(at)), id).toBe(id);
     }
+    // The subject's page, its Progress and a unit are gone: their tabs come back as Papers on the subject.
+    for (const id of ['subject-3', 'progress-3', 'unit-3-r7']) {
+      expect(S.stPlaceOfInstance(id), id).toEqual({ place: 'papers', params: { subject: '3' } });
+      expect(S.stRouteFromInstanceId(id), id).toEqual({ view: 'papers', subjectId: 3 });
+    }
+    // A place of the build before this one opens Papers too.
+    for (const place of ['subject', 'progress', 'unit']) expect(S.stRouteOfPlace({ place, params: { subject: '3', unit: 'r7' } }), place).toEqual({ view: 'papers', subjectId: 3 });
+    // Papers with a paper open, as a tab of its own on a host with no places point, and back.
+    const papers = { view: 'papers', subjectId: 3, paperId: 7 };
+    expect(S.stRouteInstanceId(papers)).toBe('papers-3-7');
+    expect(S.stRouteFromInstanceId('papers-3-7')).toEqual(papers);
+    expect(S.stPlaceOfRoute(papers)).toEqual({ place: 'papers', params: { subject: '3', paper: '7' } });
+    expect(S.stRouteOfPlace({ place: 'papers', params: { subject: '3', paper: '7' } })).toEqual(papers);
   });
 
   it('things keep tabs of their own: a session, a Learn page, the sheets', () => {
@@ -72,12 +84,14 @@ describe("Study's places", () => {
     expect(contribution().editorType).toBe('study-place');
     expect(contribution().formerTabs.editorType).toBe('study');
     expect(contribution().formerTabs.placeOf('session-5')).toBeUndefined();
-    expect(contribution().formerTabs.placeOf('unit-3-r7')).toEqual({ place: 'unit', params: { subject: '3', unit: 'r7' } });
+    expect(contribution().formerTabs.placeOf('unit-3-r7')).toEqual({ place: 'papers', params: { subject: '3' } });
   });
 
   it('an address it cannot read goes Home, never to a place with no id', () => {
     const S = loadStudy();
-    expect(S.stRouteOfPlace({ place: 'unit', params: { subject: 'x', unit: 'r7' } })).toEqual({ view: 'home' });
+    expect(S.stRouteOfPlace({ place: 'plan', params: { plan: 'x' } })).toEqual({ view: 'plan', planId: 0 });
+    // Papers with no subject it can read is Papers on the soonest subject, not one with an id of nothing.
+    expect(S.stRouteOfPlace({ place: 'papers', params: { subject: 'x', paper: 'y' } })).toEqual({ view: 'papers' });
     expect(S.stRouteOfPlace({ place: 'nowhere' })).toEqual({ view: 'home' });
   });
 
@@ -90,29 +104,30 @@ describe("Study's places", () => {
     expect(S.stPlaceOfRoute({ view: 'home' })).toEqual({ place: 'home' });
   });
 
-  it('the tab is named for the place and the trail names the subject and the unit', () => {
+  it('the tab is named for the place and the trail names the subject', () => {
     const S = loadStudy();
     seed(S);
     const { contribution } = withApi(S, true);
     const c = contribution();
-    const unit = { place: 'unit', params: { subject: '3', unit: 'r7' } };
-    expect(c.titleOf(unit)).toBe('Mack');
-    expect(c.trailOf(unit).map((s: Any) => s.label)).toEqual(['Exam 7', 'Mack']);
-    expect(c.trailOf(unit)[0].location).toEqual({ place: 'subject', params: { subject: '3' } });
-    expect(c.trailOf({ place: 'progress', params: { subject: '3' } }).map((s: Any) => s.label)).toEqual(['Exam 7', 'Progress']);
+    const papers = { place: 'papers', params: { subject: '3', paper: '7' } };
+    expect(c.titleOf(papers)).toBe('Papers');
+    expect(c.trailOf(papers).map((s: Any) => s.label)).toEqual(['Exam 7', 'Papers']);
+    expect(c.trailOf(papers)[0].location).toEqual({ place: 'papers', params: { subject: '3' } });
+    // Nothing in the trail is named Progress any more.
+    expect(JSON.stringify(c.trailOf({ place: 'progress', params: { subject: '3' } }))).not.toContain('Progress');
     expect(c.titleOf({ place: 'plan', params: { plan: '2' } })).toBe('Sitting in May');
     expect(c.trailOf({ place: 'plan', params: { plan: '2' } }).map((s: Any) => s.label)).toEqual(['Exam 7', 'Sitting in May']);
     expect(c.titleOf({ place: 'weak' })).toBe('Weak Spots');
     expect(c.trailOf({ place: 'marked' }).map((s: Any) => s.label)).toEqual(['Marked']);
-    // Not read yet (a tab back with the app before Study read its subjects): a plain name, renamed once read.
-    expect(c.titleOf({ place: 'unit', params: { subject: '9', unit: 'r1' } })).toBe('Unit');
+    // A subject not read yet (a tab back with the app before Study read its subjects): Papers alone, the subject added once read.
+    expect(c.trailOf({ place: 'papers', params: { subject: '9' } }).map((s: Any) => s.label)).toEqual(['Papers']);
   });
 
   it('a place goes to the places point, a thing to its own tab', async () => {
     const S = loadStudy();
     const { calls } = withApi(S, true);
-    await S.stOpenPane({ view: 'unit', subjectId: 3, rowId: 'r7' });
-    expect(calls.open.at(-1)[0]).toEqual({ tool: 'study', place: 'unit', params: { subject: '3', unit: 'r7' } });
+    await S.stOpenPane({ view: 'papers', subjectId: 3, paperId: 7 });
+    expect(calls.open.at(-1)[0]).toEqual({ tool: 'study', place: 'papers', params: { subject: '3', paper: '7' } });
     expect(calls.openEditor).toHaveLength(0);
     await S.stOpenPane({ view: 'session', sessionId: 5 });
     expect(calls.openEditor.at(-1)).toMatchObject({ typeId: 'study', instanceId: 'session-5' });
@@ -123,8 +138,8 @@ describe("Study's places", () => {
     const S = loadStudy();
     const { calls } = withApi(S, false);
     expect(S.stPlacesOn()).toBe(false);
-    await S.stOpenPane({ view: 'progress', subjectId: 3 });
-    expect(calls.openEditor.at(-1)).toMatchObject({ typeId: 'study', instanceId: 'progress-3' });
+    await S.stOpenPane({ view: 'papers', subjectId: 3 });
+    expect(calls.openEditor.at(-1)).toMatchObject({ typeId: 'study', instanceId: 'papers-3-0' });
   });
 
   it('turned off, the places are off with it', () => {
@@ -137,34 +152,10 @@ describe("Study's places", () => {
 
   it('every view a route names has its drawing', () => {
     const S = loadStudy();
-    for (const view of ['home', 'subject', 'progress', 'plan', 'unit', 'weak', 'marked', 'setup', 'newSubject', 'generating', 'session', 'results', 'review', 'learn']) {
+    for (const view of ['home', 'papers', 'plan', 'weak', 'marked', 'setup', 'newSubject', 'generating', 'session', 'results', 'review', 'learn']) {
       expect(typeof S.stViewRenderer(view), view).toBe('function');
     }
     expect(S.stViewRenderer('constructor')).toBeNull();
-  });
-
-  it("a subject's page drawn before Study read the subject gets its count and its menu once it is read", async () => {
-    const S = loadStudy();
-    const { subs } = withApi(S, false);
-    S.__testables.__setApi({ editors: { openEditors: [] }, ui: createUiApi() });
-    S._stSubjects.set(3, { subject: { id: 3, name: 'Exam 7' }, synced: false, unitRows: [], counts: { total: 0, answered: 0, units: [] } });
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const disposables: Any[] = [];
-    await S.renderSubject(host, { view: 'subject', subjectId: 3 }, { add: (d: Any) => disposables.push(d), disposed: () => false, rerender: () => {} });
-    expect(host.querySelector('.px-page-header__title')?.textContent).toBe('Exam 7');
-    expect(host.querySelector('.px-page-header__subtitle')).toBeNull();
-    const title = host.querySelector<HTMLElement>('.px-page-header__title')!;
-    title.tabIndex = -1;
-    title.focus();
-    S._stSubjects.set(3, { subject: { id: 3, name: 'Exam 7' }, synced: true, unitRows: [{ pageId: 'r7', title: 'Mack', values: {} }], counts: { total: 10, answered: 4, units: [{ name: 'Mack', total: 10, answered: 4 }] } });
-    S._emitDataChanged();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(host.querySelector('.px-page-header__subtitle')?.textContent).toBe('4 of 10 questions answered');
-    // The keys stay on the title the header was drawn with again.
-    expect(document.activeElement?.classList.contains('px-page-header__title')).toBe(true);
-    for (const d of [...disposables, ...subs]) { try { typeof d === 'function' ? d() : d.dispose(); } catch { /* gone */ } }
-    host.remove();
   });
 
   it('a sheet closed with nothing started brings back the tab it was opened from, not the tab beside it', async () => {

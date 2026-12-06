@@ -1449,7 +1449,11 @@ api.ui.createFigureButton(row, { label: 'Guide', icon: 'book-open', size: 'sm', 
 // A week of days, one pressed (aria-pressed); Left/Right/Home/End move along it. `label` is the whole day in words.
 api.ui.createDayStrip(host, { id: 'myExt.week', label: 'Days of this week', value: today, onChange: (date) => show(date), days: [
   { value: '2026-12-05', name: 'Sat', figure: '3 h', sub: 'Mack', progress: 0.3, today: true, label: 'Saturday 5 December, today, 3 h, Mack' },
+  // A day the person set himself (its hours, a day off, a paper put on it): `pinned` draws a pin ("Set by you");
+  // its `label` says so in words too, since the pin is only seen.
+  { value: '2026-12-06', name: 'Sun', figure: '4 h', pinned: true, label: 'Sunday 6 December, 4 h, hours set by you' },
 ] });   // → { element, value, update(days, value?), dispose() }
+// Today is aria-current="date" and underlined; the day shown is aria-pressed. They may be one day or two.
 // Rows a person puts in their own order: one helper for every route (a drag from the grip by mouse, pen or finger;
 // Alt+ArrowUp / Alt+ArrowDown on any control of the row; Move Up / Move Down for the row's menu). Each move is said
 // to a screen reader. It keeps no order: onMove changes your data, you draw the rows again, then call refresh().
@@ -1473,6 +1477,9 @@ const ok = await api.window.showConfirmModal({ message: 'Delete this deck?', det
 // Escape close it; Tab stays inside; the focus goes back to what opened it. Fill `body` with kit controls.
 const dialog = api.ui.showDialog({ id: 'myExt.replan', title: 'Replan', description: 'Three tasks would move.', primary: { label: 'Replan', icon: 'refresh-cw', command: 'myExt.replan', args: ['confirm'] } });
 api.ui.createBlock(dialog.body, 'div', { text: 'Read Mack, pages 1 to 9: Monday to Thursday' });
+// Fields he fills in: `form: true`, so a press outside does not close it and lose what was typed (Cancel and Escape
+// still do). `wide: true` gives room for more than a few fields (a form with a preview under it).
+const ask = api.ui.showDialog({ id: 'myExt.newPlan', title: 'New Plan', form: true, wide: true, primary: { label: 'Create', command: 'myExt.newPlan', args: ['confirm'] } });
 
 // Any other dialog you build yourself (role="dialog", aria-modal="true") keeps Tab inside it; dispose when it closes.
 const tabs = api.ui.keepTabInside(dialog, backdrop);
@@ -1511,6 +1518,11 @@ api.ui.createToggle(form, { id: 'budget.roundUp', label: 'Round up', checked: tr
 api.ui.createInput(form, { id: 'budget.name', label: 'Name', value: name });
 api.ui.createSelect(form, { id: 'budget.currency', label: 'Currency', items, value: 'USD', onChange: save });
 api.ui.createDateField(form, { id: 'budget.from', label: 'From', value: '2026-12-15', onChange: save }); // never <input type="date">
+// A date not yet chosen: value '' shows `placeholder` (default "Choose a date") and is spoken "none chosen";
+// `prefill` (YYYY-MM-DD) is the month it opens on, and nothing is picked until he picks a day.
+// It is typed into as well as picked: a digit typed on the closed field opens it with the keys in its typed field
+// (YYYY-MM-DD, the month following as it is typed; Enter picks it).
+api.ui.createDateField(form, { id: 'budget.until', label: 'Until', value: '', placeholder: 'No end', prefill: '2027-01-01', onChange: save });
 api.ui.createSlider(form, { id: 'budget.limit', label: 'Monthly limit', min: 0, max: 5000, value: 1200, onChange: save });
 api.ui.createTabs(head, { id: 'budget.tabs', label: 'Sections', items: [{ id: 'spend', label: 'Spending' }], active: 'spend', onSelect: show });
 

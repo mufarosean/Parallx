@@ -331,7 +331,7 @@ async function renderHome(host, route, ctx) {
   const drawPapers = (ids) => {
     for (const [id, c] of [...cards]) if (!ids.includes(id)) { c.dispose(); cards.delete(id); }
     ids.forEach((id) => {
-      if (!cards.has(id)) cards.set(id, stPaperCard(null, id, { level: 3 }));
+      if (!cards.has(id)) cards.set(id, stPaperCard(null, id, { level: 3, open: true }));
       papersHost.appendChild(cards.get(id).element);
     });
     papersHost.hidden = !ids.length;

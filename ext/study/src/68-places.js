@@ -2,20 +2,23 @@
 // SECTION 68: PLACES — Study's screens in ONE tab (the core's api.places)
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// A place is a screen of Study: Home, a subject, its Progress, its Plan, a
-// unit (a place inside its subject), Weak Spots, Marked. They share ONE tab,
-// named for the place with Study's icon; the core keeps the tab, the trail in
-// the bar under the tabs (`Study › Exam 7 › Mack`), the address
-// (parallx://place/study/unit?subject=3&unit=r7), Back and Forward, and where
-// the keys land (the page header's title). A thing keeps a tab of its own: a
+// A place is a screen of Study: Home, Papers (a subject's, with a paper
+// open), a Plan, Weak Spots, Marked. They share ONE tab, named for the place
+// with Study's icon; the core keeps the tab, the trail in the bar under the
+// tabs (`Study › Exam 7 › Papers`), the address
+// (parallx://place/study/papers?subject=3&paper=7), Back and Forward, and
+// where the keys land (the page header's title). A thing keeps a tab of its own: a
 // session (its making, its questions, results and review stay inside it) and
 // a chapter read in Learn. The sheets (New Session, New Subject) are
 // dialogs, each in a tab of its own that closes when it is done, as before.
 //
 // Each place is drawn by the pane that drew its tab before (createEditorPane,
 // given the place's route), so a place and a tab an older build saved draw
-// alike; that build's tabs (editor type 'study', 'home', 'progress-3',
-// 'unit-3-r7', 'plan-2') come back as the place in the one tab (formerTabs).
+// alike; that build's tabs (editor type 'study', 'home', 'plan-2', and the
+// subject's, its Progress's and a unit's that are gone: 'subject-3',
+// 'progress-3', 'unit-3-r7') come back as the place in the one tab, those
+// three as Papers (formerTabs). A place of the build before this one
+// ('subject', 'progress', 'unit') opens Papers too.
 
 const ST_PLACES_ID = 'study';
 /** The editor type of the one place tab; the things keep 'study'. */
@@ -24,10 +27,8 @@ const ST_PLACE_TYPE = 'study-place';
 /** Study's places; the first is where the tool opens. */
 const ST_PLACES = [
   { id: 'home', title: 'Home' },
-  { id: 'subject', title: 'Subject' },
-  { id: 'progress', title: 'Progress' },
+  { id: 'papers', title: 'Papers' },
   { id: 'plan', title: 'Plan' },
-  { id: 'unit', title: 'Unit' },
   { id: 'weak', title: 'Weak Spots' },
   { id: 'marked', title: 'Marked' },
 ];
@@ -49,10 +50,13 @@ function stPlaceOfRoute(route) {
     case 'home': return Number(route.planId) ? { place: 'home', params: { plan: stPlaceId(route.planId) } } : { place: 'home' };
     case 'weak': return { place: 'weak' };
     case 'marked': return { place: 'marked' };
-    case 'subject': return { place: 'subject', params: { subject: stPlaceId(route.subjectId) } };
-    case 'progress': return { place: 'progress', params: { subject: stPlaceId(route.subjectId) } };
+    case 'papers': {
+      const params = {};
+      if (Number(route.subjectId)) params.subject = stPlaceId(route.subjectId);
+      if (Number(route.paperId)) params.paper = stPlaceId(route.paperId);
+      return Object.keys(params).length ? { place: 'papers', params } : { place: 'papers' };
+    }
     case 'plan': return { place: 'plan', params: { plan: stPlaceId(route.planId) } };
-    case 'unit': return { place: 'unit', params: { subject: stPlaceId(route.subjectId), unit: String(route.rowId || '') } };
     default: return null;
   }
 }
@@ -64,18 +68,20 @@ function stRouteOfPlace(location) {
   switch (location && location.place) {
     case 'weak': return { view: 'weak' };
     case 'marked': return { view: 'marked' };
-    case 'subject': return num(p.subject) ? { view: 'subject', subjectId: num(p.subject) } : { view: 'home' };
-    case 'progress': return num(p.subject) ? { view: 'progress', subjectId: num(p.subject) } : { view: 'home' };
+    case 'papers': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...(num(p.paper) ? { paperId: num(p.paper) } : {}) };
+    // The subject's page, its Progress and a unit's place are gone: an address of one opens Papers on the subject.
+    case 'subject': case 'progress': case 'unit': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
     case 'plan': return { view: 'plan', planId: num(p.plan) };
-    case 'unit': return num(p.subject) && p.unit ? { view: 'unit', subjectId: num(p.subject), rowId: String(p.unit) } : { view: 'home' };
     default: return num(p.plan) ? { view: 'home', planId: num(p.plan) } : { view: 'home' };
   }
 }
 
-/** The place an older build's tab named ('home', 'progress-3', 'unit-3-r7', 'plan-2'), or undefined for a thing or a sheet. */
+/** The place an older build's tab named ('home', 'plan-2'; 'subject-3', 'progress-3' and 'unit-3-r7' as Papers on the subject), or undefined for a thing or a sheet. */
 function stPlaceOfInstance(instanceId) {
   const id = String(instanceId || '');
-  if (!/^(home|progress-\d+|unit-\d+-.+|plan-\d+)$/.test(id)) return undefined;
+  const old = /^(?:subject|progress|unit)-(\d+)(?:-.+)?$/.exec(id);
+  if (old) return stPlaceOfRoute({ view: 'papers', subjectId: Number(old[1]) });
+  if (!/^(home|plan-\d+)$/.test(id)) return undefined;
   return stPlaceOfRoute(stRouteFromInstanceId(id)) || undefined;
 }
 
@@ -88,27 +94,21 @@ const stPlacePlan = (id) => { const st = _stPlans.get(Number(id)) || _stRecKept.
 function stPlaceTitle(location) {
   const p = (location && location.params) || {};
   switch (location && location.place) {
-    case 'subject': { const s = stPlaceSubject(p.subject); return s ? s.name : 'Subject'; }
-    case 'unit': {
-      const s = stPlaceSubject(p.subject);
-      const u = s ? s.units.find((x) => x.rowId === String(p.unit)) : null;
-      return u ? u.name : 'Unit';
-    }
     case 'plan': { const plan = stPlacePlan(p.plan); return plan ? String(plan.name) : 'Plan'; }
     default: return (ST_PLACES.find((x) => x.id === (location && location.place)) || ST_PLACES[0]).title;
   }
 }
 
-/** The trail after Study: the subject, then the place inside it (Progress, its plan, a unit). */
+/** The trail after Study: the subject (its Papers), then the place inside it (its plan). */
 function stPlaceTrail(location) {
   const p = (location && location.params) || {};
   const here = { label: stPlaceTitle(location), location };
   const subjectStep = (id) => {
     const s = stPlaceSubject(id);
-    return { label: s ? s.name : 'Subject', location: { place: 'subject', params: { subject: stPlaceId(id) } } };
+    return { label: s ? s.name : 'Subject', location: { place: 'papers', params: { subject: stPlaceId(id) } } };
   };
   switch (location && location.place) {
-    case 'progress': case 'unit': return [subjectStep(p.subject), here];
+    case 'papers': return Number(p.subject) && stPlaceSubject(p.subject) ? [subjectStep(p.subject), here] : [here];
     case 'plan': {
       const plan = stPlacePlan(p.plan);
       return plan && Number(plan.subjectId) ? [subjectStep(plan.subjectId), here] : [here];
@@ -148,7 +148,7 @@ function stPlaceLink(element, route, { menu = true } = {}) {
   if (typeof _api.ui.bindPlaceLink === 'function') _api.ui.bindPlaceLink(element, address, { menu });
 }
 
-/** Open in Its Own Tab, for a row's own menu (a subject's, a unit's). */
+/** Open in Its Own Tab, for a row's own menu (a subject's). */
 function stPlaceMenuItem(route) {
   return stPlacesOn() ? [{ label: 'Open in Its Own Tab', icon: 'external-link', onSelect: () => void stOpenPlace(route, { newTab: true }) }] : [];
 }
@@ -260,17 +260,9 @@ function registerPlaces(context) {
 /** The drawing of a route's view (the pane's render), or null for none. */
 function stViewRenderer(view) {
   const views = {
-    home: renderHome, setup: renderSetup, newSubject: renderNewSubject, progress: renderProgress, unit: renderUnit,
+    home: renderHome, papers: renderPapers, setup: renderSetup, newSubject: renderNewSubject,
     plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
-    review: renderReview, learn: renderLearn, subject: renderSubject, weak: renderWeakSpots, marked: renderMarked,
+    review: renderReview, learn: renderLearn, weak: renderWeakSpots, marked: renderMarked,
   };
   return Object.prototype.hasOwnProperty.call(views, view) ? views[view] : null;
-}
-
-/** Open Subject…: the subject's place (it had no screen before). */
-function registerPlaceCommands(context) {
-  const cmds = [
-    ['study.openSubject', async (subject) => { const s = await stPickSubject(subject, 'Open which subject?'); return s ? stOpenPane({ view: 'subject', subjectId: s.id }) : null; }],
-  ];
-  for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }

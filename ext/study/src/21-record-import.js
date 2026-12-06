@@ -79,15 +79,71 @@ function stRecImportLogEntry(values, paperBySrc) {
 }
 
 /**
- * One subject: its papers and their files pulled from the canvas, its Work
- * Log carried over. Returns { changed, partial (the reason, '' when whole),
+ * One subject an older build kept in canvas databases: its papers and their
+ * files pulled from the canvas, its Work Log carried over, once. Returns { changed, partial (the reason, '' when whole),
  * waiting (its databases are not read yet) }.
  */
 async function stRecImportSubject(row, token) {
   const subject = stRowToSubject(row);
+  // What the subject's questions came to, as its Questions database held it (his own counts with Study's): once.
+  const q = await stRecImportQuestions(subject, token);
+  if (!subject.unitsDb) return q;
+  const p = await stRecImportPapers(row, subject, token);
+  return { changed: q.changed || p.changed, partial: [p.partial, q.partial].filter(Boolean).join(' '), waiting: false };
+}
+
+/**
+ * A question's attempts, correct answers and last result as its row of the
+ * subject's Questions database says them (the columns the subject mapped,
+ * else their usual names), onto the question's own row in Study's file;
+ * once (st_subjects.questions_at). A row with nothing in those columns leaves
+ * what Study's own answers came to (study_015). Returns { changed, partial }.
+ */
+async function stRecImportQuestions(subject, token) {
+  const none = { changed: false, partial: '' };
+  if (!subject.questionsDb) return none;
+  const was = await db.get('SELECT questions_at FROM st_subjects WHERE id = ?', [subject.id]);
+  if (!was || Number(was.questions_at)) return none;
   const door = stSubjectDoor();
-  const live = _stSubjects.get(subject.id) || null;
-  if (door && live && !live.synced) return { changed: false, partial: '', waiting: true };
+  const there = await stRecImportDb(door, subject.questionsDb, 'Questions database');
+  if (there.reason) return { changed: false, partial: there.reason };
+  const rows = (await door.listRows(subject.questionsDb).catch(() => null)) || null;
+  if (!stIsCurrent(token)) throw stStoppedError();
+  if (!rows) return none;
+  const byRow = new Map(rows.map((r) => [String(r.pageId), r.values || {}]));
+  const name = (role) => String((subject.mapping[role] && subject.mapping[role].name) || ST_SUBJECT_ROLE_LABELS[role]);
+  const cell = (v, role) => { const k = Object.keys(v).find((c) => stSubjectSameName(c, name(role))); return k ? v[k] : undefined; };
+  const empty = (x) => x === undefined || x === null || x === '';
+  const pid = stSubjectProviderId(subject.id);
+  const ops = [];
+  for (const qr of await db.all('SELECT id, provider_ref, attempts, correct, last_result, last_answered_at FROM st_questions WHERE provider_id IN (?, ?)', [pid, `${pid}:gone`])) {
+    const v = byRow.get(stProviderRefOf({ providerRef: qr.provider_ref }));
+    if (!v) continue;
+    const a = cell(v, 'attempts'); const c = cell(v, 'correct'); const r = cell(v, 'lastResult'); const t = cell(v, 'lastAnswered');
+    const want = {
+      attempts: empty(a) ? Number(qr.attempts) : Math.max(0, Math.floor(Number(a) || 0)),
+      correct: empty(c) ? Number(qr.correct) : Math.max(0, Math.floor(Number(c) || 0)),
+      last_result: ST_REC_IMPORT_RESULT[stProgressQuestionState(r, !empty(a) && Number(a) > 0)] ?? String(qr.last_result),
+      last_answered_at: empty(t) || !Number.isFinite(Date.parse(String(t))) ? Number(qr.last_answered_at) : Date.parse(String(t).length === 10 ? `${t}T12:00:00` : String(t)),
+    };
+    const cols = Object.keys(want).filter((k) => String(qr[k]) !== String(want[k]));
+    if (cols.length) ops.push({ sql: `UPDATE st_questions SET ${cols.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, params: [...cols.map((k) => want[k]), qr.id] });
+  }
+  ops.push({ sql: 'UPDATE st_subjects SET questions_at = ? WHERE id = ? AND questions_at = 0', params: [stNow() || 1, subject.id] });
+  await db.runAll(ops);
+  return { changed: ops.length > 1, partial: '' };
+}
+
+/** A Last Result cell's state (14-progress-model.js) as a result on the question's row; 'rest' (nothing said) leaves the row's own. */
+const ST_REC_IMPORT_RESULT = { good: 'right', middling: 'partly', poor: 'wrong' };
+
+/** The papers and the Work Log of a subject kept in canvas databases. */
+async function stRecImportPapers(row, subject, token) {
+  // Carried once: from then on the record is his to change on Papers (a paper renamed, removed, moved), and nothing
+  // is pulled from the canvas over it. A subject carried only in part is tried again until it is whole.
+  const was = await db.get('SELECT state FROM st_import WHERE key = ?', [`subject:${subject.id}`]);
+  if (was && was.state === 'done' && Number(row.imported_at)) return { changed: false, partial: '', waiting: false };
+  const door = stSubjectDoor();
   const live2 = () => { if (!stIsCurrent(token)) throw stStoppedError(); };
   let changed = false;
   const reasons = [];

@@ -1,58 +1,40 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 62: NEW SUBJECT — the sheet that makes a subject
+// SECTION 62n: NEW SUBJECT — the sheet that makes a subject on Study's record,
+// and a subject's actions
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// One sheet, the setup sheet's frame: Name (the only thing it needs), a
-// sources folder, and the Questions (a new database, or one he already has).
-// His notes are whatever pages and files he attaches to a unit, in any
-// layout (67-unit-view.js), so the sheet no longer asks for a notes database;
-// a subject made with one keeps it, untouched. Choosing a database he has shows which of its columns Study
-// would use for what, each guess a choice he can change; nothing of his is
-// copied or renamed, only a missing column is added. Create makes the page
-// and its databases (27-subjects.js) and opens the page.
+// One sheet, the setup sheet's frame: Name (the only thing it needs), the
+// syllabus (read by the model into its readings, by section) and the
+// materials folders (each file placed against a reading, his own placings on
+// top). Create writes the subject, its papers in order with their sections
+// and their files to Study's record (stCreateSubjectRecord, 27-subject-record.js)
+// and opens Papers on it: no canvas page and no database is made. His notes
+// are a page he makes or attaches from Papers; a canvas table of the papers
+// is Export to a Database…, when he asks.
+//
+// The old subject page, its unit tabs and its Progress went with the canvas
+// databases they read: study.openSubject, study.openProgress and
+// study.openUnit stay for what calls them and open Papers in Study's one tab.
 
-/** "Add a column" in a mapping choice. */
-const ST_SUBJECT_ADD = '+add';
-
-/** Open one of a subject's databases in the editor; say so when it is gone. */
-async function stOpenSubjectDatabase(databaseId) {
-  const door = stSubjectDoor();
-  try {
-    if (!door || !databaseId) throw new Error('gone');
-    await door.open(databaseId);
-  } catch (err) {
-    if (stIsStopped(err)) return;
-    try { await _api.window.showWarningMessage('That database is no longer there. It may be in the Trash.'); } catch { /* noop */ }
-  }
-}
-
-/** A subject's actions: its More Actions menu, its context menu, and the Subject Actions… command. */
+/** A subject's actions: its row's menu in the column, and the Subject Actions… command. */
 function stSubjectMenuItems(s) {
   return [
-    { label: 'Open Progress', icon: 'chart-column', onSelect: () => void stOpenProgress(s.id) },
-    { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [s.subject.bankId] }) },
-    { label: 'Find Matches…', icon: 'paperclip', onSelect: () => void stUnitFindMatches(s.id) },
-    { separator: true },
+    { label: 'Open Papers', icon: 'files', onSelect: () => void stOpenPapers({ subjectId: s.id }) },
     ...(stPlansOfSubject(s.id).all.length ? [{ label: 'Open Plan', icon: 'calendar', onSelect: () => void stCmdOpenPlan(s.id) }] : []),
+    { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [s.subject.bankId] }) },
+    { separator: true },
     { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => void stCmdNewPlan(s.id) },
-    { separator: true },
-    { label: 'Open Units', icon: 'database', onSelect: () => void stOpenSubjectDatabase(s.subject.unitsDb) },
-    { label: 'Open Questions', icon: 'database', onSelect: () => void stOpenSubjectDatabase(s.subject.questionsDb) },
-    { label: 'Open Work Log', icon: 'database', onSelect: () => void stOpenSubjectDatabase(s.subject.logDb) },
-    { separator: true },
-    s.folded
-      ? { label: 'Show Units', icon: 'chevron-down', onSelect: () => void stSetSubjectFolded(s.id, false) }
-      : { label: 'Hide Units', icon: 'chevron-right', onSelect: () => void stSetSubjectFolded(s.id, true) },
+    { label: 'Export to a Database…', icon: 'database', onSelect: () => void stCmdExportToDatabase(s.id) },
     { separator: true },
     { label: 'Remove Subject…', icon: 'trash', danger: true, onSelect: () => void stRemoveSubjectFlow(s) },
   ];
 }
 
-/** Remove Subject…: asks first. Study forgets it; the page and the databases stay. */
+/** Remove Subject…: asks first. Study forgets it, with its papers and plans; a page or database he made from it stays. */
 async function stRemoveSubjectFlow(s) {
   const ok = await _api.window.showConfirmModal({
     message: `Remove the subject ${s.name}?`,
-    detail: 'Study forgets it, with the sessions over it. Its page, Units, Questions and Work Log stay exactly as they are.',
+    detail: 'Study forgets it, with its papers, its plans and the sessions over it. Your files, your notes pages and an exported database stay exactly as they are.',
     confirmLabel: 'Remove', danger: true,
   });
   if (!ok) return;
@@ -66,15 +48,16 @@ async function stPickSubject(arg, placeholder) {
   if (arg != null && arg !== '') return all.find((s) => s.id === Number(arg)) || all.find((s) => stSubjectSameName(s.name, arg)) || null;
   if (!all.length) { await _api.window.showInformationMessage('No subjects yet. New Subject… makes one.'); return null; }
   if (all.length === 1) return all[0];
-  const pick = await _api.window.showQuickPick(all.map((s) => ({ label: s.name, description: `${s.answered} of ${s.total}`, id: s.id })), { placeholder });
+  const pick = await _api.window.showQuickPick(all.map((s) => ({ label: s.name, id: s.id })), { placeholder });
   return pick ? all.find((s) => s.id === pick.id) || null : null;
 }
 
-/** Study a Subject…: the setup sheet on the subject, or on one of its units, or on that unit's questions in one state (`result`, from a bar of Progress). */
+/** Study a Subject…: the setup sheet on the subject, or on one of its papers (its id or its name), and on one state of their last result (a progress state). */
 async function stCmdStudySubject(arg, unit, result) {
   const s = await stPickSubject(arg, 'Study which subject?');
   if (!s) return null;
-  const named = unit ? s.units.find((u) => u.rowId === unit) || s.units.find((u) => stSubjectSameName(u.name, unit)) : null;
+  const papers = unit != null && unit !== '' ? await stRecPapers(s.id) : [];
+  const named = papers.find((p) => String(p.id) === String(unit)) || papers.find((p) => stSubjectSameName(p.name, unit)) || null;
   return stOpenSetup({ bankIds: [s.subject.bankId], ...(named ? { unit: named.name } : {}), ...(named && ST_PROGRESS_STATES.includes(result) ? { result } : {}) });
 }
 
@@ -91,7 +74,15 @@ async function stCmdSubjectActions(arg) {
   return null;
 }
 
-/** With no material to open the sheet on: the first subject, else Study's empty home. */
+/** What an older build's subject page, unit tab or Progress opened: Papers on the subject, with the paper named (its id, the row it came from, or its name) open. */
+async function stCmdOpenOldView(subject, unit) {
+  const named = subject != null && subject !== '';
+  const s = named ? stSubjectsShown().find((x) => x.id === Number(subject)) || stSubjectsShown().find((x) => stSubjectSameName(x.name, subject)) || null : null;
+  if (!s) return stOpenPapers({});
+  const papers = unit != null && unit !== '' ? await stRecPapers(s.id) : [];
+  const paper = papers.find((p) => String(p.id) === String(unit)) || papers.find((p) => p.srcRow && p.srcRow === String(unit)) || papers.find((p) => stSubjectSameName(p.name, unit)) || null;
+  return stOpenPapers({ subjectId: s.id, ...(paper ? { paperId: paper.id } : {}) });
+}
 
 /** The New Subject sheet on screen: its form, and what its Create does. */
 let _stSubjectSheet = null;
@@ -139,9 +130,9 @@ function stRefocusSubjectOpener() {
 }
 
 /**
- * New Subject…: the sheet. Given what the sheet would ask ({ name, folder,
- * questions, mapping }: the chat, a script, or the sheet's own
- * Create handing over its form), the subject is made without it.
+ * New Subject…: the sheet. Given what the sheet would ask ({ name, folder }:
+ * the chat, a script, or the sheet's own Create handing over its form), the
+ * subject is made without it, on the record.
  */
 async function stCmdNewSubject(arg) {
   if (!arg || typeof arg !== 'object') {
@@ -150,7 +141,7 @@ async function stCmdNewSubject(arg) {
     return stOpenPane({ view: 'newSubject' });
   }
   if (_stSubjectSheet && arg === _stSubjectSheet.form) return _stSubjectSheet.create();
-  return stCreateSubject({ name: arg.name, folder: arg.folder, questionsDb: arg.questions, mapping: arg.mapping || null });
+  return stCreateSubjectRecord({ name: arg.name, folder: arg.folder });
 }
 
 function registerSubjectCommands(context) {
@@ -161,16 +152,14 @@ function registerSubjectCommands(context) {
     ['study.subject.removeFolder', (f) => (_stSubjectSheet && typeof f === 'string' ? _stSubjectSheet.removeFolder(f) : undefined)],
     ['study.subject.placeFile', (rel) => (_stSubjectSheet && typeof rel === 'string' ? _stSubjectSheet.placeFile(rel) : undefined)],
     ['study.studySubject', (subject, unit, result) => stCmdStudySubject(subject, unit, result)],
-    ['study.openProgress', (subject, where) => stCmdOpenProgress(subject, where)],
     ['study.subjectActions', (subject) => stCmdSubjectActions(subject)],
-    ['study.openUnit', (subject, unit) => stCmdOpenUnit(subject, unit)],
+    // The subject's page, its Progress and a unit's tab are gone: what still calls them lands on Papers.
+    ['study.openSubject', (subject) => stCmdOpenOldView(subject)],
+    ['study.openProgress', (subject) => stCmdOpenOldView(subject)],
+    ['study.openUnit', (subject, unit) => stCmdOpenOldView(subject, unit)],
     ['study.discussUnit', (subject, unit) => stCmdDiscussUnit(subject, unit)],
-    ['study.unitActions', (subject, unit) => stCmdUnitActions(subject, unit)],
-    ['study.addNotesOrFiles', (subject, unit) => stCmdAddNotesOrFiles(subject, unit)],
-    ['study.openUnitItem', (subject, unit, key) => stCmdOpenUnitItem(subject, unit, key)],
-    ['study.removeUnitItem', (subject, unit, key) => stCmdRemoveUnitItem(subject, unit, key)],
+    ['study.exportToDatabase', (arg) => stCmdExportToDatabase(arg)],
     ['study.newPlan', (arg) => stCmdNewPlan(arg)],
-    ['study.findMatches', async (subject) => { const s = await stPickSubject(subject, 'Find matches for which subject?'); return s ? stUnitFindMatches(s.id) : false; }],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }
@@ -203,17 +192,11 @@ async function stWorkspaceFolders() {
 }
 
 async function renderNewSubject(host, route, ctx) {
-  const door = stSubjectDoor();
-  if (!door) {
-    _api.ui.createEmptyState(host, { icon: 'database', headline: 'Subjects need canvas databases.', hint: 'This version of Parallx does not offer them to Study.', action: { label: 'Close', command: ST_CLOSE_TAB } });
-    return;
-  }
-  const offered = await stSubjectDatabasesOffered();
   const workspaceFolders = await stWorkspaceFolders();
   const documents = await stWorkspaceDocuments();
   if (ctx.disposed()) return;
   // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folders: [], questions: '', columns: [], mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
+  const st = { name: '', folders: [], busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
   const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
     removeFolder: async (f) => {
       const i = st.folders.indexOf(f);
@@ -228,7 +211,7 @@ async function renderNewSubject(host, route, ctx) {
   _stSubjectSheet = sheetActions;
   ctx.add({ dispose: () => { if (_stSubjectSheet === sheetActions) _stSubjectSheet = null; if (st.made) _stSubjectOpener = null; } });
 
-  const { sheet, bd } = stSheetFrame(host, ctx, 'A page with its units, questions and work log.', { title: 'New Subject' });
+  const { sheet, bd } = stSheetFrame(host, ctx, 'Its papers, in the syllabus\'s order, with their files. Kept in Study; no page is made.', { title: 'New Subject' });
   bd.classList.add('st-subj');
   let seq = 0;
   const field = (label, { hint = '' } = {}) => {
@@ -443,49 +426,13 @@ async function renderNewSubject(host, route, ctx) {
     }
   }
 
-  // Questions, and the columns of a database he already has.
-  const dbItems = (first) => [{ value: '', label: first }, ...offered.map((d) => ({ value: d.id, label: String(d.title || 'Untitled') }))];
-  const questions = _api.ui.createSelect(field('Questions'), { id: 'study.subject.questions', label: 'Questions', items: dbItems('New database'), value: '', onChange: (v) => void chooseQuestions(v) });
-  ctx.add(questions);
-  const mapHost = _api.ui.createBlock(bd, 'div', { className: 'st-subj__map' });
-  mapHost.hidden = true;
-  let mapSelects = [];
-  const clearMap = () => { for (const s of mapSelects) s.dispose(); mapSelects = []; mapHost.replaceChildren(); mapHost.hidden = true; };
-  ctx.add({ dispose: () => { for (const s of mapSelects) s.dispose(); } });
-
-  async function chooseQuestions(id) {
-    st.questions = id;
-    st.mapping = null;
-    clearMap();
-    say('');
-    if (!id) return;
-    let info = null;
-    try { info = await door.get(id); } catch { info = null; }
-    if (ctx.disposed() || st.questions !== id) return;
-    if (!info) { say('That database is no longer there.'); return; }
-    st.columns = info.columns.filter((c) => c.type !== 'title');
-    st.mapping = stSubjectGuessMapping(info.columns);
-    const head = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__maphd' });
-    _api.ui.createBlock(head, 'span', { className: 'st-subj__mapt', text: 'Its columns' });
-    _api.ui.createBlock(head, 'span', { className: 'st-subj__hint', text: 'The database is used where it is. Only a column it lacks is added; your rows stay as they are.' });
-    const grid = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__grid' });
-    const items = [...st.columns.map((c) => ({ value: c.name, label: c.name })), { value: ST_SUBJECT_ADD, label: 'Add a column' }];
-    for (const role of ST_SUBJECT_ROLES) {
-      const pair = _api.ui.createBlock(grid, 'div', { className: 'st-subj__pair' });
-      _api.ui.createBlock(pair, 'span', { className: 'st-row__lab', text: ST_SUBJECT_ROLE_LABELS[role] });
-      mapSelects.push(_api.ui.createSelect(pair, { id: `study.subject.map.${role}`, label: ST_SUBJECT_ROLE_LABELS[role], items, value: st.mapping[role] || ST_SUBJECT_ADD,
-        onChange: (v) => { st.mapping[role] = v === ST_SUBJECT_ADD ? '' : v; say(''); } }));
-    }
-    mapHost.hidden = false;
-  }
-
   // Footer: what is wrong (when something is), Cancel, Create.
   const ft = _api.ui.createBlock(sheet, 'div', { className: 'st-sheet__ft' });
   const problem = _api.ui.createBlock(ft, 'div', { className: 'st-subj__problem', attrs: { role: 'alert' } });
   const say = (text) => { problem.textContent = text; };
   const acts = _api.ui.createBlock(ft, 'span', { className: 'st-sheet__acts' });
   _api.ui.createButton(acts, { id: 'study.subject.cancel', label: 'Cancel', kind: 'ghost', command: ST_CLOSE_TAB });
-  const createBtn = _api.ui.createButton(acts, { id: 'study.subject.create', label: 'Create', icon: 'plus', kind: 'primary', title: 'Make the page and its databases.', command: 'study.newSubject', args: [st] });
+  const createBtn = _api.ui.createButton(acts, { id: 'study.subject.create', label: 'Create', icon: 'plus', kind: 'primary', title: 'Make the subject in Study, with its papers and their files.', command: 'study.newSubject', args: [st] });
 
   async function create() {
     if (st.busy) return;
@@ -493,22 +440,16 @@ async function renderNewSubject(host, route, ctx) {
     if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
     if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
     if (st.placing) { say('The folders are still being read. Try again in a moment.'); return; }
-    if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
-    if (st.mapping) {
-      const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);
-      const twice = picked.find((c, i) => picked.indexOf(c) !== i);
-      if (twice) { say(`${twice} is chosen twice. A column can stand for one thing.`); return; }
-    }
     st.busy = true;
     createBtn.disabled = true;
     say('');
     try {
-      const subject = await stCreateSubject({ name: title, folder: st.folders[0] || '', questionsDb: st.questions, mapping: st.mapping,
+      const subject = await stCreateSubjectRecord({ name: title, folder: st.folders[0] || '',
         syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null });
       st.made = true;
       await ctx.closeTab();
-      // What was made, on screen: the subject's page, with its databases under it.
-      try { if (subject.pageId) await _api.commands.executeCommand('canvas.openPage', subject.pageId); } catch { /* the sidebar shows it all the same */ }
+      // What was made, on screen: the subject's papers.
+      await stOpenPapers({ subjectId: subject.id });
     } catch (err) {
       st.busy = false;
       createBtn.disabled = false;

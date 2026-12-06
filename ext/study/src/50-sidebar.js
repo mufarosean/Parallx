@@ -291,76 +291,30 @@ function createSidebarView(container) {
     return row;
   };
 
-  // A subject: its name opens the setup sheet on all of it, its actions are
-  // behind More Actions and the context menu (62-subject-view.js), then each
-  // unit is a row that opens the unit's tab (67-unit-view.js), its setup one
-  // press away in its own More Actions. The numbers are the
-  // Questions database's, as it is now; a unit's mark says how far it is.
-  const countText = (answered, total) => `${answered} of ${total}`;
-  const subjectRows = (host, s) => {
+  // A subject: its name opens Papers on it (62-papers.js), its actions are
+  // behind More Actions and the context menu (62-new-subject.js), and its
+  // plan is the row under it. The count is its papers done of all of them,
+  // as Papers and Home's "So far" count them.
+  const subjectRows = (host, s, count) => {
     const row = _api.ui.createBlock(host, 'div', { className: 'st-sb__subj' });
     row.dataset.subjectId = String(s.id);
-    // The units' bars take in the tools that report progress, and so do the counts: "answered of total" stays the questions'
-    // (answered is Attempts over zero, as the Units database keeps it), and what each tool has rated of its own is added to both.
-    // The count on the row is the one its tooltip gives and its mark follows: all three are `shown`.
-    const progress = s.problem || typeof _api.ui.createStackedBar !== 'function' ? null : stProgressOfSubject(s.id);
-    const others = (kinds) => (kinds || []).filter((k) => k.id !== ST_PROGRESS_QUESTIONS).reduce((t, k) => stProgressAdd(t, k.counts), stProgressZero());
-    const shown = (answered, total, t) => {
-      const n = answered + t[0] + t[1] + t[2];
-      const m = total + t[0] + t[1] + t[2] + t[3];
-      const tools = t[0] + t[1] + t[2] + t[3] > 0;
-      return { n, m, text: countText(n, m), done: m > 0 && n >= m, started: n > 0, says: (questions) => `${countText(n, m)} ${tools ? 'answered or rated' : questions ? 'questions answered' : 'answered'}.` };
-    };
-    const whole = shown(s.answered, s.total, others(progress && progress.totals));
-    // The subject's name goes to its place (its plan, Progress and units), Study… being in its actions; with no places point, to its setup.
-    const toPlace = stPlacesOn();
+    const words = count && count.n ? `${count.done} of ${count.n} ${count.n === 1 ? 'paper' : 'papers'} done` : '';
     const head = _api.ui.createButton(row, { id: `study.side.subject.${s.id}`, label: s.name, icon: 'graduation-cap', kind: 'ghost', size: 'sm',
-      title: s.problem || `${toPlace ? 'Open' : 'Study'} ${s.name}: ${whole.says(true)}`, command: toPlace ? 'study.openSubject' : 'study.studySubject', args: [s.id] });
+      title: `Open ${s.name} on Papers${words ? `: ${words}` : ''}.`, command: 'study.openPapers', args: [{ subjectId: s.id }] });
     head.classList.add('st-sb__nav');
-    stPlaceLink(head, { view: 'subject', subjectId: s.id }, { menu: false });
-    _api.ui.createBlock(head, 'span', { className: 'st-sb__r' + (s.problem ? ' st-sb__r--weak' : ''), text: s.problem ? (s.problemTag || 'missing') : s.ready ? whole.text : '' });
+    stPlaceLink(head, { view: 'papers', subjectId: s.id }, { menu: false });
+    if (count && count.n) _api.ui.createBlock(head, 'span', { className: 'st-sb__r', text: `${count.done} of ${count.n}` });
     _api.ui.createIconButton(row, { id: `study.side.subject.${s.id}.more`, icon: 'ellipsis', title: 'More Actions', size: 'sm', command: 'study.subjectActions', args: [s.id] });
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      const own = stPlaceMenuItem({ view: 'subject', subjectId: s.id });
+      const own = stPlaceMenuItem({ view: 'papers', subjectId: s.id });
       _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [...own, ...(own.length ? [{ separator: true }] : []), ...stSubjectMenuItems(s)]);
     });
     planRow(host, s);
-    progressRow(host, s);
-    if (s.folded) return;
-    // Each unit's thin bar is over every kind of work together, with that "N of M".
-    for (const u of s.units) {
-      const row = progress ? progress.rows.find((r) => r.rowId === u.rowId) : null;
-      const all = row ? row.all : null;
-      const line = _api.ui.createBlock(host, 'div', { className: 'st-sb__unit' });
-      const count = shown(u.answered, u.total, others(row && row.kinds));
-      const unit = _api.ui.createButton(line, { id: `study.side.unit.${s.id}.${u.rowId}`, label: u.name, icon: count.done ? 'circle-check' : count.started ? 'circle-dot' : 'circle', kind: 'ghost', size: 'sm',
-        title: `Open ${u.name}: ${count.says(false)}`, command: 'study.openUnit', args: [s.id, u.rowId] });
-      unit.classList.add('st-sb__nav', 'st-sb__nav--unit');
-      stPlaceLink(unit, { view: 'unit', subjectId: s.id, rowId: u.rowId }, { menu: false });
-      if (count.done) unit.classList.add('st-sb__nav--done');
-      const counted = _api.ui.createBlock(unit, 'span', { className: 'st-sb__r', text: count.text });
-      // The unit's own actions (its setup, Study…): More Actions beside the row, and its context menu.
-      const more = _api.ui.createIconButton(line, { id: `study.side.unit.${s.id}.${u.rowId}.more`, icon: 'ellipsis', title: 'More Actions', size: 'sm', command: 'study.unitActions', args: [s.id, u.rowId] });
-      more.classList.add('st-sb__unitmore');
-      line.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        const own = stPlaceMenuItem({ view: 'unit', subjectId: s.id, rowId: u.rowId });
-        _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [...own, ...(own.length ? [{ separator: true }] : []), ...stUnitMenuItems(s, u)]);
-      });
-      if (!all || all[0] + all[1] + all[2] + all[3] === 0) continue;
-      // Beside the button, not inside it: a button's contents are not read one by one, and the bar has its own name.
-      // The name has the first line to itself; the bar runs under it, up to the count at the end of its line.
-      line.classList.add('st-sb__unit--bar');
-      const wide = counted.getBoundingClientRect().width;
-      line.style.setProperty('--st-count-w', wide > 0 ? `${Math.ceil(wide)}px` : `${count.text.length}ch`);
-      _api.ui.createStackedBar(line, { size: 'sm', label: stProgressBarName(u.name, '', all, ST_PROGRESS_WORDS), parts: stProgressParts(u.name, 'All work', all, ST_PROGRESS_WORDS) });
-    }
-    if (s.ready && !s.problem && !s.units.length) _api.ui.createBlock(host, 'div', { className: 'st-sb__none st-sb__none--unit', text: 'No units yet. Add them in Open Units.' });
   };
 
-  // The subject's plan, under its name and over its units: the one whose exam has not passed and is soonest
-  // (29-plans.js), its name and the days left; pressing it opens the plan's tab (66-plan-view.js).
+  // The subject's plan, under its name: the one whose exam has not passed and is soonest
+  // (29-plan-carry.js), its name and the days left; pressing it opens Plan (66-plan.js).
   const planRow = (host, s) => {
     const { shown } = stPlansOfSubject(s.id);
     if (!shown) return;
@@ -373,16 +327,6 @@ function createSidebarView(container) {
     btn.classList.add('st-sb__nav', 'st-sb__nav--plan');
     stPlaceLink(btn, { view: 'plan', planId: shown.plan.id });
     if (words) _api.ui.createBlock(btn, 'span', { className: 'st-sb__r', text: words });
-  };
-
-  // What he knows of the subject, unit by unit: its Progress tab (63-progress-view.js), under the plan and over the units.
-  const progressRow = (host, s) => {
-    if (s.problem || !s.ready) return;
-    const line = _api.ui.createBlock(host, 'div', { className: 'st-sb__plan' });
-    const btn = _api.ui.createButton(line, { id: `study.side.progress.${s.id}`, label: 'Progress', icon: 'bar-chart-3', kind: 'ghost', size: 'sm',
-      title: `What you know of ${s.name}, unit by unit.`, command: 'study.openProgress', args: [s.id] });
-    btn.classList.add('st-sb__nav', 'st-sb__nav--plan');
-    stPlaceLink(btn, { view: 'progress', subjectId: s.id });
   };
 
   // ── Destructive flows, each behind the app's confirm modal ──
@@ -464,11 +408,17 @@ function createSidebarView(container) {
     const done = (await stListSessions({ open: false })) || [];
     const itemsBySession = new Map();
     for (const s of [...open, ...done]) itemsBySession.set(s.id, (await stListSessionItems(s.id)) || []);
-    // A subject's bank is shown under Subjects, with its units.
+    // A subject's bank is the subject's: it is not listed among the banks.
     const banks = ((await stListBanks()) || []).filter((b) => !stIsSubjectBank(b));
     const subjects = stSubjectsShown();
-    // The units' bars take in the tools that report progress: they are read once there is a subject to show them on.
-    if (subjects.length) stProgressWant();
+    const today = stPlanToday();
+    const counts = new Map();
+    for (const s of subjects) {
+      const papers = await stRecPapers(s.id);
+      const plan = await stRecPlanOfSubject(s.id, today);
+      const tasks = plan ? await stRecTasksBetween(plan.id) : [];
+      counts.set(s.id, { n: papers.length, done: papers.filter((x) => stPaperStanding(x.id, tasks).state === 'done').length });
+    }
     const marked = (await stListMarkedQuestions()) || [];
     if (state.disposed) return;
 
@@ -480,10 +430,10 @@ function createSidebarView(container) {
       const empty = _api.ui.createEmptyState(body, {
         icon: 'px-study',
         headline: 'Nothing to study yet.',
-        hint: 'Open a PDF and choose Study This Document, or add one here. A subject keeps its units, questions and work log in databases you can open.',
+        hint: 'Open a PDF and choose Study This Document, or add one here. A subject keeps an exam\'s papers, their files and your plan.',
         action: { id: 'study.addPdf', label: 'Add PDF…', onClick: () => void stAddPdfFlow() },
       });
-      if (stSubjectDoor()) _api.ui.createButton(empty, { id: 'study.side.newSubject', label: 'New Subject…', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A subject: a page with its units, questions and work log.', command: 'study.newSubject' });
+      _api.ui.createButton(empty, { id: 'study.side.newSubject', label: 'New Subject…', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A subject: an exam\'s papers, in the syllabus\'s order, with their files.', command: 'study.newSubject' });
       return;
     }
 
@@ -519,15 +469,15 @@ function createSidebarView(container) {
       body.appendChild(bar);
     }
 
-    // Subjects, each with its units.
-    if (stSubjectDoor()) {
+    // Subjects, each with its plan.
+    {
       const subSec = _api.ui.createBlock(body, 'div', { className: 'st-sb__sec st-sb__sec--subjects' });
       sectionLabel(subSec, 'Subjects', subjects.length || null, { actions: (row) => {
         _api.ui.createBlock(row, 'span', { className: 'st-sp' });
         _api.ui.createIconButton(row, { id: 'study.side.newSubject', icon: 'plus', title: 'New Subject…', size: 'sm', command: 'study.newSubject' });
       } });
       if (!subjects.length) _api.ui.createBlock(subSec, 'div', { className: 'st-sb__none', text: 'No subjects yet.' });
-      for (const s of subjects) subjectRows(subSec, s);
+      for (const s of subjects) subjectRows(subSec, s, counts.get(s.id));
     }
 
     // Materials.
@@ -577,7 +527,7 @@ function createSidebarView(container) {
 
   const offData = onDataChanged(() => void paint());
   const offSession = bus.on('session', () => void paint());
-  const offProgress = bus.on('progress', () => void paint());
+  const offRecord = onRecordChanged(() => void paint());
   // A plan's days left move at local midnight.
   const newDay = stAtEachNewDay(() => void paint());
   const marks = stFollowMarks(body);
@@ -594,7 +544,7 @@ function createSidebarView(container) {
   return {
     dispose() {
       state.disposed = true;
-      stOff(offData); stOff(offSession); stOff(offProgress); stOff(offRoute); newDay.dispose(); marks.dispose();
+      stOff(offData); stOff(offSession); stOff(offRecord); stOff(offRoute); newDay.dispose(); marks.dispose();
       root.remove();
     },
   };

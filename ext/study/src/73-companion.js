@@ -21,8 +21,8 @@ function stCompanionSubject(subject) {
   return {
     id: `subject-${subject.id}`,
     title: String(subject.name),
-    text: 'A subject in Study: its units, questions and work log.',
-    open: () => { void stOpenPane({ view: 'subject', subjectId: subject.id }); },
+    text: 'A subject in Study: its papers, their files and its plan.',
+    open: () => { void stOpenPapers({ subjectId: subject.id }); },
   };
 }
 

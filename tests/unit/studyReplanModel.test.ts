@@ -203,3 +203,15 @@ describe('New Plan', () => {
     expect(tasks[0]).toMatchObject({ date: '2027-01-04', ord: 1, kind: 'read', paperId: 11, from: 1 });
   });
 });
+
+describe('a replan keeps plan order to the last day', () => {
+  it('never puts a task before one ahead of it: with no room ahead, the last day with hours takes it over its hours', () => {
+    // Saturday 30 January, the last day with hours (3 h), holds A then B, two hours each: A fits, B does not.
+    const r = stReplan(plan(), [task(1, '2027-01-30', { ord: 1 }), task(2, '2027-01-30', { ord: 2 })], '2027-01-28');
+    expect(r.moves).toEqual([]);
+    // From the exam day, A goes back to Saturday, and B after it there, not before it on Friday.
+    const r2 = stReplan(plan(), [task(1, '2027-02-01', { ord: 1 }), task(2, '2027-02-01', { ord: 2 })], '2027-01-28');
+    expect(r2.moves.map((m: any) => [m.id, m.to])).toEqual([[1, '2027-01-30'], [2, '2027-01-30']]);
+    expect(r2.moves[0].ord).toBeLessThan(r2.moves[1].ord);
+  });
+});

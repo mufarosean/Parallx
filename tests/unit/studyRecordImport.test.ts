@@ -15,8 +15,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { makeOldPlan, OLD_PLAN_NAMES } from './fixtures/studyOldPlan';
 import { studyHarness, type Study } from './fixtures/studyDoor';
+import { makeOldSubject, OLD_SUBJECT_NAMES } from './fixtures/studyOldSubject';
 
-const NAMES = ['__testables', '_stSubjects', '_stPlans', 'stCreateSubject', ...OLD_PLAN_NAMES, 'stPlanEnqueue', 'stPlanFlush', 'stSubjectEnqueue', 'stSubjectFlush', 'stSubjectsReset', 'stPlansReset', 'stRecordImportReset', 'stRemoveSubject'];
+const NAMES = ['__testables', '_stPlans', ...OLD_SUBJECT_NAMES, ...OLD_PLAN_NAMES, 'stPlanEnqueue', 'stPlanFlush', 'stSubjectsReset', 'stPlansReset', 'stRecordImportReset', 'stRemoveSubject'];
 
 let live: Study | null = null;
 // The plan runs from 2027-01-04; the clock is held before it, so the old plan works every day out. Only Date is faked.
@@ -34,11 +35,10 @@ async function made() {
   const T = h.S.__testables;
   const settle = async () => {
     for (let i = 0; i < 4; i++) {
-      for (const st of [...h.S._stSubjects.values()]) { st.dirty = true; await h.S.stSubjectEnqueue(st, () => h.S.stSubjectFlush(st)); }
       for (const st of [...h.S._stPlans.values()]) await h.S.stPlanEnqueue(st, () => h.S.stPlanFlush(st));
     }
   };
-  const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
+  const subject = await makeOldSubject(h, { name: 'Exam 7' });
   const units = h.byTitle('Units'); const log = h.byTitle('Work Log');
   h.person.add(units, 'Mack (1994)', { Order: 1, Section: 'A', 'Guide Pages': 8, Material: [{ name: 'Mack Guide.pdf', src: 'parallx-media://workspace/RF/Mack%20Guide.pdf' }, { name: 'Mack 1994.pdf', src: 'parallx-media://workspace/Papers/Mack%201994.pdf' }, { name: 'My notes', src: 'parallx-page:pg1' }] });
   h.person.add(units, 'Venter (1998)', { Order: 2, 'Guide Pages': 4 });
@@ -172,38 +172,41 @@ describe('a subject and a plan made the old way', () => {
     await h.settle();
     await h.run();
     expect(h.dump().st_tasks).toEqual(first.st_tasks);
-    // The papers are still pulled: the count is the canvas's to say until Papers is Study's own.
-    expect(h.one("SELECT guide_pages FROM st_papers WHERE name = 'Venter (1998)'").guide_pages).toBe(40);
+    // Papers is Study's own now: a subject carried whole is not pulled from the canvas again, so the count stays the record's.
+    expect(h.dump().st_papers).toEqual(first.st_papers);
+    expect(h.one("SELECT guide_pages FROM st_papers WHERE name = 'Venter (1998)'").guide_pages).not.toBe(40);
   });
 
-  it('follow the canvas one way for papers and the log: renamed, removed, a row changed or taken out', async () => {
+  it('carry a subject once: after that a paper renamed or removed, or a log row changed or taken out, in the canvas leaves the record as it is', async () => {
     const h = await made();
     await h.run();
-    const id = h.one("SELECT id FROM st_papers WHERE name = 'Venter (1998)'").id;
+    const papers = h.all('SELECT id, name, removed FROM st_papers ORDER BY ord');
+    const log = h.all('SELECT * FROM st_work_log');
+    expect(papers.length).toBeGreaterThan(0);
+    expect(log.length).toBe(1);
     h.person.edit(h.units, 'Venter (1998)', { title: 'Venter (1998a)' });
     h.person.remove(h.units, 'Mack (1994)');
     h.person.edit(h.log, 'An evening', { values: { Minutes: 75 } });
     await h.settle();
-    expect((await h.run()).changed).toBe(true);
-    expect(h.all('SELECT id, name, removed FROM st_papers ORDER BY ord')).toEqual([{ id: h.one("SELECT id FROM st_papers WHERE name = 'Mack (1994)'").id, name: 'Mack (1994)', removed: 1 }, { id, name: 'Venter (1998a)', removed: 0 }]);
-    expect(h.all('SELECT minutes FROM st_work_log')).toEqual([{ minutes: 75 }]);
+    expect((await h.run()).changed).toBe(false);
+    expect(h.all('SELECT id, name, removed FROM st_papers ORDER BY ord')).toEqual(papers);
+    expect(h.all('SELECT * FROM st_work_log')).toEqual(log);
     h.person.remove(h.log, 'An evening');
     await h.settle();
     await h.run();
-    expect(h.all('SELECT * FROM st_work_log')).toEqual([]);
+    expect(h.all('SELECT * FROM st_work_log')).toEqual(log);
   });
 
   it('wait for a plan that is not read yet, and take it when it is', async () => {
     const h = studyHarness(NAMES); live = h.S;
     const T = h.S.__testables;
-    const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
+    const subject = await makeOldSubject(h, { name: 'Exam 7' });
     await makeOldPlan(h, { subjectId: subject.id, name: 'Spring', start: '2027-01-04', exam: '2027-01-18', personal: WEEK });
     // Made a moment ago: the plan is not read yet.
     expect(await T.stRecordImport(T.stActivation(), { today: TODAY })).toMatchObject({ partial: [], waiting: true });
     expect(h.one('SELECT COUNT(*) AS n FROM st_import WHERE key LIKE \'plan:%\'').n).toBe(0);
     expect(h.one('SELECT imported_at FROM st_plans').imported_at).toBe(0);
     for (let i = 0; i < 4; i++) {
-      for (const st of [...h.S._stSubjects.values()]) await h.S.stSubjectEnqueue(st, () => h.S.stSubjectFlush(st));
       for (const st of [...h.S._stPlans.values()]) await h.S.stPlanEnqueue(st, () => h.S.stPlanFlush(st));
     }
     expect(await T.stRecordImport(T.stActivation(), { today: TODAY })).toEqual({ changed: true, partial: [], waiting: false });
