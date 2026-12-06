@@ -12,7 +12,7 @@
 // placed in the second-to-last phase and worked in Worksheets' quizzes."
 //
 // What a person must find when the piece is done (the letter is the
-// statement; PARALLX_PROBE_ONLY=1,2 takes the runs of this file):
+// statement; PARALLX_PROBE_ONLY=1 takes the run of this file; run 2 is retired):
 //
 //   A  Worksheets offers "New Coverage Quizzes…": the command
 //      worksheet.newCoverageQuizzes, and a control of that name on its
@@ -36,6 +36,10 @@
 //      first problem like any quiz ("1 of <size>" in the quiz bar, the
 //      problem's title shown); after the app is closed and opened the series
 //      is still listed.
+//   F  RETIRED 2026-12-06 with run 2 (Study piece 2, "Plan on the record"):
+//      it wrote the plan's Phases database, which plans no longer have.
+//      Quiz tasks laid on days are owed by the piece that lets a plan's
+//      phase choose its work. What it read, for the record:
 //   F  Study: Phases' Work offers "Quizzes". A Study phase whose Work is
 //      Quizzes places "Coverage quiz k of N" on its study days, k from 1 to
 //      N, each once, in order, spread from the phase's first study day to its
@@ -1104,66 +1108,6 @@ runOf(1, 'Worksheets: the asking, the series, a quiz opened (A, B, C, D, E, G)',
   });
 });
 
-runOf(2, 'Study: quiz tasks placed and ticked (F, G)', {
-  '0.3': 'ground: the app made the subject and the plan "Spring Block" of 23 days (B-3 .. B+19), and Days follow the phases written (Coverage B..B+9, Final B+10..B+14)',
-  F1: 'Phases\' Work offers Quizzes beside Read, Notes, Problems, Mixed, Hard Ones and Practice Exams',
-  F2: 'Coverage (Work Quizzes, Items 6, 10 study days): "Coverage quiz k of 6", k 1..6, each once, one a day at most, in order, the first on its first study day and the last on its last',
-  F3: 'Final (Work Quizzes, no Items, 5 study days): "Coverage quiz k of 15", k 1..15, each once, in order, every day one or more and no day two more than another, 1 on the first day and 15 on the last',
-  F4: 'Today (B, Coverage\'s first day) has "Coverage quiz 1 of 6" with a tick: a click ticks it; leaving Home and coming back it is still ticked, and Days\' Tasks did not change',
-  G1: 'Worksheets off: Final\'s Items set to 4 places "Coverage quiz k of 4", k 1..4, once each over its 5 days within 10 s, Coverage\'s quizzes untouched, no page error',
-}, async (S, c, ctx) => {
-  const ws = S.workspace;
-  const B = (await S.today()).date;
-  await makeSubject(S);
-  await makePlan(S, { start: addDays(B, -3), exam: addDays(B, 20) });
-  const p = must(await until(() => { const x = planOf(ws); return wholePlan(x) && daysIn(ws, x).length === 23 ? x : null; }, 30_000, 150), `the plan "${PLAN}" with its 23 days`);
-  const whole = must(phaseRow(ws, p, PH.read), `the Phases row "${PH.read}"`);
-  await setProp(S, whole.pageId, 'End', addDays(B, -1));
-  const cover = (await addRow(S, p.phases.id, PH.cover, { Kind: 'Study', Start: B, End: addDays(B, 9), Items: 6 })).pageId;
-  const fin = (await addRow(S, p.phases.id, PH.final, { Kind: 'Study', Start: addDays(B, 10), End: addDays(B, 14) })).pageId;
-  await check(c, '0.3', async () => {
-    const d = await until(() => { const d = daysIn(ws, p); const at = (n) => d.find((x) => x.date === addDays(B, n)) || {}; return at(0).phase === PH.cover && at(9).phase === PH.cover && at(10).phase === PH.final && at(14).phase === PH.final ? d : null; }, 15_000, 150);
-    const all = daysIn(ws, p);
-    return [!!d && all.length === 23 && all[0].date === addDays(B, -3), { days: all.length, first: all[0]?.date, B, cover: all.filter((x) => x.phase === PH.cover).length, final: all.filter((x) => x.phase === PH.final).length }];
-  });
-  await check(c, 'F1', async () => {
-    const col = colNamed(ws, p.phases.id, 'Work');
-    const opts = col ? (col.config?.options || []).map((o) => (typeof o === 'string' ? o : o.name ?? o.label ?? o.value)) : [];
-    return [!!col && [...WORKS, 'Quizzes'].every((w) => opts.includes(w)), { options: opts }];
-  });
-  let workErr = '';
-  try { await setProp(S, cover, 'Work', 'Quizzes'); await setProp(S, fin, 'Work', 'Quizzes'); } catch (err) { workErr = String(err.message || err).slice(0, 200); }
-  await settledQuiz(S, p, () => quizTasksOf(ws, p, PH.cover, 6).ok && quizTasksOf(ws, p, PH.final, 15).ok, 20_000);
-  await check(c, 'F2', async () => { const r = quizTasksOf(ws, p, PH.cover, 6); return [!workErr && r.ok, workErr ? { workErr, ...r } : r]; });
-  await check(c, 'F3', async () => { const r = quizTasksOf(ws, p, PH.final, 15); return [!workErr && r.ok, workErr ? { workErr, ...r } : r]; });
-  await check(c, 'F4', async () => {
-    const task = 'Coverage quiz 1 of 6';
-    const before = daysIn(ws, p).find((d) => d.date === B)?.tasks ?? '';
-    await S.cmd('study.openHome');
-    const t = await until(() => tickOf(S, task), 12_000, 200);
-    await S.shot('today');
-    if (!t) return [false, { today: before, tick: 'none on Home' }];
-    await S.click(t);
-    const on = !!(await until(async () => (await tickOf(S, task))?.checked === true, 4000, 100));
-    await S.cmd('canvas.openPage', p.days.id); await sleep(1200);
-    await S.cmd('study.openHome');
-    const back = await until(async () => { const x = await tickOf(S, task); return x && x.checked ? x : null; }, 8000, 200);
-    const after = daysIn(ws, p).find((d) => d.date === B)?.tasks ?? '';
-    await S.shot('today-ticked');
-    return [!t.checked && on && !!back && after === before, { name: t.name, before: t.checked, ticked: on, afterLeaving: !!back, tasksSame: after === before }];
-  });
-  await check(c, 'G1', async () => {
-    const errs = pageErrors.length;
-    const off = await setTool(S, WS_TOOL, false);
-    must(await until(async () => !(await S.hasCommand('worksheet.quizzes')), 15_000, 100), 'Worksheets turned off (worksheet.quizzes gone)');
-    const coverBefore = quizTasksOf(ws, p, PH.cover, 6).per;
-    await setProp(S, fin, 'Items', 4);
-    const at = await settledQuiz(S, p, () => quizTasksOf(ws, p, PH.final, 4).ok, 12_000, 1500);
-    const r = quizTasksOf(ws, p, PH.final, 4);
-    const coverAfter = quizTasksOf(ws, p, PH.cover, 6).per;
-    return [off === true && !!at && r.ok && coverAfter === coverBefore && pageErrors.length === errs, { final: r, coverSame: coverAfter === coverBefore, newErrors: pageErrors.slice(errs) }];
-  });
-});
 
 async function main() {
   await fs.mkdir(path.join(OUT, 'shots'), { recursive: true });

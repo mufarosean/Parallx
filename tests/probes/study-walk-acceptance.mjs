@@ -13,6 +13,12 @@
 // replace: run it with PARALLX_PROBE_ONLY=3,4,6,8,9. The numbered points
 // below are the request as it was; 1, 2, 5 and the tab's half of 7 are the
 // retired ones.
+// Retired on 2026-12-06 with Study's Plan on the record (piece 2,
+// study-plan-record-acceptance.mjs, its "Retires" list): the rest of phase 7
+// (7.1, 7.2) and check 9.1, the old New Plan sheet's words for Personal and
+// Work, Floor, Standard and Stretch, and its "Days off before the exam".
+// The New Plan dialog has none of them. What stays: PARALLX_PROBE_ONLY=3,4,6,8,9
+// (9.2 to 9.4).
 //
 // What a person must be able to do when the piece is done (a phase's number is
 // the request's point; PARALLX_PROBE_ONLY takes these numbers):
@@ -2310,23 +2316,9 @@ phase(6, 'Study\'s clock leaves out idle time (on the page\'s clock, moved by th
   });
 }, ['6.4']);
 
-phase(7, 'Words where they are needed', 'plan', {
-  '7.1': 'the New Plan sheet says what Personal and what Work hours are, a line each, in sentence case',
-  '7.2': 'the New Plan sheet says what Floor, Standard and Stretch are, a line each, in sentence case',
-}, async (S, c) => {
-  const ws = S.workspace;
-  const T = (await S.today()).date;
-  const SP = sprint(T);
-  mustPlan(ws, SP.name);
-  const HOURS = ['Personal', 'Work']; const PLANS3 = ['Floor', 'Standard', 'Stretch'];
-  const sheetLines = async () => { await openPlanSheet(S); return (await S.lines('form')) || []; };
-  const closeSheet = async () => { (await S.press('form', /^cancel$/i, 'button')) || (await S.page.keyboard.press('Escape')); await until(async () => !(await S.formOpen()), 3000); await sleep(300); };
-  const sheet = await sheetLines();
-  await S.shot('07-new-plan-sheet');
-  await check(c, '7.1', async () => { const r = linesFor(sheet, HOURS); return [r.ok, r.said]; });
-  await check(c, '7.2', async () => { const r = linesFor(sheet, PLANS3); return [r.ok, r.said]; });
-  await closeSheet();
-});
+// Phase 7 (7.1, 7.2: the old New Plan sheet's lines on Personal and Work,
+// Floor, Standard and Stretch) retired 2026-12-06: Study piece 2 replaced the
+// sheet with the New Plan dialog on the record, which has none of those words.
 
 phase(8, 'Enter starts', 'bank', {
   '8.1': 'the setup sheet opened with the mouse, the focus in the sheet and on no button: Enter starts the session',
@@ -2384,30 +2376,13 @@ phase(8, 'Enter starts', 'bank', {
 });
 
 phase(9, 'Everyone can use the new controls', 'bank', {
-  '9.1': '"Days off before the exam" is reached by Tab in the New Plan sheet, is named, shows the focus, takes a number typed, and Enter creates the plan with that many days off',
   '9.2': '"Remove Unit…" by the keys: the row\'s More Actions, the arrows, Enter; its question takes the focus and keeps Tab inside; Escape closes it and the unit stays',
   '9.3': '"Remove Unit…" by a finger: a tap on the row\'s More Actions, a tap on the item, a tap on Cancel',
   '9.4': 'a proposal that only holds a unit\'s name is ticked and attached by the keys alone',
 }, async (S, c, A) => {
   const ws = S.workspace;
   const T = (await S.today()).date;
-  await check(c, '9.1', async () => {
-    const spec = ahead(T, 'Keyed Block', 2);
-    await openPlanSheet(S);
-    await fillPlanSheet(S, spec);
-    const name = must(await S.field(PF.name), 'the Name field');
-    await S.click(name);
-    const f = await tabTo(S, DAYS_OFF, 30);
-    if (!f) { (await S.press('form', /^cancel$/i, 'button')) || (await S.page.keyboard.press('Escape')); return [false, 'no field named "Days off before the exam" was reached by Tab']; }
-    await S.page.keyboard.press('Control+A');
-    await S.page.keyboard.type('2');
-    await S.shot('09-days-off-focused');
-    await S.page.keyboard.press('Enter');
-    const front = await until(async () => (await tabTitled(S, spec.name)).some((t) => t.active), 40_000, 50);
-    const p = await until(() => { const x = planOf(ws, spec.name); return wholePlan(x) && phaseNamed(ws, x, 'Days off') ? x : null; }, 15_000, 100);
-    const off = p ? phaseNamed(ws, p, 'Days off') : null;
-    return [f.hasRing && f.keyboard && !!front && !!off && off.start === addDays(spec.exam, -2) && off.end === addDays(spec.exam, -1), { name: f.name, focusShown: f.hasRing, planMade: !!front, daysOff: off ? `${off.start}..${off.end}` : null }];
-  });
+  // 9.1 ("Days off before the exam" in the old New Plan sheet) retired 2026-12-06 with the sheet (Study piece 2); time off is now the plan probe's N11.
   /** The unit row's More Actions with the keys on "Remove Unit…", by the keys or by a finger; false with what was found instead. */
   await check(c, '9.2', async () => {
     must(await keysToUnitMore(S, 'Venter'), 'the row\'s More Actions, reached by Tab from the unit\'s row');
