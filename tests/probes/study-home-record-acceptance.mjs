@@ -70,6 +70,29 @@
 // the new behaviour 0 of 38 ok (Z2, no page errors, counts only on a run in
 // which a check of the new behaviour passed, so it fails before the build).
 //
+// Re-based for piece 2 (2026-12-06, by the verifier; on dev at 57bf277e it was
+// 0 of 48, its setup filling the old New Plan sheet, which piece 2 replaced):
+//   - the plan is made through the New Plan… dialog (Name, Exam date, Start
+//     date, the hours of each weekday; no Hours goal, no Work hours) and read
+//     from Study's record (st_plans, st_plan_phases, st_plan_days, st_tasks:
+//     the tasks Study placed, by date), where "the plan as New Plan wrote it"
+//     used to be the canvas databases Plan, Week, Phases and Days. No check of
+//     Home changed its meaning.
+//   - 0.2 no longer wants today's reading to start at page 1: New Plan lays
+//     the work from the plan's start (three days back), not from today.
+//   - K1 was "a tick made the old way before the plan was imported shows
+//     ticked" (st_task_marks, carried at the import of a canvas plan). A plan
+//     made now is never imported, so the tick is written into st_tasks with
+//     the app closed and K1 reads that Home shows it. The carrying of old
+//     ticks is tested in tests/unit/studyRecordImport.test.ts.
+//   - N1 and N2 are gone: their subject was a plan's canvas page and four
+//     databases in the Trash, and a plan made now has none (the Plan probe's
+//     N5 holds New Plan to making none), so every tick is one without a
+//     canvas row. Z1's "the plan's Days hold the Tasks New Plan wrote" now
+//     reads the record: the tasks Study placed are on the days it put them.
+// Where the header below speaks of the sheet, Days or Tasks cells, read it so.
+// On 57bf277e after this: 46 checks.
+//
 // How it runs. Two workspaces, each made once by the app itself through its
 // own sheets (New Subject… from a syllabus and a folder of Rising Fellow
 // files, a scripted model standing in for the owner's to read the syllabus:
@@ -427,22 +450,35 @@ function subjectOf(ws) {
   const named = (t) => under.find((d) => norm(d.title) === t) || null;
   return { page, units: named('Units'), materials: named('Materials'), log: named('Work Log') };
 }
+// The plan is read from Study's record (st_plans and its tables): since piece 2 New Plan… writes it there
+// and makes no canvas page. What the checks call the plan's Tasks are the tasks Study placed (placed_by
+// 'study'), by date, in their words.
 function planOf(ws) {
   const s = subjectOf(ws);
-  const page = s.page ? pagesTitled(ws, PLAN).find((p) => p.parent_id === s.page.id) || null : null;
-  const under = page ? databases(ws, page.id) : [];
-  const named = (t) => under.find((d) => norm(d.title) === t) || null;
-  return { subject: s, page, plan: named('Plan'), week: named('Week'), phases: named('Phases'), days: named('Days') };
+  const rec = (studyAll(ws, 'SELECT * FROM st_plans WHERE name = ? ORDER BY id', [PLAN]) || [])[0] || null;
+  return { subject: s, rec, id: rec ? Number(rec.id) : 0 };
 }
-const wholePlan = (p) => !!(p.page && p.plan && p.week && p.phases && p.days);
-const mustPlan = (ws) => { const p = planOf(ws); if (!wholePlan(p) || !p.subject.units) throw new Error(`no plan "${PLAN}" with Plan, Week, Phases and Days under the subject "${SUBJECT}"`); return p; };
+const wholePlan = (p) => !!(p.rec && p.rec.start_date && p.rec.exam_date);
+const mustPlan = (ws) => { const p = planOf(ws); if (!wholePlan(p) || !p.subject.units) throw new Error(`no plan "${PLAN}" with its dates in Study's record under the subject "${SUBJECT}"`); return p; };
+/** The plan's phases as the record holds them, in order. */
+const phasesIn = (ws, p) => studyAll(ws, 'SELECT name, work, start_date, end_date FROM st_plan_phases WHERE plan_id = ? ORDER BY ord, id', [p.id]) || [];
 const text = (v) => (v === null || v === undefined ? '' : typeof v === 'string' ? v : Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join('\n') : typeof v === 'object' ? (v.text ?? v.value ?? JSON.stringify(v)) : String(v));
-/** The Days rows in date order, with their Tasks. */
+/** Every day of the plan from the record, in date order: its hours (the week rule, none in a break, a day he set over both), its phase and the Tasks Study placed on it. */
 function daysIn(ws, p) {
-  return rowsOf(ws, p.days.id).map((r) => ({
-    pageId: r.pageId, title: r.title, date: dateOf(r.values.Date), type: r.values.Type ?? '', phase: norm(Array.isArray(r.values.Phase) ? r.values.Phase.join(', ') : r.values.Phase),
-    planned: num(r.values.Planned), edited: r.values.Edited === true || r.values.Edited === 1, tasks: text(r.values.Tasks), has: Object.prototype.hasOwnProperty.call(r.values, 'Tasks'),
-  })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const rule = parse(p.rec.study_days_json || '{}') || {};
+  const own = new Map((studyAll(ws, 'SELECT date, hours, off FROM st_plan_days WHERE plan_id = ?', [p.id]) || []).map((d) => [d.date, d]));
+  const breaks = studyAll(ws, 'SELECT start_date, end_date FROM st_plan_breaks WHERE plan_id = ?', [p.id]) || [];
+  const phases = phasesIn(ws, p);
+  const tasks = studyAll(ws, "SELECT date, title FROM st_tasks WHERE plan_id = ? AND placed_by = 'study' ORDER BY date, ord, id", [p.id]) || [];
+  const out = [];
+  for (let date = p.rec.start_date; date < p.rec.exam_date; date = addDays(date, 1)) {
+    let h = breaks.some((b) => b.start_date <= date && date <= b.end_date) ? 0 : Number(rule[weekdayOf(date)]) || 0;
+    const o = own.get(date);
+    if (o) h = Number(o.off) ? 0 : o.hours === null || o.hours === undefined ? h : Number(o.hours) || 0;
+    const ph = phases.find((x) => x.start_date <= date && date <= x.end_date);
+    out.push({ pageId: '', title: date, date, type: h > 0 ? 'Study' : 'Rest', phase: ph ? norm(ph.name) : '', planned: h, edited: !!o, tasks: tasks.filter((t) => t.date === date).map((t) => t.title).join('; '), has: true });
+  }
+  return out;
 }
 /** The units in Units order, with what they go by in Tasks. */
 function unitsIn(ws, p) {
@@ -452,7 +488,6 @@ function unitsIn(ws, p) {
   }).sort((a, b) => a.order - b.order);
 }
 const tasksByDate = (ws, p) => Object.fromEntries(daysIn(ws, p).map((d) => [d.date, d.tasks]));
-const phaseRow = (ws, p, name) => rowsOf(ws, p.phases.id).find((r) => norm(r.title) === name) || null;
 const blank = (t) => !norm(t);
 
 
@@ -784,10 +819,10 @@ async function makeSubject(S) {
   must(await until(() => { const s = subjectOf(S.workspace); return s.page && s.units && s.materials ? s : null; }, 20_000, 200), 'the subject page with Units and Materials made by Create');
   await sleep(1500);
 }
-// New Plan…, as the plan's piece made it.
+// New Plan…, as piece 2 made it: a dialog with Name, Exam date, Start date and the hours of each weekday.
 const PF = {
-  name: /^(plan )?name\b/i, exam: /^exam( date)?\b/i, start: /^start( date)?\b/i, goal: /^hours goal\b/i,
-  day: (d, account) => new RegExp(`^(?=.*\\b${d}(?:${{ Mon: 'day', Tue: 'sday', Wed: 'nesday', Thu: 'rsday', Fri: 'day', Sat: 'urday', Sun: 'day' }[d]})?\\b)(?=.*\\b${account}\\b)`, 'i'),
+  name: /^(plan )?name\b/i, exam: /^exam( date)?\b/i, start: /^start( date)?\b/i,
+  day: (d) => new RegExp(`^(?=.*\\b${d}(?:${{ Mon: 'day', Tue: 'sday', Wed: 'nesday', Thu: 'rsday', Fri: 'day', Sat: 'urday', Sun: 'day' }[d]})?\\b)(?=.*\\bhours\\b)(?!.*\\bwork\\b)`, 'i'),
 };
 async function fillField(S, re, value, what) {
   const f = must(await S.field(re), what);
@@ -802,18 +837,14 @@ async function makePlan(S, { start, exam }) {
   const sel = '.parallx-quickpick-row, [role="dialog"] [role="option"], .parallx-modal-box [role="option"]';
   const seen = await until(async () => ((await S.formOpen()) && (await S.field(PF.exam)) ? 'sheet' : (await S.find('body', subj, sel)).length ? 'asked' : null), 8000, 80);
   if (seen === 'asked') await S.press('body', subj, sel);
-  must(await until(async () => (await S.formOpen()) && (await S.field(PF.exam)), 8000, 80), 'the New Plan sheet');
+  must(await until(async () => (await S.formOpen()) && (await S.field(PF.exam)), 8000, 80), 'the New Plan dialog');
   await sleep(400);
-  await fillField(S, PF.name, PLAN, 'the Name field of the New Plan sheet');
+  await fillField(S, PF.name, PLAN, 'the Name field of the New Plan dialog');
   await fillField(S, PF.exam, exam, 'the Exam date field');
   await fillField(S, PF.start, start, 'the Start date field');
-  await fillField(S, PF.goal, 100, 'the Hours goal field');
-  for (const d of WEEKDAYS) {
-    await fillField(S, PF.day(d, 'Personal'), PERSONAL[d], `the personal hours field of ${d}`);
-    await fillField(S, PF.day(d, 'Work'), 0, `the work hours field of ${d}`);
-  }
-  must(await S.press('form', /^create( plan)?$/i, 'button'), 'the Create button of the New Plan sheet');
-  must(await until(async () => !(await S.formOpen()), 20_000, 80), 'the New Plan sheet closed after Create');
+  for (const d of WEEKDAYS) await fillField(S, PF.day(d), PERSONAL[d], `the hours field of ${d}`);
+  must(await S.press('form', /^create( plan)?$/i, 'button'), 'the Create button of the New Plan dialog');
+  must(await until(async () => !(await S.formOpen()), 20_000, 80), 'the New Plan dialog closed after Create');
 }
 
 // ── Home, read as a person and a screen reader would ─────────────────────────
@@ -1049,7 +1080,7 @@ const recordTitled = (ws, title) => (studyHas(ws, 'st_tasks') ? studyAll(ws, 'SE
 const oldMarks = (ws) => (studyAll(ws, 'SELECT plan_id, date, task FROM st_task_marks') || []).map((r) => `${r.plan_id}|${r.date}|${r.task}`).sort();
 /** The canvas as it is: every page with whether it is in the Trash, and the Tasks of the plan's Days. */
 function canvasState(ws, p) {
-  return { pages: Object.fromEntries(coreAll(ws, 'SELECT id, is_archived FROM pages').map((r) => [r.id, Number(r.is_archived) || 0])), tasks: p && p.days ? tasksByDate(ws, p) : {} };
+  return { pages: Object.fromEntries(coreAll(ws, 'SELECT id, is_archived FROM pages').map((r) => [r.id, Number(r.is_archived) || 0])), tasks: p && p.rec ? tasksByDate(ws, p) : {} };
 }
 
 // ── Steps on Home ────────────────────────────────────────────────────────────
@@ -1262,7 +1293,7 @@ const setTool = async (S, id, on) => S.page.evaluate(async ({ id, on }) => { try
 
 phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the paper and its doors, the tasks changed in place, the day closing, a restart (A to J)', 'full', {
   '0.1': 'ground: the app made the subject (its five papers, a Notes page for each, Mack (1994) holding its guide and its source file), Worksheets holds four problems of Mack (1994), and New Plan made "Spring Block" with its phases',
-  '0.2': 'ground: the plan as New Plan wrote it: today is a study day whose Tasks are one reading of Mack (1994) from page 1, and tomorrow holds Tasks',
+  '0.2': 'ground: the plan as New Plan wrote it: today is a study day whose Tasks are one reading of Mack (1994), and tomorrow holds Tasks',
   A1: 'the Study icon of the activity bar pressed: Home is in front, in a tab, with today\'s task on it',
   A2: 'the app Home\'s Study card still leads to Study\'s Home with today\'s task (kept: the old Home had it)',
   B1: 'the exam line names the exam (the subject) as a heading and says the exam date in words',
@@ -1314,14 +1345,14 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     const units = unitsIn(ws, p);
     const mat = units[0] ? units[0].material : '';
     const problems = coreAll(ws, 'SELECT COUNT(*) AS n FROM ws_items WHERE paper = ?', [WS_PAPER])[0]?.n ?? 0;
-    const phases = rowsOf(ws, p.phases.id).map((r) => `${r.title} (${text(r.values.Work) || text(r.values.Kind)})`);
+    const phases = phasesIn(ws, p).map((r) => `${r.name} (${r.work})`);
     const ok = same(units.map((u) => u.name), PAPERS.map((x) => x.name)) && PAPERS.every((x) => notePages.includes(x.name)) && mat.includes(base(mack.guide)) && mat.includes(base(V.source.file)) && problems === V.problems && phases.length > 0;
     return [ok, { papers: units.map((u) => u.name), notePages: notePages.length, mackHoldsGuide: mat.includes(base(mack.guide)), mackHoldsSource: mat.includes(base(V.source.file)), problems, phases, days: daysIn(ws, p).length }];
   });
   await check(c, '0.2', async () => {
     const r = dayRow(ws, p, B);
     const t = planTasksOn(ws, p, B);
-    const ok = !!r && r.type === 'Study' && t.length === 1 && t[0].kind === 'read' && t[0].paper === mack.name && t[0].from === 1 && t[0].to > 1 && tmTasks.length > 0;
+    const ok = !!r && r.type === 'Study' && t.length === 1 && t[0].kind === 'read' && t[0].paper === mack.name && t[0].from >= 1 && t[0].to > t[0].from && tmTasks.length > 0;
     return [ok, { today: B, weekday: weekdayOf(B), type: r?.type, phase: r?.phase, planned: r?.planned, tasks: r?.tasks, tomorrow: dayRow(ws, p, tomorrow)?.tasks }];
   });
   if (!T1) throw new Error(`today (${B}) has no task in the plan New Plan made: the run stands on one`);
@@ -1380,7 +1411,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   // C. The weeks and the week.
   await check(c, 'C1', async () => {
     const t = (await homeText(S)).toLowerCase();
-    const phases = rowsOf(ws, p.phases.id).filter((r) => text(r.values.Kind) === 'Study').map((r) => norm(r.title));
+    const phases = phasesIn(ws, p).map((r) => norm(r.name));
     const missing = phases.filter((n) => !t.includes(n.toLowerCase()));
     const lines = await hm(S, 'weeksLine');
     const fits = lines.find((l) => Ms.includes(l.parts) || Ms.includes(l.items) || Ms.includes(Number(l.max)) || Ms.some((m) => new RegExp(`\\b${N}\\s+of\\s+${m}\\b`).test(l.name)));
@@ -1645,8 +1676,8 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
 });
 
 phase(2, 'The next day: an old tick carried in, doors only where something is behind them, the carried row, Start at the page, the plan\'s databases in the Trash (K to N)', 'bare', {
-  '0.3': 'ground: in Pacific/Pago_Pago today (E) the plan holds a reading of Mack (1994) and a second task; a tick made the old way (st_task_marks) stands for Mack\'s reading; no paper has a source file and Worksheets holds no problem',
-  K1: 'on E, the reading ticked the old way shows ticked on Home and the other task not (kept: the old Home showed it too)',
+  '0.3': 'ground: in Pacific/Pago_Pago today (E) the plan holds a reading of Mack (1994) and a second task; Mack\'s reading stands ticked in Study\'s record (written with the app closed); no paper has a source file and Worksheets holds no problem',
+  K1: 'on E, the reading ticked before the run (in Study\'s record, the app closed) shows ticked on Home and the other task not',
   K2: 'on E, the paper has its Guide and Notes doors and no Source and no Problems door: nothing is behind them',
   K3: 'on E, Add Task adds "Zebra drill"; it is left undone',
   '0.4': 'ground: in Pacific/Kiritimati today (L) is after E, and the plan\'s first task of L is a reading starting after page 1',
@@ -1655,8 +1686,6 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
   L3: 'Move to Today on the carried reading: it is among today\'s tasks, its carried row is gone (kept: the old Home had it)',
   L4: 'Tomorrow on the carried "Zebra drill": its row is gone, it is not among today\'s tasks, the record has it on tomorrow',
   L5: 'after the app is closed and opened both stay where he put them: nothing is carried again',
-  N1: 'with the plan\'s page and its four databases in the Trash, the app opened again: Home still shows today\'s tasks as he left them',
-  N2: 'and a tick still works and stays over a restart: no canvas row is needed for it',
 }, async (S, c, ctx) => {
   const ws = S.workspace;
   const p = mustPlan(ws);
@@ -1666,10 +1695,10 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
   const eMack = eTasks.find((t) => t.kind === 'read' && t.paper === PAPERS[0].name) || null;
   const eOther = eTasks.find((t) => t !== eMack) || null;
   await check(c, '0.3', async () => {
-    const marks = oldMarks(ws);
+    const done = (recordTasks(ws, E) || []).filter((x) => Number(x.done_at) > 0).map((x) => x.title);
     const mats = unitsIn(ws, p).map((u) => u.material).join(' ');
     const problems = coreAll(ws, 'SELECT COUNT(*) AS n FROM ws_items')[0]?.n ?? 0;
-    return [!!eMack && !!eOther && marks.length === 1 && marks[0].endsWith(`|${E}|read|${PAPERS[0].name}`) && !/Papers\//.test(mats) && problems === 0, { E, tasks: eTasks.map((t) => t.words), oldTicks: marks, problems }];
+    return [!!eMack && !!eOther && done.length === 1 && done[0] === eMack.words && !/Papers\//.test(mats) && problems === 0, { E, tasks: eTasks.map((t) => t.words), tickedInRecord: done, problems }];
   });
   if (!eMack || !eOther) throw new Error(`today (${E}) has not Mack's reading and a second task: "${dayRow(ws, p, E)?.tasks}"`);
   const shown = await openHome(S, [eMack.keys, eOther.keys], 12_000);
@@ -1746,34 +1775,6 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
     const now = await placed();
     return [wantPlaced(was) && wantPlaced(now) && same(was, now), { before: was, after: now }];
   });
-
-  // N. The plan's canvas pages in the Trash.
-  await S.close();
-  const ids = [p.page.id, p.plan.id, p.week.id, p.phases.id, p.days.id];
-  trashPages(ws, ids);
-  await openApp(S);
-  await sleep(2500);
-  const first = lTasks[0];
-  await check(c, 'N1', async () => {
-    const on = first ? await openHome(S, lTasks.map((t) => t.keys), 12_000) : false;
-    await S.shot('2-plan-in-trash');
-    const t = await homeText(S);
-    const todays = await orderOf(S, named);
-    const trashed = coreAll(ws, `SELECT COUNT(*) AS n FROM pages WHERE is_archived = 1 AND id IN (${ids.map(() => '?').join(',')})`, ids)[0].n;
-    return [trashed === ids.length && !!on && todays.includes('carriedReading') && !todays.includes('Zebra'), { pagesInTrash: trashed, todaysTasksShown: !!on, todaysTasks: todays, homeSays: t.slice(0, 160) }];
-  });
-  await check(c, 'N2', async () => {
-    if (!first || !(await tickOf(S, first.keys))) return [false, 'today\'s first task is not on Home (N1)'];
-    const was = (await tickOf(S, first.keys)).checked;
-    await clickTick(S, first.keys);
-    const on = await waitTick(S, first.keys, !was);
-    await sleep(800);
-    await restart(S);
-    await openHome(S, [first.keys], 12_000);
-    const kept = (await tickOf(S, first.keys))?.checked === !was;
-    const rec = recordTasks(ws, L);
-    return [!!on && kept && !!rec && rec.some((x) => Number(x.done_at) > 0), { task: first.words, tickedByClick: !!on, keptOverRestart: kept, recordDoneToday: rec === null ? 'Study keeps no st_tasks table' : rec.filter((x) => Number(x.done_at) > 0).length }];
-  });
 });
 
 // ── The workspaces the runs start from: made by the app, once each ──────────
@@ -1786,19 +1787,13 @@ function seedProblems(ws, n) {
     for (let i = 1; i <= n; i++) { const title = `RF Mack 1994 - ${i}`; ins.run(title, Date.now() - (40 + i) * DAY_MS, sheet(title), WS_PAPER, title); }
   } finally { d.close(); }
 }
-/** A tick as the old Home kept it (st_task_marks), for the plan about to be made (Study's first: id 1), with the app closed. */
-function seedOldTick(ws, date, words) {
+/** A tick made before the run, in Study's record, with the app closed: Mack's reading of `date`, 12 minutes. */
+function seedTick(ws, date) {
   const d = new DatabaseSync(studyFile(ws));
   try {
-    if (d.prepare('SELECT COUNT(*) AS n FROM st_plans').get().n !== 0) throw new Error('a plan exists already: the old tick is written before the first plan');
-    const sid = d.prepare('SELECT id FROM st_subjects ORDER BY id LIMIT 1').get()?.id ?? 0;
-    d.prepare('INSERT INTO st_task_marks (plan_id, date, task, done_at, minutes, on_day, words, subject_id) VALUES (1, ?, ?, ?, 12, ?, ?, ?)').run(date, `read|${PAPERS[0].name}`, Date.now(), date, words, sid);
+    const r = d.prepare("UPDATE st_tasks SET done_at = ?, done_on = ?, minutes_done = 12 WHERE date = ? AND kind = 'read' AND title LIKE ?").run(Date.now(), date, date, `Read ${PAPERS[0].name}%`);
+    if (Number(r.changes) !== 1) throw new Error(`the tick made before: ${r.changes} readings of ${PAPERS[0].name} on ${date} in st_tasks, not one`);
   } finally { d.close(); }
-}
-/** Pages put in the Trash as the canvas keeps it (is_archived), with the app closed. */
-function trashPages(ws, ids) {
-  const d = new DatabaseSync(coreFile(ws));
-  try { d.prepare(`UPDATE pages SET is_archived = 1 WHERE id IN (${ids.map(() => '?').join(',')})`).run(...ids); } finally { d.close(); }
 }
 const BASE_WORKSPACE = path.join(OUT, 'runs', 'workspace');
 const bases = {};
@@ -1824,18 +1819,14 @@ async function baseOf(kind) {
       await S.open();
     }
     await makeSubject(S);
-    if (kind === 'bare') {
-      await S.close();
-      seedOldTick(ws, day, `Read ${PAPERS[0].name}, pages 1 to ${PAPERS[0].pages}`);
-      await S.open();
-    }
     const start = addDays(day, -V.startBack); const exam = addDays(day, V.examOn);
     await makePlan(S, { start, exam });
     const span = V.startBack + V.examOn;
-    const p = must(await until(() => { const x = planOf(ws); return wholePlan(x) && daysIn(ws, x).length === span ? x : null; }, 40_000, 150), `the plan "${PLAN}" with its ${span} days in the workspace file`);
+    const p = must(await until(() => { const x = planOf(ws); return wholePlan(x) && daysIn(ws, x).length === span ? x : null; }, 40_000, 150), `the plan "${PLAN}" with its ${span} days in Study's record`);
     // The plan places its tasks right after; they are waited for, then left to settle.
     let last = null; let since = Date.now();
     await until(() => { const t = JSON.stringify(tasksByDate(ws, p)); if (t !== last) { last = t; since = Date.now(); } return !blank(dayRow(ws, p, day)?.tasks) && Date.now() - since > 3000; }, 30_000, 250);
+    if (kind === 'bare') { await sleep(1500); await S.close(); seedTick(ws, day); await S.open(); }
     console.log(`[probe] base "${kind}" was made by the app (zone ${V.zone}, today ${day}): the subject from the syllabus, the plan "${PLAN}" ${start} to ${exam}, no hours on ${off}; today's Tasks: ${dayRow(ws, p, day)?.tasks || 'none'}`);
     await sleep(2500);
   } catch (err) {
