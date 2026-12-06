@@ -29,7 +29,6 @@ function stRouteInstanceId(route) {
   if (route.view === 'weak' || route.view === 'marked') return route.view;
   if (route.view === 'progress') return `progress-${Number(route.subjectId) || 0}`;
   if (route.view === 'unit') return stUnitInstanceId(route.subjectId, route.rowId);
-  if (route.view === 'newPlan') return `new-plan-${Number(route.subjectId) || 0}`;
   if (route.view === 'plan') return `plan-${Number(route.planId) || 0}`;
   if (route.view === 'learn') return `learn-${route.materialId}-${route.sectionId || 0}`;
   return `session-${route.sessionId}`;
@@ -50,8 +49,6 @@ function stRouteFromInstanceId(instanceId) {
   if (m) return { view: 'progress', subjectId: Number(m[1]) };
   m = /^unit-(\d+)-(.+)$/.exec(id);
   if (m) return { view: 'unit', subjectId: Number(m[1]), rowId: m[2] };
-  m = /^new-plan-(\d+)$/.exec(id);
-  if (m) return { view: 'newPlan', subjectId: Number(m[1]) };
   m = /^plan-(\d+)$/.exec(id);
   if (m) return { view: 'plan', planId: Number(m[1]) };
   return { view: 'setup', materialIds: [] };
@@ -71,7 +68,6 @@ async function stRouteTitle(route) {
       const u = s ? s.units.find((x) => x.rowId === route.rowId) : null;
       return s && u ? `${s.name} · ${u.name}` : 'Unit';
     }
-    if (route.view === 'newPlan') return 'New Plan';
     if (route.view === 'plan') {
       const st = _stPlans.get(Number(route.planId));
       if (st) return st.plan.name;

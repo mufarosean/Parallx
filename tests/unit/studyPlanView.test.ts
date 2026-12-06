@@ -1,0 +1,466 @@
+// @vitest-environment jsdom
+// studyPlanView.test.ts — Plan (ext/study/src/66-plan.js), New Plan
+// (64-new-plan.js) and the day's rows Home and Plan share (61-task-rows.js),
+// drawn for real: the generated main.js over SQLite with every migration,
+// the app's own kit as api.ui, and its commands run as the app runs them.
+// The date is held (Wednesday 6 January 2027), so nothing here depends on
+// the day or the zone it is run in; waits are bounded by turns, not seconds.
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { studyHarness } from './fixtures/studyDoor';
+import { createUiApi } from '../../src/api/bridges/uiBridge';
+import { installKitCommands, createSurface } from '../../src/ui/kit';
+import { closeDialogCommand } from '../../src/commands/viewCommands';
+
+const NAMES = ['__testables', 'renderPlan', 'renderHome', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
+const TODAY = '2027-01-06';
+type Any = any;
+
+const tick = (ms = 0) => new Promise<void>((r) => setTimeout(r, ms));
+async function waitFor<V>(fn: () => V, what: string, rounds = 400): Promise<NonNullable<V>> {
+  for (let i = 0; i < rounds; i++) {
+    let v: V | undefined;
+    try { v = fn(); } catch { v = undefined; }
+    if (v) return v as NonNullable<V>;
+    await tick(5);
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+const text = (n: Element | null | undefined) => (n?.textContent || '').replace(/\s+/g, ' ').trim();
+/** What a line says, part by part (its children's words, a space between). */
+const parts = (n: Element | null | undefined) => (n ? Array.from(n.children).map(text).filter(Boolean).join(' ') : '');
+const nameOf = (n: Element) => n.getAttribute('aria-label') || text(n);
+const buttons = (root: ParentNode, name: string | RegExp) => Array.from(root.querySelectorAll<HTMLElement>('button, [role="switch"]')).filter((b) => (typeof name === 'string' ? nameOf(b) === name : name.test(nameOf(b))));
+const button = (root: ParentNode, name: string | RegExp) => buttons(root, name)[0] || null;
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const typeIn = (input: HTMLInputElement, value: string) => { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); };
+const enter = (input: HTMLElement) => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+const field = (root: ParentNode, label: string) => Array.from(root.querySelectorAll<HTMLInputElement>('input')).find((i) => (i.getAttribute('aria-label') || '').startsWith(label)) || null;
+
+let hosts: HTMLElement[] = [];
+let disposers: Array<() => void> = [];
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 6, 12, 0, 0) }); });
+afterEach(() => {
+  for (const d of disposers.splice(0)) d();
+  for (const h of hosts.splice(0)) h.remove();
+  (closeDialogCommand.handler as () => unknown)();
+  document.querySelectorAll('.px-toast, .parallx-toast').forEach((n) => n.remove());
+  vi.useRealTimers();
+});
+
+/**
+ * Study with a subject of two papers and (unless `plan: false`) a plan in the
+ * record: Monday 4 January to the exam on Monday 1 February 2027, three
+ * hours Monday to Thursday, two phases, and Study's own readings on today
+ * and on next week's Tuesday.
+ */
+async function study({ plan = true } = {}) {
+  const h = studyHarness(NAMES);
+  const S = h.S; const T = S.__testables;
+  const handlers = new Map<string, (...a: Any[]) => Any>();
+  const opened: string[] = []; const toasts: Any[] = [];
+  let pick: (items: Any[]) => Any = (items) => items[0];
+  const ui = { ...createUiApi(), showUndoToast: (o: Any) => { toasts.push(o); return { dismiss() {} }; } };
+  Object.assign(h.api, {
+    ui,
+    commands: {
+      registerCommand(id: string, fn: (...a: Any[]) => Any) { handlers.set(id, fn); return { dispose: () => { handlers.delete(id); } }; },
+      async executeCommand(id: string, ...args: Any[]) {
+        if (id === closeDialogCommand.id) return (closeDialogCommand.handler as () => unknown)();
+        const fn = handlers.get(id);
+        if (!fn) throw new Error(`command '${id}' not found`);
+        return fn(...args);
+      },
+      async getCommands() { return [...handlers.keys()]; },
+    },
+    window: { showQuickPick: async (items: Any[]) => pick(items), showInformationMessage: async () => undefined },
+    editors: { openEditors: [], openEditor: async (o: Any) => { opened.push(o.instanceId); }, focusEditor: async () => true },
+  });
+  installKitCommands({ executeCommand: (id: string, ...args: unknown[]) => h.api.commands.executeCommand(id, ...args) });
+  const context = { subscriptions: [] as Any[] };
+  S.registerHome(context);
+  S.registerPlan(context);
+  context.subscriptions.push(h.api.commands.registerCommand('study.newPlan', (arg: Any) => S.stCmdNewPlan(arg)));
+  disposers.push(() => { for (const d of context.subscriptions.splice(0)) d.dispose(); });
+
+  h.sql.prepare("INSERT INTO st_subjects (id, name, created_at) VALUES (1, 'Exam 7', 1)").run();
+  h.sql.prepare("INSERT INTO st_papers (id, subject_id, name, ord, guide_pages, created_at) VALUES (7, 1, 'Mack (1994)', 1, 30, 1), (8, 1, 'Clark (2003)', 2, 20, 1)").run();
+  const ids: Record<string, number> = {};
+  if (plan) {
+    h.sql.prepare("INSERT INTO st_plans (id, subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, imported_at) VALUES (1, 1, 'Spring', 1, '2027-01-04', '2027-02-01', 12, ?, 1)").run(JSON.stringify({ Mon: 3, Tue: 3, Wed: 3, Thu: 3 }));
+    h.sql.prepare("INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (1, 'First Pass', 'Read', '2027-01-04', '2027-01-17', 50, 0), (1, 'Problem Drill', 'Problems', '2027-01-18', '2027-01-31', 0, 1)").run();
+    const add = async (key: string, date: string, title: string, minutes: number, paperId = 7) => { ids[key] = (await T.stRecTaskAdd(1, date, { title, kind: 'read', paperId, minutes }, { by: 'study' })).id; };
+    await add('today', TODAY, 'Mack (1994): read pages 1 to 10', 60);
+    await add('today2', TODAY, 'Mack (1994): read pages 11 to 20', 60);
+    await add('tue', '2027-01-12', 'Clark (2003): read pages 1 to 20', 120, 8);
+  }
+  const ctxOf = () => {
+    const owned: Any[] = []; let gone = false;
+    disposers.push(() => { gone = true; for (const d of owned.splice(0)) { try { d.dispose(); } catch { /* gone */ } } });
+    return { add: (d: Any) => { owned.push(d); }, disposed: () => gone, rerender: () => {}, closeTab: async () => {} };
+  };
+  const mount = async (view: 'plan' | 'home', planId = 0) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    hosts.push(host);
+    // Each pane is a surface of its own, as an editor's tab is in the app.
+    const surface = createSurface(host, { id: 'study.test.pane', owner: 'test', instance: String(hosts.length), label: 'Study' });
+    disposers.push(() => surface.dispose());
+    await (view === 'plan' ? S.renderPlan : S.renderHome)(host, { view, planId }, ctxOf());
+    return host;
+  };
+  const exec = (id: string, ...args: Any[]) => h.api.commands.executeCommand(id, ...args);
+  const tasks = () => h.all('SELECT id, date, ord, placed_by, pinned, carried_from, title FROM st_tasks ORDER BY id');
+  return { ...h, S, T, ids, opened, toasts, mount, exec, tasks, setPick: (fn: (items: Any[]) => Any) => { pick = fn; } };
+}
+
+const weekButtons = (host: HTMLElement) => buttons(host, /^Week \d+$/);
+const days = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>('.px-day-strip__day'));
+const day = (host: HTMLElement, date: string) => days(host).find((d) => d.dataset.value === date)!;
+const rowTitles = (host: HTMLElement) => Array.from(host.querySelectorAll('.st-home__task')).map((r) => r.getAttribute('data-name'));
+
+describe('Plan', () => {
+  it('lists the weeks to the exam, this week open: its seven days with their hours or off, today said in words, and each week\'s hours and what is to spare', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    expect(weekButtons(host).map((b) => [text(b), b.getAttribute('aria-expanded')])).toEqual([['Week 1', 'true'], ['Week 2', 'false'], ['Week 3', 'false'], ['Week 4', 'false'], ['Week 5', 'false']]);
+    // Each week's button names the block it opens.
+    for (const b of weekButtons(host)) expect(host.querySelector(`#${b.getAttribute('aria-controls')}`)).not.toBeNull();
+    expect(days(host).map((d) => d.getAttribute('aria-label'))).toEqual([
+      'Monday 4 January, 3 h', 'Tuesday 5 January, 3 h', 'Wednesday 6 January, today, 3 h, Mack (1994)', 'Thursday 7 January, 3 h', 'Friday 8 January, off', 'Saturday 9 January, off', 'Sunday 10 January, off',
+    ]);
+    // Today is said in the day's words; which day is pressed says which is shown, and only that.
+    expect(days(host).filter((d) => d.getAttribute('aria-pressed') === 'true').map((d) => d.dataset.value)).toEqual([TODAY]);
+    expect(days(host).some((d) => d.hasAttribute('aria-current'))).toBe(false);
+    expect(text(day(host, TODAY))).toContain('Today');
+    const heads = Array.from(host.querySelectorAll('.st-plan__weekhead')).map(parts);
+    // 12 h a week; two hours of work this week, two next week.
+    expect(heads[0]).toBe('Week 1 4 to 10 January First Pass 12 h 10 h to spare');
+    expect(heads[1]).toBe('Week 2 11 to 17 January First Pass 12 h 10 h to spare');
+    expect(heads[4]).toContain('0 h');
+    // The plan's phases and its exam, in words.
+    expect(text(host.querySelector('[aria-label="Phases"]'))).toContain('First Pass');
+    expect(text(host.querySelector('[aria-label="Phases"]'))).toContain('Problem Drill');
+    expect(text(host.querySelector('.px-page-header'))).toContain('Exam on 1 February 2027');
+    expect(['Replan…', 'Add Break…', 'Add Task'].map((n) => !!button(host, n))).toEqual([true, true, true]);
+  });
+
+  it('shows one day at a time under its week: today to begin with, another when it is pressed, in a region named for it', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    const region = () => host.querySelector<HTMLElement>('.st-plan__day')!;
+    expect(region().getAttribute('aria-label')).toBe('Wednesday 6 January');
+    expect(rowTitles(host)).toEqual(['Mack (1994): read pages 1 to 10', 'Mack (1994): read pages 11 to 20']);
+    weekButtons(host)[1].click();
+    await waitFor(() => day(host, '2027-01-12'), 'week 2 open');
+    expect(weekButtons(host)[1].getAttribute('aria-expanded')).toBe('true');
+    day(host, '2027-01-12').click();
+    await waitFor(() => rowTitles(host)[0] === 'Clark (2003): read pages 1 to 20', 'Tuesday\'s task');
+    expect(region().getAttribute('aria-label')).toBe('Tuesday 12 January');
+    expect(rowTitles(host)).toEqual(['Clark (2003): read pages 1 to 20']);
+    expect(region().closest('.st-plan__week')).toBe(weekButtons(host)[1].closest('.st-plan__week'));
+    expect(days(host).filter((d) => d.getAttribute('aria-pressed') === 'true').map((d) => d.dataset.value)).toEqual(['2027-01-12']);
+  });
+
+  it('a day\'s hours set, and Day Off, are his: written to the day, pinned, and no task moves', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    const before = s.tasks();
+    const hours = field(host, 'Hours for this day')!;
+    expect(hours.value).toBe('3');
+    typeIn(hours, '5');
+    enter(hours);
+    await waitFor(() => s.one('SELECT hours, off, pinned FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY), 'the day written');
+    expect(s.one('SELECT hours, off, pinned FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY)).toEqual({ hours: 5, off: 0, pinned: 1 });
+    await waitFor(() => day(host, TODAY).getAttribute('aria-label')!.includes('5 h'), 'the day saying 5 h');
+    // 14 h in the week now, two of work.
+    expect(parts(host.querySelector('.st-plan__weekhead'))).toContain('14 h 12 h to spare');
+    const off = button(host, 'Day Off')!;
+    expect(off.getAttribute('role')).toBe('switch');
+    off.click();
+    await waitFor(() => s.one('SELECT off FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY).off === 1, 'the day off');
+    await waitFor(() => /, off\b/.test(day(host, TODAY).getAttribute('aria-label')!), 'the day saying off');
+    expect(day(host, TODAY).getAttribute('aria-label')).not.toContain('5 h');
+    expect(s.one('SELECT pinned FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY).pinned).toBe(1);
+    button(host, 'Day Off')!.click();
+    await waitFor(() => day(host, TODAY).getAttribute('aria-label')!.includes('5 h'), 'the day with its hours back');
+    expect(s.tasks()).toEqual(before);
+  });
+
+  it('Add Task on the day shown, and a task sent to another day, are his and pinned', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    button(host, 'Add Task')!.click();
+    const title = await waitFor(() => field(host, 'Task title'), 'the form');
+    typeIn(title, 'Zebra drill');
+    typeIn(field(host, 'Minutes')!, '45');
+    button(host, 'Add')!.click();
+    await waitFor(() => s.tasks().length === 4, 'the task added');
+    expect(s.one("SELECT date, placed_by, pinned, minutes_planned FROM st_tasks WHERE title = 'Zebra drill'")).toEqual({ date: TODAY, placed_by: 'user', pinned: 1, minutes_planned: 45 });
+    await waitFor(() => rowTitles(host).includes('Zebra drill'), 'its row');
+    // Move to… lists the days from today to the day before the exam, each with its weekday.
+    let offered: Any[] = [];
+    s.setPick((items) => { offered = items; return items.find((i: Any) => i.id === '2027-01-14'); });
+    await s.exec('study.home.moveTask', s.ids.today);
+    expect(offered[0].label).toBe('Tomorrow, Thursday 7 January');
+    expect(offered.find((i: Any) => i.id === '2027-01-14').label).toBe('Thursday 14 January');
+    expect(offered[offered.length - 1].id).toBe('2027-01-31');
+    expect(s.one('SELECT date, placed_by, pinned FROM st_tasks WHERE id = ?', s.ids.today)).toEqual({ date: '2027-01-14', placed_by: 'user', pinned: 1 });
+    await waitFor(() => !rowTitles(host).includes('Mack (1994): read pages 1 to 10'), 'the task gone from today');
+  });
+
+  it('a task dragged by its words onto a day is put there, his and pinned', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    const words = host.querySelector<HTMLElement>(`.st-home__task[data-task-id="${s.ids.today}"] .st-home__words`)!;
+    const to = day(host, '2027-01-07');
+    const at = document.elementFromPoint;
+    (document as Any).elementFromPoint = () => to;
+    try {
+      words.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+      document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 60, clientY: 40 }));
+      expect(to.classList.contains('st-drop')).toBe(true);
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 60, clientY: 40 }));
+    } finally { (document as Any).elementFromPoint = at; }
+    expect(to.classList.contains('st-drop')).toBe(false);
+    await waitFor(() => s.one('SELECT date FROM st_tasks WHERE id = ?', s.ids.today).date === '2027-01-07', 'the task on Thursday');
+    expect(s.one('SELECT placed_by, pinned FROM st_tasks WHERE id = ?', s.ids.today)).toEqual({ placed_by: 'user', pinned: 1 });
+    // A press let go without a move puts nothing anywhere.
+    const other = host.querySelector<HTMLElement>(`.st-home__task[data-task-id="${s.ids.today2}"] .st-home__words`)!;
+    other.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 10, clientY: 10 }));
+    await tick(20);
+    expect(s.one('SELECT date, placed_by FROM st_tasks WHERE id = ?', s.ids.today2)).toEqual({ date: TODAY, placed_by: 'study' });
+  });
+
+  it('a paper put on a day names the day\'s paper, pinned, and brings a task of it there as his', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    let offered: Any[] = [];
+    s.setPick((items) => { offered = items; return items.find((i: Any) => i.label === 'Clark (2003)'); });
+    button(host, 'Choose Paper…')!.click();
+    await waitFor(() => s.one('SELECT paper_id, pinned FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY), 'the paper on the day');
+    expect(offered.map((i: Any) => i.label)).toEqual(['Mack (1994)', 'Clark (2003)']);
+    expect(s.one('SELECT paper_id, pinned FROM st_plan_days WHERE plan_id = 1 AND date = ?', TODAY)).toEqual({ paper_id: 8, pinned: 1 });
+    await waitFor(() => s.all("SELECT id FROM st_tasks WHERE paper_id = 8 AND date = ? AND placed_by = 'user' AND pinned = 1", TODAY).length > 0, 'a task of the paper on the day');
+    await waitFor(() => day(host, TODAY).getAttribute('aria-label')!.includes('Clark (2003)'), 'the day naming the paper');
+  });
+
+  it('Add Break… refuses a break that ends before it starts, in words, and adds a good one; Remove takes it off', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    button(host, 'Add Break…')!.click();
+    const d = await waitFor(dialog, 'the dialog');
+    expect(d.getAttribute('aria-modal')).toBe('true');
+    typeIn(field(d, 'Name')!, 'Okapi trip');
+    typeIn(field(d, 'First day')!, '2027-01-13');
+    typeIn(field(d, 'Last day')!, '2027-01-11');
+    button(d, 'Add Break')!.click();
+    await waitFor(() => text(d.querySelector('[role="alert"]')), 'the refusal');
+    expect(text(d.querySelector('[role="alert"]'))).toBe('The break ends before it starts. The last day must be on or after the first day.');
+    expect(field(d, 'Last day')!.getAttribute('aria-invalid')).toBe('true');
+    expect(s.all('SELECT id FROM st_plan_breaks')).toEqual([]);
+    expect(dialog()).toBe(d);
+    typeIn(field(d, 'First day')!, '2027-01-11');
+    typeIn(field(d, 'Last day')!, '2027-01-13');
+    enter(field(d, 'Last day')!);
+    await waitFor(() => s.all('SELECT name, start_date, end_date, source FROM st_plan_breaks').length === 1, 'the break');
+    expect(s.all('SELECT name, start_date, end_date, source FROM st_plan_breaks')).toEqual([{ name: 'Okapi trip', start_date: '2027-01-11', end_date: '2027-01-13', source: 'user' }]);
+    expect(dialog()).toBeNull();
+    const rm = await waitFor(() => button(host, 'Remove break: Okapi trip'), 'the break listed with its Remove');
+    expect(parts(host.querySelector('[aria-label="Breaks"] .st-plan__line'))).toContain('Okapi trip 11 to 13 January');
+    // Its three days have no hours: 3 h left in week 2, two of work.
+    expect(parts(host.querySelectorAll('.st-plan__weekhead')[1])).toContain('3 h 1 h to spare');
+    // No task moved for it.
+    expect(s.one('SELECT date, placed_by FROM st_tasks WHERE id = ?', s.ids.tue)).toEqual({ date: '2027-01-12', placed_by: 'study' });
+    rm.click();
+    await waitFor(() => s.all('SELECT id FROM st_plan_breaks').length === 0, 'the break removed');
+    await waitFor(() => parts(host.querySelectorAll('.st-plan__weekhead')[1]).includes('12 h 10 h to spare'), 'the week with its hours back');
+  });
+
+  it('Replan… shows what would move and changes nothing until confirmed; Undo puts every task back exactly', async () => {
+    const s = await study();
+    // Today takes far more than its three hours: Study's second reading has to go on.
+    const big = await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 170 });
+    const host = await s.mount('plan', 1);
+    const before = s.tasks();
+    expect(text(host.querySelector('.st-plan__undo'))).toBe('');
+    button(host, 'Replan…')!.click();
+    const d = await waitFor(dialog, 'the preview');
+    const moves = Array.from(d.querySelectorAll('.st-plan__move')).map(parts);
+    expect(moves.length).toBeGreaterThan(0);
+    for (const m of moves) expect(m).toMatch(/^Mack \(1994\): read pages \d+ to \d+ From Wednesday 6 January to (Thursday 7|Monday 11|Tuesday 12) January$/);
+    expect(text(d)).toContain('Nothing you placed, pinned or ticked moves');
+    // Open, and closed without confirming: nothing changed, nothing kept for Undo.
+    expect(s.tasks()).toEqual(before);
+    await s.exec(closeDialogCommand.id);
+    expect(dialog()).toBeNull();
+    expect(s.tasks()).toEqual(before);
+    expect(s.all('SELECT plan_id FROM st_plan_undo')).toEqual([]);
+    button(host, 'Replan…')!.click();
+    const d2 = await waitFor(dialog, 'the preview again');
+    button(d2, 'Replan')!.click();
+    await waitFor(() => s.all('SELECT plan_id FROM st_plan_undo').length === 1, 'the replan done');
+    expect(dialog()).toBeNull();
+    const after = s.tasks();
+    const moved = after.filter((t, i) => t.date !== before[i].date);
+    expect(moved.length).toBe(moves.length);
+    // Only Study's own tasks moved, and they are still Study's; his stayed.
+    for (const t of moved) expect([t.placed_by, t.pinned, t.date > TODAY]).toEqual(['study', 0, true]);
+    expect(after.find((t) => t.id === big.id)).toEqual(before.find((t) => t.id === big.id));
+    expect(after.length).toBe(before.length);
+    // Undo is offered on Plan, by name, and puts every task back as it was.
+    const undo = await waitFor(() => button(host, 'Undo'), 'Undo on Plan');
+    expect(text(host.querySelector('.st-plan__undo'))).toContain(`Replan of 6 January moved ${moved.length} ${moved.length === 1 ? 'task' : 'tasks'}.`);
+    undo.click();
+    await waitFor(() => s.all('SELECT plan_id FROM st_plan_undo').length === 0, 'the undo done');
+    expect(s.tasks()).toEqual(before);
+    await waitFor(() => !button(host, 'Undo'), 'Undo no longer offered');
+  });
+
+  it('Undo is still offered on a Plan drawn afresh (the app closed and opened)', async () => {
+    const s = await study();
+    await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 170 });
+    const before = s.tasks();
+    expect(await s.T.stRecReplanApply(1, TODAY)).toBeGreaterThan(0);
+    const host = await s.mount('plan', 1);
+    button(host, 'Undo')!.click();
+    await waitFor(() => s.all('SELECT plan_id FROM st_plan_undo').length === 0, 'the undo done');
+    expect(s.tasks()).toEqual(before);
+  });
+
+  it('with no plan it says so and offers New Plan…', async () => {
+    const s = await study({ plan: false });
+    const host = await s.mount('plan', 0);
+    expect(text(host.querySelector('.st-home__emptywords'))).toMatch(/^No plan yet\./);
+    expect(nameOf(button(host, 'New Plan…')!)).toBe('New Plan…');
+    expect(weekButtons(host)).toEqual([]);
+  });
+});
+
+describe('New Plan…', () => {
+  it('asks the name, the exam date, the start and the hours of each weekday; refuses an exam on or before the start; Create makes the plan in the record and no canvas page', async () => {
+    const s = await study({ plan: false });
+    const host = await s.mount('plan', 0);
+    s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' });
+    const d = await waitFor(dialog, 'the dialog');
+    expect(['Name', 'Exam date', 'Start date', 'Monday hours', 'Tuesday hours', 'Wednesday hours', 'Thursday hours', 'Friday hours', 'Saturday hours', 'Sunday hours'].map((l) => !!field(d, l))).toEqual(Array(10).fill(true));
+    expect(field(d, 'Start date')!.value).toBe(TODAY);
+    typeIn(field(d, 'Name')!, 'Summer Sitting');
+    typeIn(field(d, 'Exam date')!, TODAY);
+    for (const [label, hours] of [['Monday', '2'], ['Tuesday', '2'], ['Saturday', '3']]) typeIn(field(d, `${label} hours`)!, hours);
+    button(d, 'Create')!.click();
+    await waitFor(() => text(d.querySelector('[role="alert"]')), 'the refusal');
+    expect(text(d.querySelector('[role="alert"]'))).toBe('The exam date must be after the start date.');
+    expect(field(d, 'Exam date')!.getAttribute('aria-invalid')).toBe('true');
+    expect(s.all('SELECT id FROM st_plans')).toEqual([]);
+    const writes = s.writes.length;
+    typeIn(field(d, 'Exam date')!, '2027-02-15');
+    button(d, 'Create')!.click();
+    await waitFor(() => s.all('SELECT id FROM st_plans').length === 1, 'the plan');
+    const made = s.one('SELECT * FROM st_plans');
+    expect([made.subject_id, made.name, made.start_date, made.exam_date, made.hours_week, JSON.parse(made.study_days_json), made.page_id, made.plan_db, made.days_db]).toEqual([1, 'Summer Sitting', TODAY, '2027-02-15', 7, { Mon: 2, Tue: 2, Sat: 3 }, '', '', '']);
+    expect(made.imported_at).toBeGreaterThan(0);
+    // Nothing went through the canvas's door.
+    expect(s.writes.slice(writes)).toEqual([]);
+    // Its phases run one after another from the start to the day before the exam.
+    const phases = s.all('SELECT name, start_date, end_date FROM st_plan_phases WHERE plan_id = ? ORDER BY ord', made.id);
+    expect(phases.map((p) => p.name)).toEqual(['Read the guides', 'Notes']);
+    expect([phases[0].start_date, phases[phases.length - 1].end_date]).toEqual([TODAY, '2027-02-14']);
+    expect(phases[1].start_date > phases[0].end_date).toBe(true);
+    // The first paper's guide is read once, in order; every task is Study's, on a day with hours.
+    const reads = s.all("SELECT date, target_from, target_to FROM st_tasks WHERE plan_id = ? AND kind = 'read' AND paper_id = 7 ORDER BY date, ord", made.id);
+    let next = 1;
+    for (const r of reads) { expect(r.target_from).toBe(next); next = r.target_to + 1; }
+    expect(next).toBe(31);
+    const laid = s.all('SELECT date, placed_by, pinned FROM st_tasks WHERE plan_id = ?', made.id);
+    expect(laid.length).toBeGreaterThan(0);
+    for (const t of laid) expect([t.placed_by, t.pinned, ['Mon', 'Tue', 'Sat'].includes(s.T.stPlanWeekday(t.date)), t.date >= TODAY && t.date < '2027-02-15']).toEqual(['study', 0, true, true]);
+    // The dialog is gone, Plan is asked for on the new plan, and the page that said "No plan yet" now lists its weeks.
+    expect(dialog()).toBeNull();
+    expect(s.opened).toEqual([`plan-${made.id}`]);
+    await waitFor(() => weekButtons(host).length === 7, 'the weeks of the new plan');
+  });
+
+  it('given the answers, makes the plan without the dialog; the older personal and work hours of a day are added up', async () => {
+    const s = await study({ plan: false });
+    expect(s.T.stNewPlanWeekOf({ personal: { Mon: 2, Sat: 4 }, work: { Mon: 1, Fri: 2 } })).toEqual({ Mon: 3, Fri: 2, Sat: 4 });
+    expect(s.T.stNewPlanWeekOf({ studyDays: { Tue: 2, Wed: 0 } })).toEqual({ Tue: 2 });
+    const id = await s.exec('study.newPlan', { subjectId: 1, name: 'Direct', start: TODAY, exam: '2027-02-01', studyDays: { Mon: 3, Thu: 3 } });
+    expect(s.one('SELECT name, start_date, exam_date, page_id FROM st_plans WHERE id = ?', id)).toEqual({ name: 'Direct', start_date: TODAY, exam_date: '2027-02-01', page_id: '' });
+    expect(dialog()).toBeNull();
+    // An exam on or before the start makes nothing.
+    expect(await s.exec('study.newPlan', { subjectId: 1, name: 'Wrong', start: TODAY, exam: TODAY, studyDays: { Mon: 3 } })).toBeNull();
+    expect(s.all('SELECT id FROM st_plans').length).toBe(1);
+  });
+});
+
+describe('Home, with Plan beside it', () => {
+  it('says what the week has to spare, and offers Replan… only once it is over; Plan is one press away', async () => {
+    const s = await study();
+    const host = await s.mount('home', 1);
+    const line = () => text(host.querySelector('.st-home__weekwords'));
+    expect(line()).toBe('10 h to spare this week');
+    expect(button(host, 'Replan…')).toBeNull();
+    expect(nameOf(button(host, 'Plan')!)).toBe('Plan');
+    const big = await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 1200 });
+    await waitFor(() => line() === '10 h over this week', 'the week over');
+    expect(nameOf(button(host, 'Replan…')!)).toBe('Replan…');
+    await s.T.stRecTaskRemove(big.id);
+    await waitFor(() => line() === '10 h to spare this week', 'the week as before');
+    expect(button(host, 'Replan…')).toBeNull();
+    button(host, 'Plan')!.click();
+    await waitFor(() => s.opened.length === 1, 'Plan asked for');
+    expect(s.opened).toEqual(['plan-1']);
+  });
+
+  it('two panes are two lists: a row\'s minutes open in the pane its button is in, and Add Task goes to the plan of its own pane', async () => {
+    const s = await study();
+    s.sql.prepare("INSERT INTO st_plans (id, subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, imported_at) VALUES (2, 1, 'Autumn', 2, '2027-01-04', '2027-03-01', 6, ?, 1)").run(JSON.stringify({ Wed: 3, Thu: 3 }));
+    const other = await s.T.stRecTaskAdd(2, TODAY, { title: 'Autumn reading', kind: 'read', minutes: 30 }, { by: 'study' });
+    const a = await s.mount('home', 1);
+    const b = await s.mount('home', 2);
+    expect(rowTitles(a)).toEqual(['Mack (1994): read pages 1 to 10', 'Mack (1994): read pages 11 to 20']);
+    expect(rowTitles(b)).toEqual(['Autumn reading']);
+    // The minutes button of a row of the first pane, pressed after the second pane was made: the field opens in the first.
+    button(a.querySelector(`.st-home__task[data-task-id="${s.ids.today}"]`)!, /^60 min/)!.click();
+    await waitFor(() => field(a, 'Minutes for Mack (1994): read pages 1 to 10'), 'the field in its own pane');
+    expect(b.querySelector('.px-number-field')).toBeNull();
+    // Named by nothing (the keys, the assistant): the pane that lists the task.
+    await s.exec('study.home.taskMinutes', other.id);
+    await waitFor(() => field(b, 'Minutes for Autumn reading'), 'the field in the pane that lists it');
+    // Add Task from each pane's own button lands on that pane's plan.
+    button(a, 'Add Task')!.click();
+    typeIn(await waitFor(() => field(a, 'Task title'), 'the form in the first pane'), 'For Spring');
+    button(a, 'Add')!.click();
+    await waitFor(() => s.one("SELECT plan_id FROM st_tasks WHERE title = 'For Spring'"), 'the task');
+    expect(s.one("SELECT plan_id FROM st_tasks WHERE title = 'For Spring'").plan_id).toBe(1);
+    button(b, 'Add Task')!.click();
+    typeIn(await waitFor(() => field(b, 'Task title'), 'the form in the second pane'), 'For Autumn');
+    button(b, 'Add')!.click();
+    await waitFor(() => s.one("SELECT plan_id FROM st_tasks WHERE title = 'For Autumn'"), 'the task');
+    expect(s.one("SELECT plan_id FROM st_tasks WHERE title = 'For Autumn'").plan_id).toBe(2);
+  });
+
+  it('a minutes field open and untouched outlives the list drawn again, the keys still in it; the focus never falls to the page', async () => {
+    const s = await study();
+    const host = await s.mount('home', 1);
+    button(host.querySelector(`.st-home__task[data-task-id="${s.ids.today}"]`)!, /^60 min/)!.click();
+    const first = await waitFor(() => field(host, 'Minutes for Mack (1994): read pages 1 to 10'), 'the field');
+    expect(document.activeElement).toBe(first);
+    // Another row is ticked elsewhere (a tool's report, the assistant): the list is drawn again.
+    await s.T.stRecTaskToggle(s.ids.today2);
+    await waitFor(() => host.querySelector(`.st-home__task[data-task-id="${s.ids.today2}"]`)!.classList.contains('st-home__task--done'), 'the list drawn again');
+    const again = field(host, 'Minutes for Mack (1994): read pages 1 to 10');
+    expect(again).not.toBeNull();
+    expect(again).not.toBe(first);
+    expect(document.activeElement).toBe(again);
+    expect(again!.value).toBe('60');
+    // The row it was open on goes (moved to another day): the keys land on a control of the day, not on the page.
+    await s.T.stRecTaskMove(s.ids.today, '2027-01-07');
+    await waitFor(() => !host.querySelector(`.st-home__task[data-task-id="${s.ids.today}"]`), 'the row gone');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(host.querySelector('.st-home__day')!.contains(document.activeElement)).toBe(true);
+  });
+});

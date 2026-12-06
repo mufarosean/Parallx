@@ -5,7 +5,9 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+// Required, not imported: a test that runs under jsdom cannot have Vite bundle Node's built-in SQLite.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
 
 const MIGRATIONS = join(__dirname, '../../../ext/study/db/migrations');
 

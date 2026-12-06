@@ -34,7 +34,7 @@ function stSubjectMenuItems(s) {
     { label: 'Find Matches…', icon: 'paperclip', onSelect: () => void stUnitFindMatches(s.id) },
     { separator: true },
     ...(stPlansOfSubject(s.id).all.length ? [{ label: 'Open Plan', icon: 'calendar', onSelect: () => void stCmdOpenPlan(s.id) }] : []),
-    ...(stSubjectDoor() ? [{ label: 'New Plan…', icon: 'calendar-plus', onSelect: () => void stCmdNewPlan(s.id) }] : []),
+    { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => void stCmdNewPlan(s.id) },
     { separator: true },
     { label: 'Open Units', icon: 'database', onSelect: () => void stOpenSubjectDatabase(s.subject.unitsDb) },
     { label: 'Open Questions', icon: 'database', onSelect: () => void stOpenSubjectDatabase(s.subject.questionsDb) },
@@ -170,12 +170,6 @@ function registerSubjectCommands(context) {
     ['study.openUnitItem', (subject, unit, key) => stCmdOpenUnitItem(subject, unit, key)],
     ['study.removeUnitItem', (subject, unit, key) => stCmdRemoveUnitItem(subject, unit, key)],
     ['study.newPlan', (arg) => stCmdNewPlan(arg)],
-    ['study.plan.addBreak', () => (_stPlanSheet ? _stPlanSheet.addBreak() : undefined)],
-    ['study.plan.removeBreak', (key) => (_stPlanSheet && key != null ? _stPlanSheet.removeBreak(key) : undefined)],
-    ['study.plan.checkDays', () => (_stPlanSheet ? _stPlanSheet.checkDays() : undefined)],
-    ['study.plan.addPhase', () => (_stPlanSheet ? _stPlanSheet.addPhase() : undefined)],
-    ['study.plan.removePhase', (key) => (_stPlanSheet && key != null ? _stPlanSheet.removePhase(key) : undefined)],
-    ['study.openPlan', (arg) => stCmdOpenPlan(arg)],
     ['study.findMatches', async (subject) => { const s = await stPickSubject(subject, 'Find matches for which subject?'); return s ? stUnitFindMatches(s.id) : false; }],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));

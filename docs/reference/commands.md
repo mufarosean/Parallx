@@ -341,17 +341,19 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.nextQuestion` | Next Question | study | Study |  |  |
 | `study.open` | Open Study | study | Study |  |  |
 | `study.openHome` | Open Home | study | Study |  |  |
-| `study.openPlan` | Open Plan… | study | Study |  |  |
+| `study.openPlan` | Open Plan | study | Study |  |  |
 | `study.openProgress` | Open Progress… | study | Study |  |  |
 | `study.openSubject` | Open Subject… | study | Study |  |  |
 | `study.openUnit` | Open Unit… | study | Study |  |  |
 | `study.openUnitItem` | Open an Attached Item | study | Study |  |  |
 | `study.paper.open` | Open a Paper's Guide, Source, Notes or Work | study | Study |  |  |
-| `study.plan.addBreak` | Add a Break to New Plan | study | Study |  |  |
-| `study.plan.addPhase` | Add a Phase to New Plan | study | Study |  |  |
-| `study.plan.checkDays` | Check Every Day of New Plan | study | Study |  |  |
-| `study.plan.removeBreak` | Remove a Break from New Plan | study | Study |  |  |
-| `study.plan.removePhase` | Remove a Phase from New Plan | study | Study |  |  |
+| `study.plan.addBreak` | Add Break… | study | Study |  |  |
+| `study.plan.pinPaper` | Put a Paper on a Day… | study | Study |  |  |
+| `study.plan.removeBreak` | Remove a Break from the Plan | study | Study |  |  |
+| `study.plan.replan` | Replan… | study | Study |  |  |
+| `study.plan.setDay` | Set a Day's Hours or Take It Off | study | Study |  |  |
+| `study.plan.showWeek` | Show or Hide a Week of the Plan | study | Study |  |  |
+| `study.plan.undo` | Undo the Last Replan | study | Study |  |  |
 | `study.previousQuestion` | Previous Question | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
 | `study.record.importAgain` | Read the Plans and Papers Again | study | Study |  |  |

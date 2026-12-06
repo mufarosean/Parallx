@@ -918,7 +918,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     expect([...env.views.keys()]).toEqual(['study.materials']);
     expect([...env.editors.providers.keys()]).toEqual(['study']);
     expect([...env.commandHandlers.keys()].sort()).toEqual([...MANIFEST_COMMANDS].sort());
-    expect(MANIFEST_COMMANDS.length).toBe(53); // New Plan's five (Add a Break to New Plan, Remove a Break from New Plan, Check Every Day of New Plan, Add a Phase to New Plan, Remove a Phase from New Plan), Home's tasks, eight (Tick or Untick a Task, Open What a Task Works On, Move a Task to Another Day…, Change the Minutes of a Task, Start the Next Task of Today, Add Task, Move a Task Up or Down in Its Day, Show a Task's Actions), a paper's doors (Open a Paper's Guide, Source, Notes or Work), the record read again (Read the Plans and Papers Again), A subject's file into a tool (Bring a Subject's File into a Tool…), New Subject's three (Read the Syllabus Again, Remove a Materials Folder, Place a File…), Open Subject… (its place), Open Home, the eight, Stop Making Questions, Make Questions Again, Study Marked Questions, the session screen's eight (Previous, Next, Mark, Edit, Mark as Right, Mark as Wrong, Grade Again, Discuss in Chat), a subject's four (New Subject…, Study a Subject…, Subject Actions…, Open Progress…), a unit's seven (Open Unit…, Find Matches…, Unit Actions…, Add Notes or Files…, Open an Attached Item, Remove an Attached Item, Discuss a Unit in Chat), and a plan's two (New Plan…, Open Plan…)
+    expect(MANIFEST_COMMANDS.length).toBe(55); // Plan's seven (Replan…, Undo the Last Replan, Add Break…, Remove a Break from the Plan, Set a Day's Hours or Take It Off, Put a Paper on a Day…, Show or Hide a Week of the Plan; the New Plan sheet's five went with the sheet), Home's tasks, eight (Tick or Untick a Task, Open What a Task Works On, Move a Task to Another Day…, Change the Minutes of a Task, Start the Next Task of Today, Add Task, Move a Task Up or Down in Its Day, Show a Task's Actions), a paper's doors (Open a Paper's Guide, Source, Notes or Work), the record read again (Read the Plans and Papers Again), A subject's file into a tool (Bring a Subject's File into a Tool…), New Subject's three (Read the Syllabus Again, Remove a Materials Folder, Place a File…), Open Subject… (its place), Open Home, the eight, Stop Making Questions, Make Questions Again, Study Marked Questions, the session screen's eight (Previous, Next, Mark, Edit, Mark as Right, Mark as Wrong, Grade Again, Discuss in Chat), a subject's four (New Subject…, Study a Subject…, Subject Actions…, Open Progress…), a unit's seven (Open Unit…, Find Matches…, Unit Actions…, Add Notes or Files…, Open an Attached Item, Remove an Attached Item, Discuss a Unit in Chat), and a plan's two (New Plan…, Open Plan…)
     expect(env.selectionHandlers.map((h) => ({ actionId: h.actionId, label: h.label, icon: h.icon }))).toEqual([{ actionId: 'quiz-selection', label: 'Quiz This Selection', icon: 'px-study' }]);
 
     // Provider sync (bug 2): the core registry is { register, list, onDidChange }.
@@ -2857,32 +2857,8 @@ describe('Study end to end', { timeout: 60_000 }, () => {
   // Test mode (bugs 4, 12)
   // ═════════════════════════════════════════════════════════════════════════
 
-  it('17. a plan\'s tab: each phase\'s All plans switch is named for its phase, Edited is said in words the row points to, a week heads its rows', async () => {
-    const fake = fakeDoor();
-    env.api.canvas = { databases: fake.door };
-    await boot();
-    const subject = await T.stCreateSubject({ name: 'Exam 7' });
-    const week = (a: number, f: number, s: number, u: number) => ({ Mon: a, Tue: a, Wed: a, Thu: a, Fri: f, Sat: s, Sun: u });
-    const plan = await T.stCreatePlan({ subjectId: subject.id, name: 'Winter Block', start: '2027-01-04', exam: '2027-03-01', goal: 200, personal: week(2, 0, 4, 0), work: week(1, 2, 0, 0) });
-    const db = (t: string) => [...fake.dbs.values()].find((d) => d.title === t && d.parentPageId === plan.pageId)!;
-    await waitFor(() => db('Days').rows.length === 56, 'the 56 days');
-    fake.person.edit(db('Phases'), 'Start to exam', { values: { End: '2027-01-31', Items: 560, 'Minutes per Item': 9 } });
-    fake.person.add(db('Phases'), 'Second Half', { Kind: 'Study', Start: '2027-02-01', End: '2027-02-28', Items: 100, 'Minutes per Item': 60 });
-    fake.person.edit(db('Days'), 'Wed, Jan 13, 2027', { values: { Standard: 5 } });
-    await waitFor(() => db('Days').rows.find((r) => r.values.Date === '2027-01-13')?.values.Edited === true, 'the day he changed ticked Edited');
-    await T.stOpenPlan(plan.id);
-    const host = () => paneHost(`plan-${plan.id}`);
-    await waitFor(() => !!host()?.querySelector('tr[data-date="2027-01-13"] .st-plan__tag'), `the tab with the edited day (${[...env.editors.open.keys()].join(',')}: ${(host()?.textContent || '').slice(0, 200)})`);
-    const h = host()!;
-    const switches = Array.from(h.querySelectorAll('[role="switch"]')).map((n) => n.getAttribute('aria-label'));
-    expect(switches).toEqual(['All plans for Start to exam', 'All plans for Second Half']);
-    const th = h.querySelector('tr[data-date="2027-01-13"] th')!;
-    const note = document.getElementById(th.getAttribute('aria-describedby') || '');
-    expect(note && h.contains(note) ? note.textContent : null).toMatch(/^Edited: a day you changed in Days\b.*untick Edited/);
-    expect(h.querySelector('tr[data-date="2027-01-12"] th')!.hasAttribute('aria-describedby')).toBe(false);
-    expect(h.querySelector('[title*="Untick Edited"]')).toBeNull();
-    expect(Array.from(h.querySelectorAll('.st-plan__wkrow th')).map((n) => n.getAttribute('scope'))).toEqual(Array(8).fill('rowgroup'));
-  });
+  // 17 was the old plan's tab (its table of days from the canvas databases). Plan is drawn from the record now:
+  // tests/unit/studyPlanView.test.ts.
 
   it('Test mode: typed answers only, no feedback per answer, mc questions graded against the option text, results at the end with points', async () => {
     await boot();

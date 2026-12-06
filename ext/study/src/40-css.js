@@ -522,126 +522,61 @@ function injectStyles() {
 .st-prog__list--stacked .st-prog__row .st-prog__kind { display: block; padding-left: var(--px-space-2); }
 .st-prog__list--stacked .st-prog__cell--none { display: none; }
 
-/* ── A plan's tab (66-plan-view.js): the header and the four Open buttons, the three plans as cards, hours per day and
-   the phases side by side (one over the other when narrow), the rules that disagree, then every day as a table grouped
-   by week. The ordinary study day is quiet; Rest is italic, a Holiday and a Catch-up day carry a filled word, and the
-   rest days' and holidays' rows sit on the inset ground, so each Type is told apart by more than its colour. ── */
-.st-plan { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
-.st-plan__in { max-width: 72rem; margin: 0 auto; container-type: inline-size; container-name: st-plan; }
-.st-plan__opens { display: flex; flex-wrap: wrap; gap: var(--px-space-1); padding: 0 var(--px-space-6) var(--px-space-2); }
-.st-plan__applies { padding: 0 var(--px-space-6) var(--px-space-4); color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; }
-.st-plan__body { display: flex; flex-direction: column; gap: var(--px-space-6); padding: 0 var(--px-space-6) var(--px-space-8); }
-.st-plan__sec { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
-.st-plan__h { margin: 0; padding-bottom: var(--px-space-1); border-bottom: 1px solid var(--px-divider); font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
-.st-plan__goal, .st-plan__note, .st-plan__wait { color: var(--px-text-muted); font-size: var(--px-text-sm); line-height: 1.5; }
-.st-plan__words { display: flex; flex-direction: column; gap: 2px; color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; }
-.st-plan__wait { padding: var(--px-space-6) 0; }
-.st-plan__plans .ui-segmented-control--cards { margin-top: var(--px-space-1); }
-.st-plan__pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--px-space-6); align-items: start; }
-@container st-plan (max-width: 640px) { .st-plan__pair { grid-template-columns: minmax(0, 1fr); } }
-.st-plan__bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--px-space-1); }
-.st-plan__barrow { display: grid; grid-template-columns: 5ch minmax(0, 1fr) 8ch; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-plan__barh { color: var(--px-text); text-align: right; }
-.st-plan__bard { color: var(--px-text-secondary); }
-.st-plan__track { display: block; height: 6px; border-radius: var(--px-radius-full); background: var(--px-surface-active); overflow: hidden; }
-.st-plan__fill { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-accent); }
-.st-plan__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--px-space-4); }
-.st-plan__head > .px-page-header { flex: 1 1 auto; min-width: 0; }
-.st-plan__left { flex: none; padding: 0 var(--px-space-6) var(--px-space-4) 0; color: var(--px-text-secondary); font-size: var(--px-text-md); white-space: nowrap; }
-.st-plan__leftn { font-family: var(--px-font-display); font-size: var(--px-text-3xl); font-weight: 500; line-height: 1; letter-spacing: -0.01em; color: var(--px-text); font-variant-numeric: lining-nums; }
-.st-plan__strip { display: grid; gap: var(--px-space-1); margin-top: var(--px-space-2); }
-.st-plan__sphase.px-btn { display: flex; align-items: baseline; justify-content: flex-start; gap: var(--px-space-2); height: var(--px-control-h-lg); line-height: calc(var(--px-control-h-lg) - 2px); min-width: 0; padding: 0 var(--px-space-2); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-elevated); color: var(--px-text); font-weight: 600; text-align: left; overflow: hidden; white-space: nowrap; }
-.st-plan__sphase.px-btn { align-items: center; }
-.st-plan__sphase.px-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.st-plan__sphase.px-btn > .svg-icon { flex: none; overflow: visible; }
-.st-plan__sphase.px-btn > .st-plan__sfacts { flex: 1 1 0; }
-.st-plan__sfacts { font-family: var(--px-font-mono); font-size: var(--px-text-xs); font-weight: 400; color: var(--px-text-muted); }
-.st-plan__sphase--now.px-btn { background: var(--px-accent-soft); border-color: transparent; }
-.st-plan__sphase--short.px-btn { border-color: var(--px-danger); }
-.st-plan__sphase--short .st-plan__sfacts { color: var(--px-danger); }
-.st-plan__phase:focus-visible { outline: 2px solid var(--px-accent); outline-offset: 2px; border-radius: var(--px-radius-sm); }
-.st-plan__plist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.st-plan__phase { display: flex; flex-direction: column; gap: 2px; padding: var(--px-space-2) 0; border-top: 1px solid var(--px-divider); }
-.st-plan__phase:first-child { border-top: 0; padding-top: 0; }
-.st-plan__pline { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--px-space-2); min-width: 0; }
-.st-plan__pname { color: var(--px-text); font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
-.st-plan__kind { color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-plan__pfacts { color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-plan__fit { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-3); font-size: var(--px-text-sm); }
-.st-plan__needs { color: var(--px-danger); font-weight: 500; }
-.st-plan__fits { color: var(--px-text-secondary); }
-.st-plan__fitall { display: inline-flex; align-items: center; gap: var(--px-space-2); color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-plan__all { display: flex; flex-direction: column; gap: 2px; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-plan__badlist { margin: 0; padding-left: var(--px-space-5); display: flex; flex-direction: column; gap: var(--px-space-1); color: var(--px-text); font-size: var(--px-text-sm); line-height: 1.5; }
-.st-plan__bad .st-plan__h { color: var(--px-danger); }
-.st-plan__scroll { overflow-x: auto; min-width: 0; border-radius: var(--px-radius-sm); }
-.st-plan__scroll:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 2px; }
-.st-plan__table { width: 100%; border-collapse: collapse; font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-plan__cap { caption-side: top; text-align: left; padding-bottom: var(--px-space-2); color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-plan__table th, .st-plan__table td { padding: 3px var(--px-space-2); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--px-divider); }
-.st-plan__table thead th { color: var(--px-text-muted); font-size: var(--px-text-xs); font-weight: 500; }
-.st-plan__table .st-plan__n { text-align: right; }
-.st-plan__wkrow th { padding-top: var(--px-space-3); color: var(--px-text-secondary); font-size: var(--px-text-xs); font-weight: 600; background: var(--px-bg); }
-.st-plan__date { font-weight: 400; color: var(--px-text); }
-.st-plan__date > span + span { margin-left: var(--px-space-2); }
-.st-plan__tag { display: inline-block; padding: 0 var(--px-space-1); border: 1px solid var(--px-border); border-radius: var(--px-radius-xs); color: var(--px-text-secondary); font-size: var(--px-text-2xs); line-height: 1.5; }
-.st-plan__tag--today { border-color: var(--px-accent); color: var(--px-accent-text); }
-.st-plan__pcell { color: var(--px-text-secondary); max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
-.st-plan__total { color: var(--px-text); font-weight: 600; }
-.st-plan__done, .st-plan__run { color: var(--px-text-secondary); }
-.st-plan__type { display: inline-block; padding: 0 var(--px-space-1); border-radius: var(--px-radius-xs); color: var(--px-text-secondary); }
-.st-plan__type--rest { font-style: italic; }
-.st-plan__type--catchup { background: var(--px-accent-soft); color: var(--px-accent-text); font-weight: 600; }
-.st-plan__type--holiday { background: var(--px-warning-soft); color: var(--px-text); font-weight: 600; }
-.st-plan__day--rest, .st-plan__day--holiday { background: var(--px-bg-inset); }
-.st-plan__day--today > th:first-child { box-shadow: inset 3px 0 0 var(--px-accent); }
-.st-plan__day:hover { background: var(--px-surface-hover); }
-.st-plan__outside .st-plan__table { max-width: 40rem; }
-.st-plan .px-empty { padding-top: var(--px-space-8); }
+/* ── Plan (66-plan.js): the plan by its weeks, in Home's page and with Home's task rows. Its phases and breaks side by
+   side (one over the other when narrow); a week is a line (its name, dates, phase, hours and what is to spare or over),
+   opened it is a strip of its days and, under it, the one day shown. A week over its hours says so in words and weight. ── */
+.st-plan__undo { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-3); padding: var(--px-space-2) var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-bg-inset); font-size: var(--px-text-sm); }
+.st-plan__about { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--px-space-6); }
+.st-plan__group { display: grid; gap: var(--px-space-2); align-content: start; min-width: 0; }
+.st-plan__grouph { font-weight: 600; }
+.st-plan__lines { display: grid; gap: var(--px-space-1); font-size: var(--px-text-sm); }
+.st-plan__line { display: flex; align-items: center; gap: var(--px-space-3); min-height: var(--px-control-h-sm); min-width: 0; }
+.st-plan__line--none, .st-plan__linewords { color: var(--px-text-muted); }
+.st-plan__linename { min-width: 0; overflow-wrap: anywhere; }
+.st-plan__linewords { flex: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-plan__line--now .st-plan__linename { font-weight: 600; }
+.st-plan__weeks { display: grid; gap: var(--px-space-1); }
+.st-plan__week { border-top: 1px solid var(--px-divider); padding-block: var(--px-space-1); min-width: 0; }
+.st-plan__weekhead { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--px-space-4); row-gap: var(--px-space-1); min-height: var(--px-control-h-lg); font-size: var(--px-text-sm); }
+.st-plan__weekbtn { font-weight: 600; min-width: 6.5rem; justify-content: flex-start; }
+.st-plan__weekbtn[aria-expanded="true"] .svg-icon { transform: rotate(90deg); }
+.st-plan__week--now .st-plan__weekbtn { text-decoration: underline; text-underline-offset: 3px; }
+.st-plan__weekdates { min-width: 11rem; color: var(--px-text-secondary); }
+.st-plan__weekphase { flex: 1; min-width: 6rem; color: var(--px-text-muted); overflow-wrap: anywhere; }
+.st-plan__weekphase:empty { visibility: hidden; }
+.st-plan__weekhours { color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-plan__weekline { min-width: 7rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-plan__weekline--over, .st-home__weekwords--over { font-weight: 600; color: var(--px-text); }
+.st-plan__weekbody { display: grid; gap: var(--px-space-3); padding-block: var(--px-space-2) var(--px-space-4); }
+.st-plan__day { display: grid; gap: var(--px-space-3); padding: var(--px-space-4) var(--px-space-5); border: 1px solid var(--px-border); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); min-width: 0; }
+.st-plan__dayline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-3); }
+.st-plan__dayname { font: 500 var(--px-text-lg)/var(--px-leading-tight) var(--px-font-display); }
+.st-plan__daywords { flex: 1; min-width: 10rem; color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.st-plan__toollabel { font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-plan__dayfoot { display: flex; }
+.st-plan__moves { display: grid; gap: var(--px-space-2); max-height: 18rem; overflow-y: auto; padding: var(--px-space-1); border-radius: var(--px-radius-md); }
+.st-plan__moves:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
+.st-plan__move { display: grid; gap: 2px; padding: var(--px-space-2) var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
+.st-plan__movedays { color: var(--px-text-muted); font-size: var(--px-text-sm); }
+@container st-home (max-width: 640px) { .st-plan__about { grid-template-columns: 1fr; } .st-plan__weekline { text-align: left; } }
 
-/* ── The New Plan sheet (64-plan-sheet.js): the Name, the dates and the goal as the New Subject sheet's rows; the usual
-   week as a grid, a column per weekday, the personal hours over the work hours; then Floor's and Stretch's spread. ── */
-.st-psheet { width: min(680px, calc(100% - var(--px-space-8))); max-height: calc(100% - var(--px-space-8)); display: flex; flex-direction: column; }
-.st-psheet .st-sheet__bd { overflow: auto; min-height: 0; }
-.st-psheet__week { display: flex; flex-direction: column; gap: var(--px-space-2); padding: var(--px-space-3); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
-.st-psheet__weekhd { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text); }
-.st-psheet__grid { display: grid; grid-template-columns: 5rem repeat(7, minmax(0, 1fr)); align-items: center; gap: var(--px-space-1) var(--px-space-1); }
-.st-psheet__day { text-align: center; color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.st-psheet__acct { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
-.st-psheet__h .ui-input-box { width: 100%; }
-.st-psheet__h input { text-align: center; font-variant-numeric: tabular-nums; }
-.st-psheet__spread { display: flex; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-5); }
-.st-psheet__pair { display: grid; grid-template-columns: auto 4.5rem auto; align-items: center; gap: var(--px-space-2); }
-.st-psheet__pair .st-row__lab { width: auto; }
-.st-psheet__pair input { text-align: center; font-variant-numeric: tabular-nums; }
-.st-psheet__words { display: flex; flex-direction: column; gap: 2px; color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; }
-.st-psheet__sums { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
-.st-psheet__breaks { display: flex; flex-direction: column; gap: var(--px-space-2); }
-.st-psheet__breaks:empty { display: none; }
-.st-psheet__break { display: grid; grid-template-columns: minmax(8rem, 1fr) 10rem 10rem auto; grid-template-areas: "name start end remove"; align-items: start; gap: var(--px-space-2) var(--px-space-3); }
-.st-psheet__phases { display: flex; flex-direction: column; gap: var(--px-space-3); }
-.st-psheet__phases:empty { display: none; }
-.st-psheet__phase { display: flex; flex-direction: column; gap: var(--px-space-2); padding-top: var(--px-space-2); border-top: 1px solid var(--px-border); }
-.st-psheet__phase:first-child { border-top: 0; padding-top: 0; }
-.st-psheet__phase-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 10rem auto; grid-template-areas: "name name work remove" "start end num ." "fit fit fit fit"; align-items: start; gap: var(--px-space-2) var(--px-space-3); }
-.st-psheet__fcell--name { grid-area: name; } .st-psheet__fcell--work { grid-area: work; } .st-psheet__fcell--start { grid-area: start; } .st-psheet__fcell--end { grid-area: end; } .st-psheet__fcell--num { grid-area: num; }
-.st-psheet__fcell--remove { grid-area: remove; align-self: end; }
-.st-psheet__fcell { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
-.st-psheet__flab { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
-.st-psheet__fcell--num input { text-align: center; font-variant-numeric: tabular-nums; }
-.st-psheet__phase-fit { grid-area: fit; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-psheet__phase-fit--short { color: var(--px-text); font-weight: 600; padding-left: var(--px-space-2); border-left: 2px solid var(--px-warning); }
-.st-psheet__everyday { display: flex; flex-direction: column; align-items: flex-start; gap: var(--px-space-2); }
-.st-psheet__days { align-self: stretch; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.st-psheet__dayrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-3); border-top: 1px solid var(--px-border); color: var(--px-text); }
-.st-psheet__dayrow:first-child { border-top: 0; }
-.st-psheet__dayrow--break, .st-psheet__dayrow--off, .st-psheet__dayrow--rest { color: var(--px-text-muted); }
-.st-psheet__dayh { text-align: right; }
-@container st-sheet (max-width: 620px) {
-  .st-psheet__phase-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "name name remove" "work num ." "start end ." "fit fit fit"; }
-  .st-psheet__break { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "name name remove" "start end ."; }
-}
-@container st-sheet (max-width: 520px) { .st-psheet__grid { grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr)); } }
+/* ── The dialogs of Plan and New Plan (the kit's dialog): a label over each field, the week as seven small fields. ── */
+.st-ask__field { display: grid; gap: var(--px-space-1); }
+.st-ask__label { font-size: var(--px-text-sm); color: var(--px-text-secondary); }
+.st-ask__week { display: grid; gap: var(--px-space-2); }
+.st-ask__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-2); }
+.st-ask__dayfield { display: grid; gap: var(--px-space-1); min-width: 0; }
+.st-ask__dayfield .px-number-field { min-width: 0; width: 100%; }
+.st-ask__why { color: var(--px-danger); font-size: var(--px-text-sm); }
+.st-ask__why:empty { display: none; }
+.st-ask__field input[aria-invalid="true"], .st-ask__dayfield input[aria-invalid="true"] { outline: 1px solid var(--px-danger); }
+
+/* ── A task carried to a day with the mouse (61-task-rows.js): the row lifted, the day under the pointer ringed. ── */
+.st-home__words { cursor: grab; }
+.st-dragging, .st-dragging * { cursor: grabbing !important; user-select: none; }
+.st-home__task--lifted { opacity: 0.55; box-shadow: inset 0 0 0 1px var(--px-accent); }
+.px-day-strip__day.st-drop { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; background: var(--px-accent-faint); }
+.st-home__weekline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-3); font-size: var(--px-text-sm); color: var(--px-text-secondary); }
 
 /* ── The plan's row in the sidebar, under its subject, over its units ───── */
 /* In a narrow sidebar the days left go under the name rather than squeeze it out. */

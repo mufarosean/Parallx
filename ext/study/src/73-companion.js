@@ -31,20 +31,16 @@ function stCompanionMatches(record, words) {
   return words.every((w) => hay.includes(w));
 }
 
-/** The exam of each plan as something expected, by the plan's Exam Date. */
+/** The exam of each plan as something expected, by the exam date the record holds (a plan not yet taken into the record: the date it is followed by). */
 async function stCompanionExams() {
-  const door = stSubjectDoor();
-  if (!door) return [];
-  const plans = await db.all('SELECT id, name, plan_db FROM st_plans ORDER BY id');
+  const plans = await db.all('SELECT id, name, exam_date FROM st_plans ORDER BY id');
   const out = [];
   for (const plan of plans) {
-    try {
-      const rows = await door.listRows(plan.plan_db);
-      const exam = stPlanDateOf(stPlanCell(rows[0] ? rows[0].values : null, 'Exam Date'));
-      if (!exam) continue;
-      const dueAt = new Date(`${exam}T00:00:00`).getTime();
-      if (Number.isFinite(dueAt)) out.push({ id: `exam-${plan.id}`, objective: `The exam for ${plan.name}`, dueAt, detail: `Exam date ${exam}` });
-    } catch { /* a plan whose table is gone holds no date */ }
+    const live = _stPlans.get(Number(plan.id));
+    const exam = stPlanDateOf(plan.exam_date) || stPlanDateOf(live && live.rules ? live.rules.exam : '');
+    if (!exam) continue;
+    const dueAt = new Date(`${exam}T00:00:00`).getTime();
+    if (Number.isFinite(dueAt)) out.push({ id: `exam-${plan.id}`, objective: `The exam for ${plan.name}`, dueAt, detail: `Exam date ${exam}` });
   }
   return out;
 }

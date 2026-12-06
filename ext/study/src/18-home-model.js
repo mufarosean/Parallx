@@ -135,8 +135,8 @@ function stHomeWeeks(plan, today) {
  * off, today, label ("Saturday 5 December, today, 3 h, Mack (1994)") }.
  * `tasksByDate` is a Map of date → tasks, `paperName` gives a paper's name.
  */
-function stHomeStrip(plan, today, tasksByDate, paperName) {
-  return stDayWeek(plan, today).map((eff) => {
+function stHomeStrip(plan, today, tasksByDate, paperName, { of = today, numbered = false } = {}) {
+  return stDayWeek(plan, of).map((eff) => {
     const tasks = tasksByDate.get(eff.date) || [];
     const paper = paperName(stHomePaperOfDay(eff, tasks)) || '';
     const done = tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
@@ -144,7 +144,7 @@ function stHomeStrip(plan, today, tasksByDate, paperName) {
     const sub = eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper;
     return {
       value: eff.date,
-      name: ST_PLAN_WEEKDAYS[stPlanWeekdayIndex(eff.date)],
+      name: `${ST_PLAN_WEEKDAYS[stPlanWeekdayIndex(eff.date)]}${numbered ? ` ${Number(eff.date.slice(8))}` : ''}`,
       figure, sub,
       ...(eff.off ? {} : { progress: Math.min(1, done / (eff.hours * 60)) }),
       off: eff.off, today: eff.date === today,

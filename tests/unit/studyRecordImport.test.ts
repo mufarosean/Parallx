@@ -13,9 +13,10 @@
 // database.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { makeOldPlan, OLD_PLAN_NAMES } from './fixtures/studyOldPlan';
 import { studyHarness, type Study } from './fixtures/studyDoor';
 
-const NAMES = ['__testables', '_stSubjects', '_stPlans', 'stCreateSubject', 'stCreatePlan', 'stPlanEnqueue', 'stPlanFlush', 'stSubjectEnqueue', 'stSubjectFlush', 'stSubjectsReset', 'stPlansReset', 'stRecordImportReset', 'stRemoveSubject'];
+const NAMES = ['__testables', '_stSubjects', '_stPlans', 'stCreateSubject', ...OLD_PLAN_NAMES, 'stPlanEnqueue', 'stPlanFlush', 'stSubjectEnqueue', 'stSubjectFlush', 'stSubjectsReset', 'stPlansReset', 'stRecordImportReset', 'stRemoveSubject'];
 
 let live: Study | null = null;
 // The plan runs from 2027-01-04; the clock is held before it, so the old plan works every day out. Only Date is faked.
@@ -44,7 +45,7 @@ async function made() {
   const mack = () => units.rows.find((r) => r.title === 'Mack (1994)')!;
   h.person.add(log, 'An evening', { Date: '2027-01-02T19:00', Minutes: 50, Unit: [mack().pageId], Tool: 'Study', Kind: 'Reading', Origin: 'Manual' });
   await settle();
-  const plan = await h.S.stCreatePlan({ subjectId: subject.id, name: 'Spring', start: '2027-01-04', exam: '2027-01-18', personal: WEEK, phases: [{ name: 'Reading', work: 'Read', start: '2027-01-04', end: '2027-01-17' }], breaks: [{ name: 'Trip', start: '2027-01-12', end: '2027-01-13' }] });
+  const plan = await makeOldPlan(h, { subjectId: subject.id, name: 'Spring', start: '2027-01-04', exam: '2027-01-18', personal: WEEK, phases: [{ name: 'Reading', work: 'Read', start: '2027-01-04', end: '2027-01-17' }], breaks: [{ name: 'Trip', start: '2027-01-12', end: '2027-01-13' }] });
   await settle();
   const db = (t: string) => [...h.dbs.values()].find((d) => d.title === t && d.parentPageId === plan.pageId)!;
   const day = (date: string) => db('Days').rows.find((r) => r.values.Date === date)!;
@@ -196,7 +197,7 @@ describe('a subject and a plan made the old way', () => {
     const h = studyHarness(NAMES); live = h.S;
     const T = h.S.__testables;
     const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
-    await h.S.stCreatePlan({ subjectId: subject.id, name: 'Spring', start: '2027-01-04', exam: '2027-01-18', personal: WEEK });
+    await makeOldPlan(h, { subjectId: subject.id, name: 'Spring', start: '2027-01-04', exam: '2027-01-18', personal: WEEK });
     // Made a moment ago: the plan is not read yet.
     expect(await T.stRecordImport(T.stActivation(), { today: TODAY })).toMatchObject({ partial: [], waiting: true });
     expect(h.one('SELECT COUNT(*) AS n FROM st_import WHERE key LIKE \'plan:%\'').n).toBe(0);

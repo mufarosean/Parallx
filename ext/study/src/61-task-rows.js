@@ -1,0 +1,388 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 61c: A DAY'S TASKS — the rows Home and Plan both draw
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// One task a row: its tick, its words, its minutes (said as text, a field
+// only while he changes them), Start when its work can be opened, and More
+// Actions (Open, Change Minutes, Move Up, Move Down, Move to Today, Move to
+// Tomorrow, Move to…, Remove). He puts the rows in his own order by the grip,
+// Alt+Arrow or the menu, and a task on another day by dragging its words onto
+// a day of a strip (any `.px-day-strip__day` inside `drops`), or by Move to….
+// Add Task's form opens under the rows. Home (61-home.js) and Plan
+// (66-plan.js) each make one of these for the day they show, so a task is
+// the same row and does the same things wherever it is listed.
+//
+// Everything is written through the record (21-record.js); what he places is
+// his. A view belongs to its pane: its buttons name it (the view's key rides
+// in their command's arguments), and a command run without one (the keys, the
+// assistant) goes to the pane that has the focus, else to the one on screen
+// that lists the task.
+
+/** The task lists drawn now, in the order they were made. */
+const _stTaskViews = [];
+let _stTaskViewSeq = 0;
+
+/** The list a command is for: the one named by `key`, else the one in the pane with the focus, else the last one on screen (that lists `taskId`, when one is given). */
+function stTaskView(key, taskId) {
+  const live = _stTaskViews.filter((v) => v.pane.isConnected);
+  const named = key ? live.find((v) => v.key === Number(key)) : null;
+  if (named) return named;
+  const holds = (v) => !taskId || v.holds(Number(taskId));
+  const focused = live.find((v) => v.pane.contains(document.activeElement));
+  if (focused && holds(focused)) return focused;
+  const fit = live.filter(holds);
+  return fit.filter((v) => v.pane.getClientRects().length > 0).pop() || fit.pop() || null;
+}
+
+/** The days a task can be sent to: from today to the day before the exam, its own day left out; each named with its weekday. */
+function stTaskMoveDays(plan, task, today) {
+  const out = [];
+  const end = plan && plan.exam ? plan.exam : stPlanAddDays(today, 14);
+  for (let d = today; d < end && out.length < 400; d = stPlanAddDays(d, 1)) {
+    if (d === task.date) continue;
+    const eff = plan ? stDayEffective(plan, d) : null;
+    const near = stPlanDaysBetween(today, d);
+    const name = stHomeDate(d, { weekday: true });
+    out.push({ id: d, label: near === 0 ? `Today, ${name}` : near === 1 ? `Tomorrow, ${name}` : name, description: eff ? (eff.off ? (eff.breakName ? `Day off, ${eff.breakName}` : 'Day off') : `${stHomeHours(eff.hours)} planned`) : '' });
+  }
+  return out;
+}
+
+// ── What Home and Plan share as pages of the record ─────────────────────────
+
+/**
+ * A page drawn from the record: `read` now, and again whenever the record,
+ * Study's data or a tool's report changes (one read at a time; a change that
+ * comes during a read is read after it), and at each new day (`newDay` first).
+ * What `read` gives goes to `drawn`; nothing when it gives null. Returns {
+ * load, schedule(ms) }.
+ */
+function stRecordPage(ctx, read, drawn, newDay) {
+  let timer = 0;
+  let loading = false;
+  let again = false;
+  const load = async () => {
+    if (loading) { again = true; return; }
+    loading = true;
+    try {
+      do {
+        again = false;
+        const next = await read().catch((err) => { if (!stIsStopped(err)) console.warn('[Study] the record could not be read:', err && err.message); return null; });
+        if (ctx.disposed()) return;
+        if (next) drawn(next);
+      } while (again && !ctx.disposed());
+    } finally { loading = false; }
+  };
+  const schedule = (delay = 40) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (!ctx.disposed()) void load(); }, delay);
+  };
+  const offs = [onRecordChanged(() => schedule()), onDataChanged(() => schedule()), bus.on('progress', () => schedule()), stAtEachNewDay(() => { if (newDay) newDay(); schedule(0); })];
+  ctx.add({ dispose: () => { clearTimeout(timer); for (const off of offs) stOff(off); } });
+  return { load, schedule };
+}
+
+/** A page header drawn again in `head` by `draw`: the keys stay on its title when they were there. */
+function stHeadRedraw(head, draw) {
+  const a = document.activeElement;
+  const onTitle = !!a && a.classList.contains('px-page-header__title') && head.contains(a);
+  head.replaceChildren();
+  draw();
+  const t = onTitle ? head.querySelector('.px-page-header__title') : null;
+  if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); }
+}
+
+/**
+ * The rows of one day. `o`: { pane (the page's root), card (the region the
+ * rows are in: the focus is kept inside it), list, formHost, drops (where the
+ * day strips are), state: () => ({ plan, papers, today, shown, tasks, has:
+ * (task) => what stHomeCanOpen asks }) or null while nothing is read, say
+ * (words for a screen reader), redraw (ask the page to draw again), later
+ * (ms: ask it again after a while) }.
+ */
+function stTaskRows(ctx, o) {
+  const ui = _api.ui;
+  const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
+  const { card, list, formHost } = o;
+  const key = ++_stTaskViewSeq;
+  const run = (command, ...args) => void _api.commands.executeCommand(command, ...args);
+  const rowsOf = () => Array.from(list.children).filter((n) => n.classList.contains('st-home__task'));
+  const keys = new Map();
+  const part = (name, k, draw) => { const s = JSON.stringify(k); if (keys.get(name) === s) return; keys.set(name, s); draw(); };
+  let form = null;
+  /** The minutes field while he types in one row's: { id, field, button, was, off }; null when none is open. */
+  let editing = null;
+  /** A pointer is down on the card: its rows are not drawn over until it is let go, so the press lands on what it began on. */
+  let held = false;
+
+  const reorder = ui.makeReorderable(list, {
+    rows: rowsOf,
+    handle: (row) => row.querySelector('.st-home__grip'),
+    nameOf: (row) => row.getAttribute('data-name') || 'Task',
+    onMove: (from, to) => { const row = rowsOf()[from]; if (row) run('study.home.reorderTask', Number(row.getAttribute('data-task-id')), { to }); },
+  });
+
+  const focusKey = () => { const a = document.activeElement; const k = a && card.contains(a) ? a.closest('[data-st-key]') : null; return k ? k.getAttribute('data-st-key') : ''; };
+  const focusOn = (k) => {
+    const n = k ? card.querySelector(`[data-st-key="${k}"]`) : null;
+    if (!n) return false;
+    (n.matches('button, input') ? n : n.querySelector('input, button') || n).focus();
+    return true;
+  };
+
+  // ── A row's minutes: said as text, a field only while he changes them ──
+  const minutesButton = (taskId) => list.querySelector(`[data-st-key="min:${taskId}"]`);
+  const sayMinutes = (button, minutes) => {
+    const w = stHomeMinutesWords(minutes);
+    const label = button.querySelector('.px-btn__label');
+    if (label && label.textContent !== w.text) label.textContent = w.text;
+    button.setAttribute('aria-label', w.label);
+  };
+  /** Take the field away without reading it: its row is about to be drawn again. */
+  const dropMinutes = () => { const e = editing; if (!e) return; editing = null; e.off(); e.field.dispose(); };
+  /** Close the field: 'commit' takes what was typed, 'cancel' leaves the minutes; `refocus` puts the keys back on the minutes. */
+  const closeMinutes = (how, refocus) => {
+    const e = editing;
+    if (!e) return;
+    editing = null;
+    e.off();
+    const typed = e.field.input.value.trim();
+    const n = typed === '' ? 0 : Number(typed);
+    const take = how === 'commit' && Number.isFinite(n) && n >= 0 && n <= 1440 && Math.round(n) !== e.was;
+    e.field.dispose();
+    e.button.hidden = false;
+    if (take) {
+      // Said at once, in place: the row is not drawn again for it, so a press that follows lands where it was aimed.
+      sayMinutes(e.button, n);
+      keys.set('mins', '');
+      run('study.home.taskMinutes', e.id, Math.round(n));
+    }
+    if (refocus && e.button.isConnected) e.button.focus();
+  };
+  const editMinutes = (taskId, { focus = true } = {}) => {
+    const st = o.state();
+    const button = minutesButton(taskId);
+    const row = button ? button.closest('.st-home__task') : null;
+    const r = st ? stHomeRows(st.tasks).find((x) => x.task.id === taskId) : null;
+    if (!button || !row || !r) return false;
+    if (editing && editing.id === taskId) { if (focus) editing.field.focus(); return true; }
+    closeMinutes('commit', false);
+    const field = ui.createNumberField(null, {
+      id: `study.home.minutes.${taskId}`, label: `Minutes for ${r.task.title}`, value: r.minutes, min: 0, max: 1440, step: 5, unit: 'min',
+      hint: r.done ? 'The minutes it took. Enter sets them, Escape leaves them.' : 'The minutes it is planned at. Enter sets them, Escape leaves them.',
+      onSubmit: () => closeMinutes('commit', true),
+    });
+    field.element.classList.add('st-home__mins');
+    row.insertBefore(field.element, button);
+    button.hidden = true;
+    const onKey = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMinutes('cancel', true); } };
+    const onBlur = () => { if (editing && editing.field === field) closeMinutes('commit', false); };
+    field.input.addEventListener('keydown', onKey);
+    field.input.addEventListener('blur', onBlur);
+    editing = { id: taskId, field, button, was: r.minutes, off: () => { field.input.removeEventListener('keydown', onKey); field.input.removeEventListener('blur', onBlur); } };
+    if (focus) field.focus();
+    return true;
+  };
+
+  const drawList = (st, rows) => {
+    const heldKey = focusKey();
+    // A minutes field open and untouched when the rows are drawn again is opened again on its row (the keys with it when they were in it).
+    const open = editing ? { id: editing.id, focused: document.activeElement === editing.field.input } : null;
+    dropMinutes();
+    list.replaceChildren();
+    for (const r of rows) {
+      const t = r.task;
+      const start = r.next && stHomeCanOpen(t, st.has(t));
+      const row = block(list, `st-home__task${r.done ? ' st-home__task--done' : ''}${start ? ' st-home__task--next' : ''}`, { attrs: { role: 'listitem', 'data-task-id': String(t.id), 'data-name': t.title } });
+      block(row, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true', title: 'Drag to reorder' } });
+      const tick = ui.createIconButton(row, { id: `study.home.tick.${t.id}`, icon: r.done ? 'circle-check' : 'circle', title: t.title, size: 'sm', command: 'study.home.tickTask', args: [t.id] });
+      tick.setAttribute('aria-pressed', r.done ? 'true' : 'false');
+      tick.classList.add('st-home__tick');
+      tick.setAttribute('data-st-key', `tick:${t.id}`);
+      block(row, 'st-home__words', { tag: 'span', text: t.title, attrs: { title: 'Drag onto a day to move it there' } });
+      // The minutes as text; pressing them (or Change Minutes in the row's menu) shows the field.
+      const mins = ui.createButton(row, { id: `study.home.minutes.show.${t.id}`, label: stHomeMinutesWords(r.minutes).text, icon: 'clock', kind: 'ghost', size: 'sm', title: r.done ? `The minutes "${t.title}" took. Press to change them.` : `The minutes "${t.title}" is planned at. Press to change them.`, command: 'study.home.taskMinutes', args: [t.id, null, key] });
+      mins.classList.add('st-home__minsbtn');
+      mins.setAttribute('data-st-key', `min:${t.id}`);
+      sayMinutes(mins, r.minutes);
+      if (start) {
+        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: 'primary', size: 'sm', title: `Open what "${t.title}" works on.`, command: 'study.home.openTask', args: [t.id] });
+        go.setAttribute('aria-label', `Start: ${t.title}`);
+        go.setAttribute('data-st-key', `start:${t.id}`);
+      }
+      const more = ui.createIconButton(row, { id: `study.home.more.${t.id}`, icon: 'ellipsis', title: `More Actions: ${t.title}`, size: 'sm', command: 'study.home.taskMenu', args: [t.id, key] });
+      more.setAttribute('aria-haspopup', 'menu');
+      more.setAttribute('data-st-key', `more:${t.id}`);
+    }
+    list.hidden = !rows.length;
+    reorder.refresh();
+    if (open && minutesButton(open.id)) editMinutes(open.id, { focus: open.focused });
+    else if (open && open.focused) { if (!focusOn(heldKey)) focusOn('add'); }
+    if (heldKey && !card.contains(document.activeElement)) { if (!focusOn(heldKey)) focusOn('add'); }
+  };
+
+  /** The minutes alone changed: each row's are said again where they are, nothing is drawn over. */
+  const drawMinutes = (rows) => {
+    for (const r of rows) {
+      const button = minutesButton(r.task.id);
+      if (button && !(editing && editing.id === r.task.id)) sayMinutes(button, r.minutes);
+    }
+  };
+
+  /** Draw the day's rows when what they show changed. They are not drawn over while he types minutes in one, nor while a press on the card is still down: they wait, and are drawn when it ends. */
+  const draw = () => {
+    const st = o.state();
+    if (!st) return;
+    const rows = stHomeRows(st.tasks);
+    const typing = !!editing && document.activeElement === editing.field.input && editing.field.input.value.trim() !== String(editing.was);
+    if (typing) { o.later(600); return; }
+    if (held) return;
+    part('list', [st.shown, rows.map((r) => [r.task.id, r.task.title, r.done, r.next && stHomeCanOpen(r.task, st.has(r.task))])], () => { keys.delete('mins'); drawList(st, rows); });
+    part('mins', rows.map((r) => [r.task.id, r.minutes]), () => drawMinutes(rows));
+  };
+
+  // ── The form of Add Task ──
+  const closeForm = (refocus) => {
+    if (!form) return;
+    for (const d of form.owned) { try { d.dispose(); } catch { /* gone */ } }
+    form = null;
+    formHost.replaceChildren();
+    formHost.hidden = true;
+    if (refocus) focusOn('add');
+  };
+  const openForm = () => {
+    const st = o.state();
+    if (!st) return false;
+    if (form) { form.titleInput.focus(); return true; }
+    formHost.hidden = false;
+    const box = block(formHost, 'st-home__form', { attrs: { role: 'group', 'aria-label': `New task, ${stHomeDayName(st.shown, st.today).toLowerCase()}` } });
+    const title = ui.createInput(box, { id: 'study.home.add.title', label: 'Task title', placeholder: 'What to do' });
+    title.element.classList.add('st-home__formtitle');
+    const titleInput = title.element.querySelector('input');
+    const eff = stDayEffective(st.plan, st.shown);
+    const paper = ui.createDropdown(box, { id: 'study.home.add.paper', ariaLabel: 'Paper', selected: String(stHomePaperOfDay(eff, st.tasks) || 0), items: [{ value: '0', label: 'No paper' }, ...st.papers.filter((p) => !p.removed).map((p) => ({ value: String(p.id), label: p.name }))] });
+    const kind = ui.createDropdown(box, { id: 'study.home.add.kind', ariaLabel: 'Kind of task', selected: 'other', items: ST_TASK_KINDS.map((k) => ({ value: k, label: ST_HOME_KIND_WORDS[k] || k })) });
+    const minutes = ui.createNumberField(box, { id: 'study.home.add.minutes', label: 'Minutes', min: 0, max: 1440, step: 5, unit: 'min', onSubmit: () => void commit() });
+    const acts = block(box, 'st-home__formacts');
+    ui.createButton(acts, { id: 'study.home.add.commit', label: 'Add', icon: 'check', size: 'sm', title: 'Add the task to the day.', command: 'study.home.addTask', args: ['commit', key] });
+    ui.createButton(acts, { id: 'study.home.add.cancel', label: 'Cancel', icon: 'x', kind: 'ghost', size: 'sm', command: 'study.home.addTask', args: ['cancel', key] });
+    const why = block(box, 'st-home__formwhy', { attrs: { role: 'alert' } });
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeForm(true); }
+      else if (e.key === 'Enter' && e.target === titleInput) { e.preventDefault(); void commit(); }
+    };
+    box.addEventListener('keydown', onKey);
+    form = { box, title, titleInput, paper, kind, minutes, why, planId: st.plan.id, date: st.shown, owned: [title, minutes, paper, kind, { dispose: () => box.removeEventListener('keydown', onKey) }] };
+    titleInput.focus();
+    return true;
+  };
+  const commit = async () => {
+    if (!form || form.busy) return false;
+    // What is typed in the minutes counts, Enter pressed in the title or not.
+    const typed = form.minutes.input.value.trim();
+    const task = stHomeDraftTask({ title: form.title.value, kind: form.kind.value, paperId: form.paper.value, minutes: typed === '' ? form.minutes.value : typed });
+    if (!task) {
+      form.why.textContent = 'A task needs a title.';
+      form.titleInput.setAttribute('aria-invalid', 'true');
+      form.titleInput.focus();
+      return false;
+    }
+    form.busy = true;
+    const made = await stRecTaskAdd(form.planId, form.date, task).catch(() => null);
+    if (ctx.disposed()) return false;
+    if (!made) { form.busy = false; form.why.textContent = 'The task could not be added.'; return false; }
+    closeForm(true);
+    o.say(`${task.title} added.`);
+    return true;
+  };
+
+  // ── The task menu ──
+  const menu = (taskId) => {
+    const st = o.state();
+    const row = rowsOf().find((n) => n.getAttribute('data-task-id') === String(taskId));
+    const task = st ? st.tasks.find((t) => t.id === taskId) : null;
+    if (!row || !task) return false;
+    const tomorrow = stPlanAddDays(st.today, 1);
+    const items = [
+      ...(stHomeCanOpen(task, st.has(task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id) }] : []),
+      // After the menu has closed and given the keys back to its button.
+      { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { if (!ctx.disposed()) run('study.home.taskMinutes', task.id, null, key); }, 60); } },
+      { separator: true },
+      ...reorder.menuItems(row),
+      { separator: true },
+      ...(task.date !== st.today ? [{ label: 'Move to Today', icon: 'calendar-check', onSelect: () => run('study.home.moveTask', task.id, 'today') }] : []),
+      ...(task.date !== tomorrow && tomorrow < st.plan.exam ? [{ label: 'Move to Tomorrow', icon: 'arrow-right', onSelect: () => run('study.home.moveTask', task.id, 'tomorrow') }] : []),
+      { label: 'Move to…', icon: 'calendar', onSelect: () => run('study.home.moveTask', task.id) },
+      { separator: true },
+      { label: 'Remove', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveTask(task.id) },
+    ];
+    ui.showContextMenu(row.querySelector(`[data-st-key="more:${taskId}"]`) || row, items);
+    return true;
+  };
+
+  // ── A task dragged onto a day ──
+  // A press on a row's words (not its grip, which reorders, nor a button or a field), then a move: the day of a strip
+  // under the pointer is marked, and letting go there puts the task on it. By the keys and by touch: Move to… in the menu
+  // (a finger holds a moment first, so the list still scrolls).
+  const dayAt = (x, y) => { const n = document.elementFromPoint(x, y); const d = n && n.closest ? n.closest('.px-day-strip__day') : null; return d && o.drops.contains(d) ? d : null; };
+  const offPress = ui.onDragPress(list, (down) => {
+    if (down.button) return;
+    const row = down.target && down.target.closest ? down.target.closest('.st-home__task') : null;
+    if (!row || !list.contains(row) || down.target.closest('button, input, .st-home__grip, .px-number-field')) return;
+    const taskId = Number(row.getAttribute('data-task-id'));
+    const x0 = down.clientX; const y0 = down.clientY;
+    let moving = false; let over = null;
+    const mark = (d) => { if (over === d) return; if (over) over.classList.remove('st-drop'); over = d; if (over) over.classList.add('st-drop'); };
+    const onMove = (e) => {
+      if (!moving && Math.hypot(e.clientX - x0, e.clientY - y0) < 5) return;
+      if (!moving) { moving = true; row.classList.add('st-home__task--lifted'); o.pane.classList.add('st-dragging'); const sel = window.getSelection && window.getSelection(); if (sel) sel.removeAllRanges(); }
+      e.preventDefault();
+      mark(dayAt(e.clientX, e.clientY));
+    };
+    const end = (e) => {
+      document.removeEventListener('mousemove', onMove, true);
+      document.removeEventListener('mouseup', end, true);
+      const to = moving && e ? dayAt(e.clientX, e.clientY) : null;
+      mark(null);
+      row.classList.remove('st-home__task--lifted');
+      o.pane.classList.remove('st-dragging');
+      const date = to ? to.getAttribute('data-value') : '';
+      if (date) run('study.home.moveTask', taskId, date);
+    };
+    document.addEventListener('mousemove', onMove, true);
+    document.addEventListener('mouseup', end, true);
+  }, { hold: true });
+
+  // A press on the card: its rows stay as they are until it is let go, then what waited is drawn.
+  const onDown = () => { held = true; };
+  const onUp = () => { if (!held) return; held = false; setTimeout(() => { if (!ctx.disposed()) o.redraw(); }, 0); };
+  card.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('pointerup', onUp, true);
+  document.addEventListener('pointercancel', onUp, true);
+
+  const view = {
+    key, pane: o.pane, draw, openForm, commit, menu, editMinutes, focusKey, focusOn,
+    cancel: () => { closeForm(true); return true; },
+    closeForm,
+    /** Everything is drawn again from nothing next time (another day, another plan). */
+    reset: () => { keys.clear(); },
+    holds: (taskId) => { const st = o.state(); return !!st && st.tasks.some((t) => t.id === Number(taskId)); },
+    planId: () => { const st = o.state(); return st ? st.plan.id : 0; },
+    shown: () => { const st = o.state(); return st ? st.shown : ''; },
+    ready: () => !!o.state(),
+    dispose: () => {
+      const at = _stTaskViews.indexOf(view);
+      if (at >= 0) _stTaskViews.splice(at, 1);
+      dropMinutes();
+      closeForm(false);
+      reorder.dispose();
+      offPress.dispose();
+      card.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('pointerup', onUp, true);
+      document.removeEventListener('pointercancel', onUp, true);
+    },
+  };
+  _stTaskViews.push(view);
+  ctx.add(view);
+  return view;
+}

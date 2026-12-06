@@ -9,7 +9,7 @@
 // (parallx://place/study/unit?subject=3&unit=r7), Back and Forward, and where
 // the keys land (the page header's title). A thing keeps a tab of its own: a
 // session (its making, its questions, results and review stay inside it) and
-// a chapter read in Learn. The sheets (New Session, New Subject, New Plan) are
+// a chapter read in Learn. The sheets (New Session, New Subject) are
 // dialogs, each in a tab of its own that closes when it is done, as before.
 //
 // Each place is drawn by the pane that drew its tab before (createEditorPane,
@@ -46,7 +46,7 @@ const stPlaceId = (v) => String(Number(v) || 0);
 function stPlaceOfRoute(route) {
   if (!route) return null;
   switch (route.view) {
-    case 'home': return { place: 'home' };
+    case 'home': return Number(route.planId) ? { place: 'home', params: { plan: stPlaceId(route.planId) } } : { place: 'home' };
     case 'weak': return { place: 'weak' };
     case 'marked': return { place: 'marked' };
     case 'subject': return { place: 'subject', params: { subject: stPlaceId(route.subjectId) } };
@@ -66,9 +66,9 @@ function stRouteOfPlace(location) {
     case 'marked': return { view: 'marked' };
     case 'subject': return num(p.subject) ? { view: 'subject', subjectId: num(p.subject) } : { view: 'home' };
     case 'progress': return num(p.subject) ? { view: 'progress', subjectId: num(p.subject) } : { view: 'home' };
-    case 'plan': return num(p.plan) ? { view: 'plan', planId: num(p.plan) } : { view: 'home' };
+    case 'plan': return { view: 'plan', planId: num(p.plan) };
     case 'unit': return num(p.subject) && p.unit ? { view: 'unit', subjectId: num(p.subject), rowId: String(p.unit) } : { view: 'home' };
-    default: return { view: 'home' };
+    default: return num(p.plan) ? { view: 'home', planId: num(p.plan) } : { view: 'home' };
   }
 }
 
@@ -261,7 +261,7 @@ function registerPlaces(context) {
 function stViewRenderer(view) {
   const views = {
     home: renderHome, setup: renderSetup, newSubject: renderNewSubject, progress: renderProgress, unit: renderUnit,
-    newPlan: renderNewPlan, plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
+    plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
     review: renderReview, learn: renderLearn, subject: renderSubject, weak: renderWeakSpots, marked: renderMarked,
   };
   return Object.prototype.hasOwnProperty.call(views, view) ? views[view] : null;

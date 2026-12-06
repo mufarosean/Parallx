@@ -583,7 +583,7 @@ function createSidebarView(container) {
   const marks = stFollowMarks(body);
   const offRoute = bus.on('route', (route) => {
     // The New Subject and New Plan sheets change nothing here: the rows stay as they are (and the button that opened it keeps the focus it gets back).
-    if (!route || route.view === 'newSubject' || route.view === 'newPlan') return;
+    if (!route || route.view === 'newSubject') return;
     if (Array.isArray(route.materialIds) && route.materialIds.length === 1) state.expandedId = route.materialIds[0];
     if (route.view === 'learn' && route.materialId) state.expandedId = route.materialId;
     void paint();

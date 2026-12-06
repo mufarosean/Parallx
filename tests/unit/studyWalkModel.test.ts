@@ -169,7 +169,7 @@ describe('days gone by', () => {
   });
 });
 
-const { stPlanFollow, stPlanFollowSettled, stPlanContradictions, stPlanDays, stPlanView, stPlanDaysOff, ST_PLAN_WORDS } = T;
+const { stPlanFollow, stPlanFollowSettled, stPlanContradictions, stPlanDays, stPlanView, ST_PLAN_WORDS } = T;
 
 describe('a phase that follows the exam', () => {
   const phases = () => [
@@ -267,10 +267,7 @@ describe('rules that disagree, after the walk-through', () => {
   });
 });
 
-describe('the New Plan sheet\'s days off, and the words', () => {
-  it('reads a whole number of days, nothing as none, and refuses the rest', () => {
-    expect([stPlanDaysOff('0'), stPlanDaysOff(''), stPlanDaysOff(' 3 '), stPlanDaysOff(2), stPlanDaysOff('1.5'), stPlanDaysOff('-1'), stPlanDaysOff('two')]).toEqual([0, 0, 3, 2, null, null, null]);
-  });
+describe('the words of a plan of before', () => {
   it('says each term in one line that begins with it', () => {
     expect(ST_PLAN_WORDS.accounts.map((l: string) => l.split(' ')[0])).toEqual(['Personal', 'Work']);
     expect(ST_PLAN_WORDS.plans.map((l: string) => l.split(' ')[0])).toEqual(['Floor', 'Standard', 'Stretch']);
@@ -386,16 +383,3 @@ describe('Find Matches, after the walk-through', () => {
 
 // The session's clock is the app's now (src/services/workClock.ts): its cases are in tests/unit/workClock.test.ts,
 // under "a session's clock, as Study's own tests held it".
-
-describe('the New Plan sheet\'s sum, with days off', () => {
-  it('counts the days off before the exam at no hours', () => {
-    const { stPlanFormTotals } = T;
-    const form = { start: '2027-01-04', exam: '2027-01-18', personal: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 }, work: {}, less: 1, more: 1, off: '0' };
-    expect(stPlanFormTotals(form)).toEqual({ Floor: 14, Standard: 28, Stretch: 42, days: 14, off: 0 });
-    expect(stPlanFormTotals({ ...form, off: '3' })).toEqual({ Floor: 11, Standard: 22, Stretch: 33, days: 14, off: 3 });
-    // What cannot be days off (not a number, the whole plan) leaves the sum as it was; Create says what is wrong.
-    expect(stPlanFormTotals({ ...form, off: 'two' })).toMatchObject({ Standard: 28, off: 0 });
-    expect(stPlanFormTotals({ ...form, off: '14' })).toMatchObject({ Standard: 28, off: 0 });
-    expect(stPlanFormTotals({ ...form, exam: '' })).toBeNull();
-  });
-});

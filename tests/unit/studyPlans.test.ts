@@ -1,4 +1,5 @@
-// studyPlans.test.ts — a plan kept in canvas databases (ext/study/src/29-plans.js),
+// studyPlans.test.ts — a plan of before, kept in canvas databases and followed until Study's record has it
+// (ext/study/src/29-plan-carry.js; made here by tests/unit/fixtures/studyOldPlan.ts, as Study no longer makes one),
 // through the generated main.js against SQLite with every migration and the
 // in-memory door of tests/unit/fixtures/studyDoor.ts, which counts every write.
 //
@@ -12,8 +13,9 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { studyHarness, type Study } from './fixtures/studyDoor';
+import { makeOldPlan, OLD_PLAN_NAMES } from './fixtures/studyOldPlan';
 
-const NAMES = ['__testables', '_stSubjects', '_stPlans', 'stRouteInstanceId', 'stRouteFromInstanceId', 'stSubjectMenuItems', 'stSubjectsShown', 'stCreateSubject', 'stCreatePlan', 'stPlanEnqueue', 'stPlanFlush', 'stPlansOfSubject', 'stPlanSetFollowing', 'stSubjectsReset', 'stPlansReset', 'stAtEachNewDay', 'registerPlans', 'deactivate', 'stRemoveSubject'];
+const NAMES = ['__testables', '_stSubjects', '_stPlans', 'stRouteInstanceId', 'stRouteFromInstanceId', 'stSubjectMenuItems', 'stSubjectsShown', 'stCreateSubject', ...OLD_PLAN_NAMES, 'stPlanEnqueue', 'stPlanFlush', 'stPlansOfSubject', 'stSubjectsReset', 'stPlansReset', 'stAtEachNewDay', 'registerPlans', 'deactivate', 'stRemoveSubject'];
 
 let live: Study | null = null;
 // The plans here run from 2027-01-04 to 2027-03-01, and Study keeps the days gone by as they are. So the date is
@@ -31,7 +33,7 @@ async function planned() {
     for (let i = 0; i < 4; i++) for (const st of [...h.S._stPlans.values()]) await h.S.stPlanEnqueue(st, () => h.S.stPlanFlush(st));
   };
   const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
-  const plan = await h.S.stCreatePlan({ subjectId: subject.id, ...BASIC });
+  const plan = await makeOldPlan(h, { subjectId: subject.id, ...BASIC });
   await settle();
   const db = (t: string) => [...h.dbs.values()].find((d) => d.title === t && d.parentPageId === plan.pageId)!;
   const days = () => db('Days').rows.slice().sort((a, b) => (String(a.values.Date) < String(b.values.Date) ? -1 : 1));
@@ -40,8 +42,8 @@ async function planned() {
   return { ...h, settle, subject, plan, db, days, day, total };
 }
 
-describe('New Plan', () => {
-  it('makes a page under the subject\'s page with Plan, Week, Phases and Days, their columns, and the rows of the form', async () => {
+describe('a plan of before', () => {
+  it('is a page under the subject\'s page with Plan, Week, Phases and Days, their columns and rows, and its days are worked out', async () => {
     const h = await planned();
     expect(h.writes.filter((w) => w.startsWith('page ')).slice(-1)).toEqual(['page Winter Block']);
     expect(['Plan', 'Week', 'Phases', 'Days'].map((t) => h.db(t).columns.map((c) => c.name))).toEqual([
@@ -62,15 +64,6 @@ describe('New Plan', () => {
     expect(h.days().length).toBe(56);
     expect([h.days()[0].title, h.days()[0].values.Type, h.days()[0].values.Running, h.days()[55].values.Running]).toEqual(['Mon, Jan 4, 2027', 'Study', 3, 144]);
     expect(h.writes.filter((w) => w.startsWith('add 56 to Days'))).toHaveLength(1);
-  });
-
-  it('refuses an exam on or before the start, in words, and makes nothing', async () => {
-    const h = studyHarness(NAMES); live = h.S;
-    const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
-    const before = h.dbs.size;
-    await expect(h.S.stCreatePlan({ subjectId: subject.id, ...BASIC, exam: '2027-01-04' })).rejects.toThrow('The exam date must be after the start date.');
-    await expect(h.S.stCreatePlan({ subjectId: subject.id, ...BASIC, exam: '2027-01-01' })).rejects.toThrow('The exam date must be after the start date.');
-    expect(h.dbs.size).toBe(before);
   });
 
   it('then reads again and writes nothing more', async () => {
@@ -101,7 +94,7 @@ describe('a rule changed in a database', () => {
     h.person.edit(h.db('Plan'), 'Winter Block', { values: { 'Exam Date': '2027-02-22' } });
     await h.settle();
     expect([h.days().length, h.days()[48].values.Date]).toEqual([49, '2027-02-21']);
-    await h.S.stPlanSetFollowing(h.plan.id, 'Stretch');
+    h.person.edit(h.db('Plan'), 'Winter Block', { values: { Following: 'Stretch' } });
     await h.settle();
     expect(h.db('Plan').rows[0].values.Following).toBe('Stretch');
     expect(h.days()[48].values.Running).toBe(161);
@@ -115,22 +108,20 @@ describe('a phase that follows the exam', () => {
     live = h.S;
     const settle = async () => { for (let i = 0; i < 4; i++) for (const st of [...h.S._stPlans.values()]) await h.S.stPlanEnqueue(st, () => h.S.stPlanFlush(st)); };
     const subject = await h.S.stCreateSubject({ name: 'Exam 7' });
-    const plan = await h.S.stCreatePlan({ subjectId: subject.id, ...BASIC, off: 3 });
+    const plan = await makeOldPlan(h, { subjectId: subject.id, ...BASIC, off: 3 });
     await settle();
     const db = (t: string) => [...h.dbs.values()].find((d) => d.title === t && d.parentPageId === plan.pageId)!;
     const days = () => db('Days').rows.slice().sort((a, b) => (String(a.values.Date) < String(b.values.Date) ? -1 : 1));
     return { ...h, settle, plan, db, days };
   }
 
-  it('New Plan with days off makes the Rest phase "Days off" that follows Before exam: the last days rest', async () => {
+  it('a Rest phase "Days off" that follows Before exam: the last days rest', async () => {
     const h = await tapered();
     expect(h.db('Phases').rows.map((r) => [r.title, r.values])).toEqual([
       ['Start to exam', { Kind: 'Study', Start: '2027-01-04', End: '2027-02-28', Follows: 'Whole plan' }],
       ['Days off', { Kind: 'Rest', Start: '2027-02-26', End: '2027-02-28', Follows: 'Before exam' }],
     ]);
     expect(h.days().slice(-4).map((d) => [d.values.Date, d.values.Type, d.values.Planned])).toEqual([['2027-02-25', 'Study', 3], ['2027-02-26', 'Rest', 0], ['2027-02-27', 'Rest', 0], ['2027-02-28', 'Rest', 0]]);
-    await expect(h.S.stCreatePlan({ subjectId: 1, ...BASIC, name: 'Too Long', off: 56 })).rejects.toThrow('The days off before the exam must be fewer than the plan\'s days.');
-    await expect(h.S.stCreatePlan({ subjectId: 1, ...BASIC, name: 'Not A Number', off: 'two' })).rejects.toThrow('Give the days off before the exam as a whole number, 0 for none.');
   });
 
   it('the exam date moved, both phases move in one write of Phases, and the days follow', async () => {
@@ -270,7 +261,7 @@ describe('the Trash, and Study off', () => {
 
   it('the sidebar\'s plan is the soonest exam that has not passed', async () => {
     const h = await planned();
-    const near = await h.S.stCreatePlan({ subjectId: h.subject.id, ...BASIC, name: 'Mock Exam', exam: '2027-02-01' });
+    const near = await makeOldPlan(h, { subjectId: h.subject.id, ...BASIC, name: 'Mock Exam', exam: '2027-02-01' });
     await h.settle();
     expect(h.S.stPlansOfSubject(h.subject.id, '2027-01-10').shown.plan.name).toBe('Mock Exam');
     expect(h.S.stPlansOfSubject(h.subject.id, '2027-02-02').shown.plan.name).toBe('Winter Block');
@@ -280,12 +271,11 @@ describe('the Trash, and Study off', () => {
 });
 
 describe('finding a plan', () => {
-  it('the sheet and the tab have their own tabs, and a tab that comes back with the app knows its route', async () => {
+  it('Plan has its own tab, and a tab that comes back with the app knows its route', async () => {
     const h = await planned();
     const tab = h.S.stRouteInstanceId({ view: 'plan', planId: h.plan.id });
-    expect([h.S.stRouteInstanceId({ view: 'newPlan', subjectId: h.subject.id }), tab]).toEqual([`new-plan-${h.subject.id}`, `plan-${h.plan.id}`]);
+    expect(tab).toBe(`plan-${h.plan.id}`);
     expect(h.S.stRouteFromInstanceId(tab)).toEqual({ view: 'plan', planId: h.plan.id });
-    expect(h.S.stRouteFromInstanceId(`new-plan-${h.subject.id}`)).toEqual({ view: 'newPlan', subjectId: h.subject.id });
   });
 
   it('a subject\'s More Actions has New Plan…, and Open Plan once it has a plan', async () => {
@@ -294,7 +284,7 @@ describe('finding a plan', () => {
     const labels = () => h.S.stSubjectMenuItems(h.S.stSubjectsShown().find((s: any) => s.id === subject.id)).map((i: any) => i.label).filter(Boolean);
     expect(labels()).toContain('New Plan…');
     expect(labels()).not.toContain('Open Plan');
-    await h.S.stCreatePlan({ subjectId: subject.id, ...BASIC });
+    await makeOldPlan(h, { subjectId: subject.id, ...BASIC });
     expect(labels()).toEqual(expect.arrayContaining(['Open Plan', 'New Plan…']));
   });
 });

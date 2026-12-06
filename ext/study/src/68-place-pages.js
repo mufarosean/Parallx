@@ -114,8 +114,8 @@ async function renderSubject(host, route, ctx) {
       btn.classList.add('st-unit__open');
       stPlaceLink(btn, { view: 'plan', planId: d.plan.id });
       if (words) ui.createBlock(line, 'span', { className: 'st-unit__where', text: words });
-    } else if (stSubjectDoor()) {
-      ui.createButton(about.acts, { id: 'study.subject.newPlan', label: 'New Plan…', icon: 'calendar-plus', kind: 'ghost', size: 'sm', title: `A plan for ${d.name}: its exam, its week and its phases.`, command: 'study.newPlan', args: [subjectId] });
+    } else {
+      ui.createButton(about.acts, { id: 'study.subject.newPlan', label: 'New Plan…', icon: 'calendar-plus', kind: 'ghost', size: 'sm', title: `A plan for ${d.name}: its exam, when you start and the hours of your week.`, command: 'study.newPlan', args: [subjectId] });
     }
     if (!d.problem && d.ready) {
       const line = ui.createBlock(list, 'div', { className: 'st-unit__item', attrs: { role: 'listitem' } });

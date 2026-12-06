@@ -78,8 +78,16 @@ describe("Study's places", () => {
   it('an address it cannot read goes Home, never to a place with no id', () => {
     const S = loadStudy();
     expect(S.stRouteOfPlace({ place: 'unit', params: { subject: 'x', unit: 'r7' } })).toEqual({ view: 'home' });
-    expect(S.stRouteOfPlace({ place: 'plan' })).toEqual({ view: 'home' });
     expect(S.stRouteOfPlace({ place: 'nowhere' })).toEqual({ view: 'home' });
+  });
+
+  it('Plan with no plan named is still Plan (it shows the soonest, or says there is none and offers New Plan…), and Home can be on one plan', () => {
+    const S = loadStudy();
+    expect(S.stRouteOfPlace({ place: 'plan' })).toEqual({ view: 'plan', planId: 0 });
+    expect(S.stRouteOfPlace({ place: 'plan', params: { plan: 'x' } })).toEqual({ view: 'plan', planId: 0 });
+    expect(S.stPlaceOfRoute({ view: 'home', planId: 4 })).toEqual({ place: 'home', params: { plan: '4' } });
+    expect(S.stRouteOfPlace({ place: 'home', params: { plan: '4' } })).toEqual({ view: 'home', planId: 4 });
+    expect(S.stPlaceOfRoute({ view: 'home' })).toEqual({ place: 'home' });
   });
 
   it('the tab is named for the place and the trail names the subject and the unit', () => {
@@ -129,7 +137,7 @@ describe("Study's places", () => {
 
   it('every view a route names has its drawing', () => {
     const S = loadStudy();
-    for (const view of ['home', 'subject', 'progress', 'plan', 'unit', 'weak', 'marked', 'setup', 'newSubject', 'newPlan', 'generating', 'session', 'results', 'review', 'learn']) {
+    for (const view of ['home', 'subject', 'progress', 'plan', 'unit', 'weak', 'marked', 'setup', 'newSubject', 'generating', 'session', 'results', 'review', 'learn']) {
       expect(typeof S.stViewRenderer(view), view).toBe('function');
     }
     expect(S.stViewRenderer('constructor')).toBeNull();

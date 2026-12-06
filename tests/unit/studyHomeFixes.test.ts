@@ -169,7 +169,7 @@ describe('a plan the record holds', () => {
     expect(T.stPlansOfSubject(2, '2027-01-06').all).toEqual([]);
   });
 
-  it('Open Plan with its subject\'s name opens it, and says "No plans yet" only when there is none', async () => {
+  it('Open Plan opens Plan on it, named or not, and says nothing', async () => {
     const { T, api, sql } = record();
     const said: string[] = []; const opened: any[] = [];
     api.window = { showInformationMessage: async (m: string) => { said.push(m); } };
@@ -178,10 +178,10 @@ describe('a plan the record holds', () => {
     await T.stRecKeptRead();
     await T.stCmdOpenPlan({ planId: 1 });
     expect(said).toEqual([]);
-    expect(opened).toEqual(['home']);
+    expect(opened).toEqual(['plan-1']);
     await T.stCmdOpenPlan();
     expect(said).toEqual([]);
-    expect(opened).toEqual(['home', 'home']);
+    expect(opened).toEqual(['plan-1', 'plan-1']);
   });
 });
 

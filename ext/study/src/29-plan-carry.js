@@ -1,8 +1,14 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 29: PLANS — the rules and the days, kept in canvas databases
+// SECTION 29: PLANS OF BEFORE — a plan kept in canvas databases, followed until the record has it
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// A plan (st_plans, migration study_006) names a canvas page under its
+// A plan is made in Study's own record now (64-new-plan.js) and drawn from
+// it (66-plan.js, 61-home.js). What is here follows a plan made before that,
+// which lives in a canvas page and four databases, so that the record can
+// take it over (21-record-import.js); once it has, the plan is no longer
+// followed here. Nothing here makes a plan.
+//
+// Such a plan (st_plans, migration study_006) names a canvas page under its
 // subject's page and four databases under it: Plan (one row: the dates, the
 // goal, the plan he follows), Week (a row per block of study time), Phases (a
 // row per span of dates) and Days (a row per date, worked out). All of it goes
@@ -78,152 +84,6 @@ async function stPlanWorksNow() {
   return Array.isArray(cmds) && cmds.includes('worksheet.newCoverageQuizzes') ? ST_PLAN_WORKS : ST_PLAN_WORKS.filter((w) => w !== 'Quizzes');
 }
 
-/** The person's date today, from this machine's clock in its own zone. */
-function stPlanToday() {
-  const n = new Date();
-  const p = (v) => String(v).padStart(2, '0');
-  return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
-}
-
-/** What waits for the next local day (stAtEachNewDay): all of it stops with Study (stPlansReset). */
-const _stDayTimers = new Set();
-
-/**
- * Call `fn` each time the person's local date changes (today's row and the
- * days left move at midnight). The wait is to just after the next local
- * midnight, and never more than an hour, so a clock or a time zone that
- * changes, or a machine asleep over midnight, is caught within the hour; it
- * fires only when the date has really changed. Returns its disposable.
- */
-function stAtEachNewDay(fn) {
-  let day = stPlanToday();
-  let timer = 0;
-  const handle = { dispose() { clearTimeout(timer); _stDayTimers.delete(handle); } };
-  const arm = () => {
-    const n = new Date();
-    const midnight = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1).getTime();
-    timer = setTimeout(() => {
-      if (!_stDayTimers.has(handle)) return;
-      const now = stPlanToday();
-      if (now !== day) { day = now; try { fn(); } catch (err) { console.warn('[Study] a redraw for the new day failed:', err && err.message); } }
-      arm();
-    }, Math.min(3600000, Math.max(1000, midnight - n.getTime())));
-  };
-  _stDayTimers.add(handle);
-  arm();
-  return handle;
-}
-
-/** The person's date of a moment written with a zone ("…Z", "…+02:00"). */
-function stPlanLocalDate(raw) {
-  const t = new Date(raw);
-  if (Number.isNaN(t.getTime())) return '';
-  const p = (v) => String(v).padStart(2, '0');
-  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
-}
-
-// ── Making a plan ───────────────────────────────────────────────────────────
-
-/** A weekday list in words: "Mon to Thu", "Sat and Sun", "Mon, Wed and Fri". */
-function stPlanDaysWords(days) {
-  const idx = days.map((d) => ST_PLAN_WEEKDAYS.indexOf(d));
-  if (idx.length > 2 && idx.every((v, i) => i === 0 || v === idx[i - 1] + 1)) return `${days[0]} to ${days[days.length - 1]}`;
-  return days.length > 1 ? `${days.slice(0, -1).join(', ')} and ${days[days.length - 1]}` : days[0] || '';
-}
-
-/**
- * The usual week of the New Plan sheet as Week rows: the weekdays that have
- * the same hours share a row. Personal hours are the Standard plan's; the
- * Floor is `less` fewer (never below none) and the Stretch `more` more; a day
- * with no personal hours has none in any plan. Work is the same in all three.
- */
-function stPlanWeekRowsOf({ personal = {}, work = {}, less = 1, more = 1 }) {
-  const rows = [];
-  for (const [account, hoursOf] of [['Personal', personal], ['Work', work]]) {
-    const groups = new Map();
-    for (const d of ST_PLAN_WEEKDAYS) {
-      const h = stPlanHours(hoursOf[d]);
-      if (!h) continue;
-      const hours = account === 'Work' ? [h, h, h] : [Math.max(0, stPlanHours(h - stPlanHours(less))), h, stPlanHours(h + stPlanHours(more))];
-      const key = hours.join('/');
-      if (!groups.has(key)) groups.set(key, { days: [], hours });
-      groups.get(key).days.push(d);
-    }
-    for (const g of groups.values()) rows.push({ title: `${account}, ${stPlanDaysWords(g.days)}`, values: { Days: g.days, Account: account, Floor: g.hours[0], Standard: g.hours[1], Stretch: g.hours[2] } });
-  }
-  return rows;
-}
-
-/** What is wrong with the New Plan sheet's answers, in words; '' when nothing is. */
-function stPlanFormProblem({ name, start, exam, off = 0, breaks = [], phases = [] }) {
-  if (!String(name || '').trim()) return 'Give the plan a name.';
-  if (!stPlanDateOf(start)) return 'Give the start date as a date, for example 2027-01-04.';
-  if (!stPlanDateOf(exam)) return 'Give the exam date as a date, for example 2027-04-20.';
-  if (exam <= start) return 'The exam date must be after the start date.';
-  const days = stPlanDaysOff(off);
-  if (days === null) return 'Give the days off before the exam as a whole number, 0 for none.';
-  if (days >= stPlanDaysBetween(start, exam)) return 'The days off before the exam must be fewer than the plan\'s days.';
-  return stPlanFormBreakProblem({ start, exam, breaks }) || stPlanFormPhaseProblem({ start, exam, phases });
-}
-
-/** The sheet's "Days off before the exam" as a whole number of days (nothing typed is none); null when it is not one. */
-function stPlanDaysOff(value) {
-  const text = String(value ?? '').trim();
-  if (!text) return 0;
-  return /^\d{1,4}$/.test(text) ? Number(text) : null;
-}
-
-/**
- * New Plan: a page named for it under the subject's page, its four
- * databases, Plan and Week filled from the form, one Study phase from the
- * start to the day before the exam that follows the whole plan, and with
- * `off` days off before the exam a Rest phase "Days off" that follows the
- * exam, and each of his `breaks` a dated Rest phase under its name. The days are worked out right after, behind this (the tab shows them
- * as they land).
- */
-async function stCreatePlan({ subjectId, name, start, exam, goal = 0, personal = {}, work = {}, less = 1, more = 1, off = 0, breaks = [], phases = [] }) {
-  const door = stSubjectDoorOrThrow();
-  const problem = stPlanFormProblem({ name, start, exam, off, breaks, phases });
-  if (problem) throw new Error(problem);
-  const subject = await db.get('SELECT * FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
-  if (!subject) throw new Error('That subject is no longer in Study.');
-  const title = String(name).trim();
-  const cols = stPlanColumns(await stPlanWorksNow());
-  const page = await door.createPage({ title, parentPageId: subject.page_id || null });
-  const plan = await door.create({ title: 'Plan', parentPageId: page.id, columns: cols.plan });
-  const week = await door.create({ title: 'Week', parentPageId: page.id, columns: cols.week });
-  const phasesDb = await door.create({ title: 'Phases', parentPageId: page.id, columns: cols.phases });
-  const days = await door.create({ title: 'Days', parentPageId: page.id, columns: cols.days });
-  await door.addRow(plan.id, { title, values: { 'Start Date': start, 'Exam Date': exam, 'Hours Goal': stPlanHours(goal), Following: 'Standard' } });
-  const weekRows = stPlanWeekRowsOf({ personal, work, less, more });
-  if (weekRows.length) await door.addRows(week.id, weekRows);
-  const last = stPlanAddDays(exam, -1);
-  const follows = {};
-  // His study phases as the sheet held them, dated; with none, one phase for the whole plan that follows its dates.
-  const studyRows = stPlanFormPhases({ start, exam, phases }).filter((p) => p.values.Kind === 'Study').map((p) => ({ title: p.title, values: p.values }));
-  if (studyRows.length) await door.addRows(phasesDb.id, studyRows);
-  else {
-    const whole = await door.addRow(phasesDb.id, { title: 'Start to exam', values: { Kind: 'Study', Start: start, End: last, Follows: 'Whole plan' } });
-    if (whole && whole.pageId) follows[whole.pageId] = { follows: 'Whole plan', start, end: last };
-  }
-  const daysOff = stPlanDaysOff(off) || 0;
-  if (daysOff > 0) {
-    const from = stPlanAddDays(exam, -daysOff);
-    const rest = await door.addRow(phasesDb.id, { title: 'Days off', values: { Kind: 'Rest', Start: from, End: last, Follows: 'Before exam' } });
-    if (rest && rest.pageId) follows[rest.pageId] = { follows: 'Before exam', start: from, end: last };
-  }
-  // His breaks, each a dated Rest phase under the name he gave it: they stay on their dates when the exam moves.
-  const breakRows = stPlanFormPhases({ start, exam, breaks }).filter((p) => p.values.Kind === 'Rest' && p.pageId !== 'off').map((p) => ({ title: p.title, values: p.values }));
-  if (breakRows.length) await door.addRows(phasesDb.id, breakRows);
-  const res = await db.run(
-    'INSERT INTO st_plans (subject_id, name, page_id, plan_db, week_db, phases_db, days_db, written_json, follows_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [subject.id, title, page.id, plan.id, week.id, phasesDb.id, days.id, '{}', stJsonCol(follows, '{}'), stNow()],
-  );
-  const made = stRowToPlan(await db.get('SELECT * FROM st_plans WHERE id = ?', [res.lastInsertRowid]));
-  stPlanWatch(null, made, stActivation(), { ensure: false });
-  _emitDataChanged();
-  return made;
-}
 
 // ── Reading the plan and writing its days ───────────────────────────────────
 
@@ -421,17 +281,6 @@ function stPlansOfSubject(subjectId, today = stPlanToday()) {
   all.sort((a, b) => (exam(a) || '9999') < (exam(b) || '9999') ? -1 : (exam(a) || '9999') > (exam(b) || '9999') ? 1 : a.plan.id - b.plan.id);
   const shown = all.find((st) => exam(st) && exam(st) >= today) || null;
   return { all, shown };
-}
-
-/** Write the plan he follows into the Plan row; the days follow when the change is heard. */
-async function stPlanSetFollowing(planId, value) {
-  const st = _stPlans.get(Number(planId));
-  const door = stSubjectDoor();
-  if (!st || !door || !ST_PLAN_PLANS.includes(value) || st.problem) return false;
-  if (!st.planRowId) return false;
-  stPlanLive(st);
-  await door.updateRow(st.plan.planDb, st.planRowId, { values: { Following: value } });
-  return true;
 }
 
 /** Follow every plan for this activation. */
