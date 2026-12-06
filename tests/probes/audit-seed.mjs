@@ -153,7 +153,7 @@ export async function seedAfterLaunch(page, pre) {
       n += 1;
       await add.handler({ databaseId: id, title: `Seeded question ${n} on ${paper}?`, values: { 'Model Answer': `The answer to question ${n}.`, Paper: paper, ...(result ? { 'Times Attempted': 1, 'Times Correct': result === 'Right' ? 1 : 0, 'Last Result': result } : {}) } }, token);
     }
-    await cmds.executeCommand('study.newSubject', { name: 'Seeded Subject', questions: id });
+    const subjectId = await cmds.executeCommand('study.newSubject', { name: 'Seeded Subject', questions: id });
     // Pages named like a unit, for its unit tab's notes and for Find Matches.
     const pageTool = tools.getTool('canvas_create_page');
     if (pageTool) for (const title of ['Mack', 'Clark Notes', 'Venter']) await pageTool.handler({ title, markdown: `Notes on ${title}.` }, token);
@@ -161,6 +161,11 @@ export async function seedAfterLaunch(page, pre) {
     // the hours of each weekday, a stretch of time off, then one day he set himself.
     if (cmds.hasCommand('study.newPlan')) {
       const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); const p = (v) => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+      // The subject's papers on Study's record, each guide given pages, so the plan has Study's reading tasks to show and to move.
+      if (cmds.hasCommand('study.papers.add')) for (const name of ['Mack', 'Clark', 'Venter']) {
+        const paperId = await cmds.executeCommand('study.papers.add', Number(subjectId) || 1, name).catch(() => 0);
+        if (paperId) await cmds.executeCommand('study.papers.action', paperId, 'pages', 30).catch(() => false);
+      }
       const planId = await cmds.executeCommand('study.newPlan', { subject: 'Seeded Subject', name: 'Seeded Plan', start: iso(-10), exam: iso(32), studyDays: { Mon: 3, Tue: 3, Wed: 3, Thu: 3, Fri: 2, Sat: 4, Sun: 0 }, timeOff: [{ name: 'Seeded Holiday', start: iso(8), end: iso(9) }] });
       await new Promise((r) => setTimeout(r, 2500));
       const day = planId ? await cmds.executeCommand('study.plan.setDay', { planId, date: iso(2), hours: 6 }) : false;
