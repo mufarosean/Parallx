@@ -633,13 +633,13 @@ function setupBrowserBridge(ipcMain, opts) {
     let bounds = null;
     if (rec.fullscreen) { const [w, h] = win.getContentSize(); bounds = { x: 0, y: 0, width: w, height: h }; }
     else if (rec.visible && rec.bounds && rec.bounds.width > 0 && rec.bounds.height > 0) bounds = rec.bounds;
+    // Parked (a menu of the pane's is over the page): the view stays in the window, alive and painting, but out of
+    // sight, so it is back with its picture at once. rec.attached still means "the user can see it" (the assistant waits for that).
     if (bounds) {
-      if (!rec.attached) { win.contentView.addChildView(rec.view); rec.attached = true; }
-      rec.view.setBounds(bounds);
-    } else if (rec.attached) {
-      try { win.contentView.removeChildView(rec.view); } catch { /* already gone */ }
-      rec.attached = false;
-    }
+      if (!rec.added) { win.contentView.addChildView(rec.view); rec.added = true; }
+      rec.view.setBounds(rec.parked ? { ...bounds, x: -bounds.width - 4096 } : bounds);
+    } else if (rec.added) { try { win.contentView.removeChildView(rec.view); } catch { /* already gone */ } rec.added = false; }
+    rec.attached = !!bounds && !rec.parked;
   }
   // Between two documents the compositor shows the view's own background
   // until the new page first paints. Chromium's default is white, which in a
@@ -690,7 +690,7 @@ function setupBrowserBridge(ipcMain, opts) {
       cancelAuthFor(rec);
       if (rec.kind !== 'agent') scrollKeeper.noteScroll(rec);
     });
-    wc.on('input-event', (_e, input) => { if (rec.kind !== 'agent') scrollKeeper.onInput(rec, input); });
+    wc.on('input-event', (_e, input) => { if (rec.kind !== 'agent') scrollKeeper.onInput(rec, input); pageActions.onInput(rec, input); });
     wc.on('zoom-changed', (_e, direction) => emitView(rec, 'zoom-wheel', { direction })); // Ctrl+wheel: Chromium asks, the pane decides the step
     // The devtools link is attached on first need (a destination with
     // scriptlets, a page theme, the assistant driving the tab), never
@@ -802,7 +802,7 @@ function setupBrowserBridge(ipcMain, opts) {
       const rec = views.get(tabId);
       if (!rec || rec.wc.isDestroyed()) return false;
       rec.bounds = b && b.width > 0 && b.height > 0 ? { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) } : null;
-      rec.visible = !!(b && b.visible);
+      rec.visible = !!(b && b.visible); rec.parked = !!(b && b.parked);
       applyBounds(rec);
       return true;
     },
@@ -812,7 +812,7 @@ function setupBrowserBridge(ipcMain, opts) {
     reload: (tabId) => { liveView(tabId).wc.reload(); return true; },
     stop: (tabId) => { liveView(tabId).wc.stop(); return true; },
     exec: (tabId, code) => liveView(tabId).wc.executeJavaScript(String(code), true),
-    snapshot: async (tabId) => { const rec = liveView(tabId); if (!rec.attached) return null; const img = await rec.wc.capturePage(); return img.isEmpty() ? null : img.toDataURL(); },
+    snapshot: (tabId) => pageActions.snapshot(liveView(tabId)),
     destroy: (tabId) => { viewDestroy(tabId); return true; },
     // The pane's sign-in bar: answers only a request that belongs to this tab's page.
     authReply: (tabId, id, username, password) => {

@@ -3800,6 +3800,24 @@ probe read 124 pass, 21 fail, 9 not run at 4a5bdc21 (it was 56, 89, 9).
   Alt+Enter, F3, Ctrl+G, Ctrl+P, Ctrl+S, Ctrl+U, F12, Ctrl+Shift+I,
   Ctrl+Shift+B, Ctrl+Shift+Delete; the mouse side buttons (Windows).
 
+**After he used it (2026-12-06).** His words: "the right click menu is
+slow, there is a noticeable delay when I click and when the menu shows
+up. Second the three dot menu causes browser to flash white still."
+Neither showed on Linux (0 changed frames at 60 fps around both menus),
+so the causes are read from the code, not seen: the menu waited for the
+page to be captured, encoded as PNG, sent, decoded and painted (147 ms
+at 2560x1440 here, more on a larger display or a page of photos); and
+the page view was taken out of the window for the menu and put back
+after, which on Windows can show the view's blank background for a
+frame or more. Changed: the picture is the view's raw pixels on a
+canvas (nothing encoded or decoded), its capture starts when the right
+button goes down, and the live view is moved out of sight instead of
+removed, so it keeps painting and is back at once
+(`ext/browser/overlay.js`, `applyBounds` in the bridge). Measured here:
+147 ms to 93 ms from click to menu at 2560x1440 with an instant click,
+before the early capture; no changed frame in four recordings. Whether
+the flash is gone on his display only his machine can show.
+
 **How it was checked.** The acceptance probe, unedited by the builder
 (the verifier made one more fix to it, aa8019f0: it sent a key-up to a
 tab the key-down had just closed). Three reviewer agents read the diff
