@@ -267,7 +267,7 @@ async function launch() {
 
 /** The main-process instruments: what the app asks for, recorded; dialogs answered with a path. */
 async function installMain() {
-  await app.evaluate(({ app: a, dialog, shell, Menu, webContents }, cfg) => {
+  await app.evaluate(({ app: a, dialog, shell, Menu, webContents, BrowserWindow }, cfg) => {
     const P = globalThis.__probe = { dialogs: [], saves: 0, prints: [], pdfs: [], menus: [], ctx: [], zoomReq: [], items: [], shell: [], spell: [], sessions: new Set(), wheels: 0 };
     const base = (p) => String(p || '').split(/[\\/]/).pop() || 'file';
     const answer = (kind, opts) => { const p = `${cfg.saveDir}/${++P.saves}-${base(opts && opts.defaultPath)}`; P.dialogs.push({ kind, defaultPath: (opts && opts.defaultPath) || null, title: (opts && opts.title) || null, path: p, at: Date.now() }); return p; };
@@ -307,6 +307,72 @@ async function installMain() {
     P.lastListener = () => { for (const s of P.sessions) { s.removeListener('will-download', P.onDownload); s.on('will-download', P.onDownload); } };
     webContents.getAllWebContents().forEach(watch);
     a.on('web-contents-created', (_e, wc) => watch(wc));
+    // A menu drawn outside the main window's document (a view stacked above the page): found by what it is to a
+    // person and a screen reader, a visible role=menu with role=menuitem rows, in any webContents that has a place
+    // in the main window. Nothing here names the app's own classes or files.
+    const MENU_SRC = `(() => {
+      const deep = (rootNode, sel, out) => { for (const el of rootNode.querySelectorAll(sel)) out.push(el); for (const el of rootNode.querySelectorAll('*')) if (el.shadowRoot) deep(el.shadowRoot, sel, out); return out; };
+      const seen = (el) => { const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return null; if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return null; return { x: r.left, y: r.top, width: r.width, height: r.height }; };
+      const out = [];
+      for (const m of deep(document, '[role="menu"]', [])) {
+        const rect = seen(m); if (!rect) continue;
+        const rows = [];
+        for (const row of deep(m, '[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="separator"]', [])) {
+          if (row.closest('[role="menu"]') !== m && row.getRootNode() === m.getRootNode()) continue;
+          if (row.getAttribute('role') === 'separator') { rows.push({ separator: true }); continue; }
+          const rr = seen(row); if (!rr) continue;
+          const lab = row.querySelector('[class*="label"]');
+          const cls = String(row.className || '');
+          rows.push({ label: (row.getAttribute('aria-label') || (lab ? lab.textContent : row.textContent) || '').replace(/\\s+/g, ' ').trim(), disabled: row.getAttribute('aria-disabled') === 'true' || /disabled/.test(cls), opensSubmenu: row.hasAttribute('aria-haspopup') || /submenu/.test(cls), rect: rr });
+        }
+        out.push({ rect, submenu: /submenu/.test(String(m.className || '')), rows });
+      }
+      return out;
+    })()`;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    /** Every visible role=menu in a visible view of the main window (not the window's own document: the probe reads that itself). Rectangles in screen coordinates; each row keeps its centre in its own view. */
+    P.layerMenus = async () => {
+      const w = BrowserWindow.getAllWindows().filter((x) => !x.isDestroyed()).sort((x, y) => x.id - y.id)[0];
+      if (!w) return [];
+      const c = w.getContentBounds(); const hosts = [];
+      const walk = (view, ox, oy, vis) => { for (const k of view.children || []) { const b = k.getBounds(); const v = vis && (typeof k.getVisible !== 'function' || k.getVisible()); if (k.webContents && !k.webContents.isDestroyed()) hosts.push({ wc: k.webContents, x: ox + b.x, y: oy + b.y, width: b.width, height: b.height, visible: v }); walk(k, ox + b.x, oy + b.y, v); } };
+      walk(w.contentView, c.x, c.y, w.isVisible() && !w.isMinimized());
+      const found = [];
+      for (const h of hosts) {
+        if (!h.visible || h.width < 2 || h.height < 2 || h.wc.isDestroyed() || /^devtools:/.test(h.wc.getURL())) continue;
+        let r = null;
+        try { r = await Promise.race([h.wc.executeJavaScript(MENU_SRC, true), wait(1500).then(() => null)]); } catch { r = null; }
+        if (!r || !r.length) continue;
+        const z = h.wc.getZoomFactor() || 1;
+        for (const m of r) {
+          if (!m.rows.some((q) => !q.separator)) continue;
+          found.push({ wcId: h.wc.id, submenu: m.submenu, rect: { x: h.x + m.rect.x * z, y: h.y + m.rect.y * z, width: m.rect.width * z, height: m.rect.height * z }, rows: m.rows.map((q) => (q.separator ? { separator: true } : { label: q.label, disabled: q.disabled, opensSubmenu: q.opensSubmenu, at: { x: Math.round((q.rect.x + q.rect.width / 2) * z), y: Math.round((q.rect.y + q.rect.height / 2) * z) } })) });
+        }
+      }
+      return found;
+    };
+    /** A mouse press on a point of one view, as a person presses a row. */
+    P.pressIn = async (wcId, x, y, moveOnly) => {
+      const wc = webContents.fromId(wcId);
+      if (!wc || wc.isDestroyed()) return false;
+      wc.sendInputEvent({ type: 'mouseMove', x, y });
+      if (moveOnly) return true;
+      await wait(30);
+      if (wc.isDestroyed()) return false;
+      wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+      await wait(40);
+      if (!wc.isDestroyed()) wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+      return true;
+    };
+    /** A key to whichever webContents holds the keyboard, as a real key press goes. */
+    P.keyToFocused = async (keyCode) => {
+      const wc = webContents.getFocusedWebContents();
+      if (!wc || wc.isDestroyed()) return { noFocus: true };
+      wc.sendInputEvent({ type: 'keyDown', keyCode });
+      await wait(20);
+      if (!wc.isDestroyed()) wc.sendInputEvent({ type: 'keyUp', keyCode });
+      return { wcId: wc.id };
+    };
   }, { saveDir });
 }
 const P = (expr) => app.evaluate((_e, src) => { const P = globalThis.__probe; return new Function('P', `return (${src})`)(P); }, expr);
@@ -432,7 +498,7 @@ const ZOOM_IN_NAME = '^(zoom in|increase zoom|make (the )?(page|text) larger|enl
 const ZOOM_OUT_NAME = '^(zoom out|decrease zoom|make (the )?(page|text) smaller|reduce|-|−)(\\b|\\s|$)';
 const norm = (s) => String(s || '').replace(/…|\.\.\./g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
-// ── Menus: the DOM context menu, or a native one the stub recorded ──
+// ── Menus: the DOM context menu, a menu drawn in a view above the page, or a native one the stub recorded ──
 const domMenu = () => page.evaluate(() => {
   const menus = [...document.querySelectorAll('.context-menu')].filter((m) => m.isConnected && m.getBoundingClientRect().width > 0);
   if (!menus.length) return null;
@@ -440,11 +506,18 @@ const domMenu = () => page.evaluate(() => {
   const r = top.getBoundingClientRect();
   return { kind: 'dom', rows: [...top.children].map((c) => c.classList.contains('context-menu-separator') ? { separator: true } : { label: (c.querySelector('.context-menu-item-label') || c).textContent.trim(), disabled: c.classList.contains('context-menu-item--disabled') }).filter((x) => x.separator || x.label), rect: { x: r.left, y: r.top, width: r.width, height: r.height } };
 });
+/** A menu drawn in a view above the page: the last visible role=menu that is not a submenu (see P.layerMenus). */
+const layerMenus = () => P('P.layerMenus()').catch(() => []);
+const layerMenu = async () => { const all = await layerMenus(); if (!all.length) return null; const top = all.filter((m) => !m.submenu).pop() || all[all.length - 1]; return { kind: 'layer', wcId: top.wcId, rows: top.rows, rect: top.rect }; };
+/** The menu on screen that Parallx drew, wherever it drew it: in the main window's document, or in a view above the page. */
+const shownMenu = async () => (await domMenu()) || (await layerMenu());
+/** Escape as a person presses it: to the main window when its document holds the menu (as before), else to whichever webContents has the keyboard (the view a menu is drawn in). */
+const pressEscape = async () => { if (await domMenu()) { await page.keyboard.press('Escape'); return; } const r = await P(`P.keyToFocused('Escape')`).catch(() => null); if (!r || r.noFocus) await page.keyboard.press('Escape').catch(() => {}); };
 let menuMark = 0;
 const markMenus = async () => { menuMark = Date.now(); await page.evaluate(() => document.querySelectorAll('.context-menu').length).catch(() => 0); };
 async function openMenu(ms = 2500) {
   return waitFor(async () => {
-    const d = await domMenu();
+    const d = await shownMenu();
     if (d) return d;
     const n = await P(`P.menus.filter((m) => m.open && m.at >= ${menuMark}).map((m) => m.items).pop() || null`);
     return n ? { kind: 'native', rows: n.map((i) => (i.type === 'separator' ? { separator: true } : { label: i.label, disabled: i.enabled === false, sub: i.sub })) } : null;
@@ -466,6 +539,14 @@ async function pick(re) {
       return false;
     }, re.source);
   }
+  // A menu in a view above the page: a real press on the row, in the view that draws it (submenus first, as above).
+  const layers = await layerMenus();
+  if (layers.length) {
+    for (const m of [...layers].reverse()) for (const row of m.rows) {
+      if (!row.separator && re.test(norm(row.label))) return P(`P.pressIn(${m.wcId}, ${row.at.x}, ${row.at.y}, false)`);
+    }
+    return false;
+  }
   return app.evaluate((_e, src) => {
     const re = new RegExp(src);
     const n = (s) => String(s || '').replace(/…|\.\.\./g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -481,6 +562,8 @@ async function pick(re) {
 }
 async function closeMenu() {
   if (await domMenu()) { await page.keyboard.press('Escape').catch(() => {}); await sleep(250); }
+  // A menu in a view above the page has the keyboard: Escape goes there, once per open level (a submenu, then the menu).
+  for (let i = 0; i < 3 && await layerMenu(); i++) { await pressEscape(); await sleep(250); }
   await app.evaluate(() => { for (const m of globalThis.__probe.menus) m.open = false; }).catch(() => {});
 }
 async function rightClick(wcId, x, y) { await markMenus(); const before = await P('P.ctx.length'); await mouse(wcId, x, y, 'right'); const m = await openMenu(); const reached = (await P('P.ctx.length')) > before; return { menu: m, reached }; }
@@ -661,6 +744,10 @@ try {
         if (m && m.kind === 'dom') {
           const sub = await page.evaluate(() => { const r = [...document.querySelectorAll('.context-menu .context-menu-item--has-submenu')].find((x) => /zoom/i.test(x.textContent)); if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
           if (sub) { await page.mouse.move(sub.x, sub.y); await sleep(600); }
+        }
+        if (m && m.kind === 'layer') {
+          const sub = m.rows.find((r) => !r.separator && r.opensSubmenu && /zoom/i.test(r.label));
+          if (sub) { await P(`P.pressIn(${m.wcId}, ${sub.at.x}, ${sub.at.y}, true)`); await sleep(600); }
         }
         if (await pick(/^150 ?%$/)) await sleep(600); else tried.push(`page menu rows: ${short(labels(await openMenu(500)))}`);
         await closeMenu();
@@ -939,11 +1026,11 @@ try {
         const r1 = await rightClick(t.wcId, click.x, click.y);
         menu = menu || r1.menu; reached = reached || r1.reached;
         await sleep(900);
-        const rr = (await domMenu())?.rect || null;
+        const rr = (await shownMenu())?.rect || null;
         if (rr) rects.push(rr);
-        await page.keyboard.press('Escape');
+        await pressEscape();
         await sleep(1200);
-        still = still || await domMenu();
+        still = still || await shownMenu();
       }
       await sleep(300);
       const stopped = await rec.stop();
