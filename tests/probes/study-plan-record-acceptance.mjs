@@ -37,7 +37,9 @@
 //   D  A day's hours are set; a day is marked Day Off and brought back; the
 //      day and the week's line follow; no task moves by itself.
 //   E  Add Break… over a range of days (Planner off): the days are off, the
-//      break is named, the week's line follows, no task moves by itself; a
+//      break is named, the week's line follows; Study's tasks on its days go
+//      where the dialog said they would, his stay, one Undo puts all back
+//      (ruled 2026-12-06, see E5 below); a
 //      break that ends before it starts is refused in words; the break
 //      removed, the days have their hours again and still nothing moved.
 //   F  A paper put on a day is pinned to it with work of that paper on it.
@@ -317,10 +319,17 @@
 //     readings (kind 'read', target_from to target_to) cover its guide's
 //     pages once, in order
 // Settled for the second round (the caller or the owner may overrule):
-//   - E5: Add Break…, its days set and before Add, shows in its dialog each
-//     of Study's tasks on the break's days with a day it would go to, and
-//     nothing moves; E1 still holds that adding the break moves nothing by
-//     itself, so Replan… is what moves them
+//   - E5 and E1 (ruled 2026-12-06, after the build: the reading first
+//     settled here, that Add Break moves nothing and Replan… moves the
+//     tasks, contradicted the owner's agreed text, docs/MASTER_LIST.md
+//     "adding one shows where its tasks would go first"): Add Break…, its
+//     days set and before Add, names in its dialog each of Study's tasks on
+//     the break's days with a day it would go to, and nothing has moved
+//     (E5); on Add exactly those tasks go to days with hours the dialog
+//     named, still Study's, his stay, none of Study's is left on the break,
+//     and one Undo puts the break and the tasks back (E1). G then needs a
+//     task stuck on a day without hours from elsewhere: Monday of week 4,
+//     holding Study's notes on Venter, is taken off (Day off) before G
 //   - "before the plan start" can only be tried where it is also a day gone
 //     by (X2); the exam day is X1
 //   - the whole-plan figure (T) is taken with or without the work left
@@ -1815,7 +1824,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   D2: 'next week\'s Saturday marked Day Off: the record has it off and pinned; the day says off; its task stays on it; the week\'s line follows ("2 h over")',
   D3: 'Day Off used again: the day has its 3 h back; the week\'s line follows ("1 h to spare")',
   D4: 'none of that moved a task by itself',
-  E1: 'Add Break… "Okapi trip", next week\'s Monday to Wednesday, with Planner off: the record has the break; the three days say off and the break is named on Plan; the week\'s line follows ("5 h over"); no task moved by itself',
+  E1: 'Add Break… "Okapi trip", next week\'s Monday to Wednesday, with Planner off: the record has the break; the three days say off and the break is named on Plan; Study\'s tasks on those days (Venter\'s and Goldfarb\'s readings) went, each to a day with hours that the dialog had named, still Study\'s; none of his and nothing else moved; none of Study\'s is left on the break; one Undo puts the break and the tasks back (the break is then added again); the week\'s line follows',
   E2: 'a break that ends before it starts is refused in words and nothing is added',
   F1: 'a paper put on a day (Goldfarb (2010) on the Thursday of week 4): the record has the paper on the day, pinned, and a task of that paper on it, his and pinned; the day names the paper',
   K1: 'every control on Plan has a name a screen reader reads; no label is in capitals; the actions are named "Replan…", "Add Task" and "Add Break…"',
@@ -1843,7 +1852,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   M3: 'on Plan a day whose hours he set and a day he put a paper on are told apart by sight and in their spoken names; a day of Study\'s is not',
   K4: 'the day-off control is named "Day off", in sentence case, and no "Day Off" is written on Plan',
   E4: 'Add Break… takes its first and last day in the kit\'s date field, set by its own route (the month, the date typed there): each then says its date',
-  E5: 'Add Break…, its days set and before Add, says in its dialog where the break\'s tasks would go (Venter\'s reading, to a day with hours), and nothing has moved yet',
+  E5: 'Add Break…, its days set and before Add, names in its dialog each of Study\'s tasks on the break\'s days (Venter\'s and Goldfarb\'s readings) with a day with hours it would go to, and nothing has moved yet',
   S2: 'a replan is said in words in a live region that was there before',
   S3: 'an Undo of the replan is said in words in a live region that was there before',
   S4: 'the break removed is said in words in a live region that was there before',
@@ -2171,28 +2180,61 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
 
   // E. Breaks.
   await check(c, 'E1', async () => {
-    const snap = placedOf(tasks());
-    const r = await addBreak(S, { name: BREAK, start: D.mon, end: D.wed }, async () => ({ dialog: await S.formOpen(), text: flat(await S.seen('form')), untouched: same(placedOf(tasks()), snap) }));
-    // E4: its days set in the kit's date field. E5: before Add, it says where the break's tasks would go, and nothing has moved.
+    const snap = tasks();
+    const snapById = new Map(snap.map((t) => [t.id, t]));
+    const inBreak = (d) => d >= D.mon && d <= D.wed;
+    // What must go: Study's tasks on the break's days, not his, not ticked (Venter's and Goldfarb's readings).
+    const toGo = snap.filter((t) => inBreak(t.date) && t.placed_by === 'study' && t.pinned === 0 && !t.done_at);
+    const paperWordOf = (t) => { const p = recPapers(ws).find((x) => Number(x.id) === t.paper_id); return p ? fold(p.name.split(/[\s(,]/)[0]) : fold(t.title); };
+    const r = await addBreak(S, { name: BREAK, start: D.mon, end: D.wed }, async () => ({ dialog: await S.formOpen(), text: flat(await S.seen('form')), untouched: same(placedOf(tasks()), placedOf(snap)) }));
+    // E4: its days set in the kit's date field. E5: before Add, it names each task that would go, with a day it would go to, and nothing has moved.
     c('E4', r.ok && r.dates.length === 2 && r.dates.every((x) => x.kit && x.ok), r.ok ? r.dates : r.why);
+    const t = r.ok && r.seenBefore ? r.seenBefore.text : '';
     if (r.ok) {
       const pl = plan();
       const elsewhere = [];
-      for (let d = B; d < P.exam; d = addDays(d, 1)) if (!(d >= D.mon && d <= D.wed) && hoursOn(ws, pl, d) > 0) elsewhere.push(d);
-      const t = r.seenBefore ? r.seenBefore.text : '';
+      for (let d = B; d < P.exam; d = addDays(d, 1)) if (!inBreak(d) && hoursOn(ws, pl, d) > 0) elsewhere.push(d);
       const goesTo = elsewhere.filter((d) => dayMarks(d).some((re) => re.test(t)));
-      c('E5', !!r.seenBefore && r.seenBefore.dialog && fold(t).includes('venter') && goesTo.length > 0 && r.seenBefore.untouched, { inADialog: r.seenBefore ? r.seenBefore.dialog : false, namesVenter: fold(t).includes('venter'), daysItWouldGoTo: goesTo, nothingMovedYet: r.seenBefore ? r.seenBefore.untouched : 'not read', dialogSays: t.slice(0, 300) });
+      const unnamed = toGo.filter((x) => !fold(t).includes(paperWordOf(x))).map((x) => x.title);
+      c('E5', !!r.seenBefore && r.seenBefore.dialog && toGo.length > 0 && !unnamed.length && goesTo.length > 0 && r.seenBefore.untouched, { inADialog: r.seenBefore ? r.seenBefore.dialog : false, mustGo: toGo.map((x) => x.title), notNamed: unnamed, daysItWouldGoTo: goesTo, nothingMovedYet: r.seenBefore ? r.seenBefore.untouched : 'not read', dialogSays: t.slice(0, 300) });
     }
     if (!r.ok) return [false, r.why];
     const row = await until(() => recBreaks(ws, P.planId).find((b) => b.start_date === D.mon && b.end_date === D.wed) || null, 5000, 150);
     if (await S.formOpen()) { await S.page.keyboard.press('Escape'); await sleep(200); }
+    await until(() => (toGo.every((x) => { const n = byId(x.id); return n && !inBreak(n.date); }) ? true : null), 5000, 200);
+    await sleep(400);
+    const now = tasks();
+    const pl = plan();
+    // Exactly those went, each to a day with hours that the dialog named, still Study's; nothing else moved.
+    const went = toGo.map((x) => { const n = now.find((y) => y.id === x.id); return { task: x.title, from: x.date, to: n ? n.date : 'gone', ok: !!n && !inBreak(n.date) && n.date >= B && n.date < P.exam && hoursOn(ws, pl, n.date) > 0 && n.placed_by === 'study' && n.pinned === 0 && dayMarks(n.date).some((re) => re.test(t)) }; });
+    const others = now.filter((x) => !toGo.some((y) => y.id === x.id) && snapById.has(x.id) && !same(placedOf([x]), placedOf([snapById.get(x.id)]))).map((x) => `${x.title}: ${snapById.get(x.id).date} -> ${x.date}`);
+    const leftOnBreak = now.filter((x) => inBreak(x.date) && x.placed_by === 'study' && x.pinned === 0 && !x.done_at).map((x) => x.title);
+    const sameIds = same(now.map((x) => x.id), snap.map((x) => x.id));
+    // One Undo puts the break and the tasks back; the break is then added again for what follows.
+    let undo = { pressed: 'not tried' };
+    if (row) {
+      const u = await pressUndo(S);
+      const back = u ? await until(() => (!recBreaks(ws, P.planId).some((b) => b.name === BREAK) && same(placedOf(tasks()), placedOf(snap)) ? true : null), 5000, 200) : null;
+      undo = { pressed: u || 'no "Undo" offered after the break was added', breakAndTasksBack: !!back, breaksNow: recBreaks(ws, P.planId).length };
+      if (!recBreaks(ws, P.planId).some((b) => b.name === BREAK)) {
+        const again = await addBreak(S, { name: BREAK, start: D.mon, end: D.wed });
+        if (!again.ok) throw new Error(`the break could not be added again after its Undo: ${again.why}`);
+        await until(() => recBreaks(ws, P.planId).find((b) => b.start_date === D.mon && b.end_date === D.wed) || null, 5000, 150);
+        if (await S.formOpen()) { await S.page.keyboard.press('Escape'); await sleep(200); }
+        await sleep(800);
+      }
+      undo.ok = !!u && !!back;
+    }
+    // Where the break sent them is where they are meant to be from here on.
+    settle(...toGo.map((x) => x.id));
     const { list, days } = await openWeek(S, P, 3);
     const offNow = await until(async () => { const x = (await openWeek(S, P, 3)).days; return [0, 1, 2].every((i) => x[i] && OFF_WORDS.test(`${x[i].name} ${x[i].text}`) && !hoursSaidRe(2).test(`${x[i].name} ${x[i].text}`)) ? true : null; }, 4000, 250);
     const named = fold(await pageText(S)).includes(fold(BREAK)) || (await openWeek(S, P, 3)).days.some((x) => x && fold(`${x.name} ${x.text}`).includes(fold(BREAK)));
     const s = await spareCheck(S, P, ws, 3);
     const d = drift();
     await S.shot('1-plan-break');
-    return [!!row && row.source === 'user' && !!offNow && named && s.ok && d.length === 0, { how: r.how, record: row || recBreaks(ws, P.planId), daysSay: list.slice(0, 3).map((x, i) => (days[i] ? days[i].name.slice(0, 40) : 'no control')), breakNamedOnPlan: named, line: s, movedWithoutHim: d }];
+    const ok = !!row && row.source === 'user' && !!offNow && named && s.ok && toGo.length > 0 && went.every((x) => x.ok) && !others.length && !leftOnBreak.length && sameIds && d.length === 0 && !!undo.ok;
+    return [ok, { how: r.how, record: row || recBreaks(ws, P.planId), daysSay: list.slice(0, 3).map((x, i) => (days[i] ? days[i].name.slice(0, 40) : 'no control')), breakNamedOnPlan: named, line: s, studysTasksWent: went, otherTasksMoved: others, studysLeftOnTheBreak: leftOnBreak, sameTasks: sameIds, undo, movedWithoutHimAfterAddingAgain: d }];
   });
   await check(c, 'E2', async () => {
     const before = recBreaks(ws, P.planId).length;
@@ -2285,8 +2327,16 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     return [weekStop && rings.every(Boolean) && shows, { stops, focusShownAtEach: rings, dayToDayBy: how, enterShowedTheDay: shows }];
   });
 
-  // G. Replan… and Undo.
+  // G. Replan… and Undo. Add Break sends its own tasks away, so a day off holding a task of Study's gives the replan one to move:
+  // Monday of week 4, with Study's notes on Venter (a day off moves nothing by itself, D2).
   planOpened = !!(await openPlan(S, P.M, 8000)) || planOpened;
+  {
+    const notesDay = addDays(W, 14);
+    const off = await pressDayAction(S, P, notesDay, /^day off\b/i);
+    if (!off.ok) console.log(`   note: Monday of week 4 could not be taken off before G: ${off.why}`);
+    await until(() => (recDays(ws, P.planId).some((x) => x.date === notesDay && Number(x.off) === 1) ? true : null), 4000, 150);
+    await openPlan(S, P.M, 8000);
+  }
   const movable = (t) => t.placed_by === 'study' && t.pinned === 0 && !t.done_at && t.date >= B;
   const before = tasks();
   const beforeById = new Map(before.map((t) => [t.id, t]));
@@ -2294,7 +2344,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   const paperWord = (t) => { const p = recPapers(ws).find((x) => Number(x.id) === t.paper_id); return p ? fold(p.name.split(/[\s(,]/)[0]) : fold(t.title); };
   let preview = '';
   await check(c, 'G1', async () => {
-    if (!stuck.length) return [false, 'no task Study placed sits on a day without hours: the break (E1) is not in the record, so there is nothing a replan must move'];
+    if (!stuck.length) return [false, 'no task Study placed sits on a day without hours (Monday of week 4 taken off, with Study\'s notes on Venter), so there is nothing a replan must move'];
     const r = await openReplan(S);
     if (r.text === null) return [false, r.why];
     preview = r.text;
