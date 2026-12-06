@@ -61,6 +61,19 @@
 //      Bank keeps its place tab and trail.
 //   X. Turned off, Study's tabs, column and commands go; on again, its commands
 //      land in one place tab.
+// Retired and re-pointed with piece 3 (2026-12-06, Papers on Study's record;
+// the Retires list of study-papers-record-acceptance.mjs): the subject's
+// Progress and its units are no longer places. Retired: R3 (the unit shown
+// after a restore), the walk's rows Progress, Mack and Clark, P1 (the unit's
+// address), C's study.openProgress and study.openUnit (Papers' O1 and O3 hold
+// where they and old tabs land). The subject's row now lands on Papers with
+// the trail "Study › Seeded Subject › Papers" (W1 to W5), and P2 reads that
+// address. A, B, L1, O, S1 and X2 named Progress or Mack only as a place to
+// walk to; they keep their meaning on the Plan and Weak Spots. The seed: New
+// Subject adopts no questions database now, so three questions are written
+// into the subject's bank with the app closed (as an older build left them)
+// before the session is started; the restored unit tab names a row that is
+// gone (no Units database is read). Screenshots of Papers replace the unit's.
 // Screenshots (shots/) of the unit place, dark and light, and of Weak Spots,
 // Marked and the subject place, are taken for a person to look at, not judged here.
 // Read as the builder's choice, not checked: which place ids and parameter
@@ -339,6 +352,24 @@ const seedLog = await page.evaluate(async ({ SUBJECT, PLAN }) => {
 await wait(2_000);
 const materialMade = await runCmd('study.addMaterial', [path.join(ws, 'Probe Notes.md')], 15_000); await wait(2_000);
 await closeAllEditors();
+await wait(1_500);
+await app.close(); app = null;
+// Since piece 3 New Subject writes Study's record alone and adopts no questions database (that is owed by the piece
+// that puts questions on the record), so the subject's bank is empty. The questions an older build drew from the
+// adopted database into the subject's bank are written there with the app closed, as his subject holds them.
+let questionsSeeded = 'no';
+try {
+  const dbp = await studyDbPath();
+  const [subj] = sql(dbp, [{ sql: 'SELECT id, bank_id FROM st_subjects ORDER BY id LIMIT 1' }]);
+  const sid = Number(subj[0]?.id) || 0; const bank = Number(subj[0]?.bank_id) || 0;
+  if (sid && bank) {
+    const ins = [1, 2, 3].map((n) => ({ sql: "INSERT INTO st_questions (format, stem, answer, origin, provider_id, provider_ref, bank_id, created_at) VALUES ('short', ?, ?, 'imported', ?, ?, ?, ?)", args: [`Seeded question ${n} on Mack?`, `The answer to question ${n}.`, `subject:${sid}`, `seeded-${n}`, bank, Date.now()] }));
+    sql(dbp, ins);
+    questionsSeeded = `3 in bank ${bank}`;
+  }
+} catch (e) { questionsSeeded = `failed: ${String(e?.message ?? e).slice(0, 160)}`; }
+await launch();
+await ensureStudyOn();
 // One session over the subject, from its setup sheet's Start (a subject's bank asks no model).
 await runCmd('study.studySubject', [SUBJECT], 6_000); await wait(2_500);
 const startAt = await centre('[data-px-id="study.setup.start"]');
@@ -379,7 +410,7 @@ if (ids.unitsDb) {
 }
 await wait(1_000);
 await app.close(); app = null;
-console.log(`[seed] Study on: ${onFirst}; subject/plan: ${seedLog}; material: ${JSON.stringify(materialMade)?.slice(0, 80)}; sheet Start: ${!!startAt}; db ${stDb ? path.relative(root, stDb) : 'none'}; ids ${JSON.stringify(ids)}`);
+console.log(`[seed] Study on: ${onFirst}; subject/plan: ${seedLog}; questions: ${questionsSeeded}; material: ${JSON.stringify(materialMade)?.slice(0, 80)}; sheet Start: ${!!startAt}; db ${stDb ? path.relative(root, stDb) : 'none'}; ids ${JSON.stringify(ids)}`);
 
 // The older build saved each Study screen as a tool editor of type `study` with the screen as its instanceId
 // (stRouteInstanceId in ext/study/src/60-pane.js at ff7a4df0): home, progress-<subject>, unit-<subject>-<row>,
@@ -387,7 +418,7 @@ console.log(`[seed] Study on: ${onFirst}; subject/plan: ${seedLog}; material: ${
 const statePath = path.join(ws, '.parallx', 'workspace-state.json');
 let seededOld = false;
 const OLD = [
-  ['home', 'Study'], [`progress-${ids.subject}`, `${SUBJECT} Progress`], [`unit-${ids.subject}-${ids.row}`, `${SUBJECT} · Mack`], [`plan-${ids.plan}`, PLAN],
+  ['home', 'Study'], [`progress-${ids.subject}`, `${SUBJECT} Progress`], [`unit-${ids.subject}-${ids.row || 'gone'}`, `${SUBJECT} · Mack`], [`plan-${ids.plan}`, PLAN],
   [`new-plan-${ids.subject}`, 'New Plan'], ['new-subject', 'New Subject'], [`session-${ids.session}`, `Study · ${SESSION}`],
 ];
 try {
@@ -401,7 +432,9 @@ try {
   wb.editors = { groups: [{ id: groupId, editors: OLD.map(old), activeEditorIndex: 2 }], activeGroupIndex: 0, activeGroupId: groupId };
   file.workbench = JSON.stringify(wb);
   await fs.writeFile(statePath, JSON.stringify(file, null, 2));
-  seededOld = !!(ids.subject && ids.row && ids.plan && ids.session);
+  // Since piece 3 a subject has no Units database, so no row id is read; the unit's tab names a row that is gone, as
+  // an older build's tab does once its Units row is.
+  seededOld = !!(ids.subject && ids.plan && ids.session);
 } catch (e) { console.log(`[seed] the saved state could not be written: ${e?.message ?? e}`); }
 console.log(`[seed] older-build tabs (${OLD.map(([i]) => i).join(', ')}) written into the saved state, the unit's showing: ${seededOld}`);
 
@@ -422,7 +455,7 @@ try {
   check('R2 the older build\'s saved Study screens (home, progress, unit, plan, and new-plan/new-subject where they are places) come back as ONE Study place tab', seededOld && placeTabs.length === 1, { seededOld, kinds });
   if (placeTabs.length === 1) await pressTab(null, { id: placeTabs[0].id, ms: 2_200 });
   s = await read();
-  check('R3 that place tab shows the unit that was showing: named for Mack, trail "Study › Seeded Subject › Mack", its address parallx://place/study/…', placeTabs.length === 1 && s.activeId === placeTabs[0].id && /Mack/.test(s.active ?? '') && trailIs(s, 'Mack', [SUBJECT]), { place: placeTabs[0] ?? null, ...short(s) });
+  // R3 (the place tab shows the unit that was showing) is retired with piece 3: the unit is gone; Papers' O3 holds where it lands.
   // Read at startup, and again once every Study tab was pressed (a restored tab's pane is drawn when it is first shown).
   const doubledOf = (list) => list.filter((l, i) => list.indexOf(l) !== i);
   check('R4 nothing comes back twice: no two Study tabs share a name (at startup, and after each was pressed), and at most the place tab, the session and New Plan / New Subject (if things) are open', doubledOf(r0.st).length === 0 && doubledOf(s.st).length === 0 && r0.st.length <= 4 && s.st.length <= 4, { atStart: r0.st, afterPressing: s.st });
@@ -432,11 +465,9 @@ try {
   // ── W. The walk down the column ──
   const walk = [
     { row: 'Home', place: 'Home', between: [] },
-    { row: SUBJECT, place: SUBJECT, between: [] },
-    { row: 'Progress', place: /Progress/, between: [SUBJECT] },
+    // Since piece 3 the subject's row opens Papers on the subject; its Progress and its units are gone (retired here).
+    { row: SUBJECT, place: 'Papers', between: [SUBJECT] },
     { row: PLAN, place: /Plan/, between: [SUBJECT] },
-    { row: 'Mack', place: 'Mack', between: [SUBJECT] },
-    { row: 'Clark', place: 'Clark', between: [SUBJECT] },
     { row: 'Weak Spots', place: 'Weak Spots', between: [] },
     { row: 'Marked', place: 'Marked', between: [] },
   ];
@@ -452,37 +483,37 @@ try {
     check(`W4 ${w.row}: the keys are on the page's kit title (h1, tabindex -1, in the editor)`, pressed && titleFocused(s), s.focus);
     const m = await markRight(w.row);
     check(`W5 ${w.row}: the column marks this row only, with the shared mark (aria-current="page" + px-current)`, pressed && m.ok, { ...m, oldMarks: (await read()).oldMarks });
-    if (w.row === 'Mack') await screenshot(app, page, path.join(shots, 'w-unit-dark.png'));
     if (w.row === 'Weak Spots') await screenshot(app, page, path.join(shots, 'w-weak-spots-dark.png'));
     if (w.row === 'Marked') await screenshot(app, page, path.join(shots, 'w-marked-dark.png'));
     if (w.row === SUBJECT) await screenshot(app, page, path.join(shots, 'w-subject-dark.png'));
   }
   const addrList = walk.map((w) => addresses[w.row]).filter((a) => PLACE_ADDR.test(a));
   check('W6 every row walked has its own address (as many different parallx://place/study/… addresses as rows)', addrList.length === walk.length && new Set(addrList).size === walk.length, addresses);
-  check(`P1 the unit's address carries its subject (${ids.subject}) and its row (${ids.row})`, PLACE_ADDR.test(addresses.Mack ?? '') && !!ids.row && decodeURIComponent(addresses.Mack).includes(ids.row) && idIn(addresses.Mack, ids.subject), addresses.Mack);
-  check(`P2 Progress's address carries its subject (${ids.subject}); the Plan's its plan (${ids.plan})`, PLACE_ADDR.test(addresses.Progress ?? '') && idIn(addresses.Progress, ids.subject) && PLACE_ADDR.test(addresses[PLAN] ?? '') && idIn(addresses[PLAN], ids.plan), { progress: addresses.Progress, plan: addresses[PLAN] });
+  // P1 (the unit's address) is retired with piece 3. P2 reads the subject's place (Papers) where it read Progress.
+  check(`P2 the subject's place (Papers) carries its subject (${ids.subject}); the Plan's its plan (${ids.plan})`, PLACE_ADDR.test(addresses[SUBJECT] ?? '') && idIn(addresses[SUBJECT], ids.subject) && PLACE_ADDR.test(addresses[PLAN] ?? '') && idIn(addresses[PLAN], ids.plan), { papers: addresses[SUBJECT], plan: addresses[PLAN] });
 
   // ── A. Twice in a row; after a switch away ──
   await closeAllEditors();
-  await pressColumn('Mack'); s = await read(); const a0 = s;
-  await pressColumn('Mack'); s = await read();
-  check('A1 Mack pressed twice in a row: still one Study tab, the same tab, on Mack', onePlace(a0, /Mack/) && onePlace(s, /Mack/) && s.activeId === a0.activeId && trailIs(s, 'Mack', [SUBJECT]), { first: short(a0), second: short(s) });
+  // A, B, L1, O, S1 and X2 walked a unit or Progress; since piece 3 they walk the Plan and Weak Spots, which stay.
+  await pressColumn(PLAN); s = await read(); const a0 = s;
+  await pressColumn(PLAN); s = await read();
+  check('A1 the Plan pressed twice in a row: still one Study tab, the same tab, on the Plan', onePlace(a0, /Plan/) && onePlace(s, /Plan/) && s.activeId === a0.activeId && trailIs(s, /Plan/, [SUBJECT]), { first: short(a0), second: short(s) });
   const notesPage = await runTool('canvas_create_page', { title: 'Probe Elsewhere', markdown: 'Another tab.' });
   await cmd(page, 'canvas.openPage', notesPage); await wait(2_000);
   const away = await read();
-  await pressColumn('Progress', { ms: 2_400 });
+  await pressColumn('Weak Spots', { ms: 2_400 });
   s = await read();
-  check('A2 after switching to a page\'s tab, Progress pressed: the one Study tab comes forward (same tab id) on Progress; the page\'s tab stays', !away.activeIsSt && onePlace(s, /Progress/) && s.activeId === a0.activeId && s.labels.includes('Probe Elsewhere') && trailIs(s, /Progress/, [SUBJECT]), { away: away.active, after: short(s) });
+  check('A2 after switching to a page\'s tab, Weak Spots pressed: the one Study tab comes forward (same tab id) on Weak Spots; the page\'s tab stays', !away.activeIsSt && onePlace(s, /Weak Spots/) && s.activeId === a0.activeId && s.labels.includes('Probe Elsewhere') && trailIs(s, 'Weak Spots'), { away: away.active, after: short(s) });
 
   // ── B. Back and Forward across places in the same tab ──
   await closeAllEditors();
-  await pressColumn('Home'); await pressColumn('Progress'); await pressColumn('Mack', { ms: 2_400 });
+  await pressColumn('Home'); await pressColumn(PLAN); await pressColumn('Weak Spots', { ms: 2_400 });
   s = await read();
   const bId = s.activeId;
   await key('Alt+ArrowLeft');
   let b1 = await read();
-  check('B1 Home → Progress → Mack, Alt+Left: Progress, in the same tab (same tab id), still one Study tab', onePlace(b1, /Progress/) && b1.activeId === bId && trailIs(b1, /Progress/, [SUBJECT]), { before: bId, after: short(b1) });
-  check('B2 after Back, the keys are on Progress\'s page title', /Progress/.test(b1.active ?? '') && titleFocused(b1), b1.focus);
+  check('B1 Home → the Plan → Weak Spots, Alt+Left: the Plan, in the same tab (same tab id), still one Study tab', onePlace(b1, /Plan/) && b1.activeId === bId && trailIs(b1, /Plan/, [SUBJECT]), { before: bId, after: short(b1) });
+  check('B2 after Back, the keys are on the Plan\'s page title', /Plan/.test(b1.active ?? '') && titleFocused(b1), b1.focus);
   await key('Alt+ArrowLeft');
   b1 = await read();
   check('B3 Alt+Left again: Home, in the same tab, trail "Study › Home"', onePlace(b1, 'Home') && b1.activeId === bId && trailIs(b1, 'Home'), short(b1));
@@ -490,13 +521,13 @@ try {
   check('B4 after Back the column\'s mark follows: only Home is marked', b1.active === 'Home' && bm.ok, bm);
   await key('Alt+ArrowRight');
   b1 = await read();
-  check('B5 Alt+Right: Progress again, in the same tab', onePlace(b1, /Progress/) && b1.activeId === bId, short(b1));
+  check('B5 Alt+Right: the Plan again, in the same tab', onePlace(b1, /Plan/) && b1.activeId === bId, short(b1));
 
   // ── C. The manifest's commands land in the one place tab ──
   await closeAllEditors();
   const commands = [
-    ['study.open', [], 'Home', []], ['study.openProgress', [SUBJECT], /Progress/, [SUBJECT]], ['study.openUnit', [SUBJECT, 'Mack'], 'Mack', [SUBJECT]],
-    ['study.openPlan', [SUBJECT], /Plan/, [SUBJECT]], ['study.openUnit', [SUBJECT, 'Clark'], 'Clark', [SUBJECT]], ['study.openHome', [], 'Home', []],
+    // study.openProgress and study.openUnit are retired here with piece 3: Papers' O1 holds where they land now.
+    ['study.open', [], 'Home', []], ['study.openPlan', [SUBJECT], /Plan/, [SUBJECT]], ['study.openHome', [], 'Home', []],
   ];
   let cId = null;
   for (const [id, args, place, between] of commands) {
@@ -560,8 +591,9 @@ try {
   const results = await runToolText('study_results', { sessionId: ids.session });
   const sessionLink = (/parallx:\/\/study\/session\/\d+/.exec(results) || [])[0] ?? `parallx://study/session/${ids.session}`;
   const conceptLink = `parallx://study/concept/${ids.concept}`;
-  const unitAddress = PLACE_ADDR.test(addresses.Mack ?? '') ? addresses.Mack : '';
-  const md = [`See [the unit](${unitAddress || 'parallx://place/study/none'}).`, `See [the drill](${sessionLink}).`, `See [the concept](${conceptLink}).`].join('\n\n');
+  // The unit's address is gone with piece 3; L1 clicks the Plan's address, a place that stays.
+  const unitAddress = PLACE_ADDR.test(addresses[PLAN] ?? '') ? addresses[PLAN] : '';
+  const md = [`See [the plan](${unitAddress || 'parallx://place/study/none'}).`, `See [the drill](${sessionLink}).`, `See [the concept](${conceptLink}).`].join('\n\n');
   const linkPage = await runTool('canvas_create_page', { title: 'Probe Study Links', markdown: md });
   console.log(`[seed] study_results gave ${sessionLink}; a page with links ${unitAddress || '(no unit address read)'}, ${sessionLink}, ${conceptLink}: ${linkPage}`);
   const hasPage = !!linkPage && !/^no /.test(linkPage);
@@ -577,7 +609,7 @@ try {
   const l0 = await read();
   let clicked = unitAddress ? await clickLink(unitAddress) : false;
   let l1 = await read();
-  check('L1 the unit\'s address, clicked as a link in a page: Mack in the one Study tab (the tab that was on Home)', clicked && onePlace(l1, /Mack/) && l1.activeId === l0.activeId && trailIs(l1, 'Mack', [SUBJECT]), { clicked, unitAddress, before: short(l0), after: short(l1) });
+  check('L1 the Plan\'s address, clicked as a link in a page: the Plan in the one Study tab (the tab that was on Home)', clicked && onePlace(l1, /Plan/) && l1.activeId === l0.activeId && trailIs(l1, /Plan/, [SUBJECT]), { clicked, planAddress: unitAddress, before: short(l0), after: short(l1) });
   clicked = await clickLink(sessionLink);
   l1 = await read();
   check(`L2 the deep link ${sessionLink} (from the chat's study_results), clicked in a page: the session in a tab of its own, named after it; the one place tab stays`, clicked && l1.activeIsSt && (l1.active ?? '').includes(SESSION) && l1.stIds.includes(l0.activeId) && l1.st.length === 2, { clicked, after: short(l1) }, { guard: true });
@@ -604,24 +636,24 @@ try {
 
   // ── O. Ctrl+click and Open in Its Own Tab ──
   await closeAllEditors();
-  await pressColumn('Progress', { ms: 2_200 });
+  await pressColumn(PLAN, { ms: 2_200 });
   const o0 = await read();
-  const ctrl = await pressColumn('Progress', { ctrl: true, ms: 2_400 });
+  const ctrl = await pressColumn(PLAN, { ctrl: true, ms: 2_400 });
   const o1 = await read();
-  check('O1 on Progress, Ctrl+click on Progress in the column: a second Study tab, both on Progress, the new one in front', onePlace(o0, /Progress/) && ctrl && o1.st.length === 2 && o1.st.every((l) => /Progress/.test(l)) && o1.activeId !== o0.activeId && trailIs(o1, /Progress/, [SUBJECT]), { before: short(o0), ctrl, after: short(o1) });
+  check('O1 on the Plan, Ctrl+click on the Plan in the column: a second Study tab, both on the Plan, the new one in front', onePlace(o0, /Plan/) && ctrl && o1.st.length === 2 && o1.st.every((l) => /Plan/.test(l)) && o1.activeId !== o0.activeId && trailIs(o1, /Plan/, [SUBJECT]), { before: short(o0), ctrl, after: short(o1) });
   await pressTab(null, { right: true, ms: 800 });
   const tabMenu = await menuItems();
   const picked = await pickMenuItem('Open in Its Own Tab');
   const o2 = await read();
-  check('O2 the Study tab\'s menu has "Open in Its Own Tab": one more tab on Progress', tabMenu.includes('Open in Its Own Tab') && picked && o2.st.length === o1.st.length + 1 && o2.st.every((l) => /Progress/.test(l)), { tabMenu, after: short(o2) });
+  check('O2 the Study tab\'s menu has "Open in Its Own Tab": one more tab on the Plan', tabMenu.includes('Open in Its Own Tab') && picked && o2.st.length === o1.st.length + 1 && o2.st.every((l) => /Plan/.test(l)), { tabMenu, after: short(o2) });
 
-  // ── Light and dark, the unit place ──
+  // ── Light and dark, the subject's place (Papers, since piece 3) ──
   await closeAllEditors();
-  await pressColumn('Mack', { ms: 2_400 });
-  await screenshot(app, page, path.join(shots, 'unit-dark.png'));
+  await pressColumn(SUBJECT, { ms: 2_400 });
+  await screenshot(app, page, path.join(shots, 'papers-dark.png'));
   await page.evaluate(() => document.documentElement.setAttribute('data-px-mode', 'light'));
   await wait(700);
-  await screenshot(app, page, path.join(shots, 'unit-light.png'));
+  await screenshot(app, page, path.join(shots, 'papers-light.png'));
   await page.evaluate(() => document.documentElement.setAttribute('data-px-mode', 'dark'));
 
   // ── N. Nothing another tool owns changes ──
@@ -633,7 +665,7 @@ try {
   // ── S. After the app is closed and opened ──
   await closeAllEditors();
   await pressColumn('Home', { ms: 2_000 });
-  await pressColumn('Mack', { ms: 2_400 });
+  await pressColumn(PLAN, { ms: 2_400 });
   const s0 = await read();
   await wait(1_500);
   await app.close(); app = null;
@@ -642,7 +674,7 @@ try {
   const back1 = s.st.length === 1 ? s.st[0] : null;
   if (back1) await pressTab(back1, { ms: 2_600 });
   s = await read();
-  check('S1 Home then Mack in the one tab, the app closed and opened: one Study tab comes back, on Mack, trail "Study › Seeded Subject › Mack"', onePlace(s0, /Mack/) && onePlace(s, /Mack/) && trailIs(s, 'Mack', [SUBJECT]), { before: short(s0), after: short(s) });
+  check('S1 Home then the Plan in the one tab, the app closed and opened: one Study tab comes back, on the Plan, trail "Study › Seeded Subject › Seeded Plan"', onePlace(s0, /Plan/) && onePlace(s, /Plan/) && trailIs(s, /Plan/, [SUBJECT]), { before: short(s0), after: short(s) });
 
   // ── X. Turned off and on ──
   await ensureStudyOn();
@@ -654,9 +686,9 @@ try {
   check('X1 Study turned off: no Study tab (place or thing), no Study column, its commands gone', off === true && x0.st.length === 0 && !x0.column && cmdGone, { off, st: x0.st, column: x0.column, cmdGone }, { guard: true });
   const on = await setToolEnabled(page, TOOL, true); await wait(4_000);
   await runCmd('study.openHome'); await wait(2_400);
-  await runCmd('study.openProgress', [SUBJECT]); await wait(2_400);
+  await runCmd('study.openPlan', [SUBJECT]); await wait(2_400);
   const x1 = await read();
-  check('X2 turned on again, openHome then openProgress: one Study tab, on Progress, trail "Study › Seeded Subject › …Progress"', on === true && onePlace(x1, /Progress/) && trailIs(x1, /Progress/, [SUBJECT]), { on, ...short(x1) });
+  check('X2 turned on again, openHome then openPlan: one Study tab, on the Plan, trail "Study › Seeded Subject › …Plan"', on === true && onePlace(x1, /Plan/) && trailIs(x1, /Plan/, [SUBJECT]), { on, ...short(x1) });
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`); failed.push('the probe stopped');
   if (page) await screenshot(app, page, path.join(shots, 'stopped.png')).catch(() => {});

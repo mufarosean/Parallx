@@ -76,6 +76,14 @@
 //   - "without a restart": within 8 seconds of the tool being turned off or on,
 //     with Study's view of the subject opened again from its sidebar row
 //
+// Retired with piece 3 (2026-12-06, Papers on Study's record; the Retires
+// list of study-papers-record-acceptance.mjs): A1, the whole exam's files in
+// the subject's own view, which was the old subject page; Papers' W1 holds
+// that they are named on Papers and open. B to F stay and run on what the
+// subject's row in Study's sidebar opens now (Papers). The subject made by
+// New Subject is waited for in Study's record (st_subjects), where it was
+// waited for as a canvas page, which New Subject no longer makes.
+//
 // Not checked here: a real model's reading of the syllabus, a real Rising
 // Fellow workbook's problems or the owner's real cards PDF (the stand-ins
 // prove the files reach the tools' imports, not what the imports make of
@@ -117,7 +125,6 @@ function must(value, what) {
 
 // ── The checks ────────────────────────────────────────────────────────────────
 const CHECKS = {
-  A1: 'Study\'s view of the subject shows each whole-exam file by name (problems workbook, both cookbooks, flashcards PDF, three practice exams)',
   B1: 'next to the .xlsx problems workbook and the .xlsx cookbook, Study offers Worksheets\' import',
   B2: 'next to the flashcards PDF, Study offers Flashcards\' import',
   C1: 'choosing Worksheets\' action next to the problems workbook opens Worksheets\' Import Workbook with that workbook read (its name and what was found, or Worksheets\' own message)',
@@ -251,7 +258,13 @@ function coreAll(workspace, sql, params = []) {
   const d = new DatabaseSync(file, { readOnly: true });
   try { return d.prepare(sql).all(...params); } catch { return []; } finally { d.close(); }
 }
-const pagesTitled = (ws, title) => coreAll(ws, 'SELECT id, title, parent_id FROM pages WHERE title = ? AND is_archived = 0 AND id NOT IN (SELECT id FROM databases)', [title]);
+/** The subject in Study's record (st_subjects), where New Subject writes it since piece 3; null while it is not there. */
+function subjectInRecord(ws, name) {
+  const file = path.join(ws, '.parallx', 'extensions', 'study', 'data.db');
+  if (!existsSync(file)) return null;
+  const d = new DatabaseSync(file, { readOnly: true });
+  try { return d.prepare('SELECT id FROM st_subjects WHERE name = ?').get(name) || null; } catch { return null; } finally { d.close(); }
+}
 
 // The scripted model and the page helpers, as the piece-1 probe (study-syllabus-acceptance.mjs) has them.
 // <model>
@@ -793,17 +806,16 @@ async function makeSubject(S) {
   must(await until(async () => holdsName(await S.seen('form'), F.workbook), 10_000, 200), `the materials placed in New Subject (${how})`);
   await S.shot('new-subject');
   must(await pressCreate(S), 'Create in New Subject');
-  must(await until(() => pagesTitled(S.workspace, SUBJECT_FROM_SYLLABUS)[0], 20_000, 200), 'the subject page made by Create');
+  must(await until(() => subjectInRecord(S.workspace, SUBJECT_FROM_SYLLABUS), 20_000, 200), 'the subject in Study\'s record made by Create');
   await sleep(1500);
 }
 
 // ── The checks in the app ────────────────────────────────────────────────────
 async function inTheApp(S) {
-  // A. The files, in Study's view of the subject.
-  const opened = await openSubjectView(S);
-  const text = (await until(async () => { const t = await studyText(S); return filesShown(t) ? t : null; }, 8000, 250)) || (await studyText(S));
+  // A (the files shown in the subject's own view) is retired with piece 3: see the top. The view its row opens is read.
+  await openSubjectView(S);
+  await until(async () => filesShown(await studyText(S)), 8000, 250);
   await S.shot('A-subject-view');
-  c('A1', opened && filesShown(text), { opened, missing: WHOLE.filter((f) => !holdsName(text, f)).map(base), view: norm(text).slice(0, 400) });
 
   // B. The tools' actions next to the files.
   const acts = await allActions(S);

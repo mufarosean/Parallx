@@ -153,31 +153,23 @@ export async function seedAfterLaunch(page, pre) {
       n += 1;
       await add.handler({ databaseId: id, title: `Seeded question ${n} on ${paper}?`, values: { 'Model Answer': `The answer to question ${n}.`, Paper: paper, ...(result ? { 'Times Attempted': 1, 'Times Correct': result === 'Right' ? 1 : 0, 'Last Result': result } : {}) } }, token);
     }
-    await cmds.executeCommand('study.newSubject', { name: 'Seeded Subject', questions: id });
+    const subjectId = await cmds.executeCommand('study.newSubject', { name: 'Seeded Subject', questions: id });
     // Pages named like a unit, for its unit tab's notes and for Find Matches.
     const pageTool = tools.getTool('canvas_create_page');
     if (pageTool) for (const title of ['Mack', 'Clark Notes', 'Venter']) await pageTool.handler({ title, markdown: `Notes on ${title}.` }, token);
-    // A plan around today (its tab: the three plans, the phases, today's row), with a day of rest, a catch-up day and a holiday.
+    // A plan around today on Study's record (Plan's weeks and days, Home's week line), as New Plan makes it:
+    // the hours of each weekday, a stretch of time off, then one day he set himself.
     if (cmds.hasCommand('study.newPlan')) {
       const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); const p = (v) => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-      const week = (a, b, c, d) => ({ Mon: a, Tue: a, Wed: a, Thu: a, Fri: b, Sat: c, Sun: d });
-      await cmds.executeCommand('study.newPlan', { subject: 'Seeded Subject', name: 'Seeded Plan', start: iso(-10), exam: iso(32), goal: 120, personal: week(2, 0, 4, 3), work: week(1, 2, 0, 0) });
-      await new Promise((r) => setTimeout(r, 2500));
-      // Its spans as he would add them: a rest day, a catch-up day, a holiday, and a study phase whose work does not
-      // fit (its fit and its All plans switch); then one day he changed (Edited, with its words).
-      const idIn = (text) => (/id: ([0-9a-f-]{20,})/i.exec(String(text)) || [])[1];
-      const add = tools.getTool('canvas_add_database_row'); const find = tools.getTool('canvas_find_pages'); const query = tools.getTool('canvas_query_database'); const set = tools.getTool('canvas_set_page_property');
-      const phases = idIn((await find.handler({ query: 'Phases' }, token))?.content);
-      if (phases) {
-        for (const [title, values] of [
-          ['Seeded Rest', { Kind: 'Rest', Start: iso(2), End: iso(3) }], ['Seeded Catch-up', { Kind: 'Catch-up', Start: iso(5), End: iso(5) }],
-          ['Seeded Holiday', { Kind: 'Holiday', Start: iso(8), End: iso(9) }], ['Seeded Reading', { Kind: 'Study', Start: iso(10), End: iso(20), Items: 120, 'Minutes per Item': 30 }],
-        ]) await add.handler({ databaseId: phases, title, values }, token);
+      // The subject's papers on Study's record, each guide given pages, so the plan has Study's reading tasks to show and to move.
+      if (cmds.hasCommand('study.papers.add')) for (const name of ['Mack', 'Clark', 'Venter']) {
+        const paperId = await cmds.executeCommand('study.papers.add', Number(subjectId) || 1, name).catch(() => 0);
+        if (paperId) await cmds.executeCommand('study.papers.action', paperId, 'pages', 30).catch(() => false);
       }
-      const days = idIn((await find.handler({ query: 'Days' }, token))?.content);
-      const day = days ? (/\| ([0-9a-f-]{36}) \|/.exec(String((await query.handler({ databaseId: days }, token))?.content)) || [])[1] : null;
-      if (day) await set.handler({ pageId: day, propertyName: 'Standard', value: 6 }, token);
-      return `ok; the plan's phases ${phases ? 'added' : 'not found'}, a day he changed ${day ? 'set' : 'not found'}`;
+      const planId = await cmds.executeCommand('study.newPlan', { subject: 'Seeded Subject', name: 'Seeded Plan', start: iso(-10), exam: iso(32), studyDays: { Mon: 3, Tue: 3, Wed: 3, Thu: 3, Fri: 2, Sat: 4, Sun: 0 }, timeOff: [{ name: 'Seeded Holiday', start: iso(8), end: iso(9) }] });
+      await new Promise((r) => setTimeout(r, 2500));
+      const day = planId ? await cmds.executeCommand('study.plan.setDay', { planId, date: iso(2), hours: 6 }) : false;
+      return `ok; the plan ${planId ? `made (${planId})` : 'not made'}, a day he set ${day ? 'set' : 'not set'}`;
     }
     return 'ok';
   }));
@@ -320,9 +312,21 @@ export async function seedAfterLaunch(page, pre) {
       await page.locator('[data-px-id="study.unit.add"]:visible').first().click().catch(() => {});
       await page.waitForTimeout(1_500);
     },
-    // The plan's tab on the seeded plan, and the New Plan sheet over the seeded subject.
+    // Plan on the seeded plan, and the New Plan dialog over the seeded subject.
     'seed:study.plan': async () => { await run(page, 'study.openPlan', 'Seeded Subject'); await page.waitForTimeout(1_200); },
     'seed:study.plan.sheet': async () => { await page.evaluate(() => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.newPlan', 'Seeded Subject').catch(() => {}); }); await page.waitForTimeout(1_500); },
+    // Plan's own dialogs over the seeded plan: Plan Settings…, Add Break… and Replan…'s preview (opened, not run).
+    ...Object.fromEntries(['settings', 'addBreak', 'replan'].map((k) => [`seed:study.plan.${k}`, async () => {
+      await run(page, 'study.openPlan', 'Seeded Subject'); await page.waitForTimeout(1_200);
+      // Replan…'s preview with something in it: tomorrow and the day after taken off, their tasks left on them (a day off moves nothing).
+      if (k === 'replan') await page.evaluate(async () => {
+        const cmds = window.__parallx_workbench__._services.get({ id: 'ICommandService' });
+        const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); const p = (v) => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+        for (const n of [1, 2]) await cmds.executeCommand('study.plan.setDay', { date: iso(n), off: true }).catch(() => {});
+      });
+      await page.evaluate((k) => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(`study.plan.${k}`).catch(() => {}); }, k);
+      await page.waitForTimeout(1_500);
+    }])),
     'seed:study.unit.matches': async () => {
       await page.evaluate(() => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.findMatches', 'Seeded Subject').catch(() => {}); });
       await page.waitForTimeout(2_000);
