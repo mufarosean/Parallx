@@ -11,6 +11,7 @@
 //   g. on the new-tab page the Page Menu is the workbench's own
 //   h. a menu opened by the mouse lights no row until an arrow key; one opened by the keyboard lights the first
 //   i. a page in HTML full screen stays on screen when a toast or the quick open is over the pane
+//   j. the page tab's own menu (the workbench's, hanging from the tab strip over the page) is whole on screen
 // Each line is `ok`, `FAIL`, or `saw` (a reading with no verdict). Exit 1 on any FAIL.
 //
 //   xvfb-run -a -s "-screen 0 1400x900x24" node tests/probes/browser-menu-layer-probe.mjs test-results/menu-layer-x [--only=a,c]
@@ -873,6 +874,37 @@ try {
     await page.keyboard.press('Escape').catch(() => {}); await sleep(500);
     await js(t.wcId, 'document.fullscreenElement && document.exitFullscreen().catch(() => {}); true').catch(() => {}); await sleep(800);
     await app.evaluate(() => { const w = globalThis.__mlp.main; if (w.isFullScreen()) w.setFullScreen(false); }); await sleep(500);
+  });
+  const J_AT = [0, 1, 3];
+  if (wants('j')) await step('j', J_AT.flatMap((n) => [`j1 [${n} tabs before it] the page tab's own menu is whole on screen over the page`, `j2 [${n} tabs before it] after Escape the live page is back at its place`]), 180000, async (put) => {
+    for (const n of J_AT) {
+      const A1 = `j1 [${n} tabs before it] the page tab's own menu is whole on screen over the page`; const A2 = `j2 [${n} tabs before it] after Escape the live page is back at its place`;
+      await closeEditors();
+      for (let k = 0; k < n; k++) { const f = path.join(workspace, `filler-${k}.md`); await fs.writeFile(f, `# Filler ${k}\n`); await run('file.openFile', f); await sleep(700); }
+      const t = await openLive(`j${n}`);
+      const v0 = await viewOf(t.wcId);
+      const tab = await page.evaluate((id) => { const x = [...document.querySelectorAll(`.ui-tab[data-tab-id$="${id}"]`)].find((e) => e.offsetParent !== null); if (!x) return null; const r = x.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), active: x.classList.contains('ui-tab--active') }; }, t.tabId);
+      if (!tab) { put(A1, false, { why: 'the page tab was not found in the tab strip' }); continue; }
+      await page.mouse.click(tab.x, tab.y, { button: 'right' }); await sleep(1200);
+      const dm = await mainDomMenu();
+      const img = grabRaw(FULL); if (img) rawPng(img, SCREEN.w, SCREEN.h, path.join(shots, `j-${n}-tab-menu.png`));
+      const v1 = await viewOf(t.wcId); const pics = await pictures();
+      if (!dm || !img) { put(A1, false, { why: dm ? 'the screen could not be grabbed' : 'no .context-menu opened on the tab', tab }); await page.keyboard.press('Escape'); continue; }
+      // On screen, inside the menu's rectangle: no pixel of the page (its green ground, its pale link box) may show.
+      const R = { x: Math.round(winOrigin.x + dm.rect.x) + 3, y: Math.round(winOrigin.y + dm.rect.y) + 3, w: Math.round(dm.rect.width) - 6, h: Math.round(dm.rect.height) - 6 };
+      let pagePixels = 0; let lowestPage = null;
+      for (let y = R.y; y < R.y + R.h; y++) for (let x = R.x; x < R.x + R.w; x++) { const o = (y * SCREEN.w + x) * 3; const r = img[o], g = img[o + 1], b = img[o + 2]; if ((g > r + 50 && g > b + 30) || (r > 240 && g > 240 && b > 200 && b < 235)) { pagePixels++; if (lowestPage === null) lowestPage = { x, y }; } }
+      const overlapsPage = R.y + R.h > v0.screen.y && R.x + R.w > v0.screen.x;
+      const bg = bgOf(img, { x: R.x, y: R.y, width: R.w, height: R.h });
+      put(A1, overlapsPage && dm.rows.length >= 5 && pagePixels === 0, { tab, menuOnScreen: R, rows: dm.rows.map((r) => r.label), menuHangsOverThePage: overlapsPage, pagePixelsInsideTheMenu: pagePixels, firstAt: lowestPage, commonColourInside: bg, pageViewWhileOpen: v1, pictures: pics });
+      await page.keyboard.press('Escape'); await sleep(1200);
+      const v2 = await viewOf(t.wcId); const img2 = grabRaw(FULL); const pics2 = await pictures();
+      const w1 = await pageWitness(t.wcId); await sleep(300); const w2 = await pageWitness(t.wcId);
+      // The page's ground, live, at a point the menu covered (clear of the fixture's boxes and grid lines).
+      const px = Math.round(v0.screen.x + 30); const py = Math.round(v0.screen.y + 30); const o = (py * SCREEN.w + px) * 3;
+      const c = img2 ? [img2[o], img2[o + 1], img2[o + 2]] : null;
+      put(A2, !(await mainDomMenu()) && v2.attached && v2.visible && sameBounds(v2.bounds, v0.bounds) && pics2.length === 0 && w2.raf > w1.raf && !!c && Math.abs(c[0] - 31) < 12 && Math.abs(c[1] - 138) < 12 && Math.abs(c[2] - 58) < 12, { viewBefore: v0.bounds, viewAfter: v2, pictures: pics2, pageFramesIn300ms: w2.raf - w1.raf, pixelOnThePage: c, pageSawVisibility: w2.vis });
+    }
   });
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
