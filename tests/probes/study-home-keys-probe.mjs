@@ -7,7 +7,7 @@
 // not: Tab through every control on Home (name, focus ring), add a task by
 // keys, reorder by Alt+Arrow, the row menu by keys, the strip by arrows, a
 // mouse drag of a task (in the list, and onto another day), a finger drag,
-// then the same Home in the light theme after a restart.
+// then the same Home after a restart, in the light theme.
 //
 //   xvfb-run -a node tests/probes/study-home-keys-probe.mjs <outDir> <snapshot workspace>
 //
@@ -252,12 +252,15 @@ try {
   // 7. A finger: a drag of a row's grip.
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const finger = async (p, dx, dy, hold = 0) => { await touch('touchStart', p.x, p.y); if (hold) await wait(hold); for (let i = 1; i <= 10; i++) { await touch('touchMove', p.x + (dx * i) / 10, p.y + (dy * i) / 10); await wait(25); } await touch('touchEnd'); await wait(700); };
-  for (const hold of [0, 500]) {
+  await page.evaluate(() => { window.__ptr = []; for (const t of ['pointerdown', 'pointercancel', 'pointerup']) document.addEventListener(t, (e) => { if (e.pointerType !== 'mouse') window.__ptr.push(`${t}@${Math.round(e.clientY)}`); }, true); });
+  // A first touch turns the app to its touch layout (rows grow): the places are measured after it.
+  { const sf = await centre('.st-home__sofar'); await touch('touchStart', sf.x, sf.y); await touch('touchEnd'); await wait(500); }
+  for (const hold of [0, 500, 0]) {
     const t0 = await rows(); const tg = await centre('.st-home__task .st-home__grip', 0); const tl = await centre('.st-home__task', t0.length - 1);
     const scroll0 = await page.evaluate(() => document.querySelector('.st-home').scrollTop);
     await finger(tg, 0, tl.y + 14 - tg.y, hold);
     const t1 = await rows();
-    check(`7 a finger on the first task's grip${hold ? `, held ${hold} ms,` : ''} dragged below the last puts it last`, t1[t1.length - 1] === t0[0], { before: t0, after: t1, scrolled: (await page.evaluate(() => document.querySelector('.st-home').scrollTop)) - scroll0 });
+    check(`7 a finger on the first task's grip${hold ? `, held ${hold} ms,` : ''} dragged below the last puts it last`, t1[t1.length - 1] === t0[0], { before: t0, after: t1, scrolled: (await page.evaluate(() => document.querySelector('.st-home').scrollTop)) - scroll0, pointer: await page.evaluate(() => window.__ptr.splice(0)), from: Math.round(tg.y), to: Math.round(tl.y + 14) });
   }
   const gripBox = await page.evaluate(() => { const g = document.querySelector('.st-home__task .st-home__grip'); const r = g.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), modality: document.documentElement.getAttribute('data-input-modality') || document.body.getAttribute('data-input-modality'), opacity: getComputedStyle(g).opacity, visibility: getComputedStyle(g).visibility }; });
   note('the grip under a finger (size, shown)', gripBox);
@@ -266,13 +269,14 @@ try {
   // 8. Closed and opened, in the light theme: the order stays, and the walk again.
   const keep = await rows();
   await app.close();
-  const gs = path.join(appRoot, 'data/global-storage.json');
-  const cur = existsSync(gs) ? JSON.parse(await fs.readFile(gs, 'utf8')) : {};
-  cur['parallx.colorTheme'] = 'parallx-light-modern';
-  await fs.writeFile(gs, JSON.stringify(cur));
   await launch();
   check('8 after the app was closed and opened the tasks are in the order he left them', JSON.stringify(await rows()) === JSON.stringify(keep), { left: keep, found: await rows() });
-  note('theme after restart', await page.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, cls: document.body.className.slice(0, 80) })));
+  // Light as a person turns it on: Appearance's Light.
+  await run('settings.openAppearance'); await wait(900);
+  await page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id="appearance.mode.light"]')).find((e) => e.getClientRects().length)?.click()); await wait(900);
+  await page.keyboard.press('Escape'); await wait(400);
+  await run('study.openHome'); await wait(1200);
+  note('theme after Light was pressed', await page.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, cls: document.body.className.slice(0, 80) })));
   await shot('10-home-light.png');
   await walk('light');
   await focusHead(); await tabTo((f) => /tick/.test(f.id)); await wait(300); await shot('11-focus-tick-light.png');
