@@ -316,6 +316,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `workspace.importConfig` | Workspace: Import Configuration | settings |  |  |  |
 | `workspace.resetConfig` | Workspace: Reset Configuration | settings |  |  |  |
 | `study.addMaterial` | Add Material… | study | Study |  |  |
+| `study.attachQuestions` | Attach Questions Database… | study | Study |  |  |
 | `study.discussInChat` | Discuss in Chat | study | Study |  |  |
 | `study.discussUnit` | Discuss a Paper in Chat | study | Study |  |  |
 | `study.editQuestion` | Edit Question… | study | Study |  |  |

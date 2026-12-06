@@ -25,6 +25,7 @@ function stSubjectMenuItems(s) {
     { separator: true },
     { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => void stCmdNewPlan(s.id) },
     { label: 'Export to a Database…', icon: 'database', onSelect: () => void stCmdExportToDatabase(s.id) },
+    { label: 'Attach Questions Database…', icon: 'list-checks', onSelect: () => void stCmdAttachQuestions(s.id) },
     { separator: true },
     { label: 'Remove Subject…', icon: 'trash', danger: true, onSelect: () => void stRemoveSubjectFlow(s) },
   ];
@@ -159,6 +160,7 @@ function registerSubjectCommands(context) {
     ['study.openUnit', (subject, unit) => stCmdOpenOldView(subject, unit)],
     ['study.discussUnit', (subject, unit) => stCmdDiscussUnit(subject, unit)],
     ['study.exportToDatabase', (arg) => stCmdExportToDatabase(arg)],
+    ['study.attachQuestions', (subject, dbId) => stCmdAttachQuestions(subject, dbId)],
     ['study.newPlan', (arg) => stCmdNewPlan(arg)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));

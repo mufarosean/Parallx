@@ -88,11 +88,16 @@ function stRecImportLogEntry(values, paperBySrc) {
  */
 async function stRecImportSubject(row, token) {
   const subject = stRowToSubject(row);
+  // His Questions database is where its questions come from: new rows in, each run (21-record-questions.js).
+  const f = await stRecQuestionsFollow(subject, token);
   // What the subject's questions came to, as its Questions database held it (his own counts with Study's): once.
   const q = await stRecImportQuestions(subject, token);
-  if (!subject.unitsDb) return q;
+  const asked = { changed: f.changed || q.changed, partial: f.partial || q.partial };
+  if (!subject.unitsDb) return { ...asked, waiting: false };
   const p = await stRecImportPapers(row, subject, token);
-  return { changed: q.changed || p.changed, partial: [p.partial, q.partial].filter(Boolean).join(' '), waiting: false };
+  // Questions that came in before their papers did: tied now.
+  if (p.changed) await stQuestionsTiePapers();
+  return { changed: asked.changed || p.changed, partial: [p.partial, asked.partial].filter(Boolean).join(' '), waiting: false };
 }
 
 /**
@@ -503,6 +508,8 @@ async function stRecordImport(token = stActivation(), { today = stPlanToday(), q
     if (state === 'waiting') waiting = true;
     if (state === 'partial') { partial.push(`plan:${row.id}`); changed = true; }
   }
+  // A change in a subject's Questions database asks for a run.
+  await stRecQuestionsHear(token);
   // The plans the record holds, for the column and the menus (read at the app's start too, when nothing is imported).
   if ((await stRecKeptRead()) && stIsCurrent(token)) _emitDataChanged();
   if (changed && stIsCurrent(token)) stRecordChanged('import');
@@ -542,4 +549,5 @@ function stRecordImportReset() {
   _stRecImport.waits = 0;
   _stRecImport.chain = Promise.resolve();
   _stRecKept.clear();
+  stRecQuestionsUnhear();
 }

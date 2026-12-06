@@ -288,7 +288,7 @@ export const __testables = {
   // 18-day-model, 21-record, 21-record-import: Study's own record of papers, plans, days and tasks
   ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
   stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
-  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
+  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stRecQuestionsFollow, stCmdAttachQuestions, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
   stRecPlan, stRecPlans, stRecPlanOfSubject, stRecKeptRead, stPlansAll, stCmdOpenPlan, stRecDay, stRecDaySet, stRecDayClear,
   stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove, stRecTaskKeep, stRecTaskRestore,
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,

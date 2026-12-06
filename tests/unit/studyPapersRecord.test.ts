@@ -32,7 +32,7 @@ const NAMES = [
   '__testables', ...OLD_SUBJECT_NAMES, 'stCreateSubjectRecord', 'stSubjectsReset', 'stRemoveSubject', 'stSubjectScope', 'stFixedScopeQuestions', 'stCreateSession', 'stAddSessionItems', 'stAnswerItem',
   'stQuestionsReconcile', 'stInsertQuestions', 'stImportedToQuestion', 'stRecordImport', 'stActivation',
   'stPapersAdd', 'stPapersRename', 'stPapersRemove', 'stPapersMove', 'stPapersAttach', 'stPapersSetPages', 'stRecPapers', 'stRecPaperFiles',
-  'stExportPapers', 'stCmdExportToDatabase', 'stQuestionsTiePapers',
+  'stExportPapers', 'stCmdExportToDatabase', 'stQuestionsTiePapers', 'stCmdAttachQuestions', 'stRecordImportReset',
 ];
 let live: Study | null = null;
 afterEach(() => { live?.stSubjectsReset(); live = null; });
@@ -311,9 +311,16 @@ describe('his old subject, carried from the canvas once', () => {
   it('with its Units in the Trash, the papers its questions name are made once and tied by id: a renamed one is not made again', async () => {
     const h = harness();
     const old = await makeOldSubject(h, { name: 'Exam 7' });
-    await questionsOf(h, old, 'Mack', ['Q1 about Mack?', 'Q2 about Mack?']);
-    await questionsOf(h, old, 'Clark', ['Q1 about Clark?']);
-    h.person.trash(h.dbs.get(old.unitsDb)!);
+    // His questions are rows of his Questions database, their paper a relation to Units rows.
+    const units = h.dbs.get(old.unitsDb)!;
+    const qdb = h.dbs.get(old.questionsDb)!;
+    h.person.add(units, 'Mack', {});
+    h.person.add(units, 'Clark', {});
+    const [mackRow, clarkRow] = units.rows.map((r) => r.pageId);
+    for (const [stem, row] of [['Q1 about Mack?', mackRow], ['Q2 about Mack?', mackRow], ['Q1 about Clark?', clarkRow]]) h.person.add(qdb, stem, { Unit: [row] });
+    await questionsOf(h, old, 'Mack', ['Q1 about Mack?', 'Q2 about Mack?'], qdb.rows.slice(0, 2).map((r) => r.pageId));
+    await questionsOf(h, old, 'Clark', ['Q1 about Clark?'], [qdb.rows[2].pageId]);
+    h.person.trash(units);
     await carry(h);
     expect(await h.papers(old.id)).toEqual(['Mack', 'Clark']);
     const [mack] = await h.S.stRecPapers(old.id);
@@ -360,6 +367,63 @@ describe('his old subject, carried from the canvas once', () => {
     // His three with Study's one; the last answer is Study's, the newer.
     expect(h.one('SELECT attempts, correct, last_result FROM st_questions')).toEqual({ attempts: 4, correct: 2, last_result: 'wrong' });
     expect(h.one('SELECT questions_at > 0 AS done FROM st_subjects').done).toBe(1);
+  });
+});
+
+describe('his Questions database, a source of questions, one way in', () => {
+  afterEach(() => { live?.stRecordImportReset(); });
+  const stems = (h: ReturnType<typeof harness>) => h.all("SELECT stem, paper_id, hidden FROM st_questions WHERE provider_id LIKE 'subject:%' AND provider_id NOT LIKE '%:gone' ORDER BY stem");
+
+  it('of an old subject: a row he adds comes in as a question of its paper (by the relation, under the paper\'s name now), a row he changes follows unless he edited it in Study, a row he deletes is no longer asked; nothing is written back', async () => {
+    const h = harness();
+    const old = await makeOldSubject(h, { name: 'Exam 7' });
+    const units = h.dbs.get(old.unitsDb)!;
+    const qdb = h.dbs.get(old.questionsDb)!;
+    h.person.add(units, 'Mack (1994)', { Order: 1 });
+    const mackRow = units.rows[0].pageId;
+    h.person.add(qdb, 'Q1 about Mack?', { Answer: 'A1', Unit: [mackRow] });
+    await carry(h);
+    const [mack] = await h.S.stRecPapers(old.id);
+    expect(stems(h)).toEqual([{ stem: 'Q1 about Mack?', paper_id: mack.id, hidden: 0 }]);
+    await h.S.stPapersRename(mack.id, 'Mack, Chain Ladder (1994)');
+    const writes = h.writes.length;
+    h.person.add(qdb, 'Q2 about Mack?', { Answer: 'A2', Unit: [mackRow] });
+    h.person.add(qdb, 'Q3 unplaced?', { Answer: 'A3' });
+    await carry(h);
+    expect(stems(h)).toEqual([
+      { stem: 'Q1 about Mack?', paper_id: mack.id, hidden: 0 },
+      { stem: 'Q2 about Mack?', paper_id: mack.id, hidden: 0 },
+      { stem: 'Q3 unplaced?', paper_id: 0, hidden: 0 },
+    ]);
+    // His edit in Study stays; an unedited question follows its row.
+    h.sql.prepare("UPDATE st_questions SET stem = 'Q1, as I put it?', edited = 1 WHERE stem = 'Q1 about Mack?'").run();
+    h.person.edit(qdb, 'Q1 about Mack?', { title: 'Q1 about Mack, again?' });
+    h.person.edit(qdb, 'Q2 about Mack?', { values: { Answer: 'A2, better' } });
+    h.person.remove(qdb, 'Q3 unplaced?');
+    await carry(h);
+    expect(h.all("SELECT stem, answer, provider_id LIKE '%:gone' AS gone FROM st_questions ORDER BY stem")).toEqual([
+      { stem: 'Q1, as I put it?', answer: 'A1', gone: 0 },
+      { stem: 'Q2 about Mack?', answer: 'A2, better', gone: 0 },
+      { stem: 'Q3 unplaced?', answer: 'A3', gone: 1 },
+    ]);
+    expect(h.writes.slice(writes)).toEqual([]);
+  });
+
+  it('Attach Questions Database… gives a subject on the record his database: its rows come in under his columns, his counts once, and rows he adds later come in too', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
+    const mack = await h.S.stPapersAdd(s.id, 'Mack (1994)');
+    const mine = h.person.database('My Exam 7 Questions', [{ name: 'Model Answer', type: 'text' }, { name: 'Paper', type: 'select', options: ['Mack (1994)'] }, { name: 'Tries', type: 'number' }], [
+      { title: 'What is Mack\'s variance?', values: { 'Model Answer': 'A1', Paper: 'Mack (1994)', Tries: 2 } },
+    ]);
+    expect(await h.S.stCmdAttachQuestions(s.id, mine.id)).toBe(true);
+    expect(h.one('SELECT questions_db FROM st_subjects').questions_db).toBe(mine.id);
+    expect(h.all("SELECT stem, answer, paper_id, attempts FROM st_questions WHERE provider_id = ?", `subject:${s.id}`)).toEqual([{ stem: 'What is Mack\'s variance?', answer: 'A1', paper_id: mack, attempts: 2 }]);
+    expect(h.said.at(-1)).toMatch(/^My Exam 7 Questions attached to Exam 7: 1 question, answer from Model Answer, unit from Paper, attempts from Tries\./);
+    h.person.add(mine, 'And Clark?', { 'Model Answer': 'A2' });
+    await carry(h);
+    expect(h.all('SELECT stem FROM st_questions ORDER BY id').map((r: any) => r.stem)).toEqual(['What is Mack\'s variance?', 'And Clark?']);
+    expect(h.writes).toEqual([]);
   });
 });
 
