@@ -17,17 +17,20 @@
 // ── The week's line ─────────────────────────────────────────────────────────
 
 /**
- * A week against its work: { hours (of its seven days), minutes (planned, of
- * its tasks not ticked), spare (hours left over, below none when the work is
- * more than the hours) }. `monday` is the week's first day; `tasks` any tasks
- * of the plan (the week's are picked out).
+ * A week against its work from `today` on: { hours (of its days from today
+ * on), minutes (planned, of its tasks not ticked on those days), spare (hours
+ * left over, below none when the work is more than the hours) }. A week wholly
+ * to come counts its seven days, a week gone by none; without `today`, all
+ * seven. `monday` is the week's first day; `tasks` any tasks of the plan (the
+ * week's are picked out).
  */
-function stWeekLine(plan, tasks, monday) {
+function stWeekLine(plan, tasks, monday, today = '') {
   const sunday = stPlanAddDays(monday, 6);
+  const from = today && today > monday ? today : monday;
   let hours = 0;
-  for (let i = 0; i < 7; i++) hours += stDayEffective(plan, stPlanAddDays(monday, i)).hours;
+  for (let d = from; d <= sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
   let minutes = 0;
-  for (const t of tasks || []) if (t.date >= monday && t.date <= sunday && !stDayTaskDone(t)) minutes += Math.max(0, Number(t.minutesPlanned) || 0);
+  for (const t of tasks || []) if (t.date >= from && t.date <= sunday && !stDayTaskDone(t)) minutes += Math.max(0, Number(t.minutesPlanned) || 0);
   return { hours: stPlanRound(hours), minutes: Math.round(minutes), spare: stPlanRound(hours - minutes / 60) };
 }
 
@@ -39,6 +42,84 @@ function stWeekLineWords(line) {
   return spare < 0 ? `${figure} over` : `${figure} to spare`;
 }
 
+/** What the line is made of, shown beside it: "9 h left, 4 h of work not ticked". */
+function stWeekLineDetail(line) {
+  const h = Number(line && line.hours) || 0;
+  const m = Math.round(Number(line && line.minutes) || 0);
+  return `${h > 0 ? `${stPlanRound(h)} h left` : 'no hours left'}, ${m > 0 ? `${stWorkTimeWords(m)} of work` : 'no work'} not ticked`;
+}
+
+/**
+ * The whole plan against its work, from `today` to the exam: { hours (of
+ * the days left), minutes (planned, of every task not ticked, the days gone
+ * by included: that work is still to do), spare }.
+ */
+function stPlanSpare(plan, tasks, today) {
+  let hours = 0;
+  if (plan && plan.start && plan.exam) for (let d = today > plan.start ? today : plan.start; d < plan.exam; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
+  let minutes = 0;
+  for (const t of tasks || []) if (!stDayTaskDone(t)) minutes += Math.max(0, Number(t.minutesPlanned) || 0);
+  return { hours: stPlanRound(hours), minutes: Math.round(minutes), spare: stPlanRound(hours - minutes / 60) };
+}
+
+/**
+ * Plan's weeks as it lists them, under their phases: [{ phase (its name, ''
+ * for weeks with none), heading ("First Pass, to 17 January"; '' for none),
+ * weeks: [{ n, monday, sunday, papers (the names of the papers its tasks
+ * are of, in plan order), breaks (["Okapi trip, 11 to 13 January"]), hours
+ * (of its seven days), done (hours ticked in it), figure ("9 of 14 h" for
+ * this week and the weeks gone by, "14 h" for a week to come), now, past,
+ * line (stWeekLine from today; null for a week gone by) }] }]. Consecutive
+ * weeks of one phase are one group, so a phase is named once, over its
+ * weeks.
+ */
+function stPlanWeekGroups(plan, tasks, today, paperName = () => '') {
+  const all = (tasks || []).slice().sort(stReplanOrder);
+  const groups = [];
+  for (const w of stDayWeeks(plan.start, plan.exam, plan.phases)) {
+    const ids = [];
+    for (const t of all) { const id = Number(t.paperId) || 0; if (id && t.date >= w.monday && t.date <= w.sunday && !ids.includes(id)) ids.push(id); }
+    let hours = 0;
+    for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
+    const doneMinutes = all.filter((t) => stDayTaskDone(t) && (t.doneOn || t.date) >= w.monday && (t.doneOn || t.date) <= w.sunday).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    const past = w.sunday < today;
+    const now = !past && today >= w.monday;
+    const done = stPlanRound(doneMinutes / 60);
+    const breaks = (plan.breaks || []).filter((b) => b.start <= w.sunday && b.end >= w.monday)
+      .map((b) => `${b.name || 'Break'}, ${stBreakSpanWords(b.start > w.monday ? b.start : w.monday, b.end < w.sunday ? b.end : w.sunday)}`);
+    const week = {
+      n: w.n, monday: w.monday, sunday: w.sunday, papers: ids.map((id) => paperName(id)).filter(Boolean), breaks,
+      hours: stPlanRound(hours), done, figure: past || now ? `${stHomeNum(done)} of ${stHomeNum(hours)} h` : stHomeHours(hours),
+      now, past, line: past ? null : stWeekLine(plan, all, w.monday, today),
+    };
+    const last = groups[groups.length - 1];
+    if (last && last.phase === w.phase) { last.weeks.push(week); continue; }
+    const phase = w.phase ? (plan.phases || []).find((p) => p.name === w.phase && p.end >= w.monday) || null : null;
+    groups.push({ phase: w.phase, heading: phase ? `${phase.name}, to ${stHomeDate(phase.end)}` : '', weeks: [week] });
+  }
+  return groups;
+}
+
+// ── Where work may go ───────────────────────────────────────────────────────
+
+/**
+ * Why work cannot be put on `date`, in words; '' when it can. Work goes on
+ * the plan's days: from its start to the day before the exam, and (unless
+ * `past` is false) not on a day gone by.
+ */
+function stDayRefusal(plan, date, today, { past = true } = {}) {
+  if (!stPlanDateOf(date)) return 'That is not a day of the plan.';
+  const name = stHomeDate(date, { weekday: true });
+  if (plan && plan.exam && date === plan.exam) return `${name} is the exam day. Work goes on the days before it.`;
+  if (plan && plan.exam && date > plan.exam) return `${name} is after the exam on ${stHomeDate(plan.exam)}. Work goes on the days before it.`;
+  if (plan && plan.start && date < plan.start) return `${name} is before the plan starts on ${stHomeDate(plan.start)}.`;
+  if (past && today && date < today) return `${name} has gone by. Work goes on today or a day to come.`;
+  return '';
+}
+
+/** Is the task his: he added, moved, reordered or pinned it. */
+const stTaskMine = (task) => !!task && (task.placedBy === 'user' || !!task.pinned);
+
 // ── Replan ──────────────────────────────────────────────────────────────────
 
 /** May a replan move this task: Study laid it down, he did not pin it, it is not ticked and its day has not gone by. */
@@ -46,58 +127,88 @@ function stReplanMovable(task, today) {
   return !!task && task.placedBy === 'study' && !task.pinned && !stDayTaskDone(task) && task.date >= today;
 }
 
+/** Plan order: by day, then place in the day, then the order made. */
+const stReplanOrder = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id)));
+
 /**
- * What a replan would do: { moves: [{ id, title, paperId, minutes, from, to,
- * ord }], left: [tasks it found no day for] }. The tasks it may move
- * (stReplanMovable), in their order (day, then place in the day), each go to
- * the first day from their own on that has hours and room for them, never
- * before the task ahead of them: the order of the work is kept. A task that
- * fits where it is stays. Room is the day's hours less what he placed or
- * pinned on it and less what was put there before. A task longer than any day
- * takes the first day with hours and nothing of Study's on it yet; with no
- * such day, the last day that has hours. Nothing is added, dropped or cut in
- * two, and a day without hours is left with none of Study's tasks.
+ * The place (ord) a task takes among a day's tasks (`list`: [{ ord, key,
+ * study }] in their order, `key` a task's place in the plan as
+ * stReplanOrder reads it): after the work that comes before it, before the
+ * first of Study's tasks that comes after it in the plan; last when none
+ * does. Returns { ord, at } (at: where it goes in the list).
  */
-function stReplan(plan, tasks, today) {
+function stReplanPlace(list, key) {
+  const at = list.findIndex((x) => x.study && stReplanOrder(x.key, key) > 0);
+  if (at < 0) return { ord: list.length ? Number(list[list.length - 1].ord) + 1 : 1, at: list.length };
+  const next = Number(list[at].ord);
+  return { ord: at === 0 ? next - 1 : (Number(list[at - 1].ord) + next) / 2, at };
+}
+
+/**
+ * What a replan would do: { moves: [{ id, title, paperId, minutes, from,
+ * to, ord }], left: [tasks it found no day for], noHours (no day from today
+ * to the exam has hours) }. The tasks it may move (stReplanMovable; with
+ * `only`, those of them `only` takes), in plan order, each go to the first
+ * day from their own on that has hours and room for them, never before the
+ * task ahead of them; with no such day ahead, the nearest day before that has
+ * room; with none, the last day with hours. So while a day before the exam
+ * has hours, none of them is left on a break, a day without hours, the exam
+ * day or after it. A task that fits where it is stays. Room is the day's
+ * hours less what stays on it and what was put there before; a day with
+ * nothing on it yet takes a task longer than its hours. A task moved goes in
+ * its place in plan order on its new day (stReplanPlace). Nothing is added,
+ * dropped or cut in two.
+ */
+function stReplan(plan, tasks, today, { only = null } = {}) {
   const all = tasks || [];
-  const out = { moves: [], left: [] };
+  const out = { moves: [], left: [], noHours: false };
   if (!plan || !plan.exam || !stPlanDateOf(today)) return out;
-  const movable = all.filter((t) => stReplanMovable(t, today)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id))));
+  const movable = all.filter((t) => stReplanMovable(t, today) && (!only || only(t))).sort(stReplanOrder);
   if (!movable.length) return out;
   const moving = new Set(movable.map((t) => t.id));
   const minutesOf = (t) => Math.max(0, Number(t.minutesPlanned) || 0);
-  // What each day already holds that stays: his tasks and Study's that may not move, not ticked.
-  const used = new Map(); const mine = new Map(); const ords = new Map();
-  for (const t of all) {
-    if (moving.has(t.id)) continue;
-    ords.set(t.date, Math.max(ords.get(t.date) || 0, Number(t.ord) || 0));
-    if (!stDayTaskDone(t)) used.set(t.date, (used.get(t.date) || 0) + minutesOf(t));
+  const keyOf = (t) => ({ date: t.date, ord: Number(t.ord) || 0, id: Number(t.id) || 0 });
+  // Each day's tasks in their order (what moves leaves its day as it goes), and the minutes not ticked of what stays.
+  const lists = new Map(); const used = new Map(); const mine = new Map();
+  const listOf = (d) => { if (!lists.has(d)) lists.set(d, []); return lists.get(d); };
+  for (const t of all.slice().sort(stReplanOrder)) {
+    listOf(t.date).push({ id: t.id, ord: Number(t.ord) || 0, key: keyOf(t), study: t.placedBy === 'study' });
+    if (!moving.has(t.id) && !stDayTaskDone(t)) used.set(t.date, (used.get(t.date) || 0) + minutesOf(t));
   }
   const hours = new Map();
   const hoursOn = (d) => { if (!hours.has(d)) hours.set(d, stDayEffective(plan, d).hours); return hours.get(d); };
-  let lastWithHours = '';
-  for (let d = today; d < plan.exam; d = stPlanAddDays(d, 1)) if (hoursOn(d) > 0) lastWithHours = d;
+  const open = [];
+  for (let d = today; d < plan.exam; d = stPlanAddDays(d, 1)) if (hoursOn(d) > 0) open.push(d);
+  if (!open.length) { out.left = movable; out.noHours = true; return out; }
+  const fits = (d, need) => {
+    const h = hoursOn(d) * 60;
+    const taken = (used.get(d) || 0) + (mine.get(d) || 0);
+    return taken + need <= h + 1e-6 || (!(taken > 0) && need > h);
+  };
   let cursor = today;
   for (const t of movable) {
     const from = t.date > cursor ? t.date : cursor;
     const need = minutesOf(t);
-    let to = '';
-    for (let d = from; d < plan.exam; d = stPlanAddDays(d, 1)) {
-      const h = hoursOn(d);
-      if (!(h > 0)) continue;
-      const taken = (used.get(d) || 0) + (mine.get(d) || 0);
-      if (taken + need <= h * 60 + 1e-6 || !(mine.get(d) > 0) && need > h * 60 && !(used.get(d) > 0)) { to = d; break; }
-    }
-    if (!to) to = lastWithHours && lastWithHours >= from ? lastWithHours : '';
-    if (!to) { out.left.push(t); continue; }
-    cursor = to;
+    const to = open.find((d) => d >= from && fits(d, need)) || open.filter((d) => d < from).reverse().find((d) => fits(d, need)) || open[open.length - 1];
+    if (to > cursor) cursor = to;
     mine.set(to, (mine.get(to) || 0) + need);
-    if (to === t.date) { ords.set(to, Math.max(ords.get(to) || 0, Number(t.ord) || 0)); continue; }
-    const ord = (ords.get(to) || 0) + 1;
-    ords.set(to, ord);
-    out.moves.push({ id: t.id, title: t.title, paperId: Number(t.paperId) || 0, minutes: need, from: t.date, to, ord });
+    if (to === t.date) continue;
+    const key = keyOf(t);
+    const left = listOf(t.date);
+    left.splice(left.findIndex((x) => x.id === t.id), 1);
+    const list = listOf(to);
+    const place = stReplanPlace(list, key);
+    list.splice(place.at, 0, { id: t.id, ord: place.ord, key, study: true });
+    out.moves.push({ id: t.id, title: t.title, paperId: Number(t.paperId) || 0, minutes: need, from: t.date, to, ord: place.ord });
   }
   return out;
+}
+
+/** The tasks a replan leaves where they are, in words ('' when none): only when no day before the exam has hours. */
+function stReplanLeftWords(r) {
+  const n = ((r && r.left) || []).length;
+  if (!n) return '';
+  return `No day from today to the exam has hours, so ${n} ${n === 1 ? 'task stays where it is' : 'tasks stay where they are'}. Give a day hours, or move ${n === 1 ? 'it' : 'them'} yourself.`;
 }
 
 /**
@@ -158,6 +269,28 @@ function stBreakSpanWords(start, end) {
   return start.slice(0, 7) === end.slice(0, 7) ? `${Number(start.slice(8, 10))} to ${stHomeDate(end)}` : `${stHomeDate(start)} to ${stHomeDate(end)}`;
 }
 
+/**
+ * What adding a break would do, shown before anything is saved: { moves,
+ * left, noHours } as stReplan gives them for Study's tasks on the break's
+ * days (onto days with hours and room, the break counted), and `stay`: the
+ * tasks on those days not ticked that do not move (his, or of a day gone
+ * by). Tasks on other days are not touched.
+ */
+function stBreakMoves(plan, tasks, draft, today) {
+  const b = stBreakOf(draft);
+  if (!plan || !b.start || !b.end || b.end < b.start) return { moves: [], left: [], noHours: false, stay: [] };
+  const on = (t) => t.date >= b.start && t.date <= b.end;
+  const r = stReplan({ ...plan, breaks: [...(plan.breaks || []), b] }, tasks, today, { only: on });
+  return { ...r, stay: (tasks || []).filter((t) => on(t) && !stDayTaskDone(t) && !stReplanMovable(t, today)) };
+}
+
+/** The tasks a break leaves on its days, in words ('' when none). */
+function stBreakStayWords(stay) {
+  const n = (stay || []).length;
+  if (!n) return '';
+  return `${n} ${n === 1 ? 'task' : 'tasks'} on those days ${n === 1 ? 'is yours or of a day gone by, and stays' : 'are yours or of a day gone by, and stay'} where ${n === 1 ? 'it is' : 'they are'}.`;
+}
+
 // ── A paper put on a day ────────────────────────────────────────────────────
 
 /**
@@ -197,15 +330,58 @@ function stNewPlanWeek(hoursOf) {
   return out;
 }
 
-/** What is wrong with New Plan's answers ({ name, start, exam, studyDays }): { words, field }, words '' when nothing is. */
+/** New Plan's time off as breaks ([{ name, start, end }]): the ranges with both days, each its own name or "Time off". */
+function stNewPlanTimeOff(ranges) {
+  return (ranges || []).map((r) => stBreakOf({ name: (r && r.name) || 'Time off', start: r && r.start, end: r && r.end })).filter((b) => b.start && b.end);
+}
+
+/**
+ * What is wrong with New Plan's answers ({ name, start, exam, studyDays,
+ * timeOff: [{ start, end }] }): { words, field }, words '' when nothing is.
+ * `field` names what to mark: 'name', 'exam', 'start', 'week', or
+ * 'timeoff:<n>' (the range, 0 first). A plan with no day of study inside its
+ * dates, its time off taken away, is refused: it would have nowhere to put
+ * any work.
+ */
 function stNewPlanProblem(form) {
   const f = form || {};
   if (!String(f.name || '').trim()) return { words: 'Give the plan a name.', field: 'name' };
-  if (!stPlanDateOf(String(f.exam || '').trim())) return { words: 'Give the exam date as a date, for example 2027-04-20.', field: 'exam' };
-  if (!stPlanDateOf(String(f.start || '').trim())) return { words: 'Give the start date as a date, for example 2027-01-04.', field: 'start' };
-  if (String(f.exam).trim() <= String(f.start).trim()) return { words: 'The exam date must be after the start date.', field: 'exam' };
-  if (!Object.keys(stNewPlanWeek(f.studyDays)).length) return { words: 'Give at least one day of the week some hours.', field: 'week' };
+  if (!stPlanDateOf(String(f.exam || '').trim())) return { words: 'Choose the exam date, for example 2027-04-20.', field: 'exam' };
+  if (!stPlanDateOf(String(f.start || '').trim())) return { words: 'Choose the day you start, for example 2027-01-04.', field: 'start' };
+  const start = String(f.start).trim(); const exam = String(f.exam).trim();
+  if (exam <= start) return { words: 'The exam date must be after the start date.', field: 'exam' };
+  const week = stNewPlanWeek(f.studyDays);
+  if (!Object.keys(week).length) return { words: 'Give at least one day of the week some hours.', field: 'week' };
+  const ranges = f.timeOff || [];
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i] || {};
+    if (!r.start && !r.end) continue;
+    if (!stPlanDateOf(String(r.start || '')) || !stPlanDateOf(String(r.end || ''))) return { words: 'Time off needs its first and last day.', field: `timeoff:${i}` };
+    if (r.end < r.start) return { words: 'Time off ends before it starts. The last day must be on or after the first day.', field: `timeoff:${i}` };
+  }
+  if (!stNewPlanStudyDays({ start, exam, studyDays: week, breaks: stNewPlanTimeOff(ranges), days: new Map() }).length) {
+    return { words: `No day from ${stHomeDate(start, { year: true })} to the day before the exam has hours to study: the days of the week you gave hours fall outside these dates, or in your time off.`, field: 'week' };
+  }
   return { words: '', field: '' };
+}
+
+/**
+ * The kinds of work the subject holds that a plan gives no phase (its days
+ * ran out before them): their names as phases, in order ([] when every kind
+ * has days).
+ */
+function stNewPlanDropped(counts, phases) {
+  const have = new Set((phases || []).map((p) => p.work));
+  if ((phases || []).length === 1 && !phases[0].work) return [];
+  return ST_NEW_PLAN_WORKS.filter((p) => ((counts || {})[p.of] || 0) > 0 && !have.has(p.work)).map((p) => p.name);
+}
+
+/** The kinds of work a short plan gives no days, in words ('' when none). */
+function stNewPlanDroppedWords(names) {
+  const n = (names || []).length;
+  if (!n) return '';
+  const list = n === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[n - 1]}`;
+  return `The plan is too short for all the work: ${list} ${n === 1 ? 'gets' : 'get'} no days. Give it more days, or more hours on the days it has.`;
 }
 
 /**

@@ -76,9 +76,10 @@ function stDayRuleHours(studyDays, date) {
  * What a day comes to: { date, hours, off, paperId, pinned, set, breakName,
  * inPlan }. The week rule's hours for its weekday, none inside a break, none
  * outside the plan's dates (the start to the day before the exam); a day he
- * set (a row of st_plan_days) stands over all of that: its hours when it has
- * them, off when he took it off. `set` says such a row is there, `pinned`
- * that it is his and no replan may change it.
+ * set (a row of st_plan_days) stands over all of that inside the plan: its
+ * hours when it has them, off when he took it off. A day outside the plan
+ * (the exam's day among them) has no hours whatever is set on it. `set` says
+ * such a row is there, `pinned` that it is his and no replan may change it.
  */
 function stDayEffective(plan, date) {
   const p = plan || {};
@@ -86,7 +87,7 @@ function stDayEffective(plan, date) {
   const brk = inPlan ? stDayBreakOn(p.breaks, date) : null;
   const own = p.days && typeof p.days.get === 'function' ? p.days.get(date) || null : null;
   let hours = inPlan && !brk ? stDayRuleHours(p.studyDays, date) : 0;
-  if (own) hours = own.off ? 0 : own.hours === null || own.hours === undefined ? hours : stPlanHours(own.hours);
+  if (own && inPlan) hours = own.off ? 0 : own.hours === null || own.hours === undefined ? hours : stPlanHours(own.hours);
   return { date, hours, off: !(hours > 0), paperId: own ? Number(own.paperId) || 0 : 0, pinned: !!(own && own.pinned), set: !!own, breakName: brk && !(own && hours > 0) ? String(brk.name || '') : '', inPlan };
 }
 
