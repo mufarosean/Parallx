@@ -706,7 +706,15 @@ function installPlanHelpers() {
     if ((r0.width < 4 || r0.height < 4 || !shown(n)) && n.closest('label')) t = n.closest('label');
     let r = t.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight || r.top < 60) { t.scrollIntoView({ block: 'center' }); r = t.getBoundingClientRect(); }
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    // A person presses what they can see: where something else lies over the control's middle (it has
+    // scrolled under the editor's bar), it is scrolled to the middle of the page first, and that is said.
+    let under = '';
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (top && top !== t && !t.contains(top) && !top.contains(t)) {
+      under = `${top.tagName.toLowerCase()}.${String(top.className || '').split(' ')[0]}`;
+      t.scrollIntoView({ block: 'center' }); r = t.getBoundingClientRect();
+    }
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, ...(under ? { wasUnder: under } : {}) };
   };
   const has = (name, keys) => { const f = fold(name); return Array.isArray(keys) && keys.length > 0 && keys.every((k) => f.includes(k)); };
   const tickNodes = () => Array.from(scope().querySelectorAll(TICK)).filter((n) => seenOf(n) && !isDayNode(n));
@@ -1917,7 +1925,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const back = await until(async () => { const x = (await openWeek(S, P, 3)).days; return [0, 1, 2].every((i) => x[i] && hoursSaidRe(2).test(`${x[i].name} ${x[i].text}`)) ? true : null; }, 4000, 250);
     const s = await spareCheck(S, P, ws, 3);
     const d = drift();
-    return [!!gone && !!back && s.ok && d.length === 0, { how, breaksInRecord: recBreaks(ws, P.planId).length, daysHaveTheirHours: !!back, line: s, movedWithoutHim: d }];
+    return [!!gone && !!back && s.ok && d.length === 0, { how, scrolledIntoViewFromUnder: rm.wasUnder || 'no', breaksInRecord: recBreaks(ws, P.planId).length, daysHaveTheirHours: !!back, line: s, movedWithoutHim: d }];
   });
   await check(c, 'Z1', async () => {
     const diff = canvasDiff(canvasBefore, canvasState(ws));
