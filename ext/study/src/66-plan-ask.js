@@ -464,10 +464,10 @@ async function stPlanSettings(arg) {
     const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });
     if (!now.breaks.length) block(ul, 'st-plan__line st-plan__line--none', { text: 'None.', attrs: { role: 'listitem' } });
     for (const b of now.breaks) {
-      const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
+      const li = block(ul, b.source === 'calendar' ? 'st-plan__line st-plan__line--from' : 'st-plan__line', { attrs: { role: 'listitem' } });
       block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
-      if (b.source === 'calendar') block(li, 'st-plan__linewords', { tag: 'span', text: stCalBreakWords(b) });
+      if (b.source === 'calendar') block(li, 'st-plan__linefrom', { tag: 'span', text: stCalBreakWords(b) });
     }
     ui.createButton(off, { id: 'study.plan.set.addOff', label: 'Add Time Off…', icon: 'calendar-off', kind: 'ghost', size: 'sm', title: 'Days you will not study. Shows what it would move before anything is saved.', command: 'study.plan.addBreak', args: [{ planId: now.id }] });
     if (held && !body.contains(document.activeElement)) exam.element.focus();

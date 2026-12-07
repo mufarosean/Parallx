@@ -3239,6 +3239,124 @@ review's fixes).
 - Only his machine can show: his own plan carried into the record, and
   how Plan reads at his window size.
 
+**Piece 3 shipped: Papers, New Subject and Export on Study's record,
+2026-12-07.** Commits `f3ab544e`, `63334162`, `baf21af0` (the build);
+`ccf38c4d` (the first review's fixes); the fix round `51aa7e68` to
+`2305e5ca`; `0fa3d4a3` (the second review's one finding). The
+acceptance probe `f305f488` was written before the build but first run
+only after it (`627661e0`), on the app as it was before the build:
+5 ok, 47 failing; N3 already held and is kept. The order the
+ship-piece skill asks for was not kept for this probe.
+- What he gets. Papers: the subject's papers, each reordered within its
+  section (drag, Alt+Arrow keys, or Move Up/Move Down in its menu),
+  renamed, and removed with Undo. The open paper shows every item it
+  holds (guide, source, notes pages, files), each by its kind and name
+  with a ⋯ menu (Open, and Remove from <paper> with Undo); Attach adds
+  an item; Make Notes Page only while the paper has none (then Open
+  Notes and Attach Another Notes Page…). A whole-exam file that some
+  tool has an offer for has a ⋯ menu: Open, then those offers, nothing
+  else; a file with no offer has only its Open button. Two files of one
+  name read "(XLSX)" and "(PDF)". Attach Questions Database… (Papers' ⋯
+  and the subject's menu) makes his own Questions database a source of
+  questions read one way: new rows come in, their words and answers
+  follow the row unless he edited the question in Study, a row he
+  deletes is hidden, attempts are carried once; nothing is written to
+  his database. Columns are followed by their id, so renaming one keeps
+  every answer, rubric and paper tie, and deleting one blanks nothing
+  (a subject whose mapping holds no roles, the oldest kind, is read by
+  the usual names, and a renamed column there is kept, not followed).
+  New Subject makes the subject in Study's own record, from a syllabus,
+  and takes a Questions database with a column-by-column mapping ("Not
+  used" honoured). Export to a Database… writes the subject's papers to
+  one canvas database on demand, a row a paper matched by its Paper ID,
+  a removed paper's row marked Removed; questions, tasks and plans are
+  not exported. His old subject is carried from the canvas once and
+  then stays his: edits on Papers are not re-pulled, a renamed paper is
+  not re-made, and his clocks and chats follow the paper. The page
+  header is shared by Home, Plan and Papers: the title wraps and is
+  never cut, "Exam on 22 January 2027" under it when a plan exists (the
+  year dropped for a date this year), the views a joined control. On
+  Plan: a week's done counts its own tasks, the same in the header and
+  the week's row; the to-spare, over and left figures are said in whole
+  hours when under 5 minutes from one (the header's and a week row's
+  figures keep their own wording); a week is "over" from 5 minutes;
+  the last part-week is kept; a Replan preview says which weeks stay
+  over and why (his own work, never moved); plurals; dates day before
+  month ("Fri 22 Jan 2027") in the kit's date field; Plan at 820 px.
+  The old subject, unit and Progress views are gone; their commands
+  open Papers.
+- How it was checked. Committed runs: Papers 52 of 52 and Home 49 of 49
+  on `baf21af0`; the intake probe 2 of 14 on `baf21af0`. Reported by
+  the builder after the fix round, and by an independent verifier on
+  `2305e5ca` and again on current dev (holding pieces 4 and 5), run
+  logs in the session's scratchpad, not committed: Papers 52 of 52,
+  Plan 86 of 86 twice, Home 49 of 49, intake 14 of 14, the Home keys
+  probe 0 problems. On `571af7be` (piece 4 in): walk phases 6 and 8
+  (the idle-aware clock, Enter in the setup sheet) 8 of 8, re-based on
+  the record (`246e07c9`, setup and navigation only, no bound changed;
+  it adds the papers through Add Paper because of the New Subject gap
+  below); a new probe of the core progress seam, 23 of 23 (`ace30e07`);
+  a new header probe at 1280 and 820 px, dark and light, 36 of 36
+  (`ea46a96b`); the visual probe on Home, Plan and Papers (the old
+  Progress and Unit commands now open Papers) at 1280 and 820 px:
+  nothing found. Typecheck, build, full unit suite. Reviews: a
+  correctness review (fixes `ccf38c4d`); a fix round driven by the
+  piece 2 verifier's findings, the Plan probe and the Papers probe;
+  a second round of three reviewers and a skeptic, whose one finding
+  that mattered was fixed in `0fa3d4a3` (a renamed column in his
+  Questions database wiped answers and rubrics; with it, "Not used"
+  honoured and the views' focus ring no longer cut off). A keyboard
+  audit run (with the seed now holding Papers' doors, menus and Tie
+  pick; it did not reach every screen's popups; log not committed)
+  found the core quick pick used by Tie to This Paper… traps Tab in
+  its filter, shows no ring on its rows and ignores Escape from the
+  page body: given to a fix with New Subject's gap below. Touch: the
+  touch probe never turns Study on, so no Study drag was tried by
+  finger.
+- Decided, his to overrule. Imports are one way and once; the old
+  canvas subject is not kept in step after. A week's done counts its
+  own tasks whenever ticked. The view switch keeps its icons (text-only
+  would raise the word-button ratchet). Questions edited in Study keep
+  his edit over the database's.
+- Reported and left. Units restored from the Trash after papers were
+  made from questions can bring back a renamed or removed paper; a
+  verdict changed on an old session item can add one attempt if the
+  database is attached again; Undo of a removed notes page, pressed
+  after another was set, puts the old one back; rename has no Undo;
+  focus after Remove from <paper> falls to the page; two items of one
+  stem share a menu name; a Questions error does not move focus; the
+  whole-exam menu can lose focus when a tool is switched. Found on the
+  real app and given to a fix: New Subject with a Questions database
+  and no syllabus made no papers from its Paper column. In other tools,
+  not this piece: Atelier's "Screen" segment not focusable, Flashcards'
+  "Copy card id" at 4.4:1, Budget's light "$0.00" at 2.5:1. The keyboard
+  audit cannot finish inside 15 minutes and its popup pass still skips
+  the first screens.
+- Checks changed. `studyProgress` lost 98 assertions with the Progress
+  view, its bars and the weakest-first sort (a drop he may overrule),
+  and two provider tests and the last-result filter changed; `studyWork`
+  5 with the Work Log canvas database the record replaced;
+  `studySubjectsRecord`, `studyUnitAddNotes`, `studyWalkSubjects`
+  deleted with their surfaces. In the build: `studyRecordImport`'s
+  "a second run changes nothing" now holds that papers are not pulled
+  again (it was "the canvas count wins"); `studyPlaces` lost one test
+  and its mappings changed; `studyPane` 8c-8e moved onto the record;
+  `studyPlanView`'s header views. `studyPapersRecord`: a guide is added
+  to the one before (it took its place, `9719a837`), the Units-in-Trash
+  test (`87051954`), the export test expects a message and Open
+  Database (`baf21af0`), the item labels (`1cce4390`). `studyPapers`'s
+  export test by paper id (`ccf38c4d`). `studyDayModel` (75 min, was
+  90) and `studyRecord` (90, was 120) for the one week's-done rule
+  (`2305e5ca`); `studyReplanModel`'s week words changed and changed
+  back (`f9d1138e`, `2305e5ca`); three `studyPlanView` tests in the fix
+  round; `studyPane`'s command count 58 to 60. Probes retired with the
+  surfaces they tested (`e71361f3`; `b1d23830` syllabus C1-C9 and D2;
+  `c650f276` intake A1; `2f37153e` getting-around, 78 checks to 58);
+  re-based: the Home acceptance setup (`7dbf7b2b`) and the walk
+  (`246e07c9`).
+- Only his machine can show: his real subject carried once, his
+  Questions database with its own columns, and Papers at his window.
+
 **Piece 4 shipped: Doors, 2026-12-07.** Commits `91659afc` and the
 review's fixes `ba9345d3` (the acceptance probe `53e7639f`, written
 before the build).
@@ -3305,6 +3423,76 @@ before the build).
   are). Study still calls Flashcards' Add Cards command by name, from
   before this piece (`70-integration.js`, guarded by a check that the
   command exists).
+
+**Piece 5 shipped: Planner both ways, 2026-12-07.** Commits
+`50072511`, `b53a7590`, `3df83cb8` (the build) and the review's fixes
+`796b7b46` (the acceptance probe `fa44d538`, written before the build:
+7 ok, 30 failing).
+- What he gets. Plan Settings… has "Time off from calendar" (None and
+  his calendars; hidden when no calendar tool is on). All-day events of
+  the chosen calendar become days off, listed in Time off "From
+  <calendar>" and said on the day line ", from <calendar>"; timed
+  events and other calendars are not time off. Study moves nothing for
+  them on its own: on Plan's Time off, a calendar day off on which
+  Study's own tasks fall has Move Its Tasks…; it shows where those
+  tasks would go (his stay), then Move Tasks, with Undo on Plan (the
+  move and Undo are unit-tested at the record; the dialog is read in
+  code only). Study writes one all-day
+  event a study day into Planner, "Study: <papers>", kept in step with
+  moves and days off, in its own calendar; its event has "Open in
+  Study", which opens that day on Plan. Study's events never go to
+  Google (they sit in a local calendar and carry an `owner:` source;
+  the sync pushes only events of a synced calendar with no source or
+  its own; unit-tested, never against Google). Study off: its events leave Planner's views at once and come
+  back undoubled. Planner off: no choice is shown and Study writes
+  nothing; on again, its events catch up.
+- The seam. A core point, `src/services/calendarSources.ts`, reached by
+  `calendar.getRegistry`: sources (`listBusy` with an optional filter
+  of calendars, all-day only and an owner to leave out, `listCalendars`),
+  entries put by an owner (replace-all by source id, kept for a source
+  that turns on later), openers. It names no tool; typed in parallx.d.ts
+  and in the authoring guide §4.11c2. Planner registers into it and
+  shows "Open in <tool>" when an opener exists. Study's older day
+  counts in Planner (`registerDayLoadProvider` through Planner's own
+  registry, where Study names Planner) are still in place, so Planner
+  takes Study's days by two routes.
+- How it was checked. `study-planner-acceptance`, unedited, 37 of 37
+  reported by the builder and again by the fixer after `796b7b46`;
+  Plan, Home and doors probes reported 86 of 86, 49 of 49 and 28 of 28
+  before the merge (no run record kept for any of these); typecheck,
+  build, full unit suite (new: `calendarSources`,
+  `plannerCalendarSource` on real sqlite with Planner's migrations,
+  `studyCalendar`, a `studyPlanView` case). Three reviewers
+  who did not see the build, then a skeptic: no modularity breach; two
+  reproduced findings fixed in `796b7b46`: Planner's 500-event cap
+  could drop days off near the exam (the filter now runs before any
+  cap, and a busy read has none), and a calendar day off's row on Plan
+  squeezed the break's name to nothing at about 720 to 760 px (checked
+  after the fix at 720, 760 and 900 px in headless Chromium, not in the
+  app). Touch drags ok and the keyboard audit reached Planner, its
+  calendar view and its dialogs with 0 problems but did not finish (cut
+  off twice): reported by the builder, no output kept. Changed:
+  `studyPane`'s command count 60 to 62 (two new hidden Study
+  commands), `referenceDocs` lists the new command file,
+  `plannerCalendarSource`'s setup builds Planner's data with entries
+  (no assertion changed).
+- Decided, his to overrule. Only all-day events of one chosen calendar
+  are time off. A day off gets no Study event. Study's events live in
+  their own Planner calendar.
+- Reported and left. A Study event he edits or deletes in Planner's
+  Edit Event form comes back the next time Study writes its days, and
+  the form does not say so. Turning Planner off and on while Study is
+  writing can leave a day twice (seen at the data layer only). Study's
+  dates use the machine's time zone, Planner's the app's Time Zone
+  setting: they differ only if he sets that unlike Windows'. While no
+  calendar tool is on, Study still schedules a read and a write on
+  every change to its record; both stop at once. `planner.openEntry`
+  is registered but declared in no manifest. "Move Its Tasks…" is
+  named "Move the tasks of <break>…", which voice control will not
+  match; Plan Settings shows a double gap when no calendar tool is on;
+  after Open in Study, focus is not put on the day.
+- Only his machine can show: his Google calendars through Planner, and
+  a plan of months against his real calendar.
 
 ### The companion: the core of autonomy
 

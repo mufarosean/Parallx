@@ -36,6 +36,29 @@ export interface ICalendarBusy {
   readonly owner?: string;
 }
 
+/**
+ * Which busy events a reader wants. A source filters by it before any limit of
+ * its own, so what comes back is every event over the stretch that matches;
+ * the registry holds each source's answer to it as well.
+ */
+export interface ICalendarBusyFilter {
+  /** Only events of these calendars (an empty list matches none). */
+  readonly calendarIds?: readonly string[];
+  /** Only all-day events. */
+  readonly allDayOnly?: boolean;
+  /** Not the entries this owner put (a tool leaving out its own days). */
+  readonly exceptOwner?: string;
+}
+
+/** Whether a busy event is one the filter wants. */
+export function calendarBusyMatches(e: ICalendarBusy, filter?: ICalendarBusyFilter): boolean {
+  if (!filter) return true;
+  if (filter.calendarIds && !filter.calendarIds.includes(e.calendarId)) return false;
+  if (filter.allDayOnly && !e.allDay) return false;
+  if (filter.exceptOwner && e.owner === filter.exceptOwner) return false;
+  return true;
+}
+
 /** A calendar a person keeps; `owner` is set on one a source keeps for a tool's entries. */
 export interface ICalendarInfo {
   readonly id: string;
@@ -65,7 +88,8 @@ export interface ICalendarOpener {
 export interface ICalendarSource {
   readonly id: string;
   readonly name: string;
-  listBusy(fromMs: number, toMs: number): Promise<readonly ICalendarBusy[]>;
+  /** Every event overlapping [fromMs, toMs] that the filter wants: filtered first, never cut short. */
+  listBusy(fromMs: number, toMs: number, filter?: ICalendarBusyFilter): Promise<readonly ICalendarBusy[]>;
   listCalendars(): Promise<readonly ICalendarInfo[]>;
   /** Replace every entry of `owner` with these (matched by sourceId); `label` names the owner. */
   putEntries(owner: string, label: string, entries: readonly ICalendarEntry[]): Promise<void>;
@@ -78,8 +102,8 @@ export interface ICalendarRegistry {
   registerSource(source: ICalendarSource): IDisposable;
   /** Whether any calendar is there to read or write. */
   hasSource(): boolean;
-  /** Every source's events overlapping [fromMs, toMs]. */
-  listBusy(fromMs: number, toMs: number): Promise<ICalendarBusy[]>;
+  /** Every source's events overlapping [fromMs, toMs], all of them, or those the filter wants. */
+  listBusy(fromMs: number, toMs: number, filter?: ICalendarBusyFilter): Promise<ICalendarBusy[]>;
   listCalendars(): Promise<ICalendarInfo[]>;
   /** Replace-all: `entries` is the owner's whole set. Kept for a source that comes later. */
   putEntries(owner: string, entries: readonly ICalendarEntry[]): Promise<void>;
@@ -131,7 +155,10 @@ export function createCalendarRegistry(): ICalendarRegistry {
       });
     },
     hasSource: () => sources.size > 0,
-    listBusy: (fromMs, toMs) => gather((s) => s.listBusy(fromMs, toMs)),
+    listBusy: async (fromMs, toMs, filter) => {
+      const busy = await gather((s) => s.listBusy(fromMs, toMs, filter));
+      return filter ? busy.filter((e) => e && calendarBusyMatches(e, filter)) : busy;
+    },
     listCalendars: () => gather((s) => s.listCalendars()),
     async putEntries(owner, entries) {
       if (!ownerOk(owner)) throw new Error('[calendarSources] Entries need an owner.');
