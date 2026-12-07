@@ -450,13 +450,17 @@ function installHelpers() {
       }
       return hits[0] || null;
     },
-    /** The tick of the row that holds `title`: whether it is checked. */
+    /** The tick of the row that holds `title`: whether it is checked. Home draws its tick as a
+     *  toggle button named by the task (aria-pressed), so that counts as a tick when its name
+     *  starts with the title; a checkbox counts as before. */
     ticked(title, titles) {
-      for (const n of pane().querySelectorAll('[role="checkbox"], input[type="checkbox"]')) {
+      for (const n of pane().querySelectorAll('[role="checkbox"], input[type="checkbox"], button[aria-pressed], [role="button"][aria-pressed]')) {
         if (!shown(n)) continue;
+        const toggle = n.hasAttribute('aria-pressed') && n.getAttribute('role') !== 'checkbox' && n.type !== 'checkbox';
+        if (toggle && !accName(n).startsWith(title)) continue;
         for (let a = n.parentElement; a && a !== document.body; a = a.parentElement) {
           const t = norm(a.textContent); const has = titles.filter((x) => t.includes(x));
-          if (has.length === 1) { if (has[0] === title) return n.getAttribute('aria-checked') === 'true' || n.checked === true; break; }
+          if (has.length === 1) { if (has[0] === title) return toggle ? n.getAttribute('aria-pressed') === 'true' : (n.getAttribute('aria-checked') === 'true' || n.checked === true); break; }
           if (has.length > 1) break;
         }
       }
