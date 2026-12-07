@@ -3239,6 +3239,43 @@ review's fixes).
 - Only his machine can show: his own plan carried into the record, and
   how Plan reads at his window size.
 
+**Piece 4 shipped: Doors, 2026-12-07.** Commit `91659afc` (the
+acceptance probe `53e7639f`, written before the build).
+- What he gets. A paper's doors on Papers and on Home are every tool
+  with work of that paper's, labelled by the tool's own name, with the
+  tool's own figure ("Cards 2 due · 1 new of 4", "Problems 0 of 4
+  rated", "Recipes 2 recipes"). A quiz he saved on a paper is listed
+  after its door and opens where he left it. Cards opens Flashcards'
+  study of that paper's cards only; Problems makes a new quiz on the
+  paper (kept as the paper's); Recipes opens the Problem Bank on the
+  paper's recipes. Tie to This Paper… (Papers, a paper's actions and
+  More) offers every group the tools hold, those on no paper first, and
+  ties one by the keys, with Undo; a tie wins over the names. Home: every
+  task not ticked whose work opens has Start (the next one's primary),
+  so the day's cards after its reading start where they are. A tool
+  turned off takes its doors at once; on again, they come back.
+- The seam. `figure(groups)`, `saved(groups)`, and `openWork` with
+  'items', 'new' and 'saved' (`id`), in progressProviders.ts, parallx.d.ts
+  and the authoring guide. Study calls no Flashcards or Worksheets
+  command. Worksheets keeps a quiz's paper (migration 021) and registers
+  Recipes as a second provider. Fixed on the way: Worksheets' quiz threw
+  "worksheet.sheet.rating registered twice" (each staged problem is now
+  its own surface), and the core quick pick's Enter also pressed the
+  button focus returned to, reopening the pick.
+- How it was checked. `study-doors-acceptance` 28 of 28 (8 before);
+  the papers, home and plan record probes 52, 49 and 86, all ok;
+  typecheck, build, the full unit suite. Touch drags all ok. The
+  keyboard audit ran 137 screens with 0 problems, Study's among them,
+  and was cut at 15 minutes before its end. Unit tests added: `studyDoors`, `worksheetDoors`,
+  `flashcardsDoors`, one case in `notificationA11y`. No test changed.
+- Decided, his to overrule. Matching stays live and ties are by hand
+  only (nothing is tied for him). The Problems door makes a new quiz on
+  the whole paper; Recipes opens the Bank rather than a list of its own.
+  Saved quizzes are listed beside the door, not inside a menu.
+- Reported and left. Untie is only through the same picker ("Untie …");
+  a door over several tags opens Flashcards on the first; no reviewers
+  who did not see the build have reviewed it yet.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
