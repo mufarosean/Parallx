@@ -557,6 +557,10 @@ async function pressNext(S, stem) {
 /** Open a session from its row in the Study sidebar. */
 async function reopenSession(S, id) {
   must(await showStudySidebar(S), 'the Study sidebar');
+  // The row is scrolled into view first, as a person scrolls the column: below Study's other sections it can sit under
+  // the sidebar's footer, where a press at its place lands on the footer instead.
+  await S.page.evaluate((id) => { const r = document.querySelector(`.st-sb__it--session[data-session-id="${id}"]`); if (r) r.scrollIntoView({ block: 'center' }); }, id);
+  await sleep(300);
   const row = await until(() => S.press('sidebar', /./, `.st-sb__it--session[data-session-id="${id}"]`), 6000);
   must(row, `the session's row in the sidebar (data-session-id ${id})`);
   return waitCard(S, 12_000);

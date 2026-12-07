@@ -3150,6 +3150,70 @@ build), `9e300f37` (the record and its import), `26003e2e`, `a3925e72`
   once; the old pages are left as they were), and how Home reads at his
   window size.
 
+**Piece 2 shipped: Plan and New Plan on Study's record, 2026-12-07.**
+Commits `79988064` (the acceptance probe, seen to fail before the
+build), `2071c872`, `adb90c02` (kit: a dialog), `300a1617`, `57bf277e`
+(round one); `733be391` (round two's checks, before its build),
+`b0cc17a4` to `f5bf29bc`, `81295011` (round two); `54123a3e` (the
+review's fixes).
+
+- What is there. Plan: the weeks grouped under their phases, each with
+  its papers and done of planned hours; an open week as Home's day
+  strip; a day's hours, Day off, a paper put on a day, Add Task; time
+  off; the whole plan's spare hours; Plan Settings… (hours of each
+  weekday, exam date, time off). Replan… is the only thing that moves
+  Study's tasks: a preview first, plan order kept, nothing of his
+  moved, Undo after (also after a restart). Add Break… shows where its
+  days' tasks would go, then sends them on Add, with one Undo. New
+  Plan…: hours of each weekday, exam and start in the kit's date field,
+  time off, the papers' order by drag or keys, a preview of the weeks,
+  then Create; no canvas page. Home and Plan share one header with the
+  views; your tasks and days show a pin and "placed by you"; moves,
+  Replan, Undo and breaks are announced.
+- How it was checked. `tests/probes/study-plan-record-acceptance.mjs`,
+  86 of 86 on the real app (twice); the Home probe 49 of 49; the Home
+  keys probe 0 problems. Typecheck, build, full unit suite. Two rounds
+  of three reviewers and a skeptic: round one found the build thinner
+  than the drawing, which became round two; round two's four
+  reproduced findings were fixed. Keyboard audit on Plan, New Plan,
+  Plan Settings…, Add Break and Replan, dark and light: 0 problems.
+  Touch: a task moved by finger, papers reordered by finger. Visual
+  consistency: nothing found on Plan.
+- Decided, his to overrule. Add Break moves Study's tasks off its days
+  on Add (after showing where). New Plan is a wide dialog with its
+  preview below, not the Plan screen. Enter in New Plan's name field
+  creates the plan; in an hours field it only sets the number. Past
+  days can be given hours; tasks cannot be moved or dropped onto them.
+  No Quizzes phase (it would name another tool).
+- Reported and left. Undo can return a task he ticked since to its old
+  day (still ticked); a second change inside an Undo notice's life is
+  what that notice undoes; Settings accept zero hours or a past exam;
+  Cancel during New Plan's first seconds still makes the plan; Plan
+  says time off, spare hours and Replan… both on the page and in
+  Settings, where the drawing has one panel. Being fixed with piece 3:
+  the cut header title, two week figures that disagree, the preview's
+  rounding and possibly missing last week, plurals, US-style dates,
+  and the narrow layout.
+- Checks changed, each for its reason. Deleted with the old plan:
+  `study-plan-acceptance`, `study-plan-tab-probe`,
+  `study-placing-acceptance`, `study-phases-acceptance`,
+  `study-breaks-acceptance` (their surviving behaviour is in the new
+  probe); `coverage-quizzes-acceptance` run 2 and `study-walk` 7.1, 7.2,
+  9.1 (the old sheet). Unit tests: `studyPlanBreaks` and
+  `studyPlanPhases` deleted with the old sheet; `studyPlans` (6) and
+  `studyWalkModel` (6) lost the old sheet's refusals and sums;
+  `studyPane` lost scenario 17 (the old plan tab); two
+  `studyPlanRules` cases that asserted out-of-order placement now
+  assert plan order. The acceptance probe was edited after the build
+  three times, by its verifier, never to pass: E1 and E5 follow the
+  agreed text for Add Break; four click and scroll faults in the
+  probe itself; the week line counts the hours left (the agreed
+  reading). The Home probe's setup was re-based on New Plan's dialog;
+  its two checks on an imported plan's pages in the Trash were put
+  back as a run on an old canvas plan.
+- Only his machine can show: his own plan carried into the record, and
+  how Plan reads at his window size.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
