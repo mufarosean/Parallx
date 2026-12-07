@@ -157,26 +157,50 @@ async function stCmdAttachQuestions(arg, dbId) {
     if (!pick) return false;
     id = pick.id;
   }
-  const info = await door.get(id).catch(() => null);
-  if (!info || info.trashed) { await _api.window.showInformationMessage('That database cannot be read: it is gone or in the Trash.'); return false; }
-  const guess = stSubjectGuessMapping(info.columns || []);
+  const got = await stAttachQuestionsTo(s.id, id, null);
+  if (got.error) { await _api.window.showInformationMessage(got.error); return false; }
+  await _api.window.showInformationMessage(`${got.title} attached to ${s.name}: ${got.n} ${got.n === 1 ? 'question' : 'questions'}${got.read.length ? `, ${got.read.join(', ')}` : ''}. New rows come in as questions; nothing is written to it.`);
+  return true;
+}
+
+/** Whether database `id` can be read as a subject's questions: '' when it can, else why not. */
+async function stQuestionsDbProblem(id) {
+  const door = stSubjectDoor();
+  if (!door) return 'Databases cannot be read here: the canvas is not running.';
+  const info = await door.get(String(id)).catch(() => null);
+  return !info || info.trashed ? 'That database cannot be read: it is gone or in the Trash.' : '';
+}
+
+/**
+ * Database `id` becomes where subject `subjectId`'s questions come from
+ * (Attach Questions Database…, and New Subject given one). `names`: the
+ * column standing for each role, by name, as New Subject's sheet mapped them
+ * ('' for one not used); null to read them as the sheet would guess. Its rows
+ * come in, its counts are carried once, and it is heard from now on.
+ * Returns { title, n, read } (read: "answer from Model Answer", …), or { error }.
+ */
+async function stAttachQuestionsTo(subjectId, id, names) {
+  const door = stSubjectDoor();
+  const problem = await stQuestionsDbProblem(id);
+  if (problem) return { error: problem };
+  const info = await door.get(String(id));
+  const columns = info.columns || [];
+  const chosen = names && typeof names === 'object' ? names : stSubjectGuessMapping(columns);
   const mapping = {};
   for (const role of ST_SUBJECT_ROLES) {
-    const c = guess[role] ? (info.columns || []).find((x) => x.name === guess[role]) : null;
+    const c = chosen[role] ? columns.find((x) => x.name === chosen[role] && x.type !== 'title') : null;
     if (c) mapping[role] = { id: c.id, name: c.name };
   }
-  await db.run('UPDATE st_subjects SET questions_db = ?, mapping_json = ?, questions_at = 0 WHERE id = ?', [id, stJsonCol(mapping, '{}'), s.id]);
+  await db.run('UPDATE st_subjects SET questions_db = ?, mapping_json = ?, questions_at = 0 WHERE id = ?', [String(id), stJsonCol(mapping, '{}'), Number(subjectId)]);
   await stSubjectsLoad();
-  const subject = (_stSubjectList.find((x) => x.id === s.id)) || null;
-  if (!subject) return false;
+  const subject = (_stSubjectList.find((x) => x.id === Number(subjectId))) || null;
+  if (!subject) return { error: 'That subject is no longer in Study.' };
   const token = stActivation();
   await stRecQuestionsFollow(subject, token);
   await stRecImportQuestions(subject, token);
   await stRecQuestionsHear(token);
-  const n = (await db.get('SELECT COUNT(*) AS n FROM st_questions WHERE provider_id = ?', [stSubjectProviderId(s.id)])).n;
-  const read = ST_SUBJECT_ROLES.filter((r) => mapping[r]).map((r) => `${ST_SUBJECT_ROLE_LABELS[r].toLowerCase()} from ${mapping[r].name}`);
+  const n = Number((await db.get('SELECT COUNT(*) AS n FROM st_questions WHERE provider_id = ?', [stSubjectProviderId(subject.id)])).n) || 0;
   _emitDataChanged();
   stRecordChanged('questions');
-  await _api.window.showInformationMessage(`${info.title || 'The database'} attached to ${s.name}: ${n} ${Number(n) === 1 ? 'question' : 'questions'}${read.length ? `, ${read.join(', ')}` : ''}. New rows come in as questions; nothing is written to it.`);
-  return true;
+  return { title: String(info.title || 'The database'), n, read: ST_SUBJECT_ROLES.filter((r) => mapping[r]).map((r) => `${ST_SUBJECT_ROLE_LABELS[r].toLowerCase()} from ${mapping[r].name}`) };
 }

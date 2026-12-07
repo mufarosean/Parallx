@@ -142,7 +142,7 @@ async function stCmdNewSubject(arg) {
     return stOpenPane({ view: 'newSubject' });
   }
   if (_stSubjectSheet && arg === _stSubjectSheet.form) return _stSubjectSheet.create();
-  return stCreateSubjectRecord({ name: arg.name, folder: arg.folder });
+  return stCreateSubjectRecord({ name: arg.name, folder: arg.folder, questionsDb: arg.questions || '', mapping: arg.mapping || null });
 }
 
 function registerSubjectCommands(context) {
@@ -196,9 +196,11 @@ async function stWorkspaceFolders() {
 async function renderNewSubject(host, route, ctx) {
   const workspaceFolders = await stWorkspaceFolders();
   const documents = await stWorkspaceDocuments();
+  const door = stSubjectDoor();
+  const databases = door ? ((await Promise.resolve(door.list()).catch(() => [])) || []).filter((d) => d && d.id && !d.trashed) : [];
   if (ctx.disposed()) return;
   // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folders: [], busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
+  const st = { name: '', folders: [], questions: '', mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
   const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
     removeFolder: async (f) => {
       const i = st.folders.indexOf(f);
@@ -428,6 +430,43 @@ async function renderNewSubject(host, route, ctx) {
     }
   }
 
+  // Questions: one of his databases, read one way in (never written to); which of its columns stands for what, each a choice.
+  const mapHost = _api.ui.createBlock(bd, 'div', { className: 'st-subj__map' });
+  mapHost.hidden = true;
+  let mapSelects = [];
+  const clearMap = () => { for (const s of mapSelects) s.dispose(); mapSelects = []; mapHost.replaceChildren(); mapHost.hidden = true; };
+  ctx.add({ dispose: () => { for (const s of mapSelects) s.dispose(); } });
+  if (databases.length) {
+    const qCell = field('Questions', { hint: 'Optional. A database of yours, a row a question. Study reads it and brings in rows you add later; nothing is written to it.' });
+    bd.appendChild(mapHost);
+    const qSel = _api.ui.createSelect(qCell, { id: 'study.subject.questions', label: 'Questions', items: [{ value: '', label: 'None' }, ...databases.map((d) => ({ value: String(d.id), label: String(d.title || 'Untitled') }))], value: '', onChange: (v) => void chooseQuestions(v) });
+    ctx.add(qSel);
+  }
+  async function chooseQuestions(id) {
+    st.questions = id;
+    st.mapping = null;
+    clearMap();
+    say('');
+    if (!id) return;
+    const info = await Promise.resolve(door.get(id)).catch(() => null);
+    if (ctx.disposed() || st.questions !== id) return;
+    if (!info || info.trashed) { say('That database cannot be read: it is gone or in the Trash.'); return; }
+    const columns = (info.columns || []).filter((c) => c.type !== 'title');
+    st.mapping = stSubjectGuessMapping(info.columns || []);
+    const head = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__maphd' });
+    _api.ui.createBlock(head, 'span', { className: 'st-subj__mapt', text: 'Its columns' });
+    _api.ui.createBlock(head, 'span', { className: 'st-subj__hint', text: 'Each row\'s title is the question. Choose what each column stands for.' });
+    const grid = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__grid' });
+    const items = [{ value: '', label: 'Not used' }, ...columns.map((c) => ({ value: c.name, label: c.name }))];
+    for (const role of ST_SUBJECT_ROLES) {
+      const pair = _api.ui.createBlock(grid, 'div', { className: 'st-subj__pair' });
+      _api.ui.createBlock(pair, 'span', { className: 'st-row__lab', text: ST_SUBJECT_ROLE_LABELS[role] });
+      mapSelects.push(_api.ui.createSelect(pair, { id: `study.subject.map.${role}`, label: ST_SUBJECT_ROLE_LABELS[role], items, value: st.mapping[role] || '',
+        onChange: (v) => { st.mapping[role] = v; say(''); } }));
+    }
+    mapHost.hidden = false;
+  }
+
   // Footer: what is wrong (when something is), Cancel, Create.
   const ft = _api.ui.createBlock(sheet, 'div', { className: 'st-sheet__ft' });
   const problem = _api.ui.createBlock(ft, 'div', { className: 'st-subj__problem', attrs: { role: 'alert' } });
@@ -442,12 +481,19 @@ async function renderNewSubject(host, route, ctx) {
     if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
     if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
     if (st.placing) { say('The folders are still being read. Try again in a moment.'); return; }
+    if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
+    if (st.mapping) {
+      const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);
+      const twice = picked.find((c, i) => picked.indexOf(c) !== i);
+      if (twice) { say(`${twice} is chosen twice. A column can stand for one thing.`); return; }
+    }
     st.busy = true;
     createBtn.disabled = true;
     say('');
     try {
       const subject = await stCreateSubjectRecord({ name: title, folder: st.folders[0] || '',
-        syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null });
+        syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null,
+        questionsDb: st.questions, mapping: st.questions ? st.mapping : null });
       st.made = true;
       await ctx.closeTab();
       // What was made, on screen: the subject's papers.

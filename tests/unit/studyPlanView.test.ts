@@ -12,7 +12,7 @@ import { createUiApi } from '../../src/api/bridges/uiBridge';
 import { installKitCommands, createSurface } from '../../src/ui/kit';
 import { closeDialogCommand } from '../../src/commands/viewCommands';
 
-const NAMES = ['__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
+const NAMES = ['__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stPapersWholeName', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
 const TODAY = '2027-01-06';
 type Any = any;
 
@@ -823,7 +823,7 @@ describe('Papers, drawn with the kit', () => {
     const items = Array.from(host.querySelectorAll<HTMLElement>('.st-papers__item'));
     // Each named by itself, what it is said beside it (the doors stay the only controls named Guide).
     expect(items.map((li) => [text(li.querySelector('.st-papers__itemkind')), text(li.querySelector('button'))])).toEqual([['Guide', 'Clark summary'], ['Guide', 'Clark guide']]);
-    expect(items.map((li) => li.querySelectorAll('button')[1]?.getAttribute('aria-label'))).toEqual(['Take Clark summary off Clark (2003)', 'Take Clark guide off Clark (2003)']);
+    expect(items.map((li) => li.querySelectorAll('button')[1]?.getAttribute('aria-label'))).toEqual(['Remove Clark summary from Clark (2003)', 'Remove Clark guide from Clark (2003)']);
   });
 
   it('offers on a whole-exam file what the tools that are on offer for it, through api.fileActions alone, and runs the one chosen', async () => {
@@ -844,6 +844,19 @@ describe('Papers, drawn with the kit', () => {
     items[1].onSelect();
     await waitFor(() => ran.length === 1, 'the offer run');
     expect(ran).toEqual(['Workbook.pdf']);
+  });
+
+  it('tells apart two whole-exam files of one name (the cookbook as a workbook and as a PDF) by their kind, in the name and by the icon', async () => {
+    const s = await study();
+    s.sql.prepare("INSERT INTO st_paper_files (id, subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (51, 1, 0, 'recipes', 'Exam 7/Exam 7 Cookbook.xlsx', '', 'Exam 7 Cookbook.xlsx', 0, 0), (52, 1, 0, 'recipes', 'Exam 7/Exam 7 Cookbook.pdf', '', 'Exam 7 Cookbook.pdf', 0, 1), (53, 1, 0, 'other', 'Exam 7/Syllabus.pdf', '', 'Syllabus.pdf', 0, 2)").run();
+    const host = await s.mount('papers');
+    await waitFor(() => !!host.querySelector('.st-papers__whole:not([hidden])'), 'the whole exam');
+    const file = (id: number) => host.querySelector<HTMLElement>(`[data-px-id="study.papers.file.${id}"]`)!;
+    expect([51, 52, 53].map((id) => text(file(id)))).toEqual(['Exam 7 Cookbook (XLSX)', 'Exam 7 Cookbook (PDF)', 'Syllabus']);
+    const icon = (id: number) => file(id).querySelector('svg')?.outerHTML ?? '';
+    expect(icon(51)).not.toEqual(icon(52));
+    expect(s.S.stPapersWholeName({ id: 51, path: 'x/Exam 7 Cookbook.xlsx', label: 'Exam 7 Cookbook.xlsx' }, [{ id: 51, path: 'x/Exam 7 Cookbook.xlsx', label: 'Exam 7 Cookbook.xlsx' }, { id: 52, path: 'x/Exam 7 Cookbook.pdf', label: 'Exam 7 Cookbook.pdf' }]))
+      .toEqual({ name: 'Exam 7 Cookbook (XLSX)', icon: 'file-spreadsheet' });
   });
 
   it('the keys move a paper: Alt+ArrowUp on Clark puts it first, on the record and on the page', async () => {

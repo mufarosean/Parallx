@@ -263,6 +263,23 @@ async function stPapersOpenFile(fileId) {
   return opened;
 }
 
+/** The kinds of file a whole-exam file's icon tells by sight (by its extension). */
+const ST_PAPERS_SHEET_EXTS = new Set(['xlsx', 'xlsm', 'xls', 'csv', 'ods']);
+
+/**
+ * A whole-exam file's name on Papers and its icon: the name without its
+ * extension, unless another of `files` has the same one (the cookbook as a
+ * workbook and as a PDF): then its kind is said too, "Exam 7 Cookbook (XLSX)".
+ * A spreadsheet shows a sheet's icon, anything else a page's.
+ */
+function stPapersWholeName(f, files) {
+  const base = (x) => x.label || String(x.path).split('/').pop();
+  const stem = stUnitStem(base(f));
+  const ext = stMaterialExt(base(f));
+  const twin = (files || []).some((o) => o !== f && o.id !== f.id && stSubjectSameName(stUnitStem(base(o)), stem));
+  return { name: twin && ext ? `${stem} (${ext.toUpperCase()})` : stem, icon: ST_PAPERS_SHEET_EXTS.has(ext) ? 'file-spreadsheet' : 'file-text' };
+}
+
 /** A whole-exam file of the record as the tools' file offers take it: { path (absolute), name, kind }. */
 function stPapersWholeFile(f) {
   return { path: stSubjectFolderPath(f.path), name: f.label || String(f.path).split('/').pop(), ...(f.kind && f.kind !== 'other' ? { kind: f.kind } : {}) };
@@ -545,7 +562,7 @@ async function renderPapers(host, route, ctx) {
         const name = it.key === 'notes' ? 'Main notes page' : stUnitStem(it.label);
         block(li, 'st-papers__itemkind', { tag: 'span', text: word });
         ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name} (${word.toLowerCase()}).`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
-        ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Take ${name} off ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
+        ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Remove ${name} from ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
       }
     }
     const guide = files.find((f) => f.kind === 'guide' && f.path);
@@ -567,16 +584,17 @@ async function renderPapers(host, route, ctx) {
     if (!files.length) return;
     block(whole, 'st-papers__h', { text: 'For the whole exam', attrs: { role: 'heading', 'aria-level': '2' } });
     const row = block(whole, 'st-papers__wholefiles');
-    for (const f of files) {
-      const name = stUnitStem(f.label || f.path.split('/').pop());
+    const named = files.map((f) => stPapersWholeName(f, files));
+    files.forEach((f, i) => {
+      const { name, icon } = named[i];
       const one = block(row, 'st-papers__wholeitem');
-      ui.createButton(one, { id: `study.papers.file.${f.id}`, label: name, icon: 'file-text', kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
+      ui.createButton(one, { id: `study.papers.file.${f.id}`, label: name, icon, kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
       // What the tools that are on offer for it ("Import into …"), in its menu.
       if (stWholeFileActions(stPapersWholeFile(f)).length) {
         const more = ui.createIconButton(one, { id: `study.papers.filemore.${f.id}`, icon: 'ellipsis', title: `More Actions for ${name}`, size: 'sm', command: 'study.papers.fileMenu', args: [f.id] });
         more.setAttribute('aria-haspopup', 'menu');
       }
-    }
+    });
   };
 
   // ── Drawing ──

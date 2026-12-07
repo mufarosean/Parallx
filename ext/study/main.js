@@ -7811,28 +7811,52 @@ async function stCmdAttachQuestions(arg, dbId) {
     if (!pick) return false;
     id = pick.id;
   }
-  const info = await door.get(id).catch(() => null);
-  if (!info || info.trashed) { await _api.window.showInformationMessage('That database cannot be read: it is gone or in the Trash.'); return false; }
-  const guess = stSubjectGuessMapping(info.columns || []);
+  const got = await stAttachQuestionsTo(s.id, id, null);
+  if (got.error) { await _api.window.showInformationMessage(got.error); return false; }
+  await _api.window.showInformationMessage(`${got.title} attached to ${s.name}: ${got.n} ${got.n === 1 ? 'question' : 'questions'}${got.read.length ? `, ${got.read.join(', ')}` : ''}. New rows come in as questions; nothing is written to it.`);
+  return true;
+}
+
+/** Whether database `id` can be read as a subject's questions: '' when it can, else why not. */
+async function stQuestionsDbProblem(id) {
+  const door = stSubjectDoor();
+  if (!door) return 'Databases cannot be read here: the canvas is not running.';
+  const info = await door.get(String(id)).catch(() => null);
+  return !info || info.trashed ? 'That database cannot be read: it is gone or in the Trash.' : '';
+}
+
+/**
+ * Database `id` becomes where subject `subjectId`'s questions come from
+ * (Attach Questions Database…, and New Subject given one). `names`: the
+ * column standing for each role, by name, as New Subject's sheet mapped them
+ * ('' for one not used); null to read them as the sheet would guess. Its rows
+ * come in, its counts are carried once, and it is heard from now on.
+ * Returns { title, n, read } (read: "answer from Model Answer", …), or { error }.
+ */
+async function stAttachQuestionsTo(subjectId, id, names) {
+  const door = stSubjectDoor();
+  const problem = await stQuestionsDbProblem(id);
+  if (problem) return { error: problem };
+  const info = await door.get(String(id));
+  const columns = info.columns || [];
+  const chosen = names && typeof names === 'object' ? names : stSubjectGuessMapping(columns);
   const mapping = {};
   for (const role of ST_SUBJECT_ROLES) {
-    const c = guess[role] ? (info.columns || []).find((x) => x.name === guess[role]) : null;
+    const c = chosen[role] ? columns.find((x) => x.name === chosen[role] && x.type !== 'title') : null;
     if (c) mapping[role] = { id: c.id, name: c.name };
   }
-  await db.run('UPDATE st_subjects SET questions_db = ?, mapping_json = ?, questions_at = 0 WHERE id = ?', [id, stJsonCol(mapping, '{}'), s.id]);
+  await db.run('UPDATE st_subjects SET questions_db = ?, mapping_json = ?, questions_at = 0 WHERE id = ?', [String(id), stJsonCol(mapping, '{}'), Number(subjectId)]);
   await stSubjectsLoad();
-  const subject = (_stSubjectList.find((x) => x.id === s.id)) || null;
-  if (!subject) return false;
+  const subject = (_stSubjectList.find((x) => x.id === Number(subjectId))) || null;
+  if (!subject) return { error: 'That subject is no longer in Study.' };
   const token = stActivation();
   await stRecQuestionsFollow(subject, token);
   await stRecImportQuestions(subject, token);
   await stRecQuestionsHear(token);
-  const n = (await db.get('SELECT COUNT(*) AS n FROM st_questions WHERE provider_id = ?', [stSubjectProviderId(s.id)])).n;
-  const read = ST_SUBJECT_ROLES.filter((r) => mapping[r]).map((r) => `${ST_SUBJECT_ROLE_LABELS[r].toLowerCase()} from ${mapping[r].name}`);
+  const n = Number((await db.get('SELECT COUNT(*) AS n FROM st_questions WHERE provider_id = ?', [stSubjectProviderId(subject.id)])).n) || 0;
   _emitDataChanged();
   stRecordChanged('questions');
-  await _api.window.showInformationMessage(`${info.title || 'The database'} attached to ${s.name}: ${n} ${Number(n) === 1 ? 'question' : 'questions'}${read.length ? `, ${read.join(', ')}` : ''}. New rows come in as questions; nothing is written to it.`);
-  return true;
+  return { title: String(info.title || 'The database'), n, read: ST_SUBJECT_ROLES.filter((r) => mapping[r]).map((r) => `${ST_SUBJECT_ROLE_LABELS[r].toLowerCase()} from ${mapping[r].name}`) };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9158,11 +9182,17 @@ const ST_SUBJECT_WHOLE_KIND = { workbook: 'problems', cookbook: 'recipes', cards
  * with their sections, each paper's files as the sheet placed them, and the
  * whole exam's files (paper 0). Without a syllabus, a paper per subfolder or
  * file of the first materials folder. No canvas page and no database is made.
- * Returns the subject.
+ * Given `questionsDb` (one of his databases, a row a question) with
+ * `mapping` (its column for each role, by name; null to guess), its questions
+ * come from there, one way in (stAttachQuestionsTo). Returns the subject.
  */
-async function stCreateSubjectRecord({ name, folder = '', syllabus = null, syllabusPath = '', placed = null }) {
+async function stCreateSubjectRecord({ name, folder = '', syllabus = null, syllabusPath = '', placed = null, questionsDb = '', mapping = null }) {
   const title = String(name || '').trim();
   if (!title) throw new Error('Give the subject a name.');
+  // A database that cannot be read stops it before anything is made.
+  const qdb = String(questionsDb || '');
+  const problem = qdb ? await stQuestionsDbProblem(qdb) : '';
+  if (problem) throw new Error(problem);
   const bank = await stInsertBank({ name: title, kind: 'subject', providerId: '', count: 0 });
   const now = stNow();
   const res = await db.run('INSERT INTO st_subjects (name, sources_folder, bank_id, created_at, syllabus_path, imported_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -9199,6 +9229,10 @@ async function stCreateSubjectRecord({ name, folder = '', syllabus = null, sylla
   _emitDataChanged();
   // Each guide's pages, read from the PDF behind this (the Guide door says "p. 4 of 30").
   void stSubjectGuidePages(sid, guides);
+  if (qdb) {
+    const got = await stAttachQuestionsTo(sid, qdb, mapping && typeof mapping === 'object' ? mapping : null);
+    if (got.error) throw new Error(got.error);
+  }
   return stRowToSubject(await db.get('SELECT * FROM st_subjects WHERE id = ?', [sid]));
 }
 
@@ -18588,7 +18622,7 @@ async function stCmdNewSubject(arg) {
     return stOpenPane({ view: 'newSubject' });
   }
   if (_stSubjectSheet && arg === _stSubjectSheet.form) return _stSubjectSheet.create();
-  return stCreateSubjectRecord({ name: arg.name, folder: arg.folder });
+  return stCreateSubjectRecord({ name: arg.name, folder: arg.folder, questionsDb: arg.questions || '', mapping: arg.mapping || null });
 }
 
 function registerSubjectCommands(context) {
@@ -18642,9 +18676,11 @@ async function stWorkspaceFolders() {
 async function renderNewSubject(host, route, ctx) {
   const workspaceFolders = await stWorkspaceFolders();
   const documents = await stWorkspaceDocuments();
+  const door = stSubjectDoor();
+  const databases = door ? ((await Promise.resolve(door.list()).catch(() => [])) || []).filter((d) => d && d.id && !d.trashed) : [];
   if (ctx.disposed()) return;
   // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folders: [], busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
+  const st = { name: '', folders: [], questions: '', mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
   const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
     removeFolder: async (f) => {
       const i = st.folders.indexOf(f);
@@ -18874,6 +18910,43 @@ async function renderNewSubject(host, route, ctx) {
     }
   }
 
+  // Questions: one of his databases, read one way in (never written to); which of its columns stands for what, each a choice.
+  const mapHost = _api.ui.createBlock(bd, 'div', { className: 'st-subj__map' });
+  mapHost.hidden = true;
+  let mapSelects = [];
+  const clearMap = () => { for (const s of mapSelects) s.dispose(); mapSelects = []; mapHost.replaceChildren(); mapHost.hidden = true; };
+  ctx.add({ dispose: () => { for (const s of mapSelects) s.dispose(); } });
+  if (databases.length) {
+    const qCell = field('Questions', { hint: 'Optional. A database of yours, a row a question. Study reads it and brings in rows you add later; nothing is written to it.' });
+    bd.appendChild(mapHost);
+    const qSel = _api.ui.createSelect(qCell, { id: 'study.subject.questions', label: 'Questions', items: [{ value: '', label: 'None' }, ...databases.map((d) => ({ value: String(d.id), label: String(d.title || 'Untitled') }))], value: '', onChange: (v) => void chooseQuestions(v) });
+    ctx.add(qSel);
+  }
+  async function chooseQuestions(id) {
+    st.questions = id;
+    st.mapping = null;
+    clearMap();
+    say('');
+    if (!id) return;
+    const info = await Promise.resolve(door.get(id)).catch(() => null);
+    if (ctx.disposed() || st.questions !== id) return;
+    if (!info || info.trashed) { say('That database cannot be read: it is gone or in the Trash.'); return; }
+    const columns = (info.columns || []).filter((c) => c.type !== 'title');
+    st.mapping = stSubjectGuessMapping(info.columns || []);
+    const head = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__maphd' });
+    _api.ui.createBlock(head, 'span', { className: 'st-subj__mapt', text: 'Its columns' });
+    _api.ui.createBlock(head, 'span', { className: 'st-subj__hint', text: 'Each row\'s title is the question. Choose what each column stands for.' });
+    const grid = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__grid' });
+    const items = [{ value: '', label: 'Not used' }, ...columns.map((c) => ({ value: c.name, label: c.name }))];
+    for (const role of ST_SUBJECT_ROLES) {
+      const pair = _api.ui.createBlock(grid, 'div', { className: 'st-subj__pair' });
+      _api.ui.createBlock(pair, 'span', { className: 'st-row__lab', text: ST_SUBJECT_ROLE_LABELS[role] });
+      mapSelects.push(_api.ui.createSelect(pair, { id: `study.subject.map.${role}`, label: ST_SUBJECT_ROLE_LABELS[role], items, value: st.mapping[role] || '',
+        onChange: (v) => { st.mapping[role] = v; say(''); } }));
+    }
+    mapHost.hidden = false;
+  }
+
   // Footer: what is wrong (when something is), Cancel, Create.
   const ft = _api.ui.createBlock(sheet, 'div', { className: 'st-sheet__ft' });
   const problem = _api.ui.createBlock(ft, 'div', { className: 'st-subj__problem', attrs: { role: 'alert' } });
@@ -18888,12 +18961,19 @@ async function renderNewSubject(host, route, ctx) {
     if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
     if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
     if (st.placing) { say('The folders are still being read. Try again in a moment.'); return; }
+    if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
+    if (st.mapping) {
+      const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);
+      const twice = picked.find((c, i) => picked.indexOf(c) !== i);
+      if (twice) { say(`${twice} is chosen twice. A column can stand for one thing.`); return; }
+    }
     st.busy = true;
     createBtn.disabled = true;
     say('');
     try {
       const subject = await stCreateSubjectRecord({ name: title, folder: st.folders[0] || '',
-        syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null });
+        syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null,
+        questionsDb: st.questions, mapping: st.questions ? st.mapping : null });
       st.made = true;
       await ctx.closeTab();
       // What was made, on screen: the subject's papers.
@@ -19179,6 +19259,23 @@ async function stPapersOpenFile(fileId) {
   return opened;
 }
 
+/** The kinds of file a whole-exam file's icon tells by sight (by its extension). */
+const ST_PAPERS_SHEET_EXTS = new Set(['xlsx', 'xlsm', 'xls', 'csv', 'ods']);
+
+/**
+ * A whole-exam file's name on Papers and its icon: the name without its
+ * extension, unless another of `files` has the same one (the cookbook as a
+ * workbook and as a PDF): then its kind is said too, "Exam 7 Cookbook (XLSX)".
+ * A spreadsheet shows a sheet's icon, anything else a page's.
+ */
+function stPapersWholeName(f, files) {
+  const base = (x) => x.label || String(x.path).split('/').pop();
+  const stem = stUnitStem(base(f));
+  const ext = stMaterialExt(base(f));
+  const twin = (files || []).some((o) => o !== f && o.id !== f.id && stSubjectSameName(stUnitStem(base(o)), stem));
+  return { name: twin && ext ? `${stem} (${ext.toUpperCase()})` : stem, icon: ST_PAPERS_SHEET_EXTS.has(ext) ? 'file-spreadsheet' : 'file-text' };
+}
+
 /** A whole-exam file of the record as the tools' file offers take it: { path (absolute), name, kind }. */
 function stPapersWholeFile(f) {
   return { path: stSubjectFolderPath(f.path), name: f.label || String(f.path).split('/').pop(), ...(f.kind && f.kind !== 'other' ? { kind: f.kind } : {}) };
@@ -19461,7 +19558,7 @@ async function renderPapers(host, route, ctx) {
         const name = it.key === 'notes' ? 'Main notes page' : stUnitStem(it.label);
         block(li, 'st-papers__itemkind', { tag: 'span', text: word });
         ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name} (${word.toLowerCase()}).`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
-        ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Take ${name} off ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
+        ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Remove ${name} from ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
       }
     }
     const guide = files.find((f) => f.kind === 'guide' && f.path);
@@ -19483,16 +19580,17 @@ async function renderPapers(host, route, ctx) {
     if (!files.length) return;
     block(whole, 'st-papers__h', { text: 'For the whole exam', attrs: { role: 'heading', 'aria-level': '2' } });
     const row = block(whole, 'st-papers__wholefiles');
-    for (const f of files) {
-      const name = stUnitStem(f.label || f.path.split('/').pop());
+    const named = files.map((f) => stPapersWholeName(f, files));
+    files.forEach((f, i) => {
+      const { name, icon } = named[i];
       const one = block(row, 'st-papers__wholeitem');
-      ui.createButton(one, { id: `study.papers.file.${f.id}`, label: name, icon: 'file-text', kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
+      ui.createButton(one, { id: `study.papers.file.${f.id}`, label: name, icon, kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
       // What the tools that are on offer for it ("Import into …"), in its menu.
       if (stWholeFileActions(stPapersWholeFile(f)).length) {
         const more = ui.createIconButton(one, { id: `study.papers.filemore.${f.id}`, icon: 'ellipsis', title: `More Actions for ${name}`, size: 'sm', command: 'study.papers.fileMenu', args: [f.id] });
         more.setAttribute('aria-haspopup', 'menu');
       }
-    }
+    });
   };
 
   // ── Drawing ──
@@ -23045,7 +23143,7 @@ export const __testables = {
   // 18-day-model, 21-record, 21-record-import: Study's own record of papers, plans, days and tasks
   ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
   stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
-  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stRecQuestionsFollow, stCmdAttachQuestions, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
+  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stAttachQuestionsTo, stPapersWholeName, stRecQuestionsFollow, stCmdAttachQuestions, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
   stRecPlan, stRecPlans, stRecPlanOfSubject, stRecKeptRead, stPlansAll, stCmdOpenPlan, stRecDay, stRecDaySet, stRecDayClear,
   stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove, stRecTaskKeep, stRecTaskRestore,
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,

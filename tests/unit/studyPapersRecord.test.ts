@@ -33,7 +33,7 @@ const NAMES = [
   'stQuestionsReconcile', 'stInsertQuestions', 'stImportedToQuestion', 'stRecordImport', 'stActivation',
   'stPapersAdd', 'stPapersRename', 'stPapersRemove', 'stPapersMove', 'stPapersAttach', 'stPapersSetPages', 'stRecPapers', 'stRecPaperFiles',
   'stPapersAttachNotes', 'stPapersItems', 'stPapersOpenItem', 'stPapersDetach', 'stPaperMenuItems', 'stRecPaper',
-  'stExportPapers', 'stCmdExportToDatabase', 'stQuestionsTiePapers', 'stCmdAttachQuestions', 'stRecordImportReset',
+  'stExportPapers', 'stCmdExportToDatabase', 'stQuestionsTiePapers', 'stCmdAttachQuestions', 'stRecordImportReset', 'stCmdNewSubject',
 ];
 let live: Study | null = null;
 afterEach(() => { live?.stSubjectsReset(); live = null; });
@@ -455,6 +455,29 @@ describe('his Questions database, a source of questions, one way in', () => {
     await carry(h);
     expect(h.all('SELECT stem FROM st_questions ORDER BY id').map((r: any) => r.stem)).toEqual(['What is Mack\'s variance?', 'And Clark?']);
     expect(h.writes).toEqual([]);
+  });
+
+  it('New Subject given his Questions database and its columns: the subject\'s questions come from it under the columns he chose, rows he adds later come in, nothing is written to it', async () => {
+    const h = harness();
+    const mine = h.person.database('My Exam 7 Questions', [{ name: 'Model Answer', type: 'text' }, { name: 'Notes', type: 'text' }, { name: 'Tries', type: 'number' }], [
+      { title: 'What is Mack\'s variance?', values: { 'Model Answer': 'A1', Notes: 'see p. 4', Tries: 2 } },
+    ]);
+    // He chose Notes as the answer and left Tries unused: his choice, not the guess, is what is read.
+    const s = await h.S.stCmdNewSubject({ name: 'Exam 7', questions: mine.id, mapping: { answer: 'Notes', attempts: '' } });
+    expect(h.one('SELECT name, questions_db FROM st_subjects')).toEqual({ name: 'Exam 7', questions_db: mine.id });
+    expect(h.all('SELECT stem, answer, attempts FROM st_questions WHERE provider_id = ?', `subject:${s.id}`)).toEqual([{ stem: 'What is Mack\'s variance?', answer: 'see p. 4', attempts: 0 }]);
+    h.person.add(mine, 'And Clark?', { Notes: 'A2' });
+    await carry(h);
+    expect(h.all('SELECT stem, answer FROM st_questions ORDER BY id')).toEqual([{ stem: 'What is Mack\'s variance?', answer: 'see p. 4' }, { stem: 'And Clark?', answer: 'A2' }]);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('New Subject given a Questions database that cannot be read makes nothing and says why', async () => {
+    const h = harness();
+    const mine = h.person.database('Old Questions', [{ name: 'Answer', type: 'text' }], []);
+    h.person.trash(mine);
+    await expect(h.S.stCmdNewSubject({ name: 'Exam 7', questions: mine.id })).rejects.toThrow(/gone or in the Trash/);
+    expect(h.all('SELECT id FROM st_subjects')).toEqual([]);
   });
 });
 

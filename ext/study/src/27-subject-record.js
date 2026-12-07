@@ -117,11 +117,17 @@ const ST_SUBJECT_WHOLE_KIND = { workbook: 'problems', cookbook: 'recipes', cards
  * with their sections, each paper's files as the sheet placed them, and the
  * whole exam's files (paper 0). Without a syllabus, a paper per subfolder or
  * file of the first materials folder. No canvas page and no database is made.
- * Returns the subject.
+ * Given `questionsDb` (one of his databases, a row a question) with
+ * `mapping` (its column for each role, by name; null to guess), its questions
+ * come from there, one way in (stAttachQuestionsTo). Returns the subject.
  */
-async function stCreateSubjectRecord({ name, folder = '', syllabus = null, syllabusPath = '', placed = null }) {
+async function stCreateSubjectRecord({ name, folder = '', syllabus = null, syllabusPath = '', placed = null, questionsDb = '', mapping = null }) {
   const title = String(name || '').trim();
   if (!title) throw new Error('Give the subject a name.');
+  // A database that cannot be read stops it before anything is made.
+  const qdb = String(questionsDb || '');
+  const problem = qdb ? await stQuestionsDbProblem(qdb) : '';
+  if (problem) throw new Error(problem);
   const bank = await stInsertBank({ name: title, kind: 'subject', providerId: '', count: 0 });
   const now = stNow();
   const res = await db.run('INSERT INTO st_subjects (name, sources_folder, bank_id, created_at, syllabus_path, imported_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -158,6 +164,10 @@ async function stCreateSubjectRecord({ name, folder = '', syllabus = null, sylla
   _emitDataChanged();
   // Each guide's pages, read from the PDF behind this (the Guide door says "p. 4 of 30").
   void stSubjectGuidePages(sid, guides);
+  if (qdb) {
+    const got = await stAttachQuestionsTo(sid, qdb, mapping && typeof mapping === 'object' ? mapping : null);
+    if (got.error) throw new Error(got.error);
+  }
   return stRowToSubject(await db.get('SELECT * FROM st_subjects WHERE id = ?', [sid]));
 }
 
