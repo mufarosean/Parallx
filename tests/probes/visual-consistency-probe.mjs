@@ -24,7 +24,8 @@
 // It compares the counts with visual-consistency-baseline.json and prints
 // what rose. A report, not a gate: it exits 0 unless --strict is given.
 //
-//   node scripts/build.mjs && xvfb-run -a node tests/probes/visual-consistency-probe.mjs [outDir] [--only=text,…] [--update] [--strict]
+//   node scripts/build.mjs && xvfb-run -a node tests/probes/visual-consistency-probe.mjs [outDir] [--only=text,…] [--width=820] [--update] [--strict]
+// A run with --width is compared with the same baseline (made at 1400 px); a rise there is what the narrow window adds.
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
@@ -36,6 +37,8 @@ const outArg = args.find((a) => !a.startsWith('--'));
 const only = (args.find((a) => a.startsWith('--only=')) ?? '').slice(7).split(',').filter(Boolean);
 const update = args.includes('--update');
 const strict = args.includes('--strict');
+// --width=N: the window's content N CSS px wide (a narrow pane), instead of the launch's 1400.
+const width = Number((args.find((a) => a.startsWith('--width=')) ?? '').slice(8)) || 0;
 const BASELINE = path.join(PROJECT_ROOT, 'tests', 'probes', 'visual-consistency-baseline.json');
 
 await fs.mkdir(path.join(PROJECT_ROOT, 'test-results'), { recursive: true });
@@ -80,6 +83,8 @@ const SCREENS = [
   { label: 'Study: Progress', run: ['study.openProgress', 'Seeded Subject'] },
   { label: 'Study: Unit', run: ['study.openUnit', 'Seeded Subject', 'Mack'] },
   { label: 'Study: Plan', run: ['study.openPlan', 'Seeded Subject'] },
+  // Papers (Study piece 3): the seeded subject with Mack open, holding a guide, a source and a notes page, and the whole exam's files.
+  { label: 'Study: Papers', run: ['study.openPapers', {}] },
 ];
 const EXTS = ['parallx.workspace-graph', 'parallx.budget', 'parallx-community.flashcards', 'parallx.concept-lab', 'parallx-community.media-organizer', 'parallx-community.creations-ai', 'parallx-community.study'];
 
@@ -236,6 +241,7 @@ try {
   for (const id of EXTS) await setToolEnabled(page, id, true);
   await page.waitForTimeout(3_000);
   await seedAfterLaunch(page, seedPre);
+  if (width) { await app.evaluate(({ BrowserWindow }, w) => { BrowserWindow.getAllWindows()[0].setContentSize(w, 900); }, width); await page.setViewportSize({ width, height: 900 }).catch(() => {}); await page.waitForTimeout(800); }
   for (const screen of SCREENS) {
     if (only.length && !only.some((o) => screen.label.toLowerCase().includes(o.toLowerCase()))) continue;
     await page.keyboard.press('Escape');
