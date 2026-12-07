@@ -11,8 +11,9 @@ import { studyHarness } from './fixtures/studyDoor';
 import { createUiApi } from '../../src/api/bridges/uiBridge';
 import { installKitCommands, createSurface } from '../../src/ui/kit';
 import { closeDialogCommand } from '../../src/commands/viewCommands';
+import { createCalendarRegistry } from '../../src/services/calendarSources';
 
-const NAMES = ['__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stPapersWholeName', 'stPapersItemMenuItems', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
+const NAMES = ['injectStyles', 'stCalAttach', 'stCalRead', 'stCalReset', '__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stPapersWholeName', 'stPapersItemMenuItems', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
 const TODAY = '2027-01-06';
 type Any = any;
 
@@ -305,6 +306,44 @@ describe('Plan', () => {
     rm.click();
     await waitFor(() => s.all('SELECT id FROM st_plan_breaks').length === 0, 'the break removed');
     await waitFor(() => parts(host.querySelectorAll('.st-plan__weekhead')[1]).includes(' 12 h '), 'the week with its hours back');
+  });
+
+  it('a day off from the calendar wraps its parts whole in a narrow column: the calendar\'s name is words of its own, not the days\' unbreakable figure', async () => {
+    const s = await study();
+    await s.T.stRecPlanSet(1, { timeoffSource: 'leave' });
+    const registry = createCalendarRegistry();
+    registry.registerSource({
+      id: 'cal', name: 'Cal',
+      listBusy: async () => [{ id: 'trip', title: 'Christmas trip', startAt: new Date(2027, 0, 12).getTime(), endAt: new Date(2027, 0, 12, 23, 59).getTime(), allDay: true, calendarId: 'leave' }],
+      listCalendars: async () => [{ id: 'leave', name: 'Kestrel Leave' }],
+      putEntries: async () => {},
+      onDidChange: () => ({ dispose() {} }),
+    });
+    s.S.stCalAttach(registry);
+    disposers.push(() => s.S.stCalReset());
+    await s.S.stCalRead();
+    s.S.injectStyles();
+    const host = await s.mount('plan', 1);
+    const row = await waitFor(() => Array.from(host.querySelectorAll<HTMLElement>('[aria-label="Time off"] .st-plan__line')).find((li) => text(li).includes('Christmas trip')), 'the calendar\'s day off');
+    const from = Array.from(row.children).find((c) => text(c) === 'From Kestrel Leave') as HTMLElement;
+    expect(from).toBeTruthy();
+    // Not the days' class (flex: 1, no wrapping), which squeezed the break's name to nothing beside it.
+    expect(from.classList.contains('st-plan__linewords')).toBe(false);
+    // jsdom lays nothing out: what the page's rules declare for each is read from its style sheets, the last match winning.
+    const declared = (el: Element, prop: string) => {
+      let v = '';
+      for (const sheet of Array.from(document.styleSheets)) for (const r of Array.from(sheet.cssRules) as CSSStyleRule[]) {
+        if (r.selectorText && r.style && el.matches(r.selectorText) && r.style.getPropertyValue(prop)) v = r.style.getPropertyValue(prop);
+      }
+      return v;
+    };
+    const days = row.children[1];
+    expect(declared(days, 'white-space')).toBe('nowrap');
+    expect(declared(from, 'white-space')).not.toBe('nowrap');
+    expect(declared(from, 'flex') || declared(from, 'flex-grow')).toBe('');
+    expect(declared(from, 'min-width')).toMatch(/^0(px)?$/);
+    // Its row wraps, so Move Its Tasks… goes under the words instead of past the column.
+    expect(declared(row, 'flex-wrap')).toBe('wrap');
   });
 
   it('Replan… shows what would move and changes nothing until confirmed; Undo puts every task back exactly', async () => {

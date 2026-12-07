@@ -13,7 +13,7 @@
 
 import type { IDisposable } from '../../platform/lifecycle.js';
 import { calendarRegistry, type ICalendarRegistry, type ICalendarSource } from '../../services/calendarSources.js';
-import { entryCalendarOwner, entryOwnerOf, type PlannerDataWithEntries } from './plannerEntries.js';
+import { ENTRY_PROVIDER_PREFIX, entryCalendarOwner, entryOwnerOf, type PlannerDataWithEntries } from './plannerEntries.js';
 import type { PlannerEvent } from './plannerTypes.js';
 
 /** The tool that put an event in Planner, or null for Planner's own and synced events. */
@@ -35,8 +35,14 @@ export function registerPlannerCalendarSource(data: PlannerDataWithEntries, regi
   const source: ICalendarSource = {
     id: 'parallx.planner',
     name: 'Planner',
-    async listBusy(fromMs, toMs) {
-      const events = await data.listEvents({ from: fromMs, to: toMs });
+    // Every event of the stretch the filter wants, filtered in the query and never capped.
+    async listBusy(fromMs, toMs, filter) {
+      const events = await data.listEvents({
+        from: fromMs, to: toMs, all: true,
+        ...(filter?.calendarIds ? { calendarIds: filter.calendarIds } : {}),
+        ...(filter?.allDayOnly ? { allDayOnly: true } : {}),
+        ...(filter?.exceptOwner ? { exceptProvider: `${ENTRY_PROVIDER_PREFIX}${filter.exceptOwner}` } : {}),
+      });
       return events.map((e) => {
         const owner = entryOwnerOf(e.sourceProvider);
         return { id: e.id, title: e.title, startAt: e.startAt, endAt: e.endAt, allDay: e.allDay, calendarId: e.calendarId ?? '', ...(owner ? { owner } : {}) };

@@ -66,7 +66,9 @@ function stCalRead() {
         const from = plans.map((p) => p.start_date).sort()[0];
         const to = plans.map((p) => p.exam_date).sort().pop();
         const wanted = new Set(plans.map((p) => String(p.timeoff_source)));
-        busy = ((await reg.listBusy(stCalMs(from), stCalMs(to, 23, 59)).catch(() => [])) || [])
+        // Asked for only what is read, so the calendar filters before any limit of its own: a day off near the exam is never cut.
+        const filter = { calendarIds: [...wanted], allDayOnly: true, exceptOwner: ST_CAL_OWNER };
+        busy = ((await reg.listBusy(stCalMs(from), stCalMs(to, 23, 59), filter).catch(() => [])) || [])
           .filter((e) => e && e.allDay && e.owner !== ST_CAL_OWNER && wanted.has(String(e.calendarId)))
           .map((e) => ({ id: String(e.id), title: String(e.title || ''), startAt: Number(e.startAt), endAt: Number(e.endAt), allDay: true, calendarId: String(e.calendarId) }));
       }

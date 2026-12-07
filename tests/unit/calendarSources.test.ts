@@ -90,6 +90,23 @@ describe('calendar registry', () => {
     expect(fired).toHaveBeenCalledTimes(3);
   });
 
+  it('passes a busy filter to each source and holds a source that ignores it to it', async () => {
+    const r = createCalendarRegistry();
+    const seen: unknown[] = [];
+    const rows = [
+      { id: '1', title: 'Trip', startAt: 0, endAt: 1, allDay: true, calendarId: 'leave' },
+      { id: '2', title: 'Dentist', startAt: 0, endAt: 1, allDay: false, calendarId: 'leave' },
+      { id: '3', title: 'Offsite', startAt: 0, endAt: 1, allDay: true, calendarId: 'work' },
+      { id: '4', title: 'Mine', startAt: 0, endAt: 1, allDay: true, calendarId: 'leave', owner: 'tool.x' },
+    ];
+    r.registerSource(source('a', { listBusy: async (_f, _t, filter) => { seen.push(filter); return rows; } }).src);
+    const filter = { calendarIds: ['leave'], allDayOnly: true, exceptOwner: 'tool.x' };
+    expect((await r.listBusy(0, 10, filter)).map((e) => e.title)).toEqual(['Trip']);
+    expect(seen.at(-1)).toEqual(filter);
+    expect((await r.listBusy(0, 10)).length).toBe(4);
+    expect((await r.listBusy(0, 10, { calendarIds: [] })).length).toBe(0);
+  });
+
   it('a source that fails is skipped, not fatal', async () => {
     const r = createCalendarRegistry();
     r.registerSource(source('bad', { listBusy: async () => { throw new Error('boom'); }, listCalendars: async () => { throw new Error('boom'); } }).src);

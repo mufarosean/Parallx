@@ -1272,7 +1272,8 @@ export interface ProgressWork {
 export interface CalendarRegistry {
   registerSource(source: CalendarSource): IDisposable;
   hasSource(): boolean;
-  listBusy(fromMs: number, toMs: number): Promise<CalendarBusy[]>;
+  /** Every event over the stretch (never cut short), or only those the filter wants. */
+  listBusy(fromMs: number, toMs: number, filter?: CalendarBusyFilter): Promise<CalendarBusy[]>;
   listCalendars(): Promise<{ id: string; name: string; color?: string; owner?: string }[]>;
   putEntries(owner: string, entries: readonly CalendarEntry[]): Promise<void>;
   registerOpener(owner: string, opener: { label: string; open(sourceId: string): Promise<boolean> }): IDisposable;
@@ -1292,6 +1293,16 @@ export interface CalendarBusy {
   readonly owner?: string;
 }
 
+/** Which busy events a reader wants; a source filters by it before any limit of its own. */
+export interface CalendarBusyFilter {
+  /** Only events of these calendars (an empty list matches none). */
+  readonly calendarIds?: readonly string[];
+  /** Only all-day events. */
+  readonly allDayOnly?: boolean;
+  /** Not the entries this owner put. */
+  readonly exceptOwner?: string;
+}
+
 /** One of a tool's own days put in the calendar; `sourceId` is the tool's own key. */
 export interface CalendarEntry {
   readonly sourceId: string;
@@ -1306,7 +1317,8 @@ export interface CalendarEntry {
 export interface CalendarSource {
   readonly id: string;
   readonly name: string;
-  listBusy(fromMs: number, toMs: number): Promise<readonly CalendarBusy[]>;
+  /** Every event of the stretch the filter wants: filtered in the source's own query, never capped. */
+  listBusy(fromMs: number, toMs: number, filter?: CalendarBusyFilter): Promise<readonly CalendarBusy[]>;
   listCalendars(): Promise<readonly { id: string; name: string; color?: string; owner?: string }[]>;
   putEntries(owner: string, label: string, entries: readonly CalendarEntry[]): Promise<void>;
   onDidChange(listener: () => void): IDisposable;
