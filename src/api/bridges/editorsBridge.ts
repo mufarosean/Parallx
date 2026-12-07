@@ -21,16 +21,7 @@ import { createToolEditorPane, whenClosedPanesSettle } from '../../editor/editor
 import { EditorResolverPriority, type EditorResolverRegistration } from '../../services/editorResolverService.js';
 import { Emitter, type Event } from '../../platform/events.js';
 import type { IEditorTrailCrumb, IEditorTrailSource } from '../../editor/editorTrail.js';
-import { addEditorBar } from '../../editor/editorBars.js';
-import { createBlock } from '../../ui/block.js';
-
-/** A bar a tool placed over an open editor (`createEditorBar`). */
-export interface ToolEditorBar extends IDisposable {
-  /** The bar: a named region the tool fills with kit controls. */
-  readonly element: HTMLElement;
-  /** Fires once, when the editor the bar is over closes everywhere; the bar is gone by then. */
-  readonly onDidClose: Event<void>;
-}
+import { createToolEditorBar, type ToolEditorBar } from '../../editor/editorBars.js';
 
 // ─── File Editor Resolver ────────────────────────────────────────────────────
 
@@ -503,11 +494,7 @@ export class EditorsBridge {
     return this._editorService?.setEditorStatus?.(id, status) ?? false;
   }
 
-  /**
-   * Set or clear where the reader is in one of this tool's own open editors
-   * ({ page, pages }): any editor with pages may report it, as the PDF viewer
-   * does. False when that editor is not open.
-   */
+  /** Set or clear where the reader is ({ page, pages }) in one of this tool's own open editors. False when it is not open. */
   setEditorPosition(editor: string | { typeId: string; instanceId: string }, position: { page: number; pages: number } | undefined): boolean {
     this._throwIfDisposed();
     const id = typeof editor === 'string' ? editor : `${this._toolId}:${editor.typeId}:${editor.instanceId}`;
@@ -515,49 +502,12 @@ export class EditorsBridge {
     return this._editorService?.setEditorPosition?.(id, position) ?? false;
   }
 
-  /**
-   * Place a bar over an open editor (any tool's or the core's, by the id its
-   * descriptor gives): shown above that editor while it is in front, hidden
-   * while another tab is. It goes when the editor closes everywhere
-   * (`onDidClose` fires), when disposed, and when this tool is turned off.
-   * Undefined when no editor with that id is open.
-   */
+  /** Place a bar over any open editor, by its descriptor's id (editorBars.ts). It goes when that editor closes, when disposed, and when this tool is turned off. */
   createEditorBar(editorId: string, options: { label: string }): ToolEditorBar | undefined {
     this._throwIfDisposed();
-    const service = this._editorService;
-    const isOpen = () => !!service && service.getOpenEditors().some((d) => d.id === editorId);
-    if (!isOpen()) return undefined;
-    const element = createBlock(null, 'div', { className: 'px-editor-bar', attrs: { role: 'region', 'aria-label': String(options?.label || 'Bar') } });
-    const placed = addEditorBar(editorId, element);
-    const closed = new Emitter<void>();
-    let done = false;
-    let watch: IDisposable | undefined;
-    const bar: ToolEditorBar = {
-      element,
-      onDidClose: closed.event,
-      dispose: () => {
-        if (done) return;
-        done = true;
-        watch?.dispose();
-        placed.dispose();
-        closed.dispose();
-        const at = this._registrations.indexOf(bar);
-        if (at >= 0) this._registrations.splice(at, 1);
-      },
-    };
-    watch = service!.onDidChangeOpenEditors(() => {
-      if (done || isOpen()) return;
-      // Gone first, then told: whoever hears it finds no bar left.
-      const fire = closed;
-      done = true;
-      watch?.dispose();
-      placed.dispose();
-      try { fire.fire(); } finally { fire.dispose(); }
-      const at = this._registrations.indexOf(bar);
-      if (at >= 0) this._registrations.splice(at, 1);
-    });
-    this._registrations.push(bar);
-    return bar;
+    const bar = this._editorService && createToolEditorBar(this._editorService, editorId, options?.label, () => { const at = this._registrations.indexOf(bar!); if (at >= 0) this._registrations.splice(at, 1); });
+    if (bar) this._registrations.push(bar);
+    return bar || undefined;
   }
 
   /** Rename one of this tool's own open tabs (every copy of it): the thing it shows was renamed. False when none is open. Reached through `places.setTitle`. */

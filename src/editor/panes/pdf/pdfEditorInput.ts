@@ -6,6 +6,7 @@
 import { EditorInput, type IEditorInput } from '../../../editor/editorInput.js';
 import type { SerializedEditorEntry } from '../../../editor/editorTypes.js';
 import { URI } from '../../../platform/uri.js';
+import { createPositionReporter } from './pdfPosition.js';
 
 export class PdfEditorInput extends EditorInput {
   static readonly TYPE_ID = 'parallx.editor.pdf';
@@ -18,6 +19,19 @@ export class PdfEditorInput extends EditorInput {
   set page(page: number) {
     this._page = page;
     this.setStatus(page > 1 ? `p. ${page}` : undefined);
+    this._tellPosition();
+  }
+  /** The document's page count, set by the pane once it is loaded; 0 until then. */
+  private _pages = 0;
+  get pages(): number { return this._pages; }
+  set pages(pages: number) {
+    this._pages = Math.max(0, Math.floor(Number(pages) || 0));
+    this._tellPosition();
+  }
+  /** The page reached, told to whoever lists open editors (the position): at once, then at most every 250 ms. */
+  private readonly _reportPosition = this._register(createPositionReporter((p) => this.setPosition(p)));
+  private _tellPosition(): void {
+    if (this._pages > 0) this._reportPosition(Math.min(Math.max(1, Math.floor(this._page) || 1), this._pages), this._pages);
   }
   /** Current scale value — updated by the pane on every scale change. */
   scaleValue: string | undefined;

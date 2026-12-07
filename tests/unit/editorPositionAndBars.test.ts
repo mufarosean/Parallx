@@ -19,6 +19,8 @@ import { EditorGroupChangeKind } from '../../src/editor/editorTypes';
 import { addEditorBar, editorBarsOf, onDidChangeEditorBars, _clearEditorBarsForTest } from '../../src/editor/editorBars';
 import { EditorsBridge } from '../../src/api/bridges/editorsBridge';
 import { createPositionReporter } from '../../src/editor/panes/pdf/pdfPosition';
+import { PdfEditorInput } from '../../src/editor/panes/pdf/pdfEditorInput';
+import { URI } from '../../src/platform/uri';
 import { EditorGroupView } from '../../src/editor/editorGroupView';
 
 // jsdom has no scrollIntoView; the tab bar asks for one when a tab is chosen.
@@ -82,6 +84,21 @@ describe('an open editor\'s position', () => {
     report(10, 20);
     vi.advanceTimersByTime(1000);
     expect(seen).toHaveLength(2);
+  });
+
+  it('a PDF tab has none until its pages are known, then the page it is on, held to its pages', () => {
+    vi.useFakeTimers();
+    const input = PdfEditorInput.create(URI.file('/w/a.pdf'), 4);
+    expect(input.position).toBeUndefined();
+    input.pages = 12;
+    expect(input.position).toEqual({ page: 4, pages: 12 });
+    input.page = 7;
+    vi.advanceTimersByTime(250);
+    expect(input.position).toEqual({ page: 7, pages: 12 });
+    input.pages = 5;
+    vi.advanceTimersByTime(250);
+    expect(input.position).toEqual({ page: 5, pages: 5 });
+    input.dispose();
   });
 });
 
