@@ -38,6 +38,7 @@ async function stPapersSubjectNow(subjects, today) {
  * 'papers', subject, others, plan, papers, tasks, files, hoursWeek }.
  */
 async function stPapersLoad(subjectId, today) {
+  await stTiesLoad();
   const subjects = await db.all('SELECT id, name, bank_id FROM st_subjects ORDER BY created_at, id');
   if (!subjects.length) return { state: 'noSubject' };
   const s = subjects.find((x) => x.id === Number(subjectId)) || (await stPapersSubjectNow(subjects, today));
@@ -202,6 +203,80 @@ async function stPapersAttachNotes(paperId, givenPageId) {
   return true;
 }
 
+// ── Tie to This Paper…: a tool's group of work that names the paper otherwise ──
+
+/**
+ * What can be tied to a paper, and what is tied to it by hand, from the
+ * tools that are on: [{ providerId, kind (the tool's word), groupKey, label,
+ * total, on (the paper of the subject it is now on, or null), tied (tied to
+ * this paper by hand) }], the groups on no paper first. A group already this
+ * paper's by its name is not offered.
+ */
+function stPapersTieChoices(paper, papers, providers = [..._stProgressProviders.values()], ties = _stTies) {
+  const out = [];
+  const live = (papers || []).filter((p) => !p.removed);
+  for (const { provider, groups } of providers) {
+    if (!provider || typeof provider.id !== 'string') continue;
+    const kind = String(provider.displayName || provider.id);
+    for (const g of groups || []) {
+      const key = String(g.group ?? '');
+      const total = stProgressCountsOf(g).reduce((a, n) => a + n, 0);
+      if (!key || !total) continue;
+      const tied = (ties || []).some((t) => t.providerId === provider.id && t.groupKey === key && Number(t.paperId) === Number(paper.id));
+      const mine = stPaperGroups(paper, [g], provider.id, ties).length > 0;
+      if (mine && !tied) continue;
+      const on = mine ? paper : live.find((p) => p.id !== paper.id && stPaperGroups(p, [g], provider.id, ties).length > 0) || null;
+      out.push({ providerId: provider.id, kind, groupKey: key, label: String(g.label || key), total, on, tied });
+    }
+  }
+  const rank = (c) => (c.tied ? 2 : c.on ? 1 : 0);
+  return out.sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * Tie to This Paper…: a group of a tool's work picked (by arrows, by typing,
+ * Enter) and tied to the paper, or one tied here by hand untied. `given`
+ * ({ providerId, groupKey }) ties without asking. Undo puts it back as it was.
+ */
+async function stPapersTie(paperId, given) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  await stProgressReady(3000);
+  await stTiesLoad();
+  const choices = stPapersTieChoices(paper, await stRecPapers(paper.subjectId));
+  let c = given && typeof given === 'object' ? choices.find((x) => x.providerId === String(given.providerId) && x.groupKey === String(given.groupKey)) : null;
+  if (!c) {
+    if (given) return false;
+    if (!choices.length) { void _api.window.showInformationMessage(`Nothing to tie to ${paper.name}: no tool that is on holds work under another name.`); return false; }
+    const items = choices.map((x, i) => ({
+      label: x.tied ? `Untie ${x.label}` : x.label,
+      description: `${x.kind}, ${x.total}${x.tied ? `, tied to ${paper.name}` : x.on ? `, now on ${x.on.name}` : ', on no paper'}`,
+      key: i,
+    }));
+    const pick = await _api.window.showQuickPick(items, { placeholder: `Tie to ${paper.name}: which of the tools' work is it?`, matchOnDescription: true });
+    c = pick && !Array.isArray(pick) ? choices[pick.key] : null;
+    if (!c) return false;
+  }
+  const before = _stTies.find((t) => t.providerId === c.providerId && t.groupKey === c.groupKey && Number(t.subjectId) === Number(paper.subjectId)) || null;
+  if (c.tied) await stRecTieClear(paper.subjectId, c.providerId, c.groupKey);
+  else await stRecTieSet(paper, c.providerId, c.groupKey);
+  await stTiesLoad();
+  stRecordChanged('ties');
+  const what = c.tied ? `${c.label} untied from ${paper.name}` : `${c.label} tied to ${paper.name}`;
+  stSay(`${what}.`);
+  _api.ui.showUndoToast({
+    message: what,
+    undo: async () => {
+      if (before) await stRecTieSet({ id: before.paperId, subjectId: before.subjectId }, before.providerId, before.groupKey);
+      else await stRecTieClear(paper.subjectId, c.providerId, c.groupKey);
+      await stTiesLoad();
+      stRecordChanged('ties');
+      stSay('Put back as it was.');
+    },
+  });
+  return true;
+}
+
 /** What a paper holds, as the paper open lists it: its notes page first, then its files and pages in order: [{ key, fileId, kind, label, pageId, path }]. */
 async function stPapersItems(paper) {
   return stPapersItemsOf(paper, await stRecPaperFiles(paper.subjectId, paper.id));
@@ -340,6 +415,7 @@ function stPaperMenuItems(paper, place, hasNotes = !!(paper && paper.notesPageId
     { label: 'Attach Source…', icon: 'file-text', onSelect: run('attachSource') },
     hasNotes ? { label: 'Open Notes', icon: 'pencil', onSelect: run('openNotes') } : { label: 'Make Notes Page', icon: 'file-plus', onSelect: run('makeNotes') },
     { label: hasNotes ? 'Attach Another Notes Page…' : 'Attach Notes Page…', icon: 'link', onSelect: run('attachNotes') },
+    { label: 'Tie to This Paper…', icon: 'link-2', onSelect: run('tie') },
     { separator: true },
     { label: 'Study…', icon: 'px-study', onSelect: run('study') },
     { label: 'Discuss in Chat', icon: 'message-square', onSelect: run('discuss') },
@@ -401,6 +477,7 @@ async function stPapersAction(paperId, what, value) {
     case 'detach': return stPapersDetach(id, value);
     case 'itemMenu': return stPapersItemMenu(id, value);
     case 'openNotes': return stPaperOpen(id, 'notes');
+    case 'tie': return stPapersTie(id, value);
     case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
     case 'study': {
       const p = await stRecPaper(id);
@@ -570,6 +647,8 @@ async function renderPapers(host, route, ctx) {
       act('makeNotes', 'Make Notes Page', 'file-plus', `A page for your notes on ${x.name}, made now.`);
       act('attachNotes', 'Attach Notes Page…', 'link', 'A page you already have, as your notes on the paper.');
     }
+    // A tool's work under another name (a tag, a deck): tied here, it gets the paper's door.
+    act('tie', 'Tie to This Paper…', 'link-2', `A group of a tool's work that is ${x.name}'s under another name, tied to it: its door shows here.`);
     const more = ui.createIconButton(acts, { id: `study.papers.more.${x.id}`, icon: 'ellipsis', title: `More Actions for ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'menu'] });
     more.setAttribute('aria-haspopup', 'menu');
     // Everything the paper holds, each reachable and each taken off on its own (the door opens the first of a kind).

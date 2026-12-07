@@ -31,6 +31,7 @@ const stNewPlanAskClose = () => { const ask = _stNewPlanAsk; _stNewPlanAsk = nul
 async function stNewPlanMaterial(subjectId) {
   const papers = await stRecPapers(subjectId);
   const files = await stRecFilesOfSubject(subjectId);
+  await stTiesLoad();
   stProgressWant();
   const providers = [..._stProgressProviders.values()];
   const poor = ST_PROGRESS_STATES.indexOf('poor');
@@ -39,11 +40,11 @@ async function stNewPlanMaterial(subjectId) {
     const guide = (files.get(p.id) || []).find((f) => f.kind === 'guide' && f.path) || null;
     let pages = Math.floor(p.guidePages) || (guide ? Math.floor(guide.pages) : 0) || 0;
     if (!pages && guide) pages = await stGuidePagesOf(stSubjectFolderPath(guide.path)).catch(() => 0);
-    const mine = [{ name: p.name, also: p.alsoCalled }];
+    const mine = [{ id: p.id, subjectId: p.subjectId, name: p.name, also: p.alsoCalled }];
     let problems = 0; let hard = 0;
     for (const h of stWorkHolders('problems', mine, providers)) {
       const entry = providers.find((x) => x.provider === h.provider);
-      for (const g of stProgressMatch(mine, (entry && entry.groups) || []).matched.flat()) { const c = stProgressCountsOf(g); problems += c.reduce((a, n) => a + n, 0); hard += c[poor] || 0; }
+      for (const g of stPaperGroups(p, (entry && entry.groups) || [], h.id)) { const c = stProgressCountsOf(g); problems += c.reduce((a, n) => a + n, 0); hard += c[poor] || 0; }
     }
     units.push({ id: p.id, name: p.name, pages, problems, hard });
   }

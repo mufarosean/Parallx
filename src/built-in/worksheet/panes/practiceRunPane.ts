@@ -1,7 +1,7 @@
 // Worksheets: the running quiz, one problem at a time.
 
 import { stateClass } from '../bankFilters.js';
-import { createButton, createEmptyState, createIconButton, createPageHeader } from '../../../ui/kit.js';
+import { createButton, createEmptyState, createIconButton, createPageHeader, createSurface } from '../../../ui/kit.js';
 import { createIconElement } from '../../../ui/iconRegistry.js';
 import { listItems, onWorksheetDataChanged, getSessionGrades, finishQuizSession, renameQuizSession, reopenQuizSession, getSessionItemStates, getProblemNotes, setProblemNote, getPlanBlockBySession } from '../worksheetData.js';
 import { normalizeRating, paperLabel } from '../problemImport.js';
@@ -553,6 +553,10 @@ export function createPracticeRunPane(container: HTMLElement, input?: { setName?
       // empty pane, the loading line and the first paint one after another
       // on every Next and Previous (the flash).
       const stage = el('div', 'ws-session__stage ws-session__stage--staging');
+      // Each problem's sheet is a region of its own: while the next one is
+      // staged behind the one on screen, both hold the sheet's controls
+      // (its rating, note, star), and under one region that is one id twice.
+      createSurface(stage, { id: 'worksheet.quiz.problem', owner: 'worksheet', label: 'Problem', instance: String(session.ids[session.index]) });
       playerHost.appendChild(stage);
       const next = createSheetPane(stage, `item:${session.ids[session.index]}`);
       void next.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {

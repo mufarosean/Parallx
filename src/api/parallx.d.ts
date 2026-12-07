@@ -1207,6 +1207,58 @@ export namespace commands {
 }
 
 /**
+ * A progress provider, as the core's seam takes it (src/services/progressProviders.ts).
+ * It has no namespace of its own: a tool reaches the live registry with
+ * `commands.executeCommand('progress.getRegistry')`, which returns
+ * `{ register(provider): IDisposable, list(), onDidChange }`.
+ * The extension authoring guide (its progress providers section) has the rules.
+ */
+export interface ProgressProvider {
+  readonly id: string;
+  /** The kind of item it counts, plural, as a heading; a reader's door is labelled with it. */
+  readonly displayName: string;
+  readonly toolId: string;
+  readonly words: Readonly<Record<'good' | 'middling' | 'poor' | 'rest', string>>;
+  groups(): Promise<ProgressGroup[]> | ProgressGroup[];
+  onDidChange(listener: () => void): IDisposable;
+  count?(groups: readonly string[]): Promise<Omit<ProgressGroup, 'group' | 'label'>> | Omit<ProgressGroup, 'group' | 'label'>;
+  readonly workKinds?: readonly ('problems' | 'cards' | 'quiz')[];
+  open?(groups: readonly string[], state: 'good' | 'middling' | 'poor' | 'rest'): Promise<boolean>;
+  /** Open a plan's task, or a door's work ('items', 'new', 'saved'), where it is done; false when it is not yours. */
+  openWork?(work: ProgressWork): Promise<boolean>;
+  /** How much of these groups there is, in the tool's own words ("2 due · 1 new of 4"); '' for nothing to say. */
+  figure?(groups: readonly string[]): Promise<string>;
+  /** What the tool keeps by name for these groups (a quiz saved to one paper), each opened by openWork({ what: 'saved', id }). */
+  saved?(groups: readonly string[]): Promise<{ id: string; label: string; done: boolean }[]>;
+}
+
+/** One group of a provider's items with its counts; the rest is `total` minus the three. */
+export interface ProgressGroup {
+  readonly group: string;
+  readonly label: string;
+  readonly total: number;
+  readonly good: number;
+  readonly middling: number;
+  readonly poor: number;
+}
+
+/** A piece of work a reader asks a provider to open. */
+export interface ProgressWork {
+  /** A plan's task ('problems', 'cards', 'quiz'), or from a door: 'items' (the groups' items, the tool's own way), 'new' (new work on them, kept as theirs), 'saved' (the thing `saved` named `id`). */
+  readonly what: 'problems' | 'cards' | 'quiz' | 'items' | 'new' | 'saved';
+  readonly groups?: readonly string[];
+  /** 'saved' only. */
+  readonly id?: string;
+  readonly from?: number;
+  readonly to?: number;
+  readonly count?: number;
+  readonly state?: 'good' | 'middling' | 'poor' | 'rest';
+  readonly index?: number;
+  readonly of?: number;
+  readonly title?: string;
+}
+
+/**
  * Alignment for status bar items.
  */
 export enum StatusBarAlignment {

@@ -85,8 +85,8 @@ export function fcWorkProvider({ all }) {
 }
 
 /** Both of Flashcards' providers, for the tools that show progress and the tools that keep a record of work; they leave with the extension. */
-export function fcRegisterProviders(api, context, { db, isLive, onData }) {
-  fcWithRegistry(api, 'progress.getRegistry', isLive, (registry) => context.subscriptions.push(registry.register(fcProgressProvider({ all: (sql) => db.all(sql), onDidChange: onData }))));
+export function fcRegisterProviders(api, context, { db, isLive, onData, openStudy }) {
+  fcWithRegistry(api, 'progress.getRegistry', isLive, (registry) => context.subscriptions.push(registry.register(fcProgressProvider({ all: (sql) => db.all(sql), onDidChange: onData, openStudy }))));
   if (api.work && typeof api.work.registerProvider === 'function') context.subscriptions.push(api.work.registerProvider(fcWorkProvider({ all: (sql) => db.all(sql) })));
 }
 

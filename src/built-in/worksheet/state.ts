@@ -313,6 +313,8 @@ export interface RunningPractice {
   marked: Set<number>;
   /** Set when the quiz is finished and reopened to review the work. */
   finishedAt: number | null;
+  /** The paper the quiz is on (ws_items.paper), '' when none: a quiz made from a paper's door is that paper's. */
+  paper?: string;
 }
 /** Told when a problem is marked or unmarked, wherever the flag was clicked. */
 export const markListeners = new Set<() => void>();
@@ -325,14 +327,14 @@ export const quizPresetListeners = new Set<() => void>();
 export async function persistPractice(announce = false): Promise<void> {
   const s = state.practice;
   if (!s) return;
-  await saveQuizSession({ id: s.id, name: s.name, itemIds: s.ids, position: s.index, skipped: [...s.skipped], marked: [...s.marked], startedAt: s.startedAt, finishedAt: s.finishedAt }, announce)
+  await saveQuizSession({ id: s.id, name: s.name, itemIds: s.ids, position: s.index, skipped: [...s.skipped], marked: [...s.marked], startedAt: s.startedAt, finishedAt: s.finishedAt, paper: s.paper ?? '' }, announce)
     .catch((err) => console.warn('[Worksheet] quiz session save failed:', err));
 }
 /** A new, named quiz over these problems, starting at `startAt`. Open quizzes
  *  stay open: a quiz is a saved thing, and only Complete Quiz on its summary
  *  finishes it. */
-export async function beginPractice(ids: number[], startAt = 0, name = ''): Promise<void> {
-  state.practice = { id: newQuizId(), name: name.trim() || defaultQuizName(ids.length), ids: [...ids], index: Math.max(0, Math.min(startAt, ids.length - 1)), startedAt: Date.now(), skipped: new Set(), marked: new Set(), finishedAt: null };
+export async function beginPractice(ids: number[], startAt = 0, name = '', paper = ''): Promise<void> {
+  state.practice = { id: newQuizId(), name: name.trim() || defaultQuizName(ids.length), ids: [...ids], index: Math.max(0, Math.min(startAt, ids.length - 1)), startedAt: Date.now(), skipped: new Set(), marked: new Set(), finishedAt: null, paper };
   await persistPractice(true);
   for (const fn of practiceListeners) { try { fn(); } catch { /* pane torn down */ } }
 }
@@ -341,7 +343,7 @@ export async function restorePractice(): Promise<RunningPractice | null> {
   if (state.practice) return state.practice;
   const row = await getOpenQuizSession().catch(() => null);
   if (!row || row.itemIds.length === 0) return null;
-  state.practice = { id: row.id, name: row.name, ids: row.itemIds, index: Math.max(0, Math.min(row.position, row.itemIds.length)), startedAt: row.startedAt, skipped: new Set(row.skipped), marked: new Set(row.marked), finishedAt: null };
+  state.practice = { id: row.id, name: row.name, ids: row.itemIds, index: Math.max(0, Math.min(row.position, row.itemIds.length)), startedAt: row.startedAt, skipped: new Set(row.skipped), marked: new Set(row.marked), finishedAt: null, paper: row.paper ?? '' };
   return state.practice;
 }
 /** The quiz an attempt rated now belongs to, when its problem is in the running quiz. */

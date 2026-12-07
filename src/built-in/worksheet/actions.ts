@@ -20,17 +20,17 @@ export async function openPastQuiz(id: string): Promise<void> {
   const row = await getQuizSession(id).catch(() => null);
   if (!row || row.itemIds.length === 0) return;
   state.practice = {
-    id: row.id, name: row.name, ids: row.itemIds, startedAt: row.startedAt, skipped: new Set(row.skipped), marked: new Set(row.marked), finishedAt: row.finishedAt,
+    id: row.id, name: row.name, ids: row.itemIds, startedAt: row.startedAt, skipped: new Set(row.skipped), marked: new Set(row.marked), finishedAt: row.finishedAt, paper: row.paper ?? '',
     index: row.finishedAt ? 0 : Math.max(0, Math.min(row.position, row.itemIds.length)),
   };
   for (const fn of practiceListeners) { try { fn(); } catch { /* pane torn down */ } }
   await openWorksheet('practice-run', state.practice?.name || 'Quiz');
 }
-/** A new quiz over exactly these problems, in this order, under `name`. */
-export function startQuizWith(ids: number[], startAt = 0, name = ''): void {
+/** A new quiz over exactly these problems, in this order, under `name`; on `paper` (ws_items.paper) when it is one paper's. */
+export function startQuizWith(ids: number[], startAt = 0, name = '', paper = ''): void {
   if (ids.length === 0) return;
   void (async () => {
-    await beginPractice(ids, startAt, name);
+    await beginPractice(ids, startAt, name, paper);
     if (state.api?.activity) state.api.activity.note('started', `the quiz "${state.practice?.name ?? name}" (${ids.length} ${ids.length === 1 ? 'problem' : 'problems'})`);
     await openWorksheet('practice-run', state.practice?.name || 'Quiz');
   })();

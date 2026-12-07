@@ -89,4 +89,16 @@ describe('dialogs for the keyboard', () => {
     expect(await answer).toBeUndefined();
     expect(document.activeElement).toBe(back);
   });
+
+  it('Enter in a quick pick answers it and is spent: the button focus goes back to is not pressed again (it reopened the pick)', async () => {
+    const back = opener();
+    const answer = showQuickPickModal(document.body, [{ label: 'Alpha' }, { label: 'Beta' }], { placeholder: 'Tie to a paper' });
+    await settle();
+    (document.querySelector('[role=combobox]') as HTMLInputElement).focus();
+    key('ArrowDown');
+    const e = key('Enter');
+    expect(await answer).toEqual({ label: 'Beta' });
+    expect(document.activeElement).toBe(back);
+    expect(e.defaultPrevented).toBe(true);
+  });
 });

@@ -207,7 +207,8 @@ function stTaskRows(ctx, o) {
     list.replaceChildren();
     for (const r of rows) {
       const t = r.task;
-      const start = r.next && stHomeCanOpen(t, st.has(t));
+      const startKind = stHomeStartKind(r, stHomeCanOpen(t, st.has(t)));
+      const start = startKind === 'primary';
       const mine = stTaskMine(t);
       const row = block(list, `st-home__task${r.done ? ' st-home__task--done' : ''}${start ? ' st-home__task--next' : ''}${mine ? ' st-home__task--mine' : ''}`, { attrs: { role: 'listitem', 'data-task-id': String(t.id), 'data-name': t.title } });
       block(row, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true' } });
@@ -228,8 +229,8 @@ function stTaskRows(ctx, o) {
       mins.classList.add('st-home__minsbtn');
       mins.setAttribute('data-st-key', `min:${t.id}`);
       sayMinutes(mins, r.minutes);
-      if (start) {
-        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: 'primary', size: 'sm', title: `Open what "${t.title}" works on.`, command: 'study.home.openTask', args: [t.id] });
+      if (startKind) {
+        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Open what "${t.title}" works on.`, command: 'study.home.openTask', args: [t.id] });
         go.setAttribute('aria-label', `Start: ${t.title}`);
         go.setAttribute('data-st-key', `start:${t.id}`);
       }

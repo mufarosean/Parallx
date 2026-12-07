@@ -7,9 +7,19 @@
 // so the two can never disagree. The mapping is pure and tested in
 // tests/unit/worksheetProgressProvider.test.ts.
 
-import type { IProgressGroup, IProgressProvider, IProgressWork, ProgressState, ProgressWords } from '../../services/progressProviders.js';
+import type { IProgressGroup, IProgressProvider, IProgressSaved, IProgressWork, ProgressState, ProgressWords } from '../../services/progressProviders.js';
 import { isWorkbookProblem, progressByPaper, type InsightItem } from './progressInsights.js';
 import { normalizeRating, paperLabel } from './problemImport.js';
+import { recipeKey } from './recipes.js';
+
+/** A saved quiz as the provider reads it: its paper ('' none), its problems, finished or not. */
+export interface WorksheetQuizRow {
+  readonly id: string;
+  readonly name: string;
+  readonly finishedAt?: number | null;
+  readonly paper?: string;
+  readonly itemIds?: readonly number[];
+}
 
 /** Worksheets' words for the four states, as its dashboard's legend has them. */
 export const WORKSHEET_PROGRESS_WORDS: ProgressWords = { good: 'Easy', middling: 'Medium', poor: 'Hard', rest: 'Not rated' };
@@ -33,10 +43,10 @@ export function worksheetProgressProvider(deps: {
   onDidChange(listener: () => void): { dispose(): void };
   /** Open the quiz builder with exactly these problems chosen, under this name. */
   openQuiz(ids: number[], name: string): void;
-  /** Start a quiz of exactly these problems, in this order, under this name. */
-  startQuiz?(ids: number[], name: string): void;
-  /** The saved quizzes: id, name, and whether finished. */
-  listQuizzes?(): Promise<readonly { id: string; name: string }[]>;
+  /** Start a quiz of exactly these problems, in this order, under this name; on `paper` when it is one paper's. */
+  startQuiz?(ids: number[], name: string, paper?: string): void;
+  /** The saved quizzes: id, name, whether finished, the paper it is on and its problems. */
+  listQuizzes?(): Promise<readonly WorksheetQuizRow[]>;
   /** Open a saved quiz where it was left. */
   openSavedQuiz?(id: string): void;
 }): IProgressProvider {
@@ -58,7 +68,33 @@ export function worksheetProgressProvider(deps: {
       deps.openQuiz(ids, `${papers.map(paperLabel).join(', ')} ${WORKSHEET_PROGRESS_WORDS[state]}`);
       return true;
     },
+    async figure(groups) {
+      const wanted = new Set(groups);
+      const mine = worksheetProgressGroups(await deps.listItems()).filter((g) => wanted.has(g.group));
+      const total = mine.reduce((t, g) => t + g.total, 0);
+      const rated = mine.reduce((t, g) => t + g.good + g.middling + g.poor, 0);
+      return total ? `${rated} of ${total} rated` : '';
+    },
+    async saved(groups) {
+      if (!deps.listQuizzes) return [];
+      return worksheetSavedQuizzes(await deps.listQuizzes(), await deps.listItems(), groups);
+    },
     async openWork(work) {
+      if (work.what === 'saved') {
+        if (!deps.listQuizzes || !deps.openSavedQuiz || !work.id) return false;
+        if (!(await deps.listQuizzes()).some((q) => q.id === work.id)) return false;
+        deps.openSavedQuiz(work.id);
+        return true;
+      }
+      if (work.what === 'new') {
+        // A new quiz on these papers: all their problems, kept as the paper's when it is one.
+        if (!deps.startQuiz || !work.groups || !work.groups.length) return false;
+        const ids = worksheetWorkIds(await deps.listItems(), { what: 'problems', groups: work.groups });
+        if (!ids.length) return false;
+        const one = new Set(work.groups).size === 1 ? work.groups[0] : '';
+        deps.startQuiz(ids, work.title || work.groups.map(paperLabel).join(', '), one);
+        return true;
+      }
       if (work.what === 'quiz') {
         if (!deps.listQuizzes || !deps.openSavedQuiz) return false;
         const id = worksheetSeriesQuiz(await deps.listQuizzes(), work);
@@ -69,7 +105,95 @@ export function worksheetProgressProvider(deps: {
       if (work.what !== 'problems' || !deps.startQuiz) return false;
       const ids = worksheetWorkIds(await deps.listItems(), work);
       if (!ids.length) return false;
-      deps.startQuiz(ids, work.title || 'Problems');
+      deps.startQuiz(ids, work.title || 'Problems', work.groups && new Set(work.groups).size === 1 ? work.groups[0] : '');
+      return true;
+    },
+  };
+}
+
+/**
+ * The quizzes saved to these papers: each quiz is on the paper it was made
+ * on, else on the one paper all its problems are of (a quiz of two papers is
+ * on neither). Open ones first, as the list gives them. Pure.
+ */
+export function worksheetSavedQuizzes(quizzes: readonly WorksheetQuizRow[], items: readonly Pick<InsightItem, 'id' | 'paper'>[], groups: readonly string[]): IProgressSaved[] {
+  const wanted = new Set(groups);
+  const paperOf = new Map(items.map((it) => [it.id, it.paper]));
+  const out: IProgressSaved[] = [];
+  for (const q of quizzes) {
+    let paper = q.paper || '';
+    if (!paper) {
+      const papers = new Set((q.itemIds ?? []).map((id) => paperOf.get(id) ?? ''));
+      paper = papers.size === 1 ? [...papers][0] : '';
+    }
+    if (paper && wanted.has(paper)) out.push({ id: q.id, label: q.name || 'Quiz', done: q.finishedAt != null });
+  }
+  return out;
+}
+
+// ── Recipes: the worked methods the solutions name, by the paper they belong to ──
+
+/** An item as the recipes provider reads it. */
+export type RecipeItem = Pick<InsightItem, 'id' | 'attemptState'> & { readonly recipe?: string; readonly recipePaper?: string };
+
+const STATE_RANK: Record<string, number> = { hard: 3, medium: 2, easy: 1 };
+
+/**
+ * One group per paper the recipes belong to (ws_items.recipe_paper): its
+ * recipes, each counted once, in the state of the weakest rating among the
+ * problems that follow it (Hard poor, Medium middling, all Easy good; none
+ * rated, the rest). Pure.
+ */
+export function worksheetRecipeGroups(items: readonly RecipeItem[]): IProgressGroup[] {
+  const byPaper = new Map<string, Map<string, number>>();
+  for (const it of items) {
+    const name = it.recipe ?? '';
+    const paper = it.recipePaper ?? '';
+    if (!name || !paper) continue;
+    if (!byPaper.has(paper)) byPaper.set(paper, new Map());
+    const recipes = byPaper.get(paper)!;
+    const rank = STATE_RANK[normalizeRating(it.attemptState)] ?? 0;
+    recipes.set(name, Math.max(recipes.get(name) ?? 0, rank));
+  }
+  return [...byPaper.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([paper, recipes]) => {
+    const ranks = [...recipes.values()];
+    return { group: paper, label: paperLabel(paper), total: ranks.length, good: ranks.filter((r) => r === 1).length, middling: ranks.filter((r) => r === 2).length, poor: ranks.filter((r) => r === 3).length };
+  });
+}
+
+/** The bank's recipe filter for these papers: every recipe of theirs, as recipeKey gives it. Pure. */
+export function worksheetRecipeKeys(items: readonly RecipeItem[], papers: readonly string[]): string[] {
+  const wanted = new Set(papers);
+  return [...new Set(items.filter((it) => it.recipe && it.recipePaper && wanted.has(it.recipePaper)).map((it) => recipeKey(it.recipePaper!, it.recipe!)))].sort();
+}
+
+/**
+ * A second provider, "Recipes": a paper's recipes as progress, and its door
+ * shows them in the Problem Bank, filtered to them. It holds no planned work.
+ */
+export function worksheetRecipesProvider(deps: {
+  listItems(): Promise<readonly RecipeItem[]>;
+  onDidChange(listener: () => void): { dispose(): void };
+  /** The Problem Bank on these papers, filtered to these recipes (recipeKey values). */
+  openBank(papers: readonly string[], recipes: readonly string[]): void;
+}): IProgressProvider {
+  return {
+    id: 'worksheets.recipes',
+    displayName: 'Recipes',
+    toolId: 'parallx.worksheet',
+    words: WORKSHEET_PROGRESS_WORDS,
+    async groups() { return worksheetRecipeGroups(await deps.listItems()); },
+    onDidChange: (listener) => deps.onDidChange(listener),
+    async figure(groups) {
+      const wanted = new Set(groups);
+      const n = worksheetRecipeGroups(await deps.listItems()).filter((g) => wanted.has(g.group)).reduce((t, g) => t + g.total, 0);
+      return n ? `${n} ${n === 1 ? 'recipe' : 'recipes'}` : '';
+    },
+    async openWork(work) {
+      if (work.what !== 'items' || !work.groups || !work.groups.length) return false;
+      const keys = worksheetRecipeKeys(await deps.listItems(), work.groups);
+      if (!keys.length) return false;
+      deps.openBank(work.groups, keys);
       return true;
     },
   };
