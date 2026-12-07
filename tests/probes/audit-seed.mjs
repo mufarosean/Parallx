@@ -19,6 +19,8 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { cmd } from './scene.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +50,7 @@ export async function seedBeforeLaunch(workspace) {
     if (r.status !== 0) throw new Error(`media seed: ${r.stderr || r.stdout}`);
     seeded = JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
   }
-  return { photoId: seeded.photo['fractal.jpg'], video };
+  return { photoId: seeded.photo['fractal.jpg'], video, workspace };
 }
 
 /** Runs a command and returns what it returned (cmd() only says whether it ran). */
@@ -173,6 +175,44 @@ export async function seedAfterLaunch(page, pre) {
     }
     return 'ok';
   }));
+  await page.waitForTimeout(1_500);
+
+  // Study's Papers with a paper open that holds things (a guide, a source and a notes page) and the whole exam's
+  // files under it (a practice exam, a flashcards PDF, a cookbook workbook), each with its More Actions menu.
+  // Guide and source are attached as Papers' Attach Guide… and Attach Source… do; the whole exam's files have no
+  // command of their own (New Subject… writes them from the syllabus, through a model), so they are written into
+  // Study's record as New Subject writes them (st_paper_files, paper 0).
+  const studyPapers = { subjectId: 0, mackId: 0, fileId: 0 };
+  log('study papers', await (async () => {
+    const ws = pre && pre.workspace;
+    if (!ws) return 'no workspace';
+    const dir = path.join(ws, 'Seeded Exam');
+    await fs.mkdir(dir, { recursive: true });
+    const pdf = (title) => `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\ntrailer<</Root 1 0 R/Title(${title})>>\n%%EOF\n`;
+    for (const f of ['Mack Guide.pdf', 'Mack (1994).pdf', 'Practice Exam 1.pdf', 'Seeded Flashcards.pdf']) await fs.writeFile(path.join(dir, f), pdf(f));
+    await fs.writeFile(path.join(dir, 'Seeded Cookbook.xlsx'), 'not a real workbook; its name and menu are what the audit meets');
+    const dbPath = ['study', 'parallx-community.study'].map((id) => path.join(ws, '.parallx', 'extensions', id, 'data.db')).find((p) => existsSync(p));
+    if (!dbPath) return 'no Study record';
+    const d = new DatabaseSync(dbPath);
+    try {
+      d.exec('PRAGMA busy_timeout = 5000');
+      const s = d.prepare("SELECT id FROM st_subjects WHERE name = 'Seeded Subject'").get();
+      const m = s ? d.prepare("SELECT id FROM st_papers WHERE subject_id = ? AND name = 'Mack'").get(s.id) : null;
+      if (!s || !m) return 'no seeded subject or no Mack on the record';
+      studyPapers.subjectId = Number(s.id); studyPapers.mackId = Number(m.id);
+      const ins = d.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, 0, ?, ?, '', ?, 0, ?)");
+      [['exam', 'Practice Exam 1.pdf'], ['cards', 'Seeded Flashcards.pdf'], ['recipes', 'Seeded Cookbook.xlsx']].forEach(([kind, f], i) => { const r = ins.run(studyPapers.subjectId, kind, `Seeded Exam/${f}`, f, i + 1); if (!i) studyPapers.fileId = Number(r.lastInsertRowid); });
+    } finally { d.close(); }
+    const got = await page.evaluate(async (id) => {
+      const cmds = window.__parallx_workbench__._services.get({ id: 'ICommandService' });
+      const a = [];
+      a.push(await cmds.executeCommand('study.papers.action', id, 'attachGuide', 'Seeded Exam/Mack Guide.pdf').catch((e) => String(e)));
+      a.push(await cmds.executeCommand('study.papers.action', id, 'attachSource', 'Seeded Exam/Mack (1994).pdf').catch((e) => String(e)));
+      a.push(await cmds.executeCommand('study.papers.action', id, 'makeNotes').catch((e) => String(e)));
+      return a;
+    }, studyPapers.mackId);
+    return `ok; Mack ${studyPapers.mackId}: attach guide, source, notes ${JSON.stringify(got)}; whole-exam file ${studyPapers.fileId}`;
+  })());
   await page.waitForTimeout(1_500);
 
   // Planner events: one timed and one all-day, today.
@@ -311,6 +351,15 @@ export async function seedAfterLaunch(page, pre) {
       await page.waitForTimeout(1_200);
       await page.locator('[data-px-id="study.unit.add"]:visible').first().click().catch(() => {});
       await page.waitForTimeout(1_500);
+    },
+    // Papers (piece 3 of the Study rebuild): Mack open with what it holds and the whole exam's files, and a whole-exam
+    // file's More Actions menu opened from the keyboard (Open, then what the tools that are on offer for it).
+    'seed:study.papers': async () => { await run(page, 'study.openPapers', { subjectId: studyPapers.subjectId, paperId: studyPapers.mackId }); await page.waitForTimeout(1_500); },
+    'seed:study.papers.fileMenu': async () => {
+      await run(page, 'study.openPapers', { subjectId: studyPapers.subjectId, paperId: studyPapers.mackId });
+      await page.waitForTimeout(1_500);
+      const at = await page.evaluate((id) => { const b = Array.from(document.querySelectorAll(`[data-px-id="study.papers.filemore.${id}"]`)).find((x) => x.getClientRects().length); if (!b) return false; b.scrollIntoView({ block: 'center' }); b.focus(); return document.activeElement === b; }, studyPapers.fileId);
+      if (at) { await page.keyboard.press('Enter'); await page.waitForTimeout(800); }
     },
     // Plan on the seeded plan, and the New Plan dialog over the seeded subject.
     'seed:study.plan': async () => { await run(page, 'study.openPlan', 'Seeded Subject'); await page.waitForTimeout(1_200); },
