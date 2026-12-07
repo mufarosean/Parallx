@@ -472,6 +472,43 @@ describe('his Questions database, a source of questions, one way in', () => {
     expect(h.writes).toEqual([]);
   });
 
+  // His questions database: a row a question, its Paper column naming the paper (or nothing).
+  const paperNamed = (h: ReturnType<typeof harness>, rows: [string, string][]) => h.person.database('My Exam 7 Questions', [{ name: 'Model Answer', type: 'text' }, { name: 'Paper', type: 'select', options: [...new Set(rows.map((r) => r[1]).filter(Boolean))] }],
+    rows.map(([title, paper], i) => ({ title, values: { 'Model Answer': `A${i + 1}`, ...(paper ? { Paper: paper } : {}) } })));
+  const tiedTo = (h: ReturnType<typeof harness>, sid: number) => h.all('SELECT q.stem, COALESCE(p.name, \'\') AS paper FROM st_questions q LEFT JOIN st_papers p ON p.id = q.paper_id WHERE q.provider_id = ? ORDER BY q.id', `subject:${sid}`).map((r: any) => `${r.stem} -> ${r.paper}`);
+
+  it('New Subject given a Questions database and no syllabus makes a paper for each name its Paper column says, in the order first said, and ties the questions to them', async () => {
+    const h = harness();
+    const mine = paperNamed(h, [['Q1 about Clark?', 'Clark (2003)'], ['Q1 about Mack?', 'Mack (1994)'], ['Q2 about Clark?', 'Clark (2003)'], ['A question of no paper?', '']]);
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', questionsDb: mine.id, mapping: { answer: 'Model Answer', unit: 'Paper' } });
+    expect(await h.papers(s.id)).toEqual(['Clark (2003)', 'Mack (1994)']);
+    expect(tiedTo(h, s.id)).toEqual(['Q1 about Clark? -> Clark (2003)', 'Q1 about Mack? -> Mack (1994)', 'Q2 about Clark? -> Clark (2003)', 'A question of no paper? -> ']);
+    // Run again, nothing is made twice.
+    await carry(h);
+    expect(await h.papers(s.id)).toEqual(['Clark (2003)', 'Mack (1994)']);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('with a syllabus, its papers come first; a name the syllabus has is not made again (case aside), one it lacks is added after', async () => {
+    const h = harness();
+    const mine = paperNamed(h, [['Q1 about Clark?', 'Clark (2003)'], ['Q1 about Mack?', 'mack (1994)']]);
+    const syllabus = { sections: [{ title: 'Reserving', papers: [{ name: 'Mack (1994)' }, { name: 'Brosius (1993)' }] }] };
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', syllabus, questionsDb: mine.id, mapping: { answer: 'Model Answer', unit: 'Paper' } });
+    expect(await h.papers(s.id)).toEqual(['Mack (1994)', 'Brosius (1993)', 'Clark (2003)']);
+    expect(tiedTo(h, s.id)).toEqual(['Q1 about Clark? -> Clark (2003)', 'Q1 about Mack? -> Mack (1994)']);
+  });
+
+  it('Attach Questions Database… makes the papers its questions name that the subject lacks, and never puts back one he removed', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
+    const mack = await h.S.stPapersAdd(s.id, 'Mack (1994)');
+    await h.S.stPapersRemove(mack);
+    const mine = paperNamed(h, [['Q1 about Mack?', 'Mack (1994)'], ['Q1 about Clark?', 'Clark (2003)']]);
+    expect(await h.S.stCmdAttachQuestions(s.id, mine.id)).toBe(true);
+    expect(await h.papers(s.id)).toEqual(['Clark (2003)']);
+    expect(h.all('SELECT name, removed FROM st_papers WHERE subject_id = ? ORDER BY id', s.id)).toEqual([{ name: 'Mack (1994)', removed: 1 }, { name: 'Clark (2003)', removed: 0 }]);
+  });
+
   it('New Subject given a Questions database that cannot be read makes nothing and says why', async () => {
     const h = harness();
     const mine = h.person.database('Old Questions', [{ name: 'Answer', type: 'text' }], []);

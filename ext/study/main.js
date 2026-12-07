@@ -7986,6 +7986,31 @@ async function stRecQuestionsIngest(subject, items) {
   return true;
 }
 
+/**
+ * The papers a subject's questions name (its database's Paper column, as
+ * stRecQuestionsFollow read it) that the subject has under no name: each made
+ * once, in the order the questions first name them, after the papers it has
+ * (a syllabus's come first), and the questions tied to them by name. A paper
+ * of that name already there, removed ones too, is left as it is: never made
+ * twice, never put back. Run when a database is attached (New Subject, Attach
+ * Questions Database…). Returns whether any was made.
+ */
+async function stRecPapersFromQuestionNames(subject) {
+  const have = await stRecPapers(subject.id, { removed: true });
+  const names = [];
+  for (const q of await db.all('SELECT provider_ref FROM st_questions WHERE provider_id = ? ORDER BY id', [stSubjectProviderId(subject.id)])) {
+    const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '').trim();
+    if (!name || names.some((n) => stSubjectSameName(n, name)) || have.some((p) => stSubjectSameName(p.name, name))) continue;
+    names.push(name);
+  }
+  if (!names.length) return false;
+  const last = have.reduce((m, p) => Math.max(m, Number(p.ord) || 0), 0);
+  for (let i = 0; i < names.length; i++) await stRecPaperUpsert(subject.id, { name: names[i], ord: last + i + 1 });
+  await stQuestionsTiePapers();
+  stRecordChanged('papers');
+  return true;
+}
+
 /** The Questions databases heard, by database id: a change there asks for an import run. */
 const _stRecQuestionWatch = new Map();
 
@@ -8070,6 +8095,7 @@ async function stAttachQuestionsTo(subjectId, id, names) {
   if (!subject) return { error: 'That subject is no longer in Study.' };
   const token = stActivation();
   await stRecQuestionsFollow(subject, token);
+  await stRecPapersFromQuestionNames(subject);
   await stRecImportQuestions(subject, token);
   await stRecQuestionsHear(token);
   const n = Number((await db.get('SELECT COUNT(*) AS n FROM st_questions WHERE provider_id = ?', [stSubjectProviderId(subject.id)])).n) || 0;
