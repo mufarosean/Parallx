@@ -22,11 +22,17 @@ interface IEditorBarEntry {
 
 const _bars: IEditorBarEntry[] = [];
 const _onDidChange = new Emitter<void>();
+/** Each group's line of bars → where the focus goes when a bar in it goes with the focus inside (the editor it sat over). */
+const _focusBack = new WeakMap<HTMLElement, () => void>();
 
 /** Fires when a bar is added or taken away. */
 export const onDidChangeEditorBars: Event<void> = _onDidChange.event;
 
-/** Put `element` over the editor `editorId` wherever that editor is in front; disposing takes it away. */
+/**
+ * Put `element` over the editor `editorId` wherever that editor is in front;
+ * disposing takes it away. A bar that goes with the focus in it (Done pressed
+ * by the keys) hands the focus to the editor it sat over, never to nothing.
+ */
 export function addEditorBar(editorId: string, element: HTMLElement): IDisposable {
   const entry: IEditorBarEntry = { editorId, element };
   _bars.push(entry);
@@ -36,10 +42,14 @@ export function addEditorBar(editorId: string, element: HTMLElement): IDisposabl
     dispose: () => {
       if (done) return;
       done = true;
+      const host = element.parentElement;
+      const hadFocus = typeof document !== 'undefined' && !!document.activeElement && element.contains(document.activeElement);
       const at = _bars.indexOf(entry);
       if (at >= 0) _bars.splice(at, 1);
       element.remove();
       _onDidChange.fire();
+      const back = hadFocus && host ? _focusBack.get(host) : undefined;
+      if (back) back();
     },
   };
 }
@@ -109,8 +119,10 @@ export class EditorBarsHost extends Disposable {
   private _height = 0;
   private _model: EditorGroupModel | undefined;
 
-  constructor(onDidShowPane: Event<unknown>, private readonly _relayout: () => void) {
+  /** `focusEditor` puts the focus on the editor in front (its pane, else its group): where it goes when a bar goes with the focus in it. */
+  constructor(onDidShowPane: Event<unknown>, private readonly _relayout: () => void, focusEditor?: () => void) {
     super();
+    if (focusEditor) _focusBack.set(this.element, focusEditor);
     this._register(onDidChangeEditorBars(() => this._render()));
     this._register(onDidShowPane(() => this._render()));
     if (typeof ResizeObserver !== 'undefined') {

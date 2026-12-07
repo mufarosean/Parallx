@@ -104,7 +104,7 @@ function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
 
 // ── What the commands do ────────────────────────────────────────────────────
 
-/** Open what a task works on: a reading its paper's guide at the task's first page, notes the paper's page, a practice exam its file, problems, cards and quizzes the tool that holds that kind of work for its paper. */
+/** Open what a task works on: a reading its paper's guide at the page reached within the task's pages, else at its first page (stStartPage), notes the paper's page, a practice exam its file, problems, cards and quizzes the tool that holds that kind of work for its paper. */
 async function stHomeOpenTaskNow(task) {
   const plan = await stRecPlan(task.planId);
   if (!plan) return false;
@@ -112,7 +112,11 @@ async function stHomeOpenTaskNow(task) {
   let paper = task.paperId ? await stRecPaper(task.paperId) : null;
   if (!paper && named && named.unit) paper = await stRecPaperByName(plan.subjectId, named.unit);
   switch (task.kind) {
-    case 'read': return paper ? stPaperOpen(paper.id, 'guide', '', task.from || (named && named.page) || 1) : false;
+    case 'read': {
+      if (!paper) return false;
+      const guide = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === 'guide' && f.path);
+      return stPaperOpen(paper.id, 'guide', '', stStartPage(task, guide ? guide.pageReached : 0, named && named.page));
+    }
     case 'notes': return paper ? stPaperOpen(paper.id, 'notes') : false;
     case 'exam': {
       const want = named && named.kind === 'exam' ? named.unit : task.title;

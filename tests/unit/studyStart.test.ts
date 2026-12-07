@@ -25,10 +25,11 @@ import { join } from 'node:path';
 const NAMES = [
   '__testables', 'stSubjectsReset', 'stBarSession', 'stBarBegin', 'stBarEnd', 'stBarPause', 'stBarReset', 'stRecTask', 'stRecTaskUntick', '_stBar',
   'stBarClockWords', 'stBarReached', 'stBarCounted', 'stBarItems', 'stBarProgressWords', 'stBarTimerWords',
+  'stRecTaskTick', 'stRecHoursThisWeek', 'stWorkSync', 'stActivation', 'stWorkReset',
 ];
 let live: Study | null = null;
 const disposables: { dispose(): void }[] = [];
-afterEach(() => { live?.stBarReset(); live?.stSubjectsReset(); live = null; for (const d of disposables.splice(0)) d.dispose(); vi.useRealTimers(); document.body.replaceChildren(); });
+afterEach(() => { live?.stWorkReset(); live?.stBarReset(); live?.stSubjectsReset(); live = null; for (const d of disposables.splice(0)) d.dispose(); vi.useRealTimers(); document.body.replaceChildren(); });
 
 const TODAY = '2026-03-10';
 const key = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
@@ -95,7 +96,7 @@ async function setup() {
   const minutes = async (n: number, keys = true) => { for (let i = 0; i < n; i++) { await vi.advanceTimersByTimeAsync(60_000); if (keys) key(); } };
   const tick = (id: number) => h.one('SELECT done_at, minutes_done, date FROM st_tasks WHERE id = ?', id);
   const reached = () => Number(h.one('SELECT page_reached FROM st_paper_files WHERE id = ?', guide).page_reached);
-  return { ...h, ed, toasts, sid, mack, guide, read, probs, pdf, barText, buttons, minutes, tick, reached, pdfId: `pdf:${pdf}` };
+  return { ...h, ed, toasts, sid, mack, guide, plan, task, read, probs, pdf, barText, buttons, minutes, tick, reached, pdfId: `pdf:${pdf}` };
 }
 
 describe('the bundle', () => {
@@ -282,5 +283,121 @@ describe('Start on work in items', () => {
     await says(5);
     expect(h.tick(h.probs).done_at).toBeGreaterThan(0);
     expect(h.barText()).toBeNull();
+  });
+
+  it('a session that crosses midnight counts the items since it began, across the day change', async () => {
+    const h = await setup();
+    vi.setSystemTime(new Date(`${TODAY}T23:50:00`));
+    let report: IWorkEntry[] = [{ day: TODAY, groups: [{ group: 'mack1994', label: 'Mack (1994)' }], minutes: 10, items: 4 }];
+    const heard = new Set<() => void>();
+    disposables.push(registerWorkProvider({ id: 'drills.items', displayName: 'Drills', kind: 'Problems', toolId: 'drills', work: () => report, onDidChange: (l) => { heard.add(l); return { dispose: () => heard.delete(l) }; } }));
+    const tell = async () => { for (const l of heard) l(); await vi.advanceTimersByTimeAsync(300); };
+    h.ed.list.push({ id: 'quiz', name: 'Quiz', typeId: 'quiz', isActive: true, isShowing: true });
+    h.S.stBarBegin(await h.S.stRecTask(h.probs), { id: 'quiz' }, { units: [{ name: 'Mack (1994)', also: '' }] });
+    await vi.advanceTimersByTimeAsync(10);
+    await h.minutes(5);
+    report = [{ ...report[0], items: 5 }];
+    await tell();
+    expect(h.barText()).toContain('1 of 3 problems');
+    await h.minutes(10);
+    report = [report[0], { day: '2026-03-11', groups: [{ group: 'mack1994', label: 'Mack (1994)' }], minutes: 5, items: 1 }];
+    await tell();
+    expect(h.barText()).toContain('2 of 3 problems');
+    report = [report[0], { ...report[1], items: 2 }];
+    await tell();
+    expect(h.tick(h.probs).done_at).toBeGreaterThan(0);
+  });
+
+  it('counts nothing before it knows what was done before the session began', async () => {
+    const h = await setup();
+    let first = true;
+    const report: IWorkEntry[] = [{ day: TODAY, groups: [{ group: 'mack1994', label: 'Mack (1994)' }], minutes: 10, items: 5 }];
+    const heard = new Set<() => void>();
+    disposables.push(registerWorkProvider({ id: 'drills.items', displayName: 'Drills', kind: 'Problems', toolId: 'drills', work: async () => { if (first) { first = false; await new Promise((r) => setTimeout(r, 1000)); } return report; }, onDidChange: (l) => { heard.add(l); return { dispose: () => heard.delete(l) }; } }));
+    h.ed.list.push({ id: 'quiz', name: 'Quiz', typeId: 'quiz', isActive: true, isShowing: true });
+    h.S.stBarBegin(await h.S.stRecTask(h.probs), { id: 'quiz' }, { units: [{ name: 'Mack (1994)', also: '' }] });
+    for (const l of heard) l();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(h.tick(h.probs).done_at).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.tick(h.probs).done_at).toBe(0);
+    expect(h.barText()).toContain('0 of 3 problems');
+  });
+});
+
+describe('Start again, and the page reached', () => {
+  it('Start again after Stop opens at the page reached within the task, and a session landing earlier never lowers it', async () => {
+    const h = await setup();
+    await h.S.stBarSession(h.read);
+    h.ed.at(h.pdfId, 3);
+    h.ed.at(h.pdfId, 9);
+    await h.S.stBarEnd('stop');
+    expect(h.reached()).toBe(9);
+    await h.S.stBarSession(h.read);
+    expect(h.ed.api.openFileEditor.mock.calls.at(-1)![1]).toEqual({ reveal: { page: 9 } });
+    // He goes back a few pages: the furthest page he reached is what is kept.
+    h.ed.at(h.pdfId, 4);
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(h.reached()).toBe(9);
+    await h.S.stBarEnd('stop');
+    expect(h.reached()).toBe(9);
+  });
+
+  it('opens at the task\'s first page when the page reached is not within its pages', async () => {
+    const h = await setup();
+    for (const at of [2, 3, 17, 19]) {
+      h.sql.prepare('UPDATE st_paper_files SET page_reached = ? WHERE id = ?').run(at, h.guide);
+      await h.S.stBarSession(h.read);
+      expect(h.ed.api.openFileEditor.mock.calls.at(-1)![1]).toEqual({ reveal: { page: 3 } });
+      await h.S.stBarEnd('stop');
+    }
+  });
+});
+
+describe('a ticked task and the tools\' own work of its kind', () => {
+  /** A tool's report of work on Mack (1994) today, of `kind`. */
+  function tool(id: string, kind: string, minutes: number, items: number) {
+    let report: IWorkEntry[] = [{ day: TODAY, groups: [{ group: 'mack1994', label: 'Mack (1994)' }], minutes, items }];
+    const heard = new Set<() => void>();
+    disposables.push(registerWorkProvider({ id, displayName: id, kind, toolId: id, work: () => report, onDidChange: (l) => { heard.add(l); return { dispose: () => heard.delete(l) }; } }));
+    return { says: async (m: number, n: number) => { report = [{ ...report[0], minutes: m, items: n }]; for (const l of heard) l(); await vi.advanceTimersByTimeAsync(300); } };
+  }
+  const log = (h: any) => h.all('SELECT source, kind, minutes, items FROM st_work_log WHERE day = ? ORDER BY source', TODAY).map((r: any) => [r.source, r.kind, Number(r.minutes), Number(r.items)]);
+  const total = (h: any) => log(h).reduce((a: number, r: any[]) => a + r[2], 0);
+
+  it('a problems task ticked through the bar: the day counts the larger of the tick and the tool, not both', async () => {
+    const h = await setup();
+    const drills = tool('drills.items', 'Problems', 0, 0);
+    h.ed.list.push({ id: 'quiz', name: 'Quiz', typeId: 'quiz', isActive: true, isShowing: true });
+    h.S.stBarBegin(await h.S.stRecTask(h.probs), { id: 'quiz' }, { units: [{ name: 'Mack (1994)', also: '' }] });
+    await vi.advanceTimersByTimeAsync(10);
+    await h.minutes(20);
+    await drills.says(20, 3);
+    expect(h.tick(h.probs).done_at).toBeGreaterThan(0);
+    await h.S.stWorkSync(h.S.stActivation());
+    expect(log(h)).toEqual([['study:tasks', 'Problems', 20, 0], ['tool:drills.items', 'Problems', 0, 3]]);
+    expect(total(h)).toBe(20);
+    // The plan's Done (and Home's week line) count the tick: what the log holds of it.
+    expect((await h.S.stRecHoursThisWeek(h.plan, TODAY)).minutes).toBe(20);
+    // The tool counted more than the tick: what is beyond it stays on the tool's row.
+    await drills.says(35, 4);
+    await h.S.stWorkSync(h.S.stActivation());
+    expect(log(h)).toEqual([['study:tasks', 'Problems', 20, 0], ['tool:drills.items', 'Problems', 15, 4]]);
+    expect(total(h)).toBe(35);
+    expect((await h.S.stRecHoursThisWeek(h.plan, TODAY)).minutes).toBe(20);
+  });
+
+  it('a cards task ticked by its checkbox: only work of its kind is netted, and an untick gives the tool its minutes back', async () => {
+    const h = await setup();
+    const cards = h.task('cards', 'Review Mack (1994) cards', 0, 0, 0, 30);
+    tool('cards.review', 'Cards', 25, 60);
+    tool('drills.items', 'Problems', 15, 2);
+    await h.S.stRecTaskTick(cards, { minutes: 30 });
+    await h.S.stWorkSync(h.S.stActivation());
+    expect(log(h)).toEqual([['study:tasks', 'Cards', 30, 0], ['tool:cards.review', 'Cards', 0, 60], ['tool:drills.items', 'Problems', 15, 2]]);
+    expect(total(h)).toBe(45);
+    await h.S.stRecTaskUntick(cards);
+    await h.S.stWorkSync(h.S.stActivation());
+    expect(log(h)).toEqual([['tool:cards.review', 'Cards', 25, 60], ['tool:drills.items', 'Problems', 15, 2]]);
   });
 });

@@ -34,6 +34,19 @@ function stBarReached(task, seenBefore, page) {
   return last > 0 && !!seenBefore && at >= last;
 }
 
+/**
+ * The page a reading opens at: the page reached on its file when it lies
+ * within the task's pages (past its first, before its last), so Start again
+ * after Stop carries on where he stopped; else the task's first page (`from`,
+ * the first page the title names when the task has none, else 1).
+ */
+function stStartPage(task, reached, named = 0) {
+  const from = Math.floor(Number(task && task.from) || 0) || Math.floor(Number(named) || 0) || 1;
+  const to = Math.floor(Number(task && task.to) || 0);
+  const at = Math.floor(Number(reached) || 0);
+  return at > from && (!to || at < to) ? at : from;
+}
+
 /** Is a task of items finished by the items done in this session: as many as its count, when it has one. */
 function stBarCounted(task, done) {
   const count = Math.floor(Number(task && task.count) || 0);

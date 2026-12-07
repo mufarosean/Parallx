@@ -94,24 +94,30 @@ function stWorkUnticked(recs, wanted) {
 }
 
 /**
- * The reading clock's time less what a ticked Read task of the same paper and
- * day already counts: the tick's minutes are the reading he says he did, the
- * clock keeps what it measured beyond them (read 90 minutes, tick a 20-minute
- * task: 20 on the task's row, 70 on Reading). A Notes or other tick takes
- * nothing from the reading. `ticks` are the tasks' entries ({ day, unit,
- * kind, minutes }), `units` [{ name, rowId }].
+ * The time a source measured less what ticked tasks of the same kind of work,
+ * paper and day already count: the tick's minutes are the work he says he
+ * did, the source keeps what it measured beyond them (read 90 minutes, tick a
+ * 20-minute reading: 20 on the task's row, 70 on Reading; 20 minutes of
+ * problems in a tool and a 20-minute problems task ticked: 20 on the task's
+ * row, none on the tool's). So the day counts the larger of the two, never
+ * their sum. Matched by the kind of work, never by the tool: a Notes tick
+ * takes nothing from reading, a Cards tick nothing from problems. `rows` are
+ * [{ day, unitRow, kind, minutes }] (a row with no kind is of `kind`);
+ * `ticks` the tasks' entries ({ day, unit, kind, minutes }); `units` [{
+ * name, rowId }]. Several rows of one kind, paper and day share the ticks'
+ * minutes in order.
  */
-function stWorkReadingLeft(entries, ticks, units) {
+function stWorkTicksLeft(rows, ticks, units, kind = '') {
   const told = new Map();
+  const kindOf = (x) => String((x && x.kind) || kind || '').toLowerCase();
   for (const t of ticks || []) {
-    if (t.kind !== ST_WORK_READING) continue;
     const u = t.unit ? units.find((x) => stSubjectSameName(x.name, t.unit)) : null;
-    if (!u) continue;
-    const k = `${u.rowId}\u0000${t.day}`;
+    if (!u || !kindOf(t)) continue;
+    const k = `${kindOf(t)}\u0000${u.rowId}\u0000${t.day}`;
     told.set(k, (told.get(k) || 0) + Math.max(0, Number(t.minutes) || 0));
   }
-  return (entries || []).map((e) => {
-    const k = `${e.unitRow}\u0000${e.day}`;
+  return (rows || []).map((e) => {
+    const k = `${kindOf(e)}\u0000${e.unitRow}\u0000${e.day}`;
     if (!told.has(k)) return e;
     const take = Math.min(told.get(k), Math.max(0, Number(e.minutes) || 0));
     told.set(k, told.get(k) - take);

@@ -13,11 +13,14 @@
 //               away; the rows it led to stay, and carry on when it is back.
 //   reading     time with a PDF of a paper's files showing, counted here by
 //               the app's clock (only Study knows which file is a paper's).
-//               A ticked Read task's minutes come off the clock's time on
-//               that paper and day, so no minute is counted twice.
 //   discussion  time in a chat he opened from a paper (Discuss in Chat on
 //               Papers, or on a question of a session), counted the same
 //               way; any other chat counts for nothing
+//
+// A ticked task's minutes come off what the sources measured of the same
+// kind of work (Reading, Problems, Cards...) on that paper and day, whichever
+// tool measured it: the day counts the larger of the two, so no minute is
+// counted twice.
 //
 // One row per source, paper and local day, which grows with the day's work.
 // A row he changed is his: never written again. A row he did not touch
@@ -64,10 +67,10 @@ async function stWorkSources() {
   return out;
 }
 
-/** The Read tasks of a subject's plans that are ticked, as the reading clock's time is lessened by them: [{ day, unit, kind, minutes }]. */
-async function stWorkReadTicks(subjectId) {
-  const rows = await db.all("SELECT t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.kind = 'read' AND t.done_at > 0", [Number(subjectId) || 0]);
-  return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name, kind: ST_WORK_READING, minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
+/** The tasks of a subject's plans that are ticked, by the kind of work their row in the log has, as the sources' time of that kind is lessened by them: [{ day, unit, kind, minutes }]. */
+async function stWorkTicks(subjectId) {
+  const rows = await db.all('SELECT t.kind, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0', [Number(subjectId) || 0]);
+  return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name, kind: ST_REC_KIND_WORDS[r.kind] || 'Tasks', minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
 }
 
 /** Make one subject's work log say what the sources say, paper by paper; returns how many rows were written. */
@@ -75,17 +78,20 @@ async function stWorkSyncSubject(subject, sources) {
   const papers = await stRecPapers(subject.id, { removed: true });
   const units = papers.map((p) => ({ name: p.name, rowId: String(p.id), also: p.alsoCalled }));
   if (!units.length) return 0;
-  const ticks = await stWorkReadTicks(subject.id);
+  const ticks = await stWorkTicks(subject.id);
   // Seconds still kept by the Units row a paper came from (not re-keyed yet, 21-record-import.js) count for that paper:
   // dropped, the paper's row of today would be brought down to nothing.
   const bySrc = new Map(papers.filter((p) => p.srcRow).map((p) => [p.srcRow, String(p.id)]));
   const ofPaper = (e) => (bySrc.has(e.unitRow) ? { ...e, unitRow: bySrc.get(e.unitRow) } : e);
   const mine = (s) => (s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)).map(ofPaper) : s.entries);
-  const wanted = [];
-  for (const s of sources) wanted.push(...stWorkWanted(s, s.id === `study:${ST_WORK_READING.toLowerCase()}` ? stWorkReadingLeft(mine(s), ticks, units) : mine(s), units));
-  // What a source reported earlier today and reports no more (time taken back for idleness) is brought down to nothing.
   const logged = await db.all("SELECT source, paper_id, day, his FROM st_work_log WHERE subject_id = ? AND slot = '' AND (source LIKE 'tool:%' OR source LIKE 'study:%')", [subject.id]);
   const recs = new Map(logged.map((r) => [`${r.source}\u0000${r.paper_id}\u0000${r.day}`, { his: !!r.his }]));
+  // A ticked task's minutes come off what the sources measured of its kind of work on its paper and day (stWorkTicksLeft):
+  // the day counts the larger of the two. A row so brought to nothing is written as nothing when it is in the log, else not made.
+  const all = [];
+  for (const s of sources) all.push(...stWorkWanted(s, mine(s), units));
+  const wanted = stWorkTicksLeft(all, ticks, units).filter((w) => w.minutes > 0 || w.items > 0 || recs.has(w.key));
+  // What a source reported earlier today and reports no more (time taken back for idleness) is brought down to nothing.
   wanted.push(...stWorkGone(sources, recs, wanted, units, stPlanToday()));
   let written = 0;
   for (const w of wanted) {

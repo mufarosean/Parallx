@@ -15,14 +15,19 @@
 //               stops it; nothing else does.
 //   the page    the editor's position (OpenEditorDescriptor.position), which
 //               any editor may report; one that reports none shows none.
-//   the items   problems (or cards) worked today on the task's papers, as the
-//               tools report work (api.work providers), less what was done
-//               before the session began. Which tool did it is never asked.
+//   the items   problems (or cards) worked on the task's papers since the
+//               session began (past midnight too), as the tools report work
+//               (api.work providers), less what was done that day before it
+//               began; nothing is counted until that is known. Which tool did
+//               it is never asked.
 //   Done        ticks the task with the timer's minutes (stRecTaskTick: its
-//               one row in the work log; the reading clock, 32-work.js, takes
-//               those minutes off its own, so they are counted once), keeps
-//               the page reached on the file read, and the bar goes. Undo is
-//               on screen for a moment.
+//               one row in the work log; the sources' rows of the same kind
+//               of work, 32-work.js, take those minutes off their own, so
+//               they are counted once), keeps the page reached on the file
+//               read (the furthest), and the bar goes. Undo is on screen for
+//               a moment.
+//   again       Start on a reading opens at the page reached when it lies
+//               within the task's pages, else at its first (stStartPage).
 //   by itself   reaching the reading's last page, or the task's count of
 //               problems, does what Done does, with the same Undo.
 //   Stop        ends the session: nothing is ticked and the task stays on its
@@ -75,22 +80,27 @@ async function stBarFileOf(task, plan) {
   return file ? { id: file.id, abs: stSubjectFolderPath(file.path) } : null;
 }
 
-/** The tools' reports of work, read now: [{ kind, entries }]; a tool that cannot say is left out. */
-async function stBarReports() {
+/** The tools' reports of work from the day `since` on, read now: [{ kind, entries }]; a tool that cannot say is left out. */
+async function stBarReports(since) {
   const work = stWorkApi();
   if (!work) return [];
   let providers = [];
   try { providers = (work.providers() || []).filter((p) => p && typeof p.work === 'function'); } catch { providers = []; }
   const out = [];
   for (const p of providers) {
-    try { out.push({ kind: String(p.kind || ''), entries: (await p.work(stPlanToday())) || [] }); } catch { /* the tool's own */ }
+    try { out.push({ kind: String(p.kind || ''), entries: (await p.work(since)) || [] }); } catch { /* the tool's own */ }
   }
   return out;
 }
 
-/** Items worked today on the session's papers, as the tools report them now. */
+/** Items worked on the session's papers from the day it began to today, as the tools report them now: a session past midnight still counts. */
 async function stBarItemsNow(s) {
-  return stBarItems(await stBarReports(), s.units, stPlanToday(), ST_REC_KIND_WORDS[s.task.kind] || '');
+  const today = stPlanToday();
+  const days = [];
+  for (let d = s.day; d && d <= today && days.length < 7; d = stPlanAddDays(d, 1)) days.push(d);
+  const reports = await stBarReports(s.day);
+  const kind = ST_REC_KIND_WORDS[s.task.kind] || '';
+  return days.reduce((n, d) => n + stBarItems(reports, s.units, d, kind), 0);
 }
 
 /** The descriptor of the session's editor now, or null when it is not open. */
@@ -147,7 +157,8 @@ function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stAc
   el.classList.add('st-start');
   const s = {
     token, task, file, units, editorId: editor.id, bar, clock: null, status: null, subs: [],
-    seconds: 0, paused: false, ended: false, page: 0, seenBefore: false, items: null, itemsBefore: 0, reachedAt: 0, keptPage: 0, keepTimer: 0, countTimer: 0,
+    // itemsBefore: what was done on the day it began before it began, null until read (nothing is counted before then).
+    day: stPlanToday(), seconds: 0, paused: false, ended: false, page: 0, seenBefore: false, items: null, itemsBefore: null, countLater: false, reachedAt: 0, keptPage: 0, keepTimer: 0, countTimer: 0,
     els: {},
   };
   s.els.pause = ui.createButton(el, { id: 'study.start.pause', label: 'Pause', icon: 'pause', size: 'sm', kind: 'ghost', title: 'Pause the timer. Resume carries on.', command: 'study.start.pause' });
@@ -189,7 +200,14 @@ function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stAc
     hear();
     s.subs.push(work.onDidChangeProviders(() => { hear(); stBarCountSoon(s); }));
     s.subs.push({ dispose: () => { for (const sub of s.providerSubs || []) { try { sub.dispose(); } catch { /* the tool's own */ } } s.providerSubs = []; } });
-    void stBarItemsNow(s).then((n) => { if (s.ended || !stIsCurrent(token)) return; s.itemsBefore = n; s.items = n; stBarDraw(s); });
+    void stBarItemsNow(s).then((n) => {
+      if (s.ended || !stIsCurrent(token)) return;
+      s.itemsBefore = n;
+      s.items = n;
+      stBarDraw(s);
+      // The tools spoke while the baseline was read: count again now that it is known.
+      if (s.countLater) stBarCountSoon(s);
+    }).catch(() => { /* the tools' own: nothing is counted */ });
   }
   stBarHearEditor(s);
   stBarDraw(s);
@@ -216,6 +234,8 @@ function stBarHearEditor(s) {
 /** The tools said their work changed: count the items again, shortly. */
 function stBarCountSoon(s) {
   if (!s || s.ended) return;
+  // Before what was done before the session is known, nothing is this session's yet.
+  if (s.itemsBefore === null) { s.countLater = true; return; }
   clearTimeout(s.countTimer);
   s.countTimer = setTimeout(async () => {
     if (s.ended) return;

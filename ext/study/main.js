@@ -4496,24 +4496,30 @@ function stWorkUnticked(recs, wanted) {
 }
 
 /**
- * The reading clock's time less what a ticked Read task of the same paper and
- * day already counts: the tick's minutes are the reading he says he did, the
- * clock keeps what it measured beyond them (read 90 minutes, tick a 20-minute
- * task: 20 on the task's row, 70 on Reading). A Notes or other tick takes
- * nothing from the reading. `ticks` are the tasks' entries ({ day, unit,
- * kind, minutes }), `units` [{ name, rowId }].
+ * The time a source measured less what ticked tasks of the same kind of work,
+ * paper and day already count: the tick's minutes are the work he says he
+ * did, the source keeps what it measured beyond them (read 90 minutes, tick a
+ * 20-minute reading: 20 on the task's row, 70 on Reading; 20 minutes of
+ * problems in a tool and a 20-minute problems task ticked: 20 on the task's
+ * row, none on the tool's). So the day counts the larger of the two, never
+ * their sum. Matched by the kind of work, never by the tool: a Notes tick
+ * takes nothing from reading, a Cards tick nothing from problems. `rows` are
+ * [{ day, unitRow, kind, minutes }] (a row with no kind is of `kind`);
+ * `ticks` the tasks' entries ({ day, unit, kind, minutes }); `units` [{
+ * name, rowId }]. Several rows of one kind, paper and day share the ticks'
+ * minutes in order.
  */
-function stWorkReadingLeft(entries, ticks, units) {
+function stWorkTicksLeft(rows, ticks, units, kind = '') {
   const told = new Map();
+  const kindOf = (x) => String((x && x.kind) || kind || '').toLowerCase();
   for (const t of ticks || []) {
-    if (t.kind !== ST_WORK_READING) continue;
     const u = t.unit ? units.find((x) => stSubjectSameName(x.name, t.unit)) : null;
-    if (!u) continue;
-    const k = `${u.rowId}\u0000${t.day}`;
+    if (!u || !kindOf(t)) continue;
+    const k = `${kindOf(t)}\u0000${u.rowId}\u0000${t.day}`;
     told.set(k, (told.get(k) || 0) + Math.max(0, Number(t.minutes) || 0));
   }
-  return (entries || []).map((e) => {
-    const k = `${e.unitRow}\u0000${e.day}`;
+  return (rows || []).map((e) => {
+    const k = `${kindOf(e)}\u0000${e.unitRow}\u0000${e.day}`;
     if (!told.has(k)) return e;
     const take = Math.min(told.get(k), Math.max(0, Number(e.minutes) || 0));
     told.set(k, told.get(k) - take);
@@ -5582,6 +5588,19 @@ function stBarReached(task, seenBefore, page) {
   const last = Math.floor(Number(task.to) || 0);
   const at = Math.floor(Number(page) || 0);
   return last > 0 && !!seenBefore && at >= last;
+}
+
+/**
+ * The page a reading opens at: the page reached on its file when it lies
+ * within the task's pages (past its first, before its last), so Start again
+ * after Stop carries on where he stopped; else the task's first page (`from`,
+ * the first page the title names when the task has none, else 1).
+ */
+function stStartPage(task, reached, named = 0) {
+  const from = Math.floor(Number(task && task.from) || 0) || Math.floor(Number(named) || 0) || 1;
+  const to = Math.floor(Number(task && task.to) || 0);
+  const at = Math.floor(Number(reached) || 0);
+  return at > from && (!to || at < to) ? at : from;
 }
 
 /** Is a task of items finished by the items done in this session: as many as its count, when it has one. */
@@ -8365,10 +8384,16 @@ async function stRecPaperFilesSet(subjectId, paperId, files) {
   return ops.length > 0;
 }
 
-/** The page he reached in a file (the viewer reports it; a later piece). */
+/**
+ * The page he reached in a file (the Study bar keeps the page its editor
+ * reports): the furthest, so a session that lands earlier (opened at the
+ * task's first page, or gone back a few pages) never lowers it, and the Guide
+ * door opens where he stopped.
+ */
 async function stRecFileReached(fileId, page) {
-  await db.run('UPDATE st_paper_files SET page_reached = ? WHERE id = ?', [Math.max(0, Math.floor(stRecNum(page))), Number(fileId) || 0]);
-  stRecordChanged('files');
+  const at = Math.max(0, Math.floor(stRecNum(page)));
+  const res = await db.run('UPDATE st_paper_files SET page_reached = ? WHERE id = ? AND page_reached < ?', [at, Number(fileId) || 0, at]);
+  if (res && res.changes) stRecordChanged('files');
 }
 
 // ── The person's day ────────────────────────────────────────────────────────
@@ -12553,11 +12578,14 @@ function stUnitsReset() {
 //               away; the rows it led to stay, and carry on when it is back.
 //   reading     time with a PDF of a paper's files showing, counted here by
 //               the app's clock (only Study knows which file is a paper's).
-//               A ticked Read task's minutes come off the clock's time on
-//               that paper and day, so no minute is counted twice.
 //   discussion  time in a chat he opened from a paper (Discuss in Chat on
 //               Papers, or on a question of a session), counted the same
 //               way; any other chat counts for nothing
+//
+// A ticked task's minutes come off what the sources measured of the same
+// kind of work (Reading, Problems, Cards...) on that paper and day, whichever
+// tool measured it: the day counts the larger of the two, so no minute is
+// counted twice.
 //
 // One row per source, paper and local day, which grows with the day's work.
 // A row he changed is his: never written again. A row he did not touch
@@ -12604,10 +12632,10 @@ async function stWorkSources() {
   return out;
 }
 
-/** The Read tasks of a subject's plans that are ticked, as the reading clock's time is lessened by them: [{ day, unit, kind, minutes }]. */
-async function stWorkReadTicks(subjectId) {
-  const rows = await db.all("SELECT t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.kind = 'read' AND t.done_at > 0", [Number(subjectId) || 0]);
-  return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name, kind: ST_WORK_READING, minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
+/** The tasks of a subject's plans that are ticked, by the kind of work their row in the log has, as the sources' time of that kind is lessened by them: [{ day, unit, kind, minutes }]. */
+async function stWorkTicks(subjectId) {
+  const rows = await db.all('SELECT t.kind, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0', [Number(subjectId) || 0]);
+  return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name, kind: ST_REC_KIND_WORDS[r.kind] || 'Tasks', minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
 }
 
 /** Make one subject's work log say what the sources say, paper by paper; returns how many rows were written. */
@@ -12615,17 +12643,20 @@ async function stWorkSyncSubject(subject, sources) {
   const papers = await stRecPapers(subject.id, { removed: true });
   const units = papers.map((p) => ({ name: p.name, rowId: String(p.id), also: p.alsoCalled }));
   if (!units.length) return 0;
-  const ticks = await stWorkReadTicks(subject.id);
+  const ticks = await stWorkTicks(subject.id);
   // Seconds still kept by the Units row a paper came from (not re-keyed yet, 21-record-import.js) count for that paper:
   // dropped, the paper's row of today would be brought down to nothing.
   const bySrc = new Map(papers.filter((p) => p.srcRow).map((p) => [p.srcRow, String(p.id)]));
   const ofPaper = (e) => (bySrc.has(e.unitRow) ? { ...e, unitRow: bySrc.get(e.unitRow) } : e);
   const mine = (s) => (s.own ? s.entries.filter((e) => e.subjectId === Number(subject.id)).map(ofPaper) : s.entries);
-  const wanted = [];
-  for (const s of sources) wanted.push(...stWorkWanted(s, s.id === `study:${ST_WORK_READING.toLowerCase()}` ? stWorkReadingLeft(mine(s), ticks, units) : mine(s), units));
-  // What a source reported earlier today and reports no more (time taken back for idleness) is brought down to nothing.
   const logged = await db.all("SELECT source, paper_id, day, his FROM st_work_log WHERE subject_id = ? AND slot = '' AND (source LIKE 'tool:%' OR source LIKE 'study:%')", [subject.id]);
   const recs = new Map(logged.map((r) => [`${r.source}\u0000${r.paper_id}\u0000${r.day}`, { his: !!r.his }]));
+  // A ticked task's minutes come off what the sources measured of its kind of work on its paper and day (stWorkTicksLeft):
+  // the day counts the larger of the two. A row so brought to nothing is written as nothing when it is in the log, else not made.
+  const all = [];
+  for (const s of sources) all.push(...stWorkWanted(s, mine(s), units));
+  const wanted = stWorkTicksLeft(all, ticks, units).filter((w) => w.minutes > 0 || w.items > 0 || recs.has(w.key));
+  // What a source reported earlier today and reports no more (time taken back for idleness) is brought down to nothing.
   wanted.push(...stWorkGone(sources, recs, wanted, units, stPlanToday()));
   let written = 0;
   for (const w of wanted) {
@@ -17737,7 +17768,7 @@ function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
 
 // ── What the commands do ────────────────────────────────────────────────────
 
-/** Open what a task works on: a reading its paper's guide at the task's first page, notes the paper's page, a practice exam its file, problems, cards and quizzes the tool that holds that kind of work for its paper. */
+/** Open what a task works on: a reading its paper's guide at the page reached within the task's pages, else at its first page (stStartPage), notes the paper's page, a practice exam its file, problems, cards and quizzes the tool that holds that kind of work for its paper. */
 async function stHomeOpenTaskNow(task) {
   const plan = await stRecPlan(task.planId);
   if (!plan) return false;
@@ -17745,7 +17776,11 @@ async function stHomeOpenTaskNow(task) {
   let paper = task.paperId ? await stRecPaper(task.paperId) : null;
   if (!paper && named && named.unit) paper = await stRecPaperByName(plan.subjectId, named.unit);
   switch (task.kind) {
-    case 'read': return paper ? stPaperOpen(paper.id, 'guide', '', task.from || (named && named.page) || 1) : false;
+    case 'read': {
+      if (!paper) return false;
+      const guide = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === 'guide' && f.path);
+      return stPaperOpen(paper.id, 'guide', '', stStartPage(task, guide ? guide.pageReached : 0, named && named.page));
+    }
     case 'notes': return paper ? stPaperOpen(paper.id, 'notes') : false;
     case 'exam': {
       const want = named && named.kind === 'exam' ? named.unit : task.title;
@@ -23787,14 +23822,19 @@ function registerCompanion(context) {
 //               stops it; nothing else does.
 //   the page    the editor's position (OpenEditorDescriptor.position), which
 //               any editor may report; one that reports none shows none.
-//   the items   problems (or cards) worked today on the task's papers, as the
-//               tools report work (api.work providers), less what was done
-//               before the session began. Which tool did it is never asked.
+//   the items   problems (or cards) worked on the task's papers since the
+//               session began (past midnight too), as the tools report work
+//               (api.work providers), less what was done that day before it
+//               began; nothing is counted until that is known. Which tool did
+//               it is never asked.
 //   Done        ticks the task with the timer's minutes (stRecTaskTick: its
-//               one row in the work log; the reading clock, 32-work.js, takes
-//               those minutes off its own, so they are counted once), keeps
-//               the page reached on the file read, and the bar goes. Undo is
-//               on screen for a moment.
+//               one row in the work log; the sources' rows of the same kind
+//               of work, 32-work.js, take those minutes off their own, so
+//               they are counted once), keeps the page reached on the file
+//               read (the furthest), and the bar goes. Undo is on screen for
+//               a moment.
+//   again       Start on a reading opens at the page reached when it lies
+//               within the task's pages, else at its first (stStartPage).
 //   by itself   reaching the reading's last page, or the task's count of
 //               problems, does what Done does, with the same Undo.
 //   Stop        ends the session: nothing is ticked and the task stays on its
@@ -23847,22 +23887,27 @@ async function stBarFileOf(task, plan) {
   return file ? { id: file.id, abs: stSubjectFolderPath(file.path) } : null;
 }
 
-/** The tools' reports of work, read now: [{ kind, entries }]; a tool that cannot say is left out. */
-async function stBarReports() {
+/** The tools' reports of work from the day `since` on, read now: [{ kind, entries }]; a tool that cannot say is left out. */
+async function stBarReports(since) {
   const work = stWorkApi();
   if (!work) return [];
   let providers = [];
   try { providers = (work.providers() || []).filter((p) => p && typeof p.work === 'function'); } catch { providers = []; }
   const out = [];
   for (const p of providers) {
-    try { out.push({ kind: String(p.kind || ''), entries: (await p.work(stPlanToday())) || [] }); } catch { /* the tool's own */ }
+    try { out.push({ kind: String(p.kind || ''), entries: (await p.work(since)) || [] }); } catch { /* the tool's own */ }
   }
   return out;
 }
 
-/** Items worked today on the session's papers, as the tools report them now. */
+/** Items worked on the session's papers from the day it began to today, as the tools report them now: a session past midnight still counts. */
 async function stBarItemsNow(s) {
-  return stBarItems(await stBarReports(), s.units, stPlanToday(), ST_REC_KIND_WORDS[s.task.kind] || '');
+  const today = stPlanToday();
+  const days = [];
+  for (let d = s.day; d && d <= today && days.length < 7; d = stPlanAddDays(d, 1)) days.push(d);
+  const reports = await stBarReports(s.day);
+  const kind = ST_REC_KIND_WORDS[s.task.kind] || '';
+  return days.reduce((n, d) => n + stBarItems(reports, s.units, d, kind), 0);
 }
 
 /** The descriptor of the session's editor now, or null when it is not open. */
@@ -23919,7 +23964,8 @@ function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stAc
   el.classList.add('st-start');
   const s = {
     token, task, file, units, editorId: editor.id, bar, clock: null, status: null, subs: [],
-    seconds: 0, paused: false, ended: false, page: 0, seenBefore: false, items: null, itemsBefore: 0, reachedAt: 0, keptPage: 0, keepTimer: 0, countTimer: 0,
+    // itemsBefore: what was done on the day it began before it began, null until read (nothing is counted before then).
+    day: stPlanToday(), seconds: 0, paused: false, ended: false, page: 0, seenBefore: false, items: null, itemsBefore: null, countLater: false, reachedAt: 0, keptPage: 0, keepTimer: 0, countTimer: 0,
     els: {},
   };
   s.els.pause = ui.createButton(el, { id: 'study.start.pause', label: 'Pause', icon: 'pause', size: 'sm', kind: 'ghost', title: 'Pause the timer. Resume carries on.', command: 'study.start.pause' });
@@ -23961,7 +24007,14 @@ function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stAc
     hear();
     s.subs.push(work.onDidChangeProviders(() => { hear(); stBarCountSoon(s); }));
     s.subs.push({ dispose: () => { for (const sub of s.providerSubs || []) { try { sub.dispose(); } catch { /* the tool's own */ } } s.providerSubs = []; } });
-    void stBarItemsNow(s).then((n) => { if (s.ended || !stIsCurrent(token)) return; s.itemsBefore = n; s.items = n; stBarDraw(s); });
+    void stBarItemsNow(s).then((n) => {
+      if (s.ended || !stIsCurrent(token)) return;
+      s.itemsBefore = n;
+      s.items = n;
+      stBarDraw(s);
+      // The tools spoke while the baseline was read: count again now that it is known.
+      if (s.countLater) stBarCountSoon(s);
+    }).catch(() => { /* the tools' own: nothing is counted */ });
   }
   stBarHearEditor(s);
   stBarDraw(s);
@@ -23988,6 +24041,8 @@ function stBarHearEditor(s) {
 /** The tools said their work changed: count the items again, shortly. */
 function stBarCountSoon(s) {
   if (!s || s.ended) return;
+  // Before what was done before the session is known, nothing is this session's yet.
+  if (s.itemsBefore === null) { s.countLater = true; return; }
   clearTimeout(s.countTimer);
   s.countTimer = setTimeout(async () => {
     if (s.ended) return;
@@ -24360,7 +24415,7 @@ export const __testables = {
   ST_PLAN_FOLLOWS, ST_PLAN_WORDS, stPlanFollow, stPlanFollowSettled, stPlanDoneWords,
   stUnitHolds, stUnitWords, stSubjectUnitsFromFolder,
   // 16-work-model, 32-work: the Work Log's rows from the tools' reports and Study's own clocks
-  ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, ST_WORK_TASKS, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkUnticked, stWorkReadingLeft, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown, stWorkByUnit,
+  ST_WORK_CELLS, ST_WORK_READING, ST_WORK_DISCUSSION, ST_WORK_TASKS, stWorkUnitIndex, stWorkMinutes, stWorkWanted, stWorkGone, stWorkUnticked, stWorkTicksLeft, stWorkRowValues, stWorkCellKey, stWorkSame, stWorkDecide, stWorkTimeWords, stWorkBreakdown, stWorkByUnit,
   stWorkSources, stWorkSyncSubject, stWorkSync, stWorkTouch, stWorkKeep, stReadingTargets, stReadingLook, stChatLook, stWorkTieChat, stWorkUnitOfQuestion, stDiscussUnitPrompt, stCmdDiscussUnit, registerWork, stWorkReset,
   stPlanDayNumber, stPlanDateOfNumber, stPlanDateOf, stPlanAddDays, stPlanDaysBetween, stPlanWeekday, stPlanDateWords, stPlanSpanWords,
   stPlanHours, stPlanWeekdaysOf, stPlanRules, stPlanDays, stPlanTotals, stPlanGoalOf, stPlanGoalWords, stPlanHoursPerDay, stPlanPhases, stPlanFitWords,

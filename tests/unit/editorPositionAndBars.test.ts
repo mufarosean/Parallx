@@ -144,6 +144,35 @@ describe('a bar over an open editor', () => {
     view.dispose();
   });
 
+  it('a bar that goes while the focus is in it gives the focus to the editor it sat over, not to nothing', () => {
+    const view = new EditorGroupView('g1');
+    document.body.appendChild(view.element);
+    const a = UntitledEditorInput.create();
+    view.model.openEditor(a, { pinned: true });
+    view.model.setActive(0);
+    const el = document.createElement('div');
+    const done = document.createElement('button');
+    done.textContent = 'Done';
+    el.appendChild(done);
+    const bar = addEditorBar(a.id, el);
+    done.focus();
+    expect(document.activeElement).toBe(done);
+    bar.dispose();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(view.element.contains(document.activeElement)).toBe(true);
+    // A bar that goes while the focus is elsewhere takes nothing from there.
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    const el2 = document.createElement('div');
+    const bar2 = addEditorBar(a.id, el2);
+    other.focus();
+    bar2.dispose();
+    expect(document.activeElement).toBe(other);
+    other.remove();
+    view.dispose();
+    view.element.remove();
+  });
+
   it('through the api: made for an open editor only, gone (onDidClose) when that editor closes, and gone when the tool is turned off', () => {
     const a = UntitledEditorInput.create();
     const b = UntitledEditorInput.create();
