@@ -439,6 +439,10 @@ function injectStyles() {
 .st-plan__line--none, .st-plan__linewords { color: var(--px-text-muted); }
 .st-plan__linename { min-width: 0; overflow-wrap: anywhere; }
 .st-plan__linewords { flex: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A day off from the calendar: its name, its days, which calendar it came from and Move Its Tasks… may not fit one row of a
+   narrow column, so its parts wrap under each other whole; the calendar's name takes only its own width and wraps by words. */
+.st-plan__line--from { flex-wrap: wrap; row-gap: var(--px-space-1); padding-block: var(--px-space-1); }
+.st-plan__linefrom { color: var(--px-text-muted); min-width: 0; }
 .st-plan__line--now .st-plan__linename { font-weight: 600; }
 .st-plan__weeks { display: grid; gap: var(--px-space-1); }
 .st-plan__week { border-top: 1px solid var(--px-divider); padding-block: var(--px-space-1); min-width: 0; }

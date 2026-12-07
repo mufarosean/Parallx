@@ -102,6 +102,35 @@ describe('Planner as a calendar source', () => {
     expect((await data.listEvents({ from: at(1), to: at(10) })).length).toBe(1);
   });
 
+  it('returns every busy event over a long stretch, past any cap a view uses, recurring occurrences included', async () => {
+    const { data, registry } = harness();
+    const work = await data.createCalendar({ name: 'Work' });
+    const leave = await data.createCalendar({ name: 'Leave' });
+    // About four events a day for four months: past the 500 a view of Planner shows.
+    for (const [title, h] of [['Commute', 7], ['Standup', 9], ['Lunch', 12], ['Gym', 18]] as const) {
+      await data.createEvent({ title, startAt: at(1, h), endAt: at(1, h + 1), calendarId: work.id, recurrence: 'FREQ=DAILY' });
+    }
+    registry.registerOpener('tool.x', opener);
+    await registry.putEntries('tool.x', Array.from({ length: 120 }, (_, i) => ({ sourceId: `d${i}`, title: 'S', startAt: at(1 + i), endAt: at(1 + i, 23), allDay: true })));
+    await data.createEvent({ title: 'Day off', startAt: at(115), endAt: at(115, 23), allDay: true, calendarId: leave.id });
+    const busy = await registry.listBusy(at(1), at(120, 23));
+    expect(busy.length).toBe(4 * 120 + 120 + 1);
+    expect(busy.some((b) => b.title === 'Day off')).toBe(true);
+    // Asked for one calendar's all-day events, not the tool's own: only those, filtered before anything is cut.
+    const off = await registry.listBusy(at(1), at(120, 23), { calendarIds: [leave.id], allDayOnly: true, exceptOwner: 'tool.x' });
+    expect(off.map((b) => b.title)).toEqual(['Day off']);
+    expect((await registry.listBusy(at(1), at(120, 23), { exceptOwner: 'tool.x' })).some((b) => b.owner === 'tool.x')).toBe(false);
+    expect((await registry.listBusy(at(1), at(120, 23), { allDayOnly: true })).length).toBe(121);
+  });
+
+  it('a hidden tool\'s entries take no place in a view\'s cap', async () => {
+    const { data, registry } = harness();
+    // tool.y has no opener: its entries are hidden. 600 of them come before his one event.
+    await registry.putEntries('tool.y', Array.from({ length: 600 }, (_, i) => ({ sourceId: `y${i}`, title: 'Y', startAt: at(1, 1), endAt: at(1, 2) })));
+    await data.createEvent({ title: 'Mine', startAt: at(2), endAt: at(2, 1) });
+    expect((await data.listEvents({ from: at(1), to: at(10) })).map((e) => e.title)).toEqual(['Mine']);
+  });
+
   it('a source no longer registered takes no entries and hides nothing', async () => {
     const { data, registry, reg } = harness();
     await data.createEvent({ title: 'Mine', startAt: at(3), endAt: at(3, 2) });

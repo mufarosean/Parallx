@@ -8071,6 +8071,31 @@ async function stRecQuestionsIngest(subject, items) {
   return true;
 }
 
+/**
+ * The papers a subject's questions name (its database's Paper column, as
+ * stRecQuestionsFollow read it) that the subject has under no name: each made
+ * once, in the order the questions first name them, after the papers it has
+ * (a syllabus's come first), and the questions tied to them by name. A paper
+ * of that name already there, removed ones too, is left as it is: never made
+ * twice, never put back. Run when a database is attached (New Subject, Attach
+ * Questions Database…). Returns whether any was made.
+ */
+async function stRecPapersFromQuestionNames(subject) {
+  const have = await stRecPapers(subject.id, { removed: true });
+  const names = [];
+  for (const q of await db.all('SELECT provider_ref FROM st_questions WHERE provider_id = ? ORDER BY id', [stSubjectProviderId(subject.id)])) {
+    const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '').trim();
+    if (!name || names.some((n) => stSubjectSameName(n, name)) || have.some((p) => stSubjectSameName(p.name, name))) continue;
+    names.push(name);
+  }
+  if (!names.length) return false;
+  const last = have.reduce((m, p) => Math.max(m, Number(p.ord) || 0), 0);
+  for (let i = 0; i < names.length; i++) await stRecPaperUpsert(subject.id, { name: names[i], ord: last + i + 1 });
+  await stQuestionsTiePapers();
+  stRecordChanged('papers');
+  return true;
+}
+
 /** The Questions databases heard, by database id: a change there asks for an import run. */
 const _stRecQuestionWatch = new Map();
 
@@ -8155,6 +8180,7 @@ async function stAttachQuestionsTo(subjectId, id, names) {
   if (!subject) return { error: 'That subject is no longer in Study.' };
   const token = stActivation();
   await stRecQuestionsFollow(subject, token);
+  await stRecPapersFromQuestionNames(subject);
   await stRecImportQuestions(subject, token);
   await stRecQuestionsHear(token);
   const n = Number((await db.get('SELECT COUNT(*) AS n FROM st_questions WHERE provider_id = ?', [stSubjectProviderId(subject.id)])).n) || 0;
@@ -13937,6 +13963,10 @@ function injectStyles() {
 .st-plan__line--none, .st-plan__linewords { color: var(--px-text-muted); }
 .st-plan__linename { min-width: 0; overflow-wrap: anywhere; }
 .st-plan__linewords { flex: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A day off from the calendar: its name, its days, which calendar it came from and Move Its Tasks… may not fit one row of a
+   narrow column, so its parts wrap under each other whole; the calendar's name takes only its own width and wraps by words. */
+.st-plan__line--from { flex-wrap: wrap; row-gap: var(--px-space-1); padding-block: var(--px-space-1); }
+.st-plan__linefrom { color: var(--px-text-muted); min-width: 0; }
 .st-plan__line--now .st-plan__linename { font-weight: 600; }
 .st-plan__weeks { display: grid; gap: var(--px-space-1); }
 .st-plan__week { border-top: 1px solid var(--px-divider); padding-block: var(--px-space-1); min-width: 0; }
@@ -21257,10 +21287,10 @@ async function stPlanSettings(arg) {
     const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });
     if (!now.breaks.length) block(ul, 'st-plan__line st-plan__line--none', { text: 'None.', attrs: { role: 'listitem' } });
     for (const b of now.breaks) {
-      const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
+      const li = block(ul, b.source === 'calendar' ? 'st-plan__line st-plan__line--from' : 'st-plan__line', { attrs: { role: 'listitem' } });
       block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
-      if (b.source === 'calendar') block(li, 'st-plan__linewords', { tag: 'span', text: stCalBreakWords(b) });
+      if (b.source === 'calendar') block(li, 'st-plan__linefrom', { tag: 'span', text: stCalBreakWords(b) });
     }
     ui.createButton(off, { id: 'study.plan.set.addOff', label: 'Add Time Off…', icon: 'calendar-off', kind: 'ghost', size: 'sm', title: 'Days you will not study. Shows what it would move before anything is saved.', command: 'study.plan.addBreak', args: [{ planId: now.id }] });
     if (held && !body.contains(document.activeElement)) exam.element.focus();
@@ -21545,11 +21575,11 @@ async function renderPlan(host, route, ctx) {
     const ul = block(breaksHost, 'st-plan__lines', { attrs: { role: 'list' } });
     if (!data.plan.breaks.length) block(ul, 'st-plan__line st-plan__line--none', { text: 'None.', attrs: { role: 'listitem' } });
     for (const b of data.plan.breaks) {
-      const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
+      const li = block(ul, b.source === 'calendar' ? 'st-plan__line st-plan__line--from' : 'st-plan__line', { attrs: { role: 'listitem' } });
       block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
       if (b.source === 'calendar') {
-        block(li, 'st-plan__linewords', { tag: 'span', text: stCalBreakWords(b) });
+        block(li, 'st-plan__linefrom', { tag: 'span', text: stCalBreakWords(b) });
         const n = moving.get(b.id) || 0;
         if (n) {
           const mv = ui.createButton(li, { id: `study.plan.moveBreakTasks.${b.sourceRef}`, label: 'Move Its Tasks…', icon: 'calendar-check', kind: 'ghost', size: 'sm', title: `Show where Study's ${n === 1 ? 'task' : `${n} tasks`} on these days would go, then decide. Yours stay.`, command: 'study.plan.moveBreakTasks', args: [{ planId: data.plan.id, breakId: b.id }] });
@@ -23352,7 +23382,9 @@ function stCalRead() {
         const from = plans.map((p) => p.start_date).sort()[0];
         const to = plans.map((p) => p.exam_date).sort().pop();
         const wanted = new Set(plans.map((p) => String(p.timeoff_source)));
-        busy = ((await reg.listBusy(stCalMs(from), stCalMs(to, 23, 59)).catch(() => [])) || [])
+        // Asked for only what is read, so the calendar filters before any limit of its own: a day off near the exam is never cut.
+        const filter = { calendarIds: [...wanted], allDayOnly: true, exceptOwner: ST_CAL_OWNER };
+        busy = ((await reg.listBusy(stCalMs(from), stCalMs(to, 23, 59), filter).catch(() => [])) || [])
           .filter((e) => e && e.allDay && e.owner !== ST_CAL_OWNER && wanted.has(String(e.calendarId)))
           .map((e) => ({ id: String(e.id), title: String(e.title || ''), startAt: Number(e.startAt), endAt: Number(e.endAt), allDay: true, calendarId: String(e.calendarId) }));
       }

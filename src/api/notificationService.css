@@ -410,6 +410,22 @@
   background-color: var(--px-surface-selected);
 }
 
+/* The list is a Tab stop: the row that has the focus wears the focus ring. */
+.parallx-quickpick-row:focus {
+  outline: none;
+}
+
+.parallx-quickpick-row:focus-visible {
+  outline: var(--px-focus-width) solid var(--px-accent);
+  outline-offset: calc(-1 * var(--px-focus-width));
+}
+
+@media (forced-colors: active) {
+  .parallx-quickpick-row:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
 .parallx-quickpick-desc {
   color: var(--px-text-muted);
   font-size: var(--px-text-sm);

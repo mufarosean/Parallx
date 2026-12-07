@@ -29,6 +29,7 @@ import type {
   UpdateTaskInput,
 } from './plannerTypes.js';
 import { expandRecurrence, setRRuleUntil } from './plannerRecurrence.js';
+import { eventQueryCap } from './plannerEventQuery.js';
 import { appDateParts, appTime } from '../../services/localTime.js';
 
 /**
@@ -410,8 +411,6 @@ export class PlannerDataService extends Disposable {
   // ── Events ───────────────────────────────────────────────────────────
 
   async listEvents(query: EventQuery): Promise<PlannerEvent[]> {
-    const cap = query.limit && query.limit > 0 ? Math.min(500, Math.floor(query.limit)) : 500;
-
     // 1. Concrete (non-recurring) events overlapping the window.
     const baseRes = await this._db.all(
       `SELECT * FROM planner_events
@@ -470,7 +469,7 @@ export class PlannerDataService extends Disposable {
     }
 
     events.sort((a, b) => a.startAt - b.startAt);
-    return events.length > cap ? events.slice(0, cap) : events;
+    return events.slice(0, eventQueryCap(query));
   }
 
   async getEvent(id: string): Promise<PlannerEvent | null> {

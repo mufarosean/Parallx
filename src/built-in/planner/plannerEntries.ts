@@ -11,6 +11,7 @@
 // again (not doubled: replaced by sourceId) when it puts them again.
 
 import { PlannerDataService, generateId, rowToEvent } from './plannerDataService.js';
+import { eventQueryCap, eventQueryKeeps } from './plannerEventQuery.js';
 import type { EventQuery, PlannerCalendar, PlannerEvent } from './plannerTypes.js';
 
 /** The source_provider of another tool's entry: `owner:<tool>`. Never a sync provider's id. */
@@ -51,9 +52,15 @@ export class PlannerDataWithEntries extends PlannerDataService {
     return owner !== null && !!this._entryShown && !this._entryShown(owner);
   }
 
+  /**
+   * Every event of the window is read, then what this read keeps (not a
+   * hidden owner's entry, and what its filter wants), then the cap: a left-out
+   * event never takes the place of one that is kept.
+   */
   override async listEvents(query: EventQuery): Promise<PlannerEvent[]> {
-    const events = await super.listEvents(query);
-    return this._entryShown ? events.filter((e) => !this._hides(entryOwnerOf(e.sourceProvider))) : events;
+    const events = await super.listEvents({ from: query.from, to: query.to, all: true });
+    const kept = events.filter((e) => !this._hides(entryOwnerOf(e.sourceProvider)) && eventQueryKeeps(e, query));
+    return kept.slice(0, eventQueryCap(query));
   }
 
   override async listCalendars(): Promise<PlannerCalendar[]> {

@@ -138,7 +138,16 @@ export interface UpdateEventInput {
 export interface EventQuery {
   readonly from: number;
   readonly to: number;
+  /** At most this many (500 at most, the default). Ignored with `all`. */
   readonly limit?: number;
+  /** Every event in the window, with no cap: a reader that must see all of it (the calendar seam's busy time). */
+  readonly all?: boolean;
+  /** Only events of these calendars (an event with none counts as ''); an empty list matches none. */
+  readonly calendarIds?: readonly string[];
+  /** Only all-day events. */
+  readonly allDayOnly?: boolean;
+  /** Not the events with this source_provider. */
+  readonly exceptProvider?: string;
 }
 
 /** How a change to one occurrence of a recurring series applies (Google-parity). */

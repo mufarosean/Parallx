@@ -84,6 +84,26 @@ describe('the calendar read as time off', () => {
     expect(S.stCalendarChoices()).toBeNull();
     S.stCalReset();
   });
+
+  it('finds a day off near the exam however busy the other calendars are: it asks only for the chosen calendar\'s all-day events', async () => {
+    const { S, busy, registry, source } = setup();
+    await S.stRecPlanSet(1, { timeoffSource: 'leave' });
+    // Like Planner's views, the source shows a few events at most, after the filter it was given.
+    const capped = { ...source, listBusy: async (from: number, to: number, f?: { calendarIds?: readonly string[]; allDayOnly?: boolean; exceptOwner?: string }) =>
+      busy.filter((b) => b.endAt >= from && b.startAt <= to
+        && (!f?.calendarIds || f.calendarIds.includes(b.calendarId)) && (!f?.allDayOnly || b.allDay) && (!f?.exceptOwner || b.owner !== f.exceptOwner)).slice(0, 5) };
+    for (let d = 4; d <= 31; d++) {
+      const date = `2027-01-${String(d).padStart(2, '0')}`;
+      busy.push(allDay(`w${d}`, 'Offsite', date, 'work'), allDay(`s${d}`, 'Study', date, 'own', OWNER));
+    }
+    busy.push(allDay('t', 'Trip', '2027-01-30', 'leave'));
+    busy.sort((a, b) => a.startAt - b.startAt);
+    registry.registerSource(capped);
+    S.stCalAttach(registry);
+    await S.stCalRead();
+    expect((await S.stRecPlan(1)).breaks).toEqual([expect.objectContaining({ name: 'Trip', start: '2027-01-30', source: 'calendar' })]);
+    S.stCalReset();
+  });
 });
 
 describe('Move Its Tasks… on days off from the calendar', () => {

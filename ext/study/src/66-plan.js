@@ -250,11 +250,11 @@ async function renderPlan(host, route, ctx) {
     const ul = block(breaksHost, 'st-plan__lines', { attrs: { role: 'list' } });
     if (!data.plan.breaks.length) block(ul, 'st-plan__line st-plan__line--none', { text: 'None.', attrs: { role: 'listitem' } });
     for (const b of data.plan.breaks) {
-      const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
+      const li = block(ul, b.source === 'calendar' ? 'st-plan__line st-plan__line--from' : 'st-plan__line', { attrs: { role: 'listitem' } });
       block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
       if (b.source === 'calendar') {
-        block(li, 'st-plan__linewords', { tag: 'span', text: stCalBreakWords(b) });
+        block(li, 'st-plan__linefrom', { tag: 'span', text: stCalBreakWords(b) });
         const n = moving.get(b.id) || 0;
         if (n) {
           const mv = ui.createButton(li, { id: `study.plan.moveBreakTasks.${b.sourceRef}`, label: 'Move Its Tasks…', icon: 'calendar-check', kind: 'ghost', size: 'sm', title: `Show where Study's ${n === 1 ? 'task' : `${n} tasks`} on these days would go, then decide. Yours stay.`, command: 'study.plan.moveBreakTasks', args: [{ planId: data.plan.id, breakId: b.id }] });
