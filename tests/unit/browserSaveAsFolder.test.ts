@@ -37,7 +37,7 @@ describe('Save As folder', () => {
     s.pick(null);
     await s.actions.methods.saveAs('t', 'https://site.test/b.png');
     await s.actions.methods.saveAs('t', 'https://site.test/c.png');
-    expect(path.dirname(s.asked[2])).toBe('/pics');
+    expect(path.dirname(s.asked[2])).toBe(path.join('/pics'));
     s.actions.methods.forgetClosed();
     await s.actions.methods.saveAs('t', 'https://site.test/d.png');
     expect(path.dirname(s.asked[3])).toBe(path.join('/ws', 'Downloads'));

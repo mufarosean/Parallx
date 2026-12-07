@@ -8,11 +8,15 @@
 // Every case builds a small git repository with stand-ins for the
 // typecheck and the test runner, makes a change, and runs the real hook.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, renameSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+
+// Each case starts git and node several times; on Windows one case takes 1 to
+// 6 s, so vitest's 5 s default made the result depend on the machine's speed.
+vi.setConfig({ testTimeout: 60_000 });
 
 const HOOK = resolve(__dirname, '..', '..', '.claude', 'hooks', 'stop-check.mjs');
 let repo = '';
