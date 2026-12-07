@@ -423,6 +423,42 @@ export async function seedAfterLaunch(page, pre) {
       await page.evaluate((k) => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(`study.plan.${k}`).catch(() => {}); }, k);
       await page.waitForTimeout(1_500);
     }])),
+    // Plan Settings… with a calendar to choose for time off (Planner on, a second calendar of his besides the default).
+    'seed:study.plan.settings.calendar': async () => {
+      await page.evaluate(async () => {
+        const svc = window.__parallx_workbench__._services;
+        await svc.get({ id: 'IToolEnablementService' }).setEnablement('parallx.planner', true).catch(() => {});
+        const cmds = svc.get({ id: 'ICommandService' });
+        for (let i = 0; i < 50 && !cmds.hasCommand('planner.getRegistry'); i++) await new Promise((r) => setTimeout(r, 200));
+        const reg = await cmds.executeCommand('planner.getRegistry').catch(() => null);
+        if (reg?.data && !(await reg.data.listCalendars()).some((c) => c.name === 'Seeded Leave')) await reg.data.createCalendar({ name: 'Seeded Leave', color: '#8e6bbf' });
+      });
+      await page.waitForTimeout(2_500);
+      await run(page, 'study.openPlan', 'Seeded Subject'); await page.waitForTimeout(1_200);
+      await page.evaluate(() => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.plan.settings').catch(() => {}); });
+      await page.waitForTimeout(1_500);
+    },
+    // The Study bar over a PDF: a reading of Mack's guide put on today in Study's record (as Plan places one), then
+    // Start pressed on it on Home; the guide opens with the bar over it.
+    'seed:study.bar': async () => {
+      let taskId = 0;
+      const ws = pre && pre.workspace;
+      const dbPath = ws && ['study', 'parallx-community.study'].map((id) => path.join(ws, '.parallx', 'extensions', id, 'data.db')).find((p) => existsSync(p));
+      if (dbPath && studyPapers.mackId) {
+        const today = await page.evaluate(() => { const d = new Date(); const p = (v) => String(v).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; });
+        const d = new DatabaseSync(dbPath);
+        try {
+          d.exec('PRAGMA busy_timeout = 5000');
+          const plan = d.prepare("SELECT id FROM st_plans WHERE name = 'Seeded Plan'").get();
+          if (plan) taskId = Number(d.prepare("INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, minutes_done, done_at, done_on, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, 'read', 'Read Mack (1994), page 1', 1, 1, 0, 30, NULL, 0, '', 0, 'study', 0, 0, ?)").run(plan.id, today, studyPapers.mackId, Date.now()).lastInsertRowid);
+        } finally { d.close(); }
+      }
+      await run(page, 'study.openHome'); await page.waitForTimeout(1_500);
+      const start = page.locator(taskId ? `[data-px-id="study.home.start.${taskId}"]:visible` : '[data-px-id^="study.home.start."]:visible').first();
+      if (await start.count()) await start.click().catch(() => {});
+      await page.locator('[data-px-id="study.start.done"]:visible').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
+      await page.waitForTimeout(800);
+    },
     'seed:study.unit.matches': async () => {
       await page.evaluate(() => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.findMatches', 'Seeded Subject').catch(() => {}); });
       await page.waitForTimeout(2_000);

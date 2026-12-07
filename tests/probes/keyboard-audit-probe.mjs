@@ -65,11 +65,13 @@ const SCREENS = [
   // Tools and Extensions' list and a tool's page are places in one tab (getting around piece 11): a tool's page (its address, as a page link opens it), and the Browser's History page, audited as screens too.
   ['canvas.openAppLink', 'parallx://place/tools/tool?id=parallx.planner'], ['ext:browser.openUrl', 'about:history'],
   // Seeded content (audit-seed.mjs): what an empty workspace never shows.
-  ['seed:page'], ['seed:conceptMap'], ['seed:database'], ['seed:study.progress'], ['seed:study.subject'], ['seed:study.unit'], ['seed:study.unit.picker'], ['seed:study.unit.matches'], ['seed:study.papers'], ['seed:study.papers.fileMenu'], ['seed:study.papers.tie'], ['seed:study.plan'], ['seed:study.plan.sheet'], ['seed:study.plan.settings'], ['seed:study.plan.addBreak'], ['seed:study.plan.replan'], ['seed:flashcards.deck'], ['seed:flashcards.study'], ['seed:imageEditor'], ['seed:imageEditor.generate'], ['seed:imageEditor.masks'], ['seed:imageEditor.masks.subject'], ['seed:plan.masks'], ['seed:plan.masks.words'], ['seed:clipEditor'], ['seed:chat'], ['seed:chat.timing'], ['seed:chat.citation'],
+  ['seed:page'], ['seed:conceptMap'], ['seed:database'], ['seed:study.progress'], ['seed:study.subject'], ['seed:study.unit'], ['seed:study.unit.picker'], ['seed:study.unit.matches'], ['seed:study.papers'], ['seed:study.papers.fileMenu'], ['seed:study.papers.tie'], ['seed:study.plan'], ['seed:study.plan.sheet'], ['seed:study.plan.settings'], ['seed:study.plan.settings.calendar'], ['seed:study.plan.addBreak'], ['seed:study.plan.replan'], ['seed:flashcards.deck'], ['seed:flashcards.study'], ['seed:imageEditor'], ['seed:imageEditor.generate'], ['seed:imageEditor.masks'], ['seed:imageEditor.masks.subject'], ['seed:plan.masks'], ['seed:plan.masks.words'], ['seed:clipEditor'], ['seed:chat'], ['seed:chat.timing'], ['seed:chat.citation'],
   // Painting Plans (behind the art tools setting, which the seed turns on).
   ['seed:plans'], ...['Compose', 'Photo', 'Values', 'Colour', 'Transfer', 'beforeAfter', 'notes', 'myPaints', 'board'].map((t) => [`seed:plan.${t}`]),
   // Colour Study: its home, a sheet on the wheel, the mix bench, My Paints, and a sheet with a plan's picture.
   ['seed:colour'], ...['sheet', 'bench', 'paints', 'picture'].map((t) => [`seed:colour.${t}`]),
+  // Study's bar over a PDF (Start pressed on Home), last so its session runs under no other screen.
+  ['seed:study.bar'],
 ];
 const EXTS = ['parallx.workspace-graph', 'parallx.budget', 'parallx-community.flashcards', 'parallx.concept-lab', 'parallx-community.media-organizer', 'parallx-community.creations-ai', 'parallx.browser', 'parallx-community.study'];
 // A sub-screen is what a tool's own navigation opens: its sidebar's and its
