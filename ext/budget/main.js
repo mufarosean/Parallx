@@ -1694,6 +1694,69 @@ async function upsertAccount(last4, kindHint, displayHint, opts = {}) {
   return { id, last_four: last4, kind, display_name: name };
 }
 
+// Which account an imported item belongs to, and how it is signed there.
+// amount_cents is always "+ = out of account_id". A transfer names both ends:
+// account_id = where the money left, counter_account_id = where it went, the
+// amount positive; when only the receiving end is named, the row sits on that
+// account as money in and goes to Review to ask where it came from. An item
+// with no account named takes your only account of its kind, if you have just
+// one; otherwise it goes to Review to ask which.
+// Returns { accountId, counterId, cents (null: keep the model's), review, tags }.
+async function placeImportedItem(item, txType, kindHint) {
+  const out = { accountId: null, counterId: null, cents: null, review: false, tags: [] };
+  if (txType === 'transfer' && (item.from_last_four || item.to_last_four)) {
+    const kindFor = (l4) => (l4 && l4 === item.card_last_four ? kindHint : 'other');
+    const from = item.from_last_four ? await upsertAccount(item.from_last_four, kindFor(item.from_last_four), null) : null;
+    const to = item.to_last_four ? await upsertAccount(item.to_last_four, kindFor(item.to_last_four), null) : null;
+    const size = Math.abs(dollarsToCents(item.amount));
+    if (from) {
+      out.accountId = from.id;
+      out.counterId = to && to.id !== from.id ? to.id : null;
+      out.cents = size;
+      return out;
+    }
+    if (to) {
+      out.accountId = to.id;
+      out.cents = -size;
+      out.review = true;
+      out.tags.push('[transfer: account it came from not named]');
+      return out;
+    }
+  }
+  if (item.card_last_four) {
+    const acct = await upsertAccount(item.card_last_four, kindHint, null);
+    out.accountId = acct ? acct.id : null;
+    return out;
+  }
+  const kind = normalizeAccountKind(kindHint);
+  const only = kind !== 'other'
+    ? await db.all('SELECT id FROM accounts WHERE kind=? AND archived=0 LIMIT 2', [kind]).catch(() => [])
+    : [];
+  if (only.length === 1) { out.accountId = only[0].id; return out; }
+  out.review = true;
+  out.tags.push('[account: not named in the email]');
+  return out;
+}
+
+// An earlier row that is likely the same money: the same amount within two
+// days, and the same payee once spelling is set aside (rows from the same
+// email included); with no payee, the same account. Returns { id } or null.
+async function findImportDuplicate(cents, merchant, dateYmd, accountId) {
+  const key = merchant ? (normalizeMerchant(merchant) || String(merchant).trim().toLowerCase()) : '';
+  if (!key && !accountId) return null;
+  const rows = await db.all(
+    `SELECT id, merchant, account_id FROM transactions
+      WHERE amount_cents=? AND status IN ('confirmed','review')
+        AND ABS(julianday(transaction_date) - julianday(?)) <= 2
+      ORDER BY created_at, rowid`,
+    [cents, dateYmd],
+  ).catch(() => []);
+  const hit = rows.find((r) => (key
+    ? r.merchant && (normalizeMerchant(r.merchant) || String(r.merchant).trim().toLowerCase()) === key
+    : r.account_id === accountId));
+  return hit ? { id: hit.id } : null;
+}
+
 // ─── Section: Transactions ─────────────────────────────────────────────────
 
 async function reconcileAccountKindsFromSnapshots() {
@@ -1800,9 +1863,13 @@ async function openTxEditor(api, opts = {}) {
   if (row?.tx_type && !TX_TYPE_VALUES.includes(row.tx_type)) {
     typeOpts.push({ value: row.tx_type, label: txTypeLabel(row.tx_type) });
   }
-  const acctSel = makeDropdown(
-    [{ value: '', label: 'No account' }].concat(accounts.map(a => ({ value: a.id, label: a.display_name || defaultAccountName(a.kind, a.last_four) }))),
-    row?.account_id || '');
+  // A transfer shows its two ends, From and To, whichever way it is stored
+  // (+ out of account_id; a row that only knows where the money arrived sits
+  // on that account as money in, with no From).
+  const acctOptions = [{ value: '', label: 'No account' }].concat(accounts.map(a => ({ value: a.id, label: a.display_name || defaultAccountName(a.kind, a.last_four) })));
+  const storedIn = row?.tx_type === 'transfer' && (Number(row.amount_cents) || 0) < 0 && !row.counter_account_id;
+  const acctSel = makeDropdown(acctOptions, storedIn ? '' : (row?.account_id || ''));
+  const toSel = makeDropdown(acctOptions, storedIn ? (row?.account_id || '') : (row?.counter_account_id || ''));
 
   // Declared before typeSel so the type handler can re-scope it without a forward
   // reference.
@@ -1818,6 +1885,7 @@ async function openTxEditor(api, opts = {}) {
     const cur = categories.find(c => c.id === catSel.value);
     const keep = cur && cur.kind === categoryKindForTxType(txType) ? cur.id : '';
     catSel.setOptions(scopedCategoryOptions(categories, txType, keep), keep);
+    showTransferEnds(txType);
   });
 
   const statusSel = makeDropdown(
@@ -1839,8 +1907,20 @@ async function openTxEditor(api, opts = {}) {
   form.appendChild(row1);
   const row2 = document.createElement('div'); row2.className = 'budget-field-row';
   row2.appendChild(field('Type', typeSel));
-  row2.appendChild(field('Account', acctSel));
+  const acctField = field('Account', acctSel);
+  row2.appendChild(acctField);
   form.appendChild(row2);
+  const toField = field('To account', toSel);
+  form.appendChild(toField);
+  // Only a transfer has two ends: the account field reads "From account" and
+  // "To account" appears; for any other type there is one "Account".
+  function showTransferEnds(txType) {
+    const transfer = txType === 'transfer';
+    const label = acctField.querySelector('.budget-field-label');
+    if (label) label.textContent = transfer ? 'From account' : 'Account';
+    toField.style.display = transfer ? '' : 'none';
+  }
+  showTransferEnds(initialType);
   form.appendChild(field('Category', catSel));
   form.appendChild(field('Status', statusSel));
   form.appendChild(field('Notes', notesInput));
@@ -1888,9 +1968,18 @@ async function openTxEditor(api, opts = {}) {
     if (!dateYmd) { dateInput.focus(); return; }
     const txType = typeSel.value;
     // Income is money in, stored negative whichever sign was typed.
-    const cents = txType === 'deposit' ? -Math.abs(dollarsToCents(amt)) : dollarsToCents(amt);
+    let cents = txType === 'deposit' ? -Math.abs(dollarsToCents(amt)) : dollarsToCents(amt);
     const categoryId = catSel.value || null;
-    const accountId = acctSel.value || null;
+    let accountId = acctSel.value || null;
+    let counterId = null;
+    if (txType === 'transfer') {
+      // Stored as the import stores it: + out of From, into To; with only a
+      // To, money in on that account.
+      const toId = toSel.value || null;
+      const size = Math.abs(dollarsToCents(amt));
+      if (accountId) { counterId = toId && toId !== accountId ? toId : null; cents = size; }
+      else if (toId) { accountId = toId; cents = -size; }
+    }
     const notes = [notesInput.value.trim(), ...systemTags].filter(Boolean).join(' ') || null;
     const status = forceStatus || statusSel.value || 'confirmed';
     const now = new Date().toISOString();
@@ -1900,14 +1989,14 @@ async function openTxEditor(api, opts = {}) {
         await db.run(
           `INSERT INTO transactions
              (id, gmail_message_id, merchant, amount_cents, transaction_date, tx_type,
-              category_id, account_id, notes, status, categorization_source, user_overridden,
+              category_id, account_id, counter_account_id, notes, status, categorization_source, user_overridden,
               created_at, updated_at, tx_type_source, source)
-           VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 1, ?, ?, 'manual', 'manual')`,
-          [crypto.randomUUID(), merchant || null, cents, dateYmd, txType, categoryId, accountId, notes, status, now, now],
+           VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 1, ?, ?, 'manual', 'manual')`,
+          [crypto.randomUUID(), merchant || null, cents, dateYmd, txType, categoryId, accountId, counterId, notes, status, now, now],
         );
       } else {
-        const sets = ['merchant=?', 'amount_cents=?', 'transaction_date=?', 'tx_type=?', 'category_id=?', 'account_id=?', 'notes=?', 'status=?', 'user_overridden=1', 'updated_at=?'];
-        const params = [merchant || null, cents, dateYmd, txType, categoryId, accountId, notes, status, now];
+        const sets = ['merchant=?', 'amount_cents=?', 'transaction_date=?', 'tx_type=?', 'category_id=?', 'account_id=?', 'counter_account_id=?', 'notes=?', 'status=?', 'user_overridden=1', 'updated_at=?'];
+        const params = [merchant || null, cents, dateYmd, txType, categoryId, accountId, counterId, notes, status, now];
         // Who typed it changes only when the type does: a note is not a verdict.
         if (txType !== row.tx_type) sets.push("tx_type_source='manual'");
         if (categoryChanged) sets.push("categorization_source='manual'", 'matched_rule_id=NULL');
@@ -1944,6 +2033,9 @@ const TX_NOTE_TAG = new RegExp([
   String.raw`\[possible duplicate of [0-9A-Za-z-]+\]`,
   String.raw`\[hidden: (?:duplicate|ignored)\]`,
   String.raw`\[auto-hidden: daily summary\]`,
+  String.raw`\[date read as [^\]\n]{1,40}\]`,
+  String.raw`\[transfer: account it came from not named\]`,
+  String.raw`\[account: not named in the email\]`,
 ].join('|'), 'g');
 function splitTxNotes(notes) {
   const text = String(notes || '');
@@ -2195,7 +2287,8 @@ function renderTransactionsSection(body, api, params) {
     else if (v.type === 'spend') where.push("t.tx_type IN ('purchase','fee')");
     else if (v.type !== 'all') { where.push('t.tx_type = ?'); params.push(v.type); }
     if (categoryId) { where.push('t.category_id = ?'); params.push(categoryId); }
-    if (accountId)  { where.push('t.account_id = ?'); params.push(accountId); }
+    // A transfer belongs to both its accounts: the one it left and the one it went into.
+    if (accountId)  { where.push('(t.account_id = ? OR t.counter_account_id = ?)'); params.push(accountId, accountId); }
     // What is typed is matched literally: % and _ are not wildcards.
     if (search.trim()) { where.push("LOWER(t.merchant) LIKE ? ESCAPE '\\'"); params.push(`%${search.trim().toLowerCase().replace(/[\\%_]/g, c => '\\' + c)}%`); }
 
@@ -5152,11 +5245,12 @@ function renderReconcileSection(body, api, params, keep, report = placeReporter(
     // Convention: amount_cents > 0 = money out. So derived = base - SUM(amount).
     const baseDate = lastRecon ? lastRecon.reconciled_at : '1970-01-01';
     const baseBalance = lastRecon ? Number(lastRecon.statement_balance_cents) || 0 : 0;
+    // A transfer into this account (its counter leg) is money in: the other sign.
     const flow = await db.get(
-      `SELECT COALESCE(SUM(amount_cents), 0) AS net_out
+      `SELECT COALESCE(SUM(CASE WHEN account_id=? THEN amount_cents ELSE -amount_cents END), 0) AS net_out
          FROM transactions
-        WHERE account_id=? AND status='confirmed' AND transaction_date > ?`,
-      [selectedAccountId, baseDate],
+        WHERE (account_id=? OR counter_account_id=?) AND status='confirmed' AND transaction_date > ?`,
+      [selectedAccountId, selectedAccountId, selectedAccountId, baseDate],
     ) || { net_out: 0 };
     const derived = baseBalance - (Number(flow.net_out) || 0);
 
@@ -5185,9 +5279,9 @@ function renderReconcileSection(body, api, params, keep, report = placeReporter(
         // The ledger as of the statement's date, not today: rows after it are
         // not on the statement and are not a difference.
         const asOf = await db.get(
-          `SELECT COALESCE(SUM(amount_cents), 0) AS net_out FROM transactions
-            WHERE account_id=? AND status='confirmed' AND transaction_date > ? AND transaction_date <= ?`,
-          [selectedAccountId, baseDate, stmtDate]);
+          `SELECT COALESCE(SUM(CASE WHEN account_id=? THEN amount_cents ELSE -amount_cents END), 0) AS net_out FROM transactions
+            WHERE (account_id=? OR counter_account_id=?) AND status='confirmed' AND transaction_date > ? AND transaction_date <= ?`,
+          [selectedAccountId, selectedAccountId, selectedAccountId, baseDate, stmtDate]);
         const derivedAt = baseBalance - (Number(asOf?.net_out) || 0);
         const diff = stmtCents - derivedAt;
         try {
@@ -6784,7 +6878,7 @@ async function aiStage1(api, modelId, msg) {
 async function aiStage2(api, modelId, msg) {
   const sys = 'You extract financial transaction data from emails. Respond with a single JSON object and nothing else. Money is reported in dollars; if you see cents, divide by 100. If multiple transactions are mentioned, return them in the "items" array.';
   const usr = `Subject: ${msg.subject || ''}\nSnippet: ${msg.snippet || ''}\nBody: ${truncateBody(msg.body)}\n\n` +
-    `Return:\n{\n  "items": [\n    {\n      "merchant":          <string or null — the payee for purchases, or "Checking" / "Savings" / "Visa" for transfers/payments/deposits>,\n      "amount":            <number — positive for spend/charge/transfer-out, negative for refund/credit/deposit-in>,\n      "card_last_four":    <string of 4 digits or null — the account or card last four digits this hit>,\n      "account_kind_hint": <"checking" | "savings" | "credit_card" | "other">,\n      "transaction_date":  <"YYYY-MM-DD">,\n      "confidence":        <"high" | "medium" | "low">\n    }\n  ]\n}`;
+    `Return:\n{\n  "items": [\n    {\n      "merchant":          <string or null — the payee for purchases, or "Checking" / "Savings" / "Visa" for transfers/payments/deposits>,\n      "amount":            <number — positive for spend/charge/transfer-out, negative for refund/credit/deposit-in>,\n      "card_last_four":    <string of 4 digits or null — the account or card last four digits this hit>,\n      "from_last_four":    <string of 4 digits or null — for a transfer, the last four of the account the money LEFT; null otherwise or when not shown>,\n      "to_last_four":      <string of 4 digits or null — for a transfer, the last four of the account the money WENT INTO (the card paid, the savings account); null otherwise or when not shown>,\n      "account_kind_hint": <"checking" | "savings" | "credit_card" | "other">,\n      "transaction_date":  <"YYYY-MM-DD">,\n      "confidence":        <"high" | "medium" | "low">\n    }\n  ]\n}`;
   const r = await lmRunJson(api, modelId, sys, usr, 'extract');
   if (!r || !Array.isArray(r.items)) return { items: [], malformed: !r };
   const items = [];
@@ -6792,17 +6886,19 @@ async function aiStage2(api, modelId, msg) {
     if (!raw || typeof raw !== 'object') continue;
     const amt = typeof raw.amount === 'number' ? raw.amount : Number(raw.amount);
     if (!Number.isFinite(amt)) continue;
-    const date = typeof raw.transaction_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.transaction_date)
-      ? raw.transaction_date
-      : isoLocalDate(msg.receivedAt);
+    const { date, misread } = emailWindowDate(raw.transaction_date, msg.receivedAt);
     const confidence = (raw.confidence === 'high' || raw.confidence === 'medium' || raw.confidence === 'low')
       ? raw.confidence : 'low';
+    const lastFour = (v) => (typeof v === 'string' && /^\d{4}$/.test(v) ? v : null);
     items.push({
       merchant:          typeof raw.merchant === 'string' ? raw.merchant : null,
       amount:            amt,
-      card_last_four:    typeof raw.card_last_four === 'string' && /^\d{4}$/.test(raw.card_last_four) ? raw.card_last_four : null,
+      card_last_four:    lastFour(raw.card_last_four),
+      from_last_four:    lastFour(raw.from_last_four),
+      to_last_four:      lastFour(raw.to_last_four),
       account_kind_hint: normalizeAccountKind(raw.account_kind_hint),
       transaction_date:  date,
+      date_misread:      misread,
       confidence,
     });
   }
@@ -6823,9 +6919,7 @@ async function aiStage1bExtract(api, modelId, msg) {
     `Return:\n{\n  "snapshot_date": <"YYYY-MM-DD">,\n  "accounts": [\n    {\n      "account_kind":      <"checking" | "savings" | "credit_card" | "other">,\n      "account_last_four": <string of 4 digits or null>,\n      "balance":           <number, in dollars — POSITIVE for cash on hand, NEGATIVE for credit card amount owed>\n    }\n  ]\n}`;
   const r = await lmRunJson(api, modelId, sys, usr, 'snapshot');
   if (!r || typeof r !== 'object') return null;
-  const date = typeof r.snapshot_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.snapshot_date)
-    ? r.snapshot_date
-    : isoLocalDate(msg.receivedAt);
+  const { date } = emailWindowDate(r.snapshot_date, msg.receivedAt);
   const out = [];
   const list = Array.isArray(r.accounts) ? r.accounts : [];
   for (const raw of list) {
@@ -6858,6 +6952,23 @@ function truncateBody(body) {
 // ─── Sync helpers ──────────────────────────────────────────────────────────
 
 /** A transfer's payee should be one of the user's own accounts (Checking, Savings, a card), never an outside party. */
+// A date the model read from an email is kept only when it is a real calendar
+// date close to the email: at most 45 days before it (a statement-style alert
+// about last month) and 3 after (a scheduled payment). Anything else, a year
+// typed as 2326, 2026-02-30, a date from another email, takes the email's own
+// date, and `misread` says what was read so the row can carry it.
+const EMAIL_DATE_DAYS_BEFORE = 45;
+const EMAIL_DATE_DAYS_AFTER = 3;
+function emailWindowDate(read, receivedAt) {
+  const emailDay = isoLocalDate(receivedAt);
+  const text = typeof read === 'string' ? read.trim() : '';
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(text) && addDays(text, 0) === text;
+  if (real && text >= addDays(emailDay, -EMAIL_DATE_DAYS_BEFORE) && text <= addDays(emailDay, EMAIL_DATE_DAYS_AFTER)) {
+    return { date: text, misread: null };
+  }
+  return { date: emailDay, misread: text ? text.slice(0, 40).replace(/[\]\n]/g, ' ') : null };
+}
+
 function looksLikeAccountName(merchant) {
   const m = String(merchant || '').trim().toLowerCase();
   if (!m) return true;
@@ -7283,11 +7394,8 @@ async function budgetSync(api, opts = {}) {
             const kindForUpsert = item.account_kind_hint && item.account_kind_hint !== 'other'
               ? item.account_kind_hint
               : (cls.account_kind_hint || 'other');
-            let accountId = null;
-            if (item.card_last_four) {
-              const acct = await upsertAccount(item.card_last_four, kindForUpsert, null);
-              accountId = acct ? acct.id : null;
-            }
+            const placed = await placeImportedItem(item, txType, kindForUpsert);
+            const accountId = placed.accountId;
 
             // Categorize only purchases (including their refund counterparts).
             let categoryId = null;
@@ -7341,13 +7449,16 @@ async function budgetSync(api, opts = {}) {
             }
             // Stage 1 ↔ Stage 2 cross-check. Catch silent contradictions
             // before they enter the ledger.
-            const cents = dollarsToCents(item.amount);
+            // The sign the model gave is what the cross-check judges; what is
+            // stored is signed for the row's account (a transfer: + out of it).
+            const modelCents = dollarsToCents(item.amount);
+            const cents = placed.cents ?? modelCents;
             // A transfer whose payee reads as an outside party (a person, a
             // utility) is the classifier over-reaching on the word "payment":
             // it lands in review with the reason on it, never silently confirmed.
             const externalTransfer = txType === 'transfer' && !!item.merchant && !looksLikeAccountName(item.merchant);
             const crossFail = (
-              (txType === 'deposit'  && cents > 0) ||
+              (txType === 'deposit'  && modelCents > 0) ||
               (txType === 'purchase' && !item.merchant) ||
               (txType === 'fee'      && !item.merchant) ||
               (txType === 'transfer' && !item.merchant) ||
@@ -7357,32 +7468,33 @@ async function budgetSync(api, opts = {}) {
             // posting; a payment scheduled, then received). A match on amount,
             // payee and a two-day window goes to review as a possible duplicate
             // instead of counting twice.
-            const dupe = item.merchant ? await db.get(
-              `SELECT id FROM transactions WHERE amount_cents=? AND LOWER(merchant)=LOWER(?) AND status IN ('confirmed','review')
-                 AND ABS(julianday(transaction_date) - julianday(?)) <= 2 AND gmail_message_id != ? LIMIT 1`,
-              [cents, item.merchant, item.transaction_date, msg.id],
-            ).catch(() => null) : null;
+            // The same payee spelled two ways ("SQ *BLUE BOTTLE #123", "Blue
+            // Bottle"), and two lines of one email, count as the same charge;
+            // with no payee, the same account does.
+            const dupe = await findImportDuplicate(cents, item.merchant, item.transaction_date, accountId);
             if (dupe) counts.duplicates++;
-            const insertStatus = (item.confidence === 'low' || crossFail || dupe) ? 'review' : 'confirmed';
+            const insertStatus = (item.confidence === 'low' || crossFail || dupe || placed.review) ? 'review' : 'confirmed';
             const reasons = [];
+            if (item.date_misread) reasons.push('[date read as ' + item.date_misread + ']');
             if (crossFail) {
               reasons.push('[cross-check: tx_type=' + txType + ', merchant=' + (item.merchant || 'NULL')
-                + ', amount=' + (cents/100).toFixed(2) + (externalTransfer ? ', payee looks external' : '') + ']');
+                + ', amount=' + (modelCents/100).toFixed(2) + (externalTransfer ? ', payee looks external' : '') + ']');
             }
             if (dupe) reasons.push('[possible duplicate of ' + dupe.id + ']');
+            reasons.push(...placed.tags);
             const crossNote = reasons.length ? reasons.join(' ') : null;
             await db.run(
               `INSERT INTO transactions (id, gmail_message_id, merchant, amount_cents, card_last_four, transaction_date,
                                          category_id, account_id, tx_type, ai_confidence,
                                          extractor_model, categorizer_model, status,
-                                         categorization_source, matched_rule_id, notes, tx_type_source)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+                                         categorization_source, matched_rule_id, notes, tx_type_source, counter_account_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
               [
                 crypto.randomUUID(), msg.id, item.merchant, cents,
                 item.card_last_four, item.transaction_date, categoryId, accountId, txType,
                 item.confidence, modelId, categorizerModel,
                 insertStatus,
-                categorizationSource, matchedRuleId, crossNote, 'ai',
+                categorizationSource, matchedRuleId, crossNote, 'ai', placed.counterId,
               ],
             );
             if (insertStatus === 'review') counts.review++; else counts.confirmed++; _emitSync({ kind: 'progress', runId, stage: 'recorded', detail: { processed: processedCount, total: totalMessages, merchant: item.merchant || '', amountCents: cents, txType, status: insertStatus } });
@@ -7602,7 +7714,7 @@ async function budgetToolQueryTransactions(args = {}) {
   const category = await _categoryIdFromArgs(args, 'categoryId', 'category');
   if (category.error) return _toolErr(category.error);
   if (category.id) { where.push('category_id = ?'); params.push(category.id); }
-  if (args.accountId)  { where.push('account_id = ?');  params.push(args.accountId); }
+  if (args.accountId)  { where.push('(account_id = ? OR counter_account_id = ?)');  params.push(args.accountId, args.accountId); }
   // 'all' is the schema's word for "no status filter", not a status.
   if (args.status && args.status !== 'all') { where.push('status = ?'); params.push(args.status); }
   if (args.txType)     { where.push('tx_type = ?');     params.push(args.txType); }

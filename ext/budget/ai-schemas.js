@@ -28,7 +28,10 @@ export function budgetStageSchema(stage, { eventTypes = [], categoryNames = [] }
         items: {
           type: 'array',
           items: object({
-            merchant: strOrNull, amount: num, card_last_four: strOrNull, account_kind_hint: accountKind,
+            merchant: strOrNull, amount: num, card_last_four: strOrNull,
+            // A transfer's two ends: the account the money left and the one it went into.
+            from_last_four: strOrNull, to_last_four: strOrNull,
+            account_kind_hint: accountKind,
             transaction_date: str, confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
           }),
         },
