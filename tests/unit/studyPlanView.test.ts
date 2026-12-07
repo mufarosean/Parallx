@@ -821,8 +821,9 @@ describe('Papers, drawn with the kit', () => {
     button(host, 'Clark (2003)')!.click();
     await waitFor(() => !!host.querySelector('.st-papers__items'), 'the items of Clark');
     const items = Array.from(host.querySelectorAll<HTMLElement>('.st-papers__item'));
-    expect(items.map((li) => text(li.querySelector('button')))).toEqual(['Guide: Clark summary', 'Guide: Clark guide']);
-    expect(items.map((li) => li.querySelectorAll('button')[1]?.getAttribute('aria-label'))).toEqual(['Take Guide: Clark summary off Clark (2003)', 'Take Guide: Clark guide off Clark (2003)']);
+    // Each named by itself, what it is said beside it (the doors stay the only controls named Guide).
+    expect(items.map((li) => [text(li.querySelector('.st-papers__itemkind')), text(li.querySelector('button'))])).toEqual([['Guide', 'Clark summary'], ['Guide', 'Clark guide']]);
+    expect(items.map((li) => li.querySelectorAll('button')[1]?.getAttribute('aria-label'))).toEqual(['Take Clark summary off Clark (2003)', 'Take Clark guide off Clark (2003)']);
   });
 
   it('offers on a whole-exam file what the tools that are on offer for it, through api.fileActions alone, and runs the one chosen', async () => {

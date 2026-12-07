@@ -163,7 +163,7 @@ async function stPapersSetNotes(paper, pageId) {
   const was = String(paper.notesPageId || '');
   const ops = [{ sql: 'UPDATE st_papers SET notes_page_id = ? WHERE id = ?', params: [pageId, paper.id] }];
   if (was && was !== pageId && !(await db.get("SELECT id FROM st_paper_files WHERE paper_id = ? AND kind = 'notes' AND page_id = ?", [paper.id, was]))) {
-    ops.push({ sql: "INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, 'notes', '', ?, 'Notes', 0, 100)", params: [paper.subjectId, paper.id, was] });
+    ops.push({ sql: "INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, 'notes', '', ?, 'Earlier notes page', 0, 100)", params: [paper.subjectId, paper.id, was] });
   }
   // The page made the notes is not also held as an attached item.
   ops.push({ sql: "DELETE FROM st_paper_files WHERE paper_id = ? AND kind = 'notes' AND page_id = ?", params: [paper.id, pageId] });
@@ -210,7 +210,7 @@ async function stPapersItems(paper) {
 /** The same, from the paper's files as read (stRecPaperFiles, in order). */
 function stPapersItemsOf(paper, files) {
   const out = [];
-  if (paper.notesPageId) out.push({ key: 'notes', fileId: 0, kind: 'notes', label: 'Notes page', pageId: paper.notesPageId, path: '' });
+  if (paper.notesPageId) out.push({ key: 'notes', fileId: 0, kind: 'notes', label: 'Main notes page', pageId: paper.notesPageId, path: '' });
   for (const f of files) {
     if (!f.path && !f.pageId) continue;
     if (f.kind === 'notes' && f.pageId === paper.notesPageId) continue;
@@ -539,10 +539,12 @@ async function renderPapers(host, route, ctx) {
       block(detail, 'st-papers__itemsh', { text: 'Attached', attrs: { role: 'heading', 'aria-level': '3' } });
       const ul = block(detail, 'st-papers__items', { tag: 'ul', attrs: { 'aria-label': `${x.name}: attached` } });
       for (const it of items) {
+        // Named by the item itself, what it is said beside it: the doors above stay the only controls named Guide, Source or Notes.
         const li = block(ul, 'st-papers__item', { tag: 'li' });
         const word = ST_PAPERS_ITEM_WORDS[it.kind] || 'File';
-        const name = it.key === 'notes' ? 'Notes page' : `${word}: ${stUnitStem(it.label)}`;
-        ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name}.`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
+        const name = it.key === 'notes' ? 'Main notes page' : stUnitStem(it.label);
+        block(li, 'st-papers__itemkind', { tag: 'span', text: word });
+        ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name} (${word.toLowerCase()}).`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
         ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Take ${name} off ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
       }
     }

@@ -13829,7 +13829,8 @@ const ST_CSS_PAPERS = `
 .st-papers__itemsh { font-size: var(--px-text-sm); font-weight: 500; color: var(--px-text-secondary); }
 .st-papers__items { list-style: none; margin: calc(-1 * var(--px-space-3)) 0 0; padding: 0; display: grid; gap: 0; }
 .st-papers__item { display: flex; align-items: center; gap: var(--px-space-1); min-width: 0; }
-.st-papers__item > .px-btn:first-child { flex: 1; min-width: 0; justify-content: flex-start; }
+.st-papers__itemkind { flex: none; width: 4rem; font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-papers__item > .px-btn:not(.px-btn--icon) { flex: 1; min-width: 0; justify-content: flex-start; }
 .st-papers__wholeitem { display: inline-flex; align-items: center; gap: 0; }
 .st-papers__pages { display: flex; align-items: center; gap: var(--px-space-2); }
 .st-papers__whole { display: grid; gap: var(--px-space-2); padding-top: var(--px-space-4); border-top: 1px solid var(--px-divider); }
@@ -19078,7 +19079,7 @@ async function stPapersSetNotes(paper, pageId) {
   const was = String(paper.notesPageId || '');
   const ops = [{ sql: 'UPDATE st_papers SET notes_page_id = ? WHERE id = ?', params: [pageId, paper.id] }];
   if (was && was !== pageId && !(await db.get("SELECT id FROM st_paper_files WHERE paper_id = ? AND kind = 'notes' AND page_id = ?", [paper.id, was]))) {
-    ops.push({ sql: "INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, 'notes', '', ?, 'Notes', 0, 100)", params: [paper.subjectId, paper.id, was] });
+    ops.push({ sql: "INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (?, ?, 'notes', '', ?, 'Earlier notes page', 0, 100)", params: [paper.subjectId, paper.id, was] });
   }
   // The page made the notes is not also held as an attached item.
   ops.push({ sql: "DELETE FROM st_paper_files WHERE paper_id = ? AND kind = 'notes' AND page_id = ?", params: [paper.id, pageId] });
@@ -19125,7 +19126,7 @@ async function stPapersItems(paper) {
 /** The same, from the paper's files as read (stRecPaperFiles, in order). */
 function stPapersItemsOf(paper, files) {
   const out = [];
-  if (paper.notesPageId) out.push({ key: 'notes', fileId: 0, kind: 'notes', label: 'Notes page', pageId: paper.notesPageId, path: '' });
+  if (paper.notesPageId) out.push({ key: 'notes', fileId: 0, kind: 'notes', label: 'Main notes page', pageId: paper.notesPageId, path: '' });
   for (const f of files) {
     if (!f.path && !f.pageId) continue;
     if (f.kind === 'notes' && f.pageId === paper.notesPageId) continue;
@@ -19454,10 +19455,12 @@ async function renderPapers(host, route, ctx) {
       block(detail, 'st-papers__itemsh', { text: 'Attached', attrs: { role: 'heading', 'aria-level': '3' } });
       const ul = block(detail, 'st-papers__items', { tag: 'ul', attrs: { 'aria-label': `${x.name}: attached` } });
       for (const it of items) {
+        // Named by the item itself, what it is said beside it: the doors above stay the only controls named Guide, Source or Notes.
         const li = block(ul, 'st-papers__item', { tag: 'li' });
         const word = ST_PAPERS_ITEM_WORDS[it.kind] || 'File';
-        const name = it.key === 'notes' ? 'Notes page' : `${word}: ${stUnitStem(it.label)}`;
-        ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name}.`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
+        const name = it.key === 'notes' ? 'Main notes page' : stUnitStem(it.label);
+        block(li, 'st-papers__itemkind', { tag: 'span', text: word });
+        ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name} (${word.toLowerCase()}).`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
         ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Take ${name} off ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
       }
     }

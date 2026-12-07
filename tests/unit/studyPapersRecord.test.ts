@@ -151,7 +151,7 @@ describe('a paper on Papers', () => {
     const paper = await h.S.stRecPaper(id);
     const items = await h.S.stPapersItems(paper);
     expect(items.map((it: any) => [it.kind, it.label || '', it.pageId || it.path])).toEqual([
-      ['notes', 'Notes page', 'page-two'], ['guide', 'Mack summary.pdf', 'Guides/Mack summary.pdf'], ['guide', 'Mack guide.pdf', 'Guides/Mack guide.pdf'], ['notes', 'Notes', 'page-one'],
+      ['notes', 'Main notes page', 'page-two'], ['guide', 'Mack summary.pdf', 'Guides/Mack summary.pdf'], ['guide', 'Mack guide.pdf', 'Guides/Mack guide.pdf'], ['notes', 'Earlier notes page', 'page-one'],
     ]);
     // Each opens.
     await h.S.stPapersOpenItem(id, items[3].key);
