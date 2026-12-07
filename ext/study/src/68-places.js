@@ -56,7 +56,8 @@ function stPlaceOfRoute(route) {
       if (Number(route.paperId)) params.paper = stPlaceId(route.paperId);
       return Object.keys(params).length ? { place: 'papers', params } : { place: 'papers' };
     }
-    case 'plan': return { place: 'plan', params: { plan: stPlaceId(route.planId) } };
+    // A day to show (a study day opened from the calendar) rides in the address.
+    case 'plan': return { place: 'plan', params: { plan: stPlaceId(route.planId), ...(stPlanDateOf(String(route.date || '')) ? { day: route.date } : {}) } };
     default: return null;
   }
 }
@@ -71,7 +72,7 @@ function stRouteOfPlace(location) {
     case 'papers': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...(num(p.paper) ? { paperId: num(p.paper) } : {}) };
     // The subject's page, its Progress and a unit's place are gone: an address of one opens Papers on the subject.
     case 'subject': case 'progress': case 'unit': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
-    case 'plan': return { view: 'plan', planId: num(p.plan) };
+    case 'plan': return { view: 'plan', planId: num(p.plan), ...(stPlanDateOf(String(p.day || '')) ? { date: p.day } : {}) };
     default: return num(p.plan) ? { view: 'home', planId: num(p.plan) } : { view: 'home' };
   }
 }

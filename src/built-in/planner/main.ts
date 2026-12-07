@@ -14,7 +14,8 @@ import './planner.css';
 
 import { toDisposable, type IDisposable } from '../../platform/lifecycle.js';
 import type { ToolContext } from '../../tools/toolModuleLoader.js';
-import { PlannerDataService } from './plannerDataService.js';
+import type { PlannerDataService } from './plannerDataService.js';
+import { PlannerDataWithEntries } from './plannerEntries.js';
 import { IDatabaseService } from '../../services/serviceTypes.js';
 import type { ICalendarSyncProvider } from './plannerTypes.js';
 import { PlannerSidebar } from './plannerSidebar.js';
@@ -38,6 +39,8 @@ import { IActivityJournalService } from '../../services/activityJournalService.j
 import { ICompanionService, type CompanionService } from '../../services/companion/companionService.js';
 import { plannerTaskLinks, registerPlannerWithCompanion } from './plannerCompanion.js';
 import { addAppDays, startOfAppDay } from '../../services/localTime.js';
+import { plannerEntryOpener, registerPlannerCalendarSource } from './plannerCalendarSource.js';
+import { closePlannerEventPopover } from './plannerEventPopover.js';
 
 // ─── API surface ────────────────────────────────────────────────────────────
 
@@ -96,7 +99,7 @@ interface ParallxApi {
 
 // ─── Module state ───────────────────────────────────────────────────────────
 
-let _data: PlannerDataService | null = null;
+let _data: PlannerDataWithEntries | null = null;
 let _scheduler: PlannerReminderScheduler | null = null;
 let _orchestrator: PlannerSyncOrchestrator | null = null;
 let _googleProviderReg: IDisposable | null = null;
@@ -150,7 +153,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   await _runMigrations();
 
   // 2. Data service.
-  _data = new PlannerDataService();
+  _data = new PlannerDataWithEntries();
   context.subscriptions.push(_data);
   // Route SQL through the IDatabaseService tool bridge so planner writes
   // land on the unified data stream (STANDARDIZATION.md P2).
@@ -159,6 +162,10 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       api.services.get<import('../../services/serviceTypes.js').IDatabaseService>(IDatabaseService).asBridge(),
     );
   }
+
+  // 2-. The calendar source while it runs (src/services/calendarSources.ts):
+  //     any tool reads its events as busy time and puts its own days in it.
+  context.subscriptions.push(registerPlannerCalendarSource(_data));
 
   // 2a. The Planner is a schedule source while it runs: the heartbeat and
   //     workflow facts read the user's open tasks, today and sync health
@@ -521,6 +528,17 @@ function _registerCommands(api: ParallxApi, context: ToolContext): void {
       const start = typeof at === 'number' && Number.isFinite(at) ? at : (await _data?.getEvent(id).catch(() => null))?.startAt;
       if (start === undefined) { await api.places.open({ tool: 'planner', place: 'calendar' }); return; }
       await openOver({ place: 'calendar', params: { date: plannerDayString(start), view: 'day' } }, { form: 'event', id, at: start }, 'the event');
+    }),
+  );
+
+  // Another tool's day (an entry put through the core's calendar seam): opened where it lives, by that tool, while it runs.
+  context.subscriptions.push(
+    api.commands.registerCommand('planner.openEntry', async (id?: unknown) => {
+      const event = typeof id === 'string' && id ? await _data?.getEvent(id).catch(() => null) : null;
+      const opener = event ? plannerEntryOpener(event) : null;
+      if (!opener) return false;
+      closePlannerEventPopover();
+      return opener.open().catch(() => false);
     }),
   );
 }

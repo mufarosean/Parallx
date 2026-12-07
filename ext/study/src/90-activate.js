@@ -96,6 +96,7 @@ export async function activate(api, context) {
   registerCompanion(owned);
   registerChatTools(owned);
   registerPlannerDayLoads(owned, 0, token);
+  registerCalendar(owned, 0, token);
 
   console.log('[Study] activated');
 }
@@ -132,6 +133,7 @@ export async function deactivate() {
   stPlansReset();
   stRecordImportReset();
   stProgressReset();
+  stCalReset();
   _stTies = [];
   stWorkReset();
   stUnitsReset();

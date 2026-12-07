@@ -91,6 +91,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `chat.stop` | Chat: Stop Response | chat |  |  |  |
 | `chat.toggle` | Chat: Toggle Chat Panel | chat |  |  |  |
 | `conceptLab.open` | Open Concept Lab | concept-lab | Concept Lab |  |  |
+| `calendar.getRegistry` | Get Calendar Sources | core | Calendar |  |  |
 | `chat.clearModelCalls` | Clear Model Calls | core | AI |  |  |
 | `chat.closeModelCalls` | Close Model Calls | core | AI |  |  |
 | `chat.showModelCalls` | Show Model Calls | core | AI |  |  |
@@ -352,11 +353,13 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.papers.fileMenu` | Show a Whole-Exam File's Actions | study | Study |  |  |
 | `study.papers.openFile` | Open a File of the Whole Exam | study | Study |  |  |
 | `study.plan.addBreak` | Add Break… | study | Study |  |  |
+| `study.plan.moveBreakTasks` | Move the Tasks of Days Off… | study | Study |  |  |
 | `study.plan.pinPaper` | Put a Paper on a Day… | study | Study |  |  |
 | `study.plan.removeBreak` | Remove a Break from the Plan | study | Study |  |  |
 | `study.plan.replan` | Replan… | study | Study |  |  |
 | `study.plan.setDay` | Set a Day's Hours or Take It Off | study | Study |  |  |
 | `study.plan.setExam` | Set the Exam Date of a Plan | study | Study |  |  |
+| `study.plan.setTimeOff` | Read Time Off from a Calendar | study | Study |  |  |
 | `study.plan.settings` | Plan Settings… | study | Study |  |  |
 | `study.plan.setWeekday` | Set the Hours of a Day of the Week | study | Study |  |  |
 | `study.plan.showWeek` | Show or Hide a Week of the Plan | study | Study |  |  |

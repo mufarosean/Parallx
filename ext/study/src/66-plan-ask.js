@@ -80,6 +80,13 @@ async function stPlanSetting(arg, what) {
   if (what === 'exam') {
     change = { exam: String(a.exam || '') };
     said = `The exam is on ${stHomeDate(stPlanDateOf(change.exam) || plan.exam, { weekday: true, year: true })}. No task moved.`;
+  } else if (what === 'timeoff') {
+    // The calendar whose all-day events are time off ('' for none): one of those the calendar offers now.
+    const id = String(a.calendarId || '');
+    const cal = id ? (stCalendarChoices() || []).find((c) => c.id === id) : null;
+    if (id && !cal) return stPlanRefuse('That calendar is not there. Turn on a calendar tool, or choose another.');
+    change = { timeoffSource: id };
+    said = cal ? `All-day events of ${cal.name} are time off. No task moved.` : 'No calendar is read as time off. No task moved.';
   } else {
     const i = ST_PLAN_WEEKDAYS.findIndex((d) => d.toLowerCase() === String(a.day || '').slice(0, 3).toLowerCase());
     const h = a.hours === '' || a.hours == null ? 0 : Number(a.hours);
@@ -296,6 +303,55 @@ function stPlanBreakPreview(ask, plan, today) {
   if (r.moves.length) stPlanMovesList(ask.preview, stReplanLines(r.moves), r.moves, ask.papers, 'Tasks the break would move');
 }
 
+/**
+ * Move Its Tasks…: days off his calendar gives move nothing by themselves;
+ * this shows where Study's own tasks on them would go (his stay), and
+ * 'confirm' (its own button) moves them, with Undo. { planId, breakId }.
+ */
+async function stPlanMoveBreakTasks(arg) {
+  if (arg === 'confirm') {
+    const ask = _stPlanAsk && _stPlanAsk.kind === 'breakMoves' ? _stPlanAsk : null;
+    if (!ask || ask.busy) return 0;
+    ask.busy = true;
+    let moved = 0;
+    try { moved = await stRecBreakMovesApply(ask.planId, ask.breakId); } catch (err) {
+      ask.busy = false;
+      if (_stPlanAsk === ask) ask.why.textContent = `The tasks could not be moved: ${stSentence(stErrText(err))} Nothing changed.`;
+      return 0;
+    }
+    stPlanAskClose();
+    const words = `${moved} ${moved === 1 ? 'task' : 'tasks'} moved.`;
+    stSay(`${words} Undo puts ${moved === 1 ? 'it' : 'them'} back.`);
+    if (moved && ask.origin !== 'plan') _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
+    return moved;
+  }
+  const a = arg && typeof arg === 'object' ? arg : {};
+  const planId = await stPlanIdFor(a);
+  const plan = planId ? await stRecPlan(planId) : null;
+  const b = plan ? plan.breaks.find((x) => String(x.id) === String(a.breakId)) : null;
+  if (!b) return stPlanRefuse('Those days off are no longer in the calendar.');
+  const today = stPlanToday();
+  const tasks = await stRecTasksBetween(plan.id);
+  const r = stBreakMoves(plan, tasks, b, today);
+  const n = r.moves.length;
+  const ui = _api.ui;
+  stPlanAskClose();
+  const ask = { kind: 'breakMoves', planId: plan.id, breakId: b.id, dialog: null, busy: false, why: null, origin: stPlanOrigin(plan.id, a.from) };
+  const off = `${b.name || 'Time off'} (${stBreakSpanWords(b.start, b.end)}) is time off in ${b.calendar || 'your calendar'}.`;
+  ask.dialog = ui.showDialog({
+    id: 'study.plan.breakMoves', title: 'Move Its Tasks',
+    description: n
+      ? `${off} Study would move ${n === 1 ? 'one of its own tasks' : `${n} of its own tasks`} on those days to days of the plan that have room, as shown. Nothing changes until you press Move Tasks. ${stBreakStayWords(r.stay)}${r.noHours ? ` ${stReplanLeftWords(r)}` : ''}`.trim()
+      : `${off} No task of Study's on those days can move. ${stBreakStayWords(r.stay)}`.trim(),
+    ...(n ? { primary: { label: 'Move Tasks', icon: 'calendar-check', command: 'study.plan.moveBreakTasks', args: ['confirm'] } } : {}),
+    onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; },
+  });
+  _stPlanAsk = ask;
+  if (n) stPlanMovesList(ask.dialog.body, stReplanLines(r.moves), r.moves, await stRecPapers(plan.subjectId, { removed: true }), 'Tasks that would move');
+  ask.why = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  return true;
+}
+
 /** Remove a break: its days have their hours again (no task moves). Said, with Undo for a moment. */
 async function stPlanRemoveBreak(id) {
   const kept = await stRecBreakKeep(id);
@@ -357,7 +413,36 @@ async function stPlanSettings(arg) {
   const spareHost = block(body, 'st-plan__spare');
   const spareWords = block(spareHost, 'st-plan__sparewords', { tag: 'span', attrs: { role: 'status' } });
   const replanHost = block(spareHost, 'st-plan__sparereplan', { tag: 'span' });
-  const off =block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
+  // The calendar read as time off: there only while a calendar tool runs (71-calendar.js), made once and kept in step.
+  const calHost = block(body, 'st-ask__field st-ask__calendar');
+  calHost.hidden = true;
+  let calSelect = null;
+  let calItems = '';
+  const drawCalendar = (now) => {
+    const choices = stCalendarChoices();
+    if (!choices) {
+      if (calSelect) { const had = calHost.contains(document.activeElement); calSelect.dispose(); calSelect = null; calHost.replaceChildren(); if (had) exam.element.focus(); }
+      calHost.hidden = true;
+      return;
+    }
+    const items = [{ value: '', label: 'None' }, ...choices.map((c) => ({ value: c.id, label: c.name }))];
+    const value = choices.some((c) => c.id === now.timeoffSource) ? now.timeoffSource : '';
+    calHost.hidden = false;
+    if (!calSelect) {
+      block(calHost, 'st-ask__label', { tag: 'span', text: 'Time off from calendar', attrs: { 'aria-hidden': 'true' } });
+      calSelect = ui.createSelect(calHost, { id: 'study.plan.set.timeoff', label: 'Time off from calendar', items, value,
+        hint: 'Its all-day events are days off on the plan. No task moves for them: Move Its Tasks… under Time off shows where they would go.',
+        onChange: (v) => void _api.commands.executeCommand('study.plan.setTimeOff', { planId: plan.id, calendarId: v }) });
+      calItems = JSON.stringify(items);
+      owned.push({ dispose: () => { if (calSelect) calSelect.dispose(); } });
+      return;
+    }
+    if (calItems !== JSON.stringify(items)) { calSelect.setItems(items); calItems = JSON.stringify(items); }
+    if (calSelect.value !== value) calSelect.value = value;
+  };
+  // Drawn with the dialog, not after its first read: what opens is whole at once.
+  drawCalendar(plan);
+  const off = block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
   const draw = async () => {
     if (_stPlanAsk !== ask) return;
     const now = await stRecPlan(plan.id);
@@ -373,6 +458,7 @@ async function stPlanSettings(arg) {
     const hasReplan = !!replanHost.firstChild;
     if (hasReplan && !stPlanOver(spare)) replanHost.replaceChildren();
     if (!hasReplan && stPlanOver(spare)) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
+    drawCalendar(now);
     off.replaceChildren();
     block(off, 'st-ask__label', { text: 'Time off' });
     const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });
@@ -381,6 +467,7 @@ async function stPlanSettings(arg) {
       const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
       block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
+      if (b.source === 'calendar') block(li, 'st-plan__linewords', { tag: 'span', text: stCalBreakWords(b) });
     }
     ui.createButton(off, { id: 'study.plan.set.addOff', label: 'Add Time Off…', icon: 'calendar-off', kind: 'ghost', size: 'sm', title: 'Days you will not study. Shows what it would move before anything is saved.', command: 'study.plan.addBreak', args: [{ planId: now.id }] });
     if (held && !body.contains(document.activeElement)) exam.element.focus();
@@ -404,6 +491,8 @@ function registerPlan(context) {
     ['study.plan.removeBreak', (id) => (Number(id) ? stPlanRemoveBreak(Number(id)) : undefined)],
     ['study.plan.setExam', (arg) => stPlanSetting(arg, 'exam')],
     ['study.plan.setWeekday', (arg) => stPlanSetting(arg, 'weekday')],
+    ['study.plan.setTimeOff', (arg) => stPlanSetting(arg, 'timeoff')],
+    ['study.plan.moveBreakTasks', (arg) => stPlanMoveBreakTasks(arg)],
     ['study.plan.settings', (arg) => stPlanSettings(arg)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));

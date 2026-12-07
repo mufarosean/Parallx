@@ -39,7 +39,7 @@ import { appDateParts, appTime } from '../../services/localTime.js';
  */
 export const DEFAULT_EVENT_CALENDAR_KEY = 'planner.defaultEventCalendar';
 
-interface DatabaseBridge {
+export interface DatabaseBridge {
   run(sql: string, params?: unknown[]): Promise<{ error: { code: string; message: string } | null; changes?: number }>;
   get(sql: string, params?: unknown[]): Promise<{ error: { code: string; message: string } | null; row?: Record<string, unknown> | null }>;
   all(sql: string, params?: unknown[]): Promise<{ error: { code: string; message: string } | null; rows?: Record<string, unknown>[] }>;
@@ -75,7 +75,7 @@ function rowToTask(row: Record<string, unknown>): PlannerTask {
   };
 }
 
-function rowToEvent(row: Record<string, unknown>): PlannerEvent {
+export function rowToEvent(row: Record<string, unknown>): PlannerEvent {
   return {
     id: row.id as string,
     title: (row.title as string) ?? '',
@@ -149,7 +149,7 @@ function rowToCalendar(row: Record<string, unknown>): PlannerCalendar {
   };
 }
 
-function generateId(prefix: string): string {
+export function generateId(prefix: string): string {
   const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   if (cryptoApi?.randomUUID) return `${prefix}-${cryptoApi.randomUUID()}`;
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -187,7 +187,7 @@ export function carryTimeOfDay(dateMs: number, timeSourceMs: number): number {
 // ─── Service ─────────────────────────────────────────────────────────────────
 
 export class PlannerDataService extends Disposable {
-  private readonly _onDidChange = this._register(new Emitter<PlannerChangeEvent>());
+  protected readonly _onDidChange = this._register(new Emitter<PlannerChangeEvent>());
   readonly onDidChange: Event<PlannerChangeEvent> = this._onDidChange.event;
 
   /** Injected at activation: the IDatabaseService tool bridge, so writes
@@ -196,7 +196,7 @@ export class PlannerDataService extends Disposable {
   private _attachedDb: DatabaseBridge | undefined;
   attachDatabase(bridge: DatabaseBridge): void { this._attachedDb = bridge; }
 
-  private get _db(): DatabaseBridge {
+  protected get _db(): DatabaseBridge {
     if (this._attachedDb) return this._attachedDb;
     const electron = (window as { parallxElectron?: { database?: DatabaseBridge } }).parallxElectron;
     if (!electron?.database) {
@@ -1211,7 +1211,7 @@ export class PlannerDataService extends Disposable {
 
   // ── Deletion tombstones (local deletes pending upstream propagation) ───
 
-  private async _recordEventTombstone(ev: PlannerEvent): Promise<void> {
+  protected async _recordEventTombstone(ev: PlannerEvent): Promise<void> {
     if (!ev.sourceProvider || !ev.sourceId) return; // local-only — nothing upstream
     let remoteParent: string | null = null;
     if (ev.calendarId) {

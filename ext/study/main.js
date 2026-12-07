@@ -5675,6 +5675,89 @@ function stTodayTarget(task) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 19: THE CALENDAR, BOTH WAYS — what is read from it and written to it
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// Pure: no record, no registry. The calendar is whatever tool registers with
+// the core's calendar seam (src/services/calendarSources.ts); Study names
+// none. Read: the all-day events of the one calendar he chose for a plan
+// (st_plans.timeoff_source) are time off on it, as breaks marked as from that
+// calendar; a timed event leaves its day as it is, and Study's own entries
+// are never read back. Write: one entry a study day (a day of a plan that is
+// not off and holds tasks), all day, titled with the day's papers.
+
+/** The person's date (YYYY-MM-DD) of a moment in ms. */
+function stCalDateOf(ms) {
+  const t = new Date(Number(ms));
+  if (Number.isNaN(t.getTime())) return '';
+  const p = (v) => String(v).padStart(2, '0');
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
+}
+
+/** The local midnight of a date, in ms. */
+function stCalMs(date, h = 0, m = 0) {
+  return new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)), h, m).getTime();
+}
+
+/**
+ * The breaks a calendar gives (its all-day events, not `owner`'s own), each
+ * { id: 'cal:<event>', name, start, end, source: 'calendar', sourceRef,
+ * calendar: its name }. An event that ends at a midnight ends the day
+ * before. None without a calendar.
+ */
+function stCalBreaksFrom(busy, calendarId, calendarName, owner) {
+  if (!calendarId) return [];
+  const out = [];
+  for (const e of busy || []) {
+    if (!e || !e.allDay || String(e.calendarId || '') !== String(calendarId) || (owner && e.owner === owner)) continue;
+    const start = stCalDateOf(e.startAt);
+    const end = stCalDateOf(Math.max(Number(e.startAt), Number(e.endAt) - 1));
+    if (!start || !end) continue;
+    out.push({ id: `cal:${e.id}`, name: String(e.title || ''), start, end: end < start ? start : end, source: 'calendar', sourceRef: String(e.id), calendar: String(calendarName || '') });
+  }
+  return out.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+}
+
+/** Where a break from the calendar comes from, in words: "From Kestrel Leave". */
+function stCalBreakWords(b) {
+  return `From ${(b && b.calendar) || 'your calendar'}`;
+}
+
+/** After a day's break name: ", from Kestrel Leave" when the break on `date` is the calendar's, else ''. */
+function stCalBreakOnWords(plan, date) {
+  const b = stDayBreakOn(plan && plan.breaks, date);
+  return b && b.source === 'calendar' ? `, from ${b.calendar || 'your calendar'}` : '';
+}
+
+/**
+ * The entries Study puts in the calendar: one a study day of `plans` (a day
+ * of a plan, not off, with tasks), keyed by its date, all day, titled
+ * "Study: " and the papers of its tasks in the subject's order (the plan's
+ * name when none has a paper), its tasks in the notes. `tasksByPlan`: plan
+ * id → its tasks; `papers`: [{ id, name, ord }]. Sorted by day.
+ */
+function stCalStudyEntries(plans, tasksByPlan, papers) {
+  const paperOf = new Map((papers || []).map((p) => [Number(p.id), p]));
+  const days = new Map();
+  for (const plan of plans || []) {
+    for (const t of (tasksByPlan && tasksByPlan[plan.id]) || []) {
+      const eff = stDayEffective(plan, t.date);
+      if (!eff.inPlan || eff.off) continue;
+      if (!days.has(t.date)) days.set(t.date, { papers: new Set(), plans: [], tasks: [] });
+      const d = days.get(t.date);
+      if (paperOf.has(Number(t.paperId))) d.papers.add(Number(t.paperId));
+      if (!d.plans.includes(plan.name)) d.plans.push(plan.name);
+      d.tasks.push(String(t.title || ''));
+    }
+  }
+  return [...days.keys()].sort().map((date) => {
+    const d = days.get(date);
+    const names = [...d.papers].map((id) => paperOf.get(id)).sort((a, b) => (Number(a.ord) || 0) - (Number(b.ord) || 0) || a.id - b.id).map((p) => p.name);
+    return { sourceId: date, title: `Study: ${(names.length ? names : d.plans).join(', ')}`, startAt: stCalMs(date), endAt: stCalMs(date, 23, 59), allDay: true, description: d.tasks.filter(Boolean).join('\n') };
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 20: DATA LAYER
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -7606,6 +7689,28 @@ async function stRecBreakRemove(breakId) {
 }
 
 /**
+ * Move Study's tasks off a break already on the plan (days off his calendar
+ * gives, 71-calendar.js): where stBreakMoves says, worked out again from the
+ * record as it is now, written with what Undo needs. His tasks stay. Returns
+ * how many moved (0 when the break is not there, or nothing would).
+ */
+async function stRecBreakMovesApply(planId, breakId, today = stPlanToday()) {
+  const plan = await stRecPlan(planId);
+  const b = plan ? plan.breaks.find((x) => String(x.id) === String(breakId)) : null;
+  if (!b) return 0;
+  const tasks = await stRecTasksBetween(plan.id);
+  const r = stBreakMoves(plan, tasks, b, today);
+  if (!r.moves.length) return 0;
+  const at = stNow() || 1;
+  await db.runAll([
+    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [plan.id, `The days off ${b.name || ''}`.trim(), JSON.stringify(stReplanSnapshot(tasks, r.moves, today)), at] },
+    ...r.moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })),
+  ]);
+  stRecordChanged('tasks');
+  return r.moves.length;
+}
+
+/**
  * What is wrong with a change to a plan's settings ({ exam, studyDays }),
  * in words; '' when nothing is. The exam must be after the start.
  */
@@ -7621,7 +7726,7 @@ function stPlanSettingsProblem(plan, change) {
 /**
  * Change a plan's settings after it is made: its exam date (`exam`), the
  * hours of each day of the week (`studyDays`: weekday → hours, a day left
- * out has none), its name. No task moves: the spare hours follow, and
+ * out has none), its name, the calendar read as time off (`timeoffSource`). No task moves: the spare hours follow, and
  * Replan… moves what no longer fits when he asks. Returns '' when done, else
  * what is wrong in words.
  */
@@ -7637,6 +7742,8 @@ async function stRecPlanSet(planId, change = {}) {
     set.push('study_days_json = ?', 'hours_week = ?');
     params.push(stJsonCol(week, '{}'), stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)));
   }
+  // The calendar whose all-day events are his time off ('' for none).
+  if ('timeoffSource' in change) { set.push('timeoff_source = ?'); params.push(String(change.timeoffSource || '')); }
   if ('name' in change && String(change.name || '').trim()) { set.push('name = ?'); params.push(String(change.name).replace(/\s+/g, ' ').trim()); }
   if (!set.length) return '';
   await db.run(`UPDATE st_plans SET ${set.join(', ')} WHERE id = ?`, [...params, plan.id]);
@@ -8216,7 +8323,9 @@ async function stRecPlan(planId) {
     studyDays: stParseJson(r.study_days_json, {}) || {}, paperOrder: stParseJson(r.paper_order_json, []) || [], timeoffSource: r.timeoff_source || '',
     importedAt: stRecNum(r.imported_at), createdAt: stRecNum(r.created_at),
     phases: phases.map((p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord) })),
-    breaks: breaks.map((b) => ({ id: b.id, name: b.name || '', start: b.start_date, end: b.end_date, source: b.source || 'user', sourceRef: b.source_ref || '' })),
+    // His breaks, then the all-day events of the calendar he chose, as last read (71-calendar.js): never written to the record.
+    breaks: [...breaks.map((b) => ({ id: b.id, name: b.name || '', start: b.start_date, end: b.end_date, source: b.source || 'user', sourceRef: b.source_ref || '' })),
+      ...stCalBreaksOf(r.timeoff_source || '', r.start_date || '', r.exam_date || '')],
     days: new Map(days.map((d) => [d.date, { hours: d.hours === null || d.hours === undefined ? null : stRecNum(d.hours), off: !!d.off, paperId: stRecNum(d.paper_id), pinned: !!d.pinned }])),
   };
 }
@@ -20659,6 +20768,13 @@ async function stPlanSetting(arg, what) {
   if (what === 'exam') {
     change = { exam: String(a.exam || '') };
     said = `The exam is on ${stHomeDate(stPlanDateOf(change.exam) || plan.exam, { weekday: true, year: true })}. No task moved.`;
+  } else if (what === 'timeoff') {
+    // The calendar whose all-day events are time off ('' for none): one of those the calendar offers now.
+    const id = String(a.calendarId || '');
+    const cal = id ? (stCalendarChoices() || []).find((c) => c.id === id) : null;
+    if (id && !cal) return stPlanRefuse('That calendar is not there. Turn on a calendar tool, or choose another.');
+    change = { timeoffSource: id };
+    said = cal ? `All-day events of ${cal.name} are time off. No task moved.` : 'No calendar is read as time off. No task moved.';
   } else {
     const i = ST_PLAN_WEEKDAYS.findIndex((d) => d.toLowerCase() === String(a.day || '').slice(0, 3).toLowerCase());
     const h = a.hours === '' || a.hours == null ? 0 : Number(a.hours);
@@ -20875,6 +20991,55 @@ function stPlanBreakPreview(ask, plan, today) {
   if (r.moves.length) stPlanMovesList(ask.preview, stReplanLines(r.moves), r.moves, ask.papers, 'Tasks the break would move');
 }
 
+/**
+ * Move Its Tasks…: days off his calendar gives move nothing by themselves;
+ * this shows where Study's own tasks on them would go (his stay), and
+ * 'confirm' (its own button) moves them, with Undo. { planId, breakId }.
+ */
+async function stPlanMoveBreakTasks(arg) {
+  if (arg === 'confirm') {
+    const ask = _stPlanAsk && _stPlanAsk.kind === 'breakMoves' ? _stPlanAsk : null;
+    if (!ask || ask.busy) return 0;
+    ask.busy = true;
+    let moved = 0;
+    try { moved = await stRecBreakMovesApply(ask.planId, ask.breakId); } catch (err) {
+      ask.busy = false;
+      if (_stPlanAsk === ask) ask.why.textContent = `The tasks could not be moved: ${stSentence(stErrText(err))} Nothing changed.`;
+      return 0;
+    }
+    stPlanAskClose();
+    const words = `${moved} ${moved === 1 ? 'task' : 'tasks'} moved.`;
+    stSay(`${words} Undo puts ${moved === 1 ? 'it' : 'them'} back.`);
+    if (moved && ask.origin !== 'plan') _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
+    return moved;
+  }
+  const a = arg && typeof arg === 'object' ? arg : {};
+  const planId = await stPlanIdFor(a);
+  const plan = planId ? await stRecPlan(planId) : null;
+  const b = plan ? plan.breaks.find((x) => String(x.id) === String(a.breakId)) : null;
+  if (!b) return stPlanRefuse('Those days off are no longer in the calendar.');
+  const today = stPlanToday();
+  const tasks = await stRecTasksBetween(plan.id);
+  const r = stBreakMoves(plan, tasks, b, today);
+  const n = r.moves.length;
+  const ui = _api.ui;
+  stPlanAskClose();
+  const ask = { kind: 'breakMoves', planId: plan.id, breakId: b.id, dialog: null, busy: false, why: null, origin: stPlanOrigin(plan.id, a.from) };
+  const off = `${b.name || 'Time off'} (${stBreakSpanWords(b.start, b.end)}) is time off in ${b.calendar || 'your calendar'}.`;
+  ask.dialog = ui.showDialog({
+    id: 'study.plan.breakMoves', title: 'Move Its Tasks',
+    description: n
+      ? `${off} Study would move ${n === 1 ? 'one of its own tasks' : `${n} of its own tasks`} on those days to days of the plan that have room, as shown. Nothing changes until you press Move Tasks. ${stBreakStayWords(r.stay)}${r.noHours ? ` ${stReplanLeftWords(r)}` : ''}`.trim()
+      : `${off} No task of Study's on those days can move. ${stBreakStayWords(r.stay)}`.trim(),
+    ...(n ? { primary: { label: 'Move Tasks', icon: 'calendar-check', command: 'study.plan.moveBreakTasks', args: ['confirm'] } } : {}),
+    onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; },
+  });
+  _stPlanAsk = ask;
+  if (n) stPlanMovesList(ask.dialog.body, stReplanLines(r.moves), r.moves, await stRecPapers(plan.subjectId, { removed: true }), 'Tasks that would move');
+  ask.why = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  return true;
+}
+
 /** Remove a break: its days have their hours again (no task moves). Said, with Undo for a moment. */
 async function stPlanRemoveBreak(id) {
   const kept = await stRecBreakKeep(id);
@@ -20936,7 +21101,36 @@ async function stPlanSettings(arg) {
   const spareHost = block(body, 'st-plan__spare');
   const spareWords = block(spareHost, 'st-plan__sparewords', { tag: 'span', attrs: { role: 'status' } });
   const replanHost = block(spareHost, 'st-plan__sparereplan', { tag: 'span' });
-  const off =block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
+  // The calendar read as time off: there only while a calendar tool runs (71-calendar.js), made once and kept in step.
+  const calHost = block(body, 'st-ask__field st-ask__calendar');
+  calHost.hidden = true;
+  let calSelect = null;
+  let calItems = '';
+  const drawCalendar = (now) => {
+    const choices = stCalendarChoices();
+    if (!choices) {
+      if (calSelect) { const had = calHost.contains(document.activeElement); calSelect.dispose(); calSelect = null; calHost.replaceChildren(); if (had) exam.element.focus(); }
+      calHost.hidden = true;
+      return;
+    }
+    const items = [{ value: '', label: 'None' }, ...choices.map((c) => ({ value: c.id, label: c.name }))];
+    const value = choices.some((c) => c.id === now.timeoffSource) ? now.timeoffSource : '';
+    calHost.hidden = false;
+    if (!calSelect) {
+      block(calHost, 'st-ask__label', { tag: 'span', text: 'Time off from calendar', attrs: { 'aria-hidden': 'true' } });
+      calSelect = ui.createSelect(calHost, { id: 'study.plan.set.timeoff', label: 'Time off from calendar', items, value,
+        hint: 'Its all-day events are days off on the plan. No task moves for them: Move Its Tasks… under Time off shows where they would go.',
+        onChange: (v) => void _api.commands.executeCommand('study.plan.setTimeOff', { planId: plan.id, calendarId: v }) });
+      calItems = JSON.stringify(items);
+      owned.push({ dispose: () => { if (calSelect) calSelect.dispose(); } });
+      return;
+    }
+    if (calItems !== JSON.stringify(items)) { calSelect.setItems(items); calItems = JSON.stringify(items); }
+    if (calSelect.value !== value) calSelect.value = value;
+  };
+  // Drawn with the dialog, not after its first read: what opens is whole at once.
+  drawCalendar(plan);
+  const off = block(body, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
   const draw = async () => {
     if (_stPlanAsk !== ask) return;
     const now = await stRecPlan(plan.id);
@@ -20952,6 +21146,7 @@ async function stPlanSettings(arg) {
     const hasReplan = !!replanHost.firstChild;
     if (hasReplan && !stPlanOver(spare)) replanHost.replaceChildren();
     if (!hasReplan && stPlanOver(spare)) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
+    drawCalendar(now);
     off.replaceChildren();
     block(off, 'st-ask__label', { text: 'Time off' });
     const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });
@@ -20960,6 +21155,7 @@ async function stPlanSettings(arg) {
       const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
       block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
+      if (b.source === 'calendar') block(li, 'st-plan__linewords', { tag: 'span', text: stCalBreakWords(b) });
     }
     ui.createButton(off, { id: 'study.plan.set.addOff', label: 'Add Time Off…', icon: 'calendar-off', kind: 'ghost', size: 'sm', title: 'Days you will not study. Shows what it would move before anything is saved.', command: 'study.plan.addBreak', args: [{ planId: now.id }] });
     if (held && !body.contains(document.activeElement)) exam.element.focus();
@@ -20983,6 +21179,8 @@ function registerPlan(context) {
     ['study.plan.removeBreak', (id) => (Number(id) ? stPlanRemoveBreak(Number(id)) : undefined)],
     ['study.plan.setExam', (arg) => stPlanSetting(arg, 'exam')],
     ['study.plan.setWeekday', (arg) => stPlanSetting(arg, 'weekday')],
+    ['study.plan.setTimeOff', (arg) => stPlanSetting(arg, 'timeoff')],
+    ['study.plan.moveBreakTasks', (arg) => stPlanMoveBreakTasks(arg)],
     ['study.plan.settings', (arg) => stPlanSettings(arg)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
@@ -21170,7 +21368,8 @@ async function renderPlan(host, route, ctx) {
   for (const n of [empty, main, undoHost, none, formHost]) n.hidden = true;
 
   let today = stPlanToday();
-  let shown = '';
+  // A day asked for (a study day opened from the calendar), else today.
+  let shown = stPlanDateOf(String((route && route.date) || '')) || '';
   /** The weeks open (by number); this week to begin with. */
   let open = null;
   let secs = new Map();
@@ -21233,8 +21432,9 @@ async function renderPlan(host, route, ctx) {
     if (held) { const b = setHost.querySelector(`[data-px-id="${held}"]`) || setHost.querySelector('button'); if (b) b.focus(); }
   };
 
-  const drawBreaks = () => {
-    const held = breaksHost.contains(document.activeElement);
+  /** Time off: his breaks (Remove), and the days off his calendar gives (from it, removed there; Move Its Tasks… when Study's tasks are on them). `moving`: break id → how many of Study's tasks would move. */
+  const drawBreaks = (moving) => {
+    const held = breaksHost.contains(document.activeElement) ? (document.activeElement.getAttribute('data-px-id') || '') : '';
     breaksHost.replaceChildren();
     block(breaksHost, 'st-plan__grouph', { text: 'Time off', attrs: { role: 'heading', 'aria-level': '2' } });
     const ul = block(breaksHost, 'st-plan__lines', { attrs: { role: 'list' } });
@@ -21243,11 +21443,20 @@ async function renderPlan(host, route, ctx) {
       const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
       block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
+      if (b.source === 'calendar') {
+        block(li, 'st-plan__linewords', { tag: 'span', text: stCalBreakWords(b) });
+        const n = moving.get(b.id) || 0;
+        if (n) {
+          const mv = ui.createButton(li, { id: `study.plan.moveBreakTasks.${b.sourceRef}`, label: 'Move Its Tasks…', icon: 'calendar-check', kind: 'ghost', size: 'sm', title: `Show where Study's ${n === 1 ? 'task' : `${n} tasks`} on these days would go, then decide. Yours stay.`, command: 'study.plan.moveBreakTasks', args: [{ planId: data.plan.id, breakId: b.id }] });
+          mv.setAttribute('aria-label', `Move the tasks of ${b.name || 'the days off'}…`);
+        }
+        continue;
+      }
       const rm = ui.createButton(li, { id: `study.plan.removeBreak.${b.id}`, label: 'Remove', icon: 'trash-2', kind: 'ghost', size: 'sm', title: `Take the break ${b.name || ''} off the plan. Its days have their hours again.`.replace(/\s+/g, ' '), command: 'study.plan.removeBreak', args: [b.id] });
       rm.setAttribute('aria-label', `Remove break: ${b.name || stBreakSpanWords(b.start, b.end)}`);
     }
     ui.createButton(breaksHost, { id: 'study.plan.addBreak', label: 'Add Break…', icon: 'calendar-off', kind: 'ghost', size: 'sm', title: 'Days you will not study: a trip, a holiday. Shows what it would move before anything is saved.', command: 'study.plan.addBreak', args: [{ planId: data.plan.id, date: shown }] });
-    if (held && !breaksHost.contains(document.activeElement)) { const b = breaksHost.querySelector('button'); if (b) b.focus(); }
+    if (held && !breaksHost.contains(document.activeElement)) { const b = breaksHost.querySelector(`[data-px-id="${held}"]`) || breaksHost.querySelector('button'); if (b) b.focus(); }
   };
 
   const buildWeeks = (groups) => {
@@ -21330,7 +21539,7 @@ async function renderPlan(host, route, ctx) {
     const planned = tasks.filter((t) => !stDayTaskDone(t)).reduce((a, t) => a + stDayMinutesOf(t), 0);
     const mine = !refusal && own ? [own.off ? 'Off by you' : own.hours !== null && own.hours !== undefined ? 'Hours set by you' : ''] : [];
     const words = refusal ? [shown === today ? 'Today' : '', shown === plan.exam ? 'The exam' : 'Not a day of the plan'].filter(Boolean).join(' · ')
-      : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
+      : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}${stCalBreakOnWords(plan, shown)}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
     // The day shown is in the key: buildDay makes its fields afresh for each day, empty until filled here.
     part('dayvals', [shown, eff.hours, eff.off, words, !refusal], () => {
       tools.words.textContent = words;
@@ -21360,7 +21569,9 @@ async function renderPlan(host, route, ctx) {
     part('undo', data.undo, () => drawUndo(data.undo));
     const spare = stPlanSpare(plan, data.tasks, today);
     part('spare', [plan.id, spare], () => drawSpare(spare));
-    part('breaks', [plan.breaks, shown], drawBreaks);
+    // A day off from the calendar moves nothing by itself: what would move is counted, and shown when he asks.
+    const moving = new Map(plan.breaks.filter((b) => b.source === 'calendar').map((b) => [b.id, stBreakMoves(plan, data.tasks, b, today).moves.length]));
+    part('breaks', [plan.breaks, shown, [...moving]], () => drawBreaks(moving));
     const groups = stPlanWeekGroups(plan, data.tasks, today, paperName);
     part('weeks', [plan.id, groups.map((g) => [g.heading, g.weeks.map((w) => [w.n, w.monday])])], () => { for (const k of [...keys.keys()]) if (/^(week|strip):/.test(k) || k === 'day') keys.delete(k); buildWeeks(groups); });
     for (const g of groups) for (const w of g.weeks) drawWeek(w);
@@ -21553,7 +21764,8 @@ function stPlaceOfRoute(route) {
       if (Number(route.paperId)) params.paper = stPlaceId(route.paperId);
       return Object.keys(params).length ? { place: 'papers', params } : { place: 'papers' };
     }
-    case 'plan': return { place: 'plan', params: { plan: stPlaceId(route.planId) } };
+    // A day to show (a study day opened from the calendar) rides in the address.
+    case 'plan': return { place: 'plan', params: { plan: stPlaceId(route.planId), ...(stPlanDateOf(String(route.date || '')) ? { day: route.date } : {}) } };
     default: return null;
   }
 }
@@ -21568,7 +21780,7 @@ function stRouteOfPlace(location) {
     case 'papers': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...(num(p.paper) ? { paperId: num(p.paper) } : {}) };
     // The subject's page, its Progress and a unit's place are gone: an address of one opens Papers on the subject.
     case 'subject': case 'progress': case 'unit': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
-    case 'plan': return { view: 'plan', planId: num(p.plan) };
+    case 'plan': return { view: 'plan', planId: num(p.plan), ...(stPlanDateOf(String(p.day || '')) ? { date: p.day } : {}) };
     default: return num(p.plan) ? { view: 'home', planId: num(p.plan) } : { view: 'home' };
   }
 }
@@ -22968,6 +23180,194 @@ function registerPlannerDayLoads(context, attempt = 0, token = stActivation()) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 71: THE CALENDAR — Study's side of the core's calendar seam
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// Through the core command `calendar.getRegistry` (src/services/calendarSources.ts),
+// whatever calendar tool runs, Study names none. While a calendar is there:
+// the calendars he has are offered on Plan Settings… (stCalendarChoices); the
+// all-day events of the one he chose for a plan are its time off, read here
+// and joined to the plan's breaks where the record is read (stRecPlan): never
+// written, so a calendar gone leaves no trace, and no task moves for them
+// (Plan shows the day off with its tasks, and Move Its Tasks… shows where
+// they would go first). Study writes one entry a study day (19-calendar-model.js),
+// put again when the plan changes, and registers an opener: "Open in Study"
+// on an entry opens Plan on that day. With no calendar tool on, nothing here
+// reads or writes anything; one that comes later is given the days at once,
+// and what Study reads follows the registry's onDidChange.
+
+/** Study's owner id in the calendar: its own entries carry it, and are never read back as time off. */
+const ST_CAL_OWNER = 'parallx-community.study';
+
+/** The live registry once `calendar.getRegistry` answers; null before and after. */
+let _stCalRegistry = null;
+/** The all-day events of the calendars plans read, as last read. */
+let _stCalBusy = [];
+/** Calendar id → name, as last read. */
+let _stCalNames = new Map();
+/** The calendars he can choose ([{ id, name }]), or null while no calendar tool runs. */
+let _stCalChoices = null;
+let _stCalReadKey = '';
+let _stCalPutKey = '';
+let _stCalTimers = { read: 0, write: 0 };
+let _stCalChain = Promise.resolve();
+
+/** The breaks the calendar `source` gives a plan from `start` to `exam`, as last read. */
+function stCalBreaksOf(source, start, exam) {
+  if (!source || !_stCalRegistry) return [];
+  return stCalBreaksFrom(_stCalBusy, source, _stCalNames.get(String(source)) || '', ST_CAL_OWNER)
+    .filter((b) => (!start || b.end >= start) && (!exam || b.start < exam));
+}
+
+/** The calendars he can choose as time off, or null while no calendar tool runs (the choice is then not shown). */
+function stCalendarChoices() {
+  return _stCalChoices ? _stCalChoices.slice() : null;
+}
+
+/** One at a time: a read or a write waits for the one before. */
+function stCalQueue(fn) {
+  const run = _stCalChain.then(fn);
+  _stCalChain = run.catch(() => undefined);
+  return run;
+}
+
+/** Read the calendars and the time off now; the record is said changed when what was read differs. */
+function stCalRead() {
+  return stCalQueue(async () => {
+    const reg = _stCalRegistry;
+    let busy = [];
+    let choices = null;
+    const names = new Map();
+    if (reg && reg.hasSource()) {
+      const cals = await reg.listCalendars().catch(() => []);
+      for (const c of cals || []) names.set(String(c.id), String(c.name || ''));
+      choices = (cals || []).filter((c) => c && c.owner !== ST_CAL_OWNER).map((c) => ({ id: String(c.id), name: String(c.name || '') }));
+      const plans = await db.all("SELECT start_date, exam_date, timeoff_source FROM st_plans WHERE timeoff_source <> '' AND start_date <> '' AND exam_date <> ''");
+      if (plans.length) {
+        const from = plans.map((p) => p.start_date).sort()[0];
+        const to = plans.map((p) => p.exam_date).sort().pop();
+        const wanted = new Set(plans.map((p) => String(p.timeoff_source)));
+        busy = ((await reg.listBusy(stCalMs(from), stCalMs(to, 23, 59)).catch(() => [])) || [])
+          .filter((e) => e && e.allDay && e.owner !== ST_CAL_OWNER && wanted.has(String(e.calendarId)))
+          .map((e) => ({ id: String(e.id), title: String(e.title || ''), startAt: Number(e.startAt), endAt: Number(e.endAt), allDay: true, calendarId: String(e.calendarId) }));
+      }
+    }
+    if (reg !== _stCalRegistry) return false;
+    const key = JSON.stringify([choices, busy, [...names]]);
+    if (key === _stCalReadKey) return false;
+    _stCalReadKey = key;
+    _stCalBusy = busy;
+    _stCalNames = names;
+    _stCalChoices = choices;
+    stRecordChanged('calendar');
+    return true;
+  });
+}
+
+/** Put Study's days in the calendar now, when they differ from what was put last. */
+function stCalWrite() {
+  return stCalQueue(async () => {
+    const reg = _stCalRegistry;
+    if (!reg) return false;
+    // No calendar tool on: nothing is worked out or put; the next one to come gets the days afresh.
+    if (!reg.hasSource()) { _stCalPutKey = ''; return false; }
+    const plans = await stRecPlans();
+    const tasksByPlan = {};
+    const papers = [];
+    const subjects = new Set();
+    for (const p of plans) {
+      tasksByPlan[p.id] = await stRecTasksBetween(p.id);
+      if (subjects.has(Number(p.subjectId))) continue;
+      subjects.add(Number(p.subjectId));
+      papers.push(...(await stRecPapers(p.subjectId, { removed: true })));
+    }
+    const entries = stCalStudyEntries(plans, tasksByPlan, papers);
+    const key = JSON.stringify(entries);
+    if (reg !== _stCalRegistry || key === _stCalPutKey) return false;
+    _stCalPutKey = key;
+    await reg.putEntries(ST_CAL_OWNER, entries);
+    return true;
+  });
+}
+
+/** A read or a write soon, once however often it is asked. */
+function stCalSchedule(kind) {
+  clearTimeout(_stCalTimers[kind]);
+  _stCalTimers[kind] = setTimeout(() => {
+    _stCalTimers[kind] = 0;
+    if (!_stCalRegistry) return;
+    (kind === 'read' ? stCalRead() : stCalWrite()).catch((err) => console.warn(`[Study] the calendar could not be ${kind === 'read' ? 'read' : 'written'}:`, err && err.message));
+  }, kind === 'read' ? 200 : 350);
+}
+
+/** Open a study day put in the calendar (its date): Plan of the plan with work that day, on that day. */
+async function stCalOpenDay(sourceId) {
+  const date = stPlanDateOf(String(sourceId || ''));
+  if (!date || !_api) return false;
+  const plans = await stRecPlans();
+  let plan = null;
+  for (const p of plans) if ((await stRecTasks(p.id, date)).length) { plan = p; break; }
+  plan = plan || plans.find((p) => p.start <= date && date < p.exam) || null;
+  if (!plan) return false;
+  await stOpenPane({ view: 'plan', planId: plan.id, date });
+  return true;
+}
+
+/** Hear a calendar registry: Study's opener, its days put, the time off read; returns what to dispose. */
+function stCalAttach(registry) {
+  _stCalRegistry = registry;
+  _stCalReadKey = '';
+  _stCalPutKey = '';
+  const subs = [registry.registerOpener(ST_CAL_OWNER, { label: 'Study', open: (sourceId) => stCalOpenDay(sourceId) })];
+  // A calendar that comes (turned on after Study) is given the days at once.
+  let had = registry.hasSource();
+  if (typeof registry.onDidChange === 'function') subs.push(registry.onDidChange(() => {
+    stCalSchedule('read');
+    const has = registry.hasSource();
+    if (has && !had) stCalSchedule('write');
+    had = has;
+  }));
+  const off = onRecordChanged((what) => {
+    if (what !== 'calendar') stCalSchedule('read');
+    stCalSchedule('write');
+  });
+  subs.push({ dispose: () => stOff(off) });
+  subs.push({ dispose: () => { if (_stCalRegistry === registry) stCalReset(); } });
+  stCalSchedule('read');
+  stCalSchedule('write');
+  return subs;
+}
+
+/** Forget the calendar (deactivate): no timer left, nothing read or put. */
+function stCalReset() {
+  for (const k of Object.keys(_stCalTimers)) { clearTimeout(_stCalTimers[k]); _stCalTimers[k] = 0; }
+  _stCalRegistry = null;
+  _stCalBusy = [];
+  _stCalNames = new Map();
+  _stCalChoices = null;
+  _stCalReadKey = '';
+  _stCalPutKey = '';
+}
+
+/**
+ * Hear the calendar for this activation. Retries while the core command is
+ * not there yet (an older host never has it: Study then has no calendar).
+ */
+function registerCalendar(context, attempt = 0, token = stActivation()) {
+  const live = () => stIsCurrent(token);
+  if (!live()) return;
+  _api.commands.executeCommand('calendar.getRegistry')
+    .then((registry) => {
+      if (!live()) return;
+      if (!registry || typeof registry.putEntries !== 'function' || typeof registry.registerOpener !== 'function') throw new Error('no registry');
+      for (const d of stCalAttach(registry)) context.subscriptions.push(d);
+    })
+    .catch(() => {
+      if (attempt < 5 && live()) stRetryLater(() => registerCalendar(context, attempt + 1, token), 2000, token);
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 72: HIS WORK, FOR THE CHAT — what he got wrong, as he answered it
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -23331,6 +23731,7 @@ export async function activate(api, context) {
   registerCompanion(owned);
   registerChatTools(owned);
   registerPlannerDayLoads(owned, 0, token);
+  registerCalendar(owned, 0, token);
 
   console.log('[Study] activated');
 }
@@ -23367,6 +23768,7 @@ export async function deactivate() {
   stPlansReset();
   stRecordImportReset();
   stProgressReset();
+  stCalReset();
   _stTies = [];
   stWorkReset();
   stUnitsReset();
