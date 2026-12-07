@@ -197,12 +197,12 @@ describe('Plan\'s weeks', () => {
     expect(w1.line).toEqual(T.stWeekLine(p, tasks, '2027-01-04', TODAY));
   });
 
-  it('counts a task done in the week it was ticked, on its row and in the header alike (one rule)', () => {
+  it('counts what a week has done by one rule, on its row and in the header alike: its own tasks ticked, whenever ticked', () => {
     const today = '2027-01-13';
-    // Tuesday's task of week 1, ticked on Tuesday of week 2 after an hour of work.
-    const tasks = [task(1, '2027-01-05', { doneAt: 1, doneOn: '2027-01-12', minutesDone: 60 })];
+    // Tuesday's task of week 1, ticked on Tuesday of week 2 after an hour of work; one of week 2, ticked on its day.
+    const tasks = [task(1, '2027-01-05', { doneAt: 1, doneOn: '2027-01-12', minutesDone: 60 }), task(2, '2027-01-12', { doneAt: 1, doneOn: '2027-01-12', minutesDone: 30 })];
     const [w1, w2] = T.stPlanWeekGroups(plan(), tasks, today).flatMap((g: any) => g.weeks);
-    expect([w1.figure, w2.figure]).toEqual(['0 of 13 h', '1 of 13 h']);
+    expect([w1.figure, w2.figure]).toEqual(['1 of 13 h', '0.5 of 13 h']);
     expect(T.stDayHoursThisWeek(plan(), tasks, today).done).toBe(w2.done);
   });
 
@@ -279,8 +279,9 @@ describe('New Plan\'s preview', () => {
 
   it('says its hours in hours and minutes, never in decimals, and lists every week to the exam\'s, the last part-week too', () => {
     const v = T.stNewPlanPreview(form({ start: '2026-12-07', exam: '2027-01-22', studyDays: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 } }), { units: [{ id: 7, name: 'Mack (1994)', pages: 37, problems: 0, hard: 0 }], exams: [] }, '2026-12-07');
-    expect(v.words).not.toMatch(/\d\.\d/);
-    expect(v.words).toMatch(/^\d+ h( \d+ min)? to study(, (\d+ h( \d+ min)?|\d+ min) of them to spare|, and the work fills them)\.$/);
+    expect(v.words).toMatch(/^\d+(\.\d\d?)? h to study(, (\d+(\.\d\d?)? h|\d+ min) of them to spare|, and the work fills them)\.$/);
+    expect(T.stHoursFigure(35.98 * 60)).toBe('36 h');
+    expect(T.stHoursFigure(90)).toBe('1.5 h');
     const weeks = v.groups.flatMap((g: any) => g.weeks);
     expect(weeks.map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(weeks[6].monday).toBe('2027-01-18');

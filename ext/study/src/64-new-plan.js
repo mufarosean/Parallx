@@ -281,10 +281,10 @@ function stNewPlanPreview(form, material, today = stPlanToday()) {
   const names = new Map(ordered.units.map((u) => [u.id, u.name]));
   const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
   const dropped = stNewPlanDropped(counts, phases);
-  const hours = stWorkTimeWords((Number(spare.hours) || 0) * 60);
+  const hours = stHoursFigure((Number(spare.hours) || 0) * 60);
   const by = stSpareMinutes(spare);
-  const spareWords = stPlanOver(spare) ? `The work is ${stWorkTimeWords(-by)} more than the plan's ${hours}.`
-    : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stWorkTimeWords(by)} of them to spare.`;
+  const spareWords = stPlanOver(spare) ? `The work is ${stHoursFigure(-by)} more than the plan's ${hours}.`
+    : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
   return { plan: named, phases, tasks, groups: stPlanWeekGroups(named, laid, today, (id) => names.get(Number(id)) || ''), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
 }
 

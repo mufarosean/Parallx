@@ -170,7 +170,8 @@ describe('a plan and its days', () => {
     await T.stRecTaskTick(old.id, { today: '2027-01-05' });
     // Four weeks of four three-hour days.
     expect(await T.stRecSoFar(1)).toEqual({ papers: 2, papersDone: 1, hours: 48, hoursDone: 2, tasks: 3, tasksDone: 2 });
-    expect(await T.stRecHoursThisWeek(1, '2027-01-05')).toEqual({ planned: 12, done: 2, minutes: 120 });
+    // The week's own tasks ticked: the one of last week ticked today counts in last week, as Plan's row of the week counts it.
+    expect(await T.stRecHoursThisWeek(1, '2027-01-05')).toEqual({ planned: 12, done: 1.5, minutes: 90 });
     expect(await T.stRecHoursThisWeek(1, '2027-01-12')).toEqual({ planned: 12, done: 0, minutes: 0 });
   });
 });

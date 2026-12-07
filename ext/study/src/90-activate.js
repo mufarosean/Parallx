@@ -294,7 +294,7 @@ export const __testables = {
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
   stRecordImport, stRecImportUpgradeOp, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
   // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
-  stWeekLine, stWeekLineWords, stWeekLineDetail, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stPlanSpare, stPlanWeekGroups, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
+  stWeekLine, stWeekLineWords, stWeekLineDetail, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeekGroups, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
   stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
   stNewPlanWeek, stNewPlanProblem, stNewPlanCounts, stNewPlanStudyDays, stNewPlanPhases, stNewPlanTasks, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan

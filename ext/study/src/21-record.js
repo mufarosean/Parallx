@@ -615,8 +615,8 @@ async function stRecHoursThisWeek(planId, today = stPlanToday()) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   const monday = stDayMonday(today);
-  // A task ticked this week counts whatever day it is of: the days before are read too.
-  const tasks = (await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at > 0 AND ((done_on >= ? AND done_on <= ?) OR (done_on = '' AND date >= ? AND date <= ?))", [plan.id, monday, stPlanAddDays(monday, 6), monday, stPlanAddDays(monday, 6)])).map(stRecTaskOf);
+  // The week's own tasks ticked, as Plan's row of the week counts them (stDayDoneMinutesIn).
+  const tasks = (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND done_at > 0 AND date >= ? AND date <= ?', [plan.id, monday, stPlanAddDays(monday, 6)])).map(stRecTaskOf);
   return stDayHoursThisWeek(plan, tasks, today);
 }
 

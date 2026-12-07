@@ -147,9 +147,9 @@ function stPlanWeekFill(s, w) {
 
 /** The whole plan's spare hours in words, from today to the exam. */
 function stPlanSpareWords(s) {
-  const left = stWorkTimeWords((Number(s.hours) || 0) * 60);
+  const left = stHoursFigure((Number(s.hours) || 0) * 60);
   if (stPlanOver(s)) return `${stWeekLineWords(s)}: the work not ticked is more than the ${left} left to the exam.`;
-  return `${stWeekLineWords(s).replace(/^n/, 'N')} of the ${left} left to the exam.`;
+  return `${stWeekLineWords(s)} of the ${left} left to the exam.`;
 }
 
 async function renderPlan(host, route, ctx) {

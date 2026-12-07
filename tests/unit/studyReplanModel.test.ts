@@ -32,14 +32,14 @@ describe('the line of a week', () => {
     // Thursday 2, Friday set to 5; Monday to Wednesday in the break, Saturday off.
     expect(stWeekLine(p, tasks, '2027-01-11')).toEqual({ hours: 7, minutes: 600, spare: -3 });
     expect(stWeekLineWords({ spare: -3 })).toBe('3 h over');
-    // Within five minutes of its hours a week is full, neither over nor with time to spare (a minute is the rounding of its tasks' minutes).
-    expect(stWeekLineWords({ spare: 0 })).toBe('no time to spare');
-    expect(stWeekLineWords({ spare: -1 / 60 })).toBe('no time to spare');
+    expect(stWeekLineWords({ spare: 0 })).toBe('0 h to spare');
+    // Within five minutes of its hours a week is full, not over (a minute is the rounding of its tasks' minutes).
+    expect(stWeekLineWords({ spare: -1 / 60 })).toBe('0 h to spare');
     expect(stWeekLineWords({ spare: 0.75 })).toBe('45 min to spare');
     expect(stWeekLineWords({ spare: -0.5 })).toBe('30 min over');
-    // In hours and minutes, as the rest of Study writes time.
-    expect(stWeekLineWords({ spare: 2.5 })).toBe('2 h 30 min to spare');
-    expect(stWeekLineWords({ spare: 35.98 })).toBe('35 h 59 min to spare');
+    expect(stWeekLineWords({ spare: 2.5 })).toBe('2.5 h to spare');
+    // A whole hour within the slack of one, never "35.98 h".
+    expect(stWeekLineWords({ spare: 35.98 })).toBe('36 h to spare');
   });
 
   it('counts no hours outside the plan (before its start, from the exam on)', () => {

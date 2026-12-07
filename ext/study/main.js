@@ -3341,18 +3341,30 @@ const stSpareMinutes = (line) => Math.round((Number(line && line.spare) || 0) * 
 /** Is a line ({ spare } in hours) over: by ST_PLAN_SLACK_MIN minutes or more. */
 const stPlanOver = (line) => stSpareMinutes(line) <= -ST_PLAN_SLACK_MIN;
 
-/** The line in words, in hours and minutes: "5 h to spare", "2 h 30 min over", "45 min to spare"; within a few minutes of its hours, "no time to spare". */
+/**
+ * Minutes as Plan says a figure of hours: under an hour in minutes ("45
+ * min"), else in hours ("5 h", "1.5 h"), a whole hour when within the slack
+ * of one ("36 h" for 35 h 59 min, never "35.98 h").
+ */
+function stHoursFigure(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  if (m < 60) return `${m} min`;
+  const off = m % 60;
+  return off < ST_PLAN_SLACK_MIN || 60 - off < ST_PLAN_SLACK_MIN ? `${Math.round(m / 60)} h` : `${stPlanRound(m / 60)} h`;
+}
+
+/** The line in words: "5 h to spare", "1.5 h over", "45 min to spare"; within a few minutes of its hours, "0 h to spare". */
 function stWeekLineWords(line) {
   const m = stSpareMinutes(line);
-  if (Math.abs(m) < ST_PLAN_SLACK_MIN) return 'no time to spare';
-  return m < 0 ? `${stWorkTimeWords(-m)} over` : `${stWorkTimeWords(m)} to spare`;
+  if (Math.abs(m) < ST_PLAN_SLACK_MIN) return '0 h to spare';
+  return m < 0 ? `${stHoursFigure(-m)} over` : `${stHoursFigure(m)} to spare`;
 }
 
 /** What the line is made of, shown beside it: "9 h left, 4 h of work not ticked". */
 function stWeekLineDetail(line) {
   const h = Number(line && line.hours) || 0;
   const m = Math.round(Number(line && line.minutes) || 0);
-  return `${h > 0 ? `${stWorkTimeWords(h * 60)} left` : 'no hours left'}, ${m > 0 ? `${stWorkTimeWords(m)} of work` : 'no work'} not ticked`;
+  return `${h > 0 ? `${stHoursFigure(h * 60)} left` : 'no hours left'}, ${m > 0 ? `${stHoursFigure(m)} of work` : 'no work'} not ticked`;
 }
 
 /**
@@ -3373,7 +3385,7 @@ function stPlanSpare(plan, tasks, today) {
  * for weeks with none), heading ("First Pass, to 17 January"; '' for none),
  * weeks: [{ n, monday, sunday, papers (the names of the papers its tasks
  * are of, in plan order), breaks (["Okapi trip, 11 to 13 January"]), hours
- * (of its seven days), done (hours ticked in it, stDayDoneMinutesIn), figure ("9 of 14 h" for
+ * (of its seven days), done (hours of its own tasks ticked, stDayDoneMinutesIn), figure ("9 of 14 h" for
  * this week and the weeks gone by, "14 h" for a week to come), now, past,
  * line (stWeekLine from today; null for a week gone by) }] }]. Consecutive
  * weeks of one phase are one group, so a phase is named once, over its
@@ -3387,7 +3399,7 @@ function stPlanWeekGroups(plan, tasks, today, paperName = () => '') {
     for (const t of all) { const id = Number(t.paperId) || 0; if (id && t.date >= w.monday && t.date <= w.sunday && !ids.includes(id)) ids.push(id); }
     let hours = 0;
     for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
-    // Done of planned: what was ticked in the week, as the header counts it (stDayDoneMinutesIn).
+    // Done of planned: the week's own tasks ticked, as the header counts them (stDayDoneMinutesIn).
     const doneMinutes = stDayDoneMinutesIn(all, w.monday, w.sunday);
     const past = w.sunday < today;
     const now = !past && today >= w.monday;
@@ -4919,9 +4931,8 @@ const stDayTaskDone = (task) => !!task && Number(task.doneAt) > 0;
 
 /**
  * "X of Y h this week": { planned, done, minutes }. Planned is the hours of
- * the seven days of today's week; done the minutes of the tasks ticked in it
- * (by the day each was ticked on, its own day when that was not kept), in
- * hours to two places.
+ * the seven days of today's week; done the minutes of its tasks ticked
+ * (stDayDoneMinutesIn), in hours to two places.
  */
 function stDayHoursThisWeek(plan, tasks, today) {
   const week = stDayWeek(plan, today);
@@ -4933,17 +4944,15 @@ function stDayHoursThisWeek(plan, tasks, today) {
 /**
  * The minutes done from `from` to `to`: the one rule for what a week has
  * done, in the header ("1 h of 13 h this week") and on each week's row of
- * Plan ("1 of 13 h"). A task counts in the week it was ticked (its own day
- * when that was not kept): the hours he worked that week, whatever day the
- * work was planned for.
+ * Plan ("1 of 13 h"). Done of planned: the tasks of those days that are
+ * ticked, whenever he ticked them. A task of last week ticked today counts in
+ * last week, where it was planned, so a week's figure is done against its own
+ * hours (the header counted it by the day of the tick, the row by its day,
+ * and the two disagreed).
  */
 function stDayDoneMinutesIn(tasks, from, to) {
   let minutes = 0;
-  for (const t of tasks || []) {
-    if (!stDayTaskDone(t)) continue;
-    const on = t.doneOn || t.date;
-    if (on >= from && on <= to) minutes += stDayMinutesOf(t);
-  }
+  for (const t of tasks || []) if (stDayTaskDone(t) && t.date >= from && t.date <= to) minutes += stDayMinutesOf(t);
   return minutes;
 }
 
@@ -8536,8 +8545,8 @@ async function stRecHoursThisWeek(planId, today = stPlanToday()) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   const monday = stDayMonday(today);
-  // A task ticked this week counts whatever day it is of: the days before are read too.
-  const tasks = (await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at > 0 AND ((done_on >= ? AND done_on <= ?) OR (done_on = '' AND date >= ? AND date <= ?))", [plan.id, monday, stPlanAddDays(monday, 6), monday, stPlanAddDays(monday, 6)])).map(stRecTaskOf);
+  // The week's own tasks ticked, as Plan's row of the week counts them (stDayDoneMinutesIn).
+  const tasks = (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND done_at > 0 AND date >= ? AND date <= ?', [plan.id, monday, stPlanAddDays(monday, 6)])).map(stRecTaskOf);
   return stDayHoursThisWeek(plan, tasks, today);
 }
 
@@ -20007,10 +20016,10 @@ function stNewPlanPreview(form, material, today = stPlanToday()) {
   const names = new Map(ordered.units.map((u) => [u.id, u.name]));
   const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
   const dropped = stNewPlanDropped(counts, phases);
-  const hours = stWorkTimeWords((Number(spare.hours) || 0) * 60);
+  const hours = stHoursFigure((Number(spare.hours) || 0) * 60);
   const by = stSpareMinutes(spare);
-  const spareWords = stPlanOver(spare) ? `The work is ${stWorkTimeWords(-by)} more than the plan's ${hours}.`
-    : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stWorkTimeWords(by)} of them to spare.`;
+  const spareWords = stPlanOver(spare) ? `The work is ${stHoursFigure(-by)} more than the plan's ${hours}.`
+    : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
   return { plan: named, phases, tasks, groups: stPlanWeekGroups(named, laid, today, (id) => names.get(Number(id)) || ''), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
 }
 
@@ -20858,9 +20867,9 @@ function stPlanWeekFill(s, w) {
 
 /** The whole plan's spare hours in words, from today to the exam. */
 function stPlanSpareWords(s) {
-  const left = stWorkTimeWords((Number(s.hours) || 0) * 60);
+  const left = stHoursFigure((Number(s.hours) || 0) * 60);
   if (stPlanOver(s)) return `${stWeekLineWords(s)}: the work not ticked is more than the ${left} left to the exam.`;
-  return `${stWeekLineWords(s).replace(/^n/, 'N')} of the ${left} left to the exam.`;
+  return `${stWeekLineWords(s)} of the ${left} left to the exam.`;
 }
 
 async function renderPlan(host, route, ctx) {
@@ -23248,7 +23257,7 @@ export const __testables = {
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
   stRecordImport, stRecImportUpgradeOp, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
   // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
-  stWeekLine, stWeekLineWords, stWeekLineDetail, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stPlanSpare, stPlanWeekGroups, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
+  stWeekLine, stWeekLineWords, stWeekLineDetail, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeekGroups, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
   stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
   stNewPlanWeek, stNewPlanProblem, stNewPlanCounts, stNewPlanStudyDays, stNewPlanPhases, stNewPlanTasks, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan

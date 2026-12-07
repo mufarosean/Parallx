@@ -87,10 +87,10 @@ describe('the hours of a week', () => {
       task(2, '2027-01-07', { doneAt: 5, doneOn: '', minutesDone: null, minutesPlanned: 30 }),
       task(3, '2027-01-07'),
       task(4, '2027-01-02', { doneAt: 5, doneOn: '2027-01-03', minutesDone: 600 }),
-      // A task of last week ticked this week counts here.
+      // A task of last week ticked this week counts in last week, where Plan's row of the week counts it too.
       task(5, '2027-01-02', { doneAt: 5, doneOn: '2027-01-04', minutesDone: 15 }),
     ];
-    expect(stDayHoursThisWeek(plan(), tasks, '2027-01-07')).toEqual({ planned: 10, done: 1.5, minutes: 90 });
+    expect(stDayHoursThisWeek(plan(), tasks, '2027-01-07')).toEqual({ planned: 10, done: 1.25, minutes: 75 });
     expect(stDayMinutesOf(tasks[0])).toBe(45);
     expect(stDayMinutesOf(tasks[2])).toBe(30);
   });

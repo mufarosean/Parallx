@@ -48,18 +48,30 @@ const stSpareMinutes = (line) => Math.round((Number(line && line.spare) || 0) * 
 /** Is a line ({ spare } in hours) over: by ST_PLAN_SLACK_MIN minutes or more. */
 const stPlanOver = (line) => stSpareMinutes(line) <= -ST_PLAN_SLACK_MIN;
 
-/** The line in words, in hours and minutes: "5 h to spare", "2 h 30 min over", "45 min to spare"; within a few minutes of its hours, "no time to spare". */
+/**
+ * Minutes as Plan says a figure of hours: under an hour in minutes ("45
+ * min"), else in hours ("5 h", "1.5 h"), a whole hour when within the slack
+ * of one ("36 h" for 35 h 59 min, never "35.98 h").
+ */
+function stHoursFigure(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  if (m < 60) return `${m} min`;
+  const off = m % 60;
+  return off < ST_PLAN_SLACK_MIN || 60 - off < ST_PLAN_SLACK_MIN ? `${Math.round(m / 60)} h` : `${stPlanRound(m / 60)} h`;
+}
+
+/** The line in words: "5 h to spare", "1.5 h over", "45 min to spare"; within a few minutes of its hours, "0 h to spare". */
 function stWeekLineWords(line) {
   const m = stSpareMinutes(line);
-  if (Math.abs(m) < ST_PLAN_SLACK_MIN) return 'no time to spare';
-  return m < 0 ? `${stWorkTimeWords(-m)} over` : `${stWorkTimeWords(m)} to spare`;
+  if (Math.abs(m) < ST_PLAN_SLACK_MIN) return '0 h to spare';
+  return m < 0 ? `${stHoursFigure(-m)} over` : `${stHoursFigure(m)} to spare`;
 }
 
 /** What the line is made of, shown beside it: "9 h left, 4 h of work not ticked". */
 function stWeekLineDetail(line) {
   const h = Number(line && line.hours) || 0;
   const m = Math.round(Number(line && line.minutes) || 0);
-  return `${h > 0 ? `${stWorkTimeWords(h * 60)} left` : 'no hours left'}, ${m > 0 ? `${stWorkTimeWords(m)} of work` : 'no work'} not ticked`;
+  return `${h > 0 ? `${stHoursFigure(h * 60)} left` : 'no hours left'}, ${m > 0 ? `${stHoursFigure(m)} of work` : 'no work'} not ticked`;
 }
 
 /**
@@ -80,7 +92,7 @@ function stPlanSpare(plan, tasks, today) {
  * for weeks with none), heading ("First Pass, to 17 January"; '' for none),
  * weeks: [{ n, monday, sunday, papers (the names of the papers its tasks
  * are of, in plan order), breaks (["Okapi trip, 11 to 13 January"]), hours
- * (of its seven days), done (hours ticked in it, stDayDoneMinutesIn), figure ("9 of 14 h" for
+ * (of its seven days), done (hours of its own tasks ticked, stDayDoneMinutesIn), figure ("9 of 14 h" for
  * this week and the weeks gone by, "14 h" for a week to come), now, past,
  * line (stWeekLine from today; null for a week gone by) }] }]. Consecutive
  * weeks of one phase are one group, so a phase is named once, over its
@@ -94,7 +106,7 @@ function stPlanWeekGroups(plan, tasks, today, paperName = () => '') {
     for (const t of all) { const id = Number(t.paperId) || 0; if (id && t.date >= w.monday && t.date <= w.sunday && !ids.includes(id)) ids.push(id); }
     let hours = 0;
     for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
-    // Done of planned: what was ticked in the week, as the header counts it (stDayDoneMinutesIn).
+    // Done of planned: the week's own tasks ticked, as the header counts them (stDayDoneMinutesIn).
     const doneMinutes = stDayDoneMinutesIn(all, w.monday, w.sunday);
     const past = w.sunday < today;
     const now = !past && today >= w.monday;

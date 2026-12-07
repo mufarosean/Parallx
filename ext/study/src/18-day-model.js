@@ -108,9 +108,8 @@ const stDayTaskDone = (task) => !!task && Number(task.doneAt) > 0;
 
 /**
  * "X of Y h this week": { planned, done, minutes }. Planned is the hours of
- * the seven days of today's week; done the minutes of the tasks ticked in it
- * (by the day each was ticked on, its own day when that was not kept), in
- * hours to two places.
+ * the seven days of today's week; done the minutes of its tasks ticked
+ * (stDayDoneMinutesIn), in hours to two places.
  */
 function stDayHoursThisWeek(plan, tasks, today) {
   const week = stDayWeek(plan, today);
@@ -122,17 +121,15 @@ function stDayHoursThisWeek(plan, tasks, today) {
 /**
  * The minutes done from `from` to `to`: the one rule for what a week has
  * done, in the header ("1 h of 13 h this week") and on each week's row of
- * Plan ("1 of 13 h"). A task counts in the week it was ticked (its own day
- * when that was not kept): the hours he worked that week, whatever day the
- * work was planned for.
+ * Plan ("1 of 13 h"). Done of planned: the tasks of those days that are
+ * ticked, whenever he ticked them. A task of last week ticked today counts in
+ * last week, where it was planned, so a week's figure is done against its own
+ * hours (the header counted it by the day of the tick, the row by its day,
+ * and the two disagreed).
  */
 function stDayDoneMinutesIn(tasks, from, to) {
   let minutes = 0;
-  for (const t of tasks || []) {
-    if (!stDayTaskDone(t)) continue;
-    const on = t.doneOn || t.date;
-    if (on >= from && on <= to) minutes += stDayMinutesOf(t);
-  }
+  for (const t of tasks || []) if (stDayTaskDone(t) && t.date >= from && t.date <= to) minutes += stDayMinutesOf(t);
   return minutes;
 }
 
