@@ -12,13 +12,16 @@ import { isWorkbookProblem, progressByPaper, type InsightItem } from './progress
 import { normalizeRating, paperLabel } from './problemImport.js';
 import { recipeKey } from './recipes.js';
 
-/** A saved quiz as the provider reads it: its paper ('' none), its problems, finished or not. */
+/** A saved quiz as the provider reads it: its paper ('' none), its problems, finished or not, where it was left and when it began. */
 export interface WorksheetQuizRow {
   readonly id: string;
   readonly name: string;
   readonly finishedAt?: number | null;
   readonly paper?: string;
   readonly itemIds?: readonly number[];
+  /** The problem it is at, from 0. */
+  readonly position?: number;
+  readonly startedAt?: number;
 }
 
 /** Worksheets' words for the four states, as its dashboard's legend has them. */
@@ -56,6 +59,7 @@ export function worksheetProgressProvider(deps: {
     toolId: 'parallx.worksheet',
     words: WORKSHEET_PROGRESS_WORDS,
     workKinds: ['problems', 'quiz'],
+    newLabel: 'New Quiz',
     async groups() {
       return worksheetProgressGroups(await deps.listItems());
     },
@@ -111,24 +115,34 @@ export function worksheetProgressProvider(deps: {
   };
 }
 
+/** When a quiz began, as a person reads it: "7 Dec, 14:05". */
+const quizStartedLabel = (t: number): string => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
 /**
- * The quizzes saved to these papers: each quiz is on the paper it was made
- * on, else on the one paper all its problems are of (a quiz of two papers is
- * on neither). Open ones first, as the list gives them. Pure.
+ * The quizzes saved to these papers: a quiz made on a paper is that paper's;
+ * one of no paper (made on several papers together, or anywhere in
+ * Worksheets) is theirs when every one of its problems is of a paper asked,
+ * so a quiz on a paper and the group tied to it is listed when both are
+ * asked, and under neither alone. Open ones first, as the list gives them.
+ * Each says where it was left ("2 of 4"), and when it began where two share
+ * a name (`started` says a time). Pure but for the default `started`.
  */
-export function worksheetSavedQuizzes(quizzes: readonly WorksheetQuizRow[], items: readonly Pick<InsightItem, 'id' | 'paper'>[], groups: readonly string[]): IProgressSaved[] {
+export function worksheetSavedQuizzes(quizzes: readonly WorksheetQuizRow[], items: readonly Pick<InsightItem, 'id' | 'paper'>[], groups: readonly string[], started: (t: number) => string = quizStartedLabel): IProgressSaved[] {
   const wanted = new Set(groups);
   const paperOf = new Map(items.map((it) => [it.id, it.paper]));
-  const out: IProgressSaved[] = [];
-  for (const q of quizzes) {
-    let paper = q.paper || '';
-    if (!paper) {
-      const papers = new Set((q.itemIds ?? []).map((id) => paperOf.get(id) ?? ''));
-      paper = papers.size === 1 ? [...papers][0] : '';
-    }
-    if (paper && wanted.has(paper)) out.push({ id: q.id, label: q.name || 'Quiz', done: q.finishedAt != null });
-  }
-  return out;
+  const mine = quizzes.filter((q) => {
+    if (q.paper) return wanted.has(q.paper);
+    const papers = (q.itemIds ?? []).map((id) => paperOf.get(id) ?? '');
+    return papers.length > 0 && papers.every((paper) => !!paper && wanted.has(paper));
+  });
+  const named = new Map<string, number>();
+  for (const q of mine) named.set(q.name || 'Quiz', (named.get(q.name || 'Quiz') ?? 0) + 1);
+  return mine.map((q) => {
+    const label = q.name || 'Quiz';
+    const n = q.itemIds?.length ?? 0;
+    const bits = [n && q.position != null ? `${Math.min(n, Math.max(0, q.position) + 1)} of ${n}` : '', (named.get(label) ?? 0) > 1 && q.startedAt ? `started ${started(q.startedAt)}` : ''].filter(Boolean);
+    return { id: q.id, label, ...(bits.length ? { detail: bits.join(', ') } : {}), done: q.finishedAt != null };
+  });
 }
 
 // ── Recipes: the worked methods the solutions name, by the paper they belong to ──

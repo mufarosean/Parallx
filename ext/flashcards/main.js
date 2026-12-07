@@ -34,7 +34,7 @@
 import { FC_DUP_SIM_EMBEDDING, FC_DUP_SIM_TRIGRAM, FC_EMB_DIMS, FC_SWEEP_SIM_EMBEDDING, fcCardEmbedText, fcOllamaVersionUrl, fcTrigramSimilarity, fcVecBlob } from './similarity.js';
 import { el, fcDeclare, fcDeclareToggle, fcList, fcSlug, fcSurface, setSceneUi } from './dom.js'; import { fcFitWide } from './fitWide.js';
 import { FC_DECK_VIEWS, FC_NAV_DEFS, FC_VIEW_LABELS, fcBindPlaceLink, fcCurrentRoute, fcMarkKeyOf, fcNavViewFor, fcOnPlaceMove, fcOpenPlace, fcPlaceCustomOfTag, fcPlaceMenuItems, fcPlacesActivate } from './places.js';
-import { fcWithRegistry } from './progress.js'; import { fcRegisterProviders, fcStudyWork } from './work.js'; import { fcRegisterHome } from './home.js'; import { fcRegisterCompanion } from './companion.js'; import { fcExtOf, fcImportKindOf, fcRegisterFileActions } from './fileActions.js';
+import { fcRouteScope, fcScopeHas, fcScopeKey, fcWithRegistry } from './progress.js'; import { fcRegisterProviders, fcStudyWork } from './work.js'; import { fcRegisterHome } from './home.js'; import { fcRegisterCompanion } from './companion.js'; import { fcExtOf, fcImportKindOf, fcRegisterFileActions } from './fileActions.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: DATABASE WRAPPER
@@ -8885,7 +8885,9 @@ async function renderStudy(body, route, paneState, setRoute, aheadMs = 0) {
   // switch, which restores the same route, still lands back on the same key.
   const custom = route.custom || null;
   const tag = route.tag ? String(route.tag).trim().toLowerCase() : '';
-  const deckKey = tag ? `tag:${tag}` : String(route.deckId ?? '__all__');
+  // Several tags and decks together (a paper's door): every card of any of them, each once.
+  const scope = tag ? null : fcRouteScope(route);
+  const deckKey = tag ? `tag:${tag}` : scope ? fcScopeKey(scope) : String(route.deckId ?? '__all__');
   const sessionKey = custom ? `custom:${custom.startedAt}:${deckKey}` : deckKey;
   const cachedSession = _fcStudySessions.get(sessionKey);
   const resuming = !aheadMs && !!cachedSession
@@ -8893,8 +8895,9 @@ async function renderStudy(body, route, paneState, setRoute, aheadMs = 0) {
 
   const allCards = await fcListAllCards(route.deckId ?? null);
   // A tag scope (the Memorize session) draws across every deck, scheduled as usual.
-  const apart = (tag || route.deckId != null) ? null : new Set((await fcListDecks()).filter((d) => d.studyApart).map((d) => d.id));
+  const apart = (tag || scope || route.deckId != null) ? null : new Set((await fcListDecks()).filter((d) => d.studyApart).map((d) => d.id));
   const cards = tag ? allCards.filter((c) => fcCardHasTag(c, tag))
+    : scope ? allCards.filter((c) => fcScopeHas(scope, c))
     : apart && apart.size ? allCards.filter((c) => !apart.has(c.deckId)) : allCards;
   // Shuffle is a remembered choice (flashcards.shuffle), toggled from the
   // study toolbar; a resumed session keeps the order it already had.
@@ -9211,6 +9214,7 @@ async function renderStudy(body, route, paneState, setRoute, aheadMs = 0) {
         let fresh;
         try { fresh = await fcListAllCards(route.deckId ?? null); } catch { return; }
         if (tag) fresh = fresh.filter((c) => fcCardHasTag(c, tag));
+        else if (scope) fresh = fresh.filter((c) => fcScopeHas(scope, c));
         else if (apart && apart.size) fresh = fresh.filter((c) => !apart.has(c.deckId));
         if (!main.isConnected) return;
         const t = Date.now();

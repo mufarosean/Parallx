@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // studyDoors.test.ts — a paper's doors into the other tools (piece 4 of the
 // Study rebuild), through the generated main.js against SQLite with every
 // migration.
@@ -17,13 +18,13 @@ import { studyHarness, type Study } from './fixtures/studyDoor';
 const NAMES = [
   '__testables', 'stCreateSubjectRecord', 'stSubjectsReset', 'stPapersAdd', 'stRecPapers', 'stRecPaper', '_stProgressProviders',
   'stPaperGroups', 'stPaperDoors', 'stPaperCardData', 'stPaperOpen', 'stWorkHolders', 'stHomeUnitsOf',
-  'stTiesLoad', 'stRecTies', 'stPapersTie', 'stPapersTieChoices', 'stHomeRows', 'stHomeStartKind',
+  'stTiesLoad', 'stRecTies', 'stPapersTie', 'stPapersTieChoices', 'stHomeRows', 'stHomeStartKind', 'stTaskRows',
 ];
 let live: Study | null = null;
 afterEach(() => { live?.stSubjectsReset(); live?._stProgressProviders.clear(); live = null; });
 
 /** A stand-in tool: its groups, its figure, what it saved, and every openWork it was asked. */
-function tool(id: string, displayName: string, groups: any[], { figure = null as null | ((g: readonly string[]) => string), saved = null as null | ((g: readonly string[]) => any[]), takes = ['items'] } = {}) {
+function tool(id: string, displayName: string, groups: any[], { figure = null as null | ((g: readonly string[]) => string), saved = null as null | ((g: readonly string[]) => any[]), takes = ['items'], newLabel = '' } = {}) {
   const asked: any[] = [];
   const provider: any = {
     id, displayName, toolId: `x.${id}`, words: {}, groups: async () => groups, onDidChange: () => ({ dispose() {} }),
@@ -31,6 +32,7 @@ function tool(id: string, displayName: string, groups: any[], { figure = null as
   };
   if (figure) provider.figure = async (g: readonly string[]) => figure(g);
   if (saved) provider.saved = async (g: readonly string[]) => saved(g);
+  if (newLabel) provider.newLabel = newLabel;
   return { provider, asked, groups };
 }
 
@@ -102,6 +104,50 @@ describe('a tool\'s door on a paper', () => {
   });
 });
 
+describe('a door carries on what was left open', () => {
+  const QUIZ_GROUPS = [{ group: 'mack1994', label: 'Mack (1994)', total: 4 }];
+
+  it('pressed, goes on with the tool\'s open quiz on the paper and starts a new one only when there is none; New Quiz starts one', async () => {
+    const h = await harness();
+    let open = [{ id: 'q9', label: 'Mack (1994)', detail: '2 of 4', done: false }, { id: 'q8', label: 'Mack (1994)', detail: '1 of 4', done: false }];
+    const ws = tool('ws', 'Problems', QUIZ_GROUPS, { takes: ['new', 'saved'], saved: () => open, newLabel: 'New Quiz' });
+    h.put(ws);
+    expect(await h.S.stPaperOpen(h.mack, 'tool', 'ws')).toBe(true);
+    expect(ws.asked.map((w: any) => [w.what, w.id ?? null])).toEqual([['items', null], ['saved', 'q9']]);
+    // Explicitly: a new one, whatever is open.
+    expect(await h.S.stPaperOpen(h.mack, 'new', 'ws')).toBe(true);
+    expect(ws.asked.at(-1)).toEqual({ what: 'new', groups: ['mack1994'], title: 'Mack (1994)' });
+    // Nothing left open: the door starts a new one.
+    open = [{ id: 'q7', label: 'Old', detail: '4 of 4', done: true }] as any;
+    ws.asked.length = 0;
+    expect(await h.S.stPaperOpen(h.mack, 'tool', 'ws')).toBe(true);
+    expect(ws.asked.map((w: any) => w.what)).toEqual(['items', 'new']);
+  });
+
+  it('lists each quiz left open by what its button does, telling them apart, with New Quiz beside them', async () => {
+    const h = await harness();
+    const ws = tool('ws', 'Problems', QUIZ_GROUPS, { takes: ['new', 'saved'], newLabel: 'New Quiz', saved: () => [
+      { id: 'a', label: 'Mack (1994)', detail: '2 of 4, started 1 Dec, 09:00', done: false },
+      { id: 'b', label: 'Mack (1994)', detail: '1 of 4, started 3 Dec, 10:00', done: false },
+    ] });
+    h.put(ws);
+    const door = (await h.S.stPaperCardData(h.mack)).doors.find((d: any) => d.door === 'tool');
+    expect(door.saved.map((x: any) => x.action)).toEqual(['Resume: Mack (1994), 2 of 4, started 1 Dec, 09:00', 'Resume: Mack (1994), 1 of 4, started 3 Dec, 10:00']);
+    expect(door.make).toBe('New Quiz');
+    // Nothing left open: the door itself starts one, and no New Quiz beside it.
+    const none = tool('ws', 'Problems', QUIZ_GROUPS, { takes: ['new'], newLabel: 'New Quiz', saved: () => [] });
+    h.put(none);
+    expect((await h.S.stPaperCardData(h.mack)).doors.find((d: any) => d.door === 'tool').make).toBeUndefined();
+  });
+
+  it('is named with commas where the tool\'s figure has a middle dot; the figure shows as the tool wrote it', () => {
+    const paper = { id: 1, subjectId: 1, name: 'Mack (1994)', alsoCalled: '', notesPageId: '' };
+    const S = studyHarness(NAMES).S;
+    const d = S.stPaperDoors(paper, [], [{ id: 'fc', name: 'Cards', canOpen: true, groups: [{ group: 'tag:mack (1994)', label: 'Mack (1994)', total: 4 }], figure: '2 due · 1 new of 4', saved: [] }]);
+    expect(d[0]).toMatchObject({ figure: '2 due · 1 new of 4', figureLabel: '2 due, 1 new of 4' });
+  });
+});
+
 describe('Tie to This Paper…', () => {
   it('ties a group that names no paper, picked from what the tools hold, and the paper gets its door', async () => {
     const h = await harness();
@@ -110,7 +156,8 @@ describe('Tie to This Paper…', () => {
     expect(await h.S.stPapersTie(h.goldfarb)).toBe(true);
     // What was offered: the groups on no paper first; Mack's own tag is on Mack.
     const offered = h.picked[0].map((i: any) => [i.label, i.description]);
-    expect(offered).toEqual([['Valuation Basics', 'Cards, 2, on no paper'], ['Exam 7 Cards', 'Cards, 9, on no paper'], ['Mack (1994)', 'Cards, 4, now on Mack (1994)']]);
+    // Each with how much it holds in the tool's own words (here the stand-in's figure of one group).
+    expect(offered).toEqual([['Valuation Basics', 'Cards, 1 groups, on no paper'], ['Exam 7 Cards', 'Cards, 1 groups, on no paper'], ['Mack (1994)', 'Cards, 1 groups, now on Mack (1994)']]);
     expect(h.all('SELECT paper_id, provider_id, grp, by_user FROM st_paper_ties')).toEqual([{ paper_id: h.goldfarb, provider_id: 'fc', grp: 'tag:valuation basics', by_user: 1 }]);
     const door = (await h.S.stPaperCardData(h.goldfarb)).doors.find((d: any) => d.door === 'tool');
     expect(door).toMatchObject({ label: 'Cards', figure: '1 groups' });
@@ -119,6 +166,15 @@ describe('Tie to This Paper…', () => {
     await h.toasts.at(-1).undo();
     expect(h.all('SELECT * FROM st_paper_ties')).toEqual([]);
     expect((await h.S.stPaperCardData(h.goldfarb)).doors.filter((d: any) => d.door === 'tool')).toEqual([]);
+  });
+
+  it('says how much each group holds in the tool\'s own words, else how many in all', async () => {
+    const h = await harness();
+    h.put(tool('ws', 'Problems', [{ group: 'misc', label: 'Misc', total: 12 }], { figure: (g) => (g[0] === 'misc' ? '0 of 12 rated' : '') }));
+    h.put(tool('rc', 'Recipes', [{ group: 'other', label: 'Other', total: 3 }]));
+    h.setPick(() => undefined);
+    expect(await h.S.stPapersTie(h.goldfarb)).toBe(false);
+    expect(h.picked[0].map((i: any) => [i.label, i.description])).toEqual([['Misc', 'Problems, 0 of 12 rated, on no paper'], ['Other', 'Recipes, 3 in all, on no paper']]);
   });
 
   it('wins over the names: a group tied to another paper is that paper\'s only, and untied it goes back', async () => {
@@ -162,5 +218,35 @@ describe('Start on a day\'s tasks', () => {
     const rows = S.stHomeRows([task(1, true), task(2), task(3)]);
     expect(rows.map((r: any) => S.stHomeStartKind(r, true))).toEqual(['', 'primary', 'secondary']);
     expect(rows.map((r: any) => S.stHomeStartKind(r, false))).toEqual(['', '', '']);
+  });
+
+  it('comes on a task that is not the next one when its tool reports in, without the view being made again', () => {
+    const h = studyHarness(NAMES);
+    const mk = (parent: any, tag: string, o: any = {}) => { const e = document.createElement(tag); if (o.className) e.className = o.className; if (o.text != null) e.textContent = o.text; for (const [k, v] of Object.entries(o.attrs || {})) e.setAttribute(k, String(v)); if (parent) parent.appendChild(e); return e; };
+    h.api.ui = {
+      createBlock: (p: any, tag: string, o: any) => mk(p, tag, o),
+      createButton: (p: any, o: any) => { const b = mk(p, 'button', { text: o.label }); b.id = o.id; return b; },
+      createIconButton: (p: any, o: any) => { const b = mk(p, 'button'); b.id = o.id; return b; },
+      makeReorderable: () => ({ refresh() {}, dispose() {} }), onDragPress: () => ({ dispose() {} }),
+    };
+    h.api.commands = { executeCommand: async () => undefined };
+    const card = document.createElement('div'); document.body.appendChild(card);
+    const list = mk(card, 'div'); const formHost = mk(card, 'div');
+    let toolOn = false;
+    const tasks = [
+      { id: 1, title: 'Read Mack', kind: 'read', ord: 1, date: '2026-12-07', minutesPlanned: 30, done: false },
+      { id: 2, title: 'Problems on Mack', kind: 'problems', ord: 2, date: '2026-12-07', minutesPlanned: 30, done: false },
+    ];
+    const rows = h.S.stTaskRows({ add() {}, disposed: () => false }, { pane: card, card, list, formHost, drops: card,
+      state: () => ({ plan: {}, papers: [], today: '2026-12-07', shown: '2026-12-07', tasks, has: () => ({ guide: true, notes: false, tool: toolOn, exam: false }) }),
+      say() {}, redraw() {}, later() {} });
+    const starts = () => [...list.querySelectorAll('button')].filter((b) => b.textContent === 'Start').length;
+    rows.draw();
+    expect(starts()).toBe(1);
+    toolOn = true; rows.draw();
+    expect(starts()).toBe(2);
+    toolOn = false; rows.draw();
+    expect(starts()).toBe(1);
+    card.remove();
   });
 });

@@ -56,6 +56,38 @@ describe('a quiz saved to one paper', () => {
     expect(await p.openWork!({ what: 'items', groups: ['clark'] })).toBe(false);
   });
 
+  it('a quiz asked for several papers together (a paper and a group tied to it) is listed under them together, and under neither alone', async () => {
+    const made: any[] = [];
+    const p = worksheetProgressProvider({
+      listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {},
+      startQuiz: (ids, name, paper) => { made.unshift({ id: `n${made.length + 1}`, name, paper: paper ?? '', itemIds: ids, finishedAt: null, position: 0 }); },
+      listQuizzes: async () => made,
+    });
+    expect(await p.openWork!({ what: 'new', groups: ['mack1994', 'clark'], title: 'Mack (1994)' })).toBe(true);
+    expect((await p.saved!(['mack1994', 'clark'])).map((s) => s.label)).toEqual(['Mack (1994)']);
+    expect(await p.saved!(['mack1994'])).toEqual([]);
+    expect(await p.saved!(['clark'])).toEqual([]);
+    // The same rule for a quiz of no paper made anywhere: all its problems within the papers asked.
+    expect(worksheetSavedQuizzes(quizzes, bank, ['mack1994', 'clark']).map((s) => s.id)).toEqual(['q1', 'q2', 'q3', 'q4']);
+    expect(worksheetSavedQuizzes(quizzes, bank, ['mack1994']).map((s) => s.id)).not.toContain('q2');
+  });
+
+  it('says where each saved quiz was left, and when it was started where two share a name; it offers New Quiz', async () => {
+    const rows = [
+      { id: 'a', name: 'Mack (1994)', paper: 'mack1994', itemIds: [1, 2, 3, 4], finishedAt: null, position: 1, startedAt: 1000 },
+      { id: 'b', name: 'Mack (1994)', paper: 'mack1994', itemIds: [1, 2, 3, 4], finishedAt: null, position: 0, startedAt: 2000 },
+      { id: 'c', name: 'Chain Ladder Drill', paper: 'mack1994', itemIds: [1, 2], finishedAt: null, position: 9, startedAt: 3000 },
+    ];
+    const when = (t: number) => `day ${t / 1000}`;
+    expect(worksheetSavedQuizzes(rows, bank, ['mack1994'], when)).toEqual([
+      { id: 'a', label: 'Mack (1994)', detail: '2 of 4, started day 1', done: false },
+      { id: 'b', label: 'Mack (1994)', detail: '1 of 4, started day 2', done: false },
+      { id: 'c', label: 'Chain Ladder Drill', detail: '2 of 2', done: false },
+    ]);
+    const p = worksheetProgressProvider({ listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {} });
+    expect(p.newLabel).toBe('New Quiz');
+  });
+
   it('says how many of a paper\'s problems are rated, in its own words', async () => {
     const p = worksheetProgressProvider({ listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {} });
     expect(await p.figure!(['mack1994'])).toBe('2 of 4 rated');

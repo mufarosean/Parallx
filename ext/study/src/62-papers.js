@@ -248,11 +248,19 @@ async function stPapersTie(paperId, given) {
   if (!c) {
     if (given) return false;
     if (!choices.length) { void _api.window.showInformationMessage(`Nothing to tie to ${paper.name}: no tool that is on holds work under another name.`); return false; }
-    const items = choices.map((x, i) => ({
-      label: x.tied ? `Untie ${x.label}` : x.label,
-      description: `${x.kind}, ${x.total}${x.tied ? `, tied to ${paper.name}` : x.on ? `, now on ${x.on.name}` : ', on no paper'}`,
-      key: i,
+    // How much each holds, in the tool's own words when it has them ("0 of 12 rated"), else how many in all.
+    const figures = await Promise.all(choices.map((x) => {
+      const provider = (_stProgressProviders.get(x.providerId) || {}).provider;
+      return provider && typeof provider.figure === 'function' ? stPaperAsk((k) => provider.figure(k), [x.groupKey], '') : '';
     }));
+    const items = choices.map((x, i) => {
+      const own = typeof figures[i] === 'string' ? figures[i].trim() : '';
+      return {
+        label: x.tied ? `Untie ${x.label}` : x.label,
+        description: `${x.kind}, ${own || `${x.total} in all`}${x.tied ? `, tied to ${paper.name}` : x.on ? `, now on ${x.on.name}` : ', on no paper'}`,
+        key: i,
+      };
+    });
     const pick = await _api.window.showQuickPick(items, { placeholder: `Tie to ${paper.name}: which of the tools' work is it?`, matchOnDescription: true });
     c = pick && !Array.isArray(pick) ? choices[pick.key] : null;
     if (!c) return false;

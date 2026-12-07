@@ -5,7 +5,9 @@
 
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
-import { fcProgressFigure, fcProgressRoute, fcProgressProvider, FC_FIGURE_SQL } from '../../ext/flashcards/progress.js';
+import { fcProgressFigure, fcProgressRoute, fcProgressProvider, fcRouteScope, fcScopeHas, FC_FIGURE_SQL } from '../../ext/flashcards/progress.js';
+// @ts-expect-error — JS module with no types
+import { fcPlaceOfRoute, fcRouteOfPlace } from '../../ext/flashcards/places.js';
 
 const NOW = 1_000_000_000;
 const DAY = 86_400_000;
@@ -28,12 +30,32 @@ describe('fcProgressFigure', () => {
 });
 
 describe('fcProgressRoute', () => {
-  it('is a tag\'s Study for a tag, a deck\'s for a deck, the tag first', () => {
+  it('is a tag\'s Study for a tag, a deck\'s for a deck, and every tag and deck asked together for several', () => {
     expect(fcProgressRoute(['tag:mack (1994)'])).toEqual({ view: 'study', tag: 'mack (1994)' });
-    expect(fcProgressRoute(['deck:3', 'tag:clark'])).toEqual({ view: 'study', tag: 'clark' });
+    expect(fcProgressRoute(['deck:3', 'tag:clark'])).toEqual({ view: 'study', tags: ['clark'], deckIds: [3] });
+    expect(fcProgressRoute(['tag:mack (1994)', 'tag:mack ch 2', 'deck:3'])).toEqual({ view: 'study', tags: ['mack (1994)', 'mack ch 2'], deckIds: [3] });
+    expect(fcProgressRoute(['tag:mack', 'tag:Mack', 'other'])).toEqual({ view: 'study', tag: 'mack' });
     expect(fcProgressRoute(['deck:3'])).toEqual({ view: 'study', deckId: 3 });
     expect(fcProgressRoute(['other'])).toBeNull();
     expect(fcProgressRoute([])).toBeNull();
+  });
+});
+
+describe('a Study over several tags and decks', () => {
+  const cards = [
+    { id: 1, tags: 'Mack (1994)', deckId: 1 }, { id: 2, tags: 'Mack Ch 2, Other', deckId: 1 }, { id: 3, tags: '', deckId: 3 },
+    { id: 4, tags: 'Clark', deckId: 2 }, { id: 5, tags: 'mack (1994)x', deckId: 2 },
+  ];
+  it('holds the cards of any tag or deck asked, each card once, and no other', () => {
+    const scope = fcRouteScope(fcProgressRoute(['tag:mack (1994)', 'tag:mack ch 2', 'deck:3']));
+    expect(cards.filter((c) => fcScopeHas(scope, c)).map((c) => c.id)).toEqual([1, 2, 3]);
+    // One tag or one deck is the Study it always was: no scope of several.
+    expect(fcRouteScope({ view: 'study', tag: 'clark' })).toBeNull();
+    expect(fcRouteScope({ view: 'study', deckId: 3 })).toBeNull();
+  });
+  it('is a place an address carries, and comes back the same', () => {
+    const route = fcProgressRoute(['tag:mack (1994)', 'tag:mack ch 2', 'deck:3']);
+    expect(fcRouteOfPlace(fcPlaceOfRoute(route))).toEqual(route);
   });
 });
 
@@ -49,6 +71,13 @@ describe('the provider through a door', () => {
     expect(await p.openWork({ what: 'items', groups: ['tag:valuation basics'] })).toBe(true);
     expect(await p.openWork({ what: 'cards', groups: ['tag:mack (1994)'], title: 'Cards of Mack (1994)' })).toBe(true);
     expect(routes).toEqual([{ view: 'study', tag: 'valuation basics' }, { view: 'study', tag: 'mack (1994)' }]);
+  });
+
+  it('opens one Study over every tag and deck a door counts, not the first tag only', async () => {
+    const { p, routes } = make();
+    expect(await p.openWork({ what: 'items', groups: ['tag:mack (1994)', 'tag:mack ch 2', 'deck:3'] })).toBe(true);
+    expect(await p.openWork({ what: 'cards', groups: ['tag:mack (1994)', 'deck:3'], title: 'Cards of Mack (1994)' })).toBe(true);
+    expect(routes).toEqual([{ view: 'study', tags: ['mack (1994)', 'mack ch 2'], deckIds: [3] }, { view: 'study', tags: ['mack (1994)'], deckIds: [3] }]);
   });
 
   it('says no to work that is not its own, and to groups that are not its', async () => {

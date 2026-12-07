@@ -264,7 +264,7 @@ function stTaskRows(ctx, o) {
     const typing = !!editing && document.activeElement === editing.field.input && editing.field.input.value.trim() !== String(editing.was);
     if (typing) { o.later(600); return; }
     if (held) return;
-    part('list', [st.shown, rows.map((r) => [r.task.id, r.task.title, r.done, r.next && stHomeCanOpen(r.task, st.has(r.task))])], () => { keys.delete('mins'); drawList(st, rows); });
+    part('list', [st.shown, rows.map((r) => [r.task.id, r.task.title, r.done, stHomeStartKind(r, stHomeCanOpen(r.task, st.has(r.task)))])], () => { keys.delete('mins'); drawList(st, rows); });
     part('mins', rows.map((r) => [r.task.id, r.minutes]), () => drawMinutes(rows));
   };
 
