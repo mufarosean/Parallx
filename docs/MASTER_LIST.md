@@ -3504,6 +3504,83 @@ before the build).
 - Only his machine can show: his Google calendars through Planner, and
   a plan of months against his real calendar.
 
+**Piece 6 shipped: Start, the Study bar, 2026-12-07.** Commits
+`95570df1`, `f909fa19`, `ce9221d9` (the build) and the review's fixes
+`c3f7c8e0` (the acceptance probe `56a39eb9`, written before the build:
+6 ok, 32 failing).
+- What he gets. Start on a task opens its material with a Study bar
+  over it: the task, a timer ("8:42 of 90 min") on the core's clock
+  that stops when he is idle and says so, Pause/Resume, the page
+  reached (a reading) or "1 of 3 problems" (counted from what the tools
+  that are on report as work, by kind, no tool named), Stop and Done.
+  Reaching the task's last page, or its count of problems, ticks it
+  with the real minutes and shows Undo ("Ticked when you reached the
+  end."); Done does the same; Stop leaves the task on its day. Start
+  again opens a reading where he stopped, when that lies within the
+  task's pages; the page reached is kept per file and never lowered.
+  Closing the material's tab ends the session; switching tabs only
+  stops the clock. A ticked task's minutes count once in the work log:
+  against the tool's own time of the same kind on that paper and day,
+  the day keeps the larger, not the sum (as reading already did).
+  Turning Study off removes the bar at once; the PDF stays open. Home:
+  a row's Start opens a session; the task menu's Open opens the
+  material only.
+- The seams. An open editor can report `position {page, pages}`; the
+  PDF reports its own (at most every 250 ms); a tool sets it on its own
+  editors with `api.editors.setEditorPosition`. `api.editors.
+  createEditorBar(editorId, {label})` puts a named bar over any open
+  editor, shown while that editor is in front, gone when it closes or
+  the tool goes; focus inside a bar that goes moves to the editor. Both
+  name no tool; typed in parallx.d.ts and in the authoring guide §4.3.
+- How it was checked. A final run by an independent verifier on the
+  app built from `c3f7c8e0` (logs in the session's scratchpad, not
+  committed): Start 38 of 38, Planner 37 of 37, doors 28 of 28, Papers
+  52 of 52, Plan 86 of 86, Home 49 of 49, intake 14 of 14, Home keys 0
+  problems, the progress seam 19 ok, the header 36 ok, walk phases 6
+  and 8 8 of 8 (5 of 8 once on `3aa46b64`: Study… not found in a
+  paper's menu by mouse; not reproduced after), touch drags all ok.
+  The full keyboard audit (637 screens, dark and light, 70 minutes,
+  with new screens for the Study bar and Plan Settings with a
+  calendar, both 0): one trap on Plan's Replan… dialog when it has
+  nothing to move (its one control, Close, keeps focus; the seed no
+  longer gives it tasks to move, so the preview is not audited), and
+  three in other tools (below). Typecheck, build, the full unit suite
+  (812 files). Three reviewers who did not see the build, then a
+  skeptic: no modularity breach; three findings that mattered fixed in
+  `c3f7c8e0` (a ticked problems or cards task counted its time twice;
+  Start again went back to the task's first page and lowered the page
+  reached; Done or Stop by keyboard dropped focus to the page), with
+  two cheaper (a session past midnight stopped counting; a count could
+  tick before the day's baseline was read). The acceptance probe was
+  edited after the build twice, by its verifier, never to pass: its
+  tick reader now reads Home's tick as drawn since piece 1 (a toggle
+  button, `7737c181`); a tick's own toast was taken for an offer to
+  finish, and the run crossed midnight when started late in the
+  evening (`409a9d0a`). Its S1.1 read page 1 once before the jump to
+  page 3 (once in six runs; left).
+- Decided, his to overrule. Reaching the end ticks the task itself,
+  with Undo (his pick 2A), rather than asking; stopping early leaves
+  the task where it is (the later rule: nothing moves on its own), not
+  "the rest moves to tomorrow". The bar is over the material, not in
+  Study's tab.
+- Reported and left. Paused time with keys pressed and the PDF in
+  front still counts as reading; a Read task with no paper, or a guide
+  shared by two papers, can count reading twice; a failed or
+  superseded tab can leave the previous editor's bar showing; the same
+  PDF in two groups follows one; some of Study's spoken lines are not
+  heard while the PDF is in front ("not ticked" after Undo); each page
+  turn is spoken; the timer's spoken name leaves out "of 90 min"; the
+  bar's buttons stay 24 px under touch; a long task name is cut with no
+  way to read it; Stop on a notes task logs no time. Other tools:
+  Atelier's "Screen" segment not reachable by Tab, Flashcards' card id
+  at 4.4:1 dark and 4.3:1 light, Budget's light "$0.00" at 2.5:1.
+- Checks changed: `studyPane`'s command count 62 to 66 (the bar's four
+  commands); `editorPositionAndBars` waits for the tab switch to end;
+  `studyWork` calls the general `stWorkTicksLeft(…, 'Reading')` with the
+  same expected values.
+- Only his machine can show: his readings in their real PDFs, his
+  Worksheets and Flashcards time beside the bar's, and Windows' idle.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
