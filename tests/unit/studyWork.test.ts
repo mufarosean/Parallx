@@ -143,9 +143,21 @@ describe('the pure part', () => {
   it('counts a ticked reading once: the tick\'s minutes come off the reading clock\'s time on that paper and day, the rest stays Reading; a Notes tick takes nothing', () => {
     const entries = [{ day: DAY, unitRow: 'u1', minutes: 90 }, { day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }];
     const ticks = [{ day: DAY, unit: 'Mack', kind: 'Reading', minutes: 20 }, { day: DAY, unit: 'Clark', kind: 'Notes', minutes: 30 }];
-    expect(T.stWorkReadingLeft(entries, ticks, units)).toEqual([{ day: DAY, unitRow: 'u1', minutes: 70 }, { day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }]);
+    expect(T.stWorkTicksLeft(entries, ticks, units, 'Reading')).toEqual([{ day: DAY, unitRow: 'u1', minutes: 70 }, { day: '2026-03-01', unitRow: 'u1', minutes: 9 }, { day: DAY, unitRow: 'u2', minutes: 12 }]);
     // A tick of more than the clock measured leaves no Reading time, never less than none.
-    expect(T.stWorkReadingLeft([{ day: DAY, unitRow: 'u1', minutes: 10 }], [{ day: DAY, unit: 'Mack', kind: 'Reading', minutes: 60 }], units)).toEqual([{ day: DAY, unitRow: 'u1', minutes: 0 }]);
+    expect(T.stWorkTicksLeft([{ day: DAY, unitRow: 'u1', minutes: 10 }], [{ day: DAY, unit: 'Mack', kind: 'Reading', minutes: 60 }], units, 'Reading')).toEqual([{ day: DAY, unitRow: 'u1', minutes: 0 }]);
+  });
+  it('counts any ticked task once by its kind of work, whichever tool measured it: two tools of one kind share the tick, another kind keeps its own', () => {
+    const rows = [
+      { day: DAY, unitRow: 'u1', kind: 'Problems', source: 'tool:a', minutes: 12, items: 3 },
+      { day: DAY, unitRow: 'u1', kind: 'problems', source: 'tool:b', minutes: 10, items: 1 },
+      { day: DAY, unitRow: 'u1', kind: 'Cards', source: 'tool:c', minutes: 25, items: 40 },
+      { day: DAY, unitRow: 'u2', kind: 'Problems', source: 'tool:a', minutes: 8, items: 2 },
+    ];
+    const ticks = [{ day: DAY, unit: 'Mack', kind: 'Problems', minutes: 15 }, { day: '2026-03-01', unit: 'Mack', kind: 'Cards', minutes: 30 }];
+    expect(T.stWorkTicksLeft(rows, ticks, units).map((r: any) => r.minutes)).toEqual([0, 7, 25, 8]);
+    // Items are the tool's, whatever the tick took.
+    expect(T.stWorkTicksLeft(rows, ticks, units).map((r: any) => r.items)).toEqual([3, 1, 40, 2]);
   });
   it('adds up the Work Log\'s minutes by paper, all days', () => {
     const by = T.stWorkByUnit([{ values: { Minutes: 40, Unit: ['u1'] } }, { values: { Minutes: 5, Unit: [{ id: 'u1' }, 'u2'] } }, { values: { Minutes: 7, Unit: [] } }, { values: { Minutes: 0, Unit: ['u2'] } }]);

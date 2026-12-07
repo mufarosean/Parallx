@@ -152,7 +152,7 @@ export class EditorGroupView extends Disposable implements IGridView {
    */
   private readonly _onDidActivePaneChange = this._register(new Emitter<EditorPane | undefined>());
   readonly onDidActivePaneChange: Event<EditorPane | undefined> = this._onDidActivePaneChange.event;
-  private readonly _bars = this._register(new EditorBarsHost(this.onDidActivePaneChange, () => { if (this._width > 0 && this._height > 0) this.layout(this._width, this._height, Orientation.Horizontal); }));
+  private readonly _bars = this._register(new EditorBarsHost(this.onDidActivePaneChange, () => { if (this._width > 0 && this._height > 0) this.layout(this._width, this._height, Orientation.Horizontal); }, () => { this._activePane?.focus(); if (!this._element?.contains(document.activeElement)) this.focus(); })); // a bar gone with the focus hands it to the editor
 
   constructor(groupId?: string, paneFactory?: (input: IEditorInput) => EditorPane) {
     super();

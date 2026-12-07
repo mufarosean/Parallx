@@ -174,10 +174,16 @@ async function stRecPaperFilesSet(subjectId, paperId, files) {
   return ops.length > 0;
 }
 
-/** The page he reached in a file (the viewer reports it; a later piece). */
+/**
+ * The page he reached in a file (the Study bar keeps the page its editor
+ * reports): the furthest, so a session that lands earlier (opened at the
+ * task's first page, or gone back a few pages) never lowers it, and the Guide
+ * door opens where he stopped.
+ */
 async function stRecFileReached(fileId, page) {
-  await db.run('UPDATE st_paper_files SET page_reached = ? WHERE id = ?', [Math.max(0, Math.floor(stRecNum(page))), Number(fileId) || 0]);
-  stRecordChanged('files');
+  const at = Math.max(0, Math.floor(stRecNum(page)));
+  const res = await db.run('UPDATE st_paper_files SET page_reached = ? WHERE id = ? AND page_reached < ?', [at, Number(fileId) || 0, at]);
+  if (res && res.changes) stRecordChanged('files');
 }
 
 // ── The person's day ────────────────────────────────────────────────────────
