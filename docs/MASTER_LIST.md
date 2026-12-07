@@ -3128,6 +3128,14 @@ build), `9e300f37` (the record and its import), `26003e2e`, `a3925e72`
   label; the drag grip is 9 by 14 px under touch (keys and the menu also
   reorder). `study-places-review-fixes-probe` H6 fails: it takes Home's
   tab for a subject page. "Day 1 of 3 on this paper" is not drawn.
+- Corrected by the claim check, 2026-12-07. In this piece Study's icon
+  opened Home only by mouse or finger: Enter or Space did not fire the
+  press (fixed in piece 2, `57bf277e`). Changed since: Move to… lists
+  the days to the day before the exam; Open Plan opens Plan; the
+  Progress view is gone (piece 3); the probes listed below as failing
+  were retired with their surfaces; the getting-around probe now has
+  58 checks. `studyPane.test.ts` also changed its command count, 51 to
+  53.
 - Checks changed, each for the reason given. Deleted:
   `study-today-acceptance.mjs` (the old Today, replaced; it already
   failed 23 of 24 at setup) and `study-journey-acceptance.mjs` (the old
@@ -3161,24 +3169,33 @@ review's fixes).
   its papers and done of planned hours; an open week as Home's day
   strip; a day's hours, Day off, a paper put on a day, Add Task; time
   off; the whole plan's spare hours; Plan Settings… (hours of each
-  weekday, exam date, time off). Replan… is the only thing that moves
-  Study's tasks: a preview first, plan order kept, nothing of his
-  moved, Undo after (also after a restart). Add Break… shows where its
-  days' tasks would go, then sends them on Add, with one Undo. New
-  Plan…: hours of each weekday, exam and start in the kit's date field,
-  time off, the papers' order by drag or keys, a preview of the weeks,
-  then Create; no canvas page. Home and Plan share one header with the
-  views; your tasks and days show a pin and "placed by you"; moves,
-  Replan, Undo and breaks are announced.
+  weekday, exam date, time off). Study's tasks move only when he asks,
+  by Replan… or by Add Break…, each with a preview first. Replan…: plan
+  order kept, nothing of his moved, Undo after (also after a restart).
+  Add Break… shows where its days' tasks would go, then sends them on
+  Add, with one Undo. New Plan…: hours of each weekday, exam and start
+  in the kit's date field, time off, the papers' order by drag or keys,
+  a preview of the weeks, then Create; no canvas page. Home and Plan
+  share one header with the views (Papers joined it in piece 3). His
+  tasks show a pin and "Yours" (named "…, placed by you"); days he set
+  show a pin and say "hours set by you" or "off by you"; moves, Replan,
+  Undo and breaks are announced. Pressing Study's icon by Enter or
+  Space now opens Home too (`57bf277e`).
 - How it was checked. `tests/probes/study-plan-record-acceptance.mjs`,
   86 of 86 on the real app (twice); the Home probe 49 of 49; the Home
-  keys probe 0 problems. Typecheck, build, full unit suite. Two rounds
-  of three reviewers and a skeptic: round one found the build thinner
-  than the drawing, which became round two; round two's four
-  reproduced findings were fixed. Keyboard audit on Plan, New Plan,
-  Plan Settings…, Add Break and Replan, dark and light: 0 problems.
-  Touch: a task moved by finger, papers reordered by finger. Visual
-  consistency: nothing found on Plan.
+  keys probe 0 problems (last run before the fix round). Typecheck,
+  build, full unit suite. Two rounds of three reviewers and a skeptic:
+  round one found the build thinner than the drawing, which became
+  round two; round two's four reproduced findings were fixed. Keyboard
+  audit on Plan, New Plan, Plan Settings…, Add Break and Replan, dark
+  and light: 0 problems (on a build already holding piece 3; the first
+  run found a trap on Replan, a fault in the audit's seed, fixed in
+  `9fb55127`). Touch, by the verifier's script of finger events on the
+  real app (scratchpad `p2/touchplan.mjs`): a Plan task moved from
+  Tuesday to Wednesday, New Plan's papers reordered. Visual
+  consistency: nothing found on Plan (it does not catch the cut title,
+  its seeded name being short). Run logs are in the session's
+  scratchpad and `test-results/`, not committed.
 - Decided, his to overrule. Add Break moves Study's tasks off its days
   on Add (after showing where). New Plan is a wide dialog with its
   preview below, not the Plan screen. Enter in New Plan's name field
@@ -3190,8 +3207,8 @@ review's fixes).
   what that notice undoes; Settings accept zero hours or a past exam;
   Cancel during New Plan's first seconds still makes the plan; Plan
   says time off, spare hours and Replan… both on the page and in
-  Settings, where the drawing has one panel. Being fixed with piece 3:
-  the cut header title, two week figures that disagree, the preview's
+  Settings, where the drawing has one panel. Not fixed yet, given to
+  piece 3's fix round: the cut header title, two week figures that disagree, the preview's
   rounding and possibly missing last week, plurals, US-style dates,
   and the narrow layout.
 - Checks changed, each for its reason. Deleted with the old plan:
@@ -3202,15 +3219,23 @@ review's fixes).
   9.1 (the old sheet). Unit tests: `studyPlanBreaks` and
   `studyPlanPhases` deleted with the old sheet; `studyPlans` (6) and
   `studyWalkModel` (6) lost the old sheet's refusals and sums;
-  `studyPane` lost scenario 17 (the old plan tab); two
+  `studyPane` lost scenario 17 (the old plan tab) and its command
+  count went 53 to 58; `studyPlaces` and `studyHomeFixes` now expect
+  Open Plan to open Plan, not Home; two
   `studyPlanRules` cases that asserted out-of-order placement now
-  assert plan order. The acceptance probe was edited after the build
-  three times, by its verifier, never to pass: E1 and E5 follow the
-  agreed text for Add Break; four click and scroll faults in the
-  probe itself; the week line counts the hours left (the agreed
-  reading). The Home probe's setup was re-based on New Plan's dialog;
-  its two checks on an imported plan's pages in the Trash were put
-  back as a run on an old canvas plan.
+  assert plan order. The acceptance probe was edited after round
+  one's build four times, by its verifiers (by the commit messages;
+  history shows no author), never to pass: a control under the
+  editor's bar scrolled into view (`35c44872`); round two's 36 checks,
+  with the week line counting the hours left, the agreed reading
+  (`733be391`); E1 and E5 following the agreed text for Add Break
+  (`07340e1a`); four click and scroll faults in the probe itself
+  (`f3868856`). The Home probe was re-based on New Plan's dialog
+  (`e79645b6`): 0.2 no longer wants today's reading at page 1 (New
+  Plan lays work from the start), K1's old tick is written into the
+  record (a plan made now is never imported), and N1 and N2, removed
+  there, came back with a ground check 0.5 as a run on an old canvas
+  plan (`2642334f`). Piece 3 re-based it again (`7dbf7b2b`).
 - Only his machine can show: his own plan carried into the record, and
   how Plan reads at his window size.
 
