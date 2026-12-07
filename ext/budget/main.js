@@ -18,6 +18,7 @@ import { BUDGET_SYNC_SKILL } from './skills/budget-sync.js';
 import { drawerField, keysBack } from './drawer.js';
 import { normalizeMerchant, loadPastChoices, pastChoicesFor, pastChoicesPrompt, PAST_CHOICE_MODEL } from './past-choices.js';
 import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterCompanion } from './companion.js';
+import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
 // ─── Module-level state ────────────────────────────────────────────────────
@@ -1692,69 +1693,6 @@ async function upsertAccount(last4, kindHint, displayHint, opts = {}) {
     [id, last4, kind, name],
   );
   return { id, last_four: last4, kind, display_name: name };
-}
-
-// Which account an imported item belongs to, and how it is signed there.
-// amount_cents is always "+ = out of account_id". A transfer names both ends:
-// account_id = where the money left, counter_account_id = where it went, the
-// amount positive; when only the receiving end is named, the row sits on that
-// account as money in and goes to Review to ask where it came from. An item
-// with no account named takes your only account of its kind, if you have just
-// one; otherwise it goes to Review to ask which.
-// Returns { accountId, counterId, cents (null: keep the model's), review, tags }.
-async function placeImportedItem(item, txType, kindHint) {
-  const out = { accountId: null, counterId: null, cents: null, review: false, tags: [] };
-  if (txType === 'transfer' && (item.from_last_four || item.to_last_four)) {
-    const kindFor = (l4) => (l4 && l4 === item.card_last_four ? kindHint : 'other');
-    const from = item.from_last_four ? await upsertAccount(item.from_last_four, kindFor(item.from_last_four), null) : null;
-    const to = item.to_last_four ? await upsertAccount(item.to_last_four, kindFor(item.to_last_four), null) : null;
-    const size = Math.abs(dollarsToCents(item.amount));
-    if (from) {
-      out.accountId = from.id;
-      out.counterId = to && to.id !== from.id ? to.id : null;
-      out.cents = size;
-      return out;
-    }
-    if (to) {
-      out.accountId = to.id;
-      out.cents = -size;
-      out.review = true;
-      out.tags.push('[transfer: account it came from not named]');
-      return out;
-    }
-  }
-  if (item.card_last_four) {
-    const acct = await upsertAccount(item.card_last_four, kindHint, null);
-    out.accountId = acct ? acct.id : null;
-    return out;
-  }
-  const kind = normalizeAccountKind(kindHint);
-  const only = kind !== 'other'
-    ? await db.all('SELECT id FROM accounts WHERE kind=? AND archived=0 LIMIT 2', [kind]).catch(() => [])
-    : [];
-  if (only.length === 1) { out.accountId = only[0].id; return out; }
-  out.review = true;
-  out.tags.push('[account: not named in the email]');
-  return out;
-}
-
-// An earlier row that is likely the same money: the same amount within two
-// days, and the same payee once spelling is set aside (rows from the same
-// email included); with no payee, the same account. Returns { id } or null.
-async function findImportDuplicate(cents, merchant, dateYmd, accountId) {
-  const key = merchant ? (normalizeMerchant(merchant) || String(merchant).trim().toLowerCase()) : '';
-  if (!key && !accountId) return null;
-  const rows = await db.all(
-    `SELECT id, merchant, account_id FROM transactions
-      WHERE amount_cents=? AND status IN ('confirmed','review')
-        AND ABS(julianday(transaction_date) - julianday(?)) <= 2
-      ORDER BY created_at, rowid`,
-    [cents, dateYmd],
-  ).catch(() => []);
-  const hit = rows.find((r) => (key
-    ? r.merchant && (normalizeMerchant(r.merchant) || String(r.merchant).trim().toLowerCase()) === key
-    : r.account_id === accountId));
-  return hit ? { id: hit.id } : null;
 }
 
 // ─── Section: Transactions ─────────────────────────────────────────────────
@@ -6038,12 +5976,6 @@ function inferCadence(medianGapDays) {
   return null;
 }
 
-function addDays(ymd, days) {
-  const d = new Date(ymd + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 async function detectRecurring(api) {
   // Suppress unused-arg lint (kept for future progress notifications).
   void api;
@@ -6886,7 +6818,7 @@ async function aiStage2(api, modelId, msg) {
     if (!raw || typeof raw !== 'object') continue;
     const amt = typeof raw.amount === 'number' ? raw.amount : Number(raw.amount);
     if (!Number.isFinite(amt)) continue;
-    const { date, misread } = emailWindowDate(raw.transaction_date, msg.receivedAt);
+    const { date, misread } = emailWindowDate(raw.transaction_date, isoLocalDate(msg.receivedAt));
     const confidence = (raw.confidence === 'high' || raw.confidence === 'medium' || raw.confidence === 'low')
       ? raw.confidence : 'low';
     const lastFour = (v) => (typeof v === 'string' && /^\d{4}$/.test(v) ? v : null);
@@ -6919,7 +6851,7 @@ async function aiStage1bExtract(api, modelId, msg) {
     `Return:\n{\n  "snapshot_date": <"YYYY-MM-DD">,\n  "accounts": [\n    {\n      "account_kind":      <"checking" | "savings" | "credit_card" | "other">,\n      "account_last_four": <string of 4 digits or null>,\n      "balance":           <number, in dollars — POSITIVE for cash on hand, NEGATIVE for credit card amount owed>\n    }\n  ]\n}`;
   const r = await lmRunJson(api, modelId, sys, usr, 'snapshot');
   if (!r || typeof r !== 'object') return null;
-  const { date } = emailWindowDate(r.snapshot_date, msg.receivedAt);
+  const { date } = emailWindowDate(r.snapshot_date, isoLocalDate(msg.receivedAt));
   const out = [];
   const list = Array.isArray(r.accounts) ? r.accounts : [];
   for (const raw of list) {
@@ -6952,23 +6884,6 @@ function truncateBody(body) {
 // ─── Sync helpers ──────────────────────────────────────────────────────────
 
 /** A transfer's payee should be one of the user's own accounts (Checking, Savings, a card), never an outside party. */
-// A date the model read from an email is kept only when it is a real calendar
-// date close to the email: at most 45 days before it (a statement-style alert
-// about last month) and 3 after (a scheduled payment). Anything else, a year
-// typed as 2326, 2026-02-30, a date from another email, takes the email's own
-// date, and `misread` says what was read so the row can carry it.
-const EMAIL_DATE_DAYS_BEFORE = 45;
-const EMAIL_DATE_DAYS_AFTER = 3;
-function emailWindowDate(read, receivedAt) {
-  const emailDay = isoLocalDate(receivedAt);
-  const text = typeof read === 'string' ? read.trim() : '';
-  const real = /^\d{4}-\d{2}-\d{2}$/.test(text) && addDays(text, 0) === text;
-  if (real && text >= addDays(emailDay, -EMAIL_DATE_DAYS_BEFORE) && text <= addDays(emailDay, EMAIL_DATE_DAYS_AFTER)) {
-    return { date: text, misread: null };
-  }
-  return { date: emailDay, misread: text ? text.slice(0, 40).replace(/[\]\n]/g, ' ') : null };
-}
-
 function looksLikeAccountName(merchant) {
   const m = String(merchant || '').trim().toLowerCase();
   if (!m) return true;
@@ -7394,7 +7309,7 @@ async function budgetSync(api, opts = {}) {
             const kindForUpsert = item.account_kind_hint && item.account_kind_hint !== 'other'
               ? item.account_kind_hint
               : (cls.account_kind_hint || 'other');
-            const placed = await placeImportedItem(item, txType, kindForUpsert);
+            const placed = await placeImportedItem({ db, upsertAccount, normalizeAccountKind, dollarsToCents }, item, txType, kindForUpsert);
             const accountId = placed.accountId;
 
             // Categorize only purchases (including their refund counterparts).
@@ -7471,7 +7386,7 @@ async function budgetSync(api, opts = {}) {
             // The same payee spelled two ways ("SQ *BLUE BOTTLE #123", "Blue
             // Bottle"), and two lines of one email, count as the same charge;
             // with no payee, the same account does.
-            const dupe = await findImportDuplicate(cents, item.merchant, item.transaction_date, accountId);
+            const dupe = await findImportDuplicate(db, cents, item.merchant, item.transaction_date, accountId);
             if (dupe) counts.duplicates++;
             const insertStatus = (item.confidence === 'low' || crossFail || dupe || placed.review) ? 'review' : 'confirmed';
             const reasons = [];

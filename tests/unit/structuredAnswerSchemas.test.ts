@@ -79,7 +79,7 @@ describe('Budget stage schemas', () => {
 
   it('extract: items with a merchant or null', () => {
     const schema = budgetStageSchema('extract');
-    const item = { merchant: null, amount: 12.5, card_last_four: '1234', account_kind_hint: 'checking', transaction_date: '2026-10-01', confidence: 'high' };
+    const item = { merchant: null, amount: 12.5, card_last_four: '1234', from_last_four: null, to_last_four: null, account_kind_hint: 'checking', transaction_date: '2026-10-01', confidence: 'high' };
     expect(valid(schema, { items: [item] })).toBe(true);
     expect(valid(schema, { items: [{ ...item, amount: '12.50' }] })).toBe(false);
   });
