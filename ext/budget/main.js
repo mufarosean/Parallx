@@ -2421,7 +2421,7 @@ function reviewReason(r) {
     return { tag: 'Transfer from where?', why: 'The email named the account the money went into, not the one it came from. Open it and choose From account, or confirm it as money in.' };
   }
   if (notes.includes(TX_TAG_NO_ACCOUNT)) {
-    return { tag: 'Which account?', why: 'The email did not name the account, and you have more than one of its kind. Open it and choose the account.' };
+    return { tag: 'Which account?', why: 'The email did not name the account, and it could not be told which of yours it is. Open it and choose the account.' };
   }
   if (r.ai_confidence === 'low') {
     return { tag: 'AI unsure', why: 'The AI was not sure what this is, so it was not counted yet.' };
