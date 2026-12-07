@@ -3239,6 +3239,91 @@ review's fixes).
 - Only his machine can show: his own plan carried into the record, and
   how Plan reads at his window size.
 
+**Piece 3 shipped: Papers, New Subject and Export on Study's record,
+2026-12-07.** Commits `ccf38c4d`, `63334162`, `baf21af0` (the build),
+the fix round `51aa7e68` to `2305e5ca`, and the review's fix `0fa3d4a3`
+(the acceptance probe `f305f488`, run before the build in `627661e0`:
+5 ok, 47 failing).
+- What he gets. Papers: the subject's papers as a list he can reorder
+  (drag, keys or Move to…), rename and remove (with Undo); the open
+  paper shows every item it holds (guide, source, notes pages, files),
+  each by its kind and name with a ⋯ menu (Open, Remove from <paper>,
+  with Undo); Attach adds an item; Make Notes Page only when the paper
+  has none. The whole-exam files each have a ⋯ menu with Open and what
+  the tools that are on offer for that file, nothing else; two files of
+  one name read "(XLSX)" and "(PDF)". Attach Questions Database… (Papers'
+  ⋯ and the subject's menu) makes his own Questions database a source of
+  questions read one way: new rows come in, their words and answers
+  follow the row unless he edited the question in Study, a row he
+  deletes is hidden, attempts are carried once; nothing is written to
+  his database. Columns are followed by their id, so renaming one keeps
+  every answer, rubric and paper tie, and deleting one blanks nothing.
+  New Subject makes the subject in Study's own record, from a syllabus,
+  and takes a Questions database with a column-by-column mapping ("Not
+  used" honoured). Export to a Database… writes the record to canvas
+  databases on demand, matched by a stable id, a removed paper marked.
+  His old subject is carried from the canvas once and then stays his:
+  edits on Papers are not re-pulled, a renamed paper is not re-added,
+  and his clocks and chats follow the paper. The page header is shared
+  by Home, Plan and Papers: the title wraps and is never cut, "Exam on
+  22 January 2027" under it, the views a joined control. Plan's
+  figures agree (a week's done counts its own tasks), hours within 5
+  minutes of a whole hour are said as that hour, a week is "over" from
+  5 minutes, the last part-week is kept, a Replan preview says which
+  weeks stay over and why (his own work, never moved), plurals, dates
+  day before month ("Fri 22 Jan 2027") in the kit's date field, and
+  Plan at 820 px. The old subject, unit and Progress views are gone.
+- How it was checked. The Papers probe 52 of 52, Plan 86 of 86 (twice),
+  Home 49 of 49, the intake probe 14 of 14 (2 before the fix round),
+  the Home keys probe 0 problems, by an independent verifier on
+  `2305e5ca` and again on `246e07c9`; walk phases 6 and 8 (the
+  idle-aware clock, Enter in the setup sheet) 8 of 8, re-based on the
+  record (`246e07c9`, setup and navigation only, no bound changed); a
+  new probe of the core progress seam on the real app, 23 of 23
+  (`ace30e07`); a new header probe at 1280 and 820 px, dark and light,
+  36 of 36 (`ea46a96b`); the visual probe on Study's five screens with
+  Papers added: nothing found. Typecheck, build, full unit suite. Two
+  rounds of three reviewers and a skeptic: the first round's findings
+  became the fix round; in the second, one finding mattered and was
+  fixed (`0fa3d4a3`: a renamed column in his Questions database wiped
+  answers and rubrics; with it, "Not used" honoured and the views'
+  focus ring no longer cut off). The keyboard audit, run in full with
+  the seed now holding Papers' doors, menus and Tie pick, found the
+  core quick pick (used by Tie to This Paper…) traps Tab in its filter,
+  shows no ring on its rows and ignores Escape from the page body:
+  being fixed now with New Subject's gap below. Touch: the touch probe
+  never turns Study on, so no Study drag was tried by finger.
+- Decided, his to overrule. Imports are one way and once; the old
+  canvas subject is not kept in step after. A week's done counts its
+  own tasks whenever ticked. The view switch keeps its icons (text-only
+  would raise the word-button ratchet). Questions edited in Study keep
+  his edit over the database's.
+- Reported and left. Units restored from the Trash after papers were
+  made from questions can bring back a renamed or removed paper; a
+  verdict changed on an old session item can add one attempt if the
+  database is attached again; Undo of a removed notes page, pressed
+  after another was set, puts the old one back; focus after Remove
+  from <paper> falls to the page; two items of one stem share a menu
+  name; a Questions error does not move focus; the whole-exam menu can
+  lose focus when a tool is switched. Found on the real app and being
+  fixed: New Subject with a Questions database and no syllabus made no
+  papers from its Paper column. In other tools, not this piece:
+  Atelier's "Screen" segment not focusable, Flashcards' "Copy card id"
+  at 4.4:1, Budget's light "$0.00" at 2.5:1. The keyboard audit cannot
+  finish inside 15 minutes and its popup pass still skips the first
+  screens.
+- Checks changed. `studyProgress` lost 98 assertions with the Progress
+  view, its bars and the weakest-first sort (a drop he may overrule);
+  `studyWork` 5 with the Work Log canvas database the record replaced;
+  `studySubjectsRecord`, `studyUnitAddNotes`, `studyWalkSubjects`
+  deleted with their surfaces; probes retired with the surfaces they
+  tested (`e71361f3`, `b1d23830`, `c650f276`, `2f37153e`); the fix round
+  changed one week-words test, the hours-this-week totals (the one
+  week's-done rule), three studyPlanView tests and the export test (by
+  paper id), and `studyPane`'s command count 58 to 60.
+- Only his machine can show: his real subject carried once, his
+  Questions database with its own columns, and Papers at his window.
+
 **Piece 4 shipped: Doors, 2026-12-07.** Commits `91659afc` and the
 review's fixes `ba9345d3` (the acceptance probe `53e7639f`, written
 before the build).
