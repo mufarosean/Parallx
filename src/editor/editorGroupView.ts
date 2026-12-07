@@ -24,6 +24,7 @@ import {
 } from './editorTypes.js';
 import { BreadcrumbsBar } from './breadcrumbsBar.js';
 import { createEditorRibbon } from './navigationArrows.js';
+import { editorBarsOf, onDidChangeEditorBars } from './editorBars.js';
 import { URI } from '../platform/uri.js';
 import { showEditorTabContextMenu, workspaceRelativePath, type IEditorTabMenuHost } from './editorTabContextMenu.js';
 import { createSurface, createTabs } from '../ui/kit.js';
@@ -75,6 +76,10 @@ export class EditorGroupView extends Disposable implements IGridView {
   private _cachedRibbonHeight = 0;
   private _ribbonResizeObserver: ResizeObserver | undefined;
   private _paneContainer!: HTMLElement;
+  /** The bars tools placed over the editor in front (editorBars.ts), between the ribbon and the pane. */
+  private _barsHost!: HTMLElement;
+  /** Their height, kept off the layout path like the ribbon's. */
+  private _barsHeight = 0;
   private _emptyMessage!: HTMLElement;
   private _workspaceFolders: readonly { uri: URI; name: string }[] = [];
 
@@ -199,7 +204,7 @@ export class EditorGroupView extends Disposable implements IGridView {
 
     // Layout pane: subtract the tab bar height and the ribbon
     const ribbonH = this._getRibbonHeight();
-    const paneH = Math.max(0, height - TAB_HEIGHT - ribbonH);
+    const paneH = Math.max(0, height - TAB_HEIGHT - ribbonH - this._barsHeight);
     if (this._paneContainer) {
       this._paneContainer.style.height = `${paneH}px`;
     }
@@ -376,6 +381,19 @@ export class EditorGroupView extends Disposable implements IGridView {
       this._onDidRequestRevealInExplorer.fire(segment.uri);
     }));
 
+    // Bars a tool placed over the editor in front: after the ribbon, before
+    // the pane, so Tab reaches them from the tabs and the pane keeps its own
+    // keys. Hidden when the editor in front has none.
+    this._barsHost = $('div');
+    this._barsHost.classList.add('editor-bars', 'hidden');
+    this._element.appendChild(this._barsHost);
+    this._register(onDidChangeEditorBars(() => this._renderBars()));
+    if (typeof ResizeObserver !== 'undefined') {
+      const watch = new ResizeObserver(() => this._measureBars());
+      watch.observe(this._barsHost);
+      this._register({ dispose: () => watch.disconnect() });
+    }
+
     // Pane container
     this._paneContainer = $('div');
     this._paneContainer.classList.add('editor-pane-container');
@@ -511,6 +529,8 @@ export class EditorGroupView extends Disposable implements IGridView {
   // ─── Model Change Handler ──────────────────────────────────────────────
 
   private async _onModelChange(e: EditorModelChangeEvent): Promise<void> {
+    // The bars follow the editor in front at once, before its pane is built.
+    this._renderBars();
     switch (e.kind) {
       case EditorGroupChangeKind.EditorOpen: {
         // Subscribe to label changes so tab updates when name changes
@@ -552,6 +572,27 @@ export class EditorGroupView extends Disposable implements IGridView {
     // with. Reconcile after every model change.
     this._pruneRetainedPanes();
     this._updateEmptyState();
+  }
+
+  /** Show the bars of the editor in front, and only those. */
+  private _renderBars(): void {
+    const host = this._barsHost;
+    if (!host) return;
+    const active = this.model.activeEditor;
+    const want = active ? editorBarsOf(active.id) : [];
+    for (const child of Array.from(host.children)) if (!want.includes(child as HTMLElement)) child.remove();
+    // One already there is left in place: moving it would take the focus from it.
+    for (const el of want) if (el.parentElement !== host) host.appendChild(el);
+    host.classList.toggle('hidden', want.length === 0);
+    this._measureBars();
+  }
+
+  /** The bars' height changed (shown, hidden, or wrapped at a new width): the pane is laid out again once. */
+  private _measureBars(): void {
+    const h = this._barsHost.classList.contains('hidden') ? 0 : this._barsHost.offsetHeight || 0;
+    if (h === this._barsHeight) return;
+    this._barsHeight = h;
+    if (this._width > 0 && this._height > 0) this.layout(this._width, this._height, Orientation.Horizontal);
   }
 
   /** Dispose retained panes whose input no longer exists in the model. */
@@ -725,7 +766,7 @@ export class EditorGroupView extends Disposable implements IGridView {
       // Re-layout on reveal — the group may have been resized while this
       // pane sat hidden (hidden panes receive no layout calls).
       const ribbonH = this._getRibbonHeight();
-      const paneH = Math.max(0, this._height - TAB_HEIGHT - ribbonH);
+      const paneH = Math.max(0, this._height - TAB_HEIGHT - ribbonH - this._barsHeight);
       retained.layout(this._width, paneH);
       this._activePane = retained;
       this._notifyShown(retained);
@@ -768,7 +809,7 @@ export class EditorGroupView extends Disposable implements IGridView {
     // Layout BEFORE restore so the scroll container has its final size
     // (otherwise scrollTop = N clamps against an empty viewport).
     const ribbonH = this._getRibbonHeight();
-    const paneH = Math.max(0, this._height - TAB_HEIGHT - ribbonH);
+    const paneH = Math.max(0, this._height - TAB_HEIGHT - ribbonH - this._barsHeight);
     pane.layout(this._width, paneH);
 
     // Restore cached view state for this input, if any. setInput has already

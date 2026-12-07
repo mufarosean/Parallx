@@ -85,6 +85,8 @@ export interface OpenEditorDescriptor {
   readonly iconHtml?: string;
   /** The editor's live word ("p. 214", "24 due"), when it has set one. */
   readonly status?: string;
+  /** Where the reader is ({ page, pages }), when the editor reports it (the PDF viewer does; an editor without pages does not). */
+  readonly position?: { readonly page: number; readonly pages: number };
 }
 
 /**
@@ -114,6 +116,8 @@ export interface IEditorService extends IDisposable {
   focusEditor(editorId: string): Promise<boolean>;
   /** Set or clear an open editor's live word. False when no open editor has that id. */
   setEditorStatus?(editorId: string, status: string | undefined): boolean;
+  /** Set or clear an open editor's position ({ page, pages }). False when no open editor has that id. */
+  setEditorPosition?(editorId: string, position: { page: number; pages: number } | undefined): boolean;
 
   /** Close the active editor (or a specific one). */
   closeEditor(input?: IEditorInput, groupId?: string, force?: boolean): Promise<boolean>;

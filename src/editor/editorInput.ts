@@ -12,6 +12,21 @@ import type { SerializedEditorEntry } from './editorTypes.js';
 
 // ─── IEditorInput ────────────────────────────────────────────────────────────
 
+/** Where the reader is in an editor with pages: `page` of `pages`, both whole and from 1. */
+export interface IEditorPosition {
+  readonly page: number;
+  readonly pages: number;
+}
+
+/** A position as it is kept: whole numbers, the page held to the pages; undefined for anything that is not one. */
+export function editorPositionOf(p: { page?: unknown; pages?: unknown } | undefined | null): IEditorPosition | undefined {
+  if (!p || typeof p !== 'object') return undefined;
+  const pages = Math.floor(Number(p.pages));
+  const page = Math.floor(Number(p.page));
+  if (!Number.isFinite(pages) || !Number.isFinite(page) || pages < 1 || page < 1) return undefined;
+  return Object.freeze({ page: Math.min(page, pages), pages });
+}
+
 /**
  * Public contract for editor inputs.
  */
@@ -45,6 +60,13 @@ export interface IEditorInput extends IDisposable {
    * ("p. 214", "24 due"). Set by the editor itself; nothing by default.
    */
   readonly status?: string;
+
+  /**
+   * Where the reader is in what is open: the page in front and how many
+   * there are. Set by an editor that has pages (the PDF viewer); any editor
+   * may, none must.
+   */
+  readonly position?: IEditorPosition;
 
   /** Whether this input has unsaved changes. */
   readonly isDirty: boolean;
@@ -156,6 +178,22 @@ export abstract class EditorInput extends Disposable implements IEditorInput {
     const next = status?.trim() ? status.trim().slice(0, 24) : undefined;
     if (this._status === next) return;
     this._status = next;
+    this._onDidChangeLabel.fire();
+  }
+
+  // ── Position: where the reader is, for an editor with pages ──
+
+  private _position: IEditorPosition | undefined;
+
+  get position(): IEditorPosition | undefined {
+    return this._position;
+  }
+
+  /** Set or clear where the reader is; heard by whoever lists open editors. The same place again is no change. */
+  setPosition(position: { page: number; pages: number } | undefined): void {
+    const next = editorPositionOf(position);
+    if (this._position?.page === next?.page && this._position?.pages === next?.pages) return;
+    this._position = next;
     this._onDidChangeLabel.fire();
   }
 

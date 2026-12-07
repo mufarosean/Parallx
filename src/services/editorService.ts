@@ -139,6 +139,8 @@ export class EditorService extends Disposable implements IEditorService {
           filePath: editor.uri?.scheme === 'file' ? editor.uri.fsPath : undefined,
           iconHtml: editor.iconHtml,
           status: editor.status,
+          // Only when the editor reports one: an editor with no pages has no position.
+          ...(editor.position ? { position: { page: editor.position.page, pages: editor.position.pages } } : {}),
         });
       }
     }
@@ -156,6 +158,18 @@ export class EditorService extends Disposable implements IEditorService {
       for (const editor of group.model.editors) {
         if (editor.id !== editorId) continue;
         (editor as { setStatus?: (s: string | undefined) => void }).setStatus?.(status);
+        found = true;
+      }
+    }
+    return found;
+  }
+
+  setEditorPosition(editorId: string, position: { page: number; pages: number } | undefined): boolean {
+    let found = false;
+    for (const group of this._editorPart.groups) {
+      for (const editor of group.model.editors) {
+        if (editor.id !== editorId) continue;
+        (editor as { setPosition?: (p: { page: number; pages: number } | undefined) => void }).setPosition?.(position);
         found = true;
       }
     }

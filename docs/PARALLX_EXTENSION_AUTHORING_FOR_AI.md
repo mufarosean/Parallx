@@ -341,12 +341,21 @@ api.editors.openFileEditor(uri, { pinned?, reveal?, side? })     // open a file 
 // applied once the file has loaded. side: true opens it beside the active editor (the group to
 // its right, split when there is none); a file already open is shown where it is
 api.editors.openEditors                                          // readonly array of descriptors: { id, name, description, isDirty, isActive, groupId,
-                                                                 //   isShowing, typeId, filePath?, status? }. isShowing: it is the editor in front in its
+                                                                 //   isShowing, typeId, filePath?, status?, position? }. position: { page, pages },
+                                                                 //   where the reader is, when the editor reports it. isShowing: it is the editor in front in its
                                                                  //   group (what a person sees there; one per group). filePath: the file it shows
 api.editors.onDidChangeOpenEditors(listener)                     // → IDisposable
 api.editors.setEditorStatus({ typeId, instanceId }, 'p. 214')    // → boolean. Your open editor's live word (up to 24 characters:
                                                                  //   "24 due", "3 of 12"), shown beside it where open editors are
                                                                  //   listed. Yours only; undefined clears it; false if it is not open.
+api.editors.setEditorPosition({ typeId, instanceId }, { page, pages })   // → boolean. Where the reader is in your open editor with pages;
+                                                                 //   it shows as the descriptor's position. Any editor may report one
+                                                                 //   (the PDF viewer does, as the pages turn), none must. Yours only.
+const bar = api.editors.createEditorBar(editorId, { label: 'Study session' })   // a bar over an open editor (any editor's id from
+                                                                 //   openEditors), above it while it is in front, hidden while another
+                                                                 //   tab is; undefined when it is not open. Fill bar.element with kit
+                                                                 //   controls. bar.onDidClose(fn) fires when that editor closes (the bar
+                                                                 //   is gone); bar.dispose() takes it away; your tool off takes it too.
 ```
 
 `instanceId` lets you open multiple panes of the same `typeId`. Same `typeId+instanceId` means the existing tab is focused, not duplicated. The id is namespaced per tool and type under the hood, so `'main'` is safe even though every other extension also uses `'main'` — you can never collide with (or be blocked by) another tool's tabs.
@@ -2095,7 +2104,7 @@ If any box is unchecked, fix the code before responding.
 ```
 api.commands.{registerCommand, executeCommand, getCommands}
 api.views.{registerViewProvider, setBadge}
-api.editors.{registerEditorProvider, openEditor, closeEditor, openFileEditor, setEditorStatus, openEditors, onDidChangeOpenEditors}
+api.editors.{registerEditorProvider, openEditor, closeEditor, openFileEditor, setEditorStatus, setEditorPosition, createEditorBar, openEditors, onDidChangeOpenEditors}
 api.places.{register, open, current, addressOf, setTrail, setTitle, onDidMove}   // a tool's screens; things through api.editors
 api.ui.{createPageHeader, markCurrent, bindPlaceLink, keepTabInside, …}        // the kit, Section 6.3
 api.window.{showInformationMessage, showWarningMessage, showErrorMessage, showInputBox, showQuickPick,

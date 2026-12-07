@@ -1585,6 +1585,21 @@ export interface OpenEditorDescriptor {
   readonly filePath?: string;
   /** Its live word ("p. 214", "24 due"), when its editor set one with `setEditorStatus`. */
   readonly status?: string;
+  /**
+   * Where the reader is: the page in front and how many there are, when the
+   * editor reports it (the PDF viewer does, as the pages turn; a tool's
+   * editor with `setEditorPosition`). An editor with no pages has none.
+   * A change fires `onDidChangeOpenEditors`.
+   */
+  readonly position?: { readonly page: number; readonly pages: number };
+}
+
+/** A bar placed over an open editor with `editors.createEditorBar`. */
+export interface EditorBar extends IDisposable {
+  /** The bar: a region named by your label. Fill it with kit controls (`ui.createButton`, `ui.createBlock`). */
+  readonly element: HTMLElement;
+  /** Fires once, when the editor it is over closes everywhere; the bar is gone by then. */
+  readonly onDidClose: Event<void>;
 }
 
 /**
@@ -1626,6 +1641,25 @@ export namespace editors {
    * Returns false when that editor is not open. Pass undefined to clear.
    */
   export function setEditorStatus(editor: string | { typeId: string; instanceId: string }, status: string | undefined): boolean;
+
+  /**
+   * Set or clear where the reader is in one of your own open editors that
+   * has pages ({ page, pages }, whole numbers from 1): it shows in its
+   * descriptor's `position`. Report it as the reader moves, not more than a
+   * few times a second. Returns false when that editor is not open.
+   */
+  export function setEditorPosition(editor: string | { typeId: string; instanceId: string }, position: { page: number; pages: number } | undefined): boolean;
+
+  /**
+   * Place a bar over an open editor (yours, another tool's or the core's, by
+   * the `id` of its descriptor in `openEditors`): a line above that editor,
+   * under its tab, shown while it is in front of its group and hidden while
+   * another tab is. For work that goes along with what is open (a session's
+   * timer over the paper being read). The bar goes when that editor closes
+   * everywhere (`onDidClose` fires), when you dispose it, and when your tool
+   * is turned off. Returns undefined when no editor with that id is open.
+   */
+  export function createEditorBar(editorId: string, options: { label: string }): EditorBar | undefined;
 
   /**
    * Update the display title for an already-open editor input by id.

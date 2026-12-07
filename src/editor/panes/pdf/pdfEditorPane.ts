@@ -55,6 +55,7 @@ import { SegmentedControl } from '../../../ui/segmentedControl.js';
 import { createBlock, declareControl } from '../../../ui/kit.js';
 import { takeFileReveal } from '../../fileReveal.js';
 import { PdfThumbnails } from './pdfThumbnails.js';
+import { createPositionReporter } from './pdfPosition.js';
 import { pageSource } from './pdfPassagePrompt.js';
 import { PdfOutline } from './pdfOutline.js';
 import { PdfSearchBar } from './pdfSearchBar.js';
@@ -124,6 +125,8 @@ export class PdfEditorPane extends EditorPane {
   private _scaleValue = 'page-fit';  // default fit mode
   private _resizeTimer: ReturnType<typeof setTimeout> | null = null;
   private _currentInput: PdfEditorInput | null = null;
+  /** The page reached, told to whoever lists open editors (the input's position): at once, then at most every 250 ms. */
+  private readonly _reportPosition = this._register(createPositionReporter((p) => this._currentInput?.setPosition(p)));
   private readonly _selectionOverlay = new PdfSelectionOverlay(() => this._viewerContainer ?? null);
   /** A link's page and quote applied to the document: the find that washes the quote, the frame round a cited table. */
   private readonly _linkReveal = this._register(new PdfLinkReveal({
@@ -641,6 +644,7 @@ export class PdfEditorPane extends EditorPane {
         this._updatePageLabel(pageNum);
         this._thumbs?.markActive(pageNum, this._thumbnailVisible);
         if (this._currentInput) this._currentInput.page = pageNum;
+        if (this._pdfDoc) this._reportPosition(pageNum, this._pdfDoc.numPages);
       });
 
       this._eventBus.on('scalechanging', (evt: any) => {
@@ -712,6 +716,8 @@ export class PdfEditorPane extends EditorPane {
         this._pdfViewer!.update();
         this._selectionOverlay.schedule();
         this._highlightStore.renderAll();
+        // Where the reader starts: page 1 fires no page change.
+        this._reportPosition(this._pdfViewer!.currentPageNumber || 1, this._pdfDoc?.numPages ?? 1);
 
         // A citation link that opened this file: its page and quote win over
         // the restored reading position. Not yet shown, the group's didShow
