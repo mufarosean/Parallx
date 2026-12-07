@@ -12,7 +12,13 @@ const ST_CSS_PLAN = `
 .st-views__item { border-radius: 0; }
 .st-views__item + .st-views__item { border-left: 1px solid var(--px-border); }
 .st-views__item[aria-current="page"] { font-weight: 600; background: var(--px-accent-faint); color: var(--px-accent-text); }
-@media (forced-colors: active) { .st-views__item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; } }
+/* The set clips what is outside its buttons, so a view's focus ring is drawn inside it, as the kit's segmented control draws its own. */
+.st-views__item:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: calc(-1 * var(--px-focus-width)); box-shadow: none; z-index: 1; }
+@media (forced-colors: active) {
+  .st-views__item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* Focus, inside too, in the text colour: told apart from the current view's Highlight. */
+  .st-views__item:focus-visible { outline: var(--px-focus-width) solid CanvasText; outline-offset: calc(-1 * var(--px-focus-width)); }
+}
 
 /* ── His own: a task he placed, said in words and by the pin, not by colour alone. ── */
 .st-home__mine { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--px-text-xs); color: var(--px-text-secondary); }

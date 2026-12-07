@@ -479,6 +479,59 @@ describe('his Questions database, a source of questions, one way in', () => {
     await expect(h.S.stCmdNewSubject({ name: 'Exam 7', questions: mine.id })).rejects.toThrow(/gone or in the Trash/);
     expect(h.all('SELECT id FROM st_subjects')).toEqual([]);
   });
+
+  // His database with a mapped answer and paper column, one question in it with a rubric Study made from its answer.
+  async function attached(h: ReturnType<typeof harness>) {
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7' });
+    const mack = await h.S.stPapersAdd(s.id, 'Mack (1994)');
+    const mine = h.person.database('My Exam 7 Questions', [{ name: 'Model Answer', type: 'text' }, { name: 'Paper', type: 'select', options: ['Mack (1994)'] }], [
+      { title: 'What is Mack\'s variance?', values: { 'Model Answer': 'A1', Paper: 'Mack (1994)' } },
+    ]);
+    expect(await h.S.stCmdAttachQuestions(s.id, mine.id)).toBe(true);
+    h.sql.prepare("UPDATE st_questions SET rubric_json = '[{\"point\":\"the variance\"}]', rubric_origin = 'ai'").run();
+    return { s, mack, mine };
+  }
+  const held = (h: ReturnType<typeof harness>) => h.all("SELECT stem, answer, rubric_json, rubric_origin, paper_id FROM st_questions WHERE provider_id NOT LIKE '%:gone' ORDER BY id");
+
+  it('a mapped column he renames is followed by its id: answers, rubrics and paper ties stay, a row added later is read through the renamed column, and the mapping keeps the new name', async () => {
+    const h = harness();
+    const { s, mack, mine } = await attached(h);
+    h.person.renameColumn(mine, 'Model Answer', 'Reference Answer');
+    h.person.renameColumn(mine, 'Paper', 'Reading');
+    await carry(h);
+    h.person.add(mine, 'And Clark?', { 'Reference Answer': 'A2', Reading: 'Mack (1994)' });
+    await carry(h);
+    expect(held(h)).toEqual([
+      { stem: 'What is Mack\'s variance?', answer: 'A1', rubric_json: '[{"point":"the variance"}]', rubric_origin: 'ai', paper_id: mack },
+      { stem: 'And Clark?', answer: 'A2', rubric_json: '[]', rubric_origin: '', paper_id: mack },
+    ]);
+    const mapping = JSON.parse(h.one('SELECT mapping_json FROM st_subjects WHERE id = ?', s.id).mapping_json);
+    expect([mapping.answer.name, mapping.unit.name]).toEqual(['Reference Answer', 'Reading']);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('a mapped column he deletes blanks nothing: the answers, rubrics and paper ties Study holds stay as they were', async () => {
+    const h = harness();
+    const { mack, mine } = await attached(h);
+    h.person.dropColumn(mine, 'Model Answer');
+    h.person.dropColumn(mine, 'Paper');
+    await carry(h);
+    expect(held(h)).toEqual([{ stem: 'What is Mack\'s variance?', answer: 'A1', rubric_json: '[{"point":"the variance"}]', rubric_origin: 'ai', paper_id: mack }]);
+  });
+
+  it('a role he set to Not used is not read, even from a column with its usual name', async () => {
+    const h = harness();
+    const mine = h.person.database('Old Questions', [{ name: 'Answer', type: 'text' }, { name: 'Tries', type: 'number' }], [
+      { title: 'What is Mack\'s variance?', values: { Answer: 'not this', Tries: 3 } },
+    ]);
+    const s = await h.S.stCmdNewSubject({ name: 'Exam 7', questions: mine.id, mapping: { answer: '', unit: '', attempts: 'Tries', correct: '', lastResult: '', lastAnswered: '' } });
+    expect(h.all('SELECT answer, attempts FROM st_questions WHERE provider_id = ?', `subject:${s.id}`)).toEqual([{ answer: '', attempts: 3 }]);
+    // Every role Not used, too: still his choice, not the usual names.
+    const other = h.person.database('Other Questions', [{ name: 'Answer', type: 'text' }], [{ title: 'And Clark?', values: { Answer: 'not this either' } }]);
+    const t = await h.S.stCmdNewSubject({ name: 'Exam 9', questions: other.id, mapping: { answer: '', unit: '', attempts: '', correct: '', lastResult: '', lastAnswered: '' } });
+    await carry(h);
+    expect(h.all('SELECT answer FROM st_questions WHERE provider_id = ?', `subject:${t.id}`)).toEqual([{ answer: '' }]);
+  });
 });
 
 describe('Export to a Database…, after he changed his papers', () => {
