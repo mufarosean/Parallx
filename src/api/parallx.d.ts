@@ -1259,6 +1259,58 @@ export interface ProgressWork {
 }
 
 /**
+ * The calendar seam, as the core takes it (src/services/calendarSources.ts).
+ * No namespace of its own: a tool reaches the live registry with
+ * `commands.executeCommand('calendar.getRegistry')`. A calendar tool
+ * registers a source; a tool with days of its own reads busy time and puts
+ * its days as entries (replace-all, by sourceId) under its owner id, shown
+ * while its opener is registered. The extension authoring guide (its
+ * calendar sources section) has the rules.
+ */
+export interface CalendarRegistry {
+  registerSource(source: CalendarSource): IDisposable;
+  hasSource(): boolean;
+  listBusy(fromMs: number, toMs: number): Promise<CalendarBusy[]>;
+  listCalendars(): Promise<{ id: string; name: string; color?: string; owner?: string }[]>;
+  putEntries(owner: string, entries: readonly CalendarEntry[]): Promise<void>;
+  registerOpener(owner: string, opener: { label: string; open(sourceId: string): Promise<boolean> }): IDisposable;
+  getOpener(owner: string): { label: string; open(sourceId: string): Promise<boolean> } | undefined;
+  listOpeners(): string[];
+  onDidChange(listener: () => void): IDisposable;
+}
+
+/** An event of the calendar; `owner` is set on another tool's entry. */
+export interface CalendarBusy {
+  readonly id: string;
+  readonly title: string;
+  readonly startAt: number;
+  readonly endAt: number;
+  readonly allDay: boolean;
+  readonly calendarId: string;
+  readonly owner?: string;
+}
+
+/** One of a tool's own days put in the calendar; `sourceId` is the tool's own key. */
+export interface CalendarEntry {
+  readonly sourceId: string;
+  readonly title: string;
+  readonly startAt: number;
+  readonly endAt: number;
+  readonly allDay?: boolean;
+  readonly description?: string;
+}
+
+/** A calendar tool, while it runs. */
+export interface CalendarSource {
+  readonly id: string;
+  readonly name: string;
+  listBusy(fromMs: number, toMs: number): Promise<readonly CalendarBusy[]>;
+  listCalendars(): Promise<readonly { id: string; name: string; color?: string; owner?: string }[]>;
+  putEntries(owner: string, label: string, entries: readonly CalendarEntry[]): Promise<void>;
+  onDidChange(listener: () => void): IDisposable;
+}
+
+/**
  * Alignment for status bar items.
  */
 export enum StatusBarAlignment {

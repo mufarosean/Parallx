@@ -111,6 +111,28 @@ async function stRecBreakRemove(breakId) {
 }
 
 /**
+ * Move Study's tasks off a break already on the plan (days off his calendar
+ * gives, 71-calendar.js): where stBreakMoves says, worked out again from the
+ * record as it is now, written with what Undo needs. His tasks stay. Returns
+ * how many moved (0 when the break is not there, or nothing would).
+ */
+async function stRecBreakMovesApply(planId, breakId, today = stPlanToday()) {
+  const plan = await stRecPlan(planId);
+  const b = plan ? plan.breaks.find((x) => String(x.id) === String(breakId)) : null;
+  if (!b) return 0;
+  const tasks = await stRecTasksBetween(plan.id);
+  const r = stBreakMoves(plan, tasks, b, today);
+  if (!r.moves.length) return 0;
+  const at = stNow() || 1;
+  await db.runAll([
+    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [plan.id, `The days off ${b.name || ''}`.trim(), JSON.stringify(stReplanSnapshot(tasks, r.moves, today)), at] },
+    ...r.moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })),
+  ]);
+  stRecordChanged('tasks');
+  return r.moves.length;
+}
+
+/**
  * What is wrong with a change to a plan's settings ({ exam, studyDays }),
  * in words; '' when nothing is. The exam must be after the start.
  */
@@ -126,7 +148,7 @@ function stPlanSettingsProblem(plan, change) {
 /**
  * Change a plan's settings after it is made: its exam date (`exam`), the
  * hours of each day of the week (`studyDays`: weekday → hours, a day left
- * out has none), its name. No task moves: the spare hours follow, and
+ * out has none), its name, the calendar read as time off (`timeoffSource`). No task moves: the spare hours follow, and
  * Replan… moves what no longer fits when he asks. Returns '' when done, else
  * what is wrong in words.
  */
@@ -142,6 +164,8 @@ async function stRecPlanSet(planId, change = {}) {
     set.push('study_days_json = ?', 'hours_week = ?');
     params.push(stJsonCol(week, '{}'), stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)));
   }
+  // The calendar whose all-day events are his time off ('' for none).
+  if ('timeoffSource' in change) { set.push('timeoff_source = ?'); params.push(String(change.timeoffSource || '')); }
   if ('name' in change && String(change.name || '').trim()) { set.push('name = ?'); params.push(String(change.name).replace(/\s+/g, ' ').trim()); }
   if (!set.length) return '';
   await db.run(`UPDATE st_plans SET ${set.join(', ')} WHERE id = ?`, [...params, plan.id]);

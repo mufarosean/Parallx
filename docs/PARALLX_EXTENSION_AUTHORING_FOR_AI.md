@@ -708,6 +708,32 @@ context.subscriptions.push(registry.register({
 
 A reader's door on one of its things (Study's paper, on Papers and on Home) is any provider with a group of that thing's: its groups the reader matches by name, and those the person tied to it by hand (Study keeps its ties in its own table). The door is labelled with your `displayName` and goes when your provider goes. Three more kinds of `work.what` come from a door, and need no `workKinds`: `'items'` (show these groups' items your own way: Flashcards studies a tag's cards, Worksheets' Recipes shows a paper's recipes in its Problem Bank), `'new'` (make a new piece of work on these groups and keep it as theirs: Worksheets starts a quiz on the paper) and `'saved'` (open, where it was left, the thing your `saved` listed under `work.id`). A door asks `'items'` first, then `'new'`, then the first kind your `workKinds` names; resolve false to whatever you have no such view for. `figure(groups)` is the door's figure: a few words of yours that say how much there is ("2 due · 1 new of 4", "2 recipes"); a reader shows it as it is and counts nothing from it; without it the reader says how many items are good of the total. `saved(groups)` is what you keep by name for those groups and open one at a time (a quiz saved to one paper): `id` your own, `label` its name as a person reads it, `done` when it is finished; a reader lists the ones not done beside the door, each opening with `openWork({ what: 'saved', id, groups })`. Both are asked only for groups of the thing the door is on, and a reader waits a few seconds at most. Worksheets registers a second provider, `worksheets.recipes` ("Recipes", grouped by the paper a recipe belongs to); Flashcards answers `'items'` and `'cards'` over a tag's or a deck's cards.
 
+### 4.11c2 Calendar sources (a core seam, through a command)
+
+The person's calendar, offered to any tool that plans days, with neither side
+naming the other (`src/services/calendarSources.ts`). A calendar tool
+registers a **source** while it runs; a tool with days of its own reads the
+calendar's busy time and puts its days in it as **entries**, under its own
+owner id, with an **opener** for them:
+
+```js
+const cal = await api.commands.executeCommand('calendar.getRegistry');
+// { registerSource, hasSource, listBusy, listCalendars, putEntries, registerOpener, getOpener, listOpeners, onDidChange }
+const OWNER = 'my-publisher.my-ext';
+context.subscriptions.push(cal.registerOpener(OWNER, {
+  label: 'My Tool',                                  // "Open in My Tool" on one of your entries
+  async open(sourceId) { … return true; },           // show that day of yours; false when you could not
+}));
+await cal.putEntries(OWNER, [                        // your WHOLE set, every time: matched by sourceId, never doubled
+  { sourceId: '2027-01-12', title: 'Revision: Mack', startAt, endAt, allDay: true, description: 'Read pages 1 to 10' },
+]);
+const busy = await cal.listBusy(fromMs, toMs);       // [{ id, title, startAt, endAt, allDay, calendarId, owner? }]
+const calendars = await cal.listCalendars();         // [{ id, name, color?, owner? }]
+context.subscriptions.push(cal.onDidChange(() => { … read again … }));
+```
+
+`hasSource()` is false while no calendar tool runs: show no calendar choice then, and read nothing; `onDidChange` fires when one comes or goes, when an opener comes or goes, and when the calendar's events change. `listBusy` returns every event over the stretch, an entry of a tool marked with its `owner`: skip your own (`owner === OWNER`) so your days are never read back as busy. An all-day event starts at the local midnight of its first day; one that ends at a midnight ends the day before. `putEntries` replaces everything you put before; the registry keeps your last set and hands it to a calendar that comes later, so put whenever your days change (compare with what you put last, and skip when nothing did). Your entries show only while your opener is registered: turned off, your subscriptions dispose it, the calendar drops your entries from its views at once, and turned on again you register and put again. The calendar keeps them apart from what it syncs (an entry is never pushed to a remote calendar). A calendar tool implements `{ id, name, listBusy(fromMs, toMs), listCalendars(), putEntries(owner, label, entries), onDidChange(listener) }` and passes it to `registerSource`. Planner is the source today; Study reads a calendar he chooses as time off and writes its study days.
+
 ### 4.11d `api.work`: time worked, and work providers
 
 Two things the core owns so every tool counts time one way and no tool reads

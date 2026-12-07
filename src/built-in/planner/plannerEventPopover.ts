@@ -14,6 +14,14 @@ import { WEEKDAY_NAMES, autoGrow, buildColorSwatches, el, eventCalendarItems, fo
 import type { PlannerEditorPane } from './plannerEditorProvider.js';
 import { plannerEntryOpener } from './plannerCalendarSource.js';
 
+/** How the event dialog open now closes; null when none is open. */
+let openPopoverClose: (() => void) | null = null;
+
+/** Close the event dialog, if one is open, as Cancel does (a command that leaves Planner runs it first). */
+export function closePlannerEventPopover(): void {
+  openPopoverClose?.();
+}
+
 export class PlannerEventPopover {
   constructor(private readonly _pane: PlannerEditorPane) {}
 
@@ -116,7 +124,9 @@ export class PlannerEventPopover {
       // Back to the opener (or the same control drawn again), else the page's title: the keys never fall to nothing.
       this._pane.returnFocus(returnFocus);
       pendingGhost?.remove();
+      if (openPopoverClose === close) openPopoverClose = null;
     };
+    openPopoverClose = close;
 
     const overlay = el('div', 'planner-popover-overlay');
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
@@ -251,11 +261,10 @@ export class PlannerEventPopover {
     }
     // Another tool's day (put through the core's calendar seam) opens where it lives, while that tool runs.
     const opener = event ? plannerEntryOpener(event) : null;
-    if (opener) {
+    if (event && opener) {
       createButton(foot, {
-        id: 'planner.event.openIn', label: `Open in ${opener.label}`, kind: 'secondary',
-        title: `Show this day in ${opener.label}.`,
-        onClick: () => { close(); void opener.open().catch(() => false); },
+        id: 'planner.event.openIn', label: `Open in ${opener.label}`, icon: 'external-link', kind: 'secondary',
+        title: `Show this day in ${opener.label}.`, command: 'planner.openEntry', args: [event.id],
       });
     }
     foot.appendChild(el('span', 'planner-popover__spacer'));

@@ -13,7 +13,7 @@
 
 import type { IDisposable } from '../../platform/lifecycle.js';
 import { calendarRegistry, type ICalendarRegistry, type ICalendarSource } from '../../services/calendarSources.js';
-import { entryCalendarOwner, entryOwnerOf, type PlannerDataService } from './plannerDataService.js';
+import { entryCalendarOwner, entryOwnerOf, type PlannerDataWithEntries } from './plannerEntries.js';
 import type { PlannerEvent } from './plannerTypes.js';
 
 /** The tool that put an event in Planner, or null for Planner's own and synced events. */
@@ -31,7 +31,7 @@ export function plannerEntryOpener(ev: Pick<PlannerEvent, 'sourceProvider' | 'so
 }
 
 /** Register Planner's data as a calendar source; the disposable takes it out and shows every entry again. */
-export function registerPlannerCalendarSource(data: PlannerDataService, registry: ICalendarRegistry = calendarRegistry): IDisposable {
+export function registerPlannerCalendarSource(data: PlannerDataWithEntries, registry: ICalendarRegistry = calendarRegistry): IDisposable {
   const source: ICalendarSource = {
     id: 'parallx.planner',
     name: 'Planner',

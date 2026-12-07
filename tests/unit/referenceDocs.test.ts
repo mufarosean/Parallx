@@ -11,6 +11,7 @@ import { resolve } from 'path';
 import * as manifests from '../../src/workbench/builtinManifests.js';
 import type { IToolManifest } from '../../src/tools/toolManifest.js';
 import type { CommandDescriptor } from '../../src/commands/commandTypes.js';
+import * as calendarCommands from '../../src/commands/calendarCommands.js';
 import * as diagnosticsCommands from '../../src/commands/diagnosticsCommands.js';
 import * as doclingCommands from '../../src/commands/doclingCommands.js';
 import * as editorCommands from '../../src/commands/editorCommands.js';
@@ -33,6 +34,7 @@ const OUT = resolve(ROOT, 'docs/reference');
 
 /** The core command modules, by file name; the test below keeps this list complete. */
 const COMMAND_MODULES: Record<string, Record<string, unknown>> = {
+  'calendarCommands.ts': calendarCommands,
   'diagnosticsCommands.ts': diagnosticsCommands,
   'doclingCommands.ts': doclingCommands,
   'editorCommands.ts': editorCommands,

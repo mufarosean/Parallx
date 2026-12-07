@@ -11,7 +11,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { PlannerDataService } from '../../../src/built-in/planner/plannerDataService.js';
+import { PlannerDataWithEntries } from '../../../src/built-in/planner/plannerEntries.js';
 import { registerPlannerCalendarSource, plannerEntryOwner } from '../../../src/built-in/planner/plannerCalendarSource.js';
 import { createCalendarRegistry } from '../../../src/services/calendarSources.js';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -23,7 +23,7 @@ function harness() {
   const sql = new DatabaseSync(':memory:');
   for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) sql.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
   const wrap = (fn: () => object) => { try { return { error: null, ...fn() }; } catch (e: any) { return { error: { code: 'E', message: e.message } }; } };
-  const data = new PlannerDataService();
+  const data = new PlannerDataWithEntries();
   data.attachDatabase({
     get: async (q: string, p: unknown[] = []) => wrap(() => ({ row: sql.prepare(q).get(...(p as any[])) ?? null })),
     all: async (q: string, p: unknown[] = []) => wrap(() => ({ rows: sql.prepare(q).all(...(p as any[])) })),

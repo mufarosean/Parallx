@@ -178,7 +178,8 @@ async function renderPlan(host, route, ctx) {
   for (const n of [empty, main, undoHost, none, formHost]) n.hidden = true;
 
   let today = stPlanToday();
-  let shown = '';
+  // A day asked for (a study day opened from the calendar), else today.
+  let shown = stPlanDateOf(String((route && route.date) || '')) || '';
   /** The weeks open (by number); this week to begin with. */
   let open = null;
   let secs = new Map();
@@ -241,8 +242,9 @@ async function renderPlan(host, route, ctx) {
     if (held) { const b = setHost.querySelector(`[data-px-id="${held}"]`) || setHost.querySelector('button'); if (b) b.focus(); }
   };
 
-  const drawBreaks = () => {
-    const held = breaksHost.contains(document.activeElement);
+  /** Time off: his breaks (Remove), and the days off his calendar gives (from it, removed there; Move Its Tasks… when Study's tasks are on them). `moving`: break id → how many of Study's tasks would move. */
+  const drawBreaks = (moving) => {
+    const held = breaksHost.contains(document.activeElement) ? (document.activeElement.getAttribute('data-px-id') || '') : '';
     breaksHost.replaceChildren();
     block(breaksHost, 'st-plan__grouph', { text: 'Time off', attrs: { role: 'heading', 'aria-level': '2' } });
     const ul = block(breaksHost, 'st-plan__lines', { attrs: { role: 'list' } });
@@ -251,11 +253,20 @@ async function renderPlan(host, route, ctx) {
       const li = block(ul, 'st-plan__line', { attrs: { role: 'listitem' } });
       block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
+      if (b.source === 'calendar') {
+        block(li, 'st-plan__linewords', { tag: 'span', text: stCalBreakWords(b) });
+        const n = moving.get(b.id) || 0;
+        if (n) {
+          const mv = ui.createButton(li, { id: `study.plan.moveBreakTasks.${b.sourceRef}`, label: 'Move Its Tasks…', icon: 'calendar-check', kind: 'ghost', size: 'sm', title: `Show where Study's ${n === 1 ? 'task' : `${n} tasks`} on these days would go, then decide. Yours stay.`, command: 'study.plan.moveBreakTasks', args: [{ planId: data.plan.id, breakId: b.id }] });
+          mv.setAttribute('aria-label', `Move the tasks of ${b.name || 'the days off'}…`);
+        }
+        continue;
+      }
       const rm = ui.createButton(li, { id: `study.plan.removeBreak.${b.id}`, label: 'Remove', icon: 'trash-2', kind: 'ghost', size: 'sm', title: `Take the break ${b.name || ''} off the plan. Its days have their hours again.`.replace(/\s+/g, ' '), command: 'study.plan.removeBreak', args: [b.id] });
       rm.setAttribute('aria-label', `Remove break: ${b.name || stBreakSpanWords(b.start, b.end)}`);
     }
     ui.createButton(breaksHost, { id: 'study.plan.addBreak', label: 'Add Break…', icon: 'calendar-off', kind: 'ghost', size: 'sm', title: 'Days you will not study: a trip, a holiday. Shows what it would move before anything is saved.', command: 'study.plan.addBreak', args: [{ planId: data.plan.id, date: shown }] });
-    if (held && !breaksHost.contains(document.activeElement)) { const b = breaksHost.querySelector('button'); if (b) b.focus(); }
+    if (held && !breaksHost.contains(document.activeElement)) { const b = breaksHost.querySelector(`[data-px-id="${held}"]`) || breaksHost.querySelector('button'); if (b) b.focus(); }
   };
 
   const buildWeeks = (groups) => {
@@ -338,7 +349,7 @@ async function renderPlan(host, route, ctx) {
     const planned = tasks.filter((t) => !stDayTaskDone(t)).reduce((a, t) => a + stDayMinutesOf(t), 0);
     const mine = !refusal && own ? [own.off ? 'Off by you' : own.hours !== null && own.hours !== undefined ? 'Hours set by you' : ''] : [];
     const words = refusal ? [shown === today ? 'Today' : '', shown === plan.exam ? 'The exam' : 'Not a day of the plan'].filter(Boolean).join(' · ')
-      : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
+      : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}${stCalBreakOnWords(plan, shown)}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
     // The day shown is in the key: buildDay makes its fields afresh for each day, empty until filled here.
     part('dayvals', [shown, eff.hours, eff.off, words, !refusal], () => {
       tools.words.textContent = words;
@@ -368,7 +379,9 @@ async function renderPlan(host, route, ctx) {
     part('undo', data.undo, () => drawUndo(data.undo));
     const spare = stPlanSpare(plan, data.tasks, today);
     part('spare', [plan.id, spare], () => drawSpare(spare));
-    part('breaks', [plan.breaks, shown], drawBreaks);
+    // A day off from the calendar moves nothing by itself: what would move is counted, and shown when he asks.
+    const moving = new Map(plan.breaks.filter((b) => b.source === 'calendar').map((b) => [b.id, stBreakMoves(plan, data.tasks, b, today).moves.length]));
+    part('breaks', [plan.breaks, shown, [...moving]], () => drawBreaks(moving));
     const groups = stPlanWeekGroups(plan, data.tasks, today, paperName);
     part('weeks', [plan.id, groups.map((g) => [g.heading, g.weeks.map((w) => [w.n, w.monday])])], () => { for (const k of [...keys.keys()]) if (/^(week|strip):/.test(k) || k === 'day') keys.delete(k); buildWeeks(groups); });
     for (const g of groups) for (const w of g.weeks) drawWeek(w);
