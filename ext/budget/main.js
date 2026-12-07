@@ -1806,7 +1806,8 @@ async function openTxEditor(api, opts = {}) {
   // on that account as money in, with no From).
   const acctOptions = [{ value: '', label: 'No account' }].concat(accounts.map(a => ({ value: a.id, label: a.display_name || defaultAccountName(a.kind, a.last_four) })));
   const storedIn = row?.tx_type === 'transfer' && (Number(row.amount_cents) || 0) < 0 && !row.counter_account_id;
-  const acctSel = makeDropdown(acctOptions, storedIn ? '' : (row?.account_id || ''));
+  const acctSel = makeDropdown(acctOptions, row?.account_id || '');
+  const fromSel = makeDropdown(acctOptions, storedIn ? '' : (row?.account_id || ''));
   const toSel = makeDropdown(acctOptions, storedIn ? (row?.account_id || '') : (row?.counter_account_id || ''));
 
   // Declared before typeSel so the type handler can re-scope it without a forward
@@ -1846,16 +1847,25 @@ async function openTxEditor(api, opts = {}) {
   const row2 = document.createElement('div'); row2.className = 'budget-field-row';
   row2.appendChild(field('Type', typeSel));
   const acctField = field('Account', acctSel);
+  const fromField = field('From account', fromSel);
   row2.appendChild(acctField);
+  row2.appendChild(fromField);
   form.appendChild(row2);
   const toField = field('To account', toSel);
   form.appendChild(toField);
-  // Only a transfer has two ends: the account field reads "From account" and
-  // "To account" appears; for any other type there is one "Account".
+  // Only a transfer has two ends: "From account" and "To account" replace the
+  // one "Account". Each is its own field, so what a screen reader announces is
+  // always what is shown; the account carries over when the type changes.
+  let shownTransfer = initialType === 'transfer';
   function showTransferEnds(txType) {
     const transfer = txType === 'transfer';
-    const label = acctField.querySelector('.budget-field-label');
-    if (label) label.textContent = transfer ? 'From account' : 'Account';
+    if (transfer !== shownTransfer) {
+      if (transfer && !fromSel.value && !toSel.value) fromSel.value = acctSel.value;
+      if (!transfer) acctSel.value = fromSel.value || toSel.value || acctSel.value;
+      shownTransfer = transfer;
+    }
+    acctField.style.display = transfer ? 'none' : '';
+    fromField.style.display = transfer ? '' : 'none';
     toField.style.display = transfer ? '' : 'none';
   }
   showTransferEnds(initialType);
@@ -1915,10 +1925,13 @@ async function openTxEditor(api, opts = {}) {
       // To, money in on that account.
       const toId = toSel.value || null;
       const size = Math.abs(dollarsToCents(amt));
+      accountId = fromSel.value || null;
       if (accountId) { counterId = toId && toId !== accountId ? toId : null; cents = size; }
       else if (toId) { accountId = toId; cents = -size; }
     }
-    const notes = [notesInput.value.trim(), ...systemTags].filter(Boolean).join(' ') || null;
+    // A tag asking for an account no longer holds once one is chosen.
+    const stillTrue = (t) => !((t === TX_TAG_NO_FROM && (txType !== 'transfer' || fromSel.value)) || (t === TX_TAG_NO_ACCOUNT && accountId));
+    const notes = [notesInput.value.trim(), ...systemTags.filter(stillTrue)].filter(Boolean).join(' ') || null;
     const status = forceStatus || statusSel.value || 'confirmed';
     const now = new Date().toISOString();
     const categoryChanged = (categoryId !== (row?.category_id || null));
@@ -1975,6 +1988,9 @@ const TX_NOTE_TAG = new RegExp([
   String.raw`\[transfer: account it came from not named\]`,
   String.raw`\[account: not named in the email\]`,
 ].join('|'), 'g');
+// Written by ledger-import.js; once the editor names the account, the tag no longer holds.
+const TX_TAG_NO_FROM = '[transfer: account it came from not named]';
+const TX_TAG_NO_ACCOUNT = '[account: not named in the email]';
 function splitTxNotes(notes) {
   const text = String(notes || '');
   const tags = text.match(TX_NOTE_TAG) || [];
@@ -2386,7 +2402,7 @@ function reviewReason(r) {
   const notes = r.notes || '';
   const merchant = r.merchant || 'the payee';
   if (reviewDuplicateOf(notes)) {
-    return { tag: 'Possible duplicate', why: 'The same amount and payee is already in the ledger within two days, from a different email.' };
+    return { tag: 'Possible duplicate', why: 'The same amount and payee is already in the ledger within two days (for a transfer, the same sum between the same accounts).' };
   }
   if (/\[cross-check:/.test(notes)) {
     if (/payee looks external/.test(notes)) {
@@ -2400,6 +2416,12 @@ function reviewReason(r) {
       return { tag: 'No payee', why: 'The email did not name who was paid, so the type could not be checked.' };
     }
     return { tag: 'Did not add up', why: 'The type and the amount did not agree when the sync checked them.' };
+  }
+  if (notes.includes(TX_TAG_NO_FROM)) {
+    return { tag: 'Transfer from where?', why: 'The email named the account the money went into, not the one it came from. Open it and choose From account, or confirm it as money in.' };
+  }
+  if (notes.includes(TX_TAG_NO_ACCOUNT)) {
+    return { tag: 'Which account?', why: 'The email did not name the account, and you have more than one of its kind. Open it and choose the account.' };
   }
   if (r.ai_confidence === 'low') {
     return { tag: 'AI unsure', why: 'The AI was not sure what this is, so it was not counted yet.' };
@@ -7386,7 +7408,7 @@ async function budgetSync(api, opts = {}) {
             // The same payee spelled two ways ("SQ *BLUE BOTTLE #123", "Blue
             // Bottle"), and two lines of one email, count as the same charge;
             // with no payee, the same account does.
-            const dupe = await findImportDuplicate(db, cents, item.merchant, item.transaction_date, accountId);
+            const dupe = await findImportDuplicate(db, cents, item.merchant, item.transaction_date, accountId, txType === 'transfer' ? { counterId: placed.counterId } : null);
             if (dupe) counts.duplicates++;
             const insertStatus = (item.confidence === 'low' || crossFail || dupe || placed.review) ? 'review' : 'confirmed';
             const reasons = [];
@@ -9001,6 +9023,7 @@ export const __testables = {
   /** Test seam: the database bridge, so a tool function runs against a fake. */
   __setDbBridge: (bridge) => { _dbBridge = bridge; },
   budgetToolQueryTransactions,
+  openTxEditor,
   budgetToolRenameCategory,
   budgetToolDeleteCategory,
   budgetToolCreateCategorizationRule,

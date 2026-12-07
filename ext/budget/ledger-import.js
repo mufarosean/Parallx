@@ -20,7 +20,7 @@ export function addDays(ymd, days) {
 
 // A statement-style alert can describe last month; a scheduled payment can be
 // announced a few days ahead. Anything further from its email (a year typed
-// as 2326, 2026-02-30, a date from another email) takes the email's own date,
+// as 2326, a February 30, a date from another email) takes the email's own date,
 // and `misread` says what was read so the row can carry it.
 const EMAIL_DATE_DAYS_BEFORE = 45;
 const EMAIL_DATE_DAYS_AFTER = 3;
@@ -87,9 +87,27 @@ const payeeKey = (m) => (m ? (normalizeMerchant(m) || String(m).trim().toLowerCa
 /**
  * An earlier row that is likely the same money: the same amount within two
  * days, and the same payee once spelling is set aside (rows from the same
- * email included); with no payee, the same account. Returns { id } or null.
+ * email included); with no payee, the same account. A transfer is matched by
+ * its ends instead: one move between your accounts often arrives twice, as
+ * "sent" from one and "received" by the other, signed and named differently
+ * on each, so any earlier transfer of the same size within two days that
+ * touches one of the same accounts is it. Returns { id } or null.
  */
-export async function findImportDuplicate(db, cents, merchant, dateYmd, accountId) {
+export async function findImportDuplicate(db, cents, merchant, dateYmd, accountId, transfer = null) {
+  if (transfer) {
+    const ends = [accountId, transfer.counterId].filter(Boolean);
+    if (!ends.length) return null;
+    const marks = ends.map(() => '?').join(',');
+    const hit = await db.get(
+      `SELECT id FROM transactions
+        WHERE tx_type='transfer' AND ABS(amount_cents)=? AND status IN ('confirmed','review')
+          AND ABS(julianday(transaction_date) - julianday(?)) <= 2
+          AND (account_id IN (${marks}) OR counter_account_id IN (${marks}))
+        ORDER BY created_at, rowid LIMIT 1`,
+      [Math.abs(cents), dateYmd, ...ends, ...ends],
+    ).catch(() => null);
+    return hit ? { id: hit.id } : null;
+  }
   const key = payeeKey(merchant);
   if (!key && !accountId) return null;
   const rows = await db.all(

@@ -18,8 +18,9 @@
 --      account, amount, date and payee, every one after the first goes back to
 --      Review as [possible duplicate of <first>]. Nothing is deleted.
 --
--- Rows the owner changed by hand (user_overridden = 1) and rows with no email
--- are never touched.
+-- Rows the owner changed by hand (user_overridden = 1) are never touched. A
+-- row with no email (typed or from a CSV) keeps its date, but can still be
+-- found to be a copy of another row.
 
 ALTER TABLE transactions ADD COLUMN counter_account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS tx_counter_account_idx ON transactions(counter_account_id);
