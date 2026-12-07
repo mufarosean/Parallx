@@ -3510,21 +3510,25 @@ before the build).
 6 ok, 32 failing).
 - What he gets. Start on a task opens its material with a Study bar
   over it: the task, a timer ("8:42 of 90 min") on the core's clock
-  that stops when he is idle and says so, Pause/Resume, the page
-  reached (a reading) or "1 of 3 problems" (counted from what the tools
+  that stops when he is idle and says so, Pause/Resume, the page in
+  front ("Page 9") for a reading or "1 of 3 problems" (counted from what the tools
   that are on report as work, by kind, no tool named), Stop and Done.
-  Reaching the task's last page, or its count of problems, ticks it
-  with the real minutes and shows Undo ("Ticked when you reached the
+  Reaching a reading's last page after reading towards it, or its count
+  of problems or cards when it has one, ticks it with the real minutes and shows Undo ("Ticked when you reached the
   end."); Done does the same; Stop leaves the task on its day. Start
   again opens a reading where he stopped, when that lies within the
   task's pages; the page reached is kept per file and never lowered.
-  Closing the material's tab ends the session; switching tabs only
-  stops the clock. A ticked task's minutes count once in the work log:
+  Closing the material's tab ends the session; switching tabs hides
+  the bar and stops the clock, and the session goes on (the clock also
+  stops while the window is hidden or the bar is paused). A ticked task's minutes count once in the work log:
   against the tool's own time of the same kind on that paper and day,
   the day keeps the larger, not the sum (as reading already did).
   Turning Study off removes the bar at once; the PDF stays open. Home:
   a row's Start opens a session; the task menu's Open opens the
-  material only.
+  material only (in code; no test or probe presses Open). The command
+  "Open What a Task Works On" now starts a session when called with no
+  other word, and the Start button's tooltip still says only "Open
+  what … works on".
 - The seams. An open editor can report `position {page, pages}`; the
   PDF reports its own (at most every 250 ms); a tool sets it on its own
   editors with `api.editors.setEditorPosition`. `api.editors.
@@ -3532,20 +3536,24 @@ before the build).
   editor, shown while that editor is in front, gone when it closes or
   the tool goes; focus inside a bar that goes moves to the editor. Both
   name no tool; typed in parallx.d.ts and in the authoring guide §4.3.
-- How it was checked. A final run by an independent verifier on the
-  app built from `c3f7c8e0` (logs in the session's scratchpad, not
-  committed): Start 38 of 38, Planner 37 of 37, doors 28 of 28, Papers
+- How it was checked. A final run reported by an independent verifier
+  on the app built from `c3f7c8e0` (its logs are in the session's
+  scratchpad and were not committed, so no commit backs these counts): Start 38 of 38, Planner 37 of 37, doors 28 of 28, Papers
   52 of 52, Plan 86 of 86, Home 49 of 49, intake 14 of 14, Home keys 0
   problems, the progress seam 19 ok, the header 36 ok, walk phases 6
   and 8 8 of 8 (5 of 8 once on `3aa46b64`: Study… not found in a
   paper's menu by mouse; not reproduced after), touch drags all ok.
   The full keyboard audit (637 screens, dark and light, 70 minutes,
   with new screens for the Study bar and Plan Settings with a
-  calendar, both 0): one trap on Plan's Replan… dialog when it has
+  calendar, 0 in a filtered run, `01cb189a`): one trap on Plan's Replan… dialog when it has
   nothing to move (its one control, Close, keeps focus; the seed no
   longer gives it tasks to move, so the preview is not audited), and
   three in other tools (below). Typecheck, build, the full unit suite
-  (812 files). Three reviewers who did not see the build, then a
+  on `c3f7c8e0` (815 files: 812 passed, 3 skipped). Covered by unit
+  tests only, not by the acceptance probe: Start again at the page
+  reached and never lowering it, a tick by count, netting against a
+  tool, Home's Open, focus moving to the editor when a bar goes;
+  `setEditorPosition`'s own-editors-only rule has no test. Three reviewers who did not see the build, then a
   skeptic: no modularity breach; three findings that mattered fixed in
   `c3f7c8e0` (a ticked problems or cards task counted its time twice;
   Start again went back to the task's first page and lowered the page
@@ -3557,7 +3565,7 @@ before the build).
   button, `7737c181`); a tick's own toast was taken for an offer to
   finish, and the run crossed midnight when started late in the
   evening (`409a9d0a`). Its S1.1 read page 1 once before the jump to
-  page 3 (once in six runs; left).
+  page 3 (once in six runs, by the verifier's account; left).
 - Decided, his to overrule. Reaching the end ticks the task itself,
   with Undo (his pick 2A), rather than asking; stopping early leaves
   the task where it is (the later rule: nothing moves on its own), not
