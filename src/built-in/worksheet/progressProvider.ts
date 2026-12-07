@@ -136,11 +136,11 @@ export function worksheetSavedQuizzes(quizzes: readonly WorksheetQuizRow[], item
     return papers.length > 0 && papers.every((paper) => !!paper && wanted.has(paper));
   });
   const named = new Map<string, number>();
-  for (const q of mine) named.set(q.name || 'Quiz', (named.get(q.name || 'Quiz') ?? 0) + 1);
+  for (const q of mine) if (q.finishedAt == null) named.set(q.name || 'Quiz', (named.get(q.name || 'Quiz') ?? 0) + 1);
   return mine.map((q) => {
     const label = q.name || 'Quiz';
     const n = q.itemIds?.length ?? 0;
-    const bits = [n && q.position != null ? `${Math.min(n, Math.max(0, q.position) + 1)} of ${n}` : '', (named.get(label) ?? 0) > 1 && q.startedAt ? `started ${started(q.startedAt)}` : ''].filter(Boolean);
+    const bits = [n && q.position != null ? `${Math.min(n, Math.max(0, q.position) + 1)} of ${n}` : '', q.finishedAt == null && (named.get(label) ?? 0) > 1 && q.startedAt ? `started ${started(q.startedAt)}` : ''].filter(Boolean);
     return { id: q.id, label, ...(bits.length ? { detail: bits.join(', ') } : {}), done: q.finishedAt != null };
   });
 }

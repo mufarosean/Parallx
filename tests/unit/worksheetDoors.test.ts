@@ -88,6 +88,15 @@ describe('a quiz saved to one paper', () => {
     expect(p.newLabel).toBe('New Quiz');
   });
 
+  it('adds no start time to an open quiz whose only namesake is finished', () => {
+    const rows = [
+      { id: 'a', name: 'Mack (1994)', paper: 'mack1994', itemIds: [1, 2, 3, 4], finishedAt: 5000, position: 3, startedAt: 1000 },
+      { id: 'b', name: 'Mack (1994)', paper: 'mack1994', itemIds: [1, 2, 3, 4], finishedAt: null, position: 0, startedAt: 2000 },
+    ];
+    const open = worksheetSavedQuizzes(rows, bank, ['mack1994'], (t: number) => `day ${t / 1000}`).find((q) => q.id === 'b');
+    expect(open).toEqual({ id: 'b', label: 'Mack (1994)', detail: '1 of 4', done: false });
+  });
+
   it('says how many of a paper\'s problems are rated, in its own words', async () => {
     const p = worksheetProgressProvider({ listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {} });
     expect(await p.figure!(['mack1994'])).toBe('2 of 4 rated');

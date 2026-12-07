@@ -1229,7 +1229,9 @@ export interface ProgressProvider {
   /** How much of these groups there is, in the tool's own words ("2 due · 1 new of 4"); '' for nothing to say. */
   figure?(groups: readonly string[]): Promise<string>;
   /** What the tool keeps by name for these groups (a quiz saved to one paper), each opened by openWork({ what: 'saved', id }). */
-  saved?(groups: readonly string[]): Promise<{ id: string; label: string; done: boolean }[]>;
+  saved?(groups: readonly string[]): Promise<{ id: string; label: string; detail?: string; done: boolean }[]>;
+  /** The action, in your words and Title Case, that starts something new on a door's groups (openWork({ what: 'new' })): "New Quiz". */
+  readonly newLabel?: string;
 }
 
 /** One group of a provider's items with its counts; the rest is `total` minus the three. */
