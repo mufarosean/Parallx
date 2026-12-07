@@ -716,8 +716,10 @@ export class PdfEditorPane extends EditorPane {
         this._pdfViewer!.update();
         this._selectionOverlay.schedule();
         this._highlightStore.renderAll();
-        // Where the reader starts: page 1 fires no page change.
-        this._reportPosition(this._pdfViewer!.currentPageNumber || 1, this._pdfDoc?.numPages ?? 1);
+        // Where the reader starts (page 1 fires no page change): the page restored, which a
+        // view state may still be scrolling to, so not the viewer's page of this moment.
+        const pages = this._pdfDoc?.numPages ?? 1;
+        this._reportPosition(Math.min(Math.max(1, Math.floor(Number(restoredPage)) || 1), pages), pages);
 
         // A citation link that opened this file: its page and quote win over
         // the restored reading position. Not yet shown, the group's didShow

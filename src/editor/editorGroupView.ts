@@ -529,8 +529,10 @@ export class EditorGroupView extends Disposable implements IGridView {
   // ─── Model Change Handler ──────────────────────────────────────────────
 
   private async _onModelChange(e: EditorModelChangeEvent): Promise<void> {
-    // The bars follow the editor in front at once, before its pane is built.
-    this._renderBars();
+    // The bars follow the editor in front. On a tab switch only once the new
+    // pane is in front: laid out again while it is going, a pane hidden next
+    // (a PDF) re-fitted itself hidden and lost its page.
+    if (e.kind !== EditorGroupChangeKind.EditorActive) this._renderBars();
     switch (e.kind) {
       case EditorGroupChangeKind.EditorOpen: {
         // Subscribe to label changes so tab updates when name changes
@@ -563,6 +565,7 @@ export class EditorGroupView extends Disposable implements IGridView {
       case EditorGroupChangeKind.EditorActive:
         this._renderTabs();
         await this._showActiveEditor();
+        this._renderBars();
         break;
     }
     // Preview-replace removes an editor WITHOUT an EditorClose event (model

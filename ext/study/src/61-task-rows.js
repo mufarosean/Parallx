@@ -331,7 +331,7 @@ function stTaskRows(ctx, o) {
     if (!row || !task) return false;
     const tomorrow = stPlanAddDays(st.today, 1);
     const items = [
-      ...(stHomeCanOpen(task, st.has(task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id) }] : []),
+      ...(stHomeCanOpen(task, st.has(task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id, 'open') }] : []),
       // After the menu has closed and given the keys back to its button.
       { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { if (!ctx.disposed()) run('study.home.taskMinutes', task.id, null, key); }, 60); } },
       { separator: true },

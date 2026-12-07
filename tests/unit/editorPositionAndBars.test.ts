@@ -99,7 +99,7 @@ describe('a bar over an open editor', () => {
     sub.dispose();
   });
 
-  it('the group shows it above the pane while its editor is in front, and not while another tab is', () => {
+  it('the group shows it above the pane while its editor is in front, and not while another tab is', async () => {
     const view = new EditorGroupView('g1');
     const a = UntitledEditorInput.create();
     const b = UntitledEditorInput.create();
@@ -116,11 +116,12 @@ describe('a bar over an open editor', () => {
     expect(host.compareDocumentPosition(pane) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(host.contains(el)).toBe(true);
     expect(host.classList.contains('hidden')).toBe(false);
+    // A tab switch moves the bars once the new pane is in front.
     view.model.setActive(1);
-    expect(host.contains(el)).toBe(false);
+    await vi.waitFor(() => expect(host.contains(el)).toBe(false));
     expect(host.classList.contains('hidden')).toBe(true);
     view.model.setActive(0);
-    expect(host.contains(el)).toBe(true);
+    await vi.waitFor(() => expect(host.contains(el)).toBe(true));
     bar.dispose();
     expect(host.contains(el)).toBe(false);
     view.dispose();

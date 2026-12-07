@@ -617,6 +617,6 @@ function injectStyles() {
   .st-home__week--now { background: Highlight; }
   .st-home__task--next { outline: 1px solid Highlight; }
 }
-` + ST_CSS_PLAN + ST_CSS_PAPERS;
+` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START;
   document.head.appendChild(style);
 }

@@ -1,0 +1,286 @@
+// @vitest-environment jsdom
+// studyStart.test.ts — Start: the Study bar over the material (piece 6 of the
+// Study rebuild), through the generated main.js against SQLite with every
+// migration, the core's own clock and work point, and stand-ins for the
+// editors (the open editors' descriptors, and the core's bar over one).
+//
+// What is held here: Start on a Read task opens the paper's guide at the
+// task's first page with a bar over that editor (the task, the timer, Pause,
+// Stop, Done); the timer is the core's clock (it counts with input and the
+// material in front, not while paused, not while another tab is); the page
+// the editor reports shows on the bar; the reading's last page ticks the task
+// with the timer's minutes and offers Undo; Done does the same; Stop and a
+// closed tab tick nothing and keep the page reached; a problems task counts
+// the items the tools report on its paper today since it began, and its
+// count ticks it; Study off takes the bar and writes nothing. Study names no
+// tool here: the work provider is a stand-in.
+
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { studyHarness, type Study } from './fixtures/studyDoor';
+import { createButton, createBlock } from '../../src/ui/kit';
+import { registerWorkProvider, type IWorkEntry } from '../../src/services/workProviders';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const NAMES = [
+  '__testables', 'stSubjectsReset', 'stBarSession', 'stBarBegin', 'stBarEnd', 'stBarPause', 'stBarReset', 'stRecTask', 'stRecTaskUntick', '_stBar',
+  'stBarClockWords', 'stBarReached', 'stBarCounted', 'stBarItems', 'stBarProgressWords', 'stBarTimerWords',
+];
+let live: Study | null = null;
+const disposables: { dispose(): void }[] = [];
+afterEach(() => { live?.stBarReset(); live?.stSubjectsReset(); live = null; for (const d of disposables.splice(0)) d.dispose(); vi.useRealTimers(); document.body.replaceChildren(); });
+
+const TODAY = '2026-03-10';
+const key = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
+
+/** The editors as the core lists them, and the bars placed over them. */
+function editorsStandIn() {
+  const list: any[] = [];
+  const listeners = new Set<() => void>();
+  const bars: { editorId: string; element: HTMLElement; disposed: boolean; close: () => void }[] = [];
+  const fire = () => { for (const l of [...listeners]) l(); };
+  const api = {
+    get openEditors() { return list.map((d) => ({ ...d })); },
+    onDidChangeOpenEditors: (l: () => void) => { listeners.add(l); return { dispose: () => listeners.delete(l) }; },
+    openFileEditor: vi.fn(async (uri: string, options: any) => {
+      for (const d of list) { d.isActive = false; d.isShowing = false; }
+      const filePath = decodeURI(uri.replace(/^file:\/\//, ''));
+      const had = list.find((d) => d.filePath === filePath);
+      if (had) { had.isActive = true; had.isShowing = true; } else list.push({ id: `pdf:${filePath}`, name: filePath.split('/').pop(), typeId: 'pdf', filePath, isActive: true, isShowing: true, page: options?.reveal?.page });
+      fire();
+    }),
+    createEditorBar: vi.fn((editorId: string, options: { label: string }) => {
+      if (!list.some((d) => d.id === editorId)) return undefined;
+      const element = document.createElement('div');
+      element.setAttribute('role', 'region');
+      element.setAttribute('aria-label', options.label);
+      document.body.appendChild(element);
+      const closers = new Set<() => void>();
+      const bar = { editorId, element, disposed: false, close: () => { for (const c of [...closers]) c(); } };
+      bars.push(bar);
+      return { element, onDidClose: (l: () => void) => { closers.add(l); return { dispose: () => closers.delete(l) }; }, dispose: () => { bar.disposed = true; element.remove(); } };
+    }),
+  };
+  return {
+    api, list, bars, fire,
+    at: (id: string, page: number, pages = 20) => { const d = list.find((x) => x.id === id); d.position = { page, pages }; fire(); },
+    front: (id: string | null) => { for (const d of list) { d.isActive = d.id === id; d.isShowing = d.id === id; } fire(); },
+    close: (id: string) => { list.splice(list.findIndex((d) => d.id === id), 1); fire(); for (const b of bars.filter((x) => x.editorId === id && !x.disposed)) b.close(); },
+  };
+}
+
+async function setup() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  vi.setSystemTime(new Date(`${TODAY}T10:00:00`));
+  const h = studyHarness(NAMES);
+  live = h.S;
+  const ed = editorsStandIn();
+  const toasts: any[] = [];
+  h.api.editors = ed.api;
+  h.api.ui = { createButton, createBlock, showUndoToast: (o: any) => { toasts.push(o); return { dispose() {} }; } };
+  h.api.window = { showInformationMessage: async () => undefined };
+  h.api.commands = { executeCommand: async () => undefined };
+  const now = Date.now();
+  const sid = Number(h.sql.prepare('INSERT INTO st_subjects (name, created_at) VALUES (?, ?)').run('Exam 7', now).lastInsertRowid);
+  const mack = Number(h.sql.prepare('INSERT INTO st_papers (subject_id, name, ord, guide_pages, created_at) VALUES (?, ?, 1, 20, ?)').run(sid, 'Mack (1994)', now).lastInsertRowid);
+  const guide = Number(h.sql.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, page_reached, ord) VALUES (?, ?, 'guide', 'Guides/Mack Guide.pdf', '', 'Mack Guide', 20, 0, 1)").run(sid, mack).lastInsertRowid);
+  const plan = Number(h.sql.prepare("INSERT INTO st_plans (subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, paper_order_json, imported_at) VALUES (?, 'Spring', ?, '2026-03-01', '2026-05-01', 14, '{}', '[]', ?)").run(sid, now, now).lastInsertRowid);
+  const task = (kind: string, title: string, from: number, to: number, count: number, minutes: number) => Number(h.sql.prepare("INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, minutes_done, done_at, done_on, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, '', 1, 'study', 0, 0, ?)").run(plan, TODAY, mack, kind, title, from, to, count, minutes, now).lastInsertRowid);
+  const read = task('read', 'Read Mack (1994), pages 3 to 17', 3, 17, 0, 90);
+  const probs = task('problems', '3 problems on Mack (1994)', 0, 0, 3, 45);
+  const pdf = '/ws/Guides/Mack Guide.pdf';
+  const barText = () => { const b = ed.bars.filter((x) => !x.disposed).pop(); return b ? b.element.textContent || '' : null; };
+  const buttons = () => { const b = ed.bars.filter((x) => !x.disposed).pop(); return b ? [...b.element.querySelectorAll('button')].filter((x) => (x as HTMLElement).style.display !== 'none').map((x) => x.textContent) : []; };
+  /** `n` minutes on the clock, a key each minute unless `keys` is false. */
+  const minutes = async (n: number, keys = true) => { for (let i = 0; i < n; i++) { await vi.advanceTimersByTimeAsync(60_000); if (keys) key(); } };
+  const tick = (id: number) => h.one('SELECT done_at, minutes_done, date FROM st_tasks WHERE id = ?', id);
+  const reached = () => Number(h.one('SELECT page_reached FROM st_paper_files WHERE id = ?', guide).page_reached);
+  return { ...h, ed, toasts, sid, mack, guide, read, probs, pdf, barText, buttons, minutes, tick, reached, pdfId: `pdf:${pdf}` };
+}
+
+describe('the bundle', () => {
+  // Found on the built app: a part named a function another part already had
+  // (stStartSession). The app loads main.js as a module, where that is an
+  // error and Study never starts; the tests' loader took the last one silently.
+  it('declares each top-level name once, as the app\'s module loader requires', () => {
+    const src = readFileSync(join(__dirname, '../../ext/study/main.js'), 'utf8');
+    const seen = new Map<string, number>();
+    for (const m of src.matchAll(/^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm)) seen.set(m[1], (seen.get(m[1]) || 0) + 1);
+    expect([...seen].filter(([, n]) => n > 1)).toEqual([]);
+  });
+});
+
+describe('the pure part', () => {
+  const T = studyHarness(NAMES).S;
+  it('shows the timer as m:ss, and h:mm:ss from an hour, beside the planned minutes', () => {
+    expect(T.stBarClockWords(0)).toBe('0:00');
+    expect(T.stBarClockWords(522.9)).toBe('8:42');
+    expect(T.stBarClockWords(3725)).toBe('1:02:05');
+    expect(T.stBarTimerWords(522, 90)).toBe('8:42 of 90 min');
+    expect(T.stBarTimerWords(522, 0)).toBe('8:42');
+  });
+  it('finishes a reading at its last page only once a page before it was seen, and never one with no last page', () => {
+    const t = { kind: 'read', to: 17 };
+    expect(T.stBarReached(t, true, 17)).toBe(true);
+    expect(T.stBarReached(t, true, 18)).toBe(true);
+    expect(T.stBarReached(t, true, 16)).toBe(false);
+    expect(T.stBarReached(t, false, 17)).toBe(false);
+    expect(T.stBarReached({ kind: 'read', to: 0 }, true, 5)).toBe(false);
+    expect(T.stBarReached({ kind: 'notes', to: 17 }, true, 17)).toBe(false);
+  });
+  it('finishes work in items at its count, and work with no count never by itself', () => {
+    expect(T.stBarCounted({ kind: 'problems', count: 3 }, 3)).toBe(true);
+    expect(T.stBarCounted({ kind: 'problems', count: 3 }, 2)).toBe(false);
+    expect(T.stBarCounted({ kind: 'problems', count: 0 }, 9)).toBe(false);
+    expect(T.stBarCounted({ kind: 'read', count: 3 }, 3)).toBe(false);
+  });
+  it('counts the items of the task\'s kind of work, on its papers, on the day, each entry once', () => {
+    const units = [{ name: 'Mack (1994)', also: '' }];
+    const reports = [
+      { kind: 'Problems', entries: [
+        { day: TODAY, groups: [{ group: 'mack1994', label: 'Mack (1994)' }], items: 2 },
+        { day: TODAY, groups: [{ group: 'clark', label: 'Clark (2003)' }], items: 5 },
+        { day: '2026-03-09', groups: [{ group: 'mack1994', label: 'Mack (1994)' }], items: 7 },
+        { day: TODAY, groups: [{ group: 'tag:mack', label: 'Mack (1994)' }, { group: 'deck:1', label: 'Mack (1994)' }], items: 1 },
+      ] },
+      { kind: 'Cards', entries: [{ day: TODAY, groups: [{ group: 'tag:mack', label: 'Mack (1994)' }], items: 40 }] },
+    ];
+    expect(T.stBarItems(reports, units, TODAY, 'Problems')).toBe(3);
+    expect(T.stBarItems(reports, units, TODAY, 'Cards')).toBe(40);
+  });
+  it('says the page for a reading and the count for work in items', () => {
+    expect(T.stBarProgressWords({ kind: 'read' }, { page: 9 })).toBe('Page 9');
+    expect(T.stBarProgressWords({ kind: 'read' }, {})).toBe('');
+    expect(T.stBarProgressWords({ kind: 'problems', count: 3 }, { done: 1 })).toBe('1 of 3 problems');
+    expect(T.stBarProgressWords({ kind: 'cards', count: 0 }, { done: 1 })).toBe('1 card done');
+    expect(T.stBarProgressWords({ kind: 'problems', count: 3 }, { done: null })).toBe('');
+  });
+});
+
+describe('Start on a reading', () => {
+  it('opens the guide at the first page with a bar over it naming the task, with Pause, Stop and Done', async () => {
+    const h = await setup();
+    expect(await h.S.stBarSession(h.read)).toBe(true);
+    expect(h.ed.api.openFileEditor).toHaveBeenCalledWith(expect.stringContaining('Mack%20Guide.pdf'), { reveal: { page: 3 } });
+    expect(h.ed.api.createEditorBar).toHaveBeenCalledWith(h.pdfId, { label: 'Study session: Read Mack (1994), pages 3 to 17' });
+    expect(h.barText()).toContain('Read Mack (1994), pages 3 to 17');
+    expect(h.barText()).toContain('0:00 of 90 min');
+    expect(h.buttons()).toEqual(['Pause', 'Stop', 'Done']);
+  });
+
+  it('counts with input and the material in front; not idle, not paused, not with another tab in front', async () => {
+    const h = await setup();
+    await h.S.stBarSession(h.read);
+    await h.minutes(4);
+    expect(h.barText()).toMatch(/(?<![\d:])4:00 of 90 min/);
+    // Fourteen minutes with no key: the stretch since the last is taken back, and the bar says the clock stopped.
+    await h.minutes(14, false);
+    expect(h.barText()).toMatch(/(?<![\d:])4:00 of 90 min/);
+    expect(h.barText()).toMatch(/no input for 10 minutes/);
+    key();
+    await h.minutes(2);
+    expect(h.barText()).toMatch(/(?<![\d:])6:00 of 90 min/);
+    h.S.stBarPause(true);
+    expect(h.buttons()).toEqual(['Resume', 'Stop', 'Done']);
+    await h.minutes(3);
+    expect(h.barText()).toMatch(/(?<![\d:])6:00 of 90 min/);
+    h.S.stBarPause(false);
+    await h.minutes(1);
+    expect(h.barText()).toMatch(/(?<![\d:])7:00 of 90 min/);
+    // Another tab in front: the bar's editor is not showing, so nothing counts.
+    h.ed.list.push({ id: 'notes', name: 'Notes.md', typeId: 'md', isActive: false, isShowing: false });
+    h.ed.front('notes');
+    await h.minutes(3);
+    h.ed.front(h.pdfId);
+    expect(h.barText()).toMatch(/(?<![\d:])7:00 of 90 min/);
+  });
+
+  it('shows the page the editor reports, and the last page ticks the task with the timer\'s minutes, with Undo', async () => {
+    const h = await setup();
+    await h.S.stBarSession(h.read);
+    h.ed.at(h.pdfId, 3);
+    await h.minutes(5);
+    h.ed.at(h.pdfId, 9);
+    expect(h.barText()).toContain('Page 9');
+    expect(h.tick(h.read).done_at).toBe(0);
+    h.ed.at(h.pdfId, 17);
+    await vi.advanceTimersByTimeAsync(10);
+    const t = h.tick(h.read);
+    expect(t.done_at).toBeGreaterThan(0);
+    expect(t.minutes_done).toBeCloseTo(5, 1);
+    // One row in the work log, of those minutes; the bar goes; the page reached is kept.
+    expect(h.all("SELECT minutes FROM st_work_log WHERE source = 'study:tasks'").map((r) => Number(r.minutes))).toEqual([5]);
+    expect(h.barText()).toBeNull();
+    expect(h.reached()).toBe(17);
+    expect(h.toasts).toHaveLength(1);
+    expect(h.toasts[0].message).toMatch(/done, 5 min/);
+    await h.toasts[0].undo();
+    expect(h.tick(h.read).done_at).toBe(0);
+  });
+
+  it('Done ticks with the timer\'s minutes, not the planned ones', async () => {
+    const h = await setup();
+    await h.S.stBarSession(h.read);
+    await h.minutes(7);
+    await h.S.stBarEnd('done');
+    const t = h.tick(h.read);
+    expect(t.done_at).toBeGreaterThan(0);
+    expect(t.minutes_done).toBeCloseTo(7, 1);
+    expect(h.barText()).toBeNull();
+    expect(h.toasts).toHaveLength(1);
+  });
+
+  it('Stop, or the material\'s tab closed, ticks nothing, leaves the task on its day and keeps the page reached', async () => {
+    const h = await setup();
+    await h.S.stBarSession(h.read);
+    h.ed.at(h.pdfId, 5);
+    await h.minutes(2);
+    await h.S.stBarEnd('stop');
+    expect(h.tick(h.read)).toMatchObject({ done_at: 0, date: TODAY });
+    expect(h.reached()).toBe(5);
+    expect(h.barText()).toBeNull();
+
+    await h.S.stBarSession(h.read);
+    expect(h.barText()).not.toBeNull();
+    h.ed.at(h.pdfId, 8);
+    h.ed.close(h.pdfId);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(h.S._stBar).toBeNull();
+    expect(h.tick(h.read)).toMatchObject({ done_at: 0, date: TODAY });
+    expect(h.reached()).toBe(8);
+    expect(h.toasts).toHaveLength(0);
+  });
+
+  it('Study off takes the bar at once and writes nothing', async () => {
+    const h = await setup();
+    await h.S.stBarSession(h.read);
+    h.ed.at(h.pdfId, 6);
+    h.S.stBarReset();
+    expect(h.barText()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.tick(h.read).done_at).toBe(0);
+    expect(h.reached()).toBe(0);
+  });
+});
+
+describe('Start on work in items', () => {
+  it('counts the items the tools report on the paper since it began, and its count ticks it', async () => {
+    const h = await setup();
+    let report: IWorkEntry[] = [{ day: TODAY, groups: [{ group: 'mack1994', label: 'Mack (1994)' }], minutes: 10, items: 2 }];
+    const heard = new Set<() => void>();
+    disposables.push(registerWorkProvider({ id: 'drills.items', displayName: 'Drills', kind: 'Problems', toolId: 'drills', work: () => report, onDidChange: (l) => { heard.add(l); return { dispose: () => heard.delete(l) }; } }));
+    const says = async (items: number) => { report = [{ ...report[0], items }]; for (const l of heard) l(); await vi.advanceTimersByTimeAsync(300); };
+    h.ed.list.push({ id: 'quiz', name: 'Quiz', typeId: 'quiz', isActive: true, isShowing: true });
+    const task = await h.S.stRecTask(h.probs);
+    h.S.stBarBegin(task, { id: 'quiz' }, { units: [{ name: 'Mack (1994)', also: '' }] });
+    await vi.advanceTimersByTimeAsync(10);
+    // The two done before the session are not its own.
+    expect(h.barText()).toContain('0 of 3 problems');
+    await says(3);
+    expect(h.barText()).toContain('1 of 3 problems');
+    expect(h.tick(h.probs).done_at).toBe(0);
+    await says(5);
+    expect(h.tick(h.probs).done_at).toBeGreaterThan(0);
+    expect(h.barText()).toBeNull();
+  });
+});

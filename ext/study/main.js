@@ -5549,6 +5549,91 @@ function stPaperExportPlan(papers, rows, removed = []) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 18: START, THE PURE PART — what the Study bar says, and when a task is finished
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// Start on a task opens its material with a Study bar over it (74-start.js):
+// the task, a timer, the page reached or the problems done, Pause, Stop and
+// Done. What the bar says, and when the task finishes by itself, is worked
+// out here with no clock, no screen and no record: the timer's seconds, the
+// editor's position and the tools' reports of work are handed in.
+
+/** The bar's timer: m:ss, and h:mm:ss from an hour on. */
+function stBarClockWords(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const two = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+/** The kinds of task whose work is counted in items, and what an item is called. */
+const ST_BAR_ITEMS = { problems: 'problems', mixed: 'problems', hard: 'problems', cards: 'cards' };
+
+/**
+ * Is a Read task finished by the page in front: its last page (`task.to`)
+ * or past it, after a page before the last was seen in this session
+ * (`seenBefore`). So opening a reading already at its end ticks nothing, a
+ * task of one page is finished by Done, and a task with no last page never
+ * finishes by itself.
+ */
+function stBarReached(task, seenBefore, page) {
+  if (!task || task.kind !== 'read') return false;
+  const last = Math.floor(Number(task.to) || 0);
+  const at = Math.floor(Number(page) || 0);
+  return last > 0 && !!seenBefore && at >= last;
+}
+
+/** Is a task of items finished by the items done in this session: as many as its count, when it has one. */
+function stBarCounted(task, done) {
+  const count = Math.floor(Number(task && task.count) || 0);
+  return !!task && !!ST_BAR_ITEMS[task.kind] && count > 0 && Math.floor(Number(done) || 0) >= count;
+}
+
+/**
+ * Items worked on `day` on the task's papers, from the tools' reports of
+ * work (api.work): `reports` [{ kind, entries }], each entry { day, groups,
+ * items }; `units` the task's papers ([{ name, also }]). Only reports of the
+ * task's kind of work count ("Problems" for a problems task, "Cards" for
+ * cards), and an entry counts once, for the first of its groups a paper
+ * claims (as the work log counts it). Which tool reported it is never asked.
+ */
+function stBarItems(reports, units, day, kindWord) {
+  const want = String(kindWord || '').toLowerCase();
+  let n = 0;
+  for (const r of reports || []) {
+    if (!r || String(r.kind || '').toLowerCase() !== want) continue;
+    for (const e of Array.isArray(r.entries) ? r.entries : []) {
+      if (!e || e.day !== day) continue;
+      if (stWorkUnitIndex(units, e.groups) < 0) continue;
+      n += Math.max(0, Math.floor(Number(e.items) || 0));
+    }
+  }
+  return n;
+}
+
+/** What the bar says of how far he is: "Page 9" for a reading whose editor reports its page, "1 of 3 problems" (or "1 problem done") for work in items, '' otherwise. */
+function stBarProgressWords(task, { page = 0, done = null } = {}) {
+  if (!task) return '';
+  const noun = ST_BAR_ITEMS[task.kind];
+  if (noun) {
+    if (done === null || done === undefined) return '';
+    const n = Math.max(0, Math.floor(Number(done) || 0));
+    const count = Math.floor(Number(task.count) || 0);
+    if (count > 0) return `${n} of ${count} ${noun}`;
+    return `${n} ${n === 1 ? noun.replace(/s$/, '') : noun} done`;
+  }
+  const p = Math.floor(Number(page) || 0);
+  return p > 0 ? `Page ${p}` : '';
+}
+
+/** The words the bar's timer is spoken with, and its planned minutes beside it: "8:42 of 90 min". */
+function stBarTimerWords(seconds, minutesPlanned) {
+  const planned = Math.round(Number(minutesPlanned) || 0);
+  return planned > 0 ? `${stBarClockWords(seconds)} of ${planned} min` : stBarClockWords(seconds);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 18: TODAY — the pure part
 // ═══════════════════════════════════════════════════════════════════════════════
 //
@@ -14030,7 +14115,7 @@ function injectStyles() {
   .st-home__week--now { background: Highlight; }
   .st-home__task--next { outline: 1px solid Highlight; }
 }
-` + ST_CSS_PLAN + ST_CSS_PAPERS;
+` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START;
   document.head.appendChild(style);
 }
 
@@ -14131,6 +14216,25 @@ const ST_CSS_PAPERS = `
 @container st-home (max-width: 40rem) {
   .st-papers__main { grid-template-columns: 1fr; gap: var(--px-space-5); }
 }
+`;
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 43: CSS OF THE STUDY BAR — what Study puts in the bar over the material
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// Written into the same <style id="study-styles"> as 40-css.js. The bar's
+// frame (one line under the tabs, its padding, surface and divider) is the
+// core's (.px-editor-bar); Study sets only how its words sit in it
+// (74-start.js): the timer in even figures, the task cut short before the
+// controls are, Stop and Done at the end.
+
+const ST_CSS_START = `
+/* ── The Study bar over the material ── */
+.st-start__time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--px-text); white-space: nowrap; }
+.st-start__paused, .st-start__progress { color: var(--px-text-secondary); white-space: nowrap; }
+.st-start__task { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text); }
+.st-start__paused:empty, .st-start__idle:empty { display: none; }
+.st-start__gap { flex: 1 1 0; min-width: 0; }
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -17627,10 +17731,11 @@ async function stHomeOpenTaskNow(task) {
   }
 }
 
-async function stHomeOpenTask(taskId) {
+/** Start on a task: its work opens with the Study bar over it (74-start.js); with `how` 'open', the work opens alone. */
+async function stHomeOpenTask(taskId, how = 'start') {
   const task = await stRecTask(taskId);
   if (!task) return false;
-  const opened = await stHomeOpenTaskNow(task).catch(() => false);
+  const opened = await (how === 'open' ? stHomeOpenTaskNow(task) : stBarSession(task.id)).catch(() => false);
   if (!opened) await _api.window.showInformationMessage(`Nothing to open for "${task.title}": its file, page or problems are not in the subject (a guide in the paper's files, its page in Notes, the exam among the files, or problems and quizzes in a tool that is on).`);
   return opened;
 }
@@ -17709,7 +17814,7 @@ function registerHome(context, token = stActivation()) {
       : minutes === undefined || minutes === null || minutes === '' ? (stTaskView(key, id(taskId)) ? stTaskView(key, id(taskId)).editMinutes(id(taskId)) : undefined)
       : Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecTaskUpdate(id(taskId), { minutes: Number(minutes) }) : undefined)],
     ['study.home.moveTask', (taskId, to) => (id(taskId) ? stHomeMoveTask(id(taskId), to) : undefined)],
-    ['study.home.openTask', (taskId) => (id(taskId) ? stHomeOpenTask(id(taskId)) : undefined)],
+    ['study.home.openTask', (taskId, how) => (id(taskId) ? stHomeOpenTask(id(taskId), how === 'open' ? 'open' : 'start') : undefined)],
     ['study.home.start', (planId) => stHomeStart(id(planId))],
     ['study.home.addTask', (arg, key) => stHomeAddTask(arg, key)],
     ['study.home.reorderTask', (taskId, how) => (!id(taskId) ? undefined : how && typeof how === 'object' ? stRecTaskReorder(id(taskId), Number(how.to) || 0) : stRecTaskMoveBy(id(taskId), Number(how) < 0 ? -1 : 1))],
@@ -18757,7 +18862,7 @@ function stTaskRows(ctx, o) {
     if (!row || !task) return false;
     const tomorrow = stPlanAddDays(st.today, 1);
     const items = [
-      ...(stHomeCanOpen(task, st.has(task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id) }] : []),
+      ...(stHomeCanOpen(task, st.has(task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id, 'open') }] : []),
       // After the menu has closed and given the keys back to its button.
       { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { if (!ctx.disposed()) run('study.home.taskMinutes', task.id, null, key); }, 60); } },
       { separator: true },
@@ -23634,6 +23739,311 @@ function registerCompanion(context) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// SECTION 74: START — the Study bar over the material, the timer, a task finishing by itself
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// Start on a task opens its material (61-home.js) and puts a Study bar over
+// that editor (the core's api.editors.createEditorBar, which names no tool):
+// Pause, the timer, the task, the page reached or the problems done, Stop and
+// Done. One session at a time.
+//
+//   the timer   the core's clock (api.work.createClock): it counts while the
+//               material is in front, the window shows, the bar is not paused
+//               and he pressed a key, clicked, tapped or scrolled within the
+//               idle time. A stretch that ends idle is taken back, and the bar
+//               says so (api.work.createClockStatus). Another tab in front
+//               stops it; nothing else does.
+//   the page    the editor's position (OpenEditorDescriptor.position), which
+//               any editor may report; one that reports none shows none.
+//   the items   problems (or cards) worked today on the task's papers, as the
+//               tools report work (api.work providers), less what was done
+//               before the session began. Which tool did it is never asked.
+//   Done        ticks the task with the timer's minutes (stRecTaskTick: its
+//               one row in the work log; the reading clock, 32-work.js, takes
+//               those minutes off its own, so they are counted once), keeps
+//               the page reached on the file read, and the bar goes. Undo is
+//               on screen for a moment.
+//   by itself   reaching the reading's last page, or the task's count of
+//               problems, does what Done does, with the same Undo.
+//   Stop        ends the session: nothing is ticked and the task stays on its
+//               day (an unfinished task carries as the record carries it;
+//               Study moves nothing). Closing the material's tab does the same.
+//
+// Everything here belongs to the activation: Study off, the session ends at
+// once without writing, and its bar goes with Study's api.
+
+/** The session running, or null. */
+let _stBar = null;
+
+/** The open editors as the api lists them now. */
+function stBarEditors() {
+  try { return Array.from((_api && _api.editors && _api.editors.openEditors) || []); } catch { return []; }
+}
+
+const stBarSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The editor Start opened, once it is open: the one showing the file when
+ * the material is a file, else the editor in front once it is another than
+ * the one in front before (a tool's work in its own tab). Null when none
+ * came within a few seconds.
+ */
+async function stBarFindEditor(filePath, beforeId, token) {
+  for (let i = 0; i < 50; i++) {
+    if (!stIsCurrent(token)) return null;
+    const list = stBarEditors();
+    if (filePath) {
+      const hit = list.find((e) => e && e.filePath && stWorkSamePath(filePath, e.filePath));
+      if (hit) return hit;
+    } else {
+      const front = list.find((e) => e && e.isActive);
+      if (front && front.id !== beforeId) return front;
+    }
+    await stBarSleep(100);
+  }
+  return null;
+}
+
+/** The file of a paper a task reads, and its path on disk: the guide of a Read task. */
+async function stBarFileOf(task, plan) {
+  if (task.kind !== 'read') return null;
+  let paper = task.paperId ? await stRecPaper(task.paperId) : null;
+  const named = stTodayTarget(task.title);
+  if (!paper && named && named.unit && plan) paper = await stRecPaperByName(plan.subjectId, named.unit);
+  if (!paper) return null;
+  const file = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === 'guide' && f.path);
+  return file ? { id: file.id, abs: stSubjectFolderPath(file.path) } : null;
+}
+
+/** The tools' reports of work, read now: [{ kind, entries }]; a tool that cannot say is left out. */
+async function stBarReports() {
+  const work = stWorkApi();
+  if (!work) return [];
+  let providers = [];
+  try { providers = (work.providers() || []).filter((p) => p && typeof p.work === 'function'); } catch { providers = []; }
+  const out = [];
+  for (const p of providers) {
+    try { out.push({ kind: String(p.kind || ''), entries: (await p.work(stPlanToday())) || [] }); } catch { /* the tool's own */ }
+  }
+  return out;
+}
+
+/** Items worked today on the session's papers, as the tools report them now. */
+async function stBarItemsNow(s) {
+  return stBarItems(await stBarReports(), s.units, stPlanToday(), ST_REC_KIND_WORDS[s.task.kind] || '');
+}
+
+/** The descriptor of the session's editor now, or null when it is not open. */
+function stBarEditorNow(s) {
+  return stBarEditors().find((e) => e && e.id === s.editorId) || null;
+}
+
+/** Draw what changes on the bar: the timer, Pause or Resume, how far he is. */
+function stBarDraw(s) {
+  if (!s || s.ended) return;
+  s.els.time.textContent = stBarTimerWords(s.seconds, s.task.minutesPlanned);
+  s.els.time.setAttribute('aria-label', `Time counted: ${stBarClockWords(s.seconds)}${s.paused ? ', paused' : ''}`);
+  const words = stBarProgressWords(s.task, { page: s.page, done: s.items === null ? null : Math.max(0, s.items - s.itemsBefore) });
+  s.els.progress.textContent = words;
+  s.els.progress.style.display = words ? '' : 'none';
+  const hadFocus = document.activeElement === s.els.pause || document.activeElement === s.els.resume;
+  s.els.pause.style.display = s.paused ? 'none' : '';
+  s.els.resume.style.display = s.paused ? '' : 'none';
+  s.els.paused.textContent = s.paused ? 'Paused' : '';
+  if (hadFocus) (s.paused ? s.els.resume : s.els.pause).focus();
+}
+
+/** Start on a task: its material opens, with the Study bar over it. Resolves whether the material opened. */
+async function stBarSession(taskId, token = stActivation()) {
+  const task = await stRecTask(taskId);
+  if (!task || !stIsCurrent(token)) return false;
+  // One session at a time: the one running stops where it is.
+  await stBarEnd('stop');
+  const plan = await stRecPlan(task.planId);
+  const file = await stBarFileOf(task, plan);
+  const front = stBarEditors().find((e) => e && e.isActive);
+  const opened = await stHomeOpenTaskNow(task).catch(() => false);
+  if (!opened || !stIsCurrent(token)) return opened;
+  if (!_api.editors || typeof _api.editors.createEditorBar !== 'function' || !stWorkApi()) return opened;
+  // The work is open whatever happens to the bar: a bar that cannot be placed is said in the log, not as "nothing to open".
+  try {
+    const editor = await stBarFindEditor(file ? file.abs : '', front ? front.id : '', token);
+    if (!editor || !stIsCurrent(token)) return opened;
+    const papers = plan ? await stRecPapers(plan.subjectId, { removed: true }) : [];
+    if (_stBar || !stIsCurrent(token)) return opened; // another Start came in meanwhile: it has the bar
+    stBarBegin(task, editor, { file, units: stHomeUnitsOf(task, papers).map((u) => ({ name: u.name, also: u.also })) }, token);
+  } catch (err) {
+    if (!stIsStopped(err)) console.warn('[Study] the Study bar could not be placed:', err && err.message);
+  }
+  return opened;
+}
+
+/** Put the bar over `editor` and start the clock. */
+function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stActivation()) {
+  const bar = _api.editors.createEditorBar(editor.id, { label: `Study session: ${task.title}` });
+  if (!bar) return null;
+  const ui = _api.ui;
+  const el = bar.element;
+  el.classList.add('st-start');
+  const s = {
+    token, task, file, units, editorId: editor.id, bar, clock: null, status: null, subs: [],
+    seconds: 0, paused: false, ended: false, page: 0, seenBefore: false, items: null, itemsBefore: 0, reachedAt: 0, keptPage: 0, keepTimer: 0, countTimer: 0,
+    els: {},
+  };
+  s.els.pause = ui.createButton(el, { id: 'study.start.pause', label: 'Pause', icon: 'pause', size: 'sm', kind: 'ghost', title: 'Pause the timer. Resume carries on.', command: 'study.start.pause' });
+  s.els.resume = ui.createButton(el, { id: 'study.start.resume', label: 'Resume', icon: 'play', size: 'sm', kind: 'ghost', title: 'Carry on counting.', command: 'study.start.resume' });
+  s.els.time = ui.createBlock(el, 'span', { className: 'st-start__time', attrs: { role: 'timer' } });
+  s.els.paused = ui.createBlock(el, 'span', { className: 'st-start__paused' });
+  s.els.title = ui.createBlock(el, 'span', { className: 'st-start__task', text: task.title });
+  s.els.progress = ui.createBlock(el, 'span', { className: 'st-start__progress', attrs: { 'aria-live': 'polite' } });
+  s.els.idle = ui.createBlock(el, 'span', { className: 'st-start__idle' });
+  ui.createBlock(el, 'span', { className: 'st-start__gap', attrs: { 'aria-hidden': 'true' } });
+  s.els.stop = ui.createButton(el, { id: 'study.start.stop', label: 'Stop', icon: 'square', size: 'sm', title: 'End the session here. The task stays on its day.', command: 'study.start.stop' });
+  s.els.done = ui.createButton(el, { id: 'study.start.done', label: 'Done', icon: 'check', size: 'sm', kind: 'primary', title: 'Tick the task with the time counted.', command: 'study.start.done' });
+  _stBar = s;
+
+  s.clock = _api.work.createClock({
+    showing: () => {
+      if (s.ended || s.paused || !stWindowShown()) return false;
+      const d = stBarEditorNow(s);
+      return !!d && d.isShowing === true;
+    },
+    onCount: (seconds) => { s.seconds = Math.max(0, s.seconds + seconds); stBarDraw(s); },
+  });
+  if (typeof _api.work.createClockStatus === 'function') s.status = _api.work.createClockStatus(s.els.idle, s.clock);
+
+  // The page in front, as the editor reports it; the bar goes when the editor closes.
+  s.subs.push(_api.editors.onDidChangeOpenEditors(() => stBarHearEditor(s)));
+  s.subs.push(bar.onDidClose(() => { void stBarEnd('closed', s); }));
+  // Work in items: what was done today before the session is not this session's.
+  if (ST_BAR_ITEMS[task.kind]) {
+    const work = stWorkApi();
+    const hear = () => {
+      let listed = [];
+      try { listed = (work.providers() || []).filter((p) => p && typeof p.onDidChange === 'function'); } catch { listed = []; }
+      for (const sub of s.providerSubs || []) { try { sub.dispose(); } catch { /* the tool's own */ } }
+      s.providerSubs = [];
+      for (const p of listed) { try { s.providerSubs.push(p.onDidChange(() => stBarCountSoon(s))); } catch { /* the tool's own */ } }
+    };
+    s.providerSubs = [];
+    hear();
+    s.subs.push(work.onDidChangeProviders(() => { hear(); stBarCountSoon(s); }));
+    s.subs.push({ dispose: () => { for (const sub of s.providerSubs || []) { try { sub.dispose(); } catch { /* the tool's own */ } } s.providerSubs = []; } });
+    void stBarItemsNow(s).then((n) => { if (s.ended || !stIsCurrent(token)) return; s.itemsBefore = n; s.items = n; stBarDraw(s); });
+  }
+  stBarHearEditor(s);
+  stBarDraw(s);
+  return s;
+}
+
+/** The editors changed: the page in front moves the bar's page, and the last page finishes a reading. */
+function stBarHearEditor(s) {
+  if (!s || s.ended) return;
+  const d = stBarEditorNow(s);
+  if (!d) return; // closed: the bar's onDidClose ends the session
+  const pos = d.position;
+  const page = pos && Number(pos.page) > 0 ? Math.floor(Number(pos.page)) : 0;
+  if (!page || page === s.page) return;
+  s.page = page;
+  stBarDraw(s);
+  if (stBarReached(s.task, s.seenBefore, page)) { void stBarEnd('done', s, { byItself: true }); return; }
+  if (s.task.to && page < s.task.to) s.seenBefore = true;
+  // The page reached is kept as he goes, a few seconds after he stops turning.
+  clearTimeout(s.keepTimer);
+  s.keepTimer = setTimeout(() => { void stBarKeepPage(s); }, 3000);
+}
+
+/** The tools said their work changed: count the items again, shortly. */
+function stBarCountSoon(s) {
+  if (!s || s.ended) return;
+  clearTimeout(s.countTimer);
+  s.countTimer = setTimeout(async () => {
+    if (s.ended) return;
+    const n = await stBarItemsNow(s).catch(() => null);
+    if (n === null || s.ended || !stIsCurrent(s.token)) return;
+    s.items = n;
+    stBarDraw(s);
+    if (stBarCounted(s.task, s.items - s.itemsBefore)) void stBarEnd('done', s, { byItself: true });
+  }, 250);
+}
+
+/** Keep the page in front as the page reached of the file he reads. */
+async function stBarKeepPage(s) {
+  if (!s.file || !s.page || s.page === s.keptPage || !stIsCurrent(s.token)) return;
+  s.keptPage = s.page;
+  await stRecFileReached(s.file.id, s.page).catch((err) => { if (!stIsStopped(err)) console.warn('[Study] the page reached was not kept:', err && err.message); });
+}
+
+/**
+ * End the session (`s`, the one running when none is named): 'done' ticks
+ * the task with the timer's minutes and offers Undo; 'stop' and 'closed'
+ * tick nothing. The page reached is kept, the clock stops, the bar goes.
+ * Resolves the task as it is after.
+ */
+async function stBarEnd(how, s = _stBar, { byItself = false } = {}) {
+  if (!s || s.ended) return null;
+  s.ended = true;
+  if (_stBar === s) _stBar = null;
+  clearTimeout(s.keepTimer);
+  clearTimeout(s.countTimer);
+  // The clock's last look first, so the minutes are what the bar showed.
+  try { s.clock.flush(); } catch { /* gone with the host */ }
+  const minutes = s.seconds / 60;
+  stBarDispose(s);
+  if (!stIsCurrent(s.token)) return null;
+  await stBarKeepPage(s);
+  if (how !== 'done') return stRecTask(s.task.id);
+  const was = await stRecTask(s.task.id);
+  if (!was) return null;
+  if (was.doneAt) return was;
+  // Undo is on screen by the time the tick is in the record: it waits for the tick, then takes it back.
+  const ticking = stRecTaskTick(was.id, { minutes });
+  const words = `${was.title}: done, ${stWorkTimeWords(minutes)}`;
+  stSay(words);
+  _api.ui.showUndoToast({ message: byItself ? `${words}. Ticked when you reached the end.` : `${words}.`, undo: async () => { const t = await ticking; if (t) await stRecTaskUntick(t.id); stSay(`${was.title} not ticked.`); } });
+  const now = await ticking;
+  return now;
+}
+
+/** The session's clock, bar and listeners go (Study off, or the session ended). Writes nothing. */
+function stBarDispose(s) {
+  if (!s) return;
+  s.ended = true;
+  for (const d of [s.status, s.clock, ...s.subs, s.bar]) { try { if (d) d.dispose(); } catch { /* gone with the host */ } }
+  s.subs = [];
+}
+
+/** Study off: the session ends where it is, writing nothing. */
+function stBarReset() {
+  const s = _stBar;
+  _stBar = null;
+  if (s) { clearTimeout(s.keepTimer); clearTimeout(s.countTimer); stBarDispose(s); }
+}
+
+/** Pause or carry on counting. */
+function stBarPause(paused) {
+  const s = _stBar;
+  if (!s) return false;
+  if (s.paused === paused) return true;
+  try { s.clock.flush(); } catch { /* gone with the host */ }
+  s.paused = paused;
+  stBarDraw(s);
+  stSay(paused ? 'Timer paused.' : 'Timer counting again.');
+  return true;
+}
+
+function registerStart(context, token = stActivation()) {
+  for (const [name, handler] of [
+    ['study.start.pause', () => stBarPause(true)],
+    ['study.start.resume', () => stBarPause(false)],
+    ['study.start.stop', async () => !!(await stBarEnd('stop'))],
+    ['study.start.done', async () => !!(await stBarEnd('done'))],
+  ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
+  // Study off: the session goes with it.
+  stOwn(context, token, { dispose: () => stBarReset() });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 90: ACTIVATION
 // activate, deactivate, __testables. The shape is Flashcards' SECTION 15,
 // copied so the two extensions start and stop the same way.
@@ -23732,6 +24142,7 @@ export async function activate(api, context) {
   registerChatTools(owned);
   registerPlannerDayLoads(owned, 0, token);
   registerCalendar(owned, 0, token);
+  registerStart(owned, token);
 
   console.log('[Study] activated');
 }
@@ -23770,6 +24181,7 @@ export async function deactivate() {
   stProgressReset();
   stCalReset();
   _stTies = [];
+  stBarReset();
   stWorkReset();
   stUnitsReset();
   _stSubjectSheet = null;

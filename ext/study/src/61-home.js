@@ -128,10 +128,11 @@ async function stHomeOpenTaskNow(task) {
   }
 }
 
-async function stHomeOpenTask(taskId) {
+/** Start on a task: its work opens with the Study bar over it (74-start.js); with `how` 'open', the work opens alone. */
+async function stHomeOpenTask(taskId, how = 'start') {
   const task = await stRecTask(taskId);
   if (!task) return false;
-  const opened = await stHomeOpenTaskNow(task).catch(() => false);
+  const opened = await (how === 'open' ? stHomeOpenTaskNow(task) : stBarSession(task.id)).catch(() => false);
   if (!opened) await _api.window.showInformationMessage(`Nothing to open for "${task.title}": its file, page or problems are not in the subject (a guide in the paper's files, its page in Notes, the exam among the files, or problems and quizzes in a tool that is on).`);
   return opened;
 }
@@ -210,7 +211,7 @@ function registerHome(context, token = stActivation()) {
       : minutes === undefined || minutes === null || minutes === '' ? (stTaskView(key, id(taskId)) ? stTaskView(key, id(taskId)).editMinutes(id(taskId)) : undefined)
       : Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecTaskUpdate(id(taskId), { minutes: Number(minutes) }) : undefined)],
     ['study.home.moveTask', (taskId, to) => (id(taskId) ? stHomeMoveTask(id(taskId), to) : undefined)],
-    ['study.home.openTask', (taskId) => (id(taskId) ? stHomeOpenTask(id(taskId)) : undefined)],
+    ['study.home.openTask', (taskId, how) => (id(taskId) ? stHomeOpenTask(id(taskId), how === 'open' ? 'open' : 'start') : undefined)],
     ['study.home.start', (planId) => stHomeStart(id(planId))],
     ['study.home.addTask', (arg, key) => stHomeAddTask(arg, key)],
     ['study.home.reorderTask', (taskId, how) => (!id(taskId) ? undefined : how && typeof how === 'object' ? stRecTaskReorder(id(taskId), Number(how.to) || 0) : stRecTaskMoveBy(id(taskId), Number(how) < 0 ? -1 : 1))],

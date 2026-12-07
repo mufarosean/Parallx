@@ -367,6 +367,10 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.previousQuestion` | Previous Question | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
 | `study.record.importAgain` | Read the Plans and Papers Again | study | Study |  |  |
+| `study.start.done` | Finish the Task of the Study Session | study | Study |  |  |
+| `study.start.pause` | Pause the Study Timer | study | Study |  |  |
+| `study.start.resume` | Resume the Study Timer | study | Study |  |  |
+| `study.start.stop` | Stop the Study Session | study | Study |  |  |
 | `study.stopMaking` | Stop Making Questions | study | Study |  |  |
 | `study.studyDocument` | Study This Document… | study | Study |  |  |
 | `study.studyMarked` | Study Marked Questions | study | Study |  |  |
