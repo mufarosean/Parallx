@@ -555,7 +555,13 @@ function makeSession(dir, workspace) {
 
 // ── Time on the page's clock, and the timer the bar shows ───────────────────
 const MIN = 60_000;
-async function fakeClock(S) { if (S.clockOn) return; await S.page.clock.install(); S.clockOn = true; }
+/** The page's clock, from now, or from 20:00 today when it is later than that: the run moves it about 40 minutes and must not cross midnight into another day. */
+async function fakeClock(S) {
+  if (S.clockOn) return;
+  const time = await S.page.evaluate(() => { const n = new Date(); return Math.min(n.getTime(), new Date(n.getFullYear(), n.getMonth(), n.getDate(), 20, 0, 0).getTime()); });
+  await S.page.clock.install({ time });
+  S.clockOn = true;
+}
 /** `times` minutes, each followed by a key (none when `key` is false). */
 async function minutes(S, times, key = true) {
   for (let i = 0; i < times; i++) {
@@ -803,7 +809,9 @@ async function main() {
         if (t && t.done_at) return { way: 'ticked', undo: await S.sb('undoShown') };
         const now = `${(await bar(S, W.mack))?.text || ''} ${await S.sb('said')}`;
         const m = now.match(OFFER);
-        if (m && !OFFER.test(before)) return { way: 'offered', words: m[0] };
+        // A line that says the task was ticked ("…: done, 8 min. Ticked when you reached the end.") is the tick's own
+        // announcement, not an offer: its record is read again on the next look.
+        if (m && !OFFER.test(before) && !/\bticked\b/i.test(now)) return { way: 'offered', words: m[0] };
         return null;
       }, 5000, 200);
       await S.shot('bar-last-page');
