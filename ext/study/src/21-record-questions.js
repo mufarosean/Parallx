@@ -21,11 +21,36 @@
 // Its counts (Attempts, Correct, Last Result) are carried once by
 // stRecImportQuestions (21-record-import.js); a row's counts are not followed.
 
-/** A subject's mapping as column names by role (the column he mapped, else its usual name). */
-function stRecQuestionNames(subject) {
-  const out = {};
-  for (const role of ST_SUBJECT_ROLES) out[role] = String((subject.mapping[role] && subject.mapping[role].name) || ST_SUBJECT_ROLE_LABELS[role]);
-  return out;
+/**
+ * A subject's mapping against its Questions database's columns as they are
+ * now (`columns`, as the door gives them): { names, gone, next }. `names`:
+ * the column each role is read from by the name it has now, '' for none. A
+ * mapped column is found by its id (a column he renamed is still his
+ * answer), by its name only when the mapping has no id. A role he set to Not
+ * used (null) reads nothing. A mapping with no role at all (an older
+ * subject's) reads each role from the column with its usual name. `gone`:
+ * the roles whose column is no longer there; what Study holds for them is
+ * left as it was, never blanked. `next`: the mapping with each name as the
+ * column has it now, when one changed; else null.
+ */
+function stRecQuestionColumns(subject, columns) {
+  const cols = (columns || []).filter((c) => c && c.type !== 'title' && c.name);
+  const m = subject.mapping && typeof subject.mapping === 'object' ? subject.mapping : {};
+  const legacy = !ST_SUBJECT_ROLES.some((role) => role in m);
+  const names = {};
+  const gone = {};
+  let next = null;
+  for (const role of ST_SUBJECT_ROLES) {
+    names[role] = '';
+    gone[role] = false;
+    const raw = legacy ? { name: ST_SUBJECT_ROLE_LABELS[role] } : typeof m[role] === 'string' ? { name: m[role] } : m[role];
+    if (!raw || typeof raw !== 'object' || (!raw.id && !raw.name)) continue;
+    const c = raw.id ? cols.find((x) => String(x.id) === String(raw.id)) : cols.find((x) => stSubjectSameName(x.name, raw.name));
+    if (!c) { gone[role] = true; continue; }
+    names[role] = String(c.name);
+    if (!legacy && (raw.name !== c.name || (c.id && raw.id !== c.id))) { next = next || { ...m }; next[role] = { id: c.id, name: c.name }; }
+  }
+  return { names, gone, next };
 }
 
 /**
@@ -41,9 +66,11 @@ async function stRecQuestionsFollow(subject, token) {
   const rows = await door.listRows(subject.questionsDb).catch(() => null);
   if (!stIsCurrent(token)) throw stStoppedError();
   if (!rows) return none;
-  const names = stRecQuestionNames(subject);
   const columns = (there.info && there.info.columns) || [];
-  const unitColumn = columns.find((c) => stSubjectSameName(c.name, names.unit)) || null;
+  const { names, gone, next } = stRecQuestionColumns(subject, columns);
+  // A column he renamed: the mapping keeps its name now.
+  if (next) { await db.run('UPDATE st_subjects SET mapping_json = ? WHERE id = ?', [stJsonCol(next, '{}'), subject.id]); subject.mapping = next; }
+  const unitColumn = names.unit ? columns.find((c) => c.name === names.unit && c.type !== 'title') || null : null;
   const relation = !!unitColumn && unitColumn.type === 'relation';
   // A relation names rows: the paper that came from a row goes by the name it has now on the record, another row by its title.
   const titleById = new Map();
@@ -58,6 +85,9 @@ async function stRecQuestionsFollow(subject, token) {
   for (const it of items) {
     const cell = cellOf.get(it.ref);
     if (!it.unit && cell !== null && cell !== undefined && cell !== '' && !(Array.isArray(cell) && !cell.length)) it.keepPaper = true;
+    // A mapped column he deleted: the answer and the paper Study holds stay.
+    if (gone.unit) it.keepPaper = true;
+    if (gone.answer) it.keepAnswer = true;
   }
   return { changed: await stRecQuestionsIngest(subject, items), partial: '' };
 }
@@ -83,7 +113,8 @@ async function stRecQuestionsIngest(subject, items) {
     const live = byRef.get(item.ref);
     const prior = live || goneByRef.get(item.ref);
     const paper = item.keepPaper && prior ? String(stQuestionMeta({ providerRef: prior.provider_ref }).paper || '') : item.unit;
-    const mapped = stImportedToQuestion({ kind: item.kind, question: item.question, answer: item.answer, paper }, { origin: 'provider', bankId: subject.bankId, providerId: pid, ref: item.ref });
+    const answer = item.keepAnswer && prior ? String(prior.answer || '') : item.answer;
+    const mapped = stImportedToQuestion({ kind: item.kind, question: item.question, answer, paper }, { origin: 'provider', bankId: subject.bankId, providerId: pid, ref: item.ref });
     if (!prior) { ops.push({ sql: insertSql, params: stQuestionParams(mapped, now) }); continue; }
     const paperMoved = String(stQuestionMeta({ providerRef: prior.provider_ref }).paper || '') !== String(stQuestionMeta({ providerRef: mapped.providerRef }).paper || '');
     const sets = [];
@@ -189,7 +220,8 @@ async function stAttachQuestionsTo(subjectId, id, names) {
   const mapping = {};
   for (const role of ST_SUBJECT_ROLES) {
     const c = chosen[role] ? columns.find((x) => x.name === chosen[role] && x.type !== 'title') : null;
-    if (c) mapping[role] = { id: c.id, name: c.name };
+    // Not used is kept as null, so it is never read from a column with the role's usual name.
+    mapping[role] = c ? { id: c.id, name: c.name } : null;
   }
   await db.run('UPDATE st_subjects SET questions_db = ?, mapping_json = ?, questions_at = 0 WHERE id = ?', [String(id), stJsonCol(mapping, '{}'), Number(subjectId)]);
   await stSubjectsLoad();

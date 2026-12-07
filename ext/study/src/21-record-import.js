@@ -124,8 +124,9 @@ async function stRecImportQuestions(subject, token) {
   if (!stIsCurrent(token)) throw stStoppedError();
   if (!rows) return none;
   const byRow = new Map(rows.map((r) => [String(r.pageId), r.values || {}]));
-  const name = (role) => String((subject.mapping[role] && subject.mapping[role].name) || ST_SUBJECT_ROLE_LABELS[role]);
-  const cell = (v, role) => { const k = Object.keys(v).find((c) => stSubjectSameName(c, name(role))); return k ? v[k] : undefined; };
+  // Each role by its column's id (a renamed one is still his); one Not used or deleted reads nothing, so what Study holds stays.
+  const { names } = stRecQuestionColumns(subject, (there.info && there.info.columns) || []);
+  const cell = (v, role) => { const k = names[role] ? Object.keys(v).find((c) => stSubjectSameName(c, names[role])) : undefined; return k ? v[k] : undefined; };
   const empty = (x) => x === undefined || x === null || x === '';
   const pid = stSubjectProviderId(subject.id);
   // What Study counted that the canvas never held: its marks with no row.
