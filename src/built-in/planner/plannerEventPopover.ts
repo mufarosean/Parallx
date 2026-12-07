@@ -12,6 +12,7 @@ import { appDateParts } from '../../services/localTime.js';
 import { toDateInputValue, toTimeInputValue, fromDateTimeInputs } from './plannerDates.js';
 import { WEEKDAY_NAMES, autoGrow, buildColorSwatches, el, eventCalendarItems, formRow, focusedOrNull } from './plannerUi.js';
 import type { PlannerEditorPane } from './plannerEditorProvider.js';
+import { plannerEntryOpener } from './plannerCalendarSource.js';
 
 export class PlannerEventPopover {
   constructor(private readonly _pane: PlannerEditorPane) {}
@@ -246,6 +247,15 @@ export class PlannerEventPopover {
           }
           close();
         })(),
+      });
+    }
+    // Another tool's day (put through the core's calendar seam) opens where it lives, while that tool runs.
+    const opener = event ? plannerEntryOpener(event) : null;
+    if (opener) {
+      createButton(foot, {
+        id: 'planner.event.openIn', label: `Open in ${opener.label}`, kind: 'secondary',
+        title: `Show this day in ${opener.label}.`,
+        onClick: () => { close(); void opener.open().catch(() => false); },
       });
     }
     foot.appendChild(el('span', 'planner-popover__spacer'));

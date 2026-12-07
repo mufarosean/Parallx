@@ -1,0 +1,119 @@
+// calendarSources.test.ts — the core's calendar seam.
+//
+// A calendar tool registers a source (its busy time, its calendars, a place
+// for other tools' entries); a tool that has days to show puts its entries
+// through the registry and registers an opener for them. The registry hands
+// each owner's entries to every source, keeps them for a source that comes
+// later, forgets them when the owner's opener goes, and fires onDidChange for
+// every coming and going. The core command hands the live object to
+// extensions, and the seam names no tool.
+
+import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createCalendarRegistry, calendarRegistry, type ICalendarEntry, type ICalendarSource } from '../../src/services/calendarSources.js';
+import { calendarGetRegistry } from '../../src/commands/calendarCommands.js';
+import { ALL_BUILTIN_COMMANDS } from '../../src/commands/structuralCommands.js';
+
+function source(id: string, over: Partial<ICalendarSource> = {}) {
+  const puts: { owner: string; label: string; entries: readonly ICalendarEntry[] }[] = [];
+  const listeners = new Set<() => void>();
+  const src: ICalendarSource = {
+    id, name: id,
+    listBusy: async () => [{ id: `${id}-1`, title: 'Trip', startAt: 0, endAt: 1, allDay: true, calendarId: 'c1' }],
+    listCalendars: async () => [{ id: 'c1', name: 'Leave' }],
+    putEntries: async (owner, label, entries) => { puts.push({ owner, label, entries }); },
+    onDidChange: (l) => { listeners.add(l); return { dispose: () => listeners.delete(l) }; },
+    ...over,
+  };
+  return { src, puts, fire: () => { for (const l of listeners) l(); } };
+}
+
+const entry = (sourceId: string): ICalendarEntry => ({ sourceId, title: `Day ${sourceId}`, startAt: 10, endAt: 20, allDay: true });
+
+describe('calendar registry', () => {
+  it('lists busy time and calendars from every source, and nothing with none', async () => {
+    const r = createCalendarRegistry();
+    expect(r.hasSource()).toBe(false);
+    expect(await r.listBusy(0, 10)).toEqual([]);
+    expect(await r.listCalendars()).toEqual([]);
+    const a = source('a');
+    const d = r.registerSource(a.src);
+    expect(r.hasSource()).toBe(true);
+    expect((await r.listBusy(0, 10)).map((e) => e.title)).toEqual(['Trip']);
+    expect((await r.listCalendars()).map((c) => c.name)).toEqual(['Leave']);
+    d.dispose();
+    expect(r.hasSource()).toBe(false);
+  });
+
+  it('hands an owner\'s entries to the source with the opener\'s label, and keeps them for a source that comes later', async () => {
+    const r = createCalendarRegistry();
+    r.registerOpener('tool.x', { label: 'Tool X', open: async () => true });
+    await r.putEntries('tool.x', [entry('d1')]);
+    const a = source('a');
+    r.registerSource(a.src);
+    await Promise.resolve();
+    expect(a.puts.at(-1)).toEqual({ owner: 'tool.x', label: 'Tool X', entries: [entry('d1')] });
+    await r.putEntries('tool.x', [entry('d2')]);
+    expect(a.puts.at(-1)?.entries).toEqual([entry('d2')]);
+  });
+
+  it('forgets an owner\'s entries and opener when its opener goes, and fires a change', async () => {
+    const r = createCalendarRegistry();
+    const fired = vi.fn();
+    r.onDidChange(fired);
+    const d = r.registerOpener('tool.x', { label: 'Tool X', open: async () => true });
+    expect(fired).toHaveBeenCalledTimes(1);
+    expect(r.getOpener('tool.x')?.label).toBe('Tool X');
+    await r.putEntries('tool.x', [entry('d1')]);
+    d.dispose();
+    expect(fired).toHaveBeenCalledTimes(2);
+    expect(r.getOpener('tool.x')).toBeUndefined();
+    const a = source('a');
+    r.registerSource(a.src);
+    await Promise.resolve();
+    expect(a.puts).toEqual([]);
+  });
+
+  it('fires a change when a source comes, goes, or says its calendar changed', () => {
+    const r = createCalendarRegistry();
+    const fired = vi.fn();
+    r.onDidChange(fired);
+    const a = source('a');
+    const d = r.registerSource(a.src);
+    expect(fired).toHaveBeenCalledTimes(1);
+    a.fire();
+    expect(fired).toHaveBeenCalledTimes(2);
+    d.dispose();
+    expect(fired).toHaveBeenCalledTimes(3);
+    a.fire();
+    expect(fired).toHaveBeenCalledTimes(3);
+  });
+
+  it('a source that fails is skipped, not fatal', async () => {
+    const r = createCalendarRegistry();
+    r.registerSource(source('bad', { listBusy: async () => { throw new Error('boom'); }, listCalendars: async () => { throw new Error('boom'); } }).src);
+    r.registerSource(source('good').src);
+    expect((await r.listBusy(0, 1)).length).toBe(1);
+    expect((await r.listCalendars()).length).toBe(1);
+  });
+
+  it('refuses an owner without an id', async () => {
+    const r = createCalendarRegistry();
+    expect(() => r.registerOpener('', { label: 'X', open: async () => true })).toThrow();
+    await expect(r.putEntries('', [])).rejects.toThrow();
+  });
+});
+
+describe('calendar.getRegistry', () => {
+  it('is a built-in command that returns the one live registry', () => {
+    expect(ALL_BUILTIN_COMMANDS.some((c) => c.id === 'calendar.getRegistry')).toBe(true);
+    expect((calendarGetRegistry.handler as () => unknown)()).toBe(calendarRegistry);
+  });
+
+  it('the seam names no tool', () => {
+    const text = readFileSync(resolve(__dirname, '../../src/services/calendarSources.ts'), 'utf8')
+      + readFileSync(resolve(__dirname, '../../src/commands/calendarCommands.ts'), 'utf8');
+    expect(text).not.toMatch(/planner|study|google|flashcards|worksheet/i);
+  });
+});

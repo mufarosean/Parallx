@@ -38,6 +38,7 @@ import { IActivityJournalService } from '../../services/activityJournalService.j
 import { ICompanionService, type CompanionService } from '../../services/companion/companionService.js';
 import { plannerTaskLinks, registerPlannerWithCompanion } from './plannerCompanion.js';
 import { addAppDays, startOfAppDay } from '../../services/localTime.js';
+import { registerPlannerCalendarSource } from './plannerCalendarSource.js';
 
 // ─── API surface ────────────────────────────────────────────────────────────
 
@@ -159,6 +160,10 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       api.services.get<import('../../services/serviceTypes.js').IDatabaseService>(IDatabaseService).asBridge(),
     );
   }
+
+  // 2-. The calendar source while it runs (src/services/calendarSources.ts):
+  //     any tool reads its events as busy time and puts its own days in it.
+  context.subscriptions.push(registerPlannerCalendarSource(_data));
 
   // 2a. The Planner is a schedule source while it runs: the heartbeat and
   //     workflow facts read the user's open tasks, today and sync health

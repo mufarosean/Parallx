@@ -31,6 +31,33 @@ import type {
 import { expandRecurrence, setRRuleUntil } from './plannerRecurrence.js';
 import { appDateParts, appTime } from '../../services/localTime.js';
 
+/** The source_provider of another tool's entry: `owner:<tool>`. Never a sync provider's id. */
+export const ENTRY_PROVIDER_PREFIX = 'owner:';
+/** The id of the calendar a tool's entries go in: `cal-entries-<tool>`. */
+export const ENTRY_CALENDAR_PREFIX = 'cal-entries-';
+
+/** The tool an event's source_provider says put it, or null for Planner's own and synced events. */
+export function entryOwnerOf(sourceProvider: string | null | undefined): string | null {
+  return typeof sourceProvider === 'string' && sourceProvider.startsWith(ENTRY_PROVIDER_PREFIX) && sourceProvider.length > ENTRY_PROVIDER_PREFIX.length
+    ? sourceProvider.slice(ENTRY_PROVIDER_PREFIX.length) : null;
+}
+
+/** The tool a calendar is kept for, or null. */
+export function entryCalendarOwner(calendarId: string | null | undefined): string | null {
+  return typeof calendarId === 'string' && calendarId.startsWith(ENTRY_CALENDAR_PREFIX) && calendarId.length > ENTRY_CALENDAR_PREFIX.length
+    ? calendarId.slice(ENTRY_CALENDAR_PREFIX.length) : null;
+}
+
+/** One of another tool's days, as it is put (src/services/calendarSources.ts ICalendarEntry). */
+export interface OwnerEntryInput {
+  readonly sourceId: string;
+  readonly title: string;
+  readonly startAt: number;
+  readonly endAt: number;
+  readonly allDay?: boolean;
+  readonly description?: string;
+}
+
 /**
  * Setting key: which calendar new events land in when a caller (quick-add, the
  * chat agent) doesn't name one. Empty = "auto": prefer a Google-synced calendar
@@ -195,6 +222,101 @@ export class PlannerDataService extends Disposable {
    *  fallback (tests, pre-DI construction). */
   private _attachedDb: DatabaseBridge | undefined;
   attachDatabase(bridge: DatabaseBridge): void { this._attachedDb = bridge; }
+
+  // ── Other tools' entries (plannerCalendarSource.ts) ───────────────────
+  //
+  // A tool's days put through the core's calendar seam are events with
+  // source_provider `owner:<tool>`, in a calendar of the tool's own
+  // (`cal-entries-<tool>`). They show while `_entryShown(owner)` says the tool
+  // runs; otherwise every read leaves them out, so a tool turned off takes
+  // its days from every view at once. Puts run one at a time.
+  private _entryShown: ((owner: string) => boolean) | null = null;
+  private _entryQueue: Promise<unknown> = Promise.resolve();
+
+  /** Which owners' entries show (null: all of them). Fires a change so the views read again. */
+  setEntryOwnerShown(shown: ((owner: string) => boolean) | null): void {
+    this._entryShown = shown;
+    this._onDidChange.fire({ kind: 'calendar-changed' });
+  }
+
+  private _hidesEvent(ev: PlannerEvent): boolean {
+    const owner = entryOwnerOf(ev.sourceProvider);
+    return owner !== null && !!this._entryShown && !this._entryShown(owner);
+  }
+
+  private _hidesCalendar(cal: PlannerCalendar): boolean {
+    const owner = entryCalendarOwner(cal.id);
+    return owner !== null && !!this._entryShown && !this._entryShown(owner);
+  }
+
+  /**
+   * Replace every entry of `owner` with `entries` (matched by sourceId): new
+   * ones made, changed ones updated, the rest removed. They go in the
+   * owner's own calendar, named `label`, made when missing. One change fires
+   * when anything changed.
+   */
+  replaceOwnerEntries(owner: string, label: string, entries: readonly OwnerEntryInput[]): Promise<void> {
+    const run = this._entryQueue.then(() => this._replaceOwnerEntries(owner, label, entries));
+    this._entryQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async _replaceOwnerEntries(owner: string, label: string, entries: readonly OwnerEntryInput[]): Promise<void> {
+    const provider = `${ENTRY_PROVIDER_PREFIX}${owner}`;
+    const calId = `${ENTRY_CALENDAR_PREFIX}${owner}`;
+    const now = Date.now();
+    let changed = false;
+    const cal = await this._db.get(`SELECT * FROM planner_calendars WHERE id = ?`, [calId]);
+    if (!cal.row) {
+      const max = await this._db.get(`SELECT MAX(sort_order) AS m FROM planner_calendars`);
+      const order = (max.row && typeof max.row.m === 'number') ? max.row.m + 1 : 100;
+      const res = await this._db.run(
+        `INSERT OR IGNORE INTO planner_calendars (id, name, color, visible, is_default, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, 1, 0, ?, ?, ?)`,
+        [calId, label || owner, '#8a7fd1', order, now, now],
+      );
+      if (res.error) throw new Error(`replaceOwnerEntries failed: ${res.error.message}`);
+      changed = true;
+    } else if (label && cal.row.name !== label) {
+      await this._db.run(`UPDATE planner_calendars SET name = ?, updated_at = ? WHERE id = ?`, [label, now, calId]);
+      changed = true;
+    }
+    const had = await this._db.all(`SELECT * FROM planner_events WHERE source_provider = ?`, [provider]);
+    if (had.error) throw new Error(`replaceOwnerEntries failed: ${had.error.message}`);
+    const bySource = new Map((had.rows ?? []).map((r) => [String(r.source_id ?? ''), rowToEvent(r)] as const));
+    const wanted = new Set<string>();
+    for (const e of entries) {
+      const sourceId = String(e.sourceId ?? '');
+      if (!sourceId || wanted.has(sourceId) || !Number.isFinite(e.startAt) || !Number.isFinite(e.endAt)) continue;
+      wanted.add(sourceId);
+      const endAt = Math.max(e.startAt, e.endAt);
+      const allDay = !!e.allDay;
+      const description = e.description ?? null;
+      const was = bySource.get(sourceId);
+      if (was) {
+        if (was.title === e.title && was.startAt === e.startAt && was.endAt === endAt && was.allDay === allDay
+          && (was.description ?? null) === description && was.calendarId === calId) continue;
+        await this._db.run(
+          `UPDATE planner_events SET title = ?, description = ?, start_at = ?, end_at = ?, all_day = ?, calendar_id = ?, updated_at = ? WHERE id = ?`,
+          [e.title, description, e.startAt, endAt, allDay ? 1 : 0, calId, now, was.id],
+        );
+      } else {
+        await this._db.run(
+          `INSERT INTO planner_events
+             (id, title, description, start_at, end_at, all_day, location, calendar_id, color, recurrence, source_provider, source_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL, ?, ?, ?, ?)`,
+          [generateId('event'), e.title, description, e.startAt, endAt, allDay ? 1 : 0, calId, provider, sourceId, now, now],
+        );
+      }
+      changed = true;
+    }
+    for (const [sourceId, ev] of bySource) {
+      if (wanted.has(sourceId)) continue;
+      await this._db.run(`DELETE FROM planner_events WHERE id = ?`, [ev.id]);
+      changed = true;
+    }
+    if (changed) this._onDidChange.fire({ kind: 'calendar-changed', calendarId: calId });
+  }
 
   private get _db(): DatabaseBridge {
     if (this._attachedDb) return this._attachedDb;
@@ -469,8 +591,9 @@ export class PlannerDataService extends Disposable {
       }
     }
 
-    events.sort((a, b) => a.startAt - b.startAt);
-    return events.length > cap ? events.slice(0, cap) : events;
+    const shown = this._entryShown ? events.filter((ev) => !this._hidesEvent(ev)) : events;
+    shown.sort((a, b) => a.startAt - b.startAt);
+    return shown.length > cap ? shown.slice(0, cap) : shown;
   }
 
   async getEvent(id: string): Promise<PlannerEvent | null> {
@@ -809,7 +932,7 @@ export class PlannerDataService extends Disposable {
   async listCalendars(): Promise<PlannerCalendar[]> {
     const res = await this._db.all(`SELECT * FROM planner_calendars ORDER BY sort_order ASC, name ASC`);
     if (res.error) { console.error('[PlannerDataService] listCalendars failed:', res.error.message); return []; }
-    return (res.rows ?? []).map(rowToCalendar);
+    return (res.rows ?? []).map(rowToCalendar).filter((c) => !this._hidesCalendar(c));
   }
 
   async getCalendar(id: string): Promise<PlannerCalendar | null> {
@@ -1213,6 +1336,7 @@ export class PlannerDataService extends Disposable {
 
   private async _recordEventTombstone(ev: PlannerEvent): Promise<void> {
     if (!ev.sourceProvider || !ev.sourceId) return; // local-only — nothing upstream
+    if (entryOwnerOf(ev.sourceProvider) !== null) return; // another tool's entry: it puts its own days again
     let remoteParent: string | null = null;
     if (ev.calendarId) {
       const cal = await this.getCalendar(ev.calendarId);
