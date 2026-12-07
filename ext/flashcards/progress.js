@@ -8,6 +8,9 @@
 // Suspended cards and archived decks are left out,
 // as they are out of study. There is no `open`: Flashcards has no screen for
 // "the cards of this tag last rated Again", so a reader draws the bar plain.
+// What it does open is its own Study over a group's cards (`openWork` with
+// 'items', a reader's door, or 'cards', a plan's task): a tag's session, or
+// a deck's; its `figure` says how many of them are due and new.
 // The mapping is pure and tested in tests/unit/flashcardsProgress.test.ts.
 
 /** Flashcards' words for the four states. */
@@ -77,8 +80,54 @@ export function fcProgressCount(rows, groups) {
   return out;
 }
 
-/** The provider: `all(sql)` reads Flashcards' database, `onDidChange` is its data-change event. */
-export function fcProgressProvider({ all, onDidChange }) {
+/** Every card in study with what makes it due: its state and when it comes due. */
+export const FC_FIGURE_SQL = `
+  SELECT c.tags, c.deck_id, c.state, c.due_at
+  FROM fc_cards c JOIN fc_decks d ON d.id = c.deck_id
+  WHERE c.suspended = 0 AND d.archived = 0`;
+
+/** Is a card (a row of FC_PROGRESS_SQL or FC_FIGURE_SQL) in one of these groups ('tag:mack', 'deck:3')? */
+function fcInGroups(row, wanted) {
+  if (wanted.has(`deck:${row.deck_id}`)) return true;
+  return String(row.tags || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean).some((t) => wanted.has(`tag:${t}`));
+}
+
+/**
+ * How many of these groups' cards are waiting, in Flashcards' words: "2 due
+ * · 1 new of 4" (due: reviews whose time has come; new: never studied), each
+ * card once. Nothing waiting: "4 cards, none due". No cards: ''.
+ */
+export function fcProgressFigure(rows, groups, now = Date.now()) {
+  const wanted = new Set((groups || []).map(String));
+  let total = 0; let due = 0; let fresh = 0;
+  for (const row of rows || []) {
+    if (!fcInGroups(row, wanted)) continue;
+    total += 1;
+    if (row.state === 'new') fresh += 1;
+    else if (Number(row.due_at) <= now) due += 1;
+  }
+  if (!total) return '';
+  const parts = [due ? `${due} due` : '', fresh ? `${fresh} new` : ''].filter(Boolean);
+  return parts.length ? `${parts.join(' · ')} of ${total}` : `${total} ${total === 1 ? 'card' : 'cards'}, none due`;
+}
+
+/**
+ * The Study session a set of groups opens in: a tag's (the first tag named,
+ * cards of every deck), else a deck's. Null when none is a group of ours.
+ */
+export function fcProgressRoute(groups) {
+  const list = (groups || []).map(String);
+  const tag = list.find((g) => g.startsWith('tag:') && g.length > 4);
+  if (tag) return { view: 'study', tag: tag.slice(4) };
+  const deck = list.map((g) => /^deck:(\d+)$/.exec(g)).find(Boolean);
+  return deck ? { view: 'study', deckId: Number(deck[1]) } : null;
+}
+
+/**
+ * The provider: `all(sql)` reads Flashcards' database, `onDidChange` is its
+ * data-change event, `openStudy(route)` opens Flashcards' Study on a route.
+ */
+export function fcProgressProvider({ all, onDidChange, openStudy }) {
   return {
     id: 'flashcards.cards',
     displayName: 'Cards',
@@ -87,6 +136,15 @@ export function fcProgressProvider({ all, onDidChange }) {
     workKinds: ['cards'],
     groups: async () => fcProgressGroups(await all(FC_PROGRESS_SQL)),
     count: async (groups) => fcProgressCount(await all(FC_PROGRESS_SQL), groups),
+    figure: async (groups) => fcProgressFigure(await all(FC_FIGURE_SQL), groups),
+    // A door's cards, or a plan's task of cards: Flashcards' own Study over those groups' cards only.
+    openWork: async (work) => {
+      if (!work || (work.what !== 'items' && work.what !== 'cards') || typeof openStudy !== 'function') return false;
+      const route = fcProgressRoute(work.groups);
+      if (!route) return false;
+      await openStudy(route);
+      return true;
+    },
     onDidChange: (listener) => onDidChange(listener),
   };
 }

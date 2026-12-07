@@ -261,8 +261,8 @@ function stSubjectItems(rows, mapping, titleById, relation = false) {
     out.push({
       ref: String(row.pageId),
       question,
-      answer: stSubjectText(v[m.answer]).trim(),
-      unit: stSubjectUnitNames(v[m.unit], titleById, relation)[0] || '',
+      answer: m.answer ? stSubjectText(v[m.answer]).trim() : '',
+      unit: (m.unit ? stSubjectUnitNames(v[m.unit], titleById, relation)[0] : '') || '',
       kind: /essay|long/i.test(stSubjectText(v.Kind)) ? 'essay' : 'short',
     });
   }

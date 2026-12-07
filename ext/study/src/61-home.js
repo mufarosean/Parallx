@@ -38,6 +38,8 @@ function stHomeTools(papers) {
  * tasks carried, the hours this week and "So far".
  */
 async function stHomeLoad(today, wantPlanId = 0) {
+  // The ties first: whether a task's tool holds its work is worked out from them as the page draws.
+  await stTiesLoad();
   const subjects = await db.all('SELECT id, name, bank_id FROM st_subjects ORDER BY created_at, id');
   const notes = (await stRecImportStates()).filter((s) => s.state === 'partial');
   const plans = await stRecPlans();
@@ -81,10 +83,10 @@ function stHomeCanOpen(task, has) {
 /** The papers a task's work in a tool is of, as the tools' groups are matched ([{ name, also }]): its own paper (by id, else the one its words name), every paper of the subject for mixed and hard problems. */
 function stHomeUnitsOf(task, papers) {
   const live = (papers || []).filter((p) => !p.removed);
-  if (task.kind === 'mixed' || task.kind === 'hard') return live.map((p) => ({ name: p.name, also: p.alsoCalled }));
+  if (task.kind === 'mixed' || task.kind === 'hard') return live.map((p) => ({ id: p.id, subjectId: p.subjectId, name: p.name, also: p.alsoCalled }));
   const named = stTodayTarget(task.title);
   const paper = (papers || []).find((p) => p.id === Number(task.paperId)) || (named && named.unit ? (papers || []).find((p) => stSubjectSameName(p.name, named.unit)) : null) || null;
-  return paper ? [{ name: paper.name, also: paper.alsoCalled }] : [];
+  return paper ? [{ id: paper.id, subjectId: paper.subjectId, name: paper.name, also: paper.alsoCalled }] : [];
 }
 
 /** What stHomeCanOpen asks of a task, from the day's data: `tool` only when a tool holds work of the task's kind for its paper and can open it. */

@@ -567,17 +567,16 @@ export interface QuizSessionRow {
   readonly startedAt: number;
   readonly touchedAt: number;
   readonly finishedAt: number | null;
+  readonly paper?: string; // the paper (ws_items.paper) it was made on, '' when on no one paper
 }
 function parseIdList(raw: unknown): number[] {
   try { const v = JSON.parse(String(raw ?? '[]')); return Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : []; } catch { return []; }
 }
-function rowToSession(row: Record<string, unknown>): QuizSessionRow {
-  return {
+const rowToSession = (row: Record<string, unknown>): QuizSessionRow => ({
     id: String(row.id), name: String(row.name ?? ''), itemIds: parseIdList(row.item_ids), position: Number(row.position ?? 0), skipped: parseIdList(row.skipped), marked: parseIdList(row.marked),
-    startedAt: Number(row.started_at), touchedAt: Number(row.touched_at ?? row.started_at), finishedAt: row.finished_at == null ? null : Number(row.finished_at),
-  };
-}
-const SESSION_COLS = 'id, name, item_ids, position, skipped, marked, started_at, touched_at, finished_at';
+    startedAt: Number(row.started_at), touchedAt: Number(row.touched_at ?? row.started_at), finishedAt: row.finished_at == null ? null : Number(row.finished_at), paper: String(row.paper ?? ''),
+});
+const SESSION_COLS = 'id, name, item_ids, position, skipped, marked, started_at, touched_at, finished_at, paper';
 const LAST_USED = 'COALESCE(touched_at, started_at) DESC';
 /** The open quiz used most recently: what Resume Quiz means. */
 export async function getOpenQuizSession(): Promise<QuizSessionRow | null> {
@@ -602,9 +601,9 @@ export async function countFinishedQuizSessions(): Promise<number> {
 /** Upsert; every save is a touch. `announce` tells open panes (the Dashboard's Resume Quiz) when a quiz begins. */
 export async function saveQuizSession(s: Omit<QuizSessionRow, 'touchedAt'>, announce = false): Promise<void> {
   await run(
-    `INSERT INTO ws_quiz_session (id, name, item_ids, position, skipped, marked, started_at, touched_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET name = excluded.name, item_ids = excluded.item_ids, position = excluded.position, skipped = excluded.skipped, marked = excluded.marked, touched_at = excluded.touched_at, finished_at = excluded.finished_at`,
-    [s.id, s.name, JSON.stringify(s.itemIds), s.position, JSON.stringify(s.skipped), JSON.stringify(s.marked), s.startedAt, Date.now(), s.finishedAt],
+    `INSERT INTO ws_quiz_session (id, name, item_ids, position, skipped, marked, started_at, touched_at, finished_at, paper) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, item_ids = excluded.item_ids, position = excluded.position, skipped = excluded.skipped, marked = excluded.marked, touched_at = excluded.touched_at, finished_at = excluded.finished_at, paper = CASE WHEN excluded.paper <> '' THEN excluded.paper ELSE ws_quiz_session.paper END`,
+    [s.id, s.name, JSON.stringify(s.itemIds), s.position, JSON.stringify(s.skipped), JSON.stringify(s.marked), s.startedAt, Date.now(), s.finishedAt, s.paper ?? ''],
   );
   if (announce) emitChange();
 }

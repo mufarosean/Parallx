@@ -183,6 +183,16 @@ function stHomeRows(tasks) {
   return list.map((task) => ({ task, done: stDayTaskDone(task), minutes: Math.round(stDayMinutesOf(task)), next: task === next }));
 }
 
+/**
+ * A row's Start ('primary', 'secondary' or ''): every task not ticked whose
+ * work can be opened has one, so a later task (the day's cards after its
+ * reading) is started where it is; the next one's is the day's main action.
+ */
+function stHomeStartKind(row, canOpen) {
+  if (!row || row.done || !canOpen) return '';
+  return row.next ? 'primary' : 'secondary';
+}
+
 /** The mark of a carried task: "From yesterday", "From Friday", "From 27 November". */
 function stHomeFrom(date, today) {
   const name = stHomeDayName(date, today);

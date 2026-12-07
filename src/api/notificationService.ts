@@ -743,6 +743,7 @@ export function showQuickPickModal(
         cleanup();
         resolve(undefined);
       } else if (e.key === 'Enter') {
+        e.preventDefault(); // spent here: focus goes back to the control that opened the pick, which the same Enter would press again
         if (options.canPickMany) {
           cleanup();
           resolve([...selected].map(i => items[i]));

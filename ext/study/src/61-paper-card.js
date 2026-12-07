@@ -17,11 +17,33 @@
 // Home and Papers (62-papers.js) use it; on Home it also offers "Open
 // <paper>", which shows the paper on Papers.
 
-/** The groups of a tool's items that are a paper's (as Progress matches them: by name, then Also Called). */
-function stPaperGroups(paper, providerGroups) {
-  if (!paper) return [];
-  return stProgressMatch([{ name: paper.name, also: paper.alsoCalled }], providerGroups || []).matched[0] || [];
+/** The ties of the record (st_paper_ties) as last read: what a paper's groups are worked out from, wherever that has to be at once. */
+let _stTies = [];
+
+/** Read the ties again; resolves with them. */
+async function stTiesLoad() {
+  try { _stTies = await stRecTies(); } catch { /* the last read stands */ }
+  return _stTies;
 }
+
+/**
+ * The groups of a tool's items that are a paper's: those whose name is the
+ * paper's (as Progress matches them: by name, then Also Called), and those
+ * tied to it by hand (st_paper_ties, by the provider's id). A tie wins over
+ * the names: a group tied to another paper of the subject is not this one's.
+ */
+function stPaperGroups(paper, providerGroups, providerId = '', ties = _stTies) {
+  if (!paper) return [];
+  const groups = providerGroups || [];
+  const own = (ties || []).filter((t) => providerId && t.providerId === String(providerId) && Number(t.subjectId) === Number(paper.subjectId));
+  const here = new Set(own.filter((t) => Number(t.paperId) === Number(paper.id)).map((t) => t.groupKey));
+  const elsewhere = new Set(own.filter((t) => Number(t.paperId) !== Number(paper.id)).map((t) => t.groupKey));
+  const named = (stProgressMatch([{ name: paper.name, also: paper.alsoCalled }], groups).matched[0] || []).filter((g) => !elsewhere.has(String(g.group ?? '')));
+  return [...named, ...groups.filter((g) => here.has(String(g.group ?? '')) && !named.includes(g))];
+}
+
+/** The keys of a paper's groups that hold items. */
+const stPaperGroupKeys = (paper, groups, providerId) => [...new Set(stPaperGroups(paper, groups, providerId).filter((g) => stProgressCountsOf(g).reduce((a, n) => a + n, 0) > 0).map((g) => String(g.group ?? '')).filter(Boolean))];
 
 /**
  * A paper's doors, in their order: [{ door: 'guide' | 'source' | 'notes' |
@@ -46,11 +68,14 @@ function stPaperDoors(paper, files, providers = []) {
   if (paper.notesPageId || notesFile) out.push({ door: 'notes', ref: paper.notesPageId || notesFile.pageId, label: 'Notes', icon: 'pencil', figure: '', figureLabel: '', hint: `Open your notes on ${paper.name}.` });
   for (const p of providers || []) {
     if (!p || !p.canOpen) continue;
-    const mine = stPaperGroups(paper, p.groups);
+    const mine = stPaperGroups(paper, p.groups, p.id);
     const counts = mine.reduce((a, g) => stProgressAdd(a, stProgressCountsOf(g)), stProgressZero());
     const total = counts[0] + counts[1] + counts[2] + counts[3];
     if (!total) continue;
-    out.push({ door: 'tool', ref: p.id, label: p.name, icon: 'square-pen', figure: `${counts[0]} of ${total}`, figureLabel: `${counts[0]} right of ${total}`, hint: `Open ${p.name.toLowerCase()} of ${paper.name}.` });
+    // The tool's own words for how much there is, when it gives them; else how many of them are done well.
+    const own = typeof p.figure === 'string' ? p.figure.trim() : '';
+    const saved = (Array.isArray(p.saved) ? p.saved : []).filter((x) => x && !x.done && String(x.id || '') && String(x.label || '').trim()).map((x) => ({ id: String(x.id), label: String(x.label).trim() }));
+    out.push({ door: 'tool', ref: p.id, label: p.name, icon: 'square-pen', figure: own || `${counts[0]} of ${total}`, figureLabel: own || `${counts[0]} right of ${total}`, hint: `Open ${p.name.toLowerCase()} of ${paper.name}.`, ...(saved.length ? { saved } : {}) });
   }
   return out;
 }
@@ -64,12 +89,36 @@ function stPaperProviders() {
   }));
 }
 
+/** Ask a tool something about a paper's groups (its figure, what it saved); what it cannot say in time is left out. */
+function stPaperAsk(fn, keys, fallback, atMost = 3000) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), atMost);
+    Promise.resolve().then(() => fn(keys)).then((v) => { clearTimeout(timer); resolve(v ?? fallback); }, () => { clearTimeout(timer); resolve(fallback); });
+  });
+}
+
+/** The tools' reports for one paper: stPaperProviders with each tool's own figure and saved things for the paper's groups. */
+async function stPaperProvidersFor(paper) {
+  const entries = [..._stProgressProviders.values()];
+  return Promise.all(stPaperProviders().map(async (p, i) => {
+    const { provider } = entries[i];
+    const keys = stPaperGroupKeys(paper, p.groups, p.id);
+    if (!keys.length) return p;
+    const [figure, saved] = await Promise.all([
+      typeof provider.figure === 'function' ? stPaperAsk((k) => provider.figure(k), keys, '') : '',
+      typeof provider.saved === 'function' ? stPaperAsk((k) => provider.saved(k), keys, []) : [],
+    ]);
+    return { ...p, figure: typeof figure === 'string' ? figure : '', saved: Array.isArray(saved) ? saved : [] };
+  }));
+}
+
 /** A paper with its files and doors, read now: { paper, files, doors }, or null when Study has no such paper. */
 async function stPaperCardData(paperId) {
   const paper = await stRecPaper(paperId);
   if (!paper) return null;
+  await stTiesLoad();
   const files = await stRecPaperFiles(paper.subjectId, paper.id);
-  return { paper, files, doors: stPaperDoors(paper, files, stPaperProviders()) };
+  return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper)) };
 }
 
 /** Open a file of a paper, at a page when one is given. */
@@ -96,8 +145,8 @@ function stWorkHolders(what, units, providers) {
   for (const { provider, groups } of providers || []) {
     if (!provider || !Array.isArray(provider.workKinds) || !provider.workKinds.includes(what)) continue;
     if (what === 'quiz') { out.push({ id: String(provider.id), provider, groups: [] }); continue; }
-    const mine = stProgressMatch(units || [], groups || []).matched.flat().filter((g) => stProgressCountsOf(g).reduce((a, n) => a + n, 0) > 0);
-    const keys = [...new Set(mine.map((g) => String(g.group ?? '')).filter(Boolean))];
+    // Each paper's groups as its doors have them: its name's, and those tied to it (a unit with an id).
+    const keys = [...new Set((units || []).flatMap((u) => stPaperGroupKeys({ id: u.id, subjectId: u.subjectId, name: u.name, alsoCalled: u.also }, groups || [], provider.id)))];
     if (keys.length) out.push({ id: String(provider.id), provider, groups: keys });
   }
   return out;
@@ -134,17 +183,30 @@ async function stWorkOpen(what, units, more = {}, providers = [..._stProgressPro
  * on the items not yet done. Resolves false when the tool did not take it.
  */
 async function stPaperOpenTool(paper, providerId = '') {
+  await stTiesLoad();
   for (const [id, { provider, groups }] of _stProgressProviders) {
     if (providerId && id !== String(providerId)) continue;
-    const mine = [...new Set(stPaperGroups(paper, groups).map((g) => String(g.group ?? '')).filter(Boolean))];
+    const mine = [...new Set(stPaperGroups(paper, groups, id).map((g) => String(g.group ?? '')).filter(Boolean))];
     if (!mine.length) continue;
     const what = (Array.isArray(provider.workKinds) ? provider.workKinds : []).find((k) => k !== 'quiz') || '';
     try {
-      if (what && typeof provider.openWork === 'function' && (await provider.openWork({ what, groups: mine, title: paper.name })) === true) return true;
+      if (typeof provider.openWork === 'function') {
+        // The tool's own view of these items first; else something new on them (a quiz on the paper); else the work of its kind.
+        for (const w of ['items', 'new', what].filter(Boolean)) if ((await provider.openWork({ what: w, groups: mine, title: paper.name })) === true) return true;
+      }
       if (typeof provider.open === 'function' && (await provider.open(mine, 'rest')) !== false) return true;
     } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
   }
   return false;
+}
+
+/** A thing a tool saved for a paper (`savedId`, as its saved() named it), opened where it was left. Resolves false when the tool does not have it any more. */
+async function stPaperOpenSaved(paper, providerId, savedId) {
+  const entry = _stProgressProviders.get(String(providerId));
+  if (!entry || typeof entry.provider.openWork !== 'function' || !savedId) return false;
+  await stTiesLoad();
+  const mine = [...new Set(stPaperGroups(paper, entry.groups, providerId).map((g) => String(g.group ?? '')).filter(Boolean))];
+  try { return (await entry.provider.openWork({ what: 'saved', id: String(savedId), groups: mine, title: paper.name })) === true; } catch (err) { console.warn('[Study] a tool could not open what it saved:', err && err.message); return false; }
 }
 
 /**
@@ -167,6 +229,7 @@ async function stPaperOpen(paperId, door, ref = '', page = 0) {
     return true;
   }
   if (door === 'tool') return stPaperOpenTool(paper, ref);
+  if (door === 'saved') return stPaperOpenSaved(paper, ref, page);
   return false;
 }
 
@@ -209,6 +272,14 @@ function stPaperCard(host, paperId, { level = 3, note = '', open = false } = {})
       b.element.classList.add('st-paper__door');
       b.element.setAttribute('data-door', `${d.door}:${d.ref}`);
       if (held === `${d.door}:${d.ref}`) b.element.focus();
+      // What the tool saved for the paper and left open (a quiz on it), each opened where it was left.
+      for (const sv of d.saved || []) {
+        const key = `saved:${d.ref}:${sv.id}`;
+        const one = ui.createButton(doors, { id: `study.paper.${paperId}.saved.${d.ref}.${sv.id}`, label: sv.label, icon: 'rotate-ccw', kind: 'ghost', size: 'sm', title: `Go on with ${sv.label} where you left it, in ${d.label.toLowerCase()}.`, command: 'study.paper.open', args: [paperId, 'saved', d.ref, sv.id] });
+        one.classList.add('st-paper__saved');
+        one.setAttribute('data-door', key);
+        if (held === key) one.focus();
+      }
     }
   };
   // The tools' reports are read once something shows them.

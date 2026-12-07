@@ -81,18 +81,48 @@ export interface IProgressProvider {
    * is not, or it has nothing to open. A reader asks each provider in turn.
    */
   openWork?(work: IProgressWork): Promise<boolean>;
+  /**
+   * How much of these groups there is, in the tool's own words, short enough
+   * to sit after a door's word: "3 due of 4", "2 recipes". A reader shows it
+   * as it is and counts nothing from it; without it a reader says it from
+   * the counts. Resolves '' when there is nothing to say.
+   */
+  figure?(groups: readonly string[]): Promise<string>;
+  /**
+   * What the tool keeps by name for these groups and opens one at a time (a
+   * quiz saved to one paper): `id` is the tool's own and comes back in
+   * `openWork({ what: 'saved', id })`; `label` is its name as a person reads
+   * it; `done` when it is finished. A reader lists them with the group's door.
+   */
+  saved?(groups: readonly string[]): Promise<IProgressSaved[]>;
+}
+
+/** A thing a tool keeps for some of its groups, opened by `openWork({ what: 'saved', id })`. */
+export interface IProgressSaved {
+  readonly id: string;
+  readonly label: string;
+  readonly done: boolean;
 }
 
 /**
- * A piece of planned work, as a reader's plan names it. `what` is the kind of
- * work: 'problems' (these groups' items; `from` to `to` in the provider's own
+ * A piece of work a reader asks a tool to open. `what` is the kind of work:
+ * 'problems' (these groups' items; `from` to `to` in the provider's own
  * order, numbered from 1, all when there is no range; `count` of them drawn
  * at random instead; `state` only those in that state), 'cards' (these
- * groups' cards, the same way), or 'quiz' (the `index`-th of a series of
- * `of`, both from 1, that the provider made).
+ * groups' cards, the same way), 'quiz' (the `index`-th of a series of `of`,
+ * both from 1, that the provider made); and, from a door of the reader's
+ * (a paper and the groups tied to it), 'items' (these groups' items shown
+ * where the tool shows them: a review of a tag's cards, the recipes of a
+ * paper), 'new' (a new piece of work on these groups, kept as theirs: a quiz
+ * on one paper) or 'saved' (the thing `saved` listed under `id`, opened
+ * where it was left). The kinds of the first three are what `workKinds`
+ * names; the last three need no declaring, and a tool that has no such view
+ * resolves false.
  */
 export interface IProgressWork {
-  readonly what: ProgressWorkKind;
+  readonly what: ProgressWorkKind | 'items' | 'new' | 'saved';
+  /** 'saved' only: the id `saved` gave. */
+  readonly id?: string;
   readonly groups?: readonly string[];
   readonly from?: number;
   readonly to?: number;

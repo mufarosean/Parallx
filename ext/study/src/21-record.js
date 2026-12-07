@@ -51,6 +51,33 @@ async function stRecPaper(id) {
   return r ? stRecPaperOf(r) : null;
 }
 
+// ── Ties: a tool's group tied to a paper by hand (st_paper_ties, study_014) ──
+//
+// A row is a group of a provider's (`grp`, the provider's own key) tied to a
+// paper; `by_user` 1 when he tied it ("Tie to This Paper…"). One tie per group
+// in a subject: tying it to another paper moves it.
+
+/** Every tie of the record, with its paper's subject: [{ subjectId, paperId, providerId, groupKey, byUser }]. */
+async function stRecTies() {
+  const rows = await db.all('SELECT t.paper_id, t.provider_id, t.grp, t.by_user, p.subject_id FROM st_paper_ties t JOIN st_papers p ON p.id = t.paper_id ORDER BY t.rowid');
+  return rows.map((r) => ({ subjectId: r.subject_id, paperId: r.paper_id, providerId: String(r.provider_id), groupKey: String(r.grp), byUser: !!r.by_user }));
+}
+
+const ST_TIE_OF_SUBJECT = 'DELETE FROM st_paper_ties WHERE provider_id = ? AND grp = ? AND paper_id IN (SELECT id FROM st_papers WHERE subject_id = ?)';
+
+/** A tool's group tied to a paper by hand: the one tie of that group in the paper's subject, made or moved here. */
+async function stRecTieSet(paper, providerId, groupKey) {
+  await db.runAll([
+    { sql: ST_TIE_OF_SUBJECT, params: [String(providerId), String(groupKey), Number(paper.subjectId) || 0] },
+    { sql: 'INSERT INTO st_paper_ties (paper_id, provider_id, grp, by_user) VALUES (?, ?, ?, 1)', params: [Number(paper.id) || 0, String(providerId), String(groupKey)] },
+  ]);
+}
+
+/** A group's tie in a subject taken away: its name decides its paper again. */
+async function stRecTieClear(subjectId, providerId, groupKey) {
+  await db.run(ST_TIE_OF_SUBJECT, [String(providerId), String(groupKey), Number(subjectId) || 0]);
+}
+
 /** The paper of a subject called `name` (as names are compared everywhere: case, dots and dashes aside), or null. */
 async function stRecPaperByName(subjectId, name) {
   if (!String(name || '').trim()) return null;

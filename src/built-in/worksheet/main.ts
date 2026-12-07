@@ -32,7 +32,7 @@ import { registerWorksheetChatTools } from './worksheetChat.js';
 import { practiceBlock } from './worksheetPracticeBlock.js';
 import { worksheetQuestionProvider } from './questionProvider.js';
 import { registerQuestionProvider } from '../../services/questionProviders.js';
-import { worksheetProgressProvider } from './progressProvider.js';
+import { worksheetProgressProvider, worksheetRecipesProvider } from './progressProvider.js';
 import { registerProgressProvider } from '../../services/progressProviders.js';
 import { registerWorkProvider } from '../../services/workProviders.js';
 import { registerWorksheetHomeCard } from './homeCard.js';
@@ -252,9 +252,15 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
     onDidChange: (listener) => onWorksheetDataChanged(listener),
     openQuiz: (ids, name) => openBuilderWith({ ids, name }),
     // A plan's task (Study's Today, through openWork): its problems started as a quiz, or a coverage quiz reopened.
-    startQuiz: (ids, name) => startQuizWith(ids, 0, name),
+    startQuiz: (ids, name, paper) => startQuizWith(ids, 0, name, paper ?? ''),
     listQuizzes: () => listQuizSessions(500),
     openSavedQuiz: (id) => void openPastQuiz(id),
+  })));
+  // A paper's recipes, through the same seam: its door shows them in the Problem Bank.
+  context.subscriptions.push(registerProgressProvider(worksheetRecipesProvider({
+    listItems: () => listItems(),
+    onDidChange: (listener) => onWorksheetDataChanged(listener),
+    openBank: (papers, recipes) => void openWorksheet('bank', 'Problem Bank', { ...(papers[0] ? { paper: papers[0] } : {}), recipes: JSON.stringify(recipes), filters: '', q: '' }),
   })));
 
   // The time and the problems of each day and paper, for any tool that keeps a record of work (the core's
