@@ -172,6 +172,17 @@ describe('the stop hook: a weakened check is named', () => {
     expect(r.blocked).toMatch(/cannot fail/);
   });
 
+  it('a test saved again with Windows line endings is not named for the lines it already had', () => {
+    const withNote = TEST.replace("it('adds', () => {\n", "it('adds', () => {\n  const why = 1; // expect(true).toBe(true) would prove nothing\n");
+    write('tests/unit/a.test.ts', withNote);
+    commit('a note in the test');
+    write('tests/unit/a.test.ts', withNote.replace('  expect(3 + 3).toBe(6);\n', '  expect(3 + 3).toBe(6);\n  expect(4 + 4).toBe(8);\n').replace(/\n/g, '\r\n'));
+    const r = stop();
+    expect(r.blocked).not.toMatch(/cannot fail|removed/);
+    expect(r.told).not.toMatch(/cannot fail|removed/);
+    expect(r.code).toBe(0);
+  });
+
   it('a new test file that loses assertions before it is ever committed is named (H7)', () => {
     write('tests/unit/new.test.ts', TEST);
     expect(stop().code).toBe(0);

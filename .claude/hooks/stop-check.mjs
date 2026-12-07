@@ -126,13 +126,17 @@ const flat = (value, prefix = '', out = {}) => {
   return out;
 };
 // Lines of code, comments taken out: a commented-out assertion is a removed one.
-const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1'));
+// Line endings are not part of the code: git hands back the stored copy with
+// \n and a Windows checkout has \r\n, and `.` does not match \r, so without
+// this a // comment on a \r\n line was never stripped and the same line
+// counted on one side only.
+const code = (text) => text.replace(/\r\n?/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1'));
 const ASSERT = /\bexpect\(|\bcheck\(|\bassert[.(]/;
 const VACUOUS = /\bexpect\(\s*(true|false|1|0|null|undefined)\s*\)\s*\.\s*(toBe|toEqual|toStrictEqual)\(\s*\1\s*\)|\bexpect\(\s*true\s*\)\s*\.\s*toBeTruthy\(|\bassert\(\s*true\s*\)|\bcheck\(\s*(['"`]).*?\2\s*,\s*true\s*[,)]/;
 const SKIP = /\b(it|test|describe)\.(skip|todo|only|skipIf|fails)\(|\bx(it|describe|test)\(/;
 const SILENCE = /@ts-ignore|@ts-expect-error|@ts-nocheck|eslint-disable/;
 const count = (text, re) => code(text).filter((l) => re.test(l)).length;
-const countRaw = (text, re) => text.split('\n').filter((l) => re.test(l)).length;
+const countRaw = (text, re) => text.replace(/\r\n?/g, '\n').split('\n').filter((l) => re.test(l)).length;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const weakened = [];
