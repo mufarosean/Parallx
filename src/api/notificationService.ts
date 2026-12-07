@@ -11,6 +11,7 @@ import { Disposable } from '../platform/lifecycle.js';
 import { Emitter, Event } from '../platform/events.js';
 import { $ } from '../ui/dom.js';
 import { showQuickPickMany } from './quickPickMany.js';
+import { wireQuickPickOne } from './quickPickOne.js';
 import { enterMode } from '../ui/interactionMode.js';
 import { getIcon } from '../ui/iconRegistry.js';
 import { createList, createSurface, declareControl, sceneSlug } from '../ui/kit.js';
@@ -683,98 +684,34 @@ export function showQuickPickModal(
     list.className = 'parallx-quickpick-list'; list.setAttribute('role', 'listbox'); list.id = `quick-pick-list-${_modalSeq}`; input.setAttribute('aria-controls', list.id);
     box.appendChild(list);
 
-    const selected = new Set<number>();
-    let highlightIndex = 0;
     const rowsOf = () => Array.from(list.querySelectorAll<HTMLElement>('[data-index]'));
-    createList(list, { id: 'quickPick.list', label: 'Items', rows: rowsOf, selected: () => options.canPickMany ? [...selected].map(String) : rowsOf().slice(highlightIndex, highlightIndex + 1).map((r) => r.dataset.index ?? '') });
+    // Tab between the field and the list, the arrows, Enter and Escape (wherever the focus is): quickPickOne.ts.
+    const keys = wireQuickPickOne({ overlay, box, input, list, rows: rowsOf, returnFocus, pick: (i) => resolve(items[i]), cancel: () => resolve(undefined) });
+    createList(list, { id: 'quickPick.list', label: 'Items', rows: rowsOf, selected: () => rowsOf().slice(keys.current(), keys.current() + 1).map((r) => r.dataset.index ?? '') });
 
     const renderItems = (filter: string) => {
       list.innerHTML = '';
       const lowerFilter = filter.toLowerCase();
-      let visibleIndex = 0;
-
       items.forEach((item, i) => {
         if (lowerFilter && !item.label.toLowerCase().includes(lowerFilter)) return;
-
         const row = $('div');
         row.className = 'parallx-quickpick-row';
-        row.dataset.index = String(i); row.setAttribute('role', 'option'); row.id = `${list.id}-${i}`;
-
-        if (visibleIndex === highlightIndex) {
-          row.classList.add('parallx-quickpick-row--active'); row.setAttribute('aria-selected', 'true'); input.setAttribute('aria-activedescendant', row.id);
-        }
-
+        row.dataset.index = String(i); row.setAttribute('role', 'option'); row.id = `${list.id}-${i}`; row.tabIndex = -1;
         const labelEl = $('span');
         labelEl.textContent = item.label;
         row.appendChild(labelEl);
-
         if (item.description) {
           const desc = $('span');
           desc.textContent = `  ${item.description}`;
           desc.className = 'parallx-quickpick-desc';
           row.appendChild(desc);
         }
-
-        row.addEventListener('click', () => {
-          if (options.canPickMany) {
-            if (selected.has(i)) selected.delete(i);
-            else selected.add(i);
-            renderItems(input.value);
-          } else {
-            cleanup();
-            resolve(item);
-          }
-        });
-
+        row.addEventListener('click', () => keys.finish(i));
         list.appendChild(row);
-        visibleIndex++;
       });
+      keys.highlight(keys.current(), false);
     };
-
-    input.addEventListener('input', () => {
-      highlightIndex = 0;
-      renderItems(input.value);
-    });
-
-    const cleanup = () => { overlay.remove(); if (returnFocus?.isConnected) returnFocus.focus(); };
-
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        cleanup();
-        resolve(undefined);
-      } else if (e.key === 'Enter') {
-        e.preventDefault(); // spent here: focus goes back to the control that opened the pick, which the same Enter would press again
-        if (options.canPickMany) {
-          cleanup();
-          resolve([...selected].map(i => items[i]));
-        } else {
-          const rows = list.querySelectorAll('[data-index]');
-          if (rows[highlightIndex]) {
-            const idx = Number((rows[highlightIndex] as HTMLElement).dataset.index);
-            cleanup();
-            resolve(items[idx]);
-          }
-        }
-      } else if (e.key === 'Tab') {
-        e.preventDefault(); // the field is the dialog's one stop; the arrows move the list
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        const visibleCount = list.querySelectorAll('[data-index]').length;
-        highlightIndex = Math.min(highlightIndex + 1, visibleCount - 1);
-        renderItems(input.value);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        highlightIndex = Math.max(0, highlightIndex - 1);
-        renderItems(input.value);
-      }
-    });
-
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) {
-        cleanup();
-        resolve(undefined);
-      }
-    });
+    input.addEventListener('input', () => { keys.highlight(0, false); renderItems(input.value); });
 
     overlay.appendChild(box);
     renderItems('');

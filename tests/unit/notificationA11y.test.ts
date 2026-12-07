@@ -4,6 +4,8 @@
 // inside, close on Escape, and give focus back. docs/ACCESSIBILITY.md, section 1.
 
 import { describe, it, expect, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { scene } from '../../src/ui/scene.js';
 import { NotificationService, showInputBoxModal, showQuickPickModal } from '../../src/api/notificationService.js';
 
@@ -100,5 +102,49 @@ describe('dialogs for the keyboard', () => {
     expect(await answer).toEqual({ label: 'Beta' });
     expect(document.activeElement).toBe(back);
     expect(e.defaultPrevented).toBe(true);
+  });
+  it('Tab moves between a quick pick\'s field and its list; in the list the arrows move and Enter picks', async () => {
+    const back = opener();
+    const answer = showQuickPickModal(document.body, [{ label: 'Alpha' }, { label: 'Beta' }, { label: 'Gamma' }], { placeholder: 'Tie to a paper' });
+    await settle();
+    const input = document.querySelector('[role=combobox]') as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    expect(key('Tab').defaultPrevented).toBe(true);
+    expect(document.activeElement?.getAttribute('role')).toBe('option');
+    expect(document.activeElement?.textContent).toBe('Alpha');
+    key('ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Beta');
+    expect(document.activeElement?.getAttribute('aria-selected')).toBe('true');
+    // The list is one stop: only the current row is in the Tab order.
+    expect(Array.from(document.querySelectorAll<HTMLElement>('[role=option]')).filter((r) => r.tabIndex === 0).map((r) => r.textContent)).toEqual(['Beta']);
+    key('Tab', true);
+    expect(document.activeElement).toBe(input);
+    key('Tab');
+    expect(document.activeElement?.textContent).toBe('Beta');
+    key('Tab');
+    expect(document.activeElement).toBe(input);
+    key('Tab');
+    const e = key('Enter');
+    expect(await answer).toEqual({ label: 'Beta' });
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(back);
+  });
+
+  it('Escape closes a quick pick when the focus has fallen to the page, and gives focus back', async () => {
+    const back = opener();
+    const answer = showQuickPickModal(document.body, [{ label: 'Alpha' }, { label: 'Beta' }], { placeholder: 'Tie to a paper' });
+    await settle();
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    key('Escape');
+    expect(await answer).toBeUndefined();
+    expect(document.querySelector('.parallx-quickpick-box')).toBeNull();
+    expect(document.activeElement).toBe(back);
+  });
+
+  it('a quick pick\'s focused row shows a ring drawn with the focus tokens, in forced colours too', () => {
+    const css = readFileSync(resolve(__dirname, '../../src/api/notificationService.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toMatch(/\.parallx-quickpick-row:focus-visible \{[^}]*var\(--px-focus-width\)[^}]*\}/);
+    expect(css).toMatch(/@media \(forced-colors: active\) \{[^@]*\.parallx-quickpick-row:focus-visible \{[^}]*Highlight/);
   });
 });
