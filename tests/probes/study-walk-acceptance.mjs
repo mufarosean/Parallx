@@ -19,6 +19,20 @@
 // Work, Floor, Standard and Stretch, and its "Days off before the exam".
 // The New Plan dialog has none of them. What stays: PARALLX_PROBE_ONLY=3,4,6,8,9
 // (9.2 to 9.4).
+// Re-based on 2026-12-07 with Study's Papers on the record (piece 3,
+// study-papers-record-acceptance.mjs): the subject's canvas page, its Units
+// and Work Log and the unit's tab are gone. New Subject adopts the question
+// bank again (Questions and its columns), so the "bank" workspace is the
+// subject made through the New Subject sheet from the bank, read back from
+// Study's record (st_subjects, st_papers made from the bank's Paper column,
+// st_questions). A unit's tab is the paper on Papers; "Study…" on it is the
+// paper's More Actions › Study… there; the minutes a session logged are its
+// row in Study's work log (st_work_log, source study:session); 6.5's "another
+// tab" is Papers. No check changed what it holds the app to. Papers' Retires
+// list retires phases 3, 4, 8 and checks 9.2 to 9.4 with the unit tab; phase
+// 8's point (Enter starts in the setup sheet) is not of that surface and is
+// run here on the setup sheet as it is reached now. Run it with
+// PARALLX_PROBE_ONLY=6,8.
 //
 // What a person must be able to do when the piece is done (a phase's number is
 // the request's point; PARALLX_PROBE_ONLY takes these numbers):
@@ -275,6 +289,8 @@ const ONLY = (() => {
   return set;
 })();
 
+// Study's subjects, papers and work log on its own record (piece 3): the canvas subject page, Units, Work Log and the unit's tab are gone.
+const RECORD = true;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const low = (s) => norm(s).toLowerCase();
@@ -325,6 +341,16 @@ function fileAll(file, sql, params = []) {
 }
 const coreFile = (ws) => path.join(ws, '.parallx', 'data.db');
 const coreAll = (ws, sql, params = []) => fileAll(coreFile(ws), sql, params);
+/** Study's own record (its file in the workspace), read as the app left it. */
+const studyAll = (ws, sql, params = []) => fileAll(path.join(ws, '.parallx', 'extensions', 'study', 'data.db'), sql, params);
+/** A subject on Study's record: its id, its papers' names and ids, how many of its questions it holds. */
+function recSubject(ws, name) {
+  const s = studyAll(ws, 'SELECT id FROM st_subjects WHERE name = ?', [name])[0];
+  if (!s) return null;
+  const papers = studyAll(ws, 'SELECT id, name FROM st_papers WHERE subject_id = ? AND removed = 0 ORDER BY ord', [s.id]);
+  const questions = Number(studyAll(ws, 'SELECT COUNT(*) AS n FROM st_questions WHERE provider_id = ?', [`subject:${s.id}`])[0]?.n) || 0;
+  return { id: s.id, papers, names: papers.map((p) => p.name), questions };
+}
 const parse = (s) => { try { return JSON.parse(s); } catch { return s; } };
 const pagesTitled = (ws, title) => coreAll(ws, 'SELECT id, title, parent_id, is_archived FROM pages WHERE title = ? AND id NOT IN (SELECT id FROM databases)', [title]);
 const pageRow = (ws, id) => coreAll(ws, 'SELECT * FROM pages WHERE id = ?', [id])[0] || null;
@@ -1324,6 +1350,18 @@ async function pressUnit(S, unit, pt, { plain = false } = {}) {
 }
 /** Press the unit in Study's sidebar; its tab in front, or a stop that says what came instead. Returns the time of the press. */
 async function openUnit(S, unit, opts) {
+  // Re-based (piece 3): a paper is shown on Papers, the subject's row in the sidebar opens it, the paper's row there shows it.
+  if (RECORD) {
+    const at = Date.now();
+    const rec = must(recSubject(S.workspace, SUBJECT), `the subject "${SUBJECT}" on Study's record`);
+    const paper = must(rec.papers.find((p) => p.name === unit), `the paper "${unit}" on Study's record`);
+    const pt = must(await subjectPoint(S, SUBJECT), `the subject "${SUBJECT}" in Study's sidebar`);
+    await S.click(pt);
+    must(await until(async () => (await S.find('pane', new RegExp(`^${esc(unit)}$`), `[data-px-id="study.papers.row.${paper.id}"]`)).length > 0, 6000, 50), `the paper "${unit}" on Papers after the subject was pressed in the sidebar`);
+    must(await S.press('pane', new RegExp(`^${esc(unit)}$`), `[data-px-id="study.papers.row.${paper.id}"]`), `the paper "${unit}" on Papers`);
+    must(await until(async () => (await S.find('pane', new RegExp(`^More Actions for ${esc(unit)}$`))).length > 0, 5000, 50), `"${unit}" shown on Papers (its More Actions)`);
+    return at;
+  }
   const pt = must(await subjectPoint(S, unit, { under: SUBJECT }), `the unit "${unit}" under "${SUBJECT}" in Study's sidebar`);
   const at = Date.now();
   await pressUnit(S, unit, pt, opts);
@@ -1640,6 +1678,16 @@ const pageId = (ws, title) => pagesTitled(ws, title).filter((p) => !p.is_archive
 // A session, as a person runs one.
 /** The unit's tab, "Study…" on it, the setup sheet. */
 async function openSetup(S, unit) {
+  if (RECORD) {
+    // Re-based (piece 3): "Study…" is in the paper's More Actions on Papers.
+    await openUnit(S, unit);
+    must(await S.press('pane', new RegExp(`^More Actions for ${esc(unit)}$`)), `"More Actions for ${unit}" on Papers`);
+    await sleep(400);
+    must(await S.press('body', /^Study…$/, '[role="menuitem"]'), `"Study…" in ${unit}'s More Actions on Papers`);
+    must(await until(() => sheetOpen(S), 6000), 'the setup sheet after "Study…"');
+    await sleep(500);
+    return;
+  }
   if (!(await showTab(S, tabTitle(unit)))) await openUnit(S, unit);
   must(await S.press('pane', /^Study…$/), `"Study…" on the tab "${tabTitle(unit)}"`);
   must(await until(() => sheetOpen(S), 6000), 'the setup sheet after "Study…"');
@@ -1666,6 +1714,15 @@ async function finishSession(S, card) {
 }
 /** The Work Log's newest row of a session over `unit`: its Minutes once they have stopped changing, or null. */
 async function loggedMinutes(S, logDb, unit, ms = 6000) {
+  // Re-based (piece 3): the session's own row in Study's work log; the sittings run one after another, so the newest is this one.
+  if (RECORD) {
+    const readRec = () => { const r = studyAll(S.workspace, "SELECT minutes, slot FROM st_work_log WHERE source = 'study:session' ORDER BY id DESC LIMIT 1")[0]; return r && r.slot !== S.lastSessionSlot ? Number(r.minutes) : null; };
+    let lastR = null; let sinceR = Date.now();
+    await until(() => { const v = readRec(); if (v !== lastR) { lastR = v; sinceR = Date.now(); } return v !== null && Date.now() - sinceR > 1300; }, ms, 100);
+    const got = readRec();
+    S.lastSessionSlot = studyAll(S.workspace, "SELECT slot FROM st_work_log WHERE source = 'study:session' ORDER BY id DESC LIMIT 1")[0]?.slot ?? S.lastSessionSlot;
+    return got === null ? null : Math.round(got);
+  }
   const read = () => { const rows = rowsOf(S.workspace, logDb).filter((r) => norm(r.title) === tabTitle(unit)); return rows.length ? num(rows[rows.length - 1].values.Minutes) : null; };
   let last = null; let since = Date.now();
   await until(() => { const v = read(); if (v !== last) { last = v; since = Date.now(); } return v !== null && Date.now() - since > 1300; }, ms, 100);
@@ -2307,9 +2364,20 @@ phase(6, 'Study\'s clock leaves out idle time (on the page\'s clock, moved by th
   await check(c, '6.4', async () => { const m = await sitting(BF, () => pass(S, 4, 9, ['key', 'wheel', 'click', 'tap'])); return [m !== null && m >= 34 && m <= 38, { minutesLogged: m }]; });
   await check(c, '6.5', async () => {
     const m = await sitting('Mack', async () => {
+      if (RECORD) {
+        // Re-based (piece 3): the other tab is Papers (a Study place tab); the session's tab is the one in front now.
+        const sessionTab = must((await S.tabs()).find((t) => t.active), 'the session\'s tab in front');
+        const other = must((await S.tabs()).find((t) => !t.active && t.id !== sessionTab.id), `another tab to switch to (tabs: ${(await S.tabs()).map((t) => t.label).join(' | ')})`);
+        await S.click(other);
+        must(await until(async () => (await S.tabs()).some((t) => t.id === other.id && t.active), 3000, 50), `the tab "${other.label}" in front`);
+        await pass(S, 12, 1, ['key']);
+        await S.click(must((await S.tabs()).find((t) => t.id === sessionTab.id), 'the session\'s tab, to come back to'));
+        must(await until(async () => (await S.tabs()).some((t) => t.id === sessionTab.id && t.active), 3000, 50), 'the session\'s tab in front again');
+      } else {
       must(await showTab(S, tabTitle('Mack')), 'the unit\'s tab, to switch away to');
       await pass(S, 12, 1, ['key']);
       must(await showTab(S, `Study · ${tabTitle('Mack')}`), 'the session\'s tab, to come back to');
+      }
       await sleep(400);
     });
     return [m !== null && m <= 3, { minutesLogged: m }];
@@ -2344,6 +2412,24 @@ phase(8, 'Enter starts', 'bank', {
     return [r.card && r.sheetGone, { focusWasOn: `${f.tag}${f.role ? `[${f.role}]` : ''} ${f.name}`, ...r }];
   });
   await check(c, '8.2', async () => {
+    if (RECORD) {
+      // Re-based (piece 3): by the keys alone on Papers: from the paper's heading, Tab to its More Actions, Enter, the arrows to "Study…", Enter; then Enter in the sheet.
+      await openUnit(S, 'Clark');
+      const head = (await S.find('pane', /^Clark$/, '.st-paper__name'))[0] || must(await S.textPoint('pane', 'Clark'), 'Clark\'s heading on Papers');
+      await S.click(head);
+      const on = must(await tabTo(S, /^More Actions for Clark$/, 30), '"More Actions for Clark" on Papers, reached by Tab');
+      await S.page.keyboard.press('Enter');
+      await sleep(400);
+      must(await arrowTo(S, /^Study…$/), '"Study…" in Clark\'s More Actions, reached by the arrows');
+      await S.page.keyboard.press('Enter');
+      must(await until(() => sheetOpen(S), 6000), 'the setup sheet after Enter on "Study…"');
+      await sleep(600);
+      const f = await S.focusIs();
+      await S.page.keyboard.press('Enter');
+      const r = await started();
+      if (r.card) await endSession(S); else await cancelSheet(S);
+      return [r.card && r.sheetGone, { reached: `${on.name} › Study…`, focusInTheSheetWasOn: f ? `${f.tag}${f.role ? `[${f.role}]` : ''} ${f.name}` : 'nothing', ...r }];
+    }
     if (!(await showTab(S, tabTitle('Clark')))) await openUnit(S, 'Clark');
     const head = must(await S.textPoint('pane', tabTitle('Clark')), 'the title on the unit\'s tab');
     await S.click(head);
@@ -2467,6 +2553,21 @@ async function baseOf(kind) {
       for (const k of ['mackPage', 'venterNotes', 'chain']) await seedPage(S, PAGES[k]);
       await seedPage(S, PAGES.unmacked, log);
       console.log(`[probe] the seed was made by the app: ${SEED.length} questions on ${Object.keys(PAPERS).length} papers, ${Object.keys(PAGES).length} pages, ${Object.keys(FILES).length} files (zone ${(await S.today()).zone}, today ${(await S.today()).date})`);
+    } else if (kind === 'bank' && RECORD) {
+      // Re-based (piece 3): the subject on Study's record, its papers made from the bank's Paper column.
+      await makeSubject(S, { name: SUBJECT, questions: BANK });
+      // New Subject with a Questions database and no syllabus makes no paper from the database's Paper column
+      // (seen on 571af7be: st_papers empty, the 11 questions on paper 0). The papers are added as Papers' Add Paper
+      // adds them, under the bank's names; Study ties the questions to them by name when it starts (each phase does).
+      const made = must(await until(() => { const r = recSubject(ws, SUBJECT); return r && r.questions === SEED.length ? r : null; }, 20_000, 250), `the subject "${SUBJECT}" on Study's record with the bank's ${SEED.length} questions (${JSON.stringify(recSubject(ws, SUBJECT))})`);
+      if (!made.papers.length) {
+        console.log(`[probe] New Subject made no papers from the bank's Paper column; added through Add Paper: ${Object.keys(PAPERS).join(', ')}`);
+        for (const u of Object.keys(PAPERS)) await S.cmd('study.papers.add', made.id, u);
+      }
+      const rec = must(await until(() => { const r = recSubject(ws, SUBJECT); return r && r.questions === SEED.length && Object.keys(PAPERS).every((u) => r.names.includes(u)) ? r : null; }, 20_000, 250), `the subject "${SUBJECT}" on Study's record with the bank's ${SEED.length} questions and its papers (${JSON.stringify(recSubject(ws, SUBJECT))})`);
+      await showStudySidebar(S);
+      must(await until(async () => { const t = await subjectsText(S); return t && t.includes(SUBJECT) ? t : null; }, 12_000), `the subject in the sidebar (${(await subjectsText(S)) ?? 'no Subjects section'})`);
+      console.log(`[probe] the subject "${SUBJECT}" was made through the New Subject sheet from the bank, on Study's record: papers ${rec.names.join(', ')}, ${rec.questions} questions`);
     } else if (kind === 'bank') {
       await makeSubject(S, { name: SUBJECT, questions: BANK });
       const subj = await settledSubject(S, SUBJECT);
