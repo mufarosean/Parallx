@@ -3310,7 +3310,10 @@ ship-piece skill asks for was not kept for this probe.
   pick; it did not reach every screen's popups; log not committed)
   found the core quick pick used by Tie to This Paper… traps Tab in
   its filter, shows no ring on its rows and ignores Escape from the
-  page body: given to a fix with New Subject's gap below. Touch: the
+  page body: fixed in `04f8f3bc` (Tab moves between the filter and the
+  list, the focused row has a ring, Escape closes it from anywhere;
+  three tests seen failing first; the audit on the Tie pick then found
+  no trap and the ring). Touch: the
   touch probe never turns Study on, so no Study drag was tried by
   finger.
 - Decided, his to overrule. Imports are one way and once; the old
@@ -3326,8 +3329,15 @@ ship-piece skill asks for was not kept for this probe.
   focus after Remove from <paper> falls to the page; two items of one
   stem share a menu name; a Questions error does not move focus; the
   whole-exam menu can lose focus when a tool is switched. Found on the
-  real app and given to a fix: New Subject with a Questions database
-  and no syllabus made no papers from its Paper column. In other tools,
+  real app and fixed in `8ed681a5`: New Subject (or Attach Questions
+  Database…) with a Questions database and no syllabus made no papers
+  from its Paper column; now a paper is made for each name not already
+  there (a removed one is never made again), after any syllabus papers.
+  Decided, his to overrule: this happens when the database is attached,
+  not on every import, so a name first seen in a later row makes no
+  paper (as with a syllabus), and a paper he renamed is not made again
+  under its old name. The intake probe 14 of 14 and Papers 52 of 52
+  after both fixes, reported by the fixer. In other tools,
   not this piece: Atelier's "Screen" segment not focusable, Flashcards'
   "Copy card id" at 4.4:1, Budget's light "$0.00" at 2.5:1. The keyboard
   audit cannot finish inside 15 minutes and its popup pass still skips
