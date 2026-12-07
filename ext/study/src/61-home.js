@@ -341,10 +341,10 @@ async function renderHome(host, route, ctx) {
   const drawWeekline = (w) => {
     weekline.replaceChildren();
     weekline.hidden = false;
-    const words = block(weekline, `st-home__weekwords${w.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', attrs: { role: 'status' } });
+    const words = block(weekline, `st-home__weekwords${stPlanOver(w) ? ' st-home__weekwords--over' : ''}`, { tag: 'span', attrs: { role: 'status' } });
     block(words, '', { tag: 'span', text: `${stWeekLineWords(w)} this week` });
     block(words, 'st-home__weekdetail', { tag: 'span', text: ` · ${stWeekLineDetail(w)}` });
-    if (w.spare < 0) ui.createButton(weekline, { id: 'study.home.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id, from: 'home' }] });
+    if (stPlanOver(w)) ui.createButton(weekline, { id: 'study.home.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id, from: 'home' }] });
   };
 
   const drawCarried = (tasks) => {

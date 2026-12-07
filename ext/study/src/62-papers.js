@@ -232,6 +232,27 @@ async function stPapersOpenItem(paperId, key) {
   return stPapersOpenFile(it.fileId);
 }
 
+/** What an item of a paper offers: Open, and Remove from the paper (Undo puts it back). */
+function stPapersItemMenuItems(paper, key) {
+  return [
+    { label: 'Open', icon: 'file-text', onSelect: () => void _api.commands.executeCommand('study.papers.action', paper.id, 'openItem', key) },
+    { label: `Remove from ${paper.name}`, icon: 'x', onSelect: () => void _api.commands.executeCommand('study.papers.action', paper.id, 'detach', key) },
+  ];
+}
+
+/** An item's menu at its More Actions button, else as a pick. */
+async function stPapersItemMenu(paperId, key) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const items = stPapersItemMenuItems(paper, String(key));
+  const at = Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === `study.papers.itemmore.${paper.id}.${key}` && n.getClientRects().length);
+  if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
+  const pick = await _api.window.showQuickPick(items.map((i) => ({ label: i.label })), { placeholder: paper.name });
+  const chosen = pick && !Array.isArray(pick) ? items.find((i) => i.label === pick.label) : null;
+  if (chosen) chosen.onSelect();
+  return !!chosen;
+}
+
 /** Take one item off a paper ('notes': its notes page; else a file's id); Undo puts it back as it was. The file or page itself stays. */
 async function stPapersDetach(paperId, key) {
   const paper = await stRecPaper(paperId);
@@ -378,6 +399,7 @@ async function stPapersAction(paperId, what, value) {
     case 'menu': return stPapersMenu(id);
     case 'openItem': return stPapersOpenItem(id, value);
     case 'detach': return stPapersDetach(id, value);
+    case 'itemMenu': return stPapersItemMenu(id, value);
     case 'openNotes': return stPaperOpen(id, 'notes');
     case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
     case 'study': {
@@ -556,13 +578,16 @@ async function renderPapers(host, route, ctx) {
       block(detail, 'st-papers__itemsh', { text: 'Attached', attrs: { role: 'heading', 'aria-level': '3' } });
       const ul = block(detail, 'st-papers__items', { tag: 'ul', attrs: { 'aria-label': `${x.name}: attached` } });
       for (const it of items) {
-        // Named by the item itself, what it is said beside it: the doors above stay the only controls named Guide, Source or Notes.
+        // An item: what it is and its name, written; Open and Remove in its menu. Its name is often the paper's own
+        // ("Mack (1994) guide"), so it is not a control of its own: the paper's row stays the one control named for the paper,
+        // and the doors above the only ones named Guide, Source or Notes.
         const li = block(ul, 'st-papers__item', { tag: 'li' });
         const word = ST_PAPERS_ITEM_WORDS[it.kind] || 'File';
         const name = it.key === 'notes' ? 'Main notes page' : stUnitStem(it.label);
         block(li, 'st-papers__itemkind', { tag: 'span', text: word });
-        ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name} (${word.toLowerCase()}).`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
-        ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Remove ${name} from ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
+        block(li, 'st-papers__itemname', { tag: 'span', text: name, attrs: { title: it.path || name } });
+        const more = ui.createIconButton(li, { id: `study.papers.itemmore.${x.id}.${it.key}`, icon: 'ellipsis', title: `More Actions for ${name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'itemMenu', it.key] });
+        more.setAttribute('aria-haspopup', 'menu');
       }
     }
     const guide = files.find((f) => f.kind === 'guide' && f.path);

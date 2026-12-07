@@ -32,7 +32,7 @@ const ST_CSS_PAPERS = `
 .st-papers__items { list-style: none; margin: calc(-1 * var(--px-space-3)) 0 0; padding: 0; display: grid; gap: 0; }
 .st-papers__item { display: flex; align-items: center; gap: var(--px-space-1); min-width: 0; }
 .st-papers__itemkind { flex: none; width: 4rem; font-size: var(--px-text-sm); color: var(--px-text-muted); }
-.st-papers__item > .px-btn:not(.px-btn--icon) { flex: 1; min-width: 0; justify-content: flex-start; }
+.st-papers__itemname { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--px-text-sm); }
 .st-papers__wholeitem { display: inline-flex; align-items: center; gap: 0; }
 .st-papers__pages { display: flex; align-items: center; gap: var(--px-space-2); }
 .st-papers__whole { display: grid; gap: var(--px-space-2); padding-top: var(--px-space-4); border-top: 1px solid var(--px-divider); }

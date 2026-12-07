@@ -442,13 +442,16 @@ function injectStyles() {
 .st-plan__line--now .st-plan__linename { font-weight: 600; }
 .st-plan__weeks { display: grid; gap: var(--px-space-1); }
 .st-plan__week { border-top: 1px solid var(--px-divider); padding-block: var(--px-space-1); min-width: 0; }
-.st-plan__weekhead { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--px-space-4); row-gap: var(--px-space-1); min-height: var(--px-control-h-lg); font-size: var(--px-text-sm); }
+/* A week's row: its parts in columns (the papers take what is left and wrap inside theirs), so its hours and what is to
+   spare stay on its row; only a very narrow pane lets the parts wrap under each other. */
+.st-plan__weekhead { display: grid; grid-template-columns: max-content minmax(6rem, max-content) minmax(4rem, 1fr) max-content minmax(7rem, max-content); align-items: center; column-gap: var(--px-space-4); row-gap: var(--px-space-1); min-height: var(--px-control-h-lg); font-size: var(--px-text-sm); }
 .st-plan__weekbtn { font-weight: 600; min-width: 6.5rem; justify-content: flex-start; }
 .st-plan__weekbtn[aria-expanded="true"] .svg-icon { transform: rotate(90deg); }
 .st-plan__week--now .st-plan__weekbtn { text-decoration: underline; text-underline-offset: 3px; }
-.st-plan__weekdates { min-width: 11rem; color: var(--px-text-secondary); }
+.st-plan__weekdates { color: var(--px-text-secondary); }
 .st-plan__weekhours { color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.st-plan__weekline { min-width: 7rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Short words ("11 h to spare") keep to one line; a week over says why and may take two, in its own column. */
+.st-plan__weekline { min-width: 0; text-align: right; font-variant-numeric: tabular-nums; text-wrap: balance; }
 .st-plan__weekline--over, .st-home__weekwords--over { font-weight: 600; color: var(--px-text); }
 .st-plan__weekbody { display: grid; gap: var(--px-space-3); padding-block: var(--px-space-2) var(--px-space-4); }
 .st-plan__day { display: grid; gap: var(--px-space-3); padding: var(--px-space-4) var(--px-space-5); border: 1px solid var(--px-border); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); min-width: 0; }
@@ -456,12 +459,14 @@ function injectStyles() {
 .st-plan__dayname { font: 500 var(--px-text-lg)/var(--px-leading-tight) var(--px-font-display); }
 .st-plan__daywords { flex: 1; min-width: 10rem; color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .st-plan__toollabel { font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-plan__tool { display: inline-flex; align-items: center; gap: var(--px-space-2); white-space: nowrap; }
 .st-plan__dayfoot { display: flex; }
 .st-plan__moves { display: grid; gap: var(--px-space-2); max-height: 18rem; overflow-y: auto; padding: var(--px-space-1); border-radius: var(--px-radius-md); }
 .st-plan__moves:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
 .st-plan__move { display: grid; gap: 2px; padding: var(--px-space-2) var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
 .st-plan__movedays { color: var(--px-text-muted); font-size: var(--px-text-sm); }
-@container st-home (max-width: 640px) { .st-plan__about { grid-template-columns: 1fr; } .st-plan__weekline { text-align: left; } }
+@container st-home (max-width: 640px) { .st-plan__about { grid-template-columns: 1fr; } }
+@container st-home (max-width: 460px) { .st-plan__weekhead { display: flex; flex-wrap: wrap; } .st-plan__weekline { text-align: left; } }
 
 /* ── The dialogs of Plan and New Plan (the kit's dialog): a label over each field, the week as seven small fields. ── */
 .st-ask__field { display: grid; gap: var(--px-space-1); }

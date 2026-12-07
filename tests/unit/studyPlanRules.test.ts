@@ -196,6 +196,33 @@ describe('Plan\'s weeks', () => {
     expect([w2.papers, w2.breaks, w2.figure, w2.now]).toEqual([['Clark (2003)', 'Mack (1994)'], ['Trip, 13 to 14 January'], '9 h', false]);
     expect(w1.line).toEqual(T.stWeekLine(p, tasks, '2027-01-04', TODAY));
   });
+
+  it('counts a task done in the week it was ticked, on its row and in the header alike (one rule)', () => {
+    const today = '2027-01-13';
+    // Tuesday's task of week 1, ticked on Tuesday of week 2 after an hour of work.
+    const tasks = [task(1, '2027-01-05', { doneAt: 1, doneOn: '2027-01-12', minutesDone: 60 })];
+    const [w1, w2] = T.stPlanWeekGroups(plan(), tasks, today).flatMap((g: any) => g.weeks);
+    expect([w1.figure, w2.figure]).toEqual(['0 of 13 h', '1 of 13 h']);
+    expect(T.stDayHoursThisWeek(plan(), tasks, today).done).toBe(w2.done);
+  });
+
+  it('a week a minute over its hours, by the rounding of its tasks\' minutes, is not over; five minutes is', () => {
+    expect(T.stPlanOver({ spare: -1 / 60 })).toBe(false);
+    expect(T.stPlanOver({ spare: -5 / 60 })).toBe(true);
+  });
+});
+
+describe('what a replan leaves over', () => {
+  it('a week over because his own work fills a day past its hours says so; a week that fits says nothing', () => {
+    // His 6 h on Monday the 11th (2 h): Replan moves none of his, so the week stays over, and says why.
+    const tasks = [task(1, '2027-01-11', { minutesPlanned: 360, placedBy: 'user', pinned: true }), task(2, '2027-01-12', { minutesPlanned: 480, placedBy: 'user', pinned: true })];
+    const r = T.stReplan(plan(), tasks, TODAY);
+    expect(r.moves).toEqual([]);
+    expect(T.stReplanOverWords(plan(), tasks, r.moves, TODAY)).toEqual([
+      'Week 2 (11 to 17 January) stays 1 h over: the days over their hours hold your own work (added, moved or pinned), which Replan never moves. Move some of it yourself, or give those days more hours.',
+    ]);
+    expect(T.stReplanOverWords(plan(), [task(3, '2027-01-11')], [], TODAY)).toEqual([]);
+  });
 });
 
 describe('a day his: the strip says what he set, and the day with nothing on it says why', () => {
@@ -248,5 +275,14 @@ describe('New Plan\'s preview', () => {
     expect(v.groups.flatMap((g: any) => g.weeks).map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5]);
     expect(v.groups[0].heading).toMatch(/, to \d+ \w+$/);
     expect(v.words).toMatch(/^\d+(\.\d+)? h to study, \d+(\.\d+)? h of them to spare\.|^The work is/);
+  });
+
+  it('says its hours in hours and minutes, never in decimals, and lists every week to the exam\'s, the last part-week too', () => {
+    const v = T.stNewPlanPreview(form({ start: '2026-12-07', exam: '2027-01-22', studyDays: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 } }), { units: [{ id: 7, name: 'Mack (1994)', pages: 37, problems: 0, hard: 0 }], exams: [] }, '2026-12-07');
+    expect(v.words).not.toMatch(/\d\.\d/);
+    expect(v.words).toMatch(/^\d+ h( \d+ min)? to study(, (\d+ h( \d+ min)?|\d+ min) of them to spare|, and the work fills them)\.$/);
+    const weeks = v.groups.flatMap((g: any) => g.weeks);
+    expect(weeks.map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(weeks[6].monday).toBe('2027-01-18');
   });
 });

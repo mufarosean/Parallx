@@ -3327,19 +3327,32 @@ function stWeekLine(plan, tasks, monday, today = '') {
   return { hours: stPlanRound(hours), minutes: Math.round(minutes), spare: stPlanRound(hours - minutes / 60) };
 }
 
-/** The line in words: "5 h to spare", "2 h over", under an hour in minutes ("45 min to spare"). */
+/**
+ * Within this many minutes of its hours a week, or the plan, is full: neither
+ * over nor with time to spare. A day's hours are shared among its tasks in
+ * whole minutes, so a minute or two either way is that rounding, not a week
+ * over (New Plan said "1 min over" of a week it had just filled).
+ */
+const ST_PLAN_SLACK_MIN = 5;
+
+/** The minutes to spare of a line ({ spare } in hours), below none when over. */
+const stSpareMinutes = (line) => Math.round((Number(line && line.spare) || 0) * 60);
+
+/** Is a line ({ spare } in hours) over: by ST_PLAN_SLACK_MIN minutes or more. */
+const stPlanOver = (line) => stSpareMinutes(line) <= -ST_PLAN_SLACK_MIN;
+
+/** The line in words, in hours and minutes: "5 h to spare", "2 h 30 min over", "45 min to spare"; within a few minutes of its hours, "no time to spare". */
 function stWeekLineWords(line) {
-  const spare = Number(line && line.spare) || 0;
-  const by = Math.abs(spare);
-  const figure = by > 0 && by < 1 ? `${Math.max(1, Math.round(by * 60))} min` : `${stPlanRound(by)} h`;
-  return spare < 0 ? `${figure} over` : `${figure} to spare`;
+  const m = stSpareMinutes(line);
+  if (Math.abs(m) < ST_PLAN_SLACK_MIN) return 'no time to spare';
+  return m < 0 ? `${stWorkTimeWords(-m)} over` : `${stWorkTimeWords(m)} to spare`;
 }
 
 /** What the line is made of, shown beside it: "9 h left, 4 h of work not ticked". */
 function stWeekLineDetail(line) {
   const h = Number(line && line.hours) || 0;
   const m = Math.round(Number(line && line.minutes) || 0);
-  return `${h > 0 ? `${stPlanRound(h)} h left` : 'no hours left'}, ${m > 0 ? `${stWorkTimeWords(m)} of work` : 'no work'} not ticked`;
+  return `${h > 0 ? `${stWorkTimeWords(h * 60)} left` : 'no hours left'}, ${m > 0 ? `${stWorkTimeWords(m)} of work` : 'no work'} not ticked`;
 }
 
 /**
@@ -3360,7 +3373,7 @@ function stPlanSpare(plan, tasks, today) {
  * for weeks with none), heading ("First Pass, to 17 January"; '' for none),
  * weeks: [{ n, monday, sunday, papers (the names of the papers its tasks
  * are of, in plan order), breaks (["Okapi trip, 11 to 13 January"]), hours
- * (of its seven days), done (hours of its own tasks ticked), figure ("9 of 14 h" for
+ * (of its seven days), done (hours ticked in it, stDayDoneMinutesIn), figure ("9 of 14 h" for
  * this week and the weeks gone by, "14 h" for a week to come), now, past,
  * line (stWeekLine from today; null for a week gone by) }] }]. Consecutive
  * weeks of one phase are one group, so a phase is named once, over its
@@ -3374,8 +3387,8 @@ function stPlanWeekGroups(plan, tasks, today, paperName = () => '') {
     for (const t of all) { const id = Number(t.paperId) || 0; if (id && t.date >= w.monday && t.date <= w.sunday && !ids.includes(id)) ids.push(id); }
     let hours = 0;
     for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
-    // Done of planned: the week's own tasks ticked (a task of another week ticked in this one counts in its own).
-    const doneMinutes = all.filter((t) => stDayTaskDone(t) && t.date >= w.monday && t.date <= w.sunday).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    // Done of planned: what was ticked in the week, as the header counts it (stDayDoneMinutesIn).
+    const doneMinutes = stDayDoneMinutesIn(all, w.monday, w.sunday);
     const past = w.sunday < today;
     const now = !past && today >= w.monday;
     const done = stPlanRound(doneMinutes / 60);
@@ -3496,6 +3509,42 @@ function stReplan(plan, tasks, today, { only = null } = {}) {
     const place = stReplanPlace(list, key);
     list.splice(place.at, 0, { id: t.id, ord: place.ord, key, study: true });
     out.moves.push({ id: t.id, title: t.title, paperId: Number(t.paperId) || 0, minutes: need, from: t.date, to, ord: place.ord });
+  }
+  return out;
+}
+
+/**
+ * The weeks from today's on that would still be over after a replan's
+ * `moves`, and why, in words (one sentence a week; [] when none is). A week
+ * is over because some of its days hold more than their hours. Replan moves
+ * Study's own tasks off such a day; what it leaves there is his (added,
+ * moved or pinned), ticked, or a task of Study's with no day before the exam
+ * that has room for it (a task is not cut in two). Moving Study's tasks off
+ * the week's other days, which have room, would not take one minute off the
+ * day that is over, so Replan does not.
+ */
+function stReplanOverWords(plan, tasks, moves, today) {
+  if (!plan || !plan.start || !plan.exam || !stPlanDateOf(today)) return [];
+  const to = new Map((moves || []).map((m) => [m.id, m.to]));
+  const after = (tasks || []).map((t) => (to.has(t.id) ? { ...t, date: to.get(t.id) } : t));
+  const out = [];
+  for (const w of stDayWeeks(plan.start, plan.exam, plan.phases)) {
+    if (w.sunday < today) continue;
+    const line = stWeekLine(plan, after, w.monday, today);
+    if (!stPlanOver(line)) continue;
+    const from = today > w.monday ? today : w.monday;
+    // The days over their hours, and what is on them not ticked.
+    const onOver = [];
+    for (let d = from; d <= w.sunday; d = stPlanAddDays(d, 1)) {
+      const open = after.filter((t) => t.date === d && !stDayTaskDone(t));
+      const minutes = open.reduce((a, t) => a + Math.max(0, Number(t.minutesPlanned) || 0), 0);
+      if (minutes - stDayEffective(plan, d).hours * 60 >= ST_PLAN_SLACK_MIN) onOver.push(...open);
+    }
+    const name = `Week ${w.n} (${stBreakSpanWords(w.monday, w.sunday)})`;
+    const over = stWeekLineWords(line);
+    out.push(onOver.some((t) => stReplanMovable(t, today))
+      ? `${name} stays ${over}: a task of Study's there has no day before the exam with room for it, and a task is not cut in two. Give its days more hours, or move it yourself.`
+      : `${name} stays ${over}: the days over their hours hold your own work (added, moved or pinned), which Replan never moves. Move some of it yourself, or give those days more hours.`);
   }
   return out;
 }
@@ -4876,15 +4925,26 @@ const stDayTaskDone = (task) => !!task && Number(task.doneAt) > 0;
  */
 function stDayHoursThisWeek(plan, tasks, today) {
   const week = stDayWeek(plan, today);
-  const from = week[0].date; const to = week[6].date;
   const planned = stPlanRound(week.reduce((a, d) => a + d.hours, 0));
+  const minutes = stDayDoneMinutesIn(tasks, week[0].date, week[6].date);
+  return { planned, done: stPlanRound(minutes / 60), minutes: Math.round(minutes) };
+}
+
+/**
+ * The minutes done from `from` to `to`: the one rule for what a week has
+ * done, in the header ("1 h of 13 h this week") and on each week's row of
+ * Plan ("1 of 13 h"). A task counts in the week it was ticked (its own day
+ * when that was not kept): the hours he worked that week, whatever day the
+ * work was planned for.
+ */
+function stDayDoneMinutesIn(tasks, from, to) {
   let minutes = 0;
   for (const t of tasks || []) {
     if (!stDayTaskDone(t)) continue;
     const on = t.doneOn || t.date;
     if (on >= from && on <= to) minutes += stDayMinutesOf(t);
   }
-  return { planned, done: stPlanRound(minutes / 60), minutes: Math.round(minutes) };
+  return minutes;
 }
 
 /** A day's tasks in their order (ord, then the order they were made in). */
@@ -13607,13 +13667,16 @@ function injectStyles() {
 .st-plan__line--now .st-plan__linename { font-weight: 600; }
 .st-plan__weeks { display: grid; gap: var(--px-space-1); }
 .st-plan__week { border-top: 1px solid var(--px-divider); padding-block: var(--px-space-1); min-width: 0; }
-.st-plan__weekhead { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--px-space-4); row-gap: var(--px-space-1); min-height: var(--px-control-h-lg); font-size: var(--px-text-sm); }
+/* A week's row: its parts in columns (the papers take what is left and wrap inside theirs), so its hours and what is to
+   spare stay on its row; only a very narrow pane lets the parts wrap under each other. */
+.st-plan__weekhead { display: grid; grid-template-columns: max-content minmax(6rem, max-content) minmax(4rem, 1fr) max-content minmax(7rem, max-content); align-items: center; column-gap: var(--px-space-4); row-gap: var(--px-space-1); min-height: var(--px-control-h-lg); font-size: var(--px-text-sm); }
 .st-plan__weekbtn { font-weight: 600; min-width: 6.5rem; justify-content: flex-start; }
 .st-plan__weekbtn[aria-expanded="true"] .svg-icon { transform: rotate(90deg); }
 .st-plan__week--now .st-plan__weekbtn { text-decoration: underline; text-underline-offset: 3px; }
-.st-plan__weekdates { min-width: 11rem; color: var(--px-text-secondary); }
+.st-plan__weekdates { color: var(--px-text-secondary); }
 .st-plan__weekhours { color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.st-plan__weekline { min-width: 7rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Short words ("11 h to spare") keep to one line; a week over says why and may take two, in its own column. */
+.st-plan__weekline { min-width: 0; text-align: right; font-variant-numeric: tabular-nums; text-wrap: balance; }
 .st-plan__weekline--over, .st-home__weekwords--over { font-weight: 600; color: var(--px-text); }
 .st-plan__weekbody { display: grid; gap: var(--px-space-3); padding-block: var(--px-space-2) var(--px-space-4); }
 .st-plan__day { display: grid; gap: var(--px-space-3); padding: var(--px-space-4) var(--px-space-5); border: 1px solid var(--px-border); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); min-width: 0; }
@@ -13621,12 +13684,14 @@ function injectStyles() {
 .st-plan__dayname { font: 500 var(--px-text-lg)/var(--px-leading-tight) var(--px-font-display); }
 .st-plan__daywords { flex: 1; min-width: 10rem; color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .st-plan__toollabel { font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-plan__tool { display: inline-flex; align-items: center; gap: var(--px-space-2); white-space: nowrap; }
 .st-plan__dayfoot { display: flex; }
 .st-plan__moves { display: grid; gap: var(--px-space-2); max-height: 18rem; overflow-y: auto; padding: var(--px-space-1); border-radius: var(--px-radius-md); }
 .st-plan__moves:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
 .st-plan__move { display: grid; gap: 2px; padding: var(--px-space-2) var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
 .st-plan__movedays { color: var(--px-text-muted); font-size: var(--px-text-sm); }
-@container st-home (max-width: 640px) { .st-plan__about { grid-template-columns: 1fr; } .st-plan__weekline { text-align: left; } }
+@container st-home (max-width: 640px) { .st-plan__about { grid-template-columns: 1fr; } }
+@container st-home (max-width: 460px) { .st-plan__weekhead { display: flex; flex-wrap: wrap; } .st-plan__weekline { text-align: left; } }
 
 /* ── The dialogs of Plan and New Plan (the kit's dialog): a label over each field, the week as seven small fields. ── */
 .st-ask__field { display: grid; gap: var(--px-space-1); }
@@ -13807,7 +13872,7 @@ const ST_CSS_PLAN = `
 .st-plan__phases { display: grid; gap: var(--px-space-4); }
 .st-plan__phase { display: grid; gap: var(--px-space-1); min-width: 0; }
 .st-plan__phaseh { font-weight: 600; }
-.st-plan__weekpapers { flex: 1; min-width: 6rem; color: var(--px-text-muted); overflow-wrap: anywhere; }
+.st-plan__weekpapers { flex: 1; min-width: 0; color: var(--px-text-muted); overflow-wrap: anywhere; }
 .st-plan__weekpapers:empty { visibility: hidden; }
 .st-plan__setrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-3); }
 .st-plan__spare { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-3); font-size: var(--px-text-sm); color: var(--px-text-secondary); }
@@ -13864,7 +13929,7 @@ const ST_CSS_PAPERS = `
 .st-papers__items { list-style: none; margin: calc(-1 * var(--px-space-3)) 0 0; padding: 0; display: grid; gap: 0; }
 .st-papers__item { display: flex; align-items: center; gap: var(--px-space-1); min-width: 0; }
 .st-papers__itemkind { flex: none; width: 4rem; font-size: var(--px-text-sm); color: var(--px-text-muted); }
-.st-papers__item > .px-btn:not(.px-btn--icon) { flex: 1; min-width: 0; justify-content: flex-start; }
+.st-papers__itemname { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--px-text-sm); }
 .st-papers__wholeitem { display: inline-flex; align-items: center; gap: 0; }
 .st-papers__pages { display: flex; align-items: center; gap: var(--px-space-2); }
 .st-papers__whole { display: grid; gap: var(--px-space-2); padding-top: var(--px-space-4); border-top: 1px solid var(--px-divider); }
@@ -17581,10 +17646,10 @@ async function renderHome(host, route, ctx) {
   const drawWeekline = (w) => {
     weekline.replaceChildren();
     weekline.hidden = false;
-    const words = block(weekline, `st-home__weekwords${w.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', attrs: { role: 'status' } });
+    const words = block(weekline, `st-home__weekwords${stPlanOver(w) ? ' st-home__weekwords--over' : ''}`, { tag: 'span', attrs: { role: 'status' } });
     block(words, '', { tag: 'span', text: `${stWeekLineWords(w)} this week` });
     block(words, 'st-home__weekdetail', { tag: 'span', text: ` · ${stWeekLineDetail(w)}` });
-    if (w.spare < 0) ui.createButton(weekline, { id: 'study.home.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id, from: 'home' }] });
+    if (stPlanOver(w)) ui.createButton(weekline, { id: 'study.home.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id, from: 'home' }] });
   };
 
   const drawCarried = (tasks) => {
@@ -19228,6 +19293,27 @@ async function stPapersOpenItem(paperId, key) {
   return stPapersOpenFile(it.fileId);
 }
 
+/** What an item of a paper offers: Open, and Remove from the paper (Undo puts it back). */
+function stPapersItemMenuItems(paper, key) {
+  return [
+    { label: 'Open', icon: 'file-text', onSelect: () => void _api.commands.executeCommand('study.papers.action', paper.id, 'openItem', key) },
+    { label: `Remove from ${paper.name}`, icon: 'x', onSelect: () => void _api.commands.executeCommand('study.papers.action', paper.id, 'detach', key) },
+  ];
+}
+
+/** An item's menu at its More Actions button, else as a pick. */
+async function stPapersItemMenu(paperId, key) {
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const items = stPapersItemMenuItems(paper, String(key));
+  const at = Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === `study.papers.itemmore.${paper.id}.${key}` && n.getClientRects().length);
+  if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
+  const pick = await _api.window.showQuickPick(items.map((i) => ({ label: i.label })), { placeholder: paper.name });
+  const chosen = pick && !Array.isArray(pick) ? items.find((i) => i.label === pick.label) : null;
+  if (chosen) chosen.onSelect();
+  return !!chosen;
+}
+
 /** Take one item off a paper ('notes': its notes page; else a file's id); Undo puts it back as it was. The file or page itself stays. */
 async function stPapersDetach(paperId, key) {
   const paper = await stRecPaper(paperId);
@@ -19374,6 +19460,7 @@ async function stPapersAction(paperId, what, value) {
     case 'menu': return stPapersMenu(id);
     case 'openItem': return stPapersOpenItem(id, value);
     case 'detach': return stPapersDetach(id, value);
+    case 'itemMenu': return stPapersItemMenu(id, value);
     case 'openNotes': return stPaperOpen(id, 'notes');
     case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
     case 'study': {
@@ -19552,13 +19639,16 @@ async function renderPapers(host, route, ctx) {
       block(detail, 'st-papers__itemsh', { text: 'Attached', attrs: { role: 'heading', 'aria-level': '3' } });
       const ul = block(detail, 'st-papers__items', { tag: 'ul', attrs: { 'aria-label': `${x.name}: attached` } });
       for (const it of items) {
-        // Named by the item itself, what it is said beside it: the doors above stay the only controls named Guide, Source or Notes.
+        // An item: what it is and its name, written; Open and Remove in its menu. Its name is often the paper's own
+        // ("Mack (1994) guide"), so it is not a control of its own: the paper's row stays the one control named for the paper,
+        // and the doors above the only ones named Guide, Source or Notes.
         const li = block(ul, 'st-papers__item', { tag: 'li' });
         const word = ST_PAPERS_ITEM_WORDS[it.kind] || 'File';
         const name = it.key === 'notes' ? 'Main notes page' : stUnitStem(it.label);
         block(li, 'st-papers__itemkind', { tag: 'span', text: word });
-        ui.createButton(li, { id: `study.papers.item.${x.id}.${it.key}`, label: name, icon: it.pageId ? 'pencil' : 'file-text', kind: 'ghost', size: 'sm', title: `Open ${name} (${word.toLowerCase()}).`, command: 'study.papers.action', args: [x.id, 'openItem', it.key] });
-        ui.createIconButton(li, { id: `study.papers.detach.${x.id}.${it.key}`, icon: 'x', title: `Remove ${name} from ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'detach', it.key] });
+        block(li, 'st-papers__itemname', { tag: 'span', text: name, attrs: { title: it.path || name } });
+        const more = ui.createIconButton(li, { id: `study.papers.itemmore.${x.id}.${it.key}`, icon: 'ellipsis', title: `More Actions for ${name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'itemMenu', it.key] });
+        more.setAttribute('aria-haspopup', 'menu');
       }
     }
     const guide = files.find((f) => f.kind === 'guide' && f.path);
@@ -19917,7 +20007,10 @@ function stNewPlanPreview(form, material, today = stPlanToday()) {
   const names = new Map(ordered.units.map((u) => [u.id, u.name]));
   const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
   const dropped = stNewPlanDropped(counts, phases);
-  const spareWords = spare.spare < 0 ? `The work is ${stHomeNum(-spare.spare)} h more than the plan's ${stHomeNum(spare.hours)} h.` : `${stHomeNum(spare.hours)} h to study, ${stHomeNum(spare.spare)} h of them to spare.`;
+  const hours = stWorkTimeWords((Number(spare.hours) || 0) * 60);
+  const by = stSpareMinutes(spare);
+  const spareWords = stPlanOver(spare) ? `The work is ${stWorkTimeWords(-by)} more than the plan's ${hours}.`
+    : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stWorkTimeWords(by)} of them to spare.`;
   return { plan: named, phases, tasks, groups: stPlanWeekGroups(named, laid, today, (id) => names.get(Number(id)) || ''), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
 }
 
@@ -20335,13 +20428,15 @@ async function stPlanReplan(arg) {
   const lines = stReplanLines(p.moves);
   const n = lines.length;
   const left = p.noHours ? ` ${stReplanLeftWords(p)}` : '';
+  // A week still over after it, and why (everything there his, or no room elsewhere), in words.
+  const stays = p.noHours ? '' : stReplanOverWords(p.plan, p.tasks, p.moves, stPlanToday()).map((w) => ` ${w}`).join('');
   stPlanAskClose();
   const ask = { kind: 'replan', planId, dialog: null, busy: false, why: null, origin: stPlanOrigin(planId, arg && typeof arg === 'object' ? arg.from : '') };
   ask.dialog = ui.showDialog({
     id: 'study.plan.replan', title: 'Replan',
     description: n
-      ? `Study would move ${n} of its own ${n === 1 ? 'task' : 'tasks'} to days of the plan that have room, in plan order. Nothing you placed, pinned or ticked moves, and nothing changes until you press Replan.${left}`
-      : `Nothing to move. Every task Study placed is on a day with room for it; what you placed stays yours.${left}`,
+      ? `Study would move ${n === 1 ? 'one of its own tasks' : `${n} of its own tasks`} to days of the plan that have room, in plan order. Nothing you placed, pinned or ticked moves, and nothing changes until you press Replan.${left}${stays}`
+      : `Nothing to move. Every task Study placed is on a day with room for it; what you placed stays yours.${left}${stays}`,
     ...(n ? { primary: { label: 'Replan', icon: 'refresh-cw', command: 'study.plan.replan', args: ['confirm'] } } : {}),
     onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; },
   });
@@ -20494,7 +20589,7 @@ function stPlanBreakPreview(ask, plan, today) {
   if (problem.words) { ask.moving = 0; ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: 'Choose its first and last day to see what it would move.' }); return; }
   const r = stBreakMoves(plan, ask.tasks, draft, today);
   ask.moving = r.moves.length;
-  const words = [r.moves.length ? `${r.moves.length} of Study's ${r.moves.length === 1 ? 'task goes' : 'tasks go'} to other days:` : 'No task of Study\'s is on those days; nothing moves.', stBreakStayWords(r.stay), r.noHours ? stReplanLeftWords(r) : ''].filter(Boolean).join(' ');
+  const words = [r.moves.length ? (r.moves.length === 1 ? 'One of Study\'s tasks goes to another day:' : `${r.moves.length} of Study's tasks go to other days:`) : 'No task of Study\'s is on those days; nothing moves.', stBreakStayWords(r.stay), r.noHours ? stReplanLeftWords(r) : ''].filter(Boolean).join(' ');
   ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: words, attrs: { role: 'status' } });
   if (r.moves.length) stPlanMovesList(ask.preview, stReplanLines(r.moves), r.moves, ask.papers, 'Tasks the break would move');
 }
@@ -20546,7 +20641,7 @@ async function stPlanSettings(arg) {
   ST_PLAN_WEEKDAYS.forEach((d, i) => {
     const cell = block(grid, 'st-ask__dayfield');
     block(cell, 'st-ask__label', { tag: 'span', text: d, attrs: { 'aria-hidden': 'true' } });
-    days[d] = ui.createNumberField(cell, { id: `study.plan.set.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, value: stPlanHours((plan.studyDays || {})[d]) || null,
+    days[d] = ui.createNumberField(cell, { id: `study.plan.set.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, value: stPlanHours((plan.studyDays || {})[d]),
       onChange: (v) => void _api.commands.executeCommand('study.plan.setWeekday', { planId: plan.id, day: d, hours: v === null ? 0 : v }) });
     owned.push(days[d]);
   });
@@ -20567,15 +20662,15 @@ async function stPlanSettings(arg) {
     if (!now || _stPlanAsk !== ask) return;
     const spare = stPlanSpare(now, await stRecTasksBetween(now.id), stPlanToday());
     if (_stPlanAsk !== ask) return;
-    for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]) || null;
+    for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]);
     if (exam.element !== document.activeElement) exam.value = now.exam;
     const held = spareHost.contains(document.activeElement) || off.contains(document.activeElement);
     const words = stPlanSpareWords(spare);
     if (spareWords.textContent !== words) spareWords.textContent = words;
-    spareWords.classList.toggle('st-home__weekwords--over', spare.spare < 0);
+    spareWords.classList.toggle('st-home__weekwords--over', stPlanOver(spare));
     const hasReplan = !!replanHost.firstChild;
-    if (hasReplan && !(spare.spare < 0)) replanHost.replaceChildren();
-    if (!hasReplan && spare.spare < 0) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
+    if (hasReplan && !stPlanOver(spare)) replanHost.replaceChildren();
+    if (!hasReplan && stPlanOver(spare)) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
     off.replaceChildren();
     block(off, 'st-ask__label', { text: 'Time off' });
     const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });
@@ -20755,7 +20850,7 @@ function stPlanWeekFill(s, w) {
   s.dates.textContent = stPlanWeekDates(w);
   s.papers.textContent = [w.papers.join(', '), ...w.breaks.map((b) => `off: ${b}`)].filter(Boolean).join(' · ');
   s.figure.textContent = w.figure;
-  const over = !!w.line && w.line.spare < 0;
+  const over = !!w.line && stPlanOver(w.line);
   s.line.textContent = !w.line ? '' : over ? `${stWeekLineWords(w.line)}: ${stWeekLineDetail(w.line)}` : stWeekLineWords(w.line);
   s.line.hidden = !w.line;
   s.line.classList.toggle('st-plan__weekline--over', over);
@@ -20763,8 +20858,9 @@ function stPlanWeekFill(s, w) {
 
 /** The whole plan's spare hours in words, from today to the exam. */
 function stPlanSpareWords(s) {
-  if (s.spare < 0) return `${stHomeNum(-s.spare)} h over: the work not ticked is more than the ${stHomeNum(s.hours)} h left to the exam.`;
-  return `${stHomeNum(s.spare)} h to spare of the ${stHomeNum(s.hours)} h left to the exam.`;
+  const left = stWorkTimeWords((Number(s.hours) || 0) * 60);
+  if (stPlanOver(s)) return `${stWeekLineWords(s)}: the work not ticked is more than the ${left} left to the exam.`;
+  return `${stWeekLineWords(s).replace(/^n/, 'N')} of the ${left} left to the exam.`;
 }
 
 async function renderPlan(host, route, ctx) {
@@ -20850,8 +20946,8 @@ async function renderPlan(host, route, ctx) {
     setHost.replaceChildren();
     block(setHost, 'st-plan__grouph', { text: 'The whole plan', attrs: { role: 'heading', 'aria-level': '2' } });
     const line = block(setHost, 'st-plan__spare');
-    block(line, `st-plan__sparewords${spare.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
-    if (spare.spare < 0) ui.createButton(line, { id: 'study.plan.spare.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id }] });
+    block(line, `st-plan__sparewords${stPlanOver(spare) ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
+    if (stPlanOver(spare)) ui.createButton(line, { id: 'study.plan.spare.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id }] });
     ui.createButton(line, { id: 'study.plan.settings', label: 'Plan Settings…', icon: 'settings', kind: 'ghost', size: 'sm', title: 'The exam date, the hours of each day of the week and your time off. A change moves no task.', command: 'study.plan.settings', args: [{ planId: data.plan.id }] });
     if (held) { const b = setHost.querySelector(`[data-px-id="${held}"]`) || setHost.querySelector('button'); if (b) b.focus(); }
   };
@@ -20920,12 +21016,15 @@ async function renderPlan(host, route, ctx) {
     tools.words = block(dayline, 'st-plan__daywords', { tag: 'span' });
     foot.replaceChildren();
     if (!usable) return;
-    block(dayline, 'st-plan__toollabel', { tag: 'span', text: 'Hours', attrs: { 'aria-hidden': 'true' } });
-    tools.hours = ui.createNumberField(dayline, { id: 'study.plan.day.hours', label: 'Hours for this day', min: 0, max: 24, step: 0.5, unit: 'h', hint: 'The hours you have on this day. Enter sets them; the day is then yours and no replan changes it.',
+    // Each label with its control, so a narrow pane wraps between them, never inside one.
+    const hoursTool = block(dayline, 'st-plan__tool');
+    block(hoursTool, 'st-plan__toollabel', { tag: 'span', text: 'Hours', attrs: { 'aria-hidden': 'true' } });
+    tools.hours = ui.createNumberField(hoursTool, { id: 'study.plan.day.hours', label: 'Hours for this day', min: 0, max: 24, step: 0.5, unit: 'h', hint: 'The hours you have on this day. Enter sets them; the day is then yours and no replan changes it.',
       onChange: (v) => { if (v !== null) run('study.plan.setDay', { planId: data.plan.id, date: shown, hours: v }); } });
     tools.hours.element.setAttribute('data-st-key', 'hours');
-    block(dayline, 'st-plan__toollabel', { tag: 'span', text: 'Day off', attrs: { 'aria-hidden': 'true' } });
-    tools.off = ui.createToggle(dayline, { id: 'study.plan.day.off', label: 'Day off', hint: 'A day without study. Its tasks stay on it until you move them.', onChange: (checked) => run('study.plan.setDay', { planId: data.plan.id, date: shown, off: checked }) });
+    const offTool = block(dayline, 'st-plan__tool');
+    block(offTool, 'st-plan__toollabel', { tag: 'span', text: 'Day off', attrs: { 'aria-hidden': 'true' } });
+    tools.off = ui.createToggle(offTool, { id: 'study.plan.day.off', label: 'Day off', hint: 'A day without study. Its tasks stay on it until you move them.', onChange: (checked) => run('study.plan.setDay', { planId: data.plan.id, date: shown, off: checked }) });
     tools.off.element.setAttribute('data-st-key', 'off');
     const paper = ui.createButton(dayline, { id: 'study.plan.day.paper', label: 'Choose Paper…', icon: 'file-text', kind: 'ghost', size: 'sm', title: 'Put a paper on this day. Its next work comes to the day, and stays where you put it.', command: 'study.plan.pinPaper', args: [{ planId: data.plan.id, date: shown }] });
     paper.setAttribute('data-st-key', 'paper');
@@ -23143,13 +23242,13 @@ export const __testables = {
   // 18-day-model, 21-record, 21-record-import: Study's own record of papers, plans, days and tasks
   ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
   stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
-  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stAttachQuestionsTo, stPapersWholeName, stRecQuestionsFollow, stCmdAttachQuestions, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
+  ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stAttachQuestionsTo, stPapersItemMenuItems, stPapersWholeName, stRecQuestionsFollow, stCmdAttachQuestions, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
   stRecPlan, stRecPlans, stRecPlanOfSubject, stRecKeptRead, stPlansAll, stCmdOpenPlan, stRecDay, stRecDaySet, stRecDayClear,
   stRecTask, stRecTasks, stRecTasksBetween, stRecCarried, stRecTaskAdd, stRecTaskUpdate, stRecTaskTick, stRecTaskUntick, stRecTaskToggle, stRecTaskReorder, stRecTaskMoveBy, stRecTaskMove, stRecTaskRemove, stRecTaskKeep, stRecTaskRestore,
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
   stRecordImport, stRecImportUpgradeOp, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
   // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
-  stWeekLine, stWeekLineWords, stWeekLineDetail, stPlanSpare, stPlanWeekGroups, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
+  stWeekLine, stWeekLineWords, stWeekLineDetail, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stPlanSpare, stPlanWeekGroups, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
   stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
   stNewPlanWeek, stNewPlanProblem, stNewPlanCounts, stNewPlanStudyDays, stNewPlanPhases, stNewPlanTasks, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan

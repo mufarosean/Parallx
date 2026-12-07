@@ -59,9 +59,19 @@ const weekday = (d: Ymd): number => new Date(Date.UTC(d.y, d.m, d.d)).getUTCDay(
 const sameDay = (a: Ymd | null, b: Ymd | null): boolean => !!a && !!b && a.y === b.y && a.m === b.m && a.d === b.d;
 const utcFmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { ...opts, timeZone: 'UTC' });
 
-/** "Thu, Oct 15, 2026". */
+/**
+ * "Thu 15 Oct 2026": the day before the month, as the app writes a date
+ * ("22 January 2027"), whatever order the system's locale puts them in; the
+ * names are the locale's. Options without both a day and a month (a weekday
+ * alone) are the locale's own.
+ */
 export function dateWords(d: Ymd, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }): string {
-  return utcFmt(opts).format(Date.UTC(d.y, d.m, d.d));
+  const fmt = utcFmt(opts);
+  const at = Date.UTC(d.y, d.m, d.d);
+  if (!opts.day || !opts.month) return fmt.format(at);
+  const parts = fmt.formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+  return [part('weekday'), part('day'), part('month'), part('year')].filter(Boolean).join(' ');
 }
 
 /**

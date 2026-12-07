@@ -130,13 +130,15 @@ async function stPlanReplan(arg) {
   const lines = stReplanLines(p.moves);
   const n = lines.length;
   const left = p.noHours ? ` ${stReplanLeftWords(p)}` : '';
+  // A week still over after it, and why (everything there his, or no room elsewhere), in words.
+  const stays = p.noHours ? '' : stReplanOverWords(p.plan, p.tasks, p.moves, stPlanToday()).map((w) => ` ${w}`).join('');
   stPlanAskClose();
   const ask = { kind: 'replan', planId, dialog: null, busy: false, why: null, origin: stPlanOrigin(planId, arg && typeof arg === 'object' ? arg.from : '') };
   ask.dialog = ui.showDialog({
     id: 'study.plan.replan', title: 'Replan',
     description: n
-      ? `Study would move ${n} of its own ${n === 1 ? 'task' : 'tasks'} to days of the plan that have room, in plan order. Nothing you placed, pinned or ticked moves, and nothing changes until you press Replan.${left}`
-      : `Nothing to move. Every task Study placed is on a day with room for it; what you placed stays yours.${left}`,
+      ? `Study would move ${n === 1 ? 'one of its own tasks' : `${n} of its own tasks`} to days of the plan that have room, in plan order. Nothing you placed, pinned or ticked moves, and nothing changes until you press Replan.${left}${stays}`
+      : `Nothing to move. Every task Study placed is on a day with room for it; what you placed stays yours.${left}${stays}`,
     ...(n ? { primary: { label: 'Replan', icon: 'refresh-cw', command: 'study.plan.replan', args: ['confirm'] } } : {}),
     onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; },
   });
@@ -289,7 +291,7 @@ function stPlanBreakPreview(ask, plan, today) {
   if (problem.words) { ask.moving = 0; ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: 'Choose its first and last day to see what it would move.' }); return; }
   const r = stBreakMoves(plan, ask.tasks, draft, today);
   ask.moving = r.moves.length;
-  const words = [r.moves.length ? `${r.moves.length} of Study's ${r.moves.length === 1 ? 'task goes' : 'tasks go'} to other days:` : 'No task of Study\'s is on those days; nothing moves.', stBreakStayWords(r.stay), r.noHours ? stReplanLeftWords(r) : ''].filter(Boolean).join(' ');
+  const words = [r.moves.length ? (r.moves.length === 1 ? 'One of Study\'s tasks goes to another day:' : `${r.moves.length} of Study's tasks go to other days:`) : 'No task of Study\'s is on those days; nothing moves.', stBreakStayWords(r.stay), r.noHours ? stReplanLeftWords(r) : ''].filter(Boolean).join(' ');
   ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: words, attrs: { role: 'status' } });
   if (r.moves.length) stPlanMovesList(ask.preview, stReplanLines(r.moves), r.moves, ask.papers, 'Tasks the break would move');
 }
@@ -341,7 +343,7 @@ async function stPlanSettings(arg) {
   ST_PLAN_WEEKDAYS.forEach((d, i) => {
     const cell = block(grid, 'st-ask__dayfield');
     block(cell, 'st-ask__label', { tag: 'span', text: d, attrs: { 'aria-hidden': 'true' } });
-    days[d] = ui.createNumberField(cell, { id: `study.plan.set.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, value: stPlanHours((plan.studyDays || {})[d]) || null,
+    days[d] = ui.createNumberField(cell, { id: `study.plan.set.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, value: stPlanHours((plan.studyDays || {})[d]),
       onChange: (v) => void _api.commands.executeCommand('study.plan.setWeekday', { planId: plan.id, day: d, hours: v === null ? 0 : v }) });
     owned.push(days[d]);
   });
@@ -362,15 +364,15 @@ async function stPlanSettings(arg) {
     if (!now || _stPlanAsk !== ask) return;
     const spare = stPlanSpare(now, await stRecTasksBetween(now.id), stPlanToday());
     if (_stPlanAsk !== ask) return;
-    for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]) || null;
+    for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]);
     if (exam.element !== document.activeElement) exam.value = now.exam;
     const held = spareHost.contains(document.activeElement) || off.contains(document.activeElement);
     const words = stPlanSpareWords(spare);
     if (spareWords.textContent !== words) spareWords.textContent = words;
-    spareWords.classList.toggle('st-home__weekwords--over', spare.spare < 0);
+    spareWords.classList.toggle('st-home__weekwords--over', stPlanOver(spare));
     const hasReplan = !!replanHost.firstChild;
-    if (hasReplan && !(spare.spare < 0)) replanHost.replaceChildren();
-    if (!hasReplan && spare.spare < 0) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
+    if (hasReplan && !stPlanOver(spare)) replanHost.replaceChildren();
+    if (!hasReplan && stPlanOver(spare)) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
     off.replaceChildren();
     block(off, 'st-ask__label', { text: 'Time off' });
     const ul = block(off, 'st-plan__lines', { attrs: { role: 'list' } });

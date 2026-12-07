@@ -139,7 +139,7 @@ function stPlanWeekFill(s, w) {
   s.dates.textContent = stPlanWeekDates(w);
   s.papers.textContent = [w.papers.join(', '), ...w.breaks.map((b) => `off: ${b}`)].filter(Boolean).join(' · ');
   s.figure.textContent = w.figure;
-  const over = !!w.line && w.line.spare < 0;
+  const over = !!w.line && stPlanOver(w.line);
   s.line.textContent = !w.line ? '' : over ? `${stWeekLineWords(w.line)}: ${stWeekLineDetail(w.line)}` : stWeekLineWords(w.line);
   s.line.hidden = !w.line;
   s.line.classList.toggle('st-plan__weekline--over', over);
@@ -147,8 +147,9 @@ function stPlanWeekFill(s, w) {
 
 /** The whole plan's spare hours in words, from today to the exam. */
 function stPlanSpareWords(s) {
-  if (s.spare < 0) return `${stHomeNum(-s.spare)} h over: the work not ticked is more than the ${stHomeNum(s.hours)} h left to the exam.`;
-  return `${stHomeNum(s.spare)} h to spare of the ${stHomeNum(s.hours)} h left to the exam.`;
+  const left = stWorkTimeWords((Number(s.hours) || 0) * 60);
+  if (stPlanOver(s)) return `${stWeekLineWords(s)}: the work not ticked is more than the ${left} left to the exam.`;
+  return `${stWeekLineWords(s).replace(/^n/, 'N')} of the ${left} left to the exam.`;
 }
 
 async function renderPlan(host, route, ctx) {
@@ -234,8 +235,8 @@ async function renderPlan(host, route, ctx) {
     setHost.replaceChildren();
     block(setHost, 'st-plan__grouph', { text: 'The whole plan', attrs: { role: 'heading', 'aria-level': '2' } });
     const line = block(setHost, 'st-plan__spare');
-    block(line, `st-plan__sparewords${spare.spare < 0 ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
-    if (spare.spare < 0) ui.createButton(line, { id: 'study.plan.spare.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id }] });
+    block(line, `st-plan__sparewords${stPlanOver(spare) ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
+    if (stPlanOver(spare)) ui.createButton(line, { id: 'study.plan.spare.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id }] });
     ui.createButton(line, { id: 'study.plan.settings', label: 'Plan Settings…', icon: 'settings', kind: 'ghost', size: 'sm', title: 'The exam date, the hours of each day of the week and your time off. A change moves no task.', command: 'study.plan.settings', args: [{ planId: data.plan.id }] });
     if (held) { const b = setHost.querySelector(`[data-px-id="${held}"]`) || setHost.querySelector('button'); if (b) b.focus(); }
   };
@@ -304,12 +305,15 @@ async function renderPlan(host, route, ctx) {
     tools.words = block(dayline, 'st-plan__daywords', { tag: 'span' });
     foot.replaceChildren();
     if (!usable) return;
-    block(dayline, 'st-plan__toollabel', { tag: 'span', text: 'Hours', attrs: { 'aria-hidden': 'true' } });
-    tools.hours = ui.createNumberField(dayline, { id: 'study.plan.day.hours', label: 'Hours for this day', min: 0, max: 24, step: 0.5, unit: 'h', hint: 'The hours you have on this day. Enter sets them; the day is then yours and no replan changes it.',
+    // Each label with its control, so a narrow pane wraps between them, never inside one.
+    const hoursTool = block(dayline, 'st-plan__tool');
+    block(hoursTool, 'st-plan__toollabel', { tag: 'span', text: 'Hours', attrs: { 'aria-hidden': 'true' } });
+    tools.hours = ui.createNumberField(hoursTool, { id: 'study.plan.day.hours', label: 'Hours for this day', min: 0, max: 24, step: 0.5, unit: 'h', hint: 'The hours you have on this day. Enter sets them; the day is then yours and no replan changes it.',
       onChange: (v) => { if (v !== null) run('study.plan.setDay', { planId: data.plan.id, date: shown, hours: v }); } });
     tools.hours.element.setAttribute('data-st-key', 'hours');
-    block(dayline, 'st-plan__toollabel', { tag: 'span', text: 'Day off', attrs: { 'aria-hidden': 'true' } });
-    tools.off = ui.createToggle(dayline, { id: 'study.plan.day.off', label: 'Day off', hint: 'A day without study. Its tasks stay on it until you move them.', onChange: (checked) => run('study.plan.setDay', { planId: data.plan.id, date: shown, off: checked }) });
+    const offTool = block(dayline, 'st-plan__tool');
+    block(offTool, 'st-plan__toollabel', { tag: 'span', text: 'Day off', attrs: { 'aria-hidden': 'true' } });
+    tools.off = ui.createToggle(offTool, { id: 'study.plan.day.off', label: 'Day off', hint: 'A day without study. Its tasks stay on it until you move them.', onChange: (checked) => run('study.plan.setDay', { planId: data.plan.id, date: shown, off: checked }) });
     tools.off.element.setAttribute('data-st-key', 'off');
     const paper = ui.createButton(dayline, { id: 'study.plan.day.paper', label: 'Choose Paper…', icon: 'file-text', kind: 'ghost', size: 'sm', title: 'Put a paper on this day. Its next work comes to the day, and stays where you put it.', command: 'study.plan.pinPaper', args: [{ planId: data.plan.id, date: shown }] });
     paper.setAttribute('data-st-key', 'paper');

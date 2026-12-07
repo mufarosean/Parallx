@@ -2,11 +2,21 @@
 // The app's date and time fields: parsing and day arithmetic that no time
 // zone can shift, the kit contract, and the pickers by keyboard.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { addDays, addMonths, parseYmd, parseTypedYmd, formatYmd, parseTime, nearestStep, TIME_STEPS } from '../../src/ui/dateTimeField';
+import { addDays, addMonths, dateWords, parseYmd, parseTypedYmd, formatYmd, parseTime, nearestStep, TIME_STEPS } from '../../src/ui/dateTimeField';
 import { createDateField, createTimeField, createSurface } from '../../src/ui/kit';
 import { scene } from '../../src/ui/scene';
 
 describe('date helpers', () => {
+  it('writes a date with the day before the month, as the app does ("22 January 2027"), in whatever order the locale has them', () => {
+    const parts = (d: string) => d.split(' ');
+    const w = dateWords({ y: 2027, m: 0, d: 22 });
+    expect(w).not.toContain(',');
+    expect(parts(w)[1]).toBe('22');
+    expect(parts(w)[3]).toBe('2027');
+    expect(parts(dateWords({ y: 2026, m: 11, d: 17 }, { weekday: 'short', month: 'short', day: 'numeric' }))).toHaveLength(3);
+    expect(parts(dateWords({ y: 2026, m: 11, d: 17 }, { weekday: 'short', month: 'short', day: 'numeric' }))[1]).toBe('17');
+  });
+
   it('parses and writes YYYY-MM-DD, refusing days that do not exist', () => {
     expect(parseYmd('2026-10-15')).toEqual({ y: 2026, m: 9, d: 15 });
     expect(parseYmd('2026-02-30')).toBeNull();

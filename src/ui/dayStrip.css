@@ -27,7 +27,7 @@
 .px-day-strip__day--off { border-style: dashed; }
 .px-day-strip__day[aria-pressed="true"] { border-color: var(--px-accent); border-style: solid; background: var(--px-accent-faint); }
 .px-day-strip__day:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
-.px-day-strip__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--px-space-2); min-width: 0; }
+.px-day-strip__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--px-space-2); min-width: 0; }
 .px-day-strip__name { color: var(--px-text); font-weight: 600; white-space: nowrap; }
 /* Today, by more than colour: its name underlined. */
 .px-day-strip__day--today .px-day-strip__name { color: var(--px-accent-text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
@@ -36,8 +36,11 @@
 .px-day-strip__bar { display: block; height: 3px; border-radius: var(--px-radius-full); background: var(--px-bg-inset); overflow: hidden; }
 .px-day-strip__bar--none { background: none; }
 .px-day-strip__bar > span { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-success); }
-.px-day-strip__sub { min-height: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--px-text-xs); }
+/* What is on the day (a paper's name) wraps to a second line rather than being cut. */
+.px-day-strip__sub { min-height: 1lh; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: var(--px-text-xs); }
 [data-input-modality="touch"] .px-day-strip__day { min-height: var(--px-control-h-lg); }
+/* Tiles too narrow for their padding: less of it, so a figure keeps clear of the border. */
+@container px-day-strip (max-width: 44rem) { .px-day-strip__day { padding-inline: var(--px-space-2); } }
 @container px-day-strip (max-width: 34rem) {
   .px-day-strip { gap: var(--px-space-1); }
   .px-day-strip__day { padding: var(--px-space-1) var(--px-space-2); }

@@ -24,7 +24,7 @@ const ST_CSS_PLAN = `
 .st-plan__phases { display: grid; gap: var(--px-space-4); }
 .st-plan__phase { display: grid; gap: var(--px-space-1); min-width: 0; }
 .st-plan__phaseh { font-weight: 600; }
-.st-plan__weekpapers { flex: 1; min-width: 6rem; color: var(--px-text-muted); overflow-wrap: anywhere; }
+.st-plan__weekpapers { flex: 1; min-width: 0; color: var(--px-text-muted); overflow-wrap: anywhere; }
 .st-plan__weekpapers:empty { visibility: hidden; }
 .st-plan__setrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-3); }
 .st-plan__spare { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-3); font-size: var(--px-text-sm); color: var(--px-text-secondary); }

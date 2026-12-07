@@ -114,15 +114,26 @@ const stDayTaskDone = (task) => !!task && Number(task.doneAt) > 0;
  */
 function stDayHoursThisWeek(plan, tasks, today) {
   const week = stDayWeek(plan, today);
-  const from = week[0].date; const to = week[6].date;
   const planned = stPlanRound(week.reduce((a, d) => a + d.hours, 0));
+  const minutes = stDayDoneMinutesIn(tasks, week[0].date, week[6].date);
+  return { planned, done: stPlanRound(minutes / 60), minutes: Math.round(minutes) };
+}
+
+/**
+ * The minutes done from `from` to `to`: the one rule for what a week has
+ * done, in the header ("1 h of 13 h this week") and on each week's row of
+ * Plan ("1 of 13 h"). A task counts in the week it was ticked (its own day
+ * when that was not kept): the hours he worked that week, whatever day the
+ * work was planned for.
+ */
+function stDayDoneMinutesIn(tasks, from, to) {
   let minutes = 0;
   for (const t of tasks || []) {
     if (!stDayTaskDone(t)) continue;
     const on = t.doneOn || t.date;
     if (on >= from && on <= to) minutes += stDayMinutesOf(t);
   }
-  return { planned, done: stPlanRound(minutes / 60), minutes: Math.round(minutes) };
+  return minutes;
 }
 
 /** A day's tasks in their order (ord, then the order they were made in). */

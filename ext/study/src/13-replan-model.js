@@ -34,19 +34,32 @@ function stWeekLine(plan, tasks, monday, today = '') {
   return { hours: stPlanRound(hours), minutes: Math.round(minutes), spare: stPlanRound(hours - minutes / 60) };
 }
 
-/** The line in words: "5 h to spare", "2 h over", under an hour in minutes ("45 min to spare"). */
+/**
+ * Within this many minutes of its hours a week, or the plan, is full: neither
+ * over nor with time to spare. A day's hours are shared among its tasks in
+ * whole minutes, so a minute or two either way is that rounding, not a week
+ * over (New Plan said "1 min over" of a week it had just filled).
+ */
+const ST_PLAN_SLACK_MIN = 5;
+
+/** The minutes to spare of a line ({ spare } in hours), below none when over. */
+const stSpareMinutes = (line) => Math.round((Number(line && line.spare) || 0) * 60);
+
+/** Is a line ({ spare } in hours) over: by ST_PLAN_SLACK_MIN minutes or more. */
+const stPlanOver = (line) => stSpareMinutes(line) <= -ST_PLAN_SLACK_MIN;
+
+/** The line in words, in hours and minutes: "5 h to spare", "2 h 30 min over", "45 min to spare"; within a few minutes of its hours, "no time to spare". */
 function stWeekLineWords(line) {
-  const spare = Number(line && line.spare) || 0;
-  const by = Math.abs(spare);
-  const figure = by > 0 && by < 1 ? `${Math.max(1, Math.round(by * 60))} min` : `${stPlanRound(by)} h`;
-  return spare < 0 ? `${figure} over` : `${figure} to spare`;
+  const m = stSpareMinutes(line);
+  if (Math.abs(m) < ST_PLAN_SLACK_MIN) return 'no time to spare';
+  return m < 0 ? `${stWorkTimeWords(-m)} over` : `${stWorkTimeWords(m)} to spare`;
 }
 
 /** What the line is made of, shown beside it: "9 h left, 4 h of work not ticked". */
 function stWeekLineDetail(line) {
   const h = Number(line && line.hours) || 0;
   const m = Math.round(Number(line && line.minutes) || 0);
-  return `${h > 0 ? `${stPlanRound(h)} h left` : 'no hours left'}, ${m > 0 ? `${stWorkTimeWords(m)} of work` : 'no work'} not ticked`;
+  return `${h > 0 ? `${stWorkTimeWords(h * 60)} left` : 'no hours left'}, ${m > 0 ? `${stWorkTimeWords(m)} of work` : 'no work'} not ticked`;
 }
 
 /**
@@ -67,7 +80,7 @@ function stPlanSpare(plan, tasks, today) {
  * for weeks with none), heading ("First Pass, to 17 January"; '' for none),
  * weeks: [{ n, monday, sunday, papers (the names of the papers its tasks
  * are of, in plan order), breaks (["Okapi trip, 11 to 13 January"]), hours
- * (of its seven days), done (hours of its own tasks ticked), figure ("9 of 14 h" for
+ * (of its seven days), done (hours ticked in it, stDayDoneMinutesIn), figure ("9 of 14 h" for
  * this week and the weeks gone by, "14 h" for a week to come), now, past,
  * line (stWeekLine from today; null for a week gone by) }] }]. Consecutive
  * weeks of one phase are one group, so a phase is named once, over its
@@ -81,8 +94,8 @@ function stPlanWeekGroups(plan, tasks, today, paperName = () => '') {
     for (const t of all) { const id = Number(t.paperId) || 0; if (id && t.date >= w.monday && t.date <= w.sunday && !ids.includes(id)) ids.push(id); }
     let hours = 0;
     for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
-    // Done of planned: the week's own tasks ticked (a task of another week ticked in this one counts in its own).
-    const doneMinutes = all.filter((t) => stDayTaskDone(t) && t.date >= w.monday && t.date <= w.sunday).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    // Done of planned: what was ticked in the week, as the header counts it (stDayDoneMinutesIn).
+    const doneMinutes = stDayDoneMinutesIn(all, w.monday, w.sunday);
     const past = w.sunday < today;
     const now = !past && today >= w.monday;
     const done = stPlanRound(doneMinutes / 60);
@@ -203,6 +216,42 @@ function stReplan(plan, tasks, today, { only = null } = {}) {
     const place = stReplanPlace(list, key);
     list.splice(place.at, 0, { id: t.id, ord: place.ord, key, study: true });
     out.moves.push({ id: t.id, title: t.title, paperId: Number(t.paperId) || 0, minutes: need, from: t.date, to, ord: place.ord });
+  }
+  return out;
+}
+
+/**
+ * The weeks from today's on that would still be over after a replan's
+ * `moves`, and why, in words (one sentence a week; [] when none is). A week
+ * is over because some of its days hold more than their hours. Replan moves
+ * Study's own tasks off such a day; what it leaves there is his (added,
+ * moved or pinned), ticked, or a task of Study's with no day before the exam
+ * that has room for it (a task is not cut in two). Moving Study's tasks off
+ * the week's other days, which have room, would not take one minute off the
+ * day that is over, so Replan does not.
+ */
+function stReplanOverWords(plan, tasks, moves, today) {
+  if (!plan || !plan.start || !plan.exam || !stPlanDateOf(today)) return [];
+  const to = new Map((moves || []).map((m) => [m.id, m.to]));
+  const after = (tasks || []).map((t) => (to.has(t.id) ? { ...t, date: to.get(t.id) } : t));
+  const out = [];
+  for (const w of stDayWeeks(plan.start, plan.exam, plan.phases)) {
+    if (w.sunday < today) continue;
+    const line = stWeekLine(plan, after, w.monday, today);
+    if (!stPlanOver(line)) continue;
+    const from = today > w.monday ? today : w.monday;
+    // The days over their hours, and what is on them not ticked.
+    const onOver = [];
+    for (let d = from; d <= w.sunday; d = stPlanAddDays(d, 1)) {
+      const open = after.filter((t) => t.date === d && !stDayTaskDone(t));
+      const minutes = open.reduce((a, t) => a + Math.max(0, Number(t.minutesPlanned) || 0), 0);
+      if (minutes - stDayEffective(plan, d).hours * 60 >= ST_PLAN_SLACK_MIN) onOver.push(...open);
+    }
+    const name = `Week ${w.n} (${stBreakSpanWords(w.monday, w.sunday)})`;
+    const over = stWeekLineWords(line);
+    out.push(onOver.some((t) => stReplanMovable(t, today))
+      ? `${name} stays ${over}: a task of Study's there has no day before the exam with room for it, and a task is not cut in two. Give its days more hours, or move it yourself.`
+      : `${name} stays ${over}: the days over their hours hold your own work (added, moved or pinned), which Replan never moves. Move some of it yourself, or give those days more hours.`);
   }
   return out;
 }

@@ -12,7 +12,7 @@ import { createUiApi } from '../../src/api/bridges/uiBridge';
 import { installKitCommands, createSurface } from '../../src/ui/kit';
 import { closeDialogCommand } from '../../src/commands/viewCommands';
 
-const NAMES = ['__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stPapersWholeName', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
+const NAMES = ['__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stPapersWholeName', 'stPapersItemMenuItems', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
 const TODAY = '2027-01-06';
 type Any = any;
 
@@ -286,6 +286,7 @@ describe('Plan', () => {
     // Round two: before anything is saved, the dialog shows where Study's task on those days would go.
     await waitFor(() => text(d.querySelector('[aria-label="Tasks the break would move"]')).includes('Clark (2003): read pages 1 to 20'), 'the preview of the moves');
     expect(text(d.querySelector('[aria-label="Tasks the break would move"]'))).not.toContain('Mack');
+    expect(text(d.querySelector('.st-ask__previewwords'))).toMatch(/^One of Study's tasks goes to another day:/);
     expect(s.all('SELECT id FROM st_plan_breaks')).toEqual([]);
     button(d, 'Add Break')!.click();
     await waitFor(() => s.all('SELECT name, start_date, end_date, source FROM st_plan_breaks').length === 1, 'the break');
@@ -620,6 +621,44 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     expect(button(settings, 'Replan…')).not.toBeNull();
   });
 
+  it('Plan Settings shows a day of the week with no hours as 0, not an empty box', async () => {
+    const s = await study();
+    await s.mount('plan', 1);
+    await s.exec('study.plan.settings', { planId: 1 });
+    const settings = await waitFor(dialog, 'Plan Settings');
+    await waitFor(() => field(settings, 'Monday hours')!.value === '3', 'the week shown');
+    expect([field(settings, 'Sunday hours')!.value, field(settings, 'Friday hours')!.value]).toEqual(['0', '0']);
+  });
+
+  it('Replan… on a week over with his own work says, in words, that it stays over and why', async () => {
+    const s = await study();
+    // His 15 h on Thursday the 14th (3 h): week 2 holds 17 h of work in 12 h.
+    await s.T.stRecTaskAdd(1, '2027-01-14', { title: 'Zebra drill', kind: 'other', minutes: 900 });
+    const host = await s.mount('plan', 1);
+    button(host, 'Replan…')!.click();
+    const d = await waitFor(dialog, 'the preview');
+    expect(text(d)).toContain('Week 2 (11 to 17 January) stays 5 h over: the days over their hours hold your own work (added, moved or pinned), which Replan never moves.');
+  });
+
+  it('Replan… names one task as one of its tasks', async () => {
+    const s = await study();
+    await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 120 });
+    const host = await s.mount('plan', 1);
+    button(host, 'Replan…')!.click();
+    const d = await waitFor(dialog, 'the preview');
+    expect(d.querySelectorAll('.st-plan__move').length).toBe(1);
+    expect(text(d)).toContain('Study would move one of its own tasks to days of the plan that have room');
+  });
+
+  it('the shown day keeps each label with its control (Hours with its field, Day off with its switch), so a narrow pane wraps between them', async () => {
+    const s = await study();
+    const host = await s.mount('plan', 1);
+    const off = await waitFor(() => host.querySelector<HTMLElement>('[data-px-id="study.plan.day.off"]'), 'Day off');
+    expect(text(off.closest('.st-plan__tool')?.querySelector('.st-plan__toollabel') ?? null)).toBe('Day off');
+    const hours = host.querySelector<HTMLElement>('[data-px-id="study.plan.day.hours"]')!;
+    expect(text(hours.closest('.st-plan__tool')?.querySelector('.st-plan__toollabel') ?? null)).toBe('Hours');
+  });
+
   it('Replan… started from Home offers Undo where he is, though a Plan tab of the plan is open behind', async () => {
     const s = await study();
     const plan = await s.mount('plan', 1);
@@ -813,17 +852,25 @@ describe('Papers, drawn with the kit', () => {
     expect(document.activeElement).toBe(button(host, 'Clark (2003)'));
   });
 
-  it('lists under the paper open everything it holds, each a control to open it beside one to take it off', async () => {
+  it('lists under the paper open everything it holds, each with its menu to open it or take it off; no item is a control named for the paper', async () => {
     const s = await study();
-    s.sql.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (1, 8, 'guide', 'Guides/Clark summary.pdf', '', 'Clark summary.pdf', 0, 0), (1, 8, 'guide', 'Guides/Clark guide.pdf', '', 'Clark guide.pdf', 0, 1)").run();
+    s.sql.prepare("INSERT INTO st_paper_files (id, subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (61, 1, 8, 'guide', 'Guides/Clark summary.pdf', '', 'Clark summary.pdf', 0, 0), (62, 1, 8, 'guide', 'Guides/Clark (2003) guide.pdf', '', 'Clark (2003) guide.pdf', 0, 1)").run();
     const host = await s.mount('papers');
     await waitFor(() => rows(host).length === 2, 'the papers');
     button(host, 'Clark (2003)')!.click();
     await waitFor(() => !!host.querySelector('.st-papers__items'), 'the items of Clark');
     const items = Array.from(host.querySelectorAll<HTMLElement>('.st-papers__item'));
-    // Each named by itself, what it is said beside it (the doors stay the only controls named Guide).
-    expect(items.map((li) => [text(li.querySelector('.st-papers__itemkind')), text(li.querySelector('button'))])).toEqual([['Guide', 'Clark summary'], ['Guide', 'Clark guide']]);
-    expect(items.map((li) => li.querySelectorAll('button')[1]?.getAttribute('aria-label'))).toEqual(['Remove Clark summary from Clark (2003)', 'Remove Clark guide from Clark (2003)']);
+    // Each written with what it is; its one control is its menu (the paper's row stays the one control named for the paper, the doors the only ones named Guide).
+    expect(items.map((li) => [text(li.querySelector('.st-papers__itemkind')), text(li.querySelector('.st-papers__itemname'))])).toEqual([['Guide', 'Clark summary'], ['Guide', 'Clark (2003) guide']]);
+    expect(items.map((li) => Array.from(li.querySelectorAll('button')).map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-haspopup')]))).toEqual([
+      [['More Actions for Clark summary', 'menu']], [['More Actions for Clark (2003) guide', 'menu']],
+    ]);
+    const menu = s.S.stPapersItemMenuItems({ id: 8, name: 'Clark (2003)' }, '62');
+    expect(menu.map((i: Any) => i.label)).toEqual(['Open', 'Remove from Clark (2003)']);
+    menu[1].onSelect();
+    await waitFor(() => s.all('SELECT id FROM st_paper_files WHERE paper_id = 8').length === 1, 'the guide taken off');
+    expect(s.all('SELECT id FROM st_paper_files WHERE paper_id = 8')).toEqual([{ id: 61 }]);
+    expect(s.toasts.at(-1)?.message).toMatch(/taken off Clark \(2003\)$/);
   });
 
   it('offers on a whole-exam file what the tools that are on offer for it, through api.fileActions alone, and runs the one chosen', async () => {
