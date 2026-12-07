@@ -95,12 +95,21 @@ export interface IProgressProvider {
    * it; `done` when it is finished. A reader lists them with the group's door.
    */
   saved?(groups: readonly string[]): Promise<IProgressSaved[]>;
+  /**
+   * The action, in the tool's words and Title Case, that starts something
+   * new on a door's groups (`openWork({ what: 'new' })`): "New Quiz". A
+   * reader whose door carries on what the tool saved and left open offers it
+   * beside that, so something new can still be started.
+   */
+  readonly newLabel?: string;
 }
 
 /** A thing a tool keeps for some of its groups, opened by `openWork({ what: 'saved', id })`. */
 export interface IProgressSaved {
   readonly id: string;
   readonly label: string;
+  /** Where it was left, short, and what tells it from another of its name: "2 of 4", "1 of 4, started 7 Dec, 14:05". */
+  readonly detail?: string;
   readonly done: boolean;
 }
 

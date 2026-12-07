@@ -65,7 +65,7 @@ const SCREENS = [
   // Tools and Extensions' list and a tool's page are places in one tab (getting around piece 11): a tool's page (its address, as a page link opens it), and the Browser's History page, audited as screens too.
   ['canvas.openAppLink', 'parallx://place/tools/tool?id=parallx.planner'], ['ext:browser.openUrl', 'about:history'],
   // Seeded content (audit-seed.mjs): what an empty workspace never shows.
-  ['seed:page'], ['seed:conceptMap'], ['seed:database'], ['seed:study.progress'], ['seed:study.subject'], ['seed:study.unit'], ['seed:study.unit.picker'], ['seed:study.unit.matches'], ['seed:study.papers'], ['seed:study.papers.fileMenu'], ['seed:study.plan'], ['seed:study.plan.sheet'], ['seed:study.plan.settings'], ['seed:study.plan.addBreak'], ['seed:study.plan.replan'], ['seed:flashcards.deck'], ['seed:flashcards.study'], ['seed:imageEditor'], ['seed:imageEditor.generate'], ['seed:imageEditor.masks'], ['seed:imageEditor.masks.subject'], ['seed:plan.masks'], ['seed:plan.masks.words'], ['seed:clipEditor'], ['seed:chat'], ['seed:chat.timing'], ['seed:chat.citation'],
+  ['seed:page'], ['seed:conceptMap'], ['seed:database'], ['seed:study.progress'], ['seed:study.subject'], ['seed:study.unit'], ['seed:study.unit.picker'], ['seed:study.unit.matches'], ['seed:study.papers'], ['seed:study.papers.fileMenu'], ['seed:study.papers.tie'], ['seed:study.plan'], ['seed:study.plan.sheet'], ['seed:study.plan.settings'], ['seed:study.plan.addBreak'], ['seed:study.plan.replan'], ['seed:flashcards.deck'], ['seed:flashcards.study'], ['seed:imageEditor'], ['seed:imageEditor.generate'], ['seed:imageEditor.masks'], ['seed:imageEditor.masks.subject'], ['seed:plan.masks'], ['seed:plan.masks.words'], ['seed:clipEditor'], ['seed:chat'], ['seed:chat.timing'], ['seed:chat.citation'],
   // Painting Plans (behind the art tools setting, which the seed turns on).
   ['seed:plans'], ...['Compose', 'Photo', 'Values', 'Colour', 'Transfer', 'beforeAfter', 'notes', 'myPaints', 'board'].map((t) => [`seed:plan.${t}`]),
   // Colour Study: its home, a sheet on the wheel, the mix bench, My Paints, and a sheet with a plan's picture.
@@ -540,7 +540,9 @@ async function stubNativeDialogs() {
 /** The workbench is up and its services usable (a reload disposes them). */
 const workbenchAlive = () => page.evaluate(() => { try { return !!window.__parallx_workbench__._services.get({ id: 'ICommandService' }); } catch { return false; } }).catch(() => false);
 async function waitWorkbench() { for (let i = 0; i < 120 && !(await workbenchAlive()); i++) await page.waitForTimeout(500); await page.waitForTimeout(2_000); }
-async function popupProblems(label) {
+async function popupProblems(label, state0 = null) {
+  const out = state0 ?? { again: false };
+  out.again = false;
   const problems = [];
   const before = new Set(await namelessNodes());
   const cands = await page.evaluate(({ DEST, roots }) => {
@@ -564,7 +566,6 @@ async function popupProblems(label) {
   }, { DEST: DESTRUCTIVE.source, roots: POPUP_ROOTS });
   for (const c of cands) {
     if (popupTried.has(c.sig) || popupTried.size > 1500) continue;
-    popupTried.add(c.sig);
     const opened = await page.evaluate(({ n, roots }) => {
       const e = document.querySelector(`[data-popup-cand="${n}"]`);
       if (!e || !e.getClientRects().length) return null;
@@ -573,7 +574,10 @@ async function popupProblems(label) {
       e.focus();
       return document.activeElement === e || e.contains(document.activeElement);
     }, { n: c.n, roots: POPUP_ROOTS });
+    // Counted as tried only once it was pressed: a control that a press before it took off screen (a sidebar
+    // button that opened another place) is tried where it is next on screen, not skipped for good.
     if (!opened) continue;
+    popupTried.add(c.sig);
     if (process.env.KB_DEBUG) console.log(`[debug] popup press ${c.sig}`);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(450);
@@ -591,6 +595,10 @@ async function popupProblems(label) {
     if (!s1.open) {
       // Not a popup: it navigated or toggled. Put the screen back.
       await page.keyboard.press('Escape');
+      // A press that took the screen's other controls off screen (it opened another place): the caller opens the
+      // screen again and the rest are tried there, so they are not left unpressed.
+      const gone = await page.evaluate((from) => !Array.from(document.querySelectorAll('[data-popup-cand]')).some((e) => Number(e.getAttribute('data-popup-cand')) > from && e.getClientRects().length), c.n).catch(() => true);
+      if (gone && cands.some((x) => x.n > c.n && !popupTried.has(x.sig))) { out.again = true; break; }
       continue;
     }
     const where = `${label} :: ${c.sig}`;
@@ -622,9 +630,14 @@ async function popupProblems(label) {
 async function auditPopups() {
   await stubNativeDialogs();
   const done = new Set();
-  const one = async (label) => {
+  const one = async (label, reopen) => {
     let p;
-    try { p = await popupProblems(label); } catch (err) { await waitWorkbench(); p = [`${label}: the popup pass failed here (${String(err?.message || err).slice(0, 120)})`]; }
+    try {
+      // Opened again after each press that took the screen away, until every control on it was pressed (at most 40 times).
+      const st = { again: false };
+      p = await popupProblems(label, st);
+      for (let round = 0; st.again && round < 40; round++) { await reopen(); await page.waitForTimeout(800); p = [...p, ...(await popupProblems(label, st))]; }
+    } catch (err) { await waitWorkbench(); p = [`${label}: the popup pass failed here (${String(err?.message || err).slice(0, 120)})`]; }
     report.push({ screen: `${label} (popups)`, tabs: 0, trap: null, f6Missing: [], notFocusable: [], tabHole: [], noRing: [], noName: [], mouseOnly: [], touchDead: [], popups: p, lowContrast: [], lowContrastLight: [] });
     console.log(`[popups] ${label}: tried=${popupTried.size} problems=${p.length}`);
   };
@@ -633,7 +646,7 @@ async function auditPopups() {
     if (only.length && !only.some((o) => label.includes(o)) && !only.includes('popups')) continue;
     await open(first, args);
     await page.waitForTimeout(1_200);
-    await one(label);
+    await one(label, () => open(first, args));
     for (const id of await navIds().catch(async () => { await waitWorkbench(); return []; })) {
       if (done.has(id)) continue;
       done.add(id);
@@ -642,7 +655,7 @@ async function auditPopups() {
       const ok = await page.evaluate((id) => { const e = Array.from(document.querySelectorAll(`[data-px-id="${CSS.escape(id)}"]`)).find((x) => x.getClientRects().length); if (!e) return false; e.click(); return true; }, id);
       if (!ok) continue;
       await page.waitForTimeout(1_000);
-      await one(`${label} > ${id}`);
+      await one(`${label} > ${id}`, async () => { await open(first, args); await page.waitForTimeout(800); await page.evaluate((id) => Array.from(document.querySelectorAll(`[data-px-id="${CSS.escape(id)}"]`)).find((x) => x.getClientRects().length)?.click(), id); await page.waitForTimeout(1_000); });
     }
   }
 }

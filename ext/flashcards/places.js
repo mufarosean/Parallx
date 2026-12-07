@@ -71,6 +71,9 @@ export function fcPlaceOfRoute(route) {
   if (view === 'customDeck' && idOf(route.customId) != null) params.id = String(route.customId);
   if (view === 'browse' && typeof route.search === 'string' && route.search) params.q = route.search;
   if (view === 'study' && route.tag) params.tag = String(route.tag).trim().toLowerCase();
+  // A Study over several tags and decks (a paper's door): a tag holds no comma, so the lists ride as words.
+  if (view === 'study' && Array.isArray(route.tags) && route.tags.length) params.tags = route.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean).join(',');
+  if (view === 'study' && Array.isArray(route.deckIds) && route.deckIds.length) params.decks = route.deckIds.filter((d) => idOf(d) != null).join(',');
   if (view === 'study' && route.custom && typeof route.custom === 'object') params.custom = JSON.stringify(route.custom);
   const place = PLACE_OF_VIEW[view];
   return Object.keys(params).length ? { place, params } : { place };
@@ -91,6 +94,8 @@ export function fcRouteOfPlace(location) {
   }
   if (view === 'browse' && p.q) route.search = String(p.q);
   if (view === 'study' && p.tag) route.tag = String(p.tag);
+  if (view === 'study' && p.tags) { const tags = String(p.tags).split(',').map((t) => t.trim()).filter(Boolean); if (tags.length) route.tags = tags; }
+  if (view === 'study' && p.decks) { const ids = String(p.decks).split(',').map(idOf).filter((n) => n != null); if (ids.length) route.deckIds = ids; }
   if (view === 'study' && p.custom) {
     try { const custom = JSON.parse(p.custom); if (custom && typeof custom === 'object' && typeof custom.mode === 'string') route.custom = custom; } catch { /* a session without its filters: the day's study */ }
   }

@@ -3239,42 +3239,72 @@ review's fixes).
 - Only his machine can show: his own plan carried into the record, and
   how Plan reads at his window size.
 
-**Piece 4 shipped: Doors, 2026-12-07.** Commit `91659afc` (the
-acceptance probe `53e7639f`, written before the build).
+**Piece 4 shipped: Doors, 2026-12-07.** Commits `91659afc` and the
+review's fixes `ba9345d3` (the acceptance probe `53e7639f`, written
+before the build).
 - What he gets. A paper's doors on Papers and on Home are every tool
-  with work of that paper's, labelled by the tool's own name, with the
+  with work of that paper's, labelled with the tool's word for its work, with the
   tool's own figure ("Cards 2 due · 1 new of 4", "Problems 0 of 4
-  rated", "Recipes 2 recipes"). A quiz he saved on a paper is listed
-  after its door and opens where he left it. Cards opens Flashcards'
-  study of that paper's cards only; Problems makes a new quiz on the
-  paper (kept as the paper's); Recipes opens the Problem Bank on the
-  paper's recipes. Tie to This Paper… (Papers, a paper's actions and
-  More) offers every group the tools hold, those on no paper first, and
-  ties one by the keys, with Undo; a tie wins over the names. Home: every
+  rated", "Recipes 2 recipes"). A quiz he left open on a paper is
+  listed after its door as "Resume: <name>, 2 of 4" (the problem it
+  is at; the start time added when two open ones share a name) and opens where he left it. Cards opens
+  Flashcards' study of that paper's cards only, every tag and deck the
+  door counts; Problems carries on the paper's open quiz, and starts a
+  new one only when none is open (New Quiz sits beside the saved ones
+  while one is); Recipes opens the Problem Bank on the paper's
+  recipes. Tie to This Paper… (Papers, a paper's actions and
+  More) offers every group with items that is not already this paper's
+  by name, those on no paper first, then those on another paper, then
+  its own ties to untie; it ties one by the keys, with Undo; a tie wins over the names. Home: every
   task not ticked whose work opens has Start (the next one's primary),
   so the day's cards after its reading start where they are. A tool
   turned off takes its doors at once; on again, they come back.
 - The seam. `figure(groups)`, `saved(groups)`, and `openWork` with
-  'items', 'new' and 'saved' (`id`), in progressProviders.ts, parallx.d.ts
-  and the authoring guide. Study calls no Flashcards or Worksheets
-  command. Worksheets keeps a quiz's paper (migration 021) and registers
+  'items', 'new' and 'saved' (`id`), a provider's `newLabel` and a
+  saved thing's `detail`, in progressProviders.ts, parallx.d.ts and the
+  authoring guide (the last two and the door's order brought into the
+  guide and parallx.d.ts after the claim check). Study calls no
+  Flashcards or Worksheets command but Add Cards, and names one more,
+  `worksheet.newCoverageQuizzes`, to see whether it exists; both
+  predate this piece. Worksheets keeps a quiz's paper (migration 021) and registers
   Recipes as a second provider. Fixed on the way: Worksheets' quiz threw
   "worksheet.sheet.rating registered twice" (each staged problem is now
   its own surface), and the core quick pick's Enter also pressed the
   button focus returned to, reopening the pick.
-- How it was checked. `study-doors-acceptance` 28 of 28 (8 before);
-  the papers, home and plan record probes 52, 49 and 86, all ok;
-  typecheck, build, the full unit suite. Touch drags all ok. The
-  keyboard audit ran 137 screens with 0 problems, Study's among them,
-  and was cut at 15 minutes before its end. Unit tests added: `studyDoors`, `worksheetDoors`,
-  `flashcardsDoors`, one case in `notificationA11y`. No test changed.
+- How it was checked. `study-doors-acceptance` 28 of 28 (8 before), by
+  its builder on `91659afc`; the papers, home and plan record probes
+  (52, 49, 86) and touch drags were reported ok before the review's
+  fixes; typecheck, build, the full unit suite. The keyboard audit (137
+  screens, 0 problems, cut at 15 minutes) ran before the fixes, and its
+  seed has no tool door, saved quiz or Tie pick, so the keys over the
+  doors rest on the doors probe's D8 alone. Run logs are in the
+  session's scratchpad, not committed. Seen in unit tests only, not on
+  the real app: a door carrying on an open quiz, New Quiz, the Resume
+  wording, Cards over several tags or decks, Start on every task. Unit tests added: `studyDoors`, `worksheetDoors`,
+  `flashcardsDoors`, one case in `notificationA11y`. Three reviewers
+  who did not see the build, then a skeptic: no modularity breach;
+  four reproduced findings fixed in `ba9345d3` (each door press made
+  another quiz, named only after the paper; a quiz started on a paper
+  with a tied group was never listed; the Cards door opened only the
+  first tag; a later task's Start did not appear when its tool
+  reported in late), with two copy points (a door's spoken figure had
+  a middle dot; the tie list's bare counts). Two expectations changed
+  with that fix, named in its commit: Flashcards' route for a deck and
+  a tag now keeps both, and the tie list's wording. The doors probe
+  28 of 28 again after it, by the fixer. After the claim check, an open
+  quiz whose only namesake is finished no longer gets a start time
+  (a new test, seen failing first).
 - Decided, his to overrule. Matching stays live and ties are by hand
-  only (nothing is tied for him). The Problems door makes a new quiz on
-  the whole paper; Recipes opens the Bank rather than a list of its own.
-  Saved quizzes are listed beside the door, not inside a menu.
-- Reported and left. Untie is only through the same picker ("Untie …");
-  a door over several tags opens Flashcards on the first; no reviewers
-  who did not see the build have reviewed it yet.
+  only (nothing is tied for him). Recipes opens the Bank rather than a
+  list of its own. Saved quizzes are listed beside the door, not inside
+  a menu. Home shows Start on every task not ticked, not only the next
+  one (the drawing had one); the next one's is the main button.
+- Reported and left. Untie is only inside the same picker ("Untie …"),
+  and nothing outside it says so; a tie is announced twice to a screen
+  reader (the page's line and the Undo toast, as Study's other Undos
+  are). Study still calls Flashcards' Add Cards command by name, from
+  before this piece (`70-integration.js`, guarded by a check that the
+  command exists).
 
 ### The companion: the core of autonomy
 

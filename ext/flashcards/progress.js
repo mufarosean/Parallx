@@ -8,9 +8,10 @@
 // Suspended cards and archived decks are left out,
 // as they are out of study. There is no `open`: Flashcards has no screen for
 // "the cards of this tag last rated Again", so a reader draws the bar plain.
-// What it does open is its own Study over a group's cards (`openWork` with
-// 'items', a reader's door, or 'cards', a plan's task): a tag's session, or
-// a deck's; its `figure` says how many of them are due and new.
+// What it does open is its own Study over the groups' cards (`openWork` with
+// 'items', a reader's door, or 'cards', a plan's task): a tag's session, a
+// deck's, or one over every tag and deck asked; its `figure` says how many
+// of them are due and new.
 // The mapping is pure and tested in tests/unit/flashcardsProgress.test.ts.
 
 /** Flashcards' words for the four states. */
@@ -112,15 +113,44 @@ export function fcProgressFigure(rows, groups, now = Date.now()) {
 }
 
 /**
- * The Study session a set of groups opens in: a tag's (the first tag named,
- * cards of every deck), else a deck's. Null when none is a group of ours.
+ * The Study session a set of groups opens in: one tag's (its cards of every
+ * deck) or one deck's, as Flashcards always had them; several tags and decks
+ * together are one Study over all their cards, each card once
+ * ({ view: 'study', tags, deckIds }). Null when none is a group of ours.
  */
 export function fcProgressRoute(groups) {
   const list = (groups || []).map(String);
-  const tag = list.find((g) => g.startsWith('tag:') && g.length > 4);
-  if (tag) return { view: 'study', tag: tag.slice(4) };
-  const deck = list.map((g) => /^deck:(\d+)$/.exec(g)).find(Boolean);
-  return deck ? { view: 'study', deckId: Number(deck[1]) } : null;
+  const tags = [...new Set(list.filter((g) => g.startsWith('tag:') && g.length > 4).map((g) => g.slice(4).trim().toLowerCase()).filter(Boolean))];
+  const deckIds = [...new Set(list.map((g) => /^deck:(\d+)$/.exec(g)).filter(Boolean).map((m) => Number(m[1])))];
+  if (tags.length + deckIds.length === 0) return null;
+  if (tags.length === 1 && !deckIds.length) return { view: 'study', tag: tags[0] };
+  if (!tags.length && deckIds.length === 1) return { view: 'study', deckId: deckIds[0] };
+  return { view: 'study', ...(tags.length ? { tags } : {}), ...(deckIds.length ? { deckIds } : {}) };
+}
+
+/**
+ * The cards a Study of several tags and decks holds, as a scope
+ * ({ tags: lower-case, deckIds }); null for any other route (one tag, one
+ * deck, the day's study), which Study draws as it always has.
+ */
+export function fcRouteScope(route) {
+  if (!route || route.view !== 'study') return null;
+  const tags = Array.isArray(route.tags) ? [...new Set(route.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean))] : [];
+  const deckIds = Array.isArray(route.deckIds) ? [...new Set(route.deckIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+  return tags.length || deckIds.length ? { tags, deckIds } : null;
+}
+
+/** Is a card ({ tags: 'a, b', deckId }) in a scope of fcRouteScope: in one of its decks, or wearing one of its tags. */
+export function fcScopeHas(scope, card) {
+  if (!scope || !card) return false;
+  if (scope.deckIds.includes(Number(card.deckId))) return true;
+  const tags = String(card.tags || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+  return tags.some((t) => scope.tags.includes(t));
+}
+
+/** The key of a scope: the same tags and decks, in any order, are the same Study session. */
+export function fcScopeKey(scope) {
+  return `scope:${[...scope.tags.map((t) => `tag:${t}`), ...scope.deckIds.map((d) => `deck:${d}`)].sort().join('|')}`;
 }
 
 /**

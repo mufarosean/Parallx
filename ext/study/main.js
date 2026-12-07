@@ -18162,8 +18162,17 @@ function stPaperDoors(paper, files, providers = []) {
     if (!total) continue;
     // The tool's own words for how much there is, when it gives them; else how many of them are done well.
     const own = typeof p.figure === 'string' ? p.figure.trim() : '';
-    const saved = (Array.isArray(p.saved) ? p.saved : []).filter((x) => x && !x.done && String(x.id || '') && String(x.label || '').trim()).map((x) => ({ id: String(x.id), label: String(x.label).trim() }));
-    out.push({ door: 'tool', ref: p.id, label: p.name, icon: 'square-pen', figure: own || `${counts[0]} of ${total}`, figureLabel: own || `${counts[0]} right of ${total}`, hint: `Open ${p.name.toLowerCase()} of ${paper.name}.`, ...(saved.length ? { saved } : {}) });
+    // What the tool left open for the paper, each a button that says what it does and which one it is ("Resume: <name>, 2 of 4").
+    const saved = (Array.isArray(p.saved) ? p.saved : []).filter((x) => x && !x.done && String(x.id || '') && String(x.label || '').trim()).map((x) => {
+      const label = String(x.label).trim();
+      const detail = typeof x.detail === 'string' ? x.detail.trim() : '';
+      return { id: String(x.id), label, detail, action: `Resume: ${label}${detail ? `, ${detail}` : ''}` };
+    });
+    // The door carries on what was left open, so the tool's own action for something new (its newLabel) sits beside it while something is.
+    const make = saved.length && typeof p.newLabel === 'string' && p.newLabel.trim() ? p.newLabel.trim() : '';
+    // A figure is shown as the tool wrote it; spoken, its middle dots are commas.
+    const spoken = own.replace(/\s*·\s*/g, ', ');
+    out.push({ door: 'tool', ref: p.id, label: p.name, icon: 'square-pen', figure: own || `${counts[0]} of ${total}`, figureLabel: spoken || `${counts[0]} right of ${total}`, hint: `Open ${p.name.toLowerCase()} of ${paper.name}${saved.length ? ', going on with what you left open' : ''}.`, ...(saved.length ? { saved } : {}), ...(make ? { make } : {}) });
   }
   return out;
 }
@@ -18174,6 +18183,7 @@ function stPaperProviders() {
     id: provider.id, name: String(provider.displayName || provider.id),
     canOpen: typeof provider.openWork === 'function' || typeof provider.open === 'function',
     groups: groups || [],
+    ...(typeof provider.openWork === 'function' && typeof provider.newLabel === 'string' ? { newLabel: provider.newLabel } : {}),
   }));
 }
 
@@ -18279,13 +18289,28 @@ async function stPaperOpenTool(paper, providerId = '') {
     const what = (Array.isArray(provider.workKinds) ? provider.workKinds : []).find((k) => k !== 'quiz') || '';
     try {
       if (typeof provider.openWork === 'function') {
-        // The tool's own view of these items first; else something new on them (a quiz on the paper); else the work of its kind.
-        for (const w of ['items', 'new', what].filter(Boolean)) if ((await provider.openWork({ what: w, groups: mine, title: paper.name })) === true) return true;
+        // The tool's own view of these items first; else what it saved for them and left open, carried on
+        // (the latest it lists); else something new on them (a quiz on the paper); else the work of its kind.
+        if ((await provider.openWork({ what: 'items', groups: mine, title: paper.name })) === true) return true;
+        const open = typeof provider.saved === 'function' ? (await stPaperAsk((k) => provider.saved(k), mine, [])) : [];
+        const left = (Array.isArray(open) ? open : []).find((x) => x && !x.done && String(x.id || ''));
+        if (left && (await provider.openWork({ what: 'saved', id: String(left.id), groups: mine, title: paper.name })) === true) return true;
+        for (const w of ['new', what].filter(Boolean)) if ((await provider.openWork({ what: w, groups: mine, title: paper.name })) === true) return true;
       }
       if (typeof provider.open === 'function' && (await provider.open(mine, 'rest')) !== false) return true;
     } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
   }
   return false;
+}
+
+/** Something new on a paper's groups in a tool (its New Quiz), whatever it left open. Resolves false when the tool did not take it. */
+async function stPaperOpenNew(paper, providerId) {
+  const entry = _stProgressProviders.get(String(providerId));
+  if (!entry || typeof entry.provider.openWork !== 'function') return false;
+  await stTiesLoad();
+  const mine = [...new Set(stPaperGroups(paper, entry.groups, providerId).map((g) => String(g.group ?? '')).filter(Boolean))];
+  if (!mine.length) return false;
+  try { return (await entry.provider.openWork({ what: 'new', groups: mine, title: paper.name })) === true; } catch (err) { console.warn('[Study] a tool could not start the work:', err && err.message); return false; }
 }
 
 /** A thing a tool saved for a paper (`savedId`, as its saved() named it), opened where it was left. Resolves false when the tool does not have it any more. */
@@ -18318,6 +18343,7 @@ async function stPaperOpen(paperId, door, ref = '', page = 0) {
   }
   if (door === 'tool') return stPaperOpenTool(paper, ref);
   if (door === 'saved') return stPaperOpenSaved(paper, ref, page);
+  if (door === 'new') return stPaperOpenNew(paper, ref);
   return false;
 }
 
@@ -18363,7 +18389,15 @@ function stPaperCard(host, paperId, { level = 3, note = '', open = false } = {})
       // What the tool saved for the paper and left open (a quiz on it), each opened where it was left.
       for (const sv of d.saved || []) {
         const key = `saved:${d.ref}:${sv.id}`;
-        const one = ui.createButton(doors, { id: `study.paper.${paperId}.saved.${d.ref}.${sv.id}`, label: sv.label, icon: 'rotate-ccw', kind: 'ghost', size: 'sm', title: `Go on with ${sv.label} where you left it, in ${d.label.toLowerCase()}.`, command: 'study.paper.open', args: [paperId, 'saved', d.ref, sv.id] });
+        const one = ui.createButton(doors, { id: `study.paper.${paperId}.saved.${d.ref}.${sv.id}`, label: sv.action, icon: 'rotate-ccw', kind: 'ghost', size: 'sm', title: `Go on with ${sv.label} where you left it${sv.detail ? ` (${sv.detail})` : ''}, in ${d.label.toLowerCase()}.`, command: 'study.paper.open', args: [paperId, 'saved', d.ref, sv.id] });
+        one.classList.add('st-paper__saved');
+        one.setAttribute('data-door', key);
+        if (held === key) one.focus();
+      }
+      // Something new on the paper in the tool, in its own words, while its door carries on what was left open.
+      if (d.make) {
+        const key = `new:${d.ref}`;
+        const one = ui.createButton(doors, { id: `study.paper.${paperId}.new.${d.ref}`, label: d.make, icon: 'plus', kind: 'ghost', size: 'sm', title: `${d.make} on ${data.paper.name}, in ${d.label.toLowerCase()}.`, command: 'study.paper.open', args: [paperId, 'new', d.ref] });
         one.classList.add('st-paper__saved');
         one.setAttribute('data-door', key);
         if (held === key) one.focus();
@@ -18656,7 +18690,7 @@ function stTaskRows(ctx, o) {
     const typing = !!editing && document.activeElement === editing.field.input && editing.field.input.value.trim() !== String(editing.was);
     if (typing) { o.later(600); return; }
     if (held) return;
-    part('list', [st.shown, rows.map((r) => [r.task.id, r.task.title, r.done, r.next && stHomeCanOpen(r.task, st.has(r.task))])], () => { keys.delete('mins'); drawList(st, rows); });
+    part('list', [st.shown, rows.map((r) => [r.task.id, r.task.title, r.done, stHomeStartKind(r, stHomeCanOpen(r.task, st.has(r.task)))])], () => { keys.delete('mins'); drawList(st, rows); });
     part('mins', rows.map((r) => [r.task.id, r.minutes]), () => drawMinutes(rows));
   };
 
@@ -19577,11 +19611,19 @@ async function stPapersTie(paperId, given) {
   if (!c) {
     if (given) return false;
     if (!choices.length) { void _api.window.showInformationMessage(`Nothing to tie to ${paper.name}: no tool that is on holds work under another name.`); return false; }
-    const items = choices.map((x, i) => ({
-      label: x.tied ? `Untie ${x.label}` : x.label,
-      description: `${x.kind}, ${x.total}${x.tied ? `, tied to ${paper.name}` : x.on ? `, now on ${x.on.name}` : ', on no paper'}`,
-      key: i,
+    // How much each holds, in the tool's own words when it has them ("0 of 12 rated"), else how many in all.
+    const figures = await Promise.all(choices.map((x) => {
+      const provider = (_stProgressProviders.get(x.providerId) || {}).provider;
+      return provider && typeof provider.figure === 'function' ? stPaperAsk((k) => provider.figure(k), [x.groupKey], '') : '';
     }));
+    const items = choices.map((x, i) => {
+      const own = typeof figures[i] === 'string' ? figures[i].trim() : '';
+      return {
+        label: x.tied ? `Untie ${x.label}` : x.label,
+        description: `${x.kind}, ${own || `${x.total} in all`}${x.tied ? `, tied to ${paper.name}` : x.on ? `, now on ${x.on.name}` : ', on no paper'}`,
+        key: i,
+      };
+    });
     const pick = await _api.window.showQuickPick(items, { placeholder: `Tie to ${paper.name}: which of the tools' work is it?`, matchOnDescription: true });
     c = pick && !Array.isArray(pick) ? choices[pick.key] : null;
     if (!c) return false;
