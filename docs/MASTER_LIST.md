@@ -3391,6 +3391,61 @@ before the build).
   before this piece (`70-integration.js`, guarded by a check that the
   command exists).
 
+**Piece 5 shipped: Planner both ways, 2026-12-07.** Commits
+`50072511`, `b53a7590`, `3df83cb8` (the build) and the review's fixes
+`796b7b46` (the acceptance probe `fa44d538`, written before the build:
+7 ok, 30 failing).
+- What he gets. Plan Settings… has "Time off from calendar" (None and
+  his calendars; hidden when no calendar tool is on). All-day events of
+  the chosen calendar become days off, listed in Time off "From
+  <calendar>" and said on the day line ", from <calendar>"; timed
+  events and other calendars are not time off. Study moves nothing for
+  them on its own: "Move Its Tasks…" on such a day shows where its
+  tasks would go, then Move Tasks, with Undo. Study writes one all-day
+  event a study day into Planner, "Study: <papers>", kept in step with
+  moves and days off, in its own calendar; its event has "Open in
+  Study", which opens that day on Plan. Study's events never go to
+  Google (they carry a source, and the sync pushes only events with
+  none). Study off: its events leave Planner's views at once and come
+  back undoubled. Planner off: no choice is shown and Study writes
+  nothing; on again, its events catch up.
+- The seam. A core point, `src/services/calendarSources.ts`, reached by
+  `calendar.getRegistry`: sources (`listBusy` with an optional filter
+  of calendars, all-day only and an owner to leave out, `listCalendars`),
+  entries put by an owner (replace-all by source id, kept for a source
+  that turns on later), openers. It names no tool; typed in parallx.d.ts
+  and in the authoring guide §4.11c2. Planner registers into it and
+  shows "Open in <tool>" when an opener exists.
+- How it was checked. `study-planner-acceptance` 37 of 37, unedited, by
+  the builder and again by the fixer after `796b7b46`; Plan, Home and
+  doors probes 86, 49 and 28 before the merge; typecheck, build, full
+  unit suite (new: `calendarSources`, `plannerCalendarSource` on real
+  sqlite with Planner's migrations, `studyCalendar`). Three reviewers
+  who did not see the build, then a skeptic: no modularity breach; two
+  reproduced findings fixed in `796b7b46`: Planner's 500-event cap
+  could drop days off near the exam (the filter now runs before any
+  cap, and a busy read has none), and a calendar day off's row on Plan
+  squeezed the break's name to nothing at 720 to 900 px. Touch drags
+  ok. The keyboard audit reached Planner, its calendar view and its
+  dialogs with 0 problems but did not finish (cut off twice). Changed:
+  `studyPane`'s command count 60 to 62 (two new hidden Study
+  commands), `referenceDocs` lists the new command file.
+- Decided, his to overrule. Only all-day events of one chosen calendar
+  are time off. A day off gets no Study event. Study's events live in
+  their own Planner calendar.
+- Reported and left. A Study event he edits or deletes in Planner's
+  Edit Event form comes back the next time Study writes its days, and
+  the form does not say so. Turning Planner off and on while Study is
+  writing can leave a day twice (seen at the data layer only). Study's
+  dates use the machine's time zone, Planner's the app's Time Zone
+  setting: they differ only if he sets that unlike Windows'. Study runs
+  two idle timers while no calendar tool is on. "Move Its Tasks…" is
+  named "Move the tasks of <break>…", which voice control will not
+  match; Plan Settings shows a double gap when no calendar tool is on;
+  after Open in Study, focus is not put on the day.
+- Only his machine can show: his Google calendars through Planner, and
+  a plan of months against his real calendar.
+
 ### The companion: the core of autonomy
 
 **His words (2026-11-30, spelling corrected):** "this heartbeat feature
