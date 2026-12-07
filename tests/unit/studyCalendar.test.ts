@@ -138,4 +138,20 @@ describe('study days written as entries', () => {
     expect(puts.at(-1)!.entries.map((e) => `${e.sourceId} ${e.title}`)).toEqual(['2027-01-12 Study: Mack (1994), Venter (1998)']);
     S.stCalReset();
   });
+
+  it('with no calendar tool on, works nothing out and puts nothing; one that comes is given the days afresh', async () => {
+    const { S, add, puts, registry, source, sql } = setup();
+    const a = await add('2027-01-11', 11, 'Read Mack (1994), pages 1 to 10');
+    const off = registry.registerSource(source);
+    S.stCalAttach(registry);
+    await S.stCalWrite();
+    expect(puts.length).toBe(1);
+    off.dispose();
+    sql.prepare("UPDATE st_tasks SET date = '2027-01-13' WHERE id = ?").run(a.id);
+    expect(await S.stCalWrite()).toBe(false);
+    registry.registerSource(source);
+    await S.stCalWrite();
+    expect(puts.at(-1)!.entries.map((e) => e.sourceId)).toEqual(['2027-01-13']);
+    S.stCalReset();
+  });
 });

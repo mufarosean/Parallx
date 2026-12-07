@@ -23151,8 +23151,8 @@ function registerPlannerDayLoads(context, attempt = 0, token = stActivation()) {
 // they would go first). Study writes one entry a study day (19-calendar-model.js),
 // put again when the plan changes, and registers an opener: "Open in Study"
 // on an entry opens Plan on that day. With no calendar tool on, nothing here
-// reads or writes anything; one that comes later gets the days (the registry
-// keeps them), and what Study reads follows the registry's onDidChange.
+// reads or writes anything; one that comes later is given the days at once,
+// and what Study reads follows the registry's onDidChange.
 
 /** Study's owner id in the calendar: its own entries carry it, and are never read back as time off. */
 const ST_CAL_OWNER = 'parallx-community.study';
@@ -23227,6 +23227,8 @@ function stCalWrite() {
   return stCalQueue(async () => {
     const reg = _stCalRegistry;
     if (!reg) return false;
+    // No calendar tool on: nothing is worked out or put; the next one to come gets the days afresh.
+    if (!reg.hasSource()) { _stCalPutKey = ''; return false; }
     const plans = await stRecPlans();
     const tasksByPlan = {};
     const papers = [];
@@ -23275,7 +23277,14 @@ function stCalAttach(registry) {
   _stCalReadKey = '';
   _stCalPutKey = '';
   const subs = [registry.registerOpener(ST_CAL_OWNER, { label: 'Study', open: (sourceId) => stCalOpenDay(sourceId) })];
-  if (typeof registry.onDidChange === 'function') subs.push(registry.onDidChange(() => stCalSchedule('read')));
+  // A calendar that comes (turned on after Study) is given the days at once.
+  let had = registry.hasSource();
+  if (typeof registry.onDidChange === 'function') subs.push(registry.onDidChange(() => {
+    stCalSchedule('read');
+    const has = registry.hasSource();
+    if (has && !had) stCalSchedule('write');
+    had = has;
+  }));
   const off = onRecordChanged((what) => {
     if (what !== 'calendar') stCalSchedule('read');
     stCalSchedule('write');
