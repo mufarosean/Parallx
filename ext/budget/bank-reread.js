@@ -6,7 +6,7 @@
 import { readBankEmail } from './bank-rules.js';
 import {
   RULE_MODEL_PREFIX, storeReading, loadReadings, accountsForReadings, loadKeptRows,
-  planBankLedger, applyBankPlan, bankDayCheck,
+  planBankLedger, applyBankPlan, bankDayCheck, savingsAccounts,
 } from './bank-ledger.js';
 
 /**
@@ -70,7 +70,7 @@ export async function rereadBankEmails(db, { fetchAll, localDay, upsertAccount, 
   const ruleMade = (r) => String(r.extractor_model || '').startsWith(RULE_MODEL_PREFIX);
   const replaced = (r) => Number(r.user_overridden) !== 1 && !ruleMade(r) && ruleEmails.has(r.gmail_message_id);
   const kept = await loadKeptRows(db, { without: replaced });
-  const plan = planBankLedger(live, kept, accounts);
+  const plan = planBankLedger(live, kept, accounts, { savings: await savingsAccounts(db) });
   plan.accounts = accounts;
 
   const after = all.filter((r) => !replaced(r) && !(ruleMade(r) && Number(r.user_overridden) !== 1)).concat(plan.rows);

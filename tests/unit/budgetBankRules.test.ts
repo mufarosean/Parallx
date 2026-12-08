@@ -217,6 +217,20 @@ describe('the ledger built from the readings', () => {
     expect(plan.rows.map((r: any) => [r.amount_cents, r.status, r.notes])).toEqual([[1234, 'review', TAG_UNNAMED_LINE]]);
   });
 
+  it('a small deposit on savings that no alert names is interest, confirmed; on checking it still waits', () => {
+    const sav = summary('6666', 'Oct 23, 2026', '9,000.52', [], [['Deposit', '0.52']]);
+    const chk = summary('2222', 'Oct 23, 2026', '1.40', [], [['Deposit', '0.40']]);
+    const big = summary('6666', 'Oct 24, 2026', '9,500.52', [], [['Deposit', '500.00']]);
+    const plan = planBankLedger([R('s1', sav), R('s2', chk), R('s3', big)], [], ids, { savings: new Set(['sav']) });
+    const rows = plan.rows.map((r: any) => [r.account_id, r.amount_cents, r.tx_type, r.merchant, r.status]);
+    expect(rows).toEqual(expect.arrayContaining([
+      ['sav', -52, 'deposit', 'Interest', 'confirmed'],
+      ['chk', -40, 'deposit', 'Deposit', 'review'],
+      ['sav', -50000, 'deposit', 'Deposit', 'review'],
+    ]));
+    expect(plan.rows.find((r: any) => r.merchant === 'Interest').notes ?? null).toBe(null);
+  });
+
   it('a kept row that carries no money ($0, or hidden as a duplicate) does not stand in for its email', () => {
     const zero = { id: 'z', gmail_message_id: 'a4', account_id: 'chk', counter_account_id: null, amount_cents: 0, transaction_date: '2026-10-02', status: 'hidden', user_overridden: 1, notes: null };
     const dup = { id: 'd', gmail_message_id: 'a5', account_id: 'chk', counter_account_id: 'card4', amount_cents: 8000, transaction_date: '2026-10-04', status: 'hidden', user_overridden: 1, notes: '[hidden: duplicate]' };

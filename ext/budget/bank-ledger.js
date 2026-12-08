@@ -115,7 +115,11 @@ function legsOf(row) {
  * account id. Returns { rows, summaries }; each row carries the columns to
  * write and `sources` (the emails it came from).
  */
-export function planBankLedger(readings, kept, accounts) {
+// A deposit this small on a savings account, with no alert naming it, is the
+// bank's interest (Chase lists it in the summary as a plain "Deposit").
+const INTEREST_BELOW_CENTS = 100;
+
+export function planBankLedger(readings, kept, accounts, { savings = new Set() } = {}) {
   const acct = (l4) => (l4 ? accounts.get(l4) || null : null);
   const summaries = summariesOf(readings);
   // A kept row stands for its email's money unless it carries none: a $0
@@ -238,6 +242,10 @@ export function planBankLedger(readings, kept, accounts) {
     rows.push({ ...base, id: 'pair:' + out.id, sources: [out.gmailId, into.gmailId], gmail_message_id: out.gmailId, extractor_model: RULE_MODEL_PREFIX + 'summary_pair', tx_type: 'transfer', merchant: 'Transfer', amount_cents: out.cents, transaction_date: out.date, account_id: out.accountId, counter_account_id: into.accountId });
   }
   for (const l of open.filter((x) => !x.taken)) {
+    if (l.dir === 'in' && l.cents < INTEREST_BELOW_CENTS && savings.has(l.accountId)) {
+      rows.push({ ...base, id: 'line:' + l.id, sources: [l.gmailId], gmail_message_id: l.gmailId, extractor_model: RULE_MODEL_PREFIX + 'savings_interest', tx_type: 'deposit', merchant: 'Interest', amount_cents: -l.cents, transaction_date: l.date, account_id: l.accountId, status: 'confirmed', notes: null });
+      continue;
+    }
     rows.push({ ...base, id: 'line:' + l.id, sources: [l.gmailId], gmail_message_id: l.gmailId, extractor_model: RULE_MODEL_PREFIX + 'daily_summary', tx_type: l.dir === 'in' ? 'deposit' : 'purchase', merchant: l.label, amount_cents: l.dir === 'in' ? -l.cents : l.cents, transaction_date: l.date, account_id: l.accountId, status: 'review', notes: TAG_UNNAMED_LINE });
   }
   return { rows, summaries };
@@ -321,6 +329,11 @@ export async function purgeOldTrash(db) {
     AND id NOT LIKE 'rule:%' AND id NOT LIKE 'line:%' AND id NOT LIKE 'pair:%'`);
 }
 
+/** The ids of the accounts known to be savings. */
+export async function savingsAccounts(db) {
+  return new Set((await db.all(`SELECT id FROM accounts WHERE kind='savings'`)).map((r) => r.id));
+}
+
 /** Rows the rules do not own: kept as they are, and counted against the lines. */
 export async function loadKeptRows(db, { without } = {}) {
   const rows = await db.all(
@@ -394,7 +407,7 @@ export async function rebuildBankLedger(db, { upsertAccount, categorize, account
   const readings = await loadReadings(db);
   if (readings.length === 0) return { added: 0, addedReview: 0, removed: 0, rows: 0 };
   const accounts = await accountsForReadings(readings, upsertAccount);
-  const plan = planBankLedger(readings, await loadKeptRows(db), accounts);
+  const plan = planBankLedger(readings, await loadKeptRows(db), accounts, { savings: await savingsAccounts(db) });
   plan.accounts = accounts;
   return applyBankPlan(db, plan, { categorize, accountKindOf });
 }
