@@ -9871,16 +9871,23 @@ renewed on 2026-12-07.
 
 ## Budget Overview redesign (mocked up 2026-12-08, his picks owed)
 
-His words: "why don't we mock up a better view here." Mock-ups drawn with
-his own December figures, kept as a local page on his machine (not
-published, not in the repo), from the bar read the same day (Copilot
-Money's dashboard help page, YNAB's help pages, Monarch's product pages,
-NN/G on dashboards). Choices: 1A money left first (pick) or 1B spending
-ranked; 2A a "Needs you" list that empties (pick) or 2B live counts in one
-strip; 3A bills coming up in date order (pick) or 3B a month calendar. Any
-of them needs the bills list fixed first: only payees that recur, with the
-mortgage and the monthly move to savings counted as planned (today it also
-shows store charges and old missed dates). Nothing is agreed until he picks.
+His words on the first round: "I don't think you understand the point of
+the overview page. It's not about tracking spending. First it is knowing
+the balances of my Checking and Savings. Then it is tracking spending,
+overall, and by category plan. ... Subscriptions could be its own tab.
+Redo." Second round drawn the same day with his own figures, kept as a
+local page (not published, not in the repo), from the bar read that day
+(Copilot Money, YNAB, Rocket Money, Quicken Simplifi help pages; Monarch
+product pages; Empower unreadable). Choices: 1A one card per account with
+this month's change and a three-month line (pick) or 1B one cash total;
+2A what is left for the month, then the categories using most of their
+plan, spent of planned with today marked (pick) or 2B what is left per
+category; 3A a Subscriptions tab as one list with monthly total, next
+charge and flags for a price rise, a varying price, a duplicate payee
+name, less-often and stopped ones (pick) or 3B what still charges this
+month by date. No plan is set yet; the drawings seed one from his last
+three months per category. Needed with any pick: the bills list rebuilt
+from recurring payees. Nothing is agreed until he picks.
 
 ## Verification owed
 
