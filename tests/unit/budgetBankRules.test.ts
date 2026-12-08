@@ -84,6 +84,58 @@ describe('bank rules read each Chase template without the model', () => {
   });
 });
 
+describe('what the user decided stays decided', () => {
+  // A real SQLite with every Budget migration, as the app runs them.
+  async function ledgerDb() {
+    const { createRequire } = await import('node:module');
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const path = await import('node:path');
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+    const sdb = new DatabaseSync(':memory:');
+    const dir = path.resolve(__dirname, '../../ext/budget/db/migrations');
+    for (const f of readdirSync(dir).filter((x: string) => x.endsWith('.sql')).sort()) sdb.exec(readFileSync(path.join(dir, f), 'utf8'));
+    const db = { get: async (q: string, p: any[] = []) => sdb.prepare(q).get(...p), all: async (q: string, p: any[] = []) => sdb.prepare(q).all(...p), run: async (q: string, p: any[] = []) => sdb.prepare(q).run(...p) };
+    const upsertAccount = async (l4: string, kind: string) => {
+      const had = sdb.prepare('SELECT id FROM accounts WHERE last_four=?').get(l4); if (had) return had;
+      sdb.prepare('INSERT INTO accounts (id,last_four,kind,display_name) VALUES (?,?,?,?)').run('a' + l4, l4, ['checking', 'savings', 'credit_card'].includes(kind) ? kind : 'other', 'Account ' + l4);
+      return { id: 'a' + l4 };
+    };
+    return { sdb, db, upsertAccount };
+  }
+  const debit = { id: 'g1', receivedAt: '2026-10-03T12:00:00Z', subject: 'Your debit card transaction of $12.34 from account ending in (…2222)', body: EMAILS.debit.body };
+  const ids = (sdb: any) => sdb.prepare(`SELECT id FROM transactions WHERE status <> 'deleted' ORDER BY id`).all().map((r: any) => r.id);
+
+  it('a rule-made row the user deletes is not brought back by the next build', async () => {
+    // @ts-expect-error plain JS module
+    const { rebuildBankLedger } = await import('../../ext/budget/bank-ledger.js');
+    // @ts-expect-error plain JS module
+    const { recordRuleReading } = await import('../../ext/budget/bank-reread.js');
+    const { sdb, db, upsertAccount } = await ledgerDb();
+    await recordRuleReading(db, debit, readBankEmail(debit, '2026-10-03'), debit.body);
+    await rebuildBankLedger(db, { upsertAccount });
+    expect(ids(sdb)).toEqual(['rule:g1']);
+    sdb.prepare(`INSERT INTO transactions_trash (id, row_json, deleted_at) SELECT id, '{}', 'now' FROM transactions WHERE id='rule:g1'`).run();
+    sdb.prepare(`DELETE FROM transactions WHERE id='rule:g1'`).run();
+    await rebuildBankLedger(db, { upsertAccount });
+    expect(ids(sdb)).toEqual([]);
+  });
+
+  it('a reread that is only compared (Cancel) leaves the ledger as it was, also at the next build', async () => {
+    // @ts-expect-error plain JS module
+    const { rebuildBankLedger } = await import('../../ext/budget/bank-ledger.js');
+    // @ts-expect-error plain JS module
+    const { rereadBankEmails } = await import('../../ext/budget/bank-reread.js');
+    const { sdb, db, upsertAccount } = await ledgerDb();
+    sdb.prepare(`INSERT INTO email_imports (gmail_message_id, received_at, processed_at, classifier_model) VALUES ('first', '2026-10-01T00:00:00Z', 'now', 'm')`).run();
+    const cmp = await rereadBankEmails(db, { fetchAll: async () => [debit], localDay: (iso: string) => iso.slice(0, 10), upsertAccount, apply: false });
+    expect(cmp.rowsAfter).toBe(1);
+    await rebuildBankLedger(db, { upsertAccount });
+    expect(ids(sdb)).toEqual([]);
+    await rereadBankEmails(db, { fetchAll: null, localDay: (iso: string) => iso.slice(0, 10), upsertAccount, apply: true });
+    expect(ids(sdb)).toEqual(['rule:g1']);
+  });
+});
+
 describe('the ledger built from the readings', () => {
   const ids = new Map([['1111', 'card1'], ['2222', 'chk'], ['3333', 'card3'], ['4444', 'card4'], ['5555', 'mort'], ['6666', 'sav']]);
   const R = (id: string, e: { subject: string; body: string }, day?: string) => ({ gmailId: id, reading: read(e, day) });
@@ -130,6 +182,23 @@ describe('the ledger built from the readings', () => {
     const plan = planBankLedger(oneMonth(), [hand], ids);
     expect(plan.rows.some((r: any) => r.amount_cents === 7500)).toBe(false);
     expect(bankDayCheck(plan.summaries, [...plan.rows, hand], ids).every((d: any) => d.matches)).toBe(true);
+  });
+
+  it('an email a kept row came from still claims its bank line: no second row for it', () => {
+    const edited = { id: 'old', gmail_message_id: 'a4', account_id: 'card3', counter_account_id: null, amount_cents: 21000, transaction_date: '2026-10-02', status: 'confirmed', user_overridden: 1 };
+    const plan = planBankLedger(oneMonth(), [edited], ids);
+    expect(plan.rows.some((r: any) => r.amount_cents === 21000)).toBe(false);
+    const oct2 = bankDayCheck(plan.summaries, [...plan.rows, edited], ids).find((d: any) => d.date === '2026-10-02' && d.last4 === '2222');
+    expect(oct2.matches).toBe(false); // his row is on the card, so Reconcile shows the day his edit and the bank disagree
+  });
+
+  it('a kept row that carries no money ($0, or hidden as a duplicate) does not stand in for its email', () => {
+    const zero = { id: 'z', gmail_message_id: 'a4', account_id: 'chk', counter_account_id: null, amount_cents: 0, transaction_date: '2026-10-02', status: 'hidden', user_overridden: 1, notes: null };
+    const dup = { id: 'd', gmail_message_id: 'a5', account_id: 'chk', counter_account_id: 'card4', amount_cents: 8000, transaction_date: '2026-10-04', status: 'hidden', user_overridden: 1, notes: '[hidden: duplicate]' };
+    const plan = planBankLedger(oneMonth(), [zero, dup], ids);
+    expect(plan.rows.some((r: any) => r.amount_cents === 21000 && r.status === 'confirmed')).toBe(true);
+    expect(plan.rows.some((r: any) => r.amount_cents === 8000 && r.status === 'confirmed')).toBe(true);
+    expect(bankDayCheck(plan.summaries, plan.rows, ids).every((d: any) => d.matches)).toBe(true);
   });
 
   it('a card charge that posts for another sum (a tip) is one row at the bank\'s sum', () => {

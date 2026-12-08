@@ -7058,8 +7058,8 @@ async function budgetGmailTool(api) {
   return [`mcp__${serverId}__list_emails`, `mcp__${serverId}__list_unread`].find((n) => Array.isArray(tools) && tools.some((t) => t.name === n)) || null;
 }
 
-/** Reread the bank's emails by rule (bank-reread.js): `apply` false compares, true replaces. */
-async function budgetRereadBankEmails(api, { apply = false } = {}) {
+/** Reread the bank's emails by rule (bank-reread.js): `apply` false compares, true replaces; `fetch` false uses what was read. */
+async function budgetRereadBankEmails(api, { apply = false, fetch = true } = {}) {
   const cfg = api.workspace.getConfiguration('budget');
   const toolName = await budgetGmailTool(api);
   if (!toolName) throw new Error('The Gmail tool is not connected. Open Settings, MCP Servers, and connect Gmail.');
@@ -7067,7 +7067,7 @@ async function budgetRereadBankEmails(api, { apply = false } = {}) {
   const fetchAll = async (since) => (await fetchBudgetGmailMessages(api, toolName,
     { since: since || undefined, max: BUDGET_GMAIL_PAGE_MAX, read_state: 'all', query, include_body: true }, { hardPageLimit: 200 })).messages;
   const result = await rereadBankEmails(db, {
-    fetchAll, localDay: isoLocalDate, upsertAccount, apply,
+    fetchAll: fetch ? fetchAll : null, localDay: isoLocalDate, upsertAccount, apply,
     categorize: apply ? await budgetCategorizer(api, await pickModelId(api)) : null,
     accountKindOf: async (id) => (await db.get('SELECT kind FROM accounts WHERE id=?', [id]))?.kind || 'other',
   });
@@ -8459,7 +8459,7 @@ export async function activate(api, context) {
       const c = await budgetRereadBankEmails(api, { apply: false });
       if (!(await api.window.showConfirmModal({ message: 'Replace the rows read from your bank emails?', confirmLabel: 'Replace',
         detail: `The rules read ${c.readByRule} of your bank emails. On ${c.daysTotal} days the bank's daily summary can be checked: the ledger matches it on ${c.daysMatchingNow} today, and on ${c.daysMatchingAfter} after the reread. Rows: ${c.rowsNow} today, ${c.rowsAfter} after. Rows you edited stay as they are.` }))) return;
-      const r = await budgetRereadBankEmails(api, { apply: true });
+      const r = await budgetRereadBankEmails(api, { apply: true, fetch: false }); // what the comparison read, not a second download
       await api.window?.showInformationMessage?.(`Reread: the ledger matches the bank on ${r.daysMatchingAfter} of ${r.daysTotal} days.`);
     } catch (err) {
       await api.window?.showErrorMessage?.(`Reread failed: ${err instanceof Error ? err.message : String(err)}`);

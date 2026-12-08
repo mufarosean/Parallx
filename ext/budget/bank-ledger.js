@@ -118,8 +118,17 @@ function legsOf(row) {
 export function planBankLedger(readings, kept, accounts) {
   const acct = (l4) => (l4 ? accounts.get(l4) || null : null);
   const summaries = summariesOf(readings);
-  const keptEmails = new Set(kept.map((r) => r.gmail_message_id).filter(Boolean));
-  const moves = movementsOf(readings).filter((m) => !m.sources.some((g) => keptEmails.has(g)));
+  // A kept row stands for its email's money unless it carries none: a $0
+  // placeholder, or a row the user hid as a duplicate (the money is real, his
+  // row was the copy). A row he hid as ignored still stands: that is his call.
+  const covers = (r) => r.status !== 'deleted' && Number(r.amount_cents) !== 0 && !(r.status === 'hidden' && /\[hidden: duplicate\]/.test(r.notes || ''));
+  const standing = kept.filter(covers);
+  const keptEmails = new Set(standing.map((r) => r.gmail_message_id).filter(Boolean));
+  // An email a kept row came from is already in the ledger: it makes no row,
+  // but it still claims its bank line, so the line is not recorded twice.
+  const allMoves = movementsOf(readings);
+  for (const m of allMoves) m.kept = m.sources.some((g) => keptEmails.has(g));
+  const moves = allMoves.filter((m) => !m.kept);
 
   // Every line of every summary, in date order.
   const lines = [];
@@ -128,7 +137,7 @@ export function planBankLedger(readings, kept, accounts) {
   }
 
   // Kept rows first: each of their legs takes the line it matches.
-  const keptLegs = kept.filter((r) => r.status !== 'deleted').flatMap(legsOf);
+  const keptLegs = standing.flatMap(legsOf);
   for (const leg of keptLegs) {
     const line = lines.find((l) => !l.taken && l.accountId === leg.accountId && l.dir === leg.dir && l.cents === leg.cents && lineWindowHolds(leg.date, l.date));
     if (line) line.taken = true;
@@ -136,7 +145,7 @@ export function planBankLedger(readings, kept, accounts) {
 
   // Then the alerts: the closest line on the same account (or any of the
   // user's accounts, when the email did not name one).
-  const bankMoves = moves.filter((m) => m.kind !== 'card_purchase');
+  const bankMoves = allMoves.filter((m) => m.kind !== 'card_purchase');
   for (const line of lines) {
     if (line.taken) continue;
     let best = null;
@@ -252,8 +261,16 @@ export function bankDayCheck(summaries, rows, accounts) {
 
 // ─── Storage ───────────────────────────────────────────────────────────────
 
-export async function loadReadings(db) {
-  const rows = await db.all('SELECT gmail_message_id, reading FROM bank_readings ORDER BY received_at, gmail_message_id');
+/**
+ * The stored readings. Only those of emails the ledger took in (imported by
+ * rule) unless `pendingToo`: a reread's comparison reads emails it has not
+ * taken in yet, and they stay out of the ledger until the reread is applied.
+ */
+export async function loadReadings(db, { pendingToo = false } = {}) {
+  const rows = await db.all(
+    `SELECT gmail_message_id, reading FROM bank_readings` +
+    (pendingToo ? '' : ` WHERE gmail_message_id IN (SELECT gmail_message_id FROM email_imports WHERE classifier_model LIKE '${RULE_MODEL_PREFIX}%')`) +
+    ' ORDER BY received_at, gmail_message_id');
   const out = [];
   for (const r of rows) {
     try { out.push({ gmailId: r.gmail_message_id, reading: JSON.parse(r.reading) }); } catch { /* an unreadable reading is read again on the next reread */ }
@@ -292,7 +309,7 @@ export async function accountsForReadings(readings, upsertAccount) {
 /** Rows the rules do not own: kept as they are, and counted against the lines. */
 export async function loadKeptRows(db, { without } = {}) {
   const rows = await db.all(
-    `SELECT id, gmail_message_id, account_id, counter_account_id, amount_cents, transaction_date, status, user_overridden, extractor_model
+    `SELECT id, gmail_message_id, account_id, counter_account_id, amount_cents, transaction_date, status, user_overridden, extractor_model, notes
        FROM transactions WHERE status <> 'deleted'
         AND (user_overridden = 1 OR extractor_model IS NULL OR extractor_model NOT LIKE '${RULE_MODEL_PREFIX}%')`,
   );
@@ -310,13 +327,15 @@ export async function applyBankPlan(db, plan, { categorize, accountKindOf } = {}
   const existing = new Map((await db.all(
     `SELECT id, user_overridden, category_id FROM transactions WHERE extractor_model LIKE '${RULE_MODEL_PREFIX}%'`,
   )).map((r) => [r.id, r]));
+  // A row the user deleted stays deleted: building again does not bring it back (Restore does).
+  const trashed = new Set((await db.all('SELECT id FROM transactions_trash')).map((r) => r.id));
   const planned = new Set();
   let added = 0;
   let addedReview = 0;
   for (const r of plan.rows) {
     planned.add(r.id);
     const had = existing.get(r.id);
-    if (had && Number(had.user_overridden) === 1) continue;
+    if ((had && Number(had.user_overridden) === 1) || (!had && trashed.has(r.id))) continue;
     const cols = [r.gmail_message_id, r.merchant, r.amount_cents, r.card_last_four, r.transaction_date, r.account_id, r.counter_account_id, r.tx_type, r.ai_confidence, r.extractor_model, r.status, r.notes, r.tx_type_source];
     if (had) {
       await db.run(

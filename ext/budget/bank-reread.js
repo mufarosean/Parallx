@@ -13,12 +13,14 @@ import {
  * Keep one email: its full text, and what the rule read, if a rule reads it.
  * Returns the reading or null.
  */
-export async function recordRuleReading(db, msg, reading, bodyText) {
+export async function recordRuleReading(db, msg, reading, bodyText, { live = true } = {}) {
   const now = new Date().toISOString();
-  if (!reading) {
-    // No rule reads it: keep its text if it was imported, and leave a new one for the sync's model.
+  if (!reading || !live) {
+    // Not taken in (no rule reads it, or a reread only comparing): keep its
+    // text if it was imported, and leave the ledger as it is.
     await db.run('UPDATE email_imports SET body_text=? WHERE gmail_message_id=?', [bodyText || null, msg.id]);
-    return null;
+    if (reading) await storeReading(db, msg.id, msg.receivedAt || now, { ...reading, email: { subject: msg.subject || null, snippet: msg.snippet || null, body: bodyText || null } });
+    return reading;
   }
   await db.run(
     `INSERT INTO email_imports (gmail_message_id, received_at, raw_subject, raw_snippet, is_transaction, is_balance, classifier_model, processed_at, malformed, body_text)
@@ -49,16 +51,16 @@ export async function rereadBankEmails(db, { fetchAll, localDay, upsertAccount, 
     for (const m of messages || []) {
       if (!m || !m.id) continue;
       fetched++;
-      await recordRuleReading(db, m, readBankEmail(m, localDay(m.receivedAt)), m.body || null);
+      await recordRuleReading(db, m, readBankEmail(m, localDay(m.receivedAt)), m.body || null, { live: false });
     }
   }
-  const readings = await loadReadings(db);
+  const readings = await loadReadings(db, { pendingToo: true });
   const ruleEmails = new Set(readings.map((r) => r.gmailId));
   const live = readings.filter((r) => r.reading.kind !== 'notice');
   const accounts = await accountsForReadings(live, upsertAccount);
 
   const all = await db.all(
-    `SELECT id, gmail_message_id, account_id, counter_account_id, amount_cents, transaction_date, status, user_overridden, extractor_model,
+    `SELECT id, gmail_message_id, account_id, counter_account_id, amount_cents, transaction_date, status, user_overridden, extractor_model, notes,
             category_id, categorizer_model, categorization_source, matched_rule_id
        FROM transactions WHERE status <> 'deleted'`,
   );
@@ -83,6 +85,16 @@ export async function rereadBankEmails(db, { fetchAll, localDay, upsertAccount, 
   if (!apply) return result;
 
   const now = new Date().toISOString();
+  // Applied: every email read becomes part of the ledger, read by its rule.
+  for (const { gmailId, reading } of readings) {
+    const e = reading.email || {};
+    await db.run(
+      `INSERT INTO email_imports (gmail_message_id, received_at, raw_subject, raw_snippet, is_transaction, is_balance, classifier_model, processed_at, malformed, body_text)
+       SELECT gmail_message_id, received_at, ?, ?, ?, ?, ?, ?, 0, ? FROM bank_readings WHERE gmail_message_id=?
+       ON CONFLICT(gmail_message_id) DO UPDATE SET classifier_model=excluded.classifier_model, is_transaction=excluded.is_transaction, is_balance=excluded.is_balance`,
+      [e.subject || null, e.snippet || null, reading.kind === 'event' ? 1 : 0, reading.kind === 'summary' ? 1 : 0, RULE_MODEL_PREFIX + reading.rule, now, e.body || null, gmailId],
+    );
+  }
   for (const r of all.filter(replaced)) {
     await db.run(`UPDATE transactions SET status='deleted', updated_at=? WHERE id=?`, [now, r.id]);
   }
