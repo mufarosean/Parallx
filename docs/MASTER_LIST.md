@@ -9750,6 +9750,71 @@ and savings):
   themselves. Only each email's subject and snippet are kept, not its
   body. He can set From and To in the editor.
 
+## Budget reads bank emails by rule (agreed 2026-12-07, not built)
+
+His words: "think of the true design. We know all the different types of
+transactions, do the math so things balance out, instead of allowing AI
+to subjectively set the categories, we make rules that catch each type
+... how do we take away the guessing from AI where we can be algorithmic
+about all this?" Then: "I trust your redesign." This supersedes the
+clean-up proposed the same day (relabel accounts, move card payments onto
+checking, a balance-gap detector).
+
+**What his data showed (read-only, his ledger, 2026-12-07).** His 389
+daily summary emails were read with one fixed pattern and no model.
+Savings 6307 closes every day to the cent (193 of 193: yesterday's end
+balance plus deposits minus withdrawals equals today's). Checking 9821
+closes 114 of 151 days; each of the other 37 spans a busy day whose
+summary did not fit the 200-character preview the app stores, and none
+fails where the text was whole. Every money-moving Chase email is a fixed,
+labelled template ("Account (...9821)", "Amount $58.25", "Made on ...",
+"Description ..."). Today the model classifies and extracts every email,
+and the ledger misses or misfiles: card payments land on the card not on
+checking, card 3528's payments are recorded twice ("scheduled" and
+"received"), the $2,000 a month to savings and a $4,000 move back on
+Sep 17 have no alert at all.
+
+**The design.**
+1. The daily summary is the record for checking and savings: each listed
+   line ("Withdrawal $155.45", "Debit Card $50.00", "Deposit $2,000.00")
+   is one entry on that account that day, and a day is accepted only when
+   the bank's own equation closes.
+2. Alerts name lines, they do not add money. One fixed reading rule per
+   family: debit card transaction, You sent $X, direct deposit, Zelle
+   received, credit card payment scheduled (a transfer to that card), card
+   payment received (confirms, never a second row), mortgage payment (a
+   transfer to 8233), card purchase and gas station alerts (purchases on
+   the card). Matched to a summary line by account, amount and date
+   within a few days.
+3. Pairing: a withdrawal on one of his accounts and a deposit of the same
+   amount on another the same day is a transfer between his accounts.
+   A checking line no alert names stays in Review as "Withdrawal $86.59
+   on Mar 19" for him to name; nothing is dropped.
+4. Categories by rule from his past choices for each merchant
+   (`past-choices.js`); the model proposes only for a merchant never seen,
+   and his answer becomes the rule.
+5. The model reads only what no rule matched (a new email kind, or a
+   changed template), and what it reads goes to Review, never straight in.
+   The rules are data, one pattern list per bank, each tested against his
+   stored emails.
+
+**Needs.** Keep each money email's full text, not the preview. Fetch the
+past year again from Gmail by the stored message ids, re-read every day,
+and compare with the rows he has before anything replaces them. Limits:
+the 200-character preview is Gmail's own and cannot grow; the Gmail
+server's 8 KB body cap (`tools/gmail-mcp-server/src/gmailClient.ts`) is
+there to protect model prompts, so the build measures his longest summary
+and lifts it for rule reading if any is cut (a cut day fails its equation,
+so it cannot pass unseen); the 3,000-character trim before the model
+(`truncateBody`) does not apply to rule reading.
+
+**Set aside.** The model given the rules as hints (still a guess, nothing
+proves it); a bank-feed service such as Plaid (his data to a third party,
+for data he already has); Chase's monthly download file as the record (a
+useful optional cross-check, not needed when the daily emails close).
+
+Built as one piece in its own session, acceptance probe first.
+
 ## Verification owed
 
 Shipped work he has not yet judged, and measurements not yet taken.
