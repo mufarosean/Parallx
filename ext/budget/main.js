@@ -2779,11 +2779,7 @@ function renderReviewQueueSection(body, api) {
         if (v !== 'purchase' || !d.categoryId || !r.merchant || String(r.merchant).trim().length < 2) return;
         const cat = categories.find(c => c.id === d.categoryId);
         if (!cat || cat.kind !== 'expense') return;
-        if (String(r.id).startsWith('line:')) {
-          remember.className = 'budget-rv-remember budget-ov-faint';
-          remember.textContent = `${r.merchant} is the bank's label, not who was paid, so this choice is for this row only.`;
-          return;
-        }
+        if (String(r.id).startsWith('line:')) { remember.className = 'budget-rv-remember budget-ov-faint'; remember.textContent = `${r.merchant} is the bank's label, not who was paid, so this choice is for this row only.`; return; }
         const rule = reviewRuleFor(rules, r.merchant);
         const ruleCat = rule && categories.find(c => c.id === rule.category_id);
         if (rule && rule.category_id === d.categoryId) {
@@ -5864,9 +5860,8 @@ async function applyRules(merchant, rules) {
 async function learnRuleFromOverride(merchant, categoryId) {
   if (!merchant || !categoryId) return null;
   const cleanMerchant = String(merchant).trim();
-  if (cleanMerchant.length < 2) return null;
-  // The bank's label for a summary line names no payee: never a rule.
-  if (await isBankLineLabel(db, cleanMerchant)) return null;
+  // Too short, or the bank's label for a summary line (it names no payee): never a rule.
+  if (cleanMerchant.length < 2 || await isBankLineLabel(db, cleanMerchant)) return null;
 
   // An existing learned rule for this merchant, on or off. A rule you turned
   // off is turned back on: choosing the category again is asking for it.
