@@ -21,6 +21,7 @@ import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterComp
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
+import { readOpenItems } from './overview-open.js';
 import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
@@ -3230,9 +3231,7 @@ async function readOverview(monthKey) {
       WHERE status='confirmed' AND tx_type IN ('purchase','fee') AND transaction_date >= ? AND transaction_date <= ?
       GROUP BY transaction_date, category_id`,
     [r.start, r.end]);
-  const transfersAi = await db.get(
-    `SELECT COUNT(*) AS n FROM transactions WHERE status='confirmed' AND tx_type='transfer' AND tx_type_source='ai'
-      AND transaction_date >= ? AND transaction_date <= ?`, [r.start, r.end]);
+  const open = await readOpenItems(db, r);
   const review = await countReview();
   let last = null;
   try { last = await getSyncStateValue('last_run_status'); } catch { last = null; }
@@ -3250,7 +3249,8 @@ async function readOverview(monthKey) {
     incomeCents: Number(income?.cents) || 0,
     incomeExpectedCents,
     cumulative,
-    transfersAi: Number(transfersAi?.n) || 0,
+    transfersAi: open.transfersAi,
+    duplicatesOpen: open.duplicates,
     review,
     last: last && typeof last === 'object' ? last : null,
     lastAt,
@@ -3308,12 +3308,8 @@ function drawSyncStrip(root, data, api) {
       openBudgetSection(api, 'transactions', null, txParamsOf({ monthKey: data.range.key, type: 'transfer', aiTyped: true }));
     }).title = 'Kept out of spending. A wrong one hides an expense.';
   }
-  if (last && Number(last.duplicates) > 0) {
-    linkButton(items, `${last.duplicates} possible duplicate${Number(last.duplicates) === 1 ? '' : 's'}`, () => openBudgetSection(api, 'review'));
-  }
-  if (last && Number(last.rulesLearned) > 0) {
-    linkButton(items, `${last.rulesLearned} rule${Number(last.rulesLearned) === 1 ? '' : 's'} learned`, () => openBudgetSection(api, 'rules'));
-  }
+  // Only what is still open: a settled duplicate or an edited transfer drops out.
+  if (data.duplicatesOpen > 0) linkButton(items, `${data.duplicatesOpen} possible duplicate${data.duplicatesOpen === 1 ? '' : 's'}`, () => openBudgetSection(api, 'review'));
   strip.appendChild(items);
   if (data.review) {
     const act = document.createElement('div');
