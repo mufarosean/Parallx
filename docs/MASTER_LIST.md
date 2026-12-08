@@ -9869,7 +9869,7 @@ emails (Gmail paces it, roughly a quarter hour), shows the comparison and
 asks; no row or account changes until he clicks Replace. The Gmail sign-in was
 renewed on 2026-12-07.
 
-## Budget Overview redesign (picked 2026-12-08: 1A 2A 3A, not built)
+## Budget Overview redesign (picked 2026-12-08: 1A 2A 3A; built the same day, his verdict owed)
 
 His words on the first round: "I don't think you understand the point of
 the overview page. It's not about tracking spending. First it is knowing
@@ -9899,6 +9899,73 @@ and a steady gap; join one payee's spellings; keep bills (utilities,
 insurance, the mortgage) apart from subscriptions; and give each row a
 "Not a Subscription" action that stays, unlike today's "Mark Cancelled",
 which means it stopped.
+
+His word: "Build it in this session." Built on dev (00344785, 9bb94622,
+c6c1e421 and the fix after the claim check):
+- **Overview, balances first (1A).** One card per checking and savings
+  account that has a balance from the bank (credit cards and archived
+  accounts left out): the balance last stated, its date, the change since
+  last month's last balance ("No change since" when none), a line of the
+  three month-ends and now. When the month has bank daily summaries, one
+  line under the cards: "Every day this month matches the bank", or the
+  days that are off with Open Reconcile.
+- **Spending this month (2A).** "$X left of $Y planned", "$Z spent", a bar
+  with today marked, and a sentence against today's share of the plan. A
+  category's plan is the limit Plan > Limits set for the month (with
+  rollover), else its default limit, else the plain average of its last
+  three full months rounded to $10, marked "average". Up to six categories
+  with spending, by share used, then "N more categories with nothing spent
+  yet". Edit Plan opens Limits. The sidebar's glance reads the same
+  numbers (I saw it disagree with the Overview in the probe's screenshot
+  and changed it).
+- **Where the Overview and Plan > Limits differ, on screen:** Limits
+  counts bills still to come; Limits shows "No limit" where the Overview
+  plans the average; and Limits already suggests "Use $X... from the last
+  three months" by its own rule (weighted 0.5/0.3/0.2, rounded up to $5,
+  never below recurring bills). Two rules for one idea: to bring to one.
+- **Subscriptions, its own section (3A)** (`subscriptions-find.js`,
+  `subscriptions-view.js`, migration 021). Found from three years of
+  confirmed charges: a steady price (or one that rose, or one that varies
+  with 4+ charges whose every gap holds within a few days) at a monthly,
+  quarterly or yearly gap. Bills are left out when the category or the
+  payee has a word starting with utilit, mortgage, rent or insurance.
+  Spellings are joined when they differ only in case, punctuation or store
+  numbers, or when one ends with the other (5+ letters): "Netflix" and
+  "Netflix.com" stay two rows. Totals a month and a year; tabs Active,
+  Less often, Stopped (the last year) and Not subscriptions. Rows name the
+  price, how often, the next charge (the same day one cadence on), "Up
+  from $X in Month" and "Varies $X to $Y". Not a Subscription hides the
+  payee under those same spellings for good, with Undo; the Not
+  subscriptions tab has Show Again.
+- **Not built, still owed:** the Bills list in Plan is not rebuilt.
+  `detectRecurring` still flags stores as bills there and Limits counts
+  them. The Overview no longer shows bills (its Bills card is gone).
+- **How it was checked.** The acceptance probe
+  (`tests/probes/budget-overview-redesign-acceptance.mjs`, written first
+  by the verifier; 32 checks plus 6 guards, the 32 failing on the app
+  before) passes 38 of 38 on the real build, seeded data, on the code as
+  shipped. The verifier changed it twice (B9 matched the whole Balances
+  section; N2/N4 pressed another row's button), each its own commit with
+  the reason. Unit tests `budgetSubscriptions.test.ts` and
+  `budgetOverviewData.test.ts`; the four added after review fail on the
+  code before the fix. Correctness review: five findings; three fixed
+  (Plan's per-month limits ignored; yearly plans vanishing between
+  renewals; a dismissed payee back under a longer spelling); two reported
+  and left (the next date after a short month up to 3 days early; "The
+  month ended" said on its last day). Claim check: "rent" inside a name
+  ("Current", "Parentsquare") made it a bill; fixed. Modularity: clean.
+  Access: a narrow pane hid how often and when, fixed; reported and left:
+  row buttons have no scene id, every "Not a Subscription" has the same
+  spoken name (the payee only in its tooltip), long category names are cut
+  without "...". Keyboard audit on Overview and Subscriptions: 0, on an
+  empty Budget (the audit seed has no Budget data, so the rows were not
+  reached). Touch drags: all ok.
+- **Run on his ledger, read only, detector only (not the app), on the
+  shipped code:** 13 active monthly subscriptions and 2 stopped; nothing
+  less often (PlayStation is in the ledger once, confirmed in March).
+- **Only his machine can show:** the cards and plan on his real accounts,
+  whether the averages read right as a plan, and whether anything still
+  shows as a subscription that is not.
 
 ## Verification owed
 

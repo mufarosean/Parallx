@@ -48,6 +48,11 @@ describe('findSubscriptions', () => {
     expect([...r.active, ...r.lessOften, ...r.stopped]).toEqual([]);
   });
 
+  it('a name that only contains "rent" is not a bill', () => {
+    const r = findSubscriptions(monthly('Parentsquare Plus', '2026-06', 6, 3, 500), { today: TODAY });
+    expect(r.active.map((s: any) => s.name)).toEqual(['Parentsquare Plus']);
+  });
+
   it('one payee under two spellings is one row that names both', () => {
     const rows = [...monthly('Netflix.com', '2026-04', 4, 9, 2164), ...monthly('NETFLIX.COM', '2026-08', 4, 9, 2164)];
     const r = findSubscriptions(rows, { today: TODAY });

@@ -12,7 +12,8 @@ const CADENCES = [
   { id: 'quarterly', label: 'Every 3 months', days: 91, months: 3, slack: 12, perMonth: 1 / 3 },
   { id: 'yearly', label: 'Yearly', days: 365, months: 12, slack: 20, perMonth: 1 / 12 },
 ];
-const BILL_CATEGORY = /utilit|mortgage|rent|insurance/i;
+// At the start of a word, so "Rent" is a bill and "Current" or "Parentsquare" is not.
+const BILL_CATEGORY = /\b(utilit|mortgage|rent|insurance)/i;
 const STEADY_GAPS = 0.75; // share of gaps within the cadence's slack
 const STEADY_PRICE = 0.25; // a plan's charges within this of its usual price, except a rise
 const MIN_CHARGES = { monthly: 3, quarterly: 3, yearly: 2 };
@@ -147,7 +148,7 @@ export function subscriptionTotals({ active, lessOften }) {
 const LOOKBACK_DAYS = 1100;
 const STOPPED_SHOWN_DAYS = 400;
 
-/** The confirmed purchases and fees of the last ~13 months, as findSubscriptions reads them. Bank summary lines are left out. */
+/** The confirmed purchases and fees of the last three years, as findSubscriptions reads them. Bank summary lines are left out. */
 export async function readSubscriptionRows(db, today) {
   const from = isoOf(dayNum(today) - LOOKBACK_DAYS);
   return db.all(
