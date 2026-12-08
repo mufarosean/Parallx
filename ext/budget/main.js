@@ -525,8 +525,10 @@ function injectStyles() {
 .budget-sub-price { text-align: right; font-weight: 600; }
 .budget-sub-rise { color: var(--px-text-secondary); font-weight: 600; }
 @container (max-width: 700px) {
-  .budget-sub-row { grid-template-columns: minmax(0, 1fr) 80px auto; }
-  .budget-sub-row > :nth-child(3), .budget-sub-row > :nth-child(4) { display: none; }
+  .budget-sub-row { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 0; }
+  .budget-sub-row > :nth-child(3) { grid-row: 2; grid-column: 1; font-size: var(--px-text-sm); }
+  .budget-sub-row > :nth-child(4) { grid-row: 2; grid-column: 2 / -1; font-size: var(--px-text-sm); text-align: right; }
+  .budget-sub-row > :nth-child(5) { grid-row: 1; grid-column: 3; }
   .budget-sp-row { grid-template-columns: 110px minmax(0, 1fr) 130px; }
 }
 .budget-ov-fill { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-accent); }
