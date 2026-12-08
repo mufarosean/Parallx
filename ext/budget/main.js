@@ -21,7 +21,7 @@ import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterComp
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
+import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
 // ─── Module-level state ────────────────────────────────────────────────────
@@ -2779,6 +2779,11 @@ function renderReviewQueueSection(body, api) {
         if (v !== 'purchase' || !d.categoryId || !r.merchant || String(r.merchant).trim().length < 2) return;
         const cat = categories.find(c => c.id === d.categoryId);
         if (!cat || cat.kind !== 'expense') return;
+        if (String(r.id).startsWith('line:')) {
+          remember.className = 'budget-rv-remember budget-ov-faint';
+          remember.textContent = `${r.merchant} is the bank's label, not who was paid, so this choice is for this row only.`;
+          return;
+        }
         const rule = reviewRuleFor(rules, r.merchant);
         const ruleCat = rule && categories.find(c => c.id === rule.category_id);
         if (rule && rule.category_id === d.categoryId) {
@@ -5860,6 +5865,8 @@ async function learnRuleFromOverride(merchant, categoryId) {
   if (!merchant || !categoryId) return null;
   const cleanMerchant = String(merchant).trim();
   if (cleanMerchant.length < 2) return null;
+  // The bank's label for a summary line names no payee: never a rule.
+  if (await isBankLineLabel(db, cleanMerchant)) return null;
 
   // An existing learned rule for this merchant, on or off. A rule you turned
   // off is turned back on: choosing the category again is asking for it.

@@ -329,6 +329,16 @@ export async function purgeOldTrash(db) {
     AND id NOT LIKE 'rule:%' AND id NOT LIKE 'line:%' AND id NOT LIKE 'pair:%'`);
 }
 
+/**
+ * True when a name is the bank's label for a line of its daily summary
+ * ("Zelle Debit", "Debit Card", "Withdrawal"): it names no payee, so no
+ * category rule may be learned from it.
+ */
+export async function isBankLineLabel(db, merchant) {
+  if (!merchant) return false;
+  return !!(await db.get(`SELECT 1 AS x FROM transactions WHERE id LIKE 'line:%' AND LOWER(merchant)=LOWER(?) LIMIT 1`, [String(merchant).trim()]));
+}
+
 /** The ids of the accounts known to be savings. */
 export async function savingsAccounts(db) {
   return new Set((await db.all(`SELECT id FROM accounts WHERE kind='savings'`)).map((r) => r.id));

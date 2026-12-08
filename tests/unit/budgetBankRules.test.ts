@@ -137,6 +137,17 @@ describe('what the user decided stays decided', () => {
     expect(ids(sdb)).toEqual([]);
   });
 
+  it('the bank line label ("Zelle Debit") is not a payee, so no rule is learned from it', async () => {
+    // @ts-expect-error plain JS module
+    const { isBankLineLabel } = await import('../../ext/budget/bank-ledger.js');
+    const { sdb, db } = await ledgerDb();
+    sdb.prepare(`INSERT INTO transactions (id, merchant, amount_cents, transaction_date, status) VALUES ('line:s1#0', 'Zelle Debit', 3600, '2026-11-12', 'review')`).run();
+    sdb.prepare(`INSERT INTO transactions (id, merchant, amount_cents, transaction_date, status) VALUES ('rule:g1', 'HEB', 1234, '2026-11-12', 'confirmed')`).run();
+    expect(await isBankLineLabel(db, 'Zelle Debit')).toBe(true);
+    expect(await isBankLineLabel(db, 'zelle debit')).toBe(true);
+    expect(await isBankLineLabel(db, 'HEB')).toBe(false);
+  });
+
   it('a reread that is only compared (Cancel) leaves the ledger as it was, also at the next build', async () => {
     // @ts-expect-error plain JS module
     const { rebuildBankLedger } = await import('../../ext/budget/bank-ledger.js');
