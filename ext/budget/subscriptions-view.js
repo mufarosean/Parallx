@@ -28,6 +28,7 @@ export function renderSubscriptionsSection(body, api, deps) {
 
   function drawRow(list, s, stopped) {
     const row = api.ui.createBlock(list, 'li', { className: 'budget-sub-row' });
+    api.ui.createSurface(row, { id: 'budget.subscription', owner: 'budget', label: s.name, instance: `${s.key}:${s.cents}` });
     const who = api.ui.createBlock(row, 'div', { className: 'budget-sub-who' });
     api.ui.createBlock(who, 'span', { className: 'budget-sub-name', text: s.name });
     const notes = [];
@@ -38,7 +39,8 @@ export function renderSubscriptionsSection(body, api, deps) {
     api.ui.createBlock(row, 'span', { className: 'budget-num budget-sub-price', text: fmt(s.cents) });
     api.ui.createBlock(row, 'span', { className: 'budget-ov-muted', text: s.cadence });
     api.ui.createBlock(row, 'span', { className: 'budget-ov-muted budget-num', text: stopped ? `Last ${day(s.last)}` : `Next ${day(s.next)}` });
-    api.ui.createButton(row, { label: 'Not a Subscription', icon: 'eye-off', kind: 'ghost', size: 'sm', title: `Never show ${s.name} here again`, command: 'budget.notSubscription', args: [s.key, s.name] });
+    const not = api.ui.createButton(row, { id: 'budget.subscription.notSubscription', label: 'Not a Subscription', icon: 'eye-off', kind: 'ghost', size: 'sm', title: `Never show ${s.name} here again`, command: 'budget.notSubscription', args: [s.key, s.name] });
+    not.setAttribute('aria-label', `Not a Subscription: ${s.name}`);
   }
 
   // The chosen tab's rows; switching tabs redraws only these, so focus stays on the tabs.
@@ -51,8 +53,10 @@ export function renderSubscriptionsSection(body, api, deps) {
       const list = api.ui.createBlock(listHost, 'ul', { className: 'budget-sub-list', attrs: { 'aria-label': 'Not subscriptions' } });
       for (const h of items) {
         const row = api.ui.createBlock(list, 'li', { className: 'budget-sub-row is-hidden' });
+        api.ui.createSurface(row, { id: 'budget.subscriptionHidden', owner: 'budget', label: h.name, instance: h.payee_key });
         api.ui.createBlock(row, 'span', { className: 'budget-sub-name', text: h.name });
-        api.ui.createButton(row, { label: 'Show Again', icon: 'eye', kind: 'ghost', size: 'sm', title: `Show ${h.name} on Subscriptions again`, command: 'budget.showSubscriptionAgain', args: [h.payee_key] });
+        const back = api.ui.createButton(row, { id: 'budget.subscription.showAgain', label: 'Show Again', icon: 'eye', kind: 'ghost', size: 'sm', title: `Show ${h.name} on Subscriptions again`, command: 'budget.showSubscriptionAgain', args: [h.payee_key] });
+        back.setAttribute('aria-label', `Show Again: ${h.name}`);
       }
       return;
     }

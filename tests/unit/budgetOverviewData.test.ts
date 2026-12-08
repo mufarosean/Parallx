@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error plain JS module
-import { readBalanceCards, readPlanProgress, monthShare } from '../../ext/budget/overview-data.js';
+import { readBalanceCards, readPlanProgress, monthShare, seedPlanCents } from '../../ext/budget/overview-data.js';
 
 function ledgerDb() {
   const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
@@ -76,6 +76,12 @@ describe('Overview spending plan', () => {
     const p = await readPlanProgress(db, { start: '2026-12-01', end: '2026-12-31' });
     expect(p.busy.map((r: any) => [r.name, r.planCents, r.seeded])).toEqual([['Groceries', 52500, false]]);
     expect(p.planCents).toBe(52500);
+  });
+
+  it('one rule seeds a plan from three months: the average rounded to $10', () => {
+    expect(seedPlanCents(4100 + 5200 + 6300)).toBe(5000);
+    expect(seedPlanCents(0)).toBe(0);
+    expect(seedPlanCents(-500)).toBe(0);
   });
 
   it('the share of the month gone', () => {

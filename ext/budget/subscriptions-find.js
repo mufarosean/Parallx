@@ -16,7 +16,13 @@ const CADENCES = [
 const BILL_CATEGORY = /\b(utilit|mortgage|rent|insurance)/i;
 const STEADY_GAPS = 0.75; // share of gaps within the cadence's slack
 const STEADY_PRICE = 0.25; // a plan's charges within this of its usual price, except a rise
-const MIN_CHARGES = { monthly: 3, quarterly: 3, yearly: 2 };
+const MIN_CHARGES = { weekly: 4, biweekly: 3, monthly: 3, quarterly: 3, yearly: 2 };
+// Bills also come weekly or every two weeks (a cleaner, a sitter), but only at a steady price.
+const BILL_CADENCES = [
+  { id: 'weekly', label: 'Weekly', days: 7, months: 0, slack: 2, perMonth: 52 / 12 },
+  { id: 'biweekly', label: 'Every 2 weeks', days: 14, months: 0, slack: 3, perMonth: 26 / 12 },
+  ...CADENCES,
+];
 
 /** The key a payee is grouped and dismissed by: its normalised name without spaces. */
 export function payeeKey(merchant) {
@@ -26,21 +32,21 @@ export function payeeKey(merchant) {
 
 function dayNum(iso) { return Math.round(Date.parse(iso + 'T00:00:00Z') / 86400000); }
 function isoOf(n) { return new Date(n * 86400000).toISOString().slice(0, 10); }
-// The same day `n` months on (the month's last day when it is shorter): a plan charged on the 1st next charges on the 1st.
-function addMonthsIso(iso, n) {
-  const y = Number(iso.slice(0, 4)); const m = Number(iso.slice(5, 7)) - 1 + n; const d = Number(iso.slice(8, 10));
+// `day` (default: the date's own) `n` months on, or the month's last day when it is shorter: a plan charged on the 1st next charges on the 1st.
+function addMonthsIso(iso, n, day) {
+  const y = Number(iso.slice(0, 4)); const m = Number(iso.slice(5, 7)) - 1 + n; const d = day || Number(iso.slice(8, 10));
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
 }
 function median(xs) { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-function cadenceOf(charges) {
+function cadenceOf(charges, cadences = CADENCES) {
   if (charges.length < 2) return null;
   const gaps = [];
   for (let i = 1; i < charges.length; i++) gaps.push(dayNum(charges[i].date) - dayNum(charges[i - 1].date));
   const med = median(gaps);
-  const c = CADENCES.find((x) => Math.abs(med - x.days) <= x.slack);
+  const c = cadences.find((x) => Math.abs(med - x.days) <= x.slack);
   if (!c || charges.length < MIN_CHARGES[c.id]) return null;
   const steady = gaps.filter((g) => Math.abs(g - c.days) <= c.slack).length / gaps.length;
   return steady >= STEADY_GAPS ? { cadence: c, gap: med, steady } : null;
@@ -62,6 +68,14 @@ function priceStory(charges) {
   const lo = Math.min(...recent); const hi = Math.max(...recent);
   const varies = !rise && lo > 0 && (hi - lo) / lo > 0.2 ? { loCents: lo, hiCents: hi } : null;
   return { last, rise, varies };
+}
+
+// The day of the month a plan usually charges on, from its last three charges (the most common; on a tie the latest in the month):
+// a plan on the 31st that February cut to the 28th is still a plan on the 31st.
+function usualDay(charges) {
+  const days = charges.slice(-3).map((c) => Number(c.date.slice(8, 10)));
+  const count = (d) => days.filter((x) => x === d).length;
+  return days.reduce((best, d) => (count(d) > count(best) || (count(d) === count(best) && d > best) ? d : best), days[0]);
 }
 
 function steadyPrice(charges) {
@@ -119,7 +133,7 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
     for (const p of plans) {
       const story = priceStory(p.charges);
       const lastDate = p.charges[p.charges.length - 1].date;
-      const next = addMonthsIso(lastDate, p.at.cadence.months);
+      const next = addMonthsIso(lastDate, p.at.cadence.months, usualDay(p.charges));
       const overdue = dayNum(today) - dayNum(next);
       found.push({
         key, name, spellings, cents: story.last, cadence: p.at.cadence.label, cadenceId: p.at.cadence.id,
@@ -137,6 +151,35 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
     stopped: found.filter((s) => s.stopped && dayNum(today) - dayNum(s.last) <= STOPPED_SHOWN_DAYS).sort((a, b) => (a.last < b.last ? 1 : -1)),
   };
 }
+
+/**
+ * Is this payee's run of charges a bill Plan should count? `charges`: one
+ * payee's confirmed purchases [{ date, cents }], any order; `billLike`: its
+ * category or name says utilities, mortgage, rent or insurance. A bill comes
+ * at a steady gap; its price holds too, unless it is bill-like (a power bill
+ * varies) and comes monthly or less often. A store visited often, at
+ * whatever it costs that day, is never a bill. Returns the cadence id or null.
+ */
+export function billCadence(charges, { billLike = false } = {}) {
+  const cs = [...charges].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const at = cadenceOf(cs, BILL_CADENCES);
+  if (at) {
+    const often = at.cadence.id === 'weekly' || at.cadence.id === 'biweekly';
+    if (steadyPrice(cs.slice(-6)) || priceStory(cs).rise) return at.cadence.id;
+    if (billLike && !often) return at.cadence.id;
+  }
+  // One payee, several plans each at its own price (Apple at $2.15 and $15.14): a bill when one plan holds a monthly or slower gap.
+  const byPrice = new Map();
+  for (const c of cs) byPrice.set(c.cents, [...(byPrice.get(c.cents) || []), c]);
+  for (const plan of byPrice.values()) {
+    const p = cadenceOf(plan);
+    if (p) return p.cadence.id;
+  }
+  return null;
+}
+
+/** Whether a category or payee name marks a bill. */
+export function isBillLike(...names) { return names.some((n) => n && BILL_CATEGORY.test(n)); }
 
 /** The monthly and yearly totals of the subscriptions still charging. */
 export function subscriptionTotals({ active, lessOften }) {

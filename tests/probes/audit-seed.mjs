@@ -19,7 +19,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import fsSync, { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { cmd } from './scene.mjs';
 
@@ -50,7 +50,37 @@ export async function seedBeforeLaunch(workspace) {
     if (r.status !== 0) throw new Error(`media seed: ${r.stderr || r.stdout}`);
     seeded = JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
   }
+  seedBudget(workspace);
   return { photoId: seeded.photo['fractal.jpg'], video, workspace };
+}
+
+/**
+ * A small Budget ledger, so the audit reaches the Overview's balance cards
+ * and category rows and the Subscriptions rows (an empty Budget shows only
+ * its empty states). Dates are relative to today.
+ */
+function seedBudget(workspace) {
+  const migrations = path.join(PROJECT_ROOT, 'ext', 'budget', 'db', 'migrations');
+  const files = fsSync.readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort();
+  const day = (monthsBack, d) => { const t = new Date(); const x = new Date(t.getFullYear(), t.getMonth() - monthsBack, d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  for (const id of ['budget', 'parallx.budget']) {
+    const dir = path.join(workspace, '.parallx', 'extensions', id);
+    fsSync.mkdirSync(dir, { recursive: true });
+    const d = new DatabaseSync(path.join(dir, 'data.db'));
+    d.exec("CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    for (const f of files) { d.exec(fsSync.readFileSync(path.join(migrations, f), 'utf8')); d.prepare('INSERT INTO _migrations (name) VALUES (?)').run(f); }
+    const acc = d.prepare('INSERT INTO accounts (id, last_four, kind, display_name) VALUES (?,?,?,?)');
+    acc.run('a-chk', '1111', 'checking', 'Seed Checking'); acc.run('a-sav', '2222', 'savings', 'Seed Savings');
+    const snap = d.prepare('INSERT INTO balance_snapshots (id, account_id, account_last_four, balance_cents, snapshot_date) VALUES (?,?,?,?,?)');
+    let n = 0;
+    for (const [acct, four, base] of [['a-chk', '1111', 250000], ['a-sav', '2222', 900000]]) for (let m = 3; m >= 0; m--) snap.run('s' + n++, acct, four, base + m * 1000, m ? day(m - 1, 0) : day(0, 1));
+    const cat = d.prepare('INSERT INTO categories (id, name, kind, monthly_limit_cents) VALUES (?,?,?,?)');
+    cat.run('c-groc', 'Seed Groceries', 'expense', 50000); cat.run('c-subs', 'Seed Subscriptions', 'expense', null);
+    const tx = d.prepare(`INSERT INTO transactions (id, merchant, amount_cents, transaction_date, status, tx_type, category_id) VALUES (?,?,?,?, 'confirmed', 'purchase', ?)`);
+    for (let m = 4; m >= 0; m--) { tx.run('t' + n++, 'SEED STREAMING', 1299, day(m, 1), 'c-subs'); tx.run('t' + n++, 'SEED MUSIC', 999, day(m, 1), 'c-subs'); tx.run('t' + n++, 'SEED GROCER', 4000 + m * 731, day(m, 1), 'c-groc'); }
+    d.prepare('INSERT INTO subscription_dismissals (payee_key, name) VALUES (?,?)').run('seedhidden', 'SEED HIDDEN');
+    d.close();
+  }
 }
 
 /** Runs a command and returns what it returned (cmd() only says whether it ran). */

@@ -22,8 +22,8 @@ import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterComp
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { readOpenItems } from './overview-open.js'; import { readBalanceCards, readBankDaysOff, readPlanProgress, monthShare } from './overview-data.js';
-import { drawBalances, drawSpendingPlan } from './overview-view.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
+import { readOpenItems } from './overview-open.js'; import { readBalanceCards, readBankDaysOff, readPlanProgress, monthShare, seedPlanCents } from './overview-data.js';
+import { drawBalances, drawSpendingPlan } from './overview-view.js'; import { billCadence, isBillLike } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
 import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
@@ -515,7 +515,8 @@ function injectStyles() {
 .budget-sp-today { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--px-text); border-radius: var(--px-radius-full); }
 .budget-sp-rows { display: flex; flex-direction: column; }
 .budget-sp-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 170px; align-items: center; gap: var(--px-space-3); min-height: 32px; border-top: 1px solid var(--px-divider); }
-.budget-sp-row > button { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.budget-sp-row > button { justify-content: flex-start; min-width: 0; max-width: 100%; }
+.budget-sp-row > button .px-btn__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .budget-sub { display: flex; flex-direction: column; gap: var(--px-space-4); }
 .budget-sub-list { list-style: none; margin: 0; padding: 0; }
 .budget-sub-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 120px 110px auto; align-items: center; gap: var(--px-space-3); min-height: 44px; padding: var(--px-space-1) 0; border-top: 1px solid var(--px-divider); }
@@ -3189,7 +3190,7 @@ function renderOverviewSection(body, api, params) {
     drawMonthBar(root, data, api, (k) => { month = k; _overviewMonth = k; void draw(); });
     drawSyncStrip(root, data, api);
     drawBalances(api, root, data.cards, data.daysOff, { fmt: fmtMoney, day: shortDate });
-    drawSpendingPlan(api, root, data.plan, monthShare(data.range, todayYmd()), { fmt: fmtMoney, spendingOf: (id) => txParamsOf({ categoryId: id, monthKey: data.range.key, type: 'spend' }) });
+    drawSpendingPlan(api, root, data.plan, monthShare(data.range, todayYmd()), { fmt: fmtMoney, ended: todayYmd() > data.range.end, spendingOf: (id) => txParamsOf({ categoryId: id, monthKey: data.range.key, type: 'spend' }) });
   }
 
   draw = serialRefresh(draw);
@@ -3305,20 +3306,10 @@ function recurringMonthlyCents(cadence, avgCents) {
   }
 }
 
-// Suggested next-month limit for one category. Pure so it can be tested:
-// weighted recency average of the last three COMPLETED months (0.5/0.3/0.2,
-// most recent first), never below the category's recurring commitment,
-// rounded UP to the nearest $5. Zero history + zero recurring → 0 (no
-// suggestion). All values in cents.
-function suggestLimitCents(m1, m2, m3, recurringCents) {
-  const h1 = Math.max(0, Number(m1) || 0);
-  const h2 = Math.max(0, Number(m2) || 0);
-  const h3 = Math.max(0, Number(m3) || 0);
-  const rec = Math.max(0, Number(recurringCents) || 0);
-  const base = 0.5 * h1 + 0.3 * h2 + 0.2 * h3;
-  const raw = Math.max(base, rec);
-  if (raw <= 0) return 0;
-  return Math.ceil(raw / 500) * 500;
+// Suggested limit for one category: the same rule the Overview plans by
+// (seedPlanCents: the last three completed months' average, rounded to $10).
+function suggestLimitCents(m1, m2, m3) {
+  return seedPlanCents([m1, m2, m3].reduce((a, x) => a + Math.max(0, Number(x) || 0), 0));
 }
 
 // Per-category history + recurring commitments + expected income for planning
@@ -4377,7 +4368,7 @@ function renderBudgetsSection(body, api, params, keep, report = placeReporter())
       const inBills = billsByCat.get(r.id) || 0;
       if (inBills) parts.push(`includes ${fmtMoney(inBills)} of bills`);
       const h = sugg.hist.get(r.id) || { m1: 0, m2: 0, m3: 0 };
-      const suggested = suggestLimitCents(h.m1, h.m2, h.m3, sugg.recurring.get(r.id) || 0);
+      const suggested = suggestLimitCents(h.m1, h.m2, h.m3);
       sub.textContent = parts.join(' · ');
       if (parts.length) nameCol.appendChild(sub);
 
@@ -4385,7 +4376,8 @@ function renderBudgetsSection(body, api, params, keep, report = placeReporter())
       input.type = 'number'; input.step = '1'; input.min = '0';
       input.className = 'budget-input budget-pl-input';
       input.setAttribute('aria-label', `${r.name} limit for ${monthName(monthKey)}`); api.ui.declareControl(input, { id: 'budget.limit.amount', label: input.getAttribute('aria-label'), kind: 'input', state: () => ({ kind: 'value', value: input.value }) });
-      input.placeholder = 'No limit';
+      // With no limit the Overview plans the average; say so here.
+      input.placeholder = suggested > 0 ? `Average ${fmtMoney(suggested)}` : 'No limit';
       input.value = r.effective_limit_cents > 0 ? (r.effective_limit_cents / 100).toFixed(2) : '';
       input.addEventListener('change', async () => {
         const cents = Math.round(parseFloat(input.value || '0') * 100) || 0;
@@ -5753,10 +5745,11 @@ async function promoteAiCategorizationsToRules(runId) {
 
 // ─── Recurring / subscription detection ─────────────────────────────────────
 //
-// Detection runs at the END of each sync. For every merchant with ≥3
-// purchase rows in the last 180 days, we measure the median day-gap between
-// occurrences and the amount stability. If the gap and amount cluster tightly,
-// we infer a cadence and create / update a recurring_series row.
+// Detection runs at the END of each sync. A merchant with ≥3 purchases in
+// the last 400 days is a bill only by billCadence (subscriptions-find.js):
+// a steady gap, and a steady price unless the payee is a utility, mortgage,
+// rent or insurance. A store visited often is not a bill. A detected row
+// that no longer passes, which the user never confirmed or cancelled, goes.
 //
 // Confidence:
 //   high   — ≥4 occurrences AND amount CV < 0.15 AND gap CV < 0.20
@@ -5802,7 +5795,7 @@ async function detectRecurring(api) {
   // case-fold the GROUP BY so "STARBUCKS", "Starbucks", and "starbucks"
   // count as one series. We pick the most common original casing as the
   // canonical pattern when upserting.
-  const since = isoNDaysAgo(180);
+  const since = isoNDaysAgo(400);
   const candidates = await db.all(
     `SELECT LOWER(merchant) AS merchant_key, COUNT(*) AS n
        FROM transactions
@@ -5815,13 +5808,14 @@ async function detectRecurring(api) {
   );
 
   let detected = 0;
+  const kept = new Set();
   for (const c of candidates) {
     const rows = await db.all(
-      `SELECT id, transaction_date, amount_cents, category_id, merchant
-         FROM transactions
-        WHERE status='confirmed' AND tx_type='purchase' AND LOWER(merchant) = ?
-          AND transaction_date >= ?
-        ORDER BY transaction_date ASC`,
+      `SELECT t.id, t.transaction_date, t.amount_cents, t.category_id, t.merchant, c.name AS category_name
+         FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.status='confirmed' AND t.tx_type='purchase' AND LOWER(t.merchant) = ?
+          AND t.transaction_date >= ?
+        ORDER BY t.transaction_date ASC`,
       [c.merchant_key, since],
     );
     if (rows.length < 3) continue;
@@ -5834,8 +5828,9 @@ async function detectRecurring(api) {
     const gaps = [];
     for (let i = 1; i < dates.length; i++) gaps.push(gapDays(dates[i - 1], dates[i]));
     const medGap = median(gaps);
-    const cadence = inferCadence(medGap);
+    const cadence = billCadence(rows.map((r) => ({ date: r.transaction_date, cents: Math.abs(Number(r.amount_cents) || 0) })), { billLike: isBillLike(rows[rows.length - 1].category_name, canonical) });
     if (!cadence) continue;
+    kept.add(c.merchant_key);
 
     const amtCv = coefficientOfVariation(amounts);
     const gapCv = coefficientOfVariation(gaps);
@@ -5887,6 +5882,13 @@ async function detectRecurring(api) {
         [seriesId, r.id],
       ).catch(() => {});
     }
+  }
+  // Rows the detector made that no longer pass (a grocery store, a coffee shop) and the user never confirmed or cancelled.
+  // A mortgage, utility, rent or insurance bill stays even when its dates are uneven in the ledger.
+  for (const r of await db.all(`SELECT s.id, s.merchant_pattern, c.name AS category_name FROM recurring_series s LEFT JOIN categories c ON c.id = s.category_id WHERE s.user_confirmed = 0 AND s.cancelled = 0`)) {
+    if (kept.has(String(r.merchant_pattern || '').toLowerCase()) || isBillLike(r.category_name, r.merchant_pattern)) continue;
+    await db.run(`DELETE FROM recurring_occurrences WHERE series_id = ?`, [r.id]);
+    await db.run(`DELETE FROM recurring_series WHERE id = ?`, [r.id]);
   }
   return detected;
 }

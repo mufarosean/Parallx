@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error plain JS module
-import { findSubscriptions, subscriptionTotals, payeeKey, readSubscriptionRows, readDismissed, dismissPayee, undismissPayee } from '../../ext/budget/subscriptions-find.js';
+import { findSubscriptions, subscriptionTotals, payeeKey, readSubscriptionRows, readDismissed, dismissPayee, undismissPayee, billCadence, isBillLike } from '../../ext/budget/subscriptions-find.js';
 
 const TODAY = '2026-12-08';
 // One charge a month on `day`, from `from` (YYYY-MM) for `n` months, at `cents` (or cents(i)).
@@ -107,6 +107,37 @@ describe('findSubscriptions', () => {
 
   it('store numbers and punctuation do not split a payee key', () => {
     expect(payeeKey('H-E-B #1234')).toBe(payeeKey('HEB 5678'));
+  });
+});
+
+describe('the next charge date', () => {
+  it('a plan on the 31st that February cut short is next charged on the 31st', () => {
+    const rows = ['2026-10-31', '2026-11-30', '2026-12-31', '2027-01-31', '2027-02-28'].map((date) => ({ merchant: 'SEED PLAN', date, cents: 999, category: null }));
+    const r = findSubscriptions(rows, { today: '2027-03-05' });
+    expect(r.active[0].next).toBe('2027-03-31');
+  });
+});
+
+describe('billCadence: what Plan counts as a bill', () => {
+  const at = (dates: string[], cents: number | ((i: number) => number)) => dates.map((date, i) => ({ date, cents: typeof cents === 'function' ? cents(i) : cents }));
+  const weekly = Array.from({ length: 10 }, (_, i) => new Date(Date.UTC(2026, 8, 1 + i * 7)).toISOString().slice(0, 10));
+  const monthly = ['2026-06-15', '2026-07-15', '2026-08-14', '2026-09-15', '2026-10-15', '2026-11-16'];
+  it('a store visited weekly at whatever it costs that day is not a bill', () => {
+    expect(billCadence(at(weekly, (i) => 2000 + ((i * 3731) % 9000)))).toBeNull();
+  });
+  it('a store visited at uneven gaps is not a bill', () => {
+    expect(billCadence(at(['2026-09-01', '2026-09-03', '2026-09-20', '2026-10-02', '2026-10-05', '2026-11-11'], 500))).toBeNull();
+  });
+  it('a steady weekly charge is a bill', () => {
+    expect(billCadence(at(weekly, 6000))).toBe('weekly');
+  });
+  it('a power bill varies but is a bill because it is a utility; a varying monthly store charge is not', () => {
+    const varying = at(monthly, (i) => 8000 + i * 2500);
+    expect(billCadence(varying, { billLike: isBillLike('Utilities', 'CITY POWER') })).toBe('monthly');
+    expect(billCadence(varying, { billLike: isBillLike('Shopping', 'SOME STORE') })).toBeNull();
+  });
+  it('a steady monthly charge is a bill', () => {
+    expect(billCadence(at(monthly, 1549))).toBe('monthly');
   });
 });
 

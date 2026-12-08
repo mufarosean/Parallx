@@ -7,6 +7,11 @@ import { bankDaysForAccount } from './bank-ledger.js';
 const PLAN_ROUND_CENTS = 1000; // a seeded plan line is rounded to $10
 const PLAN_SEED_MONTHS = 3;
 
+/** The plan a category gets from its spending in its last three full months: the average, rounded to $10. One rule for the Overview and Plan's suggestion. */
+export function seedPlanCents(threeMonthsCents) {
+  return Math.round(Math.max(0, Number(threeMonthsCents) || 0) / PLAN_SEED_MONTHS / PLAN_ROUND_CENTS) * PLAN_ROUND_CENTS;
+}
+
 function monthStartOf(iso) { return iso.slice(0, 7) + '-01'; }
 function addMonths(monthStart, n) {
   const y = Number(monthStart.slice(0, 4)); const m = Number(monthStart.slice(5, 7)) - 1 + n;
@@ -95,7 +100,7 @@ export async function readPlanProgress(db, { start, end }) {
   for (const c of cats) {
     const seeded = c.limit_cents == null;
     const plan = seeded
-      ? Math.round(Math.max(0, Number(c.past)) / PLAN_SEED_MONTHS / PLAN_ROUND_CENTS) * PLAN_ROUND_CENTS
+      ? seedPlanCents(c.past)
       : Number(c.limit_cents) + (Number(c.rollover) || 0);
     const spent = Math.max(0, Number(c.spent));
     if (plan <= 0 && spent <= 0) continue;

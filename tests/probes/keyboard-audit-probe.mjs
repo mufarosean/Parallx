@@ -56,7 +56,7 @@ const SCREENS = [
   ['ext:flashcards.study'], ['ext:flashcards.stats'], ['ext:flashcards.generate'], ['ext:flashcards.customStudy'],
   // Budget's places share its one tab (getting around piece 8): Overview, Review, Plan (Limits, Bills, Trends, Reconcile), Net Worth and Goals, Merchants and Rules, Categories, Sync Log and Import / Export, audited as screens too.
   ['ext:budget.openDashboard'], ['ext:budget.openReviewQueue'], ['ext:budget.openPlan'], ['ext:budget.openRecurring'], ['ext:budget.openCashFlow'], ['ext:budget.openReconcile'],
-  ['ext:budget.openAccounts'], ['ext:budget.openRules'], ['ext:budget.openCategories'], ['ext:budget.openSyncLog'], ['ext:budget.openImportExport'],
+  ['ext:budget.openSubscriptions'], ['ext:budget.openAccounts'], ['ext:budget.openRules'], ['ext:budget.openCategories'], ['ext:budget.openSyncLog'], ['ext:budget.openImportExport'],
   // Concept Lab's places share its one tab (getting around piece 9): a module each of the exam and concept kinds, audited as screens too.
   ['ext:conceptLab.open', 'mcmc-watch'], ['ext:conceptLab.open', 'mack-machinery'], ['ext:conceptLab.open', 'random-variable'],
   // Creations' places share its one tab and its things keep a tab each (getting around piece 10): Characters, Character Studio, Stories, New Story, Tables, Settings, and a character's own tab (its link, as a page opens it), audited as screens too.

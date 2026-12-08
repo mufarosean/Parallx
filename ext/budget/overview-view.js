@@ -65,9 +65,9 @@ export function drawBalances(api, root, cards, days, { fmt, day }) {
 function pct(x) { return `${Math.round(x * 100)}%`; }
 
 // The sentence under the bar: spending against today's share of the plan.
-function paceWords(p, share, fmt) {
+function paceWords(p, share, ended, fmt) {
   if (p.planCents <= 0) return 'Set a plan to see what is left.';
-  if (share >= 1) return p.leftCents >= 0 ? `The month ended ${fmt(p.leftCents)} under plan.` : `The month ended ${fmt(-p.leftCents)} over plan.`;
+  if (ended) return p.leftCents >= 0 ? `The month ended ${fmt(p.leftCents)} under plan.` : `The month ended ${fmt(-p.leftCents)} over plan.`;
   const due = Math.round(p.planCents * share);
   const diff = p.spentCents - due;
   const gone = `${pct(share)} of the month gone`;
@@ -77,10 +77,11 @@ function paceWords(p, share, fmt) {
 
 /**
  * Spending this month against the plan. `plan` from readPlanProgress,
- * `share` from monthShare; `spendingOf(id)` the Transactions filter of a
- * category's spending this month.
+ * `share` from monthShare; `ended` once the month is over (its last day
+ * still runs); `spendingOf(id)` the Transactions filter of a category's
+ * spending this month.
  */
-export function drawSpendingPlan(api, root, plan, share, { fmt, spendingOf }) {
+export function drawSpendingPlan(api, root, plan, share, { fmt, spendingOf, ended = share >= 1 }) {
   const sec = api.ui.createBlock(root, 'section', { className: 'budget-ov-card budget-sp', attrs: { 'aria-label': 'Spending this month' } });
   const head = api.ui.createBlock(sec, 'div', { className: 'budget-ov-head' });
   api.ui.createSectionLabel(head, 'Spending this month');
@@ -94,24 +95,25 @@ export function drawSpendingPlan(api, root, plan, share, { fmt, spendingOf }) {
 
   if (plan.planCents > 0) {
     const used = plan.spentCents / plan.planCents;
-    const ahead = share < 1 && used > share + 0.02;
+    const ahead = !ended && used > share + 0.02;
     const bar = api.ui.createBlock(sec, 'div', {
       className: 'budget-sp-bar',
       attrs: { role: 'img', 'aria-label': `${pct(used)} of the plan spent, ${pct(share)} of the month gone` },
     });
     const fill = api.ui.createBlock(bar, 'span', { className: 'budget-sp-fill' + (used > 1 ? ' is-over' : ahead ? ' is-ahead' : '') });
     fill.style.width = pct(Math.min(1, used));
-    if (share > 0 && share < 1) {
+    if (!ended && share > 0) {
       const mark = api.ui.createBlock(bar, 'span', { className: 'budget-sp-today', attrs: { title: 'Today' } });
       mark.style.left = pct(share);
     }
   }
-  api.ui.createBlock(sec, 'div', { className: 'budget-ov-note', text: paceWords(plan, share, fmt) });
+  api.ui.createBlock(sec, 'div', { className: 'budget-ov-note', text: paceWords(plan, share, ended, fmt) });
 
   const rows = api.ui.createBlock(sec, 'div', { className: 'budget-sp-rows' });
   for (const r of plan.busy.slice(0, BUSY_SHOWN)) {
     const row = api.ui.createBlock(rows, 'div', { className: 'budget-sp-row' });
-    api.ui.createButton(row, { label: r.name, icon: 'list', kind: 'ghost', size: 'sm', title: `Open ${r.name} spending this month`, command: 'budget.openTransactions', args: [spendingOf(r.categoryId)] });
+    api.ui.createSurface(row, { id: 'budget.overview.category', owner: 'budget', label: r.name, instance: String(r.categoryId) });
+    api.ui.createButton(row, { id: 'budget.overview.category.open', label: r.name, icon: 'list', kind: 'ghost', size: 'sm', title: `Open ${r.name} spending this month`, command: 'budget.openTransactions', args: [spendingOf(r.categoryId)] });
     const track = api.ui.createBlock(row, 'span', { className: 'budget-ov-bar', attrs: { 'aria-hidden': 'true' } });
     const usedR = r.planCents > 0 ? r.spentCents / r.planCents : 1;
     const f = api.ui.createBlock(track, 'span', { className: 'budget-ov-fill' + (usedR > 1 ? ' is-over' : '') });
