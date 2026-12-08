@@ -73,28 +73,30 @@ export async function readBankDaysOff(db, cards, { start, end }) {
 }
 
 /**
- * The month's spending against the plan. A category's plan is its monthly
- * limit, or, with none set, the average of its last three full months of
- * confirmed spending rounded to $10 (`seeded`). Spending is confirmed
- * purchases and fees in the month.
+ * The month's spending against the plan. A category's plan is the limit
+ * Plan › Limits set for this month (with what rolled over), else its default
+ * monthly limit, else the average of its last three full months of confirmed
+ * spending rounded to $10 (`seeded`). A month set to 0 is planned at 0.
+ * Spending is confirmed purchases and fees in the month.
  */
 export async function readPlanProgress(db, { start, end }) {
   const seedFrom = addMonths(monthStartOf(start), -PLAN_SEED_MONTHS);
   const cats = await db.all(
-    `SELECT c.id, c.name, c.monthly_limit_cents AS limit_cents,
+    `SELECT c.id, c.name, COALESCE(b.limit_cents, c.monthly_limit_cents) AS limit_cents, COALESCE(b.rollover_cents, 0) AS rollover,
             COALESCE((SELECT SUM(t.amount_cents) FROM transactions t WHERE t.category_id = c.id AND t.status = 'confirmed'
                        AND t.tx_type IN ('purchase', 'fee') AND t.transaction_date >= ? AND t.transaction_date <= ?), 0) AS spent,
             COALESCE((SELECT SUM(t.amount_cents) FROM transactions t WHERE t.category_id = c.id AND t.status = 'confirmed'
                        AND t.tx_type IN ('purchase', 'fee') AND t.transaction_date >= ? AND t.transaction_date < ?), 0) AS past
-       FROM categories c WHERE COALESCE(c.archived, 0) = 0 AND c.kind = 'expense'`,
-    [start, end, seedFrom, monthStartOf(start)],
+       FROM categories c LEFT JOIN budgets b ON b.category_id = c.id AND b.month_key = ?
+      WHERE COALESCE(c.archived, 0) = 0 AND c.kind = 'expense'`,
+    [start, end, seedFrom, monthStartOf(start), start.slice(0, 7)],
   );
   const rows = [];
   for (const c of cats) {
     const seeded = c.limit_cents == null;
     const plan = seeded
       ? Math.round(Math.max(0, Number(c.past)) / PLAN_SEED_MONTHS / PLAN_ROUND_CENTS) * PLAN_ROUND_CENTS
-      : Number(c.limit_cents);
+      : Number(c.limit_cents) + (Number(c.rollover) || 0);
     const spent = Math.max(0, Number(c.spent));
     if (plan <= 0 && spent <= 0) continue;
     rows.push({ categoryId: c.id, name: c.name, planCents: plan, spentCents: spent, seeded });

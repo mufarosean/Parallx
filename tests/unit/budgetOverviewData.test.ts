@@ -64,6 +64,20 @@ describe('Overview spending plan', () => {
     expect(p).toMatchObject({ planCents: 81000, spentCents: 40000, leftCents: 41000, quiet: 1, anySeeded: true });
   });
 
+  it('a limit Plan set for this month wins, with its rollover; a month set to 0 is planned at 0', async () => {
+    const { sdb, db } = ledgerDb();
+    const cat = sdb.prepare(`INSERT INTO categories (id, name, kind, monthly_limit_cents) VALUES (?,?,?,?)`);
+    cat.run('gro', 'Groceries', 'expense', null);
+    cat.run('din', 'Dining', 'expense', 30000);
+    const bud = sdb.prepare(`INSERT INTO budgets (id, category_id, month_key, limit_cents, rollover_cents) VALUES (?,?,?,?,?)`);
+    bud.run('b1', 'gro', '2026-12', 50000, 2500);
+    bud.run('b2', 'din', '2026-12', 0, 0);
+    sdb.prepare(`INSERT INTO transactions (id, merchant, amount_cents, transaction_date, status, tx_type, category_id) VALUES ('t','M',1000,'2026-12-02','confirmed','purchase','gro')`).run();
+    const p = await readPlanProgress(db, { start: '2026-12-01', end: '2026-12-31' });
+    expect(p.busy.map((r: any) => [r.name, r.planCents, r.seeded])).toEqual([['Groceries', 52500, false]]);
+    expect(p.planCents).toBe(52500);
+  });
+
   it('the share of the month gone', () => {
     const m = { start: '2026-12-01', end: '2026-12-31' };
     expect(monthShare(m, '2026-11-30')).toBe(0);

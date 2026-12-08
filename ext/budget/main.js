@@ -11,8 +11,9 @@
 //     tab named for the screen: Overview, Review, Transactions, Plan, Net Worth
 //     and Goals, Merchants and Rules, Categories, and (from ⋯) Sync Log and
 //     Import / Export.
-//   • Every number about the month comes from readMonthPlan(), so the sidebar,
-//     Overview and Plan cannot disagree.
+//   • What is left of the month's plan comes from readPlanProgress()
+//     (overview-data.js), so the sidebar and the Overview cannot disagree;
+//     Plan's limits view counts bills still to come (readMonthPlan()).
 
 import { BUDGET_SYNC_SKILL } from './skills/budget-sync.js';
 import { drawerField, keysBack } from './drawer.js';
@@ -6389,9 +6390,12 @@ async function readMonthPlan(monthKey) {
   return { ...plan, ...scope, range, categories: statuses, bills };
 }
 
+// The sidebar's glance says what the Overview's headline says: planned (limits, or the three-month average) less spent.
 async function readMonthGlance() {
   const p = await readMonthPlan();
-  return { ...p, monthName: new Date(p.range.year, p.range.month0, 1).toLocaleString('en-US', { month: 'long' }) };
+  const sp = await readPlanProgress(db, { start: p.range.start, end: p.range.end });
+  const usedPct = sp.planCents > 0 ? Math.round((sp.spentCents / sp.planCents) * 100) : 0;
+  return { ...p, limitCents: sp.planCents, leftCents: sp.leftCents, usedPct, monthName: new Date(p.range.year, p.range.month0, 1).toLocaleString('en-US', { month: 'long' }) };
 }
 
 // ─── Budget alert helper ────────────────────────────────────────────────────

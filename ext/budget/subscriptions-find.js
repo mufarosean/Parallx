@@ -82,7 +82,7 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
     if (!r || !r.merchant || !(Number(r.cents) > 0) || !r.date) continue;
     if ((r.category && BILL_CATEGORY.test(r.category)) || BILL_CATEGORY.test(r.merchant)) continue;
     const key = payeeKey(r.merchant);
-    if (!key || dismissed.has(key)) continue;
+    if (!key) continue;
     const list = byPayee.get(key) || [];
     list.push({ merchant: String(r.merchant).trim(), date: r.date, cents: Number(r.cents) });
     byPayee.set(key, list);
@@ -93,8 +93,11 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
     const short = keys.find((k) => k !== long && k.length >= 5 && long.endsWith(k) && byPayee.has(k));
     if (short && byPayee.has(long)) { byPayee.set(short, [...byPayee.get(short), ...byPayee.get(long)]); byPayee.delete(long); }
   }
+  // A dismissed payee stays hidden under any of its spellings, also once the spelling it was dismissed by has aged out.
+  const isDismissed = (key) => [...dismissed].some((d) => d === key || (d.length >= 5 && key.endsWith(d)) || (key.length >= 5 && d.endsWith(key)));
   const found = [];
   for (const [key, charges] of byPayee) {
+    if (isDismissed(key)) continue;
     charges.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     const spellings = [...new Set(charges.map((c) => c.merchant))];
     const name = charges[charges.length - 1].merchant;
@@ -129,7 +132,8 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
   return {
     active: found.filter((s) => !s.stopped && s.cadenceId === 'monthly').sort(byCost),
     lessOften: found.filter((s) => !s.stopped && s.cadenceId !== 'monthly').sort(byCost),
-    stopped: found.filter((s) => s.stopped).sort((a, b) => (a.last < b.last ? 1 : -1)),
+    // Stopped within the last year; older ones are history, not news.
+    stopped: found.filter((s) => s.stopped && dayNum(today) - dayNum(s.last) <= STOPPED_SHOWN_DAYS).sort((a, b) => (a.last < b.last ? 1 : -1)),
   };
 }
 
@@ -139,7 +143,9 @@ export function subscriptionTotals({ active, lessOften }) {
   return { monthCents: month, yearCents: month * 12 };
 }
 
-const LOOKBACK_DAYS = 400;
+// Three years, so a yearly plan keeps the two charges it is found by until long after it renews.
+const LOOKBACK_DAYS = 1100;
+const STOPPED_SHOWN_DAYS = 400;
 
 /** The confirmed purchases and fees of the last ~13 months, as findSubscriptions reads them. Bank summary lines are left out. */
 export async function readSubscriptionRows(db, today) {

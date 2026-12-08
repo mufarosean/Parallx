@@ -94,12 +94,33 @@ describe('findSubscriptions', () => {
     expect(findSubscriptions(rows, { today: TODAY, dismissed: new Set([payeeKey('EA Points')]) }).active).toEqual([]);
   });
 
+  it('a dismissed payee stays hidden under a longer spelling of it', () => {
+    const rows = [...monthly('PROTON AG', '2026-06', 3, 5, 999), ...monthly('Proton Proton AG', '2026-09', 4, 5, 999)];
+    const r = findSubscriptions(rows, { today: TODAY, dismissed: new Set([payeeKey('PROTON AG')]) });
+    expect([...r.active, ...r.lessOften, ...r.stopped]).toEqual([]);
+  });
+
   it('store numbers and punctuation do not split a payee key', () => {
     expect(payeeKey('H-E-B #1234')).toBe(payeeKey('HEB 5678'));
   });
 });
 
 describe('subscriptions in the ledger', () => {
+  it('a yearly plan stays listed between renewals, not only for a month after one', async () => {
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+    const sdb = new DatabaseSync(':memory:');
+    const dir = path.resolve(__dirname, '../../ext/budget/db/migrations');
+    for (const f of readdirSync(dir).filter((x: string) => x.endsWith('.sql')).sort()) sdb.exec(readFileSync(path.join(dir, f), 'utf8'));
+    const db = { all: async (q: string, p: any[] = []) => sdb.prepare(q).all(...p) };
+    const add = (id: string, date: string) =>
+      sdb.prepare(`INSERT INTO transactions (id, merchant, amount_cents, transaction_date, status, tx_type) VALUES (?,?,?,?,?,?)`).run(id, 'PlayStation Network', 8659, date, 'confirmed', 'purchase');
+    add('p1', '2025-01-10'); add('p2', '2026-01-10');
+    for (const today of ['2026-02-20', '2026-06-01', '2026-12-08']) {
+      const r = findSubscriptions(await readSubscriptionRows(db, today), { today });
+      expect(r.lessOften.map((s: any) => s.name)).toEqual(['PlayStation Network']);
+    }
+  });
+
   it('the loader leaves out bank summary lines and the dismissal sticks until undone', async () => {
     const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
     const sdb = new DatabaseSync(':memory:');
@@ -110,7 +131,7 @@ describe('subscriptions in the ledger', () => {
       sdb.prepare(`INSERT INTO transactions (id, merchant, amount_cents, transaction_date, status, tx_type) VALUES (?,?,?,?,?,?)`).run(id, merchant, 999, date, 'confirmed', 'purchase');
     add('a', 'Audible', '2026-11-30');
     add('line:x', 'Withdrawal', '2026-11-30');
-    add('old', 'Audible', '2025-01-01');
+    add('old', 'Audible', '2023-01-01');
     const rows = await readSubscriptionRows(db, TODAY);
     expect(rows.map((r: any) => r.merchant)).toEqual(['Audible']);
     await dismissPayee(db, payeeKey('Audible'), 'Audible');
