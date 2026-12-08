@@ -228,6 +228,24 @@ describe('the ledger built from the readings', () => {
     expect(plan.rows.map((r: any) => [r.amount_cents, r.status, r.notes])).toEqual([[1234, 'review', TAG_UNNAMED_LINE]]);
   });
 
+  it('a checking withdrawal no alert names, equal to one card\'s recent charge, is a payment to that card', () => {
+    const paid = summary('2222', 'Oct 19, 2026', '1.00', [['Withdrawal', '45.10']], []);
+    const plan = planBankLedger([R('a1', EMAILS.cardPurchase), R('s9', paid)], [], ids);
+    const rows = plan.rows.map((r: any) => [r.transaction_date, r.tx_type, r.account_id, r.counter_account_id, r.amount_cents, r.status]);
+    expect(rows).toEqual(expect.arrayContaining([
+      ['2026-10-02', 'purchase', 'card1', null, 4510, 'confirmed'],
+      ['2026-10-19', 'transfer', 'chk', 'card1', 4510, 'confirmed'],
+    ]));
+    expect(plan.rows).toHaveLength(2);
+    // Two cards with that charge: which one was paid is not known, so it waits.
+    const other = { subject: 'You made a $45.10 transaction with CORNER BAKERY', body: EMAILS.cardPurchase.body.replace('(...1111)', '(...3333)') };
+    const two = planBankLedger([R('a1', EMAILS.cardPurchase), R('a9', other), R('s9', paid)], [], ids);
+    expect(two.rows.find((r: any) => r.transaction_date === '2026-10-19').status).toBe('review');
+    // A charge more than 35 days before is not what was paid.
+    const late = summary('2222', 'Nov 20, 2026', '1.00', [['Withdrawal', '45.10']], []);
+    expect(planBankLedger([R('a1', EMAILS.cardPurchase), R('s9', late)], [], ids).rows.find((r: any) => r.transaction_date === '2026-11-20').status).toBe('review');
+  });
+
   it('a small deposit on savings that no alert names is interest, confirmed; on checking it still waits', () => {
     const sav = summary('6666', 'Oct 23, 2026', '9,000.52', [], [['Deposit', '0.52']]);
     const chk = summary('2222', 'Oct 23, 2026', '1.40', [], [['Deposit', '0.40']]);

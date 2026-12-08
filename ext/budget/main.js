@@ -16,7 +16,7 @@
 
 import { BUDGET_SYNC_SKILL } from './skills/budget-sync.js';
 import { drawerField, keysBack } from './drawer.js';
-import { normalizeMerchant, loadPastChoices, pastChoicesFor, pastChoicesPrompt, PAST_CHOICE_MODEL } from './past-choices.js';
+import { normalizeMerchant, loadPastChoices, pastChoicesFor, pastChoiceAtPrice, pastChoicesPrompt, PAST_CHOICE_MODEL } from './past-choices.js';
 import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterCompanion } from './companion.js';
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
@@ -7042,7 +7042,9 @@ async function budgetCategorizer(api, modelId) {
   const names = categoryRows.map((r) => r.name);
   const byName = new Map(categoryRows.map((r) => [String(r.name).toLowerCase(), r.id]));
   const [rules, past] = [await loadActiveRules(), await loadPastChoices(db)];
-  return async (merchant) => {
+  return async (merchant, row) => {
+    const atPrice = pastChoiceAtPrice(past, merchant, row && row.amount_cents);
+    if (atPrice) return { categoryId: atPrice.categoryId, model: PAST_CHOICE_MODEL, source: 'rule' };
     const rule = await applyRules(merchant, rules);
     if (rule) return { categoryId: rule.categoryId, model: 'rule:' + rule.ruleId, source: 'rule', ruleId: rule.ruleId };
     const mine = pastChoicesFor(past, merchant);

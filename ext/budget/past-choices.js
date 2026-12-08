@@ -39,7 +39,7 @@ export function buildPastChoiceIndex(rows, offPatterns = []) {
     const key = normalizeMerchant(r && r.merchant);
     if (!key || !r.category_id || !r.category_name) continue;
     const list = byKey.get(key) || [];
-    list.push({ merchant: String(r.merchant).trim(), categoryId: r.category_id, categoryName: String(r.category_name), picked: r.source === 'manual' });
+    list.push({ merchant: String(r.merchant).trim(), categoryId: r.category_id, categoryName: String(r.category_name), picked: r.source === 'manual', cents: r.amount_cents == null ? null : Math.abs(Number(r.amount_cents)) });
     byKey.set(key, list);
   }
   const offKeys = new Set((offPatterns || []).map(normalizeMerchant).filter(Boolean));
@@ -68,6 +68,17 @@ export function pastChoicesFor(index, merchant) {
   return { direct: null, lines };
 }
 
+// Your own pick for a payee at one exact price ("APPLE.COM/BILL" at $54.11
+// is FC points, while its other prices are subscriptions): it files that
+// price your way ahead of the payee's rule, when your picks at it agree.
+export function pastChoiceAtPrice(index, merchant, cents) {
+  const key = normalizeMerchant(merchant);
+  if (!key || cents == null || !index) return null;
+  const picks = (index.byKey.get(key) || []).filter((r) => r.picked && r.cents === Math.abs(Number(cents)));
+  if (!picks.length || new Set(picks.map((r) => r.categoryId)).size !== 1) return null;
+  return { categoryId: picks[0].categoryId, categoryName: picks[0].categoryName };
+}
+
 /** The prompt block for past-choice lines; empty when there are none. */
 export function pastChoicesPrompt(lines) {
   if (!lines || !lines.length) return '';
@@ -79,7 +90,7 @@ export function pastChoicesPrompt(lines) {
 export async function loadPastChoices(db) {
   try {
     const rows = await db.all(
-      `SELECT t.merchant, t.category_id, c.name AS category_name, t.categorization_source AS source
+      `SELECT t.merchant, t.amount_cents, t.category_id, c.name AS category_name, t.categorization_source AS source
          FROM transactions t JOIN categories c ON c.id = t.category_id
         WHERE t.merchant IS NOT NULL AND t.tx_type = 'purchase' AND t.status IN ('confirmed','review')
           AND c.archived = 0 AND c.kind = 'expense'

@@ -118,6 +118,8 @@ function legsOf(row) {
 // A deposit this small on a savings account, with no alert naming it, is the
 // bank's interest (Chase lists it in the summary as a plain "Deposit").
 const INTEREST_BELOW_CENTS = 100;
+// How long after a card charge a payment of exactly that charge may come.
+const PAYS_CHARGE_DAYS = 35;
 
 export function planBankLedger(readings, kept, accounts, { savings = new Set() } = {}) {
   const acct = (l4) => (l4 ? accounts.get(l4) || null : null);
@@ -240,6 +242,20 @@ export function planBankLedger(readings, kept, accounts, { savings = new Set() }
     if (!into) continue;
     out.taken = true; into.taken = true;
     rows.push({ ...base, id: 'pair:' + out.id, sources: [out.gmailId, into.gmailId], gmail_message_id: out.gmailId, extractor_model: RULE_MODEL_PREFIX + 'summary_pair', tx_type: 'transfer', merchant: 'Transfer', amount_cents: out.cents, transaction_date: out.date, account_id: out.accountId, counter_account_id: into.accountId });
+  }
+  // A withdrawal no alert names, equal to a charge on one card in the weeks
+  // before, is that charge paid off (Chase sends no "payment scheduled" for
+  // a payment of a single charge). Each charge is paid once; two cards with
+  // the same charge leave it in Review.
+  const charges = allMoves.filter((m) => m.kind === 'card_purchase' && m.card && m.cents > 0);
+  const paidOff = new Set();
+  for (const l of open.filter((x) => !x.taken && x.dir === 'out' && /^Withdrawal$/i.test(x.label))) {
+    const fits = charges.filter((m) => !paidOff.has(m) && m.cents === l.cents && acct(m.card) && acct(m.card) !== l.accountId
+      && dayDiff(l.date, m.date) >= 0 && dayDiff(l.date, m.date) <= PAYS_CHARGE_DAYS);
+    if (!fits.length || new Set(fits.map((m) => m.card)).size !== 1) continue;
+    const m = fits.sort((a, b) => dayDiff(b.date, a.date))[0];
+    paidOff.add(m); l.taken = true;
+    rows.push({ ...base, id: 'line:' + l.id, sources: [l.gmailId], gmail_message_id: l.gmailId, extractor_model: RULE_MODEL_PREFIX + 'pays_card_charge', tx_type: 'transfer', merchant: 'Card payment', amount_cents: l.cents, transaction_date: l.date, account_id: l.accountId, counter_account_id: acct(m.card), notes: `[pays the ${m.merchant || 'card'} charge of ${m.date}]` });
   }
   for (const l of open.filter((x) => !x.taken)) {
     if (l.dir === 'in' && l.cents < INTEREST_BELOW_CENTS && savings.has(l.accountId)) {

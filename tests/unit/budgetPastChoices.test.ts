@@ -22,6 +22,20 @@ const P = past as {
 const row = (merchant: string, cat: string, source = 'manual'): Row =>
   ({ merchant, category_id: 'c-' + cat.toLowerCase(), category_name: cat, source });
 
+describe('your pick for a payee at one exact price', () => {
+  const at = (merchant: string, cat: string, cents: number, source = 'manual') => ({ ...row(merchant, cat, source), amount_cents: cents });
+  it('files that payee at that price your way, ahead of its usual category; other prices are left alone', () => {
+    const idx = (past as any).buildPastChoiceIndex([at('APPLE.COM/BILL', 'Entertainment', 5411), at('APPLE.COM/BILL', 'Subscriptions', 299, 'rule')]);
+    expect((past as any).pastChoiceAtPrice(idx, 'APPLE.COM/BILL', 5411)).toEqual({ categoryId: 'c-entertainment', categoryName: 'Entertainment' });
+    expect((past as any).pastChoiceAtPrice(idx, 'APPLE.COM/BILL', 299)).toBe(null);
+    expect((past as any).pastChoiceAtPrice(idx, 'APPLE.COM/BILL', 1514)).toBe(null);
+  });
+  it('two of your picks at that price that disagree decide nothing', () => {
+    const idx = (past as any).buildPastChoiceIndex([at('APPLE.COM/BILL', 'Entertainment', 5411), at('APPLE.COM/BILL', 'Shopping', 5411)]);
+    expect((past as any).pastChoiceAtPrice(idx, 'APPLE.COM/BILL', 5411)).toBe(null);
+  });
+});
+
 describe('past choices for a payee', () => {
   it('files directly when two of your picks agree, across store numbers', () => {
     const idx = P.buildPastChoiceIndex([row('SQ *BLUE BOTTLE 0042 DENVER CO', 'Dining'), row('SQ *BLUE BOTTLE 0107 DENVER CO', 'Dining')]);
