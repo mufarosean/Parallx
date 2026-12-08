@@ -13,7 +13,7 @@ const CADENCES = [
   { id: 'yearly', label: 'Yearly', days: 365, months: 12, slack: 20, perMonth: 1 / 12 },
 ];
 // At the start of a word, so "Rent" is a bill and "Current" or "Parentsquare" is not.
-const BILL_CATEGORY = /\b(utilit|mortgage|rent|insurance)/i;
+const BILL_CATEGORY = /\b(utilit|mortgage|rent|insurance|housing)/i;
 const STEADY_GAPS = 0.75; // share of gaps within the cadence's slack
 const STEADY_PRICE = 0.25; // a plan's charges within this of its usual price, except a rise
 const MIN_CHARGES = { weekly: 4, biweekly: 3, monthly: 3, quarterly: 3, yearly: 2 };
@@ -68,6 +68,16 @@ function priceStory(charges) {
   const lo = Math.min(...recent); const hi = Math.max(...recent);
   const varies = !rise && lo > 0 && (hi - lo) / lo > 0.2 ? { loCents: lo, hiCents: hi } : null;
   return { last, rise, varies };
+}
+
+// The next charge: the plan's usual day, one cadence on from the period the last charge belongs to. A charge posted
+// late (the 31st's charge on the 2nd) or early still belongs to its own period.
+function nextCharge(lastDate, cadence, day) {
+  let next = addMonthsIso(lastDate, cadence.months, day);
+  const gap = dayNum(next) - dayNum(lastDate);
+  if (gap > cadence.days + cadence.slack) next = addMonthsIso(lastDate, cadence.months - 1, day);
+  else if (gap < cadence.days - cadence.slack) next = addMonthsIso(lastDate, cadence.months + 1, day);
+  return next;
 }
 
 // The day of the month a plan usually charges on, from its last three charges (the most common; on a tie the latest in the month):
@@ -133,7 +143,7 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
     for (const p of plans) {
       const story = priceStory(p.charges);
       const lastDate = p.charges[p.charges.length - 1].date;
-      const next = addMonthsIso(lastDate, p.at.cadence.months, usualDay(p.charges));
+      const next = nextCharge(lastDate, p.at.cadence, usualDay(p.charges));
       const overdue = dayNum(today) - dayNum(next);
       found.push({
         key, name, spellings, cents: story.last, cadence: p.at.cadence.label, cadenceId: p.at.cadence.id,
@@ -160,22 +170,35 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
  * varies) and comes monthly or less often. A store visited often, at
  * whatever it costs that day, is never a bill. Returns the cadence id or null.
  */
-export function billCadence(charges, { billLike = false } = {}) {
+export function billCadence(charges, opts) { return billOf(charges, opts)?.cadence ?? null; }
+
+/**
+ * billCadence with what the bill costs: `cents` null means the payee's own
+ * charges; for a payee with several plans, the sum of the plans' prices that
+ * share the first plan's cadence (Apple at $2.15 and $15.14 costs $17.29).
+ */
+export function billOf(charges, { billLike = false } = {}) {
   const cs = [...charges].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const at = cadenceOf(cs, BILL_CADENCES);
   if (at) {
     const often = at.cadence.id === 'weekly' || at.cadence.id === 'biweekly';
-    if (steadyPrice(cs.slice(-6)) || priceStory(cs).rise) return at.cadence.id;
-    if (billLike && !often) return at.cadence.id;
+    if (steadyPrice(cs.slice(-6)) || priceStory(cs).rise) return { cadence: at.cadence.id, cents: null };
+    if (billLike && !often) return { cadence: at.cadence.id, cents: null };
   }
-  // One payee, several plans each at its own price (Apple at $2.15 and $15.14): a bill when one plan holds a monthly or slower gap.
+  // One payee, several plans each at its own price: a bill when a plan holds a monthly or slower gap.
   const byPrice = new Map();
   for (const c of cs) byPrice.set(c.cents, [...(byPrice.get(c.cents) || []), c]);
-  for (const plan of byPrice.values()) {
-    const p = cadenceOf(plan);
-    if (p) return p.cadence.id;
-  }
-  return null;
+  const plans = [];
+  for (const [cents, plan] of byPrice) { const p = cadenceOf(plan); if (p) plans.push({ cents, cadence: p.cadence.id }); }
+  if (!plans.length) return null;
+  const cadence = plans[0].cadence;
+  return { cadence, cents: plans.filter((p) => p.cadence === cadence).reduce((a, p) => a + p.cents, 0) };
+}
+
+/** Whether a payee's recent charges hold one price (a fixed rent paid on uneven days). */
+export function hasSteadyPrice(charges) {
+  const cs = [...charges].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return cs.length >= 3 && steadyPrice(cs.slice(-6));
 }
 
 /** Whether a category or payee name marks a bill. */

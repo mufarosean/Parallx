@@ -9937,9 +9937,31 @@ c6c1e421 and the fix after the claim check):
   from $X in Month" and "Varies $X to $Y". Not a Subscription hides the
   payee under those same spellings for good, with Undo; the Not
   subscriptions tab has Show Again.
-- **Not built, still owed:** the Bills list in Plan is not rebuilt.
-  `detectRecurring` still flags stores as bills there and Limits counts
-  them. The Overview no longer shows bills (its Bills card is gone).
+- **Follow-up the same day, his word "lets fix the last few things"
+  (dff30e9b and the fix after its review):**
+  - Bills in Plan are found by the same rule (`billOf` in
+    `subscriptions-find.js`): a steady gap and a steady price, or a
+    utility, mortgage, rent, housing or insurance bill (monthly or slower)
+    whose price varies, or one plan at its own price (Apple, stored as the
+    sum of its plans). A row detection made goes only when its payee is
+    checked again, fails, is not a bill word, and its price varies; his
+    confirmed, cancelled or reactivated bills always stay. Simulated read
+    only on his ledger: Amazon.com, Amazon Marketplace, Uber Eats, EA,
+    PayPal and one EVERYDAY row leave Bills at his next sync; his mortgage,
+    utilities, insurance, Apple and the subscriptions stay. The Overview
+    no longer shows bills (its Bills card is gone).
+  - Plan > Limits suggests by the Overview's rule, and with no limit its
+    field shows "Average $X", the Overview's own number for that month.
+  - The next charge keeps the plan's usual day, also after a short month
+    or a charge posted late; "The month ended" only after the last day;
+    row buttons are in the scene and say their payee; long category names
+    end in "..."; the keyboard audit seeds a small Budget ledger and covers
+    Subscriptions (0 on Overview, Plan, Bills, Subscriptions).
+  - Its correctness review found six defects (the sweep comparing names
+    case-folded two ways, Housing not a bill word, a reactivated bill
+    swept, a multi-plan payee stored at the average, a late-posted charge
+    pushing the next date a month on, the placeholder disagreeing with the
+    Overview); all fixed, each with a test that fails before.
 - **How it was checked.** The acceptance probe
   (`tests/probes/budget-overview-redesign-acceptance.mjs`, written first
   by the verifier; 32 checks plus 6 guards, the 32 failing on the app

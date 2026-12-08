@@ -114,6 +114,7 @@ export async function readPlanProgress(db, { start, end }) {
     planCents, spentCents, leftCents: planCents - spentCents,
     anySeeded: rows.some((r) => r.seeded),
     busy, quiet: rows.length - busy.length,
+    byCategory: new Map(rows.map((r) => [r.categoryId, r])),
   };
 }
 

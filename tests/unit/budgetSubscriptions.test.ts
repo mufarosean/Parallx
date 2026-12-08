@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error plain JS module
-import { findSubscriptions, subscriptionTotals, payeeKey, readSubscriptionRows, readDismissed, dismissPayee, undismissPayee, billCadence, isBillLike } from '../../ext/budget/subscriptions-find.js';
+import { findSubscriptions, subscriptionTotals, payeeKey, readSubscriptionRows, readDismissed, dismissPayee, undismissPayee, billCadence, isBillLike, billOf, hasSteadyPrice } from '../../ext/budget/subscriptions-find.js';
 
 const TODAY = '2026-12-08';
 // One charge a month on `day`, from `from` (YYYY-MM) for `n` months, at `cents` (or cents(i)).
@@ -111,6 +111,11 @@ describe('findSubscriptions', () => {
 });
 
 describe('the next charge date', () => {
+  it('a charge posted late into the next month still belongs to its own month', () => {
+    const rows = ['2025-10-31', '2025-12-01', '2025-12-31', '2026-01-31', '2026-03-02'].map((date) => ({ merchant: 'SEED PLAN', date, cents: 999, category: null }));
+    const r = findSubscriptions(rows, { today: '2026-03-05' });
+    expect(r.active[0].next).toBe('2026-03-31');
+  });
   it('a plan on the 31st that February cut short is next charged on the 31st', () => {
     const rows = ['2026-10-31', '2026-11-30', '2026-12-31', '2027-01-31', '2027-02-28'].map((date) => ({ merchant: 'SEED PLAN', date, cents: 999, category: null }));
     const r = findSubscriptions(rows, { today: '2027-03-05' });
@@ -135,6 +140,14 @@ describe('billCadence: what Plan counts as a bill', () => {
     const varying = at(monthly, (i) => 8000 + i * 2500);
     expect(billCadence(varying, { billLike: isBillLike('Utilities', 'CITY POWER') })).toBe('monthly');
     expect(billCadence(varying, { billLike: isBillLike('Shopping', 'SOME STORE') })).toBeNull();
+  });
+  it('a payee with two plans costs the sum of the plans', () => {
+    const two = [...at(monthly, 215), ...at(monthly.map((d) => d.slice(0, 8) + '24'), 1514)];
+    expect(billOf(two)).toEqual({ cadence: 'monthly', cents: 1729 });
+  });
+  it('Housing is a bill category; a fixed rent paid on uneven days holds a steady price', () => {
+    expect(isBillLike('Housing', 'ZELLE TO J SMITH')).toBe(true);
+    expect(hasSteadyPrice(at(['2026-06-01', '2026-07-01', '2026-08-08', '2026-09-01', '2026-10-04'], 180000))).toBe(true);
   });
   it('a steady monthly charge is a bill', () => {
     expect(billCadence(at(monthly, 1549))).toBe('monthly');

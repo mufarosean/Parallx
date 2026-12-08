@@ -23,7 +23,7 @@ import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
 import { readOpenItems } from './overview-open.js'; import { readBalanceCards, readBankDaysOff, readPlanProgress, monthShare, seedPlanCents } from './overview-data.js';
-import { drawBalances, drawSpendingPlan } from './overview-view.js'; import { billCadence, isBillLike } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
+import { drawBalances, drawSpendingPlan } from './overview-view.js'; import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
 import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
@@ -4226,9 +4226,10 @@ function renderBudgetsSection(body, api, params, keep, report = placeReporter())
     if (!alive) return;
     const mySeq = ++seq;
     report({ month: monthParam(monthKey) });
-    let plan, income, goals, sugg;
+    let plan, income, goals, sugg, ovPlan;
     try {
       plan = await readMonthPlan(monthKey);
+      ovPlan = await readPlanProgress(db, { start: plan.range.start, end: plan.range.end });
       income = await readExpectedIncome(monthKey);
       goals = await db.all(`SELECT id, name, kind, target_cents, current_cents, target_date FROM goals WHERE archived = 0 ORDER BY sort_order, name`).catch(() => []);
       sugg = await computePlanSuggestions();
@@ -4376,8 +4377,9 @@ function renderBudgetsSection(body, api, params, keep, report = placeReporter())
       input.type = 'number'; input.step = '1'; input.min = '0';
       input.className = 'budget-input budget-pl-input';
       input.setAttribute('aria-label', `${r.name} limit for ${monthName(monthKey)}`); api.ui.declareControl(input, { id: 'budget.limit.amount', label: input.getAttribute('aria-label'), kind: 'input', state: () => ({ kind: 'value', value: input.value }) });
-      // With no limit the Overview plans the average; say so here.
-      input.placeholder = suggested > 0 ? `Average ${fmtMoney(suggested)}` : 'No limit';
+      // With no limit the Overview plans the average (its own number, for this month); say so here.
+      const seeded = ovPlan.byCategory.get(r.id);
+      input.placeholder = seeded && seeded.seeded && seeded.planCents > 0 ? `Average ${fmtMoney(seeded.planCents)}` : 'No limit';
       input.value = r.effective_limit_cents > 0 ? (r.effective_limit_cents / 100).toFixed(2) : '';
       input.addEventListener('change', async () => {
         const cents = Math.round(parseFloat(input.value || '0') * 100) || 0;
@@ -4553,7 +4555,8 @@ function renderRecurringSection(body, api) {
       const acts = document.createElement('div'); acts.className = 'budget-recur-acts';
       acts.appendChild(makeButton(r.cancelled ? 'Reactivate' : 'Mark Cancelled', { id: 'budget.bill.cancelled',
         onClick: async () => {
-          await db.run('UPDATE recurring_series SET cancelled=?, updated_at=? WHERE id=?', [r.cancelled ? 0 : 1, new Date().toISOString(), r.id]);
+          // Reactivating says the bill is real: it is then his, never swept by detection.
+          await db.run('UPDATE recurring_series SET cancelled=?, user_confirmed=CASE WHEN ? THEN 1 ELSE user_confirmed END, updated_at=? WHERE id=?', [r.cancelled ? 0 : 1, r.cancelled ? 1 : 0, new Date().toISOString(), r.id]);
           notifyLedgerChanged(); // bills feed what is left to spend
         },
       }));
@@ -5748,8 +5751,8 @@ async function promoteAiCategorizationsToRules(runId) {
 // Detection runs at the END of each sync. A merchant with ≥3 purchases in
 // the last 400 days is a bill only by billCadence (subscriptions-find.js):
 // a steady gap, and a steady price unless the payee is a utility, mortgage,
-// rent or insurance. A store visited often is not a bill. A detected row
-// that no longer passes, which the user never confirmed or cancelled, goes.
+// rent, housing or insurance. A store visited often is not a bill. A row
+// detection made for a payee that now fails, at prices that vary, goes.
 //
 // Confidence:
 //   high   — ≥4 occurrences AND amount CV < 0.15 AND gap CV < 0.20
@@ -5808,7 +5811,6 @@ async function detectRecurring(api) {
   );
 
   let detected = 0;
-  const kept = new Set();
   for (const c of candidates) {
     const rows = await db.all(
       `SELECT t.id, t.transaction_date, t.amount_cents, t.category_id, t.merchant, c.name AS category_name
@@ -5828,9 +5830,20 @@ async function detectRecurring(api) {
     const gaps = [];
     for (let i = 1; i < dates.length; i++) gaps.push(gapDays(dates[i - 1], dates[i]));
     const medGap = median(gaps);
-    const cadence = billCadence(rows.map((r) => ({ date: r.transaction_date, cents: Math.abs(Number(r.amount_cents) || 0) })), { billLike: isBillLike(rows[rows.length - 1].category_name, canonical) });
-    if (!cadence) continue;
-    kept.add(c.merchant_key);
+    const charges = rows.map((r) => ({ date: r.transaction_date, cents: Math.abs(Number(r.amount_cents) || 0) }));
+    const billLike = isBillLike(rows[rows.length - 1].category_name, canonical);
+    const bill = billOf(charges, { billLike });
+    if (!bill) {
+      // Detection made it and it no longer passes: a store at whatever it costs that day. A steady price, a bill
+      // word, or his confirm or reactivate keeps it.
+      const was = await db.get(`SELECT id, user_confirmed, cancelled FROM recurring_series WHERE LOWER(merchant_pattern) = ? LIMIT 1`, [c.merchant_key]);
+      if (was && !was.user_confirmed && !was.cancelled && !billLike && !hasSteadyPrice(charges)) {
+        await db.run(`DELETE FROM recurring_occurrences WHERE series_id = ?`, [was.id]);
+        await db.run(`DELETE FROM recurring_series WHERE id = ?`, [was.id]);
+      }
+      continue;
+    }
+    const cadence = bill.cadence;
 
     const amtCv = coefficientOfVariation(amounts);
     const gapCv = coefficientOfVariation(gaps);
@@ -5838,7 +5851,8 @@ async function detectRecurring(api) {
     if (rows.length >= 4 && amtCv < 0.15 && gapCv < 0.20) confidence = 'high';
     else if (rows.length >= 3 && amtCv < 0.30 && gapCv < 0.35) confidence = 'medium';
 
-    const avgAmt = Math.round(amounts.reduce((a, b) => a + b, 0) / amounts.length);
+    // A payee with several plans (Apple) costs the sum of its plans, not the average of every charge.
+    const avgAmt = bill.cents ?? Math.round(amounts.reduce((a, b) => a + b, 0) / amounts.length);
     const lastSeen = dates[dates.length - 1];
     const lastAmt = Math.abs(Number(rows[rows.length - 1].amount_cents) || 0);
     const nextDue = addDays(lastSeen, Math.max(1, Math.round(medGap)));
@@ -5882,13 +5896,6 @@ async function detectRecurring(api) {
         [seriesId, r.id],
       ).catch(() => {});
     }
-  }
-  // Rows the detector made that no longer pass (a grocery store, a coffee shop) and the user never confirmed or cancelled.
-  // A mortgage, utility, rent or insurance bill stays even when its dates are uneven in the ledger.
-  for (const r of await db.all(`SELECT s.id, s.merchant_pattern, c.name AS category_name FROM recurring_series s LEFT JOIN categories c ON c.id = s.category_id WHERE s.user_confirmed = 0 AND s.cancelled = 0`)) {
-    if (kept.has(String(r.merchant_pattern || '').toLowerCase()) || isBillLike(r.category_name, r.merchant_pattern)) continue;
-    await db.run(`DELETE FROM recurring_occurrences WHERE series_id = ?`, [r.id]);
-    await db.run(`DELETE FROM recurring_series WHERE id = ?`, [r.id]);
   }
   return detected;
 }
