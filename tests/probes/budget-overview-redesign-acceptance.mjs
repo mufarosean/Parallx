@@ -394,7 +394,10 @@ try {
   const offLine = await blocks(['bank', dateRe(D1)]);
   check(`B8 under the cards, a line on the bank day check names this month's day that is off (${D1})`, offLine.length > 0, (await blocks(['bank'])).map((b) => b.t).slice(0, 5));
   const notEvery = !/every day this month matches the bank/i.test(ov);
-  const prevNamed = (await blocks(['bank|match', dateRe(lastOf(-1)), 'off|differ|mismatch|does not|doesn'])).filter((b) => b.t.length < 300);
+  // The bank line itself (the smallest block with 'bank' and an off/match word), never a container that also
+  // holds the cards' "since <last day of last month>": that date on a card is B2/B3's business, not the bank line's.
+  const bankLines = (await blocks(['bank', 'off|differ|mismatch|does not|doesn|match'])).filter((b) => b.t.length < 300);
+  const prevNamed = bankLines.filter((b) => new RegExp(dateRe(lastOf(-1)), 'i').test(b.t));
   check('B9 the line does not say every day matches, and does not name last month\'s off day', offLine.length > 0 && notEvery && prevNamed.length === 0, { notEvery, prevNamed: prevNamed.map((b) => b.t) });
 
   // ── 2A. Spending this month ──
