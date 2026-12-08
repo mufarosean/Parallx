@@ -120,6 +120,23 @@ describe('what the user decided stays decided', () => {
     expect(ids(sdb)).toEqual([]);
   });
 
+  it('the trash purge keeps a deleted rule-made row deleted after 30 days', async () => {
+    // @ts-expect-error plain JS module
+    const { rebuildBankLedger, purgeOldTrash } = await import('../../ext/budget/bank-ledger.js');
+    // @ts-expect-error plain JS module
+    const { recordRuleReading } = await import('../../ext/budget/bank-reread.js');
+    const { sdb, db, upsertAccount } = await ledgerDb();
+    await recordRuleReading(db, debit, readBankEmail(debit, '2026-10-03'), debit.body);
+    await rebuildBankLedger(db, { upsertAccount });
+    sdb.prepare(`INSERT INTO transactions_trash (id, row_json, deleted_at) SELECT id, '{}', '2020-01-01 00:00:00' FROM transactions WHERE id='rule:g1'`).run();
+    sdb.prepare(`INSERT INTO transactions_trash (id, row_json, deleted_at) VALUES ('hand-made', '{}', '2020-01-01 00:00:00')`).run();
+    sdb.prepare(`DELETE FROM transactions WHERE id='rule:g1'`).run();
+    await purgeOldTrash(db);
+    expect(sdb.prepare('SELECT id FROM transactions_trash ORDER BY id').all().map((r: any) => r.id)).toEqual(['rule:g1']);
+    await rebuildBankLedger(db, { upsertAccount });
+    expect(ids(sdb)).toEqual([]);
+  });
+
   it('a reread that is only compared (Cancel) leaves the ledger as it was, also at the next build', async () => {
     // @ts-expect-error plain JS module
     const { rebuildBankLedger } = await import('../../ext/budget/bank-ledger.js');
@@ -129,6 +146,7 @@ describe('what the user decided stays decided', () => {
     sdb.prepare(`INSERT INTO email_imports (gmail_message_id, received_at, processed_at, classifier_model) VALUES ('first', '2026-10-01T00:00:00Z', 'now', 'm')`).run();
     const cmp = await rereadBankEmails(db, { fetchAll: async () => [debit], localDay: (iso: string) => iso.slice(0, 10), upsertAccount, apply: false });
     expect(cmp.rowsAfter).toBe(1);
+    expect(sdb.prepare('SELECT COUNT(*) AS n FROM accounts').get().n).toBe(0);
     await rebuildBankLedger(db, { upsertAccount });
     expect(ids(sdb)).toEqual([]);
     await rereadBankEmails(db, { fetchAll: null, localDay: (iso: string) => iso.slice(0, 10), upsertAccount, apply: true });
@@ -190,6 +208,13 @@ describe('the ledger built from the readings', () => {
     expect(plan.rows.some((r: any) => r.amount_cents === 21000)).toBe(false);
     const oct2 = bankDayCheck(plan.summaries, [...plan.rows, edited], ids).find((d: any) => d.date === '2026-10-02' && d.last4 === '2222');
     expect(oct2.matches).toBe(false); // his row is on the card, so Reconcile shows the day his edit and the bank disagree
+  });
+
+  it('an edited alert row and its alert take one line between them, so a second equal charge still waits in Review', () => {
+    const two = summary('2222', 'Oct 3, 2026', '1.00', [['Debit Card', '12.34'], ['Debit Card', '12.34']], []);
+    const edited = { id: 'k1', gmail_message_id: 'a2', account_id: 'chk', counter_account_id: null, amount_cents: 1234, transaction_date: '2026-10-03', status: 'confirmed', user_overridden: 1, notes: null };
+    const plan = planBankLedger([R('a2', EMAILS.debit), R('s2', two)], [edited], ids);
+    expect(plan.rows.map((r: any) => [r.amount_cents, r.status, r.notes])).toEqual([[1234, 'review', TAG_UNNAMED_LINE]]);
   });
 
   it('a kept row that carries no money ($0, or hidden as a duplicate) does not stand in for its email', () => {

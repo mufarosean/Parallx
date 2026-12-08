@@ -21,7 +21,7 @@ import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterComp
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { rebuildBankLedger, bankDaysForAccount, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
+import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
 // ─── Module-level state ────────────────────────────────────────────────────
@@ -8366,9 +8366,9 @@ export async function activate(api, context) {
   // What the companion knows of Budget, and the reading of emails as it goes.
   context.subscriptions.push(...budgetRegisterCompanion(api, { all: (sql, params) => db.all(sql, params), onSyncEvent, onLedgerChanged }));
 
-  // trash purge — keep soft-deleted transactions 30 days, then drop.
+  // trash purge: keep soft-deleted transactions 30 days, then drop (rule-made ones stay, so they stay deleted).
   try {
-    await db.run(`DELETE FROM transactions_trash WHERE deleted_at < datetime('now','-30 days')`);
+    await purgeOldTrash(db);
   } catch { /* table may not exist yet on first migration; harmless */ }
 
   // seed the budget-sync skill into this workspace (idempotent).

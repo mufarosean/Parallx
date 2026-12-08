@@ -137,10 +137,16 @@ export function planBankLedger(readings, kept, accounts) {
   }
 
   // Kept rows first: each of their legs takes the line it matches.
-  const keptLegs = standing.flatMap(legsOf);
-  for (const leg of keptLegs) {
-    const line = lines.find((l) => !l.taken && l.accountId === leg.accountId && l.dir === leg.dir && l.cents === leg.cents && lineWindowHolds(leg.date, l.date));
-    if (line) line.taken = true;
+  // When a kept row's leg takes a line at the bank its email named, that
+  // email's alert has found its line too, and does not take a second one.
+  for (const r of standing) {
+    for (const leg of legsOf(r)) {
+      const line = lines.find((l) => !l.taken && l.accountId === leg.accountId && l.dir === leg.dir && l.cents === leg.cents && lineWindowHolds(leg.date, l.date));
+      if (!line) continue;
+      line.taken = true;
+      const own = r.gmail_message_id && allMoves.find((m) => m.kept && !m.line && m.sources.includes(r.gmail_message_id) && (!m.bankAccount || m.bankAccount === line.last4));
+      if (own) own.line = line;
+    }
   }
 
   // Then the alerts: the closest line on the same account (or any of the
@@ -304,6 +310,15 @@ export async function accountsForReadings(readings, upsertAccount) {
     if (a) map.set(l4, a.id);
   }
   return map;
+}
+
+/**
+ * Drop deleted rows after 30 days, except rows the rules made: their trash
+ * entry is what keeps the next build from writing them back.
+ */
+export async function purgeOldTrash(db) {
+  await db.run(`DELETE FROM transactions_trash WHERE deleted_at < datetime('now','-30 days')
+    AND id NOT LIKE 'rule:%' AND id NOT LIKE 'line:%' AND id NOT LIKE 'pair:%'`);
 }
 
 /** Rows the rules do not own: kept as they are, and counted against the lines. */

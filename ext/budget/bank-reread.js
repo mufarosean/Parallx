@@ -57,7 +57,10 @@ export async function rereadBankEmails(db, { fetchAll, localDay, upsertAccount, 
   const readings = await loadReadings(db, { pendingToo: true });
   const ruleEmails = new Set(readings.map((r) => r.gmailId));
   const live = readings.filter((r) => r.reading.kind !== 'notice');
-  const accounts = await accountsForReadings(live, upsertAccount);
+  // Comparing only: accounts are looked up, never added or changed, so Cancel
+  // leaves the account list as it was.
+  const lookUp = async (l4) => (await db.get('SELECT id FROM accounts WHERE last_four=?', [l4])) || { id: `new:${l4}` };
+  const accounts = await accountsForReadings(live, apply ? upsertAccount : lookUp);
 
   const all = await db.all(
     `SELECT id, gmail_message_id, account_id, counter_account_id, amount_cents, transaction_date, status, user_overridden, extractor_model, notes,
