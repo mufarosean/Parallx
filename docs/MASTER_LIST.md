@@ -9869,7 +9869,7 @@ emails (Gmail paces it, roughly a quarter hour), shows the comparison and
 asks; no row or account changes until he clicks Replace. The Gmail sign-in was
 renewed on 2026-12-07.
 
-## Budget Overview redesign (mocked up 2026-12-08, his picks owed)
+## Budget Overview redesign (picked 2026-12-08: 1A 2A 3A, not built)
 
 His words on the first round: "I don't think you understand the point of
 the overview page. It's not about tracking spending. First it is knowing
@@ -9887,7 +9887,18 @@ charge and flags for a price rise, a varying price, a duplicate payee
 name, less-often and stopped ones (pick) or 3B what still charges this
 month by date. No plan is set yet; the drawings seed one from his last
 three months per category. Needed with any pick: the bills list rebuilt
-from recurring payees. Nothing is agreed until he picks.
+from recurring payees. His picks, in his words: "1A 2A 3A."
+
+His next words: "Currently there are things being pulled as subscriptions
+that are not, how do I fix these?" The recurring detector
+(`detectRecurring` in ext/budget/main.js) takes any payee seen three times
+in 180 days at a weekly, biweekly or monthly gap, so grocery stores, a
+coffee shop, food delivery, game purchases and a gas station show as
+recurring. The 3A build must: find a subscription only from a steady price
+and a steady gap; join one payee's spellings; keep bills (utilities,
+insurance, the mortgage) apart from subscriptions; and give each row a
+"Not a Subscription" action that stays, unlike today's "Mark Cancelled",
+which means it stopped.
 
 ## Verification owed
 
