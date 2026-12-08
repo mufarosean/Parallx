@@ -9869,6 +9869,19 @@ emails (Gmail paces it, roughly a quarter hour), shows the comparison and
 asks; no row or account changes until he clicks Replace. The Gmail sign-in was
 renewed on 2026-12-07.
 
+## Budget Overview redesign (mocked up 2026-12-08, his picks owed)
+
+His words: "why don't we mock up a better view here." Mock-ups drawn with
+his own December figures, kept as a local page on his machine (not
+published, not in the repo), from the bar read the same day (Copilot
+Money's dashboard help page, YNAB's help pages, Monarch's product pages,
+NN/G on dashboards). Choices: 1A money left first (pick) or 1B spending
+ranked; 2A a "Needs you" list that empties (pick) or 2B live counts in one
+strip; 3A bills coming up in date order (pick) or 3B a month calendar. Any
+of them needs the bills list fixed first: only payees that recur, with the
+mortgage and the monthly move to savings counted as planned (today it also
+shows store charges and old missed dates). Nothing is agreed until he picks.
+
 ## Verification owed
 
 Shipped work he has not yet judged, and measurements not yet taken.
