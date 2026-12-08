@@ -67,7 +67,7 @@ describe('Budget places', () => {
     expect(r.editorType).toBe('budget.place');
     expect(r.formerTabs.editorType).toBe('budget.editor');
     expect(f.providers).toEqual(['budget.editor']);
-    expect(r.places.map((p) => p.id)).toEqual(['overview', 'review', 'transactions', 'plan', 'worth', 'rules', 'categories', 'sync-log', 'import-export']);
+    expect(r.places.map((p) => p.id)).toEqual(['overview', 'review', 'transactions', 'plan', 'subscriptions', 'worth', 'rules', 'categories', 'sync-log', 'import-export']);
   });
 
   it('names the tab for the place, and on Plan for its view; the trail names the view after Plan', () => {

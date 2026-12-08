@@ -62,6 +62,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `budget.openReviewQueue` | Open Review | budget | Budget |  |  |
 | `budget.openRules` | Open Merchants and Rules | budget | Budget |  |  |
 | `budget.openSettings` | Open Budget Settings | budget | Budget |  |  |
+| `budget.openSubscriptions` | Open Subscriptions | budget | Budget |  |  |
 | `budget.openSyncLog` | Open Sync Log | budget | Budget |  |  |
 | `budget.openTransactions` | Open Transactions | budget | Budget |  |  |
 | `budget.reprocessHistory` | Reprocess History… | budget | Budget |  |  |

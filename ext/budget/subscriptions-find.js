@@ -1,0 +1,168 @@
+// Subscriptions, found from the charges themselves. A subscription is one
+// payee charging a steady price at a steady gap of about a month, three
+// months or a year. A store visited often (varying amounts, uneven gaps) is
+// not one; neither is a bill (utilities, a mortgage, insurance), which Plan
+// keeps. One payee's spellings ("Netflix.com", "NETFLIX.COM") are one; one
+// payee with several plans at their own prices (Apple at $2.15 and $15.14)
+// gives one row per plan. A payee the user said is not a subscription is
+// never shown again.
+
+const CADENCES = [
+  { id: 'monthly', label: 'Monthly', days: 30.4, months: 1, slack: 6, perMonth: 1 },
+  { id: 'quarterly', label: 'Every 3 months', days: 91, months: 3, slack: 12, perMonth: 1 / 3 },
+  { id: 'yearly', label: 'Yearly', days: 365, months: 12, slack: 20, perMonth: 1 / 12 },
+];
+const BILL_CATEGORY = /utilit|mortgage|rent|insurance/i;
+const STEADY_GAPS = 0.75; // share of gaps within the cadence's slack
+const STEADY_PRICE = 0.25; // a plan's charges within this of its usual price, except a rise
+const MIN_CHARGES = { monthly: 3, quarterly: 3, yearly: 2 };
+
+/** The key a payee is grouped and dismissed by: its normalised name without spaces. */
+export function payeeKey(merchant) {
+  // Letters and short numbers only: a store number (3+ digits) or punctuation never splits a payee.
+  return String(merchant || '').toLowerCase().replace(/\d{3,}/g, '').replace(/[^a-z0-9]+/g, '');
+}
+
+function dayNum(iso) { return Math.round(Date.parse(iso + 'T00:00:00Z') / 86400000); }
+function isoOf(n) { return new Date(n * 86400000).toISOString().slice(0, 10); }
+// The same day `n` months on (the month's last day when it is shorter): a plan charged on the 1st next charges on the 1st.
+function addMonthsIso(iso, n) {
+  const y = Number(iso.slice(0, 4)); const m = Number(iso.slice(5, 7)) - 1 + n; const d = Number(iso.slice(8, 10));
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
+}
+function median(xs) { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function cadenceOf(charges) {
+  if (charges.length < 2) return null;
+  const gaps = [];
+  for (let i = 1; i < charges.length; i++) gaps.push(dayNum(charges[i].date) - dayNum(charges[i - 1].date));
+  const med = median(gaps);
+  const c = CADENCES.find((x) => Math.abs(med - x.days) <= x.slack);
+  if (!c || charges.length < MIN_CHARGES[c.id]) return null;
+  const steady = gaps.filter((g) => Math.abs(g - c.days) <= c.slack).length / gaps.length;
+  return steady >= STEADY_GAPS ? { cadence: c, gap: med, steady } : null;
+}
+
+// The latest price, and what it rose from: the price that held for two or
+// more charges in a row before the latest change, when the latest is higher.
+function priceStory(charges) {
+  const cents = charges.map((c) => c.cents);
+  const last = cents[cents.length - 1];
+  let rise = null;
+  for (let i = cents.length - 2; i >= 1; i--) {
+    if (cents[i] === cents[i - 1] && cents[i] !== last) {
+      if (last > cents[i] * 1.05) rise = { fromCents: cents[i], month: MONTHS[Number(charges[i].date.slice(5, 7)) - 1] };
+      break;
+    }
+  }
+  const recent = cents.slice(-6);
+  const lo = Math.min(...recent); const hi = Math.max(...recent);
+  const varies = !rise && lo > 0 && (hi - lo) / lo > 0.2 ? { loCents: lo, hiCents: hi } : null;
+  return { last, rise, varies };
+}
+
+function steadyPrice(charges) {
+  const cents = charges.map((c) => c.cents);
+  const usual = median(cents);
+  const near = cents.filter((x) => Math.abs(x - usual) <= usual * STEADY_PRICE).length;
+  return near / cents.length >= STEADY_GAPS;
+}
+
+/**
+ * `rows`: confirmed purchases [{ merchant, date, cents, category }], any
+ * order. `dismissed`: payee keys the user said are not subscriptions.
+ * `today`: ISO date. Returns { active, lessOften, stopped }, each a list of
+ * { key, name, spellings, cents, cadence, next, last, rise, varies, perMonthCents }.
+ */
+export function findSubscriptions(rows, { dismissed = new Set(), today }) {
+  const byPayee = new Map();
+  for (const r of rows || []) {
+    if (!r || !r.merchant || !(Number(r.cents) > 0) || !r.date) continue;
+    if ((r.category && BILL_CATEGORY.test(r.category)) || BILL_CATEGORY.test(r.merchant)) continue;
+    const key = payeeKey(r.merchant);
+    if (!key || dismissed.has(key)) continue;
+    const list = byPayee.get(key) || [];
+    list.push({ merchant: String(r.merchant).trim(), date: r.date, cents: Number(r.cents) });
+    byPayee.set(key, list);
+  }
+  // One payee's spellings: a key that ends with another ("protonprotonag", "protonag") is the same payee.
+  const keys = [...byPayee.keys()].sort((a, b) => a.length - b.length);
+  for (const long of [...keys].reverse()) {
+    const short = keys.find((k) => k !== long && k.length >= 5 && long.endsWith(k) && byPayee.has(k));
+    if (short && byPayee.has(long)) { byPayee.set(short, [...byPayee.get(short), ...byPayee.get(long)]); byPayee.delete(long); }
+  }
+  const found = [];
+  for (const [key, charges] of byPayee) {
+    charges.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const spellings = [...new Set(charges.map((c) => c.merchant))];
+    const name = charges[charges.length - 1].merchant;
+    // The payee as one plan, or else one plan per price it charges again and again.
+    let plans = [];
+    const whole = cadenceOf(charges);
+    // Steady price, a price that rose, or a price that varies on a gap that never slips (an audiobook plan).
+    const holds = whole && (steadyPrice(charges.slice(-6)) || priceStory(charges).rise || (charges.length >= 4 && whole.steady === 1));
+    if (holds) plans = [{ charges, at: whole, price: null }];
+    else {
+      const byPrice = new Map();
+      for (const c of charges) byPrice.set(c.cents, [...(byPrice.get(c.cents) || []), c]);
+      for (const [cents, cs] of byPrice) {
+        const at = cadenceOf(cs);
+        if (at) plans.push({ charges: cs, at, price: cents });
+      }
+    }
+    for (const p of plans) {
+      const story = priceStory(p.charges);
+      const lastDate = p.charges[p.charges.length - 1].date;
+      const next = addMonthsIso(lastDate, p.at.cadence.months);
+      const overdue = dayNum(today) - dayNum(next);
+      found.push({
+        key, name, spellings, cents: story.last, cadence: p.at.cadence.label, cadenceId: p.at.cadence.id,
+        next, last: lastDate, rise: story.rise, varies: story.varies,
+        perMonthCents: Math.round(story.last * p.at.cadence.perMonth),
+        stopped: overdue > Math.max(p.at.cadence.slack * 2, p.at.cadence.days * 0.5),
+      });
+    }
+  }
+  const byCost = (a, b) => b.perMonthCents - a.perMonthCents || (a.name < b.name ? -1 : 1);
+  return {
+    active: found.filter((s) => !s.stopped && s.cadenceId === 'monthly').sort(byCost),
+    lessOften: found.filter((s) => !s.stopped && s.cadenceId !== 'monthly').sort(byCost),
+    stopped: found.filter((s) => s.stopped).sort((a, b) => (a.last < b.last ? 1 : -1)),
+  };
+}
+
+/** The monthly and yearly totals of the subscriptions still charging. */
+export function subscriptionTotals({ active, lessOften }) {
+  const month = [...active, ...lessOften].reduce((a, s) => a + s.perMonthCents, 0);
+  return { monthCents: month, yearCents: month * 12 };
+}
+
+const LOOKBACK_DAYS = 400;
+
+/** The confirmed purchases and fees of the last ~13 months, as findSubscriptions reads them. Bank summary lines are left out. */
+export async function readSubscriptionRows(db, today) {
+  const from = isoOf(dayNum(today) - LOOKBACK_DAYS);
+  return db.all(
+    `SELECT t.merchant, t.transaction_date AS date, t.amount_cents AS cents, c.name AS category
+       FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+      WHERE t.status = 'confirmed' AND t.tx_type IN ('purchase', 'fee') AND t.transaction_date >= ? AND t.id NOT LIKE 'line:%'`,
+    [from],
+  );
+}
+
+/** The payee keys the user said are not subscriptions. */
+export async function readDismissed(db) {
+  return new Set((await db.all(`SELECT payee_key FROM subscription_dismissals`)).map((r) => r.payee_key));
+}
+
+/** "Not a Subscription": the payee is never shown again, until the user brings it back. */
+export async function dismissPayee(db, key, name) {
+  await db.run(`INSERT OR REPLACE INTO subscription_dismissals (payee_key, name) VALUES (?, ?)`, [key, name]);
+}
+
+/** Brings a dismissed payee back. */
+export async function undismissPayee(db, key) {
+  await db.run(`DELETE FROM subscription_dismissals WHERE payee_key = ?`, [key]);
+}

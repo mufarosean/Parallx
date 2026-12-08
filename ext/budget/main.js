@@ -21,7 +21,8 @@ import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterComp
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { readOpenItems } from './overview-open.js';
+import { readOpenItems } from './overview-open.js'; import { readBalanceCards, readBankDaysOff, readPlanProgress, monthShare } from './overview-data.js';
+import { drawBalances, drawSpendingPlan } from './overview-view.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
 import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
@@ -483,44 +484,55 @@ function injectStyles() {
 .budget-ov-sync-head { display: flex; flex-direction: column; min-width: 180px; }
 .budget-ov-sync-items { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-4); flex: 1; min-width: 0; }
 .budget-ov-sync-act { margin-left: auto; }
-.budget-ov-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--px-space-4); align-items: start; }
-@container (max-width: 820px) {
-.budget-ov-grid { grid-template-columns: minmax(0, 1fr); }
-}
 .budget-editor { container-type: inline-size; }
-.budget-ov-col { display: flex; flex-direction: column; gap: var(--px-space-4); min-width: 0; }
 .budget-ov-label { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
 .budget-ov-muted { color: var(--px-text-muted); }
 .budget-ov-faint { color: var(--px-text-faint); font-size: var(--px-text-sm); }
 .budget-ov-bad { color: var(--px-danger); }
 .budget-ov-left { display: flex; align-items: baseline; gap: var(--px-space-2); flex-wrap: wrap; }
 .budget-ov-big { font-size: var(--px-text-xl); font-weight: 600; }
-.budget-ov-chart { width: 100%; height: 80px; display: block; border-bottom: 1px solid var(--px-divider); }
-.budget-ov-even { stroke: var(--px-border-strong); stroke-width: 1.5; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
-.budget-ov-spent { fill: none; stroke: var(--px-accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.budget-ov-spent.is-ahead { stroke: var(--px-warning); }
-.budget-ov-axis { display: flex; justify-content: space-between; font-size: var(--px-text-xs); color: var(--px-text-faint); }
 .budget-ov-note { font-size: var(--px-text-sm); color: var(--px-text-secondary); }
-.budget-ov-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--px-space-4); }
-.budget-ov-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.budget-ov-value { font-size: var(--px-text-md); font-weight: 600; }
 .budget-ov-head { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-2); }
-.budget-ov-cat {
-  display: grid; grid-template-columns: 8px 110px minmax(0, 1fr) 170px; align-items: center; gap: var(--px-space-3);
-  min-height: 32px; padding: 0 var(--px-space-2); margin: 0 calc(-1 * var(--px-space-2));
-  border: 0; border-top: 1px solid var(--px-divider); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
-}
-.budget-ov-cat:hover { background: var(--px-surface-hover); }
-.budget-ov-cat:focus-visible { outline: 1px solid var(--px-accent); outline-offset: -1px; }
-.budget-ov-cat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .budget-ov-bar { height: 6px; border-radius: var(--px-radius-full); background: var(--px-divider); overflow: hidden; }
+.budget-bal { display: flex; flex-direction: column; gap: var(--px-space-2); }
+.budget-bal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--px-space-4); }
+.budget-bal-head { display: flex; align-items: baseline; gap: var(--px-space-2); }
+.budget-bal-name { font-weight: 600; }
+.budget-bal-amount { font-size: var(--px-text-xl); font-weight: 600; }
+.budget-bal-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--px-space-3); }
+.budget-bal-words { display: flex; flex-direction: column; gap: 2px; font-size: var(--px-text-sm); }
+.budget-bal-line { width: 120px; height: 32px; flex: 0 0 120px; }
+.budget-bal-path { fill: none; stroke: var(--px-accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.budget-bal-up { color: var(--px-success); }
+.budget-bal-down { color: var(--px-danger); }
+.budget-bal-check { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-3); font-size: var(--px-text-sm); }
+.budget-sp { gap: var(--px-space-3); }
+.budget-sp-bar { position: relative; height: 10px; border-radius: var(--px-radius-full); background: var(--px-divider); }
+.budget-sp-fill { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-accent); }
+.budget-sp-fill.is-ahead { background: var(--px-warning); }
+.budget-sp-fill.is-over { background: var(--px-danger); }
+.budget-sp-today { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--px-text); border-radius: var(--px-radius-full); }
+.budget-sp-rows { display: flex; flex-direction: column; }
+.budget-sp-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 170px; align-items: center; gap: var(--px-space-3); min-height: 32px; border-top: 1px solid var(--px-divider); }
+.budget-sp-row > button { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.budget-sub { display: flex; flex-direction: column; gap: var(--px-space-4); }
+.budget-sub-list { list-style: none; margin: 0; padding: 0; }
+.budget-sub-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 120px 110px auto; align-items: center; gap: var(--px-space-3); min-height: 44px; padding: var(--px-space-1) 0; border-top: 1px solid var(--px-divider); }
+.budget-sub-row.is-hidden { grid-template-columns: minmax(0, 1fr) auto; }
+.budget-sub-who { display: flex; flex-direction: column; min-width: 0; }
+.budget-sub-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-sub-price { text-align: right; font-weight: 600; }
+.budget-sub-rise { color: var(--px-text-secondary); font-weight: 600; }
+@container (max-width: 700px) {
+  .budget-sub-row { grid-template-columns: minmax(0, 1fr) 80px auto; }
+  .budget-sub-row > :nth-child(3), .budget-sub-row > :nth-child(4) { display: none; }
+  .budget-sp-row { grid-template-columns: 110px minmax(0, 1fr) 130px; }
+}
 .budget-ov-fill { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-accent); }
 .budget-ov-fill.is-over { background: var(--px-danger); }
 .budget-ov-fill.is-unplanned { opacity: 0.45; }
 .budget-ov-cat-amt { text-align: right; white-space: nowrap; }
 .budget-ov-cat-amt .budget-ov-faint { font-size: inherit; }
-.budget-ov-row { display: flex; align-items: center; gap: var(--px-space-3); min-height: 32px; border-top: 1px solid var(--px-divider); }
-.budget-ov-when { width: 52px; flex: 0 0 52px; color: var(--px-text-faint); font-size: var(--px-text-sm); }
 .budget-ov-grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ═══ Merchants and Rules ═══ */
 .budget-ru { display: flex; flex-direction: column; gap: var(--px-space-4); }
@@ -1383,6 +1395,7 @@ function renderSection(id, body, api, view, params) {
     case 'categories':   return renderCategoriesSection(body, api);
     case 'syncLog':      return renderSyncLogSection(body, api);
     case 'importExport': return renderImportExportSection(body, api);
+    case 'subscriptions': return renderSubscriptionsSection(body, api, { db, fmt: fmtMoney, day: shortDate, today: todayYmd, onChange: onLedgerChanged, serial: serialRefresh });
     default:             return renderOverviewSection(body, api);
   }
 }
@@ -3135,10 +3148,9 @@ function renderCategoriesSection(body, api) {
 
 // ─── Overview ───────────────────────────────────────────────────────────────
 //
-// What is left this month (bills counted as committed), how everyday spending
-// is pacing, what the last sync did and what waits for you, the bills coming
-// up, everyday spending by category, the accounts. Everything is a way in:
-// each count opens the rows behind it.
+// The checking and savings balances first, then the month's spending against
+// the plan (overview-view.js draws both); above them, what the last sync did
+// and what waits for you. Subscriptions are their own section.
 
 function renderOverviewSection(body, api, params) {
   // The month the address names (none: this month); the month shown goes back to the address.
@@ -3173,19 +3185,8 @@ function renderOverviewSection(body, api, params) {
     }
     drawMonthBar(root, data, api, (k) => { month = k; _overviewMonth = k; void draw(); });
     drawSyncStrip(root, data, api);
-    const grid = document.createElement('div');
-    grid.className = 'budget-ov-grid';
-    const main = document.createElement('div');
-    main.className = 'budget-ov-col';
-    const side = document.createElement('div');
-    side.className = 'budget-ov-col';
-    grid.append(main, side);
-    root.appendChild(grid);
-    drawLeftCard(main, data);
-    drawFacts(main, data, api);
-    drawCategories(main, data, api);
-    drawComingUp(side, data, api);
-    drawAccounts(side, data, api);
+    drawBalances(api, root, data.cards, data.daysOff, { fmt: fmtMoney, day: shortDate });
+    drawSpendingPlan(api, root, data.plan, monthShare(data.range, todayYmd()), { fmt: fmtMoney, spendingOf: (id) => txParamsOf({ categoryId: id, monthKey: data.range.key, type: 'spend' }) });
   }
 
   draw = serialRefresh(draw);
@@ -3195,67 +3196,28 @@ function renderOverviewSection(body, api, params) {
   return () => { disposed = true; offSync(); offLedger(); };
 }
 
-// The Overview pace line: everyday spending to date, day by day, measured
-// exactly as the pace sentence is: only categories with a limit, and each
-// payment of a bill in one of them taken off the day it was paid. Its last
-// point is computeMonthPlan's everydaySpentCents.
-function everydayByDay(daily, statuses, bills, monthKey, dayOfMonth) {
-  const limited = new Set(statuses.filter(c => (Number(c.effective_limit_cents) || 0) > 0).map(c => c.id));
-  const byDay = new Map();
-  const add = (d, c) => byDay.set(d, (byDay.get(d) || 0) + c);
-  for (const x of daily) if (limited.has(x.category_id)) add(x.d, Number(x.cents) || 0);
-  for (const b of bills) {
-    if (!limited.has(b.categoryId)) continue;
-    for (const p of b.payments || []) add(p.date, -p.cents);
-  }
-  const out = [];
-  let run = 0;
-  for (let d = 1; d <= dayOfMonth; d++) {
-    run += byDay.get(`${monthKey}-${String(d).padStart(2, '0')}`) || 0;
-    out.push(Math.max(0, run));
-  }
-  return out;
-}
-
 async function readOverview(monthKey) {
-  const plan = await readMonthPlan(monthKey);
-  const r = plan.range;
+  const r = monthRange(monthKey);
+  const today = todayYmd();
+  const asOf = today < r.end ? today : r.end;
   const anyRow = await db.get(`SELECT COUNT(*) AS n FROM transactions`);
-  const income = await db.get(
-    `SELECT COALESCE(SUM(ABS(amount_cents)),0) AS cents FROM transactions
-      WHERE status='confirmed' AND tx_type='deposit' AND transaction_date >= ? AND transaction_date <= ?`,
-    [r.start, r.end]);
-  const incomeExpectedCents = await readExpectedIncome(r.key);
-  const daily = await db.all(
-    `SELECT transaction_date AS d, category_id, COALESCE(SUM(amount_cents),0) AS cents FROM transactions
-      WHERE status='confirmed' AND tx_type IN ('purchase','fee') AND transaction_date >= ? AND transaction_date <= ?
-      GROUP BY transaction_date, category_id`,
-    [r.start, r.end]);
   const open = await readOpenItems(db, r);
   const review = await countReview();
   let last = null;
   try { last = await getSyncStateValue('last_run_status'); } catch { last = null; }
   const lastAt = (await getSyncStateValue('last_run_at')) || null;
-  const accounts = await db.all(
-    `SELECT v.account_id, v.last_four, v.kind, v.display_name, v.latest_balance_cents
-       FROM v_account_latest_balance v JOIN accounts a ON a.id = v.account_id
-      WHERE a.archived = 0 AND v.latest_balance_cents IS NOT NULL ORDER BY v.kind, v.last_four`);
-  const goals = await db.get(`SELECT COUNT(*) AS n, COALESCE(SUM(current_cents),0) AS cur, COALESCE(SUM(target_cents),0) AS tgt FROM goals WHERE archived = 0`);
-
-  const cumulative = everydayByDay(daily, plan.categories, plan.bills, r.key, plan.dayOfMonth);
+  const cards = await readBalanceCards(db, { monthStart: r.start, asOf });
   return {
-    ...plan,
+    range: r,
     hasAny: (Number(anyRow?.n) || 0) > 0 || !!lastAt,
-    incomeCents: Number(income?.cents) || 0,
-    incomeExpectedCents,
-    cumulative,
+    cards,
+    daysOff: await readBankDaysOff(db, cards, { start: r.start, end: asOf }),
+    plan: await readPlanProgress(db, { start: r.start, end: r.end }),
     transfersAi: open.transfersAi,
     duplicatesOpen: open.duplicates,
     review,
     last: last && typeof last === 'object' ? last : null,
     lastAt,
-    accounts,
-    goals: { n: Number(goals?.n) || 0, cur: Number(goals?.cur) || 0, tgt: Number(goals?.tgt) || 0 },
   };
 }
 
@@ -3326,203 +3288,6 @@ function describeWhen(iso) {
   const same = localYmd(d) === todayYmd();
   const time = d.toLocaleTimeString('en-US', inTz({ hour: '2-digit', minute: '2-digit' }));
   return same ? `Today at ${time}, from Gmail` : `${d.toLocaleDateString('en-US', inTz({ month: 'short', day: 'numeric' }))} at ${time}, from Gmail`;
-}
-
-function paceSentence(p) {
-  if (p.limitCents <= 0) return 'Set limits in Plan to see what is left and how spending is pacing.';
-  const everyday = fmtMoney(p.everydaySpentCents);
-  if (p.dayOfMonth === 0) return 'This month has not started yet.';
-  if (p.pace === 'over') return `Everyday spending is ${fmtMoney(p.everydaySpentCents - p.everydayBudgetCents)} past the ${fmtMoney(p.everydayBudgetCents)} set for it.`;
-  if (p.projectedCents === null) {
-    return `${p.dayOfMonth} day${p.dayOfMonth === 1 ? '' : 's'} in: ${everyday} of everyday spending, ${p.everydaySpentCents <= p.evenByNowCents ? 'under' : 'over'} an even pace. Bills are counted as committed, not as pace.`;
-  }
-  if (p.pace === 'ahead') return `At this rate everyday spending reaches ${fmtMoney(p.projectedCents)} by the end of the month, past its ${fmtMoney(p.everydayBudgetCents)}.`;
-  return `At this rate everyday spending ends near ${fmtMoney(p.projectedCents)}, inside its ${fmtMoney(p.everydayBudgetCents)}.`;
-}
-
-function drawLeftCard(col, data) {
-  const card = document.createElement('div');
-  card.className = 'budget-ov-card';
-  const top = document.createElement('div');
-  top.className = 'budget-ov-left';
-  const big = document.createElement('span');
-  big.className = 'budget-ov-big budget-num';
-  big.textContent = fmtMoney(Math.abs(data.leftCents));
-  const what = document.createElement('span');
-  what.className = 'budget-ov-muted';
-  what.textContent = data.limitCents > 0
-    ? (data.leftCents >= 0 ? `left to spend, of ${fmtMoney(data.limitCents)} planned` : `over the ${fmtMoney(data.limitCents)} planned`)
-    : 'spent so far';
-  if (data.limitCents <= 0) big.textContent = fmtMoney(data.allSpentCents);
-  top.append(big, what);
-  card.appendChild(top);
-
-  if (data.limitCents > 0 && data.everydayBudgetCents > 0) {
-    const days = data.daysInMonth;
-    const max = Math.max(data.everydayBudgetCents, data.cumulative[data.cumulative.length - 1] || 0, 1);
-    const W = 600, H = 80;
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.setAttribute('preserveAspectRatio', 'none');
-    svg.setAttribute('class', 'budget-ov-chart');
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `Everyday spending so far, ${fmtMoney(data.everydaySpentCents)}, against an even pace to ${fmtMoney(data.everydayBudgetCents)}`);
-    const even = document.createElementNS(ns, 'line');
-    even.setAttribute('x1', '0'); even.setAttribute('y1', String(H));
-    even.setAttribute('x2', String(W)); even.setAttribute('y2', String(H - (data.everydayBudgetCents / max) * (H - 4)));
-    even.setAttribute('class', 'budget-ov-even');
-    svg.appendChild(even);
-    if (data.cumulative.length) {
-      const pts = ['0,' + H].concat(data.cumulative.map((c, i) => `${((i + 1) / days) * W},${H - (c / max) * (H - 4)}`));
-      const line = document.createElementNS(ns, 'polyline');
-      line.setAttribute('points', pts.join(' '));
-      line.setAttribute('class', 'budget-ov-spent' + (data.pace === 'over' || data.pace === 'ahead' ? ' is-ahead' : ''));
-      svg.appendChild(line);
-    }
-    card.appendChild(svg);
-    const axis = document.createElement('div');
-    axis.className = 'budget-ov-axis';
-    const short = new Date(data.range.year, data.range.month0, 1).toLocaleString('en-US', { month: 'short' });
-    axis.innerHTML = '';
-    for (const t of [`${short} 1`, `Even pace to ${fmtMoney(data.everydayBudgetCents)}`, `${short} ${days}`]) {
-      const s = document.createElement('span'); s.textContent = t; axis.appendChild(s);
-    }
-    card.appendChild(axis);
-  }
-  const note = document.createElement('div');
-  note.className = 'budget-ov-note';
-  note.textContent = paceSentence(data);
-  card.appendChild(note);
-  col.appendChild(card);
-}
-
-function fact(host, label, value, hint) {
-  const f = document.createElement('div');
-  f.className = 'budget-ov-fact';
-  const l = document.createElement('div'); l.className = 'budget-ov-label'; l.textContent = label;
-  const v = document.createElement('div'); v.className = 'budget-ov-value budget-num'; v.textContent = value;
-  const h = document.createElement('div'); h.className = 'budget-ov-faint'; h.textContent = hint;
-  f.append(l, v, h);
-  host.appendChild(f);
-}
-
-function drawFacts(col, data) {
-  const card = document.createElement('div');
-  card.className = 'budget-ov-card budget-ov-facts';
-  fact(card, 'Income', fmtMoney(data.incomeCents),
-    data.incomeExpectedCents > 0 ? `of about ${fmtMoney(data.incomeExpectedCents)} in a usual month` : 'this month');
-  const toCome = data.allBillsToComeCents;
-  fact(card, 'Bills', `${fmtMoney(data.allBillsPaidCents)} paid`, toCome > 0 ? `${fmtMoney(toCome)} still to come` : 'Nothing more due this month');
-  fact(card, 'Goals', data.goals.tgt > 0 ? `${Math.round((data.goals.cur / data.goals.tgt) * 100)}%` : 'None yet',
-    data.goals.tgt > 0 ? `${fmtMoney(data.goals.cur)} of ${fmtMoney(data.goals.tgt)} across ${data.goals.n}` : 'Add one in Net Worth and Goals');
-  col.appendChild(card);
-}
-
-// Every category with a limit or with spending this month. A limited one fills
-// toward its limit; one without a limit is drawn against the month's largest
-// category, in its own colour, faintly, and says it has no limit.
-function drawCategories(col, data, api) {
-  const rows = data.categories
-    .filter(c => (Number(c.effective_limit_cents) || 0) > 0 || (Number(c.spent_cents) || 0) > 0)
-    .sort((a, b) => (Number(b.spent_cents) || 0) - (Number(a.spent_cents) || 0));
-  const biggest = Math.max(1, ...rows.map(c => Number(c.spent_cents) || 0));
-  const card = document.createElement('div');
-  card.className = 'budget-ov-card';
-  const head = document.createElement('div');
-  head.className = 'budget-ov-head';
-  const l = document.createElement('span'); l.className = 'budget-ov-label'; l.textContent = 'Spending by category';
-  head.appendChild(l);
-  linkButton(head, 'Edit Plan', () => openBudgetSection(api, 'plan', 'budgets'));
-  card.appendChild(head);
-  for (const c of rows) {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'budget-ov-cat';
-    row.title = `Open ${c.name} transactions`;
-    const dot = document.createElement('span'); dot.className = 'budget-dot'; dot.style.background = c.color || 'var(--px-text-faint)';
-    const name = document.createElement('span'); name.className = 'budget-ov-cat-name'; name.textContent = c.name;
-    const bar = document.createElement('span'); bar.className = 'budget-ov-bar';
-    const limited = (Number(c.effective_limit_cents) || 0) > 0;
-    const fill = document.createElement('span'); fill.className = 'budget-ov-fill' + (c.status === 'over' ? ' is-over' : '') + (limited ? '' : ' is-unplanned');
-    fill.style.width = `${Math.min(100, Math.round((limited ? c.pct : (Number(c.spent_cents) || 0) / biggest) * 100))}%`;
-    fill.style.background = c.status === 'over' ? '' : (c.color || '');
-    bar.appendChild(fill);
-    const amt = document.createElement('span'); amt.className = 'budget-ov-cat-amt budget-num';
-    const sp = document.createElement('strong'); sp.textContent = fmtMoney(c.spent_cents);
-    const of = document.createElement('span'); of.className = 'budget-ov-faint'; of.textContent = limited ? ` of ${fmtMoney(c.effective_limit_cents)}` : ' · no limit';
-    amt.append(sp, of);
-    row.append(dot, name, bar, amt);
-    row.addEventListener('click', () => {
-      openBudgetSection(api, 'transactions', null, txParamsOf({ categoryId: c.id, monthKey: data.range.key, type: 'spend' }));
-    });
-    card.appendChild(row);
-  }
-  if (!rows.length) {
-    const none = document.createElement('div'); none.className = 'budget-ov-faint'; none.textContent = 'Nothing spent yet this month.';
-    card.appendChild(none);
-  }
-  col.appendChild(card);
-}
-
-function drawComingUp(col, data, api) {
-  const card = document.createElement('div');
-  card.className = 'budget-ov-card';
-  const head = document.createElement('div');
-  head.className = 'budget-ov-head';
-  const l = document.createElement('span'); l.className = 'budget-ov-label'; l.textContent = 'Bills';
-  head.appendChild(l);
-  linkButton(head, 'All Bills', () => openBudgetSection(api, 'plan', 'bills'));
-  card.appendChild(head);
-  const bills = data.bills.slice().sort((a, b) => (a.paid === b.paid ? String(a.dueDate || a.paidOn).localeCompare(String(b.dueDate || b.paidOn)) : a.paid ? 1 : -1));
-  if (!bills.length) {
-    const none = document.createElement('div'); none.className = 'budget-ov-faint'; none.textContent = 'No bills found yet. They show up after a few months of the same charge.';
-    card.appendChild(none);
-  }
-  for (const b of bills) {
-    const row = document.createElement('div');
-    row.className = 'budget-ov-row';
-    const when = document.createElement('span'); when.className = 'budget-ov-when budget-num';
-    const date = b.paid ? b.paidOn : b.dueDate;
-    when.textContent = date ? new Date(date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    const name = document.createElement('span'); name.className = 'budget-ov-grow';
-    name.textContent = b.name;
-    if (b.paid || b.unsure) {
-      const tag = document.createElement('span'); tag.className = 'budget-ov-faint';
-      tag.textContent = b.paid ? ' · paid' : ' · not sure yet';
-      name.appendChild(tag);
-    }
-    const amt = document.createElement('span'); amt.className = 'budget-num' + (b.paid ? ' budget-ov-faint' : '');
-    amt.textContent = fmtMoney(b.paid ? b.paidCents : b.usualCents);
-    row.append(when, name, amt);
-    card.appendChild(row);
-  }
-  col.appendChild(card);
-}
-
-function drawAccounts(col, data, api) {
-  if (!data.accounts.length) return;
-  const card = document.createElement('div');
-  card.className = 'budget-ov-card';
-  const head = document.createElement('div');
-  head.className = 'budget-ov-head';
-  const l = document.createElement('span'); l.className = 'budget-ov-label'; l.textContent = 'Accounts';
-  head.appendChild(l);
-  linkButton(head, 'Net Worth and Goals', () => openBudgetSection(api, 'worth'));
-  card.appendChild(head);
-  for (const a of data.accounts) {
-    const row = document.createElement('div');
-    row.className = 'budget-ov-row';
-    const name = document.createElement('span'); name.className = 'budget-ov-grow';
-    name.textContent = a.display_name || 'Account';
-    if (a.last_four) { const f = document.createElement('span'); f.className = 'budget-ov-faint'; f.textContent = ` ••${a.last_four}`; name.appendChild(f); }
-    const bal = Number(a.latest_balance_cents) || 0;
-    const amt = document.createElement('span'); amt.className = 'budget-num';
-    amt.textContent = a.kind === 'credit_card' ? `${fmtMoney(Math.abs(bal))} owed` : fmtMoney(bal);
-    row.append(name, amt);
-    card.appendChild(row);
-  }
-  col.appendChild(card);
 }
 
 // Monthly-ized cost of a recurring series, in cents.
@@ -8427,9 +8192,11 @@ export async function activate(api, context) {
 
   // ── "Open <section>" commands: each to its place in the one tab ─────
   for (const [commandId, route] of Object.entries(COMMAND_ROUTES)) {
-    _disposables.push(api.commands.registerCommand(commandId, () => openBudgetSection(api, route[0], route[1])));
+    // A caller may name what to open (a Transactions filter, the account to reconcile); the palette passes nothing.
+    _disposables.push(api.commands.registerCommand(commandId, (args) => openBudgetSection(api, route[0], route[1], args && typeof args === 'object' && !Array.isArray(args) ? args : undefined)));
   }
 
+  _disposables.push(...registerSubscriptionCommands(api, { db, changed: notifyLedgerChanged }));
   // Budget's own settings live in the app's Settings.
   _disposables.push(api.commands.registerCommand('budget.openSettings', () => api.commands.executeCommand('settings.open', 'schema:Budget')));
 
@@ -8989,7 +8756,6 @@ export const __testables = {
   billDueDates,
   matchBillPayments,
   billMonthView,
-  everydayByDay,
   serialRefresh,
   ruleDryRun,
   goalMonthlyNeed,

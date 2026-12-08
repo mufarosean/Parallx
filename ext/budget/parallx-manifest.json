@@ -47,6 +47,8 @@
         "aiInvocable": true, "aiDescription": "Open the Budget overview / dashboard view." },
       { "id": "budget.openPlan",          "title": "Open Plan",                "category": "Budget",
         "aiInvocable": true, "aiDescription": "Open the Budget plan view." },
+      { "id": "budget.openSubscriptions", "title": "Open Subscriptions",       "category": "Budget",
+        "aiInvocable": true, "aiDescription": "Open Budget's Subscriptions: what charges a steady price on a steady schedule, with monthly and yearly totals." },
       { "id": "budget.openSettings",      "title": "Open Budget Settings",     "category": "Budget",
         "aiInvocable": true, "aiDescription": "Open Budget's section of the app Settings." },
       { "id": "budget.openAccounts",      "title": "Open Net Worth and Goals", "category": "Budget",

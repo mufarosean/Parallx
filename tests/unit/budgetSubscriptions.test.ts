@@ -1,0 +1,121 @@
+// budgetSubscriptions.test.ts: Subscriptions are found from the charges.
+// Only a steady price at a steady gap counts; a grocery store, a bill
+// (utilities, mortgage, insurance) and a payee he dismissed never do; one
+// payee's spellings are one row; a price rise is named; a plan that stopped
+// charging moves to Stopped.
+import { describe, it, expect } from 'vitest';
+import { createRequire } from 'node:module';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+// @ts-expect-error plain JS module
+import { findSubscriptions, subscriptionTotals, payeeKey, readSubscriptionRows, readDismissed, dismissPayee, undismissPayee } from '../../ext/budget/subscriptions-find.js';
+
+const TODAY = '2026-12-08';
+// One charge a month on `day`, from `from` (YYYY-MM) for `n` months, at `cents` (or cents(i)).
+function monthly(merchant: string, from: string, n: number, day: number, cents: number | ((i: number) => number), category: string | null = null) {
+  const out = [];
+  const [y0, m0] = from.split('-').map(Number);
+  for (let i = 0; i < n; i++) {
+    const d = new Date(Date.UTC(y0, m0 - 1 + i, day));
+    out.push({ merchant, date: d.toISOString().slice(0, 10), cents: typeof cents === 'function' ? cents(i) : cents, category });
+  }
+  return out;
+}
+
+describe('findSubscriptions', () => {
+  it('a steady monthly charge is active, with its next date and price', () => {
+    const r = findSubscriptions(monthly('Spotify USA', '2026-06', 7, 5, 1406), { today: TODAY });
+    expect(r.active).toHaveLength(1);
+    expect(r.active[0]).toMatchObject({ name: 'Spotify USA', cents: 1406, cadence: 'Monthly', last: '2026-12-05', next: '2027-01-05' });
+    expect(subscriptionTotals(r)).toEqual({ monthCents: 1406, yearCents: 1406 * 12 });
+  });
+
+  it('a grocery store with varying amounts and uneven gaps is not a subscription', () => {
+    const rows = [3, 9, 11, 20, 27, 33, 41, 44, 58, 70].map((d, i) => ({
+      merchant: 'H-E-B #123', date: new Date(Date.UTC(2026, 8, d)).toISOString().slice(0, 10), cents: 2000 + i * 731, category: 'Groceries',
+    }));
+    const r = findSubscriptions(rows, { today: TODAY });
+    expect([...r.active, ...r.lessOften, ...r.stopped]).toEqual([]);
+  });
+
+  it('utilities, a mortgage and insurance are bills, never subscriptions, by category or by name', () => {
+    const rows = [
+      ...monthly('City Power', '2026-05', 7, 12, 9000, 'Utilities'),
+      ...monthly('LOAN SERVICER', '2026-05', 7, 1, 150000, 'Mortgage'),
+      ...monthly('ACME INSURANCE CO', '2026-05', 7, 20, 12000, null),
+    ];
+    const r = findSubscriptions(rows, { today: TODAY });
+    expect([...r.active, ...r.lessOften, ...r.stopped]).toEqual([]);
+  });
+
+  it('one payee under two spellings is one row that names both', () => {
+    const rows = [...monthly('Netflix.com', '2026-04', 4, 9, 2164), ...monthly('NETFLIX.COM', '2026-08', 4, 9, 2164)];
+    const r = findSubscriptions(rows, { today: TODAY });
+    expect(r.active).toHaveLength(1);
+    expect(r.active[0].spellings.sort()).toEqual(['NETFLIX.COM', 'Netflix.com']);
+  });
+
+  it('a short spelling at the end of a longer one is the same payee', () => {
+    const rows = [...monthly('PROTON AG', '2026-03', 4, 23, 1299), ...monthly('PROTON* PROTON AG', '2026-07', 5, 23, 1299)];
+    const r = findSubscriptions(rows, { today: TODAY });
+    expect(r.active).toHaveLength(1);
+    expect(r.stopped).toEqual([]);
+  });
+
+  it('a price rise after a steady price is named with the old price and the month it rose', () => {
+    const rows = monthly('Disney Plus', '2026-05', 8, 1, (i) => (i < 5 ? 864 : 1026));
+    const r = findSubscriptions(rows, { today: TODAY });
+    expect(r.active[0]).toMatchObject({ cents: 1026, rise: { fromCents: 864 } });
+    expect(r.active[0].rise.month).toBe('September');
+  });
+
+  it('two plans from one payee at their own prices are two rows', () => {
+    const rows = [...monthly('APPLE.COM/BILL', '2026-05', 7, 3, 215), ...monthly('APPLE.COM/BILL', '2026-05', 7, 24, 1514)];
+    const r = findSubscriptions(rows, { today: '2026-11-30' });
+    expect(r.active.map((s: any) => s.cents).sort((a: number, b: number) => a - b)).toEqual([215, 1514]);
+  });
+
+  it('a yearly charge is less often; a plan that stopped charging is stopped', () => {
+    const rows = [
+      { merchant: 'PlayStation Network', date: '2025-01-15', cents: 8659, category: null },
+      { merchant: 'PlayStation Network', date: '2026-01-14', cents: 8659, category: null },
+      ...monthly('OPENAI *CHATGPT', '2026-03', 6, 6, 2128),
+    ];
+    const r = findSubscriptions(rows, { today: TODAY });
+    expect(r.lessOften.map((s: any) => s.cadence)).toEqual(['Yearly']);
+    expect(r.stopped.map((s: any) => s.name)).toEqual(['OPENAI *CHATGPT']);
+    expect(r.active).toEqual([]);
+    expect(subscriptionTotals(r).monthCents).toBe(Math.round(8659 / 12));
+  });
+
+  it('a dismissed payee is never shown', () => {
+    const rows = monthly('EA Points', '2026-06', 6, 10, 5411);
+    expect(findSubscriptions(rows, { today: TODAY }).active).toHaveLength(1);
+    expect(findSubscriptions(rows, { today: TODAY, dismissed: new Set([payeeKey('EA Points')]) }).active).toEqual([]);
+  });
+
+  it('store numbers and punctuation do not split a payee key', () => {
+    expect(payeeKey('H-E-B #1234')).toBe(payeeKey('HEB 5678'));
+  });
+});
+
+describe('subscriptions in the ledger', () => {
+  it('the loader leaves out bank summary lines and the dismissal sticks until undone', async () => {
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+    const sdb = new DatabaseSync(':memory:');
+    const dir = path.resolve(__dirname, '../../ext/budget/db/migrations');
+    for (const f of readdirSync(dir).filter((x: string) => x.endsWith('.sql')).sort()) sdb.exec(readFileSync(path.join(dir, f), 'utf8'));
+    const db = { get: async (q: string, p: any[] = []) => sdb.prepare(q).get(...p), all: async (q: string, p: any[] = []) => sdb.prepare(q).all(...p), run: async (q: string, p: any[] = []) => sdb.prepare(q).run(...p) };
+    const add = (id: string, merchant: string, date: string) =>
+      sdb.prepare(`INSERT INTO transactions (id, merchant, amount_cents, transaction_date, status, tx_type) VALUES (?,?,?,?,?,?)`).run(id, merchant, 999, date, 'confirmed', 'purchase');
+    add('a', 'Audible', '2026-11-30');
+    add('line:x', 'Withdrawal', '2026-11-30');
+    add('old', 'Audible', '2025-01-01');
+    const rows = await readSubscriptionRows(db, TODAY);
+    expect(rows.map((r: any) => r.merchant)).toEqual(['Audible']);
+    await dismissPayee(db, payeeKey('Audible'), 'Audible');
+    expect([...(await readDismissed(db))]).toEqual(['audible']);
+    await undismissPayee(db, 'audible');
+    expect([...(await readDismissed(db))]).toEqual([]);
+  });
+});
