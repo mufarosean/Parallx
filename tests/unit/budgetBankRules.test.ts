@@ -1,0 +1,155 @@
+// Budget: bank emails read by fixed rules, and the ledger built from them.
+// Fixtures are made up; their layout is the bank's real one.
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error plain JS module
+import { readBankEmail, flattenEmailText } from '../../ext/budget/bank-rules.js';
+// @ts-expect-error plain JS module
+import { planBankLedger, bankDayCheck, TAG_UNNAMED_LINE } from '../../ext/budget/bank-ledger.js';
+
+const FOOT = ' You are receiving this alert because this transaction is more than the amount you chose. Securely access your accounts with the Chase Mobile &reg; app.';
+const PAD = ' &zwnj;'.repeat(40);
+
+function summary(acct: string, day: string, eod: string, outs: [string, string][], ins: [string, string][]) {
+  const total = (xs: [string, string][]) => xs.reduce((s, [, v]) => s + Number(v.replace(/,/g, '')), 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
+  const list = (xs: [string, string][]) => xs.map(([l, v]) => ` &bull; ${l} $${v}`).join('');
+  return {
+    subject: `Your daily summary for account ending in (...${acct})`,
+    body: `Daily summary\nAccount summary for Thursday, ${day}\nAccount ending in (...${acct})\nEnd of Day Balance $${eod}\nTotal Withdrawals $${outs.length ? total(outs) : '0.00'}${list(outs)}\nTotal Deposits $${ins.length ? total(ins) : '0.00'}${list(ins)}\nThis may not be a complete list of your transactions.`,
+  };
+}
+
+const EMAILS: Record<string, { subject: string; body: string }> = {
+  cardPurchase: { subject: 'You made a $45.10 transaction with CORNER BAKERY', body: `This transaction is above the level you set, see more here.${PAD} Transaction alert You made a $45.10 transaction Account Chase Freedom Flex Mastercard (...1111) Date Oct 2, 2026 at 9:22 AM ET Merchant CORNER BAKERY Amount $45.10${FOOT}` },
+  debit: { subject: 'Your debit card transaction of $12.34 from account ending in (…2222)', body: `Transaction alert You made a debit card transaction of $12.34 with TACO PLACE Account ending in (...2222) Made on Oct 3, 2026 at 1:39 PM ET Description TACO PLACE Amount $12.34${FOOT}` },
+  deposit: { subject: 'Your $1,500.00 direct deposit posted to account ending in (...2222)', body: `Deposit posted You have a direct deposit of $1,500.00 Account ending in (...2222) Posted Oct 2, 2026 at 4:02 AM ET Amount $1,500.00${FOOT}` },
+  scheduled: { subject: 'Your credit card payment is scheduled', body: `Payment scheduled Payment scheduled Thank you for scheduling your credit card payment Here are the details of your payment: Account Prime Visa(...3333) Amount $210.00 Payment authorized on Oct 2, 2026 Effective date Oct 2, 2026 If you made your payment between 8 PM and 11:59 PM ET` },
+  received: { subject: "We've received your Chase Freedom Unlimited Visa payment", body: `This payment has been applied to your account.${PAD} Payment received We've received your credit card payment This payment has been applied to your account. Account Chase Freedom Unlimited Visa (...4444) Posted date Oct 5, 2026 Payment amount $80.00 Find more information` },
+  scheduled4444: { subject: 'Your credit card payment is scheduled', body: `Payment scheduled Thank you for scheduling your credit card payment Here are the details of your payment: Account Chase Freedom Unlimited Visa(...4444) Amount $80.00 Payment authorized on Oct 4, 2026 Effective date Oct 4, 2026 If you` },
+  mortgage: { subject: 'We received your mortgage payment', body: `Manage your account on Chase Mobile&reg; app. Payment received Thank you for your mortgage payment This payment has been applied to your account. Account (…5555) Payment amount $700.00 Review account` },
+  sentLender: { subject: 'You sent $700.00 from account ending in (...2222)', body: `Transfer alert You sent $700.00 to JPMORGAN CHASE Account ending in (...2222) Sent on Oct 5, 2026 at 4:36 AM ET Recipient JPMORGAN CHASE Amount $700.00${FOOT}` },
+  zelle: { subject: 'You received money with Zelle®', body: `Zelle® payment PAT EXAMPLE sent you money Here are the details: Amount $25.00 Sent on Oct 06, 2026 Transaction number 123 Memo lunch PAT EXAMPLE is registered` },
+  autopay: { subject: 'Your automatic mortgage payment is scheduled', body: `Auto-pay enabled Your scheduled mortgage payment will be withdrawn soon. Account (…5555) Payment date 10/05/2026 Amount $700.00 Review account` },
+};
+
+const read = (e: { subject: string; body: string }, day = '2026-10-06') => readBankEmail(e, day);
+
+describe('bank rules read each Chase template without the model', () => {
+  it('decodes the padding and entities the emails carry', () => {
+    expect(flattenEmailText('a &bull; b&zwnj;&zwnj; c &reg;\n d')).toBe('a • b c ® d');
+  });
+
+  it('reads every money family', () => {
+    expect(read(EMAILS.cardPurchase)).toMatchObject({ rule: 'card_purchase', event: 'purchase', account: '1111', cents: 4510, date: '2026-10-02', merchant: 'CORNER BAKERY' });
+    expect(read(EMAILS.debit)).toMatchObject({ rule: 'debit_card', account: '2222', cents: 1234, date: '2026-10-03', merchant: 'TACO PLACE' });
+    expect(read(EMAILS.deposit)).toMatchObject({ rule: 'direct_deposit', event: 'deposit', account: '2222', cents: 150000 });
+    expect(read(EMAILS.scheduled)).toMatchObject({ rule: 'card_payment_scheduled', counter: '3333', cents: 21000, date: '2026-10-02' });
+    expect(read(EMAILS.received)).toMatchObject({ rule: 'card_payment_received', counter: '4444', cents: 8000, confirms: true });
+    expect(read(EMAILS.mortgage, '2026-10-05')).toMatchObject({ rule: 'mortgage_received', counter: '5555', cents: 70000, date: '2026-10-05' });
+    expect(read(EMAILS.sentLender)).toMatchObject({ rule: 'sent', account: '2222', merchant: 'JPMORGAN CHASE', cents: 70000 });
+    expect(read(EMAILS.zelle)).toMatchObject({ rule: 'zelle_received', event: 'deposit', merchant: 'PAT EXAMPLE', cents: 2500, date: '2026-10-06' });
+    expect(read(EMAILS.autopay)).toMatchObject({ rule: 'mortgage_scheduled', kind: 'notice' });
+  });
+
+  it('reads a daily summary line by line', () => {
+    const s = read(summary('2222', 'Oct 2, 2026', '3,100.00', [['Withdrawal', '210.00'], ['Chase QuickPay Debit', '75.00']], [['Direct Deposit', '1,500.00']]));
+    expect(s).toMatchObject({ rule: 'daily_summary', account: '2222', date: '2026-10-02', eodCents: 310000, outCents: 28500, inCents: 150000 });
+    expect(s.lines).toEqual([
+      { dir: 'out', label: 'Withdrawal', cents: 21000 },
+      { dir: 'out', label: 'Chase QuickPay Debit', cents: 7500 },
+      { dir: 'in', label: 'Direct Deposit', cents: 150000 },
+    ]);
+  });
+
+  it('reads online orders, gas stations, cash back and check deposits', () => {
+    expect(read({ subject: 'You made an online, phone, or mail transaction with SHOP', body: 'Transaction alert You made an online, phone, or mail transaction Account Chase Freedom Unlimited Visa (...4444) Date Feb 4, 2026 at 10:58 AM ET Merchant SHOP Amount $2.15 Let us monitor' }))
+      .toMatchObject({ rule: 'card_purchase', account: '4444', cents: 215, merchant: 'SHOP' });
+    expect(read({ subject: 'You used your card at a gas station', body: 'Transaction made Your gas station transaction Here are the details: Account Chase Freedom Unlimited Visa (...4444) Posted on Nov 26, 2026 at 7:02 PM ET Merchant FUEL STOP 12 You enrolled to receive this alert' }))
+      .toMatchObject({ rule: 'gas_station', account: '4444', amountUnknown: true, merchant: 'FUEL STOP 12' });
+    expect(read({ subject: 'Your cash back is on the way!', body: 'Ultimate Rewards order summary Account ...1111 Order date 02/25/2026 Statement credit $127.59 Points redeemed 12,759' }, '2026-02-25'))
+      .toMatchObject({ rule: 'cash_back', event: 'card_credit', account: '1111', cents: 12759 });
+    expect(read({ subject: 'We received your check deposit', body: 'We received your check deposit Account (...2222) Received February 28, 2026 10:10 AM ET Amount $2,049.71 Review account' }))
+      .toMatchObject({ rule: 'check_deposit', account: '2222', cents: 204971, date: '2026-02-28', confirms: false });
+  });
+
+  it('knows the bank emails that cannot move money, without the model', () => {
+    expect(readBankEmail({ from: 'Chase <offers@mcmap.chase.com>', subject: 'A new card for you', body: 'Card ending in 1111' }, '2026-10-01')).toMatchObject({ rule: 'offer', kind: 'notice' });
+    expect(readBankEmail({ from: 'Chase <no.reply.alerts@chase.com>', subject: 'Earn more', body: 'Get a $200 bonus.' }, '2026-10-01')).toMatchObject({ rule: 'names_no_account', kind: 'notice' });
+    expect(readBankEmail({ from: 'Chase <no.reply.alerts@chase.com>', subject: 'Your card had a charge', body: 'A charge of $19.99 on your card ending in 4945.' }, '2026-10-01')).toBeNull();
+    expect(readBankEmail({ from: 'Other Bank <alerts@otherbank.com>', subject: 'Earn more', body: 'Get a bonus.' }, '2026-10-01')).toBeNull();
+  });
+
+  it('leaves an email no rule knows, or a template that changed, for the model', () => {
+    expect(read({ subject: 'Your offers are expiring', body: 'Earn more points' })).toBeNull();
+    expect(read({ subject: 'You made a $5.00 transaction with X', body: 'A new layout with no labels' })).toBeNull();
+  });
+});
+
+describe('the ledger built from the readings', () => {
+  const ids = new Map([['1111', 'card1'], ['2222', 'chk'], ['3333', 'card3'], ['4444', 'card4'], ['5555', 'mort'], ['6666', 'sav']]);
+  const R = (id: string, e: { subject: string; body: string }, day?: string) => ({ gmailId: id, reading: read(e, day) });
+
+  function oneMonth() {
+    return [
+      R('a1', EMAILS.cardPurchase), R('a2', EMAILS.debit), R('a3', EMAILS.deposit), R('a4', EMAILS.scheduled),
+      R('a5', EMAILS.scheduled4444), R('a6', EMAILS.received), R('a7', EMAILS.sentLender), R('a8', EMAILS.mortgage, '2026-10-06'),
+      R('s1', summary('2222', 'Oct 2, 2026', '3,000.00', [['Withdrawal', '210.00']], [['Direct Deposit', '1,500.00']])),
+      R('s2', summary('2222', 'Oct 3, 2026', '2,987.66', [['Debit Card', '12.34']], [])),
+      R('s3', summary('2222', 'Oct 4, 2026', '2,907.66', [['Withdrawal', '80.00']], [])),
+      R('s4', summary('2222', 'Oct 5, 2026', '1,207.66', [['Withdrawal', '700.00'], ['Withdrawal', '1,000.00']], [])),
+      R('s5', summary('6666', 'Oct 5, 2026', '9,000.00', [], [['Deposit', '1,000.00']])),
+      R('s6', summary('2222', 'Oct 6, 2026', '1,132.66', [['Chase QuickPay Debit', '75.00']], [])),
+    ];
+  }
+
+  it('makes one row per movement of money, and every day matches the bank', () => {
+    const plan = planBankLedger(oneMonth(), [], ids);
+    const rows = plan.rows.map((r: any) => [r.transaction_date, r.tx_type, r.account_id, r.counter_account_id, r.amount_cents, r.status]);
+    expect(rows).toEqual(expect.arrayContaining([
+      ['2026-10-02', 'purchase', 'card1', null, 4510, 'confirmed'],
+      ['2026-10-02', 'transfer', 'chk', 'card3', 21000, 'confirmed'],
+      ['2026-10-02', 'deposit', 'chk', null, -150000, 'confirmed'],
+      ['2026-10-03', 'purchase', 'chk', null, 1234, 'confirmed'],
+      ['2026-10-04', 'transfer', 'chk', 'card4', 8000, 'confirmed'],
+      ['2026-10-05', 'transfer', 'chk', 'mort', 70000, 'confirmed'],
+      ['2026-10-05', 'transfer', 'chk', 'sav', 100000, 'confirmed'],
+      ['2026-10-06', 'purchase', 'chk', null, 7500, 'review'],
+    ]));
+    expect(plan.rows).toHaveLength(8);
+    expect(plan.rows.find((r: any) => r.amount_cents === 7500).notes).toBe(TAG_UNNAMED_LINE);
+    const days = bankDayCheck(plan.summaries, plan.rows, ids);
+    expect(days.filter((d: any) => !d.matches)).toEqual([]);
+  });
+
+  it('gives the same rows whatever order the emails come in', () => {
+    const key = (p: any) => p.rows.map((r: any) => `${r.id}|${r.transaction_date}|${r.account_id}|${r.counter_account_id}|${r.amount_cents}|${r.status}`).sort();
+    expect(key(planBankLedger(oneMonth().reverse(), [], ids))).toEqual(key(planBankLedger(oneMonth(), [], ids)));
+  });
+
+  it('a row kept by hand takes its line, so the line is not recorded twice', () => {
+    const hand = { id: 'h1', gmail_message_id: null, account_id: 'chk', counter_account_id: null, amount_cents: 7500, transaction_date: '2026-10-06', status: 'confirmed', user_overridden: 1 };
+    const plan = planBankLedger(oneMonth(), [hand], ids);
+    expect(plan.rows.some((r: any) => r.amount_cents === 7500)).toBe(false);
+    expect(bankDayCheck(plan.summaries, [...plan.rows, hand], ids).every((d: any) => d.matches)).toBe(true);
+  });
+
+  it('a card charge that posts for another sum (a tip) is one row at the bank\'s sum', () => {
+    const debit = { subject: 'Your debit card transaction of $40.00 from account ending in (…2222)', body: 'Transaction alert You made a debit card transaction of $40.00 with RIDE CO Account ending in (...2222) Made on Oct 6, 2026 at 1:39 PM ET Description RIDE CO Amount $40.00' };
+    const plan = planBankLedger([R('d1', debit), R('s1', summary('2222', 'Oct 7, 2026', '1.00', [['Debit Card', '46.00']], []))], [], ids);
+    expect(plan.rows).toHaveLength(1);
+    expect(plan.rows[0]).toMatchObject({ account_id: 'chk', amount_cents: 4600, transaction_date: '2026-10-07', merchant: 'RIDE CO', status: 'confirmed' });
+    expect(plan.rows[0].notes).toBe('[alert said 40.00; the bank posted 46.00]');
+  });
+
+  it('a card payment no summary covers comes from the account every other one came from', () => {
+    const early = { subject: 'Your credit card payment is scheduled', body: 'Payment scheduled Here are the details of your payment: Account Prime Visa(...3333) Amount $50.00 Payment authorized on Sep 1, 2026 Effective date Sep 1, 2026 If you' };
+    const plan = planBankLedger([...oneMonth(), R('e1', early)], [], ids);
+    expect(plan.rows.find((r: any) => r.id === 'rule:e1')).toMatchObject({ tx_type: 'transfer', account_id: 'chk', counter_account_id: 'card3', amount_cents: 5000, status: 'confirmed' });
+  });
+
+  it('a day the ledger does not explain is named with what is off', () => {
+    const plan = planBankLedger(oneMonth(), [], ids);
+    const without = plan.rows.filter((r: any) => r.amount_cents !== 1234);
+    const off = bankDayCheck(plan.summaries, without, ids).filter((d: any) => !d.matches);
+    expect(off).toEqual([expect.objectContaining({ date: '2026-10-03', bankCents: -1234, ledgerCents: 0 })]);
+  });
+});

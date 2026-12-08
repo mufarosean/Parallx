@@ -70,6 +70,7 @@
       { "id": "budget.openImportExport",  "title": "Open Import / Export",     "category": "Budget",
         "aiInvocable": true, "aiDescription": "Open the Budget import / export view." },
       { "id": "budget.sync",              "title": "Sync Now",                 "category": "Budget" },
+      { "id": "budget.rereadBankEmails",  "title": "Reread Bank Emails…", "category": "Budget" },
       { "id": "budget.reprocessHistory",  "title": "Reprocess History…", "category": "Budget",
         "aiInvocable": true, "aiDescription": "Reapply categorization rules to the full transaction history." },
       { "id": "budget.exportCsv",         "title": "Export Transactions to CSV", "category": "Budget",

@@ -65,6 +65,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `budget.openSyncLog` | Open Sync Log | budget | Budget |  |  |
 | `budget.openTransactions` | Open Transactions | budget | Budget |  |  |
 | `budget.reprocessHistory` | Reprocess History… | budget | Budget |  |  |
+| `budget.rereadBankEmails` | Reread Bank Emails… | budget | Budget |  |  |
 | `budget.sync` | Sync Now | budget | Budget |  |  |
 | `canvas.deletePage` | Canvas: Delete Page | canvas |  |  |  |
 | `canvas.deletePageForever` | Canvas: Delete Page Forever… | canvas |  |  |  |

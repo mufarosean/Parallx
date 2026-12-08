@@ -19,6 +19,9 @@ import { drawerField, keysBack } from './drawer.js';
 import { normalizeMerchant, loadPastChoices, pastChoicesFor, pastChoicesPrompt, PAST_CHOICE_MODEL } from './past-choices.js';
 import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterCompanion } from './companion.js';
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
+import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
+import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
+import { rebuildBankLedger, bankDaysForAccount, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
 // ─── Module-level state ────────────────────────────────────────────────────
@@ -1987,10 +1990,14 @@ const TX_NOTE_TAG = new RegExp([
   String.raw`\[date read as [^\]\n]{1,40}\]`,
   String.raw`\[transfer: account it came from not named\]`,
   String.raw`\[account: not named in the email\]`,
+  String.raw`\[from the daily summary: no alert named it\]`, String.raw`\[read by the model: no rule for this email\]`,
+  String.raw`\[amount: not in the email\]`, String.raw`\[not in the bank's daily summary\]`,
+  String.raw`\[alert said \d+\.\d{2}; the bank posted \d+\.\d{2}\]`,
 ].join('|'), 'g');
 // Written by ledger-import.js; once the editor names the account, the tag no longer holds.
 const TX_TAG_NO_FROM = '[transfer: account it came from not named]';
 const TX_TAG_NO_ACCOUNT = '[account: not named in the email]';
+const TX_TAG_MODEL_READ = '[read by the model: no rule for this email]';
 function splitTxNotes(notes) {
   const text = String(notes || '');
   const tags = text.match(TX_NOTE_TAG) || [];
@@ -2423,6 +2430,10 @@ function reviewReason(r) {
   if (notes.includes(TX_TAG_NO_ACCOUNT)) {
     return { tag: 'Which account?', why: 'The email did not name the account, and it could not be told which of yours it is. Open it and choose the account.' };
   }
+  if (notes.includes(TAG_UNNAMED_LINE)) return { tag: 'What was this?', why: "Your bank's daily summary lists this, but no alert said what it was. Open it and say what it was." };
+  if (notes.includes(TAG_NO_AMOUNT)) return { tag: 'How much?', why: "The bank's alert named the charge but not its amount. Open it and enter the amount." };
+  if (notes.includes(TAG_NOT_IN_SUMMARY)) return { tag: 'Not at the bank', why: "An alert reported this, but the bank's daily summaries never listed it. It may have been declined or cancelled." };
+  if (notes.includes(TX_TAG_MODEL_READ)) return { tag: 'Read by the AI', why: 'No rule reads this kind of email, so the AI read it. Check it before it is counted.' };
   if (r.ai_confidence === 'low') {
     return { tag: 'AI unsure', why: 'The AI was not sure what this is, so it was not counted yet.' };
   }
@@ -5146,6 +5157,23 @@ function renderRulesSection(body, api) {
 
 // ─── Section: Reconcile ────────────────────────────────────────────────────
 
+/**
+ * The bank's day check: on each day a daily summary covers, does this
+ * account's ledger move by what the bank says moved? Each day that does not
+ * is named with the amount it is off, newest first.
+ */
+function drawBankDays(api, wrap, days) {
+  if (days.length === 0) return;
+  api.ui.createSectionLabel(wrap, "The bank's daily summaries");
+  const off = days.filter((d) => !d.matches);
+  api.ui.createBlock(wrap, 'p', { className: 'budget-editor-blurb', text: `${days.length - off.length} of ${days.length} days match the bank.` + (off.length ? ' Each day below is off by the amount shown.' : '') });
+  if (off.length === 0) return;
+  const list = api.ui.createBlock(wrap, 'ul', {});
+  for (const d of off.slice().reverse()) {
+    api.ui.createBlock(list, 'li', { text: `${shortDate(d.date)}: off ${fmtMoney(Math.abs(d.bankCents - d.ledgerCents))} (the bank: ${fmtMoney(d.bankCents)}, the ledger: ${fmtMoney(d.ledgerCents)})` });
+  }
+}
+
 // `params.account`: the account the address names (none: the first); `keep` hears each one chosen.
 function renderReconcileSection(body, api, params, keep, report = placeReporter()) {
   let selectedAccountId = (params && params.account) || null;
@@ -5157,6 +5185,7 @@ function renderReconcileSection(body, api, params, keep, report = placeReporter(
   body.appendChild(toolbar);
 
   const summary = document.createElement('div'); summary.className = 'budget-cards'; body.appendChild(summary);
+  const daysWrap = api.ui.createBlock(body, 'div', { className: 'budget-section' });
   const formWrap = document.createElement('div'); formWrap.className = 'budget-section'; body.appendChild(formWrap);
   const historyWrap = document.createElement('div'); historyWrap.className = 'budget-section'; body.appendChild(historyWrap);
 
@@ -5179,7 +5208,7 @@ function renderReconcileSection(body, api, params, keep, report = placeReporter(
 
   async function refresh() {
     if (!alive) return;
-    summary.innerHTML = ''; formWrap.innerHTML = ''; historyWrap.innerHTML = '';
+    summary.innerHTML = ''; daysWrap.replaceChildren(); formWrap.innerHTML = ''; historyWrap.innerHTML = '';
 
     const accounts = await loadAccounts();
     if (accounts.length === 0) {
@@ -5220,6 +5249,7 @@ function renderReconcileSection(body, api, params, keep, report = placeReporter(
       const off = Number(latestSnap.balance_cents) - derived;
       summary.appendChild(makeCard('Snapshot vs derived', fmtMoney(off), Math.abs(off) < 100 ? 'Within $1' : 'Worth a look'));
     }
+    drawBankDays(api, daysWrap, await bankDaysForAccount(db, selectedAccountId));
 
     // Form
     const h = document.createElement('h3'); h.textContent = 'Mark reconciled'; formWrap.appendChild(h);
@@ -6653,16 +6683,6 @@ async function evalBudgetStatus(monthKey) {
 // makes Ollama load the model again at each switch between the two, and the
 // chat's size (the one the model is loaded at) fits an email's prompt and
 // reasoning with room to spare.
-const BUDGET_GMAIL_HARD_PAGE_LIMIT = 50;
-/** The most emails asked for in one page (see the sync). */
-const BUDGET_GMAIL_PAGE_MAX = 30;
-/** Waits before asking Gmail for a page again after it said "too fast": its window is a minute, so never less. */
-const BUDGET_GMAIL_RATE_WAITS_MS = [65_000, 65_000, 90_000, 120_000, 120_000];
-/** Gmail's "too fast" in an error's text: a 429, or a 403 for a rate or quota limit (not a 403 for access). */
-function isGmailRateLimitText(text) {
-  return /\b429\b|rateLimitExceeded|userRateLimitExceeded|RESOURCE_EXHAUSTED|Quota exceeded/i.test(String(text || ''));
-}
-function budgetSleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 const BUDGET_DEFAULT_GMAIL_QUERY = 'from:chase.com';
 // Captured raw output of the first parse failure per run so we can surface
 // actionable diagnostics instead of silently classifying as "other".
@@ -6973,87 +6993,6 @@ function normalizeSyncCursorDate(value) {
   return new Date(t).toISOString();
 }
 
-// Clamp one Gmail page/batch to Gmail's 1..500 API range; default 100.
-function clampSyncMax(n) {
-  const v = Math.floor(Number(n));
-  if (!Number.isFinite(v)) return 100;
-  return Math.max(1, Math.min(500, v));
-}
-
-function readToolText(result) {
-  if (typeof result?.content === 'string') return result.content;
-  if (Array.isArray(result?.content)) {
-    const first = result.content[0];
-    if (typeof first?.text === 'string') return first.text;
-  }
-  return '{"messages":[]}';
-}
-
-function parseGmailListResult(result) {
-  const payload = readToolText(result);
-  let parsed;
-  try { parsed = JSON.parse(payload); } catch (e) {
-    throw new Error('Gmail MCP returned non-JSON payload: ' + (e instanceof Error ? e.message : String(e)));
-  }
-  const messages = Array.isArray(parsed)
-    ? parsed
-    : (Array.isArray(parsed?.messages) ? parsed.messages : []);
-  return {
-    messages,
-    nextPageToken: (typeof parsed?.nextPageToken === 'string' && parsed.nextPageToken)
-      ? parsed.nextPageToken
-      : null,
-  };
-}
-
-async function fetchBudgetGmailMessages(api, toolName, baseArgs, opts = {}) {
-  const pageSize = clampSyncMax(baseArgs?.max ?? 100);
-  const hardPageLimit = Math.max(1, Math.min(200, Number(opts.hardPageLimit) || BUDGET_GMAIL_HARD_PAGE_LIMIT));
-  const messages = [];
-  const seenIds = new Set();
-  let nextPageToken = null;
-  let pageCount = 0;
-
-  while (pageCount < hardPageLimit) {
-    pageCount++;
-    const pageArgs = { ...baseArgs, max: pageSize };
-    if (nextPageToken) pageArgs.page_token = nextPageToken;
-
-    // Gmail can still say "too fast" (6,000 units per user a minute). Then
-    // this page is asked for again once the minute has passed.
-    let result;
-    for (let tries = 0; ; tries++) {
-      result = await api.mcp.invokeTool(toolName, pageArgs);
-      if (!(result && result.isError)) break;
-      const text = readToolText(result) || 'unknown';
-      const waitMs = BUDGET_GMAIL_RATE_WAITS_MS[tries];
-      if (!isGmailRateLimitText(text) || waitMs === undefined) throw new Error(`Gmail MCP error: ${text}`);
-      await opts.onWait?.(waitMs, pageCount);
-      await (opts.sleep ?? budgetSleep)(waitMs);
-    }
-
-    const page = parseGmailListResult(result);
-    let newInPage = 0;
-    for (const msg of page.messages) {
-      if (!msg || !msg.id || seenIds.has(msg.id)) continue;
-      seenIds.add(msg.id);
-      messages.push(msg);
-      newInPage++;
-    }
-
-    await opts.onPage?.(pageCount, page.messages.length);
-    nextPageToken = page.nextPageToken;
-    if (!nextPageToken || page.messages.length === 0 || newInPage === 0) break;
-  }
-
-  messages.sort((a, b) => String(a.receivedAt || '').localeCompare(String(b.receivedAt || '')));
-  return {
-    messages,
-    pageCount,
-    pageSize,
-    hitSafetyBelt: Boolean(nextPageToken) && pageCount >= hardPageLimit,
-  };
-}
 
 async function syncLog(runId, level, stage, message, msgId) {
   try {
@@ -7092,6 +7031,50 @@ async function computeSettledCursor() {
 // separate `preferredModelId` (dropped in M80) so there is one AI surface and
 // no second Ollama slot contending with chat. Falls back to the first installed
 // model when the chat hasn't selected one yet.
+/**
+ * A category for a purchase the bank's rules made, found as the sync finds
+ * one: your rules, then your past picks, then the AI (shown your past picks).
+ */
+async function budgetCategorizer(api, modelId) {
+  const categoryRows = await db.all(`SELECT id, name FROM categories WHERE archived=0 AND kind='expense' ORDER BY sort_order`);
+  const names = categoryRows.map((r) => r.name);
+  const byName = new Map(categoryRows.map((r) => [String(r.name).toLowerCase(), r.id]));
+  const [rules, past] = [await loadActiveRules(), await loadPastChoices(db)];
+  return async (merchant) => {
+    const rule = await applyRules(merchant, rules);
+    if (rule) return { categoryId: rule.categoryId, model: 'rule:' + rule.ruleId, source: 'rule', ruleId: rule.ruleId };
+    const mine = pastChoicesFor(past, merchant);
+    if (mine.direct) return { categoryId: mine.direct.categoryId, model: PAST_CHOICE_MODEL, source: 'rule' };
+    const picked = names.length ? await aiStage3(api, modelId, { merchant, amount: '' }, names, mine.lines).catch(() => null) : null;
+    const id = picked && byName.get(picked.toLowerCase());
+    return id ? { categoryId: id, model: modelId, source: 'ai' } : null;
+  };
+}
+
+/** The Gmail tool the sync reads with (list_emails, or list_unread on an older server), or null when it is not connected. */
+async function budgetGmailTool(api) {
+  const serverId = api.workspace.getConfiguration('budget').get('gmailMcpServerId', 'gmail');
+  const tools = await api.mcp.listTools();
+  return [`mcp__${serverId}__list_emails`, `mcp__${serverId}__list_unread`].find((n) => Array.isArray(tools) && tools.some((t) => t.name === n)) || null;
+}
+
+/** Reread the bank's emails by rule (bank-reread.js): `apply` false compares, true replaces. */
+async function budgetRereadBankEmails(api, { apply = false } = {}) {
+  const cfg = api.workspace.getConfiguration('budget');
+  const toolName = await budgetGmailTool(api);
+  if (!toolName) throw new Error('The Gmail tool is not connected. Open Settings, MCP Servers, and connect Gmail.');
+  const query = cfg.get('gmailQuery', BUDGET_DEFAULT_GMAIL_QUERY);
+  const fetchAll = async (since) => (await fetchBudgetGmailMessages(api, toolName,
+    { since: since || undefined, max: BUDGET_GMAIL_PAGE_MAX, read_state: 'all', query, include_body: true }, { hardPageLimit: 200 })).messages;
+  const result = await rereadBankEmails(db, {
+    fetchAll, localDay: isoLocalDate, upsertAccount, apply,
+    categorize: apply ? await budgetCategorizer(api, await pickModelId(api)) : null,
+    accountKindOf: async (id) => (await db.get('SELECT kind FROM accounts WHERE id=?', [id]))?.kind || 'other',
+  });
+  if (apply) notifyLedgerChanged();
+  return result;
+}
+
 async function pickModelId(api) {
   const active = (api.lm && typeof api.lm.getActiveModel === 'function')
     ? api.lm.getActiveModel()
@@ -7145,16 +7128,8 @@ async function budgetSync(api, opts = {}) {
   try {
     const cfg = api.workspace.getConfiguration('budget');
     const serverId = cfg.get('gmailMcpServerId', 'gmail');
-    // M81 rename: list_unread → list_emails. Prefer the new name; fall back to
-    // the legacy name when the server hasn't been rebuilt yet.
-    const newToolName = `mcp__${serverId}__list_emails`;
-    const legacyToolName = `mcp__${serverId}__list_unread`;
-    const available = await api.mcp.listTools();
-    const has = (n) => Array.isArray(available) && available.some(t => t.name === n);
-    const toolName = has(newToolName) ? newToolName : (has(legacyToolName) ? legacyToolName : null);
-    if (!toolName) {
-      throw new Error(`Gmail MCP tool '${newToolName}' is not connected. Open Settings → MCP Servers and connect '${serverId}'.`);
-    }
+    const toolName = await budgetGmailTool(api);
+    if (!toolName) throw new Error(`Gmail MCP tool 'mcp__${serverId}__list_emails' is not connected. Open Settings → MCP Servers and connect '${serverId}'.`);
 
     const lastSyncedAt = await getSyncStateValue('last_synced_at');
     // First-sync window floor: an explicit start date wins over the relative
@@ -7229,6 +7204,8 @@ async function budgetSync(api, opts = {}) {
     // Cache active rules — applied BEFORE AI categorization (deterministic > probabilistic).
     const activeRules = await loadActiveRules();
     const pastChoices = await loadPastChoices(db); // your own hand-set rows, checked before the AI
+    const categorize = await budgetCategorizer(api, modelId);
+    let readByRule = 0;
     let newestSeenIso = sinceIso;
     let newestSeenId = null;
 
@@ -7253,6 +7230,10 @@ async function budgetSync(api, opts = {}) {
         });
         continue;
       }
+      // The bank's own templates are read by rule, never by the model; the
+      // ledger is built from every reading once the emails are in.
+      const reading = readBankEmail(msg, isoLocalDate(msg.receivedAt));
+      if (reading) { await recordRuleReading(db, msg, reading, msg.body || null); readByRule++; continue; }
       _emitSync({
         kind: 'progress',
         runId,
@@ -7285,11 +7266,11 @@ async function budgetSync(api, opts = {}) {
       _emitSync({ kind: 'progress', runId, stage: 'classified', detail: { processed: processedCount, total: totalMessages, subject: msg.subject || '', from: msg.from || '', taken: cls.malformed ? 'unreadable' : cls.is_transaction ? 'a transaction' : cls.is_balance ? 'a balance' : 'something else (not a transaction or a balance)' } });
 
       await db.run(
-        `INSERT INTO email_imports (gmail_message_id, received_at, raw_subject, raw_snippet, is_transaction, is_balance, classifier_model, processed_at, malformed)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO email_imports (gmail_message_id, received_at, raw_subject, raw_snippet, is_transaction, is_balance, classifier_model, processed_at, malformed, body_text)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
         [msg.id, msg.receivedAt || new Date().toISOString(), msg.subject || null, msg.snippet || null,
          cls.is_transaction ? 1 : 0, cls.is_balance ? 1 : 0, modelId, new Date().toISOString(),
-         cls.malformed ? 1 : 0],
+         cls.malformed ? 1 : 0, msg.body || null],
       );
 
       // Stage 2 — extract transaction(s)
@@ -7410,7 +7391,8 @@ async function budgetSync(api, opts = {}) {
             // with no payee, the same account does.
             const dupe = await findImportDuplicate(db, cents, item.merchant, item.transaction_date, accountId, txType === 'transfer' ? { counterId: placed.counterId } : null);
             if (dupe) counts.duplicates++;
-            const insertStatus = (item.confidence === 'low' || crossFail || dupe || placed.review) ? 'review' : 'confirmed';
+            // No rule reads this email, so what the model read waits for a look before it counts.
+            const insertStatus = 'review';
             const reasons = [];
             if (item.date_misread) reasons.push('[date read as ' + item.date_misread + ']');
             if (crossFail) {
@@ -7418,7 +7400,7 @@ async function budgetSync(api, opts = {}) {
                 + ', amount=' + (modelCents/100).toFixed(2) + (externalTransfer ? ', payee looks external' : '') + ']');
             }
             if (dupe) reasons.push('[possible duplicate of ' + dupe.id + ']');
-            reasons.push(...placed.tags);
+            reasons.push(...placed.tags, TX_TAG_MODEL_READ);
             const crossNote = reasons.length ? reasons.join(' ') : null;
             await db.run(
               `INSERT INTO transactions (id, gmail_message_id, merchant, amount_cents, card_last_four, transaction_date,
@@ -7479,6 +7461,12 @@ async function budgetSync(api, opts = {}) {
         }
       }
 
+    }
+
+    if (readByRule > 0) {
+      const built = await rebuildBankLedger(db, { upsertAccount, categorize, accountKindOf: async (id) => (await db.get('SELECT kind FROM accounts WHERE id=?', [id]))?.kind || 'other' });
+      counts.confirmed += built.added - built.addedReview; counts.review += built.addedReview;
+      await syncLog(runId, 'info', 'rules', `Read ${readByRule} bank email(s) by rule; the ledger's rule-made rows: ${built.rows} (${built.added} new, ${built.removed} removed)`);
     }
 
     // Recurring detection — runs after every sync; cheap (no LLM).
@@ -8465,6 +8453,18 @@ export async function activate(api, context) {
   }));
 
   // 1b) Reprocess history — backfill tx_type / account_id on legacy rows.
+  _disposables.push(api.commands.registerCommand('budget.rereadBankEmails', async () => {
+    // Read first, compare, and replace only when asked: the ledger is his.
+    try {
+      const c = await budgetRereadBankEmails(api, { apply: false });
+      if (!(await api.window.showConfirmModal({ message: 'Replace the rows read from your bank emails?', confirmLabel: 'Replace',
+        detail: `The rules read ${c.readByRule} of your bank emails. On ${c.daysTotal} days the bank's daily summary can be checked: the ledger matches it on ${c.daysMatchingNow} today, and on ${c.daysMatchingAfter} after the reread. Rows: ${c.rowsNow} today, ${c.rowsAfter} after. Rows you edited stay as they are.` }))) return;
+      const r = await budgetRereadBankEmails(api, { apply: true });
+      await api.window?.showInformationMessage?.(`Reread: the ledger matches the bank on ${r.daysMatchingAfter} of ${r.daysTotal} days.`);
+    } catch (err) {
+      await api.window?.showErrorMessage?.(`Reread failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }));
   _disposables.push(api.commands.registerCommand('budget.reprocessHistory', async () => {
     // The "…" promises a dialog: say what it changes before it changes it.
     const ok = await api.window.showConfirmModal({
@@ -8974,6 +8974,7 @@ export async function deactivate() {
 // Pure helpers (no api/db/DOM dependency) are re-exported so they can be
 // imported by vitest. The blob-URL loader ignores extra named exports.
 export const __testables = {
+  rereadBankEmails: budgetRereadBankEmails,
   computeMonthPlan,
   planScope,
   reviewReason,
