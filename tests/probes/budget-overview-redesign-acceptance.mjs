@@ -310,20 +310,25 @@ const blocks = (patterns, { flags = 'i' } = {}) => page.evaluate(({ patterns, fl
 /** A block widened to the smallest ancestor that also matches `also`: a card is the name plus its figures. */
 const cardOf = (patterns) => blocks(patterns);
 /** Presses (mouse) the visible control in the page whose name matches `re`; resolves its name or null. */
-async function pressControl(re, { scope = '.editor-pane-container', within = null, button = 'left' } = {}) {
-  const at = await page.evaluate(({ re, scope, within }) => {
+async function pressControl(re, { scope = '.editor-pane-container', within = null, button = 'left', menuOnly = false } = {}) {
+  const at = await page.evaluate(({ re, scope, within, menuOnly }) => {
     const rx = new RegExp(re, 'i');
     const nameOf = (e) => (e.getAttribute('aria-label') || e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+    const SEL = menuOnly ? '[role="menuitem"], [role="menu"] button, [role="menu"] [role="button"]' : 'button, a, [role="button"], [role="tab"], [role="link"], [role="menuitem"]';
     let roots = [...document.querySelectorAll(scope)].filter((x) => x.getClientRects().length);
     if (within) {
       const wr = new RegExp(within, 'i');
       const all = roots.flatMap((p) => [...p.querySelectorAll('*')]).filter((el) => el.getClientRects().length && wr.test((el.innerText ?? '').replace(/\s+/g, ' ')) && /\$\d/.test(el.innerText ?? ''));
-      roots = all.filter((el) => !all.some((o) => o !== el && el.contains(o)));
+      const minimal = all.filter((el) => !all.some((o) => o !== el && el.contains(o)));
+      // The payee's row: from the smallest block naming it, up to the nearest ancestor holding exactly one
+      // matching control (one with more is the list, and its first control would be another row's).
+      const matching = (el) => [...el.querySelectorAll(SEL)].filter((x) => x.getClientRects().length && rx.test(nameOf(x)));
+      roots = minimal.map((el) => { let a = el; while (a && matching(a).length === 0) a = a.parentElement; return a && matching(a).length === 1 ? a : null; }).filter(Boolean);
     }
-    const e = roots.flatMap((p) => [...p.querySelectorAll('button, a, [role="button"], [role="tab"], [role="link"], [role="menuitem"]')]).find((x) => x.getClientRects().length && rx.test(nameOf(x)));
+    const e = roots.flatMap((p) => [...p.querySelectorAll(SEL)]).find((x) => x.getClientRects().length && rx.test(nameOf(x)));
     if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, name: nameOf(e), focusable: e.tabIndex >= 0 && !e.disabled };
-  }, { re, scope, within });
+  }, { re, scope, within, menuOnly });
   if (!at) return null;
   await page.mouse.click(at.x, at.y, { button }); await wait(1_500);
   return at;
@@ -334,12 +339,12 @@ async function notASubscription(payee) {
   if (direct) { await confirmIfAsked(); return { via: 'row button', ...direct }; }
   // A menu on the row: its "more" button, or a right-click.
   const more = await pressControl('more|actions|options|⋯|…', { within: payee });
-  let item = more ? await pressControl('^not a subscription', { scope: 'body' }) : null;
+  let item = more ? await pressControl('^not a subscription', { scope: 'body', menuOnly: true }) : null;
   if (!item) {
     const row = (await blocks([esc(payee), '\\$\\d']))[0];
     if (row) {
       const at = await page.evaluate((p) => { const els = [...document.querySelectorAll('.editor-pane-container *')].filter((e) => e.getClientRects().length && (e.innerText ?? '').includes(p) && /\$\d/.test(e.innerText ?? '')); const m = els.filter((e) => !els.some((o) => o !== e && e.contains(o)))[0]; if (!m) return null; const r = m.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 }; }, payee);
-      if (at) { await page.mouse.click(at.x, at.y, { button: 'right' }); await wait(800); item = await pressControl('^not a subscription', { scope: 'body' }); }
+      if (at) { await page.mouse.click(at.x, at.y, { button: 'right' }); await wait(800); item = await pressControl('^not a subscription', { scope: 'body', menuOnly: true }); }
     }
   }
   if (item) { await confirmIfAsked(); return { via: more ? 'row menu' : 'right-click menu', ...item, focusable: !!(more?.focusable ?? item.focusable) }; }
