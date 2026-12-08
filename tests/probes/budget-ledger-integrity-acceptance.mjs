@@ -21,6 +21,10 @@
 //      amount_cents, a date within 2 days and (a) the same normalised merchant
 //      ("SQ *BLUE BOTTLE #123" = "Blue Bottle"), rows from the SAME email
 //      included, or (b) with no merchant, the same account. Nothing deleted.
+//      U1/U3 changed 2026-12-07 by the verifier: the first row may be 'review' as
+//      well as 'confirmed', because the owner's decision "Budget reads bank
+//      emails by rule" (docs/MASTER_LIST.md, point 5) sends every model-read
+//      row to Review; the second row must still be in review naming the first.
 //   T. Transfers name both accounts: the extract schema gains from_last_four and
 //      to_last_four (nullable strings); transactions.counter_account_id (migration
 //      budget_019_*.sql); a transfer is account_id = from, counter_account_id =
@@ -230,15 +234,16 @@ check('[setup] the real sync ran through to the end with the scripted model (ok,
 // ── U. Duplicates ──
 {
   const a = one('e07'); const b = one('e08');
-  check('U1 "SQ *BLUE BOTTLE #123" $4.50 a day after "Blue Bottle" $4.50 on the same card goes to review, notes "[possible duplicate of <the Blue Bottle row>]"',
-    !!a && a.status === 'confirmed' && b?.status === 'review' && notesHas(b, `[possible duplicate of ${a.id}]`), { first: brief(a), second: brief(b) });
+  // The first row may wait in Review: the owner's bank-rules decision (MASTER_LIST point 5) sends model-read rows there.
+  check('U1 "SQ *BLUE BOTTLE #123" $4.50 a day after "Blue Bottle" $4.50 on the same card goes to review, notes "[possible duplicate of <the Blue Bottle row>]"; the Blue Bottle row stays (confirmed, or review as a model-read row) and is not itself marked a duplicate',
+    !!a && (a.status === 'confirmed' || a.status === 'review') && !notesHas(a, '[possible duplicate of') && b?.status === 'review' && notesHas(b, `[possible duplicate of ${a.id}]`), { first: brief(a), second: brief(b) });
   const d = rowsOf('e09');
   const tagged = d.filter((r) => r.status === 'review' && d.some((o) => o.id !== r.id && notesHas(r, `[possible duplicate of ${o.id}]`)));
   check('U2 two identical lines (Corner Deli $12.00, same day) in ONE email: both stored, one of them in review naming the other as its possible duplicate',
     d.length === 2 && tagged.length === 1, d.map(brief));
   const p = one('e10'); const q = one('e11');
-  check('U3 a deposit with no merchant, $1,000 into the same account a day after another: the second goes to review naming the first',
-    !!p && p.status === 'confirmed' && q?.status === 'review' && notesHas(q, `[possible duplicate of ${p.id}]`), { first: brief(p), second: brief(q) });
+  check('U3 a deposit with no merchant, $1,000 into the same account a day after another: the second goes to review naming the first; the first stays (confirmed, or review as a model-read row) and is not itself marked a duplicate',
+    !!p && (p.status === 'confirmed' || p.status === 'review') && !notesHas(p, '[possible duplicate of') && q?.status === 'review' && notesHas(q, `[possible duplicate of ${p.id}]`), { first: brief(p), second: brief(q) });
   const n = sdb.prepare('SELECT COUNT(*) AS n FROM transactions').get().n;
   const want = EMAILS.reduce((s, e) => s + (e.answer.items?.length ?? 0), 0);
   check(`U4 nothing dropped or hidden at import: ${want} items in, ${want} rows, none hidden`, n === want && sdb.prepare("SELECT COUNT(*) AS n FROM transactions WHERE status='hidden'").get().n === 0, { rows: n, want }, { guard: true });
