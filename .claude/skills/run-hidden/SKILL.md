@@ -17,6 +17,10 @@ The app is Electron. Probes in `tests/probes/*.mjs` launch it with Playwright ag
 
 Rebuild after every change to `src/` or `ext/`: the app loads `dist/`.
 
+## Hidden is the default; shown needs his word
+
+With `PARALLX_TEST_MODE=1` the app never shows a window (`electron/main.cjs`; it still paints, so screenshots work). His rule (2026-12-09): "hidden should be default. If you need something unhidden you ask first." `PARALLX_SHOW_WINDOW=1` shows it: set it only after he says yes to that run. Probes written to need a shown window (the Browser's menu-layer and parity probes delete `PARALLX_HIDDEN_PROBE` so a page view reaches the screen) now run hidden; their screen checks need his yes and the flag. Every launch also passes `--mute-audio`.
+
 ## Write a probe
 
 Start from [probe-template.mjs](probe-template.mjs). The pattern every probe follows:

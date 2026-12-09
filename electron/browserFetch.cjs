@@ -166,7 +166,8 @@ function createBrowserFetch({ electron, policy, preflight, options = {} }) {
         doc = await readDocument(wc);
       }
       if (looksLikeChallenge({ status, title: doc.title, html: doc.html })) {
-        if (!interactive) throw _err('BROWSER_CHALLENGE', 'The site asked for a human check that the browser engine could not pass on its own.');
+        // A test run shows no window (main.cjs): the check is not handed to a person there.
+        if (!interactive || require('./probeWindow.cjs').hiddenRun(process.env)) throw _err('BROWSER_CHALLENGE', 'The site asked for a human check that the browser engine could not pass on its own.');
         // Over to the person: the window comes up, they tick the box, the
         // site reloads into the page, and the read goes on.
         try { win.setTitle(INTERACTIVE_TITLE); } catch { /* fake */ }

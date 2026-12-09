@@ -18,6 +18,10 @@
   data, the tools already in the app) makes possible that no product does;
   check the idea against the app's code before recommending it; say what was
   considered and set aside.
+- The app never appears on his screen during a test run (his rule, 2026-12-09:
+  "hidden should be default. If you need something unhidden you ask first").
+  Test mode is hidden by default (`electron/main.cjs`); `PARALLX_SHOW_WINDOW=1`
+  is set only after he says yes to that run.
 - Work moves between Claude Code in the cloud and Claude Code in VS Code on
   the owner's machine. Whichever one picks up next must start from exactly
   where the last one stopped.

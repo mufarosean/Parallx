@@ -179,10 +179,8 @@ const APP_ROOT = process.env.PARALLX_APP_ROOT
     ? path.resolve(process.resourcesPath, '..')
     : path.join(__dirname, '..');
 
-// `PARALLX_HIDDEN_PROBE=1` keeps the window unshown for the life of the
-// process while still painting it, so a screenshot probe can run on a machine
-// someone is working at without a window ever appearing.
-const HIDDEN_PROBE = process.env.PARALLX_HIDDEN_PROBE === '1';
+// A test run never shows a window unless he said yes to it (probeWindow.cjs).
+const HIDDEN_PROBE = require('./probeWindow.cjs').hiddenRun(process.env);
 // `PARALLX_PROBE_BACKGROUND=1` (with the above) leaves the unshown window as
 // Chromium treats the real one while it is minimised or wholly covered: not
 // painting, its timers slowed. For measuring what the app does out of sight.
@@ -757,7 +755,8 @@ async function createWindow() {
   // A plain link (no target) navigates the window itself, which would replace the app: never leave the app's page; open the link as above.
   mainWindow.webContents.on('will-navigate', (e, url) => { try { if (new URL(url).origin === new URL(mainWindow.webContents.getURL()).origin) return; } catch { /* unreadable: stay */ } e.preventDefault(); openLinkOutside(url); });
 
-  if (saved?.isMaximized) {
+  // Maximising shows a window: a hidden run stays hidden.
+  if (saved?.isMaximized && !HIDDEN_PROBE) {
     mainWindow.maximize();
   }
 
