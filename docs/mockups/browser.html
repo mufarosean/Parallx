@@ -316,7 +316,7 @@ const win = ({ act = 3, side = '', tabs = [], pane = '', h = 420, cls = '' }) =>
     <div class="main">${tabs.length ? `<div class="tabs">${tabs.map((t, i) => `<div class="tab ${i === (tabs.on ?? tabs.length - 1) ? 'on' : ''}">${t[0].startsWith('<') ? t[0] : ic(t[0], 13)}${t[1]}${t[2] ?? ''}</div>`).join('')}</div>` : ''}<div class="pane">${pane}</div></div>
   </div></div></div>`;
 };
-const opt = ({ tag, name, pick, mock, get, cost }) => `<div class="opt"><div class="opt-head"><span class="tag">${tag}</span><h3>${name}</h3>${pick ? `<span class="pick">Claude's pick</span>` : ''}</div>${mock}<div class="opt-notes"><div><b>You get.</b> ${get}</div><div><b>It costs.</b> ${cost}</div></div></div>`;
+const opt = ({ tag, name, pick, his, mock, get, cost }) => `<div class="opt"><div class="opt-head"><span class="tag">${tag}</span><h3>${name}</h3>${pick ? `<span class="pick">Claude's pick</span>` : ''}${his ? `<span class="pick" style="background:var(--green-soft);color:var(--green)">Your pick</span>` : ''}</div>${mock}<div class="opt-notes"><div><b>You get.</b> ${get}</div><div><b>It costs.</b> ${cost}</div></div></div>`;
 const put = (id, opts) => { document.getElementById(id).innerHTML = `<div class="stack-lg">${opts.map(opt).join('')}</div>`; };
 const row = (icon, text, cls = '', count = '') => `<div class="row ${cls}">${ic(icon, 13)}<span>${text}</span>${count ? `<span class="c">${count}</span>` : ''}</div>`;
 
@@ -358,9 +358,9 @@ const vside = (pinOn = -1) => `<div class="tiles">${[['C', 1], ['H', 3], ['O', 6
   <div class="newtab">${ic('plus', 13)}New Tab</div>
   <div class="side-l">Bookmarks</div>${row('folder', 'Exam 7', 'i1')}${row('folder', 'Models', 'i1')}`;
 put('m2', [
-  { tag: '2A', name: 'Keep editor tabs, make them look like a browser\'s',
-    mock: win({ h: 340, tabs: Object.assign([['layout-dashboard', 'Dashboard'], [fav('O', 6), 'Ollama', ''], [fav('H', 3), 'Qwen-Image-2.1'], [fav('Y', 4), 'Reggae drums', ic('volume-2', 12)], [fav('C', 1), 'Exam 7 | CAS']], { on: 4 }), pane: oneRow() + sitePage() }),
-    get: 'The smallest change: each site shows its own icon, a spinner while it loads, and a speaker when it plays sound.', cost: 'Sites still share one row with your pages; past six tabs the titles shrink to nothing.' },
+  { tag: '2A', name: 'Keep editor tabs, make them look like a browser\'s', his: true,
+    mock: win({ h: 340, tabs: Object.assign([['layout-dashboard', 'Dashboard'], [fav('O', 6), 'Ollama', ''], [fav('H', 3), 'Qwen-Image-2.1'], [fav('Y', 4), 'Reggae drums', ic('volume-2', 12)], [fav('C', 1), 'Exam 7 | CAS'], ['plus', '']], { on: 4 }), pane: oneRow() + sitePage() }),
+    get: 'The smallest change: each site shows its own icon, a spinner while it loads, and a speaker when it plays sound. New Tab is the + right after the last tab, where Chrome, Edge and Safari put it; Ctrl+T does the same.', cost: 'Sites still share one row with your pages; past six tabs the titles shrink to nothing.' },
   { tag: '2B', name: 'Tabs in the Browser sidebar, with pinned sites and split view', pick: true,
     mock: win({ h: 440, side: `<div class="side-h"><span>Browser</span><span class="ib">${ic('glasses', 13)}</span></div>` + vside(0), tabs: [[fav('C', 1), 'Exam 7 | CAS']], pane: oneRow() + `<div class="splitv"><div>${sitePage()}</div><div>${sitePage('Bornhuetter–Ferguson method', 'en.wikipedia.org')}</div></div>` }),
     get: 'The browser gets a home of its own, laid out as Zen and Arc do: pinned sites as tiles on top, today\'s tabs with full titles below. A split of two sites is kept as one tab, as in Edge and Arc.', cost: 'The sidebar is taken while browsing (Ctrl+S hides it, as in Zen). Open question for later: whether unpinned tabs tidy away after a day, as Safari and Arc offer.' },

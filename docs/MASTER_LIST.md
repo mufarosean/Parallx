@@ -4508,7 +4508,13 @@ macOS guide, Vivaldi help; Arc's help centre refused every fetch).
 - A fix whatever he picks: Bookmarks and Site Settings draw light with
   pale text in the dark theme.
 
-His letters: owed. Nothing here is agreed until he says so.
+His letters (2026-12-09): 2A. His words: "I prefer 2A, 2B eats space by
+adding uncesseary ssidebar. Broswer already ahs sidebard content." He asked
+where New Tab goes, since today it sits in the toolbar between Home and the
+address. Drawn in 2A: a + right after the last tab, as Chrome, Edge and
+Safari place it, and Ctrl+T. The tab row is the core's, so this needs a
+contribution point for a button at the end of the tab row (none exists:
+`editor/title` is only the More Actions menu). Choices 1 and 3: owed.
 
 ### Getting around: one way to move in every tool
 
