@@ -138,6 +138,7 @@ import { createBuiltInActionHandlers } from '../../services/selectionActionHandl
 import { ChatProgrammaticAccess } from './chatProgrammaticAccess.js';
 import type { IChatSelectionAttachment } from '../../services/selectionActionTypes.js';
 import type { IHabitReading } from '../../openclaw/mind/habitDetector.js';
+import { DEFAULT_INDEX_CAP_CHARS } from './tools/memoryTools.js';
 import { habitToWorkflow } from '../../services/workflows/workflowSuggestions.js';
 import { isWorkspaceSealed, SEALED_WORKSPACE_SETTING } from '../../services/sealedWorkspace.js';
 import { createWorkflowSuggestTool } from './tools/workflowTools.js';
@@ -1507,6 +1508,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     // tool stay decoupled from the full service interface.
     const workspaceMemoryAccessor = workspaceMemoryService
       ? {
+          getIndexCapChars: () => unifiedConfigService?.getEffectiveConfig().memory.indexCapChars ?? DEFAULT_INDEX_CAP_CHARS,
           getUserFileRelativePath: () => workspaceMemoryService.getUserFileRelativePath(),
           getDurableMemoryRelativePath: () => workspaceMemoryService.getDurableMemoryRelativePath(),
           getDailyMemoryRelativePath: (date?: Date) => workspaceMemoryService.getDailyMemoryRelativePath(date),

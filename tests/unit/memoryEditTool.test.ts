@@ -248,7 +248,7 @@ describe('memory_write tool (M81 Phase 2)', () => {
     });
   });
 
-  describe('bounded curation (USER.md cap = 1500, MEMORY.md cap = 2500)', () => {
+  describe('bounded curation (USER.md cap = 1500, MEMORY.md cap = the user\'s setting, here 2500)', () => {
     it('rejects USER add when it would exceed 1,500 chars and returns current contents', async () => {
       memory.files.set('.parallx/USER.md', 'x'.repeat(1490));
       const t = createMemoryEditTool(memory);
@@ -260,12 +260,22 @@ describe('memory_write tool (M81 Phase 2)', () => {
       expect(memory.files.get('.parallx/USER.md')).toBe('x'.repeat(1490));
     });
 
-    it('rejects MEMORY add when it would exceed 2,500 chars', async () => {
+    it('rejects MEMORY add when it would exceed the set cap (2,500 chars)', async () => {
       memory.files.set('.parallx/memory/MEMORY.md', 'x'.repeat(2490));
-      const t = createMemoryEditTool(memory);
+      const t = createMemoryEditTool(Object.assign(memory, { getIndexCapChars: () => 2500 }));
       const result = await t.handler({ file: 'MEMORY', action: 'add', entry: 'a long entry that pushes past'.repeat(2) }, noopToken);
       expect(result.isError).toBe(true);
       expect(result.content).toContain('Cannot add');
+    });
+
+    it('with no setting the index holds 20,000 chars: an add the old 2,500 cap refused goes in', async () => {
+      memory.files.set('.parallx/memory/MEMORY.md', 'x'.repeat(2490));
+      const t = createMemoryEditTool(memory);
+      const result = await t.handler({ file: 'MEMORY', action: 'add', entry: 'a long entry that pushes past'.repeat(2) }, noopToken);
+      expect(result.isError).toBeFalsy();
+      memory.files.set('.parallx/memory/MEMORY.md', 'x'.repeat(19_990));
+      const full = await t.handler({ file: 'MEMORY', action: 'add', entry: 'a long entry that pushes past'.repeat(2) }, noopToken);
+      expect(full.isError).toBe(true);
     });
 
     it('allows daily appends past USER/MEMORY caps (daily is unbounded)', async () => {
@@ -447,9 +457,9 @@ describe('memory_write tool (M81 Phase 2)', () => {
       expect(result.content).toContain('`entry`');
     });
 
-    it('returns INDEX-phrased rejection when adding would exceed the 2,500-char cap', async () => {
+    it('returns INDEX-phrased rejection when adding would exceed the set cap (2,500 chars)', async () => {
       // Fill MEMORY.md with index lines until close to the cap.
-      const t = createMemoryEditTool(memory);
+      const t = createMemoryEditTool(Object.assign(memory, { getIndexCapChars: () => 2500 }));
       // Build a fat existing index — pad MEMORY.md to ~2480 chars, all valid index lines.
       const fillerLines: string[] = ['# Memory Index', ''];
       let total = fillerLines.join('\n').length + 1; // +1 for trailing \n

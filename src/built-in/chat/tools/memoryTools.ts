@@ -27,7 +27,13 @@ const DURABLE_MEMORY_PATH = `${MEMORY_ROOT}/MEMORY.md`;
  * are append-only logs, not a curated surface.
  */
 const USER_MEMORY_CAP_CHARS = 1500;
-const DURABLE_MEMORY_CAP_CHARS = 2500;
+/** The MEMORY.md index cap when the user's setting is not available. */
+export const DEFAULT_INDEX_CAP_CHARS = 20_000;
+
+function indexCap(workspaceMemory: IBuiltInToolWorkspaceMemory | undefined): number {
+  const v = workspaceMemory?.getIndexCapChars?.();
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : DEFAULT_INDEX_CAP_CHARS;
+}
 
 /** The user's day (the app's Time Zone): daily memory files are named by it. */
 function formatDate(date: Date): string {
@@ -341,9 +347,9 @@ function isMemoryEditAction(value: unknown): value is MemoryEditAction {
  */
 type MemoryEditBodyFile = 'USER' | 'MEMORY' | 'daily';
 
-function fileCap(file: MemoryEditBodyFile): number | null {
+function fileCap(file: MemoryEditBodyFile, workspaceMemory: IBuiltInToolWorkspaceMemory | undefined): number | null {
   if (file === 'USER') { return USER_MEMORY_CAP_CHARS; }
-  if (file === 'MEMORY') { return DURABLE_MEMORY_CAP_CHARS; }
+  if (file === 'MEMORY') { return indexCap(workspaceMemory); }
   return null; // daily is unbounded — it's an append-only log
 }
 
@@ -531,13 +537,14 @@ export function createMemoryEditTool(
           const currentIndex = await workspaceMemory.readDurableMemory();
           const parsed = await workspaceMemory.parseMemoryIndex();
           const projectedLength = projectIndexLengthAfterAdd(currentIndex, parsed, slug, descriptionRaw);
-          if (projectedLength > DURABLE_MEMORY_CAP_CHARS) {
+          const cap = indexCap(workspaceMemory);
+          if (projectedLength > cap) {
             const indexEntries = parsed.length > 0
               ? parsed.map((e) => `- ${e.slug} — ${e.description}`).join('\n')
               : '(index is empty)';
             return {
               content: [
-                `Cannot add — MEMORY.md INDEX would reach ${projectedLength}/${DURABLE_MEMORY_CAP_CHARS} chars after this write. ` +
+                `Cannot add — MEMORY.md INDEX would reach ${projectedLength}/${cap} chars after this write. ` +
                   'The cap bounds the number of lessons, not their bodies.',
                 '',
                 'Current index entries:',
@@ -601,7 +608,7 @@ export function createMemoryEditTool(
         }
 
         const current = await readFileContent(workspaceMemory, file, date);
-        const cap = fileCap(file);
+        const cap = fileCap(file, workspaceMemory);
         if (cap !== null) {
           // Account for the "\n\n" separator the append will introduce when the
           // file already has content.
@@ -649,7 +656,7 @@ export function createMemoryEditTool(
 
       // Bound check on result. Replace can grow the file; remove always shrinks
       // it so it's safe — but we still guard for symmetry.
-      const cap = fileCap(file);
+      const cap = fileCap(file, workspaceMemory);
       if (cap !== null && next.length > cap) {
         return {
           content: formatBoundedRejection(file, current, cap, next.length - current.length),

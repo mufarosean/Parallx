@@ -136,6 +136,8 @@ export interface IUnifiedMemoryConfig {
   readonly memoryEnabled: boolean;
   /** Whether canonical session transcripts are indexed for explicit transcript recall. */
   readonly transcriptIndexingEnabled: boolean;
+  /** Most characters the memory index (MEMORY.md) may hold; it is in context every turn. */
+  readonly indexCapChars: number;
 }
 
 // ─── Tool Overrides ────────────────────────────────────────────────
@@ -389,6 +391,7 @@ export const DEFAULT_UNIFIED_CONFIG: IUnifiedAIConfig = {
   memory: {
     memoryEnabled: true,
     transcriptIndexingEnabled: false,
+    indexCapChars: 20_000,
   },
   tools: {
     workbenchControlEnabled: false, // ships OFF; user opts in explicitly

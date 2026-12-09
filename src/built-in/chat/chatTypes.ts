@@ -583,6 +583,8 @@ export interface IBuiltInToolCanonicalMemorySearch {
  * contract.
  */
 export interface IBuiltInToolWorkspaceMemory {
+  /** Most characters the MEMORY.md index may hold (the user's setting). */
+  getIndexCapChars?(): number;
   /** Relative path of USER.md (e.g. `.parallx/USER.md`). */
   getUserFileRelativePath(): string;
   /** Relative path of MEMORY.md (e.g. `.parallx/memory/MEMORY.md`). */

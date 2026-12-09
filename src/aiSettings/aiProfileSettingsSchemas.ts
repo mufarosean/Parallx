@@ -199,6 +199,22 @@ const SCHEMAS: readonly IBoundSchema[] = ([
     write: (v) => ({ agent: { maxIterations: v as number } }),
   } as IBoundSchema<number>,
 
+  // ── Memory ──
+  {
+    schema: {
+      key: 'memory.indexCapChars',
+      type: 'number',
+      default: 20_000,
+      scope: 'workspace',
+      description: 'Most characters the AI\'s memory index may hold. The whole index is read on every turn, so a bigger one uses more of the model\'s context.',
+      category: 'Agent',
+      min: 2_500,
+      max: 100_000,
+    },
+    read: (c) => c.memory.indexCapChars,
+    write: (v) => ({ memory: { indexCapChars: v as number } }),
+  } as IBoundSchema<number>,
+
   // ── Tools ──
   {
     schema: {
