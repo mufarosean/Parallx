@@ -4516,6 +4516,40 @@ Safari place it, and Ctrl+T. The tab row is the core's, so this needs a
 contribution point for a button at the end of the tab row (none exists:
 `editor/title` is only the More Actions menu). Choices 1 and 3: owed.
 
+#### Browser look: the next piece (scoped 2026-12-09)
+
+His words: "let's separate Ui updates and look updates form fetaure updates.
+I only have tokens curently for the Ui and look updates Incuding the + button
+change." So the look is one piece, built before any feature below:
+
+- New Tab is a + right after the last tab, shown while a site tab is active;
+  Ctrl+T anywhere. The core gains a generic contribution point for a button
+  at the end of the tab row; the Browser registers its +. The + leaves the
+  toolbar (today between Home and the address).
+- Site tabs (2A): the site's own icon, a spinner while loading, a speaker
+  while playing sound.
+- Above the page: 1A or 1B, his letter owed. 1A also hides the workbench
+  breadcrumb on site tabs (its back and forward duplicate the toolbar's).
+- New tab page: 3A, 3B or 3C, his letter owed.
+- Bookmarks, Site Settings and the other internal pages redrawn in the
+  app's tokens; today they are light with pale text in the dark theme.
+- The Browser sidebar in kit rows and section headers; today tiny icon
+  buttons and small bold labels.
+
+#### Browser features: proposed, not agreed (2026-12-09)
+
+Kept apart from the look, on his word. Proposed by Claude, none agreed:
+the tab menu (Duplicate, Mute, Pin, Move to Split, Reload, Copy Address),
+middle-click opens behind, new tab beside its opener, Ctrl+1..9, link
+dropped on the tab row, tab search, sleeping tabs, download controls,
+saved passwords; and the pull from `docs/BROWSER.md` pass 3, widened:
+page memory (search what you read, by meaning, local), Watch This Page
+(a routine, the model judges the change, the bell tells him), the tab
+lent to the assistant with "Needs you" in the bell, Send To (each tool
+registers: page, database, flashcard, image editor, transcript), ask the
+page or all tabs, highlights kept on sites, read aloud, Glance and a
+Quick Look window, a weekly privacy note. Claude's pick to start: page memory.
+
 ### Getting around: one way to move in every tool
 
 **Finished 2026-11-29** (twelve pieces; the summary and the calls for
