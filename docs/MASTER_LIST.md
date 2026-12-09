@@ -9989,6 +9989,14 @@ c6c1e421 and the fix after the claim check):
   whether the averages read right as a plan, and whether anything still
   shows as a subscription that is not.
 
+## AI memory: two tiers, never merged (picked 2026-12-09, not built)
+
+His words: "Yes increase cap, but do not merge memories. Merging could create issues." Then, of the ways other apps handle a full memory: "I prefer the two tier approach."
+
+- Shipped already (4404d47e): the index cap is a setting, `memory.indexCapChars`, 20,000 characters by default.
+- To build: when the index is full, the least-used lines move word for word to an archive file the memory search reads. Nothing is merged, rewritten or deleted; the AI can bring a line back to the index. Removing a lesson already archives it; this does the same for the index.
+- Read from (2026-12-09): ChatGPT moves less important memories to the background, Letta keeps a small in-context block plus an archive searched on demand, Mem0 only adds and ranks.
+
 ## Verification owed
 
 Shipped work he has not yet judged, and measurements not yet taken.
