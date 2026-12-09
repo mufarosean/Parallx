@@ -583,10 +583,8 @@ export interface IBuiltInToolCanonicalMemorySearch {
  * contract.
  */
 export interface IBuiltInToolWorkspaceMemory {
-  /** Most characters the MEMORY.md index may hold (the user's setting). */
-  getIndexCapChars?(): number;
-  /** Relative path of USER.md (e.g. `.parallx/USER.md`). */
-  getUserFileRelativePath(): string;
+  getIndexCapChars?(): number; // most characters the MEMORY.md index may hold (the user's setting)
+  getUserFileRelativePath(): string; // e.g. `.parallx/USER.md`
   /** Relative path of MEMORY.md (e.g. `.parallx/memory/MEMORY.md`). */
   getDurableMemoryRelativePath(): string;
   /** Relative path of today's daily memory file (or a specified date). */
