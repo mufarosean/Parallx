@@ -7,26 +7,15 @@
 // cooldowns. NO model is involved; every rule is reproducible in a unit test.
 //
 // S1 rules (docs/Parallx_Milestone_87.md §4):
-//   UC1 stalled-plan     — a session plan's active step untouched > stallDays
 //   UC2 review-queue     — ≥ reviewQueueSize captured tasks, oldest > 3d
 //   UC3 overdue-task     — a planned task > overdueDays past due
 //
-// Senses feeding this engine are equally pure: buildPlanFacts maps chat
-// session plans; task facts arrive typed from the schedule sources
+// Task facts arrive typed from the schedule sources
 // (services/scheduleSources: whatever tools keep the user's tasks).
 // Delivery/persistence live in heartbeatDeterministicLane.ts.
 import { appDateParts, appDayKey } from '../services/localTime.js';
 
 // ── Facts ────────────────────────────────────────────────────────────────────
-
-export interface IHeartbeatPlanFact {
-  readonly sessionId: string;
-  readonly goal: string;
-  /** Text of the first step with status 'active', if any. */
-  readonly activeStep: string | null;
-  /** Last plan_update timestamp (ms). */
-  readonly updatedAt: number;
-}
 
 export interface IHeartbeatTaskFact {
   readonly id: string;
@@ -37,7 +26,6 @@ export interface IHeartbeatTaskFact {
 }
 
 export interface IHeartbeatFacts {
-  readonly plans: readonly IHeartbeatPlanFact[];
   readonly tasks: readonly IHeartbeatTaskFact[];
   /** UC4 — calendar sync health. null/undefined = sync not configured. */
   readonly sync?: { readonly failed: boolean; readonly detail: string | null } | null;
@@ -62,37 +50,9 @@ export function contentHashPrefix(content: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-/** Narrow session-plan shape (mirrors IChatSessionPlan without importing chat types). */
-export interface ISessionPlanSnapshot {
-  readonly sessionId: string;
-  readonly plan?: {
-    readonly goal: string;
-    readonly steps: readonly { readonly text: string; readonly status: string }[];
-    readonly updatedAt?: number;
-  };
-}
-
-/** Pure sense: session plans → plan facts (sessions without plans drop out). */
-export function buildPlanFacts(sessions: readonly ISessionPlanSnapshot[]): IHeartbeatPlanFact[] {
-  const out: IHeartbeatPlanFact[] = [];
-  for (const s of sessions) {
-    const plan = s.plan;
-    if (!plan || typeof plan.goal !== 'string' || !Array.isArray(plan.steps)) continue;
-    const active = plan.steps.find((st) => st.status === 'active');
-    out.push({
-      sessionId: s.sessionId,
-      goal: plan.goal,
-      activeStep: active ? active.text : null,
-      updatedAt: typeof plan.updatedAt === 'number' ? plan.updatedAt : 0,
-    });
-  }
-  return out;
-}
-
 // ── Findings ─────────────────────────────────────────────────────────────────
 
 export type HeartbeatFindingKind =
-  | 'stalled-plan'
   | 'review-queue'
   | 'overdue-task'
   | 'sync-failure'
@@ -115,8 +75,6 @@ export interface IHeartbeatFinding {
 export type IHeartbeatLedger = Record<string, number>;
 
 export interface IHeartbeatTriggerConfig {
-  /** UC1: days an active plan step may sit untouched before a nudge. */
-  readonly stallDays: number;
   /** UC2: review-queue size that warrants a triage nudge. */
   readonly reviewQueueSize: number;
   /** UC3: days past due before a follow-up. */
@@ -124,7 +82,6 @@ export interface IHeartbeatTriggerConfig {
 }
 
 export const DEFAULT_TRIGGER_CONFIG: IHeartbeatTriggerConfig = {
-  stallDays: 4,
   reviewQueueSize: 5,
   overdueDays: 1,
 };
@@ -132,9 +89,6 @@ export const DEFAULT_TRIGGER_CONFIG: IHeartbeatTriggerConfig = {
 const DAY_MS = 86_400_000;
 /** UC2 also requires the OLDEST captured task to have aged this long. */
 const REVIEW_QUEUE_MIN_AGE_MS = 3 * DAY_MS;
-const COOLDOWN_STALLED_PLAN_MS = 7 * DAY_MS;
-/** UC1: a plan untouched this long was left, not stalled: it is never nudged. */
-const ABANDONED_PLAN_MS = 30 * DAY_MS;
 const COOLDOWN_REVIEW_QUEUE_MS = 3 * DAY_MS;
 const COOLDOWN_OVERDUE_TASK_MS = 3 * DAY_MS;
 /** UC4: after notifying a failure, stay quiet this long even if it persists. */
@@ -180,29 +134,6 @@ export function evaluateTriggers(
 ): ITriggerEvaluation {
   const candidates: IHeartbeatFinding[] = [];
 
-  // ── UC1: stalled plans ──
-  let toldStalls = 0;
-  for (const plan of facts.plans) {
-    if (!plan.activeStep) continue;
-    if (plan.updatedAt <= 0) continue; // unknown age — never nag on missing data
-    if (nowMs - plan.updatedAt < config.stallDays * DAY_MS) continue;
-    if (nowMs - plan.updatedAt >= ABANDONED_PLAN_MS) continue;
-    // One nudge for one stall: told since the plan last changed, it is not
-    // told again (deleting the task was the answer). A plan that moves and
-    // stalls again is a new stall.
-    const told = ledger[`stalled-plan:${plan.sessionId}`];
-    if (typeof told === 'number' && told >= plan.updatedAt) { toldStalls++; continue; }
-    const staleDays = Math.floor((nowMs - plan.updatedAt) / DAY_MS);
-    candidates.push({
-      key: `stalled-plan:${plan.sessionId}`,
-      kind: 'stalled-plan',
-      title: `Plan stalled: ${plan.goal}`,
-      detail: `Step "${plan.activeStep}" has been active for ${staleDays} days without an update. Continue it, or clear the plan if the work is done.`,
-      delivery: 'task',
-      cooldownMs: COOLDOWN_STALLED_PLAN_MS,
-    });
-  }
-
   // ── UC2: review-queue triage ──
   const reviewing = facts.tasks.filter((t) => t.status === 'reviewing');
   if (reviewing.length >= config.reviewQueueSize) {
@@ -236,7 +167,7 @@ export function evaluateTriggers(
 
   // ── Ledger maintenance (prune first — state rules below write into it) ──
   const findings: IHeartbeatFinding[] = [];
-  let suppressed = toldStalls;
+  let suppressed = 0;
   const nextLedger: IHeartbeatLedger = {};
   for (const [key, at] of Object.entries(ledger)) {
     if (typeof at === 'number' && nowMs - at < LEDGER_RETENTION_MS) nextLedger[key] = at;

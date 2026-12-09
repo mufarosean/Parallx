@@ -4,9 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  buildPlanFacts,
   evaluateTriggers,
-  DEFAULT_TRIGGER_CONFIG,
   type IHeartbeatFacts,
   type IHeartbeatLedger,
 } from '../../src/openclaw/heartbeatTriggers';
@@ -15,87 +13,12 @@ const DAY = 86_400_000;
 const NOW = new Date(2026, 6, 19, 12, 0, 0).getTime();
 
 function facts(partial: Partial<IHeartbeatFacts>): IHeartbeatFacts {
-  return { plans: [], tasks: [], ...partial };
+  return { tasks: [], ...partial };
 }
 
 function task(over: Partial<IHeartbeatFacts['tasks'][number]>): IHeartbeatFacts['tasks'][number] {
   return { id: 't1', title: 'Task', status: 'planned', dueAt: null, createdAt: NOW - DAY, ...over };
 }
-
-// ─── buildPlanFacts (the plan sense) ─────────────────────────────────────────
-
-describe('buildPlanFacts', () => {
-  it('maps sessions with plans and drops sessions without', () => {
-    const out = buildPlanFacts([
-      { sessionId: 's1' },
-      { sessionId: 's2', plan: { goal: 'Study ch. 7', steps: [{ text: 'read', status: 'done' }, { text: 'exercises', status: 'active' }], updatedAt: 123 } },
-    ]);
-    expect(out).toEqual([
-      { sessionId: 's2', goal: 'Study ch. 7', activeStep: 'exercises', updatedAt: 123 },
-    ]);
-  });
-
-  it('reports null activeStep when no step is active', () => {
-    const out = buildPlanFacts([
-      { sessionId: 's1', plan: { goal: 'G', steps: [{ text: 'a', status: 'done' }], updatedAt: 5 } },
-    ]);
-    expect(out[0].activeStep).toBeNull();
-  });
-});
-
-// ─── UC1: stalled plan ───────────────────────────────────────────────────────
-
-describe('UC1 — stalled plan nudge', () => {
-  const stalledPlan = { sessionId: 's1', goal: 'Ship M87', activeStep: 'write tests', updatedAt: NOW - 5 * DAY };
-
-  it('fires a task-shaped finding when an active step is older than stallDays', () => {
-    const r = evaluateTriggers(facts({ plans: [stalledPlan] }), {}, NOW);
-    expect(r.findings).toHaveLength(1);
-    expect(r.findings[0]).toMatchObject({
-      key: 'stalled-plan:s1',
-      kind: 'stalled-plan',
-      delivery: 'task',
-    });
-    expect(r.findings[0].title).toContain('Ship M87');
-    expect(r.findings[0].detail).toContain('write tests');
-  });
-
-  it('stays quiet inside the stall window', () => {
-    const fresh = { ...stalledPlan, updatedAt: NOW - 3 * DAY };
-    const r = evaluateTriggers(facts({ plans: [fresh] }), {}, NOW);
-    expect(r.findings).toHaveLength(0);
-  });
-
-  it('ignores plans with no active step and plans with unknown age', () => {
-    const done = { sessionId: 'a', goal: 'G', activeStep: null, updatedAt: NOW - 30 * DAY };
-    const ageless = { sessionId: 'b', goal: 'G', activeStep: 'x', updatedAt: 0 };
-    const r = evaluateTriggers(facts({ plans: [done, ageless] }), {}, NOW);
-    expect(r.findings).toHaveLength(0);
-  });
-
-  it('nudges once per stall: a deleted nudge is not made again while the plan is unchanged', () => {
-    // Stalled 20 days ago, nudged 12 days ago, deleted: past the old 7-day cooldown it stays quiet.
-    const old = { ...stalledPlan, updatedAt: NOW - 20 * DAY };
-    const told = { 'stalled-plan:s1': NOW - 12 * DAY };
-    expect(evaluateTriggers(facts({ plans: [old] }), told, NOW).findings).toHaveLength(0);
-    // The plan moved after the nudge and stalled again: a new stall.
-    const moved = { ...stalledPlan, updatedAt: told['stalled-plan:s1'] + DAY };
-    expect(evaluateTriggers(facts({ plans: [moved] }), told, NOW + 5 * DAY).findings).toHaveLength(1);
-  });
-
-  it('a plan left untouched for a month was left, not stalled: no nudge', () => {
-    const left = { ...stalledPlan, updatedAt: NOW - 31 * DAY };
-    expect(evaluateTriggers(facts({ plans: [left] }), {}, NOW).findings).toHaveLength(0);
-  });
-
-  it('respects the configured threshold', () => {
-    const r = evaluateTriggers(
-      facts({ plans: [{ ...stalledPlan, updatedAt: NOW - 3 * DAY }] }),
-      {}, NOW, { ...DEFAULT_TRIGGER_CONFIG, stallDays: 2 },
-    );
-    expect(r.findings).toHaveLength(1);
-  });
-});
 
 // ─── UC2: review-queue triage ────────────────────────────────────────────────
 

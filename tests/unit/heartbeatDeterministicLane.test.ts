@@ -12,8 +12,10 @@ const NOW = new Date(2026, 6, 19, 12, 0, 0).getTime();
 
 function overdueFacts(): IHeartbeatFacts {
   return {
-    plans: [{ sessionId: 's1', goal: 'Ship', activeStep: 'tests', updatedAt: NOW - 6 * DAY }],
-    tasks: [{ id: 'leak', title: 'Leak', status: 'planned', dueAt: NOW - 2 * DAY, createdAt: NOW - 9 * DAY }],
+    tasks: [
+      { id: 'bill', title: 'Bill', status: 'planned', dueAt: NOW - 3 * DAY, createdAt: NOW - 9 * DAY },
+      { id: 'leak', title: 'Leak', status: 'planned', dueAt: NOW - 2 * DAY, createdAt: NOW - 9 * DAY },
+    ],
   };
 }
 
@@ -46,12 +48,12 @@ describe('runHeartbeatDeterministicLane', () => {
     const { deps, saved, deliverTask, log } = makeDeps();
     const result = await runHeartbeatDeterministicLane(deps);
 
-    // stalled-plan + overdue-task, both task-shaped
+    // two overdue tasks, both task-shaped
     expect(deliverTask).toHaveBeenCalledTimes(2);
     expect(result.delivered).toBe(2);
     expect(result.failed).toBe(0);
     expect(saved.ledger).not.toBeNull();
-    expect(saved.ledger!['stalled-plan:s1']).toBe(NOW);
+    expect(saved.ledger!['overdue-task:bill']).toBe(NOW);
     expect(saved.ledger!['overdue-task:leak']).toBe(NOW);
     expect(log).toHaveBeenCalledTimes(2);
   });
@@ -104,7 +106,7 @@ describe('runHeartbeatDeterministicLane', () => {
   });
 
   it('quiet facts ⇒ zero deliveries, and the audit log stays silent', async () => {
-    const quiet = makeDeps({ collectFacts: async () => ({ plans: [], tasks: [] }) });
+    const quiet = makeDeps({ collectFacts: async () => ({ tasks: [] }) });
     const r = await runHeartbeatDeterministicLane(quiet.deps);
     expect(r).toEqual({ delivered: 0, suppressed: 0, failed: 0 });
     expect(quiet.log).not.toHaveBeenCalled();
@@ -112,7 +114,7 @@ describe('runHeartbeatDeterministicLane', () => {
 
   it('uses configured thresholds', async () => {
     const strict = makeDeps({
-      getConfig: () => ({ stallDays: 30, reviewQueueSize: 5, overdueDays: 30 }),
+      getConfig: () => ({ reviewQueueSize: 5, overdueDays: 30 }),
     });
     const r = await runHeartbeatDeterministicLane(strict.deps);
     expect(r.delivered).toBe(0);

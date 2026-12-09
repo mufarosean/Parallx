@@ -77,7 +77,7 @@ import { HeartbeatRunner, type IHeartbeatConfig } from '../../openclaw/openclawH
 import { createHeartbeatTurnExecutor } from '../../openclaw/openclawHeartbeatExecutor.js';
 import { ARCHIVED_RUN_EDITOR_TYPE, mountRunViewer } from './archivedRunViewer.js';
 import { runHeartbeatDeterministicLane } from '../../openclaw/heartbeatDeterministicLane.js';
-import { buildPlanFacts, contentHashPrefix } from '../../openclaw/heartbeatTriggers.js';
+import { contentHashPrefix } from '../../openclaw/heartbeatTriggers.js';
 import { HEARTBEAT_PURPOSE_PATH, parseHeartbeatPurpose } from '../../openclaw/heartbeatPurpose.js';
 import { createHeartbeatWatchTool } from './tools/heartbeatWatchTool.js';
 import { INotificationService } from '../../services/serviceTypes.js';
@@ -2404,10 +2404,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
               getScheduleToday(),
               getScheduleSyncHealth(),
             ]);
-            const plans = buildPlanFacts(chatService.getSessions().map((s) => ({
-              sessionId: s.id,
-              plan: s.plan,
-            })));
             // UC7 — AGENTS.md staleness inputs: content hash + 30d page churn.
             let agentsMd: { hashPrefix: string | null; recentPageUpdates: number } | null = null;
             try {
@@ -2423,7 +2419,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
               }).length;
               agentsMd = { hashPrefix: content ? contentHashPrefix(content) : null, recentPageUpdates };
             } catch { agentsMd = null; }
-            return { plans, tasks, today, sync, agentsMd };
+            return { tasks, today, sync, agentsMd };
           },
           loadLedger: async () => {
             try {
@@ -2469,7 +2465,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
           getConfig: () => {
             const hb = unifiedConfigService.getEffectiveConfig().heartbeat;
             return {
-              stallDays: hb.triggerStallDays,
               reviewQueueSize: hb.triggerReviewQueueSize,
               overdueDays: hb.triggerOverdueDays,
             };

@@ -70,11 +70,6 @@ const CONFIG_ROWS: readonly IConfigRow[] = [
     read: (c) => c.heartbeat.senseExtensionSignals, write: (v) => ({ heartbeat: { senseExtensionSignals: v === true } }),
   },
   {
-    key: 'autonomy.heartbeat.triggerStallDays', label: 'Stalled Plan After (Days)', category: HEARTBEAT, type: 'number', default: 4, min: 1, max: 60,
-    description: 'Days a plan step may sit untouched before the heartbeat files a follow-up.',
-    read: (c) => c.heartbeat.triggerStallDays, write: (v) => ({ heartbeat: { triggerStallDays: Number(v) } }),
-  },
-  {
     key: 'autonomy.heartbeat.triggerReviewQueueSize', label: 'Review Queue Nudge At', category: HEARTBEAT, type: 'number', default: 5, min: 1, max: 100,
     description: 'Captured tasks waiting (the oldest 3 or more days old) before it nudges you to sort them.',
     read: (c) => c.heartbeat.triggerReviewQueueSize, write: (v) => ({ heartbeat: { triggerReviewQueueSize: Number(v) } }),
