@@ -133,9 +133,10 @@ async function closeBell() { if (await panelOpen()) await clickBell(); await wai
  * The item in the open panel that holds `marker`: the largest element under
  * the panel holding it and no other probe text. Its rect, its text fields,
  * its buttons by name. Marks its first field and buttons with data-probe-* so
- * a Tab walk can recognise them.
+ * a Tab walk can recognise them. With reveal, the panel is first scrolled
+ * so the item is in view, for an item about to be clicked.
  */
-const item = (marker) => page.evaluate(({ marker, markers }) => {
+const item = (marker, reveal = false) => page.evaluate(({ marker, markers, reveal }) => {
   const panel = document.querySelector('.parallx-notification-center');
   if (!panel) return null;
   const vis = (e) => e.getClientRects().length > 0;
@@ -144,6 +145,8 @@ const item = (marker) => page.evaluate(({ marker, markers }) => {
   if (!deepest) return null;
   let el = deepest;
   while (el.parentElement && el.parentElement !== panel && !markers.some((m) => m !== marker && holds(el.parentElement, m))) el = el.parentElement;
+  // As a person scrolls the panel to an item before pressing in it.
+  if (reveal) el.scrollIntoView({ block: 'nearest' });
   const r = el.getBoundingClientRect();
   const fields = Array.from(el.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"], [contenteditable=""]')).filter(vis);
   const nameOf = (e) => (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
@@ -162,7 +165,7 @@ const item = (marker) => page.evaluate(({ marker, markers }) => {
     field: fields[0] ? { x: fr.x + Math.min(20, fr.width / 2), y: fr.y + fr.height / 2, name: labelled(fields[0]), value: fields[0].value ?? fields[0].textContent ?? '' } : null,
     buttons: buttons.map((b) => { const br = b.getBoundingClientRect(); return { name: nameOf(b), x: br.x + br.width / 2, y: br.y + br.height / 2 }; }),
   };
-}, { marker, markers: MARKERS });
+}, { marker, markers: MARKERS, reveal });
 const button = (it, name) => it?.buttons.find((b) => b.name === name) ?? null;
 const clickAt = async (p) => { if (!p) return false; await page.mouse.click(p.x, p.y); await wait(250); return true; };
 /** Tab through the open panel from its start; the data-probe-* marks reached. */
@@ -248,6 +251,11 @@ try {
   const walk = await tabWalk();
   check('keyboard: Tab from the panel reaches Q1\'s reply box and N1\'s Do It, Not Now and Stop Telling Me This', walk.includes('field:PROBE-Q1') && ['Do It', 'Not Now', 'Stop Telling Me This'].every((n) => walk.includes(`button:PROBE-N1|${n}`)), walk);
 
+  // The walk ends when focus leaves the panel, and the panel may close then
+  // (a popover, not a modal): open it again and read Q1 where it is now.
+  await openBell(); await wait(400);
+  it.Q1 = await item('PROBE-Q1', true);
+
   // Q1: typed in the box, sent with Enter (twice: one answer only).
   let typed = await clickAt(it.Q1?.field);
   if (typed) { await page.keyboard.type(ANSWER_1); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); }
@@ -259,19 +267,19 @@ try {
   check('answered leaves the bell: Q1 is gone from the open panel; Q2 is still there', typed && !(await item('PROBE-Q1')) && !!(await item('PROBE-Q2')), { typed, q1: !!(await item('PROBE-Q1')), q2: !!(await item('PROBE-Q2')) });
 
   // Q2: empty Enter does nothing; then typed and sent with the Reply button.
-  let it2 = await item('PROBE-Q2');
+  let it2 = await item('PROBE-Q2', true);
   typed = await clickAt(it2?.field);
   if (typed) { await page.keyboard.press('Enter'); await wait(600); }
   check('empty reply: Enter in an empty box leaves Q2 open and in the bell', typed && !!(await noticeOf('PROBE-Q2')) && !!(await item('PROBE-Q2')) && (await answersTo(id.Q2)).length === 0, { typed, open: !!(await noticeOf('PROBE-Q2')) });
-  it2 = await item('PROBE-Q2');
+  it2 = await item('PROBE-Q2', true);
   const reply = button(it2, 'Reply');
-  if (typed && reply) { await clickAt(it2.field); await page.keyboard.type(ANSWER_2); it2 = await item('PROBE-Q2'); await clickAt(button(it2, 'Reply')); }
+  if (typed && reply) { await clickAt(it2.field); await page.keyboard.type(ANSWER_2); it2 = await item('PROBE-Q2', true); await clickAt(button(it2, 'Reply')); }
   await until(async () => !(await noticeOf('PROBE-Q2')), 5000);
   const a2 = await answersTo(id.Q2);
   check('answer by Reply: Q2 typed into the box and sent with the Reply button is closed with his words in the Record, and leaves the bell', !!reply && !(await noticeOf('PROBE-Q2')) && a2.length === 1 && a2[0].text.includes(ANSWER_2) && !(await item('PROBE-Q2')), { reply: !!reply, buttons: it2?.buttons.map((b) => b.name) ?? null, open: !!(await noticeOf('PROBE-Q2')), answers: a2.map((e) => e.text) });
 
   // N1: Not Now with the mouse.
-  const n1 = await item('PROBE-N1');
+  const n1 = await item('PROBE-N1', true);
   const clickedNotNow = await clickAt(button(n1, 'Not Now'));
   await until(async () => !(await noticeOf('PROBE-N1')), 5000);
   check('Not Now: clicking it on N1 in the bell closes N1 with the verdict "not-now", and it leaves the bell', clickedNotNow && !(await noticeOf('PROBE-N1')) && (await verdictsOn(id.N1)).join() === 'not-now' && !(await item('PROBE-N1')), { clicked: clickedNotNow, verdicts: await verdictsOn(id.N1) });
@@ -331,7 +339,7 @@ try {
   const b3 = await until(async () => { const b = await bell(); return b?.badge ? b : null; }, 6000) ?? await bell();
   check('restart: after the app is closed and opened, the bell counts Q3 and N4 (badge 2) before it is opened', b3?.badge === '2', b3);
   await openBell(); await wait(400);
-  const r3 = await item('PROBE-Q3'); const r4 = await item('PROBE-N4');
+  const r4 = await item('PROBE-N4', true); const r3 = await item('PROBE-Q3', true);
   check('restart: Q3 is in the bell with its reply box, N4 with Do It, Not Now, Stop Telling Me This', !!r3?.field && !!r4 && ['Do It', 'Not Now', 'Stop Telling Me This'].every((n) => !!button(r4, n)), { q3: r3, n4: r4?.buttons.map((b) => b.name) ?? null });
   await shot('bell-after-restart.png');
   typed = await clickAt(r3?.field);
@@ -347,7 +355,7 @@ try {
   await tool('companion_ask', { question: Q4, about: 'probe:q4' });
   await wait(600);
   await openBell(); await wait(400);
-  const r5 = await item('PROBE-Q4');
+  const r5 = await item('PROBE-Q4', true);
   typed = await clickAt(r5?.field);
   if (typed) { await page.keyboard.type(ANSWER_4); await page.keyboard.press('Enter'); }
   const q4 = await until(async () => { const r = await record(); return r.find((e) => e.data?.notice && e.text.includes('PROBE-Q4')) ?? null; }, 3000);
