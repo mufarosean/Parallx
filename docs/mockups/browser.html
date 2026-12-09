@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Browser mock-ups</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column of decisions. Each decision is a short question, then its
+   options as app windows drawn in Parallx's own tokens, one under the other. */
+:root {
+  /* The Studio look (src/theme/px-tokens.css), the app's default since 2026-11-25:
+     Payne's grey by night, linen and indigo by day; viridian right, ochre half,
+     vermilion wrong, ultramarine new or now. Titles in Newsreader, text in Hanken Grotesk. */
+  color-scheme: dark;
+  --window: #161a21; --bg: #1d222b; --b05: #1a1f27; --b10: #222834; --b15: #222834; --b20: #2a303c; --b25: #2e3542; --b30: #414a5a;
+  --faint: #8f95a0; --muted: #a2a7b0; --sec: #b4b8c0; --text: #ebe9e2;
+  --accent: rgb(143 165 236); --accent-soft: rgb(143 165 236 / .16); --accent-faint: rgb(143 165 236 / .08); --accent-text: rgb(143 165 236); --on-accent: #12151c;
+  --red: rgb(238 138 108); --green: rgb(108 192 162); --yellow: rgb(220 174 90); --violet: rgb(190 140 210);
+  --red-soft: rgb(238 138 108 / .15); --green-soft: rgb(108 192 162 / .15); --yellow-soft: rgb(220 174 90 / .15);
+  --shadow: 0 1px 2px rgb(0 0 0 / .30), 0 8px 24px -8px rgb(0 0 0 / .55);
+  --ui: 'Hanken Grotesk', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --mono: 'IBM Plex Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+} }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+}
+h1, h2, .doc h4, .study-h h4 { font-family: var(--display); font-weight: 500; }
+* { box-sizing: border-box; }
+body { background: var(--window); color: var(--text); font: 14px/1.55 var(--ui); padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; }
+p { margin: 0; max-width: 68ch; color: var(--sec); }
+a { color: var(--accent-text); }
+.lede { font-size: 16px; color: var(--sec); }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.stack-lg { display: flex; flex-direction: column; gap: 28px; }
+.kicker { font-size: 12px; color: var(--accent-text); font-weight: 600; }
+code { font: 12px var(--mono); background: var(--b15); padding: 1px 5px; border-radius: 4px; color: var(--sec); }
+
+/* numbers strip */
+.tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--b25); border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; }
+.tally div { background: var(--bg); padding: 14px 16px; }
+.tally b { display: block; font-size: 26px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tally span { font-size: 12px; color: var(--muted); }
+.tally .same b { color: var(--green); } .tally .diff b { color: var(--yellow); } .tally .miss b { color: var(--red); }
+
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.finding { border: 1px solid var(--b25); background: var(--bg); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.finding h3 { display: flex; gap: 8px; align-items: baseline; }
+.finding ul { margin: 0; padding-left: 18px; color: var(--sec); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+.dot.y { background: var(--yellow); } .dot.r { background: var(--red); } .dot.g { background: var(--green); } .dot.a { background: var(--accent); }
+details { border: 1px solid var(--b25); border-radius: 10px; background: var(--bg); }
+summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 13px; }
+summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.tablewrap { overflow-x: auto; border-top: 1px solid var(--b25); }
+table.checks { border-collapse: collapse; width: 100%; font-size: 12px; min-width: 720px; }
+table.checks th, table.checks td { text-align: left; vertical-align: top; padding: 7px 12px; border-bottom: 1px solid var(--b20); }
+table.checks th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--bg); }
+table.checks td.g { color: var(--muted); white-space: nowrap; }
+table.checks td.got { font-family: var(--mono); font-size: 11px; color: var(--sec); word-break: break-word; max-width: 320px; }
+.v { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.v.same { background: var(--green-soft); color: var(--green); } .v.differs { background: var(--yellow-soft); color: var(--yellow); } .v.missing { background: var(--red-soft); color: var(--red); } .v.note { background: var(--b20); color: var(--muted); }
+
+/* a decision */
+.decision { display: flex; flex-direction: column; gap: 22px; }
+.decision > header { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--b30); padding-top: 22px; }
+.opt { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.opt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tag { font: 600 12px var(--mono); padding: 2px 8px; border-radius: 6px; background: var(--b20); color: var(--text); }
+.pick { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+.opt-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 28px; font-size: 13px; color: var(--sec); }
+.opt-notes b { color: var(--text); font-weight: 600; }
+.scroller { overflow-x: auto; padding-bottom: 6px; }
+
+/* the app window */
+.win { width: 968px; border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; background: var(--bg); box-shadow: var(--shadow); font-size: 12px; line-height: 1.4; color: var(--text); }
+.win-bar { height: 26px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--window); color: var(--muted); font-size: 11.5px; border-bottom: 1px solid var(--b20); }
+.win-bar i { width: 12px; height: 10px; border-radius: 2px; background: var(--accent); transform: skewX(-12deg); display: inline-block; }
+.win-body { display: flex; height: var(--h, 400px); }
+.act { width: 40px; flex: none; background: var(--window); border-right: 1px solid var(--b20); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; color: var(--faint); }
+.act span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; }
+.act span.on { color: var(--accent-text); background: var(--accent-faint); box-shadow: inset 2px 0 0 var(--accent); }
+.side { position: relative; width: 190px; flex: none; background: var(--bg); border-right: 1px solid var(--b20); padding: 10px 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.side-h { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 6px; font-weight: 600; font-size: 12px; }
+.side-h .ib { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 6px; padding: 3px 12px; color: var(--sec); white-space: nowrap; overflow: hidden; }
+.row.i1 { padding-left: 26px; } .row.i2 { padding-left: 40px; }
+.row.on { background: var(--accent-soft); color: var(--text); }
+.row .c { color: var(--faint); margin-left: auto; font-size: 11px; }
+.row svg, .tab svg { flex: none; }
+.side-l { padding: 10px 12px 3px; font-size: 11px; color: var(--faint); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tabs { display: flex; height: 30px; flex: none; background: var(--b05); border-bottom: 1px solid var(--b20); }
+.tab { display: flex; align-items: center; gap: 6px; padding: 0 14px; color: var(--muted); border-right: 1px solid var(--b20); }
+.tab.on { background: var(--bg); color: var(--text); font-weight: 500; }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+.ico { display: inline-flex; }
+
+/* kit-like controls */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--b30); background: var(--b10); color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--sec); }
+.btn.sm { height: 22px; padding: 0 8px; font-size: 11.5px; }
+.ib { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--sec); }
+.ib.on { background: var(--accent-soft); color: var(--accent-text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--b25); color: var(--sec); font-size: 11.5px; white-space: nowrap; }
+.chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.chip b { font-weight: 600; color: var(--text); }
+.seg { display: inline-flex; border: 1px solid var(--b30); border-radius: 6px; overflow: hidden; height: 26px; }
+.seg span { padding: 0 10px; display: grid; place-items: center; color: var(--sec); border-right: 1px solid var(--b30); }
+.seg span:last-child { border-right: 0; } .seg span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.sep { width: 1px; height: 18px; background: var(--b25); flex: none; }
+.dd { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--sec); }
+.grow { flex: 1; }
+.muted { color: var(--muted); } .faint { color: var(--faint); }
+
+/* the sheet */
+.toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--b20); flex: none; background: var(--bg); }
+.ribbon-tabs { display: flex; gap: 2px; padding: 5px 8px 0; flex: none; }
+.ribbon-tabs span { padding: 3px 10px; border-radius: 6px; color: var(--sec); } .ribbon-tabs span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.fbar { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-bottom: 1px solid var(--b20); flex: none; font-family: var(--mono); font-size: 11.5px; }
+.fbar .name { width: 62px; color: var(--sec); display: flex; justify-content: space-between; align-items: center; }
+.fbar .fx { color: var(--faint); font-style: italic; font-family: var(--ui); }
+.fbar .ref1 { color: var(--accent-text); } .fbar .ref2 { color: var(--violet); }
+.gridwrap { flex: 1; min-height: 0; overflow: hidden; position: relative; background: var(--b10); }
+table.grid { border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+table.grid td, table.grid th { height: 23px; border-right: 1px solid var(--b20); border-bottom: 1px solid var(--b20); padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: clip; font-weight: 400; }
+table.grid th { background: var(--b05); color: var(--muted); text-align: center; font-size: 11px; }
+table.grid th.rn { width: 34px; }
+table.grid th.hot { background: var(--accent-soft); color: var(--accent-text); }
+table.grid td.n { text-align: right; } table.grid td.b { font-weight: 600; } table.grid td.h { color: var(--muted); font-weight: 600; }
+table.grid td.rng { background: var(--accent-faint); }
+table.grid td.sel { box-shadow: inset 0 0 0 2px var(--accent); background: var(--b10); }
+table.grid td.f { color: var(--accent-text); }
+table.grid td.q { background: var(--b15); color: var(--sec); white-space: normal; vertical-align: top; padding: 6px 8px; line-height: 1.45; }
+table.grid td.given { box-shadow: inset 0 0 0 1px var(--b30); }
+table.grid td.sol { background: var(--green-soft); }
+.sfoot { display: flex; align-items: center; gap: 10px; height: 28px; flex: none; padding: 0 8px; border-top: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; }
+.stab { padding: 3px 10px; border-radius: 6px; } .stab.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.stats { display: flex; gap: 14px; font-variant-numeric: tabular-nums; } .stats b { color: var(--text); font-weight: 600; }
+.float { position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); }
+.menu { z-index: 5; position: absolute; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; width: 190px; }
+.menu div { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 5px; color: var(--sec); } .menu div.on { background: var(--b20); color: var(--text); }
+.menu kbd { margin-left: auto; font: 10.5px var(--ui); color: var(--faint); }
+
+/* page mock */
+.doc { padding: 22px 44px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.doc h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.doc p { font-size: 13px; color: var(--sec); max-width: none; }
+.embed { border: 1px solid var(--b25); border-radius: 8px; overflow: hidden; background: var(--b10); }
+.embed-h { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; background: var(--b05); }
+.live { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 6px; border-radius: 5px; background: var(--accent-faint); color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; box-shadow: inset 0 -1px 0 var(--accent); }
+.live small { font: 10.5px var(--mono); color: var(--accent-text); font-weight: 400; }
+.card { border: 1px solid var(--b25); background: var(--b10); border-radius: 10px; padding: 12px 14px; }
+
+/* study */
+.study { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.study-h { display: flex; align-items: center; gap: 10px; }
+.study-h h4 { margin: 0; font-size: 18px; font-weight: 650; }
+.ptabs { display: flex; gap: 2px; border-bottom: 1px solid var(--b20); }
+.ptabs span { padding: 5px 12px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; } .ptabs span.on { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.cols { display: grid; gap: 12px; }
+.bar { height: 6px; border-radius: 99px; background: var(--b20); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.lst { display: flex; flex-direction: column; }
+.li { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--b20); } .li:last-child { border-bottom: 0; }
+.li .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.r { background: var(--red-soft); color: var(--red); } .pill.y { background: var(--yellow-soft); color: var(--yellow); } .pill.g { background: var(--green-soft); color: var(--green); } .pill.n { background: var(--b20); color: var(--muted); }
+table.bank { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.bank th { text-align: left; color: var(--muted); font-weight: 500; padding: 5px 8px; border-bottom: 1px solid var(--b25); font-size: 11.5px; }
+table.bank td { padding: 5px 8px; border-bottom: 1px solid var(--b20); white-space: nowrap; }
+table.bank td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--sec); }
+.day { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--b20); }
+.day .d { color: var(--muted); } .day.today .d { color: var(--accent-text); font-weight: 600; }
+.blocks { display: flex; gap: 6px; flex-wrap: wrap; }
+.blk { padding: 2px 8px; border-radius: 5px; background: var(--b15); color: var(--sec); font-size: 11.5px; } .blk.done { background: var(--green-soft); color: var(--green); } .blk.late { background: var(--yellow-soft); color: var(--yellow); }
+.sbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); flex: none; }
+.sbar .ttl { font-weight: 600; font-size: 13px; }
+.prompt { width: 300px; flex: none; border-right: 1px solid var(--b20); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.prompt p { font-size: 12.5px; max-width: none; }
+.split { flex: 1; display: flex; min-height: 0; }
+.examlight { --bg: #ffffff; --b05: #f3f4f6; --b10: #ffffff; --b15: #eef0f3; --b20: #e3e6ea; --b25: #d6dae1; --b30: #c3c9d2; --text: #1b1d21; --sec: #3c414a; --muted: #555b64; --faint: #656c78; --accent-text: hsl(205 64% 33%); --accent-faint: hsl(205 64% 50% / .08); --accent-soft: hsl(205 64% 50% / .16); color: var(--text); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--muted); }
+.asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ask { border: 1px solid var(--b25); border-radius: 10px; padding: 12px 14px; background: var(--bg); display: flex; flex-direction: column; gap: 4px; }
+.ask b { font-size: 13px; } .ask span { font-size: 12.5px; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 18px; color: var(--sec); display: flex; flex-direction: column; gap: 6px; max-width: 72ch; }
+@media (max-width: 560px) { h1 { font-size: 24px; } h2 { font-size: 19px; } .page { gap: 40px; } }
+</style>
+<style>
+.themebtn { position: fixed; top: 14px; right: 16px; z-index: 9; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fav { width: 16px; height: 16px; border-radius: 4px; display: inline-grid; place-items: center; font: 700 9.5px var(--ui); color: var(--on-accent); flex: none; }
+.f1 { background: var(--accent); } .f2 { background: var(--green); } .f3 { background: var(--yellow); } .f4 { background: var(--red); } .f5 { background: var(--violet); } .f6 { background: var(--sec); }
+.chrome { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--b20); flex: none; background: var(--bg); }
+.crumb { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-bottom: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; flex: none; }
+.addr { flex: 1; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px 0 10px; border-radius: 8px; background: var(--b15); border: 1px solid var(--b25); color: var(--sec); min-width: 0; }
+.addr .host { color: var(--text); font-weight: 500; } .addr .path { color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shield { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.strip { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--b20); color: var(--sec); flex: none; }
+.cmd { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); width: 480px; background: var(--b10); border: 1px solid var(--b30); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; z-index: 4; }
+.cmd .in { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; font-size: 14px; color: var(--text); border-bottom: 1px solid var(--b20); margin-bottom: 4px; }
+.cmd .in i { width: 1px; height: 18px; background: var(--accent); }
+.cmd .it { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; color: var(--sec); }
+.cmd .it.on { background: var(--accent-soft); color: var(--text); } .cmd .it small { margin-left: auto; color: var(--faint); }
+.site { flex: 1; min-height: 0; padding: 22px 34px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.site h4 { margin: 0; font: 600 21px var(--display); } .site p { font-size: 12.5px; max-width: 62ch; }
+.site .ln { height: 8px; border-radius: 4px; background: var(--b20); }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 2px 10px 8px; }
+.tile { height: 34px; border-radius: 8px; background: var(--b15); display: grid; place-items: center; }
+.tile.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.vt { display: flex; align-items: center; gap: 8px; padding: 5px 10px; margin: 0 6px; border-radius: 6px; color: var(--sec); white-space: nowrap; overflow: hidden; }
+.vt span.t { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.vt.on { background: var(--b20); color: var(--text); font-weight: 500; }
+.vt .x { color: var(--faint); }
+.newtab { margin: 0 6px; display: flex; align-items: center; gap: 8px; padding: 5px 10px; color: var(--muted); }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--b30); border-top-color: var(--accent); flex: none; }
+.splitv { flex: 1; display: flex; min-height: 0; } .splitv > div { flex: 1; display: flex; flex-direction: column; min-width: 0; } .splitv > div + div { border-left: 1px solid var(--b20); }
+.ntp { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 44px 40px; gap: 22px; overflow: hidden; }
+.ntp h4 { margin: 0; font: 500 28px var(--display); }
+.ntp .q, .ntp2 .q { width: 460px; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 10px; background: var(--b10); border: 1px solid var(--b30); color: var(--faint); font-size: 13px; }
+.ntiles { display: flex; gap: 18px; } .ntile { width: 70px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--sec); font-size: 11px; }
+.ntile .b { width: 46px; height: 46px; border-radius: 12px; background: var(--b15); display: grid; place-items: center; } .ntile .b .fav { width: 22px; height: 22px; font-size: 12px; border-radius: 6px; }
+.cont { width: 460px; display: flex; flex-direction: column; } .cont .h { font-size: 11.5px; color: var(--muted); padding: 0 2px 4px; }
+.cont .li { padding: 7px 2px; } .cont .li small { color: var(--faint); }
+.ntp2 { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; padding: 26px 34px; align-content: start; overflow: hidden; }
+.ntp2 .full { grid-column: 1 / -1; }
+.ctrl { padding: 30px; display: flex; flex-direction: column; gap: 10px; }
+.priv { --bg: color-mix(in srgb, var(--violet) 7%, var(--bg)); }
+</style>
+
+<button class="btn themebtn" type="button" onclick="const r=document.documentElement; r.dataset.theme = (r.dataset.theme ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')) === 'dark' ? 'light' : 'dark'">Switch Dark / Light</button>
+
+<main class="page">
+  <header class="stack">
+    <span class="kicker">Parallx · Browser mock-ups · 9 December 2026</span>
+    <h1>A browser that feels like one</h1>
+    <p class="lede">Measured from today's app: two stacked rows with two sets of back and forward (130 px of chrome), browser tabs mixed in with Dashboard and Home, and tiny buttons in the sidebar. Three choices below; a letter for each is enough.</p>
+  </header>
+
+  <section class="decision">
+    <header><span class="kicker">Today, for reference</span><h2>What the browser looks like now</h2>
+      <p>Drawn from the screenshots taken this session, hidden.</p></header>
+    <div id="m0"></div>
+  </section>
+
+  <section class="decision">
+    <header><span class="kicker">Choice 1 of 3</span><h2>What sits above the page?</h2>
+      <p>Every browser this decade has cut its chrome to one row or less. The question is whether the address stays visible.</p></header>
+    <div id="m1"></div>
+  </section>
+
+  <section class="decision">
+    <header><span class="kicker">Choice 2 of 3</span><h2>Where do the tabs live?</h2>
+      <p>Today a site's tab sits beside your Dashboard and pages, so the browser has no place of its own.</p></header>
+    <div id="m2"></div>
+  </section>
+
+  <section class="decision">
+    <header><span class="kicker">Choice 3 of 3</span><h2>What does a new tab show?</h2>
+      <p>Today it shows one search box and two empty lists.</p></header>
+    <div id="m3"></div>
+  </section>
+
+  <section class="decision">
+    <header><span class="kicker">A fix, not a choice</span><h2>The internal pages are unreadable in dark</h2>
+      <p>Bookmarks and Site Settings draw a light page with pale text in the dark theme. Whatever you pick, they get rebuilt in the app's own tokens.</p></header>
+  </section>
+
+  <section class="stack-lg">
+    <div class="stack"><h2>What I need from you</h2><p>A letter for each choice is enough. "I trust your picks" works too.</p></div>
+    <div class="asks">
+      <div class="ask"><b>1A, one row</b><span>The address stays visible, the shield at its left. Rests on Edge, Vivaldi and Safari, which all keep privacy in one control there.</span></div>
+      <div class="ask"><b>2B, tabs in the sidebar</b><span>The browser gets its own place: pinned tiles, today's tabs, a split kept as a tab. Rests on Zen's layout and Edge's split.</span></div>
+      <div class="ask"><b>3A, a quiet new tab</b><span>Search, six sites, three pages to pick up again. Rests on Safari's start page cut down to your rule: essence, not density.</span></div>
+    </div>
+    <div class="stack"><h3>Considered and set aside</h3>
+      <ul class="plain">
+        <li>Tabs merged into the address bar (Safari's Compact layout). Apple makes it optional and, per the press, removed it in macOS 26.0 and brought it back in 26.4.</li><li>Tabs and bars on any edge (Vivaldi). A setting for each bar adds settings without a better default.</li><li>A tracker count badge beside the address. None of the browsers read does this; they all fold it into the site control.</li>
+        <li>Spaces or profiles per project (Arc). Your workspaces already do that job one level up.</li>
+        <li>A news feed on the new tab (Edge, Opera). It's network noise and against the browser's private design.</li>
+      </ul></div>
+    <div class="stack"><h3>What this rests on, and what was not read</h3>
+      <p>Read today from the vendors' own pages: Zen's docs (tabs, URL bar, split view), Edge's feature pages and tracking prevention, Safari's macOS guide, Vivaldi's help. Arc's help centre refused every fetch, so its pinned and archive details come from search snippets. Edge's new tab page and Chrome were not read.</p></div>
+  </section>
+</main>
+
+<script>
+const ICONS = {"arrow-left":"<path d=\"m12 19-7-7 7-7\" /> <path d=\"M19 12H5\" />","arrow-right":"<path d=\"M5 12h14\" /> <path d=\"m12 5 7 7-7 7\" />","rotate-cw":"<path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" />","house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","search":"<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />","shield-check":"<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" /> <path d=\"m9 12 2 2 4-4\" />","star":"<path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z\" />","book-open":"<path d=\"M12 7v14\" /> <path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\" />","ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />","globe":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\" /> <path d=\"M2 12h20\" />","lock":"<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\" /> <path d=\"M7 11V7a5 5 0 0 1 10 0v4\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","pin":"<path d=\"M12 17v5\" /> <path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\" />","clock":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 6v6l4 2\" />","download":"<path d=\"M12 15V3\" /> <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <path d=\"m7 10 5 5 5-5\" />","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","panel-left":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />","columns-2":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M12 3v18\" />","sparkles":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /> <path d=\"M20 2v4\" /> <path d=\"M22 4h-4\" /> <circle cx=\"4\" cy=\"20\" r=\"2\" />","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" />","message-square":"<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","chevron-right":"<path d=\"m9 18 6-6-6-6\" />","files":"<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","layout-dashboard":"<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />","square-check-big":"<path d=\"M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344\" /> <path d=\"m9 11 3 3L22 4\" />","table":"<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","volume-2":"<path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\" /> <path d=\"M16 9a5 5 0 0 1 0 6\" /> <path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\" />","folder":"<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />","command":"<path d=\"M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3\" />","glasses":"<circle cx=\"6\" cy=\"15\" r=\"4\" /> <circle cx=\"18\" cy=\"15\" r=\"4\" /> <path d=\"M14 15a2 2 0 0 0-2-2 2 2 0 0 0-2 2\" /> <path d=\"M2.5 13 5 7c.7-1.3 1.4-2 3-2\" /> <path d=\"M21.5 13 19 7c-.7-1.3-1.5-2-3-2\" />","bookmark":"<path d=\"M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z\" />"};
+const ic = (n, s = 14) => `<span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] ?? ''}</svg></span>`;
+const fav = (l, c) => `<span class="fav f${c}">${l}</span>`;
+const win = ({ act = 3, side = '', tabs = [], pane = '', h = 420, cls = '' }) => {
+  const acts = ['files', 'file-text', 'layout-dashboard', 'globe', 'graduation-cap', 'settings'];
+  return `<div class="scroller"><div class="win ${cls}" style="--h:${h}px"><div class="win-bar"><i></i><span>File</span><span>Edit</span><span>View</span><span>Tools</span><span>Help</span></div><div class="win-body">
+    <div class="act">${acts.map((a, i) => `<span class="${i === act ? 'on' : ''}">${ic(a, 17)}</span>`).join('')}</div>
+    ${side ? `<div class="side">${side}</div>` : ''}
+    <div class="main">${tabs.length ? `<div class="tabs">${tabs.map((t, i) => `<div class="tab ${i === (tabs.on ?? tabs.length - 1) ? 'on' : ''}">${t[0].startsWith('<') ? t[0] : ic(t[0], 13)}${t[1]}${t[2] ?? ''}</div>`).join('')}</div>` : ''}<div class="pane">${pane}</div></div>
+  </div></div></div>`;
+};
+const opt = ({ tag, name, pick, mock, get, cost }) => `<div class="opt"><div class="opt-head"><span class="tag">${tag}</span><h3>${name}</h3>${pick ? `<span class="pick">Claude's pick</span>` : ''}</div>${mock}<div class="opt-notes"><div><b>You get.</b> ${get}</div><div><b>It costs.</b> ${cost}</div></div></div>`;
+const put = (id, opts) => { document.getElementById(id).innerHTML = `<div class="stack-lg">${opts.map(opt).join('')}</div>`; };
+const row = (icon, text, cls = '', count = '') => `<div class="row ${cls}">${ic(icon, 13)}<span>${text}</span>${count ? `<span class="c">${count}</span>` : ''}</div>`;
+
+// A page of a real site, drawn as blocks.
+const sitePage = (title = 'Exam 7: Estimation of Policy Liabilities', host = 'casact.org') => `<div class="site"><span class="faint">${host}</span><h4>${title}</h4>
+  <p>Syllabus readings, sample questions and the examiner's reports for the Fall 2026 sitting. The content outline lists 17 tasks across 15 readings.</p>
+  <div class="ln" style="width:92%"></div><div class="ln" style="width:86%"></div><div class="ln" style="width:74%"></div><div class="ln" style="width:88%;margin-top:10px"></div><div class="ln" style="width:63%"></div></div>`;
+
+// One-row chrome (1A).
+const oneRow = (host = 'casact.org', path = '/exam/exam-7-estimation-policy-liabilities', blocked = 14) => `<div class="chrome"><span class="ib">${ic('arrow-left')}</span><span class="ib">${ic('arrow-right')}</span><span class="ib">${ic('rotate-cw')}</span>
+  <div class="addr"><span class="shield">${ic('shield-check', 12)}${blocked}</span><span class="host">${host}</span><span class="path">${path}</span><span class="grow"></span><span class="ib" style="width:22px;height:22px">${ic('star', 13)}</span></div>
+  <span class="ib">${ic('download')}</span><span class="ib">${ic('sparkles')}</span><span class="ib">${ic('ellipsis')}</span></div>`;
+
+// Today
+put('m0', [{ tag: 'Now', name: 'Two rows, two sets of arrows, tabs mixed with pages',
+  mock: win({ side: `<div class="side-h"><span>Browser</span><span><span class="ib">${ic('plus', 12)}</span><span class="ib">${ic('glasses', 12)}</span><span class="ib">${ic('clock', 12)}</span></span></div><div class="side-l">Bookmarks</div><div class="side-l">Downloads</div><div class="side-l">Site settings</div>`,
+    tabs: [['layout-dashboard', 'Dashboard'], ['house', 'Home'], ['globe', 'Hugging Face'], ['globe', 'Exam 7 | CAS']],
+    pane: `<div class="crumb">${ic('arrow-left', 12)}${ic('arrow-right', 12)}<span>Browser</span>${ic('chevron-right', 11)}<span>Exam 7 | CAS</span></div><div class="chrome"><span class="ib">${ic('arrow-left')}</span><span class="ib">${ic('arrow-right')}</span><span class="ib">${ic('rotate-cw')}</span><div class="addr"><span class="path" style="color:var(--sec)">https://www.casact.org/exam/exam-7-estimation-policy-liabilities</span></div><span class="ib">${ic('shield-check')}</span><span class="ib">${ic('star')}</span><span class="ib">${ic('ellipsis')}</span></div>${sitePage()}` }),
+  get: 'What exists: every control is there.', cost: 'Nothing says "you are in a browser"; four arrows; the globe is the only sign which tab is a site.' }]);
+
+// Choice 1
+put('m1', [
+  { tag: '1A', name: 'One row: the address with privacy and the star inside it', pick: true,
+    mock: win({ h: 340, tabs: [[fav('C', 1), 'Exam 7 | CAS']], pane: oneRow() + sitePage() }),
+    get: 'One row of 38 px instead of two of 130. The site name is bold and the path faint. One shield at the left of the field opens the site settings and shows what was blocked, as Edge, Vivaldi and Safari each put it.', cost: 'The workbench breadcrumb is hidden on browser tabs (its arrows were the duplicates).' },
+  { tag: '1B', name: 'A thin strip; the address opens as a command bar',
+    mock: win({ h: 340, tabs: [[fav('C', 1), 'Exam 7 | CAS']], pane: `<div class="strip"><span class="ib">${ic('arrow-left')}</span><span class="ib">${ic('arrow-right')}</span>${ic('lock', 12)}<span style="color:var(--text);font-weight:500">casact.org</span><span class="grow"></span><span class="shield">${ic('shield-check', 12)}14</span></div>${sitePage()}<div class="cmd"><div class="in">${ic('search', 15)}<span>exam 7 sample</span><i></i></div><div class="it on">${fav('C', 1)}Exam 7 sample questions<small>casact.org</small></div><div class="it">${ic('history', 14)}Exam 7 examiner's report, Spring 2025<small>visited 2 Dec</small></div><div class="it">${ic('search', 14)}Search the web for "exam 7 sample"<small>Enter</small></div></div>` }),
+    get: 'The most room for the page. Ctrl+L floats one box in the middle for addresses, history and search; that is the default in Zen. Arc did this too, but Arc stops working on 22 December 2026.', cost: 'The full address is hidden until you ask; it is less obvious where to type the first time.' },
+]);
+
+// Choice 2
+const vside = (pinOn = -1) => `<div class="tiles">${[['C', 1], ['H', 3], ['O', 6], ['G', 5], ['W', 2], ['Y', 4], ['M', 1], ['R', 3]].map(([l, c], i) => `<span class="tile ${i === pinOn ? 'on' : ''}">${fav(l, c)}</span>`).join('')}</div>
+  <div class="side-l">Today</div>
+  <div class="vt on">${fav('C', 1)}<span class="t">Exam 7 | CAS</span><span class="x">${ic('x', 12)}</span></div>
+  <div class="vt"><span class="spin"></span><span class="t">Ollama library: gemma4</span></div>
+  <div class="vt">${fav('H', 3)}<span class="t">Qwen-Image-2.1 model card</span></div>
+  <div class="vt">${fav('Y', 4)}<span class="t">Reggae drum patterns</span>${ic('volume-2', 12)}</div>
+  <div class="vt">${fav('W', 2)}<span class="t">Bornhuetter–Ferguson method</span></div>
+  <div class="newtab">${ic('plus', 13)}New Tab</div>
+  <div class="side-l">Bookmarks</div>${row('folder', 'Exam 7', 'i1')}${row('folder', 'Models', 'i1')}`;
+put('m2', [
+  { tag: '2A', name: 'Keep editor tabs, make them look like a browser\'s',
+    mock: win({ h: 340, tabs: Object.assign([['layout-dashboard', 'Dashboard'], [fav('O', 6), 'Ollama', ''], [fav('H', 3), 'Qwen-Image-2.1'], [fav('Y', 4), 'Reggae drums', ic('volume-2', 12)], [fav('C', 1), 'Exam 7 | CAS']], { on: 4 }), pane: oneRow() + sitePage() }),
+    get: 'The smallest change: each site shows its own icon, a spinner while it loads, and a speaker when it plays sound.', cost: 'Sites still share one row with your pages; past six tabs the titles shrink to nothing.' },
+  { tag: '2B', name: 'Tabs in the Browser sidebar, with pinned sites and split view', pick: true,
+    mock: win({ h: 440, side: `<div class="side-h"><span>Browser</span><span class="ib">${ic('glasses', 13)}</span></div>` + vside(0), tabs: [[fav('C', 1), 'Exam 7 | CAS']], pane: oneRow() + `<div class="splitv"><div>${sitePage()}</div><div>${sitePage('Bornhuetter–Ferguson method', 'en.wikipedia.org')}</div></div>` }),
+    get: 'The browser gets a home of its own, laid out as Zen and Arc do: pinned sites as tiles on top, today\'s tabs with full titles below. A split of two sites is kept as one tab, as in Edge and Arc.', cost: 'The sidebar is taken while browsing (Ctrl+S hides it, as in Zen). Open question for later: whether unpinned tabs tidy away after a day, as Safari and Arc offer.' },
+]);
+
+// Choice 3
+const tiles = [['C', 1, 'CAS'], ['H', 3, 'Hugging Face'], ['O', 6, 'Ollama'], ['G', 5, 'GitHub'], ['W', 2, 'Wikipedia'], ['Y', 4, 'YouTube']];
+put('m3', [
+  { tag: '3A', name: 'Quiet: search, pinned sites, pick up where you left off', pick: true,
+    mock: win({ h: 460, tabs: [[ 'plus', 'New Tab']], pane: `<div class="ntp"><h4>Where to?</h4><div class="q">${ic('search', 15)}Search or type an address</div>
+      <div class="ntiles">${tiles.map(([l, c, n]) => `<div class="ntile"><span class="b">${fav(l, c)}</span>${n}</div>`).join('')}</div>
+      <div class="cont"><span class="h">Pick up where you left off</span>
+        <div class="li">${fav('C', 1)}<span class="t">Exam 7 examiner's report, Spring 2025</span><small>yesterday</small></div>
+        <div class="li">${fav('H', 3)}<span class="t">SeedVR2 video upscaling</span><small>7 Dec</small></div>
+        <div class="li">${fav('W', 2)}<span class="t">Chain-ladder method</span><small>5 Dec</small></div></div><span class="faint" style="font-size:11.5px">${ic('shield-check', 12)} 212 trackers blocked this week</span></div>` }),
+    get: 'One job: go somewhere. Your sites, three pages you closed without finishing, and one quiet line of what was blocked (Safari\'s start page shows the same).', cost: 'Nothing from your workspace shows here; that stays one click away in the sidebar.' },
+  { tag: '3C', name: 'No page: a new tab is a box over what you were reading',
+    mock: win({ h: 400, tabs: [[fav('C', 1), 'Exam 7 | CAS']], pane: oneRow() + sitePage() + `<div class="cmd" style="top:90px"><div class="in">${ic('search', 15)}<span class="faint">Search or type an address</span><i></i></div><div class="it on">${fav('H', 3)}Hugging Face<small>pinned</small></div><div class="it">${ic('history', 14)}Exam 7 examiner's report, Spring 2025<small>yesterday</small></div><div class="it">${ic('history', 14)}SeedVR2 video upscaling<small>7 Dec</small></div></div>` }),
+    get: 'The fastest: Ctrl+T and type; Escape and you are back. This is Zen\'s default (and Arc\'s).', cost: 'Nothing to look at, and no place for what was blocked. Pairs best with 1B.' },
+  { tag: '3B', name: 'Rich: also reading list, downloads and saved pages',
+    mock: win({ h: 460, tabs: [[ 'plus', 'New Tab']], pane: `<div class="ntp2"><div class="full" style="display:flex;justify-content:center"><div class="q">${ic('search', 15)}Search or type an address</div></div>
+      <div class="full ntiles" style="justify-content:center">${tiles.map(([l, c, n]) => `<div class="ntile"><span class="b">${fav(l, c)}</span>${n}</div>`).join('')}</div>
+      <div class="cont" style="width:auto"><span class="h">Read later</span><div class="li">${ic('bookmark', 13)}<span class="t">Mack 1994: chain ladder standard errors</span></div><div class="li">${ic('bookmark', 13)}<span class="t">Clark: LDF curve fitting</span></div><div class="li">${ic('bookmark', 13)}<span class="t">Reggae one-drop explained</span></div></div>
+      <div class="cont" style="width:auto"><span class="h">Downloads today</span><div class="li">${ic('download', 13)}<span class="t">exam7-sample-2025.pdf</span><small>2.1 MB</small></div><div class="li">${ic('download', 13)}<span class="t">qwen-image-2.1.safetensors</span><small>18 GB</small></div></div></div>` }),
+    get: 'Everything in one place when you open a tab.', cost: 'Two lists compete with the search box; it\'s the "flooded page" you asked me to avoid on 1 December.' },
+]);
+</script>

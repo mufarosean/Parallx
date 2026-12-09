@@ -4486,6 +4486,30 @@ re-read from the vendors' pages in the Default environment.
 
 ## UI improvements
 
+#### The Browser's look: mock-ups (2026-12-09)
+
+His words: "I need some local mockups of browser and how it looks. I feel
+like the currnet UI is unituitive and boring." Drawn as a local page,
+`docs/mockups/browser.html` (not published), from today's app measured
+hidden (two rows of chrome, about 130 px, with two sets of back and
+forward; browser tabs among Dashboard and Home) and from the vendors' own
+pages read today (Zen docs, Edge feature and tracking pages, Safari's
+macOS guide, Vivaldi help; Arc's help centre refused every fetch).
+
+- Choice 1, above the page: 1A one row, privacy in one shield at the
+  left of the address (Claude's pick); 1B a thin strip, the address
+  floating as a command box (Zen's default).
+- Choice 2, tabs: 2A editor tabs with site icons, loading and sound;
+  2B tabs in the Browser sidebar, pinned tiles on top, a split kept as
+  one tab (Claude's pick).
+- Choice 3, new tab: 3A quiet, search, six sites, three to pick up
+  again (Claude's pick); 3B with reading list and downloads; 3C no page,
+  a floating box.
+- A fix whatever he picks: Bookmarks and Site Settings draw light with
+  pale text in the dark theme.
+
+His letters: owed. Nothing here is agreed until he says so.
+
 ### Getting around: one way to move in every tool
 
 **Finished 2026-11-29** (twelve pieces; the summary and the calls for
