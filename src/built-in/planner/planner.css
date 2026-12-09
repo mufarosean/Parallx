@@ -1459,6 +1459,18 @@
 }
 .planner-evt-handle--left { left: -1px; }
 .planner-evt-handle--right { right: -1px; }
+/* A timed event that crosses midnight: each day's piece is squared off and
+   marked with a dashed edge where it continues into the day before or after. */
+.planner-evt--continues-before {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top: 2px dashed var(--cal-color, var(--px-accent));
+}
+.planner-evt--continues-after {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom: 2px dashed var(--cal-color, var(--px-accent));
+}
 .planner-evt--dragging {
   cursor: grabbing;
   z-index: 20;

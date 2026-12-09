@@ -69,19 +69,38 @@ describe('buildTodayModel', () => {
     expect(model.schedule).toHaveLength(0);
   });
 
-  it('keeps all-day and multi-day events off the timeline, and drops hidden calendars', () => {
+  it('keeps only events flagged all-day off the timeline, and drops hidden calendars', () => {
     const model = buildTodayModel({
       now: NOW,
       isVisible: (id) => id !== 'cal-hidden',
       events: [
         event('birthday', at(1, 0), at(2, 0), { allDay: true }),
-        event('offsite', at(0, 9), at(2, 17)),
         event('secret', at(1, 14), at(1, 15), { calendarId: 'cal-hidden' }),
       ],
       tasks: [],
     });
-    expect(model.allDay.map((e) => e.id)).toEqual(['offsite', 'birthday']);
+    expect(model.allDay.map((e) => e.id)).toEqual(['birthday']);
     expect(model.schedule).toHaveLength(0);
+  });
+
+  it('puts a timed event that crosses midnight on the timeline for the part that falls today', () => {
+    const model = buildTodayModel({
+      now: NOW,
+      isVisible: visible,
+      events: [
+        event('late-shift', at(0, 22), at(1, 2)),
+        event('offsite', at(0, 9), at(2, 17)),
+      ],
+      tasks: [],
+    });
+    expect(model.allDay).toHaveLength(0);
+    const ids = model.schedule.map((i) => i.kind === 'event' ? i.event.id : '');
+    expect(ids).toEqual(expect.arrayContaining(['late-shift', 'offsite']));
+    const late = layoutTimeline(model, NOW).items.find((p) => p.item.kind === 'event' && p.item.event.id === 'late-shift')!;
+    const startHour = layoutTimeline(model, NOW).startHour;
+    expect(startHour).toBe(0);
+    expect(late.top).toBe(0);
+    expect(late.height).toBeGreaterThan(0);
   });
 });
 

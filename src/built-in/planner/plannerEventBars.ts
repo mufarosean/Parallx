@@ -60,7 +60,9 @@ export class PlannerEventBars {
     const evStart = Math.max(ev.startAt, dayStart);
     const evEnd = Math.min(ev.endAt, dayEnd);
     const topPct = ((evStart - dayStart) / DAY_MS) * 100;
-    const heightPct = Math.max(variant === 'day' ? 3 : 2, ((evEnd - evStart) / DAY_MS) * 100);
+    // Never past the bottom of the column: on a 25-hour clock-change day a
+    // piece cut at midnight would otherwise run below it.
+    const heightPct = Math.min(100 - topPct, Math.max(variant === 'day' ? 3 : 2, ((evEnd - evStart) / DAY_MS) * 100));
     const bar = el('button', `planner-${variant}__event`);
     bar.type = 'button';
     // Inset 1px top + bottom so back-to-back events (one ends as the next begins)
@@ -73,6 +75,13 @@ export class PlannerEventBars {
     if (ev.endAt < Date.now()) bar.classList.add(`planner-${variant}__event--past`);
     // Under ~45 minutes the block has room for the title only.
     if (evEnd - evStart < 45 * 60_000) bar.classList.add(`planner-${variant}__event--short`);
+    // A timed event that crosses midnight is drawn in each day it touches;
+    // the cut edge is squared off and marked so the piece reads as part of
+    // one longer block. (dayEnd is the day's last millisecond.)
+    const continuesBefore = ev.startAt < dayStart;
+    const continuesAfter = ev.endAt > dayEnd + 1;
+    if (continuesBefore) bar.classList.add('planner-evt--continues-before');
+    if (continuesAfter) bar.classList.add('planner-evt--continues-after');
     bar.title = `${ev.title}\n${formatTimeRange(ev)}`;
     bar.innerHTML = variant === 'day'
       ? `
@@ -85,7 +94,7 @@ export class PlannerEventBars {
     // day), drag the top / bottom edge to resize. A bare click (no drag) opens
     // the editor. Series occurrences drag too — the commit prompts the
     // this/following/all scope (_commitEventMove).
-    this._installEventInteractions(bar, ev, variant);
+    this._installEventInteractions(bar, ev, variant, continuesBefore, continuesAfter);
     return bar;
   }
 
@@ -191,16 +200,17 @@ export class PlannerEventBars {
     });
   }
 
-  private _installEventInteractions(bar: HTMLElement, ev: PlannerEvent, variant: 'week' | 'day'): void {
+  private _installEventInteractions(bar: HTMLElement, ev: PlannerEvent, variant: 'week' | 'day', continuesBefore = false, continuesAfter = false): void {
     const SNAP_MS = 15 * 60_000;
     const DAY_MS = 24 * 3_600_000;
     const MIN_MS = 15 * 60_000;
     const THRESHOLD_PX = 4;
 
-    const topHandle = el('div', 'planner-evt-handle planner-evt-handle--top');
-    const botHandle = el('div', 'planner-evt-handle planner-evt-handle--bottom');
-    bar.appendChild(topHandle);
-    bar.appendChild(botHandle);
+    // A cut edge has no resize handle: that end of the event is on another day.
+    const topHandle = continuesBefore ? null : el('div', 'planner-evt-handle planner-evt-handle--top');
+    const botHandle = continuesAfter ? null : el('div', 'planner-evt-handle planner-evt-handle--bottom');
+    if (topHandle) bar.appendChild(topHandle);
+    if (botHandle) bar.appendChild(botHandle);
     // The keyboard: Enter edits it; Alt+Up/Down move it 15 minutes (Alt+Shift: its end), Alt+Left/Right a day.
     this.installEventKeys(bar, ev, { ArrowUp: -SNAP_MS, ArrowDown: SNAP_MS, ArrowLeft: -DAY_MS, ArrowRight: DAY_MS }, true);
 
@@ -210,7 +220,7 @@ export class PlannerEventBars {
       e.stopPropagation();
       const target = e.target as HTMLElement;
       const mode: 'move' | 'resize-start' | 'resize-end' =
-        target === topHandle ? 'resize-start' : target === botHandle ? 'resize-end' : 'move';
+        topHandle && target === topHandle ? 'resize-start' : botHandle && target === botHandle ? 'resize-end' : 'move';
 
       const originCol = bar.parentElement as HTMLElement | null;
       if (!originCol) return;
@@ -258,8 +268,12 @@ export class PlannerEventBars {
 
         const tcStart = Number(targetCol.dataset.dayStart) || originDayStart;
         if (targetCol !== bar.parentElement) targetCol.appendChild(bar);
-        bar.style.top = `${((curStart - tcStart) / DAY_MS) * 100}%`;
-        bar.style.height = `${((curEnd - curStart) / DAY_MS) * 100}%`;
+        // The preview shows the part that falls in the column under the pointer.
+        const shownStart = Math.max(curStart, tcStart);
+        const shownEnd = Math.min(curEnd, tcStart + DAY_MS);
+        const shownTop = Math.min(100, ((shownStart - tcStart) / DAY_MS) * 100);
+        bar.style.top = `${shownTop}%`;
+        bar.style.height = `${Math.min(100 - shownTop, (Math.max(0, shownEnd - shownStart) / DAY_MS) * 100)}%`;
         bar.classList.add('planner-evt--dragging');
         bar.title = `${formatTimeShort(curStart)} – ${formatTimeShort(curEnd)}`;
       };
@@ -316,7 +330,11 @@ export class PlannerEventBars {
 
     const entries: Entry[] = [];
     for (const ev of events) {
-      if (!(ev.startAt <= dayEnd && ev.endAt >= dayStart)) continue;
+      // In this day when it starts in it, or started earlier and runs past its
+      // first instant. An event ending at midnight exactly leaves no sliver on
+      // the next day. (dayEnd is the day's last millisecond.)
+      const startsToday = ev.startAt >= dayStart && ev.startAt <= dayEnd;
+      if (!startsToday && !(ev.startAt < dayStart && ev.endAt > dayStart)) continue;
       entries.push({ kind: 'event', ev, startMs: Math.max(ev.startAt, dayStart), endMs: Math.min(ev.endAt, dayEnd) });
     }
     for (const t of tasks) {

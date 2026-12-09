@@ -63,6 +63,13 @@ export function formatTimeShort(ms: number): string {
 export function formatTimeRange(ev: PlannerEvent): string {
   const fmt = (ts: number) => appTimeString(ts, { hour: 'numeric', minute: '2-digit' });
   if (ev.allDay) return 'All Day';
+  // An event that runs past midnight names its days, so each day's piece of
+  // it reads right ("Mon 10:00 PM – Tue 2:00 AM"). Ending at midnight exactly
+  // is still the same day.
+  if (ev.endAt > ev.startAt && !isSameAppDay(ev.startAt, ev.endAt - 1)) {
+    const day = (ts: number) => appDateString(ts, { weekday: 'short' });
+    return `${day(ev.startAt)} ${fmt(ev.startAt)} – ${day(ev.endAt)} ${fmt(ev.endAt)}`;
+  }
   return `${fmt(ev.startAt)} – ${fmt(ev.endAt)}`;
 }
 

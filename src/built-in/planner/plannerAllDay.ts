@@ -14,14 +14,13 @@ export class PlannerAllDay {
   constructor(private readonly _pane: PlannerEditorPane) {}
 
   /**
-   * An event belongs in the all-day band when it's flagged all-day or when
-   * it spans more than one calendar day (a multi-day event). Keeping these
-   * out of the timed grid is what stops a several-day event from crowding
-   * every hour of every column.
+   * An event belongs in the all-day band only when it is flagged all-day.
+   * A timed event that crosses midnight stays a timed block: the grid draws
+   * a piece of it in each day it touches, with a mark on the cut edge
+   * (PlannerEventBars._buildEventBar).
    */
   isAllDayLike(ev: PlannerEvent): boolean {
-    if (ev.allDay) return true;
-    return !sameDay(new Date(ev.startAt), new Date(ev.endAt));
+    return ev.allDay;
   }
 
   /** Inclusive day index (0-6) of a timestamp within the visible week. */

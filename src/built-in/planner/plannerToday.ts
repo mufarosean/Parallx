@@ -79,9 +79,10 @@ export function isLate(task: Pick<PlannerTask, 'status' | 'dueAt'>, now: number)
   return isOverdue(task, now) || (!isUntimed(task.dueAt) && task.dueAt < now);
 }
 
-/** Flagged all-day, or spanning more than one calendar day (the calendar's own rule). */
+/** Flagged all-day (the calendar's own rule). A timed event that crosses
+ *  midnight stays on the timeline, drawn for the part that falls today. */
 export function isAllDayLike(ev: PlannerEvent): boolean {
-  return ev.allDay || startOfLocalDay(ev.startAt) !== startOfLocalDay(ev.endAt - 1);
+  return ev.allDay;
 }
 
 export interface TimelinePlacement {
