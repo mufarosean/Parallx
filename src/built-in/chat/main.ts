@@ -87,7 +87,7 @@ import { ActionLedger } from '../../openclaw/mind/actionLedger.js';
 import { PredictionLoop } from '../../openclaw/mind/predictionLoop.js';
 import { SequencePredictor } from '../../openclaw/mind/sequencePredictor.js';
 import { SurpriseAccumulator } from '../../openclaw/mind/surpriseAccumulator.js';
-import { cronForMinuteOfDay, habitActionForActivity, isSameHabitKey } from '../../openclaw/mind/habitDetector.js';
+import { cronForMinuteOfDay, isSameHabitKey } from '../../openclaw/mind/habitDetector.js';
 import { createMindRememberTool } from './tools/mindTools.js';
 import { signalToSystemEvent } from '../../openclaw/openclawAutonomySignal.js';
 import { IAutonomySignalService, resolveSignalActor } from '../../services/autonomySignalService.js';
@@ -2641,11 +2641,14 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
           // JUDGMENT on whether and how to offer automation. Code guarantees
           // the shot + the rails (cron); the model decides. Deduped to once per
           // habit so it never nags.
-          const action = sig.actor === 'agent' || sig.habit === false ? '' : [sig.source, sig.title].filter(Boolean).join(':'); // ongoing work is not a habit
+          // Only an action that carries the command repeating it is learned:
+          // a habit is worth suggesting only when it can run on its own.
+          const action = !isUserAction || sig.habit === false || !sig.repeat ? '' : [sig.source, sig.title].filter(Boolean).join(':');
           if (action && mindService) {
             const mind = mindService;
+            const repeat = sig.repeat;
             void (async () => {
-              await mind.observeAction(action, Date.now());
+              await mind.observeAction(action, Date.now(), repeat);
               for (const h of await drainHabitProposalsIfViable(mind)) {
                 proposeHabit(h);
               }
@@ -2683,13 +2686,14 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     // for. The heartbeat offer remains only as the fallback when the workflow
     // service is absent. Same habit, one suggestion, ever (suggestedFrom).
     const proposeHabit = (h: IHabitReading): void => {
+      if (!h.repeat) return; // nothing to run: not suggested
       const workflows = getWorkflowServiceForHabits();
       if (workflows) {
         // Same action, same session of the day (with drift) = same suggestion.
         // A second session of the same action is a second suggestion.
         if (workflows.workflows.some((w) => w.suggestedFrom !== undefined && isSameHabitKey(w.suggestedFrom, h.action, h.typicalMinuteOfDay))) return;
         try {
-          workflows.addWorkflow(habitToWorkflow(h, Date.now()));
+          workflows.addWorkflow(habitToWorkflow({ ...h, repeat: h.repeat! }));
         } catch (err) {
           console.warn('[Chat] Could not suggest a workflow for a habit:', err);
         }
@@ -2713,18 +2717,11 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       ));
     }
 
-    // The activity journal is the MIND's richest sense: deliberate user
-    // gestures the signal bus never carries become MIND observations —
-    // (1) habits: opening a pdf / focusing the planner, so "you open the
-    //     planner every morning at 8" is learnable from ordinary app use.
-    //     habitActionForActivity gates to first-fire, user-actor gesture verbs
-    //     and EXCLUDES signal:* sources (they feed observeAction via the lane
-    //     above — double-observing fakes tight clustering) and command runs
-    //     (the command tap can't yet tell the user from plumbing/the AI).
-    // (2) the conscience denominator: canvas TYPING bouts (journal 'edited'
-    //     lines come only from the editor's save pipeline, so they're the
-    //     user's own keystrokes) count as human work — once per coalesced
-    //     bout, not per save.
+    // The activity journal feeds the conscience denominator: canvas TYPING
+    // bouts (journal 'edited' lines come only from the editor's save
+    // pipeline, so they are the user's own keystrokes) count as human work,
+    // once per coalesced bout. Opening views and editors is not learned as a
+    // habit: moving around the app is nothing a routine can do for you.
     if (_activityJournal && mindService) {
       const mind = mindService;
       context.subscriptions.push(
@@ -2732,17 +2729,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
           if (ev.actor === 'user' && ev.source === 'canvas' && ev.verb === 'edited' && ev.count === 1) {
             void mind.recordHuman(ev.ts, ev.object);
           }
-          const action = habitActionForActivity(ev);
-          if (!action) return;
-          void (async () => {
-            await mind.observeAction(action, ev.ts);
-            // Same guaranteed-proposal drain as the signal lane: a habit that
-            // confirms from journal observations must not wait for an
-            // unrelated bus signal to surface its "Automate it?" decision.
-            for (const h of await drainHabitProposalsIfViable(mind)) {
-              proposeHabit(h);
-            }
-          })();
         }),
       );
     }

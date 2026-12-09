@@ -17,3 +17,15 @@ export function isForPane(event: Event, inputId: string | undefined): boolean {
   const target = (event as CustomEvent<{ editorId?: string } | undefined>).detail?.editorId;
   return !target || target === inputId;
 }
+
+/**
+ * A refresh you started is something you did by hand: say so, with the
+ * command that does it again, so a daily habit of it can be offered as a
+ * routine. A scheduled refresh is not yours and is never signalled.
+ */
+export function signalUserRefresh(commands: { executeCommand?(id: string, ...args: unknown[]): unknown } | undefined, widgetId: string, title: string): void {
+  void Promise.resolve(commands?.executeCommand?.('parallx.autonomy.signal', {
+    source: 'dashboard', kind: 'widget-refresh', severity: 'info', actor: 'user',
+    title: `refresh ${title}`, repeat: { commandId: 'dashboard.refreshWidget', args: [widgetId] },
+  })).catch(() => { /* the signal bus is optional */ });
+}

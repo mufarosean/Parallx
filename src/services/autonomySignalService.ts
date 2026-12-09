@@ -46,6 +46,31 @@ export interface IAutonomySignal {
    * automate). Absent means it may be learned.
    */
   readonly habit?: boolean;
+  /**
+   * How to do this action again: a command, with its arguments, that repeats
+   * it exactly (refresh this widget, say). Only an action that carries one
+   * can become a habit the app suggests automating, because only it can be
+   * run on a schedule as it is. Absent means it is not learned as a habit.
+   */
+  readonly repeat?: IAutonomySignalRepeat;
+}
+
+export interface IAutonomySignalRepeat {
+  readonly commandId: string;
+  readonly args?: readonly unknown[];
+}
+
+function coerceRepeat(v: unknown): IAutonomySignalRepeat | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const r = v as Record<string, unknown>;
+  const commandId = typeof r.commandId === 'string' ? r.commandId.trim() : '';
+  if (!commandId) return undefined;
+  if (r.args === undefined) return { commandId };
+  if (!Array.isArray(r.args)) return undefined;
+  try {
+    // Stored with the habit and in a routine: plain data only.
+    return { commandId, args: JSON.parse(JSON.stringify(r.args)) as unknown[] };
+  } catch { return undefined; }
 }
 
 function coerceString(v: unknown, fallback = ''): string {
@@ -66,6 +91,7 @@ export function normalizeAutonomySignal(raw: unknown): IAutonomySignal | null {
   const detail = coerceString(r.detail).trim();
   const actor = r.actor === 'user' || r.actor === 'agent' ? r.actor : undefined;
   const habit = r.habit === false ? false : undefined;
+  const repeat = coerceRepeat(r.repeat);
   return {
     source: coerceString(r.source, 'extension').trim() || 'extension',
     kind: coerceString(r.kind, 'signal').trim() || 'signal',
@@ -74,6 +100,7 @@ export function normalizeAutonomySignal(raw: unknown): IAutonomySignal | null {
     severity,
     actor,
     ...(habit === false ? { habit } : {}),
+    ...(repeat ? { repeat } : {}),
   };
 }
 

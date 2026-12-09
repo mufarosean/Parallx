@@ -19,6 +19,7 @@
 // output is a suggestion for the human, never an automatic action.
 
 import { appDateParts } from '../../services/localTime.js';
+import type { IAutonomySignalRepeat } from '../../services/autonomySignalService.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_PER_DAY = 24 * 60;
@@ -49,36 +50,6 @@ export function localMinuteOfDay(ms: number): number {
   return d.hour * 60 + d.minute;
 }
 
-/**
- * Map an activity-journal event to a habit-detector action key, or undefined
- * when the event isn't habit material. Only deliberate, recurrence-worthy user
- * gestures qualify: opening an editor, focusing a view. EXCLUDED on purpose:
- * - `signal:*` sources — they already feed observeAction through their own
- *   lane (chat/main.ts); double-observing fakes tighter daily clustering.
- * - `command` source — the command tap labels EVERY executeCommand fire as
- *   the user, including programmatic plumbing and the AI's app__run_command,
- *   so a scheduled dispatch would train a perfectly-clustered fake "user
- *   habit" (the self-echo loop). Off the table until command execution
- *   carries an initiator.
- */
-export function habitActionForActivity(ev: {
-  readonly actor: string;
-  readonly source: string;
-  readonly verb: string;
-  readonly object: string;
-  readonly count: number;
-}): string | undefined {
-  if (ev.actor !== 'user') return undefined;
-  // Coalesced re-fires mutate the same line (count grows); only the first
-  // fire of a burst is one occurrence of the gesture.
-  if (ev.count > 1) return undefined;
-  const ok =
-    (ev.source === 'editor' && ev.verb === 'opened')
-    || (ev.source === 'focus' && ev.verb === 'focused');
-  if (!ok) return undefined;
-  return `${ev.verb} ${ev.object}`;
-}
-
 export interface IHabitReading {
   /** Dedupe key: the action plus the session's typical time ("opened planner@08:05"),
    *  or the bare action when no session qualified. */
@@ -92,6 +63,8 @@ export interface IHabitReading {
   readonly daysObserved: number;
   /** 0..1 — how confident this is a stable daily habit. */
   readonly confidence: number;
+  /** The command that repeats the action, as last seen with it. */
+  readonly repeat?: IAutonomySignalRepeat;
 }
 
 export interface IHabitState {
@@ -99,6 +72,8 @@ export interface IHabitState {
   /** Propose-once markers: bare actions (from before sessions existed) or
    *  "action@HH:MM" keys, one per session of the day. */
   readonly proposed?: string[];
+  /** The command that repeats each action, as last seen with it. */
+  readonly repeats?: [string, IAutonomySignalRepeat][];
 }
 
 /** A 5-field cron expression that fires daily at the given minute-of-day. */
@@ -135,6 +110,7 @@ export function isSameHabitKey(stored: string, action: string, minuteOfDay: numb
 export class HabitDetector {
   private _events = new Map<string, number[]>();
   private _proposed = new Set<string>();
+  private _repeats = new Map<string, IAutonomySignalRepeat>();
   private readonly _windowDays: number;
   private readonly _minDays: number;
   private readonly _toleranceMin: number;
@@ -152,15 +128,14 @@ export class HabitDetector {
   }
 
   /** Record an occurrence of `action` at `nowMs`. */
-  observe(action: string, nowMs: number): void {
+  observe(action: string, nowMs: number, repeat?: IAutonomySignalRepeat): void {
     if (!action) return;
+    if (repeat) this._repeats.set(action, repeat);
     const arr = this._events.get(action) ?? [];
     arr.push(nowMs);
     if (arr.length > this._maxPerAction) arr.splice(0, arr.length - this._maxPerAction);
     this._events.set(action, arr);
-    // Key cap: the activity-journal lane feeds far more distinct actions than
-    // the signal lane ever did (every pdf name, every view). Evict the action
-    // least recently SEEN so one-off gestures age out and the state blob in
+    // Key cap: evict the action least recently SEEN so one-off gestures age out and the state blob in
     // workspace storage stays bounded. The _proposed marker deliberately
     // SURVIVES eviction: it only ever holds confirmed-habit keys (tiny), and
     // erasing it would re-arm the "Automate it?" nag if a dismissed routine
@@ -180,6 +155,7 @@ export class HabitDetector {
       }
       if (coldest === undefined) return; // only the protected key remains
       this._events.delete(coldest);
+      this._repeats.delete(coldest);
     }
   }
 
@@ -196,7 +172,10 @@ export class HabitDetector {
     const cutoff = nowMs - this._windowDays * DAY_MS;
     const ts = (this._events.get(action) ?? []).filter(t => t >= cutoff);
     if (ts.length === 0) return [];
-    return clusterByTimeOfDay(ts, this._toleranceMin * 2, this._minuteOfDay).map(group => this._judge(action, group));
+    const repeat = this._repeats.get(action);
+    return clusterByTimeOfDay(ts, this._toleranceMin * 2, this._minuteOfDay)
+      .map(group => this._judge(action, group))
+      .map(r => (repeat ? { ...r, repeat } : r));
   }
 
   /** The strongest session for an action. When no session qualifies, the
@@ -266,13 +245,18 @@ export class HabitDetector {
     this._proposed.add(minuteOfDay === undefined || minuteOfDay === null ? action : habitKey(action, minuteOfDay));
   }
 
-  toState(): IHabitState { return { events: [...this._events.entries()], proposed: [...this._proposed] }; }
+  toState(): IHabitState {
+    return { events: [...this._events.entries()], proposed: [...this._proposed], repeats: [...this._repeats.entries()] };
+  }
   restore(state: IHabitState | undefined): void {
     if (state && Array.isArray(state.events)) {
       this._events = new Map(state.events.filter(e => Array.isArray(e) && typeof e[0] === 'string' && Array.isArray(e[1])));
       this._evictToCap();
     }
     if (state && Array.isArray(state.proposed)) this._proposed = new Set(state.proposed.filter(x => typeof x === 'string'));
+    if (state && Array.isArray(state.repeats)) {
+      this._repeats = new Map(state.repeats.filter(e => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1]?.commandId === 'string'));
+    }
   }
 }
 

@@ -26,3 +26,14 @@ describe('AutonomySignalService', () => {
     expect(fired).toBe(0);
   });
 });
+
+describe('a signal that carries the command repeating its action', () => {
+  it('keeps a command with plain-data arguments, and drops a malformed one', async () => {
+    const { normalizeAutonomySignal } = await import('../../src/services/autonomySignalService');
+    const ok = normalizeAutonomySignal({ title: 'refresh AI News', repeat: { commandId: 'dashboard.refreshWidget', args: ['w-1'] } });
+    expect(ok?.repeat).toEqual({ commandId: 'dashboard.refreshWidget', args: ['w-1'] });
+    expect(normalizeAutonomySignal({ title: 't', repeat: { commandId: '  ' } })?.repeat).toBeUndefined();
+    expect(normalizeAutonomySignal({ title: 't', repeat: { commandId: 'x', args: 'nope' } })?.repeat).toBeUndefined();
+    expect(normalizeAutonomySignal({ title: 't' })?.repeat).toBeUndefined();
+  });
+});

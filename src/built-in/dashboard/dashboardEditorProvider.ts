@@ -32,7 +32,7 @@ import { openAppearanceDrawer } from './appearanceDrawer.js';
 import { openWidgetSettingsDrawer } from './settingsDrawer.js';
 import { WIDGET_TEMPLATES } from './widgetTemplates.js';
 import { getIcon } from '../../ui/iconRegistry.js';
-import { isForPane } from './dashboardCommandTarget.js';
+import { isForPane, signalUserRefresh } from './dashboardCommandTarget.js';
 import { placementForKey } from './widgetKeyboardPlacement.js';
 
 // ─── Minimal local API shape (avoids cross-tool import) ──────────────────────
@@ -667,9 +667,9 @@ class DashboardEditorPane implements IDisposable {
     const statusEl = card.querySelector('[data-role="status"]') as HTMLElement | null;
     if (statusEl) statusEl.dataset.value = 'running';
     card.classList.add('dashboard-widget--running');
-    // For the AI no-render check below: if the turn delivered anything via
-    // dashboard_render_widget, cachedAt will have moved past this snapshot.
+    // For the AI no-render check below: a delivered turn moves cachedAt past this snapshot.
     const prevCachedAt = inst.row.cachedAt;
+    if (initiator === 'user') signalUserRefresh(this._api.commands, widgetId, inst.row.appearance.title?.trim() || inst.typeReg.displayName);
 
     try {
       const output = await inst.typeReg.refresh({

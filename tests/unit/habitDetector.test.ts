@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { HabitDetector, cronForMinuteOfDay, habitActionForActivity, habitKey, isSameHabitKey, localMinuteOfDay, parseHabitKey } from '../../src/openclaw/mind/habitDetector';
+import { HabitDetector, cronForMinuteOfDay, habitKey, isSameHabitKey, localMinuteOfDay, parseHabitKey } from '../../src/openclaw/mind/habitDetector';
 
 const DAY = 24 * 60 * 60 * 1000;
 const HM = (day: number, hour: number, min = 0) => day * DAY + (hour * 60 + min) * 60000;
@@ -121,52 +121,27 @@ describe('HabitDetector — "you do this every morning"', () => {
   });
 });
 
-// ── The activity-journal lane (M93: MIND ← journal) ──────────────────────────
+// ── The command that repeats an action ───────────────────────────────────────
 //
-// habitActionForActivity decides which journal events count as habit
-// observations. Deliberate gestures only; the signal:* sources are excluded
-// because they already feed observeAction through their own lane.
+// Only an action that carries the command repeating it can be suggested as a
+// routine; the detector keeps that command with the habit, across a restart.
 
-describe('habitActionForActivity — journal events as habit observations', () => {
-  const ev = (over: Partial<{ actor: string; source: string; verb: string; object: string; count: number }>) => ({
-    actor: 'user', source: 'editor', verb: 'opened', object: 'pdf "exam7.pdf"', count: 1, ...over,
+describe('HabitDetector — the command that repeats an action', () => {
+  const repeat = { commandId: 'dashboard.refreshWidget', args: ['w-1'] };
+
+  it('a habit carries the command last seen with its action, and keeps it across a restart', () => {
+    const h = new HabitDetector({ minDays: 3 });
+    for (let d = 0; d < 4; d++) h.observe('dashboard:refresh AI News', HM(d, 5, 25), repeat);
+    expect(h.habits(HM(3, 12))[0].repeat).toEqual(repeat);
+    const again = new HabitDetector({ minDays: 3 });
+    again.restore(JSON.parse(JSON.stringify(h.toState())));
+    expect(again.habits(HM(3, 12))[0].repeat).toEqual(repeat);
   });
 
-  it('maps editor opens and view focus to readable keys', () => {
-    expect(habitActionForActivity(ev({}))).toBe('opened pdf "exam7.pdf"');
-    expect(habitActionForActivity(ev({ source: 'focus', verb: 'focused', object: 'planner view' })))
-      .toBe('focused planner view');
-  });
-
-  it('ignores command runs — the command tap cannot tell the user from plumbing or the AI', () => {
-    // A scheduled dispatch journaled as `user ran "..."` would train a
-    // perfectly time-clustered fake habit (the self-echo loop).
-    expect(habitActionForActivity(ev({ source: 'command', verb: 'ran', object: '"View: Toggle Zen Mode"' })))
-      .toBeUndefined();
-    expect(habitActionForActivity(ev({ source: 'command', verb: 'ran', object: '"parallx.autonomy.signal"' })))
-      .toBeUndefined();
-  });
-
-  it('ignores non-user actors (assistant/system work is not a user habit)', () => {
-    expect(habitActionForActivity(ev({ actor: 'ai' }))).toBeUndefined();
-    expect(habitActionForActivity(ev({ actor: 'system' }))).toBeUndefined();
-    expect(habitActionForActivity(ev({ actor: 'ext:budget' }))).toBeUndefined();
-  });
-
-  it('ignores coalesced re-fires — one burst is one occurrence', () => {
-    expect(habitActionForActivity(ev({ count: 2 }))).toBeUndefined();
-  });
-
-  it('ignores signal:* sources (they feed observeAction via their own lane)', () => {
-    expect(habitActionForActivity(ev({ source: 'signal:canvas', verb: 'signal', object: 'Created page' })))
-      .toBeUndefined();
-  });
-
-  it('ignores non-gesture verbs (viewing/closed switches are navigation noise)', () => {
-    expect(habitActionForActivity(ev({ verb: 'viewing' }))).toBeUndefined();
-    expect(habitActionForActivity(ev({ verb: 'closed' }))).toBeUndefined();
-    expect(habitActionForActivity(ev({ source: 'window', verb: 'left', object: 'the app window' })))
-      .toBeUndefined();
+  it('an action seen without one has none', () => {
+    const h = new HabitDetector({ minDays: 3 });
+    for (let d = 0; d < 4; d++) h.observe('x', HM(d, 8));
+    expect(h.habits(HM(3, 12))[0].repeat).toBeUndefined();
   });
 });
 

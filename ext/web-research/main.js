@@ -992,11 +992,6 @@ function _registerNewsBriefWidget(api) {
           throw new Error('Chat tool not available. Ensure the Chat extension is enabled.');
         }
         const cfg = _normalizeNewsBriefConfig(ctx.config);
-        // Perception signal: feeds habit detection without waking a review.
-        void cmd.executeCommand('parallx.autonomy.signal', {
-          source: 'dashboard', title: 'refresh AI News', severity: 'info',
-        }).catch(() => { /* signal bus optional */ });
-
         const prompt = _buildNewsBriefPrompt(cfg, ctx.instanceId);
 
         if (ctx.mode !== 'chat') {

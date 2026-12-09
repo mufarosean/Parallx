@@ -684,5 +684,11 @@ function _registerCommands(api: ParallxApi, context: ToolContext): void {
       document.dispatchEvent(new CustomEvent('parallx.dashboard.refreshAll', { detail: { editorId: activeDashboardEditorId(api.editors.openEditors) } }));
     }),
   );
+  // dashboard.refreshWidget — refresh one widget, open or not (a routine's step).
+  context.subscriptions.push(
+    api.commands.registerCommand('dashboard.refreshWidget', async (widgetId: unknown) => {
+      if (typeof widgetId === 'string' && widgetId) await _headlessWidgetRefresh(api, widgetId);
+    }),
+  );
 }
 

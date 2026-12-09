@@ -130,14 +130,16 @@ describe('MindService — the loop seam', () => {
     const storage = new FakeStorage();
     const DAY = 24 * 60 * 60 * 1000;
     const HM = (d: number, h: number, m = 0) => d * DAY + (h * 60 + m) * 60000;
-    const t = HM(3, 12);
+    const t = HM(4, 12);
     const svc = new MindService(new MindStore(storage), new ActionLedger(storage), { now: () => t, genId: () => `id${++ids}`, capabilityStorage: storage });
     await svc.init();
-    // the user refreshes AI News ~8am four mornings in a row
+    // the user refreshes AI News ~8am five mornings in a row; four is not yet a habit
     await svc.observeAction('dashboard:refresh AI News', HM(0, 8, 2));
     await svc.observeAction('dashboard:refresh AI News', HM(1, 8, 10));
     await svc.observeAction('dashboard:refresh AI News', HM(2, 7, 55));
     await svc.observeAction('dashboard:refresh AI News', HM(3, 8, 5));
+    expect(svc.habits(HM(3, 12)).some(h => h.action === 'dashboard:refresh AI News')).toBe(false);
+    await svc.observeAction('dashboard:refresh AI News', HM(4, 8, 0));
 
     expect(svc.habits(t).some(h => h.action === 'dashboard:refresh AI News' && h.isDailyHabit)).toBe(true);
     // the agent SEES it in its review seed, told it already waits in the Workflows panel

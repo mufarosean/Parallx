@@ -29,6 +29,7 @@ import { CapabilityMeter, type ICapabilityReading } from './capabilityMeter.js';
 import { SkillProbe, type ISkillProbeReading, type ISkillProbeState } from './skillProbe.js';
 import { NagGovernor, type INagState, type NagOutcome } from './nagGovernor.js';
 import type { IStorage } from '../../platform/storage.js';
+import type { IAutonomySignalRepeat } from '../../services/autonomySignalService.js';
 
 /** A serializable, UI-facing view of the whole MIND — for the Mind panel. */
 export interface IMindSnapshot {
@@ -69,7 +70,9 @@ const CAPABILITY_KEY = 'autonomy.capability.v1';
 const SKILLPROBE_KEY = 'autonomy.skillprobe.v1';
 const NAG_KEY = 'autonomy.nag.v1';
 const REFLECTION_KEY = 'autonomy.reflection.v1';
-const HABIT_KEY = 'autonomy.habits.v1';
+// v2: habits are learned only from actions that carry the command repeating
+// them; what v1 learned from opening views and editors is not read.
+const HABIT_KEY = 'autonomy.habits.v2';
 
 export class MindService {
   private _entries: readonly IMindEntry[] = [];
@@ -82,7 +85,8 @@ export class MindService {
   private readonly _reflection = new ReflectionScheduler();
   // Local minutes: the suggested schedule is read by the cron grid in local
   // time, so a 5am habit must be measured, keyed and filed as 05:xx.
-  private readonly _habits = new HabitDetector({ minuteOfDay: localMinuteOfDay });
+  // Five days of the same action at the same time before it is a habit.
+  private readonly _habits = new HabitDetector({ minuteOfDay: localMinuteOfDay, minDays: 5 });
   private readonly _capStorage?: IStorage;
   private _habitsSaveTimer: ReturnType<typeof setTimeout> | undefined;
   private static readonly HABITS_SAVE_DELAY_MS = 3_000;
@@ -142,9 +146,9 @@ export class MindService {
    * detection — distinct from recordHuman (file edits, for the conscience). This
    * is how the agent learns "you do X every morning" and can offer to automate it.
    */
-  async observeAction(action: string, nowMs = this._now()): Promise<void> {
+  async observeAction(action: string, nowMs = this._now(), repeat?: IAutonomySignalRepeat): Promise<void> {
     if (!action) return;
-    this._habits.observe(action, nowMs);
+    this._habits.observe(action, nowMs, repeat);
     this._scheduleHabitsSave();
   }
 
