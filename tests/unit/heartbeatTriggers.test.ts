@@ -73,6 +73,21 @@ describe('UC1 — stalled plan nudge', () => {
     expect(r.findings).toHaveLength(0);
   });
 
+  it('nudges once per stall: a deleted nudge is not made again while the plan is unchanged', () => {
+    // Stalled 20 days ago, nudged 12 days ago, deleted: past the old 7-day cooldown it stays quiet.
+    const old = { ...stalledPlan, updatedAt: NOW - 20 * DAY };
+    const told = { 'stalled-plan:s1': NOW - 12 * DAY };
+    expect(evaluateTriggers(facts({ plans: [old] }), told, NOW).findings).toHaveLength(0);
+    // The plan moved after the nudge and stalled again: a new stall.
+    const moved = { ...stalledPlan, updatedAt: told['stalled-plan:s1'] + DAY };
+    expect(evaluateTriggers(facts({ plans: [moved] }), told, NOW + 5 * DAY).findings).toHaveLength(1);
+  });
+
+  it('a plan left untouched for a month was left, not stalled: no nudge', () => {
+    const left = { ...stalledPlan, updatedAt: NOW - 31 * DAY };
+    expect(evaluateTriggers(facts({ plans: [left] }), {}, NOW).findings).toHaveLength(0);
+  });
+
   it('respects the configured threshold', () => {
     const r = evaluateTriggers(
       facts({ plans: [{ ...stalledPlan, updatedAt: NOW - 3 * DAY }] }),

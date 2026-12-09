@@ -133,6 +133,8 @@ const DAY_MS = 86_400_000;
 /** UC2 also requires the OLDEST captured task to have aged this long. */
 const REVIEW_QUEUE_MIN_AGE_MS = 3 * DAY_MS;
 const COOLDOWN_STALLED_PLAN_MS = 7 * DAY_MS;
+/** UC1: a plan untouched this long was left, not stalled: it is never nudged. */
+const ABANDONED_PLAN_MS = 30 * DAY_MS;
 const COOLDOWN_REVIEW_QUEUE_MS = 3 * DAY_MS;
 const COOLDOWN_OVERDUE_TASK_MS = 3 * DAY_MS;
 /** UC4: after notifying a failure, stay quiet this long even if it persists. */
@@ -179,10 +181,17 @@ export function evaluateTriggers(
   const candidates: IHeartbeatFinding[] = [];
 
   // ── UC1: stalled plans ──
+  let toldStalls = 0;
   for (const plan of facts.plans) {
     if (!plan.activeStep) continue;
     if (plan.updatedAt <= 0) continue; // unknown age — never nag on missing data
     if (nowMs - plan.updatedAt < config.stallDays * DAY_MS) continue;
+    if (nowMs - plan.updatedAt >= ABANDONED_PLAN_MS) continue;
+    // One nudge for one stall: told since the plan last changed, it is not
+    // told again (deleting the task was the answer). A plan that moves and
+    // stalls again is a new stall.
+    const told = ledger[`stalled-plan:${plan.sessionId}`];
+    if (typeof told === 'number' && told >= plan.updatedAt) { toldStalls++; continue; }
     const staleDays = Math.floor((nowMs - plan.updatedAt) / DAY_MS);
     candidates.push({
       key: `stalled-plan:${plan.sessionId}`,
@@ -227,7 +236,7 @@ export function evaluateTriggers(
 
   // ── Ledger maintenance (prune first — state rules below write into it) ──
   const findings: IHeartbeatFinding[] = [];
-  let suppressed = 0;
+  let suppressed = toldStalls;
   const nextLedger: IHeartbeatLedger = {};
   for (const [key, at] of Object.entries(ledger)) {
     if (typeof at === 'number' && nowMs - at < LEDGER_RETENTION_MS) nextLedger[key] = at;
