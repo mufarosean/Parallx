@@ -168,6 +168,11 @@ export function createPlanUpdateTool(host: IPlanToolHost | undefined): IChatTool
       }
 
       const plan: IChatSessionPlan = { goal, steps, note, updatedAt: Date.now() };
+      // Every step done is the plan finished: it closes, so no plan is left behind open.
+      if (steps.length > 0 && steps.every((s) => s.status === 'done')) {
+        host.writePlan(sessionId, undefined);
+        return { content: 'Every step is done, so the plan is closed.' };
+      }
       host.writePlan(sessionId, plan);
 
       // Echo the stored plan verbatim — verification material for the model.

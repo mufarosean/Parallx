@@ -59,13 +59,23 @@ describe('plan_update tool', () => {
   it('partial updates keep omitted fields', async () => {
     const host = createHost();
     const tool = createPlanUpdateTool(host);
-    await tool.handler({ goal: 'G', steps: [{ text: 'a', status: 'pending' }], note: 'n' }, token, { sessionId: 's1' });
+    await tool.handler({ goal: 'G', steps: [{ text: 'a', status: 'pending' }, { text: 'b', status: 'pending' }], note: 'n' }, token, { sessionId: 's1' });
     // Update only steps — goal and note must survive.
-    await tool.handler({ steps: [{ text: 'a', status: 'done' }] }, token, { sessionId: 's1' });
+    await tool.handler({ steps: [{ text: 'a', status: 'done' }, { text: 'b', status: 'pending' }] }, token, { sessionId: 's1' });
     const plan = host.plans.get('s1')!;
     expect(plan.goal).toBe('G');
     expect(plan.note).toBe('n');
     expect(plan.steps[0].status).toBe('done');
+  });
+
+  it('closes the plan when every step is done', async () => {
+    const host = createHost();
+    const tool = createPlanUpdateTool(host);
+    await tool.handler({ goal: 'G', steps: [{ text: 'a', status: 'active' }, { text: 'b', status: 'pending' }] }, token, { sessionId: 's1' });
+    const result = await tool.handler({ steps: [{ text: 'a', status: 'done' }, { text: 'b', status: 'done' }] }, token, { sessionId: 's1' });
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toMatch(/plan is closed/);
+    expect(host.plans.get('s1')).toBeUndefined();
   });
 
   it('enforces the caps (steps count, step/goal/note length)', async () => {

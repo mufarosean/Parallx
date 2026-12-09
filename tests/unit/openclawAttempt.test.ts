@@ -540,6 +540,50 @@ describe('executeOpenclawAttempt', () => {
   // reasoning and emit no visible content (qwen3.x / DeepSeek-R1 failure mode)
   // -------------------------------------------------------------------------
 
+  describe('plan check-ins', () => {
+    it('a turn about to finish with plan steps open gets one round to update the plan, then ends', async () => {
+      let open = true;
+      let call = 0;
+      const sendChatRequest = vi.fn<IOpenclawTurnContext['sendChatRequest']>(() => {
+        call++;
+        if (call === 1) return streamChunks([textChunk('Here is the quote.')]);
+        if (call === 2) return streamChunks([toolCallChunk('', [{ function: { name: 'plan_update', arguments: { clear: true } } }])]);
+        return streamChunks([textChunk('Plan closed.')]);
+      });
+      const invokeToolWithRuntimeControl = vi.fn(async (): Promise<IToolResult> => { open = false; return { content: 'Plan cleared.' }; });
+      const readPlan = () => (open ? { goal: 'Quote', steps: [{ text: 'Add the row', status: 'pending' }] } : undefined);
+      const tool = { name: 'plan_update', description: 'p', parameters: { type: 'object', properties: {} } };
+      const result = await executeOpenclawAttempt(createRequest(), createContext({
+        sendChatRequest, invokeToolWithRuntimeControl, readPlan, deferTools: false,
+        toolState: { availableDefinitions: [tool] } as any,
+      }), createAssembled(), createResponse(), createToken());
+      expect(sendChatRequest).toHaveBeenCalledTimes(3);
+      const nudge = (sendChatRequest.mock.calls[1][0] as IChatMessage[]).at(-1)!;
+      expect(nudge).toMatchObject({ role: 'user' });
+      expect(nudge.content).toMatch(/"Add the row" as not done/);
+      expect(result.markdown).toBe('Plan closed.');
+    });
+
+    it('after five tool calls without a plan update, the plan is shown on the last result', async () => {
+      let call = 0;
+      const sendChatRequest = vi.fn<IOpenclawTurnContext['sendChatRequest']>(() => {
+        call++;
+        if (call <= 5) return streamChunks([toolCallChunk('', [{ function: { name: 'web_search', arguments: { q: String(call) } } }])]);
+        return streamChunks([textChunk('Done.')]);
+      });
+      const invokeToolWithRuntimeControl = vi.fn(async (): Promise<IToolResult> => ({ content: 'results' }));
+      const readPlan = () => ({ goal: 'Quote', steps: [{ text: 'Verify the quote', status: 'active' }] });
+      const tool = { name: 'web_search', description: 'w', parameters: { type: 'object', properties: {} } };
+      await executeOpenclawAttempt(createRequest(), createContext({
+        sendChatRequest, invokeToolWithRuntimeControl, readPlan, deferTools: false, maxToolIterations: 10,
+        toolState: { availableDefinitions: [tool] } as any,
+      }), createAssembled(), createResponse(), createToken());
+      const toolMsgs = (sendChatRequest.mock.calls[5][0] as IChatMessage[]).filter((m) => m.role === 'tool');
+      expect(toolMsgs.slice(0, 4).every((m) => !m.content.includes('Your plan'))).toBe(true);
+      expect(toolMsgs[4].content).toMatch(/\[Your plan: "Verify the quote" is marked active/);
+    });
+  });
+
   describe('empty-response salvage', () => {
     it('reasoning-only response — continuation nudge recovers the final answer', async () => {
       let callCount = 0;

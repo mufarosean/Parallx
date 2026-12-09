@@ -1159,6 +1159,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     // bookkeeping calls). When the plan hasn't been touched for several
     // messages, append an imperative nudge to the section the model reads
     // EVERY turn — update it or clear it, right now.
+    getSessionPlan: (sid: string) => chatService.getSessionPlan?.(sid),
     getSessionPlanText: (sid: string) => {
       const plan = chatService.getSessionPlan?.(sid);
       if (!plan) return undefined;

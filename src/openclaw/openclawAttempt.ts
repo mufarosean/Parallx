@@ -13,6 +13,7 @@
  *   - Finalizes context engine turn
  */
 
+import { PlanCheckIn, type IPlanCheckInPlan } from './openclawPlanCheckIn.js';
 import type {
   IChatMessage,
   IChatParticipantRequest,
@@ -89,6 +90,7 @@ export interface IOpenclawTurnContext {
    * up plan_update calls made earlier in the same tool loop.
    */
   readonly getPlanText?: () => string | undefined;
+  readonly readPlan?: () => IPlanCheckInPlan | undefined; // the plan itself, for the check-ins (openclawPlanCheckIn)
 
   /** MIND continuity (beliefs/threads) for interactive turns — a getter for
    *  the same mid-turn-freshness reason as getPlanText. */
@@ -164,18 +166,9 @@ export interface IOpenclawTurnContext {
 /**
  * Result from a single attempt execution.
  */
-// ---------------------------------------------------------------------------
-// Empty-response salvage (reasoning-only outputs)
-// ---------------------------------------------------------------------------
-//
-// Thinking models (qwen3.x, DeepSeek-R1 class) sometimes answer the question
-// INSIDE their reasoning and then stop without emitting any visible content:
-// EOS straight after </think>, or the stream ends inside an unclosed think
-// tag so the provider routes everything to `thinking`. The user sees an empty
-// bubble and has to regenerate. The recovery is a harness concern, not a
-// model-settings concern — whatever the upstream cause, the fix is the same:
-// carry the reasoning forward as plain assistant text and ask for the final
-// answer. Model-agnostic by design; touches no sampling knobs.
+// ── Empty-response salvage: a thinking model that stops with only reasoning
+// (EOS after </think>, or an unclosed think tag) gets its reasoning carried
+// forward as plain text and is asked to go on. Model-agnostic; no sampling knobs.
 
 /** Max continuation nudges per attempt when the model answers only inside its reasoning. */
 const MAX_EMPTY_RESPONSE_CONTINUATIONS = 2;
@@ -357,6 +350,7 @@ export async function executeOpenclawAttempt(
   let lastHadToolCalls = false;
   let loopBlocked = false;
   let emptyResponseContinuations = 0;
+  const planCheckIn = context.readPlan ? new PlanCheckIn(context.readPlan) : undefined;
   let salvagedThinking = '';
   // Citations are checked before the answer is final (openclawCitationCheck):
   // the turn's own source labels are those issued after this mark.
@@ -512,6 +506,9 @@ export async function executeOpenclawAttempt(
         }
       }
 
+      // Steps still open when the model would finish: one more round to update the plan or go on.
+      const planNudge = token.isCancellationRequested ? undefined : planCheckIn?.beforeFinish();
+      if (planNudge) { currentMessages = [...currentMessages, { role: 'assistant', content: markdown }, { role: 'user', content: planNudge }]; markdown = ''; continue; }
       lastHadToolCalls = false;
       break;
     }
@@ -664,6 +661,9 @@ export async function executeOpenclawAttempt(
         : r.content;
       toolResultMessages.push({ role: 'tool', content: formattedContent, toolName: r.name });
     }
+    const planLine = planCheckIn?.afterRound(roundResults.map((r) => r.name)); // the plan, shown back past 5 calls without an update
+    const lastResult = toolResultMessages[toolResultMessages.length - 1];
+    if (planLine && lastResult) toolResultMessages[toolResultMessages.length - 1] = { ...lastResult, content: lastResult.content + planLine };
 
     // The assistant message replayed within this turn carries its tool calls
     // with long string arguments elided; the full record still reaches the

@@ -296,6 +296,8 @@ export interface IDefaultParticipantServices {
   /** the session's durable plan, formatted for prompt injection.
    *  Read fresh on every context assembly (mid-turn plan_update included). */
   getSessionPlanText?(sessionId: string): string | undefined;
+  /** The session's plan itself, for the turn's plan check-ins (openclawPlanCheckIn). */
+  getSessionPlan?(sessionId: string): { readonly goal: string; readonly steps: readonly { readonly text: string; readonly status: string }[] } | undefined;
   /** MIND continuity for INTERACTIVE turns — the agent's durable beliefs,
    *  previously visible only to heartbeat reviews. Returns undefined for
    *  autonomous (origin-tagged) sessions: heartbeat turns carry beliefs in

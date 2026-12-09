@@ -717,6 +717,7 @@ async function buildOpenclawTurnContext(
     // compaction reads the LATEST plan, including plan_update calls made
     // earlier in the same tool loop.
     getPlanText: () => services.getSessionPlanText?.(context.sessionId),
+    readPlan: () => services.getSessionPlan?.(context.sessionId),
     // MIND continuity — the agent's durable beliefs finally reach interactive
     // turns (previously a heartbeat-only sense). Same getter-not-snapshot
     // rationale as the plan: mid-turn mind_remember calls surface on re-assembly.
