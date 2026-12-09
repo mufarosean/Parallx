@@ -17,6 +17,9 @@
 //   Reply button) answers it (the companion records the answer; it leaves the
 //   bell).
 // - A notice that offers something has Do It / Not Now / Stop in the bell.
+//   The stop button keeps the name the app already gives that verdict,
+//   "Stop Telling Me This" (agentsCompanion.ts), so it is not read as stopping
+//   a run (the run cards' "Stop").
 // - Waiting items count in the bell's badge while unanswered, even after the
 //   panel has been opened.
 // - They survive a restart.
@@ -241,9 +244,9 @@ try {
   check('panel: each question and each thing it told him shows in the bell (Q1, Q2, N1, N2, N3)', ['Q1', 'Q2', 'N1', 'N2', 'N3'].every((k) => !!it[k]), Object.fromEntries(Object.entries(it).map(([k, v]) => [k, !!v])));
   check('panel: they sit at the top, above an ordinary notification that arrived after them', !!it.PLAIN && ['Q1', 'Q2', 'N1', 'N2', 'N3'].every((k) => it[k] && it[k].top < it.PLAIN.top), Object.fromEntries(Object.entries(it).map(([k, v]) => [k, v?.top ?? null])));
   check('question: Q1 has a reply box in the bell, and the box has a name', !!it.Q1?.field && it.Q1.field.name.length > 0, it.Q1);
-  check('offer: N1 has Do It, Not Now and Stop in the bell', !!it.N1 && ['Do It', 'Not Now', 'Stop'].every((n) => !!button(it.N1, n)), it.N1?.buttons.map((b) => b.name) ?? 'N1 not in the bell');
+  check('offer: N1 has Do It, Not Now and Stop Telling Me This in the bell', !!it.N1 && ['Do It', 'Not Now', 'Stop Telling Me This'].every((n) => !!button(it.N1, n)), it.N1?.buttons.map((b) => b.name) ?? 'N1 not in the bell');
   const walk = await tabWalk();
-  check('keyboard: Tab from the panel reaches Q1\'s reply box and N1\'s Do It, Not Now and Stop', walk.includes('field:PROBE-Q1') && ['Do It', 'Not Now', 'Stop'].every((n) => walk.includes(`button:PROBE-N1|${n}`)), walk);
+  check('keyboard: Tab from the panel reaches Q1\'s reply box and N1\'s Do It, Not Now and Stop Telling Me This', walk.includes('field:PROBE-Q1') && ['Do It', 'Not Now', 'Stop Telling Me This'].every((n) => walk.includes(`button:PROBE-N1|${n}`)), walk);
 
   // Q1: typed in the box, sent with Enter (twice: one answer only).
   let typed = await clickAt(it.Q1?.field);
@@ -275,10 +278,10 @@ try {
 
   // N2: Stop by keyboard.
   await item('PROBE-N2'); // marks its buttons
-  const onStop = await tabTo('button:PROBE-N2|Stop');
+  const onStop = await tabTo('button:PROBE-N2|Stop Telling Me This');
   if (onStop) await page.keyboard.press('Enter');
   await until(async () => !(await noticeOf('PROBE-N2')), 5000);
-  check('Stop by keyboard: Tab to N2\'s Stop and Enter closes N2 with the verdict "stop"', onStop && !(await noticeOf('PROBE-N2')) && (await verdictsOn(id.N2)).join() === 'stop', { reachedStop: onStop, verdicts: await verdictsOn(id.N2) });
+  check('Stop by keyboard: Tab to N2\'s Stop Telling Me This and Enter closes N2 with the verdict "stop"', onStop && !(await noticeOf('PROBE-N2')) && (await verdictsOn(id.N2)).join() === 'stop', { reachedStop: onStop, verdicts: await verdictsOn(id.N2) });
   await closeBell();
 
   // The plain tell is closed by command (how a tell without an offer is answered in the bell is not part of this piece).
@@ -329,7 +332,7 @@ try {
   check('restart: after the app is closed and opened, the bell counts Q3 and N4 (badge 2) before it is opened', b3?.badge === '2', b3);
   await openBell(); await wait(400);
   const r3 = await item('PROBE-Q3'); const r4 = await item('PROBE-N4');
-  check('restart: Q3 is in the bell with its reply box, N4 with Do It, Not Now, Stop', !!r3?.field && !!r4 && ['Do It', 'Not Now', 'Stop'].every((n) => !!button(r4, n)), { q3: r3, n4: r4?.buttons.map((b) => b.name) ?? null });
+  check('restart: Q3 is in the bell with its reply box, N4 with Do It, Not Now, Stop Telling Me This', !!r3?.field && !!r4 && ['Do It', 'Not Now', 'Stop Telling Me This'].every((n) => !!button(r4, n)), { q3: r3, n4: r4?.buttons.map((b) => b.name) ?? null });
   await shot('bell-after-restart.png');
   typed = await clickAt(r3?.field);
   if (typed) { await page.keyboard.type(ANSWER_3); await page.keyboard.press('Enter'); }
