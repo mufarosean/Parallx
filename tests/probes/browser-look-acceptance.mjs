@@ -264,7 +264,8 @@ const HELPERS = `window.__bl = (() => {
     };
   }
   // A site's row in the browser sidebar: from the title text up to the element that is the row.
-  function rowFor(title) {
+  function rowFor(title, all) {
+    const found = [];
     const hits = [];
     for (const sb of scopes()) {
       const walker = document.createTreeWalker(sb, NodeFilter.SHOW_TEXT);
@@ -280,10 +281,13 @@ const HELPERS = `window.__bl = (() => {
       }
       if (!row) continue;
       // A tile (pinned) has no title text beside a close control: rows hold the title as text.
-      return row;
+      if (!all) return row;
+      if (!found.includes(row)) found.push(row);
     }
-    return null;
+    return all ? found : null;
   }
+  // The bottom of the lowest row of any of these titles (two tabs may share a title).
+  const lastRowBottom = (titles) => Math.max(-1, ...titles.flatMap((t) => rowFor(t, true)).map((r) => r.getBoundingClientRect().bottom));
   function rowInfo(title) {
     const row = rowFor(title);
     if (!row) return null;
@@ -345,7 +349,7 @@ const HELPERS = `window.__bl = (() => {
   const active = () => { const a = document.activeElement; if (!a || a === document.body) return null; return { name: nameOf(a).slice(0, 60), tag: a.tagName, role: a.getAttribute('role'), inSidebar: inScope(a), box: box(a) }; };
   // Whether the focused element shows its focus: an outline or a ring, or a changed look from its unfocused self.
   function focusLook() { const a = document.activeElement; if (!a || a === document.body) return null; const cs = getComputedStyle(a); return { outline: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 ? cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineColor : '', shadow: cs.boxShadow !== 'none' ? cs.boxShadow.slice(0, 60) : '', bg: cs.backgroundColor, border: cs.borderColor, focusVisible: a.matches(':focus-visible') }; }
-  function focusFirstIn(title) { const sb = sidebar(); if (!title) { const p = sbPart(); const f = p && [...p.querySelectorAll(INTERACTIVE)].find(visible); if (f) { f.focus(); return true; } return false; } const row = title ? rowFor(title) : null; const scope = row || sb; const f = scope && (scope.matches(INTERACTIVE) ? scope : scope.querySelector(INTERACTIVE)); if (f) { f.focus(); return true; } return false; }
+  function focusFirstIn(title) { const sb = sidebar(); if (!title) { const p = sbPart(); const f = p && [...p.querySelectorAll(INTERACTIVE)].find(visible); if (f) { f.focus(); return true; } return false; } const row = title ? rowFor(title) : null; const scope = row || sb; const f = scope && [scope, ...scope.querySelectorAll(INTERACTIVE)].find((e) => e.matches(INTERACTIVE) && e.tabIndex >= 0 && visible(e)); if (f) { f.focus(); return document.activeElement === f; } return false; }
   function sidebarTiles(firstRowTop) {
     return qa(INTERACTIVE + ', img').filter((e) => visible(e) && e.getBoundingClientRect().bottom <= firstRowTop + 1).map((e) => ({ name: nameOf(e).slice(0, 60), title: e.getAttribute('title') || '', alt: e.getAttribute('alt') || '', box: box(e) }));
   }
@@ -353,6 +357,7 @@ const HELPERS = `window.__bl = (() => {
   return { toolbar, rowInfo, sidebarInfo, readability, newTabPage, editorTabs, active, focusLook, focusFirstIn, sidebarTiles, findMenuItem,
     rowControl: (title, re) => { const row = rowFor(title); if (!row) return null; const c = [...row.querySelectorAll('button,[role=button],[role=menuitem]')].find((b) => visible(b) && new RegExp(re, 'i').test(nameOf(b))); return c ? box(c) : null; },
     activeInRow: (title) => { const row = rowFor(title); return !!row && (row === document.activeElement || row.contains(document.activeElement)); },
+    lastRowBottom,
     sidebarText: () => scopes().map((v) => v.innerText || '').join('\\n').slice(0, 1200) };
 })();`;
 
@@ -522,8 +527,9 @@ try {
 
   // The New Tab row: right after the last tab, above Bookmarks; a click opens a tab.
   {
-    const rows = (await Promise.all(ALLROW.map((t) => B('rowInfo', t)))).filter(Boolean);
-    const lastBottom = rows.length ? Math.max(...rows.map((r) => r.box.bottom)) : null;
+    // Every row of every title: two tabs share a title here, and the later one may be the last row.
+    const lb = await B('lastRowBottom', [...ALLROW, TITLES.typed]);
+    const lastBottom = lb > 0 ? lb : null;
     const sb = await B('sidebarInfo');
     const nt = sb.newTabs.find((n) => lastBottom !== null && n.box.top >= lastBottom - 1) || sb.newTabs[0] || null;
     check('2. a New Tab row sits right after the last tab', !!nt && nt.isRow && lastBottom !== null && nt.box.top >= lastBottom - 1 && nt.box.top - lastBottom <= 24, { lastBottom, newTabs: sb.newTabs });
@@ -632,7 +638,7 @@ try {
     const names = reached.filter((r) => r.inSidebar).map((r) => r.name);
     const rowsHit = [TITLES.fav, TITLES.sound, TITLES.slow].filter((t) => names.some((n) => n.includes(t)));
     check('5. each site row in the sidebar is reached by keyboard', rowsHit.length === 3, { rowsHit, names: [...new Set(names)].slice(0, 30) });
-    const lastRowBottom = Math.max(...(await Promise.all([TITLES.fav, TITLES.sound, TITLES.slow].map((t) => B('rowInfo', t)))).filter(Boolean).map((r) => r.box.bottom), -1);
+    const lastRowBottom = await B('lastRowBottom', [...ALLROW, TITLES.typed]);
     check('5. the New Tab row (after the last tab) is reached by keyboard', lastRowBottom > 0 && reached.some((r) => r.inSidebar && /^new tab\b/i.test(r.name) && r.box.top >= lastRowBottom - 1), { lastRowBottom, newTabFocus: reached.filter((r) => /^new tab/i.test(r.name)).map((r) => r.box) });
     check('5. a close control is reached by keyboard', names.some((n) => /^close\b|close tab/i.test(n)), [...new Set(names)].slice(0, 30));
     check('5. the pinned tile is reached by keyboard', names.some((n) => /localhost|favicon page/i.test(n) && !/^close/i.test(n)), [...new Set(names)].slice(0, 30));
