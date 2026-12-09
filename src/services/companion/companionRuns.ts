@@ -6,6 +6,7 @@
 // background run with its own id, or a tool's own run of AI work.
 
 import type { IExpectationView, IRecordEntry } from './companionTypes.js';
+import { appDateString, appTimeString } from '../../platform/localTime.js';
 
 export type RunState = 'running' | 'done' | 'not-done' | 'taken-back';
 
@@ -42,6 +43,29 @@ export interface IRunCard {
 }
 
 const STEP_MAX = 160;
+
+/** A length of time in words: "under a minute", "4 min", "1 h 12 min". */
+export function durationWords(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const rest = min % 60;
+  return rest ? `${h} h ${rest} min` : `${h} h`;
+}
+
+/**
+ * When a run happened and how long it took, on the app's clock: "Wed, Dec 9,
+ * 5:37 AM · took 4 min", or while it runs, "… · running for 2 min".
+ */
+export function runWhenWords(card: Pick<IRunCard, 'startedAt' | 'endedAt' | 'state'>, now: number): string {
+  const day = appDateString(card.startedAt, { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = appTimeString(card.startedAt, { hour: 'numeric', minute: '2-digit' });
+  const length = card.state === 'running'
+    ? `running for ${durationWords(now - card.startedAt)}`
+    : `took ${durationWords(card.endedAt - card.startedAt)}`;
+  return `${day}, ${time} · ${length}`;
+}
 
 export function firstLine(text: string): string {
   const line = text.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';

@@ -13,7 +13,7 @@ import { ICompanionService, type CompanionService } from '../../services/compani
 import type { INotice } from '../../services/companion/companionNoticing.js';
 import type { IExpectationView, IRecordEntry } from '../../services/companion/companionTypes.js';
 import type { ParallxApi } from './agentsServices.js';
-import { buildRuns, dueWords, firstLine, stateWords, toolWords, type IRunCard } from '../../services/companion/companionRuns.js';
+import { buildRuns, dueWords, firstLine, runWhenWords, stateWords, toolWords, type IRunCard } from '../../services/companion/companionRuns.js';
 
 /** How much of the Record the page reads. */
 const READ = 800;
@@ -318,7 +318,7 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
       if (pill.textContent !== words) pill.textContent = words;
       pill.className = `agents-runcard__state agents-runcard__state--${card.state}`;
       el.classList.toggle('agents-runcard--live', card.state === 'running');
-      const time = clock(card.startedAt);
+      const time = runWhenWords(card, Date.now());
       if (when.textContent !== time) when.textContent = time;
       drawSteps();
       const held = card.refusal && card.undoable.length > 0 ? card.refusal : '';

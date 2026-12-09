@@ -154,3 +154,22 @@ describe('words', () => {
     expect(dueWords(new Date(2027, 3, 22, 9, 0, 0).getTime(), 'pending', now)).toBe('142 days');
   });
 });
+
+describe('when a run happened and how long it took', () => {
+  it('says the length in plain words', async () => {
+    const { durationWords } = await import('../../src/services/companion/companionRuns');
+    expect(durationWords(20_000)).toBe('under a minute');
+    expect(durationWords(4 * 60_000 + 30_000)).toBe('4 min');
+    expect(durationWords(72 * 60_000)).toBe('1 h 12 min');
+    expect(durationWords(120 * 60_000)).toBe('2 h');
+  });
+
+  it('gives the day, the time, and how long it took, or how long it has been running', async () => {
+    const { runWhenWords } = await import('../../src/services/companion/companionRuns');
+    const start = new Date(2026, 11, 9, 5, 37).getTime();
+    const done = runWhenWords({ startedAt: start, endedAt: start + 4 * 60_000, state: 'done' }, start + 60 * 60_000);
+    expect(done).toMatch(/Dec.*9.*· took 4 min$/);
+    const live = runWhenWords({ startedAt: start, endedAt: start + 60_000, state: 'running' }, start + 2 * 60_000);
+    expect(live).toMatch(/· running for 2 min$/);
+  });
+});
