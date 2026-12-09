@@ -216,6 +216,15 @@ export class StatusBarController extends Disposable {
       aiDescription: 'Show or hide the notification center.',
       handler: () => center.toggle(document.querySelector<HTMLElement>('[data-icon-id="notifications"]')),
     });
+    // What a tool keeps waiting in the bell is answered through these, so a reply is a command like any other.
+    this._services.get(ICommandService)?.registerCommand?.({
+      id: 'notificationCenter.reply', title: 'Send a Reply in the Bell',
+      handler: (_a: unknown, key?: unknown) => (typeof key === 'string' ? center.reply(key) : undefined),
+    });
+    this._services.get(ICommandService)?.registerCommand?.({
+      id: 'notificationCenter.answer', title: 'Answer Something in the Bell',
+      handler: (_a: unknown, key?: unknown, action?: unknown) => (typeof key === 'string' && typeof action === 'string' ? center.answer(key, action) : undefined),
+    });
   }
 
   // ── Window title ───────────────────────────────────────────────────────

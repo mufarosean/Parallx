@@ -21,6 +21,17 @@ import type { IExpectationView, IRecordDraft, IRecordEntry, IRecordQuery, Period
 import { CompanionLearning, type IHeldNow } from './companionLearning.js';
 
 export type NoticeKind = 'notice' | 'question';
+
+/**
+ * What a routine's run tells or asks is about that routine, yet each is its
+ * own notice: `<expectation>#<mark>`. So two questions from one run are both
+ * kept, and Stop on one does not silence the routine. `aboutBase` gives the
+ * expectation back.
+ */
+export function runAbout(expectationId: string | undefined, now: number): string | undefined {
+  return expectationId ? `${expectationId}#${now.toString(36)}${Math.random().toString(36).slice(2, 6)}` : undefined;
+}
+export function aboutBase(about: string): string { return about.split('#')[0]; }
 export type NoticeVerdict = 'do-it' | 'not-now' | 'stop';
 
 /** Something the companion told him or asked him, waiting for his reaction. */
@@ -200,7 +211,7 @@ export class CompanionNoticing {
     if (had) return had.id;
     const entry = await this._host.append({
       kind: 'said', actor: 'companion', text,
-      ...(about && !about.startsWith('tool:') && !about.startsWith('duty:') ? { expectationId: about } : {}),
+      ...(about && !about.startsWith('tool:') && !about.startsWith('duty:') ? { expectationId: aboutBase(about) } : {}),
       ...(input.attemptId ? { attemptId: input.attemptId } : {}),
       data: { notice: { kind, ...(about ? { about } : {}), ...(offer ? { offer } : {}), open: true } },
     });
@@ -272,6 +283,10 @@ export class CompanionNoticing {
     }
   }
 
+  /** A try that waits for him, put away for now: kept across restarts, so the bell leaves it out. */
+  async putAway(attemptId: string): Promise<void> { await this._keep(`away:${attemptId}`, String(this._host.now())); this._onDidChangeNotices.fire(); }
+  async isPutAway(attemptId: string): Promise<boolean> { return !!(await this._kept(`away:${attemptId}`)); }
+
   /** His answer to something it asked. */
   async answer(noticeId: number, text: string): Promise<void> {
     const words = clip(text);
@@ -289,7 +304,7 @@ export class CompanionNoticing {
     const own = notice.about && !notice.about.startsWith('tool:') && !notice.about.startsWith('duty:');
     await this._host.append({
       kind: 'said', actor: 'owner', text: words,
-      ...(own ? { expectationId: notice.about } : {}),
+      ...(own ? { expectationId: aboutBase(notice.about!) } : {}),
       data: { answer: { question: noticeId, ...(notice.about ? { about: notice.about } : {}) } },
     });
     this._onDidChangeNotices.fire();
@@ -301,7 +316,7 @@ export class CompanionNoticing {
     if (!db?.isOpen) return '';
     try {
       const rows = await db.all<{ text: string; answer: string }>(
-        `SELECT text, answer FROM companion_notices WHERE about = ? AND kind = 'question' AND answer IS NOT NULL ORDER BY id DESC LIMIT 5`, [expectationId]);
+        `SELECT text, answer FROM companion_notices WHERE (about = ? OR about LIKE ?) AND kind = 'question' AND answer IS NOT NULL ORDER BY id DESC LIMIT 5`, [expectationId, `${expectationId}#%`]);
       if (rows.length === 0) return '';
       return ['What you asked him about this, and what he answered:', ...rows.reverse().map((r) => `- You asked: ${r.text}\n  He answered: ${r.answer}`)].join('\n');
     } catch { return ''; }

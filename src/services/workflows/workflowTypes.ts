@@ -186,6 +186,8 @@ export interface WorkflowDoc {
   /** num_ctx for this workflow's agent turns (undefined/0 = model default).
    *  A per-task VRAM budget: a 5am report does not need 160k context. */
   readonly contextWindow?: number;
+  /** When the bell tells him how a run went: when it finishes (the default), only if it fails, or never. */
+  readonly tell?: 'finished' | 'failed' | 'never';
 }
 
 // ── Runs (runs are documents — every run produces a trace) ──────────────────

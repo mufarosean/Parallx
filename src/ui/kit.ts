@@ -582,7 +582,7 @@ export interface IKitInputOptions extends IKitControlDeclaration {
   readonly label: string;
   readonly placeholder?: string;
   readonly value?: string;
-  readonly type?: 'text' | 'password';
+  readonly type?: 'text' | 'password'; readonly onSubmit?: (value: string) => void;
   readonly validationFn?: (value: string) => string | null | undefined | Promise<string | null | undefined>;
 }
 
@@ -595,7 +595,7 @@ export interface IKitInput {
 /** A single-line text field, the `InputBox` component declared. */
 export function createInput(container: HTMLElement | null | undefined, options: IKitInputOptions): IKitInput {
   const host = container ?? document.createElement('div');
-  const box = new InputBox(host, { placeholder: options.placeholder, value: options.value, type: options.type, ariaLabel: options.label, validationFn: options.validationFn });
+  const box = new InputBox(host, { placeholder: options.placeholder, value: options.value, type: options.type, ariaLabel: options.label, validationFn: options.validationFn }); if (options.onSubmit) box.onDidSubmit(options.onSubmit);
   const reg = declare(box.element, 'input', options, options.label, { state: () => ({ kind: 'value', value: box.value }) });
   return {
     element: box.element,

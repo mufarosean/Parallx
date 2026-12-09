@@ -2,13 +2,13 @@
 //
 // Three quiet signals, all driven by the same snapshot as the Agents view:
 //   • a status bar entry: a breathing dot and what is running now, or how
-//     many things need your OK, or how many things the companion has for
-//     you to read, or that agents are paused;
-//   • a count on the Agents icon for approvals waiting on you and for what
-//     the companion told you (a dot while something runs);
+//     many things need your OK, or that agents are paused;
+//   • a count on the Agents icon for approvals waiting on you (a dot while
+//     something runs);
 //   • a toast for each new approval, answerable on the spot, shown only
 //     when the Agents view isn't already in front of you.
-// Clicking the status entry opens Agents.
+// Clicking the status entry opens Agents. What the companion tells or asks
+// you waits in the bell (companionBell.ts), and is counted there only.
 
 import { type IDisposable } from '../../platform/lifecycle.js';
 import { $ } from '../../ui/dom.js';
@@ -16,11 +16,11 @@ import type { IAgentsSnapshot } from './agentsModel.js';
 import { answerApproval, onAnyChange, readSnapshot, resolveServices, type ParallxApi } from './agentsServices.js';
 import { ICompanionService, type CompanionService } from '../../services/companion/companionService.js';
 
-/** What the companion has going and waiting, for the status line. */
-export interface ICompanionPresence { readonly toRead: number; readonly running?: string }
+/** What the companion has going, for the status line. */
+export interface ICompanionPresence { readonly running?: string }
 
 /** Status text for a snapshot, or null when there is nothing to say. Test seam. */
-export function presenceLine(s: IAgentsSnapshot, companion: ICompanionPresence = { toRead: 0 }): { text: string; tone: 'working' | 'needs' | 'paused' | 'note'; tooltip: string } | null {
+export function presenceLine(s: IAgentsSnapshot, companion: ICompanionPresence = {}): { text: string; tone: 'working' | 'needs' | 'paused'; tooltip: string } | null {
   const needs = s.needsYou.length;
   const working = s.running.filter((r) => r.state === 'working');
   if (needs > 0) {
@@ -37,7 +37,6 @@ export function presenceLine(s: IAgentsSnapshot, companion: ICompanionPresence =
   }
   // A tool's own run of AI work (it is in no chat session) is running too.
   if (companion.running) return { text: companion.running, tone: 'working', tooltip: 'It is working. Open Companion to watch it.' };
-  if (companion.toRead > 0) return { text: `${companion.toRead} to read`, tone: 'note', tooltip: 'The companion has something for you. Open Companion to read it.' };
   if (s.paused) return { text: 'Agents paused', tone: 'paused', tooltip: 'Background agents are paused. Open Agents to turn them back on.' };
   return null;
 }
@@ -95,7 +94,7 @@ export function startAgentsPresence(api: ParallxApi): IDisposable {
       item.hide(); shown = false;
     }
 
-    const needs = s.needsYou.length + companion.toRead;
+    const needs = s.needsYou.length;
     const running = s.running.some((r) => r.state === 'working') || !!companion.running;
     try {
       api.views.setBadge('agents-container', needs > 0 ? { count: needs } : running ? { dot: true } : undefined);
@@ -124,10 +123,9 @@ export function startAgentsPresence(api: ParallxApi): IDisposable {
     (api.services.has(ICompanionService) ? api.services.get<CompanionService>(ICompanionService) : undefined);
   const readCompanion = async (): Promise<ICompanionPresence> => {
     const companion = companionOf();
-    if (!companion) return { toRead: 0 };
-    const toRead = (await companion.listNotices().catch(() => [])).length;
+    if (!companion) return {};
     const running = companion.liveRuns().find((r) => !r.sessionId && r.label)?.label;
-    return { toRead, ...(running ? { running } : {}) };
+    return running ? { running } : {};
   };
 
   const subscribe = (): void => {
@@ -135,7 +133,7 @@ export function startAgentsPresence(api: ParallxApi): IDisposable {
     changeSub?.dispose();
     const subs = [onAnyChange(refresh)];
     const companion = companionOf();
-    if (companion) subs.push(companion.noticing.onDidChangeNotices(refresh), companion.onDidChangeExpectations(refresh));
+    if (companion) subs.push(companion.onDidChangeExpectations(refresh));
     changeSub = { dispose: () => { for (const s of subs) s.dispose(); } };
   };
   subscribe();

@@ -7,7 +7,7 @@
 
 import type { IDisposable } from '../../platform/lifecycle.js';
 import type { ServiceCollection } from '../serviceCollection.js';
-import { ICommandService, IDatabaseService } from '../serviceTypes.js';
+import { ICommandService, IDatabaseService, INotificationService } from '../serviceTypes.js';
 import { IChatService, ILanguageModelsService, ILanguageModelToolsService } from '../chatTypes.js';
 import type { LanguageModelsService } from '../languageModelsService.js';
 import type { Event } from '../../platform/events.js';
@@ -18,6 +18,7 @@ import { CompanionService, ICompanionService } from './companionService.js';
 import { createCompanionTools, registerRecordsQuickOpen } from './companionReaders.js';
 import type { IUndoBridge } from './companionUndo.js';
 import { createSpeakingTools, wireSpeaking } from './companionSpeaking.js';
+import { startCompanionBell } from './companionBell.js';
 import { onDidRecordCheckpoint, readFileNow, restoreFile } from '../fileCheckpointService.js';
 import { ILinkResolverService } from '../../links/linkResolverService.js';
 
@@ -154,6 +155,13 @@ export function bootstrapCompanion(services: ServiceCollection): IDisposable[] {
         await companion.continueInChat(a.attemptId);
       },
     }));
+  }
+
+  // What waits on him, and how routine runs ended, are told in the bell.
+  const notifications = services.tryGet(INotificationService);
+  if (notifications) {
+    disposables.push(...startCompanionBell(companion, notifications, routines ?? undefined,
+      (id, ...args) => (commands ? commands.executeCommand(id, ...args) : Promise.resolve(undefined))));
   }
 
   return disposables;

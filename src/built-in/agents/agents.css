@@ -480,7 +480,6 @@
 .agents-coming--due .agents-coming__when { color: var(--px-text); font-weight: 600; }
 .agents-coming__by { grid-column: 1 / -1; color: var(--px-text-muted); font-size: var(--px-text-xs); }
 .agents-coming__by:empty { display: none; }
-.agents-status--note .agents-status__dot { background: var(--px-accent); }
 
 /* Every step of one run, opened on its card */
 .agents-feed__list {

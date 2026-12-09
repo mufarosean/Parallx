@@ -15,6 +15,7 @@ import { wireQuickPickOne } from './quickPickOne.js';
 import { enterMode } from '../ui/interactionMode.js';
 import { getIcon } from '../ui/iconRegistry.js';
 import { createList, createSurface, declareControl, sceneSlug } from '../ui/kit.js';
+import { NotificationFeeds } from './notificationFeeds.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -83,6 +84,9 @@ export class NotificationService extends Disposable {
   readonly onDidChangeCount: Event<number> = this._onDidChangeCount.event;
 
   /** Number of currently visible (active) notifications. */
+  /** What tools keep in the bell until it is answered (notificationFeeds.ts). */
+  readonly feeds = this._register(new NotificationFeeds());
+
   get activeCount(): number {
     return this._activeNotifications.size;
   }

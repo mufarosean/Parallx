@@ -191,6 +191,28 @@ describe('what it tells him, and his verdict', () => {
     expect(brief).toContain('The one named Notes.');
     r.companion.dispose();
   });
+  it('in a routine\'s run, each question and tell is its own, Stop silences only that one, and answers reach the routine\'s next try', async () => {
+    const r = rig();
+    r.companion.beginRun('s1', { origin: 'companion', expectationId: 'routine:wf-1', attemptId: 'a1' });
+    const token = { isCancellationRequested: false, onCancellationRequested: vi.fn(() => ({ dispose: vi.fn() })) } as never;
+    const tools = Object.fromEntries(createSpeakingTools(r.companion).map((t) => [t.name, t]));
+    const inRun = (name: string, args: Record<string, unknown>) => tools[name].handler(args, token, { sessionId: 's1' } as never);
+    await inRun('companion_ask', { question: 'Which list?' });
+    await inRun('companion_ask', { question: 'What time?' });
+    await inRun('companion_tell', { text: 'The quote site was down.' });
+    const open = await r.companion.listNotices();
+    expect(open.map((n) => n.text).sort()).toEqual(['The quote site was down.', 'What time?', 'Which list?']);
+    for (const n of open) expect(n.about).toMatch(/^routine:wf-1#/);
+    const tell = open.find((n) => n.kind === 'notice')!;
+    await r.companion.react(tell.id, 'stop');
+    expect((await inRun('companion_tell', { text: 'The quote site is down again.' })).content).toMatch(/bell/);
+    const q = open.find((n) => n.text === 'Which list?')!;
+    await r.companion.answer(q.id, 'Quotes.');
+    expect((await r.record()).at(-1)!.expectationId).toBe('routine:wf-1');
+    expect(await r.companion.noticing.answersFor('routine:wf-1')).toContain('Quotes.');
+    expect((await r.companion.listNotices()).map((n) => n.text).sort()).toEqual(['The quote site is down again.', 'What time?']);
+    r.companion.dispose();
+  });
 });
 
 describe('what the review found', () => {

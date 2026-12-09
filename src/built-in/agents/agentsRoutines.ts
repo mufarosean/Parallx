@@ -12,7 +12,7 @@ import { appDateTimeString } from '../../services/localTime.js';
 import { formatRelativeTime } from '../../ui/relativeTime.js';
 import { $ } from '../../ui/dom.js';
 import { createButton, createIconButton, createSectionLabel, createSurface, createToggle, declareControl, sceneSlug } from '../../ui/kit.js';
-import { ContextMenu } from '../../ui/contextMenu.js';
+import { ContextMenu, type IContextMenuItem } from '../../ui/contextMenu.js';
 import { createIconElement } from '../../ui/iconRegistry.js';
 import { describeSchedule } from '../../openclaw/cronScheduleSpec.js';
 import type { ICronJob } from '../../openclaw/openclawCronService.js';
@@ -173,8 +173,11 @@ export function renderRoutines(host: HTMLElement, api: ParallxApi, openNewRoutin
     const bar = row.querySelector('.agents-card__actions') as HTMLElement;
     onOff(row, wf.name, wf.enabled, (on) => { try { service.setEnabled(wf.id, on); } catch { /* repaint */ } });
     createButton(bar, { id: 'agents.routine.runNow', label: 'Run Now', icon: 'play', kind: 'secondary', size: 'sm', onClick: () => { void service.runNow(wf.id).catch((err) => console.warn('[Agents] workflow run failed:', err)).finally(repaint); } });
+    const tell = wf.tell ?? 'finished';
+    const tellItem = (id: NonNullable<typeof wf.tell>, label: string) => ({ id: `tell-${id}`, label, checked: tell === id, run: () => { service.updateWorkflow(wf.id, { tell: id }); repaint(); } });
     moreMenu(bar, [
       { id: 'edit', label: 'Edit Steps', run: () => run('workflows.openEditor', wf.id) },
+      { id: 'tell', label: 'Tell Me', run: () => undefined, submenu: [tellItem('finished', 'When It Finishes'), tellItem('failed', 'Only If It Fails'), tellItem('never', 'Never')] },
       { id: 'delete', label: 'Delete…', run: () => {
         void api.window.showWarningMessage(`Delete "${wf.name}"? Its run history goes with it.`, { title: 'Delete' }, { title: 'Cancel' })
           .then((res) => { if (res?.title === 'Delete') service.removeWorkflow(wf.id); });
@@ -263,13 +266,15 @@ function onOff(card: HTMLElement, name: string, on: boolean, set: (on: boolean) 
 }
 
 /** The rarer actions (edit, delete) behind one More Actions button. */
-function moreMenu(bar: HTMLElement, items: { id: string; label: string; run: () => void }[]): void {
+interface IMoreItem { id: string; label: string; checked?: boolean; run: () => void; submenu?: IMoreItem[] }
+const menuItem = (i: IMoreItem): IContextMenuItem => ({ id: i.id, label: i.label, ...(i.checked !== undefined ? { checked: i.checked } : {}), ...(i.submenu ? { submenu: i.submenu.map(menuItem) } : {}) });
+function moreMenu(bar: HTMLElement, items: IMoreItem[]): void {
   const btn = createIconButton(bar, {
     id: 'agents.routine.more', icon: 'ellipsis', title: 'More Actions', size: 'sm',
     onClick: () => {
       const r = btn.getBoundingClientRect();
-      const menu = ContextMenu.show({ items: items.map((i) => ({ id: i.id, label: i.label })), anchor: { x: r.left, y: r.bottom + 2 } });
-      menu.onDidSelect(({ item }) => items.find((i) => i.id === item.id)?.run());
+      const menu = ContextMenu.show({ items: items.map(menuItem), anchor: { x: r.left, y: r.bottom + 2 } });
+      menu.onDidSelect(({ item }) => items.flatMap((i) => [i, ...(i.submenu ?? [])]).find((i) => i.id === item.id)?.run());
     },
   });
 }

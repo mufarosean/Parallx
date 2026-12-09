@@ -105,6 +105,8 @@ export interface IExpectationView {
   readonly reason?: string;
   /** True while a run for it is going. */
   readonly running: boolean;
+  /** Out of tries in its period: it waits for him to answer, retry or take it to chat. */
+  readonly waitsForYou?: boolean;
   /** The tool that holds it, for one a tool registered. */
   readonly toolId?: string;
   readonly toolName?: string;

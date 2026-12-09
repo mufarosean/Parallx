@@ -4,9 +4,10 @@
 // and the way a turn of the model is run for the loop. No tool is named here.
 
 import type { IDisposable } from '../../platform/lifecycle.js';
-import type { IChatTool, ICancellationToken, IToolResult, ToolPermissionLevel } from '../chatTypes.js';
+import type { IChatTool, IChatToolInvocationCallContext, ICancellationToken, IToolResult, ToolPermissionLevel } from '../chatTypes.js';
 import type { CompanionService } from './companionService.js';
 import { minuteWords } from './companionLearning.js';
+import { runAbout } from './companionNoticing.js';
 
 interface Commands {
   registerCommand(command: { id: string; title: string; category?: string; handler: (accessor: unknown, ...args: unknown[]) => unknown }): IDisposable;
@@ -21,9 +22,9 @@ export function createSpeakingTools(companion: CompanionService): IChatTool[] {
       name: 'companion_tell',
       displaySummary: 'Tell him something he should know.',
       description:
-        'TELL the owner something worth his attention when he did not ask: it is kept for him in Companion until he reacts, and nothing interrupts him. '
+        'TELL the owner something worth his attention when he did not ask: it waits for him in the bell until he reacts. '
         + 'Use it from background work only, at most once for one thing, in one or two plain sentences. '
-        + 'Set `about` to the id of the expectation it concerns. Set `offer` only when there is one concrete thing you could do for him about it: he can then say Do It.',
+        + 'In a routine\'s run, `about` is that routine unless you set it. Set `offer` only when there is one concrete thing you could do for him about it: he can then say Do It.',
       parameters: {
         type: 'object',
         required: ['text'],
@@ -35,21 +36,21 @@ export function createSpeakingTools(companion: CompanionService): IChatTool[] {
       },
       requiresConfirmation: false,
       permissionLevel: 'always-allowed' as ToolPermissionLevel,
-      async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
+      async handler(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {
         const words = text(args['text']);
         if (!words) return { content: 'Nothing was told: `text` is empty.', isError: true };
-        const id = await companion.noticing.raise('notice', { text: words, about: text(args['about']), offer: text(args['offer']) });
+        const id = await companion.noticing.raise('notice', { text: words, about: text(args['about']) || runAbout(companion.expectationOf(invocation?.sessionId), Date.now()), offer: text(args['offer']) });
         return id === undefined
           ? { content: 'It was not kept for him: he has asked not to be told about this, or there is nowhere to keep it.' }
-          : { content: 'It is kept for him in Companion. He will see it when he looks; do not tell him again.' };
+          : { content: 'It waits for him in the bell. Do not tell him again.' };
       },
     },
     {
       name: 'companion_ask',
       displaySummary: 'Ask him something for later.',
       description:
-        'ASK the owner a question you need answered for work that comes later. It does not wait: carry on with what you can do now. '
-        + 'His answer is given to you the next time this work is tried. Set `about` to the id of the expectation the answer is for.',
+        'ASK the owner a question you need answered to finish this work. It does not wait: carry on with what you can do now. '
+        + 'He is told at once; when he answers, work that is not done yet is tried again with his answer. In a routine\'s run, `about` is that routine unless you set it.',
       parameters: {
         type: 'object',
         required: ['question'],
@@ -60,13 +61,13 @@ export function createSpeakingTools(companion: CompanionService): IChatTool[] {
       },
       requiresConfirmation: false,
       permissionLevel: 'always-allowed' as ToolPermissionLevel,
-      async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
+      async handler(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {
         const words = text(args['question']);
         if (!words) return { content: 'Nothing was asked: `question` is empty.', isError: true };
-        const id = await companion.noticing.raise('question', { text: words, about: text(args['about']) });
+        const id = await companion.noticing.raise('question', { text: words, about: text(args['about']) || runAbout(companion.expectationOf(invocation?.sessionId), Date.now()) });
         return id === undefined
           ? { content: 'It was not kept for him: there is nowhere to keep it.' }
-          : { content: 'The question is kept for him in Companion. Do not wait for the answer: go on with what you can do now.' };
+          : { content: 'The question waits for him in the bell. Do not wait for the answer: go on with what you can do now.' };
       },
     },
     {

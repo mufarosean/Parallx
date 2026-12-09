@@ -7,6 +7,7 @@ import { createServiceIdentifier } from '../../platform/types.js';
 import { IDisposable } from '../../platform/lifecycle.js';
 import { Event } from '../../platform/events.js';
 import type { NotificationAction, NotificationSeverity as NotifSeverity, INotification } from '../../api/notificationService.js';
+import type { NotificationFeeds } from '../../api/notificationFeeds.js';
 import type { ISurfaceRouterService as ISurfaceRouterServiceType } from '../surfaceRouterService.js';
 import type { URI } from '../../platform/uri.js';
 import type { IWorkspaceSessionContext } from '../../workspace/workspaceSessionContext.js';
@@ -97,6 +98,8 @@ export interface INotificationService extends IDisposable {
   readonly onDidCloseNotification: Event<string>;
   /** Fires when the active notification count changes. */
   readonly onDidChangeCount: Event<number>;
+  /** What tools keep in the bell until it is answered (notificationFeeds.ts). */
+  readonly feeds?: NotificationFeeds;
 }
 
 export const INotificationService = createServiceIdentifier<INotificationService>('INotificationService');

@@ -305,6 +305,8 @@ export class CompanionService extends Disposable {
   liveRuns(): Array<{ label?: string; attemptId?: string; runId?: string; sessionId?: string }> { return [...this._tap.live(), ...this._tools.liveRuns()]; } // every run going now: in chat sessions, and the tools' own
 
   listNotices(): Promise<INotice[]> { return this.noticing.listNotices(); }
+  /** The expectation a session's run is for, when the loop started it. */
+  expectationOf(sessionId: string | undefined): string | undefined { return this._tap.bindingOf(sessionId)?.expectationId; }
   react(noticeId: number, verdict: NoticeVerdict): Promise<void> { return this.noticing.react(noticeId, verdict); }
   answer(noticeId: number, text: string): Promise<void> { return this.noticing.answer(noticeId, text); }
   registerDuty(duty: IDuty): IDisposable { return this.noticing.registerDuty(duty); }
@@ -469,6 +471,7 @@ export class CompanionService extends Disposable {
       state: attempt.state,
       attemptId: attempt.id,
       ...(attempt.reason ? { reason: attempt.reason } : {}),
+      ...(attempt.state === 'due' && attempt.nextTryAt === undefined && attempt.tries > this._retryDelays.length ? { waitsForYou: true } : {}),
     };
   }
 
@@ -515,9 +518,7 @@ export class CompanionService extends Disposable {
     }
   }
 
-  private _stopTimer(): void {
-    if (this._timer) { clearInterval(this._timer); this._timer = null; }
-  }
+  private _stopTimer(): void { if (this._timer) { clearInterval(this._timer); this._timer = null; } }
 
   private _ready(): boolean {
     return this._db?.isOpen === true && !!this._routines?.executionAttached && !this._routines.paused;
@@ -539,14 +540,13 @@ export class CompanionService extends Disposable {
     if (this._ready()) await this.noticing.notice(asked).catch((err) => console.warn('[Companion] noticing failed:', err));
   }
 
-  /** What is past due or missed: what tools hold, and what the loop itself could not do. */
+  /** What is past due or missed: what tools hold, and periods of its own that ended undone. A try that waits for him is in the bell. */
   private async _reasons(): Promise<INoticeReason[]> {
     const out = heldReasons(await this._tools.listExpectations(this._now()), this._now());
     for (const e of this._expectations.values()) {
       const v = e.enabled ? await this._view(e) : undefined;
       const attempt = v?.attemptId && !v.running ? await this._db?.getAttemptById(v.attemptId) : undefined;
-      const waits = attempt?.state === 'due' && attempt.nextTryAt === undefined && attempt.tries > this._retryDelays.length;
-      if (v && attempt && (v.state === 'missed' || waits)) out.push({ id: e.id, objective: e.objective, state: 'missed', periodKey: attempt.periodKey, ...(attempt.reason ? { detail: attempt.reason } : {}) });
+      if (v && attempt && v.state === 'missed') out.push({ id: e.id, objective: e.objective, state: 'missed', periodKey: attempt.periodKey, ...(attempt.reason ? { detail: attempt.reason } : {}) });
     }
     return out;
   }

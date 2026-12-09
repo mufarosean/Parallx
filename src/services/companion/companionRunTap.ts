@@ -79,6 +79,11 @@ export class CompanionRunTap {
     return !!sessionId && this._bound.has(sessionId);
   }
 
+  /** What a session's run is for, while it is written to the Record. */
+  bindingOf(sessionId: string | undefined): IRunBinding | undefined {
+    return sessionId ? this._bound.get(sessionId)?.binding : undefined;
+  }
+
   begin(sessionId: string, binding: IRunBinding, opts: { chat?: boolean; quiet?: boolean } = {}): IDisposable {
     const bound: Bound = {
       binding, chat: opts.chat === true, live: new Map(), spoken: [], callLength: 0,
