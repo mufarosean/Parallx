@@ -339,7 +339,7 @@ put('m0', [{ tag: 'Now', name: 'Two rows, two sets of arrows, tabs mixed with pa
 
 // Choice 1
 put('m1', [
-  { tag: '1A', name: 'One row: the address with privacy and the star inside it', pick: true,
+  { tag: '1A', his: true, name: 'One row: the address with privacy and the star inside it', pick: true,
     mock: win({ h: 340, tabs: [[fav('C', 1), 'Exam 7 | CAS']], pane: oneRow() + sitePage() }),
     get: 'One row of 38 px instead of two of 130. The site name is bold and the path faint. One shield at the left of the field opens the site settings and shows what was blocked, as Edge, Vivaldi and Safari each put it.', cost: 'The workbench breadcrumb is hidden on browser tabs (its arrows were the duplicates).' },
   { tag: '1B', name: 'A thin strip; the address opens as a command bar',
@@ -358,10 +358,10 @@ const vside = (pinOn = -1) => `<div class="tiles">${[['C', 1], ['H', 3], ['O', 6
   <div class="newtab">${ic('plus', 13)}New Tab</div>
   <div class="side-l">Bookmarks</div>${row('folder', 'Exam 7', 'i1')}${row('folder', 'Models', 'i1')}`;
 put('m2', [
-  { tag: '2A', name: 'Keep editor tabs, make them look like a browser\'s', his: true,
+  { tag: '2A', name: 'Keep editor tabs, make them look like a browser\'s',
     mock: win({ h: 340, tabs: Object.assign([['layout-dashboard', 'Dashboard'], [fav('O', 6), 'Ollama', ''], [fav('H', 3), 'Qwen-Image-2.1'], [fav('Y', 4), 'Reggae drums', ic('volume-2', 12)], [fav('C', 1), 'Exam 7 | CAS'], ['plus', '']], { on: 4 }), pane: oneRow() + sitePage() }),
     get: 'The smallest change: each site shows its own icon, a spinner while it loads, and a speaker when it plays sound. New Tab is the + right after the last tab, where Chrome, Edge and Safari put it; Ctrl+T does the same.', cost: 'Sites still share one row with your pages; past six tabs the titles shrink to nothing.' },
-  { tag: '2B', name: 'Tabs in the Browser sidebar, with pinned sites and split view', pick: true,
+  { tag: '2B', name: 'Tabs in the Browser sidebar, with pinned sites and split view', pick: true, his: true,
     mock: win({ h: 440, side: `<div class="side-h"><span>Browser</span><span class="ib">${ic('glasses', 13)}</span></div>` + vside(0), tabs: [[fav('C', 1), 'Exam 7 | CAS']], pane: oneRow() + `<div class="splitv"><div>${sitePage()}</div><div>${sitePage('Bornhuetter–Ferguson method', 'en.wikipedia.org')}</div></div>` }),
     get: 'The browser gets a home of its own, laid out as Zen and Arc do: pinned sites as tiles on top, today\'s tabs with full titles below. A split of two sites is kept as one tab, as in Edge and Arc.', cost: 'The sidebar is taken while browsing (Ctrl+S hides it, as in Zen). Open question for later: whether unpinned tabs tidy away after a day, as Safari and Arc offer.' },
 ]);
@@ -369,7 +369,7 @@ put('m2', [
 // Choice 3
 const tiles = [['C', 1, 'CAS'], ['H', 3, 'Hugging Face'], ['O', 6, 'Ollama'], ['G', 5, 'GitHub'], ['W', 2, 'Wikipedia'], ['Y', 4, 'YouTube']];
 put('m3', [
-  { tag: '3A', name: 'Quiet: search, pinned sites, pick up where you left off', pick: true,
+  { tag: '3A', his: true, name: 'Quiet: search, pinned sites, pick up where you left off', pick: true,
     mock: win({ h: 460, tabs: [[ 'plus', 'New Tab']], pane: `<div class="ntp"><h4>Where to?</h4><div class="q">${ic('search', 15)}Search or type an address</div>
       <div class="ntiles">${tiles.map(([l, c, n]) => `<div class="ntile"><span class="b">${fav(l, c)}</span>${n}</div>`).join('')}</div>
       <div class="cont"><span class="h">Pick up where you left off</span>

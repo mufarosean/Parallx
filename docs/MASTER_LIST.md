@@ -4522,19 +4522,20 @@ His words: "let's separate Ui updates and look updates form fetaure updates.
 I only have tokens curently for the Ui and look updates Incuding the + button
 change." So the look is one piece, built before any feature below:
 
-- New Tab is a + right after the last tab, shown while a site tab is active;
-  Ctrl+T anywhere. The core gains a generic contribution point for a button
-  at the end of the tab row; the Browser registers its +. The + leaves the
-  toolbar (today between Home and the address).
-- Site tabs (2A): the site's own icon, a spinner while loading, a speaker
-  while playing sound.
-- Above the page: 1A or 1B, his letter owed. 1A also hides the workbench
+- His letters (2026-12-09): 1A, 2B, 3A. His words: "I said your picks were
+  good, but I want 2b instead of 2A" (he had first picked 2A).
+- Tabs in the Browser sidebar (2B): pinned sites as tiles on top, today's
+  tabs below with the site's icon, a spinner while loading, a speaker while
+  playing sound; two sites side by side kept as one tab. New Tab is the row
+  right after the last tab (no longer between Home and the address); Ctrl+T
+  anywhere. The editor tab row then holds one tab for the Browser.
+- Above the page: 1A, one row. It also hides the workbench
   breadcrumb on site tabs (its back and forward duplicate the toolbar's).
-- New tab page: 3A, 3B or 3C, his letter owed.
+- New tab page: 3A, quiet: search, pinned sites, three to pick up again.
 - Bookmarks, Site Settings and the other internal pages redrawn in the
   app's tokens; today they are light with pale text in the dark theme.
-- The Browser sidebar in kit rows and section headers; today tiny icon
-  buttons and small bold labels.
+- Bookmarks, Downloads and Site Settings in the sidebar below the tabs, in
+  kit rows and section headers; today tiny icon buttons and small bold labels.
 
 #### Browser features: proposed, not agreed (2026-12-09)
 
