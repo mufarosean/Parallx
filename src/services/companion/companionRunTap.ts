@@ -319,6 +319,14 @@ export class CompanionRunTap {
     }
   }
 
+  /** A line about the run itself, from the one running it (it goes on past its step limit, say): a step of the run. */
+  note(sessionId: string | undefined, text: string): void {
+    const bound = sessionId ? this._bound.get(sessionId) : undefined;
+    if (!bound) return;
+    this.onModelCallEnd(sessionId!);
+    void this._host.append({ kind: 'note', actor: 'companion', ...this._ids(bound), text, data: this._of(bound) });
+  }
+
   /**
    * His words that no model call of this run has carried yet (the run's last
    * call was already under way, or over, when he spoke). Taking them hands

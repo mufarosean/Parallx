@@ -591,6 +591,33 @@ describe('executeOpenclawAttempt', () => {
       );
     });
 
+    it('reasoning-only in the middle of a task: the nudge lets it go on with its tools, and the work is saved', async () => {
+      // The quote routine, 2026-12-09: it fetched its source, chose the passage
+      // in its reasoning and stopped; the nudge forbade tools, so the row was never added.
+      let call = 0;
+      const sendChatRequest = vi.fn<IOpenclawTurnContext['sendChatRequest']>(() => {
+        call++;
+        if (call === 1) return streamChunks([toolCallChunk('', [{ function: { name: 'web_fetch', arguments: { url: 'x' } } }])]);
+        if (call === 2) return streamChunks([textChunk('', { thinking: 'I pick Book 4, section 7. Next I add the row.' })]);
+        if (call === 3) return streamChunks([toolCallChunk('', [{ function: { name: 'add_row', arguments: { text: 'quote' } } }])]);
+        return streamChunks([textChunk('Added today\'s quote.')]);
+      });
+      const invokeToolWithRuntimeControl = vi.fn(async (): Promise<IToolResult> => ({ content: 'ok' }));
+      const tool = (name: string) => ({ name, description: name, parameters: { type: 'object', properties: {} } });
+      const result = await executeOpenclawAttempt(createRequest(), createContext({
+        sendChatRequest, invokeToolWithRuntimeControl, deferTools: false,
+        toolState: { availableDefinitions: [tool('web_fetch'), tool('add_row')] } as any,
+      }), createAssembled(), createResponse(), createToken());
+
+      const nudge = (sendChatRequest.mock.calls[2][0] as IChatMessage[]).at(-1)!;
+      expect(nudge.role).toBe('user');
+      expect(nudge.content).not.toMatch(/do not call tools/i);
+      expect(nudge.content).toMatch(/make that call now/);
+      expect(sendChatRequest.mock.calls[2][1]?.tools?.map((t) => t.name)).toContain('add_row');
+      expect(invokeToolWithRuntimeControl.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['web_fetch', 'add_row']);
+      expect(result.markdown).toBe('Added today\'s quote.');
+    });
+
     it('reasoning-only persists — gives up after the cap and surfaces a diagnosis', async () => {
       const sendChatRequest = vi.fn(() =>
         streamChunks([textChunk('', { thinking: 'still only reasoning...' })]),

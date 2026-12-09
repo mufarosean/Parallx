@@ -115,11 +115,6 @@ export function evaluateFollowup(
     return { shouldFollowup: false, reason: 'depth-limit-reached' };
   }
 
-  // Gate 4: Empty response — nothing to follow up on
-  if (!turnResult.markdown.trim()) {
-    return { shouldFollowup: false, reason: 'empty-response' };
-  }
-
   // Gate 5: tool continuation signal — upstream: enqueueFollowupRun (agent-runner.ts:236-244)
   // When the tool loop hits the iteration cap while the model still wants to
   // call tools, the turn result carries continuationRequested = true.
@@ -127,12 +122,20 @@ export function evaluateFollowup(
   // schedules a drain; if the queue has items, the drain executes them.
   // Parallx: continuationRequested is the single-user equivalent of
   // "queue has pending items".
+  // Checked before the empty-response gate: a turn cut off in the middle of
+  // its tool calls has written no text yet, and that is exactly the turn
+  // that must go on.
   if (turnResult.continuationRequested) {
     return {
       shouldFollowup: true,
       message: 'Continue processing from where you left off.',
       reason: 'tool-continuation',
     };
+  }
+
+  // Gate 4: Empty response — nothing to follow up on
+  if (!turnResult.markdown.trim()) {
+    return { shouldFollowup: false, reason: 'empty-response' };
   }
 
   // No followup signals detected — model completed normally

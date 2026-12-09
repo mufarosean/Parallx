@@ -84,6 +84,16 @@ describe('evaluateFollowup', () => {
     expect(result.reason).toBe('depth-limit-reached');
   });
 
+  it('continues a turn cut off at the step limit even though it has written no text yet', () => {
+    const result = evaluateFollowup(
+      createTurnResult({ markdown: '', continuationRequested: true }),
+      { currentDepth: 0 },
+    );
+
+    expect(result.shouldFollowup).toBe(true);
+    expect(result.reason).toBe('tool-continuation');
+  });
+
   it('suppresses followup for empty responses', () => {
     const result = evaluateFollowup(
       createTurnResult({ markdown: '  ' }),

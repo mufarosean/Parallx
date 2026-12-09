@@ -292,4 +292,59 @@ describe('backgroundPromptRunner and the companion', () => {
     await run({ text: 'refresh', origin: 'dashboard' });
     expect(r.permissionService.markHeartbeatSession).toHaveBeenCalledWith('eph-1', undefined);
   });
+
+  it('a round that stops at its step limit goes on by itself, says so in the run, and ends done', async () => {
+    const stopped = { metadata: { stoppedAtStepLimit: { steps: 25 } } };
+    let round = 0;
+    const { deps, send, logEntries } = makeDeps({
+      sendRequest: async () => (round++ < 2 ? stopped : {}),
+      finalParts: [{ content: 'Added today\'s quote.' }],
+    });
+    const notes: string[] = [];
+    const companion = {
+      mark: vi.fn(), unmark: vi.fn(), takeInbox: () => [],
+      beginRun: () => ({ dispose: () => undefined }),
+      note: (_sid: string, text: string) => { notes.push(text); },
+    };
+    const run = createBackgroundPromptRunner({ ...deps, companion });
+    const res = await run({ text: 'daily quote', origin: 'routine' });
+    expect(res).toEqual({ ok: true, resultText: 'Added today\'s quote.' });
+    expect(send).toHaveBeenCalledTimes(3);
+    expect((send.mock.calls as unknown as string[][])[1][1]).toMatch(/Continue from where you left off/);
+    expect(notes).toEqual([
+      expect.stringMatching(/Used all 25 tool steps.*round 2 of 6/),
+      expect.stringMatching(/round 3 of 6/),
+    ]);
+    expect(logEntries[0].metadata?.['continues']).toBe(2);
+  });
+
+  it('a run still at its step limit after every continue is reported not finished, never done', async () => {
+    const { deps, send, purge, logEntries } = makeDeps({
+      sendRequest: async () => ({ metadata: { stoppedAtStepLimit: { steps: 25 } } }),
+    });
+    const run = createBackgroundPromptRunner(deps);
+    const res = await run({ text: 'daily quote', origin: 'routine' });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/all 25 tool steps in each of 6 rounds/);
+    expect(send).toHaveBeenCalledTimes(6);
+    expect(purge).toHaveBeenCalledTimes(1);
+    expect(logEntries[0].content).toMatch(/^Could not finish/);
+  });
+
+  it('words from the owner after the last step are carried to their end too, never left at the step limit', async () => {
+    const results: unknown[] = [{}, { metadata: { stoppedAtStepLimit: { steps: 25 } } }, {}];
+    const { deps, send } = makeDeps({ sendRequest: async () => results.shift() });
+    let inbox = ['Use Seneca today.'];
+    const companion = {
+      mark: vi.fn(), unmark: vi.fn(), note: vi.fn(),
+      takeInbox: () => { const words = inbox; inbox = []; return words; },
+      beginRun: () => ({ dispose: () => undefined }),
+    };
+    const res = await createBackgroundPromptRunner({ ...deps, companion })({ text: 'daily quote', origin: 'routine' });
+    expect(res.ok).toBe(true);
+    expect((send.mock.calls as unknown as string[][]).map((c) => c[1])).toEqual([
+      'daily quote', 'Use Seneca today.', expect.stringMatching(/Continue from where you left off/),
+    ]);
+    expect(companion.note).toHaveBeenCalledTimes(1);
+  });
 });

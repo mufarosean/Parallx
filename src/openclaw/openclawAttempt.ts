@@ -183,10 +183,10 @@ const MAX_EMPTY_RESPONSE_CONTINUATIONS = 2;
 /** Tail of the reasoning carried into the continuation request (chars). */
 const EMPTY_RESPONSE_THINKING_CARRY_CHARS = 6_000;
 
-const EMPTY_RESPONSE_NUDGE =
-  'Your previous reply contained only internal reasoning — the user saw no answer. '
-  + 'Based on that reasoning, write your final answer now. State the answer directly; '
-  + 'do not repeat the reasoning and do not call tools.';
+// Mid-task too (a routine told "do not call tools" never saved its work, 2026-12-09): tools stay allowed.
+const EMPTY_RESPONSE_NUDGE = 'Your previous reply contained only internal reasoning: no answer and no tool call. '
+  + 'If the task still needs a tool call (something to look up, save or deliver), make that call now. '
+  + 'If it is finished, write your final answer now, stated directly, without repeating the reasoning.';
 
 /** Times an answer goes back to the model to fix its citations before it is final. */
 const MAX_CITATION_CORRECTIONS = 1;

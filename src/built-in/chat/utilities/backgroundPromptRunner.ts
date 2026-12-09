@@ -112,6 +112,8 @@ export interface IBackgroundPromptCompanion {
   }): { dispose(): void };
   /** Words from the owner that no step of this run has read; reading takes them. */
   takeInbox(sessionId: string): readonly string[];
+  /** A line about the run itself, written into the run as one of its steps. */
+  note?(sessionId: string, text: string): void;
 }
 
 /** The companion's side of a background run, from the services that hold it. */
@@ -135,6 +137,7 @@ export function companionRunDeps(
       unmark: (sid) => permissions.unmarkCompanionSession(sid),
       beginRun: (sid, run) => companion.beginRun(sid, run),
       takeInbox: (sid) => companion.tap.takeInbox(sid),
+      note: (sid, text) => companion.tap.note(sid, text),
     },
   };
 }
@@ -215,6 +218,23 @@ const DEFAULT_SYSTEM_MESSAGE =
 
 /** How many times a run is given words that arrived after its last step. */
 const MAX_LATE_STEERS = 3;
+
+/**
+ * How many more rounds a run gets when a round uses every tool step it has
+ * (the Max Iterations setting) before the work is done. Each round is a turn
+ * of its own, with its own time limit. A run still unfinished after these is
+ * reported as not finished, never as done.
+ */
+export const MAX_STEP_LIMIT_CONTINUES = 5;
+const CONTINUE_PROMPT = 'You used every tool step this turn allows before the task was finished. '
+  + 'Continue from where you left off: do not start again, and do not repeat work already done.';
+
+/** The tool steps a turn had, when it stopped at that limit with the work unfinished. */
+function stoppedAtStepLimit(result: unknown): number | undefined {
+  const flag = (result as { metadata?: { stoppedAtStepLimit?: { steps?: unknown } } } | undefined)?.metadata?.stoppedAtStepLimit;
+  if (!flag) return undefined;
+  return typeof flag.steps === 'number' ? flag.steps : 0;
+}
 
 export function createBackgroundPromptRunner(
   deps: IBackgroundPromptDeps,
@@ -314,45 +334,76 @@ export function createBackgroundPromptRunner(
       // scheduler-side race left widgets spinning on turns nobody cancelled).
       // The limit counts working time: time spent waiting for the model
       // behind your chat does not use it up.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const startedAt = Date.now();
-      const timedOut = new Promise<'timeout'>((resolve) => {
-        const check = () => {
-          const used = Date.now() - startedAt - (deps.getWaitingMs?.(handle.sessionId) ?? 0);
-          if (used >= timeoutMs) { resolve('timeout'); return; }
-          timer = setTimeout(check, Math.max(250, timeoutMs - used));
-        };
-        timer = setTimeout(check, timeoutMs);
-      });
-      const turn = deps.chatService.sendRequest(handle.sessionId, text)
-        .then((r) => ({ kind: 'done' as const, result: r }));
-      const outcome = await Promise.race([turn, timedOut]);
-      if (timer) clearTimeout(timer);
-
-      if (outcome === 'timeout') {
-        try { deps.chatService.cancelRequest?.(handle.sessionId); } catch { /* best-effort */ }
-        // Give the cancellation a moment to unwind so purge archives a
-        // coherent transcript; never wait on a truly wedged turn.
-        await Promise.race([turn.catch(() => undefined), new Promise((r) => setTimeout(r, 5_000))]);
-        return fail(`timed out after ${Math.round(timeoutMs / 1000)}s, the request was cancelled`);
-      }
-
+      // One round of the run: a turn, raced against its working-time limit.
+      const runRound = async (message: string): Promise<{ result: unknown } | 'timeout'> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const startedAt = Date.now();
+        const waitedBefore = deps.getWaitingMs?.(handle.sessionId) ?? 0;
+        const timedOut = new Promise<'timeout'>((resolve) => {
+          const check = () => {
+            const used = Date.now() - startedAt - ((deps.getWaitingMs?.(handle.sessionId) ?? 0) - waitedBefore);
+            if (used >= timeoutMs) { resolve('timeout'); return; }
+            timer = setTimeout(check, Math.max(250, timeoutMs - used));
+          };
+          timer = setTimeout(check, timeoutMs);
+        });
+        const turn = deps.chatService.sendRequest(handle.sessionId, message)
+          .then((r) => ({ result: r }));
+        const outcome = await Promise.race([turn, timedOut]);
+        if (timer) clearTimeout(timer);
+        if (outcome === 'timeout') {
+          try { deps.chatService.cancelRequest?.(handle.sessionId); } catch { /* best-effort */ }
+          // Give the cancellation a moment to unwind so purge archives a
+          // coherent transcript; never wait on a truly wedged turn.
+          await Promise.race([turn.catch(() => undefined), new Promise((r) => setTimeout(r, 5_000))]);
+        }
+        return outcome;
+      };
+      const timeoutError = `timed out after ${Math.round(timeoutMs / 1000)}s, the request was cancelled`;
       // ChatService.sendRequest NEVER rejects on turn failure — provider
       // down, model missing, agent crash all come back as
       // result.errorDetails on a RESOLVED promise. Ignoring the result was
       // the black hole that reported every broken refresh as ok:true.
-      const details = (outcome.result as { errorDetails?: { message?: string } } | undefined)?.errorDetails;
-      if (details) {
-        return fail(details.message || 'The turn failed with an unknown error.');
-      }
+      const errorOf = (result: unknown): string | undefined => {
+        const details = (result as { errorDetails?: { message?: string } } | undefined)?.errorDetails;
+        return details ? (details.message || 'The turn failed with an unknown error.') : undefined;
+      };
 
-      // What the owner said after the run's last step still gets a step.
+      // One message carried to its end: a round that used every tool step it
+      // had stopped in the middle of the work; nothing is wrong, it needs
+      // more steps. It goes on in the same session, by itself, and says so in
+      // the run as it does. Gives the error that ended it, if one did.
+      let continues = 0;
+      const carry = async (message: string): Promise<string | undefined> => {
+        let outcome = await runRound(message);
+        for (let round = 0; ; round++) {
+          if (outcome === 'timeout') return timeoutError;
+          const failed = errorOf(outcome.result);
+          if (failed) return failed;
+          const stepsUsed = stoppedAtStepLimit(outcome.result);
+          if (stepsUsed === undefined) return undefined;
+          if (round >= MAX_STEP_LIMIT_CONTINUES) {
+            return `it used all ${stepsUsed || 'its'} tool steps in each of ${round + 1} rounds and was still working. `
+              + 'Raise Max Iterations in AI Settings, or make the task smaller.';
+          }
+          continues++;
+          const line = `Used all ${stepsUsed || 'its'} tool steps before finishing; continuing (round ${round + 2} of ${MAX_STEP_LIMIT_CONTINUES + 1}).`;
+          try { deps.companion?.note?.(handle.sessionId, line); } catch { /* the record never stops a run */ }
+          deps.activity?.note({ actor: 'ai', source: `chat:${origin}`, verb: 'background task continued', object: label, detail: line });
+          outcome = await runRound(CONTINUE_PROMPT);
+        }
+      };
+
+      const failed = await carry(text);
+      if (failed) return fail(failed);
+
+      // What the owner said after the run's last step still gets a step,
+      // carried to its end the same way.
       for (let more = 0; more < MAX_LATE_STEERS; more++) {
         const late = deps.companion?.takeInbox(handle.sessionId) ?? [];
         if (late.length === 0) break;
-        const again = await deps.chatService.sendRequest(handle.sessionId, late.join('\n\n'));
-        const failed = (again as { errorDetails?: { message?: string } } | undefined)?.errorDetails;
-        if (failed) return fail(failed.message || 'The turn failed with an unknown error.');
+        const lateFailed = await carry(late.join('\n\n'));
+        if (lateFailed) return fail(lateFailed);
       }
 
       const session = deps.chatService.getSession(handle.sessionId);
@@ -365,7 +416,7 @@ export function createBackgroundPromptRunner(
         origin,
         requestText: label,
         content: resultText || '(no final text, the result was delivered via tools)',
-        metadata: { background: true, sessionId: handle.sessionId, model, ...named },
+        metadata: { background: true, sessionId: handle.sessionId, model, ...named, ...(continues > 0 ? { continues } : {}) },
       });
       return { ok: true, resultText, model };
     } catch (err) {

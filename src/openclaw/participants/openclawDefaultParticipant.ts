@@ -98,6 +98,10 @@ export function createOpenclawDefaultParticipant(
   const followupStates = new Map<string, IOpenclawFollowupSessionState>();
   function getFollowupState(sessionId: string): IOpenclawFollowupSessionState | undefined {
     if (!services.queueFollowupRequest) return undefined;
+    // A background run is continued by its runner, which waits for each
+    // round (backgroundPromptRunner): a queued follow-up would start after
+    // the runner had read the run and thrown its session away.
+    if (isEphemeralSessionId(sessionId)) return undefined;
     let state = followupStates.get(sessionId);
     if (!state) {
       const sender: FollowupTurnSender = async (run: IOpenclawFollowupRun) => {
@@ -534,6 +538,9 @@ async function runOpenclawDefaultTurn(
           participantId: OPENCLAW_DEFAULT_PARTICIPANT_ID,
           runtime: 'openclaw',
         },
+        // The turn used every tool step it had while the model still wanted
+        // more: it is not finished. Whoever runs it decides to continue.
+        ...(result.continuationRequested ? { stoppedAtStepLimit: { steps: turnContext.maxToolIterations } } : {}),
       },
     };
   } catch (error) {
