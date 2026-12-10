@@ -4589,6 +4589,20 @@ address" with the placeholder "Search or type an address".
 What only his machine shows: the speaker on a tab playing sound; how the
 list feels with his real number of tabs.
 
+#### Browser: full screen choices (agreed 2026-12-10, building)
+
+His words, on a screenshot of the Chrome extension Windowed (PiP, Windowed,
+In-window, Fullscreen): "are you aware of the chrome extension that allows
+you to go full screen in a window?", then "can we create it for parallx? add
+it as a feature to browser".
+
+Claude's calls, for him to overrule: when a page asks for full screen, a
+small menu over the page offers Picture in Picture, Separate Window, In the
+Pane, Parallx Window (today's behaviour) and Full Screen. A setting "When a
+page goes full screen" (default Ask) skips the menu. Esc brings the video
+back to its tab from any of them. The assistant's own pages still never go
+full screen.
+
 #### Browser features: proposed, not agreed (2026-12-09)
 
 Kept apart from the look, on his word. Proposed by Claude, none agreed:
