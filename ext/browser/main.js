@@ -1918,7 +1918,7 @@ export async function activate(api, context) {
   try { const b = bridge(); if (b && b.start) await b.start(); } catch (err) { console.warn('[browser] could not start the browser:', err && err.message); }
 
   context.subscriptions.push(api.editors.registerEditorProvider(EDITOR_TYPE, {
-    oneTab: true, ribbon: false, newTab: { title: 'New Tab (Ctrl+T)', command: 'browser.newTab' }, // sites share one tab (listed in the sidebar), the toolbar is the only row above a page, and a + sits right after the last tab
+    ribbon: false, newTab: { title: 'New Tab (Ctrl+T)', command: 'browser.newTab' }, // every site its own tab, the toolbar the only row above a page, a + right after the last tab
     createEditorPane(container, input) {
       const id = (input && (input.instanceId || input.id)) || '';
       const opts = id.startsWith('agent:') ? { agent: true } : (id.startsWith('private:') ? { partition: PRIVATE_PARTITION, private: true } : {});

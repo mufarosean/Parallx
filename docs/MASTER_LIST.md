@@ -4545,19 +4545,20 @@ change." So the look is one piece, built before any feature below:
   Tab, New Private Tab and History in a row under the last listed site;
   Bookmarks, Downloads and Site Settings below, as headings with a toggle,
   all in one scrolling column.
-- The editor tab row keeps one place for the Browser (the site shown last),
-  where the first site sat. A generic option any tool can use (`oneTab` on
-  its editor provider, in `parallx.d.ts` and the authoring guide).
-  Ctrl+PageUp/PageDown, Close Others and Close to the Right go by the row as
-  shown, so no hidden site is stepped through or closed unseen.
+- Every site has its own tab in the editor tab row. Built first as one
+  shared Browser tab (Claude's reading of 2B, never put to him); overruled
+  2026-12-10: "wy doe severy site share one tab???". The shared tab came
+  out of the Browser; the generic `oneTab` option it used stays in the core
+  (documented, used by no tool now), with Ctrl+PageUp/PageDown, Close
+  Others and Close to the Right going by the row as shown.
 - A + right after the last tab in the top row (his words: "every browser
   has a + right by the last tab"), from a generic `newTab` option on the
   editor provider; it opens a New Tab in its own group, right before the
   + (not back where the Browser's tab first sat), and stays in view when
   the tabs overflow. The top tab carries the shown site's
   own icon, or a spinner while it loads (private tabs keep the globe, since
-  a tab's icon is saved with the workspace). The core Open list follows
-  `oneTab` too: one row for the Browser, not one per site.
+  a tab's icon is saved with the workspace). Hover text on any tool's tab
+  is its name, no longer the internal "Tool editor: <type>".
 - One row above a page (1A): the shield at the left inside the address
   field, the star at its right; no + there; the workbench's second Back and
   Forward row is gone on site tabs (`ribbon: false`, also generic).

@@ -2,7 +2,7 @@
 // tabRowTrail.test.ts — a tool's + right after the last tab.
 import { describe, expect, it, afterEach } from 'vitest';
 import { setNewTabAction } from '../../src/editor/toolTabIcons';
-import { fillTabRowTrail, resetTabRowTrail, sendTypeToEnd, watchTabRowTrail } from '../../src/editor/tabRowTrail';
+import { fillTabRowTrail, resetTabRowTrail, watchTabRowTrail } from '../../src/editor/tabRowTrail';
 import { EditorGroupModel } from '../../src/editor/editorGroupModel';
 import { EditorInput } from '../../src/editor/editorInput';
 import type { SerializedEditorEntry } from '../../src/editor/editorTypes';
@@ -56,14 +56,7 @@ const ids = (m: EditorGroupModel) => m.editors.map((e) => e.id);
 describe('a tab opened from the +', () => {
   afterEach(() => { setNewTabAction('site', undefined); resetTabRowTrail(); document.body.replaceChildren(); });
 
-  it('moves the type to the end, in its order, leaving the others where they were', () => {
-    const m = new EditorGroupModel('g');
-    for (const [id, t] of [['page1', 'page'], ['s1', 'site'], ['page2', 'page'], ['s2', 'site'], ['page3', 'page']]) m.openEditor(new Input(id, t), { pinned: true });
-    sendTypeToEnd(m, 'site');
-    expect(ids(m)).toEqual(['page1', 'page2', 'page3', 's1', 's2']);
-  });
-
-  it('makes its group active and puts the tab it opens right before the +, not where the type first sat', async () => {
+  it('makes its group active and puts the tab it opens right before the +, leaving the other tabs where they are', async () => {
     const m = new EditorGroupModel('g');
     for (const [id, t] of [['page1', 'page'], ['s1', 'site'], ['page2', 'page']]) m.openEditor(new Input(id, t), { pinned: true });
     setNewTabAction('site', { title: 'New Tab', command: 'x.newTab' });
@@ -74,9 +67,9 @@ describe('a tab opened from the +', () => {
     const sub = watchTabRowTrail(slot, m, () => { activated++; });
     slot.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(activated).toBe(1);
-    m.openEditor(new Input('s2', 'site'), { pinned: true }); // what the tool's command does
+    m.openEditor(new Input('s2', 'site'), { pinned: true, index: 1 }); // the tool's command, opening beside the active tab
     await Promise.resolve();
-    expect(ids(m)).toEqual(['page1', 'page2', 's1', 's2']);
+    expect(ids(m)).toEqual(['page1', 's1', 'page2', 's2']);
     // A site opened later by other means stays where it opens.
     m.openEditor(new Input('page3', 'page'), { pinned: true });
     m.openEditor(new Input('s3', 'site'), { pinned: true, index: 0 });

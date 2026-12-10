@@ -577,7 +577,7 @@ export class EditorGroupView extends Disposable implements IGridView {
         id: editor.id,
         label: editor.name,
         icon: tabIconOf(editor),
-        tooltip: editor.description || editor.name,
+        tooltip: (!editor.description.startsWith('Tool editor: ') && editor.description) || editor.name, // a tool editor's stand-in description is an internal id, never hover text
         italic: this.model.isPreview(i),
         stickyContent: this.model.isSticky(i) ? 'pinned' : undefined,
         decorations: {

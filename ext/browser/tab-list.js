@@ -1,8 +1,8 @@
 // tab-list.js — the Browser's open tabs, listed in its sidebar (docs/BROWSER.md).
 //
-// The owner's pick (docs/mockups/browser.html, 2B): sites live in the
-// Browser's sidebar, not in the editor tab row, which keeps one place for the
-// Browser (the editor type says oneTab). The list shows, top to bottom, the
+// The owner's pick (docs/mockups/browser.html, 2B): the Browser's sidebar
+// lists its sites, each of which also has its own tab in the editor tab row,
+// as in every browser. The list shows, top to bottom, the
 // bookmarked sites as tiles, every open tab (its site's own icon, a spinner
 // while it loads, a speaker while it plays sound, a close button), then New
 // Tab. Rows are kit buttons that run commands, so the keyboard, the screen
