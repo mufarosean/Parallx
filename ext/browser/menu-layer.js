@@ -61,7 +61,7 @@ export function createLayerMenus(bridge) {
         if (it.separator) { group++; continue; }
         const id = `m${seq++}`;
         if (typeof it.handler === 'function') handlers.set(id, it.handler);
-        rows.push({ id, label: String(it.label || ''), group: String(group), disabled: !!it.disabled, checked: it.checked, danger: !!it.danger });
+        rows.push({ id, label: String(it.label || ''), ...(it.icon ? { icon: String(it.icon) } : {}), group: String(group), disabled: !!it.disabled, checked: it.checked, danger: !!it.danger });
       }
       const active = document.activeElement;
       const mine = { token: null, handlers, onClose: opts.onClose, opener: opts.fromPage ? null : (active instanceof HTMLElement && active !== document.body ? active : null) };

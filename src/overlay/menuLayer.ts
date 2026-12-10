@@ -14,10 +14,13 @@
 // a choice goes back by id and the workbench runs its handler.
 
 import { ContextMenu, type IContextMenuItem } from '../ui/contextMenu.js';
+import { createIconElement } from '../ui/iconRegistry.js';
 
 interface ILayerItem {
   readonly id: string;
   readonly label: string;
+  /** A registry icon id at the row's leading edge. */
+  readonly icon?: string;
   readonly group?: string;
   readonly keybinding?: string;
   readonly disabled?: boolean;
@@ -82,6 +85,7 @@ function toMenuItems(items: readonly ILayerItem[]): IContextMenuItem[] {
   return items.map((it) => ({
     id: it.id,
     label: it.label,
+    renderIcon: it.icon ? (span: HTMLElement) => { span.appendChild(createIconElement(it.icon!, 14)); } : undefined,
     group: it.group,
     keybinding: it.keybinding,
     disabled: it.disabled,

@@ -715,7 +715,7 @@ function setupBrowserBridge(ipcMain, opts) {
     // (policy.agentPermission) and this is the second lock. The view keeps
     // its pane rectangle and the page is told, from a world its scripts
     // cannot patch, to leave fullscreen.
-    wc.on('enter-html-full-screen', () => {
+    fsc.attach(rec); wc.on('enter-html-full-screen', () => {
       if (rec.kind === 'agent') {
         wc.executeJavaScriptInIsolatedWorld(BRIDGE_WORLD_ID, [{ code: 'document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : null' }], false).catch(() => { /* page gone */ });
         return;

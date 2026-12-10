@@ -1,18 +1,18 @@
 // fullscreen.js — where a page's full screen goes (electron/browserFullscreen.cjs does the moving).
 //
-// A page that asks for full screen stays in its pane while the owner is
-// asked, in a menu over the page, where it should go: Picture in Picture, a
-// Separate Window, In the Pane, the whole Parallx Window, or Full Screen.
-// The setting "When a page goes full screen" picks one for every page and
-// the menu is skipped. Closing the menu without a choice leaves full screen.
+// A page that asks for full screen goes nowhere until the owner chooses, in
+// a menu that opens where they clicked: Picture in Picture, a Separate
+// Window, In the Pane, the whole Parallx Window, or Full Screen. The setting
+// "When a page goes full screen" picks one for every page and the menu is
+// skipped. Closing the menu without a choice refuses the request.
 
 /** The places, in the menu's order, with the setting's value for each. */
 export const FULL_SCREEN_CHOICES = [
-  ['pip', 'Picture in Picture'],
-  ['separate', 'Separate Window'],
-  ['pane', 'In the Pane'],
-  ['window', 'Parallx Window'],
-  ['screen', 'Full Screen'],
+  ['pip', 'Picture in Picture', 'picture-in-picture-2'],
+  ['separate', 'Separate Window', 'app-window'],
+  ['pane', 'In the Pane', 'columns-2'],
+  ['window', 'Parallx Window', 'maximize'],
+  ['screen', 'Full Screen', 'fullscreen'],
 ];
 
 /**
@@ -24,10 +24,10 @@ export const FULL_SCREEN_CHOICES = [
 export function askFullScreen({ setting, choose, showMenu, anchor, menuOpts }) {
   if (setting && setting !== 'ask' && FULL_SCREEN_CHOICES.some(([v]) => v === setting)) { choose(setting); return; }
   let picked = false;
-  // Closed with no choice (Esc, a click elsewhere): the page leaves full screen. After the
+  // Closed with no choice (Esc, a click elsewhere): the request is refused. After the
   // menu's own select has run, whichever order the menu reports the two in.
   const closed = () => setTimeout(() => { if (!picked) choose('cancel'); }, 0);
-  const items = FULL_SCREEN_CHOICES.map(([place, label]) => ({ label, handler: () => { picked = true; choose(place); } }));
+  const items = FULL_SCREEN_CHOICES.map(([place, label, icon]) => ({ label, icon, handler: () => { picked = true; choose(place); } }));
   const picture = menuOpts && menuOpts.picture;
   void showMenu(anchor, items, {
     ...menuOpts,

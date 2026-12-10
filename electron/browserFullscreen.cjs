@@ -1,53 +1,133 @@
 // browserFullscreen.cjs: where a page's full screen goes.
 //
-// A page that asks for full screen (a video's button) does not take the
-// monitor at once. Its view stays in its pane and the pane asks the owner
-// where it should go, or goes straight to the place set in Settings:
+// A page that asks for full screen (a video's button, YouTube's F key) does
+// not go anywhere until the owner has chosen. Every frame of a page gets a
+// small hook (in the page's own world, where requestFullscreen lives) that
+// holds the request and says so; the pane opens its menu where the click
+// was, and only the choice runs the real request, in that same frame:
 //   pane     the page's full-screen element fills its tab's pane only;
 //   window   it covers the whole Parallx window;
 //   screen   the Parallx window is made full screen and the page fills it;
-//   separate the page's view moves into a window of its own, which can be
-//            sized or put on another monitor;
-//   pip      the page leaves full screen and its video floats on top;
-//   cancel   the page leaves full screen and stays where it was.
-// Esc in the page, or closing the separate window, brings it back.
+//   separate the page's view moves into a window of its own, sized and
+//            centred over Parallx, to move or put on another monitor;
+//   pip      the request is dropped and the video floats on top instead;
+//   cancel   the request is refused; nothing moves.
+// Esc in the page, or closing the separate window, brings it back. A short
+// "Press Esc" hint shows over the page, as browsers show theirs.
 //
-// The views are made with disableHtmlFullscreenWindowResize, so a page's
-// request never resizes or full-screens the window by itself: only the
-// owner's choice of Full Screen does.
+// A request the hook missed (a frame that ran before it) still never takes
+// the monitor by itself: the views are made with
+// disableHtmlFullscreenWindowResize. The page then sits full screen inside
+// its pane and the same menu asks.
 
 'use strict';
 
 const MODES = new Set(['pane', 'window', 'screen', 'separate', 'pip', 'cancel']);
+const MARK = '⁣parallx-fullscreen-request';
+const RECENT_CLICK_MS = 3000;
 
-// Run in the page's isolated world (its scripts cannot patch it). The video
-// is the full-screen element, or the largest video inside it, or on the page.
-const PIP_SCRIPT = `(async () => {
-  const fs = document.fullscreenElement;
-  const all = [...document.querySelectorAll('video')];
-  const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
-  const v = fs && fs.tagName === 'VIDEO' ? fs : ((fs && [...fs.querySelectorAll('video')].sort((a, b) => area(b) - area(a))[0]) || all.sort((a, b) => area(b) - area(a))[0]);
-  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-  if (!v || !document.pictureInPictureEnabled) return false;
-  await v.requestPictureInPicture();
-  return true;
+// The hook, run in each frame's page world. A page may call it or patch it back: the worst it can do is
+// open the menu, and only after a real click (the main process checks), or refuse itself full screen.
+const HOOK = `(() => {
+  const K = '__parallxFullscreen';
+  if (window[K]) return;
+  const P = Element.prototype;
+  const orig = { std: P.requestFullscreen, wk: P.webkitRequestFullscreen, wk2: P.webkitRequestFullScreen };
+  let pending = null;
+  const hold = (el, kind, opts) => new Promise((resolve, reject) => {
+    if (pending) pending.reject(new TypeError('Full screen request replaced'));
+    pending = { el, kind, opts, resolve, reject };
+    const r = el.getBoundingClientRect();
+    console.debug(${JSON.stringify(MARK)} + JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height }));
+  });
+  if (orig.std) P.requestFullscreen = function (opts) { return hold(this, 'std', opts); };
+  if (orig.wk) P.webkitRequestFullscreen = function () { hold(this, 'wk').catch(() => {}); };
+  if (orig.wk2) P.webkitRequestFullScreen = function () { hold(this, 'wk2').catch(() => {}); };
+  const take = () => { const p = pending; pending = null; return p; };
+  Object.defineProperty(window, K, { value: Object.freeze({
+    go() { const p = take(); if (!p) return false; const f = orig[p.kind] || orig.std; Promise.resolve(f.call(p.el, p.opts)).then(p.resolve, p.reject); return true; },
+    pip() {
+      const p = take(); if (!p) return false;
+      p.reject(new TypeError('Picture in picture was chosen'));
+      const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
+      const big = (root) => [...root.querySelectorAll('video')].sort((a, b) => area(b) - area(a))[0];
+      const v = p.el.tagName === 'VIDEO' ? p.el : (big(p.el) || big(document));
+      if (!v || !document.pictureInPictureEnabled) return false;
+      v.requestPictureInPicture().catch(() => {});
+      return true;
+    },
+    cancel() { const p = take(); if (p) p.reject(new TypeError('Full screen request denied')); return !!p; },
+  }) });
 })()`;
+
 const EXIT_SCRIPT = 'document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : null';
+
+// Over the page, in the top layer (a popover opened after the full-screen element sits above it).
+const HINT_SCRIPT = `(() => {
+  const d = document.createElement('div');
+  d.popover = 'manual';
+  d.textContent = 'Press Esc to leave full screen';
+  d.style.cssText = 'position:fixed;inset:24px auto auto 50%;transform:translateX(-50%);margin:0;padding:10px 18px;border:0;border-radius:8px;background:rgba(24,24,27,.9);color:#fff;font:500 14px/1.4 system-ui,sans-serif;pointer-events:none;transition:opacity .3s';
+  (document.fullscreenElement || document.documentElement).ownerDocument.documentElement.appendChild(d);
+  try { d.showPopover(); } catch { /* an old engine: no hint */ }
+  setTimeout(() => { d.style.opacity = '0'; }, 2500);
+  setTimeout(() => d.remove(), 2900);
+})()`;
 
 function createFullscreen({ BrowserWindow, getMainWindow, applyBounds, emitView, worldId }) {
   const exitPage = (rec) => rec.wc.executeJavaScriptInIsolatedWorld(worldId, [{ code: EXIT_SCRIPT }], true).catch(() => { /* page gone */ });
+  const inFrame = (frame, code) => { try { return frame && !frame.detached ? frame.executeJavaScript(code, true).catch(() => false) : Promise.resolve(false); } catch { return Promise.resolve(false); } };
+  // The frame holding a request answers; the others' hooks hold nothing and say false. (The console
+  // event does not always name a subframe, so every frame is asked.)
+  const inHolder = async (rec, code) => { let frames = []; try { frames = rec.wc.mainFrame.framesInSubtree; } catch { return false; } const r = await Promise.all(frames.map((f) => inFrame(f, code))); return r.some(Boolean); };
+  const hint = (rec) => { rec.wc.executeJavaScriptInIsolatedWorld(worldId, [{ code: HINT_SCRIPT }], false).catch(() => { /* page gone */ }); };
 
-  /** The page asked for full screen: it stays in its pane until a place is chosen. */
+  /** Hook a page's frames and keep where it was last clicked. The assistant's pages are left as they are. */
+  function attach(rec) {
+    if (rec.kind === 'agent') return;
+    const wc = rec.wc;
+    const hookAll = () => { try { for (const f of wc.mainFrame.framesInSubtree) inFrame(f, HOOK); } catch { /* navigating */ } };
+    wc.on('dom-ready', hookAll);
+    wc.on('did-frame-finish-load', hookAll);
+    wc.on('before-mouse-event', (_e, m) => { if (m.type === 'mouseDown') rec.fsClick = { x: m.x, y: m.y, t: Date.now() }; });
+    wc.on('console-message', (details) => {
+      const msg = details && details.message;
+      if (typeof msg !== 'string' || !msg.startsWith(MARK)) return;
+      let r = null; try { r = JSON.parse(msg.slice(MARK.length)); } catch { r = null; }
+      request(rec, details.frame, r);
+    });
+  }
+
+  /** Where the menu opens, in the view's own coordinates: the click, else the element's top in the top frame. */
+  function pointFor(rec, frame, r) {
+    const c = rec.fsClick;
+    if (c && Date.now() - c.t < RECENT_CLICK_MS) return { x: c.x, y: c.y };
+    let top = false; try { top = frame === rec.wc.mainFrame; } catch { top = false; }
+    if (top && r && r.w > 0) { const z = rec.wc.getZoomFactor(); return { x: (r.x + r.w / 2) * z, y: (r.y + Math.min(r.h / 2, 120)) * z }; }
+    return null;
+  }
+
+  /** A frame's hook is holding a request: the pane asks (or goes straight to the setting's place). */
+  function request(rec, frame, r) {
+    if (rec.kind === 'agent' || rec.wc.isDestroyed()) return;
+    if (rec.fullscreen) { void inHolder(rec, 'window.__parallxFullscreen ? window.__parallxFullscreen.go() : false'); return; } // already out: another element takes over
+    rec.fsAsk = true;
+    emitView(rec, 'fullscreen', { on: false, ask: true, point: pointFor(rec, frame, r) });
+  }
+
+  /** The page entered full screen: where the owner chose, or (a request the hook missed) its pane, and ask. */
   function enter(rec) {
     rec.fullscreen = true; rec.fsMode = 'pane';
+    const chosen = rec.fsPending; rec.fsPending = null;
+    if (chosen) { place(rec, chosen); emitView(rec, 'fullscreen', { on: true }); return; }
     applyBounds(rec);
-    emitView(rec, 'fullscreen', { on: true, ask: true });
+    emitView(rec, 'fullscreen', { on: true, ask: true, point: pointFor(rec, null, null) });
   }
 
   /** The page left full screen (Esc, its own button, or a choice): everything goes back. */
   function leave(rec) {
     const was = rec.fsMode;
-    rec.fullscreen = false; rec.fsMode = null;
+    rec.fullscreen = false; rec.fsMode = null; rec.fsPending = null;
     if (rec.fsWindow) {
       const popup = rec.fsWindow; rec.fsWindow = null;
       try { if (!popup.isDestroyed()) { popup.contentView.removeChildView(rec.view); popup.destroy(); } } catch { /* gone */ }
@@ -71,9 +151,12 @@ function createFullscreen({ BrowserWindow, getMainWindow, applyBounds, emitView,
   function openSeparate(rec) {
     const win = getMainWindow();
     if (!win || win.isDestroyed()) return false;
-    const b = rec.bounds || { width: 960, height: 540 };
+    // A 16:9 window, a little over half as wide as Parallx, centred over it.
+    const mb = win.getBounds();
+    const width = Math.max(640, Math.round(mb.width * 0.56));
+    const height = Math.round(width * 9 / 16);
     const popup = new BrowserWindow({
-      width: Math.max(480, b.width), height: Math.max(270, b.height),
+      x: Math.round(mb.x + (mb.width - width) / 2), y: Math.round(mb.y + (mb.height - height) / 2), width, height, useContentSize: true,
       title: rec.wc.getTitle() || 'Parallx', autoHideMenuBar: true, backgroundColor: '#000000', show: false,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
@@ -83,6 +166,7 @@ function createFullscreen({ BrowserWindow, getMainWindow, applyBounds, emitView,
     const fit = () => { if (popup.isDestroyed() || rec.wc.isDestroyed()) return; const [w, h] = popup.getContentSize(); rec.view.setBounds({ x: 0, y: 0, width: w, height: h }); };
     fit();
     popup.on('resize', fit);
+    rec.wc.on('page-title-updated', (_e, title) => { if (!popup.isDestroyed()) popup.setTitle(title || 'Parallx'); });
     // Closing the window is leaving full screen, the same road as Esc: the window stays while the
     // page is told, and the page's own leaving brings it back to its pane and closes the window.
     // A page that does not answer is brought back anyway.
@@ -100,21 +184,42 @@ function createFullscreen({ BrowserWindow, getMainWindow, applyBounds, emitView,
     return true;
   }
 
-  /** The owner's choice (from the pane's menu or the setting). */
-  async function choose(rec, mode) {
-    if (!MODES.has(mode) || !rec.fullscreen || rec.kind === 'agent') return false;
+  /** Put a page that is in full screen where the owner chose. */
+  function place(rec, mode) {
     const win = getMainWindow();
-    if (mode === 'cancel') { await exitPage(rec); return true; }
-    if (mode === 'pip') { try { return !!(await rec.wc.executeJavaScriptInIsolatedWorld(worldId, [{ code: PIP_SCRIPT }], true)); } catch { await exitPage(rec); return false; } }
-    if (mode === 'separate') { rec.fsMode = 'separate'; return openSeparate(rec); }
+    if (mode === 'separate') { rec.fsMode = 'separate'; openSeparate(rec); hint(rec); return; }
     rec.fsMode = mode;
     if (mode === 'screen' && win && !win.isDestroyed() && !win.isFullScreen()) { rec.fsMadeScreen = true; win.setFullScreen(true); }
     applyBounds(rec);
     rec.wc.focus();
+    hint(rec);
+  }
+
+  /** The owner's choice (from the pane's menu or the setting). */
+  async function choose(rec, mode) {
+    if (!MODES.has(mode) || rec.kind === 'agent') return false;
+    // A request still held by its frame's hook: the choice runs it, or refuses it.
+    if (rec.fsAsk) {
+      rec.fsAsk = null;
+      if (mode === 'cancel') return inHolder(rec, 'window.__parallxFullscreen ? window.__parallxFullscreen.cancel() : false');
+      if (mode === 'pip') return inHolder(rec, 'window.__parallxFullscreen ? window.__parallxFullscreen.pip() : false');
+      rec.fsPending = mode;
+      const ran = await inHolder(rec, 'window.__parallxFullscreen ? window.__parallxFullscreen.go() : false');
+      if (!ran) rec.fsPending = null;
+      return !!ran;
+    }
+    // A page already in full screen (its request ran before the hook): move it.
+    if (!rec.fullscreen) return false;
+    if (mode === 'cancel') { await exitPage(rec); return true; }
+    if (mode === 'pip') {
+      await exitPage(rec);
+      try { return !!(await rec.wc.executeJavaScriptInIsolatedWorld(worldId, [{ code: "(() => { const v = [...document.querySelectorAll('video')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]; if (!v) return false; v.requestPictureInPicture().catch(() => {}); return true; })()" }], true)); } catch { return false; }
+    }
+    place(rec, mode);
     return true;
   }
 
-  return { enter, leave, boundsFor, choose };
+  return { attach, enter, leave, boundsFor, choose };
 }
 
 module.exports = { createFullscreen };

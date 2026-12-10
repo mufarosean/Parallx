@@ -191,7 +191,7 @@ async function showMenu(anchor, items, opts = {}) {
   if (opts.picture) void opts.picture.open();
   const onClose = opts.picture ? opts.picture.close : opts.onClose;
   const entries = items.map((it) => it.separator ? { separator: true } : {
-    label: it.label,
+    label: it.label, icon: it.icon,
     danger: !!it.danger,
     disabled: !!it.disabled,
     checked: it.checked,
@@ -874,7 +874,7 @@ function createPagePane(container, input, opts = {}) {
         break;
       }
       case 'crashed': showCrashed(ev.reason); break;
-      case 'fullscreen': if (ev.on && ev.ask && !pane.isAgent) { const r = content.getBoundingClientRect(); askFullScreen({ setting: cfg('fullScreen', 'ask'), choose: (m) => V('fullscreenMode', pane.tabId, m).catch(() => {}), showMenu, anchor: { x: r.left + r.width / 2 - 100, y: r.top + Math.max(16, r.height / 2 - 100) }, menuOpts: menuOver(true, 'Show Full Screen') }); } break; // where the page's full screen goes
+      case 'fullscreen': if (ev.ask && !pane.isAgent) { const r = content.getBoundingClientRect(); const p = ev.point || { x: r.width / 2, y: r.height / 3 }; askFullScreen({ setting: cfg('fullScreen', 'ask'), choose: (m) => V('fullscreenMode', pane.tabId, m).catch(() => {}), showMenu, anchor: { x: r.left + p.x, y: r.top + p.y }, menuOpts: menuOver(true, 'Show Full Screen') }); } break; // the page asked for full screen: the menu opens where it was clicked
       case 'redirect-held': showRedirectHeld(ev); break;
       case 'auth-request': showAuth(ev); break;
       case 'update-target-url': linkStatus(ev.url || ''); break;
