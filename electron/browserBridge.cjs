@@ -23,7 +23,7 @@
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
-const { session, app, shell, webContents, WebContentsView, dialog } = require('electron');
+const { session, app, shell, webContents, WebContentsView, BrowserWindow, dialog } = require('electron');
 const policy = require('./browserPolicy.cjs');
 const { parse: parseTld } = require('tldts');
 const { createDebuggerController } = require('./browserDebugger.cjs');
@@ -624,14 +624,14 @@ function setupBrowserBridge(ipcMain, opts) {
     };
   };
   const menuLayer = require('./browserMenuLayer.cjs').createMenuLayer({ ipcMain, WebContentsView, getMainWindow, send, isActive: () => active, focusPage: (tabId) => { const r = views.get(tabId); if (r && !r.wc.isDestroyed()) r.wc.focus(); } });
-  const scrollKeeper = createScrollKeeper(BRIDGE_WORLD_ID);
+  const scrollKeeper = createScrollKeeper(BRIDGE_WORLD_ID); const fsc = require('./browserFullscreen.cjs').createFullscreen({ BrowserWindow, getMainWindow, applyBounds: (r) => applyBounds(r), emitView: (r, t, p) => emitView(r, t, p), worldId: BRIDGE_WORLD_ID }); // where a page's full screen goes
   const describeView = (rec) => ({ tabId: rec.tabId, webContentsId: rec.wc.id, kind: rec.kind, private: !!rec.private, owned: !!rec.owned, crashed: rec.crashed || null, ...navState(rec.wc) });
   const emitView = (rec, type, payload) => send('browser:view:event', { tabId: rec.tabId, type, ...(payload || {}) });
   function applyBounds(rec) {
     const win = getMainWindow();
     if (!win || win.isDestroyed() || rec.wc.isDestroyed()) return;
     let bounds = null;
-    if (rec.fullscreen) { const [w, h] = win.getContentSize(); bounds = { x: 0, y: 0, width: w, height: h }; }
+    const fsb = fsc.boundsFor(rec, win); if (fsb === null) return; if (fsb) bounds = fsb; // full screen: the pane's rectangle, the window's, or its own window's
     else if (rec.visible && rec.bounds && rec.bounds.width > 0 && rec.bounds.height > 0) bounds = rec.bounds;
     // Parked (a menu of the pane's is over the page): the view stays in the window, alive and painting, but out of
     // sight, so it is back with its picture at once. rec.attached still means "the user can see it" (the assistant waits for that).
@@ -657,7 +657,7 @@ function setupBrowserBridge(ipcMain, opts) {
       webPreferences: {
         partition: privatePartition || PARTITIONS[partitionKind],
         sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: false,
-        webviewTag: false, autoplayPolicy: partitionKind === 'agent' ? 'user-gesture-required' : 'no-user-gesture-required', spellcheck: false,
+        webviewTag: false, disableHtmlFullscreenWindowResize: true, autoplayPolicy: partitionKind === 'agent' ? 'user-gesture-required' : 'no-user-gesture-required', spellcheck: false,
       },
     });
     const background = opts && policy.isViewColor(opts.background) ? String(opts.background) : null;
@@ -720,11 +720,11 @@ function setupBrowserBridge(ipcMain, opts) {
         wc.executeJavaScriptInIsolatedWorld(BRIDGE_WORLD_ID, [{ code: 'document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : null' }], false).catch(() => { /* page gone */ });
         return;
       }
-      rec.fullscreen = true; applyBounds(rec); emitView(rec, 'fullscreen', { on: true });
+      fsc.enter(rec); // stays in its pane; the pane asks where it goes
     });
     wc.on('leave-html-full-screen', () => {
       if (rec.kind === 'agent' && !rec.fullscreen) return;
-      rec.fullscreen = false; applyBounds(rec); emitView(rec, 'fullscreen', { on: false });
+      fsc.leave(rec);
     });
     wc.on('context-menu', (_e, p) => emitView(rec, 'context-menu', { params: { x: p.x, y: p.y, byKey: p.menuSourceType === 'keyboard', linkURL: p.linkURL, srcURL: p.srcURL, mediaType: p.mediaType, selectionText: p.selectionText, isEditable: p.isEditable, pageURL: p.pageURL, frameURL: p.frameURL, hasImageContents: !!p.hasImageContents, editFlags: p.editFlags || {}, mediaFlags: p.mediaFlags || {}, misspelledWord: p.misspelledWord || '', dictionarySuggestions: Array.isArray(p.dictionarySuggestions) ? p.dictionarySuggestions.slice(0, 5) : [] } }));
     // The page has keyboard focus when the user is in it; the browser's own
@@ -756,7 +756,7 @@ function setupBrowserBridge(ipcMain, opts) {
       const reason = (details && details.reason) || 'crashed';
       if (reason === 'clean-exit' || wc.isDestroyed()) return;
       rec.crashed = reason;
-      if (rec.fullscreen) { rec.fullscreen = false; applyBounds(rec); emitView(rec, 'fullscreen', { on: false }); }
+      if (rec.fullscreen) fsc.leave(rec);
       cancelAuthFor(rec);
       brokerHook('onViewCrashed', rec, { ...(details || {}), reason });
       emitView(rec, 'crashed', { reason });
@@ -775,7 +775,7 @@ function setupBrowserBridge(ipcMain, opts) {
     if (!rec) return;
     views.delete(tabId);
     if (broker) broker.onViewGone(tabId);
-    try { rec.visible = false; rec.fullscreen = false; applyBounds(rec); } catch { /* ignore */ }
+    try { rec.visible = false; if (rec.fullscreen) fsc.leave(rec); else applyBounds(rec); } catch { /* ignore */ }
     pageActions.keepClosed(rec);
     try { if (!rec.wc.isDestroyed()) rec.wc.close(); } catch { /* ignore */ }
   }
@@ -812,7 +812,7 @@ function setupBrowserBridge(ipcMain, opts) {
     reload: (tabId) => { liveView(tabId).wc.reload(); return true; },
     stop: (tabId) => { liveView(tabId).wc.stop(); return true; },
     exec: (tabId, code) => liveView(tabId).wc.executeJavaScript(String(code), true),
-    snapshot: (tabId) => pageActions.snapshot(liveView(tabId)),
+    snapshot: (tabId) => pageActions.snapshot(liveView(tabId)), fullscreenMode: (tabId, mode) => fsc.choose(liveView(tabId), String(mode)),
     destroy: (tabId) => { viewDestroy(tabId); return true; },
     // The pane's sign-in bar: answers only a request that belongs to this tab's page.
     authReply: (tabId, id, username, password) => {

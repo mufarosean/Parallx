@@ -39,6 +39,8 @@ interface ManifestConfigProperty {
   editPresentation?: string;
   /** Text-area rows for a multiline string. */
   rows?: number;
+  /** The name shown for each `enum` value, in the same order (VS Code's name). */
+  enumItemLabels?: readonly string[];
 }
 
 interface ManifestLike {
@@ -130,6 +132,7 @@ export function registerManifestConfiguration(
         ...(prop.label ? { label: prop.label } : {}),
         category,
         ...(type === 'enum' ? { enumValues: prop.enum } : {}),
+        ...(type === 'enum' && Array.isArray(prop.enumItemLabels) && prop.enumItemLabels.length === prop.enum?.length ? { enumLabels: Object.fromEntries(prop.enum.map((v, i) => [v, String(prop.enumItemLabels![i])])) } : {}),
         ...(prop.minimum !== undefined ? { min: prop.minimum } : {}),
         ...(prop.maximum !== undefined ? { max: prop.maximum } : {}),
         ...(type === "multiline" && prop.rows ? { rows: prop.rows } : {}),

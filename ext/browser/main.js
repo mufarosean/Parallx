@@ -32,7 +32,7 @@ import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
-import { TAB_LIST_CSS, createTabList, noteTabEvent, registerTabCommands, resetTabList, showIconOnTab } from './tab-list.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js';
+import { TAB_LIST_CSS, createTabList, noteTabEvent, registerTabCommands, resetTabList, showIconOnTab } from './tab-list.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
@@ -874,6 +874,7 @@ function createPagePane(container, input, opts = {}) {
         break;
       }
       case 'crashed': showCrashed(ev.reason); break;
+      case 'fullscreen': if (ev.on && ev.ask && !pane.isAgent) { const r = content.getBoundingClientRect(); askFullScreen({ setting: cfg('fullScreen', 'ask'), choose: (m) => V('fullscreenMode', pane.tabId, m).catch(() => {}), showMenu, anchor: { x: r.left + r.width / 2 - 100, y: r.top + Math.max(16, r.height / 2 - 100) }, menuOpts: menuOver(true, 'Show Full Screen') }); } break; // where the page's full screen goes
       case 'redirect-held': showRedirectHeld(ev); break;
       case 'auth-request': showAuth(ev); break;
       case 'update-target-url': linkStatus(ev.url || ''); break;
@@ -882,8 +883,7 @@ function createPagePane(container, input, opts = {}) {
       // A page view gives the workbench no focus event, so its group may not be the active
       // one: the tab keys (Ctrl+W, Ctrl+Tab) act on this tab's group, made active first.
       case 'shortcut': { _activePane = pane; const cmd = SHORTCUT_COMMANDS[ev.chord]; if (cmd) Promise.resolve(cmd.startsWith('workbench.') && editorId ? _api.editors.focusEditor(editorId) : null).catch(() => {}).then(() => _api.commands.executeCommand(cmd)).catch(() => {}); break; }
-      case 'focus': _activePane = pane; break;
-      default: break;
+      case 'focus': _activePane = pane; break; default: break;
     }
   };
 

@@ -106,6 +106,14 @@
             "enum": ["duckduckgo", "brave", "startpage", "google"],
             "description": "Where typed searches go. DuckDuckGo by default."
           },
+          "browser.fullScreen": {
+            "type": "string",
+            "label": "When a Page Goes Full Screen",
+            "default": "ask",
+            "enum": ["ask", "pip", "separate", "pane", "window", "screen"],
+            "enumItemLabels": ["Ask", "Picture in Picture", "Separate Window", "In the Pane", "Parallx Window", "Full Screen"],
+            "description": "When a page goes full screen (a video's full screen button), where it goes. Ask shows a menu over the page each time."
+          },
           "browser.homepage": {
             "type": "string",
             "default": "about:newtab",

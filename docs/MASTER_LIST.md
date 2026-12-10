@@ -4589,7 +4589,7 @@ address" with the placeholder "Search or type an address".
 What only his machine shows: the speaker on a tab playing sound; how the
 list feels with his real number of tabs.
 
-#### Browser: full screen choices (agreed 2026-12-10, building)
+#### Browser: full screen choices (agreed and shipped 2026-12-10)
 
 His words, on a screenshot of the Chrome extension Windowed (PiP, Windowed,
 In-window, Fullscreen): "are you aware of the chrome extension that allows
@@ -4602,6 +4602,24 @@ Pane, Parallx Window (today's behaviour) and Full Screen. A setting "When a
 page goes full screen" (default Ask) skips the menu. Esc brings the video
 back to its tab from any of them. The assistant's own pages still never go
 full screen.
+
+Shipped: `electron/browserFullscreen.cjs` (where the view goes),
+`ext/browser/fullscreen.js` (the menu, over the live page through the menu
+layer), the setting `browser.fullScreen`, and `enumItemLabels` for any
+tool's enum setting. Found while building: a page's full screen request
+used to make the whole Parallx window take the monitor (Electron's
+default); the page views are now made with
+`disableHtmlFullscreenWindowResize`, so only Full Screen does that.
+
+How it was checked: `tests/probes/browser-fullscreen-acceptance.mjs` (the
+verifier's, written first; 31 of 33 failed before): 37 pass, hidden. The
+verifier changed one check, "Tab moves between choices", to the WAI-ARIA
+menu rule (Tab closes a menu); the error was in the builder's brief. The
+Browser look probe still passes (77). Not run, because each puts a window
+on his screen: Full Screen and Picture in Picture (they need his yes and a
+run he watches, `PARALLX_PROBE_FULLSCREEN=1`, `PARALLX_PROBE_PIP=1`). Not
+reviewed by the reviewer agents (tokens). The verifier's first run, before
+its guard, showed a Parallx window on his screen about six times.
 
 #### Browser features: proposed, not agreed (2026-12-09)
 

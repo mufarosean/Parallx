@@ -119,6 +119,17 @@ describe('the manifest settings bridge — one store, both readers', () => {
     expect(bare.getSchema('t.key')!.type).toBe('string');
   });
 
+  it('an enum names each value with enumItemLabels, and ignores labels that do not match the values', async () => {
+    const bare = new SettingsRegistryService(memStorage(), memStorage());
+    await bare.initialize();
+    registerManifestConfiguration(bare, { id: 't.e', contributes: { configuration: [{ properties: {
+      't.place': { type: 'string', default: 'ask', enum: ['ask', 'pane'], enumItemLabels: ['Ask', 'In the Pane'], description: 'Where.' },
+      't.bad': { type: 'string', default: 'a', enum: ['a', 'b'], enumItemLabels: ['Only one'], description: 'Bad.' },
+    } }] } });
+    expect(bare.getSchema('t.place')!.enumLabels).toEqual({ ask: 'Ask', pane: 'In the Pane' });
+    expect(bare.getSchema('t.bad')!.enumLabels).toBeUndefined();
+  });
+
   it('works without the config bridge (legacy callers unchanged)', async () => {
     const bare = new SettingsRegistryService(memStorage(), memStorage());
     await bare.initialize();
