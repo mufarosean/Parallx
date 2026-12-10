@@ -12,8 +12,17 @@
 //     not go full screen at once: a small menu appears over that page with five
 //     choices, each a named, keyboard-reachable control with a visible focus:
 //     "Picture in Picture", "Separate Window", "In the Pane", "Parallx Window",
-//     "Full Screen". The menu takes focus when it opens; arrow keys and Tab move
-//     between the choices; Enter picks.
+//     "Full Screen". The menu takes focus when it opens; the arrow keys move
+//     between the choices; Enter picks; Tab leaves the menu (it closes, and
+//     with no choice made the page leaves full screen and stays in its pane).
+//     (Corrected 2026-12-10 by the verifier: the first version held Tab to
+//     moving between the choices, from an error in the builder's brief. The
+//     WAI-ARIA APG menu pattern says Tab and Shift+Tab "move focus out of the
+//     menu or menubar, and close all menus and submenus"
+//     (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/), and the shared
+//     Browser menu layer, which every Browser menu uses, does that
+//     (src/ui/contextMenu.ts, case 'Tab': dismiss). Keyboard reach is still
+//     held: arrows to every choice, Enter, Escape, Tab out.)
 //  2. In the Pane: the page's full-screen element fills only that tab's pane
 //     (the page view stays inside its editor group; the sidebar, the tab row
 //     and the other split group stay visible and uncovered).
@@ -332,7 +341,6 @@ async function pickByKeys(m, key) {
     const before = m.activeKey;
     await keyTo(m.wcId, 'ArrowDown');
     let n = await findMenu();
-    if (menuShown(n) && n.activeKey === before) { await keyTo(m.wcId, 'Tab'); n = await findMenu(); }
     m = menuShown(n) ? n : null;
   }
   return false;
@@ -472,17 +480,28 @@ try {
       await keyTo(m.wcId, 'ArrowDown');
       const m1 = await findMenu();
       check('1. ArrowDown moves focus to another choice', menuShown(m1) && !!m1.activeKey && m1.activeKey !== a0, { before: a0, after: m1 && m1.activeKey });
-      await keyTo(m.wcId, 'Tab');
-      const m2 = await findMenu();
-      check('1. Tab moves focus to another choice, inside the menu', menuShown(m2) && !!m2.activeKey && m2.activeKey !== (m1 && m1.activeKey), { before: m1 && m1.activeKey, after: m2 && m2.activeKey, activeName: m2 && m2.activeName });
       // 10. Escape cancels.
       await keyTo(m.wcId, 'Escape');
       await sleep(600);
       const gone = !menuShown(await findMenu());
       const back = await backInPane(vid, P);
       check('10. Escape while the menu is open closes it; the page leaves full screen and stays in its pane', gone && back.ok, { menuGone: gone, ...back });
+      // Tab leaves the menu (APG menu pattern): it closes, and with no choice made the page is back in its pane.
+      await resetFs(vid);
+      await request(vid);
+      const mT = await awaitMenu();
+      let tabOk = false; let tabGot = 'no menu the second time';
+      if (menuShown(mT)) {
+        await keyTo(mT.wcId, 'Tab');
+        await sleep(600);
+        const goneT = !menuShown(await findMenu());
+        const backT = await backInPane(vid, P);
+        tabOk = goneT && backT.ok; tabGot = { menuGone: goneT, ...backT };
+      }
+      check('1. Tab leaves the menu (it closes); with no choice made the page leaves full screen and stays in its pane', tabOk, tabGot);
     } else {
       check('10. Escape while the menu is open closes it; the page leaves full screen and stays in its pane', false, 'no menu to cancel');
+      check('1. Tab leaves the menu (it closes); with no choice made the page leaves full screen and stays in its pane', false, 'no menu');
       await shot('1-no-menu-today.png');
     }
     await resetFs(vid);
