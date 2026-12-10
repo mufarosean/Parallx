@@ -7,6 +7,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createOpenEditorsView, type IOpenEditorsHost } from '../../src/workbench/openEditorsView.js';
 import { scene } from '../../src/ui/scene.js';
+import { setSharedTabType } from '../../src/editor/toolTabIcons.js';
 
 const key = (k: string) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 
@@ -70,5 +71,27 @@ describe('Open Editors from the keyboard', () => {
     expect(row('e2').querySelector('.open-editors-status')).toBeNull();
     expect(row('e3').querySelector('.open-editors-status, .open-editors-dirty')).toBeNull();
     view.dispose();
+  });
+});
+
+describe('Open Editors with a type whose editors share one tab', () => {
+  it('lists that type once, as the one in front, and counts the rows shown', () => {
+    setSharedTabType('site', true);
+    try {
+      const h = host();
+      (h as { openEditors: unknown }).openEditors = [
+        { id: 's1', name: 'One', description: '', isDirty: false, isActive: false, groupId: 'g1', typeId: 'site', isShowing: false },
+        { id: 'f1', name: 'notes.md', description: '', isDirty: false, isActive: false, groupId: 'g1', typeId: 'file', isShowing: false },
+        { id: 's2', name: 'Two', description: '', isDirty: false, isActive: true, groupId: 'g1', typeId: 'site', isShowing: true },
+      ];
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      let count = -1;
+      const view = createOpenEditorsView(container, h, (n) => { count = n; });
+      const ids = Array.from(container.querySelectorAll<HTMLElement>('.open-editors-item')).map((r) => r.dataset.editorId);
+      expect(ids).toEqual(['s2', 'f1']);
+      expect(count).toBe(2);
+      view.dispose();
+    } finally { setSharedTabType('site', false); }
   });
 });

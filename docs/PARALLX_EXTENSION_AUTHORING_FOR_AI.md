@@ -328,6 +328,11 @@ and `icon` on the provider for a tab restored with none.
 api.editors.registerEditorProvider(typeId, { createEditorPane(container, input) { /* return IDisposable */ } })
                                                                  // optional icon: 'px-graph' (registry id), shown on a tab of this type
                                                                  // whose own icon the registry lacks (saved before the icon changed)
+                                                                 // optional oneTab: true, this type's tabs share one place in the tab row
+                                                                 // (the one shown last); list them yourself in a view of your tool
+                                                                 // optional ribbon: false, no row above the pane (it draws its own)
+                                                                 // optional newTab: { title, command, icon? }, a + right after the last
+                                                                 // tab of every tab row (a browser's New Tab), gone when your tool stops
 api.editors.openEditor({ typeId, title, icon?, instanceId?, replace? })   // → Promise<void>; replace: an open editor's id
                                                                  // whose tab the new one takes (a page to its parent, in one tab)
 api.editors.registerFileEditor(typeId, { extensions, iconHtml? }) // while your tool runs, files with these extensions open in your editor;

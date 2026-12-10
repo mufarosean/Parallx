@@ -32,6 +32,7 @@ import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
+import { TAB_LIST_CSS, createTabList, noteTabEvent, registerTabCommands, resetTabList, showIconOnTab } from './tab-list.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
@@ -296,13 +297,6 @@ const CSS = `
 .br-error h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .br-error p { margin: 0; opacity: 0.75; font-size: 12px; max-width: 520px; word-break: break-all; }
 .br-error .br-row { display: flex; gap: 8px; margin-top: 6px; }
-.br-newtab { display: flex; flex-direction: column; align-items: center; padding: 48px 24px 24px; overflow-y: auto; gap: 28px; }
-.br-newtab-search { width: min(640px, 100%); display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: var(--px-radius-md, 6px); background: var(--vscode-input-background, var(--px-bg-inset)); border: 1px solid var(--vscode-panel-border, var(--px-border)); }
-.br-newtab-search:focus-within { border-color: var(--vscode-focusBorder, var(--px-accent)); }
-.br-newtab-search input { flex: 1; border: none; background: transparent; color: inherit; font: inherit; font-size: 14px; outline: none; }
-.br-newtab-private { width: min(640px, 100%); margin: 0; font-size: 12px; line-height: 1.5; opacity: 0.7; text-align: center; }
-.br-newtab-section { width: min(760px, 100%); }
-.br-newtab-section h3 { margin: 0 0 8px; font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
 .br-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .br-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--px-radius-md); border: 1px solid var(--vscode-panel-border, var(--px-border)); background: var(--vscode-editor-background, var(--px-bg)); cursor: pointer; text-align: left; color: inherit; font: inherit; min-width: 0; }
 .br-tile:hover { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
@@ -317,10 +311,10 @@ const CSS = `
 .br-item:hover .br-btn, .br-item:focus-within .br-btn, [data-input-modality="touch"] .br-item .br-btn { opacity: 1; }
 .br-empty { padding: 8px; font-size: var(--px-text-sm); color: var(--px-text-muted); }
 .br-sidebar { display: flex; flex-direction: column; height: 100%; overflow: hidden; font-size: 12px; }
-.br-sidebar-top { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--vscode-panel-border, var(--px-border)); }
-.br-sidebar-top button.br-action { width: var(--px-control-h-sm); padding: 0; }
 .br-sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.br-section-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 4px; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: normal; opacity: 0.75; cursor: pointer; user-select: none; }
+.br-section-head:focus-visible, .br-sidebar-scroll:focus-visible { outline: var(--px-focus-width, 2px) solid var(--px-accent); outline-offset: -2px; }
+.br-section-head { display: flex; width: calc(100% - 12px); border: 0; background: transparent; font: inherit; text-align: left; align-items: center; gap: 6px; margin: 8px 6px 0; padding: 6px 8px; border-radius: var(--px-radius-sm); font-size: var(--px-text-sm); font-weight: 500; color: var(--px-text-secondary); cursor: pointer; user-select: none; }
+.br-section-head:hover { background: var(--px-surface-hover); color: var(--px-text); }
 .br-section-head .br-chevron { margin-left: auto; transition: transform var(--px-dur-fast, 120ms); display: inline-flex; }
 .br-section-head.is-collapsed .br-chevron { transform: rotate(-90deg); }
 .br-section-body { padding: 0 4px 6px; }
@@ -345,7 +339,7 @@ function injectStyles() {
   _styleInjected = true;
   const style = document.createElement('style');
   style.id = 'browser-styles';
-  style.textContent = CSS;
+  style.textContent = CSS + TAB_LIST_CSS + NEWTAB_CSS;
   document.head.appendChild(style);
 }
 
@@ -412,7 +406,7 @@ function createPagePane(container, input, opts = {}) {
   const instanceId = (input && (input.instanceId || input.id)) || newTabId();
   const editorId = input && input.id;
   const partitionKind = opts.agent ? 'agent' : (opts.private ? 'private' : 'user');
-  const isPrivate = !!opts.private;
+  const isPrivate = !!opts.private; const untrackIcon = isPrivate || opts.agent ? () => {} : showIconOnTab(instanceId, input); // a private tab's icon is never saved with the workspace
   const root = el('div', `br-pane${isPrivate ? ' br-pane--private' : ''}`);
   root.tabIndex = -1;
   container.appendChild(root);
@@ -450,9 +444,6 @@ function createPagePane(container, input, opts = {}) {
   const fwdBtn = iconBtn('arrow-right', 'Forward', () => goForward(), undefined, 'browser.forward', 'browser.forward');
   const reloadBtn = iconBtn('rotate-cw', 'Reload', () => { if (pane.loading) stop(); else reload(); }, undefined, 'browser.reload', 'browser.reload');
   const homeBtn = iconBtn('home', 'Home', () => navigate(homepage()), undefined, 'browser.home');
-  // Everything opened from inside a private tab is private: the plus button,
-  // links and images in new tabs, searches, popups the page opens, Ctrl+T.
-  const newTabBtn = iconBtn('plus', 'New Tab', () => openTab(undefined, { private: isPrivate }), undefined, 'browser.newTab');
   const addressWrap = el('div', 'br-address-wrap');
   const privateChip = el('span', 'br-private-chip', { title: 'Private tab: nothing is kept after the last private tab closes, and nothing goes into history.' });
   privateChip.innerHTML = icon('eye-closed', 11);
@@ -463,18 +454,19 @@ function createPagePane(container, input, opts = {}) {
   const address = el('input', 'br-address', { sceneId: 'browser.address', type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'Search or enter an address', 'aria-label': 'Address' });
   const suggestBox = el('div', 'br-suggest');
   suggestBox.hidden = true;
-  addressWrap.append(lock, address, suggestBox);
+  // One row (the owner's pick, 1A): the shield opens the site's settings from the field's left, the star sits at its right.
   const shieldBtn = iconBtn('shield', 'Shields', () => toggleShieldPanel(), 'br-shield', 'browser.shields');
   const shieldBadge = el('span', 'br-badge');
   shieldBadge.hidden = true;
   shieldBtn.appendChild(shieldBadge);
   const starBtn = iconBtn('star', 'Bookmark This Page', () => toggleBookmark(), undefined, 'browser.bookmark', 'browser.bookmark');
+  addressWrap.append(shieldBtn, lock, address, starBtn, suggestBox);
   const readerBtn = iconBtn('book-open', 'Reader Mode', () => toggleReader(), undefined, 'browser.toggleReader', 'browser.toggleReader');
   const menuBtn = iconBtn('ellipsis', 'Page Menu', () => showPageMenu(menuBtn), undefined, 'browser.pageMenu');
   // Zoom, in the toolbar and never over the page: the page stays live while it changes.
   const zoomControl = createZoomControl(_api.ui, { onStep: (dir) => zoomBy(dir), onSet: (f) => setZoom(f), onLeave: () => { pane.zoomPinned = false; root.focus(); updateZoomUi(); } });
   const zoomGroup = zoomControl.element;
-  toolbar.append(backBtn, fwdBtn, reloadBtn, homeBtn, newTabBtn, addressWrap, zoomGroup, shieldBtn, starBtn, readerBtn, menuBtn);
+  toolbar.append(backBtn, fwdBtn, reloadBtn, homeBtn, addressWrap, zoomGroup, readerBtn, menuBtn);
   // The Back and Forward buttons' own menus: the tab's earlier and later pages.
   const historyMenu = async (btn, back) => {
     if (!pane.hasView) return;
@@ -556,12 +548,12 @@ function createPagePane(container, input, opts = {}) {
   // ── Which surface shows ──
   function showOnly(which) {
     for (const child of [newtabView, internalView, errorView, readerView]) if (child) child.hidden = child !== which;
-    pane.viewVisible = which === 'view';
+    pane.viewVisible = which === 'view'; content.style.backgroundColor = pane.viewVisible ? pane.pageColor : ''; // the app's own pages take the app's colours, never the last site's
     updateZoomUi();
   }
   function showNewTab() {
-    if (!newtabView) { newtabView = buildNewTabView(pane, (u) => navigate(u)); content.appendChild(newtabView); }
-    else refreshNewTabView(newtabView, pane);
+    if (!newtabView) { newtabView = buildNewTabView({ api: _api, pane, listBookmarks: () => Bookmarks.list(''), recentHistory: (n) => History.recent(n), openUrls: () => [..._panes.values()].map((p) => p.url), navigate }); content.appendChild(newtabView); }
+    else { newtabView._fill(); newtabView._focus(); }
     pane.url = NEWTAB; pane.title = 'New Tab';
     address.value = '';
     updateChrome();
@@ -1290,7 +1282,7 @@ function createPagePane(container, input, opts = {}) {
 
   return {
     dispose() {
-      pane.disposed = true;
+      pane.disposed = true; untrackIcon();
       cancelAnimationFrame(rafId);
       closeShieldPanel();
       dismissSuggest();
@@ -1452,59 +1444,6 @@ async function deleteDownload(d) {
 // SECTION 6: NEW TAB PAGE
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function buildNewTabView(pane, onNavigate) {
-  const view = el('div', 'br-newtab');
-  const search = el('div', 'br-newtab-search');
-  search.innerHTML = icon('search', 16);
-  const input = el('input', null, { sceneId: 'browser.newTabPage.search', type: 'text', placeholder: 'Search or enter an address', 'aria-label': 'Search or enter an address', spellcheck: 'false' });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onNavigate(input.value); } });
-  search.appendChild(input);
-  view.appendChild(search);
-  if (pane.isPrivate) {
-    // A private tab shows nothing of yours: no bookmarks, no recent pages.
-    view.appendChild(el('p', 'br-newtab-private', { text: 'Private tab. Pages you visit here are not kept in history or suggested later, and their cookies and site data vanish when the last private tab closes.' }));
-    view._fill = async () => {};
-    return view;
-  }
-  const bookmarks = el('div', 'br-newtab-section');
-  bookmarks.appendChild(el('h3', null, { text: 'Bookmarks' }));
-  const bookmarkTiles = el('div', 'br-tiles');
-  bookmarks.appendChild(bookmarkTiles);
-  view.appendChild(bookmarks);
-  const recent = el('div', 'br-newtab-section');
-  recent.appendChild(el('h3', null, { text: 'Recently Visited' }));
-  const recentList = el('div', 'br-list');
-  recent.appendChild(recentList);
-  view.appendChild(recent);
-  view._fill = async () => {
-    try {
-      const [bms, hist] = await Promise.all([Bookmarks.list(''), History.recent(12)]);
-      bookmarkTiles.innerHTML = '';
-      if (!bms.length) bookmarkTiles.appendChild(el('div', 'br-empty', { text: 'No bookmarks yet. Press the star on a page to keep it here.' }));
-      for (const bm of bms.slice(0, 18)) {
-        const t = el('button', 'br-tile', { type: 'button', title: bm.url });
-        t.appendChild(el('span', 'br-tile-title', { text: bm.title || hostOf(bm.url) || bm.url }));
-        t.appendChild(el('span', 'br-tile-host', { text: hostOf(bm.url) }));
-        t.addEventListener('click', () => onNavigate(bm.url));
-        bookmarkTiles.appendChild(t);
-      }
-      recentList.innerHTML = '';
-      if (!hist.length) recentList.appendChild(el('div', 'br-empty', { text: 'Nothing visited yet.' }));
-      for (const h of hist) {
-        const row = el('div', 'br-item', { title: h.url });
-        row.innerHTML = icon('clock', 12);
-        row.appendChild(el('span', 'br-item-title', { text: h.title || h.url }));
-        row.appendChild(el('span', 'br-item-meta', { text: hostOf(h.url) }));
-        row.addEventListener('click', () => onNavigate(h.url));
-        recentList.appendChild(row);
-      }
-    } catch { /* database not ready */ }
-  };
-  view._fill();
-  setTimeout(() => input.focus(), 0);
-  return view;
-}
-function refreshNewTabView(view) { if (view && view._fill) view._fill(); const input = view && view.querySelector('input'); if (input) setTimeout(() => input.focus(), 0); }
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 6B: INTERNAL PAGES (about:bookmarks, about:history, about:shields)
@@ -1706,25 +1645,9 @@ function createSidebar(container) {
   injectStyles();
   const root = el('div', 'br-sidebar');
   container.appendChild(root);
-  const top = el('div', 'br-sidebar-top');
-  // One row of named icon buttons; the header's More Actions lists them in words.
-  const newTab = el('button', 'br-action', { sceneId: 'browser.side.newTab', sceneCommand: 'browser.newTab', type: 'button', title: 'New Tab (Ctrl+T in a page)' });
-  newTab.innerHTML = icon('plus', 14); newTab.setAttribute('aria-label', 'New Tab');
-  newTab.addEventListener('click', () => openTab());
-  top.appendChild(newTab);
-  const privateTab = el('button', 'br-action', { sceneId: 'browser.side.newPrivateTab', sceneCommand: 'browser.newPrivateTab', type: 'button', title: 'Open a private tab: no history, and its cookies vanish when the last private tab closes' });
-  privateTab.innerHTML = icon('eye-closed', 14); privateTab.setAttribute('aria-label', 'New Private Tab');
-  privateTab.addEventListener('click', () => openTab(undefined, { private: true }));
-  top.appendChild(privateTab);
-  // History is a page, not a sidebar list: no browser puts it in the sidebar.
-  const historyBtn = el('button', 'br-action', { sceneId: 'browser.side.history', sceneCommand: 'browser.openHistory', type: 'button', title: 'History (Ctrl+H in a page)' });
-  historyBtn.innerHTML = icon('clock', 14);
-  historyBtn.setAttribute('aria-label', 'History');
-  historyBtn.addEventListener('click', () => showHistory(() => openTab('about:history')));
-  top.appendChild(historyBtn);
-  root.appendChild(top);
   const scroll = el('div', 'br-sidebar-scroll');
   root.appendChild(scroll);
+  const tabs = createTabList(scroll, { api: _api, listBookmarks: () => Bookmarks.list('') }); // the owner's pick, 2B: the sites live here, scrolling with the sections below
 
   // Sections start collapsed; one the user opens stays open for the session
   // (module memory outlives the view being rebuilt). Rebuilds are serialised
@@ -1732,13 +1655,15 @@ function createSidebar(container) {
   // builds at once, each clearing the body and each appending its own empty
   // state, so "No bookmarks yet." showed twice.
   function section(title, iconName, buildBody) {
-    const head = el('div', 'br-section-head');
+    // A heading that holds the button opening its section (screen readers list the sections by heading).
+    const heading = el('div', 'br-section-heading', { role: 'heading', 'aria-level': '3' });
+    const head = el('button', 'br-section-head', { type: 'button' });
     head.innerHTML = icon(iconName, 12);
     head.appendChild(el('span', null, { text: title }));
     const chev = el('span', 'br-chevron');
     chev.innerHTML = icon('chevron-down', 10);
     head.appendChild(chev);
-    head.setAttribute('role', 'button');
+    heading.appendChild(head);
     const body = el('div', 'br-section-body');
     const apply = () => {
       const c = !_sideOpen.has(title);
@@ -1748,7 +1673,7 @@ function createSidebar(container) {
     };
     head.addEventListener('click', () => { if (_sideOpen.has(title)) _sideOpen.delete(title); else _sideOpen.add(title); apply(); });
     apply();
-    scroll.append(head, body);
+    scroll.append(heading, body);
     let chain = Promise.resolve();
     let queued = false;
     const refresh = () => {
@@ -1833,11 +1758,11 @@ function createSidebar(container) {
   });
 
   function refreshAll() {
-    bookmarks.refresh(); downloads.refresh(); sitesSec.refresh();
+    bookmarks.refresh(); downloads.refresh(); sitesSec.refresh(); tabs.refresh();
   }
   refreshAll();
   _sidebarListeners.add(refreshAll);
-  return { dispose() { _sidebarListeners.delete(refreshAll); container.innerHTML = ''; } };
+  return { dispose() { _sidebarListeners.delete(refreshAll); tabs.dispose(); container.innerHTML = ''; } };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1863,7 +1788,7 @@ function registerCommands(api, context) {
   reg('browser.openHistory', () => showHistory(() => (_activePane && !_activePane.disposed ? _activePane.navigate('about:history') : openTab('about:history'))));
   reg('browser.openShields', () => withActive((p) => p.navigate('about:shields')));
   reg('browser.openUrl', (...args) => { const u = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url); return openTab(u || undefined); });
-  reg('browser.focusAddress', () => withActive((p) => p.focusAddress()));
+  reg('browser.focusAddress', () => withActive((p) => p.focusAddress())); reg('browser.go', (u) => { if (typeof u === 'string') withActive((p) => p.navigate(u)); });
   reg('browser.find', () => withActive((p) => p.openFind()));
   reg('browser.reload', () => withActive((p) => p.reload()));
   reg('browser.back', () => withActive((p) => p.goBack()));
@@ -1900,7 +1825,7 @@ function subscribeBridge() {
       if (p && !p.disposed && p.root.isConnected && p.root.offsetParent !== null) { if (payload.command === 'browser-backward') p.goBack(); else p.goForward(); }
     }
     else if (type === 'view:event') {
-      const p = _panes.get(payload.tabId);
+      noteTabEvent(payload); const p = _panes.get(payload.tabId);
       if (p && !p.disposed) p.onViewEvent(payload);
       // A sign-in no pane can show would hold the page for minutes: refuse it now.
       else if (payload.type === 'auth-request' && payload.id) V('authCancel', payload.tabId, payload.id).catch(() => {});
@@ -1993,6 +1918,7 @@ export async function activate(api, context) {
   try { const b = bridge(); if (b && b.start) await b.start(); } catch (err) { console.warn('[browser] could not start the browser:', err && err.message); }
 
   context.subscriptions.push(api.editors.registerEditorProvider(EDITOR_TYPE, {
+    oneTab: true, ribbon: false, newTab: { title: 'New Tab (Ctrl+T)', command: 'browser.newTab' }, // sites share one tab (listed in the sidebar), the toolbar is the only row above a page, and a + sits right after the last tab
     createEditorPane(container, input) {
       const id = (input && (input.instanceId || input.id)) || '';
       const opts = id.startsWith('agent:') ? { agent: true } : (id.startsWith('private:') ? { partition: PRIVATE_PARTITION, private: true } : {});
@@ -2002,7 +1928,7 @@ export async function activate(api, context) {
   context.subscriptions.push(api.views.registerViewProvider('browser.sidebar', {
     createView(container) { return createSidebar(container); },
   }));
-  registerCommands(api, context);
+  registerCommands(api, context); registerTabCommands(api, context);
   registerAutomationHost(api, context);
   subscribeBridge();
   context.subscriptions.push({ dispose: installDragHooks() });
@@ -2048,7 +1974,7 @@ export function deactivate() {
   // Turned off: no list checks or sweeps run for it any more.
   if (b && b.stop) { try { void b.stop(); } catch { /* ignore */ } }
   dismissMenu();
-  _panes.clear(); _panesByWc.clear(); _livePanes.clear(); _sidebarListeners.clear(); _closedTabs.length = 0; _pendingRestore.clear();
+  _panes.clear(); _panesByWc.clear(); _livePanes.clear(); _sidebarListeners.clear(); _closedTabs.length = 0; _pendingRestore.clear(); resetTabList();
   if (cfg('clearOnExit', false)) forgetZoom();
   const style = document.getElementById('browser-styles');
   if (style) style.remove();

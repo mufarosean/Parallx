@@ -10,9 +10,10 @@ import type { URI } from '../platform/uri.js';
 import type { IEditorInput } from './editorInput.js';
 import type { EditorGroupModel } from './editorGroupModel.js';
 import { trailSourceOf } from './editorTrail.js';
+import { tabRowEditors } from './toolTabIcons.js';
 
 export interface IEditorTabMenuHost {
-  readonly model: Pick<EditorGroupModel, 'editors' | 'count' | 'closeEditor' | 'closeOthers' | 'closeToTheRight' | 'closeSaved' | 'closeAllEditors'>;
+  readonly model: Pick<EditorGroupModel, 'editors' | 'count' | 'activeEditor' | 'closeEditor' | 'closeOthers' | 'closeToTheRight' | 'closeSaved' | 'closeAllEditors'>;
   relativePathOf(uri: URI): string;
   revealInExplorer(uri: URI): void;
   /** Whether a group sits before and after this one. */
@@ -25,8 +26,11 @@ export function showEditorTabContextMenu(host: IEditorTabMenuHost, editor: IEdit
   const currentIdx = host.model.editors.indexOf(editor);
   if (currentIdx < 0) return;
 
-  const editorCount = host.model.count;
-  const isLast = currentIdx === editorCount - 1;
+  // Close Others and Close to the Right act on the row as shown: a tool's editors sharing one tab are one tab here.
+  const row = tabRowEditors(host.model, host.model.editors, host.model.activeEditor);
+  const shared = row.length !== host.model.count;
+  const editorCount = row.length;
+  const isLast = row.indexOf(editor) === editorCount - 1;
   const uri: URI | undefined = editor.uri;
 
   // ── Build menu items ──
@@ -87,10 +91,10 @@ export function showEditorTabContextMenu(host: IEditorTabMenuHost, editor: IEdit
         host.model.closeEditor(idx);
         break;
       case 'closeOthers':
-        host.model.closeOthers(idx);
+        if (shared) void closeEach(host, row.filter((x) => x !== editor)); else host.model.closeOthers(idx);
         break;
       case 'closeRight':
-        host.model.closeToTheRight(idx);
+        if (shared) void closeEach(host, row.slice(row.indexOf(editor) + 1)); else host.model.closeToTheRight(idx);
         break;
       case 'closeSaved':
         host.model.closeSaved();
@@ -136,4 +140,8 @@ export function workspaceRelativePath(uri: URI, folders: readonly { uri: URI }[]
     }
   }
   return fsPath;
+}
+
+async function closeEach(host: IEditorTabMenuHost, editors: readonly IEditorInput[]): Promise<void> {
+  for (const e of editors) { if (host.model.editors.includes(e)) await host.model.closeEditor(e); }
 }

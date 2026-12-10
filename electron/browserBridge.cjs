@@ -29,7 +29,7 @@ const { parse: parseTld } = require('tldts');
 const { createDebuggerController } = require('./browserDebugger.cjs');
 const { createAutomationBroker } = require('./browserAutomationBroker.cjs');
 const { createScrollKeeper } = require('./browserScroll.cjs');
-const { createPageActions } = require('./browserPageActions.cjs');
+const { createPageActions } = require('./browserPageActions.cjs'); const { siteIcon } = require('./browserSiteIcon.cjs');
 const { chordOf, createPageKeys } = require('./browserKeys.cjs');
 
 let ElectronBlocker = null;
@@ -695,8 +695,8 @@ function setupBrowserBridge(ipcMain, opts) {
     // The devtools link is attached on first need (a destination with
     // scriptlets, a page theme, the assistant driving the tab), never
     // ahead of it: a plain page holds no link at all.
-    wc.on('did-start-loading', () => emitView(rec, 'did-start-loading'));
-    wc.on('did-stop-loading', () => emitView(rec, 'did-stop-loading', navState(wc)));
+    wc.on('did-start-loading', () => emitView(rec, 'did-start-loading')); wc.on('did-stop-loading', () => emitView(rec, 'did-stop-loading', navState(wc)));
+    wc.on('page-favicon-updated', (_e, urls) => siteIcon(wc, urls).then((icon) => { if (icon) emitView(rec, 'favicon', { icon }); })); wc.on('audio-state-changed', (e) => emitView(rec, 'audible', { audible: !!(e && e.audible) }));
     // The pane paints the few pixels it leaves beside each resize sash in the
     // page's own colour, so that strip reads as page, not as a gap. A read of
     // the document's background; the result is validated as a colour.

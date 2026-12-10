@@ -770,3 +770,7 @@
 /* Mark only — a circle, so it reads as one affordance and not a clipped pill. */
 .px-ai-btn--icon { width: 28px; padding: 0; justify-content: center; gap: 0; }
 .px-ai-btn--icon.px-ai-btn--compact { width: 24px; }
+
+/* The + right after the last tab (a tool's newTab; tabRowTrail.ts) */
+.ui-tab-bar-trail { flex: 0 0 auto; display: flex; align-items: center; padding: 0 4px; border-bottom: 1px solid var(--px-part-border, var(--vscode-editorGroupHeader-tabsBorder)); }
+.ui-tab-bar-trail[hidden] { display: none; }

@@ -12,6 +12,7 @@ import type { IDisposable } from '../platform/lifecycle.js';
 import { createList } from '../ui/kit.js';
 import { $ } from '../ui/dom.js';
 import { createIconElement, getFileTypeIcon } from '../ui/iconRegistry.js';
+import { tabRowEditors } from '../editor/toolTabIcons.js';
 
 interface OpenEditor {
   readonly id: string;
@@ -20,6 +21,9 @@ interface OpenEditor {
   readonly isDirty: boolean;
   readonly isActive: boolean;
   readonly groupId: string;
+  readonly typeId?: string;
+  /** In front in its own group. */
+  readonly isShowing?: boolean;
   readonly iconHtml?: string;
   /** The editor's live word, when it set one. */
   readonly status?: string;
@@ -78,11 +82,14 @@ export function createOpenEditorsView(container: HTMLElement, editors: IOpenEdit
   };
 }
 
+const _groupKeys = new Map<string, object>();
+const groupKey = (id: string): object => { let k = _groupKeys.get(id); if (!k) { k = {}; _groupKeys.set(id, k); } return k; };
+
 function renderOpenEditors(container: HTMLElement, editors: IOpenEditorsHost, setCount: (count: number) => void): void {
   container.innerHTML = '';
   const open = editors.openEditors;
-  setCount(open.length);
   if (open.length === 0) {
+    setCount(0);
     const placeholder = $('div');
     placeholder.className = 'open-editors-placeholder';
     placeholder.textContent = 'No open editors.';
@@ -99,7 +106,7 @@ function renderOpenEditors(container: HTMLElement, editors: IOpenEditorsHost, se
 
   const multipleGroups = grouped.size > 1;
   let groupIndex = 0;
-  for (const [, groupEditors] of grouped) {
+  for (const [groupId, groupEditors] of grouped) {
     groupIndex++;
     // Show group header when there are multiple groups (VS Code parity)
     if (multipleGroups) {
@@ -108,8 +115,11 @@ function renderOpenEditors(container: HTMLElement, editors: IOpenEditorsHost, se
       header.textContent = `Group ${groupIndex}`;
       container.appendChild(header);
     }
-    for (const editor of groupEditors) container.appendChild(createOpenEditorRow(editor, multipleGroups, editors));
+    // A type whose editors share one tab shows one row here too: the one in front, or shown last.
+    const typed = groupEditors.map((e) => ({ ...e, typeId: e.typeId ?? '' }));
+    for (const editor of tabRowEditors(groupKey(groupId), typed, typed.find((e) => e.isShowing))) container.appendChild(createOpenEditorRow(editor, multipleGroups, editors));
   }
+  setCount(container.querySelectorAll('.open-editors-item').length);
 }
 
 /** One row: a tab of the list that opens its editor; its close mark closes that editor. */

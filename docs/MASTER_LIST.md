@@ -4537,6 +4537,55 @@ change." So the look is one piece, built before any feature below:
 - Bookmarks, Downloads and Site Settings in the sidebar below the tabs, in
   kit rows and section headers; today tiny icon buttons and small bold labels.
 
+**Shipped (2026-12-09), on his "no, start bvuilding".**
+- Tabs in the Browser sidebar: one row per site with its own icon (fetched
+  in that tab's own session, never the app's), a spinner while loading, a
+  speaker while playing sound, a close button; the site shown is marked.
+  Bookmarked sites as tiles above (no Pin exists; bookmarks stand in). New
+  Tab, New Private Tab and History in a row under the last listed site;
+  Bookmarks, Downloads and Site Settings below, as headings with a toggle,
+  all in one scrolling column.
+- The editor tab row keeps one place for the Browser (the site shown last),
+  where the first site sat. A generic option any tool can use (`oneTab` on
+  its editor provider, in `parallx.d.ts` and the authoring guide).
+  Ctrl+PageUp/PageDown, Close Others and Close to the Right go by the row as
+  shown, so no hidden site is stepped through or closed unseen.
+- A + right after the last tab in the top row (his words: "every browser
+  has a + right by the last tab"), from a generic `newTab` option on the
+  editor provider; it opens a New Tab. The top tab carries the shown site's
+  own icon, or a spinner while it loads (private tabs keep the globe, since
+  a tab's icon is saved with the workspace). The core Open list follows
+  `oneTab` too: one row for the Browser, not one per site.
+- One row above a page (1A): the shield at the left inside the address
+  field, the star at its right; no + there; the workbench's second Back and
+  Forward row is gone on site tabs (`ribbon: false`, also generic).
+- New Tab page (3A): "Where to?", one box, bookmarked tiles, three pages to
+  pick up again (pages not open first).
+- The fix: the app's own pages (New Tab, Bookmarks, History, Site Settings)
+  no longer take the last site's background; readable in dark and light.
+
+How it was checked: `tests/probes/browser-look-acceptance.mjs` (the
+verifier's, written before the build; 46 of 74 failed on the app before):
+75 pass on the final build, hidden. Unit tests for the shared row, the +
+and the Open list each fail on the code before them. The verifier corrected two of its
+checks with reasons in `42de2ed4` (both still fail on the old app). The
+sound indicator is not run: test runs mute audio; only his machine shows
+it. Reviewed by correctness, modularity and access reviewers; a skeptic
+confirmed 7 that matter, all fixed (the shared tab moving along the row,
+Close to the Right closing hidden sites, the list cut off with many tabs,
+focus lost on closing by keyboard, the list rebuilt on every page load,
+two bookmarks on one site breaking the tiles, listbox markup). Reported
+and left (confirmed, judged minor): a slow icon can land on the next site
+until it sends its own; the icon fetch reads a whole oversized body before
+refusing it; icons of private tabs stay in memory until the Browser stops;
+a site open in two split groups lists twice; a top tab's last icon is
+saved with the workspace (normal tabs only); section toggles are not in
+the scene; two raw radii; the New Tab box is named "Search or enter an
+address" with the placeholder "Search or type an address".
+
+What only his machine shows: the speaker on a tab playing sound; how the
+list feels with his real number of tabs.
+
 #### Browser features: proposed, not agreed (2026-12-09)
 
 Kept apart from the look, on his word. Proposed by Claude, none agreed:

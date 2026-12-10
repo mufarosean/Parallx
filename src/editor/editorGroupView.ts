@@ -31,7 +31,8 @@ import { createSurface, createTabs } from '../ui/kit.js';
 import { TabBar, type ITabBarItem } from '../ui/tabBar.js';
 import { $, addDisposableListener } from '../ui/dom.js';
 import { getIcon } from '../ui/iconRegistry.js';
-import { tabIconOf, onDidChangeToolTabIcons } from './toolTabIcons.js';
+import { tabIconOf, onDidChangeToolTabIcons, tabRowEditors } from './toolTabIcons.js';
+import { fillTabRowTrail } from './tabRowTrail.js';
 import { setupTooltip } from '../ui/tooltip.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -478,15 +479,14 @@ export class EditorGroupView extends Disposable implements IGridView {
     // re-seeds it (the observer will also refresh it once the new box settles).
     this._cachedRibbonHeight = 0;
 
-    if (!input) {
+    const provider = (input as any)?.provider; // a tool's editor may draw its own row and want none (ribbon: false)
+    if (!input || provider?.ribbon === false) {
       this._breadcrumbsBar.hide();
       this._ribbonContainer.classList.add('hidden');
       this.layout(this._width, this._height, Orientation.Horizontal);
       return;
     }
 
-    // Check if the editor's provider offers a custom ribbon
-    const provider = (input as any).provider;
     if (provider && typeof provider.createRibbon === 'function') {
       // Hide default breadcrumbs
       this._breadcrumbsBar.hide();
@@ -569,11 +569,10 @@ export class EditorGroupView extends Disposable implements IGridView {
   private _renderTabs(): void {
     if (!this._tabs) return;
 
-    const editors = this.model.editors;
-    const activeIdx = this.model.activeIndex;
-
-    // Map model editors → ITabBarItem[]
-    const items: ITabBarItem[] = editors.map((editor, i) => {
+    // A tool's editors may share one place in the row (oneTab): only the one last shown appears.
+    const editors = tabRowEditors(this.model, this.model.editors, this.model.activeEditor);
+    const items: ITabBarItem[] = editors.map((editor) => {
+      const i = this.model.indexOf(editor);
       return {
         id: editor.id,
         label: editor.name,
@@ -592,13 +591,13 @@ export class EditorGroupView extends Disposable implements IGridView {
     this._tabs.setItems(items);
 
     // Set active tab
-    const activeEditor = editors[activeIdx];
+    const activeEditor = this.model.activeEditor;
     if (activeEditor) {
       this._tabs.setActive(activeEditor.id);
       this._tabs.scrollToActive();
     }
 
-    // Rebuild toolbar in the actions slot
+    fillTabRowTrail(this._tabs.getTrailContainer()); // a tool's + right after the last tab
     const actionsSlot = this._tabs.getActionsContainer();
     if (actionsSlot) {
       actionsSlot.innerHTML = '';

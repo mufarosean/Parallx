@@ -6,6 +6,7 @@
 // workbench-level file editor resolver.
 
 import { IDisposable, toDisposable } from '../../platform/lifecycle.js';
+import { setNewTabAction, setSharedTabType, type ITabRowNewAction } from '../../editor/toolTabIcons.js';
 import { EditorInput, type IEditorInput } from '../../editor/editorInput.js';
 import { GroupDirection, type SerializedEditorEntry } from '../../editor/editorTypes.js';
 import type { IEditorService, IEditorGroupService, OpenEditorDescriptor } from '../../services/serviceTypes.js';
@@ -167,6 +168,8 @@ export interface ToolEditorProvider {
 
   /** Registry icon id of this type's tabs: shown on one whose own icon the registry lacks (a tab saved before its icon changed), so a tab is never without one. */
   readonly icon?: string;
+  /** This type's tabs share one place in the tab row (the tool lists them itself); `ribbon: false`: no row above its pane; `newTab`: a + right after the last tab. */
+  readonly oneTab?: boolean; readonly ribbon?: false; readonly newTab?: ITabRowNewAction;
 
   /**
    * Optional: provide custom ribbon content for the editor group ribbon slot.
@@ -245,6 +248,7 @@ export class EditorsBridge {
 
     this._providers.set(typeId, provider);
     _toolEditorProviders.set(typeId, { toolId: this._toolId, provider });
+    if (provider.oneTab) setSharedTabType(typeId, true); if (provider.newTab) setNewTabAction(typeId, provider.newTab);
 
     // Register a workspace-restore deserializer for this typeId. The factory
     // reads the live provider entry so it picks up the current registration
@@ -291,7 +295,7 @@ export class EditorsBridge {
       // Only clear the global entry if it still points at this bridge's provider.
       const current = _toolEditorProviders.get(typeId);
       if (current && current.provider === provider) {
-        _toolEditorProviders.delete(typeId);
+        _toolEditorProviders.delete(typeId); setSharedTabType(typeId, false); setNewTabAction(typeId, undefined);
         notifyEditorTypeLiveChanged(); // its closed tabs can no longer be opened again (Back drops them)
       }
     });

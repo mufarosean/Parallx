@@ -5,6 +5,8 @@
 import type { CommandDescriptor } from './commandTypes.js';
 import type { IEditorGroupService } from '../services/serviceTypes.js';
 import { GroupDirection } from '../services/serviceTypes.js';
+import { tabRowEditors } from '../editor/toolTabIcons.js';
+import type { IEditorInput } from '../editor/editorInput.js';
 
 // ─── Editor Commands ─────────────────────────────────────────────────────────
 
@@ -154,8 +156,7 @@ export const nextEditor: CommandDescriptor = {
     if (!editorGroupService) return;
     const group = editorGroupService.activeGroup;
     if (!group || group.model.count === 0) return;
-    const nextIdx = (group.model.activeIndex + 1) % group.model.count;
-    group.model.setActive(nextIdx);
+    stepTabRow(group.model, 1);
   },
 };
 
@@ -171,10 +172,17 @@ export const previousEditor: CommandDescriptor = {
     if (!editorGroupService) return;
     const group = editorGroupService.activeGroup;
     if (!group || group.model.count === 0) return;
-    const prevIdx = (group.model.activeIndex - 1 + group.model.count) % group.model.count;
-    group.model.setActive(prevIdx);
+    stepTabRow(group.model, -1);
   },
 };
+
+/** Next or previous along the tab row as shown (a tool's shared tab is one stop), not the group's full list. */
+function stepTabRow(model: { readonly editors: readonly IEditorInput[]; readonly activeEditor: IEditorInput | undefined; indexOf(e: IEditorInput): number; setActive(i: number): void }, step: 1 | -1): void {
+  const row = tabRowEditors(model, model.editors, model.activeEditor);
+  const at = Math.max(0, row.findIndex((e) => e === model.activeEditor));
+  const next = row[(at + step + row.length) % row.length];
+  if (next) model.setActive(model.indexOf(next));
+}
 
 // ─── Markdown Preview Commands ───────────────────────────────────────────────
 

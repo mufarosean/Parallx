@@ -361,6 +361,18 @@ export interface EditorProvider {
    * such as one saved before the tool changed its icon, shows this one.
    */
   readonly icon?: string;
+
+  /**
+   * This type's tabs share one place in the tab row: the row shows only the
+   * one shown last, and the tool lists the rest itself (in a view of its own).
+   */
+  readonly oneTab?: boolean;
+
+  /** `false`: no ribbon row above this type's panes (the pane draws its own row). */
+  readonly ribbon?: false;
+
+  /** A + right after the last tab of every tab row, running `command` (a browser's New Tab). Goes when the tool stops. */
+  readonly newTab?: { readonly title: string; readonly command: string; readonly icon?: string };
 }
 
 /**

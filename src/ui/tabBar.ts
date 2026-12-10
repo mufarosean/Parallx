@@ -285,6 +285,13 @@ export class TabBar extends Disposable {
     return this._actionsSlot;
   }
 
+  /** A slot right after the last tab (a + that opens a new one), kept there as tabs come and go. */
+  getTrailContainer(): HTMLElement {
+    if (!this._trail) { this._trail = $('div.ui-tab-bar-trail'); this._tabsWrap.appendChild(this._trail); }
+    return this._trail;
+  }
+  private _trail: HTMLElement | undefined;
+
   // ─── Internal: Drop on empty bar ───────────────────────────────────────
 
   private _setupEmptyBarDrop(): void {
@@ -394,6 +401,7 @@ export class TabBar extends Disposable {
       this._tabsWrap.insertBefore(el, ref);
       TabBar._settle(el, () => el.remove());
     }
+    if (this._trail) this._tabsWrap.appendChild(this._trail); // after the last tab, and after any closing one
 
     // Re-apply active state
     if (this._activeId) {
