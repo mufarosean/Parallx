@@ -4552,7 +4552,9 @@ change." So the look is one piece, built before any feature below:
   shown, so no hidden site is stepped through or closed unseen.
 - A + right after the last tab in the top row (his words: "every browser
   has a + right by the last tab"), from a generic `newTab` option on the
-  editor provider; it opens a New Tab. The top tab carries the shown site's
+  editor provider; it opens a New Tab in its own group, right before the
+  + (not back where the Browser's tab first sat), and stays in view when
+  the tabs overflow. The top tab carries the shown site's
   own icon, or a spinner while it loads (private tabs keep the globe, since
   a tab's icon is saved with the workspace). The core Open list follows
   `oneTab` too: one row for the Browser, not one per site.

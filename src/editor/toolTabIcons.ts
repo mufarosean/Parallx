@@ -105,4 +105,4 @@ export function setNewTabAction(typeId: string, action: ITabRowNewAction | undef
 }
 
 /** The + buttons after the last tab, one per type that asked. */
-export function newTabActions(): readonly ITabRowNewAction[] { return [..._newActions.values()]; }
+export function newTabActions(): readonly (ITabRowNewAction & { readonly typeId: string })[] { return [..._newActions].map(([typeId, a]) => ({ ...a, typeId })); }

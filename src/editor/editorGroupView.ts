@@ -32,7 +32,7 @@ import { TabBar, type ITabBarItem } from '../ui/tabBar.js';
 import { $, addDisposableListener } from '../ui/dom.js';
 import { getIcon } from '../ui/iconRegistry.js';
 import { tabIconOf, onDidChangeToolTabIcons, tabRowEditors } from './toolTabIcons.js';
-import { fillTabRowTrail } from './tabRowTrail.js';
+import { fillTabRowTrail, watchTabRowTrail } from './tabRowTrail.js';
 import { setupTooltip } from '../ui/tooltip.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -273,7 +273,7 @@ export class EditorGroupView extends Disposable implements IGridView {
         return JSON.stringify(data);
       },
     }));
-    this._tabs = tabs.bar;
+    this._tabs = tabs.bar; this._register(watchTabRowTrail(this._tabs.getTrailContainer(), this.model, () => this._onDidFocus.fire())); // the + opens its tab in this group, at the end
 
     // Wire TabBar events → model
     this._register(this._tabs.onDidSelect((id) => {

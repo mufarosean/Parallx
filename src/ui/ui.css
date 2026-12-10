@@ -772,5 +772,8 @@
 .px-ai-btn--icon.px-ai-btn--compact { width: 24px; }
 
 /* The + right after the last tab (a tool's newTab; tabRowTrail.ts) */
-.ui-tab-bar-trail { flex: 0 0 auto; display: flex; align-items: center; padding: 0 4px; border-bottom: 1px solid var(--px-part-border, var(--vscode-editorGroupHeader-tabsBorder)); }
+/* Right after the last tab; when the tabs overflow it stays at the row's right edge, in view, as browsers keep theirs. */
+.ui-tab-bar-trail { flex: 0 0 auto; display: flex; align-items: center; padding: 0 4px; border-bottom: 1px solid var(--px-part-border, var(--vscode-editorGroupHeader-tabsBorder)); position: sticky; right: 0; z-index: 1; background: var(--vscode-editorGroupHeader-tabsBackground); }
 .ui-tab-bar-trail[hidden] { display: none; }
+/* A tab scrolled into view stops short of the + (24px button, 4px either side). */
+.ui-tab-bar-tabs:has(> .ui-tab-bar-trail:not([hidden])) { scroll-padding-inline-end: calc(var(--px-control-h-sm) + 2 * var(--px-space-1)); }
