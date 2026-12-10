@@ -17,9 +17,16 @@
 //     active one marked. Pinned sites as tiles above the list. A New Tab row
 //     right after the last tab opens a tab; Ctrl+T still does. A row's click
 //     shows that site; its close control closes the tab. The editor tab row
-//     holds ONE tab for the Browser; pages and Dashboard tabs are unaffected.
-//     Bookmarks, Downloads and Site Settings stay below the tabs, as readable
-//     kit rows under section headings.
+//     gives EVERY site its own tab, like every browser, and a + right after
+//     the last tab opens a New Tab tab at the end of the row; pages and
+//     Dashboard tabs are unaffected. Bookmarks, Downloads and Site Settings
+//     stay below the tabs, as readable kit rows under section headings.
+//     (Overruled by him 2026-12-10, on seeing one shared tab: "jesus fuclking
+//     christ, wy doe severy site share one tab???"; and earlier, on the +:
+//     "every browser has a + right by the last tab that allows a user to
+//     quickly add a tab". This probe first held the editor tab row to ONE
+//     Browser tab; the five checks that said so were rewritten to his rule by
+//     the verifier, and the + check added. The sidebar tab list, 2B, stays.)
 //  3. (3A) The New Tab page: a title, a search/address box, pinned site tiles
 //     and a short "Pick up where you left off" list from history; quiet.
 //  4. The internal pages (New Tab, Bookmarks, History, Site Settings /
@@ -143,6 +150,9 @@ const run = (id, ...args) => page.evaluate(({ id, args }) => window.__parallx_wo
 const views = () => within(10000, 'view list', page.evaluate(() => window.parallxElectron.browser.view('list', null)));
 const wcEval = (id, fn, arg) => app.evaluate(({ webContents }, a) => { const w = webContents.fromId(a.id); if (!w || w.isDestroyed()) return { gone: true }; return new Function('wc', 'arg', `return (${a.fn})(wc, arg)`)(w, a.arg); }, { id, fn, arg });
 async function waitFor(fn, ms = 8000, every = 150) { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn().catch(() => undefined); if (v) return v; await sleep(every); } return v; }
+const openSiteTitles = async () => { const out = []; for (const v of (await views()).filter((x) => x.kind === 'user')) { const t = await wcEval(v.webContentsId, '(wc) => wc.getTitle()').catch(() => null); if (typeof t === 'string') out.push(t); } return out; };
+// Each title matched to a tab of its own (a tab used once): the titles with no tab of their own.
+const unmatched = (titles, tabNames) => { const left = [...tabNames]; const miss = []; for (const t of titles) { const i = left.findIndex((n) => !!n && !!t && (n.includes(t) || t.includes(n))); if (i < 0) miss.push(t); else left.splice(i, 1); } return miss; };
 const B = (fn, ...args) => page.evaluate(({ fn, args }) => window.__bl[fn](...args), { fn, args });
 // The window's own capture (main process): a hidden window paints, but Playwright's screenshot can wait forever for a frame.
 const shot = async (name) => {
@@ -354,7 +364,23 @@ const HELPERS = `window.__bl = (() => {
     return qa(INTERACTIVE + ', img').filter((e) => visible(e) && e.getBoundingClientRect().bottom <= firstRowTop + 1).map((e) => ({ name: nameOf(e).slice(0, 60), title: e.getAttribute('title') || '', alt: e.getAttribute('alt') || '', box: box(e) }));
   }
   function findMenuItem(re) { const items = [...document.querySelectorAll('[role=menuitem],[role=menuitemcheckbox],[role=option]')].filter(visible); const m = items.find((i) => new RegExp(re, 'i').test(nameOf(i))); return m ? box(m) : null; }
-  return { toolbar, rowInfo, sidebarInfo, readability, newTabPage, editorTabs, active, focusLook, focusFirstIn, sidebarTiles, findMenuItem,
+  // The + of the active group's tab row: a control named New Tab beside the tabs (not inside one), and the last tab.
+  function tabRowPlus() {
+    const g = activeGroup(); const t = g && tabRows().find((r) => g.contains(r)); if (!t) return null;
+    const tabs = [...t.querySelectorAll('[role=tab]')].filter((x) => visible(x) && !x.parentElement.closest('[role=tab]'));
+    const last = tabs[tabs.length - 1] || null;
+    const scope = t.parentElement || t;
+    const plus = [...scope.querySelectorAll('button, [role=button]')].find((b) => visible(b) && !b.closest('[role=tab]') && /^new tab\\b/i.test(nameOf(b))) || null;
+    return { count: tabs.length, last: last ? { name: nameOf(last).replace(/\\s*×$/, ''), box: box(last) } : null, maxRight: Math.max(-1, ...tabs.map((x) => x.getBoundingClientRect().right)), plus: plus ? { name: nameOf(plus), box: box(plus) } : null };
+  }
+  // The sidebar's tab rows: each holds one close control; the row is its nearest ancestor with the title text.
+  function sidebarTabRows() {
+    const firstSection = qa('h1,h2,h3,h4,h5,h6,[role=heading]').filter((h) => visible(h) && /^(bookmarks|downloads|site settings)/i.test((h.innerText || '').trim())).map((h) => h.getBoundingClientRect().top);
+    const limit = firstSection.length ? Math.min(...firstSection) : Infinity;
+    const closers = qa('button, [role=button]').filter((b) => /^close\\b|close tab/i.test(nameOf(b)) && b.getBoundingClientRect().top < limit && b.getBoundingClientRect().height > 0);
+    return closers.map((c) => { let n = c.parentElement; while (n && !(n.innerText || '').replace(nameOf(c), '').trim()) n = n.parentElement; return ((n && n.innerText) || '').replace(/\\s+/g, ' ').trim().slice(0, 60); });
+  }
+  return { toolbar, rowInfo, sidebarInfo, readability, newTabPage, editorTabs, tabRowPlus, sidebarTabRows, active, focusLook, focusFirstIn, sidebarTiles, findMenuItem,
     rowControl: (title, re) => { const row = rowFor(title); if (!row) return null; const c = [...row.querySelectorAll('button,[role=button],[role=menuitem]')].find((b) => visible(b) && new RegExp(re, 'i').test(nameOf(b))); return c ? box(c) : null; },
     activeInRow: (title) => { const row = rowFor(title); return !!row && (row === document.activeElement || row.contains(document.activeElement)); },
     lastRowBottom,
@@ -469,13 +495,15 @@ try {
     await app.evaluate(({ webContents }, id) => { const w = webContents.fromId(id); w.executeJavaScript('window.__c && window.__c.close()').catch(() => {}); }, vSound.webContentsId).catch(() => {});
   }
 
-  // The editor tab row: one tab for the Browser, the note and the Dashboard untouched.
+  // The editor tab row: every open site its own tab (his rule, 2026-12-10), the note and the Dashboard untouched.
   {
     const tabs = await B('editorTabs');
     const names = tabs.map((t) => t.name);
     const others = tabsBefore.map((t) => t.name);
-    const browserTabs = tabs.length - others.length;
-    check('2. the editor tab row holds one tab for the Browser (five sites open)', browserTabs === 1, { before: others, now: names });
+    const browserTabs = names.filter((n) => !others.includes(n));
+    const sites = await openSiteTitles();
+    const miss = unmatched(sites, browserTabs);
+    check('2. the editor tab row gives each open site its own tab, named by its title (five sites, five tabs)', sites.length === 5 && browserTabs.length === sites.length && miss.length === 0, { sites, browserTabs, noTabOfItsOwn: miss });
     check('2. the note and Dashboard tabs are still in the tab row', others.length >= 1 && others.every((n) => names.includes(n)), { before: others, now: names });
   }
 
@@ -489,7 +517,11 @@ try {
     check('2. clicking a row shows that site (the address shows it)', /localhost/.test(addr) && /\/fav/.test(addr), { addr, row: r });
     check('2. and that row is now the active one', !!now && now.selected, now);
     const tabs = await B('editorTabs');
-    check('2. the tab row still holds one Browser tab after switching sites', tabs.length - tabsBefore.length === 1, tabs.map((t) => t.name));
+    const others = tabsBefore.map((t) => t.name);
+    const browserTabs = tabs.map((t) => t.name).filter((n) => !others.includes(n));
+    const sites = await openSiteTitles();
+    const sel = tabs.find((t) => t.selected);
+    check('2. after switching sites every site still has its own tab (none removed or merged), the Favicon page tab selected', sites.length === 5 && browserTabs.length === sites.length && unmatched(sites, browserTabs).length === 0 && !!sel && sel.name.includes(TITLES.fav), { sites, browserTabs, selected: sel?.name });
   }
 
   // Pinned sites: pin the localhost site with what the sidebar offers, else star it.
@@ -540,7 +572,9 @@ try {
     const tabsAfter = await B('editorTabs');
     const ntp = await B('newTabPage');
     const rowCount = (await B('sidebarText')).split(/\n/).filter((l) => /^new tab$/i.test(l.trim())).length;
-    check('2. clicking New Tab opens a new tab showing the New Tab page, still one Browser tab in the tab row', !!nt && !!ntp?.search && tabsAfter.length === tabsBeforeClick.length, { viewsBefore, tabsBefore: tabsBeforeClick.map((t) => t.name), tabsAfter: tabsAfter.map((t) => t.name), search: ntp?.search, sidebarNewTabLines: rowCount });
+    const ntNames = (ts) => ts.filter((t) => /new tab/i.test(t.name)).length;
+    const selAfter = tabsAfter.find((t) => t.selected);
+    check('2. clicking New Tab opens a new tab showing the New Tab page, and adds one tab to the tab row, named New Tab and selected', !!nt && !!ntp?.search && tabsAfter.length === tabsBeforeClick.length + 1 && ntNames(tabsAfter) === ntNames(tabsBeforeClick) + 1 && !!selAfter && /new tab/i.test(selAfter.name), { selected: selAfter?.name, viewsBefore, tabsBefore: tabsBeforeClick.map((t) => t.name), tabsAfter: tabsAfter.map((t) => t.name), search: ntp?.search, sidebarNewTabLines: rowCount });
   }
 
   // ── 3. The New Tab page (3A) ──
@@ -572,7 +606,7 @@ try {
     }
   }
 
-  // Ctrl+T, twice: two more rows, still one tab in the tab row.
+  // Ctrl+T, twice: two more rows, and two more tabs in the tab row.
   {
     const count = async () => (await B('sidebarText')).split(/\n/).filter((l) => /^new tab$/i.test(l.trim())).length;
     const rowsNT0 = await count();
@@ -585,7 +619,9 @@ try {
     const rowsNT = await count();
     const tabs = await B('editorTabs');
     check('2. Ctrl+T twice opens two new tabs, listed in the sidebar', rowsNT - rowsNT0 >= 2, { before: rowsNT0, after: rowsNT, sidebar: await B('sidebarText') });
-    check('2. and the tab row still holds one Browser tab', tabs.length === tabs0.length, { before: tabs0.map((t) => t.name), after: tabs.map((t) => t.name) });
+    const ntIn = (ts) => ts.filter((t) => /new tab/i.test(t.name)).length;
+    const selNow = tabs.find((t) => t.selected);
+    check('2. and the tab row holds two more tabs, each named New Tab, the last one opened selected', tabs.length === tabs0.length + 2 && ntIn(tabs) === ntIn(tabs0) + 2 && !!selNow && /new tab/i.test(selNow.name), { before: tabs0.map((t) => t.name), after: tabs.map((t) => t.name), selected: selNow?.name });
     await shot('2-sidebar-after-ctrl-t.png');
   }
 
@@ -701,16 +737,38 @@ try {
   }
   await setMode('dark');
 
-  // ── After a restart: still one Browser tab in the tab row ──
+  // ── The + right after the last tab of the editor tab row (his rule) ──
+  console.log('\n[+] The + after the last tab');
+  {
+    const p0 = await B('tabRowPlus');
+    const tabs0 = await B('editorTabs');
+    await shot('plus-before.png');
+    const after = p0?.plus && p0.last && p0.plus.box.left >= p0.maxRight - 1 && p0.plus.box.left - p0.last.box.right <= 24 && Math.abs((p0.plus.box.top + p0.plus.box.h / 2) - (p0.last.box.top + p0.last.box.h / 2)) <= 8;
+    if (p0?.plus) await clickBox(p0.plus.box);
+    await sleep(1500);
+    const tabs = await B('editorTabs');
+    const last = tabs[tabs.length - 1];
+    const noteAt = tabs.findIndex((t) => /note\.md/.test(t.name));
+    const ntIn = (ts) => ts.filter((t) => /new tab/i.test(t.name)).length;
+    await shot('plus-after.png');
+    check('+. a New Tab (+) control sits in the editor tab row right after the last tab', !!after, p0);
+    check('+. clicking it adds one New Tab tab at the end of the row, selected, after the page tabs (note.md)', !!p0?.plus && tabs.length === tabs0.length + 1 && ntIn(tabs) === ntIn(tabs0) + 1 && !!last && /new tab/i.test(last.name) && last.selected && noteAt >= 0 && noteAt < tabs.length - 1, { before: tabs0.map((t) => t.name), after: tabs.map((t) => t.name), selected: tabs.find((t) => t.selected)?.name });
+  }
+
+  // ── After a restart: every restored site its own tab in the tab row ──
   console.log('\n[R] After closing and opening the app');
   {
     const names0 = tabsBefore.map((t) => t.name);
     await app.close().catch(() => {});
     await launch();
     await sleep(2500);
-    const tabs = await B('editorTabs');
-    check('R. after a restart the tab row holds at most one Browser tab', tabs.length - tabs.filter((t) => names0.includes(t.name)).length <= 1, tabs.map((t) => t.name));
     await showBrowserSidebar();
+    await sleep(800);
+    const tabs = await B('editorTabs');
+    const browserTabs = tabs.map((t) => t.name).filter((n) => !names0.includes(n));
+    const rows = await B('sidebarTabRows');
+    const miss = unmatched(rows.map((r) => r.replace(/^new tab.*$/i, 'New Tab')), browserTabs);
+    check('R. after a restart each restored site has its own tab in the tab row (as many Browser tabs as sidebar rows, two or more)', rows.length >= 2 && browserTabs.length === rows.length && miss.length === 0, { sidebarRows: rows, browserTabs, noTabOfItsOwn: miss });
     await shot('R-after-restart.png');
   }
 } catch (err) {
