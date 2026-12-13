@@ -1,5 +1,55 @@
 # Order of work (proposed 2026-11-26; items 4 to 23 agreed the same day)
 
+**Priority of what is unfinished (proposed 2026-12-13, his go owed).** His
+words: "so prioritise the work." Read that day from every entry by three
+agents; "unsure" items are checked against the code before they are built.
+The rule of the order: put right what is shipped and wrong, then finish
+what is half built in the tools he studies with, then build what he agreed,
+largest last. Ideas never agreed stay parked. One item to a session.
+
+1. Shipped and wrong (small):
+   - Study: the keyboard trap on Plan's Replan… dialog; Start's time faults
+     (reading counted twice for a shared guide, paused time still counting,
+     Stop on a notes task logging nothing); the Start tooltip.
+   - Study still names Flashcards' Add Cards command and
+     `worksheet.newCoverageQuizzes` (the first principle).
+   - Browser: the shield panel, the palette and toasts open behind the page
+     in full screen.
+   - Home's acceptance check 3.9; Worksheets' "registered twice" errors on
+     returning to a quiz tab (unsure).
+   - Row 11 below (Study's plan tab): close it if the new Plan of
+     2026-12-07 replaced it.
+2. Half built, in Study and Worksheets:
+   - Study: coverage quizzes placed on plan days; intake telling Study what
+     was made; Planner taking Study's days by one route; Export to a
+     Database beyond papers.
+   - Worksheets: a sheet file's gaps (Edit As Sheet on .xlsx, its icon,
+     search and chat reading its cells, a file changed outside the app).
+3. Half built, elsewhere:
+   - The companion: the four tools send it events; then piece 6, removing
+     the old build; then the bell's steps 3 and 4.
+   - Browser: the parity probe's failing rows (21, three of them by
+     decision); Pin.
+   - Home: more tools in the feed; a first-step card.
+4. Agreed, not built, smallest first:
+   - AI memory's archive tier.
+   - Study: Fill From Description…, the plan changed from chat, the guide
+     to changing the plan, export and import with his claude.ai artifact.
+   - Canvas: the new-page menu.
+   - Study: XP, and Worksheets handing its campaign to Study.
+   - Worksheets: the rest of his picks of 2026-11-15 (a live range in a
+     page, the Practice home, the question panel, the exam surface).
+5. His machine: Generative edits' Recipes and Beyond The Edges; the image
+   editor probe's 34 checks; everything under "Verification owed".
+6. Parked, never agreed: a workspace's profile, Dashboards, Voice, Predict
+   From This Table, Study's notebook shape, the Browser's and Enhance's
+   further features.
+
+Decided by Claude where the evidence allows, at the piece, and not saved
+for him. What only he can say: Home's six questions, the Study plan's
+three, and charts in the ribbon (a Univer Pro licence, the app's own, or
+none).
+
 **Next (his picks of 2026-11-28 on getting around: 1A, 2A, 3A, the
 table):** twelve pieces, under UI improvements, "Getting around";
 piece 1, the core point, done 2026-11-27 (proved on Planner); piece 2,
