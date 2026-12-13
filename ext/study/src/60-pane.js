@@ -1790,7 +1790,12 @@ async function renderResults(host, route, ctx) {
   const sessionSize = Number(stProp(session, 'size', 0)) || Number(cfg('sessionSize', 20)) || 20;
   const refreshes = Number(stProp(session, 'refreshes', 0)) || 0;
   const answerFormat = stProp(session, 'answerFormat', 'mixed');
-  const flashcards = await stFlashcardsAvailable();
+  // The tool that takes cards, if one is on; the screen is drawn again when that tool comes or goes.
+  const taker = stCardsTaker();
+  if (_stProgressRegistry && typeof _stProgressRegistry.onDidChange === 'function') {
+    const had = taker ? taker.provider : null;
+    ctx.add(_stProgressRegistry.onDidChange(() => { const now = stCardsTaker(); if ((now ? now.provider : null) !== had && !ctx.disposed()) ctx.rerender(); }));
+  }
   // Every question in scope asked: the next Refresh repeats, missed first.
   const earlier = new Set(allItems.filter((i) => (Number(i.draw) || 0) < draw).map((i) => i.questionId));
   let willRepeat = false;
@@ -1812,7 +1817,7 @@ async function renderResults(host, route, ctx) {
 
   // What Send Missed would send, counted by the same function that sends it.
   let cardCount = 0;
-  if (flashcards && !marking) {
+  if (taker && !marking) {
     try {
       const groups = typeof stMissedCardGroups === 'function' ? await stMissedCardGroups(session, drawItems) : [];
       cardCount = (groups || []).reduce((n, g) => n + ((g && g.cards) || []).length, 0);
@@ -1850,16 +1855,16 @@ async function renderResults(host, route, ctx) {
   left.appendChild(under);
   top.appendChild(left);
   const acts = el('div', 'st-res__acts');
-  if (flashcards) {
-    const sendBtn = _api.ui.createButton(acts, { id: 'study.results.sendToFlashcards',
-      label: 'Send Missed to Flashcards', icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0,
+  if (taker) {
+    const sendBtn = _api.ui.createButton(acts, { id: 'study.results.sendMissed',
+      label: `Send Missed to ${taker.label}`, icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0,
       title: marking ? 'Offered once every answer is marked.' : cardCount ? 'One card per missed concept, with the anchor as its source.' : 'Nothing missed this session.',
       onClick: async () => {
         sendBtn.disabled = true;
         try {
-          const r = await stSendMissedToFlashcards(session, { items: drawItems });
+          const r = await stSendMissed(session, { items: drawItems });
           const n = r && typeof r.count === 'number' ? r.count : 0;
-          await _api.window.showInformationMessage(`${n} ${n === 1 ? 'card' : 'cards'} sent to Flashcards.`);
+          await _api.window.showInformationMessage(`${n} ${n === 1 ? 'card' : 'cards'} sent to ${(r && r.label) || taker.label}.`);
         } catch (err) {
           sendBtn.disabled = false;
           try { await _api.window.showErrorMessage(`Could not send: ${stSentence(stErrText(err))}`); } catch { /* noop */ }

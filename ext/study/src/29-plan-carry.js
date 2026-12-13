@@ -74,14 +74,13 @@ function stPlanColumns(works = ST_PLAN_WORKS) {
 }
 
 /**
- * The Work a phase can be given now. Quizzes is the coverage quizzes another
- * tool makes, so it is offered only while that tool is on (its command
- * exists); a plan that already offers it keeps it.
+ * The Work a phase can be given now. Quizzes are made by another tool, so
+ * they are offered only while some tool says it holds quizzes (a progress
+ * provider with 'quiz' in its workKinds; Study names none); a plan that
+ * already offers it keeps it.
  */
 async function stPlanWorksNow() {
-  let cmds = [];
-  try { cmds = await _api.commands.getCommands(); } catch { cmds = []; }
-  return Array.isArray(cmds) && cmds.includes('worksheet.newCoverageQuizzes') ? ST_PLAN_WORKS : ST_PLAN_WORKS.filter((w) => w !== 'Quizzes');
+  return stProgressListed().some((p) => stProgressHolds(p, 'quiz')) ? ST_PLAN_WORKS : ST_PLAN_WORKS.filter((w) => w !== 'Quizzes');
 }
 
 

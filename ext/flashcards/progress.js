@@ -153,12 +153,26 @@ export function fcScopeKey(scope) {
   return `scope:${[...scope.tags.map((t) => `tag:${t}`), ...scope.deckIds.map((d) => `deck:${d}`)].sort().join('|')}`;
 }
 
+/** Items handed through the progress point as cards: the prompt is the front, the answer the back, and what else the sender knew is kept. */
+export function fcCardsOfItems(items) {
+  return (Array.isArray(items) ? items : []).filter((i) => i && typeof i === 'object').map(({ prompt, answer, ...more }) => ({ ...more, front: String(prompt || ''), back: String(answer || '') }));
+}
+
 /**
  * The provider: `all(sql)` reads Flashcards' database, `onDidChange` is its
- * data-change event, `openStudy(route)` opens Flashcards' Study on a route.
+ * data-change event, `openStudy(route)` opens Flashcards' Study on a route,
+ * `addCards(args)` is flashcards.addCards.
  */
-export function fcProgressProvider({ all, onDidChange, openStudy }) {
+export function fcProgressProvider({ all, onDidChange, openStudy, addCards }) {
   return {
+    // Cards another tool made, into a deck by name: what flashcards.addCards does, offered where no tool need name Flashcards.
+    ...(typeof addCards === 'function' ? {
+      addLabel: 'Flashcards',
+      addItems: async (into, items) => {
+        const r = await addCards({ deckName: String(into || ''), cards: fcCardsOfItems(items) });
+        return Math.max(0, Number(r && r.count) || 0);
+      },
+    } : {}),
     id: 'flashcards.cards',
     displayName: 'Cards',
     toolId: 'parallx-community.flashcards',

@@ -127,7 +127,6 @@ export async function deactivate() {
   }
   _ratingListener = null;
   _questionRegistry = null;
-  _fcCheck = null;
   _picked = [];
   _stSeenProviders.clear();
   stSubjectsReset();
@@ -337,8 +336,8 @@ export const __testables = {
   stSessionNeedsGeneration,
   stStartSession,
   stShowSource,
-  stFlashcardsAvailable,
-  stSendMissedToFlashcards,
+  stCardsTaker,
+  stSendMissed,
   stSessionContext,
   stQuizSelection,
   stPickWorkspaceFile,

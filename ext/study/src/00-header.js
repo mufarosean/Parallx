@@ -10,8 +10,8 @@
 //   - api.database          per-extension SQLite (st_* tables)
 //   - api.lm                concept maps, question writing, checks, grading
 //   - api.commands          canvas.getPageMarkdown, canvas.openPage,
-//                           questions.getRegistry, progress.getRegistry,
-//                           flashcards.addCards (only while it exists)
+//                           questions.getRegistry, progress.getRegistry
+//                           (a tool that takes cards is found there, not named)
 //   - api.editors           the study pane, openFileEditor for Show Source
 //   - api.chat              the selection action, chat tools
 //   - api.dashboard         the Weak Spots widget

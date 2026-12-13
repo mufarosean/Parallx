@@ -12,8 +12,8 @@
 //   - api.database          per-extension SQLite (st_* tables)
 //   - api.lm                concept maps, question writing, checks, grading
 //   - api.commands          canvas.getPageMarkdown, canvas.openPage,
-//                           questions.getRegistry, progress.getRegistry,
-//                           flashcards.addCards (only while it exists)
+//                           questions.getRegistry, progress.getRegistry
+//                           (a tool that takes cards is found there, not named)
 //   - api.editors           the study pane, openFileEditor for Show Source
 //   - api.chat              the selection action, chat tools
 //   - api.dashboard         the Weak Spots widget
@@ -9911,6 +9911,17 @@ function stProgressReady(atMost = 5000, token = stActivation()) {
   });
 }
 
+/** Every provider registered now, as the tools gave them; none before the registry answers. */
+function stProgressListed() {
+  const registry = _stProgressRegistry;
+  try { return registry && typeof registry.list === 'function' ? (registry.list() || []).filter((p) => p && typeof p === 'object') : []; } catch { return []; }
+}
+
+/** A provider says it holds this kind of planned work ('problems', 'cards', 'quiz'). */
+function stProgressHolds(provider, kind) {
+  return !!provider && Array.isArray(provider.workKinds) && provider.workKinds.includes(kind);
+}
+
 /** The providers as the view model takes them: [{ id, kind, words, canOpen, groups }], in registration order; with `counted` for one whose groups can share items. */
 function stProgressProviders() {
   return [..._stProgressProviders.values()].map(({ provider, groups }) => ({
@@ -10041,14 +10052,13 @@ function stPlanColumns(works = ST_PLAN_WORKS) {
 }
 
 /**
- * The Work a phase can be given now. Quizzes is the coverage quizzes another
- * tool makes, so it is offered only while that tool is on (its command
- * exists); a plan that already offers it keeps it.
+ * The Work a phase can be given now. Quizzes are made by another tool, so
+ * they are offered only while some tool says it holds quizzes (a progress
+ * provider with 'quiz' in its workKinds; Study names none); a plan that
+ * already offers it keeps it.
  */
 async function stPlanWorksNow() {
-  let cmds = [];
-  try { cmds = await _api.commands.getCommands(); } catch { cmds = []; }
-  return Array.isArray(cmds) && cmds.includes('worksheet.newCoverageQuizzes') ? ST_PLAN_WORKS : ST_PLAN_WORKS.filter((w) => w !== 'Quizzes');
+  return stProgressListed().some((p) => stProgressHolds(p, 'quiz')) ? ST_PLAN_WORKS : ST_PLAN_WORKS.filter((w) => w !== 'Quizzes');
 }
 
 
@@ -17412,7 +17422,12 @@ async function renderResults(host, route, ctx) {
   const sessionSize = Number(stProp(session, 'size', 0)) || Number(cfg('sessionSize', 20)) || 20;
   const refreshes = Number(stProp(session, 'refreshes', 0)) || 0;
   const answerFormat = stProp(session, 'answerFormat', 'mixed');
-  const flashcards = await stFlashcardsAvailable();
+  // The tool that takes cards, if one is on; the screen is drawn again when that tool comes or goes.
+  const taker = stCardsTaker();
+  if (_stProgressRegistry && typeof _stProgressRegistry.onDidChange === 'function') {
+    const had = taker ? taker.provider : null;
+    ctx.add(_stProgressRegistry.onDidChange(() => { const now = stCardsTaker(); if ((now ? now.provider : null) !== had && !ctx.disposed()) ctx.rerender(); }));
+  }
   // Every question in scope asked: the next Refresh repeats, missed first.
   const earlier = new Set(allItems.filter((i) => (Number(i.draw) || 0) < draw).map((i) => i.questionId));
   let willRepeat = false;
@@ -17434,7 +17449,7 @@ async function renderResults(host, route, ctx) {
 
   // What Send Missed would send, counted by the same function that sends it.
   let cardCount = 0;
-  if (flashcards && !marking) {
+  if (taker && !marking) {
     try {
       const groups = typeof stMissedCardGroups === 'function' ? await stMissedCardGroups(session, drawItems) : [];
       cardCount = (groups || []).reduce((n, g) => n + ((g && g.cards) || []).length, 0);
@@ -17472,16 +17487,16 @@ async function renderResults(host, route, ctx) {
   left.appendChild(under);
   top.appendChild(left);
   const acts = el('div', 'st-res__acts');
-  if (flashcards) {
-    const sendBtn = _api.ui.createButton(acts, { id: 'study.results.sendToFlashcards',
-      label: 'Send Missed to Flashcards', icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0,
+  if (taker) {
+    const sendBtn = _api.ui.createButton(acts, { id: 'study.results.sendMissed',
+      label: `Send Missed to ${taker.label}`, icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0,
       title: marking ? 'Offered once every answer is marked.' : cardCount ? 'One card per missed concept, with the anchor as its source.' : 'Nothing missed this session.',
       onClick: async () => {
         sendBtn.disabled = true;
         try {
-          const r = await stSendMissedToFlashcards(session, { items: drawItems });
+          const r = await stSendMissed(session, { items: drawItems });
           const n = r && typeof r.count === 'number' ? r.count : 0;
-          await _api.window.showInformationMessage(`${n} ${n === 1 ? 'card' : 'cards'} sent to Flashcards.`);
+          await _api.window.showInformationMessage(`${n} ${n === 1 ? 'card' : 'cards'} sent to ${(r && r.label) || taker.label}.`);
         } catch (err) {
           sendBtn.disabled = false;
           try { await _api.window.showErrorMessage(`Could not send: ${stSentence(stErrText(err))}`); } catch { /* noop */ }
@@ -22188,8 +22203,6 @@ function stViewRenderer(view) {
 let _picked = [];
 /** The live question-provider registry once `questions.getRegistry` answers. */
 let _questionRegistry = null;
-/** `flashcards.addCards` existence, cached for ten seconds. */
-let _fcCheck = null;
 /** The document listener for `parallx:card-rated`, so deactivate can remove it. */
 let _ratingListener = null;
 /** Retry timers of the registrations that wait for another tool's command;
@@ -22214,7 +22227,6 @@ function stClearRetryTimers() {
   _stRetryTimers.clear();
 }
 
-const ST_FC_CHECK_TTL = 10000;
 const ST_IMPORT_EXTS = ['.md', '.csv', '.tsv', '.json'];
 const ST_PICK_MAX_FILES = 2000;
 const ST_PICK_MAX_DEPTH = 8;
@@ -22646,17 +22658,20 @@ async function stCloseSourceEditor(uri) {
 
 // ─── Flashcards hand-off ────────────────────────────────────────────────────
 
-/** True while the `flashcards.addCards` command exists (Flashcards on). Cached ten seconds. */
-async function stFlashcardsAvailable() {
-  const now = stNow();
-  if (_fcCheck && now - _fcCheck.at < ST_FC_CHECK_TTL) return _fcCheck.value;
-  let value = false;
-  try {
-    const cmds = await _api.commands.getCommands();
-    value = Array.isArray(cmds) && cmds.includes('flashcards.addCards');
-  } catch { value = false; }
-  _fcCheck = { at: now, value };
-  return value;
+/**
+ * The tool that takes new cards now: the first progress provider that says
+ * it holds cards and takes new items (`addItems`), with the name it goes by
+ * ({ provider, label }); null when no such tool is on. Study names none.
+ */
+function stCardsTaker() {
+  const provider = stProgressListed().find((p) => typeof p.addItems === 'function' && stProgressHolds(p, 'cards'));
+  return provider ? { provider, label: String(provider.addLabel || provider.displayName || 'Cards') } : null;
+}
+
+/** A card of Study's as an item of the progress point: what is asked, its answer, and what else Study knows of it. */
+function stCardItem(card) {
+  const { front, back, ...more } = card && typeof card === 'object' ? card : {};
+  return { ...more, prompt: String(front || ''), answer: String(back || '') };
 }
 
 /**
@@ -22721,18 +22736,18 @@ async function stMissedCardGroups(session, items = null) {
   return stCardsForMissed(summary, concepts, questions, materials, banks);
 }
 
-/** Send the missed cards of the draw shown (`items`, default the last draw) to Flashcards. Returns { count }. */
-async function stSendMissedToFlashcards(session, { items = null } = {}) {
+/** Send the missed cards of the draw shown (`items`, default the last draw) to the tool that takes cards. Returns { count, label } (what it said it took, and its name). */
+async function stSendMissed(session, { items = null } = {}) {
   const s = session && typeof session === 'object' ? session : await stGetSession(Number(session));
-  if (!s) return { count: 0 };
-  if (!(await stFlashcardsAvailable())) return { count: 0 };
+  const taker = stCardsTaker();
+  if (!s || !taker) return { count: 0, label: taker ? taker.label : '' };
   const groups = await stMissedCardGroups(s, items);
   let count = 0;
   for (const g of groups) {
-    await _api.commands.executeCommand('flashcards.addCards', { deckName: g.deckName, cards: g.cards });
-    count += g.cards.length;
+    const took = Number(await taker.provider.addItems(g.deckName, g.cards.map(stCardItem)));
+    count += Number.isFinite(took) && took >= 0 ? took : g.cards.length;
   }
-  return { count };
+  return { count, label: taker.label };
 }
 
 /** A card rated in Flashcards lowers its concept's mastery here (tag study:c:<id>, or study:q:<id>). */
@@ -24315,7 +24330,6 @@ export async function deactivate() {
   }
   _ratingListener = null;
   _questionRegistry = null;
-  _fcCheck = null;
   _picked = [];
   _stSeenProviders.clear();
   stSubjectsReset();
@@ -24525,8 +24539,8 @@ export const __testables = {
   stSessionNeedsGeneration,
   stStartSession,
   stShowSource,
-  stFlashcardsAvailable,
-  stSendMissedToFlashcards,
+  stCardsTaker,
+  stSendMissed,
   stSessionContext,
   stQuizSelection,
   stPickWorkspaceFile,

@@ -13,8 +13,6 @@
 let _picked = [];
 /** The live question-provider registry once `questions.getRegistry` answers. */
 let _questionRegistry = null;
-/** `flashcards.addCards` existence, cached for ten seconds. */
-let _fcCheck = null;
 /** The document listener for `parallx:card-rated`, so deactivate can remove it. */
 let _ratingListener = null;
 /** Retry timers of the registrations that wait for another tool's command;
@@ -39,7 +37,6 @@ function stClearRetryTimers() {
   _stRetryTimers.clear();
 }
 
-const ST_FC_CHECK_TTL = 10000;
 const ST_IMPORT_EXTS = ['.md', '.csv', '.tsv', '.json'];
 const ST_PICK_MAX_FILES = 2000;
 const ST_PICK_MAX_DEPTH = 8;
@@ -471,17 +468,20 @@ async function stCloseSourceEditor(uri) {
 
 // ─── Flashcards hand-off ────────────────────────────────────────────────────
 
-/** True while the `flashcards.addCards` command exists (Flashcards on). Cached ten seconds. */
-async function stFlashcardsAvailable() {
-  const now = stNow();
-  if (_fcCheck && now - _fcCheck.at < ST_FC_CHECK_TTL) return _fcCheck.value;
-  let value = false;
-  try {
-    const cmds = await _api.commands.getCommands();
-    value = Array.isArray(cmds) && cmds.includes('flashcards.addCards');
-  } catch { value = false; }
-  _fcCheck = { at: now, value };
-  return value;
+/**
+ * The tool that takes new cards now: the first progress provider that says
+ * it holds cards and takes new items (`addItems`), with the name it goes by
+ * ({ provider, label }); null when no such tool is on. Study names none.
+ */
+function stCardsTaker() {
+  const provider = stProgressListed().find((p) => typeof p.addItems === 'function' && stProgressHolds(p, 'cards'));
+  return provider ? { provider, label: String(provider.addLabel || provider.displayName || 'Cards') } : null;
+}
+
+/** A card of Study's as an item of the progress point: what is asked, its answer, and what else Study knows of it. */
+function stCardItem(card) {
+  const { front, back, ...more } = card && typeof card === 'object' ? card : {};
+  return { ...more, prompt: String(front || ''), answer: String(back || '') };
 }
 
 /**
@@ -546,18 +546,18 @@ async function stMissedCardGroups(session, items = null) {
   return stCardsForMissed(summary, concepts, questions, materials, banks);
 }
 
-/** Send the missed cards of the draw shown (`items`, default the last draw) to Flashcards. Returns { count }. */
-async function stSendMissedToFlashcards(session, { items = null } = {}) {
+/** Send the missed cards of the draw shown (`items`, default the last draw) to the tool that takes cards. Returns { count, label } (what it said it took, and its name). */
+async function stSendMissed(session, { items = null } = {}) {
   const s = session && typeof session === 'object' ? session : await stGetSession(Number(session));
-  if (!s) return { count: 0 };
-  if (!(await stFlashcardsAvailable())) return { count: 0 };
+  const taker = stCardsTaker();
+  if (!s || !taker) return { count: 0, label: taker ? taker.label : '' };
   const groups = await stMissedCardGroups(s, items);
   let count = 0;
   for (const g of groups) {
-    await _api.commands.executeCommand('flashcards.addCards', { deckName: g.deckName, cards: g.cards });
-    count += g.cards.length;
+    const took = Number(await taker.provider.addItems(g.deckName, g.cards.map(stCardItem)));
+    count += Number.isFinite(took) && took >= 0 ? took : g.cards.length;
   }
-  return { count };
+  return { count, label: taker.label };
 }
 
 /** A card rated in Flashcards lowers its concept's mastery here (tag study:c:<id>, or study:q:<id>). */

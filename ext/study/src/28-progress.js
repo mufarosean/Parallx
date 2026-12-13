@@ -157,6 +157,17 @@ function stProgressReady(atMost = 5000, token = stActivation()) {
   });
 }
 
+/** Every provider registered now, as the tools gave them; none before the registry answers. */
+function stProgressListed() {
+  const registry = _stProgressRegistry;
+  try { return registry && typeof registry.list === 'function' ? (registry.list() || []).filter((p) => p && typeof p === 'object') : []; } catch { return []; }
+}
+
+/** A provider says it holds this kind of planned work ('problems', 'cards', 'quiz'). */
+function stProgressHolds(provider, kind) {
+  return !!provider && Array.isArray(provider.workKinds) && provider.workKinds.includes(kind);
+}
+
 /** The providers as the view model takes them: [{ id, kind, words, canOpen, groups }], in registration order; with `counted` for one whose groups can share items. */
 function stProgressProviders() {
   return [..._stProgressProviders.values()].map(({ provider, groups }) => ({

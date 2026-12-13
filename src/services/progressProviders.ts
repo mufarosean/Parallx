@@ -102,6 +102,28 @@ export interface IProgressProvider {
    * beside that, so something new can still be started.
    */
   readonly newLabel?: string;
+  /**
+   * Take new items another tool made (cards of what a person got wrong
+   * elsewhere) into a collection of the provider's named `into`, made when it is
+   * missing, and resolve how many were taken. A reader hands them only to a
+   * provider that names their kind in `workKinds`, and names no tool to do
+   * it. Turned off, the provider goes and so does the reader's action.
+   */
+  addItems?(into: string, items: readonly IProgressNewItem[]): Promise<number>;
+  /** Where `addItems` puts them, as a person reads it after "to": "My Decks". A reader names its action with it. */
+  readonly addLabel?: string;
+}
+
+/**
+ * An item handed to `addItems`: what is asked and its answer. A sender may
+ * add what else it knows (tags, where it came from); a provider takes what
+ * it understands and leaves the rest.
+ */
+export interface IProgressNewItem {
+  readonly prompt: string;
+  readonly answer: string;
+  readonly tags?: readonly string[];
+  readonly [more: string]: unknown;
 }
 
 /** A thing a tool keeps for some of its groups, opened by `openWork({ what: 'saved', id })`. */

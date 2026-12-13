@@ -194,3 +194,23 @@ describe('ext/flashcards/main.js', () => {
     expect(context.subscriptions).toHaveLength(2);
   });
 });
+
+describe('cards another tool made, through the progress point', () => {
+  const base = { all: async () => [], onDidChange: () => ({ dispose() {} }) };
+
+  it('takes items as cards into a deck by name and says how many it took, under the name Flashcards', async () => {
+    const calls: any[] = [];
+    const p: any = fcProgressProvider({ ...base, addCards: async (args: any) => { calls.push(args); return { deckId: 3, ids: [], count: args.cards.length }; } } as any);
+    expect(p.addLabel).toBe('Flashcards');
+    expect(p.workKinds).toContain('cards');
+    const took = await p.addItems('Study: Mack', [{ prompt: 'Q1', answer: 'A1', tags: ['study'], sourcePage: 4 }, { prompt: 'Q2', answer: 'A2' }, null]);
+    expect(took).toBe(2);
+    expect(calls).toEqual([{ deckName: 'Study: Mack', cards: [{ front: 'Q1', back: 'A1', tags: ['study'], sourcePage: 4 }, { front: 'Q2', back: 'A2' }] }]);
+  });
+
+  it('offers no addItems when it was given no way to add cards', () => {
+    const p: any = fcProgressProvider(base as any);
+    expect(p.addItems).toBeUndefined();
+    expect(p.addLabel).toBeUndefined();
+  });
+});

@@ -595,15 +595,24 @@ function makeEnv(): Env {
           case 'chat.getSelectionActionDispatcher': return dispatcher;
           case 'planner.getRegistry': return {};
           case 'canvas.getPageMarkdown': return { title: 'Clark notes', markdown: CLARK_PAGES.slice(0, 2).join('\n\n') };
-          case 'flashcards.addCards':
-            if (env.flashcardsOn) { calls.addCards.push(args[0]); return { deckId: 7, ids: (args[0]?.cards || []).map((_: unknown, i: number) => i + 1) }; }
-            break;
+          // A tool that takes cards, found through the progress point and named by no one. What it is handed is kept
+          // as the deck and the cards it would make (prompt and answer as front and back).
+          case 'progress.getRegistry':
+            return {
+              list: () => (env.flashcardsOn ? [{
+                id: 'cards.standin', displayName: 'Cards', toolId: 'cards.standin', words: {}, workKinds: ['cards'], addLabel: 'Flashcards',
+                groups: async () => [], onDidChange: () => ({ dispose() {} }),
+                addItems: async (into: string, items: AnyRec[]) => { calls.addCards.push({ deckName: into, cards: items.map((i) => ({ ...i, front: i.prompt, back: i.answer })) }); return items.length; },
+              }] : []),
+              onDidChange: () => ({ dispose() {} }),
+              register: () => ({ dispose() {} }),
+            };
           default: break;
         }
         throw new Error(`command '${id}' not found`);
       },
       async getCommands() {
-        return [...commandHandlers.keys(), 'ai-settings.open', 'questions.getRegistry', 'chat.getSelectionActionDispatcher', 'planner.getRegistry', 'canvas.getPageMarkdown', ...(env.flashcardsOn ? ['flashcards.addCards'] : [])];
+        return [...commandHandlers.keys(), 'ai-settings.open', 'questions.getRegistry', 'chat.getSelectionActionDispatcher', 'planner.getRegistry', 'canvas.getPageMarkdown', 'progress.getRegistry'];
       },
     },
     editors,
