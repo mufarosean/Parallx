@@ -1,7 +1,7 @@
 export const meta = {
   name: 'review-piece',
   description: 'Independent review of the current change: reviewers who did not write it, every finding challenged, then fixed and rechecked',
-  whenToUse: 'After a piece of Parallx is built and before it is pushed. args (all optional): { base: git ref to diff from (default origin/dev), to: git ref to diff to when the piece is an earlier commit (default the working tree), says: what the piece is said to do, acceptance: path of the acceptance probe written before the build, claims: the summary or master list text to check against the code, rules: false to skip the house-rules reviewer, app: true to add the real-app run (it runs anyway when acceptance is given), fix: false to report without fixing }',
+  whenToUse: 'After a piece of Parallx is built and before it is pushed. args (all optional): { base: git ref to diff from (default origin/dev), to: git ref to diff to when the piece is an earlier commit (default the working tree), says: what the piece is said to do, acceptance: path of the acceptance probe written before the build, claims: the summary or master list text to check against the code, rules: false to skip the house-rules reviewer, app: false to skip the real-app run, fix: false to report without fixing }',
   phases: [
     { title: 'Review', detail: 'one reviewer per concern, each reading the diff alone' },
     { title: 'Challenge', detail: 'one skeptic tries to refute the findings' },
@@ -84,8 +84,7 @@ const REVIEWERS = [
   { key: 'correctness', agent: 'correctness-reviewer', prompt: `${brief('correctness-reviewer')}${change}` },
 ]
 if (a.rules !== false && a.ui !== false) REVIEWERS.push({ key: 'rules', agent: 'rules-reviewer', prompt: `${brief('rules-reviewer')}${change}` })
-// The real app is driven once: when the piece has an acceptance probe, or when asked for.
-if (a.app === true || (acceptance && a.app !== false)) REVIEWERS.push({ key: 'app', agent: 'app-verifier', prompt: `${brief('app-verifier')}${change}${says ? ` What the piece is said to do:\n${says}\n` : ' Work out from the diff what the piece is meant to do, and state it before you test it.'} ${acceptance ? ` The acceptance probe written before the build is \`${acceptance}\`: run it first and report every failing check. Then \`git log --follow --oneline -- ${acceptance}\`: if it was changed after the commit that added it, each change is a finding (the builder does not edit the acceptance probe). Beyond the probe, try only the hard cases it leaves out; do not write a second probe for what it covers.` : ''} A failed check is a finding; a check you could not run here goes in "checked", not in the findings.` })
+if (a.app !== false) REVIEWERS.push({ key: 'app', agent: 'app-verifier', prompt: `${brief('app-verifier')}${change}${says ? ` What the piece is said to do:\n${says}\n` : ' Work out from the diff what the piece is meant to do, and state it before you test it.'} ${acceptance ? ` The acceptance probe written before the build is \`${acceptance}\`: run it first and report every failing check. Then \`git log --follow --oneline -- ${acceptance}\`: if it was changed after the commit that added it, each change is a finding (the builder does not edit the acceptance probe). Beyond the probe, try only the hard cases it leaves out; do not write a second probe for what it covers.` : ''} A failed check is a finding; a check you could not run here goes in "checked", not in the findings.` })
 if (claims) REVIEWERS.push({ key: 'claims', agent: 'claim-checker', prompt: `${brief('claim-checker')}${change} The text whose claims you check:\n${claims}\nEach false, overstated or unchecked claim is one finding (file: where the truth is).` })
 
 // A custom agent type is used when the session knows it; otherwise the brief in the prompt carries the same instructions.
@@ -103,10 +102,8 @@ const reviewed = await pipeline(
   },
 )
 
-// One skeptic, for the findings read from code. The app verifier ran what it reports and a false claim is shown
-// by the code it points to: those bring their own proof and are not challenged. No findings, no skeptic.
-const selfProven = (f) => f.reviewer === 'app' || f.reviewer === 'claims'
-const toChallenge = reviewed.filter(Boolean).flatMap((r) => r.findings).filter((f) => !selfProven(f))
+// One skeptic is given every finding from every reviewer. No findings, no skeptic.
+const toChallenge = reviewed.filter(Boolean).flatMap((r) => r.findings)
 let verdicts = []
 if (toChallenge.length) {
   phase('Challenge')
@@ -117,7 +114,6 @@ if (toChallenge.length) {
 }
 // A finding nobody ruled on is kept as plausible: silence does not refute it.
 for (const r of reviewed.filter(Boolean)) r.findings = r.findings.map((f) => {
-  if (selfProven(f)) return { ...f, verdict: 'confirmed', matters: true, challenge: 'seen by the reviewer itself' }
   const v = verdicts.find((x) => x.index === toChallenge.indexOf(f))
   return { ...f, verdict: v ? v.verdict : 'plausible', matters: v ? v.matters !== false : true, challenge: v ? v.evidence : 'not ruled on' }
 })
@@ -132,7 +128,9 @@ log(`${all.length} findings, ${standing.length} standing after the challenge, ${
 
 // A reviewer asked to find problems always finds some, and fixing every one adds layers nobody needed.
 // Only what was reproduced and matters is fixed; the rest is reported and left alone.
-const proven = (f) => f.verdict === 'confirmed'
+// Two reviewers bring their own proof: the app verifier ran what it reports, and a false claim is shown by the
+// code it points to, not by a run. Their findings stand unless the skeptic refuted them.
+const proven = (f) => f.verdict === 'confirmed' || f.reviewer === 'app' || f.reviewer === 'claims'
 const toFix = standing.filter((f) => proven(f) && f.matters)
 const unproven = standing.filter((f) => !proven(f))
 const minor = standing.filter((f) => proven(f) && !f.matters)

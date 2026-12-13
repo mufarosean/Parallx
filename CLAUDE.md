@@ -36,17 +36,17 @@ builder has tried to break it, and a look rests on what was read, not on
 taste. `.claude/` holds how; the order for one piece is its `ship-piece`
 skill. In short:
 
-- The checks fit the piece (his word, 2026-12-13: "we need to simplify").
-  `ship-piece` names three sizes, a fix, a piece and a new surface, and what
-  each gets. A fix gets a unit test seen to fail and one reviewer.
-- The test comes first and is not the builder's. For anything larger than a
-  fix, an acceptance probe (`tests/probes/<piece>-acceptance.mjs`, header
-  `@acceptance`) is written from the request before the build, fails on the
-  app as it is, and the builder does not edit it.
+- Nothing is checked less; nothing is checked twice (his words, 2026-12-13:
+  "we shouldn't lose coverage. just reduce redundancies and save tokens").
+  Every piece gets every check; no agent repeats a check another has run.
+- The test comes first and is not the builder's. An acceptance probe
+  (`tests/probes/<piece>-acceptance.mjs`, header `@acceptance`) is written
+  from the request before the build, fails on the app as it is, and the
+  builder does not edit it.
 - Review is by agents that did not see the build (`.claude/agents/`): one
-  for bugs, one for the house rules, and one `skeptic` for the findings that
-  would otherwise be fixed. Only what was reproduced and matters is fixed;
-  the rest is reported and left.
+  for bugs, one for the house rules, one that drives the real app, and one
+  `skeptic` that is given every finding. Only what was reproduced and
+  matters is fixed; the rest is reported and left.
 - A check is never weakened to get a pass: no assertion removed, test
   skipped, ratchet baseline raised, error silenced, acceptance probe edited.
   The stop hook (`.claude/hooks/stop-check.mjs`) runs the typecheck, the
