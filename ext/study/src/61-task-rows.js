@@ -230,7 +230,7 @@ function stTaskRows(ctx, o) {
       mins.setAttribute('data-st-key', `min:${t.id}`);
       sayMinutes(mins, r.minutes);
       if (startKind) {
-        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Open what "${t.title}" works on.`, command: 'study.home.openTask', args: [t.id] });
+        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Start a session on "${t.title}": its material opens with the timer over it.`, command: 'study.home.openTask', args: [t.id] });
         go.setAttribute('aria-label', `Start: ${t.title}`);
         go.setAttribute('data-st-key', `start:${t.id}`);
       }

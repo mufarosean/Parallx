@@ -12626,7 +12626,8 @@ async function stWorkSources() {
     try { out.push({ id: `tool:${p.id}`, tool: String(p.displayName || p.id), kind: String(p.kind || ''), entries: (await p.work()) || [] }); } catch (err) { console.warn(`[Study] the work of ${p.id} could not be read:`, err && err.message); }
   }
   const own = await db.all('SELECT day, subject_id, unit_row, kind, seconds FROM st_work_time WHERE seconds > 0');
-  for (const kind of [ST_WORK_READING, ST_WORK_DISCUSSION]) {
+  // Reading and discussion, and whatever kind of work a session's bar counted that nothing else measures (74-start.js).
+  for (const kind of [...new Set([ST_WORK_READING, ST_WORK_DISCUSSION, ...own.map((r) => String(r.kind))])]) {
     out.push({ id: `study:${kind.toLowerCase()}`, tool: 'Study', kind, own: true, entries: own.filter((r) => r.kind === kind).map((r) => ({ day: r.day, subjectId: Number(r.subject_id), unitRow: String(r.unit_row), minutes: Number(r.seconds) / 60, items: 0 })) });
   }
   return out;
@@ -12634,8 +12635,10 @@ async function stWorkSources() {
 
 /** The tasks of a subject's plans that are ticked, by the kind of work their row in the log has, as the sources' time of that kind is lessened by them: [{ day, unit, kind, minutes }]. */
 async function stWorkTicks(subjectId) {
-  const rows = await db.all('SELECT t.kind, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0', [Number(subjectId) || 0]);
-  return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name, kind: ST_REC_KIND_WORDS[r.kind] || 'Tasks', minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
+  // A task tied to no paper is of the paper its title names (as Start finds its guide): its tick takes the reading of that paper's guide, too.
+  const rows = await db.all('SELECT t.kind, t.title, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id LEFT JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0', [Number(subjectId) || 0]);
+  const named = (title) => { const at = stTodayTarget(title); return (at && at.unit) || ''; };
+  return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name || named(r.title), kind: ST_REC_KIND_WORDS[r.kind] || 'Tasks', minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
 }
 
 /** Make one subject's work log say what the sources say, paper by paper; returns how many rows were written. */
@@ -12762,7 +12765,13 @@ function stReadingTargets() {
   let editors = [];
   try { editors = (_api.editors && _api.editors.openEditors) || []; } catch { editors = []; }
   const shown = editors.filter((e) => e && e.isShowing && e.typeId === 'parallx.editor.pdf' && e.filePath).sort((a, b) => Number(!!b.isActive) - Number(!!a.isActive));
+  const bar = stBarOver();
   for (const e of shown) {
+    // A session over this PDF: its reading is the task's paper's, when the file is one of that paper's (a guide two papers share).
+    if (bar && bar.editorId === e.id && bar.task.paperId) {
+      const own = _stReadingFiles.find((f) => f.bucket.split('|')[1] === String(bar.task.paperId) && stWorkSamePath(f.abs, e.filePath));
+      if (own) return [own.bucket];
+    }
     const hits = [];
     const seen = new Set();
     for (const f of _stReadingFiles) {
@@ -12786,7 +12795,7 @@ function stReadingLook(token = stActivation()) {
   if (_stReadingTargets.length && !_stReadingClock) {
     _stReadingClock = work.createClock({
       showing: () => {
-        const on = _stReadingTargets.length > 0 && stWindowShown() && !stShownJust(_stSessionShownAt);
+        const on = _stReadingTargets.length > 0 && stWindowShown() && !stShownJust(_stSessionShownAt) && !stBarPausedOverReading();
         if (on) _stReadingShownAt = Date.now();
         return on;
       },
@@ -12798,6 +12807,20 @@ function stReadingLook(token = stActivation()) {
     _stReadingClock = null;
     clock.dispose();
   }
+}
+
+/** The session's bar began, ended, paused or went on: what was read so far is kept for where it was read, then the clock looks again. */
+function stReadingBarChanged(token = stActivation()) {
+  try { if (_stReadingClock) _stReadingClock.flush(); } catch { /* gone with the host */ }
+  stReadingLook(token);
+}
+
+/** A paused session's bar is over the PDF that shows: paused time is not reading. */
+function stBarPausedOverReading() {
+  const bar = stBarOver();
+  if (!bar || !bar.paused) return false;
+  const d = stBarEditorNow(bar);
+  return !!d && d.isShowing === true;
 }
 
 let _stChatClock = null;
@@ -18826,7 +18849,7 @@ function stTaskRows(ctx, o) {
       mins.setAttribute('data-st-key', `min:${t.id}`);
       sayMinutes(mins, r.minutes);
       if (startKind) {
-        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Open what "${t.title}" works on.`, command: 'study.home.openTask', args: [t.id] });
+        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Start a session on "${t.title}": its material opens with the timer over it.`, command: 'study.home.openTask', args: [t.id] });
         go.setAttribute('aria-label', `Start: ${t.title}`);
         go.setAttribute('data-st-key', `start:${t.id}`);
       }
@@ -23910,6 +23933,27 @@ async function stBarItemsNow(s) {
   return days.reduce((n, d) => n + stBarItems(reports, s.units, d, kind), 0);
 }
 
+/** The session running now, or null. */
+function stBarOver() {
+  return _stBar && !_stBar.ended ? _stBar : null;
+}
+
+/**
+ * Where the bar's own seconds are kept ('subjectId|paperId'), or '' when they
+ * are not: a task of a paper whose work nothing else measures. A reading of a
+ * paper's guide is counted by the reading clock, problems and cards by the
+ * tools that hold them.
+ */
+function stBarBucket(task, file, subjectId) {
+  return !file && !ST_BAR_ITEMS[task.kind] && Number(task.paperId) > 0 && Number(subjectId) > 0 ? `${Number(subjectId)}|${Number(task.paperId)}` : '';
+}
+
+/** The session's material is a paper's PDF, which the reading clock counts already. */
+function stBarReadByClock(s) {
+  const d = stBarEditorNow(s);
+  return !!d && d.typeId === 'parallx.editor.pdf' && !!d.filePath && _stReadingFiles.some((f) => stWorkSamePath(f.abs, d.filePath));
+}
+
 /** The descriptor of the session's editor now, or null when it is not open. */
 function stBarEditorNow(s) {
   return stBarEditors().find((e) => e && e.id === s.editorId) || null;
@@ -23948,7 +23992,7 @@ async function stBarSession(taskId, token = stActivation()) {
     if (!editor || !stIsCurrent(token)) return opened;
     const papers = plan ? await stRecPapers(plan.subjectId, { removed: true }) : [];
     if (_stBar || !stIsCurrent(token)) return opened; // another Start came in meanwhile: it has the bar
-    stBarBegin(task, editor, { file, units: stHomeUnitsOf(task, papers).map((u) => ({ name: u.name, also: u.also })) }, token);
+    stBarBegin(task, editor, { file, subjectId: plan ? plan.subjectId : 0, units: stHomeUnitsOf(task, papers).map((u) => ({ name: u.name, also: u.also })) }, token);
   } catch (err) {
     if (!stIsStopped(err)) console.warn('[Study] the Study bar could not be placed:', err && err.message);
   }
@@ -23956,7 +24000,7 @@ async function stBarSession(taskId, token = stActivation()) {
 }
 
 /** Put the bar over `editor` and start the clock. */
-function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stActivation()) {
+function stBarBegin(task, editor, { file = null, units = [], subjectId = 0 } = {}, token = stActivation()) {
   const bar = _api.editors.createEditorBar(editor.id, { label: `Study session: ${task.title}` });
   if (!bar) return null;
   const ui = _api.ui;
@@ -23979,6 +24023,9 @@ function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stAc
   s.els.stop = ui.createButton(el, { id: 'study.start.stop', label: 'Stop', icon: 'square', size: 'sm', title: 'End the session here. The task stays on its day.', command: 'study.start.stop' });
   s.els.done = ui.createButton(el, { id: 'study.start.done', label: 'Done', icon: 'check', size: 'sm', kind: 'primary', title: 'Tick the task with the time counted.', command: 'study.start.done' });
   _stBar = s;
+  const keep = stBarBucket(task, file, subjectId);
+  // The reading clock follows the session: this task's paper, and not while paused.
+  stReadingBarChanged(token);
 
   s.clock = _api.work.createClock({
     showing: () => {
@@ -23987,6 +24034,9 @@ function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stAc
       return !!d && d.isShowing === true;
     },
     onCount: (seconds) => { s.seconds = Math.max(0, s.seconds + seconds); stBarDraw(s); },
+    // Stop keeps the time too: the bar's seconds are the paper's work of the task's kind when nothing else measures it.
+    bucket: () => (keep && !stBarReadByClock(s) ? keep : ''),
+    credit: (credits) => { if (keep && stIsCurrent(token)) stWorkKeep(ST_REC_KIND_WORDS[task.kind] || 'Tasks', credits, token); },
   });
   if (typeof _api.work.createClockStatus === 'function') s.status = _api.work.createClockStatus(s.els.idle, s.clock);
 
@@ -24078,6 +24128,7 @@ async function stBarEnd(how, s = _stBar, { byItself = false } = {}) {
   const minutes = s.seconds / 60;
   stBarDispose(s);
   if (!stIsCurrent(s.token)) return null;
+  stReadingBarChanged(s.token);
   await stBarKeepPage(s);
   if (how !== 'done') return stRecTask(s.task.id);
   const was = await stRecTask(s.task.id);
@@ -24113,6 +24164,8 @@ function stBarPause(paused) {
   if (!s) return false;
   if (s.paused === paused) return true;
   try { s.clock.flush(); } catch { /* gone with the host */ }
+  // What was read up to here is kept before the reading clock stops or goes on with the bar.
+  try { if (_stReadingClock) _stReadingClock.flush(); } catch { /* gone with the host */ }
   s.paused = paused;
   stBarDraw(s);
   stSay(paused ? 'Timer paused.' : 'Timer counting again.');

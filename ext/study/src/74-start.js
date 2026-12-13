@@ -103,6 +103,27 @@ async function stBarItemsNow(s) {
   return days.reduce((n, d) => n + stBarItems(reports, s.units, d, kind), 0);
 }
 
+/** The session running now, or null. */
+function stBarOver() {
+  return _stBar && !_stBar.ended ? _stBar : null;
+}
+
+/**
+ * Where the bar's own seconds are kept ('subjectId|paperId'), or '' when they
+ * are not: a task of a paper whose work nothing else measures. A reading of a
+ * paper's guide is counted by the reading clock, problems and cards by the
+ * tools that hold them.
+ */
+function stBarBucket(task, file, subjectId) {
+  return !file && !ST_BAR_ITEMS[task.kind] && Number(task.paperId) > 0 && Number(subjectId) > 0 ? `${Number(subjectId)}|${Number(task.paperId)}` : '';
+}
+
+/** The session's material is a paper's PDF, which the reading clock counts already. */
+function stBarReadByClock(s) {
+  const d = stBarEditorNow(s);
+  return !!d && d.typeId === 'parallx.editor.pdf' && !!d.filePath && _stReadingFiles.some((f) => stWorkSamePath(f.abs, d.filePath));
+}
+
 /** The descriptor of the session's editor now, or null when it is not open. */
 function stBarEditorNow(s) {
   return stBarEditors().find((e) => e && e.id === s.editorId) || null;
@@ -141,7 +162,7 @@ async function stBarSession(taskId, token = stActivation()) {
     if (!editor || !stIsCurrent(token)) return opened;
     const papers = plan ? await stRecPapers(plan.subjectId, { removed: true }) : [];
     if (_stBar || !stIsCurrent(token)) return opened; // another Start came in meanwhile: it has the bar
-    stBarBegin(task, editor, { file, units: stHomeUnitsOf(task, papers).map((u) => ({ name: u.name, also: u.also })) }, token);
+    stBarBegin(task, editor, { file, subjectId: plan ? plan.subjectId : 0, units: stHomeUnitsOf(task, papers).map((u) => ({ name: u.name, also: u.also })) }, token);
   } catch (err) {
     if (!stIsStopped(err)) console.warn('[Study] the Study bar could not be placed:', err && err.message);
   }
@@ -149,7 +170,7 @@ async function stBarSession(taskId, token = stActivation()) {
 }
 
 /** Put the bar over `editor` and start the clock. */
-function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stActivation()) {
+function stBarBegin(task, editor, { file = null, units = [], subjectId = 0 } = {}, token = stActivation()) {
   const bar = _api.editors.createEditorBar(editor.id, { label: `Study session: ${task.title}` });
   if (!bar) return null;
   const ui = _api.ui;
@@ -172,6 +193,9 @@ function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stAc
   s.els.stop = ui.createButton(el, { id: 'study.start.stop', label: 'Stop', icon: 'square', size: 'sm', title: 'End the session here. The task stays on its day.', command: 'study.start.stop' });
   s.els.done = ui.createButton(el, { id: 'study.start.done', label: 'Done', icon: 'check', size: 'sm', kind: 'primary', title: 'Tick the task with the time counted.', command: 'study.start.done' });
   _stBar = s;
+  const keep = stBarBucket(task, file, subjectId);
+  // The reading clock follows the session: this task's paper, and not while paused.
+  stReadingBarChanged(token);
 
   s.clock = _api.work.createClock({
     showing: () => {
@@ -180,6 +204,9 @@ function stBarBegin(task, editor, { file = null, units = [] } = {}, token = stAc
       return !!d && d.isShowing === true;
     },
     onCount: (seconds) => { s.seconds = Math.max(0, s.seconds + seconds); stBarDraw(s); },
+    // Stop keeps the time too: the bar's seconds are the paper's work of the task's kind when nothing else measures it.
+    bucket: () => (keep && !stBarReadByClock(s) ? keep : ''),
+    credit: (credits) => { if (keep && stIsCurrent(token)) stWorkKeep(ST_REC_KIND_WORDS[task.kind] || 'Tasks', credits, token); },
   });
   if (typeof _api.work.createClockStatus === 'function') s.status = _api.work.createClockStatus(s.els.idle, s.clock);
 
@@ -271,6 +298,7 @@ async function stBarEnd(how, s = _stBar, { byItself = false } = {}) {
   const minutes = s.seconds / 60;
   stBarDispose(s);
   if (!stIsCurrent(s.token)) return null;
+  stReadingBarChanged(s.token);
   await stBarKeepPage(s);
   if (how !== 'done') return stRecTask(s.task.id);
   const was = await stRecTask(s.task.id);
@@ -306,6 +334,8 @@ function stBarPause(paused) {
   if (!s) return false;
   if (s.paused === paused) return true;
   try { s.clock.flush(); } catch { /* gone with the host */ }
+  // What was read up to here is kept before the reading clock stops or goes on with the bar.
+  try { if (_stReadingClock) _stReadingClock.flush(); } catch { /* gone with the host */ }
   s.paused = paused;
   stBarDraw(s);
   stSay(paused ? 'Timer paused.' : 'Timer counting again.');

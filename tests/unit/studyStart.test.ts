@@ -26,6 +26,7 @@ const NAMES = [
   '__testables', 'stSubjectsReset', 'stBarSession', 'stBarBegin', 'stBarEnd', 'stBarPause', 'stBarReset', 'stRecTask', 'stRecTaskUntick', '_stBar',
   'stBarClockWords', 'stBarReached', 'stBarCounted', 'stBarItems', 'stBarProgressWords', 'stBarTimerWords',
   'stRecTaskTick', 'stRecHoursThisWeek', 'stWorkSync', 'stActivation', 'stWorkReset',
+  'stBarBucket', 'stReadingTargets', 'stReadingFilesRead', 'stBarPausedOverReading',
 ];
 let live: Study | null = null;
 const disposables: { dispose(): void }[] = [];
@@ -399,5 +400,74 @@ describe('a ticked task and the tools\' own work of its kind', () => {
     await h.S.stRecTaskUntick(cards);
     await h.S.stWorkSync(h.S.stActivation());
     expect(log(h)).toEqual([['tool:cards.review', 'Cards', 25, 60], ['tool:drills.items', 'Problems', 15, 2]]);
+  });
+});
+
+describe('time counted once, and kept when nothing else measures it', () => {
+  const log = (h: any) => h.all('SELECT source, kind, paper_id, minutes FROM st_work_log WHERE day = ? ORDER BY source', TODAY).map((r: any) => [r.source, r.kind, Number(r.paper_id), Number(r.minutes)]);
+  const total = (h: any) => log(h).reduce((a: number, r: any[]) => a + r[3], 0);
+  const settle = async (h: any) => { await vi.advanceTimersByTimeAsync(600); await h.S.stWorkSync(h.S.stActivation()); };
+
+  it('keeps the bar\'s own seconds only for a paper\'s task that nothing else measures', async () => {
+    const h = await setup();
+    expect(h.S.stBarBucket({ kind: 'notes', paperId: 4 }, null, 2)).toBe('2|4');
+    expect(h.S.stBarBucket({ kind: 'read', paperId: 4 }, { id: 1, abs: '/ws/g.pdf' }, 2)).toBe(''); // the reading clock counts a guide
+    expect(h.S.stBarBucket({ kind: 'problems', paperId: 4 }, null, 2)).toBe(''); // the tool that holds them reports its own time
+    expect(h.S.stBarBucket({ kind: 'notes', paperId: 0 }, null, 2)).toBe('');
+    expect(h.S.stBarBucket({ kind: 'notes', paperId: 4 }, null, 0)).toBe('');
+  });
+
+  it('Stop on a notes task logs the time on its paper; a later Done adds only what is beyond it', async () => {
+    const h = await setup();
+    const notes = h.task('notes', 'Notes on Mack (1994)', 0, 0, 0, 20);
+    h.ed.list.push({ id: 'page', name: 'Notes', typeId: 'canvas', isActive: true, isShowing: true });
+    const begin = async () => { h.S.stBarBegin(await h.S.stRecTask(notes), { id: 'page' }, { subjectId: h.sid, units: [{ name: 'Mack (1994)', also: '' }] }); await vi.advanceTimersByTimeAsync(10); };
+    await begin();
+    await h.minutes(3);
+    await h.S.stBarEnd('stop');
+    await settle(h);
+    expect(h.tick(notes).done_at).toBe(0);
+    expect(log(h)).toEqual([['study:notes', 'Notes', h.mack, 3]]);
+
+    await begin();
+    await h.minutes(2);
+    await h.S.stBarEnd('done');
+    await settle(h);
+    // Five minutes of notes in all: two on the task's row, the three before it on the bar's own.
+    expect(log(h)).toEqual([['study:notes', 'Notes', h.mack, 3], ['study:tasks', 'Notes', h.mack, 2]]);
+    expect(total(h)).toBe(5);
+  });
+
+  it('a Read task tied to no paper takes its tick off the reading of the paper its title names', async () => {
+    const h = await setup();
+    const loose = h.task('read', 'Read Mack (1994), pages 1 to 6', 1, 6, 0, 10);
+    h.sql.prepare('UPDATE st_tasks SET paper_id = 0 WHERE id = ?').run(loose);
+    h.sql.prepare("INSERT INTO st_work_time (day, subject_id, unit_row, kind, seconds) VALUES (?, ?, ?, 'Reading', 240)").run(TODAY, h.sid, String(h.mack));
+    await settle(h);
+    expect(total(h)).toBe(4);
+    await h.S.stRecTaskTick(loose, { today: TODAY });
+    await settle(h);
+    expect(total(h)).toBe(10); // the larger of the two, not 14
+  });
+
+  it('a guide two papers share is read for the session\'s paper, and a paused bar over it is not reading', async () => {
+    const h = await setup();
+    const clark = Number(h.sql.prepare('INSERT INTO st_papers (subject_id, name, ord, guide_pages, created_at) VALUES (?, ?, 2, 20, ?)').run(h.sid, 'Clark (2003)', Date.now()).lastInsertRowid);
+    h.sql.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, page_id, label, pages, page_reached, ord) VALUES (?, ?, 'guide', 'Guides/Mack Guide.pdf', '', 'Shared Guide', 20, 0, 1)").run(h.sid, clark);
+    const onClark = h.task('read', 'Read Clark (2003), pages 1 to 6', 1, 6, 0, 30);
+    h.sql.prepare('UPDATE st_tasks SET paper_id = ? WHERE id = ?').run(clark, onClark);
+    h.ed.list.push({ id: h.pdfId, name: 'Mack Guide.pdf', typeId: 'parallx.editor.pdf', filePath: h.pdf, isActive: true, isShowing: true });
+    await h.S.stReadingFilesRead(h.S.stActivation());
+    // No session: the first paper with the file, as before.
+    expect(h.S.stReadingTargets()).toEqual([`${h.sid}|${h.mack}`]);
+    h.S.stBarBegin(await h.S.stRecTask(onClark), { id: h.pdfId }, { file: { id: 0, abs: h.pdf }, subjectId: h.sid });
+    expect(h.S.stReadingTargets()).toEqual([`${h.sid}|${clark}`]);
+    expect(h.S.stBarPausedOverReading()).toBe(false);
+    h.S.stBarPause(true);
+    expect(h.S.stBarPausedOverReading()).toBe(true);
+    h.S.stBarPause(false);
+    expect(h.S.stBarPausedOverReading()).toBe(false);
+    await h.S.stBarEnd('stop');
+    expect(h.S.stReadingTargets()).toEqual([`${h.sid}|${h.mack}`]);
   });
 });
