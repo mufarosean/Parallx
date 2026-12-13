@@ -1855,16 +1855,18 @@ async function renderResults(host, route, ctx) {
   left.appendChild(under);
   top.appendChild(left);
   const acts = el('div', 'st-res__acts');
+  const sent = await stMissedSent(session.id);
   if (taker) {
     const sendBtn = _api.ui.createButton(acts, { id: 'study.results.sendMissed',
-      label: `Send Missed to ${taker.label}`, icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0,
-      title: marking ? 'Offered once every answer is marked.' : cardCount ? 'One card per missed concept, with the anchor as its source.' : 'Nothing missed this session.',
+      label: `Send Missed to ${taker.label}`, icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0 || sent,
+      title: marking ? 'Offered once every answer is marked.' : sent ? `Already sent to ${taker.label}.` : cardCount ? 'One card per missed concept, with the anchor as its source.' : 'Nothing missed this session.',
       onClick: async () => {
         sendBtn.disabled = true;
         try {
           const r = await stSendMissed(session, { items: drawItems });
           const n = r && typeof r.count === 'number' ? r.count : 0;
-          await _api.window.showInformationMessage(`${n} ${n === 1 ? 'card' : 'cards'} sent to ${(r && r.label) || taker.label}.`);
+          sendBtn.title = `Already sent to ${(r && r.label) || taker.label}.`;
+          await _api.window.showInformationMessage(r && r.already ? `Already sent to ${r.label || taker.label}.` : `${n} ${n === 1 ? 'card' : 'cards'} sent to ${(r && r.label) || taker.label}.`);
         } catch (err) {
           sendBtn.disabled = false;
           try { await _api.window.showErrorMessage(`Could not send: ${stSentence(stErrText(err))}`); } catch { /* noop */ }

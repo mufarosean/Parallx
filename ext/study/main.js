@@ -17487,16 +17487,18 @@ async function renderResults(host, route, ctx) {
   left.appendChild(under);
   top.appendChild(left);
   const acts = el('div', 'st-res__acts');
+  const sent = await stMissedSent(session.id);
   if (taker) {
     const sendBtn = _api.ui.createButton(acts, { id: 'study.results.sendMissed',
-      label: `Send Missed to ${taker.label}`, icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0,
-      title: marking ? 'Offered once every answer is marked.' : cardCount ? 'One card per missed concept, with the anchor as its source.' : 'Nothing missed this session.',
+      label: `Send Missed to ${taker.label}`, icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0 || sent,
+      title: marking ? 'Offered once every answer is marked.' : sent ? `Already sent to ${taker.label}.` : cardCount ? 'One card per missed concept, with the anchor as its source.' : 'Nothing missed this session.',
       onClick: async () => {
         sendBtn.disabled = true;
         try {
           const r = await stSendMissed(session, { items: drawItems });
           const n = r && typeof r.count === 'number' ? r.count : 0;
-          await _api.window.showInformationMessage(`${n} ${n === 1 ? 'card' : 'cards'} sent to ${(r && r.label) || taker.label}.`);
+          sendBtn.title = `Already sent to ${(r && r.label) || taker.label}.`;
+          await _api.window.showInformationMessage(r && r.already ? `Already sent to ${r.label || taker.label}.` : `${n} ${n === 1 ? 'card' : 'cards'} sent to ${(r && r.label) || taker.label}.`);
         } catch (err) {
           sendBtn.disabled = false;
           try { await _api.window.showErrorMessage(`Could not send: ${stSentence(stErrText(err))}`); } catch { /* noop */ }
@@ -22736,20 +22738,6 @@ async function stMissedCardGroups(session, items = null) {
   return stCardsForMissed(summary, concepts, questions, materials, banks);
 }
 
-/** Send the missed cards of the draw shown (`items`, default the last draw) to the tool that takes cards. Returns { count, label } (what it said it took, and its name). */
-async function stSendMissed(session, { items = null } = {}) {
-  const s = session && typeof session === 'object' ? session : await stGetSession(Number(session));
-  const taker = stCardsTaker();
-  if (!s || !taker) return { count: 0, label: taker ? taker.label : '' };
-  const groups = await stMissedCardGroups(s, items);
-  let count = 0;
-  for (const g of groups) {
-    const took = Number(await taker.provider.addItems(g.deckName, g.cards.map(stCardItem)));
-    count += Number.isFinite(took) && took >= 0 ? took : g.cards.length;
-  }
-  return { count, label: taker.label };
-}
-
 /** A card rated in Flashcards lowers its concept's mastery here (tag study:c:<id>, or study:q:<id>). */
 function registerRatingListener(context, token = stActivation()) {
   if (typeof document === 'undefined' || !document.addEventListener) return;
@@ -23579,6 +23567,43 @@ function registerCalendar(context, attempt = 0, token = stActivation()) {
     .catch(() => {
       if (attempt < 5 && live()) stRetryLater(() => registerCalendar(context, attempt + 1, token), 2000, token);
     });
+}
+
+// Sending a session's missed concepts as cards, once for each draw.
+//
+// The session remembers which draw went (st_sessions.sent_draw: the draw's
+// number plus one, 0 when none), so a results screen drawn again, by its tab
+// reopened or by the card tool turned off and on, cannot send the same cards
+// twice. A Refresh makes a new draw, whose misses go in their turn.
+
+/** True when the session's current draw already had its misses sent as cards. */
+async function stMissedSent(sessionId) {
+  const row = await db.get('SELECT sent_draw, refreshes FROM st_sessions WHERE id = ?', [Number(sessionId) || 0]);
+  const sent = Number(row && row.sent_draw) || 0;
+  return sent > 0 && sent === (Number(row.refreshes) || 0) + 1;
+}
+
+/**
+ * Send the missed cards of the draw shown (`items`, default the last draw) to
+ * the tool that takes cards. Returns { count, label } (what it said it took,
+ * and its name), with `already` true and nothing sent when this draw went before.
+ */
+async function stSendMissed(session, { items = null } = {}) {
+  const s = session && typeof session === 'object' ? session : await stGetSession(Number(session));
+  const taker = stCardsTaker();
+  if (!s || !taker) return { count: 0, label: taker ? taker.label : '' };
+  if (await stMissedSent(s.id)) return { count: 0, label: taker.label, already: true };
+  const groups = await stMissedCardGroups(s, items);
+  let count = 0;
+  for (const g of groups) {
+    const took = Number(await taker.provider.addItems(g.deckName, g.cards.map(stCardItem)));
+    count += Number.isFinite(took) && took >= 0 ? took : g.cards.length;
+  }
+  if (groups.length) {
+    await db.run('UPDATE st_sessions SET sent_draw = refreshes + 1 WHERE id = ?', [Number(s.id)]);
+    _emitDataChanged();
+  }
+  return { count, label: taker.label };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

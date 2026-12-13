@@ -344,7 +344,7 @@ interface Env {
   calls: AnyRec; lmCalls: AnyRec[]; settings: AnyRec;
   editors: AnyRec; views: Map<string, AnyRec>; commandHandlers: Map<string, (...a: any[]) => any>;
   tools: Map<string, AnyRec>; widgets: AnyRec[]; links: AnyRec[]; selectionHandlers: AnyRec[];
-  flashcardsOn: boolean;
+  flashcardsOn: boolean; progressListeners: Set<() => void>;
   pick: (items: AnyRec[], opts: AnyRec) => AnyRec | undefined;
   confirm: boolean;
   hold: { kind: string; reached: boolean; release: () => void; promise: Promise<void> } | null;
@@ -380,6 +380,7 @@ function makeEnv(): Env {
   const views = new Map<string, AnyRec>();
   const tools = new Map<string, AnyRec>();
   const widgets: AnyRec[] = [];
+  const progressListeners = new Set<() => void>();
   const links: AnyRec[] = [];
   const selectionHandlers: AnyRec[] = [];
 
@@ -604,7 +605,7 @@ function makeEnv(): Env {
                 groups: async () => [], onDidChange: () => ({ dispose() {} }),
                 addItems: async (into: string, items: AnyRec[]) => { calls.addCards.push({ deckName: into, cards: items.map((i) => ({ ...i, front: i.prompt, back: i.answer })) }); return items.length; },
               }] : []),
-              onDidChange: () => ({ dispose() {} }),
+              onDidChange: (fn: () => void) => { progressListeners.add(fn); return { dispose() { progressListeners.delete(fn); } }; },
               register: () => ({ dispose() {} }),
             };
           default: break;
@@ -694,7 +695,7 @@ function makeEnv(): Env {
 
   Object.assign(env, {
     api, context: { subscriptions: [] as AnyRec[] }, db, calls, lmCalls, settings, editors, views, commandHandlers,
-    tools, widgets, links, selectionHandlers, flashcardsOn: true, pick: (items: AnyRec[]) => items[0], confirm: true, hold: null, unusable: false, loops: 0, prose: {}, noModels: false,
+    tools, widgets, links, selectionHandlers, flashcardsOn: true, progressListeners, pick: (items: AnyRec[]) => items[0], confirm: true, hold: null, unusable: false, loops: 0, prose: {}, noModels: false,
     listGate: null, listCalls: 0,
     fireProviders: () => { for (const fn of [...providerListeners]) fn(); },
     providerListenerCount: () => providerListeners.size,
@@ -1660,6 +1661,21 @@ describe('Study end to end', { timeout: 60_000 }, () => {
       expect(c.front).toContain(row.title);
     }
     await waitFor(() => env.calls.info.includes(`${missedConcepts.length} ${missedConcepts.length === 1 ? 'card' : 'cards'} sent to Flashcards.`), 'the confirmation');
+
+    // Sent once: the session remembers the draw, so a results screen drawn again (the card tool turned
+    // off and on) offers no second send, and a send asked for some other way adds nothing.
+    expect(one('SELECT sent_draw FROM st_sessions WHERE id = ?', sessionId).sent_draw).toBe(1);
+    env.flashcardsOn = false;
+    for (const fn of [...env.progressListeners]) fn();
+    await waitFor(() => q(h, '.st-res') && !btn(h, 'Send Missed to Flashcards'), 'the button gone with the tool');
+    env.flashcardsOn = true;
+    for (const fn of [...env.progressListeners]) fn();
+    const again = await waitFor(() => btn(h, 'Send Missed to Flashcards'), 'the button back with the tool');
+    expect(again).not.toBe(send);
+    expect(again.disabled).toBe(true);
+    expect(again.title).toBe('Already sent to Flashcards.');
+    expect(await T.stSendMissed(sessionId)).toMatchObject({ count: 0, already: true });
+    expect(env.calls.addCards.length).toBe(1);
 
     // A card rated Again in Flashcards halves that concept's mastery.
     const target = all('SELECT * FROM st_concepts WHERE id IN (' + missedConcepts.join(',') + ') ORDER BY mastery DESC')[0];

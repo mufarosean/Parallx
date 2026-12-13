@@ -546,20 +546,6 @@ async function stMissedCardGroups(session, items = null) {
   return stCardsForMissed(summary, concepts, questions, materials, banks);
 }
 
-/** Send the missed cards of the draw shown (`items`, default the last draw) to the tool that takes cards. Returns { count, label } (what it said it took, and its name). */
-async function stSendMissed(session, { items = null } = {}) {
-  const s = session && typeof session === 'object' ? session : await stGetSession(Number(session));
-  const taker = stCardsTaker();
-  if (!s || !taker) return { count: 0, label: taker ? taker.label : '' };
-  const groups = await stMissedCardGroups(s, items);
-  let count = 0;
-  for (const g of groups) {
-    const took = Number(await taker.provider.addItems(g.deckName, g.cards.map(stCardItem)));
-    count += Number.isFinite(took) && took >= 0 ? took : g.cards.length;
-  }
-  return { count, label: taker.label };
-}
-
 /** A card rated in Flashcards lowers its concept's mastery here (tag study:c:<id>, or study:q:<id>). */
 function registerRatingListener(context, token = stActivation()) {
   if (typeof document === 'undefined' || !document.addEventListener) return;

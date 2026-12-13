@@ -1246,7 +1246,7 @@ export interface ProgressProvider {
   readonly newLabel?: string;
   /** Take new items another tool made into a collection of yours named `into` (made when missing); resolve how many were taken. Handed only to a provider that names their kind in `workKinds`. */
   addItems?(into: string, items: readonly { readonly prompt: string; readonly answer: string; readonly tags?: readonly string[]; readonly [more: string]: unknown }[]): Promise<number>;
-  /** Where `addItems` puts them, as a person reads it after "to": "Flashcards". */
+  /** Where `addItems` puts them, as a person reads it after "to": "My Decks". */
   readonly addLabel?: string;
 }
 
