@@ -110,6 +110,13 @@ export interface IProgressProvider {
    * it. Turned off, the provider goes and so does the reader's action.
    */
   addItems?(into: string, items: readonly IProgressNewItem[]): Promise<number>;
+  /**
+   * The series of quizzes it has made (a provider with 'quiz' in
+   * `workKinds`): how many there are and how many items one holds; null when
+   * it has made none. A reader lays that many on its days and opens the k-th
+   * with `openWork({ what: 'quiz', index: k, of })`.
+   */
+  series?(): Promise<IProgressSeries | null>;
   /** Where `addItems` puts them, as a person reads it after "to": "My Decks". A reader names its action with it. */
   readonly addLabel?: string;
 }
@@ -124,6 +131,12 @@ export interface IProgressNewItem {
   readonly answer: string;
   readonly tags?: readonly string[];
   readonly [more: string]: unknown;
+}
+
+/** A series of quizzes a tool made: how many, and how many items one of them holds. */
+export interface IProgressSeries {
+  readonly of: number;
+  readonly items: number;
 }
 
 /** A thing a tool keeps for some of its groups, opened by `openWork({ what: 'saved', id })`. */

@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { computeInsights, progressByPaper } from '../../src/built-in/worksheet/progressInsights.js';
-import { worksheetProgressGroups, worksheetProgressIds, worksheetProgressProvider, worksheetWorkIds, worksheetSeriesQuiz } from '../../src/built-in/worksheet/progressProvider.js';
+import { worksheetProgressGroups, worksheetProgressIds, worksheetProgressProvider, worksheetWorkIds, worksheetSeriesQuiz, worksheetSeriesOf } from '../../src/built-in/worksheet/progressProvider.js';
 import { registerProgressProvider, listProgressProviders, progressCounts } from '../../src/services/progressProviders.js';
 
 const item = (id: number, paper: string, attemptState: string, extra: Partial<{ source: string; kind: string }> = {}) => ({
@@ -146,6 +146,20 @@ describe('openWork: a study plan\'s task opened in Worksheets', () => {
     expect(worksheetSeriesQuiz(quizzes, { what: 'quiz', index: 3, of: 12 })).toBe('a');
     expect(worksheetSeriesQuiz(quizzes, { what: 'quiz', index: 4, of: 15 })).toBe('');
     expect(worksheetSeriesQuiz(quizzes, { what: 'quiz' })).toBe('');
+  });
+  it('says how big the series it made is: the fullest one, and how many problems a quiz of it holds', async () => {
+    expect(worksheetSeriesOf([])).toBeNull();
+    expect(worksheetSeriesOf([{ id: 'c', name: 'My quiz', itemIds: [1, 2] }])).toBeNull();
+    const quizzes = [
+      { id: 'a', name: 'Coverage 3 of 10', itemIds: [1, 2, 3] },
+      { id: 'b', name: 'Coverage 1 of 4', itemIds: [1, 2, 3, 4, 5, 6] }, { id: 'd', name: 'Coverage 2 of 4', itemIds: [7, 8, 9, 10, 11, 12] },
+      { id: 'e', name: 'Coverage 3 of 4', itemIds: [1, 7] }, { id: 'f', name: 'Coverage 4 of 4', itemIds: [2, 8, 3, 9, 4, 10] },
+    ];
+    expect(worksheetSeriesOf(quizzes)).toEqual({ of: 4, items: 6 });
+    const p = worksheetProgressProvider({ listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {}, listQuizzes: async () => quizzes });
+    expect(await p.series!()).toEqual({ of: 4, items: 6 });
+    const none = worksheetProgressProvider({ listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {} });
+    expect(await none.series!()).toBeNull();
   });
   it('starts the problems as a quiz under the task\'s words, and says no to work that is not its own', async () => {
     const started: Array<[number[], string]> = [];

@@ -1248,6 +1248,8 @@ export interface ProgressProvider {
   addItems?(into: string, items: readonly { readonly prompt: string; readonly answer: string; readonly tags?: readonly string[]; readonly [more: string]: unknown }[]): Promise<number>;
   /** Where `addItems` puts them, as a person reads it after "to": "My Decks". */
   readonly addLabel?: string;
+  /** The series of quizzes you made ('quiz' in `workKinds`): how many, and how many items one holds; null when none. A reader lays that many on its days and opens the k-th with `openWork({ what: 'quiz', index: k, of })`. */
+  series?(): Promise<{ readonly of: number; readonly items: number } | null>;
 }
 
 /** One group of a provider's items with its counts; the rest is `total` minus the three. */

@@ -188,6 +188,28 @@ describe('New Plan', () => {
     expect(stNewPlanPhases(plan({ studyDays: {} }), { pages: 10 })).toEqual([]);
   });
 
+  it('gives a series of quizzes a tool holds its own phase, second to last, one quiz to a day', () => {
+    const units = [{ id: 11, name: 'Mack (1994)', pages: 30, problems: 12, hard: 2 }];
+    // No tool holds quizzes: nothing of them in the counts or the plan.
+    expect(stNewPlanCounts({ units, exams: ['Fall 2019'], quizzes: null }).quizzes).toBeUndefined();
+    // Quizzes are made of problems: a subject with none gets no quizzes.
+    expect(stNewPlanCounts({ units: [{ pages: 10 }], exams: [], quizzes: { of: 15, items: 0 } }).quizzes).toBeUndefined();
+    const counts = stNewPlanCounts({ units, exams: ['Fall 2019'], quizzes: { of: 4, items: 6 } });
+    expect(counts.quizzes).toBe(4);
+    const p = plan();
+    const phases = stNewPlanPhases(p, counts);
+    expect(phases.map((x: any) => x.work)).toEqual(['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Quizzes', 'Practice Exams']);
+    expect(phases[5]).toMatchObject({ name: 'Coverage quizzes', items: 4 });
+    const tasks = stNewPlanTasks(p, phases, { units, exams: ['Fall 2019'] });
+    const quizzes = tasks.filter((t: any) => t.kind === 'quiz');
+    expect(quizzes.map((t: any) => t.title)).toEqual(['Coverage quiz 1 of 4', 'Coverage quiz 2 of 4', 'Coverage quiz 3 of 4', 'Coverage quiz 4 of 4']);
+    expect(quizzes.every((t: any) => t.phase === 5 && t.date >= phases[5].start && t.date <= phases[5].end)).toBe(true);
+    // A bigger quiz is given more of the plan: six problems at ten minutes against sixty.
+    const len = (x: any) => new Date(x.end).getTime() - new Date(x.start).getTime();
+    const big = stNewPlanPhases(p, stNewPlanCounts({ units, exams: ['Fall 2019'], quizzes: { of: 4, items: 30 } }));
+    expect(len(big[5])).toBeGreaterThan(len(phases[5]));
+  });
+
   it('lays each paper\'s pages on the days with hours once, in order, and shares a day\'s hours among its tasks', () => {
     const p = plan({ exam: '2027-01-18' });
     const units = [{ id: 11, name: 'Mack (1994)', pages: 30 }, { id: 12, name: 'Venter (1998)', pages: 7 }];

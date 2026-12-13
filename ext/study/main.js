@@ -3744,8 +3744,9 @@ function stNewPlanDroppedWords(names) {
 /**
  * What each kind of work is called as a phase and the minutes an item of it
  * takes to begin with: the guides' pages read, then noted; the problems
- * worked, then all of them again mixed, then the hard ones; the practice
- * exams, one sitting each.
+ * worked, then all of them again mixed, then the hard ones; the quizzes of a
+ * series a tool holds (a quiz of known size takes its problems' minutes);
+ * the practice exams, one sitting each.
  */
 const ST_NEW_PLAN_WORKS = [
   { work: 'Read', name: 'Read the guides', of: 'pages', minutes: 6 },
@@ -3753,15 +3754,24 @@ const ST_NEW_PLAN_WORKS = [
   { work: 'Problems', name: 'Problems', of: 'problems', minutes: 15 },
   { work: 'Mixed', name: 'Every problem, mixed', of: 'problems', minutes: 10 },
   { work: 'Hard Ones', name: 'The hard ones', of: 'hard', minutes: 15 },
+  { work: 'Quizzes', name: 'Coverage quizzes', of: 'quizzes', minutes: 60 },
   { work: 'Practice Exams', name: 'Practice exams', of: 'exams', minutes: 240 },
 ];
+/** The minutes a problem in a quiz takes to begin with (as one worked again, mixed). */
+const ST_NEW_PLAN_QUIZ_ITEM_MIN = 10;
 
-/** What a subject holds to plan: { pages, problems, hard, exams } from its papers ([{ pages, problems, hard }]) and practice exams ([names]). */
-function stNewPlanCounts({ units = [], exams = [] } = {}) {
+/**
+ * What a subject holds to plan: { pages, problems, hard, exams } from its
+ * papers ([{ pages, problems, hard }]) and practice exams ([names]); and,
+ * when a tool holds a series of quizzes ({ of, items }) and there are
+ * problems to make them of, { quizzes (how many), quizItems (in each) }.
+ */
+function stNewPlanCounts({ units = [], exams = [], quizzes = null } = {}) {
   const sum = (k) => units.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
   const problems = sum('problems');
   // The hard ones are those he rates hard; before he has rated, a quarter of the problems stands for them.
-  return { pages: sum('pages'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length };
+  const n = quizzes && problems ? Math.max(0, Math.floor(Number(quizzes.of) || 0)) : 0;
+  return { pages: sum('pages'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length, ...(n ? { quizzes: n, quizItems: Math.max(0, Math.floor(Number(quizzes.items) || 0)) } : {}) };
 }
 
 /** The days of a plan that have hours, in order: [{ date, hours }]. */
@@ -3813,7 +3823,7 @@ function stNewPlanPhases(plan, counts) {
   const days = stNewPlanStudyDays(plan);
   if (!days.length) return [];
   const last = stPlanAddDays(plan.exam, -1);
-  const want = ST_NEW_PLAN_WORKS.filter((p) => ((counts || {})[p.of] || 0) > 0).map((p) => ({ name: p.name, work: p.work, items: counts[p.of], minutes: p.minutes }));
+  const want = ST_NEW_PLAN_WORKS.filter((p) => ((counts || {})[p.of] || 0) > 0).map((p) => ({ name: p.name, work: p.work, items: counts[p.of], minutes: p.of === 'quizzes' && counts.quizItems ? counts.quizItems * ST_NEW_PLAN_QUIZ_ITEM_MIN : p.minutes }));
   if (!want.length) return [{ name: 'Study', work: '', items: 0, start: plan.start, end: last }];
   const runs = stPlanRunsByShare(days, want.map((p) => (p.items * p.minutes) / 60)).map((r, i) => ({ name: want[i].name, work: want[i].work, items: want[i].items, first: days[r.from].date }));
   return runs.map((r, i) => ({ name: r.name, work: r.work, items: r.items, start: i === 0 ? plan.start : r.first, end: i === runs.length - 1 ? last : stPlanAddDays(runs[i + 1].first, -1) }));
@@ -20355,7 +20365,9 @@ const stNewPlanAskClose = () => { const ask = _stNewPlanAsk; _stNewPlanAsk = nul
  * units: [{ id, name, pages, problems, hard }] (its papers in their order: a
  * guide's pages as the paper has them, else as its guide file says, else
  * counted from the PDF; the problems a tool holds for the paper and the ones
- * rated poor), exams: [the practice exams' names] }.
+ * rated poor), exams: [the practice exams' names], quizzes: the series of
+ * quizzes a tool that is on holds ({ of, items }; 15 of unknown size when it
+ * has made none yet), null when no tool holds quizzes }.
  */
 async function stNewPlanMaterial(subjectId) {
   const papers = await stRecPapers(subjectId);
@@ -20378,7 +20390,17 @@ async function stNewPlanMaterial(subjectId) {
     units.push({ id: p.id, name: p.name, pages, problems, hard });
   }
   const exams = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
-  return { units, exams };
+  return { units, exams, quizzes: await stQuizSeries() };
+}
+
+/** The series of quizzes a tool that is on holds: { of, items }, 15 of unknown size when it has made none; null when no tool holds quizzes. */
+async function stQuizSeries() {
+  const provider = stProgressListed().find((p) => stProgressHolds(p, 'quiz'));
+  if (!provider) return null;
+  let made = null;
+  try { made = typeof provider.series === 'function' ? await provider.series() : null; } catch { made = null; }
+  const of = Math.floor(Number(made && made.of) || 0);
+  return of > 0 ? { of, items: Math.max(0, Math.floor(Number(made.items) || 0)) } : { of: ST_PLAN_QUIZZES, items: 0 };
 }
 
 /**

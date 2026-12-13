@@ -7,7 +7,7 @@
 // so the two can never disagree. The mapping is pure and tested in
 // tests/unit/worksheetProgressProvider.test.ts.
 
-import type { IProgressGroup, IProgressProvider, IProgressSaved, IProgressWork, ProgressState, ProgressWords } from '../../services/progressProviders.js';
+import type { IProgressGroup, IProgressProvider, IProgressSaved, IProgressSeries, IProgressWork, ProgressState, ProgressWords } from '../../services/progressProviders.js';
 import { isWorkbookProblem, progressByPaper, type InsightItem } from './progressInsights.js';
 import { normalizeRating, paperLabel } from './problemImport.js';
 import { recipeKey } from './recipes.js';
@@ -83,6 +83,7 @@ export function worksheetProgressProvider(deps: {
       if (!deps.listQuizzes) return [];
       return worksheetSavedQuizzes(await deps.listQuizzes(), await deps.listItems(), groups);
     },
+    async series() { return deps.listQuizzes ? worksheetSeriesOf(await deps.listQuizzes()) : null; },
     async openWork(work) {
       if (work.what === 'saved') {
         if (!deps.listQuizzes || !deps.openSavedQuiz || !work.id) return false;
@@ -226,6 +227,20 @@ export function worksheetWorkIds(items: readonly InsightItem[], work: IProgressW
     return pool.slice(0, work.count);
   }
   return ids;
+}
+
+/** The series of coverage quizzes saved ("Coverage k of N"): the fullest one (the first listed when two are as full), its N and the most problems one of its quizzes holds; null when there is none. Pure. */
+export function worksheetSeriesOf(quizzes: readonly { name: string; itemIds?: readonly number[]; id?: string }[]): IProgressSeries | null {
+  const by = new Map<number, { n: number; items: number }>();
+  for (const q of quizzes) {
+    const m = /^Coverage (\d+) of (\d+)$/.exec(q.name);
+    if (!m) continue;
+    const s = by.get(Number(m[2])) ?? { n: 0, items: 0 };
+    by.set(Number(m[2]), { n: s.n + 1, items: Math.max(s.items, q.itemIds?.length ?? 0) });
+  }
+  let best: IProgressSeries | null = null; let most = 0;
+  for (const [of, s] of by) if (s.n > most) { most = s.n; best = { of, items: s.items }; }
+  return best;
 }
 
 /** The saved quiz that is the index-th of a series ("Coverage k of N"): that k of a series of N first, else that k of the latest series made. Pure. */

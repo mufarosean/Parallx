@@ -724,6 +724,8 @@ A reader's door on one of its things (Study's paper, on Papers and on Home) is a
 
 A provider may also take new items another tool made: `async addItems(into, items)` puts them in a collection of yours named `into` (a deck; made when it is missing) and resolves how many were taken, and `addLabel` is where they go as a person reads it after "to" ("Flashcards"). Each item is `{ prompt, answer, tags?, ...whatever else the sender knows }`; take what you understand and leave the rest. A reader hands items only to a provider that names their kind in `workKinds` (Study's Send Missed goes to the first provider with `addItems` and `'cards'`, and is named with its `addLabel`), so neither tool names the other, and the action goes when your provider goes. In the same way a reader offers a kind of planned work only while some provider names it: Study offers Quizzes while a provider has `'quiz'` in `workKinds`.
 
+A provider with `'quiz'` in `workKinds` may say how big the series it made is: `async series()` resolves `{ of, items }` (how many quizzes, and how many items one holds) or `null` when it has made none. A tool that plans lays that many on its days, and opens the k-th with `openWork({ what: 'quiz', index: k, of })`.
+
 ### 4.11c2 Calendar sources (a core seam, through a command)
 
 The person's calendar, offered to any tool that plans days, with neither side

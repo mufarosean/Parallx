@@ -26,7 +26,9 @@ const stNewPlanAskClose = () => { const ask = _stNewPlanAsk; _stNewPlanAsk = nul
  * units: [{ id, name, pages, problems, hard }] (its papers in their order: a
  * guide's pages as the paper has them, else as its guide file says, else
  * counted from the PDF; the problems a tool holds for the paper and the ones
- * rated poor), exams: [the practice exams' names] }.
+ * rated poor), exams: [the practice exams' names], quizzes: the series of
+ * quizzes a tool that is on holds ({ of, items }; 15 of unknown size when it
+ * has made none yet), null when no tool holds quizzes }.
  */
 async function stNewPlanMaterial(subjectId) {
   const papers = await stRecPapers(subjectId);
@@ -49,7 +51,17 @@ async function stNewPlanMaterial(subjectId) {
     units.push({ id: p.id, name: p.name, pages, problems, hard });
   }
   const exams = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
-  return { units, exams };
+  return { units, exams, quizzes: await stQuizSeries() };
+}
+
+/** The series of quizzes a tool that is on holds: { of, items }, 15 of unknown size when it has made none; null when no tool holds quizzes. */
+async function stQuizSeries() {
+  const provider = stProgressListed().find((p) => stProgressHolds(p, 'quiz'));
+  if (!provider) return null;
+  let made = null;
+  try { made = typeof provider.series === 'function' ? await provider.series() : null; } catch { made = null; }
+  const of = Math.floor(Number(made && made.of) || 0);
+  return of > 0 ? { of, items: Math.max(0, Math.floor(Number(made.items) || 0)) } : { of: ST_PLAN_QUIZZES, items: 0 };
 }
 
 /**
