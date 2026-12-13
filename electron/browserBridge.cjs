@@ -802,7 +802,7 @@ function setupBrowserBridge(ipcMain, opts) {
       const rec = views.get(tabId);
       if (!rec || rec.wc.isDestroyed()) return false;
       rec.bounds = b && b.width > 0 && b.height > 0 ? { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) } : null;
-      rec.visible = !!(b && b.visible); rec.parked = !!(b && b.parked);
+      rec.visible = !!(b && b.visible); rec.parked = !!(b && b.parked); rec.keys = !!(b && b.keys);
       applyBounds(rec); fsc.parkedChanged(rec);
       return true;
     },

@@ -88,6 +88,20 @@ describe('what floats over a page that fills the window', () => {
     expect(w.covered()).toBe(true);
   });
 
+  it('a toast showing when the page went full screen does not hide the ones that come after it', () => {
+    const holder = el(document.body, { left: 12, top: 700, width: 380, height: 260 });
+    fixed.add(holder);
+    const first = el(holder, { left: 12, top: 900, width: 380, height: 60 }, { role: 'status' });
+    stack.unshift(first);
+    const w = watch(); w.begin();
+    expect(w.covered()).toBe(false);
+    const second = el(holder, { left: 12, top: 830, width: 380, height: 60 }, { role: 'status' });
+    stack.unshift(second);
+    expect(w.covered()).toBe(true);
+    second.remove();
+    expect(w.covered()).toBe(false);
+  });
+
   it('the pane\'s own picture is not a float, and the watch ends with full screen', () => {
     const picture = el(document.body, { left: 0, top: 0, width: 1600, height: 1000 });
     const w = watch((e) => e === picture); w.begin();

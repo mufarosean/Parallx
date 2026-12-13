@@ -733,6 +733,18 @@ function createPagePane(container, input, opts = {}) {
   }
   let lastRectKey = '';
   let insets = { left: 0, top: 0, right: 0, bottom: 0 };
+  // Whether the workbench wants the keyboard from a full-screen page that is out of sight: its focus has moved
+  // since the page went (the palette's input), which a toast never does. Still true once the page is back if he
+  // has gone on to another control, so the keyboard is not pulled from it.
+  let focusAtPark; // undefined while the page is in sight
+  function wantsKeys(parked) {
+    if (!pane.fsMode) { focusAtPark = undefined; return false; }
+    const now = document.activeElement;
+    if (parked && focusAtPark === undefined) focusAtPark = now;
+    const moved = focusAtPark !== undefined && !!now && now !== focusAtPark && now !== document.body && !content.contains(now);
+    if (!parked) focusAtPark = undefined;
+    return moved;
+  }
   function tick() {
     if (pane.disposed) return;
     rafId = requestAnimationFrame(tick);
@@ -746,9 +758,9 @@ function createPagePane(container, input, opts = {}) {
     pane.wasWanted = wantsView;
     if (wantsView && pane.overlays === 0 && !pane.covered && isOver(r)) { pane.covered = true; void overlayOpen(); }
     else if (pane.covered && pane.overlays > 0 && (!wantsView || !isOver(r))) { pane.covered = false; overlayClose(); }
-    const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible: wantsView, parked: pane.overlays > 0 };
+    const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible: wantsView, parked: pane.overlays > 0, keys: wantsKeys(pane.overlays > 0) };
     pane.viewRect = { x: b.x - r.left, y: b.y - r.top, width: b.width, height: b.height };
-    const key = `${b.x},${b.y},${b.width},${b.height},${b.visible},${b.parked}`;
+    const key = `${b.x},${b.y},${b.width},${b.height},${b.visible},${b.parked},${b.keys}`;
     if (key === lastBounds) return;
     lastBounds = key;
     V('bounds', pane.tabId, b).catch(() => {});

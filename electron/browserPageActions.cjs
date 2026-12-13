@@ -40,7 +40,7 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
     setTimeout(() => { if (rec.earlyShot === early) rec.earlyShot = null; }, 1500);
   }
   async function snapshot(rec) {
-    if (!rec.attached) return null;
+    if (!rec.attached && !(rec.parked && rec.added)) return null; // out of sight for something over it, the view is still in the window and painting
     const early = rec.earlyShot; rec.earlyShot = null;
     return (early && Date.now() - early.at < 1000 && await early.shot) || capture(rec);
   }

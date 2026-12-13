@@ -8,9 +8,10 @@
 //
 // Nothing here names a part of the workbench. A float is found by what it is:
 // a child of the body that is not the workbench (where its menus, dialogs and
-// toasts are put), or something position:fixed inside the workbench. What
-// already floated when the page went full screen is furniture and never
-// counts; only what comes up afterwards does.
+// toasts are put), or something position:fixed inside the workbench; and of
+// such a holder, the one child that is there (a corner that stacks toasts
+// holds a new float with each toast). What already floated when the page went
+// full screen is furniture and never counts; only what comes up afterwards does.
 
 const COLS = 16;
 const ROWS = 10;
@@ -30,10 +31,14 @@ export function createFloatWatch({ content, ignore = () => false, doc = document
   /** The float `hit` is part of, or null when it is the workbench itself. */
   function floatOf(hit, root) {
     if (!hit || hit === doc.body || hit === doc.documentElement || ignore(hit)) return null;
-    if (!root.contains(hit)) return underBody(hit);
-    let found = null;
-    for (let e = hit; e && e !== root; e = e.parentElement) if (isFixed(e)) found = e;
-    return found;
+    let holder = null;
+    if (!root.contains(hit)) holder = underBody(hit);
+    else for (let e = hit; e && e !== root; e = e.parentElement) if (isFixed(e)) holder = e;
+    if (!holder || hit === holder) return holder;
+    // One holder can carry many things over time (the corner the toasts stack in): each is its own float.
+    let part = hit;
+    while (part.parentElement !== holder) part = part.parentElement;
+    return part;
   }
 
   function floats() {

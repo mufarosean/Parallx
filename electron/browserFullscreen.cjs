@@ -248,14 +248,16 @@ function createFullscreen({ BrowserWindow, getMainWindow, applyBounds, emitView,
 
   /**
    * The pane moved a full-screen page out of sight, or brought it back (something of the workbench
-   * is over it: the palette, a dialog, a toast). The keyboard goes with what can be seen: to the
-   * workbench while the page is away, and back to the page if nothing else took it meanwhile.
+   * is over it: the palette, a dialog, a toast). The keyboard stays with the page unless the
+   * workbench asks for it (rec.keys: its focus moved once the page was away, as the palette's does
+   * and a toast's does not). It goes back to the page afterwards, unless he has moved to another
+   * control of the workbench meanwhile (rec.keys still set). A page in a window of its own keeps it.
    */
   function parkedChanged(rec) {
     const win = getMainWindow();
-    if (!win || win.isDestroyed() || rec.wc.isDestroyed()) return;
-    if (rec.fullscreen && rec.parked && !rec.fsFocusLent && rec.wc.isFocused()) { rec.fsFocusLent = true; win.webContents.focus(); }
-    else if (rec.fsFocusLent && !rec.parked) { rec.fsFocusLent = false; if (rec.fullscreen && rec.visible && win.webContents.isFocused()) rec.wc.focus(); }
+    if (!win || win.isDestroyed() || rec.wc.isDestroyed() || rec.fsMode === 'separate') return;
+    if (rec.fullscreen && rec.parked && rec.keys && !rec.fsFocusLent && rec.wc.isFocused()) { rec.fsFocusLent = true; win.webContents.focus(); }
+    else if (rec.fsFocusLent && !rec.parked) { rec.fsFocusLent = false; if (rec.fullscreen && rec.visible && !rec.keys && win.webContents.isFocused()) rec.wc.focus(); }
   }
 
   return { attach, enter, leave, boundsFor, choose, parkedChanged };
