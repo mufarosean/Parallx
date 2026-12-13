@@ -501,6 +501,12 @@ function makeSession(root) {
   S.shot = async (name) => { await fs.mkdir(path.join(OUT, 'shots'), { recursive: true }); await screenshot(S.app, S.page, path.join(OUT, 'shots', `${name}.png`)).catch(() => false); };
   S.tabs = () => S.page.evaluate(() => Array.from(document.querySelectorAll('[data-part-id="workbench.parts.editor"] [role="tab"]')).filter((t) => t.getClientRects().length).map((t) => ({ label: t.textContent.replace(/×\s*$/, '').trim(), front: t.getAttribute('aria-selected') === 'true' })));
   S.front = async () => (await S.tabs()).find((t) => t.front)?.label ?? '';
+  /** The front tab's id (it starts with its tool's id) and the address of the place it is at (the trail's last crumb). */
+  S.frontPlace = () => S.page.evaluate(() => {
+    const tab = Array.from(document.querySelectorAll('[data-part-id="workbench.parts.editor"] [role="tab"][aria-selected="true"]')).find((t) => t.getClientRects().length);
+    const crumbs = Array.from(tab?.closest('.editor-group')?.querySelectorAll('.editor-ribbon .parallx-breadcrumb-item') ?? []).filter((c) => c.getClientRects().length);
+    return { tabId: tab?.dataset.tabId ?? '', address: crumbs.at(-1)?.dataset.address ?? '' };
+  });
   S.homeTabs = async () => (await S.tabs()).filter((t) => t.label === 'Home').length;
   S.click = async (pt) => { await S.page.mouse.move(pt.x, pt.y); await sleep(80); await S.page.mouse.click(pt.x, pt.y); };
   S.tap = async (pt) => {
@@ -756,8 +762,9 @@ phase(3, 'Today, from your tools: one card a tool, through home.registerCard (3B
   c('3.8', !!fc && fc.texts.some((x) => x.t === String(due)) && /\bdue\b/i.test(fc.text) && fc.buttons.length === 1, { dueOnFlashcardsOwnPage: due, card: fc ? { text: fc.text, buttons: fc.buttons } : 'no card from Flashcards' });
   const fcAt = await S.ev(({ l, n }) => window.__hp.cardButton(l, n), { l: ROW, n: 'Flashcards' });
   let study = null;
-  if (fcAt) { await S.click(fcAt); await sleep(1800); study = { front: await S.front(), pane: (await S.ev(() => window.__hp.text(window.__hp.root()))).slice(0, 200) }; }
-  c('3.9', !!study && study.front === 'Flashcards' && new RegExp(`\\b1 / ${due}\\b`).test(study.pane) && !/cards? due today/.test(study.pane), study ?? 'no action on a Flashcards card');
+  if (fcAt) { await S.click(fcAt); await sleep(1800); study = { front: await S.front(), pane: (await S.ev(() => window.__hp.text(window.__hp.root()))).slice(0, 200), ...(await S.frontPlace()) }; }
+  // The tab in front is Flashcards' by its id and at its study place by its address: since "Getting around" (2026-11-28) a tool's one tab is named for the place, so its label says "Study".
+  c('3.9', !!study && study.tabId.startsWith(`${FLASHCARDS}:`) && /^parallx:\/\/place\/flashcards\/study(\?|$)/.test(study.address) && new RegExp(`\\b1 / ${due}\\b`).test(study.pane) && !/cards? due today/.test(study.pane), study ?? 'no action on a Flashcards card');
   await S.home();
   // Off and on, with Home open.
   const things = () => S.ev((t) => window.__hp.shown(t), [THINGS.one, THINGS.ten, THINGS.forty]);

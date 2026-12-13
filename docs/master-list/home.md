@@ -254,3 +254,31 @@ Daily Brief below is not part of Home (his call, 2026-11-12).
 extensions do not feed it yet (each needs its own source); a card's
 line is the item's opening words, not a summary the model wrote; pages
 and files carry no tags.
+
+**Check 3.9 and the Worksheets errors (2026-12-13).** From the priority
+order's first tier.
+
+- Home's acceptance check 3.9 was wrong, not the app. The probe
+  (`1e1513c0`, 2026-11-27) expected the tab in front to be labelled
+  "Flashcards"; a day later Flashcards went onto the places point
+  (`83d6f32b`), where its one tab is named for the place, "Study". The
+  session did start each time. The verifier, not the builder, corrected
+  that one check: it now reads the tab's id (Flashcards' own) and the
+  trail's address (`parallx://place/flashcards/study`) in place of the
+  label; the card count and the not-the-front-page clauses are as they
+  were. The new clause was seen false at Decks and on Home and true at
+  Study. The probe: 76 of 76 ok, 0 page errors (real app, hidden).
+- The Worksheets "registered twice" errors on returning to a quiz's tab
+  were not reproduced: 27 rounds of returns (another tab, Quizzes, the
+  Problem Bank, Home, a second quiz, Ctrl+Tab, close and reopen, Resume,
+  the tool off and on, a restart with the quiz open), 0 page errors, 0
+  console errors. The message is thrown at `src/ui/scene.ts:252`. Left as
+  not found; this is the second run that did not see it.
+- Seen on the way, not looked into:
+  - Two tabs labelled "Home" can sit side by side (the app's Home and
+    Study's Home place), told apart only by their icons.
+  - Each time Worksheets is turned on: three warnings that
+    `worksheet.getProgress`, `getUserWork` and `getNotes` are not valid
+    function names for a tool.
+  - At app close: chat, dashboard and worksheet each "deactivated with 1
+    error(s)", `[SettingsRegistry] unregistered key: home.width`.

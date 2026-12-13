@@ -25,6 +25,15 @@ largest last. Ideas never agreed stay parked. One item to a session.
      entry).
    - Home's acceptance check 3.9; Worksheets' "registered twice" errors on
      returning to a quiz tab (unsure).
+     **Done 2026-12-13** (3.9 was a stale check, corrected by the verifier,
+     76 of 76; the errors did not reproduce in 27 rounds; the record is at
+     the end of the Home entry).
+   - Found 2026-12-13, not looked into: three probes fail on `dev`
+     (`study-doors-acceptance` D3.1 and what follows from it;
+     `progress-seam-probe` at its own screenshot;
+     `flashcards-places-review-fixes-probe` W1 in some runs);
+     `study-start-acceptance` S1.1 in some runs; Study still calls
+     `planner.getRegistry`.
    - Row 11 below (Study's plan tab): close it if the new Plan of
      2026-12-07 replaced it.
      **Closed 2026-12-13** (it did: the old tab is gone from the code).
