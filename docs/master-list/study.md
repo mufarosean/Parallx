@@ -2907,3 +2907,65 @@ order ("Then do the work"), item 1. Commits `29795ec` (the probe),
     test covers only the rule that decides it.
 - Not run: light mode, a paused session across a restart, his machine
   (Windows' idle, his real PDFs).
+
+**Study names no tool (2026-12-13).** His go: "Then do the work", on the
+priority order's second item. Study no longer calls Flashcards' Add Cards
+command or checks for `worksheet.newCoverageQuizzes`; it finds a tool that
+takes cards, and a tool that holds quizzes, through the progress point.
+
+- What changed.
+  - The progress point (`src/services/progressProviders.ts`, mirrored in
+    `parallx.d.ts` and the extension authoring guide) gained two optional
+    members: `addItems(into, items)`, by which a tool takes new items of
+    its kind, and `addLabel`, the name it goes by after "to".
+  - Flashcards' progress provider gives both (`addLabel: 'Flashcards'`;
+    `addItems` makes cards through the same function its Add Cards command
+    uses). The command itself stays.
+  - Study: Send Missed is offered while some progress provider that holds
+    cards has `addItems`, and reads "Send Missed to" with that tool's
+    `addLabel`. A plan offers Quizzes while some provider lists `'quiz'` in
+    its `workKinds`. The ten-second cache of a command check is gone: the
+    results screen is drawn again when the tool comes or goes.
+  - Study's bundle holds no `flashcards.` or `worksheet.` command name and
+    no other tool's id.
+- Found by the review and fixed: nothing recorded that a draw's misses were
+  sent, so a results screen drawn again (its tab reopened, which was so
+  before this piece, or the card tool turned off and on, which this piece
+  added) offered the button afresh and a press sent the same cards twice.
+  The session now remembers the draw sent (`st_sessions.sent_draw`,
+  migration 017); the button is disabled with the title "Already sent to
+  Flashcards." and a Refresh, which makes a new draw, offers it again. The
+  send code is in its own part, `ext/study/src/71-missed-sent.js`.
+- Decided without him, his to overrule:
+  - With two card tools on, the first registered takes the cards; there is
+    no choice between them.
+  - A draw's misses go once. Cards he deleted in Flashcards cannot be sent
+    again from that draw.
+- How it was checked.
+  - `tests/probes/study-no-tool-names-acceptance.mjs`, written from the
+    request before the build: 6 of 16 checks failed on the app before, 16
+    of 16 on the last build (real app, hidden).
+  - Unit tests: `studyNoToolNames.test.ts` (new, 6), two added to
+    `flashcardsProgress.test.ts`, and the results test in
+    `studyPane.test.ts` extended for sent-once; each new assertion was seen
+    to fail on the code before it, bar one that passes on either.
+  - `npm run check:all` on the last build: typecheck, 10,692 unit tests,
+    build, all passed.
+  - Review: three agents that did not see the build, then one skeptic on
+    their four findings. No house-rule breach. One finding reproduced and
+    said to matter (the double send, above); two refuted; one confirmed
+    and left (next line).
+- Reported and left:
+  - If the results tab is closed while it is still loading, its listener
+    on the progress point lives until Study is turned off.
+  - That a plan offers Quizzes with a quiz tool on rests on unit tests; the
+    probe proves only that Study's code no longer names the command.
+  - Three probes fail on `dev` for reasons that predate this piece (same
+    result on the commit before it): `study-doors-acceptance.mjs` (6 of 28,
+    all following from D3.1, "Worksheets holds no quiz named 'Chain Ladder
+    Drill'"); `progress-seam-probe.mjs` (stops at its own screenshot after
+    P1 to P5 pass); `flashcards-places-review-fixes-probe.mjs` W1 in some
+    runs. Not looked into yet.
+  - The acceptance probe counted its own setup wrong in one run made while
+    the typecheck was running beside it; alone it passed each time.
+- Not run: his machine.
