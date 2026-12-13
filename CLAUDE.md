@@ -36,13 +36,17 @@ builder has tried to break it, and a look rests on what was read, not on
 taste. `.claude/` holds how; the order for one piece is its `ship-piece`
 skill. In short:
 
-- The test comes first and is not the builder's. An acceptance probe
-  (`tests/probes/<piece>-acceptance.mjs`, header `@acceptance`) is written
-  from the request before the build, fails on the app as it is, and the
-  builder does not edit it.
-- Review is by agents that did not see the build (`.claude/agents/`), and
-  `skeptic` tries to refute each finding. Only what was reproduced and
-  matters is fixed; the rest is reported and left.
+- The checks fit the piece (his word, 2026-12-13: "we need to simplify").
+  `ship-piece` names three sizes, a fix, a piece and a new surface, and what
+  each gets. A fix gets a unit test seen to fail and one reviewer.
+- The test comes first and is not the builder's. For anything larger than a
+  fix, an acceptance probe (`tests/probes/<piece>-acceptance.mjs`, header
+  `@acceptance`) is written from the request before the build, fails on the
+  app as it is, and the builder does not edit it.
+- Review is by agents that did not see the build (`.claude/agents/`): one
+  for bugs, one for the house rules, and one `skeptic` for the findings that
+  would otherwise be fixed. Only what was reproduced and matters is fixed;
+  the rest is reported and left.
 - A check is never weakened to get a pass: no assertion removed, test
   skipped, ratchet baseline raised, error silenced, acceptance probe edited.
   The stop hook (`.claude/hooks/stop-check.mjs`) runs the typecheck, the
@@ -122,9 +126,11 @@ for pages and PDFs gets exactly that. So:
 ## House rules worth knowing first
 
 - Future work has one home: `docs/MASTER_LIST.md` (app improvements and
-  future extensions, with the owner's words on each). An idea goes there
-  when he says so; nothing on it is agreed until he says go on that item.
-  Do not open new briefs or idea files beside it.
+  future extensions, with the owner's words on each). That page is the
+  index; each entry is a file in `docs/master-list/`. Read the index and the
+  one entry a piece belongs to, never all of them. An idea goes there when
+  he says so; nothing on it is agreed until he says go on that item. Do not
+  open new briefs or idea files anywhere else.
 
 - UI uses the app's own system: `--px-*` tokens (`src/theme/px-tokens.css`),
   the kit (`src/ui/kit.ts`, `api.ui.*` for extensions), icons from the icon
@@ -155,7 +161,14 @@ for pages and PDFs gets exactly that. So:
 - Copy: Title Case for actions and titles, sentence case for section labels
   and hints, no uppercase micro-labels, no em dashes in labels, `…` when an
   action opens a dialog.
-- Checks: `npm run typecheck` (the app and the tests), `npx vitest run`,
-  `npm run build`. All of them pass; there are no known failures. A failing test is the app's
+- Checks, and when each runs:
+  - After a change: `npm run check` (the typecheck, the ratchets and
+    compliance tests, and only the unit tests that import a changed file).
+    The stop hook runs the same, so this is rarely run by hand.
+  - Once for a piece, just before the push: `npm run check:all` (the
+    typecheck, every unit test, the build).
+  - Never `npx vitest run` bare for the whole suite: it prints about 190 KB
+    when it passes. One test file by name is fine.
+  All of them pass; there are no known failures. A failing test is the app's
   problem whoever caused it: find the cause and fix it, never list it
   as known. Tests must not depend on the machine's speed or time zone.

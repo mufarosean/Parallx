@@ -1,0 +1,301 @@
+# Browser: the standard features, measured
+
+**His words (2026-12-05):** "Zoom in and zoom out do not work correctly
+and are not easy to use. I have to reopen the menu, I can't pick a zoom
+percent. There is no right click save image as, there is no ctrl scroll
+to zoom out and zoom in. So many basic browser features are missing, why
+is this. We need a true assessment of standard browser features." Then:
+"Yes, we need an assessment probe. I also noticed that the browser
+flashes every time I right click the page. I have noticed going back does
+not correctly retain prior page position."
+
+**The assessment (2026-12-05).** `tests/probes/browser-parity-acceptance.mjs`
+(@acceptance, written by a verifier, not a builder) tests the Browser in
+the real app against what Chrome and Firefox both do on Windows: one line
+per feature, read back from the app. Run it with
+`xvfb-run -a -s "-screen 0 1400x900x24" node tests/probes/browser-parity-acceptance.mjs <outDir>`
+(on Windows without `xvfb-run`). The bar comes from search summaries of
+the vendors' help pages and from memory: the pages themselves could not
+be opened from the cloud environment, so the list is to be re-read from
+them in the Default environment. Fifth run on Linux, after the
+verifier's fixes to the probe (hidden app, software rendering): 56 pass,
+89 fail, 9 not run. Its flash check runs only on Linux; elsewhere it
+reports not run.
+
+**What it found, worst first.**
+- Ctrl+W pressed in a web page closes all of Parallx (clean exit). Read
+  in code: the application menu (`electron/main.cjs`,
+  `installApplicationMenu`; not drawn, the window is frameless) includes
+  Electron's Window menu, whose Close is Ctrl+W. The page view forwards
+  only 14 chords to the workbench (`browserBridge.cjs`, FORWARDED_KEYS)
+  and Ctrl+W is not one, so the menu's shortcut fires and the last window
+  closing quits the app. Seen on Linux and in a minimal stand-in Electron
+  app; expected on Windows from the same Electron code, not seen there.
+  The File menu's Quit (Ctrl+Q on Linux) should do the same; not tested.
+- The right-click flash. To draw the menu over the page, the pane hides
+  the native page view and shows a snapshot of it. The snapshot is drawn
+  about 3 px to the left of the page for as long as the menu is open (every
+  opening, measured on the probe's frames); a likely cause, read in code
+  and not checked, is that the snapshot sits at the page area's edge while
+  the view is inset for the resize-handle strip. Some openings also show
+  the page area white or blank: 1 frame in 1 of 8 probe openings at 60
+  fps, 3 frames (50 ms) in one diagnostic recording, and the whole time
+  the menu was open in another (frames kept under `test-results/diag-*`
+  and `test-results/parity-run*.txt`). Why the snapshot sometimes does
+  not paint in time is not established.
+- Back loses the scroll position on pages that build their content by
+  script after loading (the fixture adds its rows after load, the hardest
+  case; many real sites do something like it); static pages keep it. In a
+  diagnostic run the page came back as a new load (navigation type
+  back_forward, not restored from the back/forward cache), also with the
+  cache feature switched on, so Chromium's own restore runs before the
+  content exists and gives up. Why Electron does not keep the page is not
+  read in its code. The fix has to be the Browser's: keep each entry's
+  position and put it back as the content arrives, unless the user
+  scrolls first.
+- Zoom: no percent on screen, no control that stays open, no way to pick a
+  percent, range 50 to 300% (the bar is about 25 to 500%), Ctrl+scroll
+  ignored (Electron reports it; nothing acts on it). The pane keeps one
+  zoom number per tab while Chromium keeps it per site, so after moving to
+  another site the next step starts from the old site's level (125% site,
+  then Ctrl+= on a 100% site gives 150%). The tab's number is also saved
+  and reapplied when the tab is restored, onto whatever site it opens.
+- Right-click menus: no Save Image As, Copy Image, Save Link As, Open Link
+  In New Window or Private Window, Save Page As, Print, View Page Source,
+  Inspect; no video items; no Undo, Delete, Select All in fields.
+- Keys: no Ctrl+F5 or Ctrl+Shift+R, Esc to stop, Alt+D or F6, Alt+Enter,
+  Ctrl+F4, Ctrl+Shift+T, Ctrl+Tab or Ctrl+PgUp/PgDn, Ctrl+1..9, F3 or
+  Ctrl+G, Ctrl+P, Ctrl+S, Ctrl+U, F12 or Ctrl+Shift+I, Ctrl+J,
+  Ctrl+Shift+B, Ctrl+Shift+Delete. Mouse side buttons are not listened
+  for. Shift+click opens a tab, not a window.
+- Tabs: no favicon, loading, sound or mute, no duplicate. Middle-click and
+  Ctrl+click open links in front, not in the background. Right-click on
+  Back gives no history list.
+- Downloads: no Pause, Resume, Cancel, Retry, or "ask where to save".
+- A typed `view-source:` address becomes a search. No password saving.
+
+**Works already:** Ctrl+= / Ctrl+- / Ctrl+0, zoom kept per site, Ctrl+L,
+Ctrl+T, Ctrl+D, Ctrl+H, F5, F11, Alt+Left/Right, scrolling keys, find
+with "n of m", PDFs open in a viewer, page full screen, link address on
+hover, download progress with Open and Show in Folder, Back on a static
+page, typed form text kept on Back.
+
+**Not run here (9):** side buttons, spellcheck (no dictionary offline),
+the menu key, print preview, a real-site password, picture-in-picture.
+They need his machine.
+
+**Shipped (2026-12-05), on his "check above work and execute".** The
+probe read 124 pass, 21 fail, 9 not run at 4a5bdc21 (it was 56, 89, 9).
+- Ctrl+W and Ctrl+F4 in a page close the tab, not Parallx; they act on
+  the tab's own group in a split layout. Ctrl+Shift+T reopens a closed
+  tab with its history (regular tabs, the last 25, until Parallx is
+  closed); Ctrl+Tab, Ctrl+PgUp/PgDn move between tabs.
+- Zoom: a control in the toolbar (minus, a percent field to type in,
+  plus, Reset), shown while a site is not at 100% or after Zoom in the
+  page menu; 25 to 500%; Ctrl+scroll; kept per site (per private session
+  for private tabs). Clearing a site's data drops the saved level; the
+  site stays zoomed for the rest of that session (see left, below).
+- Right-click: Save Image As…, Copy Image, Save Link As…, Save Page As…,
+  Print…, View Page Source, Inspect, video rows (Save, Copy Address,
+  Picture in Picture, Loop, Show Controls; audio gets the same without
+  Picture in Picture), Undo, Delete, Select All. Spelling suggestions
+  are built but unseen (no dictionary in the cloud), and there is no
+  Add to Dictionary row yet. Right-click on Back or Forward lists the
+  tab's pages (Back's was run; Forward's is the same code).
+- Save As (image, link, video, page) opens in the folder the last Save
+  As used; the downloads folder the first time in each run of the app.
+  His words (2026-12-05): "remember the last save location and use that
+  to start, this only needs to be scoped for that browser session only."
+  Unit-tested with a stand-in dialog; the native dialog not seen.
+- The flash: the snapshot sits exactly where the page is and the page is
+  hidden two frames after the picture is set (or 150 ms, whichever comes
+  first). The probe's 60 fps recording, 3 openings, software rendering
+  on Linux, shows no white or moved frame.
+- Back and Forward put the scroll position back as the content arrives,
+  on script-built pages too, unless he scrolls, clicks or presses a key
+  first, the page does its own restoring, or the content has not come
+  within 10 seconds.
+- Keys: Ctrl+F5, Ctrl+Shift+R, Esc stops a load, Alt+D, F6 from a page,
+  Alt+Enter, F3, Ctrl+G, Ctrl+P, Ctrl+S, Ctrl+U, F12, Ctrl+Shift+I,
+  Ctrl+Shift+B, Ctrl+Shift+Delete; the mouse side buttons (Windows).
+
+**After he used it (2026-12-06).** His words: "the right click menu is
+slow, there is a noticeable delay when I click and when the menu shows
+up. Second the three dot menu causes browser to flash white still."
+Neither showed on Linux (0 changed frames at 60 fps around both menus),
+so the causes are read from the code, not seen: the menu waited for the
+page to be captured, encoded as PNG, sent, decoded and painted (147 ms
+at 2560x1440 here, more on a larger display or a page of photos); and
+the page view was taken out of the window for the menu and put back
+after, which on Windows can show the view's blank background for a
+frame or more. Changed: the picture is the view's raw pixels on a
+canvas (nothing encoded or decoded), its capture starts when the right
+button goes down, and the live view is moved out of sight instead of
+removed, so it keeps painting and is back at once
+(`ext/browser/overlay.js`, `applyBounds` in the bridge). Measured here:
+147 ms to 93 ms from click to menu at 2560x1440 with an instant click,
+before the early capture; no changed frame in four recordings. Whether
+the flash is gone on his display only his machine can show.
+
+**Menus above the page (2026-12-06, later the same day).** He still saw
+the delay and the white flash, and asked whether these were one
+problem; then, of the first answer: "this is not the first time a
+browser has been built... make sure you are right and fix all these
+issues." They were one problem. A web page here is a native view
+stacked over the window, so a menu the workbench draws opens under it;
+every menu over a page therefore swapped the page for a picture of
+itself first, and that swap was both the wait and the flash. A browser
+does not do this: it draws its own menus in a separate surface above
+the page (in Chromium a menu is its own top-level widget; read from its
+source in this session, and no note of that reading is kept). The Browser now does the same. A
+transparent view sits above the page views and draws the workbench's
+own menu in the current look; the page is not captured, hidden or
+moved, and stays live under the menu (`electron/browserMenuLayer.cjs`,
+`src/overlay/menuLayer.ts`, `ext/browser/menu-layer.js`). It carries
+the right-click menu, the Page Menu and the Back and Forward history
+lists (Forward is read in code; only Back was run). It is made when the
+first page view is created, with the setting on, and destroyed when the
+Browser is turned off. A right-click menu also has the keyboard now
+(arrows, Enter, Escape); before, on Linux here, nothing held the
+keyboard while it was open.
+
+Checked by `tests/probes/browser-menu-layer-acceptance.mjs` (the
+verifier's, written before the layer was wired in, when its unwired
+surface was already committed; 15 of its 27 lines fail in the
+before-run kept on disk): 27 pass on the final run. Its timing line
+could not be judged in two of the four runs kept, when other runs were
+loading the machine. On this machine a right-click menu is on screen a
+median 72 ms after the button on the final run (89 ms until fully
+drawn; 72 to 89 ms across the runs kept), against 121 ms in the
+before-run on disk; one frame is 16.7 ms. No frame of the page changed
+around either menu. `tests/probes/browser-menu-layer-probe.mjs` (also
+the verifier's) covers what surrounds it: typing lands in Find and Zoom
+after they are chosen from the menu, in the light look the menu's
+background is that of the app's other menus, a resize closes the menu and leaves the page in place, the
+Browser off and on, the setting off, the new-tab page, and the first
+four of the five cases below: 32 lines, all pass.
+
+Fixed from the review (three reviewers who had not seen the build, a
+skeptic on their findings, the verifier on the real app; the
+reviewers' and the skeptic's reports are in the session, not on disk):
+- Right-click then Enter ran the first row, for example a spelling
+  suggestion. The page's right-click menu, opened by the mouse, lights
+  no row until an arrow key, as a browser's does; opened by the
+  keyboard it lights the first. The Page Menu and the history lists
+  still light the first row, as the app's other button menus do.
+- A page in full screen was moved out of sight whenever a toast or a
+  dialog lay over the pane (from the morning's change). Full screen is
+  never moved.
+- A page's menu stayed on screen over the next tab when the tab was
+  switched with the menu open.
+- An editor tab's own menu was cut off by the page under it. The pane
+  noticed things over the page by sampling 16 points and a small menu
+  fell between them. Seen on the files from before the menu layer; the
+  16 points are in the history by 2026-12-02.
+- If the layer ever failed to draw a menu it would have stayed over the
+  whole window. A failed draw closes it (no way to cause this was
+  found; it is a guard).
+
+Two of the verifier's probes were changed by the verifier, both because
+the check was wrong, neither loosened: the older Browser probe looked
+for menus only in the window's own document (bc35a7f9), and the new
+probe's arrow key was a name Electron never delivers, so its keyboard
+line had been passing on a row that was already lit (5e10294c; the line
+now needs a key to have moved the lit row).
+
+Decided for him: `browser.menusAbovePage` (Settings, on by default)
+turns the layer off and goes back to the picture; it is there in case
+the layer misbehaves on his card. The shield panel, the address
+suggestions and anything of the workbench's that covers the page
+(dialogs, the command palette, a tab's menu, toasts) still use the
+picture: they are panels with controls, not menus, and moving them is
+a larger piece. In full screen a toast or the palette opens behind the
+page and cannot be seen.
+
+Reported and left (held by reading or simulation, not reachable by
+hand): a second menu asked for within one message hop of the first is
+drawn but its rows do nothing; the keyboard is not handed back if a tab
+is closed by the page or the assistant under its open menu; a tab that
+first shows while a menu is open is stacked above the menu; on a very
+slow first showing the menu could close itself once; the idle layer
+keeps the last menu's name for a screen reader's object navigation;
+the layer's four message listeners stay registered (inert) after the
+Browser is turned off; turning the setting off does not release the
+hidden view until the Browser is turned off. From the shared menu
+component, in every menu of the app: disabled rows are not announced
+as disabled, rows are 28 px for a finger, and no forced-colours rule
+marks the lit row.
+
+Only his machine can show: that the layer is transparent on Windows
+with his card, that the flash is gone, and the speed on his display.
+The modularity reviewer's note for the audit: the layer's page
+(`src/overlay/menuLayer.ts`, about 450 KB built) is generic but only
+the Browser can reach it; it is built and shipped, and not loaded,
+when the Browser is off.
+
+**How it was checked.** The acceptance probe, unedited by the builder
+(the verifier made one more fix to it, aa8019f0: it sent a key-up to a
+tab the key-down had just closed). Three reviewer agents read the diff
+without the builder's account; a skeptic reran the findings in the app
+(their reports are in the session, not on disk). Fixed
+from that: a link followed again after Back opened mid-page; the new
+keys took Ctrl+P, Ctrl+S, Ctrl+G, Ctrl+Shift+I and F6 from the rest of
+the window while a web tab was open; Ctrl+W from a page could close a
+note in another group; a menu closed fast could leave the page hidden;
+the zoom control vanished from under the pointer at 100% and dropped
+keyboard focus; a listener and saved data that outlived the Browser
+being off. `tests/probes/browser-keys-focus-probe.mjs` (the verifier's)
+drives the zoom control, F6, Ctrl+P and Ctrl+S outside and inside the
+pane, Ctrl+S page-first, Ctrl+W in a split and menu-then-Escape on the
+real app: 0 problems. The link-after-Back fix has a unit test; the
+other page-first keys and what is forgotten when the Browser is off are
+read in code. One core fix came out of it: F6 stopped dead at a part
+whose first control was hidden (`focusTracker.ts`).
+On the final build: typecheck clean, 10,323 unit tests pass, the
+acceptance probe 124, 21, 9, the touch-drag probe 0. The full keyboard
+audit (605 screens): 0 for F6, Tab, names, focus rings, dialogs and
+dark-theme contrast, and nothing on a Browser screen; 5 items in other
+tools, not looked into and not known to be new: Media Organizer's "5 px"
+and "15 px" segments not reachable by keyboard; light-theme contrast on
+Budget's "$0.00" amount (2.54:1) and its Liabilities chip, and on
+Flashcards' "Copy card id" (4.32:1). The audit was not run on the build
+before this piece, so whether they were there already is not shown.
+
+**Decided for him, to overrule.**
+- Ctrl+S, Ctrl+P, Ctrl+U, Ctrl+G, F3 and Ctrl+Shift+B go to the page
+  first, as in Chrome and Firefox, and run the browser's command only if
+  the page did not use the key. Typed while any embedded frame has the
+  focus (the editing surface of some web apps, but also a video or a
+  widget he just clicked) they stay with the page and the browser's
+  command does not run; the page menu has it. The other way round put a
+  Save dialog over a web editor that had just saved.
+- With a web tab active, the browser's keys win anywhere in the editor
+  area (page, toolbar, address bar, tab strip): Ctrl+Shift+I and F12
+  open the page's DevTools, Ctrl+P prints, Ctrl+S saves the page, Ctrl+G
+  finds next, Ctrl+Shift+T reopens a tab. Outside the editor area the
+  workbench's own commands run (Ctrl+Shift+I is Chat, Ctrl+P quick open).
+- "Open Link in Private Tab", not "Private Window": Parallx has one
+  window. The probe's three New Window rows (two menu rows and
+  Shift+click) stay failing for that reason.
+
+**Reported and left (reproduced, judged not to matter yet).** Save As
+from an assistant's tab saves to the run's own folder, not the one
+chosen (reproduced by simulation); a tab reopened onto an
+address that now redirects shows the old address until the next
+navigation; a zoom key on Bookmarks or History changes the hidden page's
+site; a cancelled Save As leaves an empty Downloads folder; after Clear
+Browsing Data a zoomed site stays zoomed in open and new tabs for that
+session (after a restart not checked); long-press on
+Back for the history list did not open under a synthetic finger on Linux.
+
+**Only his machine can show.** Ctrl+W on Windows; the side buttons; the
+flash on his display and card; spellcheck suggestions; print preview;
+picture-in-picture; long-press on Back by finger.
+
+**Still open, none agreed:** Ctrl+1..9 (the workbench uses Ctrl+1 for
+the editor group), Ctrl+J; links opened in the background by middle or
+Ctrl+click (needs an option on the core's open-editor call); Add to
+Dictionary in the spelling rows; tabs
+(favicon, loading, sound, mute, duplicate); downloads (Pause, Resume,
+Cancel, Retry, ask where to save); passwords. The bar is still to be
+re-read from the vendors' pages in the Default environment.

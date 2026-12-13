@@ -1,12 +1,12 @@
 export const meta = {
   name: 'review-piece',
   description: 'Independent review of the current change: reviewers who did not write it, every finding challenged, then fixed and rechecked',
-  whenToUse: 'After a piece of Parallx is built and before it is pushed. args (all optional): { base: git ref to diff from (default origin/dev), to: git ref to diff to when the piece is an earlier commit (default the working tree), says: what the piece is said to do, acceptance: path of the acceptance probe written before the build, claims: the summary or master list text to check against the code, ui: false to skip the UI reviewer, app: false to skip the real-app run, fix: false to report without fixing }',
+  whenToUse: 'After a piece of Parallx is built and before it is pushed. args (all optional): { base: git ref to diff from (default origin/dev), to: git ref to diff to when the piece is an earlier commit (default the working tree), says: what the piece is said to do, acceptance: path of the acceptance probe written before the build, claims: the summary or master list text to check against the code, rules: false to skip the house-rules reviewer, app: true to add the real-app run (it runs anyway when acceptance is given), fix: false to report without fixing }',
   phases: [
     { title: 'Review', detail: 'one reviewer per concern, each reading the diff alone' },
-    { title: 'Challenge', detail: 'a skeptic tries to refute each reviewer\'s findings' },
+    { title: 'Challenge', detail: 'one skeptic tries to refute the findings' },
     { title: 'Fix', detail: 'one agent fixes what was reproduced and matters; the rest is reported' },
-    { title: 'Recheck', detail: 'checks run again; each finding looked for again' },
+    { title: 'Recheck', detail: 'the checks for what changed; each finding looked for again' },
   ],
 }
 
@@ -82,10 +82,10 @@ const brief = (file) => `You are one reviewer of a change to Parallx. Your brief
 
 const REVIEWERS = [
   { key: 'correctness', agent: 'correctness-reviewer', prompt: `${brief('correctness-reviewer')}${change}` },
-  { key: 'modularity', agent: 'modularity-reviewer', prompt: `${brief('modularity-reviewer')}${change}` },
 ]
-if (a.ui !== false) REVIEWERS.push({ key: 'access', agent: 'access-reviewer', prompt: `${brief('access-reviewer')}${change} If the change touches nothing a person sees or operates, return no findings and say so.` })
-if (a.app !== false) REVIEWERS.push({ key: 'app', agent: 'app-verifier', prompt: `${brief('app-verifier')}${change}${says ? ` What the piece is said to do:\n${says}\n` : ' Work out from the diff what the piece is meant to do, and state it before you test it.'} ${acceptance ? ` The acceptance probe written before the build is \`${acceptance}\`: run it first and report every failing check. Then \`git log --follow --oneline -- ${acceptance}\`: if it was changed after the commit that added it, each change is a finding (the builder does not edit the acceptance probe).` : ''} A failed check is a finding; a check you could not run here goes in "checked", not in the findings.` })
+if (a.rules !== false && a.ui !== false) REVIEWERS.push({ key: 'rules', agent: 'rules-reviewer', prompt: `${brief('rules-reviewer')}${change}` })
+// The real app is driven once: when the piece has an acceptance probe, or when asked for.
+if (a.app === true || (acceptance && a.app !== false)) REVIEWERS.push({ key: 'app', agent: 'app-verifier', prompt: `${brief('app-verifier')}${change}${says ? ` What the piece is said to do:\n${says}\n` : ' Work out from the diff what the piece is meant to do, and state it before you test it.'} ${acceptance ? ` The acceptance probe written before the build is \`${acceptance}\`: run it first and report every failing check. Then \`git log --follow --oneline -- ${acceptance}\`: if it was changed after the commit that added it, each change is a finding (the builder does not edit the acceptance probe). Beyond the probe, try only the hard cases it leaves out; do not write a second probe for what it covers.` : ''} A failed check is a finding; a check you could not run here goes in "checked", not in the findings.` })
 if (claims) REVIEWERS.push({ key: 'claims', agent: 'claim-checker', prompt: `${brief('claim-checker')}${change} The text whose claims you check:\n${claims}\nEach false, overstated or unchecked claim is one finding (file: where the truth is).` })
 
 // A custom agent type is used when the session knows it; otherwise the brief in the prompt carries the same instructions.
@@ -98,21 +98,29 @@ const reviewed = await pipeline(
   REVIEWERS,
   (r) => ask(r.prompt, { label: `review:${r.key}`, phase: 'Review', schema: FINDINGS }, r.agent),
   async (result, r) => {
-    const findings = result && Array.isArray(result.findings) ? result.findings : []
     if (!result) return { reviewer: r.key, checked: 'the reviewer did not finish', findings: [], died: true }
-    if (!findings.length) return { reviewer: r.key, checked: result.checked, findings: [] }
-    const judged = await ask(
-      `${brief('skeptic')}${change} Another reviewer (${r.key}) reported the findings below. Assume each is wrong and try to show it; return a verdict for every one, by its index.\n${JSON.stringify(findings, null, 1)}`,
-      { label: `challenge:${r.key}`, phase: 'Challenge', schema: VERDICTS }, 'skeptic')
-    const verdicts = judged && Array.isArray(judged.verdicts) ? judged.verdicts : []
-    return {
-      reviewer: r.key,
-      checked: result.checked,
-      // A finding nobody ruled on is kept as plausible: silence does not refute it.
-      findings: findings.map((f, i) => { const v = verdicts.find((x) => x.index === i); return { ...f, reviewer: r.key, verdict: v ? v.verdict : 'plausible', matters: v ? v.matters !== false : true, challenge: v ? v.evidence : 'not ruled on' } }),
-    }
+    return { reviewer: r.key, checked: result.checked, findings: (Array.isArray(result.findings) ? result.findings : []).map((f) => ({ ...f, reviewer: r.key })) }
   },
 )
+
+// One skeptic, for the findings read from code. The app verifier ran what it reports and a false claim is shown
+// by the code it points to: those bring their own proof and are not challenged. No findings, no skeptic.
+const selfProven = (f) => f.reviewer === 'app' || f.reviewer === 'claims'
+const toChallenge = reviewed.filter(Boolean).flatMap((r) => r.findings).filter((f) => !selfProven(f))
+let verdicts = []
+if (toChallenge.length) {
+  phase('Challenge')
+  const judged = await ask(
+    `${brief('skeptic')}${change} Other reviewers reported the findings below. Assume each is wrong and try to show it; return a verdict for every one, by its index.\n${JSON.stringify(toChallenge, null, 1)}`,
+    { label: 'challenge', phase: 'Challenge', schema: VERDICTS }, 'skeptic')
+  verdicts = judged && Array.isArray(judged.verdicts) ? judged.verdicts : []
+}
+// A finding nobody ruled on is kept as plausible: silence does not refute it.
+for (const r of reviewed.filter(Boolean)) r.findings = r.findings.map((f) => {
+  if (selfProven(f)) return { ...f, verdict: 'confirmed', matters: true, challenge: 'seen by the reviewer itself' }
+  const v = verdicts.find((x) => x.index === toChallenge.indexOf(f))
+  return { ...f, verdict: v ? v.verdict : 'plausible', matters: v ? v.matters !== false : true, challenge: v ? v.evidence : 'not ruled on' }
+})
 
 const done = reviewed.filter(Boolean)
 const all = done.flatMap((r) => r.findings)
@@ -124,9 +132,7 @@ log(`${all.length} findings, ${standing.length} standing after the challenge, ${
 
 // A reviewer asked to find problems always finds some, and fixing every one adds layers nobody needed.
 // Only what was reproduced and matters is fixed; the rest is reported and left alone.
-// Two reviewers bring their own proof: the app verifier ran what it reports, and a false claim is shown by the
-// code it points to, not by a run. Their findings stand unless the skeptic refuted them.
-const proven = (f) => f.verdict === 'confirmed' || f.reviewer === 'app' || f.reviewer === 'claims'
+const proven = (f) => f.verdict === 'confirmed'
 const toFix = standing.filter((f) => proven(f) && f.matters)
 const unproven = standing.filter((f) => !proven(f))
 const minor = standing.filter((f) => proven(f) && !f.matters)
@@ -141,7 +147,7 @@ const fixes = await agent(
 
 phase('Recheck')
 const recheck = await agent(
-  `A fix was just made in the Parallx working tree for the findings below (uncommitted: see \`git status --short\` and \`git diff\`). You did not make it.\n${JSON.stringify(toFix.map((f) => ({ file: f.file, summary: f.summary, scenario: f.scenario })), null, 1)}\n\n1. Run \`npm run typecheck\`, \`npx vitest run\` and \`node scripts/build.mjs\`; report each as passed or not, with the failure. 2. For each finding, look for it again in the code as it is now: is its scenario still possible? 3. Read the fix's own diff for anything it broke or left half done, and for any check it weakened (an assertion removed, a test skipped, a ratchet baseline raised, an acceptance probe edited): each is a problem it introduced.${acceptance ? ` 4. Run the acceptance probe \`${acceptance}\` and report it as a check.` : ''} Do not edit files.`,
+  `A fix was just made in the Parallx working tree for the findings below (uncommitted: see \`git status --short\` and \`git diff\`). You did not make it.\n${JSON.stringify(toFix.map((f) => ({ file: f.file, summary: f.summary, scenario: f.scenario })), null, 1)}\n\n1. Run \`node scripts/check.mjs\` (the typecheck, the ratchets and the unit tests that import what changed; it prints one line for each) and report each line as passed or not, with the failure. Do not run the whole suite. 2. For each finding, look for it again in the code as it is now: is its scenario still possible? 3. Read the fix's own diff for anything it broke or left half done, and for any check it weakened (an assertion removed, a test skipped, a ratchet baseline raised, an acceptance probe edited): each is a problem it introduced.${acceptance ? ` 4. Run the acceptance probe \`${acceptance}\` and report it as a check.` : ''} Do not edit files.`,
   { label: 'recheck', phase: 'Recheck', schema: RECHECK })
 
 return { ...report, fixes, recheck }

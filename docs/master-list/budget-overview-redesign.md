@@ -1,0 +1,119 @@
+# Budget Overview redesign (picked 2026-12-08: 1A 2A 3A; built the same day, his verdict owed)
+
+His words on the first round: "I don't think you understand the point of
+the overview page. It's not about tracking spending. First it is knowing
+the balances of my Checking and Savings. Then it is tracking spending,
+overall, and by category plan. ... Subscriptions could be its own tab.
+Redo." Second round drawn the same day with his own figures, kept as a
+local page (not published, not in the repo), from the bar read that day
+(Copilot Money, YNAB, Rocket Money, Quicken Simplifi help pages; Monarch
+product pages; Empower unreadable). Choices: 1A one card per account with
+this month's change and a three-month line (pick) or 1B one cash total;
+2A what is left for the month, then the categories using most of their
+plan, spent of planned with today marked (pick) or 2B what is left per
+category; 3A a Subscriptions tab as one list with monthly total, next
+charge and flags for a price rise, a varying price, a duplicate payee
+name, less-often and stopped ones (pick) or 3B what still charges this
+month by date. No plan is set yet; the drawings seed one from his last
+three months per category. Needed with any pick: the bills list rebuilt
+from recurring payees. His picks, in his words: "1A 2A 3A."
+
+His next words: "Currently there are things being pulled as subscriptions
+that are not, how do I fix these?" The recurring detector
+(`detectRecurring` in ext/budget/main.js) takes any payee seen three times
+in 180 days at a weekly, biweekly or monthly gap, so grocery stores, a
+coffee shop, food delivery, game purchases and a gas station show as
+recurring. The 3A build must: find a subscription only from a steady price
+and a steady gap; join one payee's spellings; keep bills (utilities,
+insurance, the mortgage) apart from subscriptions; and give each row a
+"Not a Subscription" action that stays, unlike today's "Mark Cancelled",
+which means it stopped.
+
+His word: "Build it in this session." Built on dev (00344785, 9bb94622,
+c6c1e421 and the fix after the claim check):
+- **Overview, balances first (1A).** One card per checking and savings
+  account that has a balance from the bank (credit cards and archived
+  accounts left out): the balance last stated, its date, the change since
+  last month's last balance ("No change since" when none), a line of the
+  three month-ends and now. When the month has bank daily summaries, one
+  line under the cards: "Every day this month matches the bank", or the
+  days that are off with Open Reconcile.
+- **Spending this month (2A).** "$X left of $Y planned", "$Z spent", a bar
+  with today marked, and a sentence against today's share of the plan. A
+  category's plan is the limit Plan > Limits set for the month (with
+  rollover), else its default limit, else the plain average of its last
+  three full months rounded to $10, marked "average". Up to six categories
+  with spending, by share used, then "N more categories with nothing spent
+  yet". Edit Plan opens Limits. The sidebar's glance reads the same
+  numbers (I saw it disagree with the Overview in the probe's screenshot
+  and changed it).
+- **Where the Overview and Plan > Limits differ, on screen:** Limits
+  counts bills still to come; Limits shows "No limit" where the Overview
+  plans the average; and Limits already suggests "Use $X... from the last
+  three months" by its own rule (weighted 0.5/0.3/0.2, rounded up to $5,
+  never below recurring bills). Two rules for one idea: to bring to one.
+- **Subscriptions, its own section (3A)** (`subscriptions-find.js`,
+  `subscriptions-view.js`, migration 021). Found from three years of
+  confirmed charges: a steady price (or one that rose, or one that varies
+  with 4+ charges whose every gap holds within a few days) at a monthly,
+  quarterly or yearly gap. Bills are left out when the category or the
+  payee has a word starting with utilit, mortgage, rent or insurance.
+  Spellings are joined when they differ only in case, punctuation or store
+  numbers, or when one ends with the other (5+ letters): "Netflix" and
+  "Netflix.com" stay two rows. Totals a month and a year; tabs Active,
+  Less often, Stopped (the last year) and Not subscriptions. Rows name the
+  price, how often, the next charge (the same day one cadence on), "Up
+  from $X in Month" and "Varies $X to $Y". Not a Subscription hides the
+  payee under those same spellings for good, with Undo; the Not
+  subscriptions tab has Show Again.
+- **Follow-up the same day, his word "lets fix the last few things"
+  (dff30e9b and the fix after its review):**
+  - Bills in Plan are found by the same rule (`billOf` in
+    `subscriptions-find.js`): a steady gap and a steady price, or a
+    utility, mortgage, rent, housing or insurance bill (monthly or slower)
+    whose price varies, or one plan at its own price (Apple, stored as the
+    sum of its plans). A row detection made goes only when its payee is
+    checked again, fails, is not a bill word, and its price varies; his
+    confirmed, cancelled or reactivated bills always stay. Simulated read
+    only on his ledger: Amazon.com, Amazon Marketplace, Uber Eats, EA,
+    PayPal and one EVERYDAY row leave Bills at his next sync; his mortgage,
+    utilities, insurance, Apple and the subscriptions stay. The Overview
+    no longer shows bills (its Bills card is gone).
+  - Plan > Limits suggests by the Overview's rule, and with no limit its
+    field shows "Average $X", the Overview's own number for that month.
+  - The next charge keeps the plan's usual day, also after a short month
+    or a charge posted late; "The month ended" only after the last day;
+    row buttons are in the scene and say their payee; long category names
+    end in "..."; the keyboard audit seeds a small Budget ledger and covers
+    Subscriptions (0 on Overview, Plan, Bills, Subscriptions).
+  - Its correctness review found six defects (the sweep comparing names
+    case-folded two ways, Housing not a bill word, a reactivated bill
+    swept, a multi-plan payee stored at the average, a late-posted charge
+    pushing the next date a month on, the placeholder disagreeing with the
+    Overview); all fixed, each with a test that fails before.
+- **How it was checked.** The acceptance probe
+  (`tests/probes/budget-overview-redesign-acceptance.mjs`, written first
+  by the verifier; 32 checks plus 6 guards, the 32 failing on the app
+  before) passes 38 of 38 on the real build, seeded data, on the code as
+  shipped. The verifier changed it twice (B9 matched the whole Balances
+  section; N2/N4 pressed another row's button), each its own commit with
+  the reason. Unit tests `budgetSubscriptions.test.ts` and
+  `budgetOverviewData.test.ts`; the four added after review fail on the
+  code before the fix. Correctness review: five findings; three fixed
+  (Plan's per-month limits ignored; yearly plans vanishing between
+  renewals; a dismissed payee back under a longer spelling); two reported
+  and left (the next date after a short month up to 3 days early; "The
+  month ended" said on its last day). Claim check: "rent" inside a name
+  ("Current", "Parentsquare") made it a bill; fixed. Modularity: clean.
+  Access: a narrow pane hid how often and when, fixed; reported and left:
+  row buttons have no scene id, every "Not a Subscription" has the same
+  spoken name (the payee only in its tooltip), long category names are cut
+  without "...". Keyboard audit on Overview and Subscriptions: 0, on an
+  empty Budget (the audit seed has no Budget data, so the rows were not
+  reached). Touch drags: all ok.
+- **Run on his ledger, read only, detector only (not the app), on the
+  shipped code:** 13 active monthly subscriptions and 2 stopped; nothing
+  less often (PlayStation is in the ledger once, confirmed in March).
+- **Only his machine can show:** the cards and plan on his real accounts,
+  whether the averages read right as a plan, and whether anything still
+  shows as a subscription that is not.

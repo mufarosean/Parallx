@@ -1,0 +1,150 @@
+# UI improvements
+
+#### The Browser's look: mock-ups (2026-12-09)
+
+His words: "I need some local mockups of browser and how it looks. I feel
+like the currnet UI is unituitive and boring." Drawn as a local page,
+`docs/mockups/browser.html` (not published), from today's app measured
+hidden (two rows of chrome, about 130 px, with two sets of back and
+forward; browser tabs among Dashboard and Home) and from the vendors' own
+pages read today (Zen docs, Edge feature and tracking pages, Safari's
+macOS guide, Vivaldi help; Arc's help centre refused every fetch).
+
+- Choice 1, above the page: 1A one row, privacy in one shield at the
+  left of the address (Claude's pick); 1B a thin strip, the address
+  floating as a command box (Zen's default).
+- Choice 2, tabs: 2A editor tabs with site icons, loading and sound;
+  2B tabs in the Browser sidebar, pinned tiles on top, a split kept as
+  one tab (Claude's pick).
+- Choice 3, new tab: 3A quiet, search, six sites, three to pick up
+  again (Claude's pick); 3B with reading list and downloads; 3C no page,
+  a floating box.
+- A fix whatever he picks: Bookmarks and Site Settings draw light with
+  pale text in the dark theme.
+
+His letters (2026-12-09): 2A. His words: "I prefer 2A, 2B eats space by
+adding uncesseary ssidebar. Broswer already ahs sidebard content." He asked
+where New Tab goes, since today it sits in the toolbar between Home and the
+address. Drawn in 2A: a + right after the last tab, as Chrome, Edge and
+Safari place it, and Ctrl+T. The tab row is the core's, so this needs a
+contribution point for a button at the end of the tab row (none exists:
+`editor/title` is only the More Actions menu). Choices 1 and 3: owed.
+
+#### Browser look: the next piece (scoped 2026-12-09)
+
+His words: "let's separate Ui updates and look updates form fetaure updates.
+I only have tokens curently for the Ui and look updates Incuding the + button
+change." So the look is one piece, built before any feature below:
+
+- His letters (2026-12-09): 1A, 2B, 3A. His words: "I said your picks were
+  good, but I want 2b instead of 2A" (he had first picked 2A).
+- Tabs in the Browser sidebar (2B): pinned sites as tiles on top, today's
+  tabs below with the site's icon, a spinner while loading, a speaker while
+  playing sound; two sites side by side kept as one tab. New Tab is the row
+  right after the last tab (no longer between Home and the address); Ctrl+T
+  anywhere. The editor tab row then holds one tab for the Browser.
+- Above the page: 1A, one row. It also hides the workbench
+  breadcrumb on site tabs (its back and forward duplicate the toolbar's).
+- New tab page: 3A, quiet: search, pinned sites, three to pick up again.
+- Bookmarks, Site Settings and the other internal pages redrawn in the
+  app's tokens; today they are light with pale text in the dark theme.
+- Bookmarks, Downloads and Site Settings in the sidebar below the tabs, in
+  kit rows and section headers; today tiny icon buttons and small bold labels.
+
+**Shipped (2026-12-09), on his "no, start bvuilding".**
+- Tabs in the Browser sidebar: one row per site with its own icon (fetched
+  in that tab's own session, never the app's), a spinner while loading, a
+  speaker while playing sound, a close button; the site shown is marked.
+  Bookmarked sites as tiles above (no Pin exists; bookmarks stand in). New
+  Tab, New Private Tab and History in a row under the last listed site;
+  Bookmarks, Downloads and Site Settings below, as headings with a toggle,
+  all in one scrolling column.
+- Every site has its own tab in the editor tab row. Built first as one
+  shared Browser tab (Claude's reading of 2B, never put to him); overruled
+  2026-12-10: "wy doe severy site share one tab???". The shared tab came
+  out of the Browser; the generic `oneTab` option it used stays in the core
+  (documented, used by no tool now), with Ctrl+PageUp/PageDown, Close
+  Others and Close to the Right going by the row as shown.
+- A + right after the last tab in the top row (his words: "every browser
+  has a + right by the last tab"), from a generic `newTab` option on the
+  editor provider; it opens a New Tab in its own group, right before the
+  + (not back where the Browser's tab first sat), and stays in view when
+  the tabs overflow. The top tab carries the shown site's
+  own icon, or a spinner while it loads (private tabs keep the globe, since
+  a tab's icon is saved with the workspace). Hover text on any tool's tab
+  is its name, no longer the internal "Tool editor: <type>".
+- One row above a page (1A): the shield at the left inside the address
+  field, the star at its right; no + there; the workbench's second Back and
+  Forward row is gone on site tabs (`ribbon: false`, also generic).
+- New Tab page (3A): "Where to?", one box, bookmarked tiles, three pages to
+  pick up again (pages not open first).
+- The fix: the app's own pages (New Tab, Bookmarks, History, Site Settings)
+  no longer take the last site's background; readable in dark and light.
+
+How it was checked: `tests/probes/browser-look-acceptance.mjs` (the
+verifier's, written before the build; 46 of 74 failed on the app before):
+75 pass on the final build, hidden. Unit tests for the shared row, the +
+and the Open list each fail on the code before them. The verifier corrected two of its
+checks with reasons in `42de2ed4` (both still fail on the old app). The
+sound indicator is not run: test runs mute audio; only his machine shows
+it. Reviewed by correctness, modularity and access reviewers; a skeptic
+confirmed 7 that matter, all fixed (the shared tab moving along the row,
+Close to the Right closing hidden sites, the list cut off with many tabs,
+focus lost on closing by keyboard, the list rebuilt on every page load,
+two bookmarks on one site breaking the tiles, listbox markup). Reported
+and left (confirmed, judged minor): a slow icon can land on the next site
+until it sends its own; the icon fetch reads a whole oversized body before
+refusing it; icons of private tabs stay in memory until the Browser stops;
+a site open in two split groups lists twice; a top tab's last icon is
+saved with the workspace (normal tabs only); section toggles are not in
+the scene; two raw radii; the New Tab box is named "Search or enter an
+address" with the placeholder "Search or type an address".
+
+What only his machine shows: the speaker on a tab playing sound; how the
+list feels with his real number of tabs.
+
+#### Browser: full screen choices (agreed and shipped 2026-12-10)
+
+His words, on a screenshot of the Chrome extension Windowed (PiP, Windowed,
+In-window, Fullscreen): "are you aware of the chrome extension that allows
+you to go full screen in a window?", then "can we create it for parallx? add
+it as a feature to browser".
+
+Claude's calls, for him to overrule: when a page asks for full screen, a
+small menu over the page offers Picture in Picture, Separate Window, In the
+Pane, Parallx Window (today's behaviour) and Full Screen. A setting "When a
+page goes full screen" (default Ask) skips the menu. Esc brings the video
+back to its tab from any of them. The assistant's own pages still never go
+full screen.
+
+Shipped: `electron/browserFullscreen.cjs` (where the view goes),
+`ext/browser/fullscreen.js` (the menu, over the live page through the menu
+layer), the setting `browser.fullScreen`, and `enumItemLabels` for any
+tool's enum setting. Found while building: a page's full screen request
+used to make the whole Parallx window take the monitor (Electron's
+default); the page views are now made with
+`disableHtmlFullscreenWindowResize`, so only Full Screen does that.
+
+How it was checked: `tests/probes/browser-fullscreen-acceptance.mjs` (the
+verifier's, written first; 31 of 33 failed before): 37 pass, hidden. The
+verifier changed one check, "Tab moves between choices", to the WAI-ARIA
+menu rule (Tab closes a menu); the error was in the builder's brief. The
+Browser look probe still passes (77). Not run, because each puts a window
+on his screen: Full Screen and Picture in Picture (they need his yes and a
+run he watches, `PARALLX_PROBE_FULLSCREEN=1`, `PARALLX_PROBE_PIP=1`). Not
+reviewed by the reviewer agents (tokens). The verifier's first run, before
+its guard, showed a Parallx window on his screen about six times.
+
+#### Browser features: proposed, not agreed (2026-12-09)
+
+Kept apart from the look, on his word. Proposed by Claude, none agreed:
+the tab menu (Duplicate, Mute, Pin, Move to Split, Reload, Copy Address),
+middle-click opens behind, new tab beside its opener, Ctrl+1..9, link
+dropped on the tab row, tab search, sleeping tabs, download controls,
+saved passwords; and the pull from `docs/BROWSER.md` pass 3, widened:
+page memory (search what you read, by meaning, local), Watch This Page
+(a routine, the model judges the change, the bell tells him), the tab
+lent to the assistant with "Needs you" in the bell, Send To (each tool
+registers: page, database, flashcard, image editor, transcript), ask the
+page or all tabs, highlights kept on sites, read aloud, Glance and a
+Quick Look window, a weekly privacy note. Claude's pick to start: page memory.
