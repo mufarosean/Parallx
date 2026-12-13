@@ -62,7 +62,9 @@ async function stWorkSources() {
   }
   const own = await db.all('SELECT day, subject_id, unit_row, kind, seconds FROM st_work_time WHERE seconds > 0');
   // Reading and discussion, and whatever kind of work a session's bar counted that nothing else measures (74-start.js).
-  for (const kind of [...new Set([ST_WORK_READING, ST_WORK_DISCUSSION, ...own.map((r) => String(r.kind))])]) {
+  // A kind stays listed when its seconds were taken back to nothing, so its row of today is brought down too (stWorkGone).
+  const kinds = await db.all('SELECT DISTINCT kind FROM st_work_time');
+  for (const kind of [...new Set([ST_WORK_READING, ST_WORK_DISCUSSION, ...kinds.map((r) => String(r.kind))])]) {
     out.push({ id: `study:${kind.toLowerCase()}`, tool: 'Study', kind, own: true, entries: own.filter((r) => r.kind === kind).map((r) => ({ day: r.day, subjectId: Number(r.subject_id), unitRow: String(r.unit_row), minutes: Number(r.seconds) / 60, items: 0 })) });
   }
   return out;
@@ -201,11 +203,12 @@ function stReadingTargets() {
   try { editors = (_api.editors && _api.editors.openEditors) || []; } catch { editors = []; }
   const shown = editors.filter((e) => e && e.isShowing && e.typeId === 'parallx.editor.pdf' && e.filePath).sort((a, b) => Number(!!b.isActive) - Number(!!a.isActive));
   const bar = stBarOver();
+  _stReadingEditorId = '';
   for (const e of shown) {
     // A session over this PDF: its reading is the task's paper's, when the file is one of that paper's (a guide two papers share).
     if (bar && bar.editorId === e.id && bar.task.paperId) {
       const own = _stReadingFiles.find((f) => f.bucket.split('|')[1] === String(bar.task.paperId) && stWorkSamePath(f.abs, e.filePath));
-      if (own) return [own.bucket];
+      if (own) { _stReadingEditorId = String(e.id); return [own.bucket]; }
     }
     const hits = [];
     const seen = new Set();
@@ -214,11 +217,13 @@ function stReadingTargets() {
       seen.add(f.subjectId);
       hits.push(f.bucket);
     }
-    if (hits.length) return hits;
+    if (hits.length) { _stReadingEditorId = String(e.id); return hits; }
   }
   return [];
 }
 
+/** The editor whose PDF the reading clock counts now ('' when none), as stReadingTargets last found it. */
+let _stReadingEditorId = '';
 let _stReadingClock = null;
 let _stReadingTargets = [];
 
@@ -250,12 +255,10 @@ function stReadingBarChanged(token = stActivation()) {
   stReadingLook(token);
 }
 
-/** A paused session's bar is over the PDF that shows: paused time is not reading. */
+/** A paused session's bar is over the PDF being read: paused time is not reading. Another paper's PDF beside it is read as ever. */
 function stBarPausedOverReading() {
   const bar = stBarOver();
-  if (!bar || !bar.paused) return false;
-  const d = stBarEditorNow(bar);
-  return !!d && d.isShowing === true;
+  return !!bar && bar.paused && !!_stReadingEditorId && String(bar.editorId) === _stReadingEditorId;
 }
 
 let _stChatClock = null;

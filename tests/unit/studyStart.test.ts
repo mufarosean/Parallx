@@ -438,6 +438,32 @@ describe('time counted once, and kept when nothing else measures it', () => {
     expect(total(h)).toBe(5);
   });
 
+  it('time the clock takes back for idleness leaves the log too', async () => {
+    const h = await setup();
+    const notes = h.task('notes', 'Notes on Mack (1994)', 0, 0, 0, 20);
+    h.ed.list.push({ id: 'page', name: 'Notes', typeId: 'canvas', isActive: true, isShowing: true });
+    h.S.stBarBegin(await h.S.stRecTask(notes), { id: 'page' }, { subjectId: h.sid, units: [{ name: 'Mack (1994)', also: '' }] });
+    key();
+    await h.minutes(9, false);
+    await settle(h);
+    expect(total(h)).toBeGreaterThan(0);
+    await h.minutes(3, false); // past the idle time with no input: the stretch is taken back
+    await settle(h);
+    expect(total(h)).toBe(0);
+  });
+
+  it('a paused bar over a notes page leaves a paper\'s PDF showing beside it to be read', async () => {
+    const h = await setup();
+    const notes = h.task('notes', 'Notes on Mack (1994)', 0, 0, 0, 20);
+    h.ed.list.push({ id: 'page', name: 'Notes', typeId: 'canvas', isActive: false, isShowing: true });
+    h.ed.list.push({ id: h.pdfId, name: 'Mack Guide.pdf', typeId: 'parallx.editor.pdf', filePath: h.pdf, isActive: true, isShowing: true });
+    await h.S.stReadingFilesRead(h.S.stActivation());
+    h.S.stBarBegin(await h.S.stRecTask(notes), { id: 'page' }, { subjectId: h.sid });
+    h.S.stBarPause(true);
+    expect(h.S.stReadingTargets()).toEqual([`${h.sid}|${h.mack}`]);
+    expect(h.S.stBarPausedOverReading()).toBe(false);
+  });
+
   it('a Read task tied to no paper takes its tick off the reading of the paper its title names', async () => {
     const h = await setup();
     const loose = h.task('read', 'Read Mack (1994), pages 1 to 6', 1, 6, 0, 10);

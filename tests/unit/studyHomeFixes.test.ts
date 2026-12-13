@@ -213,6 +213,8 @@ describe('words on Home', () => {
     expect(T.stHomeWeekHours({ done: 2, planned: 12 })).toBe('2 h of 12 h');
     expect(T.stHomeWeekHours({ done: 0, planned: 9.5 })).toBe('0 h of 9.5 h');
     expect(T.stHomeWeekHours(null)).toBe('0 h of 0 h');
+    // The minutes done, when given, are said as they are: 8.52 min is 0.14 h, which read back as 8.
+    expect(T.stHomeWeekHours({ done: 0.14, minutes: 8.52, planned: 14 })).toBe('9 min of 14 h');
   });
 
   it('a row\'s minutes are text, and the button that changes them is named for them', () => {

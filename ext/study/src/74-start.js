@@ -120,8 +120,7 @@ function stBarBucket(task, file, subjectId) {
 
 /** The session's material is a paper's PDF, which the reading clock counts already. */
 function stBarReadByClock(s) {
-  const d = stBarEditorNow(s);
-  return !!d && d.typeId === 'parallx.editor.pdf' && !!d.filePath && _stReadingFiles.some((f) => stWorkSamePath(f.abs, d.filePath));
+  return !!_stReadingEditorId && String(s.editorId) === _stReadingEditorId;
 }
 
 /** The descriptor of the session's editor now, or null when it is not open. */

@@ -67,9 +67,10 @@ function stHomeExamLine(plan, today, hoursWeek) {
   };
 }
 
-/** The hours of this week as the page says them: "50 min of 12 h", "1 h 30 min of 12 h", "0 h of 12 h" (`hoursWeek`: { done, planned } in hours). */
+/** The hours of this week as the page says them: "50 min of 12 h", "1 h 30 min of 12 h", "0 h of 12 h" (`hoursWeek`: { done, planned } in hours, and `minutes` done when known: hours rounded to hundredths lose a minute, 8.52 min read "8 min"). */
 function stHomeWeekHours(hoursWeek) {
-  const minutes = Math.round((Number(hoursWeek && hoursWeek.done) || 0) * 60);
+  const exact = hoursWeek ? Number(hoursWeek.minutes) : NaN;
+  const minutes = Math.round(Number.isFinite(exact) ? exact : (Number(hoursWeek && hoursWeek.done) || 0) * 60);
   return `${minutes > 0 ? stWorkTimeWords(minutes) : '0 h'} of ${stHomeNum(hoursWeek ? hoursWeek.planned : 0)} h`;
 }
 
