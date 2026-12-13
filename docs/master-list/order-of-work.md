@@ -27,6 +27,7 @@ largest last. Ideas never agreed stay parked. One item to a session.
      returning to a quiz tab (unsure).
    - Row 11 below (Study's plan tab): close it if the new Plan of
      2026-12-07 replaced it.
+     **Closed 2026-12-13** (it did: the old tab is gone from the code).
 2. Half built, in Study and Worksheets:
    - Study: coverage quizzes placed on plan days; intake telling Study what
      was made; Planner taking Study's days by one route; Export to a
@@ -106,7 +107,7 @@ tab now.
 | 8 | The Dashboard's large numbers | Done |
 | 9 | A live word in Open from Study and Worksheets | Done |
 | 10 | Text arrows | Done |
-| 11 | Study's plan tab | Yes given 2026-11-27: the short tab, and its acceptance probe follows. Not yet done; until then the tab has the days-left number and the phase strip, over the old list and table |
+| 11 | Study's plan tab | Closed 2026-12-13: replaced. The Plan of 2026-12-07 removed the old plan tab (its list and table, and `studyPane`'s scenario 17) and put the plan's rules in Plan Settings…; there is no tab left to shorten. The yes of 2026-11-27 was for a tab that no longer exists |
 | 12 | Flashcards' Decks and Stats | Done |
 | 13 | Planner's three pages | Done |
 | 14 | The PDF viewer | Done |
@@ -195,7 +196,7 @@ checks, the builds stay one to a session):**
 
 **Then the settled pieces of the look, smallest first (a session each):**
 11. Piece 11, Study's plan tab as the page for the plan's rules. 
-    **Waiting on him (one yes about an acceptance probe).**
+    **Closed 2026-12-13: the Plan of 2026-12-07 replaced the tab.**
 12. Piece 10, Flashcards' Decks and Stats (this also settles its Study
     row). **Done.**
 13. Piece 9, Planner's three pages (this takes the doubled tabs, month
