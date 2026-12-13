@@ -139,15 +139,15 @@ function createFullscreen({ BrowserWindow, getMainWindow, applyBounds, emitView,
   function enter(rec) {
     rec.fullscreen = true; rec.fsMode = 'pane';
     const chosen = rec.fsPending; rec.fsPending = null;
-    if (chosen) { place(rec, chosen); emitView(rec, 'fullscreen', { on: true }); return; }
+    if (chosen) { place(rec, chosen); emitView(rec, 'fullscreen', { on: true, mode: rec.fsMode }); return; }
     applyBounds(rec);
-    emitView(rec, 'fullscreen', { on: true, ask: true, point: pointFor(rec, null, null) });
+    emitView(rec, 'fullscreen', { on: true, mode: 'pane', ask: true, point: pointFor(rec, null, null) });
   }
 
   /** The page left full screen (Esc, its own button, or a choice): everything goes back. */
   function leave(rec) {
     const was = rec.fsMode;
-    rec.fullscreen = false; rec.fsMode = null; rec.fsPending = null;
+    rec.fullscreen = false; rec.fsMode = null; rec.fsPending = null; rec.fsFocusLent = false;
     if (rec.fsUnhook) { try { rec.fsUnhook(); } catch { /* gone */ } rec.fsUnhook = null; }
     if (rec.fsWindow) {
       const popup = rec.fsWindow; rec.fsWindow = null;
@@ -242,10 +242,23 @@ function createFullscreen({ BrowserWindow, getMainWindow, applyBounds, emitView,
       try { return !!(await rec.wc.executeJavaScriptInIsolatedWorld(worldId, [{ code: "(() => { const v = [...document.querySelectorAll('video')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]; if (!v) return false; v.requestPictureInPicture().catch(() => {}); return true; })()" }], true)); } catch { return false; }
     }
     place(rec, mode);
+    emitView(rec, 'fullscreen', { on: true, mode: rec.fsMode });
     return true;
   }
 
-  return { attach, enter, leave, boundsFor, choose };
+  /**
+   * The pane moved a full-screen page out of sight, or brought it back (something of the workbench
+   * is over it: the palette, a dialog, a toast). The keyboard goes with what can be seen: to the
+   * workbench while the page is away, and back to the page if nothing else took it meanwhile.
+   */
+  function parkedChanged(rec) {
+    const win = getMainWindow();
+    if (!win || win.isDestroyed() || rec.wc.isDestroyed()) return;
+    if (rec.fullscreen && rec.parked && !rec.fsFocusLent && rec.wc.isFocused()) { rec.fsFocusLent = true; win.webContents.focus(); }
+    else if (rec.fsFocusLent && !rec.parked) { rec.fsFocusLent = false; if (rec.fullscreen && rec.visible && win.webContents.isFocused()) rec.wc.focus(); }
+  }
+
+  return { attach, enter, leave, boundsFor, choose, parkedChanged };
 }
 
 module.exports = { createFullscreen };

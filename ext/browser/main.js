@@ -29,7 +29,7 @@ import { fmtBytes, fmtDay, fmtTime, fmtWhen } from './format.js';
 import { showHistoryOnce } from './history-once.js';
 import { browserTabLabel, nameBrowserTab } from './tab-title.js';
 import { createLayerMenus } from './menu-layer.js';
-import { createPageOverlay } from './overlay.js';
+import { createPageOverlay } from './overlay.js'; import { createFloatWatch } from './float-watch.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
 import { TAB_LIST_CSS, createTabList, noteTabEvent, registerTabCommands, resetTabList, showIconOnTab } from './tab-list.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
@@ -244,6 +244,7 @@ const CSS = `
 .br-btn:hover { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
 .br-btn:disabled { opacity: 0.35; cursor: default; }
 .br-snapshot { position: absolute; pointer-events: none; }
+.br-snapshot--window { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 999; }
 .br-zoom { display: inline-flex; align-items: center; gap: var(--px-space-1); flex: 0 0 auto; }
 .br-zoom input { width: 52px; height: var(--px-control-h-sm); padding: 0 var(--px-space-1); text-align: center; }
 .br-btn:disabled:hover { background: transparent; }
@@ -743,8 +744,8 @@ function createPagePane(container, input, opts = {}) {
     const wantsView = displayed && pane.viewVisible && !document.hidden;
     if (pane.wasWanted && !wantsView && _menuOwner === pane) { _menuOwner = null; dismissMenu(); } // another tab took the pane's place: its menu is not left over that tab
     pane.wasWanted = wantsView;
-    if (wantsView && pane.overlays === 0 && !pane.covered && coveredBy(r)) { pane.covered = true; void overlayOpen(); }
-    else if (pane.covered && pane.overlays > 0 && (!wantsView || !coveredBy(r))) { pane.covered = false; overlayClose(); }
+    if (wantsView && pane.overlays === 0 && !pane.covered && isOver(r)) { pane.covered = true; void overlayOpen(); }
+    else if (pane.covered && pane.overlays > 0 && (!wantsView || !isOver(r))) { pane.covered = false; overlayClose(); }
     const b = { x: Math.round(r.left + insets.left), y: Math.round(r.top + insets.top), width: Math.round(r.width - insets.left - insets.right), height: Math.round(r.height - insets.top - insets.bottom), visible: wantsView, parked: pane.overlays > 0 };
     pane.viewRect = { x: b.x - r.left, y: b.y - r.top, width: b.width, height: b.height };
     const key = `${b.x},${b.y},${b.width},${b.height},${b.visible},${b.parked}`;
@@ -756,7 +757,13 @@ function createPagePane(container, input, opts = {}) {
   // Overlays over the page area: a still picture of the page, the live view out of sight (overlay.js).
   // A menu of the pane's: above the live page when one is showing, else (or as the fallback) over the picture.
   const menuOver = (fromPage, label) => ({ overPage: pane.hasView && pane.viewVisible, picture: { open: overlayOpen, close: overlayClose }, tabId: pane.tabId, fromPage, label, owner: pane });
-  const overlay = createPageOverlay({ ui: _api.ui, content, pane, snapshot: () => V('snapshot', pane.tabId) });
+  const overlay = createPageOverlay({ ui: _api.ui, content, pane, snapshot: () => V('snapshot', pane.tabId), whole: () => !!pane.fsWhole, live: () => !!pane.fsMode });
+  // Full screen over the window or the screen: the page covers the whole workbench, so anything of the
+  // workbench that comes up anywhere is over it (float-watch.js), looked for about ten times a second.
+  const floatWatch = createFloatWatch({ content, ignore: overlay.owns });
+  let floatAt = 0; let floatOver = false;
+  const isOver = (r) => { if (!pane.fsWhole) return coveredBy(r); const n = Date.now(); if (n - floatAt > 90) { floatAt = n; floatOver = floatWatch.covered(); } return floatOver; };
+  const fullScreenIs = (mode) => { pane.fsMode = mode; pane.fsWhole = mode === 'window' || mode === 'screen'; floatAt = 0; if (pane.fsWhole) { if (!floatWatch.watching) floatWatch.begin(); } else floatWatch.end(); };
   const overlayOpen = () => overlay.open(); const overlayClose = () => overlay.close();
   function waitLoad(timeoutMs) {
     return new Promise((resolve) => {
@@ -874,7 +881,7 @@ function createPagePane(container, input, opts = {}) {
         break;
       }
       case 'crashed': showCrashed(ev.reason); break;
-      case 'fullscreen': if (ev.ask && !pane.isAgent) { const r = content.getBoundingClientRect(); const p = ev.point || { x: r.width / 2, y: r.height / 3 }; askFullScreen({ setting: cfg('fullScreen', 'ask'), choose: (m) => V('fullscreenMode', pane.tabId, m).catch(() => {}), showMenu, anchor: { x: r.left + p.x, y: r.top + p.y }, menuOpts: menuOver(true, 'Show Full Screen') }); } break; // the page asked for full screen: the menu opens where it was clicked
+      case 'fullscreen': fullScreenIs(ev.on ? ev.mode || pane.fsMode || 'pane' : null); if (ev.ask && !pane.isAgent) { const r = content.getBoundingClientRect(); const p = ev.point || { x: r.width / 2, y: r.height / 3 }; askFullScreen({ setting: cfg('fullScreen', 'ask'), choose: (m) => V('fullscreenMode', pane.tabId, m).catch(() => {}), showMenu, anchor: { x: r.left + p.x, y: r.top + p.y }, menuOpts: menuOver(true, 'Show Full Screen') }); } break; // the page asked for full screen: the menu opens where it was clicked
       case 'redirect-held': showRedirectHeld(ev); break;
       case 'auth-request': showAuth(ev); break;
       case 'update-target-url': linkStatus(ev.url || ''); break;
@@ -1282,7 +1289,7 @@ function createPagePane(container, input, opts = {}) {
 
   return {
     dispose() {
-      pane.disposed = true; untrackIcon();
+      pane.disposed = true; untrackIcon(); overlay.dispose();
       cancelAnimationFrame(rafId);
       closeShieldPanel();
       dismissSuggest();

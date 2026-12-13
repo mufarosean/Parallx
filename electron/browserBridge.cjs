@@ -637,9 +637,9 @@ function setupBrowserBridge(ipcMain, opts) {
     // sight, so it is back with its picture at once. rec.attached still means "the user can see it" (the assistant waits for that).
     if (bounds) {
       if (!rec.added) { win.contentView.addChildView(rec.view); rec.added = true; }
-      rec.view.setBounds(rec.parked && !rec.fullscreen ? { ...bounds, x: -bounds.width - 4096 } : bounds); // full screen is never parked
+      rec.view.setBounds(rec.parked ? { ...bounds, x: -bounds.width - 4096 } : bounds); // in full screen too: the pane shows the page's picture over all the page covered
     } else if (rec.added) { try { win.contentView.removeChildView(rec.view); } catch { /* already gone */ } rec.added = false; }
-    rec.attached = !!bounds && !(rec.parked && !rec.fullscreen);
+    rec.attached = !!bounds && !rec.parked;
   }
   // Between two documents the compositor shows the view's own background
   // until the new page first paints. Chromium's default is white, which in a
@@ -803,7 +803,7 @@ function setupBrowserBridge(ipcMain, opts) {
       if (!rec || rec.wc.isDestroyed()) return false;
       rec.bounds = b && b.width > 0 && b.height > 0 ? { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) } : null;
       rec.visible = !!(b && b.visible); rec.parked = !!(b && b.parked);
-      applyBounds(rec);
+      applyBounds(rec); fsc.parkedChanged(rec);
       return true;
     },
     navigate: async (tabId, url) => { await liveView(tabId).wc.loadURL(String(url)); return true; },
