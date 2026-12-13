@@ -15,6 +15,9 @@ largest last. Ideas never agreed stay parked. One item to a session.
      record is at the end of the Study entry).
    - Study still names Flashcards' Add Cards command and
      `worksheet.newCoverageQuizzes` (the first principle).
+     **Done 2026-12-13** (both gone; Study still calls
+     `planner.getRegistry`, left for the Planner item below; the record is
+     at the end of the Study entry).
    - Browser: the shield panel, the palette and toasts open behind the page
      in full screen.
    - Home's acceptance check 3.9; Worksheets' "registered twice" errors on

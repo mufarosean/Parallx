@@ -2926,15 +2926,18 @@ takes cards, and a tool that holds quizzes, through the progress point.
     `addLabel`. A plan offers Quizzes while some provider lists `'quiz'` in
     its `workKinds`. The ten-second cache of a command check is gone: the
     results screen is drawn again when the tool comes or goes.
-  - Study's bundle holds no `flashcards.` or `worksheet.` command name and
-    no other tool's id.
+  - Study's bundle holds no `flashcards.` or `worksheet.` command name. It
+    still calls `planner.getRegistry` (Planner's own seam, untouched by
+    this piece; Planner can be turned off, so this is the same fault and
+    is left for the Planner item in the order of work), and it still
+    labels a kind of material "Flashcards".
 - Found by the review and fixed: nothing recorded that a draw's misses were
   sent, so a results screen drawn again (its tab reopened, which was so
   before this piece, or the card tool turned off and on, which this piece
   added) offered the button afresh and a press sent the same cards twice.
   The session now remembers the draw sent (`st_sessions.sent_draw`,
-  migration 017); the button is disabled with the title "Already sent to
-  Flashcards." and a Refresh, which makes a new draw, offers it again. The
+  migration 017); the button is disabled with the title "Already sent to"
+  and the tool's name, and a Refresh, which makes a new draw, offers it again. The
   send code is in its own part, `ext/study/src/71-missed-sent.js`.
 - Decided without him, his to overrule:
   - With two card tools on, the first registered takes the cards; there is
@@ -2951,6 +2954,11 @@ takes cards, and a tool that holds quizzes, through the progress point.
     to fail on the code before it, bar one that passes on either.
   - `npm run check:all` on the last build: typecheck, 10,692 unit tests,
     build, all passed.
+  - The fix on the real app, hidden, by an agent that did not write it:
+    sent once (2 cards); the tab reopened, the card tool turned off and
+    on, the app relaunched, three fast clicks: no second card each time;
+    after a Refresh the new draw's one miss was sent (3 cards). The same
+    steps on the build before the fix sent the cards twice (2 to 4).
   - Review: three agents that did not see the build, then one skeptic on
     their four findings. No house-rule breach. One finding reproduced and
     said to matter (the double send, above); two refuted; one confirmed
@@ -2966,6 +2974,10 @@ takes cards, and a tool that holds quizzes, through the progress point.
     Drill'"); `progress-seam-probe.mjs` (stops at its own screenshot after
     P1 to P5 pass); `flashcards-places-review-fixes-probe.mjs` W1 in some
     runs. Not looked into yet.
+  - Once, about a second after the first send, the button on the same
+    screen was disabled with an empty title; a second run read "Already
+    sent to Flashcards." at the same moment. Cause not found. The screen
+    drawn again had the title every time.
   - The acceptance probe counted its own setup wrong in one run made while
     the typecheck was running beside it; alone it passed each time.
-- Not run: his machine.
+- Not run: light mode, his machine (Windows).
