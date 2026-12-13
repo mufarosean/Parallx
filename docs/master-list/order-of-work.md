@@ -20,6 +20,9 @@ largest last. Ideas never agreed stay parked. One item to a session.
      at the end of the Study entry).
    - Browser: the shield panel, the palette and toasts open behind the page
      in full screen.
+     **Done 2026-12-13** (seen in all three modes; two things are his to
+     decide and the leftovers are in the record at the end of the Browser
+     entry).
    - Home's acceptance check 3.9; Worksheets' "registered twice" errors on
      returning to a quiz tab (unsure).
    - Row 11 below (Study's plan tab): close it if the new Plan of

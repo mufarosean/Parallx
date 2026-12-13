@@ -299,3 +299,78 @@ Dictionary in the spelling rows; tabs
 (favicon, loading, sound, mute, duplicate); downloads (Pause, Resume,
 Cancel, Retry, ask where to save); passwords. The bar is still to be
 re-read from the vendors' pages in the Default environment.
+
+**The workbench is seen over a page in full screen (2026-12-13).** His go:
+"Then do the work", on the priority order's third item. In full screen the
+command palette, a dialog, a toast and the shield panel opened behind the
+page, which was never moved.
+
+- What changed.
+  - A page in full screen now gives way to its picture, as it does outside
+    full screen. In the pane this is the same picture in the same place.
+  - Over the window or the screen the page covers the whole workbench, so
+    a new watch (`ext/browser/float-watch.js`) looks, about ten times a
+    second, for anything of the workbench that has come up anywhere: a
+    child of the body other than the workbench, or something
+    `position: fixed` inside it. It names no part of the workbench. What
+    floated when the page went full screen is left out; what comes after
+    counts. The picture then covers the window, under the float. It looks
+    at 160 points of the window and at six ARIA roles one by one (alert,
+    status, dialog, alertdialog, menu, listbox); a small float with none
+    of those roles that falls between the points is missed.
+  - In full screen the picture is taken again while it shows, so a video
+    keeps moving under a toast (about six pictures a second in the run
+    below; each take waits three times as long as the last one took, and never
+    less than 120 ms).
+  - The keyboard goes to the workbench only when the workbench's focus
+    moves once the page is away (the palette), and back to the page after,
+    unless he moved to another control. A toast does not take it. A page
+    in a window of its own is never touched.
+- How it was checked.
+  - `tests/probes/browser-fullscreen-overlays-acceptance.mjs`, written from
+    the request before the build: 24 of 58 checks failed on the app before
+    (all three modes); none fail on the last build (real app, hidden). Two
+    checks are not run: in window and screen full screen there is no way
+    to open the shield panel (its button is covered and the panel has
+    no command; Blocked Trackers opens the shields page instead).
+  - Unit tests: `browserFloatWatch.test.ts` (7) and
+    `browserFullscreenParked.test.ts` (6), new. Seven were written for
+    the review's findings; five of them failed on the code before the fix
+    and two passed on either.
+  - `npm run check:all` on the last build: typecheck, 10,705 unit tests,
+    build, all passed.
+  - Review: three agents that did not see the build, then one skeptic on
+    their ten findings; none refuted. Fixed, said to matter: the picture
+    was never retaken (a video froze under a toast); a toast showing at
+    entry hid every later one; any float took the keyboard. After the fix
+    the verifier's own scripts for the first two passed (23 changes of the
+    picture in 4 s; a second toast seen).
+- For him to decide.
+  - The house rules for extensions say no element on the body, no
+    `position: fixed`, `vw`/`vh` or z-index outside the tool's container,
+    and no reading of the workbench's DOM. The Browser already read the
+    workbench's DOM to notice things over its pane; this piece adds its
+    first element on the body (the window picture) with a fixed position
+    and a literal `z-index: 999`. No ratchet checks these. The clean way
+    is a seam in the core (a full-window layer under the workbench's
+    floats, and a signal that something floats); not built here.
+  - A new tab opened from the palette while a page is in window or screen
+    full screen: the page goes back over the whole window, over the new
+    tab. It did so before this piece too, but the palette now works there,
+    so it can be reached. Its own piece.
+- Reported and left:
+  - The Find bar (Ctrl+F in the workbench, with its workspace scope; a
+    fixed surface at z-index 40) parks the page but lies under the
+    picture: nothing is seen until Escape. Other fixed surfaces that low:
+    the chat context menu panel (30), Canvas's page block preview (60) and
+    its column resize line (55).
+  - If the page leaves full screen by itself while a float is up in window
+    mode, the window picture stays until the float closes.
+  - A pane made anew for a page already in window full screen does not
+    know the mode and gives way only to what is over its own rectangle.
+  - The keyboard hand-off has never run in a test: a hidden window reports
+    no focus anywhere. It rests on unit tests with stand-ins. One run with
+    the window shown would settle it; that needs his yes.
+  - F1 pressed in a page does nothing, in or out of full screen (the
+    probes reach the palette by F6 then F1).
+- Not run: light mode, screen mode on Windows, his machine.
