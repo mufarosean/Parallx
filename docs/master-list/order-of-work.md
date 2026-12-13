@@ -11,6 +11,8 @@ largest last. Ideas never agreed stay parked. One item to a session.
    - Study: the keyboard trap on Plan's Replan… dialog; Start's time faults
      (reading counted twice for a shared guide, paused time still counting,
      Stop on a notes task logging nothing); the Start tooltip.
+     **Done 2026-12-13** (the trap did not reproduce; the rest fixed; the
+     record is at the end of the Study entry).
    - Study still names Flashcards' Add Cards command and
      `worksheet.newCoverageQuizzes` (the first principle).
    - Browser: the shield panel, the palette and toasts open behind the page

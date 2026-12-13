@@ -2850,3 +2850,60 @@ before the build).
   same expected values.
 - Only his machine can show: his readings in their real PDFs, his
   Worksheets and Flashcards time beside the bar's, and Windows' idle.
+
+**Start's time faults put right (2026-12-13).** His go on the priority
+order ("Then do the work"), item 1. Commits `29795ec` (the probe),
+`7ea3dc0`, `f8486af`.
+
+- What changed (app code in `ext/study` only):
+  - A paused bar over a paper's PDF is not reading: the reading clock stops
+    when the PDF it counts (the one in front, of a paper's files) is the one
+    the bar is over, and only then.
+  - A reading is counted once. A guide two papers share is read for the
+    session's paper. A ticked task tied to no paper, of any kind, now
+    takes its tick off the measured work of the paper its title names (only
+    the Read case is tested); one whose title names no paper takes nothing.
+  - Stop keeps the time of a notes task on a paper: the bar's seconds are
+    kept as the paper's work of the task's kind, and a later Done adds only
+    what is beyond them. Kept only for a task that has a paper, no guide
+    file and no count of items; a practice exam still logs nothing on Stop.
+  - The Start button's tooltip says it starts a session.
+  - Home's week line said "8 min" for a task of 8.52 minutes the log holds
+    as 9; it reads the minutes now.
+- Not changed: the Replan… dialog. Its "trap" did not reproduce. On the
+  real app it closes by Escape, Enter and Space and gives focus back; with
+  one control, Tab staying on Close is what a modal does, and that is what
+  the keyboard audit counted.
+- How it was checked. `tests/probes/study-faults-acceptance.mjs`, written
+  by a verifier before the build and not edited since: 5 of 12 failed on
+  the app as it was, 12 of 12 on the last build (seen on the real app,
+  hidden). `study-start-acceptance.mjs`: 38 of 38 in one run of three on
+  the last build. `npm run check:all` on the last build: typecheck, 10,684
+  unit tests, build, all passed. Six unit tests added to
+  `studyStart.test.ts` and one assertion to `studyHomeFixes.test.ts`; each
+  was seen to fail on the code before it.
+- The review. Three agents that did not see the build, then one skeptic on
+  all six findings. No house-rule breach. Fixed, reproduced and said to
+  matter: a Notes row stayed in the log after an idle take-back; the Start
+  probe's guard S12.1 failed (the PDF editor's type named twice). Fixed
+  with the second: a paused bar stopped the reading of another paper's PDF
+  beside it.
+- Reported and left:
+  - `study-start-acceptance` S1.1 fails in some runs (four of six on the
+    new code, one of three on the code before): the probe reads page 1
+    before the PDF jumps to page 3. Not caused by this piece; not fixed.
+  - Notes with the paper's guide showing beside them count as notes and as
+    reading (six minutes for three). Done already did this; Stop now does
+    too. Whether that is one piece of work or two is his to say.
+  - A Read task with no paper, on a guide two papers share, whose title
+    names the second paper, still counts twice. Home gives such a task no
+    Start button.
+  - Still left from 2026-12-07, untouched: a failed tab can leave the old
+    bar showing; the same PDF in two groups follows one; some spoken lines
+    are not heard while the PDF is in front; each page turn is spoken; the
+    timer's spoken name leaves out "of 90 min"; the bar's buttons are 24 px
+    under touch; a long task name is cut.
+  - That no second is logged while paused rests on the probe (P2); the unit
+    test covers only the rule that decides it.
+- Not run: light mode, a paused session across a restart, his machine
+  (Windows' idle, his real PDFs).
