@@ -1,7 +1,7 @@
 # Order of work (proposed 2026-11-26; items 4 to 23 agreed the same day)
 
-**Priority of what is unfinished (proposed 2026-12-13, his go owed).** His
-words: "so prioritise the work." Read that day from every entry by three
+**Priority of what is unfinished (proposed 2026-12-13; his go the same
+day: "Then do the work").** His words: "so prioritise the work." Read that day from every entry by three
 agents; "unsure" items are checked against the code before they are built.
 The rule of the order: put right what is shipped and wrong, then finish
 what is half built in the tools he studies with, then build what he agreed,
