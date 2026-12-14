@@ -73,6 +73,18 @@ describe('the Mini-App view', () => {
     expect(v.frame()).not.toBeNull();
   });
 
+  it('put away with the source open, what was typed is kept as Done would; unchanged text stores nothing', async () => {
+    const v = mount();
+    v.button('Edit Source')!.click(); await tick();
+    v.handle.dispose!();
+    expect(v.setConfig).not.toHaveBeenCalled();
+    const w = mount();
+    w.button('Edit Source')!.click(); await tick();
+    w.body.querySelector('textarea')!.value = 'title: Typed\n<p>t</p>';
+    w.handle.dispose!();
+    expect(w.setConfig).toHaveBeenCalledWith({ src: 'title: Typed\n<p>t</p>' });
+  });
+
   it('on a locked database has no Edit Source', () => {
     const v = mount({}, false);
     expect(v.body.querySelectorAll('button')).toHaveLength(0);

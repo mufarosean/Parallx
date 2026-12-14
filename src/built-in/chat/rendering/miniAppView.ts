@@ -104,8 +104,8 @@ export function miniAppView(dbs: MiniAppDatabases): CanvasDatabaseViewRegistrati
         body.querySelector<HTMLElement>(editing ? 'textarea' : '.px-af-view__bar button')?.focus();
       }
 
-      _sources.set(sourceKey, toggleSource);
       draw();
+      _sources.set(sourceKey, toggleSource);
       return {
         update() {
           if (editing) return;
@@ -119,7 +119,12 @@ export function miniAppView(dbs: MiniAppDatabases): CanvasDatabaseViewRegistrati
           }
           for (const listener of [...listeners]) listener();
         },
-        dispose() { _sources.delete(sourceKey); listeners.clear(); body.replaceChildren(); },
+        dispose() {
+          // Put away with the source open (another tab, the pane closed): what was typed is kept, as Done would.
+          const text = editing ? body.querySelector<HTMLTextAreaElement>('textarea')?.value : undefined;
+          if (text !== undefined && text !== source() && ctx.editable) void ctx.setConfig({ src: text }).catch((err) => console.warn('[miniApp] the view could not keep its source:', err));
+          _sources.delete(sourceKey); listeners.clear(); body.replaceChildren();
+        },
       };
     },
   };

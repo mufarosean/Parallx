@@ -29,7 +29,7 @@ import { Dropdown } from '../../../ui/dropdown.js';
 import { addDisposableListener, attachPopupDismiss } from '../../../ui/dom.js';
 import { databaseCsvMenuItems } from './databaseCsvActions.js';
 import type { ITableViewDeps } from './tableView.js';
-import { ContributedViewHost, renderBuiltInView, shellSignature, viewTypeChoices, viewTypeMeta } from './viewTypes.js';
+import { ContributedViewHost, renderBuiltInView, viewTypeChoices, viewTypeMeta } from './viewTypes.js';
 import { onDidChangeContributedDatabaseViews } from '../../../api/bridges/canvasDatabaseViewsBridge.js';
 import { firstImageSrc } from './pagePreview.js';
 import type { IViewDeps } from './viewShared.js';
@@ -161,7 +161,6 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
   private readonly _root: HTMLElement;
   /** Everything above the view's body; rebuilt on a redraw while a contributed view's body is kept. */
   private readonly _top = el('div', 'canvas-db-top');
-  private _shell = '';
   private readonly _toolViews = new ContributedViewHost(() => this._databaseId, {
     locked: () => this._identity.isLocked,
     setViewConfig: (viewId, config) => this._deps.db.updateView(this._databaseId, viewId, { config }),
@@ -199,11 +198,12 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
   /** Loads can finish out of order (a slow full reload after a quick rows
    *  reload); only the newest one is shown. */
   private _loadSeq = 0;
+  private _fullSeq = 0;
   private _rowsSignature = '';
   private _deferredRender: 'all' | 'body' | null = null;
 
   private async _reload(): Promise<void> {
-    const seq = ++this._loadSeq;
+    const seq = this._fullSeq = ++this._loadSeq;
     const db = this._deps.db;
     const [info, props, views, rows, page] = await Promise.all([
       db.getDatabase(this._databaseId),
@@ -222,17 +222,17 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
     this._related = related;
     this._props = props;
     this._views = views;
+    this._fullSeq = 0;
     this._rows = this._derive(rows);
     if (!this._activeViewId || !views.some((v) => v.id === this._activeViewId)) {
       this._activeViewId = views[0]?.id ?? null;
     }
-    // Only what a tool's view keeps changed: the header, the tabs and an open menu stay as they are.
-    const shell = shellSignature([this._identity, props, this._activeViewId], views);
-    this._renderWhenIdle(shell === this._shell ? 'body' : 'all');
-    this._shell = shell;
+    this._renderWhenIdle(this._toolViews.sameShell([this._identity, props, this._activeViewId], views) ? 'body' : 'all');
   }
 
   private async _reloadRows(): Promise<void> {
+    // A whole reload is on its way: dropping it for rows alone would leave the views and properties old.
+    if (this._fullSeq) return this._reload();
     const seq = ++this._loadSeq;
     const rows = await this._deps.db.listRows(this._databaseId);
     if (this._disposed || seq !== this._loadSeq) return;

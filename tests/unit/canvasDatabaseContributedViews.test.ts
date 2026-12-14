@@ -186,4 +186,63 @@ describe('a database view a tool contributes', () => {
     await expect(seen.ctx!.setConfig({ note: 'no' })).rejects.toThrow(/locked/);
     expect(seen.ctx!.config).toEqual({});
   });
+
+  it('keeps a save made as it is first drawn, and one made as it is put away', async () => {
+    let ctx: CanvasDatabaseViewContext | null = null;
+    tool = new CanvasDatabaseViewsBridge('lab', 'View Lab', subs);
+    tool.registerDatabaseView({
+      typeId: 'lab.tally', label: 'Tally', icon: 'sigma',
+      render(el, c) {
+        ctx = c;
+        el.appendChild(Object.assign(document.createElement('div'), { className: 'tally' }));
+        if (!c.config.made) void c.setConfig({ made: true });
+        return { dispose() { void c.setConfig({ left: true }); } };
+      },
+    });
+    const d = await dbs.createDatabase({ title: 'Fruit' });
+    const view = await dbs.addView(d.id, 'Tally', 'lab.tally');
+    mount(d.id);
+    await until(() => !!host.querySelector('.canvas-db-tab'));
+    pane!['_activeViewId'] = view.id; pane!['_render']();
+    await until(() => !!host.querySelector('.tally'));
+    await settle();
+    const kept = async () => ((await dbs.listViews(d.id)).find((v) => v.id === view.id)!.config.contributed as any)['lab.tally'];
+    expect(await kept()).toEqual({ from: 'View Lab', config: { made: true } });
+    expect(ctx!.config).toEqual({ made: true });
+    // Another tab comes to the front: what it saves as it goes is kept.
+    const [table] = await dbs.listViews(d.id);
+    pane!['_activeViewId'] = table!.id; pane!['_render']();
+    await settle();
+    expect((await kept()).config).toEqual({ made: true, left: true });
+  });
+
+  it('a row written in the same moment as a save does not show the view its old settings or lose the save', async () => {
+    // As in the app: each call to the database crosses to another process and comes back later.
+    const slow: Record<string, unknown> = {};
+    for (const k of Object.keys(env.bridge)) slow[k] = (...a: unknown[]) => new Promise((res) => setTimeout(() => res((env.bridge as any)[k](...a)), 2));
+    dbs.dispose(); pages.dispose();
+    (window as any).parallxElectron = { database: slow };
+    pages = new CanvasDataService(); dbs = new DatabaseDataService(pages);
+    const seen = tallyTool();
+    const d = await dbs.createDatabase({ title: 'Fruit' });
+    const row = await dbs.addRow(d.id, 'Apple');
+    const view = await dbs.addView(d.id, 'Tally', 'lab.tally');
+    mount(d.id);
+    await until(() => !!host.querySelector('.canvas-db-tab'));
+    pane!['_activeViewId'] = view.id; pane!['_render']();
+    await until(() => !!host.querySelector('.tally'));
+    await new Promise((r) => setTimeout(r, 300));
+    const ctx = seen.ctx!;
+    for (const [i, gap] of [0, 1, 2, 3].entries()) {
+      void dbs.updateRow(d.id, row.pageId, { title: `Apple ${i}` });
+      if (gap) await new Promise((r) => setTimeout(r, gap));
+      void ctx.setConfig({ [`src${i}`]: 'new' });
+      await new Promise((r) => setTimeout(r, 300));
+      expect(ctx.config[`src${i}`]).toBe('new');
+    }
+    await ctx.setConfig({ state: 1 });
+    await new Promise((r) => setTimeout(r, 300));
+    const stored = ((await dbs.listViews(d.id)).find((v) => v.id === view.id)!.config.contributed as any)['lab.tally'].config;
+    expect(stored).toEqual({ src0: 'new', src1: 'new', src2: 'new', src3: 'new', state: 1 });
+  });
 });

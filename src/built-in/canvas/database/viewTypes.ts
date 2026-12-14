@@ -156,9 +156,10 @@ export class ContributedViewHost {
       return true;
     }
     // The tool's name is kept with the view, for the note shown while the tool is off.
-    if (keptOf(view).from !== entry.ownerName && !this._deps.locked()) {
-      const config = withKept(view, { ...keptOf(view), from: entry.ownerName });
-      shown.view = { ...view, config };
+    if (keptOf(shown.view).from !== entry.ownerName && !this._deps.locked()) {
+      // From what is shown now: a save the view made while it was being drawn is in it.
+      const config = withKept(shown.view, { ...keptOf(shown.view), from: entry.ownerName });
+      shown.view = { ...shown.view, config };
       void this._deps.setViewConfig(view.id, config).catch(() => { /* named next time */ });
     }
     return true;
@@ -168,9 +169,19 @@ export class ContributedViewHost {
     try { this._shown?.handle?.update?.(); } catch (err) { console.warn('[Database] view update failed:', err); }
   }
 
+  private _shell = '';
+  /** True when nothing the pane shows changed but what contributed views keep: the header and tabs can stay as they are. */
+  sameShell(parts: readonly unknown[], views: readonly IDatabaseView[]): boolean {
+    const shell = shellSignature(parts, views);
+    const same = shell === this._shell;
+    this._shell = shell;
+    return same;
+  }
+
   clear(): void {
     const s = this._shown;
-    this._shown = null;
+    // Still the one shown while it is put away: what it saves as it goes is kept.
     try { s?.handle?.dispose?.(); } catch (err) { console.warn('[Database] view dispose failed:', err); }
+    if (this._shown === s) this._shown = null;
   }
 }
