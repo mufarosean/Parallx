@@ -373,3 +373,12 @@
 .px-af-suggest__icon svg { width: 16px; height: 16px; }
 .px-af-suggest__actions { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 24px; }
 .px-af-app__pending { margin: 0; padding: 24px 12px; font-size: var(--px-text-sm); color: var(--px-text-muted); }
+
+/* Choose Database… for a mini-app (chat's miniAppData.ts): a name and its pick to a row. */
+.px-af-data { display: flex; flex-direction: column; gap: var(--px-space-3); }
+.px-af-data__columns { display: flex; flex-direction: column; gap: var(--px-space-2); }
+.px-af-data__row { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-4); }
+.px-af-data__name { color: var(--px-text); font-size: var(--px-text-sm); }
+.px-af-data__note { margin: 0; color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.px-af-data__why { margin: 0; color: var(--px-danger); font-size: var(--px-text-sm); }
+.px-af-data__why:empty { display: none; }

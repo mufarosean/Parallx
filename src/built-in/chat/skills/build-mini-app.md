@@ -69,6 +69,42 @@ async function keep() {
 - Read it once when the app starts; save when something changes. The value
   may be from an older version of the app: fill in what is missing.
 
+## Working on a database
+
+An app on a page can read and change one database: the one the person
+chooses for that block (Choose Database… in its bar). Say which columns the
+app expects on a `data:` line under the title, each with a type:
+
+```
+title: Reading Tracker
+data: Status (select), Due (date), Pages (number)
+```
+
+```javascript
+async function load() {
+  try {
+    const rows = await parallx.data.rows();      // [{ id, title, values: { Status, Due, Pages } }]
+    render(rows);
+  } catch (err) { status.textContent = err.message; }   // none chosen yet: the message says how
+}
+parallx.data.onChange(load);                      // someone changed the database: draw again
+await parallx.data.update(row.id, { values: { Status: 'Done' } });
+await parallx.data.add({ title: 'New row', values: { Pages: 12 } });
+await parallx.data.remove(row.id);                // the row goes to the Trash
+```
+
+- Types: text, number, date (YYYY-MM-DD), checkbox, select, status, tags,
+  url. The person can have a database made with exactly these columns, or
+  point each one at a column of a database they have; one they mark Not used
+  is absent from `values`, so do not rely on every column being there.
+- `await parallx.data.columns()` gives the app's columns, each `{ name, type,
+  used }`: `used` is false for one the person marked Not used.
+- A value the column cannot take is refused: catch it and show the message.
+- Every call rejects until a database is chosen, and in a chat answer (no
+  block yet): show the message, do not treat it as a crash. Keep what belongs
+  in rows in the database; keep small things about the app itself (a filter,
+  a tab) with `parallx.state`.
+
 ## Using the person's tools
 
 An app can use the same tools you have (whatever tools the person has turned

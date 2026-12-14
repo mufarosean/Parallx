@@ -17,6 +17,8 @@ import { htmlFragment, hydrateAnswerForms, renderAnswerForm, renderInlineBasic, 
 import { CORE_FORM_BLOCKS, WORKED_STEP_COMMAND, registerCoreAnswerForms, stepWorkedForm } from '../../../ui/answerFormsCore.js';
 
 import { registerMiniApps, type MiniAppApi } from './miniApps.js';
+import { CHOOSE_DATABASE, USE_DATABASE_COMMAND, createMiniAppData, openChooseDatabase, readBinding, useChosenDatabase, type MiniAppDatabases } from './miniAppData.js';
+import { parseMiniApp } from '../../../ui/answerFormApp.js';
 import { registerExtensionReview, type ExtensionReviewApi } from './extensionReview.js';
 import { registerAppConnections } from './appConnections.js';
 import { registerContributedSkill } from '../../../services/chatContributions.js';
@@ -26,7 +28,7 @@ import BUILD_EXTENSION_SKILL from '../skills/build-extension.md?raw';
 export interface AnswerFormApi extends MiniAppApi {
   readonly tools?: ExtensionReviewApi['tools'];
   readonly services: ExtensionReviewApi['services'];
-  readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable };
+  readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable; readonly databases?: MiniAppDatabases };
 }
 
 const renderMath = (tex: string): string => katex.renderToString(tex, { throwOnError: false });
@@ -67,7 +69,7 @@ const BLOCKS: Readonly<Record<CoreBlock, { label: string; description: string; i
   },
 };
 
-function formBlock(name: CoreBlock): CanvasBlockRegistration {
+function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistration {
   const meta = BLOCKS[name];
   return {
     typeId: CORE_FORM_BLOCKS[name],
@@ -100,7 +102,26 @@ function formBlock(name: CoreBlock): CanvasBlockRegistration {
           if (!same) ctx.setConfig({ state: value }, { undoable: false });
         },
       } : undefined;
-      const sourceKey = (config: Record<string, unknown>): string => `${String(config.info ?? '')}\n${String(config.src ?? '')}`;
+      // A mini-app is given one database, the one chosen for this block
+      // (miniAppData.ts); another choice starts the app again on it.
+      const data = name === 'app' ? dbs : undefined;
+      const sourceKey = (config: Record<string, unknown>): string => `${String(config.info ?? '')}\n${String(config.src ?? '')}${data ? `\n${JSON.stringify(readBinding(config))}` : ''}`;
+      let titled = 0;
+      const nameDatabase = (): void => {
+        if (!data) return;
+        const mine = ++titled;
+        const binding = readBinding(ctx.config);
+        if (!binding) { ctx.setTitle(meta.label); return; }
+        void data.get(binding.database).catch(() => null).then((db) => {
+          if (mine === titled) ctx.setTitle(`${meta.label} · ${db && !db.trashed ? (db.title || 'Untitled') : 'database gone'}`);
+        });
+      };
+      const chooseDatabase = (): void => {
+        if (!data) return;
+        const app = parseMiniApp(String(ctx.config.src ?? ''));
+        void openChooseDatabase(data, { title: app?.title ?? meta.label, data: app?.data ?? null }, readBinding(ctx.config), (binding) => ctx.setConfig({ database: binding.database, columns: binding.columns }))
+          .catch((err) => console.warn('[miniApp] Choose Database failed:', err));
+      };
       const draw = (): void => {
         const src = String(ctx.config.src ?? '');
         drawn = editing ? null : sourceKey(ctx.config);
@@ -119,10 +140,12 @@ function formBlock(name: CoreBlock): CanvasBlockRegistration {
             hydrateAnswerForms(body, {
               onSourceChange: ctx.editable ? (next) => { keptByTyping = next; ctx.setConfig({ src: next }); } : undefined,
               appState,
+              appData: data ? createMiniAppData(data, () => readBinding(ctx.config), parseMiniApp(src)?.data ?? null) : undefined,
             });
           }
         }
-        ctx.setActions(ctx.editable ? [{ label: editing ? 'Done' : 'Edit Source', run: toggleSource }] : []);
+        ctx.setActions(ctx.editable ? [{ label: editing ? 'Done' : 'Edit Source', run: toggleSource }, ...(data && !editing ? [{ label: CHOOSE_DATABASE, run: chooseDatabase }] : [])] : []);
+        nameDatabase();
       };
       const toggleSource = (): void => {
         if (editing) {
@@ -158,6 +181,9 @@ export function registerAnswerFormContributions(api: AnswerFormApi, state: Param
     api.commands.registerCommand(WORKED_STEP_COMMAND, (key: unknown, action: unknown) =>
       stepWorkedForm(String(key ?? ''), action === 'reset' || action === 'dismiss' ? action : 'next')),
   ];
-  if (api.canvas) for (const name of Object.keys(BLOCKS) as CoreBlock[]) out.push(api.canvas.registerBlock(formBlock(name)));
+  if (api.canvas) {
+    out.push(api.commands.registerCommand(USE_DATABASE_COMMAND, () => useChosenDatabase()));
+    for (const name of Object.keys(BLOCKS) as CoreBlock[]) out.push(api.canvas.registerBlock(formBlock(name, api.canvas.databases)));
+  }
   return out;
 }

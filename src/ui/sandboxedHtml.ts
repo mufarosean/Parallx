@@ -159,7 +159,7 @@ export interface SandboxOptions {
   readonly appStyle?: boolean;
   /** The frame takes new theme colours from the host (followHostTheme). */
   readonly followTheme?: boolean;
-  /** The app may ask the host to use the person's tools: `parallx.call(tool, args)` (connectFrame), and keep a value: `parallx.state` (connectFrameState). */
+  /** The app may ask the host to use the person's tools: `parallx.call(tool, args)` (connectFrame), keep a value: `parallx.state` (connectFrameState), and use the database it is given: `parallx.data` (connectFrameData). */
   readonly connect?: boolean;
 }
 
@@ -206,16 +206,25 @@ export function hostColorScheme(doc: Document = document): 'dark' | 'light' {
  * which then sits on its body: when the answer comes and the frame still has
  * focus, it goes back to the control that made the call.
  */
-const CONNECTOR = `<script>(function(){var n=0,w={};addEventListener('message',function(e){var r=e.data&&e.data.parallxReply;`
-  + `if(!r||e.source!==parent||!w[r.id])return;var p=w[r.id];delete w[r.id];var a=document.activeElement;`
+const CONNECTOR = `<script>(function(){var n=0,w={},L=[];`
+  + `addEventListener('message',function(e){if(e.source!==parent||!e.data)return;`
+  // The database the app is given changed, whoever changed it: tell everyone who asked to hear (connectFrameData).
+  + `if(e.data.parallxDataChanged){L.slice().forEach(function(f){try{f();}catch(x){}});return;}`
+  + `var r=e.data.parallxReply;if(!r||!w[r.id])return;var p=w[r.id];delete w[r.id];var a=document.activeElement;`
   + `if(p.back&&p.back.isConnected&&document.hasFocus()&&(!a||a===document.body))p.back.focus();`
   + `if(r.ok)p.resolve(r.result);else p.reject(new Error(String(r.error)));});`
-  + `window.parallx=Object.freeze({call:function(tool,args){return new Promise(function(resolve,reject){var id=++n;w[id]={resolve:resolve,reject:reject,back:document.activeElement!==document.body?document.activeElement:null};`
-  + `parent.postMessage({parallxCall:{id:id,tool:String(tool),args:(args&&typeof args==='object')?JSON.parse(JSON.stringify(args)):{}}},'*');});},`
+  + `function ask(kind,msg,back){return new Promise(function(resolve,reject){var id=++n;w[id]={resolve:resolve,reject:reject,back:back||null};msg.id=id;var o={};o[kind]=msg;parent.postMessage(o,'*');});}`
+  + `function plain(v){return v===undefined?null:JSON.parse(JSON.stringify(v));}`
+  + `function data(op,args){try{args=plain(args);}catch(x){return Promise.reject(new Error('Only plain data can be sent.'));}return ask('parallxData',{op:op,args:args});}`
+  + `window.parallx=Object.freeze({call:function(tool,args){var v;try{v=(args&&typeof args==='object')?plain(args):{};}catch(x){return Promise.reject(x);}`
+  + `return ask('parallxCall',{tool:String(tool),args:v},document.activeElement!==document.body?document.activeElement:null);},`
   // What the app keeps (connectFrameState): the host answers on the same channel. A value that is not plain data is refused here.
-  + `state:Object.freeze({get:function(){return new Promise(function(resolve,reject){var id=++n;w[id]={resolve:resolve,reject:reject,back:null};parent.postMessage({parallxState:{id:id,op:'get'}},'*');});},`
-  + `set:function(value){return new Promise(function(resolve,reject){var id=++n,v;try{v=value===undefined?null:JSON.parse(JSON.stringify(value));}catch(err){reject(new Error('Only plain data can be kept.'));return;}`
-  + `w[id]={resolve:resolve,reject:reject,back:null};parent.postMessage({parallxState:{id:id,op:'set',value:v}},'*');});}})});})();</script>`;
+  + `state:Object.freeze({get:function(){return ask('parallxState',{op:'get'});},`
+  + `set:function(value){var v;try{v=plain(value);}catch(x){return Promise.reject(new Error('Only plain data can be kept.'));}return ask('parallxState',{op:'set',value:v});}}),`
+  // The one database the person chose for this app (connectFrameData): no call names a database.
+  + `data:Object.freeze({columns:function(){return data('columns',[]);},rows:function(){return data('rows',[]);},add:function(row){return data('add',[row]);},`
+  + `update:function(id,patch){return data('update',[id,patch]);},remove:function(id){return data('remove',[id]);},`
+  + `onChange:function(fn){if(typeof fn!=='function')return function(){};L.push(fn);return function(){var i=L.indexOf(fn);if(i>=0)L.splice(i,1);};}})});})();</script>`;
 
 /** Where an app's kept value lives (a page block's own config; elsewhere, the frame's lifetime). `set` throws or rejects with the reason it cannot be kept. */
 export interface FrameStateStore {
@@ -330,4 +339,37 @@ export function createSandboxFrame(bodyHtml: string, doc: Document = document, o
   // run under the inherited host CSP, but static content still renders.
   frame.srcdoc = html;
   return { frame, revoke: () => { /* nothing to release */ } };
+}
+
+/** The database an app was given (a page block's choice): `request` answers `parallx.data.*`, rejecting with the reason; `onChange` tells of any change to it. */
+export interface FrameDataSource {
+  request(op: string, args: readonly unknown[]): Promise<unknown>;
+  onChange(listener: () => void): { dispose(): void };
+}
+
+/**
+ * Answer `parallx.data.*` from `frame` out of `source`, and tell the frame
+ * when the data changed. Only that frame's own window is read; the
+ * subscription goes when the frame leaves the page.
+ */
+export function connectFrameData(frame: HTMLIFrameElement, source: FrameDataSource): void {
+  const win = frame.ownerDocument.defaultView;
+  if (!win) return;
+  const sub = source.onChange(() => {
+    if (!frame.isConnected) { stop(); return; }
+    frame.contentWindow?.postMessage({ parallxDataChanged: true }, '*');
+  });
+  const onMessage = (e: MessageEvent): void => {
+    if (!frame.isConnected) { stop(); return; }
+    if (e.source !== frame.contentWindow) return;
+    const ask = (e.data as { parallxData?: { id?: unknown; op?: unknown; args?: unknown } } | null)?.parallxData;
+    if (!ask || typeof ask.id !== 'number' || typeof ask.op !== 'string') return;
+    const reply = (msg: Record<string, unknown>): void => { frame.contentWindow?.postMessage({ parallxReply: { id: ask.id, ...msg } }, '*'); };
+    const fail = (err: unknown): void => reply({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    try {
+      source.request(ask.op, Array.isArray(ask.args) ? ask.args : []).then((result) => reply({ ok: true, result: result === undefined ? null : result }), fail);
+    } catch (err) { fail(err); }
+  };
+  function stop(): void { win!.removeEventListener('message', onMessage); sub.dispose(); }
+  win.addEventListener('message', onMessage);
 }

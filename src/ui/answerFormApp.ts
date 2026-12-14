@@ -12,7 +12,7 @@
 import { escapeHtml } from './format.js';
 import { createButton } from './kit.js';
 import { getIcon } from './iconRegistry.js';
-import { connectFrame, connectFrameState, createSandboxFrame, followHostTheme, hostColorScheme, watchFrameHeight, type FrameStateStore } from './sandboxedHtml.js';
+import { connectFrame, connectFrameData, connectFrameState, createSandboxFrame, followHostTheme, hostColorScheme, watchFrameHeight, type FrameDataSource, type FrameStateStore } from './sandboxedHtml.js';
 import type { AnswerForm, AnswerFormContext, AnswerFormHydration } from './answerForms.js';
 
 export const MINI_APP_BLOCK = 'parallx.chat.app';
@@ -20,25 +20,47 @@ export const OPEN_MINI_APP_COMMAND = 'chat.openMiniApp';
 export const PIN_MINI_APP_COMMAND = 'chat.pinMiniApp';
 export const LOCKED_NOTE = 'This app cannot reach your files or the internet. It asks you before it uses any of your tools, and you can take that back in Settings › App Permissions.';
 
-export interface MiniApp { readonly title: string; readonly height: number; readonly html: string }
+/** A column an app expects of the database it is given: the name it uses, and a type for a database made for it. */
+export interface MiniAppColumn { readonly name: string; readonly type: string }
+export interface MiniApp { readonly title: string; readonly height: number; readonly html: string; /** Its `data:` line; absent when it has none. */ readonly data?: readonly MiniAppColumn[] }
 
-/** `title:` and `height:` lines first (both optional), then the app's HTML. */
+const COLUMN_TYPES = new Set(['text', 'number', 'date', 'datetime', 'checkbox', 'select', 'status', 'tags', 'url', 'email', 'phone']);
+
+/** `Status (select), Due (date), Points`: the names an app uses, each with a type (text when left out or not known). A name is kept once. */
+export function parseMiniAppColumns(line: string): MiniAppColumn[] {
+  const out: MiniAppColumn[] = [];
+  for (const part of line.split(',')) {
+    const m = /^\s*(.+?)\s*(?:\(\s*([a-z_]+)\s*\))?\s*$/i.exec(part);
+    const name = m?.[1]?.trim() ?? '';
+    if (!name || out.some((c) => c.name.toLowerCase() === name.toLowerCase())) continue;
+    const type = (m?.[2] ?? 'text').toLowerCase();
+    out.push({ name, type: COLUMN_TYPES.has(type) ? type : 'text' });
+  }
+  return out;
+}
+
+/** What `parallx.data` says where no database can be chosen (a chat answer, a tab, a widget). */
+export const NO_DATABASE_HERE = 'No database is chosen for this app. Save it to a page, then use Choose Database… on its block.';
+
+/** `title:`, `height:` and `data:` lines first (all optional), then the app's HTML. */
 export function parseMiniApp(src: string): MiniApp | null {
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   let title = '';
   let height = 0;
+  let data: MiniAppColumn[] | null = null;
   let i = 0;
   for (; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
-    const m = /^(title|height)\s*:\s*(.+)$/i.exec(line);
+    const m = /^(title|height|data)\s*:\s*(.+)$/i.exec(line);
     if (!m) break;
     if (m[1].toLowerCase() === 'title') title = m[2].trim();
+    else if (m[1].toLowerCase() === 'data') data = parseMiniAppColumns(m[2]);
     else height = Number.parseInt(m[2], 10) || 0;
   }
   const html = lines.slice(i).join('\n').trim();
   if (!/<[a-z][\s\S]*>/i.test(html)) return null;
-  return { title: title || 'Mini-App', height: Math.min(900, Math.max(120, height || 320)), html };
+  return { title: title || 'Mini-App', height: Math.min(900, Math.max(120, height || 320)), html, ...(data ? { data } : {}) };
 }
 
 /**
@@ -58,7 +80,7 @@ let _connector: MiniAppConnector | null = null;
 export function setMiniAppConnector(connector: MiniAppConnector | null): void { _connector = connector; }
 
 /** The jailed frame for an app, seated in `stage`: sized by what it reports, or filling it (a tab, a widget). */
-export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean; state?: FrameStateStore } = {}): void {
+export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean; state?: FrameStateStore; data?: FrameDataSource } = {}): void {
   const { frame, revoke } = createSandboxFrame(app.html, stage.ownerDocument, {
     scheme: hostColorScheme(stage.ownerDocument), reportHeight: !opts.fill, followTheme: true, appStyle: true, connect: true,
     className: 'px-af-app__frame', title: app.title,
@@ -76,6 +98,8 @@ export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: bo
   // What the app keeps: in a page, with its block (the caller's store); elsewhere, for as long as this frame lives.
   let held: unknown = null;
   connectFrameState(frame, opts.state ?? { get: () => held, set: (value) => { held = value; } });
+  // The database it is given: on a page, the one chosen for the block; elsewhere none.
+  connectFrameData(frame, opts.data ?? { request: () => Promise.reject(new Error(NO_DATABASE_HERE)), onChange: () => ({ dispose() { /* nothing to hear */ } }) });
 }
 
 function renderApp(src: string, _info: string, ctx: AnswerFormContext): string | null {
@@ -101,7 +125,7 @@ function hydrateApp(root: HTMLElement, h: AnswerFormHydration): void {
   const app = parseMiniApp(h.src);
   const stage = root.querySelector<HTMLElement>('.px-af-app__stage');
   if (!app || !stage) return;
-  mountMiniApp(stage, app, { state: h.appState });
+  mountMiniApp(stage, app, { state: h.appState, data: h.appData });
   stage.style.minHeight = '';
   const open = root.querySelector<HTMLElement>('.px-af-app__open');
   const pin = root.querySelector<HTMLElement>('.px-af-app__pin');
@@ -122,6 +146,9 @@ export const MINI_APP_FORM: Omit<AnswerForm, 'ownerToolId'> = {
     'HTML app: markup, a <style> and a <script>, nothing loaded from outside. It runs locked down (no internet, no files).',
     'It can keep a value where it sits: `await parallx.state.get()` (null at first) and `await parallx.state.set(value)` (plain data, small);',
     'on a page that value stays with the block, so read it when the app starts and save it when it changes.',
+    'It can work on one database the person chooses for it: put `data: Status (select), Due (date)` under the title (the columns it expects),',
+    'then `await parallx.data.rows()`, `.add({ title, values })`, `.update(id, { values })`, `.remove(id)` and `parallx.data.onChange(fn)`;',
+    'every call rejects until they have chosen a database, so catch it and show the message.',
     'It can also use the person\'s tools: `await parallx.call(\'tool_name\', args)` with any of your own tool names and parameters',
     '(whatever tools they have on), which resolves with { content, data }; the person is asked first and may say no, so catch it.',
     'First `title: Name` and, if it needs more than 320 pixels, `height: 480`; then the HTML.',

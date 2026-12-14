@@ -88,6 +88,7 @@ const FOLDER_RULES: Record<string, string[]> = {
   'rendering/chatMindMap.ts':       [],  // M102 — pure parse/layout/render, imports nothing
   'rendering/chatTaskCards.ts':     [],
   'rendering/answerFormBlocks.ts':  ['rendering/', 'skills/'],  // chat's page blocks + step command for ui/answerForms
+  'rendering/miniAppData.ts':      [],  // the one database a mini-app on a page is given, and Choose Database…
   'rendering/miniApps.ts':          [],  // a mini-app's tab, dashboard widget, Open In Tab / Pin To Dashboard
   'rendering/extensionReview.ts':   [],
   'rendering/appConnections.ts':    [],  // the person's permission for apps using their tools  // extension_propose + the review tab: Install only on the person's press
