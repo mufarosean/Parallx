@@ -274,6 +274,12 @@ export const ToolBlock = Node.create({
         if (room > column + 1) { dom.style.width = `${room}px`; dom.style.marginLeft = `${-(room - column) / 2}px`; }
         else { dom.style.width = ''; dom.style.marginLeft = ''; }
       };
+      // A filled block's height depends on what is above and under it: worked out again, once for a burst, when the page changes.
+      let fillTimer: ReturnType<typeof setTimeout> | null = null;
+      const onPageChange = (): void => {
+        fillTimer ??= setTimeout(() => { fillTimer = null; if (dom.isConnected) layoutWide(); }, 0);
+      };
+      let fillWatch = false;
       function applySize(): void {
         const can = sizable();
         const kept = can ? keptHeight(current.attrs.height) : null;
@@ -300,6 +306,7 @@ export const ToolBlock = Node.create({
         // The pane's width, and the page's own column (its Full Width setting changes the column, not the pane).
         if (wrapper && !widthWatch && typeof ResizeObserver !== 'undefined') { widthWatch = new ResizeObserver(layoutWide); widthWatch.observe(wrapper); if (dom.parentElement) widthWatch.observe(dom.parentElement); }
         if (!wrapper && widthWatch) { widthWatch.disconnect(); widthWatch = null; }
+        if (isFill !== fillWatch) { fillWatch = isFill; if (isFill) editor.on('update', onPageChange); else editor.off('update', onPageChange); }
         layoutWide();
       }
 
@@ -307,12 +314,15 @@ export const ToolBlock = Node.create({
       mount();
       applySize();
       // In a page still being put on screen the block has no parent yet: its width is set once it has.
+      // By a timer, not a frame: a window that draws nothing new makes no frame to wait for.
       let waits = 0;
+      let placing: ReturnType<typeof setTimeout> | null = null;
       const whenPlaced = (): void => {
+        placing = null;
         if (dom.isConnected) { applySize(); return; }
-        if (++waits < 30 && typeof requestAnimationFrame === 'function') requestAnimationFrame(whenPlaced);
+        if (++waits < 60) placing = setTimeout(whenPlaced, Math.min(16 * waits, 250));
       };
-      if ((current.attrs.wide === true || current.attrs.fill === true) && typeof requestAnimationFrame === 'function') requestAnimationFrame(whenPlaced);
+      if (current.attrs.wide === true || current.attrs.fill === true) placing = setTimeout(whenPlaced, 0);
       const sub = onDidChangeContributedBlocks(() => { mount(); applySize(); });
 
       const keyResize = registerKeyboardResize(dom, { axis: 'height', resize: (d) => {
@@ -379,7 +389,7 @@ export const ToolBlock = Node.create({
           return !!t && (body.contains(t) || size.contains(t) || !!t.closest?.('button'));
         },
         ignoreMutation: () => true,
-        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); unmount(); },
+        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); editor.off('update', onPageChange); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
       };
     };
   },

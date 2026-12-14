@@ -396,6 +396,36 @@ describe('a tool block in a page', () => {
     } finally { delete (globalThis as any).ResizeObserver; }
   });
 
+  it('a filled block is laid out again when the page around it changes, and no longer once it is released', async () => {
+    const { reg } = fakeBlock({ settings: undefined, sizable: true });
+    bridge().registerBlock(reg);
+    const wrapper = document.createElement('div');
+    wrapper.className = 'canvas-editor-wrapper';
+    document.body.appendChild(wrapper);
+    const ed = new Editor({ element: wrapper, extensions: createEditorExtensions(lowlight, {}), content: { type: 'doc', content: [{ type: 'paragraph' }, { ...acmeNode, attrs: { ...acmeNode.attrs, fill: true } }, { type: 'paragraph' }] } });
+    editors.push(ed);
+    await settle(50);
+    const body = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock__body')!;
+    let measured = 0;
+    const real = body.getBoundingClientRect.bind(body);
+    body.getBoundingClientRect = () => { measured++; return real(); };
+    // Lines above it, then one under it: its place on the page moved, so its height is worked out again.
+    ed.commands.insertContentAt(0, [{ type: 'paragraph', content: [{ type: 'text', text: 'a line above' }] }, { type: 'paragraph' }]);
+    await settle(50);
+    expect(measured).toBeGreaterThan(0);
+    const afterAbove = measured;
+    ed.commands.insertContentAt(ed.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'under' }] });
+    await settle(50);
+    expect(measured).toBeGreaterThan(afterAbove);
+    // Released: the page's changes are no longer its business.
+    [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Fill Page')!.click();
+    await settle(50);
+    const released = measured;
+    ed.commands.insertContentAt(0, { type: 'paragraph', content: [{ type: 'text', text: 'more' }] });
+    await settle(50);
+    expect(measured).toBe(released);
+  });
+
   it('a block whose tool did not say it is sizable has no edge and no size buttons, and keeps a size it was given', () => {
     const { reg } = fakeBlock({ settings: undefined });
     bridge().registerBlock(reg);
