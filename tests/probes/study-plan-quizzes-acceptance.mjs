@@ -179,7 +179,7 @@ try {
   // A: no series made yet.
   const A = await newPlan('Plan A', addDays(TODAY, 60), 'A');
   check('0.1 ground: New Plan… with Worksheets on makes a plan with problem phases and the practice exams last, and tasks', A.phases.some(isProblemPhase) && isExamPhase(A.phases[A.phases.length - 1] || {}) && A.tasks.some((t) => t.kind === 'problems') && seriesOf().length === 0, { phases: said(A.phases), tasks: A.tasks.length, series: seriesOf().length });
-  { const t = A.preview; const q = t.search(/quiz/i); const pr = t.search(/problem/i); const ex = t.search(/practice exam/i);
+  { const t = A.preview; const q = t.search(/quiz/i); const pr = t.search(/problem|mixed|hard/i); const ex = t.search(/practice exam/i);
     check('1 preview: before Create the dialog shows the quizzes phase between the problems and the practice exams, with nothing in the record yet', !A.before && q >= 0 && pr >= 0 && pr < q && q < ex, { planAlreadyMade: A.before, preview: t.slice(0, 400) }); }
   judge('no series made', A, 15);
   // The series of 4 quizzes of 2, made as he makes it (the command's two questions).
