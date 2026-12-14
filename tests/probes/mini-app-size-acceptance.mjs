@@ -13,7 +13,8 @@
 //      one Ctrl+Z (on a page of its own); on a locked page nothing changes.
 //   3  "Fit Content" is in the block only while a height is kept, and clears it.
 //   4  "Full Width" is a pressed/unpressed toggle, kept with the block.
-//   5  The app's own `height:` line gives a fixed height; a kept height wins.
+//   5  The app's own `height:` line stays a starting height only: the block
+//      follows its content whatever it says; a kept height wins over it.
 //   6  No page errors.
 // Lines marked (holds today) are the ground: true before the build as well.
 // Heights are read from the block and its frame on screen, and inside the frame.
@@ -270,16 +271,16 @@ try {
   // ── 5: the app's own height: line ─────────────────────────────────────────
   const headId = await newPage('Own Height', sizer(3000, 'height: 420\n'));
   const fixed = await settle(0);
-  check('5 `height: 420` with 3,000 px of content and no kept height: the frame is 420 px and the content scrolls inside', near(fixed.frame, 420) && fixed.scroll > fixed.view, fixed);
+  check('5 `height: 420` is a starting height only: with 3,000 px of content and no kept height the block shows it whole, no scrollbar inside', fits(fixed) && fixed.end >= 3000, fixed);
   const short = await fill(0, 200);
-  check('5 it is fixed: with the content down to 200 px the frame is still 420 px', near(short.frame, 420), short);
+  check('5 and with the content down to 200 px the frame is as short as the content, whatever the line says (holds today)', fits(short) && short.frame < 400, short);
   const set = await keys(0, 'ArrowDown', 'ArrowDown', 'ArrowDown'); const won = await settle(0);
-  check('5 a height set by the handle wins over the line', set && won.frame > 424, set ? won : NONE);
+  check('5 a height set by the handle wins over the line and the content', set && won.frame > short.frame + 2 && !near(won.frame, 420, 2), set ? { before: short.frame, after: won } : NONE);
   await closePage(); await openPage(headId, 1);
   const wonAgain = await settle(0);
-  check('5 and still wins after a reopen', set && near(wonAgain.frame, won.frame, 3) && won.frame > 424, set ? { before: won.frame, after: wonAgain.frame } : NONE);
+  check('5 and is still there after a reopen, with the 3,000 px of content scrolling inside', set && near(wonAgain.frame, won.frame, 3) && won.frame > short.frame + 2 && wonAgain.scroll > wonAgain.view, set ? { before: won.frame, after: wonAgain } : NONE);
   const unset = await click(0, 'Fit Content'); const lineAgain = await settle(0);
-  check('5 "Fit Content" there gives the line its say again: 420 px', unset && near(lineAgain.frame, 420), unset ? lineAgain : 'no button named "Fit Content" shown in the block');
+  check('5 "Fit Content" there: the block follows its content again and shows the 3,000 px whole', unset && fits(lineAgain) && lineAgain.end >= 3000, unset ? lineAgain : 'no button named "Fit Content" shown in the block');
   await shot('5-own-height');
 
   // ── 2: undo, on a page of its own. The step before the drags is a typed line. ──
