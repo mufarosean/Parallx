@@ -67,6 +67,10 @@ export function createSizeEdge(container: HTMLElement | null | undefined, option
     if (!enabled()) return;
     options.onChange(clamp(next));
     refresh();
+    // The edge moved with the size: a browser does not follow a focused element that layout moved.
+    const follow = (): void => { if (el.isConnected && document.activeElement === el) el.scrollIntoView?.({ block: 'nearest' }); };
+    follow();
+    requestAnimationFrame(follow);
   };
   el.addEventListener('focus', onFocus);
   el.addEventListener('keydown', onKey);

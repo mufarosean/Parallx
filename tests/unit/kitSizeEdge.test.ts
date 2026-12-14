@@ -37,6 +37,19 @@ describe('the size edge', () => {
     expect(key(edge.element, 'a')).toBe(true);
   });
 
+  it('a key that moved it keeps the focused edge in view', () => {
+    const { edge } = make();
+    const seen: unknown[] = [];
+    edge.element.scrollIntoView = (o?: unknown) => { seen.push(o); };
+    edge.element.focus();
+    key(edge.element, 'End');
+    expect(seen[0]).toEqual({ block: 'nearest' });
+    // Not when the keyboard is elsewhere.
+    edge.element.blur(); seen.length = 0;
+    key(edge.element, 'Home');
+    expect(seen).toEqual([]);
+  });
+
   it('a drag shows each height as it goes and keeps the last one on release; the surface is marked meanwhile', () => {
     const t = make();
     mouse(t.edge.element, 'mousedown', 500);
