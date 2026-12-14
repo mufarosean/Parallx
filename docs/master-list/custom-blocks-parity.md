@@ -280,3 +280,107 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`, and one more in `e7755f
   on `86e6c650`); the real app on `e7755f27`; his machine; a live model
   writing an app that uses `parallx.data`; the keyboard and touch audits (the dialog pass does
   not open this dialog); other ways across the boundary than `remove`.
+
+## Piece 3 shipped: a Mini-App's size (2026-12-14)
+
+Probe `tests/probes/mini-app-size-acceptance.mjs` (`6aa78904`, corrected by
+its verifier in `6413227e` and `b154fddd`) before the build (`61ff95ea`);
+review fixes `e88e844b`, `05b6c273`, `6f4e753b`, `182313a5`.
+
+- What it does: on a page a Mini-App is as tall as what it draws, up to
+  10,000 px (it was held to 900). Its block has a bottom edge: drag it, or
+  focus it and use the arrow keys (16 px a step, Home and End), and that
+  height is kept with the block. Fit Content, shown while a height is
+  kept, goes back to as tall as its content. Full Width makes the block as
+  wide as the page's content area, and the button shows pressed. Height
+  and width are each one step of undo, are kept in a copy and in a
+  Markdown export, and are not offered on a locked page. An app's own
+  `height:` line is its starting height only. The `build-mini-app` skill
+  tells the model not to size to the frame.
+- For any tool: a block registered with `sizable: true` gets the same edge
+  and buttons from the canvas; a block action can say `pressed`. The edge
+  is a kit component (`createSizeEdge`, `api.ui.createSizeEdge`), in
+  `src/api/parallx.d.ts` and the authoring guide.
+- Checked:
+  - Acceptance probe: 32 of 38 lines failed on the app before the build;
+    0 on the build, and 0 again on the app built from `182313a5`, the
+    last code of this piece.
+  - `npm run check:all`: see the line added under this section when it
+    ended. New unit tests: `kitSizeEdge.test.ts` (5),
+    `touchDragHandleInItem.test.ts` (3), three in `answerForms.test.ts`
+    ("the height a frame reports"), and the sizable block's in
+    `canvasToolBlocks.test.ts`; each fix's test was seen failing without
+    the fix.
+  - `tests/probes/touch-drag-probe.mjs` on the build from `05b6c273`: 14
+    of 14. On the build before `e88e844b` it failed 5 (see Fixed).
+  - `tests/probes/keyboard-audit-probe.mjs`: the full run was cut off by
+    the agent's time limit after the dark pass, the dialogs, the touch
+    pass, the popups and 27 of 171 light screens; it printed no totals.
+    Summed by hand from its lines: 0 everywhere but mouseOnly 5,
+    lowContrast 1 and touchDead 1. Those three screens were run again on
+    the build from `05b6c273`: touchDead 0; the 5 (bars of Budget's cash
+    flow chart) and the 1 (a Flashcards card id, 4.40 to 1) are also on
+    the build from before this piece (`b154fddd`), so they are older than
+    it. They are not fixed. The audit's seeded pages hold no Mini-App
+    block, so the audit says nothing about the edge itself.
+  - Real app, hidden, one-off scripts not in the repo, on the build from
+    `05b6c273` unless said: the edge and both buttons by keyboard only
+    (20 checks: Tab order, name "Block height", value, least and most,
+    focus ring in dark and light); finger drags of the edge with and
+    without a hold, and of the block by its handle; the page's own Full
+    Width flipped both ways; side bar and chat panel shown and hidden;
+    lock and unlock; hard drags (released outside the window, above the
+    block's top); seven steps of undo and redo; six other tools' blocks
+    showing no edge; a chat answer, an Open In Tab tab and a dashboard
+    widget unchanged; an app changing height every 16 ms and one 40,000
+    px tall; duplicate, copy to another page, duplicate page, Markdown
+    out and in.
+  - Reviews: bugs (six findings), house rules (six, all low), the real-app
+    run, and the skeptic on all of them in two passes.
+- Fixed from the review:
+  - My first cure for a finger drag of the edge turned off finger
+    drag-and-drop for most things in the app (tabs, blocks, tools in the
+    sidebar): the touch-drag probe failed 5 of 14. Now only a press
+    handle inside the dragged item itself holds the item still.
+  - A Full Width block stayed at the old width when the page's own Full
+    Width was flipped.
+  - An app sized to its frame (`100vh` and some padding) grew without
+    stopping. Fixed twice: the first fix passed its unit test and failed
+    in the app, because a resize reaches the frame's reporter twice. Seen
+    in the app on the build from `182313a5`: three such apps at rest at
+    344, 390 and 384 px for 40 s, and an app that really grows still
+    followed to its end.
+  - The size buttons and the edge did not follow a lock or unlock of the
+    open page.
+  - After End, or a step near the bottom of the pane, the focused edge
+    was off screen. Seen in the app after: inside the pane after End,
+    Home and each of 45 steps.
+- Reported and left:
+  - The second `100vh` fix has a cost: an app whose content grows by the
+    same amount twice, the second time in the same moment the frame is
+    resized for the first, stays one step short with a scrollbar inside
+    until its content next changes (the skeptic's simulation, not seen
+    in the app).
+  - The Taller and Shorter keys do nothing while the keyboard is inside
+    the app's frame: a sandboxed frame passes no key of the app's to the
+    page. Tab leaves the frame and the edge is the next stop.
+  - Full Width on a block inside a column shows pressed and changes
+    nothing until the block leaves the column.
+  - A step at the least or the most height still makes an empty undo
+    step; a block action is found again by its label, so two actions
+    with one label share a button.
+  - House rules, all low: listed in the review, none changed.
+  - Seen, not this piece's: after a relaunch the page's content area is
+    8 px narrower than before it (the probe's two lines were changed to
+    the measured width by the verifier, `b154fddd`); Ctrl+D after a click
+    on an app block's title did nothing in one run.
+- Checks edited in this piece: the acceptance probe, twice, by the
+  verifier that wrote it (my wording of the request was wrong about the
+  `height:` line; the relaunch width above); `tests/unit/rawDomRatchet.test.ts`
+  gained one line listing the new kit file `src/ui/sizeEdge.ts` among
+  the kit's own files. His word on that line is still owed.
+- Not run: his machine; a finger or pen on real hardware; the whole
+  keyboard audit to its end; a `sizable: true` block from an outside
+  extension in the app (the run's throwaway extension was never turned
+  on); a look comparison of other tools' blocks before and after; a live
+  model writing an app after the skill's new sentence.
