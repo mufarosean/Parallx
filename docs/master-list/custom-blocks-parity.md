@@ -543,3 +543,113 @@ by its verifier in `0710725a`, after the build existed). The build is
     bubble shows over a pasted, selected block (any block, older).
   - Not reached: chat's own Mini-App block filled with chat turned off; a
     pen; a relaunch with two filled blocks.
+
+## Piece 4 shipped, third place: a Mini-App in a row's page layout (2026-12-14)
+
+Probe `tests/probes/mini-app-row-section-acceptance.mjs` (`1f4e2e31`, not
+edited since). The build is `2013423b`; fixes `3d8f00c2` (review),
+`5481c7d1` (found by the probe), `975b4a1d` (real-app run). `6b4bcccd` is
+a fix for the second place that this place's run then tried.
+
+- What it does: a database can show sections on the page of every one of
+  its rows, between the page's Properties panel and its own content. Add a
+  Section… is in the panel's header and lists what the running tools
+  offer; Remove Section, on the section, asks first. Which sections a
+  database has, and what each keeps, is in the database's own settings
+  (`databases.config`, `rowSections`), so a section is the same on every
+  row's page. Chat's kind is a Mini-App: `parallx.data.row()` is the row
+  whose page it is on, `rows()` still gives all, and there is one source
+  and one `parallx.state` for the database (a row's own things belong in
+  the row's properties). On a locked database sections show and run, and
+  nothing can be added, removed or kept; rows can still be written.
+- For any tool: `api.canvas.registerRowSection({ typeId, label, icon,
+  render(body, ctx) })`, in `src/api/parallx.d.ts` and the authoring guide
+  (4.17b; the old 4.17b is 4.17c). A kind is offered only while its tool
+  runs. Turned off, its sections stay with what they keep and show a note
+  naming the tool. The two hubs (database views, row sections) share
+  `src/api/bridges/toolContributions.ts`; the view and the section share
+  one host in `miniAppView.ts`.
+- Checked:
+  - Acceptance probe: 43 of 48 lines failed on the app before the build.
+    On the first build 4 failed, all the app's (fixed in `5481c7d1`); 0
+    of 48 after that, 0 of 48 run by its verifier on the build of
+    `6b4bcccd`, and 0 of 48 on the build of `975b4a1d`.
+  - `npm run check:all`: on the code of `3d8f00c2` (see the first
+    place). The four later commits each passed `npm run check`; the full
+    run was not repeated on them.
+  - New unit tests: `canvasRowSections.test.ts` (8), one in
+    `miniAppData.test.ts`, one in `miniAppView.test.ts`, one in
+    `canvasToolBlocks.test.ts` (the title). Writing them found two faults
+    in the build before it was committed (one scene id shared by two open
+    panes; an ordering slip).
+  - Reviews: bugs (5 findings), house rules (5), one skeptic on all.
+    Fixed, each with a test seen failing first: a kit button that is
+    `hidden` was still drawn, so Add a Section… and Remove Section would
+    have stayed on a locked database (one rule in the kit's styles, for
+    every kit button); a page id inside what a section keeps made a
+    removed row still belong to the database (a page's home is now found
+    among a database's template ids only).
+  - Found by the probe on the first build, fixed: the starter app's
+    heading had the id `name` (the window's own name), so the row's
+    title was not shown; Done sat before the source text in Tab order
+    (it now follows the text, in the view tab's Edit Source too). The
+    Done order has a test added with the fix; the heading's test was
+    written with the fix and not seen failing.
+  - Real-app run (hidden, on the build of `6b4bcccd`): the same row in
+    two panes shares state and source without restarting either frame;
+    two Mini-App sections on one database keep their own source and
+    state; a 32 KB source typed and the page closed without Done was
+    kept; locked while the page was open, the three buttons were not on
+    screen and 30 Tabs never reached them; a row removed and restored
+    from the Trash has no panel and no sections; the database trashed
+    and restored brings sections, source and state back; light theme and
+    side peek read right. Fixed from it, each with a test seen failing
+    with the fix switched off: a section's save made the property rows
+    again and threw the person out of a field being typed in (the rows
+    are now left alone when nothing they show changed); after Remove
+    Section was confirmed the keyboard was on nothing (it goes to the
+    next section's button, or to Add a Section…). These two fixes were
+    not tried in the app afterwards, beyond the probe.
+  - On a Mini-App Page, Enter in the title and then a letter replaced the
+    Mini-App (seen in the hidden app before the fix; older for any page
+    that starts with a block). Fixed in `6b4bcccd`: such a page gets an
+    empty line above the block for the caret. Seen in the app after: the
+    Mini-App stays and the letter is in the new line. A letter typed
+    within about a second of Enter went into the title, on a blank page
+    as well; put down to the hidden window's slow frames, not seen in a
+    window on screen.
+  - `tests/probes/touch-drag-probe.mjs`: 14 of 14 on the build of
+    `6b4bcccd` (it has no check on a section; sections have no drag).
+    `tests/probes/keyboard-audit-probe.mjs`: not run in full on this
+    build; filtered to three seeded screens, 9 screens, all zeros, and
+    it was not confirmed that any of them shows a section.
+- Left, reported:
+  - Two saves begun within one database round trip can lose one (two
+    self-saving sections on one database, or a template edit during a
+    save). The remedy is known: one queue of writes per database in
+    `databaseMeta.ts`.
+  - A row's own value changing still makes the property rows again
+    (older), so an app that writes the row while a field is being typed
+    in still takes the focus.
+  - Remove Section opens a confirm and has no `…`; the probe pins the
+    name without it, and the folder's practice is mixed. His to say.
+  - A page whose home is the workspace Tags database is offered Add a
+    Section…, and the section then shows on every tagged page. His to
+    say whether that is wanted.
+  - The same kind added twice gives two sections with one name; a failed
+    write leaves the section showing what was not stored until the next
+    change; the section's Remove Section and the Mini-App's Edit Source
+    sit on two rows (a look point, not measured); dead fallbacks and a
+    raw font weight in `rowSections.css`.
+  - Outside the piece: a console warning "[canvas-diag] content-blanking
+    write to populated page" twice, when a database was trashed and
+    restored after one of its rows had been removed and restored. Cause
+    not found.
+  - Not reached: the keyboard audit in full; a section on a Page
+    properties database's page; finger input on a section's buttons;
+    collapsed and locked together.
+- Checks edited: `tests/unit/gateCompliance.test.ts` (the new files
+  `database/rowSections.ts` and `header/titleEnter.ts` are listed;
+  `header/pageChrome.ts` may import the second, being at its line limit);
+  `tests/unit/canvasDatabaseHeader.test.ts` (three assertions on a
+  database's settings include `rowSections: []`).
