@@ -159,7 +159,7 @@ export interface SandboxOptions {
   readonly appStyle?: boolean;
   /** The frame takes new theme colours from the host (followHostTheme). */
   readonly followTheme?: boolean;
-  /** The app may ask the host to use the person's tools: `parallx.call(tool, args)` (connectFrame). */
+  /** The app may ask the host to use the person's tools: `parallx.call(tool, args)` (connectFrame), and keep a value: `parallx.state` (connectFrameState). */
   readonly connect?: boolean;
 }
 
@@ -211,7 +211,46 @@ const CONNECTOR = `<script>(function(){var n=0,w={};addEventListener('message',f
   + `if(p.back&&p.back.isConnected&&document.hasFocus()&&(!a||a===document.body))p.back.focus();`
   + `if(r.ok)p.resolve(r.result);else p.reject(new Error(String(r.error)));});`
   + `window.parallx=Object.freeze({call:function(tool,args){return new Promise(function(resolve,reject){var id=++n;w[id]={resolve:resolve,reject:reject,back:document.activeElement!==document.body?document.activeElement:null};`
-  + `parent.postMessage({parallxCall:{id:id,tool:String(tool),args:(args&&typeof args==='object')?JSON.parse(JSON.stringify(args)):{}}},'*');});}});})();</script>`;
+  + `parent.postMessage({parallxCall:{id:id,tool:String(tool),args:(args&&typeof args==='object')?JSON.parse(JSON.stringify(args)):{}}},'*');});},`
+  // What the app keeps (connectFrameState): the host answers on the same channel. A value that is not plain data is refused here.
+  + `state:Object.freeze({get:function(){return new Promise(function(resolve,reject){var id=++n;w[id]={resolve:resolve,reject:reject,back:null};parent.postMessage({parallxState:{id:id,op:'get'}},'*');});},`
+  + `set:function(value){return new Promise(function(resolve,reject){var id=++n,v;try{v=value===undefined?null:JSON.parse(JSON.stringify(value));}catch(err){reject(new Error('Only plain data can be kept.'));return;}`
+  + `w[id]={resolve:resolve,reject:reject,back:null};parent.postMessage({parallxState:{id:id,op:'set',value:v}},'*');});}})});})();</script>`;
+
+/** Where an app's kept value lives (a page block's own config; elsewhere, the frame's lifetime). `set` throws or rejects with the reason it cannot be kept. */
+export interface FrameStateStore {
+  get(): unknown;
+  set(value: unknown): void | Promise<void>;
+}
+
+/** The most an app may keep for one placement, as JSON text. It is stored in the page with the block. */
+export const FRAME_STATE_MAX = 256 * 1024;
+
+/**
+ * Answer `parallx.state.get()` and `parallx.state.set(value)` from `frame`
+ * out of `store`. Only that frame's own window is read; a value over
+ * FRAME_STATE_MAX is refused and the earlier one stays.
+ */
+export function connectFrameState(frame: HTMLIFrameElement, store: FrameStateStore): void {
+  const win = frame.ownerDocument.defaultView;
+  if (!win) return;
+  const onMessage = (e: MessageEvent): void => {
+    if (!frame.isConnected) { win.removeEventListener('message', onMessage); return; }
+    if (e.source !== frame.contentWindow) return;
+    const ask = (e.data as { parallxState?: { id?: unknown; op?: unknown; value?: unknown } } | null)?.parallxState;
+    if (!ask || typeof ask.id !== 'number') return;
+    const reply = (msg: Record<string, unknown>): void => { frame.contentWindow?.postMessage({ parallxReply: { id: ask.id, ...msg } }, '*'); };
+    const fail = (err: unknown): void => reply({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    try {
+      if (ask.op === 'get') { reply({ ok: true, result: store.get() ?? null }); return; }
+      if (ask.op !== 'set') { fail('Unknown request.'); return; }
+      const value = ask.value === undefined ? null : ask.value;
+      if (JSON.stringify(value).length > FRAME_STATE_MAX) { fail(`Too big to keep: an app can keep up to ${FRAME_STATE_MAX / 1024} KB.`); return; }
+      Promise.resolve(store.set(value)).then(() => reply({ ok: true, result: null }), fail);
+    } catch (err) { fail(err); }
+  };
+  win.addEventListener('message', onMessage);
+}
 
 /**
  * Answer `parallx.call` from `frame` with `handler` (the host's permission

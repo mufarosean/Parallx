@@ -81,8 +81,20 @@ function formBlock(name: CoreBlock): CanvasBlockRegistration {
       // A live number typed in the page is stored as the new source; that
       // store must not redraw the form under the caret.
       let keptByTyping: string | null = null;
+      // What a mini-app keeps is stored beside its source (config.state): that
+      // store must not start the app again, so a redraw is for a changed source only.
+      let drawn: string | null = null;
+      const appState = name === 'app' ? {
+        get: () => ctx.config.state ?? null,
+        set: (value: unknown) => {
+          if (!ctx.editable) throw new Error('This page cannot be changed, so nothing can be kept.');
+          ctx.setConfig({ state: value });
+        },
+      } : undefined;
+      const sourceKey = (config: Record<string, unknown>): string => `${String(config.info ?? '')}\n${String(config.src ?? '')}`;
       const draw = (): void => {
         const src = String(ctx.config.src ?? '');
+        drawn = editing ? null : sourceKey(ctx.config);
         if (editing) {
           body.replaceChildren(htmlFragment(
             `<textarea class="px-af-block__source" spellcheck="false" aria-label="${escapeHtml(meta.label)} source">${escapeHtml(src)}</textarea>`
@@ -96,6 +108,7 @@ function formBlock(name: CoreBlock): CanvasBlockRegistration {
             body.replaceChildren(htmlFragment(html));
             hydrateAnswerForms(body, {
               onSourceChange: ctx.editable ? (next) => { keptByTyping = next; ctx.setConfig({ src: next }); } : undefined,
+              appState,
             });
           }
         }
@@ -114,6 +127,7 @@ function formBlock(name: CoreBlock): CanvasBlockRegistration {
       return {
         update(config) {
           if (keptByTyping !== null && config.src === keptByTyping) { keptByTyping = null; return; }
+          if (appState && drawn !== null && drawn === sourceKey(config)) return;
           draw();
         },
       };

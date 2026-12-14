@@ -12,7 +12,7 @@
 import { escapeHtml } from './format.js';
 import { createButton } from './kit.js';
 import { getIcon } from './iconRegistry.js';
-import { connectFrame, createSandboxFrame, followHostTheme, hostColorScheme, watchFrameHeight } from './sandboxedHtml.js';
+import { connectFrame, connectFrameState, createSandboxFrame, followHostTheme, hostColorScheme, watchFrameHeight, type FrameStateStore } from './sandboxedHtml.js';
 import type { AnswerForm, AnswerFormContext, AnswerFormHydration } from './answerForms.js';
 
 export const MINI_APP_BLOCK = 'parallx.chat.app';
@@ -58,7 +58,7 @@ let _connector: MiniAppConnector | null = null;
 export function setMiniAppConnector(connector: MiniAppConnector | null): void { _connector = connector; }
 
 /** The jailed frame for an app, seated in `stage`: sized by what it reports, or filling it (a tab, a widget). */
-export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean } = {}): void {
+export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean; state?: FrameStateStore } = {}): void {
   const { frame, revoke } = createSandboxFrame(app.html, stage.ownerDocument, {
     scheme: hostColorScheme(stage.ownerDocument), reportHeight: !opts.fill, followTheme: true, appStyle: true, connect: true,
     className: 'px-af-app__frame', title: app.title,
@@ -73,6 +73,9 @@ export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: bo
   connectFrame(frame, (tool, args) => (_connector
     ? _connector({ id, title: app.title }, tool, args)
     : Promise.reject(new Error('This app cannot use other tools here.'))));
+  // What the app keeps: in a page, with its block (the caller's store); elsewhere, for as long as this frame lives.
+  let held: unknown = null;
+  connectFrameState(frame, opts.state ?? { get: () => held, set: (value) => { held = value; } });
 }
 
 function renderApp(src: string, _info: string, ctx: AnswerFormContext): string | null {
@@ -98,7 +101,7 @@ function hydrateApp(root: HTMLElement, h: AnswerFormHydration): void {
   const app = parseMiniApp(h.src);
   const stage = root.querySelector<HTMLElement>('.px-af-app__stage');
   if (!app || !stage) return;
-  mountMiniApp(stage, app);
+  mountMiniApp(stage, app, { state: h.appState });
   stage.style.minHeight = '';
   const open = root.querySelector<HTMLElement>('.px-af-app__open');
   const pin = root.querySelector<HTMLElement>('.px-af-app__pin');
@@ -117,7 +120,9 @@ export const MINI_APP_FORM: Omit<AnswerForm, 'ownerToolId'> = {
     'Only when the reader would understand something best by playing with it: a simulator with sliders, an',
     'interactive diagram, a tool with several steps. Prefer ```live for a plain calculation. Write one self-contained',
     'HTML app: markup, a <style> and a <script>, nothing loaded from outside. It runs locked down (no internet, no files),',
-    'but it can use the person\'s tools: `await parallx.call(\'tool_name\', args)` with any of your own tool names and parameters',
+    'It can keep a value where it sits: `await parallx.state.get()` (null at first) and `await parallx.state.set(value)` (plain data, small);',
+    'on a page that value stays with the block, so read it when the app starts and save it when it changes.',
+    'It can also use the person\'s tools: `await parallx.call(\'tool_name\', args)` with any of your own tool names and parameters',
     '(whatever tools they have on), which resolves with { content, data }; the person is asked first and may say no, so catch it.',
     'First `title: Name` and, if it needs more than 320 pixels, `height: 480`; then the HTML.',
     'Colour it with the theme\'s CSS variables so it matches: var(--px-text), var(--px-text-muted), var(--px-accent),',

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerAppConnections, APP_PERMISSION_ANSWER_COMMAND, REVOKE_APP_PERMISSION_COMMAND } from '../../src/built-in/chat/rendering/appConnections';
 import { callToolAsApp } from '../../src/services/appConnections';
 import { ILanguageModelToolsService } from '../../src/services/chatTypes';
-import { buildSandboxDocument, connectFrame } from '../../src/ui/sandboxedHtml';
+import { FRAME_STATE_MAX, buildSandboxDocument, connectFrame, connectFrameState } from '../../src/ui/sandboxedHtml';
 
 function setup(opts: { outcome?: 'allow' | 'require-approval' | 'deny'; forceApproval?: boolean; enabled?: boolean } = {}) {
   const commands = new Map<string, (...a: unknown[]) => unknown>();
@@ -108,6 +108,30 @@ describe('the frame bridge', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(handler).toHaveBeenCalledOnce();
     expect(handler).toHaveBeenCalledWith('planner_read', { a: 1 });
+    frame.remove();
+  });
+
+  it('parallx.state: the frame gets what the store holds, a set reaches the store, and a value too big is refused with the earlier one kept', async () => {
+    expect(buildSandboxDocument('<p>x</p>', '', { connect: true })).toContain('state:Object.freeze');
+    const frame = document.body.appendChild(document.createRange().createContextualFragment('<iframe></iframe>').firstElementChild as HTMLIFrameElement);
+    let held: unknown = { n: 2 };
+    const replies: any[] = [];
+    frame.contentWindow!.postMessage = ((m: any) => { replies.push(m.parallxReply); }) as never;
+    connectFrameState(frame, { get: () => held, set: (v) => { if ((v as any)?.no) throw new Error('This page cannot be changed.'); held = v; } });
+    const send = (data: unknown, source: unknown = frame.contentWindow) => window.dispatchEvent(new MessageEvent('message', { data, source: source as never }));
+    send({ parallxState: { id: 9, op: 'set', value: 'other window' } }, window);
+    send({ parallxState: { id: 1, op: 'get' } });
+    send({ parallxState: { id: 2, op: 'set', value: { n: 3 } } });
+    send({ parallxState: { id: 3, op: 'set', value: 'x'.repeat(FRAME_STATE_MAX + 1) } });
+    send({ parallxState: { id: 4, op: 'set', value: { no: true } } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(held).toEqual({ n: 3 });
+    expect(replies.sort((a, b) => a.id - b.id)).toEqual([
+      { id: 1, ok: true, result: { n: 2 } },
+      { id: 2, ok: true, result: null },
+      { id: 3, ok: false, error: 'Too big to keep: an app can keep up to 256 KB.' },
+      { id: 4, ok: false, error: 'This page cannot be changed.' },
+    ]);
     frame.remove();
   });
 });

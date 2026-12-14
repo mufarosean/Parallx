@@ -49,6 +49,25 @@ are and only lay them out. Do not restyle a button, an input or a table.
 - Space: `--px-space-1` 4px, `-2` 8, `-3` 12, `-4` 16, `-6` 24.
 - Radius: `--px-radius-sm` for controls, `--px-radius-md` for a card.
 
+## Keeping what the app holds
+
+An app starts again each time it is shown. To keep something (a count, what
+was typed, a choice), save it and read it back:
+
+```javascript
+let saved = (await parallx.state.get()) ?? { count: 0 };   // null the first time
+async function keep() {
+  try { await parallx.state.set(saved); } catch (err) { status.textContent = err.message; }
+}
+```
+
+- On a page the value stays with that block: it is there when the page is
+  opened again, and a copy of the block goes its own way. In a chat answer,
+  a tab or a widget it lasts only while the app is open.
+- Plain data only (what JSON holds), and small: up to 256 KB. Keep what the
+  person entered and chose, not what can be worked out again.
+- Read it once when the app starts; save when something changes.
+
 ## Using the person's tools
 
 An app can use the same tools you have (whatever tools the person has turned
