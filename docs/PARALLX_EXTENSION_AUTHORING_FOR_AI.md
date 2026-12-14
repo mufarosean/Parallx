@@ -1178,7 +1178,39 @@ context.subscriptions.push(api.canvas.registerDatabaseView({
 - What you draw is kept while the view stays in front; `update()` tells you
   the rows, the filter or sort, what is kept or the lock changed.
 
-### 4.17b `api.fileActions` — what your tool can do with a file another tool shows
+### 4.17b `api.canvas.registerRowSection`: a section on every row's page
+
+A database can show a section your tool draws on the page of each of its
+rows, between the page's properties and its own content. The person adds it
+from a row's page (Add a Section…, in the Properties panel) and removes it
+there. The kind is offered only while your tool runs. Turned off, its
+sections stay, keep what they kept and show a note naming your tool.
+
+```js
+context.subscriptions.push(api.canvas.registerRowSection({
+  typeId: 'myExt.progress',         // "<extensionId>.<name>"
+  label: 'Progress',
+  icon: 'activity',
+  render(body, ctx) {
+    const draw = async () => {
+      const row = (await api.canvas.databases.listRows(ctx.databaseId)).find((r) => r.pageId === ctx.rowId);
+      body.textContent = row ? `${row.title}: ${ctx.config.unit ?? 'steps'}` : '';
+    };
+    void draw();
+    return { update: () => void draw(), dispose() { body.textContent = ''; } };
+  },
+}));
+```
+
+- `ctx.rowId` is the page id of the row whose page it is on.
+- `ctx.config` and `ctx.setConfig(patch)` are what the section keeps: one
+  for the database, the same on every row's page. A row's own things belong
+  in the row's properties. `ctx.editable` is false on a locked database, and
+  `setConfig` then rejects.
+- `update()` tells you the row, the database, what is kept or the lock
+  changed.
+
+### 4.17c `api.fileActions` — what your tool can do with a file another tool shows
 
 A tool that takes files in (a workbook it turns into practice items, a deck
 it turns into cards) offers what it would do with one; a tool that shows a

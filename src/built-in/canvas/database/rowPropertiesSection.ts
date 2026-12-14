@@ -29,7 +29,8 @@ import { showPropertyPicker } from '../properties/propertyPicker.js';
 import { showConfirmModal } from '../../../api/notificationService.js';
 import { addDisposableListener, attachPopupDismiss } from '../../../ui/dom.js';
 import { dismissTooltipNow, showTooltipNow } from '../../../ui/tooltip.js';
-import { sceneSlug } from '../../../ui/kit.js';
+import { createButton, sceneSlug } from '../../../ui/kit.js';
+import { ADD_SECTION_COMMAND, hasRowSectionKinds, mountRowSections } from './rowSections.js';
 import { parseStoredTime } from '../../../platform/storedTime.js';
 import { appDateTimeString } from '../../../services/localTime.js';
 
@@ -57,6 +58,7 @@ function formatTimestamp(iso: string | undefined | null): string {
 interface IHome {
   readonly databaseId: string;
   readonly title: string;
+  readonly isLocked: boolean;
   readonly props: IDatabaseProperty[];
   readonly values: Record<string, unknown>;
 }
@@ -101,7 +103,9 @@ export async function mountRowPropertiesSection(
   const headerLabel = document.createElement('span');
   headerLabel.textContent = 'Properties';
   header.appendChild(headerLabel);
-  header.addEventListener('click', () => {
+  header.addEventListener('click', (e) => {
+    // A button in the header does its own thing.
+    if ((e.target as HTMLElement | null)?.closest('button')) return;
     root.classList.toggle('collapsed');
     writeCollapsed(root.classList.contains('collapsed'));
   });
@@ -116,6 +120,17 @@ export async function mountRowPropertiesSection(
   root.style.display = 'none';
   if (beforeEl && beforeEl.parentElement) beforeEl.parentElement.insertBefore(root, beforeEl);
   else host.prepend(root);
+
+  // The sections the page's database shows on every row's page come after the panel; Add a Section… is in its header.
+  let sectionsHome: { databaseId: string; title: string; isLocked: boolean } | null = null;
+  let addSection: HTMLElement | null = null;
+  const offerSections = (): void => { if (addSection) addSection.hidden = !sectionsHome || sectionsHome.isLocked || !hasRowSectionKinds(); };
+  const sections = mountRowSections(root, pageId, db, () => offerSections());
+  // No scene id: the same page can be open in two panes.
+  addSection = createButton(header, { id: null, label: 'Add a Section…', icon: 'plus', kind: 'ghost', size: 'sm', command: ADD_SECTION_COMMAND, args: [sections.key] });
+  addSection.classList.add('canvas-property-bar__add-section');
+  addSection.hidden = true;
+  disposables.add(sections);
 
   const applyHidden = (hasHome: boolean): void => {
     const hidden = !hasHome && !revealed;
@@ -315,9 +330,11 @@ export async function mountRowPropertiesSection(
     const [home, meta] = await Promise.all([
       (async (): Promise<IHome | null> => {
         if (!homeId) return null;
+        const info = await db.getDatabase(homeId);
         return {
           databaseId: homeId,
-          title: (await db.getDatabase(homeId))?.title ?? 'Database',
+          title: info?.title ?? 'Database',
+          isLocked: info?.isLocked ?? false,
           props: await db.listProperties(homeId),
           values: await db.getRowValues(homeId, pageId),
         };
@@ -326,6 +343,10 @@ export async function mountRowPropertiesSection(
     ]);
     if (disposed) { rendering = false; return; }
     applyHidden(!!home);
+    sectionsHome = home ? { databaseId: home.databaseId, title: home.title, isLocked: home.isLocked } : null;
+    offerSections();
+    await sections.refresh(sectionsHome).catch((err) => console.warn('[canvas] the row sections failed:', err));
+    if (disposed) { rendering = false; return; }
 
     // Adding a tag saves, and the save re-renders this section. Without this
     // the cursor would fall out of the tag field after every tag, so a second

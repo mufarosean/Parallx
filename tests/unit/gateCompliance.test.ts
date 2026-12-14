@@ -245,6 +245,7 @@ const GATE_RULES: Record<string, string[]> = {
   'database/cellRender.ts':                ['database/databaseTypes', 'database/cellValues'],  // a cell's value, read-only, for every type
   'database/databaseHeader.ts':            ['config/iconRegistry', 'menus/coverMenu', 'menus/canvasMenuRegistry'],  // cover, icon, title, description, the database menu
   'database/databaseMeta.ts':              ['database/databaseDataService'],  // description, lock and settings of a database
+  'database/rowSections.ts':               ['database/databaseDataService', 'database/databaseMeta', 'database/databaseCommands'],  // the sections a database shows on every row's page
   'database/rowCompute.ts':                ['database/databaseTypes', 'properties/propertyTypes'],  // computed values of a row (pure)
   'database/uniqueIds.ts':                 ['database/databaseDataService', 'database/databaseTypes'],  // the ID property's numbers
   'database/bulkRows.ts':                  ['database/databaseDataService', 'database/databaseTypes', 'database/cellValues', 'database/keptColumns', 'canvasTypes'],  // many rows of one database written at once

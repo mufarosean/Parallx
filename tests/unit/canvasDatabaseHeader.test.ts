@@ -70,11 +70,11 @@ describe('database meta (description, lock, config)', () => {
   });
   it('keeps settings as JSON and reads odd ones as defaults', async () => {
     const d = await dbs.createDatabase({ title: 'Books' });
-    expect(await getDatabaseConfig(dbs, d.id)).toEqual({ templates: [], defaultTemplate: null });
+    expect(await getDatabaseConfig(dbs, d.id)).toEqual({ templates: [], defaultTemplate: null, rowSections: [] });
     await updateDatabaseMeta(dbs, d.id, { config: { templates: ['t1'] } });
     await updateDatabaseMeta(dbs, d.id, { config: { defaultTemplate: 't1' } });
-    expect(await getDatabaseConfig(dbs, d.id)).toEqual({ templates: ['t1'], defaultTemplate: 't1' });
-    expect(readDatabaseConfig('not json')).toEqual({ templates: [], defaultTemplate: null });
+    expect(await getDatabaseConfig(dbs, d.id)).toEqual({ templates: ['t1'], defaultTemplate: 't1', rowSections: [] });
+    expect(readDatabaseConfig('not json')).toEqual({ templates: [], defaultTemplate: null, rowSections: [] });
   });
 });
 

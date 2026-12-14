@@ -115,6 +115,16 @@ describe('parallx.data for an app that is given its database (a view of it)', ()
     await data.request('update', ['r1', { values: { state: 'Done' } }]);
     expect(f.calls).toEqual([['update', 'd1', 'r1', { values: { State: 'Done' } }]]);
   });
+  it('on a row\'s page row() is that row, by the app\'s names; anywhere else it is null', async () => {
+    const f = fakeDbs();
+    const onRow = createMiniAppData(f.dbs, () => ({ database: 'd1', columns: {} }), [{ name: 'state', type: 'select' }], { byName: true, rowId: 'r1' });
+    expect(await onRow.request('row', [])).toEqual({ id: 'r1', title: 'Read Mack', values: { state: 'Doing' } });
+    expect((await onRow.request('rows', []) as unknown[]).length).toBeGreaterThan(0);
+    const gone = createMiniAppData(f.dbs, () => ({ database: 'd1', columns: {} }), null, { byName: true, rowId: 'not-a-row' });
+    expect(await gone.request('row', [])).toBeNull();
+    const elsewhere = createMiniAppData(f.dbs, () => ({ database: 'd1', columns: {} }), null, { byName: true });
+    expect(await elsewhere.request('row', [])).toBeNull();
+  });
   it('with no data line sees the database\'s own columns', async () => {
     const f = fakeDbs();
     const data = createMiniAppData(f.dbs, () => ({ database: 'd1', columns: {} }), null, { byName: true, rowIds: async () => ['r1'] });

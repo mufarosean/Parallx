@@ -70,6 +70,8 @@ export interface MiniAppGiven {
   readonly byName?: boolean;
   /** The rows the app sees, in this order (page ids); others are left out. */
   rowIds?(): Promise<readonly string[]>;
+  /** The row whose page the app is on (a section of a row's page): what `parallx.data.row()` gives. */
+  readonly rowId?: string;
 }
 
 /**
@@ -131,6 +133,11 @@ export function createMiniAppData(dbs: MiniAppDatabases, binding: () => MiniAppB
           if (!given.rowIds) return all.map((r) => toApp(r, map));
           const byId = new Map(all.map((r) => [r.pageId, r]));
           return (await given.rowIds()).flatMap((id) => { const r = byId.get(id); return r ? [toApp(r, map)] : []; });
+        }
+        case 'row': {
+          // The row whose page the app is on; null for an app that is on no row's page.
+          const mine = given.rowId ? (await dbs.listRows(db.id)).find((r) => r.pageId === given.rowId) : undefined;
+          return mine ? toApp(mine, map) : null;
         }
         case 'add': {
           const row = (args[0] ?? {}) as { title?: unknown; values?: unknown };

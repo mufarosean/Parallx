@@ -1549,7 +1549,7 @@ Commits `95acf2de` (the acceptance probe, before the build), `29cad450`
 
 *What is built.*
 - The core: `api.fileActions` (src/services/fileActions.ts, its bridge,
-  authoring guide §4.17b). A tool that takes files in offers what it
+  authoring guide §4.17c). A tool that takes files in offers what it
   would do with one; a tool that shows files lists the offers. Neither
   names the other; a tool turned off takes its offers with it at once.
   The showing tool may say in a plain word what the file is ("problems",

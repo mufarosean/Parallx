@@ -76,6 +76,15 @@ export const DATABASE_COMMANDS: Record<string, (pane: IDatabasePaneActions, args
   'database.today': (p) => p.navigate('today'),
 };
 
+/** What the sections on rows' pages do on command (rowSections.ts sets it while any are shown). */
+export interface IRowSectionActions { add(hostKey: string, anchor: HTMLElement): void; remove(sectionKey: string): void }
+let rowSections: IRowSectionActions | null = null;
+export function setRowSectionActions(actions: IRowSectionActions | null): void { rowSections = actions; }
+const ROW_SECTION_COMMANDS: Record<string, (args: unknown[]) => unknown> = {
+  'canvas.rowSection.add': (a) => rowSections?.add(String(a[0] ?? ''), anchor()),
+  'canvas.rowSection.remove': (a) => rowSections?.remove(String(a[0] ?? '')),
+};
+
 /** Run a database command on the active pane. False when there is none or the id is not one. */
 export function executeDatabaseCommand(id: string, args: unknown[]): boolean {
   const run = DATABASE_COMMANDS[id];
@@ -87,5 +96,6 @@ export function executeDatabaseCommand(id: string, args: unknown[]): boolean {
 /** Register every database command with the app (canvas activation). */
 export function registerDatabaseCommands(register: (id: string, handler: (...args: unknown[]) => unknown) => IDisposable): IDisposable {
   const subs = Object.keys(DATABASE_COMMANDS).map((id) => register(id, (...args) => executeDatabaseCommand(id, args)));
+  for (const [id, run] of Object.entries(ROW_SECTION_COMMANDS)) subs.push(register(id, (...args) => run(args)));
   return { dispose: () => { for (const s of subs) s.dispose(); } };
 }

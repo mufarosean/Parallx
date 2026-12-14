@@ -18,6 +18,7 @@
 import { type IDisposable, toDisposable } from '../../platform/lifecycle.js';
 import type { CanvasDatabasesApi } from './canvasDatabasesBridge.js';
 import { CanvasDatabaseViewsBridge, type CanvasDatabaseViewRegistration } from './canvasDatabaseViewsBridge.js';
+import { CanvasRowSectionsBridge, type CanvasRowSectionRegistration } from './canvasRowSectionsBridge.js';
 
 // ─── Contract ────────────────────────────────────────────────────────────────
 
@@ -195,6 +196,8 @@ export class CanvasBlocksBridge {
   private readonly _myCovers = new Set<string>();
   /** The kinds of database view this tool adds (canvasDatabaseViewsBridge.ts). */
   readonly databaseViews: CanvasDatabaseViewsBridge;
+  /** The kinds of row section this tool adds (canvasRowSectionsBridge.ts). */
+  readonly rowSections: CanvasRowSectionsBridge;
 
   constructor(
     private readonly _toolId: string,
@@ -202,6 +205,7 @@ export class CanvasBlocksBridge {
     private readonly _subscriptions: IDisposable[],
   ) {
     this.databaseViews = new CanvasDatabaseViewsBridge(_toolId, _toolName, _subscriptions);
+    this.rowSections = new CanvasRowSectionsBridge(_toolId, _toolName, _subscriptions);
   }
 
   registerBlock(registration: CanvasBlockRegistration): IDisposable {
@@ -252,6 +256,7 @@ export class CanvasBlocksBridge {
     for (const id of this._myCovers) if (_coverSources.get(id)?.ownerToolId === this._toolId) _coverSources.delete(id);
     this._myCovers.clear();
     this.databaseViews.dispose();
+    this.rowSections.dispose();
   }
 }
 
@@ -274,6 +279,12 @@ export interface CanvasApi {
    * runs: turned off, its views stay as tabs and show a note.
    */
   registerDatabaseView(registration: CanvasDatabaseViewRegistration): IDisposable;
+  /**
+   * Contribute a kind of section for the page of every row of a database
+   * (`typeId` is `<toolId>.<name>`). It is in Add a Section… only while the
+   * tool runs: turned off, its sections stay and show a note.
+   */
+  registerRowSection(registration: CanvasRowSectionRegistration): IDisposable;
   /** The door to canvas databases: make, read, write and hear them (canvasDatabasesBridge.ts). */
   readonly databases: CanvasDatabasesApi;
 }
@@ -282,6 +293,7 @@ export function createCanvasApi(bridge: CanvasBlocksBridge, databases: CanvasDat
   return Object.freeze({
     databases,
     registerDatabaseView: (registration: CanvasDatabaseViewRegistration) => bridge.databaseViews.registerDatabaseView(registration),
+    registerRowSection: (registration: CanvasRowSectionRegistration) => bridge.rowSections.registerRowSection(registration),
     registerBlock: (registration: CanvasBlockRegistration) => bridge.registerBlock(registration),
     registerCoverSource: (source: CanvasCoverSource) => bridge.registerCoverSource(source),
   });

@@ -149,6 +149,7 @@ export const MINI_APP_FORM: Omit<AnswerForm, 'ownerToolId'> = {
     'It can work on one database the person chooses for it: put `data: Status (select), Due (date)` under the title (the columns it expects),',
     'then `await parallx.data.rows()`, `.add({ title, values })`, `.update(id, { values })`, `.remove(id)` and `parallx.data.onChange(fn)`;',
     'every call rejects until they have chosen a database, so catch it and show the message.',
+    'As a section of a row\'s page, `await parallx.data.row()` is the row whose page it is on (null anywhere else).',
     'It can also use the person\'s tools: `await parallx.call(\'tool_name\', args)` with any of your own tool names and parameters',
     '(whatever tools they have on), which resolves with { content, data }; the person is asked first and may say no, so catch it.',
     'First `title: Name` and, if it needs more than 320 pixels, `height: 480`; then the HTML.',

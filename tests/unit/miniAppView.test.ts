@@ -3,7 +3,7 @@
 // what the app keeps live with the view; a row changing tells the app and
 // does not start it again.
 import { describe, expect, it, vi } from 'vitest';
-import { MINI_APP_VIEW, STARTER_VIEW_APP, VIEW_SOURCE_COMMAND, miniAppView, toggleViewSource } from '../../src/built-in/chat/rendering/miniAppView';
+import { MINI_APP_VIEW, STARTER_ROW_APP, STARTER_VIEW_APP, VIEW_SOURCE_COMMAND, miniAppRowSection, miniAppView, toggleViewSource } from '../../src/built-in/chat/rendering/miniAppView';
 import { parseMiniApp } from '../../src/ui/answerFormApp';
 import type { MiniAppDatabases } from '../../src/built-in/chat/rendering/miniAppData';
 
@@ -89,5 +89,30 @@ describe('the Mini-App view', () => {
     const v = mount({}, false);
     expect(v.body.querySelectorAll('button')).toHaveLength(0);
     expect(v.frame()).not.toBeNull();
+  });
+
+  it('as a section of a row\'s page: the same type, a starter that reads the row it is on, one source kept through the section', async () => {
+    expect(miniAppRowSection(dbs)).toMatchObject({ typeId: MINI_APP_VIEW, label: 'Mini-App', icon: 'app-window' });
+    const app = parseMiniApp(STARTER_ROW_APP)!;
+    expect(app.title).toBe('This Row');
+    expect(app.html).toContain('parallx.data.row()');
+    const state = { config: {} as Record<string, unknown>, editable: true };
+    const body = document.createElement('div');
+    document.body.appendChild(body);
+    const setConfig = vi.fn(async (patch: Record<string, unknown>) => { state.config = { ...state.config, ...patch }; });
+    const handle = miniAppRowSection(dbs).render(body, { databaseId: 'd1', rowId: 'r1', get editable() { return state.editable; }, get config() { return state.config; }, setConfig })!;
+    const button = (name: string) => [...body.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
+    expect(body.querySelector('iframe')?.getAttribute('title')).toBe('This Row');
+    button('Edit Source')!.click(); await tick();
+    expect(body.querySelector('textarea')!.value).toBe(STARTER_ROW_APP);
+    body.querySelector('textarea')!.value = 'title: Ours\n<p>ours</p>';
+    button('Done')!.click(); await tick();
+    expect(setConfig).toHaveBeenCalledWith({ src: 'title: Ours\n<p>ours</p>' });
+    // Locked: shown, with no Edit Source.
+    state.editable = false;
+    handle.update!();
+    expect(body.querySelector('iframe')?.getAttribute('title')).toBe('Ours');
+    expect(button('Edit Source')).toBeUndefined();
+    handle.dispose!();
   });
 });

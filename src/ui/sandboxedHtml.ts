@@ -236,7 +236,7 @@ const CONNECTOR = `<script>(function(){var n=0,w={},L=[];`
   + `state:Object.freeze({get:function(){return ask('parallxState',{op:'get'});},`
   + `set:function(value){var v;try{v=plain(value);}catch(x){return Promise.reject(new Error('Only plain data can be kept.'));}return ask('parallxState',{op:'set',value:v});}}),`
   // The one database the person chose for this app (connectFrameData): no call names a database.
-  + `data:Object.freeze({columns:function(){return data('columns',[]);},rows:function(){return data('rows',[]);},add:function(row){return data('add',[row]);},`
+  + `data:Object.freeze({columns:function(){return data('columns',[]);},rows:function(){return data('rows',[]);},row:function(){return data('row',[]);},add:function(row){return data('add',[row]);},`
   + `update:function(id,patch){return data('update',[id,patch]);},remove:function(id){return data('remove',[id]);},`
   + `onChange:function(fn){if(typeof fn!=='function')return function(){};L.push(fn);return function(){var i=L.indexOf(fn);if(i>=0)L.splice(i,1);};}})});})();</script>`;
 

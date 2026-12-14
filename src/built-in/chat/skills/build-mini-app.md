@@ -98,6 +98,7 @@ parallx.data.onChange(load);                      // someone changed the databas
 await parallx.data.update(row.id, { values: { Status: 'Done' } });
 await parallx.data.add({ title: 'New row', values: { Pages: 12 } });
 await parallx.data.remove(row.id);                // the row goes to the Trash
+const here = await parallx.data.row();            // as a section of a row's page: that row; null anywhere else
 ```
 
 - Types: text, number, date (YYYY-MM-DD), checkbox, select, status, tags,

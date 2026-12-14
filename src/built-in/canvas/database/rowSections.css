@@ -1,0 +1,16 @@
+/* rowSections.css — the sections a database shows on every row's page, and the button that adds one. */
+
+/* Add a Section… sits at the header's end; the sections themselves follow the panel, in the page's column. */
+.canvas-property-bar__add-section { margin-left: auto; }
+.canvas-row-sections {
+  max-width: var(--canvas-content-max-width, 760px);
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--canvas-content-gutter, 64px);
+  box-sizing: border-box;
+}
+.canvas-row-sections:empty { display: none; }
+.canvas-row-section { margin-bottom: var(--px-space-3); }
+.canvas-row-section__bar { display: flex; align-items: center; gap: var(--px-space-2); min-height: var(--px-control-h-sm); color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.canvas-row-section__label { flex: 1; font-weight: 500; }
+.canvas-row-section__note { margin: var(--px-space-2) 0; color: var(--px-text-muted); font-size: var(--px-text-sm); }

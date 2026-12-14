@@ -19,8 +19,9 @@ import { CORE_FORM_BLOCKS, WORKED_STEP_COMMAND, registerCoreAnswerForms, stepWor
 import { registerMiniApps, type MiniAppApi } from './miniApps.js';
 import { CHOOSE_DATABASE, USE_DATABASE_COMMAND, createMiniAppData, openChooseDatabase, readBinding, useChosenDatabase, type MiniAppDatabases } from './miniAppData.js';
 import { parseMiniApp } from '../../../ui/answerFormApp.js';
-import { VIEW_SOURCE_COMMAND, miniAppView, toggleViewSource } from './miniAppView.js';
+import { VIEW_SOURCE_COMMAND, miniAppRowSection, miniAppView, toggleViewSource } from './miniAppView.js';
 import type { CanvasDatabaseViewRegistration } from '../../../api/bridges/canvasDatabaseViewsBridge.js';
+import type { CanvasRowSectionRegistration } from '../../../api/bridges/canvasRowSectionsBridge.js';
 import { registerExtensionReview, type ExtensionReviewApi } from './extensionReview.js';
 import { registerAppConnections } from './appConnections.js';
 import { registerContributedSkill } from '../../../services/chatContributions.js';
@@ -30,7 +31,7 @@ import BUILD_EXTENSION_SKILL from '../skills/build-extension.md?raw';
 export interface AnswerFormApi extends MiniAppApi {
   readonly tools?: ExtensionReviewApi['tools'];
   readonly services: ExtensionReviewApi['services'];
-  readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable; registerDatabaseView?(registration: CanvasDatabaseViewRegistration): IDisposable; readonly databases?: MiniAppDatabases };
+  readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable; registerDatabaseView?(registration: CanvasDatabaseViewRegistration): IDisposable; registerRowSection?(registration: CanvasRowSectionRegistration): IDisposable; readonly databases?: MiniAppDatabases };
 }
 
 const renderMath = (tex: string): string => katex.renderToString(tex, { throwOnError: false });
@@ -197,6 +198,8 @@ export function registerAnswerFormContributions(api: AnswerFormApi, state: Param
     if (api.canvas.registerDatabaseView && api.canvas.databases) {
       out.push(api.commands.registerCommand(VIEW_SOURCE_COMMAND, (key: unknown) => toggleViewSource(key)));
       out.push(api.canvas.registerDatabaseView(miniAppView(api.canvas.databases)));
+      // And as a section of every row's page of a database: it knows the row it is on.
+      if (api.canvas.registerRowSection) out.push(api.canvas.registerRowSection(miniAppRowSection(api.canvas.databases)));
     }
   }
   return out;

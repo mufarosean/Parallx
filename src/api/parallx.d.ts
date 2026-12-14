@@ -2566,6 +2566,39 @@ export namespace canvas {
    */
   export function registerDatabaseView(registration: DatabaseViewRegistration): Disposable;
 
+  /** What a row section is given. Read its fields when needed: they follow the database. */
+  interface RowSectionContext {
+    readonly databaseId: string;
+    /** The page id of the row whose page this is. */
+    readonly rowId: string;
+    /** False on a locked database: show, and change nothing the section keeps. */
+    readonly editable: boolean;
+    /** What the section keeps (JSON): one for the database, the same on every row's page. Keep a row's own things in the row's properties. */
+    readonly config: Readonly<Record<string, unknown>>;
+    /** Keep these keys with the section. Rejects on a locked database. */
+    setConfig(patch: Readonly<Record<string, unknown>>): Promise<void>;
+  }
+  interface RowSectionRegistration {
+    /** `"<extensionId>.<name>"`. */
+    readonly typeId: string;
+    /** The kind's name in Add a Section… and on the section. */
+    readonly label: string;
+    /** An icon id from the icon registry. */
+    readonly icon: string;
+    /**
+     * Draw the section into `body`. What you draw is kept while the page is open: `update()` is called when the
+     * row's values, the database's rows or columns, what the section keeps or the lock changed.
+     */
+    render(body: HTMLElement, ctx: RowSectionContext): { update?(): void; dispose?(): void } | void;
+  }
+  /**
+   * Contribute a kind of section for a database's rows. The person adds it from a row's page (Add a Section…, in
+   * the Properties panel); it then shows on the page of every row of that database, between the properties and
+   * the page's own content. It is offered only while the extension runs. Turned off, its sections stay with what
+   * they keep and show a note naming the extension; turned on again they draw again.
+   */
+  export function registerRowSection(registration: RowSectionRegistration): Disposable;
+
   /**
    * Canvas databases: the person's own tables. An extension that keeps its
    * record in one gives them that record to see, sort, filter and edit, and
