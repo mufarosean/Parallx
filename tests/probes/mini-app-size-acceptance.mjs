@@ -154,6 +154,8 @@ const lineUnder = () => page.locator('.canvas-toolblock[data-block-type="parallx
 async function room() { await lastLine().click(); for (let k = 0; k < 30; k++) await page.keyboard.press('Enter'); await sleep(300); }
 /** The last block of the page, selected by a click on its title, copied and pasted on the empty line under it. */
 async function copyLast(n) { await blocks().last().locator('.canvas-toolblock__title').click(); await page.keyboard.press('Control+C'); await sleep(200); await lineUnder().click(); await page.keyboard.press('Control+V'); await until(async () => (await blocks().count()) === n, 10000); await until(() => read(n - 1, '#boot'), 10000); }
+/** Block i beside the page's content area (the editor's parent) as it is now: both widths, the room left between them, and the text column (block 1). */
+const across = (i) => page.evaluate((i) => { const b = document.querySelectorAll('.canvas-toolblock[data-block-type="parallx.chat.app"]'); const area = b[i].closest('.canvas-tiptap-editor').parentElement.clientWidth; const width = Math.round(b[i].getBoundingClientRect().width); return { width, area, room: area - width, column: Math.round(b[1].getBoundingClientRect().width) }; }, i);
 const heights = async (n) => { const out = []; for (let i = 0; i < n; i++) out.push((await settle(i)).block); return out; };
 const fits = (s) => s.frame >= s.end && s.frame <= s.end + 60 && s.scroll <= s.view + 1;
 
@@ -230,7 +232,7 @@ try {
 
   // 4: Full Width on block 0.
   const w0 = (await size(0)).width; const p0 = await pressed(0);
-  const on1 = await click(0, 'Full Width'); const w1 = (await settle(0)).width; const p1 = await pressed(0); const other = (await size(1)).width;
+  const on1 = await click(0, 'Full Width'); const w1 = (await settle(0)).width; const p1 = await pressed(0); const full = await across(0); const other = (await size(1)).width;
   check('4 "Full Width" is an unpressed toggle in the block; pressed, the block is wider and the next block is not', p0 === 'false' && on1 && p1 === 'true' && w1 >= w0 + 100 && near(other, w0, 2), on1 ? { pressed: [p0, p1], width: [w0, w1], nextBlock: other } : 'no button named "Full Width" shown in the block');
   await shot('4-full-width');
   const off = await click(0, 'Full Width'); const w2 = (await settle(0)).width; const p2 = await pressed(0);
@@ -238,14 +240,17 @@ try {
   await click(0, 'Full Width');
 
   await closePage(); await openPage(pageId, 3);
-  const re = { heights: await heights(3), width: (await size(0)).width, pressed: await pressed(0) };
+  const re = { heights: await heights(3), ...(await across(0)), pressed: await pressed(0) };
   check('2 after the page is closed and reopened each block has its height', dragged && re.heights.every((h, k) => near(h, own[k], 3)) && !near(own[0], fit0.block, 10), dragged ? { before: own, after: re.heights } : NONE);
-  check('4 after the reopen the block is still full width and its toggle pressed', re.pressed === 'true' && near(re.width, w1, 2) && w1 >= w0 + 100, re);
+  // Held to the page's content area as it is at that moment: the workbench may give the page another width after a relaunch.
+  const stillFull = (now) => now.pressed === 'true' && now.width >= now.column + 100 && near(now.room, full.room, 2);
+  check('4 after the reopen the block is still as wide as the page\'s content area and its toggle pressed', stillFull(re), { whenPressed: full, now: re });
   await sleep(1500); await app.close(); app = null;
   await launch(); await openPage(pageId, 3);
-  const again = { heights: await heights(3), width: (await size(0)).width, pressed: await pressed(0) };
+  const again = { heights: await heights(3), ...(await across(0)), pressed: await pressed(0) };
   check('2 after the app is quit and launched again each block has its height', dragged && again.heights.every((h, k) => near(h, own[k], 3)) && !near(own[0], fit0.block, 10), dragged ? { before: own, after: again.heights } : NONE);
-  check('4 after the relaunch the block is still full width and its toggle pressed', again.pressed === 'true' && near(again.width, w1, 2) && w1 >= w0 + 100, again);
+  check('4 after the relaunch the block is still as wide as the page\'s content area and its toggle pressed', stillFull(again), { whenPressed: full, now: again });
+  console.log(`   note: the page's content area and block 0, when pressed / after the reopen / after the relaunch: ${[full, re, again].map((x) => `${x.area} and ${x.width}`).join(' / ')}`);
 
   // 3: Fit Content on block 1.
   const cleared = await click(1, 'Fit Content'); const freed = await settle(1); const gone = await shown(1, 'Fit Content');
