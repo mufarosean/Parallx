@@ -3116,3 +3116,82 @@ was committed before the build (`df113471`).
 - Not run: the new real-app checks against the app before the change
   (only the acceptance probe was); a Study answer through its own screen
   (needs the model); his machine.
+
+**Export to a Database… goes beyond papers: the plan too (2026-12-14).**
+Item 2 of the order of work's priority list. The probe
+(`tests/probes/study-export-plan-acceptance.mjs`, `2ccb3b57`) was
+committed before the build (`7610d7a7`); review fixes `32ef41aa` and the
+commit after it.
+
+- Decided without him, his to overrule: "beyond papers" was built as the
+  plan (its tasks). Questions are not exported: they already live in his
+  own Questions database. Days, phases and breaks are not exported.
+- What it does: a subject with a plan gets a second database,
+  "‹Subject› Plan", a row a task of the plan Study shows for it: the
+  task's title, Day (a date), Paper, Kind, Minutes, Done, and Study's
+  Task ID and Removed. It is remembered in
+  `st_subjects.export_plan_db` (migration `study_018`). Export Again
+  brings it up to date and adds nothing twice; a task no longer in the
+  plan has its row marked Removed; a row or column he added stays; put in
+  the Trash, it is made again. The dialog says the plan is exported and
+  the message says what was done for both, with Open Plan Database. A
+  subject with no plan gets the papers only, in the words as before.
+- Checked:
+  - Acceptance probe: 11 of 16 checks failed on the app before, 0 after,
+    and 0 again after the fixes.
+  - `npm run check:all` on the final code: typecheck, 828 test files
+    passed and 3 skipped, 10,719 tests passed and 18 skipped, build.
+    New unit tests: three for `stTaskExportPlan`, two in
+    `studyPapersRecord.test.ts`; the tests of each fix were seen failing
+    without it.
+  - Real app, hidden: Export from Papers' More Actions by mouse; a task
+    ticked, moved to tomorrow, removed and added on Home, then Export
+    Again ("1 added, 3 changed"); the open database tab shows the change
+    without a relaunch; a double click on Export Again; Open Plan Database
+    pressed; the database looked at in dark and light (the day as a date,
+    Done and Removed as checkboxes); nine odd tasks (no title, a removed
+    paper, a 330-character title, 12.6 minutes, an unknown kind); two
+    same-titled tasks on one day; 200 and 600 tasks; Study off and on; a
+    relaunch between exports.
+  - Reviews: bugs, house rules, the real-app run, then the skeptic on all
+    thirteen findings. It said two matter; both are fixed.
+- Fixed from the review:
+  - The plan database was offered in a paper's Attach Notes Page… picker.
+    It is Study's own now, like the papers database; and its task rows
+    (found by the real-app run of the fix) are left out too.
+  - A first export of 600 tasks kept the dialog open 21 to 33 s with
+    nothing showing. The button now reads "Exporting…" and cannot be
+    pressed, and the dialog is marked busy (seen: 18 s for 600, then the
+    message). The time itself is the canvas making a page a row; not
+    changed.
+- Reported and left (the skeptic: confirmed or plausible, none matters):
+  - He deletes or clears the Task ID column: Export Again adds every task
+    a second time, and the old rows are no longer Study's (reproduced: 6
+    rows for 3 tasks). The Trash makes a clean one.
+  - Export Again writes over what he changed in Study's own columns (a
+    Done he ticked, a Day, a row's title): the record is the truth.
+  - A row he put in the Trash comes back as a new row. A column he
+    renamed is added again under Study's name. Papers do the same.
+  - One plan database to a subject: when the subject's plan becomes
+    another plan (a later sitting), the old plan's rows are marked Removed
+    and the new one's tasks added to the same database. The dialog does
+    not say the plan changed.
+  - If the plan half fails after the papers database was made, the retry
+    says the papers database was already up to date and offers no Open
+    Database.
+  - Cancel during a long export closes the dialog; the export finishes
+    and its message comes. Nothing says it is still running.
+  - Words: "Papers database was already up to date." has no "The"; with
+    two made, the first button still says "Open Database". A plan with no
+    tasks says "a row for each of its 0 tasks" and makes an empty
+    database.
+  - The message with the Open buttons goes after the app's 5 s, as every
+    such message does.
+  - Rows of the papers database are still offered in the attach picker,
+    as before this piece.
+  - Removed is the last column; at 1440 wide the table scrolls sideways.
+- Not run: his machine and his real plan's size (timings are the cloud
+  container's); Day changed with the date picker (set by SQL); Undo of a
+  removed task then Export Again; Export with no subject id from the
+  palette; the last fix (task rows out of the picker) in the real app:
+  it has its unit test only.
