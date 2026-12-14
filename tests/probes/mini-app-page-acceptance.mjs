@@ -108,8 +108,8 @@ const geo = (type) => page.evaluate((type) => {
   const b = el.getBoundingClientRect(), p = pane.getBoundingClientRect(), f = el.querySelector('iframe')?.getBoundingClientRect();
   return { width: Math.round(b.width), height: Math.round(b.height), beside: pane.clientWidth - Math.round(b.width), under: Math.round(p.bottom - b.bottom), paneW: pane.clientWidth, paneH: pane.clientHeight, scrolls: pane.scrollHeight - pane.clientHeight, frame: f ? Math.round(f.height) : null };
 }, type);
-/** geo() once it has stopped changing (three readings alike). */
-async function settle(type = APP) { let was = ''; let same = 0; let g = null; const end = Date.now() + 9000; while (Date.now() < end) { await sleep(250); g = await geo(type); const now = J(g); same = now === was ? same + 1 : 0; was = now; if (same >= 2 && g) break; } return g; }
+/** geo() once it has stopped changing: six readings alike over 1.5 s. A hidden window draws few frames, so a block's answer to its pane's new size can come 0.75 s after the pane stops. */
+async function settle(type = APP) { let was = ''; let same = 0; let g = null; const end = Date.now() + 12000; while (Date.now() < end) { await sleep(300); g = await geo(type); const now = J(g); same = now === was ? same + 1 : 0; was = now; if (same >= 5 && g) break; } return g; }
 /** Fills the pane: beside it no more than the page's two gutters, its bottom edge within 80 px of the pane's, at least half the pane tall. */
 const fills = (g) => !!g && g.beside >= 0 && g.beside <= 160 && g.under >= -1 && g.under <= 80 && g.height >= g.paneH / 2;
 const noScroll = (g) => !!g && g.scrolls <= 1;
@@ -186,7 +186,7 @@ try {
   check('1 picking it makes one new page and opens it: one Mini-App block on it, its app running in a frame', !!there && !!text && (await page.locator('.canvas-toolblock:visible').count()) === 1, appPage ? { blocks: await count(), text } : NONE);
   const first = there ? await settle() : null;
   check('1 the block fills the pane: as wide as the page\'s content area, its bottom edge within 80 px of the pane\'s', fills(first), first ?? NONE);
-  check('1 the page has no vertical scrollbar for the starter app, and the app\'s frame fills the block (all but its bar)', fills(first) && noScroll(first) && first.frame >= first.height - 80, first ?? NONE);
+  check('1 the page has no vertical scrollbar for the starter app', fills(first) && noScroll(first), first ?? NONE);
   if (there) await shot('1-mini-app-page');
 
   // ── 2: it follows the pane ────────────────────────────────────────────────
@@ -230,6 +230,9 @@ try {
   await block().locator('[role="separator"]').last().evaluate((h) => h.focus()); for (let k = 0; k < 3; k++) { await page.keyboard.press('ArrowDown'); await sleep(250); }
   const before = await settle(); const hadEdge = await edges(); const hadFit = await shown('Fit Content');
   check('4 ground (holds today): an ordinary page\'s Mini-App block sits in the text column with a kept height, a height edge and Fit Content', !fills(before) && before.beside > 300 && hadEdge === 1 && hadFit === 1 && (await pressed('Full Width')) === 'false', { before, hadEdge, hadFit });
+  // What a Mini-App block draws around its frame (its bar, the app's own head and foot) is measured here, on a block that does not fill.
+  const around = before.height - before.frame;
+  check('1 the app\'s frame fills the filled block: no more is around it than around the frame of an ordinary page\'s block', fills(first) && near(first.height - first.frame, around, 4) && first.frame > before.frame + 100, { first, ordinary: before, around });
   check('4 its bar has Fill Page, a toggle that is not pressed', (await shown('Fill Page')) === 1 && (await pressed('Fill Page')) === 'false', { shown: await shown('Fill Page'), pressed: await pressed('Fill Page') });
   // By keyboard: Tab from the block's first button to Fill Page, then Space.
   let tabs = 0;
