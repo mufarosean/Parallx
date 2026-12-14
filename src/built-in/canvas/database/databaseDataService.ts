@@ -627,7 +627,7 @@ export class DatabaseDataService extends Disposable {
     );
     if (res.row) return res.row.database_id as string;
     // A template page (templates.ts): its database's config names it.
-    const t = await this._db.get("SELECT id FROM databases WHERE instr(config, ?) > 0 LIMIT 1", [`"${pageId}"`]);
+    const t = await this._db.get("SELECT id FROM databases WHERE json_valid(config) AND EXISTS (SELECT 1 FROM json_each(config, '$.templates') WHERE value = ?) LIMIT 1", [pageId]);
     return t.row ? (t.row.id as string) : null;
   }
 

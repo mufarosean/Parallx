@@ -212,6 +212,8 @@ select:disabled {
   user-select: none;
   transition: background-color var(--px-dur-fast) var(--px-ease), border-color var(--px-dur-fast) var(--px-ease), color var(--px-dur-fast) var(--px-ease);
 }
+/* The button's own display would win over the browser's rule for hidden. */
+.px-btn[hidden] { display: none; }
 .px-btn:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
 .px-btn:disabled { opacity: 0.5; cursor: default; }
 .px-btn .svg-icon { display: inline-flex; flex-shrink: 0; }

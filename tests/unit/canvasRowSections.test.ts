@@ -11,6 +11,8 @@ import { registerDatabaseCommands } from '../../src/built-in/canvas/database/dat
 import { CanvasBlocksBridge } from '../../src/api/bridges/canvasBlocksBridge';
 import type { CanvasRowSectionContext } from '../../src/api/bridges/canvasRowSectionsBridge';
 import { installKitCommands } from '../../src/ui/kitCommands';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { realSqlite } from './realSqlite';
 // @ts-expect-error — jsdom ships no types here
 import { JSDOM } from 'jsdom';
@@ -199,5 +201,22 @@ describe('a section on every row\'s page', () => {
     await until(() => a.sections().length === 0 && b.sections().length === 0);
     expect((await getDatabaseConfig(dbs, d.id)).rowSections).toEqual([]);
     expect(disposals).toBe(2);
+  });
+
+  it('a page id inside what a section keeps does not make that page a member of the database', async () => {
+    const d = await dbs.createDatabase({ title: 'Fruit' });
+    const other = await dbs.createDatabase({ title: 'Other' });
+    const plum = await dbs.addRow(d.id, 'Plum');
+    await updateDatabaseMeta(dbs, d.id, { config: { rowSections: [{ id: 's1', typeId: 'acme.strip', from: 'Acme', label: 'Strip', config: { state: { [plum.pageId]: 3 } } }] } });
+    await dbs.removeRow(d.id, plum.pageId);
+    expect(await dbs.getHomeDatabaseForPage(plum.pageId)).toBeNull();
+    // A template page is still found by its database's settings.
+    await updateDatabaseMeta(dbs, other.id, { config: { templates: [plum.pageId] } });
+    expect(await dbs.getHomeDatabaseForPage(plum.pageId)).toBe(other.id);
+  });
+
+  it('a kit button that is hidden is not drawn (the styles say so: the button\'s own display would win over the browser\'s)', () => {
+    const css = readFileSync(resolve(__dirname, '../../src/theme/px-controls.css'), 'utf8');
+    expect(css).toMatch(/\.px-btn\[hidden\]\s*\{\s*display:\s*none;?\s*\}/);
   });
 });
