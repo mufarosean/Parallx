@@ -186,13 +186,18 @@ export function followHostTheme(frame: HTMLIFrameElement): void {
  * Posts the document's height to the host whenever it changes: a number, nothing else.
  * A change to the document is measured too, not only a resize seen while drawing: a frame the
  * browser is not drawing just then (off screen) would otherwise keep a height its content has left.
+ * Content that only ever chases the frame's own height is not followed.
  */
-const HEIGHT_REPORTER = `<style>html, body { height: auto; }</style><script>(function(){var last=0;function send(){var b=document.body;var h=Math.ceil(Math.max(b.scrollHeight, b.getBoundingClientRect().height));`
-  + `if(h!==last){last=h;parent.postMessage({parallxFrameHeight:h},'*');}}`
+const HEIGHT_REPORTER = `<style>html, body { height: auto; }</style><script>(function(){var last=0,seen=-1,over=0;function send(){var b=document.body;var h=Math.ceil(Math.max(b.scrollHeight, b.getBoundingClientRect().height));`
+  + `var v=window.innerHeight,o=h-v;if(h===last){seen=v;return;}`
+  // Content sized to the frame itself (100vh and some padding) is taller than whatever height it is given, by the same amount each time,
+  // and grows as the frame does: following it would grow the frame without end. (Content with a height of its own is unchanged when the frame is resized: seen above.)
+  + `if(seen>=0&&v!==seen&&o>0&&o===over){seen=v;return;}`
+  + `last=h;seen=v;over=o;parent.postMessage({parallxFrameHeight:h},'*');}`
   + `var t=0;function soon(){if(!t)t=setTimeout(function(){t=0;send();},0);}`
   + `if(window.ResizeObserver)new ResizeObserver(send).observe(document.body);`
   + `if(window.MutationObserver)new MutationObserver(soon).observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});`
-  + `addEventListener('load',send);send();})();</script>`;
+  + `addEventListener('load',send);addEventListener('resize',send);send();})();</script>`;
 
 /** The host window's colour scheme, for a frame that should follow it. */
 export function hostColorScheme(doc: Document = document): 'dark' | 'light' {

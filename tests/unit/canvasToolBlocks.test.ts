@@ -322,6 +322,39 @@ describe('a tool block in a page', () => {
     expect([attrs().height, attrs().wide]).toEqual([null, false]);
   });
 
+  it('a page locked or unlocked while open: the size buttons are there, marked for the styles to hide, and act only while it can be changed', () => {
+    const { reg } = fakeBlock({ settings: undefined, sizable: true });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode]);
+    ed.setEditable(false, false);
+    const full = (): HTMLButtonElement => [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Full Width')!;
+    expect(full().hasAttribute('data-size-action')).toBe(true);
+    full().click();
+    expect((ed.getJSON().content![0] as any).attrs.wide).toBe(false);
+    ed.setEditable(true, false);
+    full().click();
+    expect((ed.getJSON().content![0] as any).attrs.wide).toBe(true);
+    // The tool's own button is not one of them.
+    expect([...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Open Acme')!.hasAttribute('data-size-action')).toBe(false);
+  });
+
+  it('a full-width block watches the pane and the page\'s own column, whose width the page\'s Full Width setting changes', () => {
+    const watched: Element[] = [];
+    (globalThis as any).ResizeObserver = class { observe(el: Element): void { watched.push(el); } disconnect(): void { watched.length = 0; } };
+    try {
+      const { reg } = fakeBlock({ settings: undefined, sizable: true });
+      bridge().registerBlock(reg);
+      const wrapper = document.createElement('div');
+      wrapper.className = 'canvas-editor-wrapper';
+      document.body.appendChild(wrapper);
+      const ed = new Editor({ element: wrapper, extensions: createEditorExtensions(lowlight, {}), content: { type: 'doc', content: [acmeNode] } });
+      editors.push(ed);
+      [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Full Width')!.click();
+      expect(watched).toContain(wrapper);
+      expect(watched).toContain(ed.view.dom);
+    } finally { delete (globalThis as any).ResizeObserver; }
+  });
+
   it('a block whose tool did not say it is sizable has no edge and no size buttons, and keeps a size it was given', () => {
     const { reg } = fakeBlock({ settings: undefined });
     bridge().registerBlock(reg);

@@ -14,5 +14,6 @@
 /* A frame inside the body would take the pointer's moves while the edge is dragged. */
 .canvas-toolblock.px-size-edge-dragging > .canvas-toolblock__body { pointer-events: none; }
 .canvas-toolblock .canvas-live-edit[aria-pressed="true"] { color: var(--px-accent); }
-/* A page that cannot be changed: no edge to drag. */
-.canvas-tiptap-editor[contenteditable="false"] .canvas-toolblock__size { display: none; }
+/* A page that cannot be changed: no edge to drag, no size buttons. */
+.canvas-tiptap-editor[contenteditable="false"] .canvas-toolblock__size,
+.canvas-tiptap-editor[contenteditable="false"] .canvas-toolblock__actions .canvas-live-edit[data-size-action] { display: none; }

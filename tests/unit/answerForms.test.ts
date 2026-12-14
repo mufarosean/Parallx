@@ -216,6 +216,43 @@ describe('mini-apps', () => {
   });
 });
 
+describe('the height a frame reports', () => {
+  /** The reporter's own script, run against a stand-in document whose height the test sets. */
+  async function reporter(height: (view: number) => number) {
+    const { buildSandboxDocument } = await import('../../src/ui/sandboxedHtml');
+    const doc = buildSandboxDocument('<p>x</p>', '', { scheme: 'light', reportHeight: true });
+    const code = /<script>(\(function\(\)\{var last=0[\s\S]*?)<\/script>/.exec(doc)![1];
+    const posted: number[] = [];
+    const win = { innerHeight: 320 } as { innerHeight: number; ResizeObserver?: unknown; MutationObserver?: unknown };
+    let resized: () => void = () => undefined;
+    const Resize = class { constructor(cb: () => void) { resized = cb; } observe(): void { /* */ } };
+    win.ResizeObserver = Resize;
+    const body = { get scrollHeight() { return height(win.innerHeight); }, getBoundingClientRect: () => ({ height: 0 }) };
+    new Function('document', 'window', 'parent', 'addEventListener', 'setTimeout', 'ResizeObserver', code)(
+      { body, documentElement: {} }, win, { postMessage: (m: { parallxFrameHeight: number }) => posted.push(m.parallxFrameHeight) }, () => undefined, () => 0, Resize);
+    // The host gives the frame the height it reported, as watchFrameHeight does, until nothing new is said.
+    const follow = (): void => { for (let i = 0; i < 50; i++) { const h = posted[posted.length - 1]; if (win.innerHeight === h) break; win.innerHeight = h; resized(); } };
+    return { posted, win, follow, changed: () => resized() };
+  }
+
+  it('content sized to the frame itself is not chased: the frame stops after one step, not at the limit', async () => {
+    // min-height: 100vh inside a padded body: always 24 px taller than the frame.
+    const r = await reporter((view) => view + 24);
+    r.follow();
+    expect(r.posted).toEqual([344]);
+  });
+
+  it('content with a height of its own is followed up and down, also when it grows by the same amount again and again', async () => {
+    let content = 500;
+    const r = await reporter(() => content);
+    r.follow();
+    for (const next of [521, 542, 563, 584, 200]) { content = next; r.changed(); r.follow(); }
+    expect(r.posted[r.posted.length - 1]).toBe(200);
+    expect(r.win.innerHeight).toBe(200);
+    expect(r.posted).toEqual([500, 521, 542, 563, 584, 200]);
+  });
+});
+
 describe('offering a tool for a repeated task', () => {
   it('says what it noticed and stages a request; it never sends or builds', () => {
     const el = draw(fence('suggest', 'You have asked me to convert a recipe four times. Want a tool for it?\ntask: convert a recipe to metric'));

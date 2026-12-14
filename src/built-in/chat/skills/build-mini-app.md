@@ -23,6 +23,10 @@ more than 320 pixels, `height: 480`. Then the HTML: markup, one `<style>`, one
 `<script>` at the end. Nothing is loaded from outside and nothing reaches the
 network, files or the rest of Parallx: it runs locked down.
 
+The frame is as tall as what you draw, and on a page the person can drag it
+to another height. So give your content a height of its own: never size it
+to the frame (`100vh`, `height: 100%` on the page's root).
+
 Do not explain the code in your answer, and do not show it twice. One sentence
 before the app says what it lets the person do; one or two after say what to
 try first.

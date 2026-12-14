@@ -174,6 +174,8 @@ export const ToolBlock = Node.create({
           const entry = shown.get(a.label);
           if (!entry) continue;
           entry.run = a.run;
+          // The canvas's own size buttons: the styles hide them on a page that cannot be changed.
+          entry.button.toggleAttribute('data-size-action', sizeActions.includes(a));
           // A toggle says which way it is.
           if (a.pressed === undefined) entry.button.removeAttribute('aria-pressed'); else entry.button.setAttribute('aria-pressed', String(a.pressed));
         }
@@ -222,7 +224,6 @@ export const ToolBlock = Node.create({
       };
 
       // Its height on screen; before it is laid out, the height kept for it.
-      // Its height on screen; before it is laid out, the height kept for it.
       const bodyHeight = (): number => Math.round(body.getBoundingClientRect().height) || keptHeight(current.attrs.height) || 0;
       const setHeight = (h: number | null): void => { if (editor.isEditable) setBlockAttrs(editor, getPos, { height: h }, { ownStep: true }); };
       const sizable = (): boolean => !!mounted?.entry?.registration.sizable;
@@ -231,7 +232,7 @@ export const ToolBlock = Node.create({
         label: 'Block height', min: BLOCK_HEIGHT_MIN, max: BLOCK_HEIGHT_MAX, step: BLOCK_HEIGHT_STEP,
         value: bodyHeight,
         enabled: () => sizable() && editor.isEditable,
-        // A frame inside the body would take the pointer's moves: the body is out of its way while the edge is dragged (canvas.css).
+        // A frame inside the body would take the pointer's moves: the body is out of its way while the edge is dragged (toolBlock.css).
         onPreview: (h) => { dom.classList.add('canvas-toolblock--sized'); body.style.height = `${h}px`; },
         onChange: (h) => setHeight(h),
         onDragEnd: () => applySize(),
@@ -257,9 +258,11 @@ export const ToolBlock = Node.create({
         const kept = can ? keptHeight(current.attrs.height) : null;
         const isWide = can && current.attrs.wide === true;
         size.hidden = !can;
-        sizeActions = can && editor.isEditable ? [
+        // Drawn whether or not the page can be changed just now: a lock put on or taken off while the page is open
+        // redraws no block, so the buttons check when pressed and the styles hide them on a page that cannot be changed.
+        sizeActions = can ? [
           // Fit Content goes with the height: the focus it had moves to the edge the height was set by.
-          ...(kept !== null ? [{ label: 'Fit Content', run: () => { const had = shown.get('Fit Content')?.button === document.activeElement; setHeight(null); if (had) size.focus(); } }] : []),
+          ...(kept !== null ? [{ label: 'Fit Content', run: () => { if (!editor.isEditable) return; const had = shown.get('Fit Content')?.button === document.activeElement; setHeight(null); if (had) size.focus(); } }] : []),
           { label: 'Full Width', pressed: isWide, run: () => { if (editor.isEditable) setBlockAttrs(editor, getPos, { wide: current.attrs.wide !== true }); } },
         ] : [];
         drawActions();
@@ -268,7 +271,8 @@ export const ToolBlock = Node.create({
         body.style.height = kept === null ? '' : `${kept}px`;
         edge.refresh();
         const wrapper = isWide ? dom.closest<HTMLElement>('.canvas-editor-wrapper') : null;
-        if (wrapper && !widthWatch && typeof ResizeObserver !== 'undefined') { widthWatch = new ResizeObserver(layoutWide); widthWatch.observe(wrapper); }
+        // The pane's width, and the page's own column (its Full Width setting changes the column, not the pane).
+        if (wrapper && !widthWatch && typeof ResizeObserver !== 'undefined') { widthWatch = new ResizeObserver(layoutWide); widthWatch.observe(wrapper); if (dom.parentElement) widthWatch.observe(dom.parentElement); }
         if (!wrapper && widthWatch) { widthWatch.disconnect(); widthWatch = null; }
         layoutWide();
       }
