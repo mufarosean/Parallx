@@ -68,8 +68,8 @@ export interface IDragPressOptions {
 
 /** Fingers carrying a drag that began by holding: the document's touchmove keeps them from scrolling. */
 let claimed = 0;
-/** Fingers a handle's own drag began with at once (no hold): a draggable item around the handle is not lifted by them. */
-let pressing = 0;
+/** Handles a finger is on, whose own drag began at once (no hold): a draggable item around such a handle is not lifted by that finger. */
+const pressing = new Set<HTMLElement>();
 /** A drag and drop is in flight (installTouchDragAndDrop): as with a mouse, no mouse moves are made meanwhile. */
 let dndInFlight = false;
 
@@ -101,14 +101,14 @@ export function onDragPress(el: HTMLElement, handler: (e: MouseEvent) => void, o
     let timer = 0;
     const target = (p: PointerEvent): EventTarget => document.elementFromPoint(p.clientX, p.clientY) ?? document;
     const stop = (): void => {
-      if (!opts.hold) pressing = Math.max(0, pressing - 1);
+      if (!opts.hold) pressing.delete(el);
       clearTimeout(timer);
       document.removeEventListener('pointermove', move, true);
       document.removeEventListener('pointerup', up, true);
       document.removeEventListener('pointercancel', up, true);
     };
     const begin = (): void => { started = true; if (opts.hold) claimed++; handler(e); };
-    if (!opts.hold) pressing++;
+    if (!opts.hold) pressing.add(el);
     const move = (p: PointerEvent): void => {
       if (p.pointerId !== id) return;
       if (!started) {
@@ -238,8 +238,11 @@ export function installTouchDragAndDrop(doc: Document = document): IDisposable {
   const onStart = (e: TouchEvent): void => {
     if (e.touches.length !== 1) { finish(null, true); return; }
     const src = (e.target as Element | null)?.closest?.('[draggable="true"]') as HTMLElement | null;
+    if (!src) return;
     // A handle inside the item took this finger for its own drag (its pointerdown came first): the item stays put.
-    if (!src || pressing > 0) return;
+    // Only a handle inside it: a surface around the item (a grid's root, a list) does not hold its items down.
+    const target = e.target as Node | null;
+    for (const handle of pressing) if (handle !== src && src.contains(handle) && handle.contains(target)) return;
     const t = e.touches[0];
     pending = { src, x: t.clientX, y: t.clientY, lifted: false, timer: window.setTimeout(() => { if (pending) pending.lifted = true; }, TOUCH_HOLD_MS) };
   };
