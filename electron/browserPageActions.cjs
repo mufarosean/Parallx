@@ -59,6 +59,53 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
     pendingSaves.delete(key);
     return picked;
   }
+  /**
+   * What a picture at `url` really is, found before the dialog opens: the
+   * Content-Type of its response, else its first bytes. Asked through the
+   * tab's own session (its cookies, and its cache where the picture is
+   * there), and given up after a few seconds: null then, and the dialog is
+   * the plain one.
+   */
+  async function imageType(rec, url) {
+    const HEAD_BYTES = 1024;
+    try {
+      if (/^data:/i.test(url)) {
+        const m = /^data:([^,]*?)(;base64)?,/i.exec(url.slice(0, 200));
+        if (!m) return null;
+        const start = m[0].length;
+        let head = Buffer.alloc(0);
+        if (m[2]) head = Buffer.from(url.slice(start, start + 1400), 'base64');
+        else { try { head = Buffer.from(decodeURIComponent(url.slice(start, start + 3000).replace(/%[0-9a-f]?$/i, '')), 'utf8'); } catch { /* the type it names is enough */ } }
+        return policy.imageTypeOf(m[1], head.subarray(0, HEAD_BYTES));
+      }
+      if (/^blob:/i.test(url)) {
+        // A blob belongs to its page, so the page's own world reads it.
+        const code = `fetch(${JSON.stringify(url)}).then(async (r) => { const b = await r.blob(); return { type: b.type, head: Array.from(new Uint8Array(await b.slice(0, ${HEAD_BYTES}).arrayBuffer())) }; })`;
+        const got = await within(rec.wc.executeJavaScriptInIsolatedWorld(BRIDGE_WORLD_ID, [{ code }], false));
+        return got ? policy.imageTypeOf(got.type, Buffer.from(got.head || [])) : null;
+      }
+      const ses = rec.wc.session;
+      if (!ses || typeof ses.fetch !== 'function') return null;
+      const stop = new AbortController();
+      const read = (async () => {
+        const res = await ses.fetch(url, { signal: stop.signal, credentials: 'include' });
+        if (!res.ok) return null;
+        const mime = res.headers.get('content-type');
+        const named = policy.imageTypeFromMime(mime);
+        if (named || !res.body) return named;
+        const reader = res.body.getReader();
+        const parts = []; let size = 0;
+        while (size < HEAD_BYTES) { const { done, value } = await reader.read(); if (done) break; parts.push(Buffer.from(value)); size += value.length; }
+        return policy.sniffImageType(Buffer.concat(parts).subarray(0, HEAD_BYTES));
+      })();
+      try { return await within(read); } finally { stop.abort(); read.catch(() => {}); }
+    } catch { return null; }
+  }
+  /** `promise`'s value, or null when it takes longer than a person would wait for a dialog. */
+  function within(promise, ms = 4000) {
+    let timer;
+    return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); })]).finally(() => clearTimeout(timer));
+  }
   const methods = {
     reloadHard: (tabId) => { liveView(tabId).wc.reloadIgnoringCache(); return true; },
     find: (tabId, text, opts) => liveView(tabId).wc.findInPage(String(text), opts || {}),
@@ -84,11 +131,14 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
     replaceMisspelling: (tabId, word) => { liveView(tabId).wc.replaceMisspelling(String(word)); return true; },
     copyImageAt: (tabId, x, y) => { liveView(tabId).wc.copyImageAt(Math.round(Number(x) || 0), Math.round(Number(y) || 0)); return true; },
     // Save As: the user is always asked where; the download that follows lands there.
-    saveAs: async (tabId, url) => {
+    // For a picture (`kind` 'image') the name and the dialog's file type follow its real type.
+    saveAs: async (tabId, url, kind) => {
       const rec = liveView(tabId);
       const target = String(url || '');
       if (!/^(https?|blob|data):/i.test(target)) return { ok: false };
-      const picked = await dialog.showSaveDialog(getMainWindow(), { title: 'Save As', defaultPath: startIn(policy.downloadName(target)) });
+      const type = kind === 'image' ? await imageType(rec, target) : null;
+      const name = type ? policy.imageSaveName(policy.downloadName(target), type) : policy.downloadName(target);
+      const picked = await dialog.showSaveDialog(getMainWindow(), { title: 'Save As', defaultPath: startIn(name), ...(type ? { filters: policy.imageSaveFilters(type) } : {}) });
       if (!picks(picked)) return { ok: false, canceled: true };
       pendingSaves.set(target, picked.filePath);
       setTimeout(() => { if (pendingSaves.get(target) === picked.filePath) pendingSaves.delete(target); }, 60000);

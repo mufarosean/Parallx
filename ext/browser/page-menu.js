@@ -4,7 +4,7 @@
 // picture, video or sound, text, then the page itself; Inspect last. `p` is
 // Chromium's context-menu report as the bridge passes it on; `a` is what the
 // pane can do: { private, canGoBack, canGoForward, openTab(url, private),
-// saveAs(url), copyText(text), view(method, ...args), search(text) -> url,
+// saveAs(url, kind), copyText(text), view(method, ...args), search(text) -> url,
 // goBack, goForward, reload, savePage, printPage, sendToChat, viewSource }.
 // Returns the pane's menu items: { label, handler, disabled, checked } or
 // { separator: true }.
@@ -31,7 +31,7 @@ export function pageContextItems(p, a) {
   }
   if (isImage) {
     items.push({ label: 'Open Image in New Tab', handler: () => a.openTab(p.srcURL, a.private), disabled: !/^https?:/i.test(p.srcURL) });
-    items.push({ label: 'Save Image As…', handler: () => a.saveAs(p.srcURL) });
+    items.push({ label: 'Save Image As…', handler: () => a.saveAs(p.srcURL, 'image') });
     items.push({ label: 'Copy Image', handler: () => a.view('copyImageAt', p.x, p.y), disabled: !p.hasImageContents });
     items.push({ label: 'Copy Image Address', handler: () => a.copyText(p.srcURL) });
     sep();
