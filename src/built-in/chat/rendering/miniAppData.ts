@@ -97,6 +97,7 @@ export function createMiniAppData(dbs: MiniAppDatabases, binding: () => MiniAppB
     for (const [name, v] of Object.entries(values as Record<string, unknown>)) {
       const key = Object.keys(map).find((k) => sameName(k, name));
       if (!key) {
+        if (isRowName(name)) throw new Error(`"${name}" is the row's own name: give it as title, not in values.`);
         if (declared?.some((d) => sameName(d.name, name))) throw new Error(`"${name}" is not used with this database. ${CHOOSE_DATABASE} says which of its columns it is.`);
         throw new Error(`"${name}" is not one of this app's columns.`);
       }

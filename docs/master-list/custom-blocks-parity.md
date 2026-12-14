@@ -190,7 +190,20 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
     table view and the app each seeing the other's change, undo and redo
     of the binding (rows the app wrote stay), a copied block.
   - Reviews: bugs (ten findings), house rules (four and notes), the
-    real-app run (six), then the skeptic on all of them.
+    real-app run (six, then nine more on its second run), then the
+    skeptic on all of them, in three passes.
+  - The four fixes below, seen in the real app on `d4cb4cf6` (one-off
+    run): `remove` with the id of another database's row, a plain page,
+    another database, the block's own page and its own database each
+    refused and all still there, its own row removed; the dialog opening
+    on the Database pick; New Database for `data: Name, Status (select)`
+    made with Status only and a row added; the focus on Choose Database…
+    after Use Database by Enter and by mouse. The same run: `rows()` on
+    2,000 rows in 58 to 74 ms with the page still taking typing; 50
+    updates at once in 60 ms; every column type read and written, each
+    refusal naming the column and leaving the cell; a chat answer, an
+    Open In Tab tab and a dashboard widget each refusing every call with
+    the save-to-a-page words.
   - One check edited: `tests/unit/chatGateCompliance.test.ts` gained one
     line listing the new file `rendering/miniAppData.ts` with no chat
     folder it may import from. No rule in it changed.
@@ -211,7 +224,23 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
     redrew its bar and the button to return to was gone. A tool block's
     bar button named as before now stays the same element (every tool
     block).
+  - Writing a value for a declared `Name` was refused with words that
+    pointed at the dialog, which cannot map it. It now says the row's
+    name is its `title` (`86e6c650` made the case common; fixed after
+    the second run, unit test only).
 - Reported and left:
+  - Older than this piece, properties of the database door or the
+    engine that an app now meets: one `add` takes about 200 ms and more
+    as the database grows (1,998 adds took 392 s); a change is told once
+    per write, never batched; a select or status value the column does
+    not have becomes an option of it; a relation column takes ids that
+    are not rows of its related database; a date-time ending in Z is cut
+    to its date as written (not seen in another time zone); a formula
+    that fails reads as `{ error }`; a url column takes any text (the
+    table view makes it a link, and the app's window rules let only
+    http, https and mailto out).
+  - Edit Source, then Done, leaves the focus on the page's body (older:
+    Done is in the block's body and goes away).
   - A mapped column renamed in the database reads as Not used until it
     is chosen again (the binding holds the column's name; writes say so,
     the bar does not). The door gives a column id, so the binding could

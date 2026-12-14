@@ -76,6 +76,13 @@ describe('parallx.data for one block', () => {
     expect(f.calls).toHaveLength(3);
   });
 
+  it('a declared column called Name is refused with what to do: it is the row\'s title', async () => {
+    const f = fakeDbs();
+    const data = createMiniAppData(f.dbs, () => ({ database: 'd1', columns: { Name: '', Status: 'State' } }), [{ name: 'Name', type: 'text' }, { name: 'Status', type: 'select' }]);
+    await expect(data.request('add', [{ values: { Name: 'X' } }])).rejects.toThrow(/row's own name: give it as title/);
+    expect(f.calls).toHaveLength(0);
+  });
+
   it('with no data line the app sees the database\'s own columns', async () => {
     const f = fakeDbs();
     const data = createMiniAppData(f.dbs, () => ({ database: 'd1', columns: {} }), null);
