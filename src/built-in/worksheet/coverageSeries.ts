@@ -16,11 +16,12 @@ import { openWorksheet } from './actions.js';
 const ASK_WHOLE = (s: string): string | undefined => (whole(s) >= 1 ? undefined : 'Enter a whole number of 1 or more.');
 const whole = (s: string | undefined): number => { const n = Math.floor(Number(String(s ?? '').trim())); return Number.isFinite(n) ? n : 0; };
 
-export async function newCoverageQuizzes(): Promise<number> {
+/** `suggest`: the count the first box opens with (a plan's, when it asks for a series that is not made). */
+export async function newCoverageQuizzes(suggest?: number): Promise<number> {
   const win = state.api?.window;
   const bank = await listItems().catch(() => []);
   if (!bank.length) { await win?.showInformationMessage?.('The Problem Bank has no problems yet. Import a workbook first.'); return 0; }
-  const count = whole(await win?.showInputBox?.({ prompt: 'How many quizzes? Together they go through the whole bank.', value: '15', validateInput: ASK_WHOLE }));
+  const count = whole(await win?.showInputBox?.({ prompt: 'How many quizzes? Together they go through the whole bank.', value: String(suggest && suggest >= 1 ? Math.floor(suggest) : 15), validateInput: ASK_WHOLE }));
   if (count < 1) return 0;
   const size = whole(await win?.showInputBox?.({ prompt: `How many problems in each of the ${count} quizzes?`, value: String(Math.ceil(bank.length / count)), validateInput: ASK_WHOLE }));
   if (size < 1) return 0;

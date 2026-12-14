@@ -161,6 +161,25 @@ describe('openWork: a study plan\'s task opened in Worksheets', () => {
     const none = worksheetProgressProvider({ listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {} });
     expect(await none.series!()).toBeNull();
   });
+  it('the series is the latest made, not the fullest: begun quizzes of an older, bigger one stay but do not count', () => {
+    const old = [1, 2, 3, 4, 5].map((k) => ({ id: `o${k}`, name: `Coverage ${k} of 15`, itemIds: [1, 2, 3], startedAt: 1000 }));
+    const now = [1, 2, 3, 4].map((k) => ({ id: `n${k}`, name: `Coverage ${k} of 4`, itemIds: [1, 2, 3, 4, 5, 6, 7], startedAt: 2000 }));
+    expect(worksheetSeriesOf([...old, ...now])).toEqual({ of: 4, items: 7 });
+    expect(worksheetSeriesOf([...now, ...old])).toEqual({ of: 4, items: 7 });
+  });
+  it('a quiz of a series asked for when no series is made: the making of one is offered, with the size asked for', async () => {
+    const offered: Array<number | undefined> = [];
+    const opened: string[] = [];
+    const deps = { listItems: async () => bank, onDidChange: () => ({ dispose() {} }), openQuiz: () => {}, openSavedQuiz: (id: string) => { opened.push(id); }, makeSeries: (n?: number) => { offered.push(n); } };
+    const none = worksheetProgressProvider({ ...deps, listQuizzes: async () => [{ id: 'x', name: 'My quiz', itemIds: [1] }] });
+    expect(await none.openWork!({ what: 'quiz', index: 3, of: 15 })).toBe(true);
+    expect(offered).toEqual([15]);
+    // A series is there but not this quiz of it: nothing to open, and nothing offered over what he made.
+    const some = worksheetProgressProvider({ ...deps, listQuizzes: async () => [{ id: 'a', name: 'Coverage 1 of 4', itemIds: [1] }] });
+    expect(await some.openWork!({ what: 'quiz', index: 9, of: 15 })).toBe(false);
+    expect(offered).toEqual([15]);
+    expect(opened).toEqual([]);
+  });
   it('starts the problems as a quiz under the task\'s words, and says no to work that is not its own', async () => {
     const started: Array<[number[], string]> = [];
     const opened: string[] = [];

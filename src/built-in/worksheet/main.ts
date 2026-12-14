@@ -255,6 +255,7 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
     startQuiz: (ids, name, paper) => startQuizWith(ids, 0, name, paper ?? ''),
     listQuizzes: () => listQuizSessions(500),
     openSavedQuiz: (id) => void openPastQuiz(id),
+    makeSeries: (count) => void newCoverageQuizzes(count),
   })));
   // A paper's recipes, through the same seam: its door shows them in the Problem Bank.
   context.subscriptions.push(registerProgressProvider(worksheetRecipesProvider({

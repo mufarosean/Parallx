@@ -52,6 +52,8 @@ export function worksheetProgressProvider(deps: {
   listQuizzes?(): Promise<readonly WorksheetQuizRow[]>;
   /** Open a saved quiz where it was left. */
   openSavedQuiz?(id: string): void;
+  /** Offer to make a series of quizzes, `count` of them to begin with. */
+  makeSeries?(count?: number): void;
 }): IProgressProvider {
   return {
     id: 'worksheets.problems',
@@ -102,7 +104,10 @@ export function worksheetProgressProvider(deps: {
       }
       if (work.what === 'quiz') {
         if (!deps.listQuizzes || !deps.openSavedQuiz) return false;
-        const id = worksheetSeriesQuiz(await deps.listQuizzes(), work);
+        const quizzes = await deps.listQuizzes();
+        const id = worksheetSeriesQuiz(quizzes, work);
+        // No series made yet: the making of one is offered, of the size the plan counts on.
+        if (!id && deps.makeSeries && !worksheetSeriesOf(quizzes)) { deps.makeSeries(Math.floor(Number(work.of) || 0) || undefined); return true; }
         if (!id) return false;
         deps.openSavedQuiz(id);
         return true;
@@ -229,17 +234,17 @@ export function worksheetWorkIds(items: readonly InsightItem[], work: IProgressW
   return ids;
 }
 
-/** The series of coverage quizzes saved ("Coverage k of N"): the fullest one (the first listed when two are as full), its N and the most problems one of its quizzes holds; null when there is none. Pure. */
-export function worksheetSeriesOf(quizzes: readonly { name: string; itemIds?: readonly number[]; id?: string }[]): IProgressSeries | null {
-  const by = new Map<number, { n: number; items: number }>();
+/** The series of coverage quizzes saved ("Coverage k of N"): the latest made (a series' quizzes begin together; the fuller, then the first listed, when two are as late), its N and the most problems one of its quizzes holds; null when there is none. Begun quizzes of an older series stay saved and do not count. Pure. */
+export function worksheetSeriesOf(quizzes: readonly { name: string; itemIds?: readonly number[]; id?: string; startedAt?: number }[]): IProgressSeries | null {
+  const by = new Map<number, { n: number; items: number; at: number }>();
   for (const q of quizzes) {
     const m = /^Coverage (\d+) of (\d+)$/.exec(q.name);
     if (!m) continue;
-    const s = by.get(Number(m[2])) ?? { n: 0, items: 0 };
-    by.set(Number(m[2]), { n: s.n + 1, items: Math.max(s.items, q.itemIds?.length ?? 0) });
+    const s = by.get(Number(m[2])) ?? { n: 0, items: 0, at: 0 };
+    by.set(Number(m[2]), { n: s.n + 1, items: Math.max(s.items, q.itemIds?.length ?? 0), at: Math.max(s.at, Number(q.startedAt) || 0) });
   }
-  let best: IProgressSeries | null = null; let most = 0;
-  for (const [of, s] of by) if (s.n > most) { most = s.n; best = { of, items: s.items }; }
+  let best: IProgressSeries | null = null; let at = -1; let most = 0;
+  for (const [of, s] of by) if (s.at > at || (s.at === at && s.n > most)) { at = s.at; most = s.n; best = { of, items: s.items }; }
   return best;
 }
 
