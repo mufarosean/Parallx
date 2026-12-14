@@ -84,17 +84,27 @@ function formBlock(name: CoreBlock): CanvasBlockRegistration {
       // What a mini-app keeps is stored beside its source (config.state): that
       // store must not start the app again, so a redraw is for a changed source only.
       let drawn: string | null = null;
+      // The value the running app last read or saved, as JSON: one that differs
+      // came from elsewhere (a version restored, the page's other pane), and the
+      // app is started again so it shows what is stored.
+      let served: string | null = null;
+      const stateText = (config: Record<string, unknown>): string => JSON.stringify(config.state ?? null);
       const appState = name === 'app' ? {
-        get: () => ctx.config.state ?? null,
+        get: () => { served = stateText(ctx.config); return ctx.config.state ?? null; },
         set: (value: unknown) => {
           if (!ctx.editable) throw new Error('This page cannot be changed, so nothing can be kept.');
-          ctx.setConfig({ state: value });
+          const text = JSON.stringify(value ?? null);
+          const same = text === stateText(ctx.config);
+          served = text;
+          // Not a step of his undo, and nothing written when nothing changed.
+          if (!same) ctx.setConfig({ state: value }, { undoable: false });
         },
       } : undefined;
       const sourceKey = (config: Record<string, unknown>): string => `${String(config.info ?? '')}\n${String(config.src ?? '')}`;
       const draw = (): void => {
         const src = String(ctx.config.src ?? '');
         drawn = editing ? null : sourceKey(ctx.config);
+        served = null;
         if (editing) {
           body.replaceChildren(htmlFragment(
             `<textarea class="px-af-block__source" spellcheck="false" aria-label="${escapeHtml(meta.label)} source">${escapeHtml(src)}</textarea>`
@@ -127,7 +137,7 @@ function formBlock(name: CoreBlock): CanvasBlockRegistration {
       return {
         update(config) {
           if (keptByTyping !== null && config.src === keptByTyping) { keptByTyping = null; return; }
-          if (appState && drawn !== null && drawn === sourceKey(config)) return;
+          if (appState && drawn !== null && drawn === sourceKey(config) && (served === null || served === stateText(config))) return;
           draw();
         },
       };

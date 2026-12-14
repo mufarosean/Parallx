@@ -2460,7 +2460,11 @@ export namespace canvas {
   interface BlockContext {
     readonly config: Readonly<Record<string, unknown>>;
     readonly editable: boolean;
-    setConfig(patch: Record<string, unknown>): void;
+    /**
+     * `undoable: false` for what the block keeps on its own account (a count, a
+     * scroll place): stored with the page, but not a step of the person's undo.
+     */
+    setConfig(patch: Record<string, unknown>, options?: { undoable?: boolean }): void;
     setTitle(text: string): void;
     setActions(actions: readonly { label: string; run(): void }[]): void;
     showNote(text: string): void;

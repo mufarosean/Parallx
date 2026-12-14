@@ -223,8 +223,8 @@ export interface FrameStateStore {
   set(value: unknown): void | Promise<void>;
 }
 
-/** The most an app may keep for one placement, as JSON text. It is stored in the page with the block. */
-export const FRAME_STATE_MAX = 256 * 1024;
+/** The most an app may keep for one placement, as JSON text. It is stored in the page with the block, and whoever reads the page whole (an export, the chat) reads it too. */
+export const FRAME_STATE_MAX = 32 * 1024;
 
 /**
  * Answer `parallx.state.get()` and `parallx.state.set(value)` from `frame`
@@ -245,8 +245,10 @@ export function connectFrameState(frame: HTMLIFrameElement, store: FrameStateSto
       if (ask.op === 'get') { reply({ ok: true, result: store.get() ?? null }); return; }
       if (ask.op !== 'set') { fail('Unknown request.'); return; }
       const value = ask.value === undefined ? null : ask.value;
-      if (JSON.stringify(value).length > FRAME_STATE_MAX) { fail(`Too big to keep: an app can keep up to ${FRAME_STATE_MAX / 1024} KB.`); return; }
-      Promise.resolve(store.set(value)).then(() => reply({ ok: true, result: null }), fail);
+      // Kept as the plain data it is measured as, whatever the frame posted.
+      const text = JSON.stringify(value) ?? 'null';
+      if (text.length > FRAME_STATE_MAX) { fail(`Too big to keep: an app can keep up to ${FRAME_STATE_MAX / 1024} KB.`); return; }
+      Promise.resolve(store.set(JSON.parse(text))).then(() => reply({ ok: true, result: null }), fail);
     } catch (err) { fail(err); }
   };
   win.addEventListener('message', onMessage);

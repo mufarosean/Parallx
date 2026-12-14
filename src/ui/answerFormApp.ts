@@ -119,7 +119,7 @@ export const MINI_APP_FORM: Omit<AnswerForm, 'ownerToolId'> = {
     'Read the build-mini-app skill before writing one: it has the look, the words and a starter to build from.',
     'Only when the reader would understand something best by playing with it: a simulator with sliders, an',
     'interactive diagram, a tool with several steps. Prefer ```live for a plain calculation. Write one self-contained',
-    'HTML app: markup, a <style> and a <script>, nothing loaded from outside. It runs locked down (no internet, no files),',
+    'HTML app: markup, a <style> and a <script>, nothing loaded from outside. It runs locked down (no internet, no files).',
     'It can keep a value where it sits: `await parallx.state.get()` (null at first) and `await parallx.state.set(value)` (plain data, small);',
     'on a page that value stays with the block, so read it when the app starts and save it when it changes.',
     'It can also use the person\'s tools: `await parallx.call(\'tool_name\', args)` with any of your own tool names and parameters',

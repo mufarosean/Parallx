@@ -124,13 +124,17 @@ describe('the frame bridge', () => {
     send({ parallxState: { id: 2, op: 'set', value: { n: 3 } } });
     send({ parallxState: { id: 3, op: 'set', value: 'x'.repeat(FRAME_STATE_MAX + 1) } });
     send({ parallxState: { id: 4, op: 'set', value: { no: true } } });
+    // Posted by hand, not through parallx.state: still kept as the plain data it is measured as.
+    send({ parallxState: { id: 5, op: 'set', value: new Map([['a', 'x'.repeat(FRAME_STATE_MAX * 2)]]) } });
     await new Promise((r) => setTimeout(r, 0));
-    expect(held).toEqual({ n: 3 });
+    expect(held).toEqual({});
+    expect(held instanceof Map).toBe(false);
     expect(replies.sort((a, b) => a.id - b.id)).toEqual([
       { id: 1, ok: true, result: { n: 2 } },
       { id: 2, ok: true, result: null },
-      { id: 3, ok: false, error: 'Too big to keep: an app can keep up to 256 KB.' },
+      { id: 3, ok: false, error: 'Too big to keep: an app can keep up to 32 KB.' },
       { id: 4, ok: false, error: 'This page cannot be changed.' },
+      { id: 5, ok: true, result: null },
     ]);
     frame.remove();
   });

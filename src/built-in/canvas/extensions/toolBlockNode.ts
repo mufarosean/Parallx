@@ -156,7 +156,7 @@ export const ToolBlock = Node.create({
           const handle = reg.render(body, {
             get config() { return config(); },
             get editable() { return editor.isEditable; },
-            setConfig: (patch) => { if (editor.isEditable) setBlockAttrs(editor, getPos, { config: { ...config(), ...patch } }); },
+            setConfig: (patch, opts) => { if (editor.isEditable) setBlockAttrs(editor, getPos, { config: { ...config(), ...patch } }, opts); },
             setTitle: (text) => { title.textContent = text; },
             setActions,
             showNote: note,

@@ -64,9 +64,10 @@ async function keep() {
 - On a page the value stays with that block: it is there when the page is
   opened again, and a copy of the block goes its own way. In a chat answer,
   a tab or a widget it lasts only while the app is open.
-- Plain data only (what JSON holds), and small: up to 256 KB. Keep what the
+- Plain data only (what JSON holds), and small: up to 32 KB. Keep what the
   person entered and chose, not what can be worked out again.
-- Read it once when the app starts; save when something changes.
+- Read it once when the app starts; save when something changes. The value
+  may be from an older version of the app: fill in what is missing.
 
 ## Using the person's tools
 

@@ -166,12 +166,15 @@ export function focusBlock(editor: any, getPos: (() => number | undefined) | boo
 }
 
 /** Write new attributes onto a block from inside its node view. */
-export function setBlockAttrs(editor: any, getPos: (() => number | undefined) | boolean, attrs: Record<string, unknown>): void {
+export function setBlockAttrs(editor: any, getPos: (() => number | undefined) | boolean, attrs: Record<string, unknown>, opts: { undoable?: boolean } = {}): void {
   if (typeof getPos !== 'function') return;
   const pos = getPos();
   if (typeof pos !== 'number') return;
   const node = editor.state.doc.nodeAt(pos);
   if (!node) return;
-  editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs }));
+  const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs });
+  // What a block keeps for itself is not his edit: Ctrl+Z in the page must not take it back.
+  if (opts.undoable === false) tr.setMeta('addToHistory', false);
+  editor.view.dispatch(tr);
 }
 

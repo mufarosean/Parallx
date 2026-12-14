@@ -43,7 +43,7 @@ export interface CanvasBlockContext {
   /** False on a locked or read-only page. */
   readonly editable: boolean;
   /** Store new settings (merged); the block is drawn again through update(). */
-  setConfig(patch: Record<string, unknown>): void;
+  setConfig(patch: Record<string, unknown>, options?: { undoable?: boolean }): void;
   /** The title in the block's bar. */
   setTitle(text: string): void;
   /** Buttons in the block's bar, shown on hover, before Edit…. */

@@ -267,6 +267,21 @@ describe('a tool block in a page', () => {
     expect((ed.getJSON().content![0] as any).attrs.config).toEqual({ size: 'small' });
   });
 
+  it('what a block keeps for itself (undoable: false) is stored in the page and is no step of his undo', () => {
+    let ctxOf: any = null;
+    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; return { update() {} }; } });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode, { type: 'paragraph' }]);
+    ed.commands.insertContentAt(ed.state.doc.content.size - 1, 'hello');
+    ctxOf.setConfig({ kept: 1 }, { undoable: false });
+    ctxOf.setConfig({ kept: 2 }, { undoable: false });
+    expect((ed.getJSON().content![0] as any).attrs.config).toEqual({ size: 'small', kept: 2 });
+    ed.commands.undo();
+    // The typing went; what the block kept did not.
+    expect(ed.getText()).not.toContain('hello');
+    expect((ed.getJSON().content![0] as any).attrs.config).toEqual({ size: 'small', kept: 2 });
+  });
+
   it('with the tool turned off, the page keeps the block and says which tool it needs; on again, it is back', () => {
     const { reg, calls } = fakeBlock();
     const ed = mount([acmeNode, { type: 'paragraph', content: [{ type: 'text', text: 'after' }] }]);
