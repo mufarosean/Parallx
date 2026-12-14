@@ -171,6 +171,28 @@ describe('a paper on Papers', () => {
 });
 
 describe('Export to a Database…', () => {
+  it('a subject with a plan gets a second database, a row a task; the dialog and the message say so; again it adds nothing twice', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    const paper = (await h.S.stRecPapers(s.id))[0];
+    h.sql.prepare("INSERT INTO st_plans (id, subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, imported_at) VALUES (1, ?, 'Spring', 1, '2020-01-06', '2999-02-01', 14, '{}', 1)").run(s.id);
+    const task = h.sql.prepare("INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, minutes_planned, done_at, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, 1)");
+    task.run('2020-01-06', paper.id, 'read', 'Read Brosius', 90, 0);
+    task.run('2020-01-07', 0, 'exam', 'Sitting 1', 180, 5);
+    await h.S.stCmdExportToDatabase(s.id);
+    expect(h.dialogs[0].description).toMatch(/Its plan goes to a second database: a row for each of its 2 tasks/);
+    expect(h.writes).toEqual([]);
+    await h.S.stCmdExportToDatabase('confirm');
+    expect(h.said.at(-1)).toBe('Papers database made, with 3 rows. Plan database made, with 2 rows.');
+    const db = h.byTitle('Exam 7 Plan');
+    expect(db.rows.map((r: any) => [r.title, r.values.Day, r.values.Paper, r.values.Kind, r.values.Minutes, r.values.Done])).toEqual([['Read Brosius', '2020-01-06', paper.name, 'Reading', 90, false], ['Sitting 1', '2020-01-07', '', 'Practice exam', 180, true]]);
+    expect(h.one('SELECT export_plan_db FROM st_subjects').export_plan_db).toBe(db.id);
+    expect(await h.S.stExportPapers(s.id)).toMatchObject({ made: false, added: 0, updated: 0, plan: { id: db.id, made: false, added: 0, updated: 0 } });
+    h.sql.prepare("DELETE FROM st_tasks WHERE title = 'Sitting 1'").run();
+    expect((await h.S.stExportPapers(s.id)).plan).toMatchObject({ added: 0, updated: 1 });
+    expect(h.byTitle('Exam 7 Plan').rows.map((r: any) => [r.title, !!r.values.Removed])).toEqual([['Read Brosius', false], ['Sitting 1', true]]);
+  });
+
   it('asks first and makes nothing until it is confirmed; then one database, a row a paper', async () => {
     const h = harness();
     const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });

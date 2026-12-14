@@ -109,3 +109,30 @@ describe('what an export still lacks', () => {
     expect(T.stPaperExportPlan(papers, rows)).toEqual({ add: [], update: [] });
   });
 });
+
+describe('what an export of a plan still lacks', () => {
+  const tasks = [
+    { id: 7, title: 'Read Mack (1994)', date: '2027-03-01', paperId: 1, kind: 'read', minutesPlanned: 120, doneAt: 5 },
+    { id: 8, title: '', date: '2027-03-02', paperId: 0, kind: 'exam', minutesPlanned: 180, doneAt: 0 },
+  ];
+  const name = (id: number) => (id === 1 ? 'Mack (1994)' : '');
+  it('adds a row a task: its day, paper, kind, minutes and done; a task with no title is named by its kind', () => {
+    expect(T.stTaskExportPlan(tasks, [], name)).toEqual({ add: [
+      { title: 'Read Mack (1994)', values: { Day: '2027-03-01', Paper: 'Mack (1994)', Kind: 'Reading', Minutes: 120, Done: true, 'Task ID': 7 } },
+      { title: 'Practice exam', values: { Day: '2027-03-02', Paper: '', Kind: 'Practice exam', Minutes: 180, Done: false, 'Task ID': 8 } },
+    ], update: [] });
+  });
+  it('run again over its own rows it has nothing to do; a tick and a move change only those cells', () => {
+    const rows = T.stTaskExportPlan(tasks, [], name).add.map((r: { title: string; values: object }, i: number) => ({ pageId: `p${i}`, ...r }));
+    expect(T.stTaskExportPlan(tasks, rows, name)).toEqual({ add: [], update: [] });
+    const later = [{ ...tasks[0], date: '2027-03-04' }, { ...tasks[1], doneAt: 9 }];
+    expect(T.stTaskExportPlan(later, rows, name).update).toEqual([{ pageId: 'p0', values: { Day: '2027-03-04' } }, { pageId: 'p1', values: { Done: true } }]);
+  });
+  it('a task gone from the plan has its row marked Removed, once; back again it is unmarked; a row of his own (no Task ID) is left alone', () => {
+    const rows = [...T.stTaskExportPlan(tasks, [], name).add.map((r: { title: string; values: object }, i: number) => ({ pageId: `p${i}`, ...r })), { pageId: 'his', title: 'My own note', values: { Day: '2027-03-09' } }];
+    expect(T.stTaskExportPlan([tasks[0]], rows, name)).toEqual({ add: [], update: [{ pageId: 'p1', values: { Removed: true } }] });
+    const marked = rows.map((r) => (r.pageId === 'p1' ? { ...r, values: { ...r.values, Removed: true } } : r));
+    expect(T.stTaskExportPlan([tasks[0]], marked, name)).toEqual({ add: [], update: [] });
+    expect(T.stTaskExportPlan(tasks, marked, name).update).toEqual([{ pageId: 'p1', values: { Removed: false } }]);
+  });
+});

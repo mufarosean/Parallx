@@ -5565,6 +5565,42 @@ function stPaperExportPlan(papers, rows, removed = []) {
   return { add, update };
 }
 
+/** The column of an exported plan row that holds its task's id (a row is its task's by it; a row without one is his own). */
+const ST_EXPORT_TASK_ID = 'Task ID';
+
+/**
+ * What an export of a plan to a canvas database still has to do, as
+ * stPaperExportPlan does for papers: a task with no row yet is added (by
+ * day and order, as given), a row whose title, day, paper, kind, minutes or
+ * done is not the task's is brought up to date, and a row whose task is no
+ * longer in the plan is marked Removed (unmarked if the task is back). A
+ * row with no Task ID is his own and is left alone. `paperName(id)` gives a
+ * paper's name ('' for none).
+ */
+function stTaskExportPlan(tasks, rows, paperName = () => '') {
+  const byId = new Map();
+  for (const r of rows || []) { const id = Number((r.values || {})[ST_EXPORT_TASK_ID]) || 0; if (id && !byId.has(id)) byId.set(id, r); }
+  const same = (a, b) => (typeof b === 'boolean' ? !!a === b : String(a ?? '') === String(b ?? ''));
+  const add = [];
+  const update = [];
+  for (const t of tasks || []) {
+    const kind = ST_HOME_KIND_WORDS[t.kind] || ST_HOME_KIND_WORDS.other;
+    const title = String(t.title || '').trim() || kind;
+    const values = { Day: String(t.date || ''), Paper: String(paperName(t.paperId) || ''), Kind: kind, Minutes: Math.round(Number(t.minutesPlanned) || 0), Done: Number(t.doneAt) > 0, [ST_EXPORT_TASK_ID]: Number(t.id) || 0 };
+    const r = byId.get(Number(t.id));
+    if (!r) { add.push({ title, values }); continue; }
+    byId.delete(Number(t.id));
+    const v = r.values || {};
+    const patch = {};
+    for (const k of Object.keys(values)) if (!same(v[k], values[k])) patch[k] = values[k];
+    if (v[ST_EXPORT_REMOVED]) patch[ST_EXPORT_REMOVED] = false;
+    const renamed = String(r.title || '').trim() !== title;
+    if (renamed || Object.keys(patch).length) update.push({ pageId: r.pageId, ...(renamed ? { title } : {}), values: patch });
+  }
+  for (const r of byId.values()) if (!(r.values || {})[ST_EXPORT_REMOVED]) update.push({ pageId: r.pageId, values: { [ST_EXPORT_REMOVED]: true } });
+  return { add, update };
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 18: START, THE PURE PART — what the Study bar says, and when a task is finished
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9372,6 +9408,12 @@ async function stRunWholeFileAction(providerId, file) {
 // its row, a paper removed marks its row Removed (never deleted, the row is
 // his). A database he put in the Trash is made again. What the export still has to do is worked
 // out in 18-papers-model.js (stPaperExportPlan).
+//
+// A subject with a plan gets a second database the same way, a row a task of
+// the plan Study shows for it (its day, paper, kind, minutes and whether it
+// is done), remembered in st_subjects.export_plan_db: a task no longer in the
+// plan has its row marked Removed, and a row he added himself is left alone
+// (stTaskExportPlan). A subject with no plan gets the papers only.
 
 /** The dialog open now: { subjectId, dialog, busy }, or null. */
 let _stExportAsk = null;
@@ -9379,7 +9421,34 @@ let _stExportAsk = null;
 /** The columns of an exported database, after its title column (each paper's name). */
 const ST_EXPORT_COLUMNS = [{ name: 'Section', type: 'text', width: 260 }, { name: 'Order', type: 'number', width: 80 }, { name: ST_EXPORT_ID, type: 'number', width: 90 }, { name: ST_EXPORT_REMOVED, type: 'checkbox', width: 80 }];
 
-/** Make or fill the subject's database: { id, made, added, updated }. */
+/** The columns of an exported plan's database, after its title column (each task's title). */
+const ST_EXPORT_PLAN_COLUMNS = [{ name: 'Day', type: 'date', width: 120 }, { name: 'Paper', type: 'text', width: 240 }, { name: 'Kind', type: 'text', width: 130 }, { name: 'Minutes', type: 'number', width: 90 }, { name: 'Done', type: 'checkbox', width: 70 }, { name: ST_EXPORT_TASK_ID, type: 'number', width: 90 }, { name: ST_EXPORT_REMOVED, type: 'checkbox', width: 80 }];
+
+/** The plan Export writes for a subject (the one Study shows for it), or null. */
+const stExportPlanOf = (subjectId) => stRecPlanOfSubject(subjectId, stPlanToday());
+
+/** Make or fill the database of the subject's plan: { id, made, added, updated }, or null with no plan. */
+async function stExportPlan(s, door) {
+  const plan = await stExportPlanOf(s.id);
+  if (!plan) return null;
+  const kept = await db.get('SELECT export_plan_db FROM st_subjects WHERE id = ?', [s.id]);
+  let info = kept && kept.export_plan_db ? await door.get(String(kept.export_plan_db)).catch(() => null) : null;
+  let made = false;
+  if (!info || info.trashed) {
+    info = await door.create({ title: `${s.name} Plan`, columns: ST_EXPORT_PLAN_COLUMNS });
+    await db.run('UPDATE st_subjects SET export_plan_db = ? WHERE id = ?', [String(info.id), s.id]);
+    made = true;
+  } else {
+    await door.ensureColumns(info.id, ST_EXPORT_PLAN_COLUMNS);
+  }
+  const names = new Map((await stRecPapers(s.id, { removed: true })).map((p) => [Number(p.id), p.name]));
+  const todo = stTaskExportPlan(await stRecTasksBetween(plan.id), await door.listRows(info.id), (id) => names.get(Number(id)) || '');
+  if (todo.add.length) await door.addRows(info.id, todo.add);
+  if (todo.update.length) await door.updateRows(info.id, todo.update);
+  return { id: String(info.id), made, added: todo.add.length, updated: todo.update.length };
+}
+
+/** Make or fill the subject's databases: { id, made, added, updated } for its papers, with `plan` the same for its plan (null with none). */
 async function stExportPapers(subjectId) {
   const door = stSubjectDoor();
   if (!door) throw new Error('Databases cannot be made here: the canvas is not running.');
@@ -9398,7 +9467,7 @@ async function stExportPapers(subjectId) {
   const plan = stPaperExportPlan(all.filter((p) => !p.removed), await door.listRows(info.id), all.filter((p) => p.removed));
   if (plan.add.length) await door.addRows(info.id, plan.add);
   if (plan.update.length) await door.updateRows(info.id, plan.update);
-  return { id: String(info.id), made, added: plan.add.length, updated: plan.update.length };
+  return { id: String(info.id), made, added: plan.add.length, updated: plan.update.length, plan: await stExportPlan(s, door) };
 }
 
 function stExportClose() {
@@ -9420,13 +9489,18 @@ async function stCmdExportToDatabase(arg) {
   const row = await db.get('SELECT export_db FROM st_subjects WHERE id = ?', [s.id]);
   const papers = await stRecPapers(s.id);
   const again = !!(row && row.export_db);
+  const plan = await stExportPlanOf(s.id);
+  const tasks = plan ? (await stRecTasksBetween(plan.id)).length : 0;
+  const planToo = !plan ? '' : again
+    ? ` The plan's database is brought up to date the same way (made now if there is none yet): a row for each of its ${tasks} ${tasks === 1 ? 'task' : 'tasks'}, and a task no longer in the plan has its row marked Removed.`
+    : ` Its plan goes to a second database: a row for each of its ${tasks} ${tasks === 1 ? 'task' : 'tasks'}, with its day, paper, kind, minutes and whether it is done.`;
   const ask = { subjectId: s.id, dialog: null, busy: false, why: null };
   ask.dialog = _api.ui.showDialog({
     id: 'study.export',
     title: 'Export to a Database',
-    description: again
+    description: (again
       ? `The database made for ${s.name} before is brought up to date: a paper with no row gets one, a renamed paper's row takes its name, a removed paper's row is marked Removed, and no row is added twice. Its other rows and columns stay as they are.`
-      : `A database is made in your pages for ${s.name}: a row for each of its ${papers.length} ${papers.length === 1 ? 'paper' : 'papers'}, with its section and its place in the order. Study keeps the subject as before; run it again to bring the database up to date.`,
+      : `A database is made in your pages for ${s.name}: a row for each of its ${papers.length} ${papers.length === 1 ? 'paper' : 'papers'}, with its section and its place in the order. Study keeps the subject as before; run it again to bring the database up to date.`) + planToo,
     primary: { label: again ? 'Export Again' : 'Export', icon: 'database', command: 'study.exportToDatabase', args: ['confirm'] },
     onClose: () => { if (_stExportAsk === ask) _stExportAsk = null; },
   });
@@ -9442,12 +9516,14 @@ async function stExportConfirm() {
   try {
     const r = await stExportPapers(ask.subjectId);
     stExportClose();
-    const words = r.made ? `Database made, with ${r.added} ${r.added === 1 ? 'row' : 'rows'}.` : r.added || r.updated ? `Database brought up to date: ${r.added} added, ${r.updated} changed.` : 'The database was already up to date.';
+    const did = (x, what) => (x.made ? `${what} made, with ${x.added} ${x.added === 1 ? 'row' : 'rows'}.` : x.added || x.updated ? `${what} brought up to date: ${x.added} added, ${x.updated} changed.` : `${what === 'Database' ? 'The database' : what} was already up to date.`);
+    const words = r.plan ? `${did(r, 'Papers database')} ${did(r.plan, 'Plan database')}` : did(r, 'Database');
     stSay(words);
     // Said where he is; made now, the message offers to open it (he stays on Papers, his sidebar on Study, until he asks).
-    const go = r.made ? [{ title: 'Open Database' }] : [];
+    const go = [...(r.made ? [{ title: 'Open Database' }] : []), ...(r.plan && r.plan.made ? [{ title: 'Open Plan Database' }] : [])];
     void Promise.resolve(_api.window.showInformationMessage(words, ...go)).then((pick) => {
       if (pick && pick.title === 'Open Database') return _api.commands.executeCommand('canvas.openPage', r.id);
+      if (pick && pick.title === 'Open Plan Database') return _api.commands.executeCommand('canvas.openPage', r.plan.id);
       return undefined;
     }).catch(() => { /* the pages' own sidebar lists it */ });
     return true;
@@ -24562,7 +24638,7 @@ export const __testables = {
   // 61-paper-card, 62-papers, 21-record: doors through the tools' own words, what they saved, and ties by hand
   stTiesLoad, stPaperGroupKeys, stPaperProvidersFor, stPaperOpenSaved, stPapersTieChoices, stPapersTie, stRecTies, stRecTieSet, stRecTieClear,
   // 18-papers-model, 62-papers, 62-new-subject, 27-export: Papers, New Subject on the record, Export to a Database…
-  stPaperStanding, stPaperNext, stPaperDayWords, stPaperLine, stPaperSections, stPaperReorder, stPaperOrdAfter, stPaperExportPlan,
+  stPaperStanding, stPaperNext, stPaperDayWords, stPaperLine, stPaperSections, stPaperReorder, stPaperOrdAfter, stPaperExportPlan, stTaskExportPlan,
   // 28-progress: the providers as they are now
   registerProgress, stProgressReset, stProgressWant, stProgressProviders, stProgressOpenItems,
   // 27-subject-record, 20-data: subjects and their questions on Study's own record

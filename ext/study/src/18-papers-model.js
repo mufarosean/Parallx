@@ -139,3 +139,39 @@ function stPaperExportPlan(papers, rows, removed = []) {
   }
   return { add, update };
 }
+
+/** The column of an exported plan row that holds its task's id (a row is its task's by it; a row without one is his own). */
+const ST_EXPORT_TASK_ID = 'Task ID';
+
+/**
+ * What an export of a plan to a canvas database still has to do, as
+ * stPaperExportPlan does for papers: a task with no row yet is added (by
+ * day and order, as given), a row whose title, day, paper, kind, minutes or
+ * done is not the task's is brought up to date, and a row whose task is no
+ * longer in the plan is marked Removed (unmarked if the task is back). A
+ * row with no Task ID is his own and is left alone. `paperName(id)` gives a
+ * paper's name ('' for none).
+ */
+function stTaskExportPlan(tasks, rows, paperName = () => '') {
+  const byId = new Map();
+  for (const r of rows || []) { const id = Number((r.values || {})[ST_EXPORT_TASK_ID]) || 0; if (id && !byId.has(id)) byId.set(id, r); }
+  const same = (a, b) => (typeof b === 'boolean' ? !!a === b : String(a ?? '') === String(b ?? ''));
+  const add = [];
+  const update = [];
+  for (const t of tasks || []) {
+    const kind = ST_HOME_KIND_WORDS[t.kind] || ST_HOME_KIND_WORDS.other;
+    const title = String(t.title || '').trim() || kind;
+    const values = { Day: String(t.date || ''), Paper: String(paperName(t.paperId) || ''), Kind: kind, Minutes: Math.round(Number(t.minutesPlanned) || 0), Done: Number(t.doneAt) > 0, [ST_EXPORT_TASK_ID]: Number(t.id) || 0 };
+    const r = byId.get(Number(t.id));
+    if (!r) { add.push({ title, values }); continue; }
+    byId.delete(Number(t.id));
+    const v = r.values || {};
+    const patch = {};
+    for (const k of Object.keys(values)) if (!same(v[k], values[k])) patch[k] = values[k];
+    if (v[ST_EXPORT_REMOVED]) patch[ST_EXPORT_REMOVED] = false;
+    const renamed = String(r.title || '').trim() !== title;
+    if (renamed || Object.keys(patch).length) update.push({ pageId: r.pageId, ...(renamed ? { title } : {}), values: patch });
+  }
+  for (const r of byId.values()) if (!(r.values || {})[ST_EXPORT_REMOVED]) update.push({ pageId: r.pageId, values: { [ST_EXPORT_REMOVED]: true } });
+  return { add, update };
+}
