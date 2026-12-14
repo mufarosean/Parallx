@@ -38,7 +38,9 @@ largest last. Ideas never agreed stay parked. One item to a session.
      2026-12-07 replaced it.
      **Closed 2026-12-13** (it did: the old tab is gone from the code).
 2. Half built, in Study and Worksheets:
-   - Study: coverage quizzes placed on plan days; intake telling Study what
+   - Study: coverage quizzes placed on plan days (**done 2026-12-14**; the
+     record is at the end of the Study entry; left from it: Plan names
+     only one phase a week, so a short phase is named nowhere); intake telling Study what
      was made; Planner taking Study's days by one route; Export to a
      Database beyond papers.
    - Worksheets: a sheet file's gaps (Edit As Sheet on .xlsx, its icon,

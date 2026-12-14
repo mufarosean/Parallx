@@ -2981,3 +2981,82 @@ takes cards, and a tool that holds quizzes, through the progress point.
   - The acceptance probe counted its own setup wrong in one run made while
     the typecheck was running beside it; alone it passed each time.
 - Not run: light mode, his machine (Windows).
+
+**Coverage quizzes get their days on a new plan (2026-12-14).** His go:
+"keep going with tier 2". The first item of the priority order's second
+tier. The Plan of 2026-12-07 had no quizzes phase because it would have
+named another tool; since 2026-12-13 Study finds a quiz tool through the
+progress point, so the phase could come back.
+
+- What changed.
+  - New Plan…, with a tool on that holds quizzes and problems in the
+    subject, gives the plan a phase "Coverage quizzes" after "The hard
+    ones" and directly before "Practice exams", with "Coverage quiz k of
+    N" on its days, in order. N is the series that tool has made, and 15
+    when it has made none. With no such tool on, or no problems, there is
+    no phase; a plan too short for all its work gives the phase no days
+    and says so ("Coverage quizzes gets no days"). Plans made before are
+    not touched.
+  - The progress point gained `series()`: a tool with quizzes says how
+    many its series holds and the most items one of its quizzes holds.
+    Worksheets answers it from its saved "Coverage k of N" quizzes (the
+    whole bank's series, not one subject's; it reads the last 500 saved
+    quizzes). A quiz of known
+    size is counted at ten minutes a problem when the plan's days are
+    shared among the phases; of unknown size, an hour.
+  - Start on a quiz task when Worksheets has no series opens its "How many
+    quizzes?" box with the plan's number in it. Before, it said "Nothing
+    to open".
+- Found by the review and fixed: Worksheets took the fullest series for
+  the latest, so five begun quizzes of an old series of 15 beat a series
+  of 4 made after it and a new plan laid 15. It takes the latest made
+  (a series is told from another by its N: begun quizzes of an older
+  series of the same N count with the new one).
+- How it was checked.
+  - `tests/probes/study-plan-quizzes-acceptance.mjs`, written from the
+    request before the build: 6 problems on the app before, none on the
+    last build (11 checks; real app, hidden). Its verifier corrected one
+    check after the build: the preview check asked for the word "problem"
+    before the quizzes phase, and the preview heads a week with one phase,
+    which with the probe's seed is "The hard ones"; any problem phase's
+    heading now counts. Check 4 (Start opens the quiz) failed in one run
+    of four, made while another hidden app was running beside it.
+  - Unit tests: one added to `studyReplanModel.test.ts`, three to
+    `worksheetProgressProvider.test.ts`; each seen to fail first.
+  - `npm run check:all` on the last build: typecheck, 10,709 unit tests,
+    build, all passed.
+  - Review: a bug review and a rules review that did not see the build, a
+    verifier on the real app, one skeptic on all six findings. No
+    house-rule breach. On the real app, held: Replan… and Undo (15 quizzes
+    before and after), Add Break… and Undo, ticking a quiz, Worksheets
+    turned off and on, a subject with pages only (no phase). After the
+    fixes the verifier saw the box open with 15 in it, the series made,
+    Start then open "Coverage 2 of 15", and a new plan lay 4 beside five
+    begun quizzes of an older 15.
+- Decided without him, his to overrule: with no series made the plan still
+  lays 15 (his "about 15", and Worksheets' own first number); the phase's
+  name, "Coverage quizzes".
+- Reported and left:
+  - The Plan screen and New Plan's preview head each week with one phase
+    (the one its Monday is in, the plan's start in the first week; else
+    the earliest that touches the week), so a phase shorter than a week is named
+    nowhere there and its days sit under another heading. With a series of
+    4 the quizzes phase was not named on Plan at all. This was so before
+    (it hides "Problems" too); a short quizzes phase makes it show more
+    often. The skeptic said it matters. Its own piece: it changes how Plan
+    is laid out.
+  - If the series he makes is smaller than the plan's N, the tasks past
+    its size find nothing ("Nothing to open for …") and still offer Start;
+    if it is bigger, the extra quizzes are on no day. Nothing lays the
+    quiz tasks again.
+  - After he makes the series from that box, Quizzes opens, not the quiz;
+    Start once more opens it.
+  - A quiz task shows the whole day's minutes when it is the day's only
+    task (120 min on a 2 h day), as every kind of task does.
+  - A tool whose `series()` never answers would leave New Plan on
+    "Reading what the subject holds…". Worksheets' is one read.
+  - On every close: "Tool parallx.worksheet deactivated with 1 error(s):
+    … unregistered key: home.width". Seen on 2026-12-13 too; not looked
+    into.
+- Not run: his machine; moving a quiz task by drag (the probes set its
+  date in the record).
