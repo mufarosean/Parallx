@@ -100,9 +100,11 @@ build (`5d07034b`); review fixes `0afb7f2b`.
   - Acceptance probe: 10 of 13 lines failed on the app before, 0 after,
     and 0 again after the fixes.
   - `npm run check:all` on the final code: typecheck, 828 test files
-    passed and 3 skipped, 10,721 tests passed and 18 skipped, build. New
-    unit tests: one for the frame's channel, one for a block's own keep
-    not being an undo step; both seen failing without the fixes.
+    passed and 3 skipped, 10,721 tests passed and 18 skipped, build. Unit
+    tests: one for the frame's channel (with the build; the fixes added a
+    hand-posted value and the 32 KB words to it), one new for a block's
+    own keep not being an undo step. Both were seen failing with the
+    fixes taken out.
   - Real app, hidden (one-off runs, scripts not in the repo): duplicate,
     move by keys and by drag, a copy inside columns, a theme switch (no
     restart), 200 saves in 340 ms, the limit to the character, a tab, a
@@ -111,11 +113,16 @@ build (`5d07034b`); review fixes `0afb7f2b`.
   - Reviews: bugs (five findings), house rules (two), the real-app run
     (three fails), then the skeptic on all of them.
 - Fixed from the review, and seen in the real app after (18 checks, 0
-  failed):
+  failed; a one-off run). Only the undo step and the plain-data fix have
+  a test in the repo: "an unchanged value writes nothing", "a change
+  from outside starts the app again" and the limit to the character
+  (32,768 kept, 32,769 refused) rest on that run and on reading:
   - Every save was a step of the page's undo: Ctrl+Z took back the app's
     value without the app showing it, and a run of saves put his typing
     out of reach. A block's own keep is no undo step now; an unchanged
-    value writes nothing.
+    value writes nothing. (Undo of an earlier change he made to the same
+    block, its source or a setting, still puts the block back whole, the
+    value as it was then.)
   - A value posted by hand past `parallx.state` could be something other
     than plain data and pass the limit. It is kept as the JSON it is
     measured as.
