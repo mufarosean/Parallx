@@ -145,6 +145,13 @@ describe('a section on every row\'s page', () => {
     await until(() => updates > told);
     expect(drawn.length).toBe(2);
     expect(disposals).toBe(0);
+    // What a section keeps is nothing the property rows show: they are not made again, so a field being typed in keeps its place.
+    const rowEl = a.q('.canvas-property-row');
+    const toldNow = updates;
+    await onPlum.setConfig({ mark: 'again' });
+    await until(() => updates > toldNow);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(a.q('.canvas-property-row')).toBe(rowEl);
     expect(a.sections()[0].isConnected && b.sections()[0].isConnected).toBe(true);
   });
 
@@ -193,6 +200,7 @@ describe('a section on every row\'s page', () => {
     const a = await open(plum.pageId);
     const b = await open(pear.pageId);
     await until(() => a.sections().length === 1 && b.sections().length === 1);
+    a.button('Remove Section')!.focus();
     a.button('Remove Section')!.click();
     await until(() => !!document.querySelector('[role="dialog"], [role="alertdialog"]'));
     const dialog = document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]')!;
@@ -201,6 +209,8 @@ describe('a section on every row\'s page', () => {
     await until(() => a.sections().length === 0 && b.sections().length === 0);
     expect((await getDatabaseConfig(dbs, d.id)).rowSections).toEqual([]);
     expect(disposals).toBe(2);
+    // The keyboard is not left nowhere: it is on Add a Section….
+    await until(() => document.activeElement === a.button('Add a Section…'));
   });
 
   it('a page id inside what a section keeps does not make that page a member of the database', async () => {

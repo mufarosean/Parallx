@@ -66,13 +66,16 @@ export function mountRowSections(after: HTMLElement, pageId: string, db: Databas
     await updateDatabaseMeta(db, id, { config: { rowSections: change((await getDatabaseConfig(db, id)).rowSections) } });
   };
 
-  const drop = (id: string): void => {
+  const drop = (id: string, keepKeyboard = false): void => {
     const s = shown.get(id);
     if (!s) return;
+    // The button the keyboard was on goes with the section: it moves to the next section's, or to Add a Section….
+    const had = keepKeyboard && s.el.contains(document.activeElement);
     shown.delete(id);
     _removers.delete(`${key}:${id}`);
     try { s.handle?.dispose?.(); } catch (err) { console.warn('[canvas] a row section failed to dispose:', err); }
     s.el.remove();
+    if (had) (host.querySelector<HTMLElement>('.canvas-row-section__bar button:not([hidden])') ?? after.querySelector<HTMLElement>('.canvas-property-bar__add-section'))?.focus();
   };
 
   const build = (section: IRowSection): IShown => {
@@ -125,7 +128,7 @@ export function mountRowSections(after: HTMLElement, pageId: string, db: Databas
     for (const id of [...shown.keys()]) {
       const s = shown.get(id)!;
       const now = list.find((x) => x.id === id);
-      if (!now || now.typeId !== s.section.typeId || (getContributedRowSection(s.section.typeId) ?? null) !== s.entry) drop(id);
+      if (!now || now.typeId !== s.section.typeId || (getContributedRowSection(s.section.typeId) ?? null) !== s.entry) drop(id, true);
     }
     let at: Element | null = null;
     for (const section of list) {

@@ -319,6 +319,7 @@ export async function mountRowPropertiesSection(
   let rendering = false;
   let renderQueued = false;
   let shownHomeId: string | null = null;
+  let lastShowing: string | null = null;
   const render = async (): Promise<void> => {
     if (disposed) return;
     if (rendering) { renderQueued = true; return; }
@@ -347,6 +348,12 @@ export async function mountRowPropertiesSection(
     offerSections();
     await sections.refresh(sectionsHome).catch((err) => console.warn('[canvas] the row sections failed:', err));
     if (disposed) { rendering = false; return; }
+
+    // Nothing the rows show changed (a section kept something, a view was renamed): they stay as they are,
+    // so a field being typed in keeps its focus and its text.
+    const showing = JSON.stringify([home, meta]);
+    if (showing === lastShowing) { rendering = false; if (renderQueued) { renderQueued = false; void render(); } return; }
+    lastShowing = showing;
 
     // Adding a tag saves, and the save re-renders this section. Without this
     // the cursor would fall out of the tag field after every tag, so a second
