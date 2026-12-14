@@ -10,7 +10,7 @@
 //      and a pen set the height. It is kept: over a reopen and a relaunch,
 //      each placement its own, a copy starts with the original's. Content
 //      taller than it scrolls inside; the app is not restarted; one drag is
-//      one Ctrl+Z; on a locked page nothing changes.
+//      one Ctrl+Z (on a page of its own); on a locked page nothing changes.
 //   3  "Fit Content" is in the block only while a height is kept, and clears it.
 //   4  "Full Width" is a pressed/unpressed toggle, kept with the block.
 //   5  The app's own `height:` line gives a fixed height; a kept height wins.
@@ -151,8 +151,8 @@ async function newPage(title, src) { const id = await cmd('canvas.newPageWithBlo
 const lineUnder = () => page.locator('.canvas-toolblock[data-block-type="parallx.chat.app"] + p').last();
 /** Thirty empty lines at the page's end, so a handle can be brought to the middle of the window and a block made shorter does not move the page. */
 async function room() { await lastLine().click(); for (let k = 0; k < 30; k++) await page.keyboard.press('Enter'); await sleep(300); }
-/** The last block of the page copied and pasted on the empty line under it. */
-async function copyLast(n) { await lineUnder().click(); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Control+C'); await lineUnder().click(); await page.keyboard.press('Control+V'); await until(async () => (await blocks().count()) === n, 10000); await until(() => read(n - 1, '#boot'), 10000); }
+/** The last block of the page, selected by a click on its title, copied and pasted on the empty line under it. */
+async function copyLast(n) { await blocks().last().locator('.canvas-toolblock__title').click(); await page.keyboard.press('Control+C'); await sleep(200); await lineUnder().click(); await page.keyboard.press('Control+V'); await until(async () => (await blocks().count()) === n, 10000); await until(() => read(n - 1, '#boot'), 10000); }
 const heights = async (n) => { const out = []; for (let i = 0; i < n; i++) out.push((await settle(i)).block); return out; };
 const fits = (s) => s.frame >= s.end && s.frame <= s.end + 60 && s.scroll <= s.view + 1;
 
@@ -206,29 +206,24 @@ try {
   check('2 the handle dragged 180 px down with the mouse: the block is 180 px taller', dragged && near(B, A + 180, 10), dragged ? { before: A, after: B } : NONE);
   const up = await drag(1, -80, 'mouse'); const C = (await settle(1)).block;
   check('2 dragged 80 px up, over the frame: the block is 80 px shorter', up && near(C, B - 80, 10), up ? { before: B, after: C } : NONE);
-  await page.keyboard.press('Control+Z');
-  if ((await blocks().count()) !== 2) throw new Error('Ctrl+Z after the drag undid the paste of block 1: the drag was no step of the page\'s undo');
-  let undone = (await settle(1)).block;
-  if (up && !near(undone, B, 3)) { await lineUnder().click(); await page.keyboard.press('Control+Z'); undone = (await settle(1)).block; } // once more from the page's text, in case the keys had no home
-  check('2 one Ctrl+Z after the drag puts back the height before it, and no further back', up && near(undone, B, 3) && !near(B, C, 10), up ? { beforeDrag: B, afterDrag: C, afterUndo: undone, beforeThat: A } : NONE);
   const same = { count: await read(1, '#o'), boot: (await read(1, '#boot')) === boot, frame: await block(1).locator('iframe').evaluate((el) => el.__probeSame === true) };
   check('2 the app was not restarted by any of it: its counter still says 2, the frame is the same one', dragged && same.count === '2' && same.boot && same.frame, dragged ? same : NONE);
   const over = await fill(1, 3000);
-  check('2 content grown to 3,000 px under a kept height: the height stays and the content scrolls inside', dragged && near(over.block, B, 3) && over.scroll > over.view, dragged ? { kept: B, now: over } : NONE);
+  check('2 content grown to 3,000 px under a kept height: the height stays and the content scrolls inside', dragged && near(over.block, C, 3) && over.scroll > over.view, dragged ? { kept: C, now: over } : NONE);
 
   const finger = await drag(0, 120, 'finger'); const F = (await settle(0)).block;
   check('2 the handle dragged 120 px down with a finger: the block is 120 px taller', finger && near(F, fit0.block + 120, 10), finger ? { before: fit0.block, after: F } : NONE);
   const pen = await drag(0, -40, 'pen'); const P = (await settle(0)).block;
   check('2 dragged 40 px up with a pen: the block is 40 px shorter', pen && near(P, F - 40, 10), pen ? { before: F, after: P } : NONE);
-  check('2 each placement has its own height: block 1 is as it was after block 0 was dragged', finger && near((await settle(1)).block, B, 3) && !near(P, B, 10), finger ? { block0: P, block1: (await settle(1)).block } : NONE);
+  check('2 each placement has its own height: block 1 is as it was after block 0 was dragged', finger && near((await settle(1)).block, C, 3) && !near(P, C, 10), finger ? { block0: P, block1: (await settle(1)).block } : NONE);
   check('3 "Fit Content" is in a block with a kept height and was in none before a height was set', noAction === 0 && (await shown(0, 'Fit Content')) === 1 && (await shown(1, 'Fit Content')) === 1, { before: noAction, block0: await shown(0, 'Fit Content'), block1: await shown(1, 'Fit Content') });
 
   await copyLast(3);
   const copy = (await settle(2)).block;
-  check('2 a copy of a block with a kept height starts with that height', dragged && near(copy, B, 4) && !near(B, fit1.block, 10), dragged ? { original: B, copy, unsized: fit1.block } : NONE);
+  check('2 a copy of a block with a kept height starts with that height', dragged && near(copy, C, 4) && !near(C, fit1.block, 10), dragged ? { original: C, copy, unsized: fit1.block } : NONE);
   await keys(2, 'ArrowDown'); await sleep(300);
   const own = await heights(3);
-  check('2 the copy then goes its own way: one ArrowDown on it changes it alone', dragged && own[2] > copy && near(own[1], B, 3) && near(own[0], P, 3), dragged ? { before: [P, B, copy], after: own } : NONE);
+  check('2 the copy then goes its own way: one ArrowDown on it changes it alone', dragged && own[2] > copy && near(own[1], C, 3) && near(own[0], P, 3), dragged ? { before: [P, C, copy], after: own } : NONE);
   await hasHandle(2) && await handle(2).evaluate((h) => h.focus());
   await shot('2-three-heights');
 
@@ -253,7 +248,7 @@ try {
 
   // 3: Fit Content on block 1.
   const cleared = await click(1, 'Fit Content'); const freed = await settle(1); const gone = await shown(1, 'Fit Content');
-  check('3 "Fit Content" clears the kept height: the block is as tall as its content again and the action is gone', cleared && fits(freed) && gone === 0 && !near(B, fit1.block, 10), cleared ? { freed, stillShown: gone } : 'no button named "Fit Content" shown in the block');
+  check('3 "Fit Content" clears the kept height: the block is as tall as its content again and the action is gone', cleared && fits(freed) && gone === 0 && !near(C, fit1.block, 10), cleared ? { freed, stillShown: gone } : 'no button named "Fit Content" shown in the block');
   const follows = await fill(1, 3000);
   check('3 and it follows its content again: grown to 3,000 px it shows whole', cleared && fits(follows) && follows.end >= 3000, cleared ? follows : 'no button named "Fit Content" shown in the block');
   await closePage(); await openPage(pageId, 3);
@@ -286,6 +281,19 @@ try {
   const unset = await click(0, 'Fit Content'); const lineAgain = await settle(0);
   check('5 "Fit Content" there gives the line its say again: 420 px', unset && near(lineAgain.frame, 420), unset ? lineAgain : 'no button named "Fit Content" shown in the block');
   await shot('5-own-height');
+
+  // ── 2: undo, on a page of its own. The step before the drags is a typed line. ──
+  await closePage(); await newPage('Undo', sizer(200)); await room();
+  await lineUnder().click(); await page.keyboard.type('typed before the drags'); await sleep(900);
+  const u0 = (await settle(0)).block;
+  const ud = (await drag(0, 120, 'mouse')) && (await drag(0, -50, 'mouse')); const u2 = (await settle(0)).block;
+  const text = () => page.locator('.canvas-tiptap-editor').textContent().then((t) => t.includes('typed before the drags'));
+  /** One Ctrl+Z, made again from the page's text when the first changed nothing at all (the keys had no home). */
+  const undo = async () => { const was = (await settle(0)).block; await page.keyboard.press('Control+Z'); await sleep(400); if (near((await settle(0)).block, was, 1) && (await text())) { await lineUnder().click(); await page.keyboard.press('Control+Z'); } return { height: (await settle(0)).block, line: await text() }; };
+  const z1 = ud ? await undo() : null;
+  check('2 one Ctrl+Z after two drags (120 px down, 50 px up) puts back the height before the second, no further back', ud && near(u2, u0 + 70, 12) && near(z1.height, u0 + 120, 12) && z1.line, ud ? { start: u0, afterBoth: u2, afterUndo: z1 } : NONE);
+  const z2 = ud ? await undo() : null;
+  check('2 a second Ctrl+Z puts back the height from before the first; the line typed earlier is still there', ud && near(z2.height, u0, 3) && z2.line && !near(u2, u0, 10), ud ? { start: u0, afterBoth: u2, afterSecondUndo: z2 } : NONE);
   check('6 no page errors (holds today)', errors.length === 0, errors);
 } catch (e) {
   check(`the probe ran to its end: ${String(e?.message ?? e).split('\n')[0]}`, false, String(e?.stack ?? e).slice(0, 600));
