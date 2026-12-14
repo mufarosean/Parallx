@@ -220,6 +220,8 @@ try {
   otherId = await makeDb(OTHER, [{ name: 'Status', type: 'select', options: ['Open'] }, { name: 'Due', type: 'date' }], [['Solo', { Status: 'Open', Due: '2027-01-05' }]]);
   await until(() => Object.keys(stored(tasksId)).length === 3 && Object.keys(stored(otherId)).length === 1);
   scoreId = all('SELECT id FROM database_properties WHERE database_id = ? AND name = ?', [tasksId, 'Score'])[0]?.id;
+  // An installed extension starts turned off: it is turned on as he would in Settings, before anything is asked of it.
+  const turnedOn = await setToolEnabled(page, EXT, true); await sleep(2500);
   await openDb(tasksId);
   addNames = await listOf('Add a View…');
   const ground = { tabs: await tabNames(), active: await activeTab(), grid: await until(async () => /Plum[\s\S]*Pear[\s\S]*Apple/.test(await grid().innerText().catch(() => '')), 8000), addNames, views: views(tasksId).map((v) => v.type) };
@@ -346,7 +348,7 @@ try {
   await part(7, async () => {
     const dts = readFileSync(path.join(repo, 'src/api/parallx.d.ts'), 'utf8');
     check('7 src/api/parallx.d.ts documents registerDatabaseView in the canvas API', /\*\/\s*(export function )?registerDatabaseView\s*\(/.test(dts), 'no registerDatabaseView with a comment above it');
-    check('7 the throwaway extension\'s view type is in Add a View… under its label', addNames.includes(EXT_VIEW), addNames);
+    check('7 the throwaway extension\'s view type is in Add a View… under its label', turnedOn === true && addNames.includes(EXT_VIEW), { turnedOn, addNames });
     const added = await addView(EXT_VIEW);
     const drew = added.offered && await until(async () => (await bodyText()).includes(DRAWN), 6000);
     check('7 a view of that type is the active tab and its body shows what the extension rendered', added.active === EXT_VIEW && !!drew, { added, body: await bodyText() });
