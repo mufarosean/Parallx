@@ -1168,21 +1168,21 @@ async function stDayLoads(fromMs, toMs) {
   });
 }
 
-/** Study's due concepts as planner day badges, through the planner's generic seam; skipped when it lacks the method. */
-function registerPlannerDayLoads(context, attempt = 0, token = stActivation()) {
+/**
+ * Study's due concepts as badges on a calendar's days, through the core's
+ * calendar point (whatever calendar tool runs; Study names none). The point
+ * is the core's, so it is there with or without a calendar.
+ */
+function registerDayLoads(context, token = stActivation()) {
   if (!stIsCurrent(token)) return;
-  _api.commands.executeCommand('planner.getRegistry')
+  _api.commands.executeCommand('calendar.getRegistry')
     .then((registry) => {
-      if (!stIsCurrent(token)) return;
-      if (!registry) throw new Error('no registry');
-      if (typeof registry.registerDayLoadProvider !== 'function') return;
+      if (!stIsCurrent(token) || !registry || typeof registry.registerDayLoadProvider !== 'function') return;
       context.subscriptions.push(registry.registerDayLoadProvider({
         id: 'study',
         getDayLoads: (fromMs, toMs) => stDayLoads(fromMs, toMs),
         onDidChange: (listener) => onDataChanged(listener),
       }));
     })
-    .catch(() => {
-      if (attempt < 5 && stIsCurrent(token)) stRetryLater(() => registerPlannerDayLoads(context, attempt + 1, token), 2000, token);
-    });
+    .catch(() => { /* no calendar point in this build: no badges */ });
 }

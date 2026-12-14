@@ -38,6 +38,8 @@ export interface PlannerEditorApi {
    *  Resolved per access because providers register at their own pace. */
   dayLoads?: {
     get(): readonly IDayLoadProviderLike[];
+    /** A provider came, went, or says its counts changed. */
+    onDidChange?(listener: () => void): { dispose(): void };
   };
 }
 

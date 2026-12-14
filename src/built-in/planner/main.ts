@@ -13,6 +13,7 @@ import { isDevMode } from '../../platform/devMode.js';
 import './planner.css';
 
 import { toDisposable, type IDisposable } from '../../platform/lifecycle.js';
+import { calendarRegistry, type ICalendarDayLoad, type ICalendarDayLoadProvider } from '../../services/calendarSources.js';
 import type { ToolContext } from '../../tools/toolModuleLoader.js';
 import type { PlannerDataService } from './plannerDataService.js';
 import { PlannerDataWithEntries } from './plannerEntries.js';
@@ -104,34 +105,16 @@ let _scheduler: PlannerReminderScheduler | null = null;
 let _orchestrator: PlannerSyncOrchestrator | null = null;
 let _googleProviderReg: IDisposable | null = null;
 const _syncProviders = new Map<string, ICalendarSyncProvider>();
-const _dayLoadProviders = new Map<string, IDayLoadProvider>();
 
 // ─── Public registry surface (planner.getRegistry command) ──────────────────
 
 /**
- * One per-day load entry a provider reports for the calendar.
- * `dayStartMs` is the LOCAL midnight of the day the load belongs to.
+ * A per-day load and its provider: the core's (services/calendarSources.ts),
+ * where every tool's counts by day are registered. Planner keeps none of its
+ * own; the two methods on its registry below reach that one place.
  */
-export interface IDayLoad {
-  readonly dayStartMs: number;
-  readonly count: number;
-  /** Short human label for the badge tooltip, e.g. "flashcards due". */
-  readonly label: string;
-}
-
-/**
- * A read-only per-day workload contributor. GENERIC seam: any
- * extension may register one via the live `planner.getRegistry` object —
- * flashcards reports scheduled reviews, but nothing here is flashcards-
- * specific. Providers contribute DECORATIONS (day badges), never rows.
- */
-export interface IDayLoadProvider {
-  readonly id: string;
-  /** Loads for [fromMs, toMs) — return only days with count > 0. */
-  getDayLoads(fromMs: number, toMs: number): Promise<readonly IDayLoad[]>;
-  /** Optional change signal; the calendar re-renders on fire. */
-  onDidChange?(listener: () => void): IDisposable;
-}
+export type IDayLoad = ICalendarDayLoad;
+export type IDayLoadProvider = ICalendarDayLoadProvider;
 
 export interface PlannerRegistry {
   /** Register a sync provider. Returns disposable. */
@@ -250,11 +233,8 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       return toDisposable(() => { _syncProviders.delete(provider.id); });
     },
     listSyncProviders: () => [..._syncProviders.values()],
-    registerDayLoadProvider: (provider: IDayLoadProvider) => {
-      _dayLoadProviders.set(provider.id, provider);
-      return toDisposable(() => { _dayLoadProviders.delete(provider.id); });
-    },
-    listDayLoadProviders: () => [..._dayLoadProviders.values()],
+    registerDayLoadProvider: (provider: IDayLoadProvider) => calendarRegistry.registerDayLoadProvider(provider),
+    listDayLoadProviders: () => calendarRegistry.listDayLoadProviders(),
     get data() { return _data!; },
   };
 
@@ -330,7 +310,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       set: (key: string, value: unknown): void => { void context.workspaceState.update(key, value); },
     },
     activity: activityJournal ? { note: (n) => activityJournal.note(n as never) } : undefined,
-    dayLoads: { get: () => [..._dayLoadProviders.values()] },
+    dayLoads: { get: () => calendarRegistry.listDayLoadProviders(), onDidChange: (listener) => calendarRegistry.onDidChangeDayLoads(listener) },
   }, _orchestrator ?? undefined);
   // Today, Calendar and Tasks are Planner's places (services/places.ts): one
   // tab, named for the place; the trail in the bar under the tabs; an

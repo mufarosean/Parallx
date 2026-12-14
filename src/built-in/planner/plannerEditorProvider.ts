@@ -135,18 +135,16 @@ export class PlannerEditorPane implements IDisposable {
       void this._renderTab();
     }));
 
-    // day-load providers repaint the calendar when their data moves
-    // (e.g. flashcards reviewed → tomorrow's badge shrinks). Providers that
-    // register after this pane exists are still picked up per render; the
-    // subscription is only for LIVE updates while the calendar is visible.
-    for (const provider of this._api.dayLoads?.get() ?? []) {
+    // Day loads repaint the calendar when a tool's counts move (cards
+    // reviewed, tomorrow's badge shrinks) and when a tool with counts comes
+    // or goes, also one that came after this pane was made.
+    {
+      const repaint = (): void => { if (!this._disposed && this._activeTab === 'calendar') void this._renderTab(); };
+      const loads = this._api.dayLoads;
       try {
-        const sub = provider.onDidChange?.(() => {
-          if (this._disposed) return;
-          if (this._activeTab === 'calendar') void this._renderTab();
-        });
-        if (sub) this._disposables.push(sub);
-      } catch { /* provider misbehaving must not break the pane */ }
+        if (loads?.onDidChange) this._disposables.push(loads.onDidChange(repaint));
+        else for (const provider of loads?.get() ?? []) { const sub = provider.onDidChange?.(repaint); if (sub) this._disposables.push(sub); }
+      } catch { /* a provider misbehaving must not break the pane */ }
     }
 
     // Keyboard shortcuts — Notion Calendar / Cron parity. Only fire when

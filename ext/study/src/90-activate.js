@@ -95,7 +95,7 @@ export async function activate(api, context) {
   registerLinks(owned);
   registerCompanion(owned);
   registerChatTools(owned);
-  registerPlannerDayLoads(owned, 0, token);
+  registerDayLoads(owned, token);
   registerCalendar(owned, 0, token);
   registerStart(owned, token);
 

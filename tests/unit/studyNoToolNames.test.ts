@@ -31,6 +31,15 @@ describe('Study names no other tool', () => {
     expect(bundle).not.toContain('worksheet.newCoverageQuizzes');
   });
 
+  it('neither Study nor Flashcards reaches a calendar tool by its name: their day badges go through the core\'s calendar point', () => {
+    for (const ext of ['study', 'flashcards']) {
+      const bundle = readFileSync(join(__dirname, `../../ext/${ext}/main.js`), 'utf8');
+      expect(bundle).not.toMatch(/['"`]planner\.[A-Za-z]+['"`]/);
+      expect(bundle).toContain('registerDayLoadProvider');
+      expect(bundle).toContain("'calendar.getRegistry'");
+    }
+  });
+
   it('the tool that takes cards is the first provider that holds cards and takes new items, under its own name', async () => {
     const takes = provider({ workKinds: ['cards'], addItems: async () => 0, addLabel: 'Card Box' });
     const h = await withProviders([

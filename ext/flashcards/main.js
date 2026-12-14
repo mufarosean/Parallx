@@ -11670,17 +11670,16 @@ function registerSelectionAction(context, attempt = 0) {
 }
 
 /**
- * contribute the per-day review forecast to the planner calendar via
- * its generic day-load seam. Same retry shape as the dispatcher above: the
- * planner is a built-in that may activate after this extension.
+ * The cards due each day as badges on a calendar's days, through the core's
+ * calendar point (whatever calendar tool runs; Flashcards names none). The
+ * point is the core's, so it is there with or without a calendar.
  */
-function registerPlannerDayLoads(context, attempt = 0) {
-  _api.commands.executeCommand('planner.getRegistry')
+function registerDayLoads(context) {
+  _api.commands.executeCommand('calendar.getRegistry')
     .then((registry) => {
-      // A retry can land after deactivate; a provider over a nulled bridge
+      // The answer can land after deactivate; a provider over a nulled bridge
       // would throw on every calendar render.
-      if (!_dbBridge) return;
-      if (!registry || typeof registry.registerDayLoadProvider !== 'function') throw new Error('no registry');
+      if (!_dbBridge || !registry || typeof registry.registerDayLoadProvider !== 'function') return;
       context.subscriptions.push(registry.registerDayLoadProvider({
         id: 'flashcards',
         getDayLoads: (fromMs, toMs) => fcDayLoadForecast(fromMs, toMs),
@@ -11690,9 +11689,7 @@ function registerPlannerDayLoads(context, attempt = 0) {
         },
       }));
     })
-    .catch(() => {
-      if (attempt < 5 && _dbBridge) setTimeout(() => registerPlannerDayLoads(context, attempt + 1), 2000);
-    });
+    .catch(() => { /* no calendar point in this build: no badges */ });
 }
 
 /**
@@ -11906,7 +11903,7 @@ export async function activate(api, context) {
   registerLinks(context);
   registerDashboardWidget(context);
   registerSelectionAction(context);
-  registerPlannerDayLoads(context);
+  registerDayLoads(context);
   registerQuestionProvider(context);
   registerProgressProvider(context);
   syncReminderJob();

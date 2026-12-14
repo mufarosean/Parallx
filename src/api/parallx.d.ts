@@ -1298,6 +1298,18 @@ export interface CalendarRegistry {
   getOpener(owner: string): { label: string; open(sourceId: string): Promise<boolean> } | undefined;
   listOpeners(): string[];
   onDidChange(listener: () => void): IDisposable;
+  /** Your counts by day, shown as badges on the days of whatever calendar runs; one provider to an id. */
+  registerDayLoadProvider(provider: CalendarDayLoadProvider): IDisposable;
+  listDayLoadProviders(): readonly CalendarDayLoadProvider[];
+  /** A day-load provider came, went, or says its counts changed. */
+  onDidChangeDayLoads(listener: () => void): IDisposable;
+}
+
+/** A tool's counts by day for a calendar's badges: only days with a count above 0; `dayStartMs` is the day's local midnight, `label` what is counted ("reviews due"). */
+export interface CalendarDayLoadProvider {
+  readonly id: string;
+  getDayLoads(fromMs: number, toMs: number): Promise<readonly { readonly dayStartMs: number; readonly count: number; readonly label: string }[]>;
+  onDidChange?(listener: () => void): IDisposable;
 }
 
 /** An event of the calendar; `owner` is set on another tool's entry. */

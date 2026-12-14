@@ -753,6 +753,20 @@ context.subscriptions.push(cal.onDidChange(() => { … read again … }));
 
 `hasSource()` is false while no calendar tool runs: show no calendar choice then, and read nothing; `onDidChange` fires when one comes or goes, when an opener comes or goes, and when the calendar's events change. `listBusy` returns every event over the stretch, never cut short, an entry of a tool marked with its `owner`: skip your own (`owner === OWNER`) so your days are never read back as busy. When you read only part of it, pass the optional filter (`calendarIds`, `allDayOnly`, `exceptOwner`, any of them; an empty `calendarIds` matches nothing): the source filters before anything of its own and the registry holds every source to it, so a long stretch of a busy calendar costs nothing it need not, and filtering yourself afterwards is never needed. An all-day event starts at the local midnight of its first day; one that ends at a midnight ends the day before. `putEntries` replaces everything you put before; the registry keeps your last set and hands it to a calendar that comes later, so put whenever your days change (compare with what you put last, and skip when nothing did). Your entries show only while your opener is registered: turned off, your subscriptions dispose it, the calendar drops your entries from its views at once, and turned on again you register and put again. The calendar keeps them apart from what it syncs (an entry is never pushed to a remote calendar). A calendar tool implements `{ id, name, listBusy(fromMs, toMs, filter?), listCalendars(), putEntries(owner, label, entries), onDidChange(listener) }` and passes it to `registerSource`; its `listBusy` returns every event of the stretch the filter wants, filtering in its own query, with no cap a view of its own uses. Planner is the source today; Study reads a calendar he chooses as time off and writes its study days.
 
+A tool with counts by day (reviews due, things to go over) shows them as
+badges on the calendar's days through the same registry, and names no
+calendar tool:
+
+```js
+context.subscriptions.push(cal.registerDayLoadProvider({
+  id: 'my-ext',                                             // one provider to an id
+  async getDayLoads(fromMs, toMs) { return [{ dayStartMs, count: 12, label: 'reviews due' }]; }, // local midnight; only days above 0
+  onDidChange(listener) { … return { dispose() { … } }; }, // optional: the calendar draws again
+}));
+```
+
+A calendar tool reads `listDayLoadProviders()` each time it draws and listens to `onDidChangeDayLoads`.
+
 ### 4.11d `api.work`: time worked, and work providers
 
 Two things the core owns so every tool counts time one way and no tool reads

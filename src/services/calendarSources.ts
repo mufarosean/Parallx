@@ -6,7 +6,9 @@
 // other tools' days (`putEntries`). A tool that has days of its own (a revision
 // plan, a rota) reads the busy time as time off, and writes its days as
 // ENTRIES under its own owner id; it registers an OPENER for them, so the
-// calendar can offer "Open in <label>" on one of its entries.
+// calendar can offer "Open in <label>" on one of its entries. A tool with
+// counts by day (reviews due, things to go over) registers a DAY-LOAD
+// provider, and a calendar shows them as badges on its days.
 //
 // What an owner put is replace-all: each `putEntries(owner, entries)` is the
 // owner's whole set, matched by `sourceId`, so the same day put twice is one
@@ -97,6 +99,26 @@ export interface ICalendarSource {
   onDidChange(listener: () => void): IDisposable;
 }
 
+/** A count a tool puts on one day of the calendar; `dayStartMs` is the local midnight of that day. */
+export interface ICalendarDayLoad {
+  readonly dayStartMs: number;
+  readonly count: number;
+  /** Short words for the badge's tooltip: what is counted, e.g. "reviews due". */
+  readonly label: string;
+}
+
+/**
+ * A tool's counts by day, for a calendar to show as badges on its days (never
+ * as events). Read each time the calendar draws; `onDidChange` asks it to
+ * draw again.
+ */
+export interface ICalendarDayLoadProvider {
+  readonly id: string;
+  /** The loads of [fromMs, toMs): only days with a count above 0. */
+  getDayLoads(fromMs: number, toMs: number): Promise<readonly ICalendarDayLoad[]>;
+  onDidChange?(listener: () => void): IDisposable;
+}
+
 /** The live object `calendar.getRegistry` returns. */
 export interface ICalendarRegistry {
   registerSource(source: ICalendarSource): IDisposable;
@@ -114,6 +136,11 @@ export interface ICalendarRegistry {
   listOpeners(): string[];
   /** Fires when a source or an opener comes or goes, or a source's events change. */
   readonly onDidChange: Event<void>;
+  /** A tool's counts by day, shown by whatever calendar runs; one to an id (the later takes its place). */
+  registerDayLoadProvider(provider: ICalendarDayLoadProvider): IDisposable;
+  listDayLoadProviders(): readonly ICalendarDayLoadProvider[];
+  /** Fires when a day-load provider comes or goes, or says its counts changed. */
+  readonly onDidChangeDayLoads: Event<void>;
 }
 
 const ownerOk = (owner: unknown): owner is string => typeof owner === 'string' && owner.trim().length > 0;
@@ -124,6 +151,8 @@ export function createCalendarRegistry(): ICalendarRegistry {
   const openers = new Map<string, ICalendarOpener>();
   const kept = new Map<string, readonly ICalendarEntry[]>();
   const changed = new Emitter<void>();
+  const loads = new Map<string, { provider: ICalendarDayLoadProvider; sub: IDisposable | undefined }>();
+  const loadsChanged = new Emitter<void>();
   const labelOf = (owner: string): string => openers.get(owner)?.label || owner;
   const put = async (source: ICalendarSource, owner: string, entries: readonly ICalendarEntry[]): Promise<void> => {
     try { await source.putEntries(owner, labelOf(owner), entries); } catch (err) {
@@ -181,6 +210,25 @@ export function createCalendarRegistry(): ICalendarRegistry {
     getOpener: (owner) => openers.get(owner),
     listOpeners: () => [...openers.keys()].sort(),
     onDidChange: changed.event,
+    registerDayLoadProvider(provider) {
+      if (!provider || !ownerOk(provider.id) || typeof provider.getDayLoads !== 'function') {
+        throw new Error('[calendarSources] A day-load provider needs an id and getDayLoads.');
+      }
+      loads.get(provider.id)?.sub?.dispose();
+      let sub: IDisposable | undefined;
+      try { sub = provider.onDidChange?.(() => { if (loads.get(provider.id)?.provider === provider) loadsChanged.fire(); }); } catch { sub = undefined; }
+      loads.set(provider.id, { provider, sub });
+      loadsChanged.fire();
+      return toDisposable(() => {
+        const held = loads.get(provider.id);
+        if (!held || held.provider !== provider) return;
+        loads.delete(provider.id);
+        held.sub?.dispose();
+        loadsChanged.fire();
+      });
+    },
+    listDayLoadProviders: () => [...loads.values()].map((l) => l.provider),
+    onDidChangeDayLoads: loadsChanged.event,
   };
 }
 

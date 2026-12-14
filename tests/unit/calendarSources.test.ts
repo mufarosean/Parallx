@@ -134,3 +134,63 @@ describe('calendar.getRegistry', () => {
     expect(text).not.toMatch(/planner|study|google|flashcards|worksheet/i);
   });
 });
+
+describe('day loads: counts a tool puts on the calendar\'s days', () => {
+  const provider = (id: string, loads: { dayStartMs: number; count: number; label: string }[] = []) => {
+    const listeners = new Set<() => void>();
+    return { id, getDayLoads: async () => loads, onDidChange: (l: () => void) => { listeners.add(l); return { dispose: () => { listeners.delete(l); } }; }, fire: () => { for (const l of [...listeners]) l(); }, listeners };
+  };
+
+  it('lists the providers that are registered, and says when one comes, goes or changes', async () => {
+    const r = createCalendarRegistry();
+    const heard = vi.fn();
+    r.onDidChangeDayLoads(heard);
+    expect(r.listDayLoadProviders()).toEqual([]);
+    const cards = provider('cards', [{ dayStartMs: 10, count: 3, label: 'cards due' }]);
+    const sub = r.registerDayLoadProvider(cards);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(r.listDayLoadProviders().map((p) => p.id)).toEqual(['cards']);
+    expect(await r.listDayLoadProviders()[0].getDayLoads(0, 100)).toEqual([{ dayStartMs: 10, count: 3, label: 'cards due' }]);
+    cards.fire();
+    expect(heard).toHaveBeenCalledTimes(2);
+    sub.dispose();
+    expect(heard).toHaveBeenCalledTimes(3);
+    expect(r.listDayLoadProviders()).toEqual([]);
+    // Gone: its changes are no longer heard, and it holds no listener of the registry's.
+    expect(cards.listeners.size).toBe(0);
+    cards.fire();
+    expect(heard).toHaveBeenCalledTimes(3);
+    sub.dispose();
+    expect(heard).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps one provider to an id (the later takes its place), and a stale handle removes nothing', () => {
+    const r = createCalendarRegistry();
+    const first = provider('cards');
+    const second = provider('cards');
+    const a = r.registerDayLoadProvider(first);
+    r.registerDayLoadProvider(second);
+    expect(r.listDayLoadProviders()).toEqual([second]);
+    expect(first.listeners.size).toBe(0);
+    a.dispose();
+    expect(r.listDayLoadProviders()).toEqual([second]);
+  });
+
+  it('refuses a provider with no id or no getDayLoads, and takes one with no change signal', () => {
+    const r = createCalendarRegistry();
+    expect(() => r.registerDayLoadProvider({ id: '', getDayLoads: async () => [] })).toThrow();
+    expect(() => r.registerDayLoadProvider({ id: 'x' } as never)).toThrow();
+    r.registerDayLoadProvider({ id: 'quiet', getDayLoads: async () => [] });
+    expect(r.listDayLoadProviders().map((p) => p.id)).toEqual(['quiet']);
+  });
+
+  it('does not stir the calendar\'s own change signal, nor the other way', () => {
+    const r = createCalendarRegistry();
+    const all = vi.fn(); const loads = vi.fn();
+    r.onDidChange(all); r.onDidChangeDayLoads(loads);
+    r.registerDayLoadProvider(provider('cards'));
+    expect(all).not.toHaveBeenCalled();
+    r.registerOpener('someone', { label: 'Someone', open: async () => true });
+    expect(loads).toHaveBeenCalledTimes(1);
+  });
+});
