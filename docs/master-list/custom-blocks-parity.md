@@ -397,3 +397,142 @@ after the build existed); the build is `61ff95ea`; review fixes `e88e844b`, `05b
   extension in the app (the run's throwaway extension was never turned
   on); a look comparison of other tools' blocks before and after; a live
   model writing an app after the skill's new sentence.
+
+## Piece 4 shipped, first place: a Mini-App as a database view (2026-12-14)
+
+Probe `tests/probes/mini-app-view-acceptance.mjs` (`dc06c884`; corrected
+by its verifier in `e8d40f98`, after the build existed: its throwaway
+extension is turned on before it is asked for anything). The build is
+`6f257cf0`; review fixes `73098a75`.
+
+- What it does: Add a View… and a view's Layout list Mini-App beside
+  Table, Board and the rest. The view runs an app in the sandboxed frame
+  with that database given to it, no choosing step: `parallx.data` reads
+  the rows the view's own filter and sort give, in the view's order, under
+  the database's column names. Edit Source and Done change the app; the
+  source and what the app keeps (`parallx.state`) are kept with the view,
+  apart from other layouts' settings, so changing the layout and back
+  loses nothing. A row changing tells the app and does not start it again.
+  On a locked database there is no Edit Source and `parallx.state.set` is
+  refused; rows can still be written, as in every view.
+- For any tool: `api.canvas.registerDatabaseView({ typeId, label, icon,
+  render(body, ctx) })`, in `src/api/parallx.d.ts` and the authoring guide
+  (4.17a). A type is offered only while its tool runs. Turned off, its
+  views stay as tabs with what they keep and show a note naming the tool.
+- Checked:
+  - Acceptance probe: 39 of 45 lines failed on the app before the build;
+    6 failed on the build, all the probe's own (the extension was never
+    turned on); 0 of 45 after the verifier's correction, and 0 again on
+    the build with the review fixes.
+  - `npm run check:all` on the code of `3d8f00c2`: CHECKALL
+  - Reviews: house rules (5 low findings), bugs (4), one skeptic on all.
+    Fixed, each with a test seen failing first: a rows reload that came
+    while a structure reload was under way dropped it, so the view drew
+    from old settings and a save could be lost; text typed in Edit Source
+    was lost when the tab or pane was left without Done; a `setConfig`
+    made during the first draw was overwritten.
+  - Real-app run after the fixes (hidden): the fixes held (nine clicks in
+    three orders of update and state.set with no restart; typed source
+    kept on a tab switch and on closing the tab). Keyboard reach, names
+    and focus rings were seen for Add a View…, Edit Source, Done and the
+    textarea. An embedded (linked) view ran and shared state with the
+    database's own tab, shown in turn. 2,000 rows: listed 5.1 s after the
+    view was added. Light theme read right in the frame.
+  - `tests/probes/touch-drag-probe.mjs` and
+    `tests/probes/keyboard-audit-probe.mjs` were run once for the three
+    places of this piece, on the build of `bb3e8baf`: see the whole-page
+    section.
+- Left, reported (a second skeptic judged the real-app run's ten
+  findings; none was to fix):
+  - Older than the piece: duplicating a database gives a plain page, not
+    a database; focus falls to the page after Add a View… or Enter on a
+    tab; view tabs do not say which is active and have no arrow keys; a
+    wide unwrapped line gives the frame a horizontal scrollbar and with
+    it a vertical one (a Mini-App anywhere).
+  - Of the piece: over 10,000 px the app scrolls inside its frame while
+    the pane also scrolls; the note for a type no tool provides says
+    "turned off" though the tool may not be installed; Done sits before
+    the textarea in Tab order; `columns()` lists a column hidden in the
+    view's Properties; an app's own save is told back to it as a change;
+    a lock put on while the source is open.
+  - Not reached: the view and its linked copy on screen at once;
+    whether New on a turned-off type's view added a row; touch on the
+    view; typing in Filter with 2,000 rows took 4.1 s once, with no
+    Table-view figure to compare.
+- Checks edited: `tests/unit/chatGateCompliance.test.ts` (the new file
+  `rendering/miniAppView.ts` and its starter text are listed),
+  `tests/unit/gateCompliance.test.ts` (the new file
+  `database/viewTypes.ts` is listed; `database/viewSettings.ts` may import
+  it), and the probe, by its verifier (above).
+
+## Piece 4 shipped, second place: a Mini-App as a whole page (2026-12-14)
+
+Probe `tests/probes/mini-app-page-acceptance.mjs` (`34983732`; corrected
+by its verifier in `0710725a`, after the build existed). The build is
+`8db3667e`; review fix `bb3e8baf`.
+
+- What it does: the sidebar's New menu lists Mini-App Page. It makes a
+  page whose one block is a Mini-App that is as wide as the page's content
+  area and reaches the pane's bottom, and follows the pane when the window
+  or the side bar changes. It is a page like any other (tree, rename,
+  duplicate, Trash). On any page a sizable block has a third size button,
+  Fill Page (a toggle, by mouse, keys or touch): filled, it has no height
+  edge, Fit Content or Full Width, keeps the height and width it had for
+  when it is released, and each press is one step of undo. It is not
+  offered on a locked page. Text above or under a filled block takes its
+  room from the block, down to a least height (240 px of body), after
+  which the page scrolls.
+- For any tool: a block registered with `page: true`
+  (`src/api/parallx.d.ts`) gets "<label> Page" in the New menu while the
+  tool runs. Fill Page comes with `sizable: true`.
+- The route taken: a filled block on an ordinary page, not a registry of
+  page kinds. His to overrule.
+- Checked:
+  - Acceptance probe: 30 of 37 lines failed on the app before the build
+    (the 7 that passed are marked as holding today). On the build 2
+    failed, both the probe's own, corrected by the verifier (below); per
+    the verifier 0 of 38 after that, on the build of `bb3e8baf`.
+  - `npm run check:all`: see the first place.
+  - Reviews: house rules (5 low findings, no check edited), bugs (3), one
+    skeptic on all. Fixed, with a test seen failing first: a filled
+    block's height was worked out only when the pane changed size, so
+    lines typed above it pushed its bottom out of the pane. Also changed
+    in `bb3e8baf`: the first placing of a wide or filled block waits on a
+    timer, not on animation frames (the probe saw an extension's new page
+    stay at its least height until something redrew it).
+  - Real-app run (hidden, on the build of `bb3e8baf`): text typed above
+    and under kept the block ending 11 to 12 px above the pane's bottom
+    with no scroll; Fill Page by keyboard (Enter and Space, focus kept
+    with its ring) and by a finger's tap; undo and redo flipped it once
+    each; Markdown export carries `"fill":true`; a pasted copy fills too;
+    a split, and the light theme, fill the same.
+  - `tests/probes/touch-drag-probe.mjs`: 14 of 14.
+    `tests/probes/keyboard-audit-probe.mjs`, 641 screens: 0 for not
+    focusable, Tab holes, F6, focus ring, names, dead to touch, popups and
+    dialogs; mouse-only 5 (Budget's cash flow bars); low contrast 1 dark
+    (Flashcards' card id) and 4 light (three in Budget, one in
+    Flashcards); 1 trap (`seed:study.plan.replan`, "Close"). None is on a
+    screen these pieces touch; the first two were also read on the build
+    before piece 3; the rest were not compared with an earlier build.
+    Whether an audited screen holds a filled block was not confirmed.
+- The probe's two corrections, by its verifier: the line that held the
+  app's frame to within 80 px of the block did not count the Mini-App's
+  own head and foot (128 px with the bar, on any page), and now holds the
+  filled block to what an ordinary block has around its frame, within 4
+  px; and it waits for six equal readings over 1.5 s where it took three
+  over 0.75 s, because the hidden window draws few frames and the block
+  answered a pane change up to about a second late. Whether that lag
+  shows in a window on screen was not seen here.
+- Left, reported:
+  - Fill Page in a column or toggle gives the least height with no way to
+    size it until released; a filled block in a synced block or a
+    dashboard note would shrink to the least height (not run); a second
+    filled block on a page gets what room is left.
+  - The New menu's row for a page declares its command without the
+    arguments it needs; row ids come from labels; `FILL_FOOT_MIN` restates
+    a line height; the pressed state is colour only (as Full Width's);
+    the commit message of `8db3667e` says every row declares its command
+    though Blank Page keeps a handler.
+  - From the real-app run, with a skeptic: FOURB_SKEPTIC
+  - Not reached: chat's own Mini-App block filled with chat turned off; a
+    pen; a relaunch with two filled blocks.
