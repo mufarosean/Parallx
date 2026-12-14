@@ -440,8 +440,38 @@ function sniffImageType(bytes) {
   if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0) return is('image/x-icon');
   if (at(0, 'II*\u0000') || at(0, 'MM\u0000*')) return is('image/tiff');
   if ((b[0] === 0xff && b[1] === 0x0a) || at(0, '\u0000\u0000\u0000\u000cJXL ')) return is('image/jxl');
-  if (/^(?:﻿)?\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(b.toString('utf8', 0, Math.min(b.length, 1024)))) return is('image/svg+xml');
+  if (startsAsSvg(b.toString('utf8', 0, Math.min(b.length, 1024)))) return is('image/svg+xml');
   return null;
+}
+
+/** Whether text opens as an SVG document: `<svg` after an optional XML declaration, comments and doctype. One pass, no backtracking. */
+function startsAsSvg(text) {
+  let t = String(text).replace(/^\ufeff/, '').trimStart();
+  for (let n = 0; n < 32; n++) {
+    const close = t.startsWith('<?xml') ? '?>' : t.startsWith('<!--') ? '-->' : /^<!doctype\s/i.test(t) ? '>' : null;
+    if (!close) break;
+    const end = t.indexOf(close, 2);
+    if (end < 0) return false;
+    t = t.slice(end + close.length).trimStart();
+  }
+  return /^<svg[\s>]/i.test(t);
+}
+
+/**
+ * The Referer a request for `targetUrl` made for the page at `pageUrl` may
+ * carry, as the page's own request would under the default referrer policy:
+ * the whole address to the page's own origin, the origin alone elsewhere,
+ * none from https down to http. '' when there is none.
+ */
+function refererFor(pageUrl, targetUrl) {
+  try {
+    const page = new URL(String(pageUrl));
+    const target = new URL(String(targetUrl));
+    if (!/^https?:$/.test(page.protocol) || !/^https?:$/.test(target.protocol)) return '';
+    if (page.origin === target.origin) { page.hash = ''; page.username = ''; page.password = ''; return page.href; }
+    if (page.protocol === 'https:' && target.protocol === 'http:') return '';
+    return `${page.origin}/`;
+  } catch { return ''; }
 }
 
 /** The picture type of a response: what its Content-Type names, else what its first bytes show. */
@@ -463,8 +493,8 @@ function imageSaveName(name, type) {
   const ext = dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
   if (ext && type.extensions.includes(ext)) return base;
   const other = ext && IMAGE_TYPES.some((t) => t.extensions.includes(ext));
-  const stem = other ? base.slice(0, dot) : (base === 'download' ? 'image' : base);
-  return sanitizeFilename(`${stem.slice(0, 140)}.${type.extensions[0]}`);
+  const stem = (other ? base.slice(0, dot) : (base === 'download' ? 'image' : base)).slice(0, 140).replace(/[. ]+$/, '') || 'image';
+  return sanitizeFilename(`${stem}.${type.extensions[0]}`);
 }
 
 /** The save dialog's file types for a picture of `type`: its own first, so the dialog adds its extension, then all files. */
@@ -630,5 +660,6 @@ module.exports = {
   imageTypeOf,
   imageSaveName,
   imageSaveFilters,
+  refererFor,
   downloadTarget,
 };

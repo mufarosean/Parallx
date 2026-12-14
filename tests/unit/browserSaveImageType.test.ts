@@ -43,6 +43,25 @@ describe('a picture\'s type', () => {
     expect(policy.sniffImageType(null)).toBeNull();
   });
 
+  it('reads SVG past a declaration, comments and a doctype, and gives up at once on comments that lead nowhere', () => {
+    const ext = (t: string) => policy.sniffImageType(Buffer.from(t))?.extensions[0] ?? null;
+    expect(ext('\ufeff<?xml version="1.0"?>\n<!-- a --><!-- b -->\n<!DOCTYPE svg PUBLIC "x" "y">\n<svg>')).toBe('svg');
+    expect(ext('<svg xmlns="http://www.w3.org/2000/svg"/>')).toBe('svg');
+    expect(ext('<svgx>')).toBeNull();
+    expect(ext('<!-- never closed <svg>')).toBeNull();
+    // Each added comment once doubled the time this took: 146 of them never returned.
+    expect(ext(`${'<!---->'.repeat(146)}x`)).toBeNull();
+  });
+
+  it('a request made for a page carries the referrer the page would send', () => {
+    expect(policy.refererFor('https://news.test/a/b?c=1#top', 'https://news.test/img/7')).toBe('https://news.test/a/b?c=1');
+    expect(policy.refererFor('https://news.test/a/b?c=1', 'https://cdn.test/img/7')).toBe('https://news.test/');
+    expect(policy.refererFor('https://news.test/a', 'http://cdn.test/img/7')).toBe('');
+    expect(policy.refererFor('http://news.test/a', 'https://cdn.test/img/7')).toBe('http://news.test/');
+    expect(policy.refererFor('about:blank', 'https://cdn.test/img/7')).toBe('');
+    expect(policy.refererFor('', 'https://cdn.test/img/7')).toBe('');
+  });
+
   it('the header wins over the bytes; the bytes decide when the header is generic', () => {
     expect(policy.imageTypeOf('image/webp', PNG).extensions[0]).toBe('webp');
     expect(policy.imageTypeOf('application/octet-stream', JPEG).extensions[0]).toBe('jpg');
@@ -62,6 +81,7 @@ describe('the name and file types proposed for a picture', () => {
     expect(policy.imageSaveName('v1.2-thumb', webp)).toBe('v1.2-thumb.webp');
     expect(policy.imageSaveName('image.php', jpeg)).toBe('image.php.jpg');
     expect(policy.imageSaveName('download', webp)).toBe('image.webp');
+    expect(policy.imageSaveName('photo.', webp)).toBe('photo.webp');
     expect(policy.imageSaveName('photo', null)).toBe('photo');
   });
   it('keeps the extension on a very long name', () => {
@@ -76,26 +96,28 @@ describe('the name and file types proposed for a picture', () => {
 });
 
 type Reply = { status?: number; type?: string | null; body?: Buffer; hang?: boolean; fail?: boolean };
-function setup(reply: Reply | null) {
+function setup(reply: Reply | null, pageUrl = 'https://news.test/story?id=1') {
   const asked: { defaultPath: string; filters?: { name: string; extensions: string[] }[] }[] = [];
   const fetched: string[] = [];
+  const inits: { credentials?: string; headers?: Record<string, string> }[] = [];
   const downloaded: string[] = [];
+  const downloadOpts: unknown[] = [];
   const session = reply && {
-    fetch: async (url: string, init: { signal: AbortSignal }) => {
-      fetched.push(url);
+    fetch: async (url: string, init: { signal: AbortSignal; credentials?: string; headers?: Record<string, string> }) => {
+      fetched.push(url); inits.push(init);
       if (reply.fail) throw new Error('net::ERR_FAILED');
       if (reply.hang) return new Promise((_r, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
       const status = reply.status ?? 200;
       return new Response(new Uint8Array(reply.body ?? Buffer.alloc(0)), { status, headers: reply.type ? { 'content-type': reply.type } : {} });
     },
   };
-  const wc = { downloadURL: (u: string) => { downloaded.push(u); }, session, executeJavaScriptInIsolatedWorld: async () => ({ type: '', head: Array.from(WEBP) }) };
+  const wc = { getURL: () => pageUrl, downloadURL: (u: string, o?: unknown) => { downloaded.push(u); downloadOpts.push(o); }, session, executeJavaScriptInIsolatedWorld: async () => ({ type: '', head: Array.from(WEBP) }) };
   const actions = createPageActions({
     dialog: { showSaveDialog: async (_w: unknown, o: { defaultPath: string }) => { asked.push(o); return { filePath: o.defaultPath }; } },
     policy, getMainWindow: () => null, downloadDir: () => path.join('/ws', 'Downloads'), liveView: () => ({ wc, kind: 'user' }), BRIDGE_WORLD_ID: 1,
   });
   const save = async (url: string, kind?: string) => { await actions.methods.saveAs('t', url, kind); const o = asked[asked.length - 1]; return { name: path.basename(o.defaultPath), first: o.filters?.[0]?.extensions ?? null }; };
-  return { save, fetched, downloaded, asked };
+  return { save, fetched, inits, downloaded, downloadOpts, asked };
 }
 
 describe('Save Image As', () => {
@@ -132,6 +154,21 @@ describe('Save Image As', () => {
     globalThis.setTimeout = ((fn: () => void) => realSetTimeout(fn, 0)) as typeof setTimeout;
     try { expect(await setup({ hang: true }).save('https://cdn.test/slow', 'image')).toEqual({ name: 'slow', first: null }); }
     finally { globalThis.setTimeout = realSetTimeout; }
+  });
+  it('asks for the type as the page would: with its referrer, and with no cookies when it has none to give', async () => {
+    const s = setup({ type: 'image/webp', body: WEBP });
+    await s.save('https://cdn.test/img/7', 'image');
+    expect(s.inits[0].headers).toEqual({ Referer: 'https://news.test/' });
+    expect(s.inits[0].credentials).toBe('include');
+    expect(s.downloadOpts[0]).toEqual({ headers: { Referer: 'https://news.test/' } });
+    const down = setup({ type: 'image/webp', body: WEBP });
+    await down.save('http://cdn.test/img/7', 'image');
+    expect(down.inits[0].headers).toBeUndefined();
+    expect(down.inits[0].credentials).toBe('omit');
+    expect(down.downloadOpts[0]).toBeUndefined();
+    const link = setup({ type: 'image/webp', body: WEBP });
+    await link.save('https://cdn.test/img/7');
+    expect(link.downloadOpts[0]).toBeUndefined();
   });
   it('asks nothing of the network for a save that is not a picture', async () => {
     const s = setup({ type: 'image/webp', body: WEBP });

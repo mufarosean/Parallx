@@ -374,3 +374,39 @@ page, which was never moved.
   - F1 pressed in a page does nothing, in or out of full screen (the
     probes reach the palette by F6 then F1).
 - Not run: light mode, screen mode on Windows, his machine.
+
+- **Save Image As uses the picture's real type (2026-12-14).** His report:
+  pictures from addresses with no extension were proposed with no extension
+  and "All files".
+  - Shipped: for the image menu's Save Image As, the type is found before the
+    dialog opens, from the response's Content-Type, else the first bytes
+    (PNG, JPEG, GIF, WebP, AVIF, SVG, BMP, ICO, TIFF, HEIC, JPEG XL). The
+    proposed name gets the type's extension (added, or replacing another
+    picture's: `pic.jpg` that is WebP becomes `pic.webp`), and the dialog
+    lists that type first, then All Files. `data:` pictures are read from the
+    address, `blob:` ones in their page. Code: `browserPolicy.cjs`
+    (`imageTypeOf`, `imageSaveName`, `imageSaveFilters`, `refererFor`),
+    `browserPageActions.cjs` (`imageType`, `saveAs`).
+  - Also changed: the type request and the picture's download now carry the
+    page as referrer, as the page's own request did. A server that refuses
+    requests without it (hotlink protection) used to save nothing or its
+    error page; it now saves the picture. The session's cookie and shields
+    rules judge the type request by that page.
+  - Checked: `tests/probes/save-image-type-acceptance.mjs` (30 checks, 28
+    failing before the build, all passing after; real right-click and menu
+    row, the native dialog stubbed) and `tests/unit/browserSaveImageType.test.ts`.
+    A second verifier run added blob, SVG, cookie, private tab, slow server,
+    redirect, cache and Save Link As cases; that probe was not kept.
+  - Review found and fixed: an SVG pattern that could freeze the app on
+    crafted bytes; the type request going out without the page as its
+    document, so third-party cookie rules did not apply to it; a wait cut
+    from 4 to 2 seconds; `photo.` becoming `photo..webp`.
+  - Decided for him to overrule: a wrong picture extension is replaced, any
+    other ending is kept and the extension added (`image.php.jpg`). One extra
+    request is made for the type unless the picture is in the cache. Save
+    Link As and Save Video As are unchanged.
+  - Left: a `blob:` picture on a page whose CSP forbids connections gets the
+    plain dialog as before. A server that takes over 2 seconds to answer
+    gets the plain dialog after that wait.
+  - Only his machine can show: the Windows dialog itself (the type shown in
+    "Save as type", the extension it adds when the name is retyped).

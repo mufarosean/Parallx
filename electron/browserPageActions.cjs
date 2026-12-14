@@ -63,7 +63,7 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
    * What a picture at `url` really is, found before the dialog opens: the
    * Content-Type of its response, else its first bytes. Asked through the
    * tab's own session (its cookies, and its cache where the picture is
-   * there), and given up after a few seconds: null then, and the dialog is
+   * there), and given up after two seconds: null then, and the dialog is
    * the plain one.
    */
   async function imageType(rec, url) {
@@ -88,7 +88,11 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
       if (!ses || typeof ses.fetch !== 'function') return null;
       const stop = new AbortController();
       const read = (async () => {
-        const res = await ses.fetch(url, { signal: stop.signal, credentials: 'include' });
+        // Sent as the page's own request for the picture would be: with the page as its
+        // referrer, so the session's cookie and shields rules judge it by that page (and a
+        // server that refuses strangers answers). With no referrer to give, no cookies go.
+        const referer = policy.refererFor(pageUrlOf(rec), url);
+        const res = await ses.fetch(url, { signal: stop.signal, ...(referer ? { credentials: 'include', headers: { Referer: referer } } : { credentials: 'omit' }) });
         if (!res.ok) return null;
         const mime = res.headers.get('content-type');
         const named = policy.imageTypeFromMime(mime);
@@ -101,8 +105,9 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
       try { return await within(read); } finally { stop.abort(); read.catch(() => {}); }
     } catch { return null; }
   }
+  const pageUrlOf = (rec) => { try { return rec.wc.getURL(); } catch { return ''; } };
   /** `promise`'s value, or null when it takes longer than a person would wait for a dialog. */
-  function within(promise, ms = 4000) {
+  function within(promise, ms = 2000) {
     let timer;
     return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); })]).finally(() => clearTimeout(timer));
   }
@@ -142,7 +147,9 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
       if (!picks(picked)) return { ok: false, canceled: true };
       pendingSaves.set(target, picked.filePath);
       setTimeout(() => { if (pendingSaves.get(target) === picked.filePath) pendingSaves.delete(target); }, 60000);
-      rec.wc.downloadURL(target);
+      // A picture is asked for as its page asked for it, so a server that refuses strangers sends the picture.
+      const referer = kind === 'image' ? policy.refererFor(pageUrlOf(rec), target) : '';
+      if (referer) rec.wc.downloadURL(target, { headers: { Referer: referer } }); else rec.wc.downloadURL(target);
       return { ok: true };
     },
     savePage: async (tabId) => {
