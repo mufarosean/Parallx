@@ -55,6 +55,7 @@ His words: "Yes increase cap, but do not merge memories. Merging could create is
 - [Where tools look unlike each other, measured](master-list/where-tools-look-unlike-each-other-measured.md)
 - [Text arrows elsewhere](master-list/text-arrows-elsewhere.md)
 - [Canvas: the new-page menu looks out of date](master-list/canvas.md)
+- [Custom blocks: parity with Notion's (researched 2026-12-14; pieces proposed, none agreed)](master-list/custom-blocks-parity.md)
 
 ## New extensions
 
