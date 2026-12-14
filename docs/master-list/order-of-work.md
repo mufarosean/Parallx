@@ -41,7 +41,11 @@ largest last. Ideas never agreed stay parked. One item to a session.
    - Study: coverage quizzes placed on plan days (**done 2026-12-14**; the
      record is at the end of the Study entry; left from it: Plan names
      only one phase a week, so a short phase is named nowhere); intake telling Study what
-     was made; Planner taking Study's days by one route; Export to a
+     was made (**closed 2026-12-14, overtaken**: since Doors, 2026-12-07,
+     each paper shows every tool's own figure for it, live, and Tie to This
+     Paper… ties a deck or a group to a paper, which is what "hears what
+     was made" and "tags cards by paper" asked for; not there, and his to
+     reopen: a file's row does not say it was already imported); Planner taking Study's days by one route; Export to a
      Database beyond papers.
    - Worksheets: a sheet file's gaps (Edit As Sheet on .xlsx, its icon,
      search and chat reading its cells, a file changed outside the app).
