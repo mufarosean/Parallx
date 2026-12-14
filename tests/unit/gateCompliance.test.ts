@@ -119,7 +119,7 @@ const GATE_RULES: Record<string, string[]> = {
   'extensions/pageBlockNode.ts':           ['config/blockRegistry'],
   'extensions/conceptMapNode.ts':          ['config/blockRegistry'],
   // M93 — the ⋯ menu / Ctrl+P lazy-load the PDF export dialog.
-  'header/pageChrome.ts':                  ['config/blockRegistry', 'canvasVersionHistoryPanel', 'export/pdfExportDialog', 'config/fontRegistry', 'header/pageFontMenu'],
+  'header/pageChrome.ts':                  ['config/blockRegistry', 'canvasVersionHistoryPanel', 'export/pdfExportDialog', 'config/fontRegistry', 'header/pageFontMenu', 'header/titleEnter'],
   'canvasSidebarKeyboardMove.ts':          ['canvasTypes'],  // Ctrl+Shift+arrows in the page tree, split out of canvasSidebar
   // The page menu's Font section, split out of pageChrome.
   'header/pageFontMenu.ts':                ['config/blockRegistry', 'config/fontRegistry', 'canvasTypes'],
@@ -245,6 +245,7 @@ const GATE_RULES: Record<string, string[]> = {
   'database/cellRender.ts':                ['database/databaseTypes', 'database/cellValues'],  // a cell's value, read-only, for every type
   'database/databaseHeader.ts':            ['config/iconRegistry', 'menus/coverMenu', 'menus/canvasMenuRegistry'],  // cover, icon, title, description, the database menu
   'database/databaseMeta.ts':              ['database/databaseDataService'],  // description, lock and settings of a database
+  'header/titleEnter.ts':                  [],  // Enter in the title: the caret goes to the page's first line (no canvas imports)
   'database/rowSections.ts':               ['database/databaseDataService', 'database/databaseMeta', 'database/databaseCommands'],  // the sections a database shows on every row's page
   'database/rowCompute.ts':                ['database/databaseTypes', 'properties/propertyTypes'],  // computed values of a row (pure)
   'database/uniqueIds.ts':                 ['database/databaseDataService', 'database/databaseTypes'],  // the ID property's numbers

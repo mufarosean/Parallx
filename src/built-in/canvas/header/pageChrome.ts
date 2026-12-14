@@ -17,7 +17,7 @@ import { tiptapJsonToMarkdown } from '../markdownExport.js';
 import { createIconElement, resolvePageIcon, svgIcon, renderPageIconHtml, COVER_GALLERY } from '../config/blockRegistry.js';
 import { showVersionHistoryPanel } from '../canvasVersionHistoryPanel.js';
 import { pageFontCss } from '../config/fontRegistry.js';
-import { fontMenuItems } from './pageFontMenu.js';
+import { fontMenuItems } from './pageFontMenu.js'; import { focusPageStart } from './titleEnter.js';
 import type { IExtensionMenuHandle, IExtensionMenuItem } from '../../../ui/contextMenu.js';
 import { createMenu, declareControl, showUndoToast } from '../../../ui/kit.js';
 import { formatRelativeTime } from '../../../ui/relativeTime.js';
@@ -561,7 +561,7 @@ export class PageChromeController {
     this._titleEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        this._host.editor?.commands.focus('start');
+        focusPageStart(this._host.editor);
       }
     });
 

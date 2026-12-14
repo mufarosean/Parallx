@@ -7,6 +7,7 @@
 // needed. Then the Planner's Agenda and Worksheets' Practice Problems, each
 // against fake data. (Atelier's gallery queries: moEmbedQueries.test.ts.)
 
+import { focusPageStart } from '../../src/built-in/canvas/header/titleEnter';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { common, createLowlight } from 'lowlight';
@@ -394,6 +395,30 @@ describe('a tool block in a page', () => {
       expect(watched).toContain(wrapper);
       expect(watched).toContain(ed.view.dom);
     } finally { delete (globalThis as any).ResizeObserver; }
+  });
+
+  it('Enter in the title of a page that starts with a block: an empty line is made above it for the caret, so a key typed does not replace the block', () => {
+    const { reg } = fakeBlock({ settings: undefined, sizable: true });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode]);
+    // The page's own last line (added after any block) is not counted: what leads the page is.
+    const lead = (e: Editor): string[] => e.getJSON().content!.slice(0, 2).map((n) => n.type!);
+    expect(lead(ed)[0]).toBe('toolBlock');
+    focusPageStart(ed);
+    expect(lead(ed)).toEqual(['paragraph', 'toolBlock']);
+    const size = ed.getJSON().content!.length;
+    expect([ed.state.selection.empty, ed.state.selection.$from.parent.type.name, ed.state.selection.from]).toEqual([true, 'paragraph', 1]);
+    ed.commands.insertContent('a');
+    expect(lead(ed)).toEqual(['paragraph', 'toolBlock']);
+    expect(ed.getJSON().content![0].content).toEqual([{ type: 'text', text: 'a' }]);
+    // Again: the page now starts with a line, so nothing more is added.
+    focusPageStart(ed);
+    expect(ed.getJSON().content!.length).toBe(size);
+    // A page that cannot be changed gets no line.
+    const locked = mount([acmeNode]);
+    locked.setEditable(false);
+    focusPageStart(locked);
+    expect(lead(locked)[0]).toBe('toolBlock');
   });
 
   it('a filled block is laid out again when the page around it changes, and no longer once it is released', async () => {
