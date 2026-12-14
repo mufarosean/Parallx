@@ -1509,6 +1509,8 @@ api.ui.createBlock(legend, 'span', { className: 'px-stacked-bar-key', attrs: { '
 api.ui.createNumberField(row, { label: 'Minutes for Read pages 1 to 18', value: 45, min: 0, max: 600, step: 5, unit: 'min', onChange: (n) => save(n) });   // → { element, input, value, focus(), dispose() }
 // A button with a figure after its words; `figureLabel` is the figure in full for a screen reader.
 api.ui.createFigureButton(row, { label: 'Guide', icon: 'book-open', size: 'sm', figure: 'p. 11 of 31', figureLabel: 'page 11 of 31', command: 'myExt.openGuide' });   // → { element, setFigure(figure, figureLabel?) }
+// The bottom edge of a panel whose height the person sets: drag it (mouse, finger, pen) or step it with the arrow keys.
+api.ui.createSizeEdge(panel, { id: 'myExt.notesHeight', label: 'Notes height', min: 120, max: 900, value: () => panel.offsetHeight, onPreview: (h) => { panel.style.height = `${h}px`; }, onChange: (h) => save(h) });   // → { element, refresh(), dispose() }
 // A week of days, one pressed (aria-pressed); Left/Right/Home/End move along it. `label` is the whole day in words.
 api.ui.createDayStrip(host, { id: 'myExt.week', label: 'Days of this week', value: today, onChange: (date) => show(date), days: [
   { value: '2026-12-05', name: 'Sat', figure: '3 h', sub: 'Mack', progress: 0.3, today: true, label: 'Saturday 5 December, today, 3 h, Mack' },

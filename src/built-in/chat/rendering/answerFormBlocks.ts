@@ -36,6 +36,9 @@ const PAGE_CONTEXT: AnswerFormContext = { renderInline: (md) => renderInlineBasi
 
 type CoreBlock = keyof typeof CORE_FORM_BLOCKS;
 
+/** On a page an app is as tall as its content up to this (px); past it the content scrolls inside. */
+const MINI_APP_PAGE_MAX_HEIGHT = 10000;
+
 const BLOCKS: Readonly<Record<CoreBlock, { label: string; description: string; icon: string; sample: string }>> = {
   chart: {
     label: 'Chart',
@@ -77,6 +80,8 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
     description: meta.description,
     icon: meta.icon,
     defaultConfig: { src: meta.sample, info: '' },
+    // An app is sized on each page: as tall as its content, or a height he set; the page's width or the text column's.
+    ...(name === 'app' ? { sizable: true } : {}),
     readable: (config) => `\`\`\`${name}\n${String(config.src ?? '')}\n\`\`\``,
     render(body, ctx) {
       let editing = false;
@@ -140,6 +145,7 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
             hydrateAnswerForms(body, {
               onSourceChange: ctx.editable ? (next) => { keptByTyping = next; ctx.setConfig({ src: next }); } : undefined,
               appState,
+              appMaxHeight: name === 'app' ? MINI_APP_PAGE_MAX_HEIGHT : undefined,
               appData: data ? createMiniAppData(data, () => readBinding(ctx.config), parseMiniApp(src)?.data ?? null) : undefined,
             });
           }

@@ -16,6 +16,9 @@ import {
   getContributedBlock, onDidChangeContributedBlocks,
   type CanvasBlockAction, type CanvasBlockHandle, type ContributedCanvasBlock,
 } from '../../../api/bridges/canvasBlocksBridge.js';
+import './toolBlock.css';
+import { createSizeEdge } from '../../../ui/sizeEdge.js';
+import { registerKeyboardResize } from '../../../ui/keyboardResize.js';
 import { openBlockPopover, popoverRow, selectControl, textControl, blockEditButton, setBlockAttrs, focusBlock } from './liveBlock.js';
 
 export const TOOL_BLOCK = 'toolBlock';
@@ -23,6 +26,17 @@ export const TOOL_BLOCK = 'toolBlock';
 function parseConfig(raw: string | null): Record<string, unknown> {
   if (!raw) return {};
   try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+}
+
+/** The least and most a sizable block's body can be set to, and one arrow key's step (px). */
+export const BLOCK_HEIGHT_MIN = 120;
+export const BLOCK_HEIGHT_MAX = 10000;
+const BLOCK_HEIGHT_STEP = 16;
+
+/** A kept height within the limits, or null (as tall as its content). */
+function keptHeight(raw: unknown): number | null {
+  const n = Math.round(Number(raw));
+  return raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) && n > 0 ? Math.min(BLOCK_HEIGHT_MAX, Math.max(BLOCK_HEIGHT_MIN, n)) : null;
 }
 
 /** The note a block shows while its tool is not running. */
@@ -72,6 +86,17 @@ export const ToolBlock = Node.create({
         parseHTML: (el: HTMLElement) => el.getAttribute('data-from') ?? '',
         renderHTML: (a: Record<string, unknown>) => ({ 'data-from': String(a.from ?? '') }),
       },
+      // A sizable block's own size on this page: a height he set (none: as tall as its content), and the page's full width.
+      height: {
+        default: null,
+        parseHTML: (el: HTMLElement) => keptHeight(el.getAttribute('data-height')),
+        renderHTML: (a: Record<string, unknown>) => (keptHeight(a.height) === null ? {} : { 'data-height': String(keptHeight(a.height)) }),
+      },
+      wide: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-wide') === 'true',
+        renderHTML: (a: Record<string, unknown>) => (a.wide === true ? { 'data-wide': 'true' } : {}),
+      },
     };
   },
 
@@ -108,6 +133,9 @@ export const ToolBlock = Node.create({
         dom.setAttribute('data-block-type', String(current.attrs.blockType ?? ''));
         dom.setAttribute('data-config', JSON.stringify(current.attrs.config ?? {}));
         dom.setAttribute('data-from', String(current.attrs.from ?? ''));
+        const h = keptHeight(current.attrs.height);
+        if (h === null) dom.removeAttribute('data-height'); else dom.setAttribute('data-height', String(h));
+        if (current.attrs.wide === true) dom.setAttribute('data-wide', 'true'); else dom.removeAttribute('data-wide');
       };
 
       const note = (text: string): void => {
@@ -121,7 +149,12 @@ export const ToolBlock = Node.create({
       // A button named as before stays the same element: the focus on it, or a
       // dialog waiting to give the focus back to it, is not lost when a block redraws its bar.
       const shown = new Map<string, { button: HTMLElement; run: () => void }>();
-      const setActions = (list: readonly CanvasBlockAction[]): void => {
+      // The tool's buttons, then the canvas's own for a sizable block (Fit Content while a height is kept, Full Width).
+      let toolActions: readonly CanvasBlockAction[] = [];
+      let sizeActions: readonly CanvasBlockAction[] = [];
+      const setActions = (mine: readonly CanvasBlockAction[]): void => { toolActions = mine; drawActions(); };
+      const drawActions = (): void => {
+        const list = [...toolActions, ...sizeActions];
         const same = list.length === shown.size && list.every((a, i) => [...shown.keys()][i] === a.label);
         if (!same) {
           const had = [...shown.entries()].find(([, v]) => v.button === document.activeElement)?.[0];
@@ -137,7 +170,13 @@ export const ToolBlock = Node.create({
           }
           if (had) shown.get(had)?.button.focus();
         }
-        for (const a of list) { const entry = shown.get(a.label); if (entry) entry.run = a.run; }
+        for (const a of list) {
+          const entry = shown.get(a.label);
+          if (!entry) continue;
+          entry.run = a.run;
+          // A toggle says which way it is.
+          if (a.pressed === undefined) entry.button.removeAttribute('aria-pressed'); else entry.button.setAttribute('aria-pressed', String(a.pressed));
+        }
       };
 
       const unmount = (): void => {
@@ -182,9 +221,77 @@ export const ToolBlock = Node.create({
         }
       };
 
+      // Its height on screen; before it is laid out, the height kept for it.
+      // Its height on screen; before it is laid out, the height kept for it.
+      const bodyHeight = (): number => Math.round(body.getBoundingClientRect().height) || keptHeight(current.attrs.height) || 0;
+      const setHeight = (h: number | null): void => { if (editor.isEditable) setBlockAttrs(editor, getPos, { height: h }, { ownStep: true }); };
+      const sizable = (): boolean => !!mounted?.entry?.registration.sizable;
+      // The bottom edge of a sizable block (its tool says so): dragged or stepped to a height that is kept.
+      const edge = createSizeEdge(dom, {
+        label: 'Block height', min: BLOCK_HEIGHT_MIN, max: BLOCK_HEIGHT_MAX, step: BLOCK_HEIGHT_STEP,
+        value: bodyHeight,
+        enabled: () => sizable() && editor.isEditable,
+        // A frame inside the body would take the pointer's moves: the body is out of its way while the edge is dragged (canvas.css).
+        onPreview: (h) => { dom.classList.add('canvas-toolblock--sized'); body.style.height = `${h}px`; },
+        onChange: (h) => setHeight(h),
+        onDragEnd: () => applySize(),
+      });
+      const size = edge.element;
+      size.classList.add('canvas-toolblock__size');
+      // As wide as the page's content area, not the text column: only for a block that sits in the page itself (not in a column).
+      let widthWatch: ResizeObserver | null = null;
+      const layoutWide = (): void => {
+        // The block's parent is the page itself once it is on screen (in a column it is the column).
+        const root = dom.parentElement?.classList.contains('ProseMirror') ? dom.parentElement : null;
+        const wrapper = current.attrs.wide === true && sizable() && root ? root.closest<HTMLElement>('.canvas-editor-wrapper') : null;
+        if (!wrapper || !root) { dom.style.width = ''; dom.style.marginLeft = ''; return; }
+        const cs = getComputedStyle(root);
+        const pad = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
+        const column = root.clientWidth - pad;
+        const room = wrapper.clientWidth - pad;
+        if (room > column + 1) { dom.style.width = `${room}px`; dom.style.marginLeft = `${-(room - column) / 2}px`; }
+        else { dom.style.width = ''; dom.style.marginLeft = ''; }
+      };
+      function applySize(): void {
+        const can = sizable();
+        const kept = can ? keptHeight(current.attrs.height) : null;
+        const isWide = can && current.attrs.wide === true;
+        size.hidden = !can;
+        sizeActions = can && editor.isEditable ? [
+          // Fit Content goes with the height: the focus it had moves to the edge the height was set by.
+          ...(kept !== null ? [{ label: 'Fit Content', run: () => { const had = shown.get('Fit Content')?.button === document.activeElement; setHeight(null); if (had) size.focus(); } }] : []),
+          { label: 'Full Width', pressed: isWide, run: () => { if (editor.isEditable) setBlockAttrs(editor, getPos, { wide: current.attrs.wide !== true }); } },
+        ] : [];
+        drawActions();
+        dom.classList.toggle('canvas-toolblock--sized', kept !== null);
+        dom.classList.toggle('canvas-toolblock--wide', isWide);
+        body.style.height = kept === null ? '' : `${kept}px`;
+        edge.refresh();
+        const wrapper = isWide ? dom.closest<HTMLElement>('.canvas-editor-wrapper') : null;
+        if (wrapper && !widthWatch && typeof ResizeObserver !== 'undefined') { widthWatch = new ResizeObserver(layoutWide); widthWatch.observe(wrapper); }
+        if (!wrapper && widthWatch) { widthWatch.disconnect(); widthWatch = null; }
+        layoutWide();
+      }
+
       stamp();
       mount();
-      const sub = onDidChangeContributedBlocks(() => mount());
+      applySize();
+      // In a page still being put on screen the block has no parent yet: its width is set once it has.
+      let waits = 0;
+      const whenPlaced = (): void => {
+        if (dom.isConnected) { applySize(); return; }
+        if (++waits < 30 && typeof requestAnimationFrame === 'function') requestAnimationFrame(whenPlaced);
+      };
+      if (current.attrs.wide === true && typeof requestAnimationFrame === 'function') requestAnimationFrame(whenPlaced);
+      const sub = onDidChangeContributedBlocks(() => { mount(); applySize(); });
+
+      const keyResize = registerKeyboardResize(dom, { axis: 'height', resize: (d) => {
+        if (!sizable() || !editor.isEditable) return undefined;
+        const now = bodyHeight(), next = Math.min(BLOCK_HEIGHT_MAX, Math.max(BLOCK_HEIGHT_MIN, now + d));
+        if (next === now) return false;
+        setHeight(next);
+        return true;
+      } });
 
       edit.addEventListener('click', () => {
         const reg = mounted?.entry.registration;
@@ -227,7 +334,8 @@ export const ToolBlock = Node.create({
           const before = current;
           current = updated;
           stamp();
-          if (updated.attrs.blockType !== before.attrs.blockType) { mount(); return true; }
+          applySize();
+          if (updated.attrs.blockType !== before.attrs.blockType) { mount(); applySize(); return true; }
           if (JSON.stringify(updated.attrs.config) !== JSON.stringify(before.attrs.config) && mounted) {
             if (mounted.handle?.update) {
               try { mounted.handle.update(config()); } catch (err) { console.error('[Canvas] Block update failed:', err); }
@@ -238,10 +346,10 @@ export const ToolBlock = Node.create({
         // The tool's content is its own: keys, clicks and fields inside stay there.
         stopEvent: (e: Event) => {
           const t = e.target as HTMLElement | null;
-          return !!t && (body.contains(t) || !!t.closest?.('button'));
+          return !!t && (body.contains(t) || size.contains(t) || !!t.closest?.('button'));
         },
         ignoreMutation: () => true,
-        destroy() { sub.dispose(); unmount(); },
+        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); unmount(); },
       };
     };
   },

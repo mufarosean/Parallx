@@ -1063,6 +1063,27 @@ export namespace ui {
     readonly onChange?: (value: string) => void;
   }): DayStrip;
 
+  export interface SizeEdge { readonly element: HTMLElement; refresh(): void; dispose(): void; }
+  /**
+   * The bottom edge of something whose height the person sets: a separator in the Tab order, dragged with a mouse,
+   * a finger or a pen, or stepped with ArrowDown and ArrowUp (Home and End: the least and the most). `container`
+   * is positioned; the edge lies across its bottom border. `onPreview` is each height a drag passes, `onChange`
+   * the one to keep. While dragged, `surface` (default: the container) has the class `px-size-edge-dragging`.
+   */
+  export function createSizeEdge(container: HTMLElement | null, options: {
+    readonly id?: string | null;
+    readonly label: string;
+    readonly min: number;
+    readonly max: number;
+    readonly step?: number;
+    readonly value: () => number;
+    readonly enabled?: () => boolean;
+    readonly onPreview?: (height: number) => void;
+    readonly onChange: (height: number) => void;
+    readonly onDragEnd?: () => void;
+    readonly surface?: HTMLElement;
+  }): SizeEdge;
+
   export interface FigureButton { readonly element: HTMLButtonElement; setFigure(figure: string, figureLabel?: string): void; }
   /** A button with a figure after its words ("Guide  p. 11 of 31"), led by an icon. `figureLabel` is the figure in full, for a screen reader. */
   export function createFigureButton(container: HTMLElement | null, options: ButtonOptions & { readonly icon: string; readonly figure?: string; readonly figureLabel?: string }): FigureButton;
@@ -2466,7 +2487,8 @@ export namespace canvas {
      */
     setConfig(patch: Record<string, unknown>, options?: { undoable?: boolean }): void;
     setTitle(text: string): void;
-    setActions(actions: readonly { label: string; run(): void }[]): void;
+    /** Buttons in the block's bar. `pressed` makes one a toggle that says which way it is (aria-pressed). */
+    setActions(actions: readonly { label: string; run(): void; pressed?: boolean }[]): void;
     showNote(text: string): void;
   }
   interface BlockRegistration {
@@ -2478,6 +2500,13 @@ export namespace canvas {
     readonly aliases?: readonly string[];
     readonly icon: string;
     readonly defaultConfig: Readonly<Record<string, unknown>>;
+    /**
+     * The person can size the block on each page: drag its bottom edge (or the arrow keys on it) to a height that is
+     * kept, Fit Content to go back to as tall as its content, Full Width for the page's whole width. The canvas keeps
+     * both with the block and sizes `body`; while a height is kept the block has the class `canvas-toolblock--sized`,
+     * so make what you draw fill `body` then (height: 100%, scrolling inside).
+     */
+    readonly sizable?: boolean;
     readonly settings?: { readonly title: string; readonly fields: Readonly<Record<string, BlockField>> };
     render(body: HTMLElement, ctx: BlockContext): { update?(config: Readonly<Record<string, unknown>>): void; dispose?(): void } | void;
     readable?(config: Readonly<Record<string, unknown>>): string;

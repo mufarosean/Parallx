@@ -36,6 +36,7 @@ const NOT_COUNTED = [
   'src/ui/dateTimeField.ts', 'src/ui/undoToast.ts', 'src/ui/link.ts',
   'src/ui/toolbar.ts', // the kit's toolbar (2026-11-26): a row's container, separators and spacer; its controls are kit buttons
   'src/ui/dayStrip.ts', // the kit's day strip (2026-12-05): it makes its own day buttons, as choiceGrid does
+  'src/ui/sizeEdge.ts', // the kit's size edge (2026-12-14): the separator one drags or steps to set a height
   'src/ui/externalLinks.ts', // the window's link guard, not a control
 ];
 

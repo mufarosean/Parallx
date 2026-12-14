@@ -65,6 +65,7 @@ import { createNumberField as kitCreateNumberField, type IKitNumberFieldOptions 
 import { showDialog as kitShowDialog, type IKitDialogOptions } from '../../ui/dialog.js';
 import { makeReorderable as kitMakeReorderable, type IKitReorderOptions } from '../../ui/reorder.js';
 import { createDayStrip as kitCreateDayStrip, type IKitDayStripOptions } from '../../ui/dayStrip.js';
+import { createSizeEdge as kitCreateSizeEdge, type IKitSizeEdgeOptions } from '../../ui/sizeEdge.js';
 import { createFigureButton as kitCreateFigureButton, type IKitFigureButtonOptions } from '../../ui/figureButton.js';
 
 /** What `api.ui` is: the object `createUiApi` builds, typed once here. */
@@ -170,6 +171,7 @@ export function createUiApi() {
     makeReorderable: (list: HTMLElement, options: IKitReorderOptions) => kitMakeReorderable(list, options),
     createDayStrip: (container: HTMLElement | null, options: IKitDayStripOptions) => kitCreateDayStrip(container, options),
     createFigureButton: (container: HTMLElement | null, options: IKitFigureButtonOptions) => kitCreateFigureButton(container, options),
+    createSizeEdge: (container: HTMLElement | null, options: IKitSizeEdgeOptions) => kitCreateSizeEdge(container, options),
     createSlider: (container: HTMLElement | null, options: IKitSliderOptions) => kitCreateSlider(container, options),
     createTabs: (container: HTMLElement | null, options: IKitTabsOptions) => kitCreateTabs(container, options),
     createMenu: (anchor: ExtensionMenuAnchor, options: Parameters<typeof kitCreateMenu>[1]) => kitCreateMenu(anchor, options),

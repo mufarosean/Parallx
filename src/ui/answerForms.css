@@ -342,6 +342,12 @@
   background: var(--px-bg);
 }
 
+/* On a page, at a height he set (the canvas's canvas-toolblock--sized): the app fills it and scrolls inside its frame. */
+.canvas-toolblock--sized > .canvas-toolblock__body > .px-af-host[data-af-form="app"] { height: 100%; }
+.canvas-toolblock--sized > .canvas-toolblock__body .px-af-app { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
+.canvas-toolblock--sized > .canvas-toolblock__body .px-af-app__stage { flex: 1; min-height: 0; }
+.canvas-toolblock--sized > .canvas-toolblock__body .px-af-app__frame { height: 100% !important; }
+
 .px-af-app__actions {
   display: flex;
   flex-wrap: wrap;

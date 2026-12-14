@@ -287,6 +287,53 @@ describe('a tool block in a page', () => {
     expect(ran).toEqual(['third']);
   });
 
+  it('a sizable block has an edge that sets a kept height by the arrow keys, Fit Content while one is kept, and Full Width; another block has none', () => {
+    const { reg } = fakeBlock({ settings: undefined, sizable: true });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode, { type: 'paragraph' }]);
+    const attrs = (): any => (ed.getJSON().content![0] as any).attrs;
+    const edge = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock [role="separator"]')!;
+    const button = (label: string): HTMLButtonElement | undefined => [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === label);
+    expect([edge.hidden, edge.getAttribute('aria-orientation'), edge.getAttribute('aria-label'), edge.tabIndex]).toEqual([false, 'horizontal', 'Block height', 0]);
+    expect([!!button('Fit Content'), button('Full Width')!.getAttribute('aria-pressed')]).toEqual([false, 'false']);
+    const press = (k: string) => edge.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    // Nothing is laid out here, so the first step lands on the least height.
+    press('ArrowDown');
+    expect(attrs().height).toBe(120);
+    press('ArrowDown'); press('ArrowDown'); press('ArrowUp');
+    expect(attrs().height).toBe(136);
+    expect([edge.getAttribute('aria-valuenow'), edge.getAttribute('aria-valuemin'), edge.getAttribute('aria-valuemax')]).toEqual(['136', '120', '10000']);
+    expect(ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock__body')!.style.height).toBe('136px');
+    expect(!!button('Fit Content')).toBe(true);
+    // One step of his undo each.
+    ed.commands.undo();
+    expect(attrs().height).toBe(152);
+    button('Fit Content')!.click();
+    expect(attrs().height).toBeNull();
+    expect(ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock__body')!.style.height).toBe('');
+    expect(!!button('Fit Content')).toBe(false);
+    button('Full Width')!.click();
+    expect([attrs().wide, button('Full Width')!.getAttribute('aria-pressed')]).toEqual([true, 'true']);
+    button('Full Width')!.click();
+    expect(attrs().wide).toBe(false);
+    // A page that cannot be changed: the keys and the buttons do nothing.
+    ed.setEditable(false);
+    press('ArrowDown'); button('Full Width')!.click();
+    expect([attrs().height, attrs().wide]).toEqual([null, false]);
+  });
+
+  it('a block whose tool did not say it is sizable has no edge and no size buttons, and keeps a size it was given', () => {
+    const { reg } = fakeBlock({ settings: undefined });
+    bridge().registerBlock(reg);
+    const ed = mount([{ ...acmeNode, attrs: { ...acmeNode.attrs, height: 300, wide: true } }]);
+    const dom = ed.view.dom;
+    expect(dom.querySelector<HTMLElement>('.canvas-toolblock [role="separator"]')!.hidden).toBe(true);
+    expect([...dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].filter((b) => !b.hidden).map((b) => b.textContent)).toEqual(['Open Acme']);
+    expect(dom.querySelector('.canvas-toolblock')!.textContent).not.toMatch(/Fit Content|Full Width/);
+    expect(dom.querySelector<HTMLElement>('.canvas-toolblock__body')!.style.height).toBe('');
+    expect((ed.getJSON().content![0] as any).attrs).toMatchObject({ height: 300, wide: true });
+  });
+
   it('what a block keeps for itself (undoable: false) is stored in the page and is no step of his undo', () => {
     let ctxOf: any = null;
     const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; return { update() {} }; } });

@@ -80,7 +80,7 @@ let _connector: MiniAppConnector | null = null;
 export function setMiniAppConnector(connector: MiniAppConnector | null): void { _connector = connector; }
 
 /** The jailed frame for an app, seated in `stage`: sized by what it reports, or filling it (a tab, a widget). */
-export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean; state?: FrameStateStore; data?: FrameDataSource } = {}): void {
+export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean; state?: FrameStateStore; data?: FrameDataSource; maxHeight?: number } = {}): void {
   const { frame, revoke } = createSandboxFrame(app.html, stage.ownerDocument, {
     scheme: hostColorScheme(stage.ownerDocument), reportHeight: !opts.fill, followTheme: true, appStyle: true, connect: true,
     className: 'px-af-app__frame', title: app.title,
@@ -89,7 +89,7 @@ export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: bo
   // The document is parsed once loaded; the URL is no longer needed.
   frame.addEventListener('load', revoke, { once: true });
   stage.replaceChildren(frame);
-  if (!opts.fill) watchFrameHeight(frame);
+  if (!opts.fill) watchFrameHeight(frame, 120, opts.maxHeight ?? 900);
   followHostTheme(frame);
   const id = miniAppId(app.html);
   connectFrame(frame, (tool, args) => (_connector
@@ -125,7 +125,7 @@ function hydrateApp(root: HTMLElement, h: AnswerFormHydration): void {
   const app = parseMiniApp(h.src);
   const stage = root.querySelector<HTMLElement>('.px-af-app__stage');
   if (!app || !stage) return;
-  mountMiniApp(stage, app, { state: h.appState, data: h.appData });
+  mountMiniApp(stage, app, { state: h.appState, data: h.appData, maxHeight: h.appMaxHeight });
   stage.style.minHeight = '';
   const open = root.querySelector<HTMLElement>('.px-af-app__open');
   const pin = root.querySelector<HTMLElement>('.px-af-app__pin');

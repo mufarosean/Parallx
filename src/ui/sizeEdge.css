@@ -1,0 +1,9 @@
+/* The kit's size edge (sizeEdge.ts): the bottom edge of something whose height the person sets.
+   Its container is positioned; the edge lies across the container's bottom border. */
+.px-size-edge { position: absolute; left: var(--px-space-4); right: var(--px-space-4); bottom: -4px; height: 8px; cursor: ns-resize; border-radius: var(--px-radius-sm); }
+.px-size-edge[hidden] { display: none; }
+.px-size-edge::after { content: ''; position: absolute; left: 50%; top: 2px; width: 40px; height: 4px; margin-left: -20px; border-radius: var(--px-radius-sm); background: var(--px-border-strong); opacity: 0; transition: opacity var(--px-dur-fast) var(--px-ease); }
+:hover > .px-size-edge::after, :focus-within > .px-size-edge::after, [data-input-modality="touch"] .px-size-edge::after, .px-size-edge-dragging > .px-size-edge::after { opacity: 1; }
+.px-size-edge:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
+.px-size-edge:focus-visible::after { background: var(--px-accent); opacity: 1; }
+.px-size-edge-dragging { user-select: none; }

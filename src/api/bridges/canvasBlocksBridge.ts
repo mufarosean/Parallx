@@ -33,6 +33,8 @@ export interface CanvasBlockField {
 
 export interface CanvasBlockAction {
   readonly label: string;
+  /** A toggle: which way it is now (aria-pressed). Left out, an ordinary button. */
+  readonly pressed?: boolean;
   run(): void;
 }
 
@@ -70,6 +72,14 @@ export interface CanvasBlockRegistration {
   /** An icon registry id. */
   readonly icon: string;
   readonly defaultConfig: Readonly<Record<string, unknown>>;
+  /**
+   * He can size the block on each page: drag its bottom edge (or the arrow
+   * keys on it) to a height that is kept, Fit Content to go back to as tall
+   * as its content, Full Width for the page's whole width. The canvas keeps
+   * both with the block and sizes the body; while a height is kept the block
+   * has the class `canvas-toolblock--sized` and what the tool drew fills the body.
+   */
+  readonly sizable?: boolean;
   /** The Edit… menu; no Edit… button when absent. */
   readonly settings?: { readonly title: string; readonly fields: Readonly<Record<string, CanvasBlockField>> };
   /** Draw the block into `body`. */
