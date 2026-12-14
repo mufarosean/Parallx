@@ -77,3 +77,73 @@ ledger), not only a canvas database.
 
 Unknown: the developer pages; how Notion's AI-built path looks in use; how
 a Mini-App behaves on reload (to be run before piece 1 is sized).
+
+## His go (2026-12-14)
+
+"let's execute all pieces in this session": go on pieces 1 to 6, in order.
+
+## Piece 1 shipped: a Mini-App keeps what it holds (2026-12-14)
+
+Probe `tests/probes/mini-app-state-acceptance.mjs` (`4029d646`) before the
+build (`5d07034b`); review fixes `0afb7f2b`.
+
+- What it does: inside its frame an app has `await parallx.state.get()`
+  (null at first) and `await parallx.state.set(value)`. On a page the
+  value is kept with the block (`config.state`): each placement its own,
+  a copy starts with the original's and goes its own way, up to 32 KB of
+  JSON text. Saving does not start the app again. In a chat answer, an
+  Open In Tab tab or a dashboard widget it lasts while the app is open.
+  The `build-mini-app` skill and the form's hint tell the model.
+  `setConfig` of any tool block gained `{ undoable: false }`
+  (`parallx.d.ts`).
+- Checked:
+  - Acceptance probe: 10 of 13 lines failed on the app before, 0 after,
+    and 0 again after the fixes.
+  - `npm run check:all` on the final code: typecheck, 828 test files
+    passed and 3 skipped, 10,721 tests passed and 18 skipped, build. New
+    unit tests: one for the frame's channel, one for a block's own keep
+    not being an undo step; both seen failing without the fixes.
+  - Real app, hidden (one-off runs, scripts not in the repo): duplicate,
+    move by keys and by drag, a copy inside columns, a theme switch (no
+    restart), 200 saves in 340 ms, the limit to the character, a tab, a
+    widget and a seeded chat answer (in memory), a page locked in the
+    session (save refused with words, read still works).
+  - Reviews: bugs (five findings), house rules (two), the real-app run
+    (three fails), then the skeptic on all of them.
+- Fixed from the review, and seen in the real app after (18 checks, 0
+  failed):
+  - Every save was a step of the page's undo: Ctrl+Z took back the app's
+    value without the app showing it, and a run of saves put his typing
+    out of reach. A block's own keep is no undo step now; an unchanged
+    value writes nothing.
+  - A value posted by hand past `parallx.state` could be something other
+    than plain data and pass the limit. It is kept as the JSON it is
+    measured as.
+  - The limit was 256 KB; the page's Markdown export and the chat's read
+    of the page carry the block whole, so it is 32 KB until piece 6.
+  - A value changed from outside the running app (the page's other pane,
+    a version restored) starts the app again with what is stored.
+- Reported and left:
+  - A locked page closed and reopened takes a save: the lock's class is
+    set but the editor is not made read-only on open
+    (`canvasEditorProvider.ts`, `applyPageSettings` runs before the editor
+    exists). Older than this piece; a lock bug of its own, not looked
+    into further.
+  - Edit Source to a different app leaves the old app's value for the new
+    one (kept on purpose: fixing an app must not wipe what it holds; the
+    skill tells the model to fill in what is missing). Undo of a source
+    change takes the value back to what it was at that edit.
+  - A save made while an AI write is streaming into the same page is in
+    the page but not written until the next change.
+  - The limit counts characters, not bytes. A trashed page opened by its
+    id takes a save.
+  - Markdown export and `canvas_read_page` carry the kept value inside
+    the block's comment (by design: it is how a block survives a
+    rewrite). Piece 6.
+  - Seen, not this piece's: Ctrl+D on a selected app block does nothing
+    though the menu lists it; Ctrl+Z on a page just reopened empties it;
+    Ctrl+Shift+Z with nothing to redo undoes. A first mouse click on a
+    new frame went to the page, not the app, in the hidden window (the
+    probe clicks again); not known whether it happens on his screen.
+- Not run: his machine; a live model writing an app that uses
+  `parallx.state`; the Chat tool off (it cannot be turned off).
