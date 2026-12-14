@@ -3124,8 +3124,10 @@ committed before the build (`7610d7a7`); review fixes `32ef41aa` and the
 commit after it.
 
 - Decided without him, his to overrule: "beyond papers" was built as the
-  plan (its tasks). Questions are not exported: they already live in his
-  own Questions database. Days, phases and breaks are not exported.
+  plan (its tasks). Questions are not exported: those that came from his
+  Questions database already live there, but questions from other sources
+  (materials, banks) and Study's results on any question are in Study
+  only. Days, phases and breaks are not exported either.
 - What it does: a subject with a plan gets a second database,
   "‹Subject› Plan", a row a task of the plan Study shows for it: the
   task's title, Day (a date), Paper, Kind, Minutes, Done, and Study's
@@ -3142,9 +3144,11 @@ commit after it.
   - `npm run check:all` on the final code: typecheck, 828 test files
     passed and 3 skipped, 10,719 tests passed and 18 skipped, build.
     New unit tests: three for `stTaskExportPlan`, two in
-    `studyPapersRecord.test.ts`; the tests of each fix were seen failing
+    `studyPapersRecord.test.ts` (the task-rows fix added lines to one of
+    them, not a test of its own); each fix's test was seen failing
     without it.
-  - Real app, hidden: Export from Papers' More Actions by mouse; a task
+  - Real app, hidden (one-off runs; their scripts are not in the repo):
+    Export from Papers' More Actions by mouse; a task
     ticked, moved to tomorrow, removed and added on Home, then Export
     Again ("1 added, 3 changed"); the open database tab shows the change
     without a relaunch; a double click on Export Again; Open Plan Database
@@ -3153,8 +3157,9 @@ commit after it.
     paper, a 330-character title, 12.6 minutes, an unknown kind); two
     same-titled tasks on one day; 200 and 600 tasks; Study off and on; a
     relaunch between exports.
-  - Reviews: bugs, house rules, the real-app run, then the skeptic on all
-    thirteen findings. It said two matter; both are fixed.
+  - Reviews: bugs (four findings), house rules (two), the real-app run
+    (seven), then the skeptic on all thirteen. It said two matter; both
+    are fixed.
 - Fixed from the review:
   - The plan database was offered in a paper's Attach Notes Page… picker.
     It is Study's own now, like the papers database; and its task rows
@@ -3162,8 +3167,8 @@ commit after it.
   - A first export of 600 tasks kept the dialog open 21 to 33 s with
     nothing showing. The button now reads "Exporting…" and cannot be
     pressed, and the dialog is marked busy (seen: 18 s for 600, then the
-    message). The time itself is the canvas making a page a row; not
-    changed.
+    message). The time is believed to be the canvas making a page a row
+    (read from the code, not measured); not changed.
 - Reported and left (the skeptic: confirmed or plausible, none matters):
   - He deletes or clears the Task ID column: Export Again adds every task
     a second time, and the old rows are no longer Study's (reproduced: 6
@@ -3193,5 +3198,6 @@ commit after it.
 - Not run: his machine and his real plan's size (timings are the cloud
   container's); Day changed with the date picker (set by SQL); Undo of a
   removed task then Export Again; Export with no subject id from the
-  palette; the last fix (task rows out of the picker) in the real app:
-  it has its unit test only.
+  palette; the attach picker on a large plan. The last fix (task rows out
+  of the picker) was seen in the real app on a one-task plan: the plan
+  database and its row gone, a page of his own still offered.
