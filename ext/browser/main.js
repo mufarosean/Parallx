@@ -1176,7 +1176,7 @@ function createPagePane(container, input, opts = {}) {
   function printPage() { if (pane.hasView && isWebUrl(pane.url)) V('print', pane.tabId).catch(() => {}); }
   function saveFailed(err) { _api.window.showErrorMessage('Could not save: ' + (err && err.message || err)); }
   function savePage() { if (pane.hasView && isWebUrl(pane.url)) V('savePage', pane.tabId).catch(saveFailed); }
-  function saveAs(url) { if (pane.hasView) V('saveAs', pane.tabId, url).catch(saveFailed); }
+  function saveAs(url, kind) { if (pane.hasView) V('saveAs', pane.tabId, url, kind).catch(saveFailed); }
   function viewSource() { if (isWebUrl(pane.url)) openTab(`view-source:${pane.url}`, { private: keepsPrivate() }); }
   function devTools() { if (pane.hasView) V('devtools', pane.tabId).catch(() => {}); }
   function reloadHard() { if (pane.isAgent) agentUserDrove(pane); if (pane.hasView && isWebUrl(pane.url)) { pane.crashed = null; showOnly('view'); V('reloadHard', pane.tabId).catch(() => {}); } else reload(); }

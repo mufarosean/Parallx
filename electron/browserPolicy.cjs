@@ -390,6 +390,118 @@ function downloadName(url) {
   return sanitizeFilename(seg || 'download');
 }
 
+// ── A picture's real type, for Save Image As ──
+// Many pictures come from addresses with no extension (/photo/123, /img?id=7),
+// so the name and the dialog's file type follow what the picture is: the
+// response's Content-Type, or failing that the file's first bytes.
+const IMAGE_TYPES = [
+  { mime: 'image/png', name: 'PNG Image', extensions: ['png'] },
+  { mime: 'image/jpeg', name: 'JPEG Image', extensions: ['jpg', 'jpeg', 'jpe', 'jfif'] },
+  { mime: 'image/gif', name: 'GIF Image', extensions: ['gif'] },
+  { mime: 'image/webp', name: 'WebP Image', extensions: ['webp'] },
+  { mime: 'image/avif', name: 'AVIF Image', extensions: ['avif'] },
+  { mime: 'image/svg+xml', name: 'SVG Image', extensions: ['svg'] },
+  { mime: 'image/bmp', name: 'BMP Image', extensions: ['bmp'] },
+  { mime: 'image/x-icon', name: 'Icon', extensions: ['ico'] },
+  { mime: 'image/tiff', name: 'TIFF Image', extensions: ['tif', 'tiff'] },
+  { mime: 'image/heic', name: 'HEIC Image', extensions: ['heic'] },
+  { mime: 'image/jxl', name: 'JPEG XL Image', extensions: ['jxl'] },
+];
+const IMAGE_MIME_ALIASES = { 'image/jpg': 'image/jpeg', 'image/pjpeg': 'image/jpeg', 'image/x-png': 'image/png', 'image/vnd.microsoft.icon': 'image/x-icon', 'image/x-ms-bmp': 'image/bmp', 'image/heif': 'image/heic' };
+
+/** The picture type a Content-Type names ("image/webp; charset=x" too), or null when it names none we know. */
+function imageTypeFromMime(contentType) {
+  const mime = String(contentType || '').split(';')[0].trim().toLowerCase();
+  const key = IMAGE_MIME_ALIASES[mime] || mime;
+  return IMAGE_TYPES.find((t) => t.mime === key) || null;
+}
+
+/** The picture type a file's first bytes show, or null. `bytes` is a Buffer or Uint8Array; 32 bytes are enough (SVG wants more). */
+function sniffImageType(bytes) {
+  const b = bytes && bytes.length ? Buffer.from(bytes) : null;
+  if (!b || b.length < 4) return null;
+  const at = (i, str) => b.length >= i + str.length && b.toString('latin1', i, i + str.length) === str;
+  const is = (mime) => IMAGE_TYPES.find((t) => t.mime === mime);
+  if (b[0] === 0x89 && at(1, 'PNG')) return is('image/png');
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return is('image/jpeg');
+  if (at(0, 'GIF87a') || at(0, 'GIF89a')) return is('image/gif');
+  if (at(0, 'RIFF') && at(8, 'WEBP')) return is('image/webp');
+  if (at(4, 'ftyp')) {
+    const brand = b.toString('latin1', 8, 12);
+    if (brand === 'avif' || brand === 'avis') return is('image/avif');
+    if (['heic', 'heix', 'hevc', 'hevx'].includes(brand)) return is('image/heic');
+    // A general brand first (mif1, msf1): the compatible brands that follow say which.
+    const rest = b.toString('latin1', 16, Math.min(b.length, 64));
+    if (/avif|avis/.test(rest)) return is('image/avif');
+    if (/heic|heix/.test(rest)) return is('image/heic');
+    return null;
+  }
+  if (at(0, 'BM') && b.length >= 14 && b.readUInt32LE(6) === 0) return is('image/bmp');
+  if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0) return is('image/x-icon');
+  if (at(0, 'II*\u0000') || at(0, 'MM\u0000*')) return is('image/tiff');
+  if ((b[0] === 0xff && b[1] === 0x0a) || at(0, '\u0000\u0000\u0000\u000cJXL ')) return is('image/jxl');
+  if (startsAsSvg(b.toString('utf8', 0, Math.min(b.length, 1024)))) return is('image/svg+xml');
+  return null;
+}
+
+/** Whether text opens as an SVG document: `<svg` after an optional XML declaration, comments and doctype. One pass, no backtracking. */
+function startsAsSvg(text) {
+  let t = String(text).replace(/^\ufeff/, '').trimStart();
+  for (let n = 0; n < 32; n++) {
+    const close = t.startsWith('<?xml') ? '?>' : t.startsWith('<!--') ? '-->' : /^<!doctype\s/i.test(t) ? '>' : null;
+    if (!close) break;
+    const end = t.indexOf(close, 2);
+    if (end < 0) return false;
+    t = t.slice(end + close.length).trimStart();
+  }
+  return /^<svg[\s>]/i.test(t);
+}
+
+/**
+ * The Referer a request for `targetUrl` made for the page at `pageUrl` may
+ * carry, as the page's own request would under the default referrer policy:
+ * the whole address to the page's own origin, the origin alone elsewhere,
+ * none from https down to http. '' when there is none.
+ */
+function refererFor(pageUrl, targetUrl) {
+  try {
+    const page = new URL(String(pageUrl));
+    const target = new URL(String(targetUrl));
+    if (!/^https?:$/.test(page.protocol) || !/^https?:$/.test(target.protocol)) return '';
+    if (page.origin === target.origin) { page.hash = ''; page.username = ''; page.password = ''; return page.href; }
+    if (page.protocol === 'https:' && target.protocol === 'http:') return '';
+    return `${page.origin}/`;
+  } catch { return ''; }
+}
+
+/** The picture type of a response: what its Content-Type names, else what its first bytes show. */
+function imageTypeOf(contentType, bytes) {
+  return imageTypeFromMime(contentType) || sniffImageType(bytes);
+}
+
+/**
+ * The name to propose for a picture of `type`: `name` with the type's
+ * extension. A name that already ends in one of the type's extensions is
+ * kept; another picture's extension (pic.jpg that is really WebP) is replaced;
+ * anything else (photo, v1.2-thumb, image.php) gets the extension added.
+ * A lone "download" becomes "image".
+ */
+function imageSaveName(name, type) {
+  const base = sanitizeFilename(name);
+  if (!type) return base;
+  const dot = base.lastIndexOf('.');
+  const ext = dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
+  if (ext && type.extensions.includes(ext)) return base;
+  const other = ext && IMAGE_TYPES.some((t) => t.extensions.includes(ext));
+  const stem = (other ? base.slice(0, dot) : (base === 'download' ? 'image' : base)).slice(0, 140).replace(/[. ]+$/, '') || 'image';
+  return sanitizeFilename(`${stem}.${type.extensions[0]}`);
+}
+
+/** The save dialog's file types for a picture of `type`: its own first, so the dialog adds its extension, then all files. */
+function imageSaveFilters(type) {
+  return type ? [{ name: type.name, extensions: [...type.extensions] }, { name: 'All Files', extensions: ['*'] }] : undefined;
+}
+
 /** A path in `dir` for `filename` that does not exist yet, adding " (n)" before the extension. */
 function downloadTarget(dir, filename, exists, sep) {
   const s = sep || (String(dir).includes('\\') ? '\\' : '/');
@@ -543,5 +655,11 @@ module.exports = {
   TRACKING_PARAMS,
   sanitizeFilename,
   downloadName,
+  imageTypeFromMime,
+  sniffImageType,
+  imageTypeOf,
+  imageSaveName,
+  imageSaveFilters,
+  refererFor,
   downloadTarget,
 };
