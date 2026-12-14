@@ -188,12 +188,14 @@ export function followHostTheme(frame: HTMLIFrameElement): void {
  * browser is not drawing just then (off screen) would otherwise keep a height its content has left.
  * Content that only ever chases the frame's own height is not followed.
  */
-const HEIGHT_REPORTER = `<style>html, body { height: auto; }</style><script>(function(){var last=0,seen=-1,over=0;function send(){var b=document.body;var h=Math.ceil(Math.max(b.scrollHeight, b.getBoundingClientRect().height));`
+const HEIGHT_REPORTER = `<style>html, body { height: auto; }</style><script>(function(){var last=0,seen=-1,over=0,chased=-1;function send(){var b=document.body;var h=Math.ceil(Math.max(b.scrollHeight, b.getBoundingClientRect().height));`
   + `var v=window.innerHeight,o=h-v;if(h===last){seen=v;return;}`
   // Content sized to the frame itself (100vh and some padding) is taller than whatever height it is given, by the same amount each time,
   // and grows as the frame does: following it would grow the frame without end. (Content with a height of its own is unchanged when the frame is resized: seen above.)
-  + `if(seen>=0&&v!==seen&&o>0&&o===over){seen=v;return;}`
-  + `last=h;seen=v;over=o;parent.postMessage({parallxFrameHeight:h},'*');}`
+  // A resize is told more than once (the resize event, then the observer): the height already judged a chase at this frame height stays one.
+  + `if(h===chased&&v===seen)return;`
+  + `if(seen>=0&&v!==seen&&o>0&&o===over){seen=v;chased=h;return;}`
+  + `chased=-1;last=h;seen=v;over=o;parent.postMessage({parallxFrameHeight:h},'*');}`
   + `var t=0;function soon(){if(!t)t=setTimeout(function(){t=0;send();},0);}`
   + `if(window.ResizeObserver)new ResizeObserver(send).observe(document.body);`
   + `if(window.MutationObserver)new MutationObserver(soon).observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});`

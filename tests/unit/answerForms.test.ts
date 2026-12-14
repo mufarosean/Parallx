@@ -242,6 +242,15 @@ describe('the height a frame reports', () => {
     expect(r.posted).toEqual([344]);
   });
 
+  it('content sized to the frame is not chased when a resize is told twice (the resize event, then the observer), as in the app', async () => {
+    const r = await reporter((view) => view + 24);
+    for (let i = 0; i < 50; i++) { const h = r.posted[r.posted.length - 1]; if (r.win.innerHeight === h) break; r.win.innerHeight = h; r.changed(); r.changed(); }
+    expect(r.posted).toEqual([344]);
+    // Content of its own added on top is still followed, once.
+    r.changed();
+    expect(r.posted).toEqual([344]);
+  });
+
   it('content with a height of its own is followed up and down, also when it grows by the same amount again and again', async () => {
     let content = 500;
     const r = await reporter(() => content);
