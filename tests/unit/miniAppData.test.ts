@@ -101,3 +101,23 @@ describe('parallx.data for one block', () => {
     expect(f.listeners).toHaveLength(0);
   });
 });
+
+describe('parallx.data for an app that is given its database (a view of it)', () => {
+  it('matches declared columns by name with nothing chosen, and shows only the rows it is given, in that order', async () => {
+    const f = fakeDbs();
+    f.rows.push({ pageId: 'r0', title: 'Earlier', values: { State: 'Done' } }, { pageId: 'r9', title: 'Filtered out', values: {} });
+    const data = createMiniAppData(f.dbs, () => ({ database: 'd1', columns: {} }), [{ name: 'state', type: 'select' }, { name: 'Points', type: 'number' }], { byName: true, rowIds: async () => ['r0', 'gone', 'r1'] });
+    expect(await data.request('columns', [])).toEqual([{ name: 'state', type: 'select', used: true }, { name: 'Points', type: 'number', used: false }]);
+    expect(await data.request('rows', [])).toEqual([
+      { id: 'r0', title: 'Earlier', values: { state: 'Done' } },
+      { id: 'r1', title: 'Read Mack', values: { state: 'Doing' } },
+    ]);
+    await data.request('update', ['r1', { values: { state: 'Done' } }]);
+    expect(f.calls).toEqual([['update', 'd1', 'r1', { values: { State: 'Done' } }]]);
+  });
+  it('with no data line sees the database\'s own columns', async () => {
+    const f = fakeDbs();
+    const data = createMiniAppData(f.dbs, () => ({ database: 'd1', columns: {} }), null, { byName: true, rowIds: async () => ['r1'] });
+    expect(await data.request('rows', [])).toEqual([{ id: 'r1', title: 'Read Mack', values: { State: 'Doing', Due: '2027-01-04', Notes: 'ch. 2' } }]);
+  });
+});

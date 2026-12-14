@@ -388,3 +388,7 @@
 .px-af-data__note { margin: 0; color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .px-af-data__why { margin: 0; color: var(--px-danger); font-size: var(--px-text-sm); }
 .px-af-data__why:empty { display: none; }
+
+/* A mini-app as a database view (chat's miniAppView.ts): its one button above, the app as wide as the view. */
+.px-af-view__bar { display: flex; justify-content: flex-end; min-height: 24px; margin-bottom: var(--px-space-1); }
+.px-af-view__stage > iframe { display: block; width: 100%; border: 0; }

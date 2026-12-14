@@ -64,11 +64,19 @@ export function defaultMapping(declared: readonly MiniAppColumn[], columns: read
   return out;
 }
 
+/** For an app that is given its database (a view of it), not one chosen for it. */
+export interface MiniAppGiven {
+  /** Each declared column is the database's column of the same name; no mapping was chosen. */
+  readonly byName?: boolean;
+  /** The rows the app sees, in this order (page ids); others are left out. */
+  rowIds?(): Promise<readonly string[]>;
+}
+
 /**
  * `parallx.data` for one block: the database of `binding()`, seen under the
  * names in `declared` (the app's `data:` line; null: the database's own).
  */
-export function createMiniAppData(dbs: MiniAppDatabases, binding: () => MiniAppBinding | null, declared: readonly MiniAppColumn[] | null): FrameDataSource {
+export function createMiniAppData(dbs: MiniAppDatabases, binding: () => MiniAppBinding | null, declared: readonly MiniAppColumn[] | null, given: MiniAppGiven = {}): FrameDataSource {
   const open = async (): Promise<{ db: DataBase; map: Readonly<Record<string, string>> | null }> => {
     const b = binding();
     if (!b) throw new Error(NO_DATABASE);
@@ -78,7 +86,7 @@ export function createMiniAppData(dbs: MiniAppDatabases, binding: () => MiniAppB
     // Only columns that are still there: one he deleted or renamed since reads as not used.
     const map: Record<string, string> = {};
     for (const d of declared) {
-      const actual = b.columns[d.name] ?? NOT_USED;
+      const actual = (given.byName ? defaultMapping(declared, db.columns)[d.name] : b.columns[d.name]) ?? NOT_USED;
       if (actual && db.columns.some((c) => c.name === actual)) map[d.name] = actual;
     }
     return { db, map };
@@ -118,8 +126,12 @@ export function createMiniAppData(dbs: MiniAppDatabases, binding: () => MiniAppB
           return map && declared
             ? declared.map((d) => ({ name: d.name, type: d.type, used: d.name in map }))
             : db.columns.filter((c) => c.type !== 'title').map((c) => ({ name: c.name, type: c.type }));
-        case 'rows':
-          return (await dbs.listRows(db.id)).map((r) => toApp(r, map));
+        case 'rows': {
+          const all = await dbs.listRows(db.id);
+          if (!given.rowIds) return all.map((r) => toApp(r, map));
+          const byId = new Map(all.map((r) => [r.pageId, r]));
+          return (await given.rowIds()).flatMap((id) => { const r = byId.get(id); return r ? [toApp(r, map)] : []; });
+        }
         case 'add': {
           const row = (args[0] ?? {}) as { title?: unknown; values?: unknown };
           if (typeof row !== 'object' || Array.isArray(row)) throw new Error('add takes { title, values }.');

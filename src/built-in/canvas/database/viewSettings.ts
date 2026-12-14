@@ -9,24 +9,14 @@
 import type { IExtensionMenuItem } from '../../../ui/contextMenu.js';
 import type { PropertyType } from '../properties/propertyTypes.js';
 import type { DatabaseDataService } from './databaseDataService.js';
-import type { DatabaseViewType, IDatabaseProperty, IDatabaseView, ISortRule } from './databaseTypes.js';
-import { DATABASE_VIEW_TYPES, TITLE_KEY } from './databaseTypes.js';
+import type { IDatabaseProperty, IDatabaseView, ISortRule } from './databaseTypes.js';
+import { TITLE_KEY } from './databaseTypes.js';
+import { viewTypeChoices, viewTypeMeta } from './viewTypes.js';
 import { orderedProperties, patchRecord, readViewConfig, type IViewConfig } from './viewConfig.js';
 import { calcOptionsFor, type CalcKind } from './calculations.js';
 import { databaseCsvMenuItems } from './databaseCsvActions.js';
 import { dateProperties } from './calendarView.js';
 import { groupableProperties, measurableProperties } from './chartData.js';
-
-/** Each view type's name and icon, for tabs and menus. */
-export const VIEW_META: Record<DatabaseViewType, { label: string; icon: string }> = {
-  table: { label: 'Table', icon: 'table' },
-  board: { label: 'Board', icon: 'kanban' },
-  list: { label: 'List', icon: 'list' },
-  gallery: { label: 'Gallery', icon: 'layout-grid' },
-  calendar: { label: 'Calendar', icon: 'calendar' },
-  timeline: { label: 'Timeline', icon: 'calendar-days' },
-  chart: { label: 'Chart', icon: 'chart-bar' },
-};
 
 export interface IViewSettingsContext {
   readonly view: IDatabaseView;
@@ -34,7 +24,7 @@ export interface IViewSettingsContext {
   readonly viewCount: number;
   readonly db: DatabaseDataService;
   readonly databaseId: string;
-  updateView(patch: { type?: DatabaseViewType; groupBy?: string | null; hideEmptyGroups?: boolean; config?: Record<string, unknown> }): Promise<void>;
+  updateView(patch: { type?: string; groupBy?: string | null; hideEmptyGroups?: boolean; config?: Record<string, unknown> }): Promise<void>;
   patchConfig(patch: Record<string, unknown>): Promise<void>;
   renameView(): void;
   deleteView(): void;
@@ -97,7 +87,7 @@ export function viewSettingsItems(ctx: IViewSettingsContext): IExtensionMenuItem
     ...visible.map((p) => ({ label: p.name, checked: cfg.freeze === p.id, onSelect: () => void ctx.patchConfig({ freeze: p.id }) })),
   ];
   return [
-    { label: 'Layout', icon: VIEW_META[view.type].icon, submenu: DATABASE_VIEW_TYPES.map((t) => ({ label: VIEW_META[t].label, icon: VIEW_META[t].icon, checked: view.type === t, onSelect: () => void ctx.updateView({ type: t }) })) },
+    { label: 'Layout', icon: viewTypeMeta(view.type).icon, submenu: viewTypeChoices().map((t) => ({ label: t.label, icon: t.icon, checked: view.type === t.type, onSelect: () => void ctx.updateView({ type: t.type }) })) },
     ...layoutSettingsItems(ctx, cfg),
     ...(view.type === 'chart' ? [] : [{ label: 'Properties', icon: 'sliders-horizontal', submenu: properties.length ? properties : [{ label: 'No properties yet', disabled: true }] }]),
     { separator: true },

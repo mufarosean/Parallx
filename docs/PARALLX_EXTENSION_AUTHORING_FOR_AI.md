@@ -1150,6 +1150,34 @@ Rules:
 
 ---
 
+### 4.17a `api.canvas.registerDatabaseView`: a kind of database view
+
+Beside Table, Board and the rest, a database can have a view your tool
+draws. The type is offered in Add a View… and in a view's Layout only while
+your tool runs. Turned off, views of the type stay as tabs, keep what they
+kept and show a note naming your tool.
+
+```js
+context.subscriptions.push(api.canvas.registerDatabaseView({
+  typeId: 'myExt.tally',            // "<extensionId>.<name>"
+  label: 'Tally',
+  icon: 'sigma',
+  render(body, ctx) {
+    const draw = async () => { body.textContent = `${(await ctx.rowIds()).length} rows`; };
+    void draw();
+    return { update: () => void draw(), dispose() { body.textContent = ''; } };
+  },
+}));
+```
+
+- `ctx.rowIds()` gives the page ids the view's own filter and sort give, in
+  order; read the rows through `api.canvas.databases.listRows(ctx.databaseId)`.
+- `ctx.config` and `ctx.setConfig(patch)` are what this view keeps for your
+  type. `ctx.editable` is false on a locked database, and `setConfig` then
+  rejects.
+- What you draw is kept while the view stays in front; `update()` tells you
+  the rows, the filter or sort, what is kept or the lock changed.
+
 ### 4.17b `api.fileActions` — what your tool can do with a file another tool shows
 
 A tool that takes files in (a workbook it turns into practice items, a deck

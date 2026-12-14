@@ -37,6 +37,7 @@ const EXEMPT_FILES = new Set([
   'rendering/appConnections.css',    // Stylesheet
   'skills/build-mini-app.md',        // Skill text, imported ?raw
   'skills/build-extension.md',       // Skill text, imported ?raw
+  'rendering/starter-view-app.md',   // What a new Mini-App view runs, imported ?raw
   'skills/builtInSkillManifests.ts',      // Built-in skill manifest registry (M41)
   'skills/defaultSkillContents.ts',       // Default skill file contents for /init (M45)
   'chatProgrammaticAccess.ts',            // M48 selection→AI bridge (thin ChatWidget wrapper)
@@ -89,6 +90,7 @@ const FOLDER_RULES: Record<string, string[]> = {
   'rendering/chatTaskCards.ts':     [],
   'rendering/answerFormBlocks.ts':  ['rendering/', 'skills/'],  // chat's page blocks + step command for ui/answerForms
   'rendering/miniAppData.ts':      [],  // the one database a mini-app on a page is given, and Choose Database…
+  'rendering/miniAppView.ts':      ['rendering/'],  // a mini-app as a view of a database
   'rendering/miniApps.ts':          [],  // a mini-app's tab, dashboard widget, Open In Tab / Pin To Dashboard
   'rendering/extensionReview.ts':   [],
   'rendering/appConnections.ts':    [],  // the person's permission for apps using their tools  // extension_propose + the review tab: Install only on the person's press

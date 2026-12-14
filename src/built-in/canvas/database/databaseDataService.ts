@@ -18,7 +18,6 @@ import type { ICanvasDataService } from '../canvasTypes.js';
 import { PageChangeKind } from '../canvasTypes.js';
 import type { PropertyType } from '../properties/propertyTypes.js';
 import type {
-  DatabaseViewType,
   IDatabaseInfo,
   IDatabaseProperty,
   IDatabaseRow,
@@ -450,7 +449,7 @@ export class DatabaseDataService extends Disposable {
     return views;
   }
 
-  async addView(databaseId: string, name: string, type: DatabaseViewType): Promise<IDatabaseView> {
+  async addView(databaseId: string, name: string, type: string): Promise<IDatabaseView> {
     const existing = await this.listViews(databaseId);
     const id = crypto.randomUUID();
     const sortOrder = Math.max(0, ...existing.map((v) => v.sortOrder)) + 1;
@@ -467,7 +466,7 @@ export class DatabaseDataService extends Disposable {
     databaseId: string,
     viewId: string,
     patch: Partial<{
-      name: string; type: DatabaseViewType; groupBy: string | null;
+      name: string; type: string; groupBy: string | null;
       hideEmptyGroups: boolean; filter: IFilterConfig; sort: readonly ISortRule[];
       config: Record<string, unknown>;
     }>,

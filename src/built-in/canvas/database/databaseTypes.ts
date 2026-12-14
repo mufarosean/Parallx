@@ -11,7 +11,9 @@ import type { PropertyType } from '../properties/propertyTypes.js';
 
 export type DatabaseViewType = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline' | 'chart';
 export const DATABASE_VIEW_TYPES: readonly DatabaseViewType[] = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart'];
-export function asViewType(raw: unknown): DatabaseViewType {
+/** A stored view type: a built-in one, or a tool's (`<toolId>.<name>`, kept as it is whether or not the tool runs); anything else reads as a table. */
+export function asViewType(raw: unknown): string {
+  if (typeof raw === 'string' && raw.includes('.') && raw.length <= 200) return raw;
   return DATABASE_VIEW_TYPES.includes(raw as DatabaseViewType) ? (raw as DatabaseViewType) : 'table';
 }
 
@@ -67,7 +69,8 @@ export interface IDatabaseView {
   readonly id: string;
   readonly databaseId: string;
   readonly name: string;
-  readonly type: DatabaseViewType;
+  /** A built-in type (DatabaseViewType) or a tool's (`<toolId>.<name>`). */
+  readonly type: string;
   /** Property id used to group (board columns); null = ungrouped. */
   readonly groupBy: string | null;
   readonly hideEmptyGroups: boolean;

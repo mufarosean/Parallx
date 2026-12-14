@@ -17,6 +17,7 @@
 
 import { type IDisposable, toDisposable } from '../../platform/lifecycle.js';
 import type { CanvasDatabasesApi } from './canvasDatabasesBridge.js';
+import { CanvasDatabaseViewsBridge, type CanvasDatabaseViewRegistration } from './canvasDatabaseViewsBridge.js';
 
 // ─── Contract ────────────────────────────────────────────────────────────────
 
@@ -186,12 +187,16 @@ export class CanvasBlocksBridge {
   private _disposed = false;
   private readonly _mine = new Map<string, ContributedCanvasBlock>();
   private readonly _myCovers = new Set<string>();
+  /** The kinds of database view this tool adds (canvasDatabaseViewsBridge.ts). */
+  readonly databaseViews: CanvasDatabaseViewsBridge;
 
   constructor(
     private readonly _toolId: string,
     private readonly _toolName: string,
     private readonly _subscriptions: IDisposable[],
-  ) {}
+  ) {
+    this.databaseViews = new CanvasDatabaseViewsBridge(_toolId, _toolName, _subscriptions);
+  }
 
   registerBlock(registration: CanvasBlockRegistration): IDisposable {
     if (this._disposed) throw new Error('[api.canvas] Tool was deactivated.');
@@ -240,6 +245,7 @@ export class CanvasBlocksBridge {
     for (const [typeId, entry] of [...this._mine]) this._remove(typeId, entry);
     for (const id of this._myCovers) if (_coverSources.get(id)?.ownerToolId === this._toolId) _coverSources.delete(id);
     this._myCovers.clear();
+    this.databaseViews.dispose();
   }
 }
 
@@ -256,6 +262,12 @@ export interface CanvasApi {
    * from (`id` is `<toolId>.<name>`). The tab is there only while the tool runs.
    */
   registerCoverSource(source: CanvasCoverSource): IDisposable;
+  /**
+   * Contribute a kind of database view, beside Table, Board and the rest
+   * (`typeId` is `<toolId>.<name>`). It is in Add a View… only while the tool
+   * runs: turned off, its views stay as tabs and show a note.
+   */
+  registerDatabaseView(registration: CanvasDatabaseViewRegistration): IDisposable;
   /** The door to canvas databases: make, read, write and hear them (canvasDatabasesBridge.ts). */
   readonly databases: CanvasDatabasesApi;
 }
@@ -263,6 +275,7 @@ export interface CanvasApi {
 export function createCanvasApi(bridge: CanvasBlocksBridge, databases: CanvasDatabasesApi): CanvasApi {
   return Object.freeze({
     databases,
+    registerDatabaseView: (registration: CanvasDatabaseViewRegistration) => bridge.databaseViews.registerDatabaseView(registration),
     registerBlock: (registration: CanvasBlockRegistration) => bridge.registerBlock(registration),
     registerCoverSource: (source: CanvasCoverSource) => bridge.registerCoverSource(source),
   });

@@ -15,7 +15,7 @@
 import { DisposableStore, type IDisposable } from '../../../platform/lifecycle.js';
 import type { DatabaseDataService } from './databaseDataService.js';
 import type {
-  DatabaseViewType, FilterOp, IDatabaseProperty, IDatabaseRow, IDatabaseView, IFilterRule, ISortRule,
+  FilterOp, IDatabaseProperty, IDatabaseRow, IDatabaseView, IFilterRule, ISortRule,
 } from './databaseTypes.js';
 import { TITLE_KEY } from './databaseTypes.js';
 import { applyFilter, applySort, seedForFilter } from './databaseViewModel.js';
@@ -28,17 +28,12 @@ import { showConfirmModal } from '../../../api/notificationService.js';
 import { Dropdown } from '../../../ui/dropdown.js';
 import { addDisposableListener, attachPopupDismiss } from '../../../ui/dom.js';
 import { databaseCsvMenuItems } from './databaseCsvActions.js';
-import { renderTableView, type ITableViewDeps } from './tableView.js';
-import { renderBoardView } from './boardView.js';
-import { renderListView } from './listView.js';
-import { renderGalleryView } from './galleryView.js';
-import { renderCalendarView } from './calendarView.js';
-import { renderTimelineView } from './timelineView.js';
-import { renderChartView } from './chartView.js';
+import type { ITableViewDeps } from './tableView.js';
+import { ContributedViewHost, renderBuiltInView, shellSignature, viewTypeChoices, viewTypeMeta } from './viewTypes.js';
+import { onDidChangeContributedDatabaseViews } from '../../../api/bridges/canvasDatabaseViewsBridge.js';
 import { firstImageSrc } from './pagePreview.js';
 import type { IViewDeps } from './viewShared.js';
-import { DATABASE_VIEW_TYPES } from './databaseTypes.js';
-import { VIEW_META, calcMenuItems, columnItems, viewSettingsItems } from './viewSettings.js';
+import { calcMenuItems, columnItems, viewSettingsItems } from './viewSettings.js';
 import { renderDatabaseHeader, type IDatabaseHeaderHandle, type IDatabaseIdentity } from './databaseHeader.js';
 import { clearActiveDatabasePane, setActiveDatabasePane, type IDatabasePaneActions } from './databaseCommands.js';
 import { navigateCalendar } from './calendarView.js';
@@ -164,6 +159,14 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
   private _identity: IDatabaseIdentity = { title: '', icon: null, coverUrl: null, coverYOffset: 0.5, description: null, isLocked: false };
 
   private readonly _root: HTMLElement;
+  /** Everything above the view's body; rebuilt on a redraw while a contributed view's body is kept. */
+  private readonly _top = el('div', 'canvas-db-top');
+  private _shell = '';
+  private readonly _toolViews = new ContributedViewHost(() => this._databaseId, {
+    locked: () => this._identity.isLocked,
+    setViewConfig: (viewId, config) => this._deps.db.updateView(this._databaseId, viewId, { config }),
+    rowIds: async (view) => this._viewRows(view, this._derive(await this._deps.db.listRows(this._databaseId))).map((r) => r.pageId),
+  });
   private _activePopover: HTMLElement | null = null;
 
   constructor(
@@ -177,7 +180,9 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
       this._root.classList.add('canvas-db-pane--embedded');
       this._activeViewId = _embed.viewId ?? null;
     }
+    this._root.appendChild(this._top);
     this._container.appendChild(this._root);
+    this._disposables.add(onDidChangeContributedDatabaseViews(() => { if (!this._disposed) this._renderWhenIdle('all'); }));
     setActiveDatabasePane(this);
     this._disposables.add(addDisposableListener(this._root, 'focusin', () => setActiveDatabasePane(this)));
     this._disposables.add(addDisposableListener(this._root, 'pointerdown', () => setActiveDatabasePane(this), true));
@@ -221,7 +226,10 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
     if (!this._activeViewId || !views.some((v) => v.id === this._activeViewId)) {
       this._activeViewId = views[0]?.id ?? null;
     }
-    this._renderWhenIdle('all');
+    // Only what a tool's view keeps changed: the header, the tabs and an open menu stay as they are.
+    const shell = shellSignature([this._identity, props, this._activeViewId], views);
+    this._renderWhenIdle(shell === this._shell ? 'body' : 'all');
+    this._shell = shell;
   }
 
   private async _reloadRows(): Promise<void> {
@@ -306,12 +314,12 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
 
   private _render(): void {
     this._closePopover();
-    this._root.textContent = '';
+    this._top.textContent = '';
 
     // Header: cover, icon, title, description, the database menu (databaseHeader.ts).
     this._headerStore.dispose();
     this._headerStore = new DisposableStore();
-    this.header = renderDatabaseHeader(this._root, this._identity, {
+    this.header = renderDatabaseHeader(this._top, this._identity, {
       databaseId: this._databaseId,
       embed: !!this._embed,
       wantDescription: this._wantDescription,
@@ -331,7 +339,7 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
     const tabs = el('div', 'canvas-db-tabs');
     for (const view of this._views) {
       const tab = el('button', `canvas-db-tab${view.id === this.activeView?.id ? ' canvas-db-tab--active' : ''}`);
-      tab.appendChild(createIconElement(VIEW_META[view.type].icon, 14));
+      tab.appendChild(createIconElement(viewTypeMeta(view.type).icon, 14));
       tab.appendChild(el('span', '', view.name));
       tab.addEventListener('click', () => { this._activeViewId = view.id; this._embed?.onViewChange?.(view.id); this._render(); });
       tab.addEventListener('contextmenu', (e) => { e.preventDefault(); this._openViewMenu(tab, view); });
@@ -357,7 +365,7 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
       toolbar.appendChild(tplBtn);
     }
     bar.appendChild(toolbar);
-    this._root.appendChild(bar);
+    this._top.appendChild(bar);
 
     // Active filter/sort chips.
     const view = this.activeView;
@@ -381,11 +389,10 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
         chip.appendChild(x);
         chips.appendChild(chip);
       }
-      this._root.appendChild(chips);
+      this._top.appendChild(chips);
     }
 
-    const body = el('div', 'canvas-db-body');
-    this._root.appendChild(body);
+    if (!this._toolViews.keptBody(view)) this._root.replaceChildren(this._top, el('div', 'canvas-db-body'));
     this._renderBody();
   }
 
@@ -398,8 +405,8 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
     return visibleProperties(this._props, view);
   }
 
-  private _viewRows(view: IDatabaseView): IDatabaseRow[] {
-    return applySort(applyFilter(this._rows, view.filter, (id) => this._props.find((p) => p.id === id)?.type), view.sort);
+  private _viewRows(view: IDatabaseView, rows: IDatabaseRow[] = this._rows): IDatabaseRow[] {
+    return applySort(applyFilter(rows, view.filter, (id) => this._props.find((p) => p.id === id)?.type), view.sort);
   }
 
   private _renderBody(): void {
@@ -408,18 +415,10 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
     if (!body || !view) return;
     this._bodyStore.dispose();
     this._bodyStore = new DisposableStore();
+    if (this._toolViews.draw(body as HTMLElement, view)) return;
     body.textContent = '';
     const state = { view, props: this._displayProps, rows: this._viewRows(view), locked: this._identity.isLocked };
-    const host = body as HTMLElement;
-    switch (view.type) {
-      case 'board': renderBoardView(host, state, this._viewDeps(), this._bodyStore); break;
-      case 'list': renderListView(host, state, this._viewDeps(), this._bodyStore); break;
-      case 'gallery': renderGalleryView(host, state, this._viewDeps(), this._bodyStore); break;
-      case 'calendar': renderCalendarView(host, state, this._viewDeps(), this._bodyStore); break;
-      case 'timeline': renderTimelineView(host, state, this._viewDeps(), this._bodyStore); break;
-      case 'chart': renderChartView(host, state, this._viewDeps(), this._bodyStore); break;
-      default: renderTableView(host, state, this._tableDeps(), this._bodyStore);
-    }
+    renderBuiltInView(body as HTMLElement, state, this._viewDeps(), () => this._tableDeps(), this._bodyStore);
   }
 
   /** A page's first picture, once per page per pane. */
@@ -770,11 +769,11 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
   }
 
   private _openAddViewMenu(anchor: HTMLElement): void {
-    const mk = (label: string, icon: string, type: DatabaseViewType): IExtensionMenuItem => ({ label, icon, onSelect: async () => {
+    const mk = (label: string, icon: string, type: string): IExtensionMenuItem => ({ label, icon, onSelect: async () => {
       const v = await this._deps.db.addView(this._databaseId, label, type);
       this._activeViewId = v.id;
     } });
-    this._menu(anchor, 'Add a view', DATABASE_VIEW_TYPES.map((t) => mk(VIEW_META[t].label, VIEW_META[t].icon, t)));
+    this._menu(anchor, 'Add a view', viewTypeChoices().map((t) => mk(t.label, t.icon, t.type)));
   }
 
   private _openViewMenu(anchor: HTMLElement, view: IDatabaseView): void {
@@ -952,6 +951,7 @@ export class DatabaseEditorPane implements IDisposable, IDatabasePaneActions {
     this._disposed = true;
     clearActiveDatabasePane(this);
     this._closePopover();
+    this._toolViews.clear();
     this._bodyStore.dispose();
     this._headerStore.dispose();
     this._disposables.dispose();

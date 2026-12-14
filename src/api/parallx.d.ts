@@ -2528,6 +2528,39 @@ export namespace canvas {
   }
   export function registerCoverSource(source: CoverSource): Disposable;
 
+  /** What a view of a contributed type is given. Read its fields when needed: they follow the view. */
+  interface DatabaseViewContext {
+    readonly databaseId: string;
+    readonly viewId: string;
+    /** False on a locked database: show, and change nothing the view keeps. */
+    readonly editable: boolean;
+    /** What this view keeps for this type (JSON). It is kept apart from other types' settings, so changing a view's layout and back loses nothing. */
+    readonly config: Readonly<Record<string, unknown>>;
+    /** Keep these keys with the view. Rejects on a locked database. */
+    setConfig(patch: Readonly<Record<string, unknown>>): Promise<void>;
+    /** The page ids of the rows the view's own filter and sort give, in that order, read now. Read the rows themselves through `canvas.databases`. */
+    rowIds(): Promise<readonly string[]>;
+  }
+  interface DatabaseViewRegistration {
+    /** `"<extensionId>.<name>"`. */
+    readonly typeId: string;
+    /** The type's name in Add a View… and in a view's Layout. */
+    readonly label: string;
+    /** An icon id from the icon registry. */
+    readonly icon: string;
+    /**
+     * Draw the view into `body`, the space under the view's toolbar. What you draw is kept while the view stays in
+     * front: `update()` is called when the rows, the view's filter or sort, what it keeps or the lock changed.
+     */
+    render(body: HTMLElement, ctx: DatabaseViewContext): { update?(): void; dispose?(): void } | void;
+  }
+  /**
+   * Contribute a kind of database view, beside Table, Board and the rest. It is offered only while the extension
+   * runs. Turned off, views of the type stay as tabs with what they keep and show a note naming the extension;
+   * turned on again they draw again.
+   */
+  export function registerDatabaseView(registration: DatabaseViewRegistration): Disposable;
+
   /**
    * Canvas databases: the person's own tables. An extension that keeps its
    * record in one gives them that record to see, sort, filter and edit, and

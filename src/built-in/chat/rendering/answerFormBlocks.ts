@@ -19,6 +19,8 @@ import { CORE_FORM_BLOCKS, WORKED_STEP_COMMAND, registerCoreAnswerForms, stepWor
 import { registerMiniApps, type MiniAppApi } from './miniApps.js';
 import { CHOOSE_DATABASE, USE_DATABASE_COMMAND, createMiniAppData, openChooseDatabase, readBinding, useChosenDatabase, type MiniAppDatabases } from './miniAppData.js';
 import { parseMiniApp } from '../../../ui/answerFormApp.js';
+import { VIEW_SOURCE_COMMAND, miniAppView, toggleViewSource } from './miniAppView.js';
+import type { CanvasDatabaseViewRegistration } from '../../../api/bridges/canvasDatabaseViewsBridge.js';
 import { registerExtensionReview, type ExtensionReviewApi } from './extensionReview.js';
 import { registerAppConnections } from './appConnections.js';
 import { registerContributedSkill } from '../../../services/chatContributions.js';
@@ -28,7 +30,7 @@ import BUILD_EXTENSION_SKILL from '../skills/build-extension.md?raw';
 export interface AnswerFormApi extends MiniAppApi {
   readonly tools?: ExtensionReviewApi['tools'];
   readonly services: ExtensionReviewApi['services'];
-  readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable; readonly databases?: MiniAppDatabases };
+  readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable; registerDatabaseView?(registration: CanvasDatabaseViewRegistration): IDisposable; readonly databases?: MiniAppDatabases };
 }
 
 const renderMath = (tex: string): string => katex.renderToString(tex, { throwOnError: false });
@@ -190,6 +192,11 @@ export function registerAnswerFormContributions(api: AnswerFormApi, state: Param
   if (api.canvas) {
     out.push(api.commands.registerCommand(USE_DATABASE_COMMAND, () => useChosenDatabase()));
     for (const name of Object.keys(BLOCKS) as CoreBlock[]) out.push(api.canvas.registerBlock(formBlock(name, api.canvas.databases)));
+    // A mini-app as a view of a database: given that database, no choosing.
+    if (api.canvas.registerDatabaseView && api.canvas.databases) {
+      out.push(api.commands.registerCommand(VIEW_SOURCE_COMMAND, (key: unknown) => toggleViewSource(key)));
+      out.push(api.canvas.registerDatabaseView(miniAppView(api.canvas.databases)));
+    }
   }
   return out;
 }
