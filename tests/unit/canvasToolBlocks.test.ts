@@ -267,6 +267,26 @@ describe('a tool block in a page', () => {
     expect((ed.getJSON().content![0] as any).attrs.config).toEqual({ size: 'small' });
   });
 
+  it('a bar button named as before stays the same button when the block sets its actions again, and runs the newer action', () => {
+    let ctxOf: any = null;
+    const ran: string[] = [];
+    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; ctx.setActions([{ label: 'Open Acme', run: () => ran.push('first') }]); return { update() {} }; } });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode]);
+    const button = (): HTMLElement => [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Open Acme')!;
+    const before = button();
+    before.focus();
+    ctxOf.setActions([{ label: 'Open Acme', run: () => ran.push('second') }]);
+    expect(button()).toBe(before);
+    expect(document.activeElement).toBe(before);
+    // Another action beside it: the one that was there is still the same element, still focused.
+    ctxOf.setActions([{ label: 'Open Acme', run: () => ran.push('third') }, { label: 'More', run: () => ran.push('more') }]);
+    expect(button()).toBe(before);
+    expect(document.activeElement).toBe(before);
+    before.click();
+    expect(ran).toEqual(['third']);
+  });
+
   it('what a block keeps for itself (undoable: false) is stored in the page and is no step of his undo', () => {
     let ctxOf: any = null;
     const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; return { update() {} }; } });

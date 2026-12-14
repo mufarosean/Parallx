@@ -118,13 +118,26 @@ export const ToolBlock = Node.create({
         body.appendChild(n);
       };
 
+      // A button named as before stays the same element: the focus on it, or a
+      // dialog waiting to give the focus back to it, is not lost when a block redraws its bar.
+      const shown = new Map<string, { button: HTMLElement; run: () => void }>();
       const setActions = (list: readonly CanvasBlockAction[]): void => {
-        actions.innerHTML = '';
-        for (const a of list) {
-          const b = blockEditButton(a.label);
-          b.addEventListener('click', () => { try { a.run(); } catch (err) { console.error('[Canvas] Block action failed:', err); } });
-          actions.appendChild(b);
+        const same = list.length === shown.size && list.every((a, i) => [...shown.keys()][i] === a.label);
+        if (!same) {
+          const had = [...shown.entries()].find(([, v]) => v.button === document.activeElement)?.[0];
+          const kept = new Map(shown);
+          shown.clear();
+          actions.innerHTML = '';
+          for (const a of list) {
+            if (shown.has(a.label)) continue;
+            const entry = kept.get(a.label) ?? { button: blockEditButton(a.label), run: a.run };
+            if (!kept.has(a.label)) entry.button.addEventListener('click', () => { try { entry.run(); } catch (err) { console.error('[Canvas] Block action failed:', err); } });
+            shown.set(a.label, entry);
+            actions.appendChild(entry.button);
+          }
+          if (had) shown.get(had)?.button.focus();
         }
+        for (const a of list) { const entry = shown.get(a.label); if (entry) entry.run = a.run; }
       };
 
       const unmount = (): void => {
