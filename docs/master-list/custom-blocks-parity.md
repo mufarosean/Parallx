@@ -283,9 +283,9 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`, and one more in `e7755f
 
 ## Piece 3 shipped: a Mini-App's size (2026-12-14)
 
-Probe `tests/probes/mini-app-size-acceptance.mjs` (`6aa78904`, corrected by
-its verifier in `6413227e` and `b154fddd`) before the build (`61ff95ea`);
-review fixes `e88e844b`, `05b6c273`, `6f4e753b`, `182313a5`.
+Probe `tests/probes/mini-app-size-acceptance.mjs` (`0f3951e2`, `6aa78904`;
+corrected by its verifier in `6413227e` before the build and in `b154fddd`
+after the build existed); the build is `61ff95ea`; review fixes `e88e844b`, `05b6c273`, `6f4e753b`, `182313a5`.
 
 - What it does: on a page a Mini-App is as tall as what it draws, up to
   10,000 px (it was held to 900). Its block has a bottom edge: drag it, or
@@ -293,8 +293,11 @@ review fixes `e88e844b`, `05b6c273`, `6f4e753b`, `182313a5`.
   height is kept with the block. Fit Content, shown while a height is
   kept, goes back to as tall as its content. Full Width makes the block as
   wide as the page's content area, and the button shows pressed. Height
-  and width are each one step of undo, are kept in a copy and in a
-  Markdown export, and are not offered on a locked page. An app's own
+  is one step of undo each time; Full Width was one step in the sequence
+  tried (typing between). Both are kept in a copy and in a Markdown
+  export file (seen: `height` and `wide` in the block's carried line);
+  bringing that Markdown back with its size was not shown. Neither is
+  offered on a locked page. An app's own
   `height:` line is its starting height only. The `build-mini-app` skill
   tells the model not to size to the frame.
 - For any tool: a block registered with `sizable: true` gets the same edge
@@ -302,39 +305,48 @@ review fixes `e88e844b`, `05b6c273`, `6f4e753b`, `182313a5`.
   is a kit component (`createSizeEdge`, `api.ui.createSizeEdge`), in
   `src/api/parallx.d.ts` and the authoring guide.
 - Checked:
-  - Acceptance probe: 32 of 38 lines failed on the app before the build;
-    0 on the build, and 0 again on the app built from `182313a5`, the
+  - Acceptance probe: 32 of 38 lines failed on the app before the build
+    (per the verifier; no log kept); 0 on the build, and 0 again on the app built from `182313a5`, the
     last code of this piece.
-  - `npm run check:all`: see the line added under this section when it
-    ended. New unit tests: `kitSizeEdge.test.ts` (5),
+  - `npm run check:all` on the code of `182313a5` (which also holds the
+    database view build `6f257cf0`): typecheck, 836 test files passed
+    and 3 skipped, 10,781 tests passed and 18 skipped, build. New unit
+    tests: `kitSizeEdge.test.ts` (5),
     `touchDragHandleInItem.test.ts` (3), three in `answerForms.test.ts`
     ("the height a frame reports"), and the sizable block's in
-    `canvasToolBlocks.test.ts`; each fix's test was seen failing without
-    the fix.
-  - `tests/probes/touch-drag-probe.mjs` on the build from `05b6c273`: 14
-    of 14. On the build before `e88e844b` it failed 5 (see Fixed).
+    `canvasToolBlocks.test.ts`; the tests for `e88e844b`, `05b6c273` and `6f4e753b`
+    were seen failing without their fix (no log kept).
+  - `tests/probes/touch-drag-probe.mjs` on the build made at 17:16,
+    after `05b6c273`: 14 of 14. On the build before `e88e844b` it failed
+    5 (see Fixed). Not run again after the two last fixes, which do not
+    touch the drag code.
   - `tests/probes/keyboard-audit-probe.mjs`: the full run was cut off by
     the agent's time limit after the dark pass, the dialogs, the touch
     pass, the popups and 27 of 171 light screens; it printed no totals.
-    Summed by hand from its lines: 0 everywhere but mouseOnly 5,
+    It ran on the build from `61ff95ea`, before the review fixes; on
+    later code only three screens were run. Summed by hand from its lines: 0 everywhere but mouseOnly 5,
     lowContrast 1 and touchDead 1. Those three screens were run again on
-    the build from `05b6c273`: touchDead 0; the 5 (bars of Budget's cash
-    flow chart) and the 1 (a Flashcards card id, 4.40 to 1) are also on
-    the build from before this piece (`b154fddd`), so they are older than
-    it. They are not fixed. The audit's seeded pages hold no Mini-App
+    the 17:16 build: touchDead 0. The 5 (bars of Budget's cash flow
+    chart) are also on the build from before this piece (`b154fddd`).
+    The 1 (a Flashcards card id, 4.40 to 1) read 0 on that earlier build
+    in one run and 1 in another; this piece changed no file of
+    Flashcards, Budget or the theme, so neither is this piece's. They
+    are not fixed. The audit's seeded pages hold no Mini-App
     block, so the audit says nothing about the edge itself.
-  - Real app, hidden, one-off scripts not in the repo, on the build from
-    `05b6c273` unless said: the edge and both buttons by keyboard only
-    (20 checks: Tab order, name "Block height", value, least and most,
+  - Real app, hidden, one-off scripts not in the repo, on the 17:16 build
+    unless said; the outcomes are the verifier's report (its scripts and
+    screenshots are kept, its output mostly not): the edge and both
+    buttons by keyboard only (17 checks: Tab order, name "Block height", value, least and most,
     focus ring in dark and light); finger drags of the edge with and
     without a hold, and of the block by its handle; the page's own Full
     Width flipped both ways; side bar and chat panel shown and hidden;
     lock and unlock; hard drags (released outside the window, above the
-    block's top); seven steps of undo and redo; six other tools' blocks
-    showing no edge; a chat answer, an Open In Tab tab and a dashboard
+    block's top); seven steps of undo and redo; six other blocks showing no edge
+    (Chat's four other answer forms, Planner's Agenda, Worksheets'
+    Practice Problems); a chat answer, an Open In Tab tab and a dashboard
     widget unchanged; an app changing height every 16 ms and one 40,000
     px tall; duplicate, copy to another page, duplicate page, Markdown
-    out and in.
+    out.
   - Reviews: bugs (six findings), house rules (six, all low), the real-app
     run, and the skeptic on all of them in two passes.
 - Fixed from the review:
@@ -380,7 +392,8 @@ review fixes `e88e844b`, `05b6c273`, `6f4e753b`, `182313a5`.
   gained one line listing the new kit file `src/ui/sizeEdge.ts` among
   the kit's own files. His word on that line is still owed.
 - Not run: his machine; a finger or pen on real hardware; the whole
-  keyboard audit to its end; a `sizable: true` block from an outside
+  keyboard audit to its end, and any of it past three screens on the
+  code after `61ff95ea`; a `sizable: true` block from an outside
   extension in the app (the run's throwaway extension was never turned
   on); a look comparison of other tools' blocks before and after; a live
   model writing an app after the skill's new sentence.
