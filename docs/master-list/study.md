@@ -3060,3 +3060,59 @@ progress point, so the phase could come back.
     into.
 - Not run: his machine; moving a quiz task by drag (the probes set its
   date in the record).
+
+**Planner takes other tools' days by one route (2026-12-14).** Item 2 of
+the order of work's priority list. The probe
+(`tests/probes/planner-day-loads-acceptance.mjs`, final at `f2619a59`)
+was committed before the build (`df113471`).
+
+- What it was: Study and Flashcards each ran `planner.getRegistry` and
+  called `registerDayLoadProvider` on it, so two tools named Planner, and
+  each tried six times, two seconds apart, then gave up (about 10 s). A tool turned on
+  while Planner was off never got its badge.
+- What it is: a day load (a count and a label on a day, "3 flashcards") is
+  registered on the core calendar point (`calendar.getRegistry`,
+  `registerDayLoadProvider`, `listDayLoadProviders`,
+  `onDidChangeDayLoads`; `src/services/calendarSources.ts`). Planner reads
+  them from there and repaints on one event. Study and Flashcards register
+  once, with no retry and no `planner.` command (comments in both
+  still say "Planner day loads"). The point names no tool. It is
+  in `parallx.d.ts` and the authoring guide.
+- Checked:
+  - Acceptance probe: 4 problems on the app before, 0 of 22 checks after.
+    Before the build the old app ran 19 of them (a third tool's three
+    could not run). The case of tools turned on while Planner is off was
+    in the verifier's draft and got its own two checks in the final; it
+    failed before and passes now.
+  - `npm run check:all` on the final code: typecheck, 828 test files
+    passed and 3 skipped, 10,714 tests passed and 18 skipped, build. New unit tests: four in
+    `calendarSources.test.ts`, one in `studyNoToolNames.test.ts` (seen
+    failing on the old bundle).
+  - Real app, hidden: a count changes on the open month and week without
+    reopening (about 160 ms); a provider that comes, changes, goes; 60
+    changes at once; a flashcard graded with the mouse; Study off and on
+    with the month open; one id registered twice gives one badge; a
+    provider that rejects or never answers leaves the others showing;
+    relaunch with each tool off in turn; light mode.
+  - Reviews: bugs (none found), house rules (no rule broken, three notes),
+    the real-app run (the first three left items below), the skeptic on
+    every finding: nothing to fix before the push. The real-app run's
+    scripts are not in the repo.
+- Reported and left (the skeptic confirmed each, and said none matters
+  because no tool that exists does it):
+  - A provider that throws at once, answers nothing, or gives a null row
+    stops Planner's calendar drawing for every tool until that provider
+    goes (`_collectDayLoads`, `plannerCalendarViews.ts`). It was so before;
+    Study's and Flashcards' cannot do it.
+  - A row with no label draws "2 undefined"; a count of 1.5 or '4' is drawn
+    as given.
+  - Two tools using one id: the later takes the badge, and when it goes
+    the first's does not come back until that tool is turned off and on.
+  - Planner's own registry still offers `registerDayLoadProvider` and
+    `listDayLoadProviders`, passed through to the core point. Nothing calls
+    them.
+  - The comment at the top of `src/commands/calendarCommands.ts` does not
+    list the three new methods.
+- Not run: the new real-app checks against the app before the change
+  (only the acceptance probe was); a Study answer through its own screen
+  (needs the model); his machine.

@@ -16,7 +16,7 @@ largest last. Ideas never agreed stay parked. One item to a session.
    - Study still names Flashcards' Add Cards command and
      `worksheet.newCoverageQuizzes` (the first principle).
      **Done 2026-12-13** (both gone; Study still calls
-     `planner.getRegistry`, left for the Planner item below; the record is
+     `planner.getRegistry`, left for the Planner item below, where it went on 2026-12-14; the record is
      at the end of the Study entry).
    - Browser: the shield panel, the palette and toasts open behind the page
      in full screen.
@@ -32,8 +32,8 @@ largest last. Ideas never agreed stay parked. One item to a session.
      (`study-doors-acceptance` D3.1 and what follows from it;
      `progress-seam-probe` at its own screenshot;
      `flashcards-places-review-fixes-probe` W1 in some runs);
-     `study-start-acceptance` S1.1 in some runs; Study still calls
-     `planner.getRegistry`.
+     `study-start-acceptance` S1.1 in some runs. (Study calling
+     `planner.getRegistry` was on this list; gone 2026-12-14.)
    - Row 11 below (Study's plan tab): close it if the new Plan of
      2026-12-07 replaced it.
      **Closed 2026-12-13** (it did: the old tab is gone from the code).
@@ -45,7 +45,7 @@ largest last. Ideas never agreed stay parked. One item to a session.
      each paper shows every tool's own figure for it, live, and Tie to This
      Paper… ties a deck or a group to a paper, which is what "hears what
      was made" and "tags cards by paper" asked for; not there, and his to
-     reopen: a file's row does not say it was already imported); Planner taking Study's days by one route; Export to a
+     reopen: a file's row does not say it was already imported); Planner taking Study's days by one route (**done 2026-12-14**; the record is at the end of the Study entry); Export to a
      Database beyond papers.
    - Worksheets: a sheet file's gaps (Edit As Sheet on .xlsx, its icon,
      search and chat reading its cells, a file changed outside the app).
