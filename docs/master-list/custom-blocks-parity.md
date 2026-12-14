@@ -154,3 +154,89 @@ build (`5d07034b`); review fixes `0afb7f2b`.
     probe clicks again); not known whether it happens on his screen.
 - Not run: his machine; a live model writing an app that uses
   `parallx.state`; the Chat tool off (it cannot be turned off).
+
+## Piece 2 shipped: a Mini-App bound to a database (2026-12-14)
+
+Probe `tests/probes/mini-app-data-acceptance.mjs` (`135bd807`) before the
+build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
+
+- What it does: an app says which columns it expects on a `data:` line
+  under its title (`data: Status (select), Due (date)`). On a page its
+  block's bar has Choose Database…: one of his databases, with which of
+  its columns each declared column is (or Not used), or New Database,
+  made with the declared columns. Inside its frame the app then has
+  `parallx.data`: `columns()`, `rows()`, `add`, `update`, `remove` and
+  `onChange`, under the app's own column names, on that database and no
+  other. The choice is kept with the block (`config.database`,
+  `config.columns`), so each placement has its own and a copy starts
+  with the original's. The bar reads `Mini-App · <database title>`. In a
+  chat answer, an Open In Tab tab or a dashboard widget every call is
+  refused with words that say to save it to a page. The `build-mini-app`
+  skill and the form's hint tell the model.
+- Checked:
+  - Acceptance probe: 20 of 29 lines failed on the app before, 0 after,
+    and 0 again after the first fixes (`86e6c650`).
+  - `npm run check:all` on the final code (`d4cb4cf6`): typecheck, 830
+    test files passed and 3 skipped, 10,734 tests passed and 18 skipped,
+    build. New unit tests: `miniAppData.test.ts` (8, with the build) and,
+    with the fixes, one each in `canvasDatabaseDoor.test.ts`,
+    `kitDialog.test.ts`, `miniAppDatabaseDialog.test.ts` (new) and
+    `canvasToolBlocks.test.ts`; each of those four was seen failing with
+    its fix taken out.
+  - Real app, hidden (one-off run on `8f1e49ad`, scripts not in the
+    repo): the dialog by keyboard only (reach, names, Tab kept inside,
+    Escape changes nothing, a full bind by keys), dark and light, a
+    mapped column deleted, the database trashed and restored, the
+    table view and the app each seeing the other's change, undo and redo
+    of the binding (rows the app wrote stay), a copied block.
+  - Reviews: bugs (ten findings), house rules (four and notes), the
+    real-app run (six), then the skeptic on all of them.
+  - One check edited: `tests/unit/chatGateCompliance.test.ts` gained one
+    line listing the new file `rendering/miniAppData.ts` with no chat
+    folder it may import from. No rule in it changed.
+- Fixed from the review:
+  - `parallx.data.remove(id)` sent any page to the Trash: a row of
+    another database, a plain page, another database. The fault was in
+    the door every tool uses (`api.canvas.databases.removeRow` and
+    `removeRows` never asked whether the page is a row of the database);
+    the door now refuses such a page, and `removeRows` passes it over.
+  - The dialog opened with the focus on Use Database, past its fields,
+    so one Enter chose the first database in the list. `showDialog` now
+    opens on a kit select when that is the first field (every tool's
+    dialogs).
+  - New Database failed for an app that declares a column called `Name`
+    ("Two columns are named…"). That column is the row's own name: it is
+    not made again and is kept as Not used; the skill says so.
+  - After Use Database the focus was on the page's body: the block
+    redrew its bar and the button to return to was gone. A tool block's
+    bar button named as before now stays the same element (every tool
+    block).
+- Reported and left:
+  - A mapped column renamed in the database reads as Not used until it
+    is chosen again (the binding holds the column's name; writes say so,
+    the bar does not). The door gives a column id, so the binding could
+    hold that instead; it would change what is stored. Two renames can
+    also point a name at another column. His call.
+  - `columns()` gives the type the app declared, not the database's
+    after a retype.
+  - A locked page's app still adds, changes and removes rows (rows live
+    in the database, not the page), while what the app keeps is refused.
+    His call which is right.
+  - The bar keeps a database's old title after a rename, and does not
+    say it is gone, until the page is opened again.
+  - A copied or pasted block arrives bound to the same database (the
+    choice travels in the block).
+  - Use Database pressed within one round trip of changing the database
+    can keep the earlier mapping; closing the dialog while a new
+    database is being made still binds it; no busy sign while it is
+    made.
+  - Each draw of a bound app leaves one spent entry in chat's list of
+    things to dispose (the bridge does this for every tool).
+  - `data: ,` gives an app that sees no columns; an empty `title` on
+    update names the row "Untitled"; the skill lists eight column types
+    and the parser takes eleven; the title reads "database gone" in
+    lower case; with no `data:` line `add({ values: { Name } })` makes
+    "Untitled".
+- Not run: his machine; a live model writing an app that uses
+  `parallx.data`; the keyboard and touch audits (the dialog pass does
+  not open this dialog); other ways across the boundary than `remove`.
