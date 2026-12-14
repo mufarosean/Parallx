@@ -97,9 +97,11 @@ async function stUnitCandidates() {
     typeof _api.workspace.listFiles === 'function' ? _api.workspace.listFiles().catch(() => []) : Promise.resolve([]),
   ]);
   const internal = await stUnitInternalIds();
+  // The rows of an exported plan are its tasks (some hundred of them), never a paper's notes.
+  const taskRows = new Set((await db.all("SELECT export_plan_db FROM st_subjects WHERE export_plan_db <> ''")).map((r) => String(r.export_plan_db)));
   const out = [];
   for (const p of pages.values()) {
-    if (internal.has(p.id)) continue;
+    if (internal.has(p.id) || (p.parentId && taskRows.has(String(p.parentId)))) continue;
     const item = { kind: 'page', id: p.id, name: p.title };
     out.push({ key: stUnitKey(item), kind: 'page', label: p.title, where: stUnitPageWhere(p.id, pages), item });
   }

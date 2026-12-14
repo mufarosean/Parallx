@@ -33,7 +33,7 @@ const NAMES = [
   'stQuestionsReconcile', 'stInsertQuestions', 'stImportedToQuestion', 'stRecordImport', 'stActivation',
   'stPapersAdd', 'stPapersRename', 'stPapersRemove', 'stPapersMove', 'stPapersAttach', 'stPapersSetPages', 'stRecPapers', 'stRecPaperFiles',
   'stPapersAttachNotes', 'stPapersItems', 'stPapersOpenItem', 'stPapersDetach', 'stPaperMenuItems', 'stRecPaper',
-  'stExportPapers', 'stCmdExportToDatabase', 'stUnitInternalIds', 'stQuestionsTiePapers', 'stCmdAttachQuestions', 'stRecordImportReset', 'stCmdNewSubject',
+  'stExportPapers', 'stCmdExportToDatabase', 'stUnitInternalIds', 'stUnitCandidates', 'stQuestionsTiePapers', 'stCmdAttachQuestions', 'stRecordImportReset', 'stCmdNewSubject',
 ];
 let live: Study | null = null;
 afterEach(() => { live?.stSubjectsReset(); live = null; });
@@ -207,6 +207,8 @@ describe('Export to a Database…', () => {
     expect(h.one('SELECT export_plan_db FROM st_subjects').export_plan_db).toBe(db.id);
     // Study's own, like the papers database: not offered as a paper's notes.
     expect((await h.S.stUnitInternalIds()).has(db.id)).toBe(true);
+    h.api.workspace.getCanvasPageTree = async () => [{ id: 'mine', title: 'My notes', children: [] }, { id: db.id, title: 'Exam 7 Plan', children: [{ id: 'row1', parentId: db.id, title: 'Read Brosius', children: [] }] }];
+    expect((await h.S.stUnitCandidates()).filter((c: any) => c.kind === 'page').map((c: any) => c.label)).toEqual(['My notes']);
     expect(await h.S.stExportPapers(s.id)).toMatchObject({ made: false, added: 0, updated: 0, plan: { id: db.id, made: false, added: 0, updated: 0 } });
     h.sql.prepare("DELETE FROM st_tasks WHERE title = 'Sitting 1'").run();
     expect((await h.S.stExportPapers(s.id)).plan).toMatchObject({ added: 0, updated: 1 });
