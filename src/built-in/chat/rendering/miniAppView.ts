@@ -80,6 +80,8 @@ function hostMiniApp(dbs: MiniAppDatabases, body: HTMLElement, ctx: HostContext,
         `<textarea class="px-af-block__source" spellcheck="false" aria-label="Mini-App source">${escapeHtml(src)}</textarea>`
         + '<p class="px-af-block__hint">The same text the chat writes. Done draws it again.</p>',
       ));
+      // Done comes after the text, where Tab goes next.
+      bar.parentElement?.appendChild(bar);
       stage.querySelector<HTMLTextAreaElement>('textarea')?.focus();
       return;
     }
@@ -146,12 +148,12 @@ export function miniAppView(dbs: MiniAppDatabases): CanvasDatabaseViewRegistrati
 /** What a new Mini-App section runs until its source is changed: the row whose page it is on. */
 export const STARTER_ROW_APP = [
   'title: This Row',
-  '<h3 id="name"></h3>',
+  '<h3 id="heading"></h3>',
   '<pre id="values"></pre>',
   '<script>',
   'async function draw() {',
   '  const row = await parallx.data.row();',
-  "  name.textContent = row ? row.title || 'Untitled' : 'No row';",
+  "  heading.textContent = row ? row.title || 'Untitled' : 'No row';",
   "  values.textContent = row ? Object.entries(row.values).map(([column, value]) => column + ': ' + (Array.isArray(value) ? value.join(', ') : value ?? '')).join('\\n') : '';",
   '}',
   'parallx.data.onChange(draw);',

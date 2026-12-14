@@ -424,7 +424,9 @@ extension is turned on before it is asked for anything). The build is
     6 failed on the build, all the probe's own (the extension was never
     turned on); 0 of 45 after the verifier's correction, and 0 again on
     the build with the review fixes.
-  - `npm run check:all` on the code of `3d8f00c2`: CHECKALL
+  - `npm run check:all` on the code of `3d8f00c2` (all three places of
+    piece 4, before the row layout's last fixes): typecheck, 837 test
+    files passed and 3 skipped, 10,798 tests passed and 18 skipped, build.
   - Reviews: house rules (5 low findings), bugs (4), one skeptic on all.
     Fixed, each with a test seen failing first: a rows reload that came
     while a structure reload was under way dropped it, so the view drew
@@ -533,6 +535,11 @@ by its verifier in `0710725a`, after the build existed). The build is
     a line height; the pressed state is colour only (as Full Width's);
     the commit message of `8db3667e` says every row declares its command
     though Blank Page keeps a handler.
-  - From the real-app run, with a skeptic: FOURB_SKEPTIC
+  - From the real-app run, with a second skeptic (nothing to fix): under
+    a cover and properties, or with more text under it than the pane
+    holds, a filled block is at its least height and the page scrolls
+    (the designed floor); the editor's keyboard focus outline is drawn
+    behind a page-wide block (a Full Width block too); the text-format
+    bubble shows over a pasted, selected block (any block, older).
   - Not reached: chat's own Mini-App block filled with chat turned off; a
     pen; a relaunch with two filled blocks.

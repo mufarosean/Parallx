@@ -42,6 +42,8 @@ describe('the Mini-App view', () => {
     expect(area.getAttribute('aria-label')).toBe('Mini-App source');
     expect(area.value).toBe(STARTER_VIEW_APP);
     expect(document.activeElement).toBe(area);
+    // Done comes after the text in the page's order, so Tab from the text reaches it.
+    expect(area.compareDocumentPosition(v.button('Done')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(v.frame()).toBeNull();
     area.value = 'title: Mine\n<p>mine</p>';
     v.button('Done')!.click(); await tick();
@@ -96,6 +98,8 @@ describe('the Mini-App view', () => {
     const app = parseMiniApp(STARTER_ROW_APP)!;
     expect(app.title).toBe('This Row');
     expect(app.html).toContain('parallx.data.row()');
+    // No element id that is already a name of the window (`name` is the window's own): the app writes to its heading.
+    expect(app.html).not.toMatch(/id="(name|top|status|length|parent|self|origin|event)"/);
     const state = { config: {} as Record<string, unknown>, editable: true };
     const body = document.createElement('div');
     document.body.appendChild(body);
