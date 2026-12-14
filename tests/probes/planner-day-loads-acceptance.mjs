@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright';
+import { screenshot } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 await fs.mkdir(path.join(repo, 'test-results'), { recursive: true });
@@ -58,6 +59,7 @@ async function launch() {
   await wait(1500);
 }
 const wait = (ms) => page.waitForTimeout(ms);
+const shot = (name) => screenshot(app, page, path.join(shots, name));
 const run = (id, ...args) => page.evaluate(({ id, args }) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(id, ...args).then((r) => (r === undefined || typeof r === 'function' ? null : JSON.parse(JSON.stringify(r)))), { id, args });
 const has = (id) => page.evaluate((id) => !!window.__parallx_workbench__._services.get({ id: 'ICommandService' }).hasCommand(id), id);
 async function setTool(id, on) {
@@ -133,8 +135,8 @@ try {
   check(`2. week: two days on shows ${FC.later} flashcards and ${ST.later} Study`, same(first.weekLater, WANT_LATER), first.weekLater);
   const bare = await badge('month', THIRD);
   check('2. a day with nothing due has no badge', bare === null, bare);
-  await badge('month', TODAY); await page.screenshot({ path: path.join(shots, '01-month.png') });
-  await badge('week', TODAY); await page.screenshot({ path: path.join(shots, '02-week.png') });
+  await badge('month', TODAY); await shot('01-month.png');
+  await badge('week', TODAY); await shot('02-week.png');
 
   // ── 3. A third tool's provider through calendar.getRegistry: shows, then goes ──
   const reg = await page.evaluate(async ({ dayStart }) => {
@@ -157,7 +159,7 @@ try {
     check(`3. a third tool's provider (${reg.method}) shows "7 rota shifts" on its day in month`, same(shown, [['rota shifts', 7]]), shown);
     const beside = await badge('month', TODAY);
     check('3. Flashcards and Study stay as they were beside it', same(beside, WANT_TODAY), beside);
-    await badge('month', THIRD); await page.screenshot({ path: path.join(shots, '03-third-tool.png') });
+    await badge('month', THIRD); await shot('03-third-tool.png');
     await page.evaluate(() => window.__probeLoads.sub.dispose());
     const gone = await badge('month', THIRD);
     check('3. disposed: its badge is gone without a restart', gone === null, gone);
@@ -167,7 +169,7 @@ try {
   await setTool(FLASHCARDS, false);
   const off = { month: await badge('month', TODAY), week: await badge('week', TODAY) };
   check('4. Flashcards off: no flashcards badge (month, week), Study stays', same(off.month, [WANT_TODAY[1]]) && same(off.week, [WANT_TODAY[1]]), off);
-  await page.screenshot({ path: path.join(shots, '04-flashcards-off.png') });
+  await shot('04-flashcards-off.png');
   await setTool(FLASHCARDS, true);
   await wait(2500);
   const back = { month: await badge('month', TODAY), week: await badge('week', LATER) };
@@ -189,11 +191,11 @@ try {
   const again = await read();
   check('5. Planner on again: month badges back, once, same counts', same(again.monthToday, WANT_TODAY) && same(again.monthLater, WANT_LATER), again);
   check('5. Planner on again: week badges back, once, same counts', same(again.weekToday, WANT_TODAY) && same(again.weekLater, WANT_LATER), again);
-  await badge('month', TODAY); await page.screenshot({ path: path.join(shots, '05-planner-back.png') });
+  await badge('month', TODAY); await shot('05-planner-back.png');
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
   problems.push('the probe stopped');
-  try { await page.screenshot({ path: path.join(shots, 'stopped.png') }); } catch { /* no window */ }
+  try { await shot('stopped.png'); } catch { /* no window */ }
 } finally {
   await app?.close().catch(() => {});
 }
