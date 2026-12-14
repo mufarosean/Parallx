@@ -158,7 +158,7 @@ build (`5d07034b`); review fixes `0afb7f2b`.
 ## Piece 2 shipped: a Mini-App bound to a database (2026-12-14)
 
 Probe `tests/probes/mini-app-data-acceptance.mjs` (`135bd807`) before the
-build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
+build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`, and one more in `e7755f27`.
 
 - What it does: an app says which columns it expects on a `data:` line
   under its title (`data: Status (select), Due (date)`). On a page its
@@ -176,13 +176,16 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
 - Checked:
   - Acceptance probe: 20 of 29 lines failed on the app before, 0 after,
     and 0 again after the first fixes (`86e6c650`).
-  - `npm run check:all` on the final code (`d4cb4cf6`): typecheck, 830
-    test files passed and 3 skipped, 10,734 tests passed and 18 skipped,
-    build. New unit tests: `miniAppData.test.ts` (8, with the build) and,
-    with the fixes, one each in `canvasDatabaseDoor.test.ts`,
-    `kitDialog.test.ts`, `miniAppDatabaseDialog.test.ts` (new) and
-    `canvasToolBlocks.test.ts`; each of those four was seen failing with
-    its fix taken out.
+  - `npm run check:all` on `d4cb4cf6`, one commit of code before the
+    final one: typecheck, 830 test files passed and 3 skipped, 10,734
+    tests passed and 18 skipped, build. The last fix (`e7755f27`: one
+    line in `miniAppData.ts`, one test) came after it; on that code the
+    typecheck, the ratchets and the touched test files were run, not the
+    full suite or the build. New unit tests: `miniAppData.test.ts` (8
+    with the build, a ninth with the last fix) and, with the fixes, one
+    each in `canvasDatabaseDoor.test.ts`, `kitDialog.test.ts`,
+    `miniAppDatabaseDialog.test.ts` (new) and `canvasToolBlocks.test.ts`;
+    each was seen failing with its fix taken out.
   - Real app, hidden (one-off run on `8f1e49ad`, scripts not in the
     repo): the dialog by keyboard only (reach, names, Tab kept inside,
     Escape changes nothing, a full bind by keys), dark and light, a
@@ -192,7 +195,7 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
   - Reviews: bugs (ten findings), house rules (four and notes), the
     real-app run (six, then nine more on its second run), then the
     skeptic on all of them, in three passes.
-  - The four fixes below, seen in the real app on `d4cb4cf6` (one-off
+  - Four of the five fixes below, seen in the real app on `d4cb4cf6` (one-off
     run): `remove` with the id of another database's row, a plain page,
     another database, the block's own page and its own database each
     refused and all still there, its own row removed; the dialog opening
@@ -209,10 +212,119 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
     folder it may import from. No rule in it changed.
 - Fixed from the review:
   - `parallx.data.remove(id)` sent any page to the Trash: a row of
-    another database, a plain page, another database. The fault was in
-    the door every tool uses (`api.canvas.databases.removeRow` and
-    `removeRows` never asked whether the page is a row of the database);
-    the door now refuses such a page, and `removeRows` passes it over.
+    another database, a plain page, another database. The engine's
+    `removeRow` and `removeRows` send any page they are handed to the
+    Trash and the door (`api.canvas.databases`) passed ids straight
+    through; the door now refuses a page that is not a row of the
+    database, and `removeRows` passes it over. The engine itself is
+    unchanged, so a caller that does not go through the door is not
+    guarded.
+  - The dialog opened with the focus on Use Database, past its fields,
+    so one Enter chose the first database in the list. `showDialog` now
+    opens on a kit select when that is the first field (every tool's
+    dialogs).
+  - New Database failed for an app that declares a column called `Name`
+    ("Two columns are named…"). That column is the row's own name: it is
+    not made again and is kept as Not used; the skill says so.
+  - After Use Database the focus was on the page's body: the block
+    redrew its bar and the button to return to was gone. A tool block's
+    bar button named as before now stays the same element (every tool
+    block).
+  - Writing a value for a `Name` that is not mapped was refused with
+    words that pointed at the dialog; for a database made by New
+    Database the dialog cannot map it. It now says the row's name is its
+    `title`, for every unmapped `Name` (an existing database's dialog
+    can still map a declared `Name` to a column, and the message no
+    longer says so). Unit test only.
+- Reported and left:
+  - A locked page closed and reopened takes a save: the lock's class is
+    set but the editor is not made read-only on open
+    (`canvasEditorProvider.ts`, `applyPageSettings` runs before the editor
+    exists). Older than this piece; a lock bug of its own, not looked
+    into further.
+  - Edit Source to a different app leaves the old app's value for the new
+    one (kept on purpose: fixing an app must not wipe what it holds; the
+    skill tells the model to fill in what is missing). Undo of a source
+    change takes the value back to what it was at that edit.
+  - A save made while an AI write is streaming into the same page is in
+    the page but not written until the next change.
+  - The limit counts characters, not bytes. A trashed page opened by its
+    id takes a save.
+  - Markdown export and `canvas_read_page` carry the kept value inside
+    the block's comment (by design: it is how a block survives a
+    rewrite). Piece 6.
+  - Seen, not this piece's: Ctrl+D on a selected app block does nothing
+    though the menu lists it; Ctrl+Z on a page just reopened empties it;
+    Ctrl+Shift+Z with nothing to redo undoes. A first mouse click on a
+    new frame went to the page, not the app, in the hidden window (the
+    probe clicks again); not known whether it happens on his screen.
+- Not run: his machine; a live model writing an app that uses
+  `parallx.state`; the Chat tool off (it cannot be turned off).
+
+## Piece 2 shipped: a Mini-App bound to a database (2026-12-14)
+
+Probe `tests/probes/mini-app-data-acceptance.mjs` (`135bd807`) before the
+build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`, and one more in `e7755f27`.
+
+- What it does: an app says which columns it expects on a `data:` line
+  under its title (`data: Status (select), Due (date)`). On a page its
+  block's bar has Choose Database…: one of his databases, with which of
+  its columns each declared column is (or Not used), or New Database,
+  made with the declared columns. Inside its frame the app then has
+  `parallx.data`: `columns()`, `rows()`, `add`, `update`, `remove` and
+  `onChange`, under the app's own column names, on that database and no
+  other. The choice is kept with the block (`config.database`,
+  `config.columns`), so each placement has its own and a copy starts
+  with the original's. The bar reads `Mini-App · <database title>`. In a
+  chat answer, an Open In Tab tab or a dashboard widget every call is
+  refused with words that say to save it to a page. The `build-mini-app`
+  skill and the form's hint tell the model.
+- Checked:
+  - Acceptance probe: 20 of 29 lines failed on the app before, 0 after,
+    and 0 again after the first fixes (`86e6c650`).
+  - `npm run check:all` on `d4cb4cf6`, one commit of code before the
+    final one: typecheck, 830 test files passed and 3 skipped, 10,734
+    tests passed and 18 skipped, build. The last fix (`e7755f27`: one
+    line in `miniAppData.ts`, one test) came after it; on that code the
+    typecheck, the ratchets and the touched test files were run, not the
+    full suite or the build. New unit tests: `miniAppData.test.ts` (8
+    with the build, a ninth with the last fix) and, with the fixes, one
+    each in `canvasDatabaseDoor.test.ts`, `kitDialog.test.ts`,
+    `miniAppDatabaseDialog.test.ts` (new) and `canvasToolBlocks.test.ts`;
+    each was seen failing with its fix taken out.
+  - Real app, hidden (one-off run on `8f1e49ad`, scripts not in the
+    repo): the dialog by keyboard only (reach, names, Tab kept inside,
+    Escape changes nothing, a full bind by keys), dark and light, a
+    mapped column deleted, the database trashed and restored, the
+    table view and the app each seeing the other's change, undo and redo
+    of the binding (rows the app wrote stay), a copied block.
+  - Reviews: bugs (ten findings), house rules (four and notes), the
+    real-app run (six, then nine more on its second run), then the
+    skeptic on all of them, in three passes.
+  - Four of the five fixes below, seen in the real app on `d4cb4cf6` (one-off
+    run): `remove` with the id of another database's row, a plain page,
+    another database, the block's own page and its own database each
+    refused and all still there, its own row removed; the dialog opening
+    on the Database pick; New Database for `data: Name, Status (select)`
+    made with Status only and a row added; the focus on Choose Database…
+    after Use Database by Enter and by mouse. The same run: `rows()` on
+    2,000 rows in 58 to 74 ms with the page still taking typing; 50
+    updates at once in 60 ms; every column type read and written, each
+    refusal naming the column and leaving the cell; a chat answer, an
+    Open In Tab tab and a dashboard widget each refusing every call with
+    the save-to-a-page words.
+  - One check edited: `tests/unit/chatGateCompliance.test.ts` gained one
+    line listing the new file `rendering/miniAppData.ts` with no chat
+    folder it may import from. No rule in it changed.
+- Fixed from the review:
+  - `parallx.data.remove(id)` sent any page to the Trash: a row of
+    another database, a plain page, another database. The engine's
+    `removeRow` and `removeRows` send any page they are handed to the
+    Trash and the door (`api.canvas.databases`) passed ids straight
+    through; the door now refuses a page that is not a row of the
+    database, and `removeRows` passes it over. The engine itself is
+    unchanged, so a caller that does not go through the door is not
+    guarded.
   - The dialog opened with the focus on Use Database, past its fields,
     so one Enter chose the first database in the list. `showDialog` now
     opens on a kit select when that is the first field (every tool's
@@ -229,18 +341,22 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
     name is its `title` (`86e6c650` made the case common; fixed after
     the second run, unit test only).
 - Reported and left:
+  - `parallx.data` has only single-row `add`, `update` and `remove`, so
+    an app that writes many rows pays per row (about 200 ms an add,
+    growing; 1,998 adds took 392 s) and is told once per write. The door
+    has `addRows`, `updateRows` and `removeRows` (one transaction, one
+    event); this piece does not give them to an app.
   - Older than this piece, properties of the database door or the
-    engine that an app now meets: one `add` takes about 200 ms and more
-    as the database grows (1,998 adds took 392 s); a change is told once
-    per write, never batched; a select or status value the column does
-    not have becomes an option of it; a relation column takes ids that
-    are not rows of its related database; a date-time ending in Z is cut
-    to its date as written (not seen in another time zone); a formula
-    that fails reads as `{ error }`; a url column takes any text (the
-    table view makes it a link, and the app's window rules let only
+    engine that an app now meets: a select or status value the column
+    does not have becomes an option of it; a relation column takes ids
+    that are not rows of its related database; a date-time ending in Z
+    is cut to its date as written (not seen in another time zone); a
+    formula that fails reads as `{ error }`; a url column takes any text
+    (the table view makes it a link, and the app's window rules let only
     http, https and mailto out).
-  - Edit Source, then Done, leaves the focus on the page's body (older:
-    Done is in the block's body and goes away).
+  - Edit Source, then Done, leaves the focus on the page's body (Done is
+    a bar button whose name changes to Edit Source; the fix above keeps
+    only a button named as before, so this one is still replaced).
   - A mapped column renamed in the database reads as Not used until it
     is chosen again (the binding holds the column's name; writes say so,
     the bar does not). The door gives a column id, so the binding could
@@ -266,6 +382,7 @@ build (`8f1e49ad`); review fixes `86e6c650`, `d4cb4cf6`.
     and the parser takes eleven; the title reads "database gone" in
     lower case; with no `data:` line `add({ values: { Name } })` makes
     "Untitled".
-- Not run: his machine; a live model writing an app that uses
-  `parallx.data`; the keyboard and touch audits (the dialog pass does
+- Not run: the acceptance probe on `d4cb4cf6` or `e7755f27` (last run
+  on `86e6c650`); the real app on `e7755f27`; his machine; a live model
+  writing an app that uses `parallx.data`; the keyboard and touch audits (the dialog pass does
   not open this dialog); other ways across the boundary than `remove`.
