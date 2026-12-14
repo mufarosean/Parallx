@@ -33,7 +33,7 @@ const NAMES = [
   'stQuestionsReconcile', 'stInsertQuestions', 'stImportedToQuestion', 'stRecordImport', 'stActivation',
   'stPapersAdd', 'stPapersRename', 'stPapersRemove', 'stPapersMove', 'stPapersAttach', 'stPapersSetPages', 'stRecPapers', 'stRecPaperFiles',
   'stPapersAttachNotes', 'stPapersItems', 'stPapersOpenItem', 'stPapersDetach', 'stPaperMenuItems', 'stRecPaper',
-  'stExportPapers', 'stCmdExportToDatabase', 'stQuestionsTiePapers', 'stCmdAttachQuestions', 'stRecordImportReset', 'stCmdNewSubject',
+  'stExportPapers', 'stCmdExportToDatabase', 'stUnitInternalIds', 'stQuestionsTiePapers', 'stCmdAttachQuestions', 'stRecordImportReset', 'stCmdNewSubject',
 ];
 let live: Study | null = null;
 afterEach(() => { live?.stSubjectsReset(); live = null; });
@@ -171,6 +171,24 @@ describe('a paper on Papers', () => {
 });
 
 describe('Export to a Database…', () => {
+  it('while it writes, the button says Exporting… and cannot be pressed; a failure gives it back', async () => {
+    const h = harness();
+    const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
+    await h.S.stCmdExportToDatabase(s.id);
+    const btn: any = { textContent: 'Export', disabled: false, querySelector: () => null };
+    const attrs: Record<string, string> = {};
+    h.dialogs[0].element = { querySelectorAll: () => [btn], setAttribute: (k: string, v: string) => { attrs[k] = v; }, removeAttribute: (k: string) => { delete attrs[k]; } };
+    const door = h.api.canvas.databases;
+    const create = door.create;
+    let seen: any = null;
+    door.create = async () => { seen = { label: btn.textContent, disabled: btn.disabled, busy: attrs['aria-busy'] }; throw new Error('no room'); };
+    expect(await h.S.stCmdExportToDatabase('confirm')).toBe(false);
+    expect(seen).toEqual({ label: 'Exporting…', disabled: true, busy: 'true' });
+    expect([btn.textContent, btn.disabled, attrs['aria-busy']]).toEqual(['Export', false, undefined]);
+    door.create = create;
+    expect(await h.S.stCmdExportToDatabase('confirm')).toBe(true);
+  });
+
   it('a subject with a plan gets a second database, a row a task; the dialog and the message say so; again it adds nothing twice', async () => {
     const h = harness();
     const s = await h.S.stCreateSubjectRecord({ name: 'Exam 7', folder: 'Readings' });
@@ -187,6 +205,8 @@ describe('Export to a Database…', () => {
     const db = h.byTitle('Exam 7 Plan');
     expect(db.rows.map((r: any) => [r.title, r.values.Day, r.values.Paper, r.values.Kind, r.values.Minutes, r.values.Done])).toEqual([['Read Brosius', '2020-01-06', paper.name, 'Reading', 90, false], ['Sitting 1', '2020-01-07', '', 'Practice exam', 180, true]]);
     expect(h.one('SELECT export_plan_db FROM st_subjects').export_plan_db).toBe(db.id);
+    // Study's own, like the papers database: not offered as a paper's notes.
+    expect((await h.S.stUnitInternalIds()).has(db.id)).toBe(true);
     expect(await h.S.stExportPapers(s.id)).toMatchObject({ made: false, added: 0, updated: 0, plan: { id: db.id, made: false, added: 0, updated: 0 } });
     h.sql.prepare("DELETE FROM st_tasks WHERE title = 'Sitting 1'").run();
     expect((await h.S.stExportPapers(s.id)).plan).toMatchObject({ added: 0, updated: 1 });

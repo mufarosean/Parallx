@@ -9513,6 +9513,14 @@ async function stExportConfirm() {
   const ask = _stExportAsk;
   if (!ask || ask.busy) return false;
   ask.busy = true;
+  // A first export makes a page a row, and a plan of some hundred tasks takes a while: the button says so and cannot be pressed twice.
+  const el = ask.dialog && ask.dialog.element;
+  const btn = el && el.querySelectorAll ? Array.from(el.querySelectorAll('button')).find((b) => /^Export( Again)?$/.test(String(b.textContent || '').trim())) : null;
+  const was = btn ? String(btn.textContent || '').trim() : '';
+  if (btn) { btn.disabled = true; stSetLabel(btn, 'Exporting…'); }
+  if (el && el.setAttribute) el.setAttribute('aria-busy', 'true');
+  if (ask.why) ask.why.textContent = '';
+  stSay('Exporting…');
   try {
     const r = await stExportPapers(ask.subjectId);
     stExportClose();
@@ -9529,6 +9537,8 @@ async function stExportConfirm() {
     return true;
   } catch (err) {
     ask.busy = false;
+    if (btn) { btn.disabled = false; stSetLabel(btn, was); }
+    if (el && el.removeAttribute) el.removeAttribute('aria-busy');
     if (!stIsStopped(err) && ask.why) ask.why.textContent = stSentence(stErrText(err));
     return false;
   }
@@ -12586,7 +12596,7 @@ function stUnitAbs(item) {
 /** The pages and databases Study made or kept a subject in (an export, an older build's Units, Questions and Work Log): not a paper's notes. */
 async function stUnitInternalIds() {
   const out = new Set();
-  for (const r of await db.all('SELECT page_id, units_db, questions_db, log_db, notes_db, materials_db, export_db FROM st_subjects')) {
+  for (const r of await db.all('SELECT page_id, units_db, questions_db, log_db, notes_db, materials_db, export_db, export_plan_db FROM st_subjects')) {
     for (const id of Object.values(r)) if (id) out.add(String(id));
   }
   return out;

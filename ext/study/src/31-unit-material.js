@@ -80,7 +80,7 @@ function stUnitAbs(item) {
 /** The pages and databases Study made or kept a subject in (an export, an older build's Units, Questions and Work Log): not a paper's notes. */
 async function stUnitInternalIds() {
   const out = new Set();
-  for (const r of await db.all('SELECT page_id, units_db, questions_db, log_db, notes_db, materials_db, export_db FROM st_subjects')) {
+  for (const r of await db.all('SELECT page_id, units_db, questions_db, log_db, notes_db, materials_db, export_db, export_plan_db FROM st_subjects')) {
     for (const id of Object.values(r)) if (id) out.add(String(id));
   }
   return out;
