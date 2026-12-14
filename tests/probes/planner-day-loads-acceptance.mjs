@@ -181,16 +181,24 @@ try {
   // ── 5. Planner off then on: badges back, once; nothing throws while off ──
   const before5 = errors.length;
   await setTool(PLANNER, false);
-  // Flashcards and Study come on with no calendar tool: they must settle, not throw.
-  await setTool(FLASHCARDS, false); await setTool(FLASHCARDS, true);
-  await setTool(STUDY, false); await setTool(STUDY, true);
-  await wait(13000); // longer than any five tries two seconds apart
+  await wait(3000);
   check('5. Planner off: its calendar is closed and no page error came', !(await has('planner.open')) && (await page.locator('.planner-month, .planner-week').count()) === 0 && errors.length === before5, errors.slice(before5));
   await setTool(PLANNER, true);
   await wait(2500);
   const again = await read();
   check('5. Planner on again: month badges back, once, same counts', same(again.monthToday, WANT_TODAY) && same(again.monthLater, WANT_LATER), again);
   check('5. Planner on again: week badges back, once, same counts', same(again.weekToday, WANT_TODAY) && same(again.weekLater, WANT_LATER), again);
+  // The hard case: Flashcards and Study come on while no calendar tool is on, and wait longer than any retry.
+  const before5b = errors.length;
+  await setTool(PLANNER, false);
+  await setTool(FLASHCARDS, false); await setTool(FLASHCARDS, true);
+  await setTool(STUDY, false); await setTool(STUDY, true);
+  await wait(13000);
+  check('5. Flashcards and Study turned on with Planner off: no page error', errors.length === before5b, errors.slice(before5b));
+  await setTool(PLANNER, true);
+  await wait(2500);
+  const late = { month: await badge('month', TODAY), week: await badge('week', LATER) };
+  check('5. Planner turned on after them: their badges show, once, same counts', same(late.month, WANT_TODAY) && same(late.week, WANT_LATER), late);
   await badge('month', TODAY); await shot('05-planner-back.png');
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
