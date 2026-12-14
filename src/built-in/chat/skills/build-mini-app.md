@@ -80,6 +80,9 @@ title: Reading Tracker
 data: Status (select), Due (date), Pages (number)
 ```
 
+A row's own name is its `title`, never a column: do not put `Name` on the
+`data:` line.
+
 ```javascript
 async function load() {
   try {

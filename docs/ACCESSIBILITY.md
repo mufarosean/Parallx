@@ -65,6 +65,7 @@ and 19 with only part of one.
 - Found on the way: Enter on the activity bar's gear clicked the last view icon instead (the bar activated its tracked icon, not the focused button). Fixed.
 - The confirm modal, input box and quick pick focus at once instead of on the next frame, so focus is never left on the opener.
 - [x] App permission (2026-10-19): a mini-app's `parallx.call` asks in a modal alert dialog that takes focus (Don't Allow first), keeps Tab on its buttons, and Escape means no. Focus went back to the app's frame but sat on the frame's body; the frame's connector now puts it back on the control that made the call. The dialog pass opens it from a mini-app's own button, and checks focus inside the frame.
+- [x] A kit dialog whose first field is a choice (2026-12-14): `showDialog` put the focus on the main button, past a kit select, because it looked only for inputs. It now opens on the select. Found on a mini-app's Choose Database… dialog, where one Enter chose the first database in the list. The dialog pass does not open that dialog; `kitDialog.test.ts` holds the rule.
 
 ### 2. Keyboard reach (done 2026-10-13)
 - [x] Editor tabs (none focusable): the active tab in the Tab order, arrows move, Enter opens.

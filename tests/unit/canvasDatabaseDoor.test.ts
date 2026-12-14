@@ -145,6 +145,21 @@ describe('api.canvas.databases: making and reading', () => {
     expect(await door.listRows(made.id)).toEqual([]);
   });
 
+  it('only a row of the database can be removed through it: another database\'s row, a plain page and another database stay', async () => {
+    const mine = await door.create({ title: 'Mine', columns: [] });
+    const theirs = await door.create({ title: 'Theirs', columns: [] });
+    const own = await door.addRow(mine.id, { title: 'Own' });
+    const foreign = await door.addRow(theirs.id, { title: 'Foreign' });
+    const page = await pages.createPage(null, 'A Page');
+    for (const id of [foreign.pageId, page.id, theirs.id]) await expect(door.removeRow(mine.id, id)).rejects.toThrow(/not a row of this database/);
+    // Many at once: the ones that are not its rows are passed over, its own go.
+    await door.removeRows(mine.id, [foreign.pageId, page.id, theirs.id, own.pageId]);
+    expect(await door.listRows(mine.id)).toEqual([]);
+    expect((await door.listRows(theirs.id)).map((r) => r.title)).toEqual(['Foreign']);
+    expect((await pages.getPage(page.id))!.isArchived).toBe(false);
+    expect((await door.get(theirs.id))!.trashed).toBeFalsy();
+  });
+
   it('a value for a column the database does not have is refused, and nothing is written', async () => {
     const made = await door.create({ title: 'Q', columns: [{ name: 'Attempts', type: 'number' }] });
     await expect(door.addRow(made.id, { title: 'A', values: { Attempts: 1, Atempts: 2 } })).rejects.toThrow(/Atempts/);

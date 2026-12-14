@@ -189,6 +189,8 @@ export function createDatabaseDoor(db: DatabaseDataService, pages: ICanvasDataSe
     for (const p of synced) for (const [id, v] of Object.entries(p.values)) if (isSynced(props.find((x) => x.id === id))) await setRelationValue(db, databaseId, p.pageId, props.find((x) => x.id === id)!, v, toolId);
   }
 
+  const isRow = async (databaseId: string, pageId: string): Promise<boolean> => (await db.listDatabasesForPage(pageId)).includes(databaseId);
+
   return {
     async list() {
       return (await db.listDatabases()).map((d) => ({ id: d.id, title: d.title }));
@@ -269,13 +271,17 @@ export function createDatabaseDoor(db: DatabaseDataService, pages: ICanvasDataSe
     addRows,
     updateRows,
 
+    // Only a row of this database goes: the engine sends whatever page it is handed to the Trash.
     async removeRows(databaseId, pageIds) {
       await propsOf(databaseId);
-      await db.removeRows(databaseId, [...(pageIds ?? [])].map(String));
+      const ids: string[] = [];
+      for (const id of [...(pageIds ?? [])].map(String)) if (await isRow(databaseId, id)) ids.push(id);
+      if (ids.length) await db.removeRows(databaseId, ids);
     },
 
     async removeRow(databaseId, pageId) {
       await propsOf(databaseId);
+      if (!(await isRow(databaseId, String(pageId)))) throw new Error(`Page ${pageId} is not a row of this database.`);
       await db.removeRow(databaseId, pageId);
     },
 

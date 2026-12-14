@@ -4,7 +4,7 @@
 // anything, and the focus given back.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { showDialog } from '../../src/ui/dialog';
-import { createInput, installKitCommands } from '../../src/ui/kit';
+import { createInput, createSelect, installKitCommands } from '../../src/ui/kit';
 import { closeDialogCommand } from '../../src/commands/viewCommands';
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); ran.length = 0; onCommand = () => undefined; });
@@ -74,6 +74,15 @@ describe('the dialog', () => {
     confirm.click();
     await tick();
     expect(d.open).toBe(false);
+  });
+
+  it('focuses a choice when that is its first field, not the button past it', async () => {
+    const d = showDialog({ id: 'test.pick', title: 'Choose', primary: { label: 'Use', icon: 'check', command: 'test.use' } });
+    const pick = createSelect(d.body, { id: 'test.pick.which', label: 'Which', items: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], value: 'a', onChange: () => undefined });
+    await tick();
+    expect(d.body.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.textContent).not.toBe('Use');
+    pick.dispose(); d.close();
   });
 
   it('a press outside closes a question, but not a form: what is typed in a form is not lost to a stray press', async () => {

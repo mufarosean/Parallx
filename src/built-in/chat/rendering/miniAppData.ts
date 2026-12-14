@@ -147,6 +147,9 @@ export function createMiniAppData(dbs: MiniAppDatabases, binding: () => MiniAppB
 
 // ── Choose Database… ────────────────────────────────────────────────────────
 
+/** A declared column called like the row's own name: a new database already has that one. */
+const isRowName = (name: string): boolean => name.trim().toLowerCase() === 'name';
+
 /** The dialog in front: what Use Database does. */
 let _confirm: (() => Promise<void>) | null = null;
 
@@ -188,7 +191,7 @@ export async function openChooseDatabase(dbs: MiniAppDatabases, app: { readonly 
     why.textContent = '';
     if (chosen === NEW_DATABASE) {
       columnsHost.replaceChildren(htmlFragment(`<p class="px-af-data__note">${escapeHtml(declared.length
-        ? `A database named ${app.title} is made in your pages, with these columns: ${declared.map((d) => d.name).join(', ')}.`
+        ? `A database named ${app.title} is made in your pages, with these columns: ${declared.filter((d) => !isRowName(d.name)).map((d) => d.name).join(', ')}.`
         : `A database named ${app.title} is made in your pages.`)}</p>`));
       return;
     }
@@ -226,8 +229,8 @@ export async function openChooseDatabase(dbs: MiniAppDatabases, app: { readonly 
     busy = true;
     try {
       if (chosen === NEW_DATABASE) {
-        const made = await dbs.create({ title: app.title, columns: declared.map((d) => ({ name: d.name, type: d.type })) });
-        pick({ database: made.id, columns: Object.fromEntries(declared.map((d) => [d.name, d.name])) });
+        const made = await dbs.create({ title: app.title, columns: declared.filter((d) => !isRowName(d.name)).map((d) => ({ name: d.name, type: d.type })) });
+        pick({ database: made.id, columns: Object.fromEntries(declared.map((d) => [d.name, isRowName(d.name) ? NOT_USED : d.name])) });
       } else {
         pick({ database: chosen, columns: { ...mapping } });
       }

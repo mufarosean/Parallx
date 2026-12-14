@@ -103,7 +103,7 @@ export function showDialog(options: IKitDialogOptions): IKitDialog {
   // After the tool has filled the body: the first field, else the button that does the thing.
   queueMicrotask(() => {
     if (!open || (box.contains(document.activeElement) && document.activeElement !== overlay.element)) return;
-    const first = body.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), select:not(:disabled)');
+    const first = body.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), select:not(:disabled), .ui-select button:not(:disabled)');
     (first ?? confirm ?? cancel).focus();
   });
   return dialog;
