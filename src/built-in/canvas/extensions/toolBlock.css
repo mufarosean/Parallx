@@ -14,6 +14,8 @@
 /* A frame inside the body would take the pointer's moves while the edge is dragged. */
 .canvas-toolblock.px-size-edge-dragging > .canvas-toolblock__body { pointer-events: none; }
 .canvas-toolblock .canvas-live-edit[aria-pressed="true"] { color: var(--px-accent); }
+/* A block that fills the pane: the page's foot (room to scroll past the last line) is not needed under it. */
+.canvas-tiptap-editor:has(> .canvas-toolblock--fill) { padding-bottom: var(--px-space-2); }
 /* A page that cannot be changed: no edge to drag, no size buttons. */
 .canvas-tiptap-editor[contenteditable="false"] .canvas-toolblock__size,
 .canvas-tiptap-editor[contenteditable="false"] .canvas-toolblock__actions .canvas-live-edit[data-size-action] { display: none; }

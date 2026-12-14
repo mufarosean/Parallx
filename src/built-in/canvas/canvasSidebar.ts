@@ -28,6 +28,7 @@ import { CanvasTrashPanel, trashEntries } from './canvasTrashPanel.js';
 import { pageLinkHref } from './pageLinks.js';
 import { createButton, createSurface, createTree, declareControl, sceneSlug, showUndoToast, type IUndoToast } from '../../ui/kit.js';
 import { pageMoveForKey } from './canvasSidebarKeyboardMove.js';
+import { getContributedBlocks } from '../../api/bridges/canvasBlocksBridge.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -1213,45 +1214,29 @@ export class CanvasSidebar {
 
     const pop = $('div.canvas-sidebar-add-popover');
     createSurface(pop, { id: 'canvas.addPopover', owner: 'canvas', label: 'New page options' });
-    const items: { label: string; icon: string; onClick: () => void }[] = [
-      {
-        label: 'Blank Page',
-        icon: 'file',
-        onClick: () => { void this._createPage(); },
-      },
-      {
-        label: 'Database',
-        icon: 'table',
-        onClick: () => {
-          void this._api.commands.executeCommand('canvas.newDatabase');
-        },
-      },
-      {
-        label: 'From Template…',
-        icon: 'layout-template',
-        onClick: () => {
-          void this._api.commands.executeCommand('canvas.showTemplatePicker');
-        },
-      },
-      {
-        label: 'Manage Templates…',
-        icon: 'settings',
-        onClick: () => {
-          void this._api.commands.executeCommand('canvas.manageTemplates');
-        },
-      },
+    // Each runs a command (declared on the row), but Blank Page, which is made under the page in front.
+    const items: { label: string; icon: string; command?: string; args?: unknown[]; onClick?: () => void }[] = [
+      { label: 'Blank Page', icon: 'file', onClick: () => { void this._createPage(); } },
+      { label: 'Database', icon: 'table', command: 'canvas.newDatabase' },
+      // A block a running tool says can be a page of its own (api.canvas.registerBlock, `page`).
+      ...getContributedBlocks().filter((c) => c.registration.page).map((c) => ({
+        label: `${c.registration.label} Page`, icon: c.registration.icon,
+        command: 'canvas.newPageWithBlock', args: [c.registration.typeId, undefined, c.registration.label, { fill: true }],
+      })),
+      { label: 'From Template…', icon: 'layout-template', command: 'canvas.showTemplatePicker' },
+      { label: 'Manage Templates…', icon: 'settings', command: 'canvas.manageTemplates' },
     ];
     for (const item of items) {
       const row = $('button.canvas-sidebar-add-popover-item') as HTMLButtonElement;
       row.type = 'button';
-      declareControl(row, { id: `canvas.add.${sceneSlug(item.label)}`, label: item.label });
+      declareControl(row, { id: `canvas.add.${sceneSlug(item.label)}`, label: item.label, ...(item.command ? { command: item.command } : {}) });
       row.appendChild(createIconElement(item.icon, 14));
       const label = document.createElement('span');
       label.textContent = item.label;
       row.appendChild(label);
       row.addEventListener('click', () => {
         close();
-        item.onClick();
+        if (item.onClick) item.onClick(); else if (item.command) void this._api.commands.executeCommand(item.command, ...(item.args ?? []));
       });
       pop.appendChild(row);
     }

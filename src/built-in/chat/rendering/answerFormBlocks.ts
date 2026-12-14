@@ -83,7 +83,8 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
     icon: meta.icon,
     defaultConfig: { src: meta.sample, info: '' },
     // An app is sized on each page: as tall as its content, or a height he set; the page's width or the text column's.
-    ...(name === 'app' ? { sizable: true } : {}),
+    // It can also be a page of its own (the New menu's Mini-App Page).
+    ...(name === 'app' ? { sizable: true, page: true } : {}),
     readable: (config) => `\`\`\`${name}\n${String(config.src ?? '')}\n\`\`\``,
     render(body, ctx) {
       let editing = false;

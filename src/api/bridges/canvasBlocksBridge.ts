@@ -81,6 +81,12 @@ export interface CanvasBlockRegistration {
    * has the class `canvas-toolblock--sized` and what the tool drew fills the body.
    */
   readonly sizable?: boolean;
+  /**
+   * The block can be a page of its own: while the tool runs the New menu
+   * lists "<label> Page", which makes a page holding this one block,
+   * filling the pane (Fill Page, which a sizable block has). Set `sizable` too.
+   */
+  readonly page?: boolean;
   /** The Edit… menu; no Edit… button when absent. */
   readonly settings?: { readonly title: string; readonly fields: Readonly<Record<string, CanvasBlockField>> };
   /** Draw the block into `body`. */

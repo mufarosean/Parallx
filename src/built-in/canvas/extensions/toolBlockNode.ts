@@ -32,6 +32,9 @@ function parseConfig(raw: string | null): Record<string, unknown> {
 export const BLOCK_HEIGHT_MIN = 120;
 export const BLOCK_HEIGHT_MAX = 10000;
 const BLOCK_HEIGHT_STEP = 16;
+/** A block that fills the pane: never shorter than this, and this much is left under it for the line the page keeps after a block (px). */
+const FILL_HEIGHT_MIN = 240;
+const FILL_FOOT_MIN = 56;
 
 /** A kept height within the limits, or null (as tall as its content). */
 function keptHeight(raw: unknown): number | null {
@@ -97,6 +100,12 @@ export const ToolBlock = Node.create({
         parseHTML: (el: HTMLElement) => el.getAttribute('data-wide') === 'true',
         renderHTML: (a: Record<string, unknown>) => (a.wide === true ? { 'data-wide': 'true' } : {}),
       },
+      // The block fills the pane (a page that is one block): the page's width, and down to the pane's bottom.
+      fill: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-fill') === 'true',
+        renderHTML: (a: Record<string, unknown>) => (a.fill === true ? { 'data-fill': 'true' } : {}),
+      },
     };
   },
 
@@ -136,6 +145,7 @@ export const ToolBlock = Node.create({
         const h = keptHeight(current.attrs.height);
         if (h === null) dom.removeAttribute('data-height'); else dom.setAttribute('data-height', String(h));
         if (current.attrs.wide === true) dom.setAttribute('data-wide', 'true'); else dom.removeAttribute('data-wide');
+        if (current.attrs.fill === true) dom.setAttribute('data-fill', 'true'); else dom.removeAttribute('data-fill');
       };
 
       const note = (text: string): void => {
@@ -231,7 +241,7 @@ export const ToolBlock = Node.create({
       const edge = createSizeEdge(dom, {
         label: 'Block height', min: BLOCK_HEIGHT_MIN, max: BLOCK_HEIGHT_MAX, step: BLOCK_HEIGHT_STEP,
         value: bodyHeight,
-        enabled: () => sizable() && editor.isEditable,
+        enabled: () => sizable() && editor.isEditable && current.attrs.fill !== true,
         // A frame inside the body would take the pointer's moves: the body is out of its way while the edge is dragged (toolBlock.css).
         onPreview: (h) => { dom.classList.add('canvas-toolblock--sized'); body.style.height = `${h}px`; },
         onChange: (h) => setHeight(h),
@@ -244,8 +254,19 @@ export const ToolBlock = Node.create({
       const layoutWide = (): void => {
         // The block's parent is the page itself once it is on screen (in a column it is the column).
         const root = dom.parentElement?.classList.contains('ProseMirror') ? dom.parentElement : null;
-        const wrapper = current.attrs.wide === true && sizable() && root ? root.closest<HTMLElement>('.canvas-editor-wrapper') : null;
-        if (!wrapper || !root) { dom.style.width = ''; dom.style.marginLeft = ''; return; }
+        const filled = current.attrs.fill === true && sizable();
+        const wrapper = (current.attrs.wide === true || filled) && sizable() && root ? root.closest<HTMLElement>('.canvas-editor-wrapper') : null;
+        if (!wrapper || !root) { dom.style.width = ''; dom.style.marginLeft = ''; if (filled) body.style.height = `${FILL_HEIGHT_MIN}px`; return; }
+        if (filled) {
+          // Down to the pane's bottom: the pane's height less what is above the body and what is under it
+          // (the block's own border, whatever follows it, the page's foot; at least a line, which the page adds after a block).
+          const last = root.lastElementChild as HTMLElement | null;
+          const bodyBox = body.getBoundingClientRect();
+          const above = bodyBox.top - wrapper.getBoundingClientRect().top + wrapper.scrollTop;
+          const foot = Number.parseFloat(getComputedStyle(root).paddingBottom) || 0;
+          const under = Math.max(FILL_FOOT_MIN, (last ? last.getBoundingClientRect().bottom + (Number.parseFloat(getComputedStyle(last).marginBottom) || 0) : bodyBox.bottom) - bodyBox.bottom + foot);
+          body.style.height = `${Math.max(FILL_HEIGHT_MIN, Math.floor(wrapper.clientHeight - above - under - 1))}px`;
+        }
         const cs = getComputedStyle(root);
         const pad = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
         const column = root.clientWidth - pad;
@@ -256,19 +277,24 @@ export const ToolBlock = Node.create({
       function applySize(): void {
         const can = sizable();
         const kept = can ? keptHeight(current.attrs.height) : null;
-        const isWide = can && current.attrs.wide === true;
-        size.hidden = !can;
+        const isFill = can && current.attrs.fill === true;
+        const isWide = can && (current.attrs.wide === true || isFill);
+        // A block that fills the pane has no height of its own: no edge, no Fit Content, and its width is the page's.
+        size.hidden = !can || isFill;
         // Drawn whether or not the page can be changed just now: a lock put on or taken off while the page is open
         // redraws no block, so the buttons check when pressed and the styles hide them on a page that cannot be changed.
-        sizeActions = can ? [
+        const fillAction = { label: 'Fill Page', pressed: isFill, run: () => { if (editor.isEditable) setBlockAttrs(editor, getPos, { fill: current.attrs.fill !== true }, { ownStep: true }); } };
+        sizeActions = !can ? [] : isFill ? [fillAction] : [
           // Fit Content goes with the height: the focus it had moves to the edge the height was set by.
           ...(kept !== null ? [{ label: 'Fit Content', run: () => { if (!editor.isEditable) return; const had = shown.get('Fit Content')?.button === document.activeElement; setHeight(null); if (had) size.focus(); } }] : []),
           { label: 'Full Width', pressed: isWide, run: () => { if (editor.isEditable) setBlockAttrs(editor, getPos, { wide: current.attrs.wide !== true }); } },
-        ] : [];
+          fillAction,
+        ];
         drawActions();
-        dom.classList.toggle('canvas-toolblock--sized', kept !== null);
+        dom.classList.toggle('canvas-toolblock--sized', kept !== null || isFill);
         dom.classList.toggle('canvas-toolblock--wide', isWide);
-        body.style.height = kept === null ? '' : `${kept}px`;
+        dom.classList.toggle('canvas-toolblock--fill', isFill);
+        if (!isFill) body.style.height = kept === null ? '' : `${kept}px`;
         edge.refresh();
         const wrapper = isWide ? dom.closest<HTMLElement>('.canvas-editor-wrapper') : null;
         // The pane's width, and the page's own column (its Full Width setting changes the column, not the pane).
@@ -286,11 +312,11 @@ export const ToolBlock = Node.create({
         if (dom.isConnected) { applySize(); return; }
         if (++waits < 30 && typeof requestAnimationFrame === 'function') requestAnimationFrame(whenPlaced);
       };
-      if (current.attrs.wide === true && typeof requestAnimationFrame === 'function') requestAnimationFrame(whenPlaced);
+      if ((current.attrs.wide === true || current.attrs.fill === true) && typeof requestAnimationFrame === 'function') requestAnimationFrame(whenPlaced);
       const sub = onDidChangeContributedBlocks(() => { mount(); applySize(); });
 
       const keyResize = registerKeyboardResize(dom, { axis: 'height', resize: (d) => {
-        if (!sizable() || !editor.isEditable) return undefined;
+        if (!sizable() || !editor.isEditable || current.attrs.fill === true) return undefined;
         const now = bodyHeight(), next = Math.min(BLOCK_HEIGHT_MAX, Math.max(BLOCK_HEIGHT_MIN, now + d));
         if (next === now) return false;
         setHeight(next);

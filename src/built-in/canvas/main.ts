@@ -665,7 +665,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     ),
   );
   // A fresh page holding one block, opened: a concept map from its outline, or (newPageWithBlock:
-  // typeId, config, title?) a block a running tool contributed through api.canvas.registerBlock.
+  // typeId, config, title?, { fill }? to fill the pane) a block a running tool contributed through api.canvas.registerBlock.
   const newPageWith = async (title: string, node: { type: string; attrs: Record<string, unknown> }): Promise<string | null> => {
     if (!_dataService) return null;
     try {
@@ -686,7 +686,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     if (!c) return null;
     const node = toolBlockContent(c);
     const config = args[1] && typeof args[1] === 'object' ? args[1] as Record<string, unknown> : {};
-    return newPageWith(String(args[2] ?? '') || c.registration.label, { ...node, attrs: { ...node.attrs, config: { ...(node.attrs.config as object), ...config } } });
+    return newPageWith(String(args[2] ?? '') || c.registration.label, { ...node, attrs: { ...node.attrs, ...((args[3] as { fill?: unknown } | undefined)?.fill === true ? { fill: true } : {}), config: { ...(node.attrs.config as object), ...config } } });
   }));
   context.subscriptions.push(
     api.commands.registerCommand('canvas.openPage', async (...args: unknown[]) => {

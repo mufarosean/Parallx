@@ -322,6 +322,47 @@ describe('a tool block in a page', () => {
     expect([attrs().height, attrs().wide]).toEqual([null, false]);
   });
 
+  it('Fill Page on a sizable block: pressed it has no edge, Fit Content or Full Width, keeps its height and width for later, and is one step of undo', () => {
+    const { reg } = fakeBlock({ settings: undefined, sizable: true });
+    bridge().registerBlock(reg);
+    const ed = mount([{ ...acmeNode, attrs: { ...acmeNode.attrs, height: 300 } }, { type: 'paragraph' }]);
+    const attrs = (): any => (ed.getJSON().content![0] as any).attrs;
+    const block = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock')!;
+    const edge = block.querySelector<HTMLElement>('[role="separator"]')!;
+    const button = (label: string): HTMLButtonElement | undefined => [...block.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === label);
+    expect(button('Fill Page')!.getAttribute('aria-pressed')).toBe('false');
+    button('Fill Page')!.focus();
+    button('Fill Page')!.click();
+    expect([attrs().fill, attrs().height, attrs().wide]).toEqual([true, 300, false]);
+    expect([button('Fill Page')!.getAttribute('aria-pressed'), document.activeElement === button('Fill Page'), edge.hidden, !!button('Fit Content'), !!button('Full Width')]).toEqual(['true', true, true, false, false]);
+    expect([block.classList.contains('canvas-toolblock--fill'), block.classList.contains('canvas-toolblock--sized'), block.getAttribute('data-fill')]).toEqual([true, true, 'true']);
+    // Not laid out here (no pane): the least a filled block is.
+    expect(block.querySelector<HTMLElement>('.canvas-toolblock__body')!.style.height).toBe('240px');
+    // The height keys do nothing while it fills.
+    edge.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(attrs().height).toBe(300);
+    button('Fill Page')!.click();
+    expect([attrs().fill, attrs().height, edge.hidden, !!button('Fit Content'), button('Full Width')!.getAttribute('aria-pressed')]).toEqual([false, 300, false, true, 'false']);
+    expect(block.querySelector<HTMLElement>('.canvas-toolblock__body')!.style.height).toBe('300px');
+    ed.commands.undo();
+    expect(attrs().fill).toBe(true);
+    ed.commands.undo();
+    expect([attrs().fill, attrs().height]).toEqual([false, 300]);
+    // A page that cannot be changed: the button does nothing.
+    ed.setEditable(false);
+    button('Fill Page')!.click();
+    expect(attrs().fill).toBe(false);
+  });
+
+  it('a block that is not sizable has no Fill Page; one saved as filled by a tool that is not sizable is drawn as an ordinary block', () => {
+    const { reg } = fakeBlock({ settings: undefined });
+    bridge().registerBlock(reg);
+    const ed = mount([{ ...acmeNode, attrs: { ...acmeNode.attrs, fill: true } }]);
+    const block = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock')!;
+    expect(block.textContent).not.toMatch(/Fill Page/);
+    expect(block.classList.contains('canvas-toolblock--fill')).toBe(false);
+  });
+
   it('a page locked or unlocked while open: the size buttons are there, marked for the styles to hide, and act only while it can be changed', () => {
     const { reg } = fakeBlock({ settings: undefined, sizable: true });
     bridge().registerBlock(reg);

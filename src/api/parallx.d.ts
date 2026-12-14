@@ -2507,6 +2507,11 @@ export namespace canvas {
      * so make what you draw fill `body` then (height: 100%, scrolling inside).
      */
     readonly sizable?: boolean;
+    /**
+     * The block can be a page of its own: while the extension runs, the New menu lists "<label> Page", which makes a
+     * page holding this one block, filling the pane. Filling is Fill Page, a button every sizable block has; set `sizable` too.
+     */
+    readonly page?: boolean;
     readonly settings?: { readonly title: string; readonly fields: Readonly<Record<string, BlockField>> };
     render(body: HTMLElement, ctx: BlockContext): { update?(config: Readonly<Record<string, unknown>>): void; dispose?(): void } | void;
     readable?(config: Readonly<Record<string, unknown>>): string;
