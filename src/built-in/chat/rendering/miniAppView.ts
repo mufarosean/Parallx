@@ -23,7 +23,9 @@ export const MINI_APP_VIEW = 'parallx.chat.app';
 const VIEW_MAX_HEIGHT = 10000;
 
 /** What a new Mini-App view runs until its source is changed: the view's rows, by name. */
-export const STARTER_VIEW_APP = STARTER.trim();
+// A Windows checkout gives the file CRLF; a textarea gives back LF, so an
+// untouched starter would read as changed. Keep the text in LF.
+export const STARTER_VIEW_APP = STARTER.replace(/\r\n?/g, '\n').trim();
 
 /** Edit Source and Done of the views drawn now, by key: the button's command runs the one it names. */
 export const VIEW_SOURCE_COMMAND = 'chat.miniApp.viewSource';
