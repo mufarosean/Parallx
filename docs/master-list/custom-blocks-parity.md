@@ -953,25 +953,34 @@ keeps; being built).
 
 What is there today (read from the code 2026-12-15, not run):
 
-- `parallx.data` reaches one canvas database per placement, chosen by the
-  person (the choice is the permission). The frame side does not know where
+- `parallx.data` reaches one canvas database per placement. For a Mini-App
+  block on a page the person chooses it (Choose Database…; the choice is
+  the permission, kept with the block). A Mini-App database view or
+  row-page section is given its database with no choosing step and sees
+  only the view's rows. In chat, a tab or a widget it has none. The frame side does not know where
   the data comes from: `FrameDataSource { request(op, args); onChange }`
   (`src/ui/sandboxedHtml.ts`); only `createMiniAppData`
   (`miniAppData.ts`) is about canvas databases.
-- `parallx.call(tool, args)` already reaches every AI tool that is on
+- `parallx.call(tool, args)` already reaches every AI tool that is on and not set to Never in tool
+  permissions
   (Planner, Budget, Flashcards, Study, Worksheets read-only, Creations,
   memory, files), through chat's App Permissions gate. But those tools are
   written for the model: their arguments and answers differ by tool, they
   send no change events, nothing is kept with the placement, and the
   first read asks too.
 - Every tool keeps its own store: Budget, Flashcards, Study and Atelier
-  their own SQLite; Planner and Worksheets tables in the workspace's;
-  Creations and Web Research files. The Browser's storage is sealed from
-  the app and the AI on purpose and stays so.
+  their own SQLite (Study's exports, Export to a Database…, and plans from
+  older builds are canvas databases, so a Mini-App can already be given
+  those); Planner and Worksheets tables in the workspace's;
+  Creations and Web Research files. The Browser keeps history, bookmarks and downloads in its own
+  database and offers none of it to the app or the AI (its one door is
+  Send Page To Chat, docs/BROWSER.md); that stays so.
 - Registries tools already fill, each generic: calendar, questions,
   progress (Study's doors read it), work, tasks, schedule, home, places,
-  workspace graph, companion records. None is rows and columns that can be
-  written; companion records come nearest (search, text only).
+  workspace graph, companion records. None is rows and columns, and none reaches a Mini-App. A few take one
+  narrow write (a task marked done, a tool's own calendar entries, new
+  progress items, a follow-up task). Companion records come nearest to
+  rows: search and recent, title and text, read-only.
 
 Proposed (nothing agreed): **one contribution point for data, and the
 canvas's databases become one of its sources.**
@@ -991,25 +1000,35 @@ canvas's databases become one of its sources.**
   that is on, in the same column-matching dialog.
 - Past what Notion has:
   - More than one source to an app: named `data:` lines (cards from one
-    tool, study time from another, spending from a third) give one app
-    across tools, which no tool shows today.
+    tool, study time from another, spending from a third) give one app across tools of his choosing. Today only fixed pairings
+    exist (Study's time and progress from Flashcards and Worksheets,
+    Home's recent items).
   - The AI that builds an app is told what collections exist and their
     columns (from the registry, naming no tool in the core), so "make me
     an app for my spending" binds to his real ledger.
   - A folder of his files as a collection: one row a file, its front
     matter as columns.
   - A write with consequences (money, deleting) can be marked by its tool
-    to ask each time, through the App Permissions gate that exists.
+    to ask each time: a new flag a tool sets, which the App Permissions
+    gate would honour (today only a core list, the terminal and file
+    delete, or Careful Mode asks every time).
 
 Considered and set aside:
 - `parallx.call` alone: works today, but a tool's AI tools are shaped for
-  the model, so each app would depend on wording that changes; no live
+  the model, so each app would depend on answers shaped for the model (JSON whose
+  fields can change for some, Budget and Planner; prose for others,
+  Flashcards and Study); no live
   update; no binding.
 - Each tool copying its data into a canvas database (as Study's Export to
-  a Database does): two copies that drift, and the tool's rules are
-  skipped on a write.
+  a Database does): two copies that drift (the export is refreshed only when he runs it
+  again), and a write to the copy never reaches the tool: Study does not
+  read its export back.
 - Opening a tool's tables to the app: skips the tool's rules and breaks
   when its schema changes.
+
+The Dashboards entry (`dashboards.md`) proposes the same shape for
+boards (tools bring cards through a contribution point; a card whose tool
+is off stays as a placeholder): the two should be one design.
 
 Unknown: which collections each tool should offer first (his call); how
 many rows an app should take at once before paging is needed.
