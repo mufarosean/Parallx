@@ -1092,11 +1092,11 @@ reader already reads them. Read from the code that day:
   reads.
 
 Proposed, nothing agreed:
-1. **A routine records to a database.** A step "Record to Database…" adds
-   or updates a row per run: when it ran, how it ended, and named values
-   from the steps before it. Every routine's runs also land in one core
-   database, Routine Runs. Then a Mini-App, a view or the AI reads a
-   routine like any table.
+1. **A routine already records to a database** (his correction, the same
+   day): its agent turn writes rows with the canvas tools when told which
+   database. His daily-quotes routine reads one database, finds a new quote
+   and adds it to a registry database. Nothing to build; the path routine,
+   database, Mini-App works today.
 2. **A tool keeps a live database of its own.** A tool offers its record as
    a database it owns and keeps current (Study's Export to a Database made
    live; Flashcards' decks, Budget's months, Planner's tasks). Its own
