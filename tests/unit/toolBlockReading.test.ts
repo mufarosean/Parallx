@@ -11,7 +11,7 @@ import { extractTextContent } from '../../src/built-in/chat/tools/builtInTools';
 import { ChunkingService } from '../../src/services/chunkingService';
 import { miniAppReadable } from '../../src/ui/answerFormApp';
 import { createEditPageTool, createReadPageTool } from '../../src/built-in/canvas/ai/pageTools';
-import { createEditBlockTool, createReadBlockTool } from '../../src/built-in/canvas/ai/blockTools';
+import { createEditBlockTool, createInsertBlockAfterTool, createReadBlockTool } from '../../src/built-in/canvas/ai/blockTools';
 import { encodeCanvasContentFromDoc, decodeCanvasContent } from '../../src/built-in/canvas/contentSchema';
 import { _resetResourceRegistryForTest, markResourceSeen, pageResourceKey } from '../../src/services/toolResourceRegistry';
 
@@ -215,21 +215,46 @@ describe('a rewrite keeps what the read left out, nested too', () => {
       expect(found).toEqual([{ word: 'Nested', state: SECRET }]);
     });
   }
-  it('two blocks of one type matched in order; a block still on the page by id keeps its own value, and a new one gets none', () => {
+  it('values follow ids, not order: the AI drops, moves or copies one of several nested apps', () => {
     register();
-    const existing = [block({ state: 'A' }, 'a'), block({ state: 'B' }, 'b')];
-    // Both came back with new ids (read inside a container).
-    const twoNew: any[] = [block({}, 'x'), block({}, 'y')];
-    keepPrivateConfig(twoNew, existing);
-    expect(twoNew.map((n) => n.attrs.config.state)).toEqual(['A', 'B']);
-    // 'b' kept by id, and a new block added before it: the new one takes 'a' (the one left), 'b' keeps its own.
-    const withNew: any[] = [block({}, 'n'), block({}, 'b')];
-    keepPrivateConfig(withNew, existing);
-    expect(withNew.map((n) => n.attrs.config.state)).toEqual(['A', 'B']);
-    // A third block when both are kept by id gets nothing.
-    const three: any[] = [block({}, 'a'), block({}, 'b'), block({}, 'z')];
-    keepPrivateConfig(three, existing);
-    expect(three.map((n) => n.attrs.config.state)).toEqual(['A', 'B', undefined]);
+    const col = (...blocks: unknown[]) => ({ type: 'columnList', attrs: { id: 'cl' }, content: [
+      { type: 'column', attrs: { id: 'c1' }, content: blocks },
+      { type: 'column', attrs: { id: 'c2' }, content: [{ type: 'paragraph', attrs: { id: 'q' }, content: [{ type: 'text', text: 'Side' }] }] }] });
+    const existing = [block({ word: 'top', state: 'T' }, 'top'), col(block({ word: 'a', state: 'A' }, 'a'), block({ word: 'b', state: 'B' }, 'b'), block({ word: 'c', state: 'C' }, 'c'))];
+    const read = tiptapJsonToMarkdown(doc(...existing), undefined, { withBlockIds: true, withoutPrivate: true });
+    const lines = read.split('\n');
+    const lineOf = (w: string) => lines.findIndex((l) => l.includes(`"word":"${w}"`));
+    const states = (md: string) => {
+      const incoming = (markdownToTiptapJson(md) as any).content;
+      keepPrivateConfig(incoming, existing);
+      const out: Record<string, unknown> = {};
+      const walk = (n: any) => { if (n?.type === 'toolBlock') out[n.attrs.config.word + (out[n.attrs.config.word] !== undefined ? '+copy' : '')] = n.attrs.config.state; (n?.content ?? []).forEach(walk); };
+      incoming.forEach(walk);
+      return out;
+    };
+    // Each carrier and its line: three lines from its comment.
+    const without = (w: string) => { const l = [...lines]; l.splice(lineOf(w), 3); return l.join('\n'); };
+    expect(states(read)).toEqual({ top: 'T', a: 'A', b: 'B', c: 'C' });
+    expect(states(without('a'))).toEqual({ top: 'T', b: 'B', c: 'C' });
+    expect(states(without('top'))).toEqual({ a: 'A', b: 'B', c: 'C' });
+    // b moved after c.
+    const moved = [...lines]; const bLines = moved.splice(lineOf('b'), 3); moved.splice(lineOf('c'), 0, ...bLines);
+    expect(states(moved.join('\n'))).toEqual({ top: 'T', a: 'A', c: 'C', b: 'B' });
+    // a's lines copied after c: the copy is new and gets nothing.
+    const copied = [...lines]; copied.splice(lineOf('c') + 3, 0, ...lines.slice(lineOf('a'), lineOf('a') + 3));
+    expect(states(copied.join('\n'))).toEqual({ top: 'T', a: 'A', b: 'B', c: 'C', 'a+copy': undefined });
+  });
+  it('a block with no match by id gets nothing, even of the same type', () => {
+    register();
+    const incoming: any[] = [block({}, 'new1'), block({}, 'b')];
+    keepPrivateConfig(incoming, [block({ state: 'A' }, 'a'), block({ state: 'B' }, 'b')]);
+    expect(incoming.map((n) => n.attrs.config.state)).toEqual([undefined, 'B']);
+  });
+  it('the exported file carries no block ids; only the AI\'s read does', () => {
+    register();
+    const d = doc({ type: 'callout', attrs: { id: 'co' }, content: [block({ word: 'x' }, 'inner')] });
+    expect(tiptapJsonToMarkdown(d)).not.toContain('"id":"inner"');
+    expect(tiptapJsonToMarkdown(d, undefined, { withoutPrivate: true })).toContain('"id":"inner"');
   });
 });
 
@@ -253,6 +278,51 @@ describe('the index takes in pages with tool blocks once', () => {
     sqlite.exec(`INSERT INTO indexing_metadata VALUES ('page_block', 'P1')`);
     expect(await refreshPageIndexOnce(db, store)).toBe(false);
     expect(left()).toEqual(['file_chunk/P1', 'page_block/P1', 'page_block/P2']);
+  });
+});
+
+describe('the block tools never write an id twice', () => {
+  const token = () => ({ isCancellationRequested: false, onCancellationRequested: vi.fn(() => ({ dispose: vi.fn() })) }) as any;
+  const S1 = { sessionId: 's1' };
+  function setup() {
+    const rows = [{ id: 'P', title: 'T', revision: 1, content: encodeCanvasContentFromDoc(doc(
+      { type: 'paragraph', attrs: { id: 'p1' }, content: [{ type: 'text', text: 'Hi' }] },
+      { type: 'callout', attrs: { id: 'co', emoji: 'warning' }, content: [block({ word: 'In', state: SECRET }, 'app')] },
+    ) as any).storedContent }];
+    const db = {
+      isOpen: true,
+      async get(sql: string, params: unknown[] = []) { return /FROM pages WHERE id = \?/.test(sql) ? rows.find((r) => r.id === params[0]) : undefined; },
+      async all() { return []; },
+      async run(sql: string, params: unknown[] = []) { if (/UPDATE pages SET content/.test(sql)) { rows[0].content = params[0] as string; rows[0].revision++; return { changes: 1 }; } return { changes: 0 }; },
+    } as any;
+    const ids = () => { const out: string[] = []; const walk = (n: any) => { if (typeof n?.attrs?.id === 'string') out.push(n.attrs.id); (n?.content ?? []).forEach(walk); }; walk(decodeCanvasContent(rows[0].content).doc); return out; };
+    const apps = () => { const out: any[] = []; const walk = (n: any) => { if (n?.type === 'toolBlock') out.push({ id: n.attrs.id, state: n.attrs.config.state }); (n?.content ?? []).forEach(walk); }; walk(decodeCanvasContent(rows[0].content).doc); return out; };
+    return { db, ids, apps };
+  }
+  it('canvas_edit_block on the tool block, the AI writing a paragraph before it: the block keeps its value, every id once', async () => {
+    register();
+    const { db, ids, apps } = setup();
+    markResourceSeen('s1', pageResourceKey('P'));
+    const read = tiptapJsonToMarkdown(doc(block({ word: 'In', state: SECRET }, 'app')), undefined, { withoutPrivate: true });
+    const res = await createEditBlockTool(db).handler({ pageId: 'P', blockId: 'app', newContent: `A note first.\n\n${read}` }, token(), S1);
+    expect(res.isError).toBeFalsy();
+    expect(apps()).toEqual([{ id: expect.any(String), state: SECRET }]);
+    expect(new Set(ids()).size).toBe(ids().length);
+  });
+  it('canvas_insert_block_after with a copy of a tool block from the read: a new id, nothing kept', async () => {
+    register();
+    const { db, ids, apps } = setup();
+    markResourceSeen('s1', pageResourceKey('P'));
+    const read = tiptapJsonToMarkdown(doc(block({ word: 'In', state: SECRET }, 'app')), undefined, { withoutPrivate: true });
+    const res = await createInsertBlockAfterTool(db).handler({ pageId: 'P', anchorBlockId: 'p1', content: read }, token(), S1);
+    expect(res.isError).toBeFalsy();
+    const found = apps();
+    expect(found).toHaveLength(2);
+    expect(found.find((a) => a.id === 'app')?.state).toBe(SECRET);
+    expect(found.find((a) => a.id !== 'app')?.state).toBeUndefined();
+    expect(new Set(ids()).size).toBe(ids().length);
+    // The tool reports the id it wrote.
+    expect(String(res.content)).toContain(found.find((a) => a.id !== 'app')!.id);
   });
 });
 

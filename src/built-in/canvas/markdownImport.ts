@@ -88,7 +88,7 @@ type CarrierKind = 'attrs' | 'empty' | 'atom' | 'block' | 'open' | 'close' | 'en
 const BLOCK_ID_LINE_RE = /^\s*<!-- block:([A-Za-z0-9_-]{1,64}) -->\s*$/;
 /** Ids already used in the document being read (reset per call). */
 let _seenIds = new Set<string>();
-
+const ownId = (n: TipTapNode): TipTapNode => { const id = n.attrs?.['id']; if (typeof id !== 'string' || !_seenIds.has(id)) { if (typeof id === 'string') _seenIds.add(id); return n; } const { id: _copy, ...rest } = n.attrs!; return { ...n, attrs: rest }; }; // A carried id (the AI's read: a nested tool block) is kept unless the document already used it: a copy gets its own.
 const CARRIER_LINE_RE = /^\s*<!-- (\/?)parallx:(attrs|empty|atom|block|open|close)(?: (.*?))? -->\s*$/;
 const ATTRS_PREFIX_RE = /^\s*<!-- parallx:attrs (\{.*?\}) -->\s?(.*)$/;
 const ITEM_PREFIX_RE = /^<!-- parallx:item (\{.*?\}) -->\s?(.*)$/;
@@ -182,7 +182,7 @@ function parseBlocks(lines: string[], start: number, end: number): TipTapNode[] 
           let j = i;
           while (j < end && j < i + 3 && !END_BLOCK_RE.test(lines[j]!)) j++;
           if (j < end && END_BLOCK_RE.test(lines[j]!)) i = j + 1;
-          push(carrier.value as TipTapNode);
+          push(ownId(carrier.value as TipTapNode));
           break;
         }
         case 'open': {

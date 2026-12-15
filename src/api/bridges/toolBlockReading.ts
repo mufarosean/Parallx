@@ -69,8 +69,8 @@ function toolBlocksIn(nodes: readonly unknown[]): JsonNode[] {
 /**
  * Give each tool block in `incoming` (changed in place) the private config
  * keys it lacks, from the block it was in `existing`: the one with its id and
- * type, else the next unmatched one of its type in document order (a block
- * the AI read inside a column or a selection comes back with a new id).
+ * type (the AI's read carries every tool block's id, nested ones too). A
+ * block with no such match gets nothing: it is new, or a copy.
  */
 export function keepPrivateConfig(incoming: readonly unknown[], existing: readonly unknown[]): void {
   const before = toolBlocksIn(existing);
@@ -81,11 +81,6 @@ export function keepPrivateConfig(incoming: readonly unknown[], existing: readon
   for (const n of after) {
     const id = n.attrs!.id;
     const was = typeof id === 'string' ? before.find((b) => !used.has(b) && b.attrs!.id === id && b.attrs!.blockType === n.attrs!.blockType) : undefined;
-    if (was) { used.add(was); pairs.set(n, was); }
-  }
-  for (const n of after) {
-    if (pairs.has(n)) continue;
-    const was = before.find((b) => !used.has(b) && b.attrs!.blockType === n.attrs!.blockType && !after.some((a) => a !== n && a.attrs!.id === b.attrs!.id && typeof b.attrs!.id === 'string'));
     if (was) { used.add(was); pairs.set(n, was); }
   }
   for (const [n, was] of pairs) {

@@ -431,14 +431,16 @@ function renderLinkCard(node: TipTapNode): string {
 
 /**
  * A tool's block: carried whole, its readable line after it for people and
- * search (the importer skips that line). Without private, what the block
- * keeps for itself stays out.
+ * search (the importer skips that line). Without private (the AI's read),
+ * what the block keeps for itself stays out and its id goes with it.
  */
 function renderToolBlock(node: TipTapNode): string {
   const said = readableToolBlock(node.attrs ?? {});
   if (_reading) return said;
   const carried = withoutIds(node);
-  if (!_private && carried.attrs) carried.attrs = { ...carried.attrs, config: publicConfig(carried.attrs.blockType, carried.attrs.config) };
+  // For the AI's read the block also carries its id, nested too, so a rewrite gives back what was left out to the block it was.
+  const id = node.attrs?.id;
+  if (!_private && carried.attrs) carried.attrs = { ...carried.attrs, config: publicConfig(carried.attrs.blockType, carried.attrs.config), ...(typeof id === 'string' ? { id } : {}) };
   const line = renderTextLine([{ type: 'text', text: said.replace(/\s+/g, ' ').trim() || '[Block]' }], { lineStart: true });
   return `${carry('block', carried)}\n${line}\n<!-- /parallx:block -->`;
 }

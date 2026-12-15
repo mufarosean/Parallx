@@ -10,11 +10,11 @@
 .canvas-toolblock__actions { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .canvas-toolblock__bar .canvas-live-edit { margin-left: 0; flex-shrink: 0; white-space: nowrap; line-height: 18px; }
 .canvas-toolblock__bar .canvas-live-edit:focus-visible { box-shadow: inset 0 0 0 var(--px-focus-width) var(--px-accent); }
-.canvas-toolblock__actions[data-more-after] { mask-image: linear-gradient(to left, transparent, black 20px); }
-.canvas-toolblock__actions[data-more-before] { mask-image: linear-gradient(to right, transparent, black 20px); }
-.canvas-toolblock__actions[data-more-before][data-more-after] { mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent); }
-/* While a button in the row has focus Tab shows it whole: no fade over it. */
-.canvas-toolblock__actions:focus-within { mask-image: none; }
+/* While a button in the row has focus Tab shows it whole: no fade over it, and the title gives the row its room. */
+.canvas-toolblock__actions[data-more-after]:not(:focus-within) { mask-image: linear-gradient(to left, transparent, black 20px); }
+.canvas-toolblock__actions[data-more-before]:not(:focus-within) { mask-image: linear-gradient(to right, transparent, black 20px); }
+.canvas-toolblock__actions[data-more-before][data-more-after]:not(:focus-within) { mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent); }
+.canvas-toolblock__bar:has(.canvas-toolblock__actions:focus-within) .canvas-toolblock__title { min-width: 0; }
 .canvas-toolblock:hover .canvas-live-edit, .canvas-toolblock:focus-within .canvas-live-edit, [data-input-modality="touch"] .canvas-toolblock .canvas-live-edit { opacity: 1; }
 .canvas-toolblock__note { color: var(--px-text-muted); font-size: var(--px-text-sm); padding: 4px 2px; }
 

@@ -346,7 +346,11 @@ describe('a tool block in a page', () => {
     const css = readFileSync(resolve(__dirname, '../../src/built-in/canvas/extensions/toolBlock.css'), 'utf8');
     // The kit's ring is a box-shadow outside the button (px-controls.css), so an outline offset does nothing.
     expect(css).toMatch(/\.canvas-toolblock__bar \.canvas-live-edit:focus-visible \{ box-shadow: inset 0 0 0 var\(--px-focus-width\) var\(--px-accent\); \}/);
-    expect(css).toMatch(/\.canvas-toolblock__actions:focus-within \{ mask-image: none; \}/);
+    // Every fade, one edge or both, is off while a button in the row has focus; the title then gives the row its room.
+    const fades = css.match(/^\.canvas-toolblock__actions\[data-more-[^{]*\{ mask-image/gm) ?? [];
+    expect(fades).toHaveLength(3);
+    for (const f of fades) expect(f).toContain(':not(:focus-within)');
+    expect(css).toMatch(/\.canvas-toolblock__bar:has\(\.canvas-toolblock__actions:focus-within\) \.canvas-toolblock__title \{ min-width: 0; \}/);
   });
 
   it('a lock put on or taken off while the page is open tells the block, which sees editable change; other edits do not', () => {

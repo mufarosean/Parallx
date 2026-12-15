@@ -88,6 +88,28 @@ async function writeBlockChange(
   return null;
 }
 
+/** Ids used on the page, leaving out those inside `except` (the block being replaced). */
+function pageIds(doc: DocNode, except?: DocNode): Set<string> {
+  const out = new Set<string>();
+  const walk = (n: DocNode): void => { if (n === except) return; const id = n.attrs?.['id']; if (typeof id === 'string') out.add(id); (n.content ?? []).forEach(walk); };
+  walk(doc);
+  return out;
+}
+
+/**
+ * Written blocks never take an id the page uses (markdown from a read carries
+ * ids, so a copied line would): each such block, nested ones too, gets a new
+ * one. `own` keeps its id (the replaced block's, kept by the first new block).
+ */
+function freshIds(blocks: DocNode[], taken: Set<string>, own?: DocNode): void {
+  const walk = (n: DocNode): void => {
+    const id = n.attrs?.['id'];
+    if (n !== own && typeof id === 'string') { if (taken.has(id)) n.attrs = { ...n.attrs, id: generateBlockId() }; else taken.add(id); }
+    (n.content ?? []).forEach(walk);
+  };
+  blocks.forEach(walk);
+}
+
 // ─── C3.a: pages.read_block ─────────────────────────────────────────────
 
 export function createReadBlockTool(db: IBuiltInToolDatabase | undefined): IChatTool {
@@ -202,6 +224,7 @@ export function createEditBlockTool(
         if (!now) return `Block "${blockId}" is no longer in page "${page.title}". Read the page again and retry.`;
         const replacing = structuredClone(blocks);
         keepPrivateConfig(replacing, [now.node]);
+        freshIds(replacing, new Set([...pageIds(doc, now.node), blockId]), replacing[0]);
         const newDoc = fitBlocksAtTarget(doc, now.path, replacing, 'replace');
         const invalid = validateBlockDoc(newDoc);
         if (invalid) return `That edit would break the page's structure, so nothing was changed (${invalid}). Edit the enclosing block instead.`;
@@ -276,17 +299,21 @@ export function createInsertBlockAfterTool(
 
       // Parse markdown so inserted blocks get the correct type(s).
       const blocks = markdownToBlocks(content);
+      let written = blocks;
       const refused = await writeBlockChange(writer ?? rawDbPageWriter(db!), pageId, (doc) => {
         const now = findBlockById(doc, anchorId);
         if (!now) return `Anchor block "${anchorId}" is no longer in page "${page.title}". Read the page again and retry.`;
-        const newDoc = fitBlocksAtTarget(doc, now.path, structuredClone(blocks), 'insertAfter');
+        const adding = structuredClone(blocks);
+        freshIds(adding, pageIds(doc));
+        written = adding;
+        const newDoc = fitBlocksAtTarget(doc, now.path, adding, 'insertAfter');
         const invalid = validateBlockDoc(newDoc);
         if (invalid) return `That insert would break the page's structure, so nothing was changed (${invalid}). Insert after the enclosing block instead.`;
         return newDoc;
       }, notifyPageMutated);
       if (refused) return { content: refused, isError: true };
 
-      const newBlockIds = blocks.map((b) => (b.attrs?.['id'] as string) || '').filter(Boolean);
+      const newBlockIds = written.map((b) => (b.attrs?.['id'] as string) || '').filter(Boolean);
       const keyNote = idempotencyKey ? `\n\n_idempotencyKey: ${idempotencyKey}_` : '';
       return {
         content:

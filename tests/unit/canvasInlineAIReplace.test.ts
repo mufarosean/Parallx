@@ -217,7 +217,8 @@ describe('Inline AI Replace', () => {
       typeId: 'acme.tool.app', label: 'Acme App', description: 'd', icon: 'square', defaultConfig: {},
       render() { /* nothing drawn */ }, readable: (c) => `Acme app: ${String(c.word)}`, privateConfig: ['state'],
     });
-    const block = { type: 'toolBlock', attrs: { blockType: 'acme.tool.app', config: { word: 'W', state: 'SECRET' }, from: 'Acme' } };
+    // With its id, as a stored page has it (this editor stamps none on its starting content).
+    const block = { type: 'toolBlock', attrs: { id: 'app1', blockType: 'acme.tool.app', config: { word: 'W', state: 'SECRET' }, from: 'Acme' } };
     const ed = make([p('Before words'), block, p('After words')]);
     const r1 = find(ed, 'Before'); const r2 = find(ed, 'After');
     const read = selectionToMarkdown(ed.state.doc, r1.from, r2.to);
