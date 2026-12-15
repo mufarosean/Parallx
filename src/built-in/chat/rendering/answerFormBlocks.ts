@@ -136,19 +136,16 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
         void openChooseDatabase(data, { title: app?.title ?? meta.label, data: app?.data ?? null }, readBinding(ctx.config), (binding) => ctx.setConfig({ database: binding.database, columns: binding.columns }))
           .catch((err) => console.warn('[miniApp] Choose Database failed:', err));
       };
-      // The block's own button that opened a menu (focused when pressed), else the block.
-      const anchor = (): HTMLElement => {
-        const at = document.activeElement;
-        return at instanceof HTMLElement && at.tagName === 'BUTTON' && body.parentElement?.contains(at) ? at : body;
-      };
       /** The bar's buttons, and whether the app is marked shared, as the block is now. */
+      let barEditable = ctx.editable;
       const bar = (): void => {
+        barEditable = ctx.editable;
         const host = body.querySelector<HTMLElement>(':scope > .px-af-host[data-af-form="app"]');
         if (host) { if (library?.shared) host.dataset.shared = 'true'; else delete host.dataset.shared; }
         ctx.setActions(ctx.editable ? [
           { label: editing ? 'Done' : 'Edit Source', run: toggleSource },
           ...(data && !editing ? [{ label: CHOOSE_DATABASE, run: chooseDatabase }] : []),
-          ...(library && !editing ? library.actions(anchor) : []),
+          ...(library && !editing ? library.actions() : []),
         ] : []);
       };
       const draw = (): void => {
@@ -201,6 +198,11 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
         update(config) {
           library?.follow(config);
           if (!started) return;
+          // The page was locked or unlocked: its buttons as it is now (a source open for editing is put away).
+          if (ctx.editable !== barEditable) {
+            if (editing && !ctx.editable) { editing = false; draw(); } else bar();
+            if (drawn !== null && drawn === sourceKey(config)) return;
+          }
           if (keptByTyping !== null && config.src === keptByTyping) { keptByTyping = null; return; }
           if (appState && drawn !== null && drawn === sourceKey(config) && (served === null || served === stateText(config))) return;
           draw();

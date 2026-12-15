@@ -37,7 +37,8 @@ export interface CanvasBlockAction {
   readonly label: string;
   /** A toggle: which way it is now (aria-pressed). Left out, an ordinary button. */
   readonly pressed?: boolean;
-  run(): void;
+  /** Given the button pressed: a menu opened from it is placed by it and named after it. */
+  run(button: HTMLElement): void;
 }
 
 /** What the canvas hands a block when it draws it. */
@@ -57,7 +58,7 @@ export interface CanvasBlockContext {
 }
 
 export interface CanvasBlockHandle {
-  /** The settings changed (Edit…, undo, another copy of the page). */
+  /** The settings changed (Edit…, undo, another copy of the page), or the page was locked or unlocked (`editable`). */
   update?(config: Readonly<Record<string, unknown>>): void;
   dispose?(): void;
 }

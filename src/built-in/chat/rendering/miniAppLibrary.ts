@@ -86,7 +86,7 @@ export interface LibraryLink {
   /** The config changed: follow the saved app it now names. */
   follow(config: Readonly<Record<string, unknown>>): void;
   /** Save To Library, Use Library App… or Use Own Copy, as the block is now (none on a page that cannot be changed). */
-  actions(anchor: () => HTMLElement): CanvasBlockAction[];
+  actions(): CanvasBlockAction[];
   /** Edit Source's Done on a shared block: the saved app's text, for every page. */
   write(src: string): Promise<void>;
   dispose(): void;
@@ -159,8 +159,11 @@ export function createLibraryLink(dbs: MiniAppDatabases, ctx: CanvasBlockContext
     changed('mark');
   };
 
-  const pick = async (anchor: HTMLElement): Promise<void> => {
+  const pick = async (button: HTMLElement): Promise<void> => {
     const apps = await listLibrary(dbs);
+    // From the button: the menu is named after it, its rows take the keys, and Escape gives the focus back.
+    button.focus();
+    const anchor = button;
     createMenu(anchor, {
       id: null,
       label: 'Use Library App',
@@ -195,12 +198,12 @@ export function createLibraryLink(dbs: MiniAppDatabases, ctx: CanvasBlockContext
     get shared() { return !!ref && !!saved?.live; },
     get ready() { return ready; },
     follow: (config) => link(readLibraryRef(config)),
-    actions(anchor) {
+    actions() {
       if (!ctx.editable) return [];
       if (ref && saved?.live) return [{ label: USE_OWN_COPY, run: ownCopy }];
       return [
         { label: SAVE_TO_LIBRARY, run: () => { void saveHere().catch(fail(SAVE_TO_LIBRARY)); } },
-        { label: USE_LIBRARY_APP, run: () => { void pick(anchor()).catch(fail(USE_LIBRARY_APP)); } },
+        { label: USE_LIBRARY_APP, run: (button) => { void pick(button).catch(fail(USE_LIBRARY_APP)); } },
       ];
     },
     async write(src) {

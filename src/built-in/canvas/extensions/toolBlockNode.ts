@@ -174,7 +174,7 @@ export const ToolBlock = Node.create({
           for (const a of list) {
             if (shown.has(a.label)) continue;
             const entry = kept.get(a.label) ?? { button: blockEditButton(a.label), run: a.run };
-            if (!kept.has(a.label)) entry.button.addEventListener('click', () => { try { entry.run(); } catch (err) { console.error('[Canvas] Block action failed:', err); } });
+            if (!kept.has(a.label)) entry.button.addEventListener('click', () => { try { entry.run(entry.button); } catch (err) { console.error('[Canvas] Block action failed:', err); } });
             shown.set(a.label, entry);
             actions.appendChild(entry.button);
           }
@@ -367,6 +367,18 @@ export const ToolBlock = Node.create({
         });
       });
 
+      // A lock put on or taken off while the page is open: the block is told, as for new settings, so it can redraw its buttons.
+      let wasEditable = editor.isEditable;
+      const onEditable = (): void => {
+        if (editor.isEditable === wasEditable) return;
+        wasEditable = editor.isEditable;
+        if (!mounted) return;
+        if (mounted.handle?.update) {
+          try { mounted.handle.update(config()); } catch (err) { console.error('[Canvas] Block update failed:', err); }
+        } else { unmount(); mount(); }
+      };
+      editor.on('update', onEditable);
+
       return {
         dom,
         update(updated: any) {
@@ -389,7 +401,7 @@ export const ToolBlock = Node.create({
           return !!t && (body.contains(t) || size.contains(t) || !!t.closest?.('button'));
         },
         ignoreMutation: () => true,
-        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); editor.off('update', onPageChange); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
+        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); editor.off('update', onPageChange); editor.off('update', onEditable); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
       };
     };
   },

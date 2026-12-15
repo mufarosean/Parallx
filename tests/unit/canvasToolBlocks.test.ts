@@ -288,6 +288,29 @@ describe('a tool block in a page', () => {
     expect(ran).toEqual(['third']);
   });
 
+  it('a bar button gives the block the button pressed, so a menu can open from it', () => {
+    const got: unknown[] = [];
+    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctx.setActions([{ label: 'Open Acme', run: (b) => got.push(b) }]); return { update() {} }; } });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode]);
+    const button = [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Open Acme')!;
+    button.click();
+    expect(got).toEqual([button]);
+  });
+
+  it('a lock put on or taken off while the page is open tells the block, which sees editable change; other edits do not', () => {
+    const seen: boolean[] = [];
+    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { return { update() { seen.push(ctx.editable); } }; } });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode, { type: 'paragraph' }]);
+    ed.commands.insertContentAt(ed.state.doc.content.size - 1, 'typed');
+    expect(seen).toEqual([]);
+    ed.setEditable(false);
+    ed.setEditable(false);
+    ed.setEditable(true);
+    expect(seen).toEqual([false, true]);
+  });
+
   it('a sizable block has an edge that sets a kept height by the arrow keys, Fit Content while one is kept, and Full Width; another block has none', () => {
     const { reg } = fakeBlock({ settings: undefined, sizable: true });
     bridge().registerBlock(reg);

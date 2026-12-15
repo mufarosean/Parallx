@@ -46,7 +46,7 @@ function block(start: Record<string, unknown>, editable = true) {
 
 const app = (title: string, mark: string) => `title: ${title}\n<p>${mark}</p>`;
 const labels = (actions: readonly { label: string }[]) => actions.map((a) => a.label);
-const press = (actions: readonly { label: string; run(): void }[], label: string) => actions.find((a) => a.label === label)!.run();
+const press = (actions: readonly { label: string; run(button: HTMLElement): void }[], label: string, button: HTMLElement = document.body) => actions.find((a) => a.label === label)!.run(button);
 
 describe('the library', () => {
   it('Save To Library makes one database titled Mini-Apps with a text column Source; a second save is a second row of it', async () => {
@@ -87,14 +87,14 @@ describe('a block and its saved app', () => {
     const changed = vi.fn();
     const link = createLibraryLink(f.dbs, b.ctx, changed);
     link.follow(b.config);
-    expect(labels(link.actions(() => document.body))).toEqual([SAVE_TO_LIBRARY, USE_LIBRARY_APP]);
+    expect(labels(link.actions())).toEqual([SAVE_TO_LIBRARY, USE_LIBRARY_APP]);
     expect(link.shared).toBe(false);
-    press(link.actions(() => document.body), SAVE_TO_LIBRARY); await turn(); await turn();
+    press(link.actions(), SAVE_TO_LIBRARY); await turn(); await turn();
     const [lib] = await listLibrary(f.dbs);
     expect(b.config).toEqual({ src: app('Counter', 'V1'), state: { n: 2 }, app: lib!.ref });
     expect(link.shared).toBe(true);
     expect(link.source).toBe(app('Counter', 'V1'));
-    expect(labels(link.actions(() => document.body))).toEqual([USE_OWN_COPY]);
+    expect(labels(link.actions())).toEqual([USE_OWN_COPY]);
     expect(changed).toHaveBeenCalledWith('mark');
     expect(changed).not.toHaveBeenCalledWith('source');
   });
@@ -133,8 +133,8 @@ describe('a block and its saved app', () => {
     const changed = vi.fn();
     const link = createLibraryLink(f.dbs, b.ctx, changed); link.follow(b.config);
     // The menu is named after the button that opens it.
-    const anchor = document.createElement('button'); anchor.textContent = USE_LIBRARY_APP; document.body.appendChild(anchor); anchor.focus();
-    press(link.actions(() => anchor), USE_LIBRARY_APP); await turn(); await turn();
+    const anchor = document.createElement('button'); anchor.textContent = USE_LIBRARY_APP; document.body.appendChild(anchor);
+    press(link.actions(), USE_LIBRARY_APP, anchor); await turn(); await turn();
     const menu = document.querySelector('.context-menu')!;
     expect(menu.getAttribute('aria-label')).toBe('Use Library App');
     const items = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
@@ -150,7 +150,7 @@ describe('a block and its saved app', () => {
     const b = block({ src: app('Local', 'B0') });
     const link = createLibraryLink(f.dbs, b.ctx, vi.fn()); link.follow(b.config);
     document.body.replaceChildren();
-    press(link.actions(() => document.body), USE_LIBRARY_APP); await turn(); await turn();
+    press(link.actions(), USE_LIBRARY_APP); await turn(); await turn();
     const items = [...document.querySelectorAll<HTMLElement>('.context-menu [role^="menuitem"]')];
     expect(items.map((i) => [i.textContent?.trim(), i.getAttribute('aria-disabled')])).toEqual([[`No saved apps yet. ${SAVE_TO_LIBRARY} adds one.`, 'true']]);
   });
@@ -161,7 +161,7 @@ describe('a block and its saved app', () => {
     const b = block({ src: app('Counter', 'V1'), app: ref, state: { n: 3 } });
     const link = createLibraryLink(f.dbs, b.ctx, vi.fn()); link.follow(b.config); await link.ready;
     await f.setSource(ref.database, ref.row, app('Counter', 'V4')); await turn();
-    press(link.actions(() => document.body), USE_OWN_COPY);
+    press(link.actions(), USE_OWN_COPY);
     expect(b.config).toEqual({ src: app('Counter', 'V4'), state: { n: 3 } });
     expect(link.shared).toBe(false);
     expect(link.source).toBeNull();
@@ -177,12 +177,12 @@ describe('a block and its saved app', () => {
     const locked = block({ src: app('Counter', 'V0'), app: ref, state: { n: 1 } }, false);
     const lo = createLibraryLink(f.dbs, open.ctx, vi.fn()); lo.follow(open.config); await lo.ready;
     const ll = createLibraryLink(f.dbs, locked.ctx, vi.fn()); ll.follow(locked.config); await ll.ready;
-    expect(labels(ll.actions(() => document.body))).toEqual([]);
+    expect(labels(ll.actions())).toEqual([]);
     await f.setSource(ref.database, ref.row, app('Counter', 'V6')); await turn();
     f.trash(ref.database, ref.row); await turn();
     expect(open.config).toEqual({ src: app('Counter', 'V6'), state: { n: 2 } });
     expect([lo.shared, lo.source]).toEqual([false, null]);
-    expect(labels(lo.actions(() => document.body))).toEqual([SAVE_TO_LIBRARY, USE_LIBRARY_APP]);
+    expect(labels(lo.actions())).toEqual([SAVE_TO_LIBRARY, USE_LIBRARY_APP]);
     // Locked: its stored text is old, but it runs the row's last text, unshared.
     expect([ll.shared, ll.source]).toEqual([false, app('Counter', 'V6')]);
     expect(locked.setConfig).not.toHaveBeenCalled();

@@ -2480,6 +2480,7 @@ export namespace canvas {
   }
   interface BlockContext {
     readonly config: Readonly<Record<string, unknown>>;
+    /** False on a locked or read-only page. A lock put on or taken off while the page is open calls the block's `update`. */
     readonly editable: boolean;
     /**
      * `undoable: false` for what the block keeps on its own account (a count, a
@@ -2487,8 +2488,11 @@ export namespace canvas {
      */
     setConfig(patch: Record<string, unknown>, options?: { undoable?: boolean }): void;
     setTitle(text: string): void;
-    /** Buttons in the block's bar. `pressed` makes one a toggle that says which way it is (aria-pressed). */
-    setActions(actions: readonly { label: string; run(): void; pressed?: boolean }[]): void;
+    /**
+     * Buttons in the block's bar. `pressed` makes one a toggle that says which way it is (aria-pressed).
+     * `run` is given the button pressed: a menu opened from it is placed by it and named after it.
+     */
+    setActions(actions: readonly { label: string; run(button: HTMLElement): void; pressed?: boolean }[]): void;
     showNote(text: string): void;
   }
   interface BlockRegistration {
