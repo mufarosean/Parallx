@@ -38,26 +38,22 @@ export function drawBalances(api, root, cards, days, { fmt, day }) {
     const head = api.ui.createBlock(card, 'div', { className: 'budget-bal-head' });
     api.ui.createBlock(head, 'span', { className: 'budget-bal-name', text: c.name });
     if (c.lastFour && c.lastFour !== c.name && !String(c.name).includes(c.lastFour)) api.ui.createBlock(head, 'span', { className: 'budget-ov-faint', text: `••${c.lastFour}` });
-    api.ui.createBlock(card, 'div', { className: 'budget-bal-amount budget-num', text: fmt(c.balanceCents) });
+    api.ui.createBlock(card, 'div', { className: 'budget-bal-amount budget-num', text: fmt(c.balanceCents), attrs: c.asOf ? { title: `As of ${day(c.asOf)}` } : {} });
     const foot = api.ui.createBlock(card, 'div', { className: 'budget-bal-foot' });
     const words = api.ui.createBlock(foot, 'div', { className: 'budget-bal-words' });
-    if (c.changeCents === 0) api.ui.createBlock(words, 'span', { className: 'budget-ov-muted', text: `No change since ${day(c.sinceDate)}` });
-    else if (c.changeCents != null) {
+    if (c.changeCents) {
       const up = c.changeCents > 0;
       api.ui.createBlock(words, 'span', { className: 'budget-num ' + (up ? 'budget-bal-up' : 'budget-bal-down'), text: `${up ? '+' : '-'}${fmt(Math.abs(c.changeCents))} since ${day(c.sinceDate)}` });
     }
-    api.ui.createBlock(words, 'span', { className: 'budget-ov-faint', text: `As of ${day(c.asOf)}` });
-    drawLine(api, foot, c.line, `${c.name}: ${c.line.map((p) => fmt(p)).join(', then ')}, over the last ${c.line.length - 1} month ends and now`);
+    drawLine(api, foot, c.line, `${c.name}, as of ${day(c.asOf)}: ${c.line.map((p) => fmt(p)).join(', then ')}, over the last ${c.line.length - 1} month ends and now`);
   }
-  if (days.checked > 0) {
+  if (days.checked > 0 && days.off.length) {
     const row = api.ui.createBlock(sec, 'div', { className: 'budget-bal-check' });
-    if (days.off.length === 0) {
-      api.ui.createBlock(row, 'span', { className: 'budget-ov-muted', text: 'Every day this month matches the bank.' });
-    } else {
+    if (days.off.length) {
       const named = days.off.slice(0, 3).map((d) => day(d)).join(', ') + (days.off.length > 3 ? ` and ${days.off.length - 3} more` : '');
-      api.ui.createBlock(row, 'span', { className: 'budget-bal-down', text: `The ledger is off from the bank on ${named}.` });
+      api.ui.createBlock(row, 'span', { className: 'budget-bal-down', text: `Off from the bank on ${named}` });
       const offAcc = cards.find((c) => days.offBy?.[c.accountId]?.length) || cards[0];
-      api.ui.createButton(row, { id: 'budget.overview.reconcile', label: 'Open Reconcile', icon: 'scale', kind: 'ghost', size: 'sm', command: 'budget.openReconcile', args: [{ account: offAcc.accountId }] });
+      api.ui.createButton(row, { id: 'budget.overview.reconcile', label: 'Reconcile', icon: 'scale', kind: 'ghost', size: 'sm', command: 'budget.openReconcile', args: [{ account: offAcc.accountId }] });
     }
   }
 }
@@ -91,14 +87,13 @@ export function drawSpendingPlan(api, root, plan, share, { fmt, spendingOf, ende
   const over = plan.leftCents < 0;
   api.ui.createBlock(top, 'span', { className: 'budget-ov-big budget-num' + (over ? ' budget-bal-down' : ''), text: fmt(Math.abs(plan.leftCents)) });
   api.ui.createBlock(top, 'span', { className: 'budget-ov-muted', text: over ? `over the ${fmt(plan.planCents)} planned` : `left of ${fmt(plan.planCents)} planned` });
-  api.ui.createBlock(top, 'span', { className: 'budget-ov-faint budget-num', text: `${fmt(plan.spentCents)} spent` });
 
   if (plan.planCents > 0) {
     const used = plan.spentCents / plan.planCents;
     const ahead = !ended && used > share + 0.02;
     const bar = api.ui.createBlock(sec, 'div', {
       className: 'budget-sp-bar',
-      attrs: { role: 'img', 'aria-label': `${pct(used)} of the plan spent, ${pct(share)} of the month gone` },
+      attrs: { role: 'img', 'aria-label': `${fmt(plan.spentCents)} spent. ${paceWords(plan, share, ended, fmt)}`, title: `${fmt(plan.spentCents)} spent. ${paceWords(plan, share, ended, fmt)}` },
     });
     const fill = api.ui.createBlock(bar, 'span', { className: 'budget-sp-fill' + (used > 1 ? ' is-over' : ahead ? ' is-ahead' : '') });
     fill.style.width = pct(Math.min(1, used));
@@ -107,13 +102,13 @@ export function drawSpendingPlan(api, root, plan, share, { fmt, spendingOf, ende
       mark.style.left = pct(share);
     }
   }
-  api.ui.createBlock(sec, 'div', { className: 'budget-ov-note', text: paceWords(plan, share, ended, fmt) });
+  if (plan.planCents <= 0) api.ui.createBlock(sec, 'div', { className: 'budget-ov-note', text: paceWords(plan, share, ended, fmt) });
 
   const rows = api.ui.createBlock(sec, 'div', { className: 'budget-sp-rows' });
   for (const r of plan.busy.slice(0, BUSY_SHOWN)) {
     const row = api.ui.createBlock(rows, 'div', { className: 'budget-sp-row' });
     api.ui.createSurface(row, { id: 'budget.overview.category', owner: 'budget', label: r.name, instance: String(r.categoryId) });
-    api.ui.createButton(row, { id: 'budget.overview.category.open', label: r.name, icon: 'list', kind: 'ghost', size: 'sm', title: `Open ${r.name} spending this month`, command: 'budget.openTransactions', args: [spendingOf(r.categoryId)] });
+    api.ui.createButton(row, { id: 'budget.overview.category.open', label: r.name, icon: 'list', kind: 'ghost', size: 'sm', title: `Open ${r.name} spending this month` + (r.seeded ? '. Planned from your average of the last three months' : ''), command: 'budget.openTransactions', args: [spendingOf(r.categoryId)] });
     const track = api.ui.createBlock(row, 'span', { className: 'budget-ov-bar', attrs: { 'aria-hidden': 'true' } });
     const usedR = r.planCents > 0 ? r.spentCents / r.planCents : 1;
     const f = api.ui.createBlock(track, 'span', { className: 'budget-ov-fill' + (usedR > 1 ? ' is-over' : '') });
@@ -122,15 +117,11 @@ export function drawSpendingPlan(api, root, plan, share, { fmt, spendingOf, ende
     api.ui.createBlock(amt, 'strong', { text: fmt(r.spentCents) });
     api.ui.createBlock(amt, 'span', {
       className: 'budget-ov-faint',
-      text: r.planCents > 0 ? ` of ${fmt(r.planCents)}${r.seeded ? ' · average' : ''}` : ' · not planned',
+      text: r.planCents > 0 ? ` of ${fmt(r.planCents)}` : ' · not planned',
       attrs: r.seeded ? { title: 'Planned from your average of the last three months' } : {},
     });
   }
   const more = plan.busy.length - BUSY_SHOWN;
-  const tail = [];
-  if (more > 0) tail.push(`${more} more with spending`);
-  if (plan.quiet > 0) tail.push(`${plan.quiet} more ${plan.quiet === 1 ? 'category' : 'categories'} with nothing spent yet`);
-  if (tail.length) api.ui.createBlock(sec, 'div', { className: 'budget-ov-faint', text: tail.join('; ') + '.' });
-  if (plan.anySeeded) api.ui.createBlock(sec, 'div', { className: 'budget-ov-faint', text: 'A plan marked average is what you spent on average over the last three months, rounded to $10, until you set one.' });
+  if (more > 0) api.ui.createBlock(sec, 'div', { className: 'budget-ov-faint', text: `${more} more with spending` });
   if (!plan.busy.length && plan.planCents <= 0) api.ui.createBlock(sec, 'div', { className: 'budget-ov-faint', text: 'Nothing spent yet this month.' });
 }
