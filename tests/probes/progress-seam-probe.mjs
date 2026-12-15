@@ -15,6 +15,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
+import { screenshot } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 await fs.mkdir(path.join(repo, 'test-results'), { recursive: true });
@@ -108,7 +109,7 @@ try {
   await openMack();
   const door1 = await until(cardsDoor, 10000);
   check('P5 Study\'s card for Mack on Papers draws a Cards door from the seam, counting 2', !!door1 && /\bof 2\b/.test(door1.name), await doors());
-  await page.screenshot({ path: path.join(shots, '01-mack-with-cards-door.png') });
+  await screenshot(app, page, path.join(shots, '01-mack-with-cards-door.png'), { keepFocus: true });
 
   // ── Press the door with the mouse: Flashcards takes the work.
   const box = await page.locator('.st-paper__door[data-door="tool:flashcards.cards"]:visible').first().boundingBox();
@@ -116,7 +117,7 @@ try {
   const fcFront = await until(async () => { const f = await front(); return f.some((t) => /flashcard|cards|seam deck|study/i.test(t)) && !f.some((t) => /^papers$/i.test(t)) ? f : null; }, 10000);
   const fcSurface = await page.evaluate(() => Array.from(document.querySelectorAll('[class*="fc-"]')).some((e) => e.getClientRects().length && /mack/i.test(e.textContent || '')));
   check('P6 the Cards door pressed by the mouse puts Flashcards in front on Mack\'s cards', !!fcFront && fcSurface, { front: await front(), mackCardShown: fcSurface });
-  await page.screenshot({ path: path.join(shots, '02-after-cards-door.png') });
+  await screenshot(app, page, path.join(shots, '02-after-cards-door.png'), { keepFocus: true });
 
   // ── Flashcards turned off: it leaves the seam at once, and Study's door with it. Twice in a row.
   for (const round of [1, 2]) {
@@ -126,7 +127,7 @@ try {
     await openMack();
     const noDoor = await until(async () => ((await cardsDoor()) ? null : 'gone'), 8000);
     check(`P8.${round} with Flashcards off, Mack's card on Papers has no Cards door`, noDoor === 'gone', await doors());
-    if (round === 1) await page.screenshot({ path: path.join(shots, '03-flashcards-off.png') });
+    if (round === 1) await screenshot(app, page, path.join(shots, '03-flashcards-off.png'), { keepFocus: true });
     await enable(FC, true);
     const back = await until(async () => { const p = await provider('flashcards.cards'); return p && Array.isArray(p.groups) && p.groups.some((g) => /mack/i.test(g.label) && g.total === 2) ? p : null; }, 20000);
     check(`P9.${round} turned on again: the provider is back with the same cards (Mack, 2)`, !!back, await registry());
@@ -152,7 +153,7 @@ try {
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
   problems.push('the probe stopped');
-  try { await page.screenshot({ path: path.join(shots, 'stopped.png') }); } catch { /* no window */ }
+  try { await screenshot(app, page, path.join(shots, 'stopped.png'), { keepFocus: true }); } catch { /* no window */ }
 } finally {
   await app?.close().catch(() => {});
 }

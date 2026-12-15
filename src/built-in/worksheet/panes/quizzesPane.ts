@@ -19,6 +19,11 @@ export function createQuizzesPane(container: HTMLElement) {
   container.appendChild(root);
   let disposed = false;
   let renderSeq = 0;
+  // A rename field open in a row: a redraw would take it away mid-typing
+  // (any change to the data redraws, a quiz's own save included), so the
+  // redraw waits until the name is kept or let go.
+  let renaming = false;
+  let redrawHeld = false;
   createPageHeader(root, {
     title: 'Quizzes',
     subtitle: 'A quiz stays open until you complete it from its summary.',
@@ -30,9 +35,11 @@ export function createQuizzesPane(container: HTMLElement) {
   root.appendChild(listHost);
 
   const render = async () => {
+    if (renaming) { redrawHeld = true; return; }
     const seq = ++renderSeq;
     const [sessions, bank] = await Promise.all([listQuizSessions(500).catch(() => []), listItems().catch(() => [])]);
     if (disposed || seq !== renderSeq) return;
+    if (renaming) { redrawHeld = true; return; }
     listHost.replaceChildren();
     if (sessions.length === 0) {
       createEmptyState(listHost, {
@@ -112,9 +119,14 @@ export function createQuizzesPane(container: HTMLElement) {
         const commit = () => {
           if (done) return;
           done = true;
+          renaming = false;
           const v = input.value.trim();
-          if (v && v !== q.name) void renameQuizSession(q.id, v).catch(() => {});
-          else input.replaceWith(nameEl);
+          // A kept name redraws by itself (the change it makes); a failed one redraws here.
+          if (v && v !== q.name) { redrawHeld = false; void renameQuizSession(q.id, v).catch(() => void render()); }
+          else {
+            input.replaceWith(nameEl);
+            if (redrawHeld) { redrawHeld = false; void render(); }
+          }
         };
         input.addEventListener('click', (e) => e.stopPropagation());
         input.addEventListener('keydown', (e) => {
@@ -123,6 +135,7 @@ export function createQuizzesPane(container: HTMLElement) {
           if (e.key === 'Escape') { input.value = q.name; input.blur(); }
         });
         input.addEventListener('blur', commit);
+        renaming = true;
         nameEl.replaceWith(input);
         input.focus();
         input.select();
