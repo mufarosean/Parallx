@@ -182,26 +182,37 @@ async function load() {
 
 ## The look
 
-- Never a colour literal: no `#hex`, no `rgb(` with numbers. Data colours on a
-  chart are the one exception, and even then prefer the accent and
-  `--px-text-muted`.
-- Never `font-size` in pixels, never `font-family`, never
-  `text-transform: uppercase` or letter-spaced labels.
-- Flat and flush: separate parts with one 1px `--px-divider` line or with
-  space, not with nested boxes, shadows or gradients. At most one card level.
-- Numbers that change use `font-variant-numeric: tabular-nums`, so they do not
-  jump while the person drags a slider.
-- One thing stands out: the result the person is playing for, in
-  `--px-text-lg`, weight 600. Everything else is quiet.
-- Lay out with flex or grid and `gap`. Labels sit above or beside their
-  control, aligned. Nothing wider than the frame; it must work at 400 pixels.
+One set of rules for every app, a calculator or a game.
+
+- **Colour comes from the theme.** Surfaces, text, lines and the accent are
+  the variables above. Where an app needs many colours (chart series, game
+  pieces, planets, confetti) it uses the six hues `--px-viz-1` to
+  `--px-viz-6`, written `rgb(var(--px-viz-1))` or with a fade
+  `rgb(var(--px-viz-1) / 0.4)`. In canvas or 3D code read them with
+  `getComputedStyle(document.documentElement).getPropertyValue('--px-viz-1')`.
+  Never a `#hex` or an `rgb(` with numbers. His photos are their own colours.
+- **Type comes from the theme.** Sizes from `--px-text-*`, the app's font
+  inherited. A font from his folder is for what he made (a postcard's line),
+  loaded with `new FontFace(...)` and set with `el.style.fontFamily`; never on
+  a control. No uppercase or letter-spaced labels.
+- **Depth and motion belong to the thing he is looking at.** A scene (a
+  canvas, a 3D view, a stack of photos, a board) may have light, shadow,
+  gradient and motion. What is around it stays flat: controls in a row,
+  parts separated by space or one 1px `--px-divider`, never nested cards.
+  Motion stops when `prefers-reduced-motion: reduce` is set.
+- **One thing stands out:** the result, the scene, or the score, in
+  `--px-text-lg` weight 600 when it is a number. Everything else is quiet.
+- Numbers that change use `font-variant-numeric: tabular-nums`.
+- Lay out with flex or grid and `gap`; it must work at 400 pixels wide. A
+  canvas fills its width, redraws when the block is resized
+  (`ResizeObserver`) and is drawn at `devicePixelRatio`, so it is sharp.
 
 ## The words
 
 - Buttons are actions in Title Case: `Add Row`, `Reset`, `Start`, `Pause`.
   Never `add`, `Add row` or `ADD`.
 - Labels and hints are sentence case: `Tail factor`, `Monthly payment`. Hints
-  end with a period. No em dashes in labels, no emoji, no exclamation marks.
+  end with a period. No em dashes in labels, no emoji.
 - Say each thing once. A control that is obvious needs no hint.
 
 ## Everyone can use it
@@ -211,9 +222,13 @@ async function load() {
   `aria-label`.
 - Every button has words, or an `aria-label` when it is only an icon.
 - Everything works from the keyboard: use real buttons and inputs, never a
-  clickable `div`.
-- A result that changes as the person types or drags sits in an element with
-  `aria-live="polite"`.
+  clickable `div`. A canvas or 3D scene gets `tabindex="0"`, an `aria-label`
+  that says what it shows, and keys for what the mouse does there (arrows to
+  move or spin, Enter to pick, Space to play).
+- Use pointer events (`pointerdown`, `pointermove`), so a finger or pen works
+  as a mouse does.
+- A result that changes as the person plays, types or drags sits in an
+  element with `aria-live="polite"`.
 
 ## Starter
 
@@ -269,7 +284,7 @@ title: Savings Goal
 
 Check the app against this list, and fix it rather than explain it:
 
-1. No `#` colour, `rgb(` number, pixel font size, `font-family` or uppercase.
+1. No `#` colour, `rgb(` number, pixel font size, set font on a control, or uppercase.
 2. Every control has a label; every button has Title Case words.
 3. One result stands out; everything else is quiet and sentence case.
 4. Works at 400 pixels wide, from the keyboard alone.

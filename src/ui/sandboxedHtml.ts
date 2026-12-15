@@ -43,6 +43,8 @@ export const FORWARDED_THEME_TOKENS: readonly string[] = [
   '--px-space-1', '--px-space-2', '--px-space-3', '--px-space-4', '--px-space-5', '--px-space-6', '--px-space-8',
   '--px-text-xs', '--px-text-sm', '--px-text-base', '--px-text-md', '--px-text-lg', '--px-text-xl',
   '--px-control-h', '--px-control-h-sm', '--px-focus-width',
+  // Six hues for anything that needs many colours (series, pieces, planets): `r, g, b`, used as rgb(var(--px-viz-1)).
+  '--px-viz-1', '--px-viz-2', '--px-viz-3', '--px-viz-4', '--px-viz-5', '--px-viz-6',
 ];
 
 /**

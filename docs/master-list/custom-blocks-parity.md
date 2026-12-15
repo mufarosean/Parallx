@@ -1133,3 +1133,14 @@ each other, is not started).
 - `tests/unit/stopHook.test.ts` H7 changed because the rule changed: the
   rebuilt workflow no longer names every edit of an acceptance probe, only a
   weakening.
+
+## One set of look rules for every app (2026-12-15)
+
+His words: "one set of rules that covers all" (not a quiet set and a play
+set). `build-mini-app.md` "The look" now covers a calculator and a game
+alike: colour only from the theme, with the six hues `--px-viz-1..6` now
+passed into every frame for many-coloured things; depth and motion belong to
+the scene, the controls around it stay flat; a canvas is sharp, resizes, and
+has keys and a name. Proposed next, not started: a shelf of starters (the
+four fun-app mock-ups first), and an app checked hidden (errors, style)
+before he sees it.
