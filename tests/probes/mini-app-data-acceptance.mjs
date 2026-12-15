@@ -285,7 +285,7 @@ try {
     const tries = [await call(0, 'rows', otherId), await call(0, 'rows', { database: otherId, databaseId: otherId, name: OTHER }), await call(0, 'add', { title: 'Stray', database: otherId, databaseId: otherId, values: {} }, otherId)];
     await sleep(1000);
     const after = snap();
-    check('10 parallx.data is add, columns, onChange, remove, rows, update and nothing else', keys === 'add,columns,onChange,remove,rows,update', keys);
+    check('10 parallx.data is add, columns, onChange, remove, row, rows, update and nothing else', keys === 'add,columns,onChange,remove,row,rows,update', keys);
     check('10 a database id passed to rows() or add() reaches no other database', keys.includes('rows') && tries.every((t) => !JSON.stringify(t).includes('Solo')) && J(after.dbs[OTHER]) === J(before.dbs[OTHER]), { tries, other: after.dbs[OTHER] });
   });
 
