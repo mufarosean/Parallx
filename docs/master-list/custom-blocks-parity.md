@@ -1067,3 +1067,49 @@ is off stays as a placeholder): the two should be one design.
 
 Unknown: which collections each tool should offer first (his call); how
 many rows an app should take at once before paging is needed.
+
+### His turn on it (2026-12-15): databases as the app's one data layer
+
+His words: "what if I want to design a minimap that gets data from a
+routine run. If we connect more routines to canvas databases, then we can
+connect those databases to miniapps... An app that knows itself through and
+through is what we want. Think about the app as a system." (Model access
+for apps: "a separate issue that we will address.")
+
+This replaces the collections registry proposed above. Instead of a second
+way to reach data, every producer writes to canvas databases, and every
+reader already reads them. Read from the code that day:
+
+- Readers that exist: a Mini-App's binding (one database a placement),
+  database views, `canvas_query_database` for the AI, search, the
+  extension door `api.canvas.databases` with `onDidChange`.
+- Writers that exist: the person; the AI (`canvas_add_database_row`,
+  `canvas_set_page_property`); tools through the door; kept columns
+  (`keptColumns.ts`: a column a tool writes and nobody else edits).
+- Routines (`src/services/workflows/`): triggers (schedule, manual, event)
+  and steps (an agent turn, a command, a tool, a notice). A run's outcome
+  goes to `.parallx/workflows.json`'s recent-run ring, which nothing else
+  reads.
+
+Proposed, nothing agreed:
+1. **A routine records to a database.** A step "Record to Database…" adds
+   or updates a row per run: when it ran, how it ended, and named values
+   from the steps before it. Every routine's runs also land in one core
+   database, Routine Runs. Then a Mini-App, a view or the AI reads a
+   routine like any table.
+2. **A tool keeps a live database of its own.** A tool offers its record as
+   a database it owns and keeps current (Study's Export to a Database made
+   live; Flashcards' decks, Budget's months, Planner's tasks). Its own
+   figures are kept columns; a change the person makes to a column the tool
+   allows comes back to the tool through `onDidChange` and its own rules.
+   Turned off: the database stays, read-only, as kept columns do today.
+3. **An app binds several databases.** Named `data:` lines, each chosen in
+   Choose Database…; one app across a routine's runs, a tool's record and
+   his own tables.
+4. **The app knows itself.** A core Data map: every database, who keeps it
+   (the tool or routine that writes it), and who reads it (Mini-Apps, views,
+   dashboards). Choose Database… shows that provenance, and the AI that
+   builds an app reads the map to bind it.
+
+Unknown: a tool's database of thousands of rows (Budget's ledger) as pages
+must be measured before (2) is built for it.
