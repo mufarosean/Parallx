@@ -10,9 +10,15 @@
 // WebGPU renderer chose. Exit 0 when the GPU computed.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 
 const repo = path.resolve(import.meta.dirname, '../..');
+// What a launch would install first (the library shelf), and the build this runs.
+for (const script of ['scripts/ensure-deps.mjs', 'scripts/build.mjs']) {
+  const r = spawnSync(process.execPath, [script], { cwd: repo, stdio: 'inherit' });
+  if (r.status !== 0) { console.log(JSON.stringify({ probeError: `${script} failed` })); process.exit(1); }
+}
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-webgpu-check'));
 const appRoot = path.join(root, 'app'); const workspace = path.join(root, 'workspace');
 await fs.rm(root, { recursive: true, force: true });
@@ -25,12 +31,16 @@ delete env.ELECTRON_RUN_AS_NODE; delete env.PARALLX_SHOW_WINDOW; // hidden, alwa
 const SRC = `title: GPU Check
 use: three
 <pre id="o">waiting</pre>
-<script type="module">
-import * as THREE from 'three/webgpu';
+<script>
 (async () => {
   const say = (x) => { o.textContent = JSON.stringify(x); };
-  const r = { secure: isSecureContext, gpu: 'gpu' in navigator, threeWebGPU: typeof THREE.WebGPURenderer === 'function' };
-  try { const c = document.createElement('canvas'); const rend = new THREE.WebGPURenderer({ canvas: c }); await rend.init(); r.threeBackend = rend.backend?.isWebGPUBackend ? 'webgpu' : 'webgl'; } catch (e) { r.threeBackend = 'failed: ' + String(e && e.message || e).slice(0, 120); }
+  const r = { secure: isSecureContext, gpu: 'gpu' in navigator };
+  // three's GPU renderer, on its own: a missing library must not hide the GPU's own answer.
+  try {
+    const THREE = await import('three/webgpu');
+    const rend = new THREE.WebGPURenderer({ canvas: document.createElement('canvas') }); await rend.init();
+    r.threeBackend = rend.backend?.isWebGPUBackend ? 'webgpu' : 'webgl';
+  } catch (e) { r.threeBackend = 'failed: ' + String(e && e.message || e).slice(0, 160); }
   if (!r.gpu) return say(r);
   try {
     const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
@@ -65,7 +75,9 @@ try {
   for (let i = 0; i < 200 && !(await page.evaluate(() => !!window.__parallx_workbench__?._services.get({ id: 'ICommandService' }).hasCommand?.('canvas.newPageWithBlock'))); i++) await new Promise((r) => setTimeout(r, 300));
   await page.evaluate((src) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('canvas.newPageWithBlock', 'parallx.chat.app', { src }, 'GPU Check'), SRC);
   const pre = page.locator('.canvas-toolblock[data-block-type="parallx.chat.app"]').first().frameLocator('iframe').locator('#o');
-  for (let i = 0; i < 60; i++) { const t = await pre.textContent({ timeout: 2000 }).catch(() => 'waiting'); if (t && t !== 'waiting') { result = JSON.parse(t); break; } await new Promise((r) => setTimeout(r, 500)); }
+  let last = null;
+  for (let i = 0; i < 60; i++) { const t = await pre.textContent({ timeout: 2000 }).catch(() => null); last = t; if (t && t !== 'waiting') { result = JSON.parse(t); break; } await new Promise((r) => setTimeout(r, 500)); }
+  if (!result) result = { probeError: last === null ? 'the app block or its frame never appeared' : 'the app never answered (it still says "waiting")' };
 } catch (e) { result = { probeError: String(e?.message ?? e).split('\n')[0] }; }
 finally { await app?.close().catch(() => {}); }
 console.log(JSON.stringify(result, null, 2));
