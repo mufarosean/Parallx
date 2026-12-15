@@ -305,9 +305,10 @@ describe('a tool block in a page', () => {
     const ed = mount([acmeNode, { type: 'paragraph' }]);
     ed.commands.insertContentAt(ed.state.doc.content.size - 1, 'typed');
     expect(seen).toEqual([]);
-    ed.setEditable(false);
-    ed.setEditable(false);
-    ed.setEditable(true);
+    // As the page's lock does it: no 'update' event.
+    ed.setEditable(false, false);
+    ed.setEditable(false, false);
+    ed.setEditable(true, false);
     expect(seen).toEqual([false, true]);
   });
 

@@ -12,6 +12,7 @@
 // come back as they were when it is turned on again.
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
 import {
   getContributedBlock, onDidChangeContributedBlocks,
   type CanvasBlockAction, type CanvasBlockHandle, type ContributedCanvasBlock,
@@ -65,6 +66,10 @@ export function toolBlockContent(c: ContributedCanvasBlock): { type: string; att
   return { type: TOOL_BLOCK, attrs: { blockType: c.registration.typeId, config: { ...c.registration.defaultConfig }, from: c.ownerName } };
 }
 
+// A page locked or unlocked while open changes the editor's editable prop with no 'update' event (pageChrome),
+// so the blocks of each editor hear it from the view itself.
+const editableWatchers = new WeakMap<object, Set<() => void>>();
+
 export const ToolBlock = Node.create({
   name: TOOL_BLOCK,
   group: 'block',
@@ -113,6 +118,15 @@ export const ToolBlock = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ['div', mergeAttributes(HTMLAttributes, { 'data-type': TOOL_BLOCK, class: 'canvas-toolblock' })];
+  },
+
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      view: (view) => {
+        let was = view.editable;
+        return { update: (v) => { if (v.editable === was) return; was = v.editable; for (const fn of [...(editableWatchers.get(v) ?? [])]) fn(); } };
+      },
+    })];
   },
 
   addNodeView() {
@@ -377,7 +391,9 @@ export const ToolBlock = Node.create({
           try { mounted.handle.update(config()); } catch (err) { console.error('[Canvas] Block update failed:', err); }
         } else { unmount(); mount(); }
       };
-      editor.on('update', onEditable);
+      const watchers = editableWatchers.get(editor.view) ?? new Set<() => void>();
+      editableWatchers.set(editor.view, watchers);
+      watchers.add(onEditable);
 
       return {
         dom,
@@ -401,7 +417,7 @@ export const ToolBlock = Node.create({
           return !!t && (body.contains(t) || size.contains(t) || !!t.closest?.('button'));
         },
         ignoreMutation: () => true,
-        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); editor.off('update', onPageChange); editor.off('update', onEditable); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
+        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); editor.off('update', onPageChange); watchers.delete(onEditable); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
       };
     };
   },
