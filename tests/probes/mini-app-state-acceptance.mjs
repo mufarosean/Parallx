@@ -11,8 +11,9 @@
 //   3  Saving does not redraw: typing in a field that saves on every key keeps
 //      focus, caret and every character; the frame element is the same one.
 //   4  Edit Source keeps the saved value for the new code.
-//   5  A value of 8 MB is refused: set rejects, the earlier value is there
-//      after a reopen, the page still saves.
+//   5  A value of 8 MB is kept (the owner, 2026-12-15: "We should not cap"):
+//      set resolves, get reads it back whole, it is there whole after the app
+//      is quit and launched again, the page still saves.
 //   6  An app without parallx.state works as before; parallx.call exists.
 //   7  No page errors.
 // Lines marked (holds today) are the ground: true before the build as well.
@@ -37,20 +38,24 @@ delete env.ELECTRON_RUN_AS_NODE;
 delete env.PARALLX_SHOW_WINDOW; // hidden, always
 
 // The app under test. #o the counter, #t a field saved on every key, #k how
-// many sets have resolved, #m what get and the big set came to. It counts in
+// many sets have resolved, #m what get and the big set came to, #z the big
+// value as get read it when the app started (its length, if whole). It counts in
 // the session with or without parallx.state, and throws nothing.
 const keeper = (mark) => `title: Keeper
 <button id="b" type="button">Add One</button> <output id="o"></output> <label>Note <input id="t"></label>
-<button id="big" type="button">Save Big</button> <output id="k">0</output> <output id="m"></output> <i id="ver">${mark}</i>
+<button id="big" type="button">Save Big</button> <output id="k">0</output> <output id="m"></output> <output id="z"></output> <i id="ver">${mark}</i>
 <script>
 let v = { n: 0, t: '' }, kept = 0;
 const save = async () => { try { await parallx.state.set(v); k.textContent = ++kept; } catch (e) { m.textContent = 'set failed: ' + e.message; } };
 b.onclick = () => { v.n++; o.textContent = v.n; save(); };
 t.oninput = () => { v.t = t.value; save(); };
-big.onclick = () => { let p; try { p = parallx.state.set({ n: -1, big: 'x'.repeat(8e6) }); } catch (e) { m.textContent = 'threw: ' + e.message; return; }
-  p.then(() => { m.textContent = 'big kept'; }, (e) => { m.textContent = 'refused: ' + (e && e.message); }); };
+const BIG = 'x'.repeat(8e6) + 'end';
+const whole = (s) => s && typeof s.big === 'string' ? (s.big === BIG ? 'whole ' + s.big.length : 'broken ' + s.big.length) : 'none';
+big.onclick = () => { let p; try { p = parallx.state.set({ n: v.n, t: v.t, big: BIG }); } catch (e) { m.textContent = 'threw: ' + e.message; return; }
+  p.then(async () => { let back; try { back = await parallx.state.get(); } catch (e) { m.textContent = 'get failed: ' + e.message; return; }
+    m.textContent = 'big kept, read back ' + whole(back); }, (e) => { m.textContent = 'refused: ' + (e && e.message); }); };
 (async () => { let s, said; try { s = await parallx.state.get(); said = s === null ? 'new' : 'kept'; } catch (e) { said = 'no state: ' + e.message; }
-  if (s) v = s; o.textContent = v.n; t.value = v.t; m.textContent = said; })();
+  z.textContent = whole(s); if (s) v = { n: s.n, t: s.t }; o.textContent = v.n; t.value = v.t; m.textContent = said; })();
 </script>`;
 
 const problems = []; const errors = []; const retried = [];
@@ -169,19 +174,19 @@ try {
   await tap(1, '#big');
   await until(async () => (await read(1, '#m')) !== saidBefore, 15000);
   const big = await read(1, '#m');
-  check('5 state.set of 8 MB rejects with an error the app shows', /^refused: \S/.test(big ?? ''), big);
-  await shot('2-refused');
-  await lastLine().click(); await page.keyboard.type('typed after the refusal'); await sleep(1500);
+  check('5 state.set of 8 MB resolves and get reads it back whole', big === 'big kept, read back whole 8000003', big);
+  await shot('2-big-kept');
+  await lastLine().click(); await page.keyboard.type('typed after the big value'); await sleep(1500);
   await app.close(); app = null;
 
   await launch();
   await openPage(pageId, 3);
-  const again = { counts: await counts(), ver: await read(0, '#ver'), said: [await read(0, '#m'), await read(1, '#m'), await read(2, '#m')] };
+  const again = { counts: await counts(), ver: await read(0, '#ver'), said: [await read(0, '#m'), await read(1, '#m'), await read(2, '#m')], big: [await read(0, '#z'), await read(1, '#z'), await read(2, '#z')] };
   check('1 after the app is quit and launched again every counter is back (3, 2, 4)', again.counts.join() === '3,2,4' && again.said.join() === 'kept,kept,kept', again);
   check('4 the value is still with the new code after the relaunch', again.ver === 'v2' && again.counts[0] === '3', again);
-  check('5 after the refusal the earlier value (2) is still there', again.counts[1] === '2' && again.said[1] === 'kept', again);
+  check('5 after the relaunch the 8 MB value is back whole, with its counter (2), and only in its own block', again.counts[1] === '2' && again.said[1] === 'kept' && again.big.join() === 'none,whole 8000003,none', again);
   const line = await page.locator('.canvas-tiptap-editor').textContent();
-  check('5 the page still saves: the line typed after the refusal is there (holds today)', line.includes('typed after the refusal'), line.slice(-80));
+  check('5 the page still saves: the line typed after the big value is there (holds today)', line.includes('typed after the big value'), line.slice(-80));
   await shot('3-relaunched');
   check('7 no page errors (holds today)', errors.length === 0, errors);
 } catch (e) {
