@@ -158,7 +158,7 @@ export const ToolBlock = Node.create({
 
       // A button named as before stays the same element: the focus on it, or a
       // dialog waiting to give the focus back to it, is not lost when a block redraws its bar.
-      const shown = new Map<string, { button: HTMLElement; run: () => void }>();
+      const shown = new Map<string, { button: HTMLElement; run: (button: HTMLElement) => void }>();
       // The tool's buttons, then the canvas's own for a sizable block (Fit Content while a height is kept, Full Width).
       let toolActions: readonly CanvasBlockAction[] = [];
       let sizeActions: readonly CanvasBlockAction[] = [];
