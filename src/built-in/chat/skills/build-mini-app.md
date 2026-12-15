@@ -20,8 +20,8 @@ below are not optional.
 
 One `app` block. First the lines `title: Name In Title Case` and, when it needs
 more than 320 pixels, `height: 480`. Then the HTML: markup, one `<style>`, one
-`<script>` at the end. Nothing is loaded from outside and nothing reaches the
-network, files or the rest of Parallx: it runs locked down.
+`<script>` at the end. Nothing reaches the network, files or the rest of
+Parallx: it runs locked down. Libraries come with the app instead (below).
 
 The frame is as tall as what you draw, and on a page the person can drag it
 to another height. So give your content a height of its own: never size it
@@ -30,6 +30,28 @@ to the frame (`100vh`, `height: 100%` on the page's root).
 Do not explain the code in your answer, and do not show it twice. One sentence
 before the app says what it lets the person do; one or two after say what to
 try first.
+
+## Libraries
+
+Name the ones the app needs on a `use:` line under the title
+(`use: three, tone`); they load before your code. Never paste a library into
+the app or write one by hand when the shelf has it. The shelf:
+
+- `three`: 3D scenes (WebGL). In a `<script type="module">`:
+  `import * as THREE from 'three'`, and its add-ons such as
+  `import { OrbitControls } from 'three/addons/controls/OrbitControls.js'`.
+- `tone`: sound and music: synths, samplers, sequencing (global `Tone`).
+  Sound starts only after a click: `await Tone.start()` in its handler.
+- `p5`: creative coding and sketches (define `setup()` and `draw()`).
+- `d3`: data drawings and layouts (global `d3`).
+- `matter`: 2D physics: bodies, gravity, collisions (global `Matter`).
+- `chart`: charts: line, bar, pie, radar (global `Chart`).
+- `katex`: math typesetting: `katex.render(tex, element)`.
+- `confetti`: a burst for a win: `confetti()`.
+- `gsap`: animation timelines and tweens (global `gsap`).
+
+Powerful and playful is the point: a game, an instrument, a simulation, a
+3D model, a toy. Use what the shelf gives to make it feel alive.
 
 ## What the frame gives you
 

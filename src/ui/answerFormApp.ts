@@ -12,6 +12,7 @@
 import { escapeHtml } from './format.js';
 import { createButton } from './kit.js';
 import { getIcon } from './iconRegistry.js';
+import { parseFrameLibraries } from './frameLibraries.js';
 import { connectFrame, connectFrameData, connectFrameState, createSandboxFrame, followHostTheme, hostColorScheme, watchFrameHeight, type FrameDataSource, type FrameStateStore } from './sandboxedHtml.js';
 import type { AnswerForm, AnswerFormContext, AnswerFormHydration } from './answerForms.js';
 
@@ -22,7 +23,7 @@ export const LOCKED_NOTE = 'This app cannot reach your files or the internet. It
 
 /** A column an app expects of the database it is given: the name it uses, and a type for a database made for it. */
 export interface MiniAppColumn { readonly name: string; readonly type: string }
-export interface MiniApp { readonly title: string; readonly height: number; readonly html: string; /** Its `data:` line; absent when it has none. */ readonly data?: readonly MiniAppColumn[] }
+export interface MiniApp { readonly title: string; readonly height: number; readonly html: string; /** Its `data:` line; absent when it has none. */ readonly data?: readonly MiniAppColumn[]; /** Its `use:` line: libraries from the shelf (frameLibraries.ts). */ readonly libs?: readonly string[] }
 
 const COLUMN_TYPES = new Set(['text', 'number', 'date', 'datetime', 'checkbox', 'select', 'status', 'tags', 'url', 'email', 'phone']);
 
@@ -42,25 +43,27 @@ export function parseMiniAppColumns(line: string): MiniAppColumn[] {
 /** What `parallx.data` says where no database can be chosen (a chat answer, a tab, a widget). */
 export const NO_DATABASE_HERE = 'No database is chosen for this app. Save it to a page, then use Choose Database… on its block.';
 
-/** `title:`, `height:` and `data:` lines first (all optional), then the app's HTML. */
+/** `title:`, `height:`, `data:` and `use:` lines first (all optional), then the app's HTML. */
 export function parseMiniApp(src: string): MiniApp | null {
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   let title = '';
   let height = 0;
   let data: MiniAppColumn[] | null = null;
+  let libs: string[] = [];
   let i = 0;
   for (; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
-    const m = /^(title|height|data)\s*:\s*(.+)$/i.exec(line);
+    const m = /^(title|height|data|use)\s*:\s*(.+)$/i.exec(line);
     if (!m) break;
     if (m[1].toLowerCase() === 'title') title = m[2].trim();
     else if (m[1].toLowerCase() === 'data') data = parseMiniAppColumns(m[2]);
+    else if (m[1].toLowerCase() === 'use') libs = parseFrameLibraries(m[2]);
     else height = Number.parseInt(m[2], 10) || 0;
   }
   const html = lines.slice(i).join('\n').trim();
   if (!/<[a-z][\s\S]*>/i.test(html)) return null;
-  return { title: title || 'Mini-App', height: Math.min(900, Math.max(120, height || 320)), html, ...(data ? { data } : {}) };
+  return { title: title || 'Mini-App', height: Math.min(900, Math.max(120, height || 320)), html, ...(data ? { data } : {}), ...(libs.length ? { libs } : {}) };
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -110,7 +113,7 @@ export function setMiniAppConnector(connector: MiniAppConnector | null): void { 
 export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean; state?: FrameStateStore; data?: FrameDataSource; maxHeight?: number } = {}): void {
   const { frame, revoke } = createSandboxFrame(app.html, stage.ownerDocument, {
     scheme: hostColorScheme(stage.ownerDocument), reportHeight: !opts.fill, followTheme: true, appStyle: true, connect: true,
-    className: 'px-af-app__frame', title: app.title,
+    className: 'px-af-app__frame', title: app.title, libs: app.libs,
   });
   frame.style.height = opts.fill ? '100%' : `${app.height}px`;
   // The document is parsed once loaded; the URL is no longer needed.

@@ -26,6 +26,7 @@
 // above, inline scripts included (the window's `frame-src` allows the scheme;
 // electron/index.html).
 
+import { frameLibraryTags } from './frameLibraries.js';
 /**
  * The `--px-*` design tokens we forward into the frame so model-authored
  * visuals match the active theme. Resolved from the
@@ -99,9 +100,10 @@ export const SANDBOX_CSP = [
   "default-src 'none'",
   "img-src data: blob:",
   "media-src data: blob:",
-  "style-src 'unsafe-inline'",
-  "font-src data:",
-  "script-src 'unsafe-inline' 'unsafe-eval'",
+  "style-src 'unsafe-inline' parallx-frame://lib",
+  "font-src data: parallx-frame://lib",
+  "script-src 'unsafe-inline' 'unsafe-eval' parallx-frame://lib",
+  "worker-src blob:",
   "connect-src 'none'",
   "form-action 'none'",
   "base-uri 'none'",
@@ -141,6 +143,7 @@ export function buildSandboxDocument(bodyHtml: string, themeVars: string, opts: 
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: var(--px-border-strong, #41454d); border-radius: 6px; }
 </style>
+${opts.libs?.length ? frameLibraryTags(opts.libs) : ''}
 </head>
 <body>
 ${opts.appStyle ? APP_BASE_STYLE : ''}${opts.connect ? CONNECTOR : ''}
@@ -161,6 +164,8 @@ export interface SandboxOptions {
   readonly followTheme?: boolean;
   /** The app may ask the host to use the person's tools: `parallx.call(tool, args)` (connectFrame), keep a value: `parallx.state` (connectFrameState), and use the database it is given: `parallx.data` (connectFrameData). */
   readonly connect?: boolean;
+  /** Libraries from the shelf to load before the app's code (frameLibraries.ts). */
+  readonly libs?: readonly string[];
 }
 
 /** Applies theme colours the host sends: the variables and the colour scheme, nothing else. */
