@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   requestFileReveal,
   takeFileReveal,
+  peekFileReveal,
   fileRevealKey,
   hasRevealTarget,
   revealLinesIn,
@@ -45,6 +46,20 @@ describe('file reveal requests', () => {
     requestFileReveal('/ws/a.txt', {}, 0);
     expect(takeFileReveal('/ws/a.txt', 0)).toBeUndefined();
     expect(hasRevealTarget({ cell: 'B206' })).toBe(true);
+  });
+
+  it('peek reads a pending reveal and leaves it for the pane to take (a PDF opens at its page)', () => {
+    requestFileReveal('/w/guide.pdf', { page: 3 }, 1_000);
+    expect(peekFileReveal('/W/Guide.pdf', 2_000)?.page).toBe(3);
+    expect(peekFileReveal('/w/guide.pdf', 2_000)?.page).toBe(3);
+    expect(takeFileReveal('/w/guide.pdf', 2_000)?.page).toBe(3);
+    expect(peekFileReveal('/w/guide.pdf', 2_000)).toBeUndefined();
+  });
+
+  it('peek ignores a stale reveal, as take does', () => {
+    requestFileReveal('/w/guide.pdf', { page: 3 }, 1_000);
+    expect(peekFileReveal('/w/guide.pdf', 1_000 + 61_000)).toBeUndefined();
+    expect(peekFileReveal('', 1_000)).toBeUndefined();
   });
 });
 

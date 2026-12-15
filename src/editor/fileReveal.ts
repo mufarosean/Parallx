@@ -65,6 +65,18 @@ export function takeFileReveal(fsPath: string, now: number = Date.now()): IFileR
   return entry.target;
 }
 
+/**
+ * The pending reveal for `fsPath`, left in place for the pane to take once it
+ * is shown. A PDF reads its page as its pages are laid out, so it opens there
+ * and never shows its first page on the way.
+ */
+export function peekFileReveal(fsPath: string, now: number = Date.now()): IFileRevealTarget | undefined {
+  if (!fsPath) return undefined;
+  const entry = _pending.get(fileRevealKey(fsPath));
+  if (!entry || now - entry.at > PENDING_TTL_MS) return undefined;
+  return entry.target;
+}
+
 /** Test seam: drop every pending request. */
 export function _clearFileRevealsForTest(): void {
   _pending.clear();

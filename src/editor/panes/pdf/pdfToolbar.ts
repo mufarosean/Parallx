@@ -56,7 +56,9 @@ export class PdfToolbar {
     this._pageInput.type = 'text';
     this._pageInput.classList.add('pdf-toolbar-page-input', 'px-input-bare');
     this._pageInput.setAttribute('aria-label', 'Page number');
-    this._pageInput.value = '1';
+    // Empty until the pages are laid out: the page a document opens at is
+    // known only then (a link or Study may open it past page 1).
+    this._pageInput.value = '';
     this._pageInput.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       const n = parseInt(this._pageInput.value, 10);
@@ -159,6 +161,11 @@ export class PdfToolbar {
   /** The page field shows `pageNum`. */
   setPage(pageNum: number): void {
     this._pageInput.value = String(pageNum);
+  }
+
+  /** No page yet: a document is loading. */
+  clearPage(): void {
+    this._pageInput.value = '';
   }
 
   setPageCount(count: number): void {

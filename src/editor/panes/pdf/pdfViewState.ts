@@ -2,6 +2,7 @@
 // and restarts: the page, the scale, and the exact scroll offsets.
 
 import type { PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
+import { peekFileReveal } from '../../fileReveal.js';
 
 export interface PdfViewState {
   page?: number;
@@ -42,4 +43,15 @@ export function applyViewState(state: PdfViewState, viewer: PDFViewer, container
     if (typeof state.scrollTop === 'number' && state.scrollTop > 0) container.scrollTop = state.scrollTop;
     if (typeof state.scrollLeft === 'number' && state.scrollLeft > 0) container.scrollLeft = state.scrollLeft;
   }
+}
+
+/**
+ * The page a link (or Study's Start) asked this file to open at, read as its
+ * pages are laid out so the first page is never shown on the way there. The
+ * request stays filed: the pane takes it, with its quote, once it is shown.
+ * The page field is empty until then (pdfToolbar), and filled at layout.
+ */
+export function linkPageOf(fsPath: string | undefined, numPages: number): number | undefined {
+  const page = fsPath ? peekFileReveal(fsPath)?.page : undefined;
+  return typeof page === 'number' && page >= 1 && page <= numPages ? page : undefined;
 }

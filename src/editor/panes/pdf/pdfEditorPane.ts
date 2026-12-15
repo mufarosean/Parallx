@@ -49,7 +49,7 @@ import { PdfSelectionActions } from './pdfSelectionActions.js';
 import { PdfSelectionMenu } from './pdfSelectionMenu.js';
 import { PdfToolbar } from './pdfToolbar.js';
 import { showOverflowMenu, showZoomPresets } from './pdfToolbarMenus.js';
-import { applyViewState, parseViewState, readViewState, type PdfViewState } from './pdfViewState.js';
+import { applyViewState, linkPageOf, parseViewState, readViewState, type PdfViewState } from './pdfViewState.js';
 import { installPdfDebugHook, removePdfDebugHook } from './pdfDebugHook.js';
 import { SegmentedControl } from '../../../ui/segmentedControl.js';
 import { createBlock, declareControl } from '../../../ui/kit.js';
@@ -689,26 +689,24 @@ export class PdfEditorPane extends EditorPane {
       this._eventBus.on('pagesinit', () => {
         this._pagesInited = true;
 
-        // Workbench view state (tab switched away and back) beats the
-        // input's page/scale (set during deserialization) — it is newer.
+        // A link's page (linkPageOf) first; then workbench view state (a tab switch), newer than the input's page/scale.
         const pending = this._pendingViewState;
         const input = this._currentInput;
         const restoredScale = pending?.scaleValue ?? input?.scaleValue ?? this._scaleValue;
-        const restoredPage = pending?.page ?? input?.page ?? 1;
+        const numPages = this._pdfDoc?.numPages ?? 1;
+        const linkPage = linkPageOf(input?.uri.fsPath, numPages);
+        const restoredPage = linkPage ?? pending?.page ?? input?.page ?? 1;
 
         this._scaleValue = restoredScale;
         this._pdfViewer!.currentScaleValue = restoredScale;
-        if (restoredPage > 1 && restoredPage <= (this._pdfDoc?.numPages ?? 1)) {
-          this._pdfViewer!.currentPageNumber = restoredPage;
-        }
-        if (pending) this._applyPendingViewState();
-        // Setting the scale re-anchors the current page at its sheet's top
-        // edge, past the viewer padding and pdf.js's page border, so page 1
-        // opened flush under the toolbar. A fresh open at page 1 starts at
-        // the very top instead.
+        if (restoredPage > 1 && restoredPage <= numPages) this._pdfViewer!.currentPageNumber = restoredPage;
+        if (pending) { this._applyPendingViewState(); if (linkPage) this._pdfViewer!.currentPageNumber = linkPage; }
+        // Setting the scale anchors the page at its sheet's top edge (page 1
+        // flush under the toolbar); a fresh open at page 1 starts at the top.
         else if (restoredPage <= 1 && this._viewerContainer) this._viewerContainer.scrollTop = 0;
 
         this._toolbarView?.showScale(this._pdfViewer!.currentScale, this._pdfViewer!.currentScaleValue);
+        this._toolbarView?.setPage(this._pdfViewer!.currentPageNumber);
         this._pdfViewer!.update();
         this._selectionOverlay.schedule();
         this._highlightStore.renderAll();
@@ -943,6 +941,7 @@ export class PdfEditorPane extends EditorPane {
     this._pagesInited = false;
     this._shownSinceLoad = false;
     this._pendingViewState = null;
+    this._toolbarView?.clearPage();
     this._dismissContextMenu();
     if (this._resizeTimer) { clearTimeout(this._resizeTimer); this._resizeTimer = null; }
 
