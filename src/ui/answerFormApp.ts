@@ -13,7 +13,7 @@ import { escapeHtml } from './format.js';
 import { createButton } from './kit.js';
 import { getIcon } from './iconRegistry.js';
 import { parseFrameLibraries } from './frameLibraries.js';
-import { connectFrame, connectFrameData, connectFrameState, createSandboxFrame, followHostTheme, hostColorScheme, watchFrameHeight, type FrameDataSource, type FrameStateStore } from './sandboxedHtml.js';
+import { connectFrame, connectFrameData, connectFrameMedia, connectFrameState, createSandboxFrame, followHostTheme, hostColorScheme, watchFrameHeight, type FrameDataSource, type FrameMediaSource, type FrameStateStore } from './sandboxedHtml.js';
 import type { AnswerForm, AnswerFormContext, AnswerFormHydration } from './answerForms.js';
 
 export const MINI_APP_BLOCK = 'parallx.chat.app';
@@ -41,6 +41,8 @@ export function parseMiniAppColumns(line: string): MiniAppColumn[] {
 }
 
 /** What `parallx.data` says where no database can be chosen (a chat answer, a tab, a widget). */
+/** What `parallx.media` says where no folder can be chosen (a chat answer, a tab, a widget). */
+export const NO_FOLDER_HERE = 'No folder is chosen for this app. Save it to a page, then use Choose Folder… on its block.';
 export const NO_DATABASE_HERE = 'No database is chosen for this app. Save it to a page, then use Choose Database… on its block.';
 
 /** `title:`, `height:`, `data:` and `use:` lines first (all optional), then the app's HTML. */
@@ -110,7 +112,7 @@ let _connector: MiniAppConnector | null = null;
 export function setMiniAppConnector(connector: MiniAppConnector | null): void { _connector = connector; }
 
 /** The jailed frame for an app, seated in `stage`: sized by what it reports, or filling it (a tab, a widget). */
-export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean; state?: FrameStateStore; data?: FrameDataSource; maxHeight?: number } = {}): void {
+export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: boolean; state?: FrameStateStore; data?: FrameDataSource; media?: FrameMediaSource; maxHeight?: number } = {}): void {
   const { frame, revoke } = createSandboxFrame(app.html, stage.ownerDocument, {
     scheme: hostColorScheme(stage.ownerDocument), reportHeight: !opts.fill, followTheme: true, appStyle: true, connect: true,
     className: 'px-af-app__frame', title: app.title, libs: app.libs,
@@ -130,6 +132,8 @@ export function mountMiniApp(stage: HTMLElement, app: MiniApp, opts: { fill?: bo
   connectFrameState(frame, opts.state ?? { get: () => held, set: (value) => { held = value; } });
   // The database it is given: on a page, the one chosen for the block; elsewhere none.
   connectFrameData(frame, opts.data ?? { request: () => Promise.reject(new Error(NO_DATABASE_HERE)), onChange: () => ({ dispose() { /* nothing to hear */ } }) });
+  // The folder of his files: on a page, the one chosen for the block; elsewhere none.
+  connectFrameMedia(frame, opts.media ?? { list: () => Promise.reject(new Error(NO_FOLDER_HERE)), read: () => Promise.reject(new Error(NO_FOLDER_HERE)) });
 }
 
 function renderApp(src: string, _info: string, ctx: AnswerFormContext): string | null {
@@ -155,7 +159,7 @@ function hydrateApp(root: HTMLElement, h: AnswerFormHydration): void {
   const app = parseMiniApp(h.src);
   const stage = root.querySelector<HTMLElement>('.px-af-app__stage');
   if (!app || !stage) return;
-  mountMiniApp(stage, app, { state: h.appState, data: h.appData, maxHeight: h.appMaxHeight });
+  mountMiniApp(stage, app, { state: h.appState, data: h.appData, media: h.appMedia, maxHeight: h.appMaxHeight });
   stage.style.minHeight = '';
   const open = root.querySelector<HTMLElement>('.px-af-app__open');
   const pin = root.querySelector<HTMLElement>('.px-af-app__pin');

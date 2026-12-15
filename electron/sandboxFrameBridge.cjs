@@ -27,7 +27,7 @@ const SANDBOX_CSP = [
   "img-src data: blob:",
   "media-src data: blob:",
   "style-src 'unsafe-inline' parallx-frame://lib",
-  "font-src data: parallx-frame://lib",
+  "font-src data: blob: parallx-frame://lib",
   "script-src 'unsafe-inline' 'unsafe-eval' parallx-frame://lib",
   "worker-src blob:",
   "connect-src 'none'",

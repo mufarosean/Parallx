@@ -101,7 +101,7 @@ export const SANDBOX_CSP = [
   "img-src data: blob:",
   "media-src data: blob:",
   "style-src 'unsafe-inline' parallx-frame://lib",
-  "font-src data: parallx-frame://lib",
+  "font-src data: blob: parallx-frame://lib",
   "script-src 'unsafe-inline' 'unsafe-eval' parallx-frame://lib",
   "worker-src blob:",
   "connect-src 'none'",
@@ -243,7 +243,34 @@ const CONNECTOR = `<script>(function(){var n=0,w={},L=[];`
   // The one database the person chose for this app (connectFrameData): no call names a database.
   + `data:Object.freeze({columns:function(){return data('columns',[]);},rows:function(){return data('rows',[]);},row:function(){return data('row',[]);},add:function(row){return data('add',[row]);},`
   + `update:function(id,patch){return data('update',[id,patch]);},remove:function(id){return data('remove',[id]);},`
-  + `onChange:function(fn){if(typeof fn!=='function')return function(){};L.push(fn);return function(){var i=L.indexOf(fn);if(i>=0)L.splice(i,1);};}})});})();</script>`;
+  + `onChange:function(fn){if(typeof fn!=='function')return function(){};L.push(fn);return function(){var i=L.indexOf(fn);if(i>=0)L.splice(i,1);};}}),`
+  // The folder of his files the person chose for this app (connectFrameMedia): a file comes back as a blob: URL of its own.
+  + `media:Object.freeze({list:function(){return ask('parallxMedia',{op:'list'});},url:function(name){return ask('parallxMedia',{op:'read',name:String(name)}).then(function(f){`
+  + `var b=atob(f.base64),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return URL.createObjectURL(new Blob([u],{type:f.type}));});}})});})();</script>`;
+
+/** One file of an app's folder, as `parallx.media.list()` gives it: its path in the folder and what it is. */
+export interface MediaEntry { readonly name: string; readonly kind: 'image' | 'audio' | 'video' | 'font' | 'text' }
+/** The folder an app was given (a page block's choice): `list` what is in it, `read` one file's bytes; each rejects with the reason. */
+export interface FrameMediaSource {
+  list(): Promise<readonly MediaEntry[]>;
+  read(name: string): Promise<{ readonly type: string; readonly base64: string }>;
+}
+
+/** Answer `parallx.media.*` from `frame` out of `source`. Only that frame's own window is read. */
+export function connectFrameMedia(frame: HTMLIFrameElement, source: FrameMediaSource): void {
+  const win = frame.ownerDocument.defaultView;
+  if (!win) return;
+  const onMessage = (e: MessageEvent): void => {
+    if (!frame.isConnected) { win.removeEventListener('message', onMessage); return; }
+    if (e.source !== frame.contentWindow) return;
+    const ask = (e.data as { parallxMedia?: { id?: unknown; op?: unknown; name?: unknown } } | null)?.parallxMedia;
+    if (!ask || typeof ask.id !== 'number') return;
+    const reply = (msg: Record<string, unknown>): void => { frame.contentWindow?.postMessage({ parallxReply: { id: ask.id, ...msg } }, '*'); };
+    const run: () => Promise<unknown> = ask.op === 'list' ? () => source.list() : ask.op === 'read' ? () => source.read(String(ask.name ?? '')) : () => Promise.reject(new Error('Unknown request.'));
+    Promise.resolve().then(run).then((result) => reply({ ok: true, result }), (err: unknown) => reply({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+  };
+  win.addEventListener('message', onMessage);
+}
 
 /** Where an app's kept value lives (a page block's own config; elsewhere, the frame's lifetime). `set` throws or rejects with the reason it cannot be kept. */
 export interface FrameStateStore {

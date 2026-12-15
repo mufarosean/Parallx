@@ -19,6 +19,7 @@ import { CORE_FORM_BLOCKS, WORKED_STEP_COMMAND, registerCoreAnswerForms, stepWor
 import { registerMiniApps, type MiniAppApi } from './miniApps.js';
 import { CHOOSE_DATABASE, USE_DATABASE_COMMAND, createMiniAppData, openChooseDatabase, readBinding, useChosenDatabase, type MiniAppDatabases } from './miniAppData.js';
 import { miniAppReadable, parseMiniApp } from '../../../ui/answerFormApp.js';
+import { CHOOSE_FOLDER, createMiniAppMedia, openChooseFolder, readFolder } from './miniAppMedia.js';
 import { SHARED_HINT, createLibraryLink, readLibraryRef } from './miniAppLibrary.js';
 import { VIEW_SOURCE_COMMAND, miniAppRowSection, miniAppView, toggleViewSource } from './miniAppView.js';
 import type { CanvasDatabaseViewRegistration } from '../../../api/bridges/canvasDatabaseViewsBridge.js';
@@ -32,6 +33,12 @@ import BUILD_EXTENSION_SKILL from '../skills/build-extension.md?raw';
 export interface AnswerFormApi extends MiniAppApi {
   readonly tools?: ExtensionReviewApi['tools'];
   readonly services: ExtensionReviewApi['services'];
+  /** His files, for the folder a mini-app may use (miniAppMedia.ts). */
+  readonly workspace?: {
+    listFiles(max?: number): Promise<{ uri: string; relativePath: string }[]>;
+    readonly fs?: { readdir(uri: string): Promise<{ name: string; type: number }[]>; readFile(uri: string): Promise<{ content: string; encoding: string }> };
+  };
+  readonly window?: { showQuickPick(items: readonly { label: string; description?: string; picked?: boolean }[], options?: { placeholder?: string }): Promise<unknown> };
   readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable; registerDatabaseView?(registration: CanvasDatabaseViewRegistration): IDisposable; registerRowSection?(registration: CanvasRowSectionRegistration): IDisposable; readonly databases?: MiniAppDatabases };
 }
 
@@ -76,7 +83,7 @@ const BLOCKS: Readonly<Record<CoreBlock, { label: string; description: string; i
   },
 };
 
-function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistration {
+function formBlock(name: CoreBlock, dbs?: MiniAppDatabases, host?: Pick<AnswerFormApi, 'workspace' | 'window'>): CanvasBlockRegistration {
   const meta = BLOCKS[name];
   return {
     typeId: CORE_FORM_BLOCKS[name],
@@ -121,7 +128,7 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
       let started = false;
       const library = data ? createLibraryLink(data, ctx, (what) => { if (!started) return; if (what === 'source') draw(); else bar(); }) : undefined;
       const srcOf = (config: Readonly<Record<string, unknown>>): string => library?.source ?? String(config.src ?? '');
-      const sourceKey = (config: Record<string, unknown>): string => `${String(config.info ?? '')}\n${srcOf(config)}${data ? `\n${JSON.stringify(readBinding(config))}` : ''}`;
+      const sourceKey = (config: Record<string, unknown>): string => `${String(config.info ?? '')}\n${srcOf(config)}${data ? `\n${JSON.stringify(readBinding(config))}` : ''}\n${readFolder(config) ?? ''}`;
       let titled = 0;
       const nameDatabase = (): void => {
         if (!data) return;
@@ -138,6 +145,14 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
         void openChooseDatabase(data, { title: app?.title ?? meta.label, data: app?.data ?? null }, readBinding(ctx.config), (binding) => ctx.setConfig({ database: binding.database, columns: binding.columns }))
           .catch((err) => console.warn('[miniApp] Choose Database failed:', err));
       };
+      // A mini-app may also be given one folder of his files (miniAppMedia.ts).
+      const files = name === 'app' ? host?.workspace?.fs : undefined;
+      const chooseFolder = (): void => {
+        const ws = host?.workspace, win = host?.window;
+        if (!ws || !win) return;
+        void openChooseFolder({ listFiles: (max) => ws.listFiles(max), showQuickPick: (items, o) => win.showQuickPick(items, o) }, readFolder(ctx.config), (folder) => ctx.setConfig({ folder }))
+          .catch((err) => console.warn('[miniApp] Choose Folder failed:', err));
+      };
       /** The bar's buttons, and whether the app is marked shared, as the block is now. */
       let barEditable = ctx.editable;
       const bar = (): void => {
@@ -147,6 +162,7 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
         ctx.setActions(ctx.editable ? [
           { label: editing ? 'Done' : 'Edit Source', run: toggleSource },
           ...(data && !editing ? [{ label: CHOOSE_DATABASE, run: chooseDatabase }] : []),
+          ...(files && !editing ? [{ label: CHOOSE_FOLDER, run: chooseFolder }] : []),
           ...(library && !editing ? library.actions() : []),
         ] : []);
       };
@@ -169,6 +185,7 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
               onSourceChange: ctx.editable ? (next) => { keptByTyping = next; ctx.setConfig({ src: next }); } : undefined,
               appState,
               appMaxHeight: name === 'app' ? MINI_APP_PAGE_MAX_HEIGHT : undefined,
+              appMedia: files ? createMiniAppMedia(files, () => readFolder(ctx.config)) : undefined,
               appData: data ? createMiniAppData(data, () => readBinding(ctx.config), parseMiniApp(src)?.data ?? null) : undefined,
             });
           }
@@ -229,7 +246,7 @@ export function registerAnswerFormContributions(api: AnswerFormApi, state: Param
   ];
   if (api.canvas) {
     out.push(api.commands.registerCommand(USE_DATABASE_COMMAND, () => useChosenDatabase()));
-    for (const name of Object.keys(BLOCKS) as CoreBlock[]) out.push(api.canvas.registerBlock(formBlock(name, api.canvas.databases)));
+    for (const name of Object.keys(BLOCKS) as CoreBlock[]) out.push(api.canvas.registerBlock(formBlock(name, api.canvas.databases, api)));
     // A mini-app as a view of a database: given that database, no choosing.
     if (api.canvas.registerDatabaseView && api.canvas.databases) {
       out.push(api.commands.registerCommand(VIEW_SOURCE_COMMAND, (key: unknown) => toggleViewSource(key)));

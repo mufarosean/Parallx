@@ -53,6 +53,23 @@ the app or write one by hand when the shelf has it. The shelf:
 Powerful and playful is the point: a game, an instrument, a simulation, a
 3D model, a toy. Use what the shelf gives to make it feel alive.
 
+## His pictures, sounds and files
+
+On a page, he can give an app one folder of his workspace (Choose Folder… on
+its block). The app can then use what is in it: his photos in a game, his
+recordings in an instrument, his fonts in a poster. Nothing outside the folder,
+and nothing is written.
+
+```js
+const files = await parallx.media.list();   // [{ name: 'trips/beach.jpg', kind: 'image' }, …]
+const url = await parallx.media.url(files[0].name);   // a blob: URL
+img.src = url;                              // or new Audio(url), a <video>, new FontFace('Mine', `url(${url})`)
+```
+
+`kind` is `image`, `audio`, `video`, `font` or `text`. Before a folder is
+chosen (and in a chat answer, a tab or a widget) both reject with a reason:
+show it and a way to still play, never a blank app.
+
 ## What the frame gives you
 
 Plain controls already look right: `button`, `input`, `textarea`, `label`,

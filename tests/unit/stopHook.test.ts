@@ -192,14 +192,18 @@ describe('the stop hook: a weakened check is named', () => {
     expect(r.blocked).toMatch(/new\.test\.ts: 1 assertion removed/);
   });
 
-  it('an acceptance probe edited after it was written is named, committed or not (H7)', () => {
-    write('tests/probes/piece-acceptance.mjs', '// @acceptance: written from the request before the build.\ncheck("a", true);\ncheck("b", true);\n');
+  it('an acceptance probe may be edited like any check; only a weakening is named (H7)', () => {
+    write('tests/probes/piece-acceptance.mjs', '// @acceptance: written from the request before the build.\ncheck("a", n > 0);\ncheck("b", n > 1);\n');
     expect(stop().code).toBe(0);
-    write('tests/probes/piece-acceptance.mjs', '// @acceptance: written from the request before the build.\ncheck("a", true);\ncheck("b", true);\ncheck("c", true);\n');
+    write('tests/probes/piece-acceptance.mjs', '// @acceptance: written from the request before the build.\ncheck("a", n > 0);\ncheck("b", n > 1);\ncheck("c", n > 2);\n');
     commit('the piece, with its probe');
     const r = stop();
-    expect(r.code).toBe(2);
-    expect(r.blocked).toMatch(/piece-acceptance\.mjs: an acceptance probe was edited/);
+    expect(r.code).toBe(0);
+    expect(`${r.blocked ?? ''}${r.told ?? ''}`).not.toMatch(/acceptance probe was edited/);
+    write('tests/probes/piece-acceptance.mjs', '// @acceptance: written from the request before the build.\ncheck("a", n > 0);\n');
+    const weaker = stop();
+    expect(weaker.code).toBe(2);
+    expect(weaker.blocked).toMatch(/piece-acceptance\.mjs: 1 assertion removed/);
   });
 
   it('a raised baseline is named, under tests/unit and under tests/probes, nested or flat (H8)', () => {

@@ -1113,3 +1113,23 @@ Proposed, nothing agreed:
 
 Unknown: a tool's database of thousands of rows (Budget's ledger) as pages
 must be measured before (2) is built for it.
+
+## Libraries and his media shipped (2026-12-15)
+
+His go: "we need libraries. 2 yes. 3 don't start yet" (3, apps talking to
+each other, is not started).
+
+- **Libraries** (`18e93090`). An app names them on a `use:` line: three,
+  tone, p5, d3, matter, chart, katex, confetti, gsap. Served from the app's
+  own install (`parallx-frame://lib/`), never the network.
+- **His media.** On a page, Choose Folder… gives an app one folder of his
+  workspace. `parallx.media.list()` names its pictures, sounds, video, fonts
+  and text (subfolders as paths); `parallx.media.url(name)` gives a blob: URL.
+  Nothing outside the folder, nothing written; elsewhere both reject with
+  the reason. `src/built-in/chat/rendering/miniAppMedia.ts`.
+- Checked: `tests/unit/miniAppMedia.test.ts`; the hidden run
+  `tests/probes/mini-app-media-acceptance.mjs` 9/9 (a real PNG shows at its
+  size, a real WAV loads, `../` refused, the folder kept over a relaunch).
+- `tests/unit/stopHook.test.ts` H7 changed because the rule changed: the
+  rebuilt workflow no longer names every edit of an acceptance probe, only a
+  weakening.
