@@ -1,11 +1,12 @@
 /* ── Blocks other tools bring (extensions/toolBlockNode.ts): the frame only;
    each tool styles its own body. ── */
 .canvas-toolblock { margin: 0.75rem 0; padding: 6px 8px 8px; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); }
-.canvas-toolblock__bar { display: flex; align-items: center; gap: 4px; min-height: 22px; padding-bottom: 4px; }
-.canvas-toolblock__title { margin-right: auto; color: var(--px-text-muted); font-size: var(--px-text-sm); font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A label on one line: a bar with many buttons gives way at the title, and wraps whole buttons only when they cannot fit. */
-.canvas-toolblock__actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; }
-.canvas-toolblock__bar .canvas-live-edit { margin-left: 0; white-space: nowrap; }
+.canvas-toolblock__bar { display: flex; align-items: center; gap: 4px; min-height: 24px; padding-bottom: 4px; }
+.canvas-toolblock__title { flex: 1 1 0; min-width: 4em; color: var(--px-text-muted); font-size: var(--px-text-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One row, however many buttons a block has: the bar is as tall locked as open, wide as narrow. Buttons that do not fit
+   scroll sideways (Tab brings each into view; the wheel scrolls the row, toolBlockNode.ts); the padding keeps focus rings whole. */
+.canvas-toolblock__actions { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+.canvas-toolblock__bar .canvas-live-edit { margin-left: 0; flex-shrink: 0; white-space: nowrap; }
 .canvas-toolblock:hover .canvas-live-edit, .canvas-toolblock:focus-within .canvas-live-edit, [data-input-modality="touch"] .canvas-toolblock .canvas-live-edit { opacity: 1; }
 .canvas-toolblock__note { color: var(--px-text-muted); font-size: var(--px-text-sm); padding: 4px 2px; }
 

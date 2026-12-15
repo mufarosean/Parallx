@@ -142,6 +142,12 @@ export const ToolBlock = Node.create({
       title.className = 'canvas-toolblock__title';
       const actions = document.createElement('span');
       actions.className = 'canvas-toolblock__actions';
+      // A row wider than the block scrolls sideways: the wheel scrolls it, as a tab strip does.
+      actions.addEventListener('wheel', (e) => {
+        if (actions.scrollWidth <= actions.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        actions.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }, { passive: false });
       const edit = blockEditButton('Edit…');
       bar.append(title, actions, edit);
       const body = document.createElement('div');
