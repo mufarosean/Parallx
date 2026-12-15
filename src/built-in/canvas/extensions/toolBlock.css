@@ -4,11 +4,17 @@
 .canvas-toolblock__bar { display: flex; align-items: center; gap: 4px; min-height: 24px; padding-bottom: 4px; }
 .canvas-toolblock__title { flex: 1 1 0; min-width: 4em; color: var(--px-text-muted); font-size: var(--px-text-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* One row, however many buttons a block has: the bar is as tall locked as open, wide as narrow. Buttons that do not fit
-   scroll sideways (Tab brings each into view; the wheel scrolls the row, toolBlockNode.ts). A button is given a line
-   height so it is never taller than the bar, and its focus ring is drawn inside it, where the scrolling row cannot cut it. */
+   scroll sideways (Tab brings each wholly into view; the wheel scrolls the row, toolBlockNode.ts), and the row fades at
+   an edge with more past it. A button is given a line height so it is never taller than the bar, and its focus ring
+   (the kit's, a shadow outside the button) is drawn inside it, where the scrolling row cannot cut it. */
 .canvas-toolblock__actions { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .canvas-toolblock__bar .canvas-live-edit { margin-left: 0; flex-shrink: 0; white-space: nowrap; line-height: 18px; }
-.canvas-toolblock__bar .canvas-live-edit:focus-visible { outline-offset: -2px; }
+.canvas-toolblock__bar .canvas-live-edit:focus-visible { box-shadow: inset 0 0 0 var(--px-focus-width) var(--px-accent); }
+.canvas-toolblock__actions[data-more-after] { mask-image: linear-gradient(to left, transparent, black 20px); }
+.canvas-toolblock__actions[data-more-before] { mask-image: linear-gradient(to right, transparent, black 20px); }
+.canvas-toolblock__actions[data-more-before][data-more-after] { mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent); }
+/* While a button in the row has focus Tab shows it whole: no fade over it. */
+.canvas-toolblock__actions:focus-within { mask-image: none; }
 .canvas-toolblock:hover .canvas-live-edit, .canvas-toolblock:focus-within .canvas-live-edit, [data-input-modality="touch"] .canvas-toolblock .canvas-live-edit { opacity: 1; }
 .canvas-toolblock__note { color: var(--px-text-muted); font-size: var(--px-text-sm); padding: 4px 2px; }
 

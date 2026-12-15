@@ -147,6 +147,16 @@ export const ToolBlock = Node.create({
         actions.scrollLeft += e.deltaY;
         e.preventDefault();
       }, { passive: false });
+      // Tab brings a button wholly into view (the browser scrolls only to one wholly hidden), and a faded edge says more is there.
+      actions.addEventListener('focusin', (e) => { (e.target as HTMLElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
+      const edges = (): void => {
+        const more = actions.scrollWidth - actions.clientWidth;
+        actions.toggleAttribute('data-more-before', more > 1 && actions.scrollLeft > 1);
+        actions.toggleAttribute('data-more-after', more > 1 && actions.scrollLeft < more - 1);
+      };
+      actions.addEventListener('scroll', edges, { passive: true });
+      const rowWatch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(edges) : null;
+      rowWatch?.observe(actions);
       const edit = blockEditButton('Edit…');
       bar.append(title, actions, edit);
       const body = document.createElement('div');
@@ -201,6 +211,7 @@ export const ToolBlock = Node.create({
           // The focused button kept, or, when pressing it replaced it (Save becomes Use Own Copy), the one now in its place.
           if (had !== undefined) (shown.get(had)?.button ?? [...shown.values()][Math.min(hadAt, shown.size - 1)]?.button)?.focus();
         }
+        edges();
         for (const a of list) {
           const entry = shown.get(a.label);
           if (!entry) continue;
@@ -424,7 +435,7 @@ export const ToolBlock = Node.create({
           return !!t && (body.contains(t) || size.contains(t) || !!t.closest?.('button'));
         },
         ignoreMutation: () => true,
-        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); editor.off('update', onPageChange); watchers.delete(onEditable); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
+        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); rowWatch?.disconnect(); editor.off('update', onPageChange); watchers.delete(onEditable); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
       };
     };
   },

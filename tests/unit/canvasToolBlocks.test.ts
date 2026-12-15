@@ -9,6 +9,8 @@
 
 import { focusPageStart } from '../../src/built-in/canvas/header/titleEnter';
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { common, createLowlight } from 'lowlight';
 import { createEditorExtensions } from '../../src/built-in/canvas/config/tiptapExtensions';
@@ -314,6 +316,37 @@ describe('a tool block in a page', () => {
     (document.activeElement as HTMLElement).blur();
     ctxOf.setActions([{ label: 'Edit', run: () => {} }]);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('a bar button Tab reaches is scrolled wholly into view, and the row says on which side more buttons are', () => {
+    let ctxOf: any = null;
+    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; ctx.setActions([{ label: 'A', run: () => {} }, { label: 'B', run: () => {} }]); return { update() {} }; } });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode]);
+    const row = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock__actions')!;
+    const b = [...row.querySelectorAll<HTMLElement>('button')].find((x) => x.textContent === 'B')!;
+    const seen: unknown[] = [];
+    b.scrollIntoView = (o?: unknown) => { seen.push(o); };
+    b.focus();
+    expect(seen).toEqual([{ block: 'nearest', inline: 'nearest' }]);
+    // A row 100 px wide holding 300 px of buttons.
+    let left = 0;
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => 300 });
+    Object.defineProperty(row, 'clientWidth', { configurable: true, get: () => 100 });
+    Object.defineProperty(row, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => { left = v; } });
+    ctxOf.setActions([{ label: 'A', run: () => {} }, { label: 'B', run: () => {} }, { label: 'C', run: () => {} }]);
+    expect([row.hasAttribute('data-more-before'), row.hasAttribute('data-more-after')]).toEqual([false, true]);
+    left = 100; row.dispatchEvent(new Event('scroll'));
+    expect([row.hasAttribute('data-more-before'), row.hasAttribute('data-more-after')]).toEqual([true, true]);
+    left = 200; row.dispatchEvent(new Event('scroll'));
+    expect([row.hasAttribute('data-more-before'), row.hasAttribute('data-more-after')]).toEqual([true, false]);
+  });
+
+  it('the bar buttons\' focus ring is drawn inside them, where the scrolling row cannot cut it, and a focused row is not faded', () => {
+    const css = readFileSync(resolve(__dirname, '../../src/built-in/canvas/extensions/toolBlock.css'), 'utf8');
+    // The kit's ring is a box-shadow outside the button (px-controls.css), so an outline offset does nothing.
+    expect(css).toMatch(/\.canvas-toolblock__bar \.canvas-live-edit:focus-visible \{ box-shadow: inset 0 0 0 var\(--px-focus-width\) var\(--px-accent\); \}/);
+    expect(css).toMatch(/\.canvas-toolblock__actions:focus-within \{ mask-image: none; \}/);
   });
 
   it('a lock put on or taken off while the page is open tells the block, which sees editable change; other edits do not', () => {
