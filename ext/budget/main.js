@@ -1687,6 +1687,11 @@ function isDefaultAccountName(name, last4) {
 async function upsertAccount(last4, kindHint, displayHint, opts = {}) {
   if (!last4 || !/^\d{4}$/.test(String(last4))) return null;
   const kind = normalizeAccountKind(kindHint);
+  // An old number of a card (a reissue) is that card, never an account of its own.
+  const aliased = await db.get(
+    `SELECT a.id, a.last_four, a.kind, a.display_name, a.kind_chosen FROM account_aliases x JOIN accounts a ON a.id = x.account_id WHERE x.last_four=?`,
+    [last4]).catch(() => null);
+  if (aliased) return aliased;
   const existing = await db.get('SELECT id, last_four, kind, display_name, kind_chosen FROM accounts WHERE last_four=?', [last4]);
   if (existing) {
     // Transaction emails often expose a card's last four but not the bank

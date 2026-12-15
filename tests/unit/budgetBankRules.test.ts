@@ -191,7 +191,7 @@ describe('the ledger built from the readings', () => {
       ['2026-10-02', 'deposit', 'chk', null, -150000, 'confirmed'],
       ['2026-10-03', 'purchase', 'chk', null, 1234, 'confirmed'],
       ['2026-10-04', 'transfer', 'chk', 'card4', 8000, 'confirmed'],
-      ['2026-10-05', 'transfer', 'chk', 'mort', 70000, 'confirmed'],
+      ['2026-10-05', 'purchase', 'chk', null, 70000, 'confirmed'],
       ['2026-10-05', 'transfer', 'chk', 'sav', 100000, 'confirmed'],
       ['2026-10-06', 'purchase', 'chk', null, 7500, 'review'],
     ]));

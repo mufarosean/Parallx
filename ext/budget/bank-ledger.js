@@ -213,7 +213,12 @@ export function planBankLedger(readings, kept, accounts, { savings = new Set() }
     const from = m.line ? m.line.accountId : acct(m.bankAccount || (m.kind === 'card_payment' ? payer : null));
     const date = m.line ? m.line.date : m.date;
     const row = { ...base, id: m.id, sources: m.sources, gmail_message_id: gmail, extractor_model: extractor, merchant: m.merchant, transaction_date: date };
-    if (m.kind === 'card_payment' || m.kind === 'mortgage') {
+    if (m.kind === 'mortgage') {
+      // A mortgage payment is money spent from the bank account, not a move
+      // between his accounts: the loan is not an account he keeps.
+      Object.assign(row, { tx_type: 'purchase', account_id: from, amount_cents: m.cents });
+      if (!from) Object.assign(row, { status: 'review', notes: TAG_NO_ACCOUNT });
+    } else if (m.kind === 'card_payment') {
       const to = acct(m.counter);
       if (from) Object.assign(row, { tx_type: 'transfer', account_id: from, counter_account_id: to, amount_cents: m.cents });
       else Object.assign(row, { tx_type: 'transfer', account_id: to, amount_cents: -m.cents, status: 'review', notes: TAG_NO_FROM });
@@ -319,18 +324,16 @@ export async function storeReading(db, gmailId, receivedAt, reading) {
 /** Every account the readings name, created when new, as a Map last four -> id. */
 export async function accountsForReadings(readings, upsertAccount) {
   const kinds = new Map();
-  const names = new Map();
   const note = (l4, kind) => { if (l4 && (!kinds.has(l4) || kinds.get(l4) === 'other')) kinds.set(l4, kind || 'other'); };
   for (const { reading: r } of readings) {
     if (r.kind === 'summary') note(r.account, 'other');
     if (r.kind !== 'event') continue;
     note(r.account, r.accountKind);
-    note(r.counter, r.counterKind);
-    if (r.event === 'mortgage_payment' && r.counter) names.set(r.counter, `Mortgage ${r.counter}`);
+    if (r.event !== 'mortgage_payment') note(r.counter, r.counterKind);
   }
   const map = new Map();
   for (const [l4, kind] of kinds) {
-    const a = await upsertAccount(l4, kind, names.get(l4) || null);
+    const a = await upsertAccount(l4, kind, null);
     if (a) map.set(l4, a.id);
   }
   return map;
