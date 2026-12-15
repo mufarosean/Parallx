@@ -943,3 +943,73 @@ app before the build. The build is `ff0e1e1c` and `4480b112`; fixes
     now checks each fade rule carries `:not(:focus-within)` (stronger).
   - `gateCompliance.test.ts`: an entry added for a canvas helper in
     `ff0e1e1c` and removed with the file in `71123d15`.
+
+## Open question: a Mini-App and the data other tools keep (asked 2026-12-15)
+
+His words: "This miniapp work is important. We have an open question to
+consider. We have several extentions and surfaces that store data. How can
+miniapps access this data?" Also that day: "We should not cap" (what an app
+keeps; being built).
+
+What is there today (read from the code 2026-12-15, not run):
+
+- `parallx.data` reaches one canvas database per placement, chosen by the
+  person (the choice is the permission). The frame side does not know where
+  the data comes from: `FrameDataSource { request(op, args); onChange }`
+  (`src/ui/sandboxedHtml.ts`); only `createMiniAppData`
+  (`miniAppData.ts`) is about canvas databases.
+- `parallx.call(tool, args)` already reaches every AI tool that is on
+  (Planner, Budget, Flashcards, Study, Worksheets read-only, Creations,
+  memory, files), through chat's App Permissions gate. But those tools are
+  written for the model: their arguments and answers differ by tool, they
+  send no change events, nothing is kept with the placement, and the
+  first read asks too.
+- Every tool keeps its own store: Budget, Flashcards, Study and Atelier
+  their own SQLite; Planner and Worksheets tables in the workspace's;
+  Creations and Web Research files. The Browser's storage is sealed from
+  the app and the AI on purpose and stays so.
+- Registries tools already fill, each generic: calendar, questions,
+  progress (Study's doors read it), work, tasks, schedule, home, places,
+  workspace graph, companion records. None is rows and columns that can be
+  written; companion records come nearest (search, text only).
+
+Proposed (nothing agreed): **one contribution point for data, and the
+canvas's databases become one of its sources.**
+
+- A tool registers collections while it runs:
+  `api.data.registerCollection({ id, label, columns, rows(query),
+  row(id), add?, update?, remove?, onDidChange })`. Columns are typed as
+  canvas columns are; `query` filters, sorts and pages (a ledger has
+  thousands of rows). A collection says which columns can be written; a
+  write goes through the tool's own code and rules (the ledger's integrity
+  checks, a card's scheduling), never its tables. A tool turned off takes
+  its collections with it; a placement bound to one says so and keeps the
+  binding for when it is on again.
+- The core registers canvas databases into the same point, so there is
+  one route, not two; `parallx.data` stays as apps call it today.
+- Choose Database… becomes Choose Data…: databases and every collection
+  that is on, in the same column-matching dialog.
+- Past what Notion has:
+  - More than one source to an app: named `data:` lines (cards from one
+    tool, study time from another, spending from a third) give one app
+    across tools, which no tool shows today.
+  - The AI that builds an app is told what collections exist and their
+    columns (from the registry, naming no tool in the core), so "make me
+    an app for my spending" binds to his real ledger.
+  - A folder of his files as a collection: one row a file, its front
+    matter as columns.
+  - A write with consequences (money, deleting) can be marked by its tool
+    to ask each time, through the App Permissions gate that exists.
+
+Considered and set aside:
+- `parallx.call` alone: works today, but a tool's AI tools are shaped for
+  the model, so each app would depend on wording that changes; no live
+  update; no binding.
+- Each tool copying its data into a canvas database (as Study's Export to
+  a Database does): two copies that drift, and the tool's rules are
+  skipped on a write.
+- Opening a tool's tables to the app: skips the tool's rules and breaks
+  when its schema changes.
+
+Unknown: which collections each tool should offer first (his call); how
+many rows an app should take at once before paging is needed.
