@@ -49,6 +49,9 @@ the app or write one by hand when the shelf has it. The shelf:
 - `three`: 3D scenes (WebGL). In a `<script type="module">`:
   `import * as THREE from 'three'`, and its add-ons such as
   `import { OrbitControls } from 'three/addons/controls/OrbitControls.js'`.
+  For the GPU renderer: `import * as THREE from 'three/webgpu'` and
+  `new THREE.WebGPURenderer()` (await `renderer.init()`); its node shading
+  language is `'three/tsl'`.
 - `tone`: sound and music: synths, samplers, sequencing (global `Tone`).
   Sound starts only after a click: `await Tone.start()` in its handler.
 - `p5`: creative coding and sketches (define `setup()` and `draw()`).
@@ -61,6 +64,16 @@ the app or write one by hand when the shelf has it. The shelf:
 
 Powerful and playful is the point: a game, an instrument, a simulation, a
 3D model, a toy. Use what the shelf gives to make it feel alive.
+
+## The GPU
+
+His machine has a strong graphics card, and an app may use it through
+WebGPU (`navigator.gpu`): many thousands of moving things, a simulation, a
+compute shader over big data, three's WebGPU renderer. Ask for it with
+`await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })`.
+That can come back empty (an older machine, a driver problem): then run a
+smaller version on the CPU or with WebGL, and say so in one quiet line. Never
+a blank app.
 
 ## His pictures, sounds and files
 

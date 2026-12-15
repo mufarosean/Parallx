@@ -1184,3 +1184,8 @@ and it wrote a new one in chat that he had to save to another page.
   app for one he has. `src/built-in/chat/rendering/miniAppEditTools.ts`.
 - Checked: `tests/unit/miniAppEditTools.test.ts`; hidden run
   `tests/probes/mini-app-edit-acceptance.mjs` 6/6 (page open and closed).
+- Later the same day: three's WebGPU build (`three/webgpu`, `three/tsl`) is on
+  the shelf, and the skill has "The GPU" (ask for the adapter, fall back to
+  the CPU or WebGL with a quiet line). In the cloud the renderer loads and
+  falls back (no GPU here). His machine still has to run
+  `node tests/probes/mini-app-webgpu-check.mjs`.

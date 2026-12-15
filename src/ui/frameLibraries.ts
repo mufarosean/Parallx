@@ -22,7 +22,7 @@ export interface FrameLibrary {
 
 /** The shelf. Paths are `<package>/<file>`. Keep the packages in step with electron/frameLibraries.cjs (a test checks). */
 export const FRAME_LIBRARIES: Readonly<Record<string, FrameLibrary>> = {
-  three: { about: '3D scenes (WebGL): `import * as THREE from \'three\'` and `import { OrbitControls } from \'three/addons/controls/OrbitControls.js\'` in a `<script type="module">`', imports: { three: 'three/build/three.module.js', 'three/addons/': 'three/examples/jsm/' } },
+  three: { about: '3D scenes: `import * as THREE from \'three\'` (WebGL), or `\'three/webgpu\'` for the GPU renderer, and `import { OrbitControls } from \'three/addons/controls/OrbitControls.js\'` in a `<script type="module">`', imports: { three: 'three/build/three.module.js', 'three/webgpu': 'three/build/three.webgpu.js', 'three/tsl': 'three/build/three.tsl.js', 'three/addons/': 'three/examples/jsm/' } },
   tone: { about: 'sound and music: synths, samplers, sequencing (global `Tone`; start it from a click with `await Tone.start()`)', scripts: ['tone/build/Tone.js'] },
   p5: { about: 'creative coding and sketches (global mode: define `setup()` and `draw()`)', scripts: ['p5/lib/p5.min.js'] },
   d3: { about: 'data drawings and layouts (global `d3`)', scripts: ['d3/dist/d3.min.js'] },

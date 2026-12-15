@@ -6,7 +6,8 @@
 //
 // Prints: whether the frame is a secure context, whether navigator.gpu is
 // there, the adapter (vendor, architecture, limits) and whether a compute
-// shader ran (a sum of 1..65536 on the GPU). Exit 0 when the GPU computed.
+// shader ran (a sum over 65536 numbers on the GPU), and which backend three's
+// WebGPU renderer chose. Exit 0 when the GPU computed.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
@@ -22,11 +23,14 @@ const env = { ...process.env, PARALLX_TEST_MODE: '1', PARALLX_RENDERER_PORT: '0'
 delete env.ELECTRON_RUN_AS_NODE; delete env.PARALLX_SHOW_WINDOW; // hidden, always
 
 const SRC = `title: GPU Check
+use: three
 <pre id="o">waiting</pre>
-<script>
+<script type="module">
+import * as THREE from 'three/webgpu';
 (async () => {
   const say = (x) => { o.textContent = JSON.stringify(x); };
-  const r = { secure: isSecureContext, gpu: 'gpu' in navigator };
+  const r = { secure: isSecureContext, gpu: 'gpu' in navigator, threeWebGPU: typeof THREE.WebGPURenderer === 'function' };
+  try { const c = document.createElement('canvas'); const rend = new THREE.WebGPURenderer({ canvas: c }); await rend.init(); r.threeBackend = rend.backend?.isWebGPUBackend ? 'webgpu' : 'webgl'; } catch (e) { r.threeBackend = 'failed: ' + String(e && e.message || e).slice(0, 120); }
   if (!r.gpu) return say(r);
   try {
     const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
