@@ -27,6 +27,8 @@ export interface MiniAppDatabases {
   get(databaseId: string): Promise<DataBase | null>;
   create(options: { title: string; columns?: readonly { name: string; type: string }[] }): Promise<DataBase>;
   listRows(databaseId: string): Promise<readonly DataRow[]>;
+  getRow(databaseId: string, pageId: string): Promise<(DataRow & { readonly trashed?: boolean }) | null>;
+  ensureColumns(databaseId: string, columns: readonly { name: string; type: string }[]): Promise<readonly DataColumn[]>;
   addRow(databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }): Promise<DataRow>;
   updateRow(databaseId: string, pageId: string, patch: { title?: string; values?: Readonly<Record<string, unknown>> }): Promise<void>;
   removeRow(databaseId: string, pageId: string): Promise<void>;

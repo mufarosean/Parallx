@@ -2709,6 +2709,12 @@ export namespace canvas {
     export function ensureColumns(databaseId: string, columns: readonly ColumnSpec[]): Promise<readonly Column[]>;
     /** Every row with its values, in the database's order. A few queries however many rows. */
     export function listRows(databaseId: string): Promise<readonly Row[]>;
+    /**
+     * One row with its values, as listRows gives it, also while its page is
+     * in the Trash (then `trashed: true`, and listRows leaves it out). Null
+     * when the page is no row of that database, or is deleted for good.
+     */
+    export function getRow(databaseId: string, pageId: string): Promise<(Row & { readonly trashed?: boolean }) | null>;
     /** Add a row. `values` by column name; a name the database lacks is refused and nothing is added. */
     export function addRow(databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }): Promise<Row>;
     /**

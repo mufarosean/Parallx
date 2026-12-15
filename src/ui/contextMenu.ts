@@ -370,6 +370,8 @@ export class ContextMenu extends Disposable {
       row.classList.add('context-menu-item');
       if (item.disabled) {
         row.classList.add('context-menu-item--disabled');
+        // Said as unavailable to a screen reader too, not only drawn gray.
+        row.setAttribute('aria-disabled', 'true');
       }
       if (item.className) {
         row.classList.add(item.className);

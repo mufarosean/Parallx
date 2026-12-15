@@ -16,7 +16,7 @@ import type { ICanvasDataService } from '../canvasTypes.js';
 import type { PropertyType } from '../properties/propertyTypes.js';
 import { ALL_PROPERTY_TYPES, defaultConfigFor } from '../properties/propertyTypeMeta.js';
 import type { DatabaseDataService } from './databaseDataService.js';
-import type { IDatabaseProperty } from './databaseTypes.js';
+import type { IDatabaseProperty, IDatabaseRow } from './databaseTypes.js';
 import { TITLE_KEY } from './databaseTypes.js';
 import { PILL_COLORS } from './cellRender.js';
 import { keptRefusal, mayWrite, setKeeperNames } from './keptColumns.js';
@@ -189,6 +189,24 @@ export function createDatabaseDoor(db: DatabaseDataService, pages: ICanvasDataSe
     for (const p of synced) for (const [id, v] of Object.entries(p.values)) if (isSynced(props.find((x) => x.id === id))) await setRelationValue(db, databaseId, p.pageId, props.find((x) => x.id === id)!, v, toolId);
   }
 
+  /** Stored rows as a tool sees them: values by column name, what the app computes filled in. */
+  async function rowsOut(props: readonly IDatabaseProperty[], stored: readonly IDatabaseRow[]): Promise<CanvasDatabaseRow[]> {
+    // What the app computes is read as its value: created and edited time, a formula; a rollup when there is one (it reads the related databases).
+    const related = props.some((p) => p.type === 'rollup') ? await loadRelatedDatabases(db, props) : null;
+    const cache = new Map();
+    const rows = withDerivedValues(stored, props, {
+      formula: (prop, row, values) => formulaValue(String(prop.config['expression'] ?? ''), (name) => {
+        if (same(name, TITLE_COLUMN.name)) return row.title;
+        const p = props.find((x) => same(x.name, name));
+        if (!p) throw new FormulaError(`No property named "${name}"`);
+        if (p.id === prop.id) throw new FormulaError('A formula cannot use itself');
+        return values[p.id];
+      }, cache),
+      ...(related ? { rollup: (prop, _row, values) => rollupValue(prop, values, props, related) } : {}),
+    });
+    return rows.map((r): CanvasDatabaseRow => ({ pageId: r.pageId, title: r.title, values: byName(props, r.values) }));
+  }
+
   const isRow = async (databaseId: string, pageId: string): Promise<boolean> => (await db.listDatabasesForPage(pageId)).includes(databaseId);
 
   return {
@@ -240,20 +258,17 @@ export function createDatabaseDoor(db: DatabaseDataService, pages: ICanvasDataSe
     async listRows(databaseId) {
       // Three reads however many rows: the columns, the rows, every cell.
       const [props, stored] = await Promise.all([propsOf(databaseId), db.listRows(databaseId)]);
-      // What the app computes is read as its value: created and edited time, a formula; a rollup when there is one (it reads the related databases).
-      const related = props.some((p) => p.type === 'rollup') ? await loadRelatedDatabases(db, props) : null;
-      const cache = new Map();
-      const rows = withDerivedValues(stored, props, {
-        formula: (prop, row, values) => formulaValue(String(prop.config['expression'] ?? ''), (name) => {
-          if (same(name, TITLE_COLUMN.name)) return row.title;
-          const p = props.find((x) => same(x.name, name));
-          if (!p) throw new FormulaError(`No property named "${name}"`);
-          if (p.id === prop.id) throw new FormulaError('A formula cannot use itself');
-          return values[p.id];
-        }, cache),
-        ...(related ? { rollup: (prop, _row, values) => rollupValue(prop, values, props, related) } : {}),
-      });
-      return rows.map((r): CanvasDatabaseRow => ({ pageId: r.pageId, title: r.title, values: byName(props, r.values) }));
+      return rowsOut(props, stored);
+    },
+
+    async getRow(databaseId, pageId) {
+      const props = await propsOf(databaseId);
+      if (!(await isRow(databaseId, pageId))) return null;
+      const [page, values] = await Promise.all([pages.getPage(pageId).catch(() => null), db.getRowValues(databaseId, pageId)]);
+      if (!page) return null;
+      const [row] = await rowsOut(props, [{ pageId, title: page.title, icon: page.icon, sortOrder: 0, values, createdAt: page.createdAt, updatedAt: page.updatedAt }]);
+      // In the Trash it is still the row it was (Restore brings it back), and says so.
+      return page.isArchived ? { ...row, trashed: true } : row;
     },
 
     addRow,

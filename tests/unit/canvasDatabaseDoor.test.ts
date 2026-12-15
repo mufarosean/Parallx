@@ -160,6 +160,20 @@ describe('api.canvas.databases: making and reading', () => {
     expect((await door.get(theirs.id))!.trashed).toBeFalsy();
   });
 
+  it('getRow reads one row with its values, also while it is in the Trash; another database\'s row or a plain page is none', async () => {
+    const made = await door.create({ title: 'Apps', columns: [{ name: 'Source', type: 'text' }, { name: 'Twice', type: 'formula', config: { expression: 'length(prop("Source")) * 2' } }] });
+    const other = await door.create({ title: 'Other', columns: [] });
+    const row = await door.addRow(made.id, { title: 'Counter', values: { Source: 'abc' } });
+    const foreign = await door.addRow(other.id, { title: 'Foreign' });
+    const page = await pages.createPage(null, 'A Page');
+    expect(await door.getRow(made.id, row.pageId)).toEqual({ pageId: row.pageId, title: 'Counter', values: { Source: 'abc', Twice: 6 } });
+    for (const id of [foreign.pageId, page.id]) expect(await door.getRow(made.id, id)).toBeNull();
+    await pages.archivePage(row.pageId);
+    expect(await door.listRows(made.id)).toEqual([]);
+    expect(await door.getRow(made.id, row.pageId)).toEqual({ pageId: row.pageId, title: 'Counter', values: { Source: 'abc', Twice: 6 }, trashed: true });
+    await expect(door.getRow('nope', row.pageId)).rejects.toThrow(/Database not found/);
+  });
+
   it('a value for a column the database does not have is refused, and nothing is written', async () => {
     const made = await door.create({ title: 'Q', columns: [{ name: 'Attempts', type: 'number' }] });
     await expect(door.addRow(made.id, { title: 'A', values: { Attempts: 1, Atempts: 2 } })).rejects.toThrow(/Atempts/);

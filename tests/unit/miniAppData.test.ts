@@ -14,6 +14,8 @@ function fakeDbs() {
     get: async (id) => (id === db.id ? db : null),
     create: async () => db,
     listRows: async () => rows,
+    getRow: async (_id, pageId) => rows.find((r) => r.pageId === pageId) ?? null,
+    ensureColumns: async () => db.columns,
     addRow: async (id, row) => { calls.push(['add', id, row]); return { pageId: 'r2', title: row.title, values: { ...(row.values ?? {}) } }; },
     updateRow: async (id, pageId, patch) => { calls.push(['update', id, pageId, patch]); },
     removeRow: async (id, pageId) => { calls.push(['remove', id, pageId]); },

@@ -63,6 +63,11 @@ export interface CanvasDatabaseRow {
   readonly values: Readonly<Record<string, unknown>>;
 }
 
+/** A row read on its own: as listed, and marked while it is in the Trash. */
+export interface CanvasDatabaseRowFound extends CanvasDatabaseRow {
+  readonly trashed?: boolean;
+}
+
 export interface CanvasDatabaseChange {
   /** rows: one was added, removed or retitled. cells: values changed. columns: one was added, changed or deleted. */
   readonly kind: 'rows' | 'cells' | 'columns';
@@ -78,6 +83,8 @@ export interface CanvasDatabasesApi {
   createPage(options: { title: string; parentPageId?: string | null }): Promise<{ readonly id: string }>;
   ensureColumns(databaseId: string, columns: readonly CanvasDatabaseColumnSpec[]): Promise<readonly CanvasDatabaseColumn[]>;
   listRows(databaseId: string): Promise<readonly CanvasDatabaseRow[]>;
+  /** One row, also while it is in the Trash (then `trashed: true`); null when the page is no row of the database. */
+  getRow(databaseId: string, pageId: string): Promise<CanvasDatabaseRowFound | null>;
   addRow(databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }): Promise<CanvasDatabaseRow>;
   updateRow(databaseId: string, pageId: string, patch: { title?: string; values?: Readonly<Record<string, unknown>> }): Promise<void>;
   removeRow(databaseId: string, pageId: string): Promise<void>;
@@ -103,6 +110,7 @@ export interface CanvasDatabasesHost {
   createPage(options: { title: string; parentPageId?: string | null }): Promise<{ readonly id: string }>;
   ensureColumns(toolId: string, databaseId: string, columns: readonly CanvasDatabaseColumnSpec[]): Promise<readonly CanvasDatabaseColumn[]>;
   listRows(databaseId: string): Promise<readonly CanvasDatabaseRow[]>;
+  getRow(databaseId: string, pageId: string): Promise<CanvasDatabaseRowFound | null>;
   addRow(toolId: string, databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }): Promise<CanvasDatabaseRow>;
   updateRow(toolId: string, databaseId: string, pageId: string, patch: { title?: string; values?: Readonly<Record<string, unknown>> }): Promise<void>;
   removeRow(databaseId: string, pageId: string): Promise<void>;
@@ -158,6 +166,7 @@ export function createCanvasDatabasesApi(toolId: string, subscriptions: IDisposa
     createPage: (options: { title: string; parentPageId?: string | null }) => host().then((h) => h.createPage(options)),
     ensureColumns: (databaseId: string, columns: readonly CanvasDatabaseColumnSpec[]) => host().then((h) => h.ensureColumns(toolId, String(databaseId), columns)),
     listRows: (databaseId: string) => host().then((h) => h.listRows(String(databaseId))),
+    getRow: (databaseId: string, pageId: string) => host().then((h) => h.getRow(String(databaseId), String(pageId))),
     addRow: (databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }) => host().then((h) => h.addRow(toolId, String(databaseId), row)),
     updateRow: (databaseId: string, pageId: string, patch: { title?: string; values?: Readonly<Record<string, unknown>> }) => host().then((h) => h.updateRow(toolId, String(databaseId), String(pageId), patch)),
     removeRow: (databaseId: string, pageId: string) => host().then((h) => h.removeRow(String(databaseId), String(pageId))),

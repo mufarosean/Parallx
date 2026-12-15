@@ -19,6 +19,7 @@ import { CORE_FORM_BLOCKS, WORKED_STEP_COMMAND, registerCoreAnswerForms, stepWor
 import { registerMiniApps, type MiniAppApi } from './miniApps.js';
 import { CHOOSE_DATABASE, USE_DATABASE_COMMAND, createMiniAppData, openChooseDatabase, readBinding, useChosenDatabase, type MiniAppDatabases } from './miniAppData.js';
 import { parseMiniApp } from '../../../ui/answerFormApp.js';
+import { SHARED_HINT, createLibraryLink, readLibraryRef } from './miniAppLibrary.js';
 import { VIEW_SOURCE_COMMAND, miniAppRowSection, miniAppView, toggleViewSource } from './miniAppView.js';
 import type { CanvasDatabaseViewRegistration } from '../../../api/bridges/canvasDatabaseViewsBridge.js';
 import type { CanvasRowSectionRegistration } from '../../../api/bridges/canvasRowSectionsBridge.js';
@@ -114,7 +115,11 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
       // A mini-app is given one database, the one chosen for this block
       // (miniAppData.ts); another choice starts the app again on it.
       const data = name === 'app' ? dbs : undefined;
-      const sourceKey = (config: Record<string, unknown>): string => `${String(config.info ?? '')}\n${String(config.src ?? '')}${data ? `\n${JSON.stringify(readBinding(config))}` : ''}`;
+      // A mini-app saved to the library runs the library's text, on every page that uses it (miniAppLibrary.ts).
+      let started = false;
+      const library = data ? createLibraryLink(data, ctx, (what) => { if (!started) return; if (what === 'source') draw(); else bar(); }) : undefined;
+      const srcOf = (config: Readonly<Record<string, unknown>>): string => library?.source ?? String(config.src ?? '');
+      const sourceKey = (config: Record<string, unknown>): string => `${String(config.info ?? '')}\n${srcOf(config)}${data ? `\n${JSON.stringify(readBinding(config))}` : ''}`;
       let titled = 0;
       const nameDatabase = (): void => {
         if (!data) return;
@@ -131,14 +136,29 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
         void openChooseDatabase(data, { title: app?.title ?? meta.label, data: app?.data ?? null }, readBinding(ctx.config), (binding) => ctx.setConfig({ database: binding.database, columns: binding.columns }))
           .catch((err) => console.warn('[miniApp] Choose Database failed:', err));
       };
+      // The block's own button that opened a menu (focused when pressed), else the block.
+      const anchor = (): HTMLElement => {
+        const at = document.activeElement;
+        return at instanceof HTMLElement && at.tagName === 'BUTTON' && body.parentElement?.contains(at) ? at : body;
+      };
+      /** The bar's buttons, and whether the app is marked shared, as the block is now. */
+      const bar = (): void => {
+        const host = body.querySelector<HTMLElement>(':scope > .px-af-host[data-af-form="app"]');
+        if (host) { if (library?.shared) host.dataset.shared = 'true'; else delete host.dataset.shared; }
+        ctx.setActions(ctx.editable ? [
+          { label: editing ? 'Done' : 'Edit Source', run: toggleSource },
+          ...(data && !editing ? [{ label: CHOOSE_DATABASE, run: chooseDatabase }] : []),
+          ...(library && !editing ? library.actions(anchor) : []),
+        ] : []);
+      };
       const draw = (): void => {
-        const src = String(ctx.config.src ?? '');
+        const src = srcOf(ctx.config);
         drawn = editing ? null : sourceKey(ctx.config);
         served = null;
         if (editing) {
           body.replaceChildren(htmlFragment(
             `<textarea class="px-af-block__source" spellcheck="false" aria-label="${escapeHtml(meta.label)} source">${escapeHtml(src)}</textarea>`
-            + '<p class="px-af-block__hint">The same text the chat writes. Done draws it again.</p>',
+            + `<p class="px-af-block__hint">${library?.shared ? SHARED_HINT : 'The same text the chat writes. Done draws it again.'}</p>`,
           ));
           body.querySelector<HTMLTextAreaElement>('textarea')?.focus();
         } else {
@@ -154,7 +174,7 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
             });
           }
         }
-        ctx.setActions(ctx.editable ? [{ label: editing ? 'Done' : 'Edit Source', run: toggleSource }, ...(data && !editing ? [{ label: CHOOSE_DATABASE, run: chooseDatabase }] : [])] : []);
+        bar();
         nameDatabase();
       };
       const toggleSource = (): void => {
@@ -162,13 +182,25 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
           editing = false;
           const text = body.querySelector<HTMLTextAreaElement>('textarea')?.value;
           // A changed source is stored; the canvas then calls update(), which draws.
-          if (text !== undefined && text !== String(ctx.config.src ?? '')) { ctx.setConfig({ src: text }); return; }
+          if (text !== undefined && text !== srcOf(ctx.config)) {
+            // Shared: the library's row takes it, and every page that uses the app follows.
+            if (library?.shared) void library.write(text).catch((err) => console.warn('[miniApp] the library could not be changed:', err));
+            ctx.setConfig({ src: text });
+            return;
+          }
         } else editing = true;
         draw();
       };
-      draw();
+      // A saved app is drawn once its text has been read; any other at once.
+      if (library && readLibraryRef(ctx.config)) {
+        library.follow(ctx.config);
+        void library.ready.then(() => { if (!started) { started = true; draw(); } });
+      } else { started = true; draw(); }
       return {
+        dispose: () => library?.dispose(),
         update(config) {
+          library?.follow(config);
+          if (!started) return;
           if (keptByTyping !== null && config.src === keptByTyping) { keptByTyping = null; return; }
           if (appState && drawn !== null && drawn === sourceKey(config) && (served === null || served === stateText(config))) return;
           draw();
