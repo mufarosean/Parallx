@@ -425,9 +425,9 @@ extension is turned on before it is asked for anything). The build is
     one unmarked line, which reads `parallx.d.ts`, passed); 6 failed on
     the build, all the probe's own (the extension was never turned on); 0
     of 45 after the verifier's correction, and 0 again on the build with
-    the review fixes (`73098a75`). Not run again
-    yet on the code after `2013423b`..`975b4a1d`, which changed the
-    view's host.
+    the review fixes (`73098a75`). Run again on
+    the code after `2013423b`..`975b4a1d`: 45 of 45 on that build, and
+    again on the builds of piece 5 (`8b2446a1` and the code of `96147795`).
   - `npm run check:all` on the code of `3d8f00c2` (all three places of
     piece 4, before the row layout's last fixes): typecheck, 837 test
     files passed and 3 skipped, 10,798 tests passed and 18 skipped, build.
@@ -504,9 +504,12 @@ by its verifier in `0710725a`, after the build existed). The build is
     probe's own (its 80 px allowance), one a block that answers a pane
     change up to about a second late in the hidden window, which the
     probe now waits out (both below). 0 of 38 after that, on the build of
-    `bb3e8baf`. Not run again yet on the code after
-    `2013423b`..`975b4a1d`, which changed the title's Enter and the kit
-    button's styles.
+    `bb3e8baf`. Run again on
+    the build of `975b4a1d` (twice): 36 of 38; the two resize lines
+    failed because a hidden window's timed-out screenshot held the page
+    at its size (the shared helper's fault, changed in piece 5). On piece
+    5's builds it found the block bar growing a row with more buttons
+    (fixed there); 38 of 38 on the code of `96147795`.
   - `npm run check:all`: see the first place.
   - Reviews: house rules (5 low findings, no check edited), bugs (3), one
     skeptic on all. Fixed, with a test seen failing first: a filled
@@ -681,3 +684,117 @@ a fix for the second place that this place's run then tried.
   within it);
   `tests/unit/canvasDatabaseHeader.test.ts` (three assertions on a
   database's settings include `rowSections: []`).
+
+## Piece 5 shipped: one Mini-App on many pages (2026-12-15)
+
+Probe `tests/probes/mini-app-library-acceptance.mjs` (`87732138`, written
+by a verifier, not edited since). The build is `b07f529e`; fixes
+`abfd1613` and `120d11bd` (a lock reaching the buttons, the menu's name;
+`abfd1613` was pushed with a typecheck error, fixed in `120d11bd`),
+`d8e8f8ce` (the lock as the page sets it), `8b2446a1` (review),
+`07220fcf` and `96147795` (the block bar), `a1cccc22` (docs).
+
+- What it does: on a Mini-App page block, Save To Library makes its
+  source a row of an ordinary database titled Mini-Apps (a text column
+  Source; made on the first save). The block keeps `app: { database, row
+  }` and runs the row's Source; Use Own Copy then replaces Save To
+  Library. Use Library App… on another block opens a menu named after it
+  with the saved apps by title; a pick runs that app there, with nothing
+  kept from the old one. Edit Source on any placement writes the row (its
+  hint says the change goes to every page), and a change to the row from
+  any placement or from the table reaches every placement (an open one
+  without reopening). Each placement keeps its own `parallx.state` and
+  its own chosen database. `src` stays the block's last copy. Use Own
+  Copy stops following and keeps the source of that moment. The row in
+  the Trash or gone: a placement runs its last text, unshared. A locked
+  page offers none of the three; a shared app on it still follows.
+- For any tool (in `src/api/parallx.d.ts`; `getRow` also in the authoring
+  guide): `api.canvas.databases.getRow(databaseId, pageId)` reads one
+  row, also while it is in the Trash (`trashed: true`). A block's bar
+  action is given the button pressed (`run(button)`), so a menu opens from
+  it and is named after it. A lock put on or taken off while the page is
+  open now reaches every block through its `update` (before, no block
+  heard it: a tool's buttons stayed on a locked page until it was
+  reopened). A disabled menu row says `aria-disabled`.
+- The block bar, for every tool's block: one row at 24 px, whatever the
+  buttons; those that do not fit scroll sideways (Tab brings each into
+  view, the wheel scrolls the row); the title gives way first. A pressed
+  button that its block replaces (Save To Library becoming Use Own Copy)
+  hands the focus to the one in its place. Before, with seven buttons in
+  a text-column block the labels wrapped and the bar grew a row, and a
+  lock that emptied it made the block jump.
+- Checked:
+  - Acceptance probe: 38 of 45 lines failed on the app before the build
+    (the 7 that passed are marked as holding today; run by its verifier).
+    On the build: 41 of 45 (lock, menu name), then 42 (the lock as the
+    page sets it), then 45 of 45 on `d8e8f8ce`, `8b2446a1`, `07220fcf`
+    and the code of `96147795`.
+  - The other Mini-App probes on the code of `96147795`: page 38 of 38,
+    size 38 of 38, data 29 of 29 (with its corrected line 10), state 13 of 13,
+    view 45 of 45, row section 48 of 48.
+  - `npm run check:all` on the code of `96147795`: typecheck, 838 test
+    files passed and 3 skipped, 10,819 tests passed and 18 skipped, the
+    build.
+  - New unit tests: `miniAppLibrary.test.ts` (15), one `getRow` test in
+    `canvasDatabaseDoor.test.ts`, four in `canvasToolBlocks.test.ts` (the
+    button given to an action, the lock heard as the page sets it, the
+    focus handed on). Each canvas test and the Source-column test was seen
+    failing with its fix switched off.
+  - Reviews: bugs (8 findings), house rules (5), a real-app run (5 and 4
+    smaller), one skeptic on all 22. Fixed: a Source column renamed or
+    deleted read as an empty app, so every open placement stored an empty
+    source (not undoable) and drew nothing; now the text cannot be read,
+    the block keeps what it has and writes nothing, and the menu offers
+    nothing from such a library. Keyboard focus fell to the page after
+    Save To Library, Use Own Copy or a pick (the focus fix above).
+  - Real-app run (hidden, on `d8e8f8ce`, before the fixes): a database
+    chosen per placement; undo of Use Library App… and of Use Own Copy;
+    copy and paste of a shared block (a second placement, starting with a
+    copy of the kept value); light and dark; a relaunch with a shared page
+    open; all as asked. `touch-drag-probe.mjs` all ok;
+    `keyboard-audit-probe.mjs` has no screen with a Mini-App block (its
+    page screen read 0). Its screenshots were deleted by mistake with its
+    scratch folder.
+  - Found by the probes on the way, outside this piece's code: a hidden
+    window's screenshot that timed out held the page at its size for
+    about 25 s, so the page probe's resize lines failed on runs where it
+    timed out (see Checks edited).
+- Reported and left (the skeptic's word: not worth fixing now):
+  - Ctrl+Z after Save To Library takes `app` from the stored block but
+    the block still shows Use Own Copy until it is drawn again; the saved
+    row stays in the library. Ctrl+Z after Edit Source on a shared block
+    seems to do nothing (the row keeps the change; the block's last copy
+    goes back).
+  - The library is found by its title: renamed, Use Library App… says
+    "No saved apps yet" and the next save makes a second Mini-Apps; in
+    the Trash and restored, two Mini-Apps, the menu showing one.
+  - A row's Trash and Restore: placements opened while it was in the
+    Trash became their own copy for good; others are shared again.
+  - A locked page whose shared row went to the Trash, unlocked in the same
+    session: Edit Source seems not to take until the page is reopened.
+  - Another placement or the table changing the app while Edit Source is
+    open replaces the text being typed. A library change starts an open
+    app twice. A failed read of the library (a SQLite error) unlinks a
+    placement. A save finishing after its block is gone leaves a listener.
+  - Shared is shown only by Use Own Copy and the Edit Source hint, to the
+    eye and to a screen reader. The empty menu's one row is disabled, so
+    focus stays on the button and nothing is read out; Use Library App…
+    has no `aria-haspopup`. Two saved apps may have one title. Choose
+    Database… with no other database proposes Mini-Apps. The menu is not
+    in the self-describing scene (`id: null`, as other menus).
+  - The bar's sideways scroll has no mark that more buttons are there.
+- Checks edited:
+  - `tests/unit/chatGateCompliance.test.ts` lists the new
+    `rendering/miniAppLibrary.ts` (an entry added, nothing loosened).
+  - `tests/unit/miniAppData.test.ts`: its fake door gains the two new
+    methods.
+  - `tests/probes/scene.mjs` (the shared screenshot helper, not an
+    acceptance probe): the window's own capture first, Playwright's only
+    when that gives nothing. Why: in the hidden window Playwright's often
+    times out, and one that does holds the page at its size for about
+    25 s (measured three times), which failed the page probe's resize
+    lines. The picture is of the same window.
+  - `tests/probes/mini-app-data-acceptance.mjs` line 10, corrected by a
+    verifier (`96d9bf1a`): its exact set of `parallx.data` calls now
+    includes `row`, added on purpose in piece 4; still exact, and its
+    other half (no call reaches another database) unchanged.
