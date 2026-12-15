@@ -37,7 +37,7 @@ export function drawBalances(api, root, cards, days, { fmt, day }) {
     const card = api.ui.createBlock(grid, 'div', { className: 'budget-ov-card budget-bal-card' });
     const head = api.ui.createBlock(card, 'div', { className: 'budget-bal-head' });
     api.ui.createBlock(head, 'span', { className: 'budget-bal-name', text: c.name });
-    if (c.lastFour && c.lastFour !== c.name) api.ui.createBlock(head, 'span', { className: 'budget-ov-faint', text: `••${c.lastFour}` });
+    if (c.lastFour && c.lastFour !== c.name && !String(c.name).includes(c.lastFour)) api.ui.createBlock(head, 'span', { className: 'budget-ov-faint', text: `••${c.lastFour}` });
     api.ui.createBlock(card, 'div', { className: 'budget-bal-amount budget-num', text: fmt(c.balanceCents) });
     const foot = api.ui.createBlock(card, 'div', { className: 'budget-bal-foot' });
     const words = api.ui.createBlock(foot, 'div', { className: 'budget-bal-words' });
