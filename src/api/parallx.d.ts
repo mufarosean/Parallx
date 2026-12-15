@@ -2716,7 +2716,8 @@ export namespace canvas {
     /**
      * One row with its values, as listRows gives it, also while its page is
      * in the Trash (then `trashed: true`, and listRows leaves it out). Null
-     * when the page is no row of that database, or is deleted for good.
+     * when the page is no row of that database, or is deleted for good. Rejects
+     * when there is no database with that id.
      */
     export function getRow(databaseId: string, pageId: string): Promise<(Row & { readonly trashed?: boolean }) | null>;
     /** Add a row. `values` by column name; a name the database lacks is refused and nothing is added. */

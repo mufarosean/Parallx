@@ -1065,6 +1065,7 @@ reads.
 | `createPage({ title, parentPageId? })` | A plain page, to hold your databases. Returns `{ id }`. |
 | `ensureColumns(databaseId, columns)` | Adds the columns missing by name (case does not matter). Never changes or removes one that is there; a select, status or tags column only gains listed options it lacks. Does nothing when nothing is missing. |
 | `listRows(databaseId)` | `{ pageId, title, values }[]`, values by column **name**. A few queries however many rows. |
+| `getRow(databaseId, pageId)` | One row as `listRows` gives it, also while its page is in the Trash (then with `trashed: true`; `listRows` leaves it out). `null` when the page is no row of that database or is deleted for good; rejects when there is no such database. |
 | `addRow(databaseId, { title, values? })` | Adds a row; returns it. |
 | `updateRow(databaseId, pageId, { title?, values? })` | Changes only what is named (`null` clears a cell). One write, one change event. |
 | `removeRow(databaseId, pageId)` | The row's page goes to the Trash. |
@@ -2204,7 +2205,7 @@ api.icons.{getIcon, hasIcon, getAllIconIds, createIconHtml, getFileTypeIcon}
 api.tools.{getAll, getById, isEnabled, setEnabled, onDidChangeEnablement,
            installFromFile, uninstall, onDidInstallTool, onDidUninstallTool, onDidChangeTools}
 api.env.{appName, appVersion, toolPath, timeZone}
-api.canvas.databases.{list, get, create, createPage, ensureColumns, listRows, addRow, updateRow, removeRow, onDidChange, open}
+api.canvas.databases.{list, get, create, createPage, ensureColumns, listRows, getRow, addRow, updateRow, removeRow, onDidChange, open}
 api.work.{createClock, createClockStatus, idleMinutes, dayOf, registerProvider, providers, onDidChangeProviders}
 api.lm?.{getModels, sendChatRequest, registerProvider, onDidChangeModels, parseJson} // may be undefined
 api.chat?.{createChatParticipant, registerTool, registerDropHandler,
