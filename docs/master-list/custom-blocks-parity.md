@@ -1162,3 +1162,11 @@ before he sees it.
   hidden run `tests/probes/mini-app-python-acceptance.mjs` 9/9 on a real
   venv.
 - Next, proposed: WebGPU in an app (his 5090), checked on Windows first.
+
+## WebGPU in a Mini-App, checked here (2026-12-15)
+
+`tests/probes/mini-app-webgpu-check.mjs` (hidden): in the cloud the app's
+frame is a secure context and has `navigator.gpu`; there is no GPU here, so
+no adapter. The last step needs his Windows machine: run the same probe
+there; it reports the adapter and runs a compute shader (exit 0 when the
+GPU computed).
