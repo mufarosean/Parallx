@@ -198,6 +198,31 @@ function validate(toolId: string, reg: CanvasBlockRegistration): void {
   if (!reg.defaultConfig || typeof reg.defaultConfig !== 'object') throw new Error(`[api.canvas] Block "${reg.typeId}" needs a defaultConfig object.`);
 }
 
+// ─── The blocks already on pages ─────────────────────────────────────────────
+
+/** One block of a tool's type, where it is on his pages. */
+export interface PlacedCanvasBlock {
+  readonly pageId: string;
+  readonly pageTitle: string;
+  readonly blockId: string;
+  readonly typeId: string;
+  readonly config: Readonly<Record<string, unknown>>;
+}
+
+/** What the canvas offers while it runs (canvas/ai/blockStore.ts): find blocks of a type, change one's config. */
+export interface CanvasBlockStore {
+  find(typeIds: readonly string[]): Promise<readonly PlacedCanvasBlock[]>;
+  /** Merge `patch` into the block's config; the reason when it could not (null when done). */
+  update(pageId: string, blockId: string, typeIds: readonly string[], patch: Record<string, unknown>): Promise<string | null>;
+}
+
+let _store: CanvasBlockStore | null = null;
+/** The canvas sets this while it runs. */
+export function setCanvasBlockStore(store: CanvasBlockStore): IDisposable {
+  _store = store;
+  return toDisposable(() => { if (_store === store) _store = null; });
+}
+
 // ─── Per-tool bridge ─────────────────────────────────────────────────────────
 
 export class CanvasBlocksBridge {
@@ -252,6 +277,21 @@ export class CanvasBlocksBridge {
     return d;
   }
 
+  /** The tool's own blocks on his pages (only types it registered). */
+  async findPlaced(typeId?: string): Promise<readonly PlacedCanvasBlock[]> {
+    const types = [...this._mine.keys()].filter((t) => !typeId || t === typeId);
+    if (!types.length || !_store) return [];
+    return _store.find(types);
+  }
+
+  /** Change one of the tool's own blocks on a page: `patch` is merged into its config. */
+  async updatePlaced(pageId: string, blockId: string, patch: Record<string, unknown>): Promise<void> {
+    if (!_store) throw new Error('Pages are not available right now.');
+    if (!patch || typeof patch !== 'object') throw new Error('[api.canvas] A block update needs a patch object.');
+    const refused = await _store.update(pageId, blockId, [...this._mine.keys()], patch);
+    if (refused) throw new Error(refused);
+  }
+
   private _remove(typeId: string, entry: ContributedCanvasBlock): void {
     if (_contributions.get(typeId) !== entry) return;
     _contributions.delete(typeId);
@@ -297,6 +337,16 @@ export interface CanvasApi {
   registerRowSection(registration: CanvasRowSectionRegistration): IDisposable;
   /** The door to canvas databases: make, read, write and hear them (canvasDatabasesBridge.ts). */
   readonly databases: CanvasDatabasesApi;
+  /**
+   * This tool's own blocks already on his pages: `find` them (one type, or
+   * all the tool registers), and `update` one's config in place (merged; a
+   * page open in an editor shows the change). Only blocks of types this tool
+   * registered.
+   */
+  readonly blocks: {
+    find(typeId?: string): Promise<readonly PlacedCanvasBlock[]>;
+    update(pageId: string, blockId: string, patch: Record<string, unknown>): Promise<void>;
+  };
 }
 
 export function createCanvasApi(bridge: CanvasBlocksBridge, databases: CanvasDatabasesApi): CanvasApi {
@@ -306,5 +356,9 @@ export function createCanvasApi(bridge: CanvasBlocksBridge, databases: CanvasDat
     registerRowSection: (registration: CanvasRowSectionRegistration) => bridge.rowSections.registerRowSection(registration),
     registerBlock: (registration: CanvasBlockRegistration) => bridge.registerBlock(registration),
     registerCoverSource: (source: CanvasCoverSource) => bridge.registerCoverSource(source),
+    blocks: Object.freeze({
+      find: (typeId?: string) => bridge.findPlaced(typeId),
+      update: (pageId: string, blockId: string, patch: Record<string, unknown>) => bridge.updatePlaced(pageId, blockId, patch),
+    }),
   });
 }

@@ -1170,3 +1170,17 @@ frame is a secure context and has `navigator.gpu`; there is no GPU here, so
 no adapter. The last step needs his Windows machine: run the same probe
 there; it reports the adapter and runs a compute shader (exit 0 when the
 GPU computed).
+
+## The AI changes an app where it is (2026-12-15)
+
+His words: he asked the AI to fix the Gravity Sandbox he had saved to a page,
+and it wrote a new one in chat that he had to save to another page.
+- `api.canvas.blocks` (generic): a tool finds its own blocks on his pages and
+  changes one's config in place, through the page writer. Only the tool's own
+  block types. `src/built-in/canvas/ai/blockStore.ts`.
+- Chat's tools `mini_app_list`, `mini_app_read`, `mini_app_update` (approval);
+  the block keeps its kept value, database, folder, size; changed Python asks
+  Allow Python… again. The skill tells the model never to answer with a new
+  app for one he has. `src/built-in/chat/rendering/miniAppEditTools.ts`.
+- Checked: `tests/unit/miniAppEditTools.test.ts`; hidden run
+  `tests/probes/mini-app-edit-acceptance.mjs` 6/6 (page open and closed).

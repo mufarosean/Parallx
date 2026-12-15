@@ -89,6 +89,7 @@ const EXEMPT_FILES = new Set([
   'ai/blockTools.ts',              // M84 — canvas block AI tools (moved from chat)
   'ai/blockApi.ts',                // M84 — block manipulation helpers for the AI tools
   'ai/pageWriter.ts',              // The one way the AI tools write pages (data service or bare DB)
+  'ai/blockStore.ts',              // api.canvas.blocks: a tool's blocks on pages, found and changed in place
   'canvasSidebarDragState.ts',     // M77 Phase 7 — pure DnD state machine (no canvas-internal imports)
   'canvasTemplates.ts',            // M77 Phase 11.4 — pure data, no canvas imports
   'canvasTemplatePicker.ts',       // M77 Phase 11.4 — standalone modal, only imports its own template data

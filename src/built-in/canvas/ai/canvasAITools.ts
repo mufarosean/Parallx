@@ -28,6 +28,8 @@ import {
   type NewPageLayoutDefaults,
 } from './pageTools.js';
 import { createBlockTools } from './blockTools.js';
+import { createCanvasBlockStore } from './blockStore.js';
+import { setCanvasBlockStore } from '../../../api/bridges/canvasBlocksBridge.js';
 import type { ICanvasPageWriter } from './pageWriter.js';
 import { createRelatePagesTool, type RelatePagesFn } from './relatePagesTool.js';
 import { createDatabaseTools } from './databaseTools.js';
@@ -105,7 +107,9 @@ export function registerCanvasAITools(deps: ICanvasAIToolDeps): IDisposable[] {
     ...(databaseService ? createDatabaseTools(databaseService) : []),
   ];
 
-  return tools.map((tool) =>
+  // api.canvas.blocks: a tool's blocks already on pages, found and changed in place (blockStore.ts).
+  const store = db && pageWriter ? [setCanvasBlockStore(createCanvasBlockStore(db, pageWriter, pageMutationNotifier))] : [];
+  return [...store, ...tools.map((tool) =>
     toolsService.registerTool({ ...tool, ownerToolId: CANVAS_TOOL_ID }),
-  );
+  )];
 }

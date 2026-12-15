@@ -31,6 +31,15 @@ Do not explain the code in your answer, and do not show it twice. One sentence
 before the app says what it lets the person do; one or two after say what to
 try first.
 
+## Changing an app he already has
+
+When he asks to fix, change or grow an app that is on one of his pages, change
+that app: `mini_app_list` finds it, `mini_app_read` gives its source, and
+`mini_app_update` puts the whole new source in its block (he approves it).
+The block keeps what it holds. Never answer with a new app for it: he would
+have to save it again, on another page, and lose what the first one keeps.
+Write a new app only when he asks for a new one.
+
 ## Libraries
 
 Name the ones the app needs on a `use:` line under the title

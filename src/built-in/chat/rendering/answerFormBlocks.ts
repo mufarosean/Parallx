@@ -22,6 +22,8 @@ import { miniAppReadable, parseMiniApp } from '../../../ui/answerFormApp.js';
 import { CHOOSE_FOLDER, createMiniAppMedia, openChooseFolder, readFolder } from './miniAppMedia.js';
 import { ALLOW_PYTHON, ALLOW_PYTHON_COMMAND_ID, allowShownPython, createMiniAppPython, needsAllow, openAllowPython, type MiniAppPythonRunner } from './miniAppPython.js';
 import { IPythonEnvService } from '../../../services/pythonEnvService.js';
+import { registerMiniAppEditTools, type MiniAppBlocks } from './miniAppEditTools.js';
+import { ILanguageModelToolsService, type ILanguageModelToolsService as ToolsService } from '../../../services/chatTypes.js';
 import { SHARED_HINT, createLibraryLink, readLibraryRef } from './miniAppLibrary.js';
 import { VIEW_SOURCE_COMMAND, miniAppRowSection, miniAppView, toggleViewSource } from './miniAppView.js';
 import type { CanvasDatabaseViewRegistration } from '../../../api/bridges/canvasDatabaseViewsBridge.js';
@@ -42,7 +44,7 @@ export interface AnswerFormApi extends MiniAppApi {
     readonly fs?: { readdir(uri: string): Promise<{ name: string; type: number }[]>; readFile(uri: string): Promise<{ content: string; encoding: string }>; writeFile(uri: string, content: string): Promise<void> };
   };
   readonly window?: { showQuickPick(items: readonly { label: string; description?: string; picked?: boolean }[], options?: { placeholder?: string }): Promise<unknown> };
-  readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable; registerDatabaseView?(registration: CanvasDatabaseViewRegistration): IDisposable; registerRowSection?(registration: CanvasRowSectionRegistration): IDisposable; readonly databases?: MiniAppDatabases };
+  readonly canvas?: { registerBlock(registration: CanvasBlockRegistration): IDisposable; registerDatabaseView?(registration: CanvasDatabaseViewRegistration): IDisposable; registerRowSection?(registration: CanvasRowSectionRegistration): IDisposable; readonly databases?: MiniAppDatabases; readonly blocks?: MiniAppBlocks };
 }
 
 const renderMath = (tex: string): string => katex.renderToString(tex, { throwOnError: false });
@@ -259,6 +261,8 @@ export function registerAnswerFormContributions(api: AnswerFormApi, state: Param
     out.push(api.commands.registerCommand(USE_DATABASE_COMMAND, () => useChosenDatabase()));
     out.push(api.commands.registerCommand(ALLOW_PYTHON_COMMAND_ID, () => allowShownPython()));
     for (const name of Object.keys(BLOCKS) as CoreBlock[]) out.push(api.canvas.registerBlock(formBlock(name, api.canvas.databases, api)));
+    // The AI changes an app where it is, never by writing another (miniAppEditTools.ts).
+    out.push(...registerMiniAppEditTools(api.services.has(ILanguageModelToolsService) ? api.services.get<ToolsService>(ILanguageModelToolsService) : undefined, api.canvas.blocks));
     // A mini-app as a view of a database: given that database, no choosing.
     if (api.canvas.registerDatabaseView && api.canvas.databases) {
       out.push(api.commands.registerCommand(VIEW_SOURCE_COMMAND, (key: unknown) => toggleViewSource(key)));
