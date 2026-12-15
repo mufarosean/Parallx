@@ -822,3 +822,122 @@ page sets it: the first fix that made the lock lines pass), `8b2446a1` (review),
 - During the piece a change from the other machine was merged
   (`ddeb7c5b`: the view's starter kept in LF for a Windows checkout); the
   view probe on piece 5's builds covers it.
+
+### Piece 5's bar, checked after (2026-12-15)
+
+The bar change above had no real-app run. A verifier ran it hidden on the
+build of `96147795`: one 24 px row, Tab reaches every button, the wheel
+scrolls the row, other tools' bars as before, the focus handed on. Three
+things were broken, each confirmed new with `07220fcf`/`96147795` by a
+skeptic: the focus ring was cut off in every tool's bar; Tab to a button
+only partly shown did not bring it wholly into view; nothing showed that
+more buttons were there.
+
+- Fixed in `03d388bd`: a bar button's ring is drawn inside it; a button
+  that takes focus is scrolled wholly into view; an edge with more
+  buttons beyond it fades. In `b512bbb8`, after a second real-app run on
+  `71123d15` found the fade still on a focused button at both edges and
+  Agenda's focused button cut in a 158 px block: the fade is off while a
+  button has focus, and the title then gives up all its width.
+- Checked: unit tests in `canvasToolBlocks.test.ts` (Tab scrolls the
+  button into view and the edge marks are set; the ring and fade rules),
+  each seen failing without its fix. On the rebuild after `03d388bd`:
+  library 45 of 45, page 38 of 38, size 38 of 38. Real app on `b512bbb8`:
+  fades at rest right, both, left as the row scrolls; with both edges
+  faded a focused button has no fade and its ring whole (text column and
+  a split, dark and light); Agenda's Open Planner shows 83 of 83 px in a
+  158 px block. On `71123d15`: `touch-drag-probe.mjs` 14 of 14;
+  `keyboard-audit-probe.mjs` on canvas screens all 0 but 2 popup problems
+  on a Creations screen. A full keyboard audit on `96147795` stopped at
+  25 minutes with problems only on screens away from the canvas (boot,
+  Budget's cash flow, Flashcards, the colour bench); the
+  visual-consistency probe rose in four counts, all on Worksheets
+  screens. Neither was run again on `b512bbb8`, nor the full Tab walk or
+  a 133 px pane.
+- For his judgement: while a bar button has focus the title all but goes
+  (Agenda's "Today" shows as "T."; "Mini-App" as nothing in a split).
+  Its name stays on the block for a screen reader.
+- Reported and left: a finger swipe on the bar did not scroll it in the
+  hidden run; the cause is not shown to be the bar (possibly the touch
+  layer's count of held fingers), to be checked on its own.
+
+## Piece 6 shipped: what a block says to search, chat and export (2026-12-15)
+
+Probe `tests/probes/mini-app-readable-acceptance.mjs` (`59d41300`,
+written by a verifier, not edited since): 13 of 31 lines failed on the
+app before the build. The build is `ff0e1e1c` and `4480b112`; fixes
+`71123d15` and `b512bbb8`.
+
+- What it does: a page block's tool may give, at registration, a
+  `readable(config)` line: what the block says to a reader. That line is
+  what search finds, what the page index holds, what an exported file
+  shows under the block, and what the AI reads for it (capped at 2,000
+  characters, on one line). It may also name `privateConfig` keys: the
+  block's own values, which the AI never reads (not in `canvas_read_page`,
+  `canvas_read_block`, the open page given to chat, or an inline AI
+  selection) and which an AI rewrite of the page or block gives back to
+  the block. They are given back by the block's id: the AI's read now
+  carries each tool block's id, nested ones too; a block the AI drops
+  loses its values, a copy with a used id gets a new one and nothing
+  kept. The exported file carries the private values (it is the block's
+  copy) and no ids.
+- The Mini-App says its title and the words it shows (no script, style or
+  tags; image and field names kept); its kept state is private.
+- For any tool: `readable` and `privateConfig` in `src/api/parallx.d.ts`
+  and the authoring guide (§4.17b2). Absent, a block shows its label and
+  search finds nothing in it, as before.
+- Pages already indexed with a tool block are indexed again once, at the
+  first start after this change (`src/services/pageIndexRefresh.ts`); a
+  version bump was set aside, as it would have dropped every index,
+  Docling files included.
+- Checked:
+  - Acceptance probe: 31 of 31 on the builds of `4480b112` and
+    `71123d15`.
+  - Unit tests: `toolBlockReading.test.ts` (readable, search, export,
+    the AI's reads, values kept through rewrites, nested blocks, values
+    following ids when blocks are dropped, moved or copied, no id written
+    twice by the block tools, the index refresh against real SQLite, the
+    Mini-App's line); one in `canvasInlineAIReplace.test.ts`. The open
+    page in chat, and each later fix, seen failing without it.
+  - Reviews: bugs (6), house rules (2), a real-app run (8), one skeptic on
+    all. Fixed: an AI rewrite of a block inside a column, toggle, callout
+    or list lost its values; inline AI on a selection with a Mini-App sent
+    its state and lost it on Replace; pages indexed before the change kept
+    the old line; a helper in the canvas that belonged with the bridge;
+    the d.ts wording.
+  - The real-app recheck of `71123d15` found the values given back by
+    order when ids did not match: an app dropped or moved by the AI gave
+    its value to the next. Replaced in `b512bbb8` by ids only. Real app on
+    `b512bbb8`: seven apps on one page (top level, columns with two
+    identical apps, a toggle, a callout, a list) each kept its own value
+    through a page replace, block edits on each container, Edit mode's
+    Accept clicked as a person would, a dropped app (three cases), two
+    moves, a block edit adding a paragraph, and a copied app inserted
+    twice; no request to the model held a kept value; inline AI kept the
+    value twice over. On `71123d15`: the index refresh ran once, with
+    Ollama down too, and not on the second and third start.
+  - `npm run check:all` on `b512bbb8` with an unused helper removed:
+    typecheck, 839 test files passed and 3 skipped, 10,850 tests passed
+    and 18 skipped, the build.
+- For his call: piece 1 capped what an app keeps at 32 KB until this
+  piece kept it out of what the model reads. It now is; the cap can stay
+  or rise.
+- Reported and left:
+  - Data loss outside this piece: closing the tab of a new page the AI is
+    still writing saves the page cut short. Worth its own piece.
+  - `@workspace` summaries and `@canvas` page structure still skip tool
+    blocks. A Mini-App on a library row is stale in search until its page
+    is opened. Words past 2,000 characters are not found. `<!--` and
+    `-->` in an app's words are altered in its line. A copied block's
+    clipboard HTML holds its kept values. The AI's read escapes the line
+    as markdown.
+- Checks edited (entries added, nothing loosened):
+  - `indexingPipeline.test.ts` and `indexingPipelineMtimeFastSkip.test.ts`:
+    their fake store answers the refresh's key as it answers the pipeline
+    version, so their counts of writes stay as they were.
+  - `canvasInlineAIReplace.test.ts`: its fixture Mini-App has an id (the
+    test editor stamps none, the app always does).
+  - `canvasToolBlocks.test.ts`: the test that the fade is off under focus
+    now checks each fade rule carries `:not(:focus-within)` (stronger).
+  - `gateCompliance.test.ts`: an entry added for a canvas helper in
+    `ff0e1e1c` and removed with the file in `71123d15`.

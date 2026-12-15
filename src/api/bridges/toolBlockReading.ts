@@ -100,13 +100,3 @@ export function withoutPrivateConfig<T>(node: T): T {
   for (const n of toolBlocksIn([copy])) n.attrs = { ...n.attrs, config: publicConfig(n.attrs!.blockType, n.attrs!.config) };
   return copy;
 }
-
-/** The readable lines of every tool block in a page's stored content, one per line ('' when none says anything). */
-export function toolBlockLinesOf(content: string): string {
-  if (!content || !content.includes('"toolBlock"')) return '';
-  try {
-    const parsed = JSON.parse(content) as { doc?: unknown };
-    const root = parsed && typeof parsed === 'object' && parsed.doc ? parsed.doc : parsed;
-    return toolBlocksIn([root]).map((n) => toolBlockReadable(n.attrs!.blockType, n.attrs!.config)).filter(Boolean).join('\n');
-  } catch { return ''; }
-}
