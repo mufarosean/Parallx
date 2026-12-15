@@ -17,6 +17,7 @@ import {
   getContributedBlock, onDidChangeContributedBlocks,
   type CanvasBlockAction, type CanvasBlockHandle, type ContributedCanvasBlock,
 } from '../../../api/bridges/canvasBlocksBridge.js';
+import { toolBlockReadable } from '../../../api/bridges/toolBlockReading.js';
 import './toolBlock.css';
 import { createSizeEdge } from '../../../ui/sizeEdge.js';
 import { registerKeyboardResize } from '../../../ui/keyboardResize.js';
@@ -52,11 +53,9 @@ export function missingToolNote(from: string): string {
 
 /** What a reader (export, the AI) sees of a tool block. */
 export function readableToolBlock(attrs: { blockType?: unknown; config?: unknown; from?: unknown }): string {
+  const said = toolBlockReadable(attrs.blockType, attrs.config);
+  if (said) return said;
   const c = getContributedBlock(String(attrs.blockType ?? ''));
-  const config = (attrs.config && typeof attrs.config === 'object' ? attrs.config : {}) as Record<string, unknown>;
-  if (c?.registration.readable) {
-    try { return c.registration.readable(config); } catch { /* fall through */ }
-  }
   if (c) return `[${c.registration.label}]`;
   return `[Block from ${String(attrs.from || 'a tool that is turned off')}]`;
 }

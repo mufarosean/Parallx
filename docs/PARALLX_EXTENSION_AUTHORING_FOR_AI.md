@@ -1211,6 +1211,36 @@ context.subscriptions.push(api.canvas.registerRowSection({
 - `update()` tells you the row, the database, what is kept or the lock
   changed.
 
+### 4.17b2 What a page block says to readers: `readable` and `privateConfig`
+
+A block your tool adds with `api.canvas.registerBlock` (see `parallx.d.ts`)
+is stored in the page as its settings (`config`). Search, the workspace
+index, Markdown export and the AI's read of the page cannot run your code,
+so the block tells them what it is:
+
+```js
+context.subscriptions.push(api.canvas.registerBlock({
+  typeId: 'myExt.tally', label: 'Tally', description: 'A count you keep', icon: 'hash',
+  defaultConfig: { name: 'Visits', counts: {} },
+  render(body, ctx) { /* … */ },
+  // One line: the page is found by it, and export and the AI show it.
+  readable: (config) => `Tally: ${config.name}`,
+  // What the block keeps for itself: not in the AI's read, kept through its rewrites.
+  privateConfig: ['counts'],
+}));
+```
+
+- `readable(config)` gives one line (newlines become spaces; at most 2,000
+  characters are used). Without it a reader sees the block's label. While
+  your tool is off the block reads as the note naming your tool, and search
+  finds nothing in it.
+- `privateConfig` names config keys that hold what the block keeps (saved
+  values, a player's progress). The AI's read of the page and of the block
+  leaves them out; when the AI rewrites the page or the block from that
+  read, the block with the same id and type keeps them. Markdown export
+  keeps them, so a file pasted back brings the block back whole. While your
+  tool is off nothing is left out.
+
 ### 4.17c `api.fileActions` — what your tool can do with a file another tool shows
 
 A tool that takes files in (a workbook it turns into practice items, a deck
@@ -2205,6 +2235,7 @@ api.icons.{getIcon, hasIcon, getAllIconIds, createIconHtml, getFileTypeIcon}
 api.tools.{getAll, getById, isEnabled, setEnabled, onDidChangeEnablement,
            installFromFile, uninstall, onDidInstallTool, onDidUninstallTool, onDidChangeTools}
 api.env.{appName, appVersion, toolPath, timeZone}
+api.canvas.registerBlock({ typeId, label, description, icon, defaultConfig, render, readable?, privateConfig?, sizable?, page?, settings? })
 api.canvas.databases.{list, get, create, createPage, ensureColumns, listRows, getRow, addRow, updateRow, removeRow, onDidChange, open}
 api.work.{createClock, createClockStatus, idleMinutes, dayOf, registerProvider, providers, onDidChangeProviders}
 api.lm?.{getModels, sendChatRequest, registerProvider, onDidChangeModels, parseJson} // may be undefined

@@ -19,6 +19,7 @@ import type {
 } from '../../chat/chatTypes.js';
 import { extractSnippet, extractTextContent } from '../../chat/tools/builtInTools.js';
 import { markdownToTiptapJson } from '../markdownImport.js';
+import { keepPrivateConfig } from './toolBlockPrivate.js';
 import { tiptapJsonToMarkdown } from '../markdownExport.js';
 import { decodeCanvasContent } from '../contentSchema.js';
 import { filterToSubquery, validateBlockDoc, type IPropertyFilter, type IPropertySort } from './blockApi.js';
@@ -369,15 +370,13 @@ export function createReadPageTool(
  * parsed as a Tiptap doc.
  */
 function extractBlocksWithIds(content: string): string {
-  // Lossless markdown: every block and every attribute survives a rewrite,
-  // and `<!-- block:ID -->` marks each top-level block for the block tools.
-  // Plain text here made a `replace` edit strip formatting, nesting,
-  // callouts and sub-page cards from the page.
+  // Lossless markdown (plain text made a `replace` strip formatting, nesting and cards); `<!-- block:ID -->`
+  // marks each top-level block for the block tools. What tool blocks keep for themselves is left out and
+  // canvas_edit_page puts it back.
   try {
     const { doc, unreadable } = decodeCanvasContent(content) as { doc: unknown; unreadable?: boolean };
     if (unreadable) return extractTextContent(content);
-    const md = tiptapJsonToMarkdown(doc, undefined, { withBlockIds: true }).trim();
-    return md;
+    return tiptapJsonToMarkdown(doc, undefined, { withBlockIds: true, withoutPrivate: true }).trim();
   } catch {
     return extractTextContent(content);
   }
@@ -941,6 +940,7 @@ export function createEditPageTool(
 
         let finalDoc: PageDocJson;
         if (mode === 'replace') {
+          keepPrivateConfig(incomingBlocks, existingBlocks); // what the read left out of the tool blocks it keeps
           // A sub-page card IS its child page's place in the tree: one the
           // rewrite left out goes back at the end instead of vanishing.
           const kept = new Set(collectCardPageIds(incomingBlocks));

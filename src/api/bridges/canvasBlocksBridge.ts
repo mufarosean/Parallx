@@ -93,8 +93,17 @@ export interface CanvasBlockRegistration {
   readonly settings?: { readonly title: string; readonly fields: Readonly<Record<string, CanvasBlockField>> };
   /** Draw the block into `body`. */
   render(body: HTMLElement, ctx: CanvasBlockContext): CanvasBlockHandle | void;
-  /** What a reader (export, the AI) sees of the block; one line. */
+  /**
+   * What a reader sees of the block, one line: search and the workspace index
+   * find the page by it, and export and the AI's read of the page show it.
+   */
   readable?(config: Readonly<Record<string, unknown>>): string;
+  /**
+   * Config keys that hold what the block keeps for itself (an app's saved
+   * values): left out of the AI's read of the page, and put back as they were
+   * when the AI rewrites the page from that read. Export keeps them.
+   */
+  readonly privateConfig?: readonly string[];
 }
 
 /** One picture a cover source offers. */

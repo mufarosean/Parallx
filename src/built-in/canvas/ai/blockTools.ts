@@ -38,6 +38,8 @@ import {
   type DocNode,
 } from './blockApi.js';
 import { markdownToTiptapJson } from '../markdownImport.js';
+import { keepPrivateConfig, withoutPrivateConfig } from './toolBlockPrivate.js';
+import { readableToolBlock } from '../extensions/toolBlockNode.js';
 import { pageLinkHref } from '../pageLinks.js';
 import { rawDbPageWriter, type ICanvasPageWriter, type PageDocJson } from './pageWriter.js';
 
@@ -123,8 +125,9 @@ export function createReadBlockTool(db: IBuiltInToolDatabase | undefined): IChat
         markResourceSeen(invocation.sessionId, pageResourceKey(pageId));
       }
 
-      const text = nodeToPlainText(hit.node);
-      const json = JSON.stringify(hit.node, null, 2);
+      // A tool's block reads as its readable line; what it keeps for itself stays out (canvas_edit_block puts it back).
+      const text = hit.node.type === 'toolBlock' ? readableToolBlock(hit.node.attrs ?? {}) : nodeToPlainText(hit.node);
+      const json = JSON.stringify(withoutPrivateConfig(hit.node), null, 2);
       return {
         content:
           `**Block** ${blockId} (type: ${hit.node.type}) in **${page.title}**\n\n` +
@@ -197,7 +200,9 @@ export function createEditBlockTool(
       const refused = await writeBlockChange(writer ?? rawDbPageWriter(db!), pageId, (doc) => {
         const now = findBlockById(doc, blockId);
         if (!now) return `Block "${blockId}" is no longer in page "${page.title}". Read the page again and retry.`;
-        const newDoc = fitBlocksAtTarget(doc, now.path, structuredClone(blocks), 'replace');
+        const replacing = structuredClone(blocks);
+        keepPrivateConfig(replacing, [now.node]);
+        const newDoc = fitBlocksAtTarget(doc, now.path, replacing, 'replace');
         const invalid = validateBlockDoc(newDoc);
         if (invalid) return `That edit would break the page's structure, so nothing was changed (${invalid}). Edit the enclosing block instead.`;
         return newDoc;

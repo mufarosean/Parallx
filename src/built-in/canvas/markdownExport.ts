@@ -31,6 +31,7 @@
 // No external dependencies — pure string transformation.
 
 import { readableToolBlock } from './extensions/toolBlockNode.js';
+import { publicConfig } from '../../api/bridges/toolBlockReading.js';
 
 // ─── Types for TipTap JSON AST ──────────────────────────────────────────────
 
@@ -63,6 +64,7 @@ export function tiptapJsonToMarkdown(doc: unknown, title?: string, options: Expo
   }
 
   _reading = options.forReading === true;
+  _private = options.withoutPrivate !== true;
   try {
     let body = options.withBlockIds && !_reading
       ? renderBlocksWithIds(root.content)
@@ -72,6 +74,7 @@ export function tiptapJsonToMarkdown(doc: unknown, title?: string, options: Expo
     return (head + body).replace(/\s+$/, '') + '\n';
   } finally {
     _reading = false;
+    _private = true;
   }
 }
 
@@ -83,6 +86,11 @@ export interface ExportOptions {
    * AI can target blocks by id and a rewrite read back keeps them.
    */
   readonly withBlockIds?: boolean;
+  /**
+   * Leave out what tool blocks keep for themselves (their `privateConfig`):
+   * for the AI's read. The edit tools put it back on a rewrite.
+   */
+  readonly withoutPrivate?: boolean;
 }
 
 /** Top-level blocks, each after its id marker. */
@@ -99,6 +107,8 @@ const BLOCK_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Set for the duration of a `forReading` export (the converter is synchronous). */
 let _reading = false;
+/** Cleared for the duration of a `withoutPrivate` export. */
+let _private = true;
 
 // ─── Comment carriers ────────────────────────────────────────────────────────
 
@@ -314,6 +324,9 @@ function renderBlock(node: TipTapNode, alt: boolean): string {
     case 'pageBlock':
       return renderLinkCard(node);
 
+    case 'toolBlock':
+      return renderToolBlock(node);
+
     case 'unsupportedBlock': {
       const original = parseRaw(node.attrs?.raw);
       return original ? renderBlock(original, alt) : carry('atom', withoutIds(node));
@@ -414,6 +427,20 @@ function renderLinkCard(node: TipTapNode): string {
     : `[${escapeText(label, false, false, true)}](${dest})`;
   if (_reading) return line;
   return `${carry('block', withoutIds(node))}\n${line}\n<!-- /parallx:block -->`;
+}
+
+/**
+ * A tool's block: carried whole, its readable line after it for people and
+ * search (the importer skips that line). Without private, what the block
+ * keeps for itself stays out.
+ */
+function renderToolBlock(node: TipTapNode): string {
+  const said = readableToolBlock(node.attrs ?? {});
+  if (_reading) return said;
+  const carried = withoutIds(node);
+  if (!_private && carried.attrs) carried.attrs = { ...carried.attrs, config: publicConfig(carried.attrs.blockType, carried.attrs.config) };
+  const line = renderTextLine([{ type: 'text', text: said.replace(/\s+/g, ' ').trim() || '[Block]' }], { lineStart: true });
+  return `${carry('block', carried)}\n${line}\n<!-- /parallx:block -->`;
 }
 
 // ─── Details ─────────────────────────────────────────────────────────────────

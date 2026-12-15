@@ -13,6 +13,7 @@
 // Shared text helpers (extractSnippet, extractTextContent) remain here.
 
 import type { IDisposable } from '../../../platform/lifecycle.js';
+import { toolBlockReadable } from '../../../api/bridges/toolBlockReading.js';
 import type {
   IChatTool,
   ILanguageModelToolsService,
@@ -218,6 +219,10 @@ function nodeText(node: unknown): string {
   const n = node as Record<string, unknown>;
   if (n['type'] === 'text' && typeof n['text'] === 'string') { return n['text'] as string; }
   if (n['type'] === 'hardBreak') { return ' '; }
+  if (n['type'] === 'toolBlock') {
+    const attrs = (n['attrs'] ?? {}) as Record<string, unknown>;
+    return toolBlockReadable(attrs['blockType'], attrs['config']);
+  }
   const children = Array.isArray(n['content']) ? n['content'] as unknown[] : [];
   const inline = children.some((c) => (c as Record<string, unknown> | null)?.['type'] === 'text');
   return children.map(nodeText).join(inline ? '' : ' ');

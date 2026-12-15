@@ -18,7 +18,7 @@ import { CORE_FORM_BLOCKS, WORKED_STEP_COMMAND, registerCoreAnswerForms, stepWor
 
 import { registerMiniApps, type MiniAppApi } from './miniApps.js';
 import { CHOOSE_DATABASE, USE_DATABASE_COMMAND, createMiniAppData, openChooseDatabase, readBinding, useChosenDatabase, type MiniAppDatabases } from './miniAppData.js';
-import { parseMiniApp } from '../../../ui/answerFormApp.js';
+import { miniAppReadable, parseMiniApp } from '../../../ui/answerFormApp.js';
 import { SHARED_HINT, createLibraryLink, readLibraryRef } from './miniAppLibrary.js';
 import { VIEW_SOURCE_COMMAND, miniAppRowSection, miniAppView, toggleViewSource } from './miniAppView.js';
 import type { CanvasDatabaseViewRegistration } from '../../../api/bridges/canvasDatabaseViewsBridge.js';
@@ -86,8 +86,10 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases): CanvasBlockRegistra
     defaultConfig: { src: meta.sample, info: '' },
     // An app is sized on each page: as tall as its content, or a height he set; the page's width or the text column's.
     // It can also be a page of its own (the New menu's Mini-App Page).
-    ...(name === 'app' ? { sizable: true, page: true } : {}),
-    readable: (config) => `\`\`\`${name}\n${String(config.src ?? '')}\n\`\`\``,
+    // What it keeps (config.state) is its own: the AI's read leaves it out and its rewrites keep it.
+    ...(name === 'app' ? { sizable: true, page: true, privateConfig: ['state'] } : {}),
+    // A reader (search, the AI, export) is given an app's title and shown words, and the other forms' text.
+    readable: (config) => (name === 'app' ? miniAppReadable(String(config.src ?? '')) : `\`\`\`${name}\n${String(config.src ?? '')}\n\`\`\``),
     render(body, ctx) {
       let editing = false;
       // A live number typed in the page is stored as the new source; that

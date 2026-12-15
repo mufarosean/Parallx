@@ -2518,7 +2518,16 @@ export namespace canvas {
     readonly page?: boolean;
     readonly settings?: { readonly title: string; readonly fields: Readonly<Record<string, BlockField>> };
     render(body: HTMLElement, ctx: BlockContext): { update?(config: Readonly<Record<string, unknown>>): void; dispose?(): void } | void;
+    /**
+     * What a reader sees of the block, one line (at most 2,000 characters are used): search and the workspace index
+     * find the page by it, and Markdown export and the AI's read of the page show it. Absent: the block's label.
+     */
     readable?(config: Readonly<Record<string, unknown>>): string;
+    /**
+     * Config keys that hold what the block keeps for itself (an app's saved values): left out of the AI's read of the
+     * page, and put back as they were when the AI rewrites the page or the block from that read. Export keeps them.
+     */
+    readonly privateConfig?: readonly string[];
   }
   export function registerBlock(registration: BlockRegistration): Disposable;
   interface CoverItem { readonly id: string; readonly title: string }

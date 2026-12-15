@@ -63,6 +63,33 @@ export function parseMiniApp(src: string): MiniApp | null {
   return { title: title || 'Mini-App', height: Math.min(900, Math.max(120, height || 320)), html, ...(data ? { data } : {}) };
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/**
+ * What an app says to a reader (search, the AI's read, export): "Mini-App",
+ * its title and the words its HTML shows, with no code (scripts, styles,
+ * comments) and nothing it keeps.
+ */
+export function miniAppReadable(src: string): string {
+  const app = parseMiniApp(src);
+  const titled = app ? app.title : (/^\s*title\s*:\s*(.+)$/im.exec(src)?.[1]?.trim() ?? '');
+  const html = app?.html ?? '';
+  const named = (tag: string): string => [...tag.matchAll(/\b(?:alt|placeholder|aria-label|title)\s*=\s*("([^"]*)"|'([^']*)')/gi)].map((m) => ` ${m[2] ?? m[3] ?? ''} `).join('');
+  const words = html
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
+    .replace(/<(script|style|template|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
+    .replace(/<[^>]*>/g, (tag) => named(tag) || ' ')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+      if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? whole;
+      const n = code[1] === 'x' || code[1] === 'X' ? Number.parseInt(code.slice(2), 16) : Number.parseInt(code.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+  const head = titled && titled !== 'Mini-App' ? `Mini-App: ${titled}.` : 'Mini-App.';
+  return words ? `${head} ${words}` : head;
+}
+
 /**
  * An app's identity: a fingerprint of its code (FNV-1a). The same app in a
  * chat, a tab, a page and a widget is one app; changed code is a new app, so

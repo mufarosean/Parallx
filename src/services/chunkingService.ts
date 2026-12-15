@@ -17,6 +17,7 @@
 
 import { Disposable } from '../platform/lifecycle.js';
 import type { IChunkingService } from './serviceTypes.js';
+import { toolBlockReadable } from '../api/bridges/toolBlockReading.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -562,6 +563,11 @@ function extractTextFromBlock(node: TipTapNode): string {
       node.type === 'pageBlock' || node.type === 'databaseInline' ||
       node.type === 'bookmark') {
     return '';
+  }
+
+  // A tool's block: the line its running tool says it reads as (none while it is off)
+  if (node.type === 'toolBlock') {
+    return toolBlockReadable(node.attrs?.['blockType'], node.attrs?.['config']);
   }
 
   // Math blocks — extract LaTeX
