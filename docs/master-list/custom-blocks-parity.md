@@ -420,10 +420,14 @@ extension is turned on before it is asked for anything). The build is
   (4.17a). A type is offered only while its tool runs. Turned off, its
   views stay as tabs with what they keep and show a note naming the tool.
 - Checked:
-  - Acceptance probe: 39 of 45 lines failed on the app before the build;
-    6 failed on the build, all the probe's own (the extension was never
-    turned on); 0 of 45 after the verifier's correction, and 0 again on
-    the build with the review fixes.
+  - Acceptance probe: 39 of 45 lines failed on the app as built before
+    the piece (the run was made after the build's source was written, so
+    one unmarked line, which reads `parallx.d.ts`, passed); 6 failed on
+    the build, all the probe's own (the extension was never turned on); 0
+    of 45 after the verifier's correction, and 0 again on the build with
+    the review fixes (`73098a75`). Not run again
+    yet on the code after `2013423b`..`975b4a1d`, which changed the
+    view's host.
   - `npm run check:all` on the code of `3d8f00c2` (all three places of
     piece 4, before the row layout's last fixes): typecheck, 837 test
     files passed and 3 skipped, 10,798 tests passed and 18 skipped, build.
@@ -438,12 +442,12 @@ extension is turned on before it is asked for anything). The build is
     kept on a tab switch and on closing the tab). Keyboard reach, names
     and focus rings were seen for Add a View…, Edit Source, Done and the
     textarea. An embedded (linked) view ran and shared state with the
-    database's own tab, shown in turn. 2,000 rows: listed 5.1 s after the
-    view was added. Light theme read right in the frame.
+    database's own tab, shown in turn. 2,000 rows: listed 5.1 s from
+    starting to add the view. Light theme read right in the frame.
   - `tests/probes/touch-drag-probe.mjs` and
-    `tests/probes/keyboard-audit-probe.mjs` were run once for the three
-    places of this piece, on the build of `bb3e8baf`: see the whole-page
-    section.
+    `tests/probes/keyboard-audit-probe.mjs` were run for the first two
+    places, on the build of `bb3e8baf`: see the whole-page section. For
+    the third place see its own section.
 - Left, reported (a second skeptic judged the real-app run's ten
   findings; none was to fix):
   - Older than the piece: duplicating a database gives a plain page, not
@@ -452,9 +456,9 @@ extension is turned on before it is asked for anything). The build is
     wide unwrapped line gives the frame a horizontal scrollbar and with
     it a vertical one (a Mini-App anywhere).
   - Of the piece: over 10,000 px the app scrolls inside its frame while
-    the pane also scrolls; the note for a type no tool provides says
-    "turned off" though the tool may not be installed; Done sits before
-    the textarea in Tab order; `columns()` lists a column hidden in the
+    the pane also scrolls (Done sat before the textarea in Tab order;
+    fixed later, in `5481c7d1`); the note for a type no tool provides says
+    "turned off" though the tool may not be installed; `columns()` lists a column hidden in the
     view's Properties; an app's own save is told back to it as a change;
     a lock put on while the source is open.
   - Not reached: the view and its linked copy on screen at once;
@@ -486,14 +490,23 @@ by its verifier in `0710725a`, after the build existed). The build is
   which the page scrolls.
 - For any tool: a block registered with `page: true`
   (`src/api/parallx.d.ts`) gets "<label> Page" in the New menu while the
-  tool runs. Fill Page comes with `sizable: true`.
+  tool runs. Fill Page comes with `sizable: true`. A page holding a
+  filled block has a smaller foot; `canvas.newPageWithBlock` takes a
+  fourth argument (`{ fill: true }`).
 - The route taken: a filled block on an ordinary page, not a registry of
   page kinds. His to overrule.
 - Checked:
-  - Acceptance probe: 30 of 37 lines failed on the app before the build
-    (the 7 that passed are marked as holding today). On the build 2
-    failed, both the probe's own, corrected by the verifier (below); per
-    the verifier 0 of 38 after that, on the build of `bb3e8baf`.
+  - Acceptance probe: 30 of 37 lines failed on the app as built before
+    the piece (run after the build's source was written: six of the 7
+    passes are marked as holding today, the seventh reads
+    `parallx.d.ts`). The first run on `8db3667e` (no log kept) found one
+    app fault, fixed in `bb3e8baf`. On `bb3e8baf` 2 failed: one the
+    probe's own (its 80 px allowance), one a block that answers a pane
+    change up to about a second late in the hidden window, which the
+    probe now waits out (both below). 0 of 38 after that, on the build of
+    `bb3e8baf`. Not run again yet on the code after
+    `2013423b`..`975b4a1d`, which changed the title's Enter and the kit
+    button's styles.
   - `npm run check:all`: see the first place.
   - Reviews: house rules (5 low findings, no check edited), bugs (3), one
     skeptic on all. Fixed, with a test seen failing first: a filled
@@ -503,9 +516,9 @@ by its verifier in `0710725a`, after the build existed). The build is
     timer, not on animation frames (the probe saw an extension's new page
     stay at its least height until something redrew it).
   - Real-app run (hidden, on the build of `bb3e8baf`): text typed above
-    and under kept the block ending 11 to 12 px above the pane's bottom
-    with no scroll; Fill Page by keyboard (Enter and Space, focus kept
-    with its ring) and by a finger's tap; undo and redo flipped it once
+    and under kept the page's last line ending 11 to 12 px above the
+    pane's bottom with no scroll (the block 52 to 147 px above it); Fill Page by keyboard (Enter and Space, focus kept:
+    focus-visible was read, the ring itself was not measured) and by a finger's tap; undo and redo flipped it once
     each; Markdown export carries `"fill":true`; a pasted copy fills too;
     a split, and the light theme, fill the same.
   - `tests/probes/touch-drag-probe.mjs`: 14 of 14.
@@ -568,15 +581,23 @@ a fix for the second place that this place's run then tried.
   runs. Turned off, its sections stay with what they keep and show a note
   naming the tool. The two hubs (database views, row sections) share
   `src/api/bridges/toolContributions.ts`; the view and the section share
-  one host in `miniAppView.ts`.
+  one host in `miniAppView.ts`. Every Mini-App's frame gained
+  `parallx.data.row()` (null where there is no row), and the model is
+  told of it (the prompt line in `src/ui/answerFormApp.ts`, the
+  `build-mini-app` skill).
 - Checked:
-  - Acceptance probe: 43 of 48 lines failed on the app before the build.
+  - Acceptance probe: 43 of 48 lines failed on the app as built before
+    the piece (run after the build's source was written; one of the 5
+    passes reads `parallx.d.ts`).
     On the first build 4 failed, all the app's (fixed in `5481c7d1`); 0
     of 48 after that, 0 of 48 run by its verifier on the build of
     `6b4bcccd`, and 0 of 48 on the build of `975b4a1d`.
   - `npm run check:all`: on the code of `3d8f00c2` (see the first
-    place). The four later commits each passed `npm run check`; the full
-    run was not repeated on them.
+    place). The three later code commits: `npm run check` passed on
+    `5481c7d1` (log kept); for `6b4bcccd` and `975b4a1d` it passed with no
+    log kept. The full run was not repeated on them. (The commit message
+    of `5481c7d1` says a full run was under way; it was the lighter
+    check.)
   - New unit tests: `canvasRowSections.test.ts` (8), one in
     `miniAppData.test.ts`, one in `miniAppView.test.ts`, one in
     `canvasToolBlocks.test.ts` (the title). Writing them found two faults
@@ -592,9 +613,9 @@ a fix for the second place that this place's run then tried.
   - Found by the probe on the first build, fixed: the starter app's
     heading had the id `name` (the window's own name), so the row's
     title was not shown; Done sat before the source text in Tab order
-    (it now follows the text, in the view tab's Edit Source too). The
-    Done order has a test added with the fix; the heading's test was
-    written with the fix and not seen failing.
+    (it now follows the text, in the view tab's Edit Source too). An
+    assertion was added to an existing test for each, with the fix; not
+    seen failing first.
   - Real-app run (hidden, on the build of `6b4bcccd`): the same row in
     two panes shares state and source without restarting either frame;
     two Mini-App sections on one database keep their own source and
@@ -602,14 +623,19 @@ a fix for the second place that this place's run then tried.
     kept; locked while the page was open, the three buttons were not on
     screen and 30 Tabs never reached them; a row removed and restored
     from the Trash has no panel and no sections; the database trashed
-    and restored brings sections, source and state back; light theme and
-    side peek read right. Fixed from it, each with a test seen failing
-    with the fix switched off: a section's save made the property rows
+    and restored brings sections, source and state back; side peek read
+    right (the light theme was tried, but its log reading is empty and
+    the picture was not kept). Fixed from it, each with assertions added to
+    an existing test and seen failing with the fix switched off (the
+    builder's word; no log): a section's save made the property rows
     again and threw the person out of a field being typed in (the rows
     are now left alone when nothing they show changed); after Remove
-    Section was confirmed the keyboard was on nothing (it goes to the
-    next section's button, or to Add a Section…). These two fixes were
-    not tried in the app afterwards, beyond the probe.
+    Section was confirmed the keyboard was on nothing (if it was in the
+    removed section it goes to the first remaining section's button, or
+    to Add a Section…). These two fixes were not tried in the app; the
+    probe has no line for them and only shows nothing else broke. The
+    run's findings did not go to a skeptic again: the two fixed had been
+    judged from the reviews (then left), the rest are reported below.
   - On a Mini-App Page, Enter in the title and then a letter replaced the
     Mini-App (seen in the hidden app before the fix; older for any page
     that starts with a block). Fixed in `6b4bcccd`: such a page gets an
@@ -650,6 +676,8 @@ a fix for the second place that this place's run then tried.
     collapsed and locked together.
 - Checks edited: `tests/unit/gateCompliance.test.ts` (the new files
   `database/rowSections.ts` and `header/titleEnter.ts` are listed;
-  `header/pageChrome.ts` may import the second, being at its line limit);
+  `header/pageChrome.ts` may import the second; that file is under a
+  line limit, and its new import shares a line with another to stay
+  within it);
   `tests/unit/canvasDatabaseHeader.test.ts` (three assertions on a
   database's settings include `rowSections: []`).
