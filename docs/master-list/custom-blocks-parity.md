@@ -922,9 +922,8 @@ app before the build. The build is `ff0e1e1c` and `4480b112`; fixes
   - `npm run check:all` on `b512bbb8` with an unused helper removed:
     typecheck, 839 test files passed and 3 skipped, 10,850 tests passed
     and 18 skipped, the build.
-- For his call: piece 1 capped what an app keeps at 32 KB until this
-  piece kept it out of what the model reads. It now is; the cap can stay
-  or rise.
+- His call (2026-12-15): "We should not cap." Done in `16c2b362`; see
+  "No cap on what a Mini-App keeps" below.
 - Reported and left:
   - Data loss outside this piece: closing the tab of a new page the AI is
     still writing saves the page cut short. Worth its own piece.
@@ -943,6 +942,42 @@ app before the build. The build is `ff0e1e1c` and `4480b112`; fixes
     now checks each fade rule carries `:not(:focus-within)` (stronger).
   - `gateCompliance.test.ts`: an entry added for a canvas helper in
     `ff0e1e1c` and removed with the file in `71123d15`.
+
+## No cap on what a Mini-App keeps (2026-12-15)
+
+His words: "We should not cap." Probe
+`tests/probes/mini-app-no-cap-acceptance.mjs` (`5abd5657`, by a verifier;
+12 of 15 lines failed before the build). Build `16c2b362` (the 32 KB
+refusal gone; the skill says any size) and the chat's form hint, which
+still said "small".
+
+- Checked: the probe 15 of 15 (1 MB and 10 MB kept, read back after a
+  reopen and a relaunch, none of it in the AI's read).
+  `appConnections.test.ts` now expects a 5 MB value kept and a refused set
+  keeping the earlier value; seen failing with the cap. Reviews: bugs,
+  house rules, a real app run with 8 MB (no skeptic round, to save time;
+  the findings below are measured, not judged). The 8 MB value came back
+  whole after typing, undo and redo, reopen, a version restore, Duplicate
+  Page, copy and paste, export and paste back, Save To Library, a database
+  view, a row section and a relaunch; the AI's read and search held none
+  of it.
+- Costs seen, both growing with the value (on a cloud Linux machine):
+  - Typing on the page that holds it: 160 ms a key with 8 MB against 60
+    ms with a small value. Every key serialises the whole page to save it
+    (`canvasEditorProvider.ts`, `canvasDataService.ts`); the cap had kept
+    that small. A row section or database view keeps its value outside
+    the page, and typing there showed no lag.
+  - Version history keeps a whole copy per edit-and-close: 8 MB each, up
+    to about 400 MB for one page at the default 50 versions.
+  - Proposed, not agreed: keep a placement's value outside the page's
+    text (a store keyed by the block), as views and row sections already
+    do. Both costs go; the page, its history and its saves stay small.
+    Copy, duplicate and export would then carry the value by reference
+    and copy it on paste.
+- Checks edited: `appConnections.test.ts` (above; the requirement
+  changed). Piece 1's `mini-app-state-acceptance.mjs` check 5 asserted
+  an 8 MB set is refused; a verifier is changing it to assert the value
+  is kept, because the requirement changed.
 
 ## Open question: a Mini-App and the data other tools keep (asked 2026-12-15)
 
