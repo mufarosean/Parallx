@@ -3245,6 +3245,16 @@ function linkButton(host, text, onClick) {
 
 function drawSyncStrip(root, data, api) {
   if (!data.lastAt && !data.review) return;
+  // A sync that went well and left nothing to do is one quiet line, not a card.
+  const quiet = !data.review && !data.transfersAi && !(data.duplicatesOpen > 0) && !(data.last && data.last.ok === false);
+  if (quiet) {
+    const line = document.createElement('div');
+    line.className = 'budget-ov-faint';
+    const n = data.last ? Number(data.last.confirmed) || 0 : 0;
+    line.textContent = `Synced ${describeWhen(data.lastAt).replace(/^Today/, 'today').replace(/, from Gmail$/, '')}` + (n ? ` · ${n} new` : '');
+    root.appendChild(line);
+    return;
+  }
   const strip = document.createElement('div');
   strip.className = 'budget-ov-card budget-ov-sync';
   const head = document.createElement('div');
