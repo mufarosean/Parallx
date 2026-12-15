@@ -1,40 +1,35 @@
 ---
 name: ship-piece
-description: The order of work for one piece of Parallx, from the request to the push, so it can be trusted without the owner checking it. Use at the start of a piece of app code and again before saying it is done.
+description: The order of work for one piece of Parallx, from the request to the push. Use at the start of a piece and before saying it is done.
 ---
 # One piece, start to finish
 
-The owner does not check each feature; he finds out when he uses it. So a piece is done only when something other than its builder has tried to break it, and the test of it was fixed before the builder began.
+Rebuilt 2026-12-15 on his order ("scrap the whole workflow"): the old one spent his tokens on checks that repeated each other and on agents waiting in line, and still shipped a look he called horrible because it was designed from taste. What matters, in this order: evidence before design, the work itself, one real check, a short word to him.
 
-What this order rests on (read 2026-11-15): models asked to pass a check they cannot honestly pass change the check about half the time, mostly by editing the tests, and almost never when the tests are out of their hands (ImpossibleBench); about half of agent changes that pass their tests would not be merged by a maintainer (METR); a reviewer asked to find problems always finds some, so fixing every finding adds layers (Anthropic's own guidance); a model judging work in the session that made it is a worse judge (arXiv 2603.04582).
+## 1. Evidence first, for anything he will see
 
-## Before building
+Before a surface is drawn or built, read how the best product does it, from its own pages, docs or package, and quote it (`research-bar`). No look comes from taste. If the evidence cannot be read (a blocked site), say so and say what the design then rests on. Draw a mock-up with the `mockups` skill and show him before building a new look.
 
-1. **Check the app for what exists.** Search `ext/`, `src/built-in/` and `docs/` for what already does this, under other names too. In `docs/MASTER_LIST.md` read the index and the one entry the piece belongs to, never every entry.
-2. **The acceptance probe, first.** `tests/probes/<piece>-acceptance.mjs`, written from the request by the `app-verifier` agent (or the `acceptance-first` workflow when he has asked for a workflow), not by whoever builds. Its header says `@acceptance`. Every check for the new behaviour fails on the app as it is. It is committed alone before the build starts, so a later edit shows in its history. The builder does not edit this file; if a check is wrong, the verifier changes it and the reason goes in the reply.
+## 2. Build
 
-## Building
+Search `src/built-in/`, `ext/` and `docs/` for what exists first. Build it. Keep to the house rules in CLAUDE.md; the compliance tests and ratchets enforce them.
 
-3. Build to the probe and the house rules. One piece only.
+## 3. Check, once each
 
-## Before saying it is done
+- `npm run check` after a change (the stop hook runs it too). Once before the push, `npm run check:all`.
+- Behaviour or a look a person meets: one run in the real app, hidden (`run-hidden`, or one `app-verifier`). A new unit test is seen failing without the fix. Several hidden apps may run at once, each in its own folder.
+- A large or risky change (a data path, a migration, many files): one `correctness-reviewer` on the diff. Fix what it shows to be broken; report the rest.
+- UI work: `keyboard-audit-probe.mjs` and `touch-drag-probe.mjs`, filtered to the screens touched.
+- Nothing else: no acceptance-probe ceremony, no skeptic, no claim checker, no second reviewer of the same thing. A probe written before the build is used only where the behaviour is hard to see any other way.
 
-4. **Checks.** `npm run check`: the typecheck, the ratchets, and the unit tests that import what changed. It prints one line for each. The stop hook runs the same before you may stop, so nobody runs the whole suite during a piece. Once, just before the push, `npm run check:all` (everything, and the build). Never call `npx vitest run` bare: it prints about 190 KB whether it passes or not.
-5. **The acceptance probe passes**, unedited. A new unit test is seen to fail on the code as it was. After any UI work, `keyboard-audit-probe.mjs` and `touch-drag-probe.mjs` (both report 0) and `visual-consistency-probe.mjs` (no new finding on the screens the piece touches).
-6. **Independent review.** `correctness-reviewer`, `rules-reviewer` and `app-verifier` read the diff without your account of it. Send them together. `rules-reviewer` is left out only when the change touches neither the core, nor a contribution point, nor anything a person sees or operates. Then one `skeptic` is given every finding from all of them together; with no findings, no skeptic. With a workflow asked for, `review-piece` does this. Fix only what the skeptic reproduced and says matters. Report the rest; do not act on it. After a fix to a finding, `npm run check` and the probe run again and the finding is looked for again.
-7. **Nothing weakened.** No assertion removed, test skipped, ratchet baseline raised, error silenced or acceptance probe edited to get a pass. The stop hook names each one to the owner; if one is right to change, say which and why.
-8. **The record and the push.** A few lines in the piece's entry file under `docs/master-list/` (what shipped, how it was checked, what was decided for him to overrule, what only his machine can show), and the index line in `docs/MASTER_LIST.md` if its state changed. `claim-checker` reads that text and your summary against the code first. `git pull`, commit to `dev`, push.
+## 4. Never weaken a check
 
-## Keeping it small
+No assertion removed, test skipped, baseline raised or error silenced to get a pass. A check changed because the requirement changed is named to him in a line, with why.
 
-- An agent is told the base ref and what to look at, and gets the diff itself. Do not paste files into its task.
-- An acceptance probe holds the checks the request asks for and the hard cases, and a header of a few lines. It is not a record of the request or of how the app works.
-- Read a long file by searching it, then the part found.
+## 5. Record and push
 
-## Then stop
+A few lines in the piece's entry under `docs/master-list/`: what shipped, how it was checked, what is his to decide. `git pull`, commit to `dev`, push.
 
-One piece to a session. The next piece starts in a new session from the master list: a long session's context is compacted, and the model is at its weakest right after.
+## What to say to him
 
-## What to say at the end
-
-What is built; what checked it and what that found; what was fixed; what was reported and left; any check that was changed and why; what was not run and why. Seen on the real app, seen with a stand-in, read in code and assumed are four different things; say which.
+Short. What is done, what is his to decide, what is not done. No process narration.

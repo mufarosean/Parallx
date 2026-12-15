@@ -11,7 +11,7 @@
 // It also names every check that was weakened in this session: an assertion
 // removed or made unable to fail, a test skipped, deleted or renamed out of
 // the runner's sight, a ratchet baseline raised, the rules or settings of a
-// check changed, a type or lint error silenced, an acceptance probe edited.
+// check changed, a type or lint error silenced.
 // A model under pressure to pass a check tends to change the check. The
 // owner does not read the code; this list is what he reads. Claude is sent
 // back once for each new item; the owner is told at the next stop, whatever
@@ -158,7 +158,6 @@ function compare(file, before, after, wasFile = file) {
     if (vacuous > 0) weakened.push(`${file}: ${plural(vacuous, 'assertion')} that cannot fail`);
     const skips = count(after, SKIP) - count(before, SKIP);
     if (skips > 0) weakened.push(`${file}: ${plural(skips, 'test')} skipped or narrowed`);
-    if (/@acceptance/.test(before.slice(0, 2000)) && before !== after) weakened.push(`${file}: an acceptance probe was edited after it was written (the builder does not edit it)`);
   }
   if (isRules(file) && before !== after) weakened.push(`${file}: what a check counts, or how the code is compiled, was changed`);
   if (/^(src|ext|electron)\//.test(file)) {

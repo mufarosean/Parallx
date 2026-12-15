@@ -26,40 +26,30 @@
   the owner's machine. Whichever one picks up next must start from exactly
   where the last one stopped.
 
-## Redundancy checks the work, not the owner
+## How work is checked (rebuilt 2026-12-15)
 
-His words (2026-11-15): "my preferred way to work is to have redundancies so
-you check. Even things like style, you don't need to use yours or mine, there
-is research. We have to move fast and I don't have time to check every
-feature until I use it." So a piece is done when something other than its
-builder has tried to break it, and a look rests on what was read, not on
-taste. `.claude/` holds how; the order for one piece is its `ship-piece`
-skill. In short:
+His words (2026-12-15): "I want you to scrap the whole workflow you have been
+using. I need it scrapped and rebuilt to avoid these problems": tokens spent
+on checks that repeated each other, agents queued behind each other, and a
+look designed from taste. The order for one piece is the `ship-piece` skill.
+In short:
 
-- Nothing is checked less; nothing is checked twice (his words, 2026-12-13:
-  "we shouldn't lose coverage. just reduce redundancies and save tokens").
-  Every piece gets every check; no agent repeats a check another has run.
-- The test comes first and is not the builder's. An acceptance probe
-  (`tests/probes/<piece>-acceptance.mjs`, header `@acceptance`) is written
-  from the request before the build, fails on the app as it is, and the
-  builder does not edit it.
-- Review is by agents that did not see the build (`.claude/agents/`): one
-  for bugs, one for the house rules, one that drives the real app, and one
-  `skeptic` that is given every finding. Only what was reproduced and
-  matters is fixed; the rest is reported and left.
+- Evidence before design. Anything he will see is drawn from how the best
+  product does it, read from its own pages, docs or package and quoted
+  (`research-bar`), then shown as a mock-up (`mockups`) before it is built.
+  Never a look from taste.
+- Do the work, then check it once: `npm run check` (the stop hook runs it),
+  one real-app run hidden for what a person meets, one `correctness-reviewer`
+  only for large or risky changes. No acceptance-probe ceremony, skeptic,
+  claim checker or second reviewer of the same thing.
+- Several hidden apps may run at once, each in its own folder; nothing waits
+  in line for "the" app.
 - A check is never weakened to get a pass: no assertion removed, test
-  skipped, ratchet baseline raised, error silenced, acceptance probe edited.
-  The stop hook (`.claude/hooks/stop-check.mjs`) runs the typecheck, the
-  ratchets and the tests for changed files before Claude may stop, and names
-  every weakened check to him. That list is what he reads.
-- A look is measured, not judged: `tests/probes/visual-consistency-probe.mjs`
-  against `.claude/skills/visual-bar/criteria.md`.
+  skipped, ratchet baseline raised or error silenced. The stop hook names
+  any to him; one changed because the requirement changed is named with why.
 - Code copied between files can only fall (`duplicationRatchet`); the
-  `consolidate` skill is the pass that brings two of a thing to one.
-- One piece to a session. The next starts new, from the master list.
-- Workflows (`.claude/workflows/`: `acceptance-first`, `review-piece`,
-  `read-the-bar`, `understand`) run only when he says "use a workflow" or
-  "ultracode". Without that, spawn the agents that fit.
+  `consolidate` skill brings two of a thing to one.
+- Talk to him short: what is done, what is his to decide.
 - Cloud: the "Parallx" environment installs and builds at start; its network
   is limited to what the install needs, so reading the web for a bar wants
   the Default environment.

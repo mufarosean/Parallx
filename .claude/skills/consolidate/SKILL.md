@@ -10,7 +10,7 @@ A codebase a model writes grows by adding beside, not by folding in. Two measure
 
 1. **Copied code.** `DUPLICATION_REPORT=1 npx vitest run tests/unit/duplicationRatchet.test.ts` lists the pairs of files that share the most lines. `tests/unit/duplicationRatchet.test.ts` keeps each file's count from rising.
 2. **The same idea twice.** Copied lines are the small part. The large part is two tools that each built their own sessions, their own progress, their own schedule. Read the tools side by side: with a workflow asked for, `understand` with `{ question, areas }` (it returns the nouns that mean the same under different names, where the parts meet, where they overlap); otherwise read them yourself and write the same table.
-3. **The look.** `tests/probes/visual-consistency-probe.mjs` shows which front pages do not use the kit's header and which patterns differ between tools (the `visual-bar` skill).
+3. **The look.** `tests/probes/visual-consistency-probe.mjs` shows which front pages do not use the kit's header and which patterns differ between tools.
 
 ## Decide, with the owner
 
