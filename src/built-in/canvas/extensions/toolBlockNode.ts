@@ -182,6 +182,7 @@ export const ToolBlock = Node.create({
         const same = list.length === shown.size && list.every((a, i) => [...shown.keys()][i] === a.label);
         if (!same) {
           const had = [...shown.entries()].find(([, v]) => v.button === document.activeElement)?.[0];
+          const hadAt = had === undefined ? -1 : [...shown.keys()].indexOf(had);
           const kept = new Map(shown);
           shown.clear();
           actions.innerHTML = '';
@@ -192,7 +193,8 @@ export const ToolBlock = Node.create({
             shown.set(a.label, entry);
             actions.appendChild(entry.button);
           }
-          if (had) shown.get(had)?.button.focus();
+          // The focused button kept, or, when pressing it replaced it (Save becomes Use Own Copy), the one now in its place.
+          if (had !== undefined) (shown.get(had)?.button ?? [...shown.values()][Math.min(hadAt, shown.size - 1)]?.button)?.focus();
         }
         for (const a of list) {
           const entry = shown.get(a.label);

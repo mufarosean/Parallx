@@ -267,10 +267,14 @@ export async function screenshot(app, page, file, { keepFocus = false } = {}) {
   }).catch(() => {});
   if (!keepFocus) await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()).catch(() => {});
   await page.waitForTimeout(250);
-  if (await page.screenshot({ path: file, timeout: 8_000 }).then(() => true, () => false)) return true;
+  // The window's own capture first. Playwright's screenshot often times out in a hidden window, and one that times out
+  // goes on for some 25 s holding the page at the size it had: the window then grows but the page does not shrink
+  // with it, which broke a probe's resize checks (2026-12-15). It is used only when the capture gives nothing.
   const b64 = await app.evaluate(async ({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return w ? (await w.webContents.capturePage()).toPNG().toString('base64') : null; }).catch(() => null);
-  if (!b64) return false;
-  const { writeFile } = await import('node:fs/promises');
-  await writeFile(file, Buffer.from(b64, 'base64'));
-  return true;
+  if (b64) {
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(file, Buffer.from(b64, 'base64'));
+    return true;
+  }
+  return page.screenshot({ path: file, timeout: 8_000 }).then(() => true, () => false);
 }

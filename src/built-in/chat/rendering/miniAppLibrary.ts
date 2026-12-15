@@ -64,15 +64,23 @@ export function saveToLibrary(dbs: MiniAppDatabases, src: string): Promise<Libra
 export async function listLibrary(dbs: MiniAppDatabases): Promise<readonly { ref: LibraryRef; title: string; src: string }[]> {
   const database = await findLibrary(dbs);
   if (!database) return [];
+  // A library whose Source column was renamed or deleted offers nothing: its rows hold no app text to run.
+  if (!hasSource(await dbs.get(database))) return [];
   return (await dbs.listRows(database)).map((r) => ({ ref: { database, row: r.pageId }, title: r.title || 'Untitled', src: sourceOf(r.values) }));
 }
 
-/** A saved app as read now: its text, and whether it is still in the library (false: its row is in the Trash). Null when it is gone. */
-export async function readSaved(dbs: MiniAppDatabases, ref: LibraryRef): Promise<{ src: string; live: boolean } | null> {
+const hasSource = (db: { readonly columns: readonly { readonly name: string }[] } | null): boolean => !!db?.columns.some((c) => c.name === SOURCE_COLUMN);
+
+/**
+ * A saved app as read now: its text, and whether it is still in the library (false: its row is in the Trash).
+ * `src` is null while the library has no Source column (renamed or deleted): the text cannot be read, which is not
+ * an empty app. Null when the row is gone.
+ */
+export async function readSaved(dbs: MiniAppDatabases, ref: LibraryRef): Promise<{ src: string | null; live: boolean } | null> {
   const db = await dbs.get(ref.database).catch(() => null);
   const row = db ? await dbs.getRow(ref.database, ref.row).catch(() => null) : null;
   if (!db || !row) return null;
-  return { src: sourceOf(row.values), live: !db.trashed && !row.trashed };
+  return { src: hasSource(db) ? sourceOf(row.values) : null, live: !db.trashed && !row.trashed };
 }
 
 /** What a block holds of its saved app while it is drawn. */
@@ -110,9 +118,11 @@ export function createLibraryLink(dbs: MiniAppDatabases, ctx: CanvasBlockContext
     const at = ref;
     if (!at) return Promise.resolve();
     const mine = ++reads;
-    return readSaved(dbs, at).catch(() => null).then((got) => {
+    return readSaved(dbs, at).catch(() => null).then((read) => {
       if (mine !== reads || !sameRef(at, ref)) return;
       const was = saved;
+      // No Source column to read: the block keeps the text it has (and writes none) until there is one again.
+      const got = read && { src: read.src ?? was?.src ?? String(ctx.config.src ?? ''), live: read.live };
       saved = got;
       // Gone from the library: the last text is the block's own from now on (where the page can be changed).
       if (!got?.live && ctx.editable) {
@@ -123,7 +133,7 @@ export function createLibraryLink(dbs: MiniAppDatabases, ctx: CanvasBlockContext
         return;
       }
       // Its last copy kept with the block, for when the row is gone.
-      if (got?.live && ctx.editable && got.src !== String(ctx.config.src ?? '')) ctx.setConfig({ src: got.src }, { undoable: false });
+      if (got?.live && read?.src !== null && ctx.editable && got.src !== String(ctx.config.src ?? '')) ctx.setConfig({ src: got.src }, { undoable: false });
       if ((got?.src ?? null) !== (was?.src ?? null)) changed('source');
       else if ((got?.live ?? false) !== (was?.live ?? false)) changed('mark');
     });
@@ -164,11 +174,12 @@ export function createLibraryLink(dbs: MiniAppDatabases, ctx: CanvasBlockContext
     // From the button: the menu is named after it, its rows take the keys, and Escape gives the focus back.
     button.focus();
     const anchor = button;
+    // A pick is made once the menu has closed and given the focus back to its button, so the bar's redraw can move it on.
     createMenu(anchor, {
       id: null,
       label: 'Use Library App',
       items: apps.length > 0
-        ? apps.map((a) => ({ label: a.title, onSelect: () => use(a.ref, a.src) }))
+        ? apps.map((a) => ({ label: a.title, onSelect: () => { setTimeout(() => use(a.ref, a.src), 0); } }))
         : [{ label: `No saved apps yet. ${SAVE_TO_LIBRARY} adds one.`, disabled: true }],
     });
   };

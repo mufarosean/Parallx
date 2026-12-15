@@ -298,6 +298,24 @@ describe('a tool block in a page', () => {
     expect(got).toEqual([button]);
   });
 
+  it('a pressed button its block replaces (Save becomes Use Own Copy) hands the keyboard focus to the one now in its place', () => {
+    let ctxOf: any = null;
+    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; ctx.setActions([{ label: 'Edit', run: () => {} }, { label: 'Save', run: () => {} }]); return { update() {} }; } });
+    bridge().registerBlock(reg);
+    const ed = mount([acmeNode]);
+    const button = (label: string): HTMLElement | undefined => [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === label);
+    button('Save')!.focus();
+    ctxOf.setActions([{ label: 'Edit', run: () => {} }, { label: 'Use Own Copy', run: () => {} }]);
+    expect(document.activeElement).toBe(button('Use Own Copy'));
+    // Fewer buttons than before: the last one there.
+    ctxOf.setActions([{ label: 'Done', run: () => {} }]);
+    expect(document.activeElement).toBe(button('Done'));
+    // Focus elsewhere is left alone.
+    (document.activeElement as HTMLElement).blur();
+    ctxOf.setActions([{ label: 'Edit', run: () => {} }]);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('a lock put on or taken off while the page is open tells the block, which sees editable change; other edits do not', () => {
     const seen: boolean[] = [];
     const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { return { update() { seen.push(ctx.editable); } }; } });

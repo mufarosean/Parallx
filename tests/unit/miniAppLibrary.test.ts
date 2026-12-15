@@ -188,6 +188,27 @@ describe('a block and its saved app', () => {
     expect(locked.setConfig).not.toHaveBeenCalled();
   });
 
+  it('the Source column renamed or deleted: the block keeps running the text it has and writes nothing; back, it follows again', async () => {
+    const f = fakeDoor();
+    const ref = await saveToLibrary(f.dbs, app('Counter', 'V1'));
+    const b = block({ src: app('Counter', 'V1'), app: ref });
+    const changed = vi.fn();
+    const link = createLibraryLink(f.dbs, b.ctx, changed); link.follow(b.config); await link.ready;
+    changed.mockClear();
+    const base = f.bases.get(ref.database)!;
+    const named = (name: string) => { base.db = { ...base.db, columns: base.db.columns.map((c) => (c.type === 'text' ? { ...c, name } : c)) }; };
+    named('Code');
+    await f.setSource(ref.database, ref.row, app('Counter', 'V1')); await turn();
+    expect([link.source, link.shared]).toEqual([app('Counter', 'V1'), true]);
+    expect(b.setConfig).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+    expect(await listLibrary(f.dbs)).toEqual([]);
+    named(SOURCE_COLUMN);
+    await f.setSource(ref.database, ref.row, app('Counter', 'V2')); await turn();
+    expect(link.source).toBe(app('Counter', 'V2'));
+    expect(b.config.src).toBe(app('Counter', 'V2'));
+  });
+
   it('the row deleted for good: the block runs the last copy it kept', async () => {
     const f = fakeDoor();
     const ref = await saveToLibrary(f.dbs, app('Counter', 'V1'));
