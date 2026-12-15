@@ -20,7 +20,7 @@ import type { Event } from '../platform/events.js';
 import type { IDisposable } from '../platform/lifecycle.js';
 import { escapeHtml } from './format.js';
 import { createButton } from './kit.js';
-import type { FrameDataSource, FrameMediaSource, FrameStateStore } from './sandboxedHtml.js';
+import type { FrameDataSource, FrameMediaSource, FramePythonSource, FrameStateStore } from './sandboxedHtml.js';
 import './answerForms.css';
 
 /** What the host hands a form when it draws one. */
@@ -45,6 +45,8 @@ export interface AnswerFormHydration {
   readonly appData?: FrameDataSource;
   /** Set where a mini-app can be given a folder of his files (a page block): `parallx.media` reads it. */
   readonly appMedia?: FrameMediaSource;
+  /** Set where a mini-app's own Python may run (a page block it was allowed on): `parallx.python.run`. */
+  readonly appPython?: FramePythonSource;
   /** How tall a mini-app's frame may grow with its content here (px); the usual limit when absent. */
   readonly appMaxHeight?: number;
 }
@@ -135,14 +137,14 @@ export const SAVE_TO_PAGE_COMMAND = 'canvas.newPageWithBlock';
  * Wire every drawn form under `root` once: its own controls, and Save To
  * Page where `save` is on and the form has a block to save as.
  */
-export function hydrateAnswerForms(root: HTMLElement, opts: { save?: boolean; onSourceChange?: (src: string) => void; appState?: FrameStateStore; appData?: FrameDataSource; appMedia?: FrameMediaSource; appMaxHeight?: number } = {}): void {
+export function hydrateAnswerForms(root: HTMLElement, opts: { save?: boolean; onSourceChange?: (src: string) => void; appState?: FrameStateStore; appData?: FrameDataSource; appMedia?: FrameMediaSource; appPython?: FramePythonSource; appMaxHeight?: number } = {}): void {
   for (const host of Array.from(root.querySelectorAll<HTMLElement>('.px-af-host:not([data-af-ready])'))) {
     host.setAttribute('data-af-ready', '');
     const form = getAnswerForm(host.getAttribute('data-af-form') ?? '');
     let src = '';
     try { src = decodeURIComponent(host.getAttribute('data-af-src') ?? ''); } catch { /* keep empty */ }
     const info = host.getAttribute('data-af-info') ?? '';
-    try { form?.hydrate?.(host, { src, info, onSourceChange: opts.onSourceChange, appState: opts.appState, appData: opts.appData, appMedia: opts.appMedia, appMaxHeight: opts.appMaxHeight }); } catch (err) { console.warn('[answerForms] wiring failed:', err); }
+    try { form?.hydrate?.(host, { src, info, onSourceChange: opts.onSourceChange, appState: opts.appState, appData: opts.appData, appMedia: opts.appMedia, appPython: opts.appPython, appMaxHeight: opts.appMaxHeight }); } catch (err) { console.warn('[answerForms] wiring failed:', err); }
     const slot = host.querySelector<HTMLElement>('.px-af-save');
     if (!slot) continue;
     if (!opts.save || !form?.saveAs) {

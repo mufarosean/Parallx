@@ -70,6 +70,30 @@ img.src = url;                              // or new Audio(url), a <video>, new
 chosen (and in a chat answer, a tab or a widget) both reject with a reason:
 show it and a way to still play, never a blank app.
 
+## Python on his machine
+
+For maths or work JavaScript does badly (numpy, scipy, pandas, his own
+packages, his GPU), put Python in the app. Each part is a script element the
+browser leaves alone; the app runs it with `parallx.python.run(name, input)`:
+
+```html
+<script type="text/python" data-name="fit">
+import numpy as np
+xs = np.array(INPUT["xs"])          # INPUT is what the app sent
+reply({"mean": float(xs.mean())})   # reply(...) is what run resolves to
+</script>
+<script>
+const r = await parallx.python.run('fit', { xs: [1, 2, 3] });   // { mean: 2 }
+</script>
+```
+
+It runs in the workspace's own Python environment, only on a page, only
+after he presses Allow Python… on the block and reads the code; if the Python
+changes, he is asked again. Until then, and in a chat answer, `run` rejects
+with the reason: show it, and keep the rest of the app working. A failed part
+rejects with the end of its error output. Reply plain data (what JSON holds);
+print what is only for you.
+
 ## What the frame gives you
 
 Plain controls already look right: `button`, `input`, `textarea`, `label`,

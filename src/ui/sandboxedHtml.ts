@@ -248,7 +248,9 @@ const CONNECTOR = `<script>(function(){var n=0,w={},L=[];`
   + `onChange:function(fn){if(typeof fn!=='function')return function(){};L.push(fn);return function(){var i=L.indexOf(fn);if(i>=0)L.splice(i,1);};}}),`
   // The folder of his files the person chose for this app (connectFrameMedia): a file comes back as a blob: URL of its own.
   + `media:Object.freeze({list:function(){return ask('parallxMedia',{op:'list'});},url:function(name){return ask('parallxMedia',{op:'read',name:String(name)}).then(function(f){`
-  + `var b=atob(f.base64),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return URL.createObjectURL(new Blob([u],{type:f.type}));});}})});})();</script>`;
+  + `var b=atob(f.base64),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return URL.createObjectURL(new Blob([u],{type:f.type}));});}}),`
+  // The app's own Python, run on his machine once he allowed it (connectFramePython).
+  + `python:Object.freeze({run:function(name,input){return ask('parallxPython',{name:String(name),input:input===undefined?null:input});}})});})();</script>`;
 
 /** One file of an app's folder, as `parallx.media.list()` gives it: its path in the folder and what it is. */
 export interface MediaEntry { readonly name: string; readonly kind: 'image' | 'audio' | 'video' | 'font' | 'text' }
@@ -258,20 +260,40 @@ export interface FrameMediaSource {
   read(name: string): Promise<{ readonly type: string; readonly base64: string }>;
 }
 
-/** Answer `parallx.media.*` from `frame` out of `source`. Only that frame's own window is read. */
-export function connectFrameMedia(frame: HTMLIFrameElement, source: FrameMediaSource): void {
+/**
+ * Answer one kind of request from `frame` (`{ [kind]: { id, ...ask } }`) with
+ * `handle`'s result or its error's message. Only that frame's own window is read.
+ */
+function answerFrame(frame: HTMLIFrameElement, kind: string, handle: (ask: Record<string, unknown>) => Promise<unknown>): void {
   const win = frame.ownerDocument.defaultView;
   if (!win) return;
   const onMessage = (e: MessageEvent): void => {
     if (!frame.isConnected) { win.removeEventListener('message', onMessage); return; }
     if (e.source !== frame.contentWindow) return;
-    const ask = (e.data as { parallxMedia?: { id?: unknown; op?: unknown; name?: unknown } } | null)?.parallxMedia;
+    const ask = (e.data as Record<string, { id?: unknown } & Record<string, unknown>> | null)?.[kind];
     if (!ask || typeof ask.id !== 'number') return;
     const reply = (msg: Record<string, unknown>): void => { frame.contentWindow?.postMessage({ parallxReply: { id: ask.id, ...msg } }, '*'); };
-    const run: () => Promise<unknown> = ask.op === 'list' ? () => source.list() : ask.op === 'read' ? () => source.read(String(ask.name ?? '')) : () => Promise.reject(new Error('Unknown request.'));
-    Promise.resolve().then(run).then((result) => reply({ ok: true, result }), (err: unknown) => reply({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+    Promise.resolve().then(() => handle(ask)).then(
+      (result) => reply({ ok: true, result: result === undefined ? null : result }),
+      (err: unknown) => reply({ ok: false, error: err instanceof Error ? err.message : String(err) }),
+    );
   };
   win.addEventListener('message', onMessage);
+}
+
+/** Answer `parallx.media.*` from `frame` out of `source`. */
+export function connectFrameMedia(frame: HTMLIFrameElement, source: FrameMediaSource): void {
+  answerFrame(frame, 'parallxMedia', (ask) => ask.op === 'list' ? source.list() : ask.op === 'read' ? source.read(String(ask.name ?? '')) : Promise.reject(new Error('Unknown request.')));
+}
+
+/** Runs an app's own Python (a page block, once he allowed it): the named part with `input`, resolving to what it replied. */
+export interface FramePythonSource {
+  run(name: string, input: unknown): Promise<unknown>;
+}
+
+/** Answer `parallx.python.run` from `frame` out of `source`. */
+export function connectFramePython(frame: HTMLIFrameElement, source: FramePythonSource): void {
+  answerFrame(frame, 'parallxPython', (ask) => source.run(String(ask.name ?? ''), ask.input ?? null));
 }
 
 /** Where an app's kept value lives (a page block's own config; elsewhere, the frame's lifetime). `set` throws or rejects with the reason it cannot be kept. */

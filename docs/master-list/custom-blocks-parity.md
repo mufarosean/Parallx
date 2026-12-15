@@ -1144,3 +1144,21 @@ the scene, the controls around it stay flat; a canvas is sharp, resizes, and
 has keys and a name. Proposed next, not started: a shelf of starters (the
 four fun-app mock-ups first), and an app checked hidden (errors, style)
 before he sees it.
+
+## A Mini-App's own Python, and launches that install (2026-12-15)
+
+- **His Gravity Sandbox drew nothing**: the launchers never ran `npm
+  install`, so the library shelf a pull added was not on his machine.
+  `scripts/ensure-deps.mjs` now runs before every build in `npm start`,
+  `npm run dev` and `Parallx.vbs`, and installs anything missing or changed.
+- **Python on his machine.** His question "is that the best we can do?" set
+  aside Python in the browser (Pyodide): slower, no GPU, few packages. An app
+  carries Python parts (`<script type="text/python" data-name="fit">`) and
+  calls `parallx.python.run('fit', input)`; they run in the workspace's own
+  Python environment (the Notebook's and the Python tools'), only on a page,
+  only after Allow Python… on the block shows him the code, and again after
+  any change. `src/built-in/chat/rendering/miniAppPython.ts`.
+- Checked: `tests/unit/miniAppPython.test.ts`, `ensureDeps.test.ts`; the
+  hidden run `tests/probes/mini-app-python-acceptance.mjs` 9/9 on a real
+  venv.
+- Next, proposed: WebGPU in an app (his 5090), checked on Windows first.

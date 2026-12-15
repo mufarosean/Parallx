@@ -91,6 +91,7 @@ const FOLDER_RULES: Record<string, string[]> = {
   'rendering/answerFormBlocks.ts':  ['rendering/', 'skills/'],  // chat's page blocks + step command for ui/answerForms
   'rendering/miniAppData.ts':      [],  // the one database a mini-app on a page is given, and Choose Database…
   'rendering/miniAppMedia.ts':     [],  // the one folder of his files a mini-app on a page is given, and Choose Folder…
+  'rendering/miniAppPython.ts':    [],  // a mini-app's own Python, run on his machine once he allows it (Allow Python…)
   'rendering/miniAppView.ts':      ['rendering/'],  // a mini-app as a view of a database
   'rendering/miniAppLibrary.ts':   ['rendering/'],  // one mini-app on many pages: the Mini-Apps database, Save To Library / Use Library App… / Use Own Copy
   'rendering/miniApps.ts':          [],  // a mini-app's tab, dashboard widget, Open In Tab / Pin To Dashboard
