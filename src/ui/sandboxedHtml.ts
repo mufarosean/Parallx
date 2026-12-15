@@ -246,13 +246,11 @@ export interface FrameStateStore {
   set(value: unknown): void | Promise<void>;
 }
 
-/** The most an app may keep for one placement, as JSON text. It is stored in the page with the block, and whoever reads the page whole (an export, the chat) reads it too. */
-export const FRAME_STATE_MAX = 32 * 1024;
-
 /**
  * Answer `parallx.state.get()` and `parallx.state.set(value)` from `frame`
- * out of `store`. Only that frame's own window is read; a value over
- * FRAME_STATE_MAX is refused and the earlier one stays.
+ * out of `store`. Only that frame's own window is read. Any size is kept:
+ * the value is stored with the block, and the AI's read of the page leaves
+ * it out (the block's `privateConfig`).
  */
 export function connectFrameState(frame: HTMLIFrameElement, store: FrameStateStore): void {
   const win = frame.ownerDocument.defaultView;
@@ -270,7 +268,6 @@ export function connectFrameState(frame: HTMLIFrameElement, store: FrameStateSto
       const value = ask.value === undefined ? null : ask.value;
       // Kept as the plain data it is measured as, whatever the frame posted.
       const text = JSON.stringify(value) ?? 'null';
-      if (text.length > FRAME_STATE_MAX) { fail(`Too big to keep: an app can keep up to ${FRAME_STATE_MAX / 1024} KB.`); return; }
       Promise.resolve(store.set(JSON.parse(text))).then(() => reply({ ok: true, result: null }), fail);
     } catch (err) { fail(err); }
   };
