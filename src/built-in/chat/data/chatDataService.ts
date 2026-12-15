@@ -974,12 +974,12 @@ export class ChatDataService {
       );
       if (!row) { return undefined; }
       // The page as lossless markdown (block ids and every block kept): Edit
-      // mode rewrites the page from this, and plain text made an accepted
-      // edit strip formatting, nesting and blocks markdown cannot express.
+      // mode rewrites the page from this (canvas_edit_page, which puts back what tool blocks keep for themselves,
+      // left out here); plain text made an accepted edit strip formatting, nesting and blocks markdown cannot say.
       let textContent = '';
       try {
         const decoded = decodeCanvasContent(row.content);
-        textContent = decoded.unreadable ? '' : tiptapJsonToMarkdown(decoded.doc, undefined, { withBlockIds: true }).trim();
+        textContent = decoded.unreadable ? '' : tiptapJsonToMarkdown(decoded.doc, undefined, { withBlockIds: true, withoutPrivate: true }).trim();
       } catch { textContent = ''; }
       if (!textContent) textContent = extractTextContent(row.content);
       return textContent ? { title: row.title, pageId: row.id, textContent } : undefined;

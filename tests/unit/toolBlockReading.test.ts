@@ -200,3 +200,21 @@ describe('a Mini-App\'s readable', () => {
     expect(miniAppReadable('title: Counter\n<script>1</script>')).toBe('Mini-App: Counter.');
   });
 });
+
+describe('the open page given to chat (Edit mode rewrites from it)', () => {
+  it('leaves out what the page\'s tool blocks keep for themselves', async () => {
+    register();
+    const { ChatDataService } = await import('../../src/built-in/chat/data/chatDataService');
+    const content = encodeCanvasContentFromDoc(doc(block({ word: 'Heronsgate', state: { s: SECRET } })) as any).storedContent;
+    const inert = (): any => new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? undefined : inert()), apply: () => inert() });
+    const named: Record<string, unknown> = {
+      editorService: { activeEditor: { id: 'parallx.canvas:canvas:P' } },
+      databaseService: { isOpen: true, get: async () => ({ id: 'P', title: 'T', content }) },
+      memoryService: undefined,
+    };
+    const service = new ChatDataService(new Proxy(named, { get: (t, k: string) => (k in t ? t[k] : inert()) }) as any);
+    const page = await service.getCurrentPageContent();
+    expect(page?.textContent).toContain('Acme app: Heronsgate');
+    expect(page?.textContent).not.toContain(SECRET);
+  });
+});
