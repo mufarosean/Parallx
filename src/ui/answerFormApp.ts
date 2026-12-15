@@ -171,7 +171,7 @@ export const MINI_APP_FORM: Omit<AnswerForm, 'ownerToolId'> = {
     'Only when the reader would understand something best by playing with it: a simulator with sliders, an',
     'interactive diagram, a tool with several steps. Prefer ```live for a plain calculation. Write one self-contained',
     'HTML app: markup, a <style> and a <script>, nothing loaded from outside. It runs locked down (no internet, no files).',
-    'It can keep a value where it sits: `await parallx.state.get()` (null at first) and `await parallx.state.set(value)` (plain data, small);',
+    'It can keep a value where it sits: `await parallx.state.get()` (null at first) and `await parallx.state.set(value)` (plain data, any size);',
     'on a page that value stays with the block, so read it when the app starts and save it when it changes.',
     'It can work on one database the person chooses for it: put `data: Status (select), Due (date)` under the title (the columns it expects),',
     'then `await parallx.data.rows()`, `.add({ title, values })`, `.update(id, { values })`, `.remove(id)` and `parallx.data.onChange(fn)`;',
