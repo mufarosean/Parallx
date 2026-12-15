@@ -38,7 +38,7 @@ import {
   type DocNode,
 } from './blockApi.js';
 import { markdownToTiptapJson } from '../markdownImport.js';
-import { keepPrivateConfig, withoutPrivateConfig } from './toolBlockPrivate.js';
+import { keepPrivateConfig, withoutPrivateConfig } from '../../../api/bridges/toolBlockReading.js';
 import { readableToolBlock } from '../extensions/toolBlockNode.js';
 import { pageLinkHref } from '../pageLinks.js';
 import { rawDbPageWriter, type ICanvasPageWriter, type PageDocJson } from './pageWriter.js';

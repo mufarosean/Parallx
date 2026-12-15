@@ -2520,7 +2520,7 @@ export namespace canvas {
     render(body: HTMLElement, ctx: BlockContext): { update?(config: Readonly<Record<string, unknown>>): void; dispose?(): void } | void;
     /**
      * What a reader sees of the block, one line (at most 2,000 characters are used): search and the workspace index
-     * find the page by it, and Markdown export and the AI's read of the page show it. Absent: the block's label.
+     * find the page by it, and Markdown export and the AI's read of the page show it. Absent: those two show the block's label, and search finds nothing in it.
      */
     readable?(config: Readonly<Record<string, unknown>>): string;
     /**

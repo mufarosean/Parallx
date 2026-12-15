@@ -106,11 +106,13 @@ function createMockVectorStore() {
     purgeAll: vi.fn().mockResolvedValue(undefined),
     search: vi.fn().mockResolvedValue([]),
     vectorSearch: vi.fn().mockResolvedValue([]),
-    // Return the current pipeline version for _system/pipeline_version so
-    // the version-check purge path doesn't fire in most tests.
+    // Return the current pipeline version for _system/pipeline_version (and the
+    // page refresh for _system/page_index_refresh) so the version-check purge
+    // and the one-time page refresh don't fire in most tests.
     getContentHash: vi.fn().mockImplementation(
       async (sourceType: string, sourceId: string) =>
-        sourceType === '_system' && sourceId === 'pipeline_version' ? '3' : null,
+        sourceType === '_system' && sourceId === 'pipeline_version' ? '3'
+          : sourceType === '_system' && sourceId === 'page_index_refresh' ? '1' : null,
     ),
     getIndexedAtMap: vi.fn().mockResolvedValue(new Map()), // empty = no prior indexing
     getIndexedSources: vi.fn().mockResolvedValue([]),

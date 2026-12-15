@@ -4,10 +4,9 @@
 // survives the AI's rewrites and a Markdown round trip.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { CanvasBlocksBridge, type CanvasBlockRegistration } from '../../src/api/bridges/canvasBlocksBridge';
-import { toolBlockReadable, privateConfigKeys, publicConfig, READABLE_MAX } from '../../src/api/bridges/toolBlockReading';
+import { toolBlockReadable, privateConfigKeys, publicConfig, READABLE_MAX, keepPrivateConfig, withoutPrivateConfig } from '../../src/api/bridges/toolBlockReading';
 import { tiptapJsonToMarkdown } from '../../src/built-in/canvas/markdownExport';
 import { markdownToTiptapJson } from '../../src/built-in/canvas/markdownImport';
-import { keepPrivateConfig, withoutPrivateConfig } from '../../src/built-in/canvas/ai/toolBlockPrivate';
 import { extractTextContent } from '../../src/built-in/chat/tools/builtInTools';
 import { ChunkingService } from '../../src/services/chunkingService';
 import { miniAppReadable } from '../../src/ui/answerFormApp';
@@ -187,6 +186,73 @@ describe('the page and block tools', () => {
     const res = await createEditBlockTool(makeDb(rows)).handler({ pageId: 'P', blockId: 'tb1', newContent: md }, token(), S1);
     expect(res.isError).toBeFalsy();
     expect(stored(rows[0])).toEqual({ word: 'Kestrel', state: { s: SECRET } });
+  });
+});
+
+describe('a rewrite keeps what the read left out, nested too', () => {
+  const nests: Array<[string, (b: unknown) => unknown]> = [
+    ['a column', (b) => ({ type: 'columnList', attrs: { id: 'cl' }, content: [
+      { type: 'column', attrs: { id: 'c1' }, content: [b] },
+      { type: 'column', attrs: { id: 'c2' }, content: [{ type: 'paragraph', attrs: { id: 'q' }, content: [{ type: 'text', text: 'Side' }] }] }] })],
+    ['a callout', (b) => ({ type: 'callout', attrs: { id: 'co', emoji: 'warning' }, content: [b] })],
+    ['a quote', (b) => ({ type: 'blockquote', attrs: { id: 'bq' }, content: [b] })],
+    ['a list', (b) => ({ type: 'bulletList', attrs: { id: 'ul' }, content: [{ type: 'listItem', attrs: { id: 'li' }, content: [{ type: 'paragraph', attrs: { id: 'lp' }, content: [{ type: 'text', text: 'Item' }] }, b] }] })],
+    ['a toggle', (b) => ({ type: 'details', attrs: { id: 'dt', open: true }, content: [
+      { type: 'detailsSummary', content: [{ type: 'text', text: 'More' }] },
+      { type: 'detailsContent', content: [b] }] })],
+  ];
+  for (const [where, wrap] of nests) {
+    it(`a tool block in ${where}: the AI's read leaves its kept value out, and a rewrite from it keeps the value`, () => {
+      register();
+      const existing = [{ type: 'paragraph', attrs: { id: 'p1' }, content: [{ type: 'text', text: 'Hi' }] }, wrap(block({ word: 'Nested', state: SECRET }, 'inner'))];
+      const read = tiptapJsonToMarkdown(doc(...existing), undefined, { withBlockIds: true, withoutPrivate: true });
+      expect(read).not.toContain(SECRET);
+      const incoming = (markdownToTiptapJson(read.replace('Hi', 'Hello')) as any).content;
+      keepPrivateConfig(incoming, existing);
+      const found: any[] = [];
+      const walk = (n: any) => { if (n?.type === 'toolBlock') found.push(n.attrs.config); (n?.content ?? []).forEach(walk); };
+      incoming.forEach(walk);
+      expect(found).toEqual([{ word: 'Nested', state: SECRET }]);
+    });
+  }
+  it('two blocks of one type matched in order; a block still on the page by id keeps its own value, and a new one gets none', () => {
+    register();
+    const existing = [block({ state: 'A' }, 'a'), block({ state: 'B' }, 'b')];
+    // Both came back with new ids (read inside a container).
+    const twoNew: any[] = [block({}, 'x'), block({}, 'y')];
+    keepPrivateConfig(twoNew, existing);
+    expect(twoNew.map((n) => n.attrs.config.state)).toEqual(['A', 'B']);
+    // 'b' kept by id, and a new block added before it: the new one takes 'a' (the one left), 'b' keeps its own.
+    const withNew: any[] = [block({}, 'n'), block({}, 'b')];
+    keepPrivateConfig(withNew, existing);
+    expect(withNew.map((n) => n.attrs.config.state)).toEqual(['A', 'B']);
+    // A third block when both are kept by id gets nothing.
+    const three: any[] = [block({}, 'a'), block({}, 'b'), block({}, 'z')];
+    keepPrivateConfig(three, existing);
+    expect(three.map((n) => n.attrs.config.state)).toEqual(['A', 'B', undefined]);
+  });
+});
+
+describe('the index takes in pages with tool blocks once', () => {
+  it('marks the pages holding a tool block as never indexed, once', async () => {
+    const { refreshPageIndexOnce } = await import('../../src/services/pageIndexRefresh');
+    const { DatabaseSync } = await import('node:sqlite');
+    const sqlite = new DatabaseSync(':memory:');
+    sqlite.exec(`CREATE TABLE pages (id TEXT, content TEXT); CREATE TABLE indexing_metadata (source_type TEXT, source_id TEXT);
+      INSERT INTO pages VALUES ('P1', '{"doc":{"content":[{"type":"toolBlock"}]}}'), ('P2', '{"doc":{"content":[{"type":"paragraph"}]}}');
+      INSERT INTO indexing_metadata VALUES ('page_block', 'P1'), ('page_block', 'P2'), ('file_chunk', 'P1');`);
+    const db = { run: async (sql: string) => sqlite.prepare(sql).run() };
+    const hashes = new Map<string, string>();
+    const store = {
+      getContentHash: async (t: string, id: string) => hashes.get(`${t}/${id}`) ?? null,
+      upsert: async (t: string, id: string, _c: [], h: string) => { hashes.set(`${t}/${id}`, h); },
+    };
+    const left = () => sqlite.prepare('SELECT source_type || \'/\' || source_id AS k FROM indexing_metadata ORDER BY k').all().map((r: any) => r.k);
+    expect(await refreshPageIndexOnce(db, store)).toBe(true);
+    expect(left()).toEqual(['file_chunk/P1', 'page_block/P2']);
+    sqlite.exec(`INSERT INTO indexing_metadata VALUES ('page_block', 'P1')`);
+    expect(await refreshPageIndexOnce(db, store)).toBe(false);
+    expect(left()).toEqual(['file_chunk/P1', 'page_block/P1', 'page_block/P2']);
   });
 });
 

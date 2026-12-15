@@ -38,7 +38,7 @@ import { captureSession } from '../workspace/staleGuard.js';
 import type { SessionGuard } from '../workspace/staleGuard.js';
 import type { Chunk } from './chunkingService.js';
 import type { EmbeddedChunk } from './vectorStoreService.js';
-import { hashText } from './chunkingService.js';
+import { hashText } from './chunkingService.js'; import { refreshPageIndexOnce } from './pageIndexRefresh.js';
 import { DocumentClassifier, type ClassificationResult } from './documentClassifier.js';
 import { isReadOnRequestOnly, sourcesToRereadWithReader } from './readerPolicy.js';
 import type { SourceIndexMetadata } from './vectorStoreService.js';
@@ -536,7 +536,7 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
 
       // 0b. Pipeline version check — purge all indexed data if the pipeline
       //     version has changed (e.g. new extraction/chunking strategy).
-      await this._checkPipelineVersion();
+      await this._checkPipelineVersion(); await refreshPageIndexOnce(this._db, this._vectorStore); // and pages whose indexed text grew
 
       // 1. Ensure embedding model is installed
       this._updateProgress('pages', 0, 0, 'Checking embedding model...');

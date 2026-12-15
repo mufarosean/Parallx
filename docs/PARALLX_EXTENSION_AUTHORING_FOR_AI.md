@@ -1231,7 +1231,8 @@ context.subscriptions.push(api.canvas.registerBlock({
 ```
 
 - `readable(config)` gives one line (newlines become spaces; at most 2,000
-  characters are used). Without it a reader sees the block's label. While
+  characters are used). Without it export and the AI's read show the
+  block's label, and search finds nothing in it. While
   your tool is off the block reads as the note naming your tool, and search
   finds nothing in it.
 - `privateConfig` names config keys that hold what the block keeps (saved

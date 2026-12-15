@@ -445,7 +445,7 @@ export class InlineAIChatController implements ICanvasMenu {
 
     let slice;
     try {
-      slice = replySlice(editor.state.schema, this._lastAssistantText);
+      slice = replySlice(editor.state.schema, this._lastAssistantText, editor.state.doc.slice(range.from, range.to).content.toJSON() ?? []);
     } catch {
       this._appendNote('This response could not be added to the page.');
       return;

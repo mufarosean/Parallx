@@ -11,6 +11,7 @@ import { createEditorExtensions } from '../../src/built-in/canvas/config/tiptapE
 import { InlineAIChatController } from '../../src/built-in/canvas/menus/inlineAIChat';
 import { selectionToMarkdown } from '../../src/built-in/canvas/menus/inlineAIReplace';
 import type { IChatMessage } from '../../src/services/chatTypes';
+import { CanvasBlocksBridge } from '../../src/api/bridges/canvasBlocksBridge';
 
 const lowlight = createLowlight(common);
 const p = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
@@ -207,6 +208,37 @@ describe('Inline AI Replace', () => {
     } finally {
       ctl.dispose();
       ed.destroy();
+    }
+  });
+
+  it('a tool block in the selection reaches the AI without what it keeps, and Replace keeps that', async () => {
+    const subs: Array<{ dispose(): void }> = [];
+    new CanvasBlocksBridge('acme.tool', 'Acme', subs).registerBlock({
+      typeId: 'acme.tool.app', label: 'Acme App', description: 'd', icon: 'square', defaultConfig: {},
+      render() { /* nothing drawn */ }, readable: (c) => `Acme app: ${String(c.word)}`, privateConfig: ['state'],
+    });
+    const block = { type: 'toolBlock', attrs: { blockType: 'acme.tool.app', config: { word: 'W', state: 'SECRET' }, from: 'Acme' } };
+    const ed = make([p('Before words'), block, p('After words')]);
+    const r1 = find(ed, 'Before'); const r2 = find(ed, 'After');
+    const read = selectionToMarkdown(ed.state.doc, r1.from, r2.to);
+    expect(read).toContain('Acme app: W');
+    expect(read).not.toContain('SECRET');
+    // The AI gives the selection back with one word changed.
+    const { ctl, seen } = controller(ed, read.replace('Before', 'Earlier'));
+    try {
+      select(ed, r1.from, r2.to);
+      ctl.toggle();
+      await ask(ctl, 'tidy');
+      expect(JSON.stringify(seen)).not.toContain('SECRET');
+      clickReplace();
+      const blocks: any[] = [];
+      ed.state.doc.descendants((n) => { if (n.type.name === 'toolBlock') blocks.push(n.attrs.config); });
+      expect(texts(ed)[0]).toBe('Earlier words');
+      expect(blocks).toEqual([{ word: 'W', state: 'SECRET' }]);
+    } finally {
+      ctl.dispose();
+      ed.destroy();
+      for (const d of subs) d.dispose();
     }
   });
 });

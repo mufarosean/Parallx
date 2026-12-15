@@ -6,13 +6,15 @@
 // captured on open, and Replace refuses when the selected text itself was
 // edited or deleted.  The selection goes to the AI as lossless markdown and
 // the reply is read back as markdown, so `**bold**` becomes bold, not
-// asterisks, and formatting the AI kept survives.
+// asterisks, and formatting the AI kept survives.  What a tool's block keeps
+// for itself is left out of what the AI reads and given back on Replace.
 
 import type { Node as PMNode, Schema } from '@tiptap/pm/model';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { tiptapJsonToMarkdown } from '../markdownExport.js';
 import { markdownToTiptapJson, type TipTapNode } from '../markdownImport.js';
+import { keepPrivateConfig } from '../../../api/bridges/toolBlockReading.js';
 
 /** The selection as markdown, for the AI to read and rewrite. */
 export function selectionToMarkdown(doc: PMNode, from: number, to: number): string {
@@ -24,7 +26,7 @@ export function selectionToMarkdown(doc: PMNode, from: number, to: number): stri
     content = Fragment.from($from.node(d).copy(content));
   }
   const json = { type: 'doc', content: content.toJSON() ?? [] };
-  return tiptapJsonToMarkdown(json).trim();
+  return tiptapJsonToMarkdown(json, undefined, { withoutPrivate: true }).trim();
 }
 
 function stripIds(node: TipTapNode): TipTapNode {
@@ -41,10 +43,13 @@ function stripIds(node: TipTapNode): TipTapNode {
  * The reply as content to put in place of the selection.  Opened as deep as
  * it goes, the way a paste is: a one-paragraph reply joins the surrounding
  * paragraph instead of splitting it.  Ids are left off; the editor gives new
- * blocks their own.
+ * blocks their own.  `replaced`: the selected content, as JSON.
  */
-export function replySlice(schema: Schema, markdown: string): Slice {
-  const json = stripIds(markdownToTiptapJson(markdown.trim(), { assignBlockIds: false }));
+export function replySlice(schema: Schema, markdown: string, replaced?: readonly unknown[]): Slice {
+  const reply = markdownToTiptapJson(markdown.trim(), { assignBlockIds: false });
+  // The tool blocks the reply kept get back what the read left out, from the selection they replace.
+  if (replaced) keepPrivateConfig(reply.content ?? [], replaced);
+  const json = stripIds(reply);
   const doc = schema.nodeFromJSON(json);
   return Slice.maxOpen(doc.content);
 }

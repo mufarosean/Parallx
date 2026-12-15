@@ -19,7 +19,7 @@ import type {
 } from '../../chat/chatTypes.js';
 import { extractSnippet, extractTextContent } from '../../chat/tools/builtInTools.js';
 import { markdownToTiptapJson } from '../markdownImport.js';
-import { keepPrivateConfig } from './toolBlockPrivate.js';
+import { keepPrivateConfig } from '../../../api/bridges/toolBlockReading.js';
 import { tiptapJsonToMarkdown } from '../markdownExport.js';
 import { decodeCanvasContent } from '../contentSchema.js';
 import { filterToSubquery, validateBlockDoc, type IPropertyFilter, type IPropertySort } from './blockApi.js';

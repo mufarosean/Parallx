@@ -100,9 +100,11 @@ function makeVectorStore(indexedAtMap: Map<string, number>) {
     purgeAll: vi.fn().mockResolvedValue(undefined),
     search: vi.fn().mockResolvedValue([]),
     vectorSearch: vi.fn().mockResolvedValue([]),
+    // The current pipeline version and page refresh: neither one-time purge fires.
     getContentHash: vi.fn().mockImplementation(
       async (sourceType: string, sourceId: string) =>
-        sourceType === '_system' && sourceId === 'pipeline_version' ? '3' : null,
+        sourceType === '_system' && sourceId === 'pipeline_version' ? '3'
+          : sourceType === '_system' && sourceId === 'page_index_refresh' ? '1' : null,
     ),
     getIndexedAtMap: vi.fn().mockImplementation(async (sourceType: string) =>
       sourceType === 'page_block' ? indexedAtMap : new Map()),
