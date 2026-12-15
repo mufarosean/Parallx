@@ -1687,13 +1687,14 @@ function isDefaultAccountName(name, last4) {
 async function upsertAccount(last4, kindHint, displayHint, opts = {}) {
   if (!last4 || !/^\d{4}$/.test(String(last4))) return null;
   const kind = normalizeAccountKind(kindHint);
-  const existing = await db.get('SELECT id, last_four, kind, display_name FROM accounts WHERE last_four=?', [last4]);
+  const existing = await db.get('SELECT id, last_four, kind, display_name, kind_chosen FROM accounts WHERE last_four=?', [last4]);
   if (existing) {
     // Transaction emails often expose a card's last four but not the bank
     // account kind, so only balance-summary evidence is allowed to correct
     // a known checking/savings/credit label.
     const trustedKind = !!(opts && opts.trustedKind);
-    const shouldApplyKind = kind !== 'other' && (
+    // A type the user chose on the Accounts page is final.
+    const shouldApplyKind = kind !== 'other' && !Number(existing.kind_chosen) && (
       existing.kind === 'other' ||
       (trustedKind && existing.kind !== kind)
     );
@@ -1728,10 +1729,11 @@ async function reconcileAccountKindsFromSnapshots() {
                WHERE bs.account_id = a.id
                  AND bs.kind IS NOT NULL
                  AND bs.kind <> 'other'
+                 AND bs.id NOT LIKE 'snap:%'
                ORDER BY bs.snapshot_date DESC, bs.created_at DESC
                LIMIT 1) AS snapshot_kind
         FROM accounts a
-       WHERE a.archived = 0`);
+       WHERE a.archived = 0 AND COALESCE(a.kind_chosen, 0) = 0`);
   } catch { return 0; }
 
   let changed = 0;
@@ -3654,7 +3656,12 @@ function renderAccountsSection(body, api, opts = {}) {
           ACCOUNT_KINDS.map(k => ({ value: k, label: ACCOUNT_KIND_LABELS[k] || titleCaseToken(k) })),
           a.kind,
           async (val) => {
-            try { await db.run('UPDATE accounts SET kind=?, updated_at=? WHERE id=?', [val, new Date().toISOString(), a.id]); await refresh(); }
+            try {
+              // His choice is final, and a default name follows the type.
+              const nextName = isDefaultAccountName(a.display_name, a.last_four) ? defaultAccountName(val, a.last_four) : a.display_name;
+              await db.run('UPDATE accounts SET kind=?, kind_chosen=1, display_name=?, updated_at=? WHERE id=?', [val, nextName, new Date().toISOString(), a.id]);
+              await refresh();
+            }
             catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
           });
         tdKind.appendChild(kindSel); tr.appendChild(tdKind);
