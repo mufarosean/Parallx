@@ -23,7 +23,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
-import { screenshot } from './scene.mjs';
+import { screenshot, openBlockList } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-size-acceptance'));
@@ -139,8 +139,8 @@ async function drag(i, dy, how) {
 }
 /** A button of block i by its exact name, only when it is shown. */
 const action = (i, name) => block(i).getByRole('button', { name, exact: true }).and(block(i).locator(':visible'));
-const shown = (i, name) => action(i, name).count();
-const pressed = (i) => action(i, 'Full Width').first().getAttribute('aria-pressed', { timeout: 2000 }).catch(() => null);
+const shown = async (i, name) => { await openBlockList(block(i)); return action(i, name).count(); };
+const pressed = async (i) => { await openBlockList(block(i)); return action(i, 'Full Width').first().getAttribute('aria-pressed', { timeout: 2000 }).catch(() => null); };
 async function click(i, name) { if (!(await shown(i, name))) return false; await action(i, name).first().click(); await sleep(400); return true; }
 
 const shot = (name) => screenshot(app, page, path.join(root, `${name}.png`), { keepFocus: true });
@@ -153,7 +153,7 @@ const lineUnder = () => page.locator('.canvas-toolblock[data-block-type="parallx
 /** Thirty empty lines at the page's end, so a handle can be brought to the middle of the window and a block made shorter does not move the page. */
 async function room() { await lastLine().click(); for (let k = 0; k < 30; k++) await page.keyboard.press('Enter'); await sleep(300); }
 /** The last block of the page, selected by a click on its title, copied and pasted on the empty line under it. */
-async function copyLast(n) { await blocks().last().locator('.canvas-toolblock__title').click(); await page.keyboard.press('Control+C'); await sleep(200); await lineUnder().click(); await page.keyboard.press('Control+V'); await until(async () => (await blocks().count()) === n, 10000); await until(() => read(n - 1, '#boot'), 10000); }
+async function copyLast(n) { await blocks().last().click({ position: { x: 3, y: 3 } }); await page.keyboard.press('Control+C'); await sleep(200); await lineUnder().click(); await page.keyboard.press('Control+V'); await until(async () => (await blocks().count()) === n, 10000); await until(() => read(n - 1, '#boot'), 10000); }
 /** Block i beside the page's content area (the editor's parent) as it is now: both widths, the room left between them, and the text column (block 1). */
 const across = (i) => page.evaluate((i) => { const b = document.querySelectorAll('.canvas-toolblock[data-block-type="parallx.chat.app"]'); const area = b[i].closest('.canvas-tiptap-editor').parentElement.clientWidth; const width = Math.round(b[i].getBoundingClientRect().width); return { width, area, room: area - width, column: Math.round(b[1].getBoundingClientRect().width) }; }, i);
 const heights = async (n) => { const out = []; for (let i = 0; i < n; i++) out.push((await settle(i)).block); return out; };

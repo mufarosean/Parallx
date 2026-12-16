@@ -517,7 +517,12 @@ try {
   async function galleryOpen(i) {
     if (!hasPage) return false;
     await cmd(page, 'canvas.openPage', linkPage); await wait(2_200);
-    const at = await page.evaluate((i) => { const b = [...document.querySelectorAll('[data-px-surface="canvas"] .canvas-toolblock__actions button')].filter((x) => x.getClientRects().length && (x.textContent ?? '').trim() === 'Open in Atelier')[i]; if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, i);
+    // The block's actions are in the list its ••• opens: a real click on the ••• of the i-th gallery block, then on the action.
+    const where = (sel) => page.evaluate(([i, sel]) => { const blk = [...document.querySelectorAll('[data-px-surface="canvas"] .canvas-toolblock')].filter((k) => [...k.querySelectorAll('.canvas-toolblock__actions button')].some((x) => (x.textContent ?? '').trim() === 'Open in Atelier'))[i]; const b = blk && (sel ? [...blk.querySelectorAll(sel)].find((x) => x.getClientRects().length && (x.textContent ?? '').trim() === 'Open in Atelier') : blk.querySelector('.canvas-toolblock__more')); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, [i, sel]);
+    const more = await where(null);
+    if (!more) return false;
+    await page.mouse.move(more.x, more.y, { steps: 4 }); await page.mouse.click(more.x, more.y); await wait(300);
+    const at = await where('.canvas-toolblock__actions button');
     if (!at) return false;
     await page.mouse.click(at.x, at.y); await wait(2_800);
     return true;

@@ -1,21 +1,30 @@
 /* ── Blocks other tools bring (extensions/toolBlockNode.ts): the frame only;
    each tool styles its own body. ── */
-.canvas-toolblock { margin: 0.75rem 0; padding: 6px 8px 8px; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); }
-.canvas-toolblock__bar { display: flex; align-items: center; gap: 4px; min-height: 24px; padding-bottom: 4px; }
-.canvas-toolblock__title { flex: 1 1 0; min-width: 4em; color: var(--px-text-muted); font-size: var(--px-text-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* One row, however many buttons a block has: the bar is as tall locked as open, wide as narrow. Buttons that do not fit
-   scroll sideways (Tab brings each wholly into view; the wheel scrolls the row, toolBlockNode.ts), and the row fades at
-   an edge with more past it. A button is given a line height so it is never taller than the bar, and its focus ring
-   (the kit's, a shadow outside the button) is drawn inside it, where the scrolling row cannot cut it. */
-.canvas-toolblock__actions { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.canvas-toolblock__bar .canvas-live-edit { margin-left: 0; flex-shrink: 0; white-space: nowrap; line-height: 18px; }
-.canvas-toolblock__bar .canvas-live-edit:focus-visible { box-shadow: inset 0 0 0 var(--px-focus-width) var(--px-accent); }
-/* While a button in the row has focus Tab shows it whole: no fade over it, and the title gives the row its room. */
-.canvas-toolblock__actions[data-more-after]:not(:focus-within) { mask-image: linear-gradient(to left, transparent, black 20px); }
-.canvas-toolblock__actions[data-more-before]:not(:focus-within) { mask-image: linear-gradient(to right, transparent, black 20px); }
-.canvas-toolblock__actions[data-more-before][data-more-after]:not(:focus-within) { mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 20px), transparent); }
-.canvas-toolblock__bar:has(.canvas-toolblock__actions:focus-within) .canvas-toolblock__title { min-width: 0; }
-.canvas-toolblock:hover .canvas-live-edit, .canvas-toolblock:focus-within .canvas-live-edit, [data-input-modality="touch"] .canvas-toolblock .canvas-live-edit { opacity: 1; }
+.canvas-toolblock { margin: 0.75rem 0; padding: var(--px-space-2); border: 1px solid transparent; border-radius: var(--px-radius-md); }
+/* Its outline only while it is pointed at, focused or touched: at rest the block is what the tool drew. */
+.canvas-toolblock:hover, .canvas-toolblock--pointed, .canvas-toolblock:focus-within, .canvas-toolblock--menu, [data-input-modality="touch"] .canvas-toolblock { border-color: var(--px-border); }
+/* No bar over the block, as Notion shows a custom block: what the tool drew is all there is. A ••• at its top right,
+   seen on hover, on focus, by touch, or while its list is open, lists everything the block can do (toolBlockNode.ts).
+   A prominent action (Done while a source is open) stays beside it. */
+.canvas-toolblock__bar { position: absolute; top: var(--px-space-1); right: var(--px-space-1); z-index: 3; display: flex; align-items: center; gap: var(--px-space-1); opacity: 0; }
+.canvas-toolblock:hover > .canvas-toolblock__bar, .canvas-toolblock--pointed > .canvas-toolblock__bar, .canvas-toolblock:focus-within > .canvas-toolblock__bar, .canvas-toolblock--menu > .canvas-toolblock__bar,
+[data-input-modality="touch"] .canvas-toolblock > .canvas-toolblock__bar, .canvas-toolblock__bar:has(> .canvas-live-edit) { opacity: 1; }
+.canvas-toolblock__more { display: grid; place-items: center; width: 28px; height: var(--px-control-h-sm); padding: 0; border: 1px solid var(--px-border); border-radius: var(--px-radius-sm); background: var(--px-bg-elevated); color: var(--px-text-secondary); cursor: pointer; box-shadow: var(--px-shadow-sm); }
+.canvas-toolblock__more:hover, .canvas-toolblock__more[aria-expanded="true"] { background: var(--px-surface-hover); color: var(--px-text); }
+.canvas-toolblock__more:focus-visible { outline: none; box-shadow: 0 0 0 var(--px-focus-width) var(--px-accent); }
+.canvas-toolblock__bar > .canvas-live-edit { margin-left: 0; background: var(--px-bg-elevated); border: 1px solid var(--px-border); box-shadow: var(--px-shadow-sm); }
+.canvas-toolblock__panel { position: absolute; top: calc(100% + var(--px-space-1)); right: 0; min-width: var(--px-menu-w-sm); max-height: var(--px-menu-h-md); overflow-y: auto; display: flex; flex-direction: column; padding: var(--px-space-1); background: var(--px-bg-elevated); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); box-shadow: var(--px-shadow-md); }
+.canvas-toolblock__panel[hidden] { display: none; }
+.canvas-toolblock__title { padding: var(--px-space-1) var(--px-space-2); color: var(--px-text-muted); font-size: var(--px-text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-toolblock__actions { display: flex; flex-direction: column; }
+.canvas-toolblock__panel .canvas-live-edit { display: block; width: 100%; margin-left: 0; padding: var(--px-space-1) var(--px-space-2); text-align: left; white-space: nowrap; border-radius: var(--px-radius-sm); color: var(--px-text); font-size: var(--px-text-sm); opacity: 1; transition: none; }
+.canvas-toolblock__panel .canvas-live-edit:hover { background: var(--px-surface-hover); }
+.canvas-toolblock__panel .canvas-live-edit:focus-visible { box-shadow: inset 0 0 0 var(--px-focus-width) var(--px-accent); }
+.canvas-toolblock__panel .canvas-live-edit[aria-pressed="true"]::after { content: "✓" / ""; float: right; margin-left: var(--px-space-3); }
+.canvas-toolblock__panel .canvas-live-edit[hidden] { display: none; }
+.canvas-toolblock .canvas-live-edit { opacity: 1; }
+/* In a page the app needs no title row of its own: the block is the app. */
+.canvas-toolblock .px-af-app__bar { display: none; }
 .canvas-toolblock__note { color: var(--px-text-muted); font-size: var(--px-text-sm); padding: 4px 2px; }
 
 /* A sizable block: the kit's size edge on its bottom border sets a height that is kept; the body then holds what the tool drew at that height. */
@@ -29,3 +38,5 @@
 /* A page that cannot be changed: no edge to drag, no size buttons. */
 .canvas-tiptap-editor[contenteditable="false"] .canvas-toolblock__size,
 .canvas-tiptap-editor[contenteditable="false"] .canvas-toolblock__actions .canvas-live-edit[data-size-action] { display: none; }
+/* A block with nothing to offer: no ••• that opens an empty list. */
+.canvas-toolblock__bar[data-empty] { display: none; }

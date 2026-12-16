@@ -23,7 +23,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
-import { screenshot } from './scene.mjs';
+import { screenshot, openBlockList } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-state-acceptance'));
@@ -109,7 +109,7 @@ async function press(i, n) {
 }
 const counts = async () => { const out = []; for (let i = 0; i < await blocks().count(); i++) out.push(await read(i, '#o')); return out; };
 async function editSource(i, src) {
-  await block(i).getByRole('button', { name: 'Edit Source' }).click();
+  await openBlockList(block(i)); await block(i).getByRole('button', { name: 'Edit Source' }).click();
   await block(i).locator('textarea').click();
   await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), src);
   await page.keyboard.press('Control+A'); await page.keyboard.press('Control+V');

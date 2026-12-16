@@ -11,14 +11,14 @@
 
 import katex from 'katex';
 import type { IDisposable } from '../../../platform/lifecycle.js';
-import type { CanvasBlockRegistration } from '../../../api/bridges/canvasBlocksBridge.js';
+import type { CanvasBlockAction, CanvasBlockRegistration } from '../../../api/bridges/canvasBlocksBridge.js';
 import { escapeHtml } from '../../../ui/format.js';
 import { htmlFragment, hydrateAnswerForms, renderAnswerForm, renderInlineBasic, type AnswerFormContext } from '../../../ui/answerForms.js';
 import { CORE_FORM_BLOCKS, WORKED_STEP_COMMAND, registerCoreAnswerForms, stepWorkedForm } from '../../../ui/answerFormsCore.js';
 
 import { registerMiniApps, type MiniAppApi } from './miniApps.js';
 import { CHOOSE_DATABASE, USE_DATABASE_COMMAND, createMiniAppData, openChooseDatabase, readBinding, useChosenDatabase, type MiniAppDatabases } from './miniAppData.js';
-import { miniAppReadable, parseMiniApp } from '../../../ui/answerFormApp.js';
+import { OPEN_MINI_APP_COMMAND, PIN_MINI_APP_COMMAND, miniAppReadable, parseMiniApp } from '../../../ui/answerFormApp.js';
 import { CHOOSE_FOLDER, createMiniAppMedia, openChooseFolder, readFolder } from './miniAppMedia.js';
 import { ALLOW_PYTHON, ALLOW_PYTHON_COMMAND_ID, allowShownPython, createMiniAppPython, needsAllow, openAllowPython, type MiniAppPythonRunner } from './miniAppPython.js';
 import { IPythonEnvService } from '../../../services/pythonEnvService.js';
@@ -88,7 +88,7 @@ const BLOCKS: Readonly<Record<CoreBlock, { label: string; description: string; i
   },
 };
 
-function formBlock(name: CoreBlock, dbs?: MiniAppDatabases, host?: Pick<AnswerFormApi, 'workspace' | 'window' | 'services'>): CanvasBlockRegistration {
+function formBlock(name: CoreBlock, dbs?: MiniAppDatabases, host?: Pick<AnswerFormApi, 'workspace' | 'window' | 'services' | 'commands'>): CanvasBlockRegistration {
   const meta = BLOCKS[name];
   return {
     typeId: CORE_FORM_BLOCKS[name],
@@ -164,6 +164,12 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases, host?: Pick<AnswerFo
         const src = srcOf(ctx.config);
         openAllowPython(parseMiniApp(src)?.title ?? meta.label, src, (key) => ctx.setConfig({ python: key }));
       };
+      /** On a page the app has no footer of its own: where else it can go is in the block's list. */
+      const elsewhere = (): CanvasBlockAction[] => {
+        if (name !== 'app' || editing || !host) return [];
+        const go = (id: string) => (): void => { const src = srcOf(ctx.config); void host.commands.executeCommand(id, parseMiniApp(src)?.title ?? meta.label, src); };
+        return [{ label: 'Open In Tab', run: go(OPEN_MINI_APP_COMMAND) }, { label: 'Pin To Dashboard', run: go(PIN_MINI_APP_COMMAND) }];
+      };
       /** The bar's buttons, and whether the app is marked shared, as the block is now. */
       let barEditable = ctx.editable;
       const bar = (): void => {
@@ -171,12 +177,13 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases, host?: Pick<AnswerFo
         const host = body.querySelector<HTMLElement>(':scope > .px-af-host[data-af-form="app"]');
         if (host) { if (library?.shared) host.dataset.shared = 'true'; else delete host.dataset.shared; }
         ctx.setActions(ctx.editable ? [
-          { label: editing ? 'Done' : 'Edit Source', run: toggleSource },
+          { label: editing ? 'Done' : 'Edit Source', run: toggleSource, prominent: editing },
           ...(data && !editing ? [{ label: CHOOSE_DATABASE, run: chooseDatabase }] : []),
           ...(files && !editing ? [{ label: CHOOSE_FOLDER, run: chooseFolder }] : []),
           ...(runner && !editing && needsAllow(srcOf(ctx.config), ctx.config) ? [{ label: ALLOW_PYTHON, run: allowPython }] : []),
           ...(library && !editing ? library.actions() : []),
-        ] : []);
+          ...elsewhere(),
+        ] : elsewhere());
       };
       const draw = (): void => {
         const src = srcOf(ctx.config);

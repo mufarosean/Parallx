@@ -21,6 +21,7 @@ import { toolBlockReadable } from '../../../api/bridges/toolBlockReading.js';
 import './toolBlock.css';
 import { createSizeEdge } from '../../../ui/sizeEdge.js';
 import { registerKeyboardResize } from '../../../ui/keyboardResize.js';
+import { createIconElement } from '../../../ui/iconRegistry.js';
 import { openBlockPopover, popoverRow, selectControl, textControl, blockEditButton, setBlockAttrs, focusBlock } from './liveBlock.js';
 
 export const TOOL_BLOCK = 'toolBlock';
@@ -68,6 +69,8 @@ export function toolBlockContent(c: ContributedCanvasBlock): { type: string; att
 // A page locked or unlocked while open changes the editor's editable prop with no 'update' event (pageChrome),
 // so the blocks of each editor hear it from the view itself.
 const editableWatchers = new WeakMap<object, Set<() => void>>();
+
+let panelIds = 0;
 
 export const ToolBlock = Node.create({
   name: TOOL_BLOCK,
@@ -135,30 +138,48 @@ export const ToolBlock = Node.create({
       dom.className = 'canvas-toolblock';
       dom.setAttribute('data-type', TOOL_BLOCK);
       dom.contentEditable = 'false';
+      // No bar over the block (as Notion shows a custom block): a ••• at its top right, seen on hover or focus,
+      // opens the list of everything the block can do. The title is the list's first line.
       const bar = document.createElement('div');
       bar.className = 'canvas-toolblock__bar';
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'canvas-toolblock__more';
+      more.title = 'Block Actions';
+      more.setAttribute('aria-label', 'Block Actions');
+      more.setAttribute('aria-expanded', 'false');
+      more.append(createIconElement('ellipsis', 16));
+      const panel = document.createElement('div');
+      panel.className = 'canvas-toolblock__panel';
+      panel.hidden = true;
+      panel.id = `canvas-toolblock-panel-${++panelIds}`;
+      more.setAttribute('aria-controls', panel.id);
       const title = document.createElement('span');
       title.className = 'canvas-toolblock__title';
       const actions = document.createElement('span');
       actions.className = 'canvas-toolblock__actions';
-      // A row wider than the block scrolls sideways: the wheel scrolls it, as a tab strip does.
-      actions.addEventListener('wheel', (e) => {
-        if (actions.scrollWidth <= actions.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-        actions.scrollLeft += e.deltaY;
-        e.preventDefault();
-      }, { passive: false });
-      // Tab brings a button wholly into view (the browser scrolls only to one wholly hidden), and a faded edge says more is there.
-      actions.addEventListener('focusin', (e) => { (e.target as HTMLElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); });
-      const edges = (): void => {
-        const more = actions.scrollWidth - actions.clientWidth;
-        actions.toggleAttribute('data-more-before', more > 1 && actions.scrollLeft > 1);
-        actions.toggleAttribute('data-more-after', more > 1 && actions.scrollLeft < more - 1);
-      };
-      actions.addEventListener('scroll', edges, { passive: true });
-      const rowWatch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(edges) : null;
-      rowWatch?.observe(actions);
       const edit = blockEditButton('Edit…');
-      bar.append(title, actions, edit);
+      panel.append(title, actions, edit);
+      bar.append(more, panel);
+      more.addEventListener('click', () => openPanel(panel.hidden));
+      const openPanel = (open: boolean): void => {
+        panel.hidden = !open;
+        more.setAttribute('aria-expanded', String(open));
+        dom.classList.toggle('canvas-toolblock--menu', open);
+        if (open) (panel.querySelector<HTMLElement>('button:not([hidden])'))?.focus();
+      };
+      panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openPanel(false); more.focus(); } });
+      // A press anywhere else, or the focus leaving the block, closes it.
+      const outside = (e: Event): void => { if (!panel.hidden && !bar.contains(e.target as globalThis.Node)) openPanel(false); };
+      document.addEventListener('pointerdown', outside, true);
+      // The pointer over a tool's frame is not :hover on the block, so the block keeps "pointed at" itself:
+      // set on entering, kept while the pointer is still inside it (in a frame), dropped once the page sees it elsewhere.
+      const pointed = (on: boolean): void => { dom.classList.toggle('canvas-toolblock--pointed', on); };
+      dom.addEventListener('pointerenter', () => pointed(true));
+      dom.addEventListener('pointerleave', (e) => { const r = dom.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) pointed(false); });
+      const elsewhere = (e: Event): void => { if (!dom.contains(e.target as globalThis.Node)) pointed(false); };
+      document.addEventListener('pointerover', elsewhere);
+      bar.addEventListener('focusout', (e) => { if (!panel.hidden && !bar.contains(e.relatedTarget as globalThis.Node | null) && e.relatedTarget) openPanel(false); });
       const body = document.createElement('div');
       body.className = 'canvas-toolblock__body';
       dom.append(bar, body);
@@ -178,7 +199,7 @@ export const ToolBlock = Node.create({
       };
 
       const note = (text: string): void => {
-        body.innerHTML = '';
+        body.replaceChildren();
         const n = document.createElement('div');
         n.className = 'canvas-toolblock__note';
         n.textContent = text;
@@ -192,6 +213,7 @@ export const ToolBlock = Node.create({
       let toolActions: readonly CanvasBlockAction[] = [];
       let sizeActions: readonly CanvasBlockAction[] = [];
       const setActions = (mine: readonly CanvasBlockAction[]): void => { toolActions = mine; drawActions(); };
+      const syncEmpty = (): void => { bar.toggleAttribute('data-empty', toolActions.length + sizeActions.length === 0 && edit.hidden); };
       const drawActions = (): void => {
         const list = [...toolActions, ...sizeActions];
         const same = list.length === shown.size && list.every((a, i) => [...shown.keys()][i] === a.label);
@@ -200,18 +222,25 @@ export const ToolBlock = Node.create({
           const hadAt = had === undefined ? -1 : [...shown.keys()].indexOf(had);
           const kept = new Map(shown);
           shown.clear();
-          actions.innerHTML = '';
+          actions.replaceChildren();
+          // A prominent action (Done while a source is open) sits in the bar itself, before the •••.
+          for (const b of bar.querySelectorAll(':scope > .canvas-live-edit')) b.remove();
           for (const a of list) {
             if (shown.has(a.label)) continue;
             const entry = kept.get(a.label) ?? { button: blockEditButton(a.label), run: a.run };
-            if (!kept.has(a.label)) entry.button.addEventListener('click', () => { try { entry.run(entry.button); } catch (err) { console.error('[Canvas] Block action failed:', err); } });
+            if (!kept.has(a.label)) entry.button.addEventListener('click', () => {
+              // A dialog or menu it opens is placed by, and gives the focus back to, what stays on screen: the •••.
+              const inPanel = panel.contains(entry.button);
+              if (inPanel) { openPanel(false); more.focus(); }
+              try { entry.run(inPanel ? more : entry.button); } catch (err) { console.error('[Canvas] Block action failed:', err); }
+            });
             shown.set(a.label, entry);
-            actions.appendChild(entry.button);
+            if (a.prominent) bar.insertBefore(entry.button, more); else actions.appendChild(entry.button);
           }
           // The focused button kept, or, when pressing it replaced it (Save becomes Use Own Copy), the one now in its place.
           if (had !== undefined) (shown.get(had)?.button ?? [...shown.values()][Math.min(hadAt, shown.size - 1)]?.button)?.focus();
         }
-        edges();
+        syncEmpty();
         for (const a of list) {
           const entry = shown.get(a.label);
           if (!entry) continue;
@@ -228,7 +257,7 @@ export const ToolBlock = Node.create({
         try { mounted.handle?.dispose?.(); } catch (err) { console.error('[Canvas] Block dispose failed:', err); }
         mounted = null;
         setActions([]);
-        body.innerHTML = '';
+        body.replaceChildren();
       };
 
       const mount = (): void => {
@@ -244,6 +273,7 @@ export const ToolBlock = Node.create({
         const reg = entry.registration;
         title.textContent = reg.label;
         edit.hidden = !reg.settings;
+        syncEmpty();
         // The tool's name may have changed (a rename): keep the note right.
         if (current.attrs.from !== entry.ownerName && editor.isEditable) {
           queueMicrotask(() => setBlockAttrs(editor, getPos, { from: entry.ownerName }));
@@ -435,7 +465,7 @@ export const ToolBlock = Node.create({
           return !!t && (body.contains(t) || size.contains(t) || !!t.closest?.('button'));
         },
         ignoreMutation: () => true,
-        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); rowWatch?.disconnect(); editor.off('update', onPageChange); watchers.delete(onEditable); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
+        destroy() { sub.dispose(); keyResize.dispose(); edge.dispose(); widthWatch?.disconnect(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('pointerover', elsewhere); editor.off('update', onPageChange); watchers.delete(onEditable); if (fillTimer) clearTimeout(fillTimer); if (placing) clearTimeout(placing); unmount(); },
       };
     };
   },

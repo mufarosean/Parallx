@@ -748,7 +748,7 @@ export function createMenu(anchor: ExtensionMenuAnchor, options: IKitControlDecl
   const handle = showExtensionContextMenu(anchor, options.items, options.menu, (icon, c) => c.appendChild(createIconElement(icon, 14)));
   const menus = document.querySelectorAll<HTMLElement>('.context-menu');
   const menuEl = menus.length ? menus[menus.length - 1] : undefined;
-  const reg = menuEl ? declare(menuEl, 'menu', options, options.label) : undefined;
+  const reg = menuEl ? declare(menuEl, 'menu', options, options.label) : undefined; menuEl?.setAttribute('aria-label', options.label); // its own name, not its opener's
   return {
     update: (items) => handle.update(items),
     dispose: () => { reg?.dispose(); handle.dispose(); },

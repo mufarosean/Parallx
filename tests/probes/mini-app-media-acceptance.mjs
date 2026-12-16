@@ -15,6 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { _electron as electron } from 'playwright';
+import { openBlockList } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-media-acceptance'));
@@ -80,7 +81,7 @@ try {
   await until(async () => (await read('#said')) || (await read('#list')), 15000);
   const before = await readAll();
   check('1 with no folder chosen the app is told to use Choose Folder…', /Choose Folder…/.test(before.said ?? ''), before);
-  const offer = block().getByRole('button', { name: /Choose Folder/ });
+  await openBlockList(block()); const offer = block().getByRole('button', { name: /Choose Folder/ });
   check('1 the block offers Choose Folder…', await offer.isVisible().catch(() => false), null);
 
   await offer.click();

@@ -1189,3 +1189,19 @@ and it wrote a new one in chat that he had to save to another page.
   the CPU or WebGL with a quiet line). In the cloud the renderer loads and
   falls back (no GPU here). His machine still has to run
   `node tests/probes/mini-app-webgpu-check.mjs`.
+
+### Frameless block (2026-12-16)
+
+- A tool's block on a page has no bar. At rest it is what the tool drew, with no
+  outline. A ••• at its top right shows on hover, on focus, by touch, while
+  pointed at through the app's frame, and while open. It opens a list: the
+  block's name (and a Mini-App's database), then every action. Done stays
+  beside the ••• while a source is open (`CanvasBlockAction.prominent`).
+  `src/built-in/canvas/extensions/toolBlockNode.ts`, `toolBlock.css`.
+- A Mini-App on a page has no title row, card or footer of its own; Open In
+  Tab and Pin To Dashboard are in the ••• list (`answerFormBlocks.ts`).
+- A kit menu is named by its own label, not by the button that opened it
+  (`createMenu`, `src/ui/kit.ts`).
+- Checked: `tests/unit/canvasToolBlocks.test.ts`; the nine Mini-App probes and
+  `getting-around-atelier-acceptance.mjs` open the list first
+  (`openBlockList` in `tests/probes/scene.mjs`).

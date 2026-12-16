@@ -12,6 +12,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
+import { openBlockList } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-python-acceptance'));
@@ -65,7 +66,7 @@ try {
   await until(async () => (await read('#r'))?.length > 0, 15000);
   const before = await read('#r');
   check('1 before he allows it, run says to use Allow Python…', /^refused: .*Allow Python…/.test(before ?? ''), before);
-  const allow = block.getByRole('button', { name: /Allow Python/ });
+  await openBlockList(block); const allow = block.getByRole('button', { name: /Allow Python/ });
   check('1 the block offers Allow Python…', await allow.isVisible().catch(() => false), null);
 
   await allow.click();
@@ -80,15 +81,17 @@ try {
   await until(async () => (await read('#e'))?.startsWith('failed'), 15000);
   const failed = await read('#e');
   check('4 a failing part rejects with its error', /ZeroDivisionError/.test(failed ?? ''), failed);
+  await openBlockList(block); await block.locator('.canvas-toolblock__panel button').first().waitFor();
   check('2 once allowed, the block no longer offers Allow Python…', !(await allow.isVisible().catch(() => false)), null);
 
   // Change the Python: it must be asked about again, and not run.
-  await block.getByRole('button', { name: 'Edit Source' }).click();
+  await openBlockList(block); await block.getByRole('button', { name: 'Edit Source' }).click();
   const ta = block.locator('textarea');
   await ta.fill(app('+ 100'));
   await block.getByRole('button', { name: 'Done' }).click();
   await until(async () => (await read('#r'))?.length > 0 && !(await read('#r')).startsWith('sum 10'), 15000);
   const changed = await read('#r');
+  await openBlockList(block);
   check('5 changed Python does not run until allowed again, and the block asks again', /^refused: .*Allow Python…/.test(changed ?? '') && await allow.isVisible().catch(() => false), changed);
   check('6 no page errors', errors.length === 0, errors);
 } catch (e) {

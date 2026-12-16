@@ -357,6 +357,9 @@
 }
 
 .px-af-app__actions:not(:has(button)) { display: none; }
+/* On a page the block is the app: no card inside the block, no footer (Open In Tab and Pin To Dashboard are in its ••• list). */
+.canvas-toolblock .px-af-app { border: 0; border-radius: 0; background: none; }
+.canvas-toolblock .px-af-app__actions { display: none; }
 
 /* An app filling a tab or a dashboard widget. */
 .px-af-app-fill { display: flex; flex-direction: column; height: 100%; min-height: 0; }

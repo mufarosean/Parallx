@@ -27,7 +27,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright';
-import { screenshot } from './scene.mjs';
+import { screenshot, openBlockList, openBlockListByKeys } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-library-acceptance'));
@@ -108,7 +108,7 @@ const inApp = (on) => block(on).frameLocator('iframe');
 const read = (sel, on, ms = 4000) => inApp(on).locator(sel).textContent({ timeout: ms }).then((s) => s.trim(), () => null);
 const ver = (mark, on, ms = 10000) => until(async () => (await read('#ver', on, 1500)) === mark, ms);
 const action = (name, on) => block(on).getByRole('button', { name, exact: true }).and(page.locator(':visible'));
-const shown = (name, on) => action(name, on).count();
+const shown = async (name, on) => { await openBlockList(block(on)); return action(name, on).count(); };
 async function click(name, on) { if (!(await shown(name, on))) return false; await action(name, on).first().click(); await sleep(500); return true; }
 /** What a person sees of the block: its source's mark, its count, whether it is marked shared, which of the three actions it offers. */
 const look = async (on) => ({ ver: await read('#ver', on, 1500), n: await read('#o', on, 1500), shared: await block(on).locator('.px-af-host[data-af-form="app"]').first().getAttribute('data-shared', { timeout: 1500 }).catch(() => null), offers: (await Promise.all([SAVE, USE, OWN].map(async (a) => ((await shown(a, on)) ? a : null)))).filter(Boolean) });
@@ -165,8 +165,8 @@ const active = () => page.evaluate(() => { const a = document.activeElement; if 
 async function tabTo(name, on) {
   await closeMenus();
   if (!(await shown(name, on))) return null;
-  await block(on).locator('button:visible').first().focus();
-  for (let n = 1; n <= 20; n++) { await page.keyboard.press('Tab'); if (await action(name, on).first().evaluate((b) => b === document.activeElement)) return { tabs: n, ...(await active()) }; }
+  await openBlockListByKeys(page, block(on));
+  for (let n = 1; n <= 20; n++) { if (n > 1) await page.keyboard.press('Tab'); if (await action(name, on).first().evaluate((b) => b === document.activeElement)) return { tabs: n, ...(await active()) }; }
   return null;
 }
 // ── Pages ───────────────────────────────────────────────────────────────────
@@ -193,7 +193,8 @@ try {
     check('0 ground (holds today): a fresh workspace has no database titled Mini-Apps', existsSync(coreFile) && pageIds().length === 2 && libs().length === 0 && all('SELECT id FROM pages WHERE title = ?', [LIB]).length === 0, { pages: pageIds().length, libs: libs() });
     const two = await beside(g1, g2);
     const at = await tabTo('Edit Source', 'Ground One');
-    check('0 ground (holds today): a Mini-App block has Edit Source, a button with its focus shown', (await shown('Edit Source', 'Ground Two')) === 1 && (await block('Ground One').getByRole('button', { name: 'Edit Source', exact: true }).evaluate((e) => { e.focus(); return e === document.activeElement && e.tagName === 'BUTTON'; })) && (await active()).shown, { two, at, active: await active() });
+    const twoHas = await shown('Edit Source', 'Ground Two'); await openBlockListByKeys(page, block('Ground One'));
+    check('0 ground (holds today): a Mini-App block has Edit Source, a button with its focus shown', twoHas === 1 && (await block('Ground One').getByRole('button', { name: 'Edit Source', exact: true }).evaluate((e) => { e.focus(); return e === document.activeElement && e.tagName === 'BUTTON'; })) && (await active()).shown, { two, at, active: await active() });
     const said = await editSource(counter('Twin', 'G2'), 'G2', 'Ground One');
     const other = await settle('Ground Two');
     check('0 ground (holds today): two blocks made from the same source are independent: one changed beside the other in a split, the other still runs and stores the old text', two && (await read('#ver', 'Ground One')) === 'G2' && other.ver === 'G1' && cfg(g1)?.src === counter('Twin', 'G2') && cfg(g2)?.src === counter('Twin', 'G1') && other.shared === null, { other, one: await read('#ver', 'Ground One') });

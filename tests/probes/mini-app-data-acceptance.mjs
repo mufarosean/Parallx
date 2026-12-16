@@ -25,7 +25,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright';
-import { screenshot } from './scene.mjs';
+import { screenshot, openBlockList } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-data-acceptance'));
@@ -109,7 +109,8 @@ const blocks = () => page.locator('.canvas-toolblock[data-block-type="parallx.ch
 const block = (i) => blocks().nth(i);
 const inApp = (i) => block(i).frameLocator('iframe');
 const read = (i, sel) => inApp(i).locator(sel).textContent({ timeout: 6000 }).then((s) => s.trim(), () => null);
-const bar = (i) => block(i).innerText().catch(() => '');
+/** What the block says it is bound to: the header of its ••• list, read with the list open, then shut again. */
+const bar = async (i) => { await openBlockList(block(i)); const t = await block(i).innerText().catch(() => ''); await page.keyboard.press('Escape'); return t; };
 /** A real mouse click inside block i's frame, made again until the frame saw it (see mini-app-state-acceptance.mjs). */
 async function tap(i, sel) {
   await block(i).evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -138,7 +139,7 @@ async function call(i, ...c) {
 /** rows() of block i as { title: values without the empty ones }, or what went wrong. */
 async function rowsOf(i) { const r = await call(i, 'rows'); return Array.isArray(r.ok) ? Object.fromEntries(r.ok.map((x) => [x.title, Object.fromEntries(Object.entries(x.values ?? {}).filter(([, v]) => !empty(v)))])) : r; }
 async function editSource(i, src) {
-  await block(i).getByRole('button', { name: 'Edit Source' }).click();
+  await openBlockList(block(i)); await block(i).getByRole('button', { name: 'Edit Source' }).click({ timeout: 20000 });
   await block(i).locator('textarea').click();
   await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), src);
   await page.keyboard.press('Control+A'); await page.keyboard.press('Control+V');
@@ -171,7 +172,7 @@ async function confirm() {
 }
 /** Choose Database… on block i: pick `title`, set each declared column to the given one, confirm. Returns what was chosen for him before a change. */
 async function bind(i, title, map = {}, shotName = '') {
-  await block(i).getByRole('button', { name: /Choose Database/ }).click();
+  await openBlockList(block(i)); await block(i).getByRole('button', { name: /Choose Database/ }).click({ timeout: 20000 });
   await dialogs().last().waitFor();
   await pickInDialog(title);
   const auto = {};
@@ -217,7 +218,8 @@ try {
     for (const c of [['rows'], ['columns'], ['add', { title: 'Nowhere' }], ['update', 'x', { title: 'y' }], ['remove', 'x']]) said.push(await call(0, ...c));
     unboundSaid = said[0].rejected ?? '';
     check('1 with no database chosen rows, columns, add, update and remove each reject with words naming "Choose Database…"', said.every((s) => /Choose Database(…|\.\.\.)/.test(s.rejected ?? '')), said);
-    check('1 the block offers Choose Database… and it opens a dialog', await block(0).getByRole('button', { name: /Choose Database/ }).isVisible().catch(() => false) && (await block(0).getByRole('button', { name: /Choose Database/ }).click(), await dialogs().last().waitFor().then(() => true, () => false)), await bar(0));
+    await openBlockList(block(0));
+    check('1 the block offers Choose Database… and it opens a dialog', await block(0).getByRole('button', { name: /Choose Database/ }).isVisible().catch(() => false) && (await block(0).getByRole('button', { name: /Choose Database/ }).click({ timeout: 20000 }), await dialogs().last().waitFor().then(() => true, () => false)), 'no Choose Database… in the block\'s list, or it opened no dialog');
     await page.keyboard.press('Escape');
   });
 
@@ -304,7 +306,7 @@ try {
 
   await part(7, async () => {
     const before = snap();
-    await block(1).getByRole('button', { name: /Choose Database/ }).click();
+    await openBlockList(block(1)); await block(1).getByRole('button', { name: /Choose Database/ }).click({ timeout: 20000 });
     await dialogs().last().waitFor(); await shot('3-dialog-bound');
     await pickInDialog('New Database'); await confirm();
     await until(async () => (await read(1, '#n')) !== null, 10000);

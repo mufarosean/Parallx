@@ -278,3 +278,16 @@ export async function screenshot(app, page, file, { keepFocus = false } = {}) {
   }
   return page.screenshot({ path: file, timeout: 8_000 }).then(() => true, () => false);
 }
+
+/** A page block's actions are in the list its ••• opens (toolBlockNode.ts): opened here by a click when it is shut. */
+export async function openBlockList(block) {
+  const more = block.locator('.canvas-toolblock__more').first();
+  if (!(await more.count()) || (await more.getAttribute('aria-expanded')) === 'true') return;
+  await more.click({ timeout: 20000 }); await new Promise((r) => setTimeout(r, 150));
+}
+/** The same by keys: the ••• focused and Enter pressed, which puts focus on the list's first item. */
+export async function openBlockListByKeys(page, block) {
+  const more = block.locator('.canvas-toolblock__more').first();
+  if ((await more.getAttribute('aria-expanded')) === 'true') { await more.focus(); await page.keyboard.press('Enter'); }
+  await more.focus(); await page.keyboard.press('Enter'); await new Promise((r) => setTimeout(r, 150));
+}

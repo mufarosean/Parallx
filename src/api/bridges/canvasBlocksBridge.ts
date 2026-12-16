@@ -37,6 +37,8 @@ export interface CanvasBlockAction {
   readonly label: string;
   /** A toggle: which way it is now (aria-pressed). Left out, an ordinary button. */
   readonly pressed?: boolean;
+  /** Shown on the block beside its ••• (Done while a source is open), not only in the menu. */
+  readonly prominent?: boolean;
   /** Given the button pressed: a menu opened from it is placed by it and named after it. */
   run(button: HTMLElement): void;
 }

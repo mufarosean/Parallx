@@ -25,7 +25,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright';
-import { screenshot, setToolEnabled } from './scene.mjs';
+import { screenshot, setToolEnabled, openBlockList, openBlockListByKeys } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-page-acceptance'));
@@ -128,8 +128,8 @@ async function tap(sel) {
 }
 /** A button of the block by its exact name, only when it is shown. */
 const action = (name, type = APP) => block(type).getByRole('button', { name, exact: true }).and(page.locator(':visible'));
-const shown = (name, type = APP) => action(name, type).count();
-const pressed = (name, type = APP) => action(name, type).first().getAttribute('aria-pressed', { timeout: 2000 }).catch(() => null);
+const shown = async (name, type = APP) => { await openBlockList(block(type)); return action(name, type).count(); };
+const pressed = async (name, type = APP) => { await openBlockList(block(type)); return action(name, type).first().getAttribute('aria-pressed', { timeout: 2000 }).catch(() => null); };
 async function click(name, type = APP) { if (!(await shown(name, type))) return false; await action(name, type).first().click(); await sleep(500); return true; }
 const edges = (type = APP) => block(type).locator('[role="separator"]:visible').count();
 const NO_FILL = 'no button named "Fill Page" shown in the block';
@@ -234,9 +234,9 @@ try {
   const around = before.height - before.frame;
   check('1 the app\'s frame fills the filled block: no more is around it than around the frame of an ordinary page\'s block', fills(first) && near(first.height - first.frame, around, 4) && first.frame > before.frame + 100, { first, ordinary: before, around });
   check('4 its bar has Fill Page, a toggle that is not pressed', (await shown('Fill Page')) === 1 && (await pressed('Fill Page')) === 'false', { shown: await shown('Fill Page'), pressed: await pressed('Fill Page') });
-  // By keyboard: Tab from the block's first button to Fill Page, then Space.
+  // By keyboard: Enter on the block's ••• opens its list, Tab to Fill Page, then Space.
   let tabs = 0;
-  if (await shown('Fill Page')) { await block().locator('button:visible').first().focus(); for (let n = 1; n <= 20 && !tabs; n++) { await page.keyboard.press('Tab'); if (await action('Fill Page').first().evaluate((b) => b === document.activeElement)) tabs = n; } }
+  if (await shown('Fill Page')) { await openBlockListByKeys(page, block()); for (let n = 1; n <= 20 && !tabs; n++) { if (n > 1) await page.keyboard.press('Tab'); if (await action('Fill Page').first().evaluate((b) => b === document.activeElement)) tabs = n; } }
   if (tabs) { await page.keyboard.press('Space'); await sleep(500); }
   const on = await settle();
   check('4 Tab reaches Fill Page and Space presses it: pressed, and the block fills the pane', tabs > 0 && (await pressed('Fill Page')) === 'true' && fills(on), tabs ? { tabs, pressed: await pressed('Fill Page'), on } : NO_FILL);
@@ -246,7 +246,7 @@ try {
   const same = (g) => !!g && near(g.height, before.height, 3) && near(g.width, before.width, 3);
   check('4 pressed again: unpressed, the block has the height and width from before, the edge and Fit Content are back', off && (await pressed('Fill Page')) === 'false' && same(back) && (await edges()) === 1 && (await shown('Fit Content')) === 1 && (await pressed('Full Width')) === 'false', off ? { before, back, edges: await edges() } : NO_FILL);
   /** One Ctrl+Z, made again from the block's title when the first changed nothing (the keys had no home). */
-  const undo = async () => { const was = J(await settle()); await page.keyboard.press('Control+Z'); await sleep(500); if (J(await settle()) === was) { await block().locator('.canvas-toolblock__title').click(); await page.keyboard.press('Control+Z'); await sleep(500); } return { g: await settle(), pressed: await pressed('Fill Page') }; };
+  const undo = async () => { const was = J(await settle()); await page.keyboard.press('Control+Z'); await sleep(500); if (J(await settle()) === was) { await block().click({ position: { x: 3, y: 3 } }); await page.keyboard.press('Control+Z'); await sleep(500); } return { g: await settle(), pressed: await pressed('Fill Page') }; };
   const z1 = off ? await undo() : null; const z2 = off ? await undo() : null;
   check('4 one Ctrl+Z undoes the second press alone: filled and pressed again', off && fills(z1.g) && z1.pressed === 'true', off ? z1 : NO_FILL);
   check('4 a second Ctrl+Z undoes the first press and no more: unpressed, the kept height as it was (not one ArrowDown back)', off && z2.pressed === 'false' && same(z2.g), off ? { before, z2 } : NO_FILL);

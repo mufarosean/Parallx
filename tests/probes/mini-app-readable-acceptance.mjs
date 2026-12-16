@@ -27,7 +27,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright';
-import { screenshot, setToolEnabled } from './scene.mjs';
+import { screenshot, setToolEnabled, openBlockList } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'mini-app-readable-acceptance'));
@@ -161,7 +161,7 @@ async function tap(sel) {
 }
 /** Edit Source, the text replaced by `src` from the clipboard, Done, all with the mouse. */
 async function editSource(src) {
-  await block().getByRole('button', { name: 'Edit Source', exact: true }).click(); await sleep(400);
+  await openBlockList(block()); await block().getByRole('button', { name: 'Edit Source', exact: true }).click(); await sleep(400);
   const area = block().locator('textarea').first(); await area.waitFor(); await area.click();
   await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), src);
   await page.keyboard.press('Control+A'); await page.keyboard.press('Control+V'); await sleep(200);

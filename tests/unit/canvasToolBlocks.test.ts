@@ -251,14 +251,14 @@ describe('a tool block in a page', () => {
     expect(calls.render - calls.dispose).toBe(1);
     expect(dom.querySelector('.canvas-toolblock__title')?.textContent).toBe('Acme (small)');
     expect(dom.querySelector('.canvas-toolblock__body')?.textContent).toBe('size=small');
-    expect([...dom.querySelectorAll('.canvas-toolblock__bar button')].map((b) => b.textContent)).toEqual(['Open Acme', 'Edit…']);
+    expect([...dom.querySelectorAll('.canvas-toolblock__panel button')].map((b) => b.textContent)).toEqual(['Open Acme', 'Edit…']);
   });
 
   it('Edit… shows the tool\'s settings and stores the choice in the page (undoable)', async () => {
     const { reg, calls } = fakeBlock();
     bridge().registerBlock(reg);
     const ed = mount([acmeNode]);
-    ed.view.dom.querySelector<HTMLButtonElement>('.canvas-toolblock__bar > button')!.click();
+    ed.view.dom.querySelector<HTMLButtonElement>('.canvas-toolblock__panel > button')!.click();
     await settle();
     const select = document.querySelector<HTMLSelectElement>('.canvas-live-popover select')!;
     expect([...select.options].map((o) => o.textContent)).toEqual(['Small', 'Large']);
@@ -276,7 +276,7 @@ describe('a tool block in a page', () => {
     const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; ctx.setActions([{ label: 'Open Acme', run: () => ran.push('first') }]); return { update() {} }; } });
     bridge().registerBlock(reg);
     const ed = mount([acmeNode]);
-    const button = (): HTMLElement => [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Open Acme')!;
+    const button = (): HTMLElement => [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === 'Open Acme')!;
     const before = button();
     before.focus();
     ctxOf.setActions([{ label: 'Open Acme', run: () => ran.push('second') }]);
@@ -290,14 +290,17 @@ describe('a tool block in a page', () => {
     expect(ran).toEqual(['third']);
   });
 
-  it('a bar button gives the block the button pressed, so a menu can open from it', () => {
+  it('an action gives the block a button still on screen, so a menu can open from it: the ••• for one in its list, itself for a prominent one', () => {
     const got: unknown[] = [];
-    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctx.setActions([{ label: 'Open Acme', run: (b) => got.push(b) }]); return { update() {} }; } });
+    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctx.setActions([{ label: 'Open Acme', run: (b) => got.push(b) }, { label: 'Done', run: (b) => got.push(b), prominent: true }]); return { update() {} }; } });
     bridge().registerBlock(reg);
     const ed = mount([acmeNode]);
-    const button = [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Open Acme')!;
-    button.click();
-    expect(got).toEqual([button]);
+    const more = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock__more')!;
+    more.click();
+    [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === 'Open Acme')!.click();
+    const done = [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__bar > button')].find((b) => b.textContent === 'Done')!;
+    done.click();
+    expect(got).toEqual([more, done]);
   });
 
   it('a pressed button its block replaces (Save becomes Use Own Copy) hands the keyboard focus to the one now in its place', () => {
@@ -305,7 +308,7 @@ describe('a tool block in a page', () => {
     const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; ctx.setActions([{ label: 'Edit', run: () => {} }, { label: 'Save', run: () => {} }]); return { update() {} }; } });
     bridge().registerBlock(reg);
     const ed = mount([acmeNode]);
-    const button = (label: string): HTMLElement | undefined => [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === label);
+    const button = (label: string): HTMLElement | undefined => [...ed.view.dom.querySelectorAll<HTMLElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === label);
     button('Save')!.focus();
     ctxOf.setActions([{ label: 'Edit', run: () => {} }, { label: 'Use Own Copy', run: () => {} }]);
     expect(document.activeElement).toBe(button('Use Own Copy'));
@@ -318,39 +321,29 @@ describe('a tool block in a page', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('a bar button Tab reaches is scrolled wholly into view, and the row says on which side more buttons are', () => {
-    let ctxOf: any = null;
-    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctxOf = ctx; ctx.setActions([{ label: 'A', run: () => {} }, { label: 'B', run: () => {} }]); return { update() {} }; } });
+  it('the ••• opens the list of what the block can do: named, keyed to it, focus on its first item; Escape and a press elsewhere close it', () => {
+    const { reg } = fakeBlock({ settings: undefined, render(_body, ctx) { ctx.setActions([{ label: 'A', run: () => {} }, { label: 'B', run: () => {} }]); return { update() {} }; } });
     bridge().registerBlock(reg);
     const ed = mount([acmeNode]);
-    const row = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock__actions')!;
-    const b = [...row.querySelectorAll<HTMLElement>('button')].find((x) => x.textContent === 'B')!;
-    const seen: unknown[] = [];
-    b.scrollIntoView = (o?: unknown) => { seen.push(o); };
-    b.focus();
-    expect(seen).toEqual([{ block: 'nearest', inline: 'nearest' }]);
-    // A row 100 px wide holding 300 px of buttons.
-    let left = 0;
-    Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => 300 });
-    Object.defineProperty(row, 'clientWidth', { configurable: true, get: () => 100 });
-    Object.defineProperty(row, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => { left = v; } });
-    ctxOf.setActions([{ label: 'A', run: () => {} }, { label: 'B', run: () => {} }, { label: 'C', run: () => {} }]);
-    expect([row.hasAttribute('data-more-before'), row.hasAttribute('data-more-after')]).toEqual([false, true]);
-    left = 100; row.dispatchEvent(new Event('scroll'));
-    expect([row.hasAttribute('data-more-before'), row.hasAttribute('data-more-after')]).toEqual([true, true]);
-    left = 200; row.dispatchEvent(new Event('scroll'));
-    expect([row.hasAttribute('data-more-before'), row.hasAttribute('data-more-after')]).toEqual([true, false]);
+    const block = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock')!;
+    const more = block.querySelector<HTMLButtonElement>('.canvas-toolblock__more')!;
+    const panel = block.querySelector<HTMLElement>('.canvas-toolblock__panel')!;
+    expect([more.getAttribute('aria-label'), more.getAttribute('aria-expanded'), more.getAttribute('aria-controls') === panel.id, panel.hidden]).toEqual(['Block Actions', 'false', true, true]);
+    more.click();
+    expect([more.getAttribute('aria-expanded'), panel.hidden, block.classList.contains('canvas-toolblock--menu'), document.activeElement?.textContent]).toEqual(['true', false, true, 'A']);
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect([panel.hidden, document.activeElement]).toEqual([true, more]);
+    more.click();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(panel.hidden).toBe(true);
   });
 
-  it('the bar buttons\' focus ring is drawn inside them, where the scrolling row cannot cut it, and a focused row is not faded', () => {
+  it('the ••• shows on hover, on focus, by touch, while pointed at through a frame, and while open; its list\'s focus ring is inside its items', () => {
     const css = readFileSync(resolve(__dirname, '../../src/built-in/canvas/extensions/toolBlock.css'), 'utf8');
-    // The kit's ring is a box-shadow outside the button (px-controls.css), so an outline offset does nothing.
-    expect(css).toMatch(/\.canvas-toolblock__bar \.canvas-live-edit:focus-visible \{ box-shadow: inset 0 0 0 var\(--px-focus-width\) var\(--px-accent\); \}/);
-    // Every fade, one edge or both, is off while a button in the row has focus; the title then gives the row its room.
-    const fades = css.match(/^\.canvas-toolblock__actions\[data-more-[^{]*\{ mask-image/gm) ?? [];
-    expect(fades).toHaveLength(3);
-    for (const f of fades) expect(f).toContain(':not(:focus-within)');
-    expect(css).toMatch(/\.canvas-toolblock__bar:has\(\.canvas-toolblock__actions:focus-within\) \.canvas-toolblock__title \{ min-width: 0; \}/);
+    for (const shown of ['.canvas-toolblock:hover > .canvas-toolblock__bar', '.canvas-toolblock--pointed > .canvas-toolblock__bar', '.canvas-toolblock:focus-within > .canvas-toolblock__bar', '.canvas-toolblock--menu > .canvas-toolblock__bar', '[data-input-modality="touch"] .canvas-toolblock > .canvas-toolblock__bar']) expect(css).toContain(shown);
+    expect(css).toMatch(/\.canvas-toolblock__panel \.canvas-live-edit:focus-visible \{ box-shadow: inset 0 0 0 var\(--px-focus-width\) var\(--px-accent\); \}/);
+    // No fade: a hidden window never advances one, and a list caught mid-fade shows the drawing through it.
+    expect(css).not.toMatch(/\.canvas-toolblock__bar \{[^}]*transition/);
   });
 
   it('a lock put on or taken off while the page is open tells the block, which sees editable change; other edits do not', () => {
@@ -373,7 +366,7 @@ describe('a tool block in a page', () => {
     const ed = mount([acmeNode, { type: 'paragraph' }]);
     const attrs = (): any => (ed.getJSON().content![0] as any).attrs;
     const edge = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock [role="separator"]')!;
-    const button = (label: string): HTMLButtonElement | undefined => [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === label);
+    const button = (label: string): HTMLButtonElement | undefined => [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === label);
     expect([edge.hidden, edge.getAttribute('aria-orientation'), edge.getAttribute('aria-label'), edge.tabIndex]).toEqual([false, 'horizontal', 'Block height', 0]);
     expect([!!button('Fit Content'), button('Full Width')!.getAttribute('aria-pressed')]).toEqual([false, 'false']);
     const press = (k: string) => edge.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
@@ -409,12 +402,12 @@ describe('a tool block in a page', () => {
     const attrs = (): any => (ed.getJSON().content![0] as any).attrs;
     const block = ed.view.dom.querySelector<HTMLElement>('.canvas-toolblock')!;
     const edge = block.querySelector<HTMLElement>('[role="separator"]')!;
-    const button = (label: string): HTMLButtonElement | undefined => [...block.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === label);
+    const button = (label: string): HTMLButtonElement | undefined => [...block.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === label);
     expect(button('Fill Page')!.getAttribute('aria-pressed')).toBe('false');
     button('Fill Page')!.focus();
     button('Fill Page')!.click();
     expect([attrs().fill, attrs().height, attrs().wide]).toEqual([true, 300, false]);
-    expect([button('Fill Page')!.getAttribute('aria-pressed'), document.activeElement === button('Fill Page'), edge.hidden, !!button('Fit Content'), !!button('Full Width')]).toEqual(['true', true, true, false, false]);
+    expect([button('Fill Page')!.getAttribute('aria-pressed'), document.activeElement === block.querySelector('.canvas-toolblock__more'), edge.hidden, !!button('Fit Content'), !!button('Full Width')]).toEqual(['true', true, true, false, false]);
     expect([block.classList.contains('canvas-toolblock--fill'), block.classList.contains('canvas-toolblock--sized'), block.getAttribute('data-fill')]).toEqual([true, true, 'true']);
     // Not laid out here (no pane): the least a filled block is.
     expect(block.querySelector<HTMLElement>('.canvas-toolblock__body')!.style.height).toBe('240px');
@@ -448,7 +441,7 @@ describe('a tool block in a page', () => {
     bridge().registerBlock(reg);
     const ed = mount([acmeNode]);
     ed.setEditable(false, false);
-    const full = (): HTMLButtonElement => [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Full Width')!;
+    const full = (): HTMLButtonElement => [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === 'Full Width')!;
     expect(full().hasAttribute('data-size-action')).toBe(true);
     full().click();
     expect((ed.getJSON().content![0] as any).attrs.wide).toBe(false);
@@ -456,7 +449,7 @@ describe('a tool block in a page', () => {
     full().click();
     expect((ed.getJSON().content![0] as any).attrs.wide).toBe(true);
     // The tool's own button is not one of them.
-    expect([...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Open Acme')!.hasAttribute('data-size-action')).toBe(false);
+    expect([...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === 'Open Acme')!.hasAttribute('data-size-action')).toBe(false);
   });
 
   it('a full-width block watches the pane and the page\'s own column, whose width the page\'s Full Width setting changes', () => {
@@ -470,7 +463,7 @@ describe('a tool block in a page', () => {
       document.body.appendChild(wrapper);
       const ed = new Editor({ element: wrapper, extensions: createEditorExtensions(lowlight, {}), content: { type: 'doc', content: [acmeNode] } });
       editors.push(ed);
-      [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Full Width')!.click();
+      [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === 'Full Width')!.click();
       expect(watched).toContain(wrapper);
       expect(watched).toContain(ed.view.dom);
     } finally { delete (globalThis as any).ResizeObserver; }
@@ -522,7 +515,7 @@ describe('a tool block in a page', () => {
     await settle(50);
     expect(measured).toBeGreaterThan(afterAbove);
     // Released: the page's changes are no longer its business.
-    [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].find((b) => b.textContent === 'Fill Page')!.click();
+    [...ed.view.dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__panel button')].find((b) => b.textContent === 'Fill Page')!.click();
     await settle(50);
     const released = measured;
     ed.commands.insertContentAt(0, { type: 'paragraph', content: [{ type: 'text', text: 'more' }] });
@@ -536,7 +529,7 @@ describe('a tool block in a page', () => {
     const ed = mount([{ ...acmeNode, attrs: { ...acmeNode.attrs, height: 300, wide: true } }]);
     const dom = ed.view.dom;
     expect(dom.querySelector<HTMLElement>('.canvas-toolblock [role="separator"]')!.hidden).toBe(true);
-    expect([...dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__bar button')].filter((b) => !b.hidden).map((b) => b.textContent)).toEqual(['Open Acme']);
+    expect([...dom.querySelectorAll<HTMLButtonElement>('.canvas-toolblock__panel button')].filter((b) => !b.hidden).map((b) => b.textContent)).toEqual(['Open Acme']);
     expect(dom.querySelector('.canvas-toolblock')!.textContent).not.toMatch(/Fit Content|Full Width/);
     expect(dom.querySelector<HTMLElement>('.canvas-toolblock__body')!.style.height).toBe('');
     expect((ed.getJSON().content![0] as any).attrs).toMatchObject({ height: 300, wide: true });
@@ -562,7 +555,7 @@ describe('a tool block in a page', () => {
     const ed = mount([acmeNode, { type: 'paragraph', content: [{ type: 'text', text: 'after' }] }]);
     const dom = ed.view.dom;
     expect(dom.querySelector('.canvas-toolblock__note')?.textContent).toBe(missingToolNote('Acme'));
-    expect(dom.querySelector<HTMLElement>('.canvas-toolblock__bar > button')!.hidden).toBe(true);
+    expect(dom.querySelector<HTMLElement>('.canvas-toolblock__panel > button')!.hidden).toBe(true);
 
     const d = bridge().registerBlock(reg); // the tool is turned on
     expect(calls.render - calls.dispose).toBe(1);
