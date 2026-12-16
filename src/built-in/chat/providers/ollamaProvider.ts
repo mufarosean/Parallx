@@ -984,8 +984,8 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
     }
 
     this._pollTimer = setInterval(() => {
-      // Minimised or hidden: nobody is reading the status; skip the wake-up.
-      if (typeof document !== 'undefined' && document.hidden) return;
+      // Minimised or hidden and connected: skip the wake-up. Not yet connected, keep looking: a routine may need a model.
+      if (typeof document !== 'undefined' && document.hidden && this._lastStatus.available) return;
       this._pollHealth();
     }, interval);
   }

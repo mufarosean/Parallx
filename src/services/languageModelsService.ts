@@ -36,6 +36,9 @@ import type {
 
 /** Storage key for the persisted active model ID. */
 const ACTIVE_MODEL_STORAGE_KEY = 'languageModels.activeModelId';
+/** How long a background run waits for its model when none is known yet (Ollama still starting). */
+const MODEL_WAIT_BACKGROUND_MS = 180_000;
+const MODEL_WAIT_STEP_MS = 5_000;
 
 /**
  * Singleton service managing language model providers.
@@ -400,6 +403,11 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
     // visible chat switches to meanwhile (AGENT_RUNTIME_DESIGN.md §5).
     const runId = options?.engine?.runId;
     const pinned = runId ? this._runModelResolver?.(runId) : undefined;
+    // The model not known yet (the app has just started and Ollama has not
+    // answered): a background run waits for it, a chat asks once more, before
+    // either fails. A routine at 7 a.m. must not fail because it ran first.
+    const known = (): boolean => { const id = pinned || this._activeModelId; return !!id && this._modelToProvider.has(id); };
+    if (!known()) await this._awaitModels(runId ? MODEL_WAIT_BACKGROUND_MS : 0, known, signal);
     // A run set to a model that is not installed fails and says why; it used
     // to run on whatever model the chat had, without a word.
     if (pinned && !this._modelToProvider.has(pinned)) {
@@ -564,6 +572,20 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
 
   // ── Internal ──
 
+  /** Ask the providers again, and keep asking every few seconds until `ready`, `waitMs` is up or `signal` aborts. */
+  /** Whether the last listing lacked a provider's answer (Ollama still starting, or no provider yet). */
+  private _unanswered = true;
+
+  private async _awaitModels(waitMs: number, ready: () => boolean, signal?: AbortSignal): Promise<void> {
+    const end = Date.now() + waitMs;
+    for (;;) {
+      if (this._providers.size) await this._refreshModels();
+      // Every provider has answered: what is missing is not installed, and waiting will not bring it.
+      if (ready() || !this._unanswered || Date.now() >= end || signal?.aborted) return;
+      await new Promise((r) => setTimeout(r, MODEL_WAIT_STEP_MS));
+    }
+  }
+
   private async _refreshModels(): Promise<void> {
     // Build the new list aside and swap it in at the end. Clearing the live
     // map first left it empty across the awaits below: a chat or background
@@ -571,6 +593,7 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
     // run could be switched to another model.
     const allModels: ILanguageModelInfo[] = [];
     const modelToProvider = new Map<string, string>();
+    let unanswered = false;
 
     for (const [providerId, provider] of this._providers) {
       try {
@@ -583,6 +606,7 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
         // A provider that fails to list this time keeps what it listed last
         // time: one dropped request must not make its models (and the active
         // model) vanish.
+        unanswered = true;
         console.warn(`[LanguageModelsService] Failed to list models from provider '${providerId}'; keeping its previous list.`);
         for (const model of this._cachedModels) {
           if (this._modelToProvider.get(model.id) === providerId) {
@@ -595,6 +619,7 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
 
     this._modelToProvider = modelToProvider;
     this._cachedModels = allModels;
+    this._unanswered = unanswered || this._providers.size === 0;
 
     // ── Active model fallback chain ──
     // 1. Keep current active model if it's still available
@@ -622,11 +647,13 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
       this._activeModelId = chatModel?.id ?? allModels[0].id;
       this._persistActiveModel();
       this._probeActiveModel(this._activeModelId);
-    } else {
+    } else if (!unanswered) {
       // No models available — clear
       this._activeModelId = undefined;
       this._persistActiveModel();
     }
+    // A provider that has not answered yet (Ollama still starting) leaves the
+    // chosen model as it is: it is not forgotten, and comes back when it answers.
 
     this._onDidChangeModels.fire();
   }
