@@ -32,7 +32,7 @@ import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js'; import { createFloatWatch } from './float-watch.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
-import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
+import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel, pageTabMenu } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
@@ -378,6 +378,10 @@ function endUnmountedPage(id, page) {
   if (!page.private) Tabs.recall(id).then((row) => { if (row && isWebUrl(row.url)) { _closedTabs.push({ tabId: id, url: row.url, title: page.title }); if (_closedTabs.length > 25) _closedTabs.shift(); } }).catch(() => {});
   V('destroy', id).catch(() => {});
   if (page.private && !privateEditorsOpen()) { forgetPrivateZoom(); const b = bridge(); if (b) b.clearData('private').catch(() => {}); }
+}
+function onTabMenu(id, at) { // over the page in front, which the menu would otherwise fall behind
+  const front = _panes.get(_pages.active); const urlOf = (x) => { const p = _panes.get(x); return p ? p.url : _pendingUrls.get(x) || ''; };
+  void showMenu(at, pageTabMenu({ model: _pages, id, openTab, urlOf, reload: (x) => { const p = _panes.get(x); if (p) p.reload(); }, copy: (t) => navigator.clipboard.writeText(t).catch(() => {}), close: closePage, reopen: reopenClosedTab, canReopen: () => _closedTabs.length > 0 }), front && front.menuOver ? front.menuOver(false, 'Tab') : {});
 }
 function addStartPage() { const fresh = newTabId(); _pendingUrls.set(fresh, homepage()); _pages.add({ id: fresh, title: INTERNAL_TITLES[homepage()] || 'New Tab' }); }
 /** A Browser page's pane, mounted by the Browser's editor into el. */
@@ -1237,7 +1241,7 @@ function createPagePane(container, input, opts = {}) {
   }
 
   // ── Pane API for commands, tools and bridge events ──
-  pane.navigate = navigate;
+  pane.navigate = navigate; pane.menuOver = menuOver;
   pane.focusAddress = () => { address.focus(); address.select(); };
   pane.openFind = openFind;
   pane.reload = reload;
@@ -1865,13 +1869,9 @@ function registerCommands(api, context) {
   // A tab by its id: a Browser page, or an assistant tab's editor. Without one, the page in front.
   const agentInFront = () => { try { return (api.editors.openEditors || []).some((d) => d.isActive && String(d.id).includes(`:${EDITOR_TYPE}:agent:`)); } catch { return false; } };
   reg('browser.showTab', (id) => { if (typeof id === 'string' && !showPage(id)) api.editors.focusEditor(id); });
-  reg('browser.closeTab', (id) => {
-    if (typeof id === 'string') { if (!closePage(id)) api.editors.closeEditor(id); return; }
-    if (agentInFront()) { void api.commands.executeCommand('workbench.action.closeActiveEditor'); return; }
-    if (_pages.active) closePage(_pages.active);
-  });
+  reg('browser.closeTab', (id) => { if (typeof id === 'string') { if (!closePage(id)) api.editors.closeEditor(id); } else if (agentInFront()) void api.commands.executeCommand('workbench.action.closeActiveEditor'); else if (_pages.active) closePage(_pages.active); });
   const step = (n, fallback) => { if (agentInFront()) { void api.commands.executeCommand(fallback); return; } const id = _pages.neighbour(n); if (id) showPage(id); };
-  reg('browser.nextTab', () => step(1, 'workbench.action.nextEditor'));
+  reg('browser.nextTab', () => step(1, 'workbench.action.nextEditor')); for (const [c, n] of [['browser.moveTabLeft', -1], ['browser.moveTabRight', 1]]) reg(c, () => { if (_pages.active) _pages.move(_pages.active, _pages.indexOf(_pages.active) + n); });
   reg('browser.previousTab', () => step(-1, 'workbench.action.previousEditor'));
   reg('browser.toggleBookmarksBar', () => setBookmarksBar(!showBookmarksBar()));
   reg('browser.toggleReader', () => withActive((p) => p.toggleReader()));
@@ -1994,7 +1994,7 @@ export async function activate(api, context) {
     ribbon: false,
     createEditorPane(container, input) {
       const id = (input && (input.instanceId || input.id)) || '';
-      if (id === HOST_ID) { injectStyles(); return createBrowserEditor(container, input, { api, model: _pages, addStartPage, mountPage }); }
+      if (id === HOST_ID) { injectStyles(); return createBrowserEditor(container, input, { api, model: _pages, addStartPage, mountPage, onTabMenu }); }
       if (id.startsWith('agent:')) return createPagePane(container, input, { agent: true });
       return adoptOldPageTab(input, { api, model: _pages, hostId: HOST_ID, showBrowser });
     },

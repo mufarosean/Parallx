@@ -438,3 +438,10 @@ page, which was never moved.
     row now fail by design.
   - Not done: page tabs cannot be dragged to reorder or moved to another
     window.
+  - Added the same day ("they should behave like a normal browser"): a page
+    tab's right-click menu (New Tab to the Right, Reload, Duplicate, Copy
+    Address, Move Left/Right, Close, Close Other Tabs, Close Tabs to the
+    Right, Reopen Closed Tab), drawn above the page; dragging a tab along
+    the row by mouse, pen or finger; Ctrl+Shift+PageUp/PageDown move the
+    tab in front. Checked in the same probe (26 checks) and the keyboard
+    audit (0). Still not done: dragging a page out to its own window.

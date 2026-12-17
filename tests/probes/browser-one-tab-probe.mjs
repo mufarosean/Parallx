@@ -109,6 +109,29 @@ try {
   await sleep(1200);
   s = await state();
   check(s.pageTabs.length === 4 && s.pageTabs[3].active, 'the row\'s + opens a new page at the end', s.pageTabs);
+  // Drag the first page tab to the end, with the mouse.
+  const ids = async () => page.evaluate(() => [...document.querySelectorAll('.br-ptab')].map((r) => r.dataset.id));
+  const before = await ids();
+  const b0 = await page.locator('.br-ptab').nth(0).boundingBox(); const bl = await page.locator('.br-ptab').nth(3).boundingBox();
+  await page.mouse.move(b0.x + 30, b0.y + b0.height / 2); await page.mouse.down();
+  for (let x = b0.x + 30; x <= bl.x + bl.width - 10; x += 20) { await page.mouse.move(x, b0.y + b0.height / 2); await sleep(20); }
+  await page.mouse.up(); await sleep(500);
+  let after = await ids();
+  check(after[3] === before[0] && after.length === 4, 'dragging a page tab moves it along the row', { before, after });
+  check(await page.evaluate(() => document.querySelector('.br-ptab.is-active')?.dataset.id) === before[0], 'the dragged tab is the one in front', null);
+  // Move Left from the keyboard command.
+  await run('browser.moveTabLeft'); await sleep(300);
+  after = await ids();
+  check(after[2] === before[0], 'Move Tab Left moves the page in front one place left', after);
+  // Right-click: the tab's menu.
+  const b2 = await page.locator('.br-ptab').nth(1).boundingBox();
+  await page.mouse.click(b2.x + 30, b2.y + b2.height / 2, { button: 'right' }); await sleep(800);
+  const menuText = await page.evaluate(() => [...document.querySelectorAll('[role="menu"], .context-menu, .px-context-menu')].map((m) => m.textContent).join(' | '));
+  // The menu may be drawn above the page in its own layer: read every web contents for it.
+  const layer = await app.evaluate(async ({ webContents }) => { for (const wc of webContents.getAllWebContents()) { try { const t = await wc.executeJavaScript('document.body ? document.body.innerText : ""', true); if (/Close Other Tabs/.test(t) && /Move Left/.test(t)) return t.replace(/\s+/g, ' ').slice(0, 200); } catch { /* not readable */ } } return null; });
+  check(/Close Other Tabs/.test(menuText || '') || !!layer, 'right-clicking a page tab opens its menu', menuText || layer);
+  await shot({ path: path.join(shots, 'tab-menu.png') });
+  await page.keyboard.press('Escape'); await sleep(300);
   // A document beside it: its group has no +.
   await run('file.openFile', path.join(workspace, 'note.md'));
   await sleep(1500);

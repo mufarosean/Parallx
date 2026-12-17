@@ -30,6 +30,8 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `browser.findPrevious` | Find Previous | browser | Browser |  |  |
 | `browser.focusAddress` | Focus Address Bar | browser | Browser |  |  |
 | `browser.forward` | Forward | browser | Browser |  |  |
+| `browser.moveTabLeft` | Move Tab Left | browser | Browser |  |  |
+| `browser.moveTabRight` | Move Tab Right | browser | Browser |  |  |
 | `browser.newPrivateTab` | New Private Tab | browser | Browser |  |  |
 | `browser.newTab` | New Tab | browser | Browser |  |  |
 | `browser.nextTab` | Next Tab | browser | Browser |  |  |

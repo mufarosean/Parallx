@@ -64,6 +64,9 @@ export function createPageModel(store) {
     activate(id) { if (indexOf(id) < 0 || active === id) return; active = id; changed(); },
     /** The page `step` places from the one in front, wrapping round (Ctrl+Tab). */
     neighbour(step) { const i = indexOf(active); if (i < 0 || pages.length < 2) return null; return pages[(i + step + pages.length) % pages.length].id; },
+    /** Move a page to index `to` (a drag, or Move Left/Right). */
+    move(id, to) { const i = indexOf(id); const j = Math.max(0, Math.min(pages.length - 1, to)); if (i < 0 || i === j) return; const [p] = pages.splice(i, 1); pages.splice(j, 0, p); changed(); },
+    indexOf,
     setTitle(id, title) { const p = pages[indexOf(id)]; if (!p || p.title === title) return; p.title = title; changed(!p.private); },
     /** Every page goes: the Browser's editor tab was closed. */
     clear() { if (!pages.length) return; pages = []; active = null; changed(); },
@@ -75,7 +78,7 @@ export function createPageModel(store) {
 
 /**
  * Draw the Browser's editor: the row of page tabs, then the page in front.
- * deps: { api, model, mountPage(id, container) → { dispose() } }.
+ * deps: { api, model, mountPage(id, container) → { dispose() }, onTabMenu(id, at) }.
  * Pages are mounted when first brought to the front and stay mounted while
  * the editor is; a page not mounted keeps its live page in the main process.
  */
@@ -93,6 +96,29 @@ export function createPageHost(container, deps) {
   // A middle click closes a page, as in every browser.
   const onAux = (e) => { if (e.button !== 1) return; const r = e.target instanceof Element ? e.target.closest('.br-ptab') : null; if (r && r.dataset.id) { e.preventDefault(); void api.commands.executeCommand('browser.closeTab', r.dataset.id); } };
   list.addEventListener('auxclick', onAux);
+  // Right-click (or the menu key, Shift+F10): the tab's menu.
+  const onMenu = (e) => { const r = e.target instanceof Element ? e.target.closest('.br-ptab') : null; if (!r || !r.dataset.id || !deps.onTabMenu) return; e.preventDefault(); const b = r.getBoundingClientRect(); const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: b.left + 8, y: b.bottom }; deps.onTabMenu(r.dataset.id, at); };
+  list.addEventListener('contextmenu', onMenu);
+  // Drag a tab along the row to move it, by mouse, pen or finger; the keyboard has Move Left and Right.
+  const drags = [];
+  function watchDrag(r) {
+    drags.push(ui.onDragPress(r, (e) => {
+      if (e.button !== 0 || (e.target instanceof Element && e.target.closest('.br-ptab-close'))) return;
+      const id = r.dataset.id; const x0 = e.clientX; let moving = false;
+      const move = (m) => {
+        if (!moving && Math.abs(m.clientX - x0) < 5) return;
+        if (!moving) { moving = true; root.classList.add('is-dragging'); model.activate(id); }
+        // Its place: how many of the other tabs have their middle left of the pointer.
+        const to = [...list.children].filter((t) => t.dataset.id !== id && (() => { const b = t.getBoundingClientRect(); return b.left + b.width / 2 < m.clientX; })()).length;
+        model.move(id, to);
+      };
+      const up = () => {
+        document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', up, true);
+        setTimeout(() => root.classList.remove('is-dragging'), 0); // until the release's click has gone by: it lands on the row, not a tab
+      };
+      document.addEventListener('pointermove', move, true); document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
+    }, { pointerEvents: true }));
+  }
 
   function drawRow() {
     const shape = JSON.stringify(model.pages.map((p) => [p.id, p.title, p.private, p.id === model.active]));
@@ -103,6 +129,7 @@ export function createPageHost(container, deps) {
       const hadAt = hadRow ? [...list.children].indexOf(hadRow) : -1;
       const hadClose = !!had && had.classList.contains('br-ptab-close');
       list.replaceChildren();
+      for (const d of drags.splice(0)) d.dispose();
       for (const p of model.pages) {
         const name = p.title || 'New Tab';
         const r = ui.createBlock(list, 'div', { className: 'br-ptab', attrs: { role: 'listitem', 'data-id': p.id } });
@@ -113,6 +140,7 @@ export function createPageHost(container, deps) {
         btn.classList.add('br-ptab-open');
         if (on) btn.setAttribute('aria-current', 'page');
         ui.createIconButton(r, { id: null, icon: 'x', title: `Close ${name}`, size: 'sm', command: 'browser.closeTab', args: [p.id] }).classList.add('br-ptab-close');
+        watchDrag(r);
       }
       if (had) {
         const rows = [...list.children];
@@ -157,7 +185,7 @@ export function createPageHost(container, deps) {
     activeElement: () => { const m = mounted.get(model.active); return m ? m.el : null; },
     dispose() {
       sub.dispose(); unwatch();
-      list.removeEventListener('auxclick', onAux);
+      list.removeEventListener('auxclick', onAux); list.removeEventListener('contextmenu', onMenu); for (const d of drags.splice(0)) d.dispose();
       for (const m of mounted.values()) { try { m.handle.dispose(); if (m.surface) m.surface.dispose(); } catch { /* ignore */ } }
       mounted.clear();
       root.remove();
@@ -167,13 +195,13 @@ export function createPageHost(container, deps) {
 
 /**
  * The Browser's editor: its row of pages, and the page in front under it.
- * d: { api, model, mountPage(id, el), addStartPage() }.
+ * d: { api, model, mountPage(id, el), addStartPage(), onTabMenu(id, at) }.
  */
 export function createBrowserEditor(container, input, d) {
   const { api, model } = d;
   const editorId = input && input.id;
   if (!model.pages.length) d.addStartPage();
-  const host = createPageHost(container, { api, model, mountPage: d.mountPage });
+  const host = createPageHost(container, { api, model, mountPage: d.mountPage, onTabMenu: d.onTabMenu });
   // The editor tab says Browser, with how many pages it holds when more than one.
   let named = '';
   const name = () => { const n = model.pages.length; const label = n > 1 ? `Browser (${n})` : 'Browser'; if (label !== named) { named = label; nameBrowserTab(api, editorId, label); } };
@@ -215,6 +243,32 @@ export function adoptOldPageTabs(api, d) {
   void d.showBrowser();
 }
 
+/**
+ * A page tab's right-click menu, as browsers have it. d: { model, id,
+ * openTab(url?, { after }), reload(id), urlOf(id), copy(text), close(id),
+ * reopen(), canReopen() }. Rows: { label, handler, disabled, separator }.
+ */
+export function pageTabMenu(d) {
+  const { model, id } = d;
+  const at = model.indexOf(id); const n = model.pages.length; const page = model.get(id) || {};
+  const closeAll = (ids) => { for (const x of ids) d.close(x); };
+  return [
+    { label: 'New Tab to the Right', handler: () => d.openTab(undefined, { after: id, private: page.private }) },
+    { separator: true },
+    { label: 'Reload', handler: () => d.reload(id) },
+    { label: 'Duplicate', handler: () => d.openTab(d.urlOf(id), { after: id, private: page.private }) },
+    { label: 'Copy Address', handler: () => d.copy(d.urlOf(id)), disabled: !/^https?:/i.test(d.urlOf(id) || '') },
+    { separator: true },
+    { label: 'Move Left', handler: () => model.move(id, at - 1), disabled: at <= 0 },
+    { label: 'Move Right', handler: () => model.move(id, at + 1), disabled: at >= n - 1 },
+    { separator: true },
+    { label: 'Close', handler: () => d.close(id) },
+    { label: 'Close Other Tabs', handler: () => closeAll(model.pages.filter((p) => p.id !== id).map((p) => p.id)), disabled: n <= 1 },
+    { label: 'Close Tabs to the Right', handler: () => closeAll(model.pages.slice(at + 1).map((p) => p.id)), disabled: at >= n - 1 },
+    { label: 'Reopen Closed Tab', handler: () => d.reopen(), disabled: !d.canReopen() },
+  ];
+}
+
 export const PAGE_TABS_CSS = `
 .br-host { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--px-bg); }
 .br-ptabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 6px 0; flex: none; background: var(--px-bg); min-width: 0; }
@@ -230,6 +284,9 @@ export const PAGE_TABS_CSS = `
 .br-ptab-close { position: absolute; right: 4px; top: 0; bottom: 0; margin: auto 0; opacity: 0; } /* centred without transform: the kit's press style owns transform while held */
 .br-ptab:hover .br-ptab-close, .br-ptab:focus-within .br-ptab-close, [data-input-modality="touch"] .br-ptab-close { opacity: 1; }
 .br-ptab .br-sound { margin-right: 22px; }
+.br-host.is-dragging .br-ptab { cursor: grabbing; }
+.br-host.is-dragging .br-ptab > * { pointer-events: none; }
+.br-host.is-dragging .br-ptab.is-active { box-shadow: var(--px-shadow-sm, none); }
 .br-ptabs-new { flex: none; align-self: center; margin-bottom: 1px; }
 .br-host-body { position: relative; flex: 1; min-height: 0; }
 .br-host-page { position: absolute; inset: 0; display: flex; flex-direction: column; }
