@@ -11,7 +11,6 @@
 import { brSlug } from './dom.js';
 import { hostOf } from './address.js';
 
-const EDITOR_TYPE = 'browser.page';
 const MAX_TILES = 8;
 const _state = new Map(); // tab id → { icon, loading, audible, url }
 const _hostIcons = new Map(); // host → icon, kept while the app runs
@@ -36,6 +35,9 @@ export function noteTabEvent(ev) {
   notify();
 }
 
+/** Run fn whenever a page's loading, icon or sound changes. Returns the undo. */
+export function watchTabState(fn) { _listeners.add(fn); return () => _listeners.delete(fn); }
+
 /** The Browser stops: forget every tab's icon and state. */
 export function resetTabList() { _state.clear(); _hostIcons.clear(); _listeners.clear(); _inputs.clear(); }
 
@@ -57,13 +59,8 @@ function tabIconHtml(s) {
 /** The icon seen for a site this run, if any. */
 export function siteIconOf(url) { return _hostIcons.get(hostOf(url)) || ''; }
 
-const tabIdOf = (editorId) => { const i = editorId.indexOf(`:${EDITOR_TYPE}:`); return i < 0 ? editorId : editorId.slice(i + EDITOR_TYPE.length + 2); };
-
-/** Show or close a tab by its editor id: the rows' commands. */
-export function registerTabCommands(api, context) {
-  context.subscriptions.push(api.commands.registerCommand('browser.showTab', (id) => { if (typeof id === 'string') api.editors.focusEditor(id); }));
-  context.subscriptions.push(api.commands.registerCommand('browser.closeTab', (id) => { if (typeof id === 'string') api.editors.closeEditor(id); }));
-}
+/** What the list knows of a page: loading, its site's icon, sound. */
+export function tabStateOf(tabId) { return _state.get(tabId) || {}; }
 
 /** A site's mark: its icon when one was seen, else its first letter. */
 function mark(ui, parent, icon, name, className) {
@@ -73,9 +70,20 @@ function mark(ui, parent, icon, name, className) {
   return box;
 }
 
+/** What a tab's button shows of its page's state, updated in place (the button, and keyboard focus on it, stay). */
+export function paintTabButton(ui, btn, s, name) {
+  if (!btn) return;
+  for (const old of btn.querySelectorAll('.br-fav, .br-spin, .br-sound')) old.remove();
+  const globe = btn.querySelector(':scope > .svg-icon'); if (globe) globe.style.display = s.loading || s.icon ? 'none' : ''; // the site's own mark replaces the globe
+  if (s.loading) ui.createBlock(btn, 'span', { className: 'br-spin', attrs: { role: 'img', 'aria-label': 'Loading' } });
+  else if (s.icon) mark(ui, btn, s.icon, name, 'br-fav');
+  if (s.audible) ui.createBlock(btn, 'span', { className: 'br-sound', attrs: { role: 'img', 'aria-label': 'Playing sound' } });
+}
+
 /**
  * The tab list, drawn into `parent`. deps: { api, listBookmarks } where
- * listBookmarks() resolves to [{ url, title }]. Returns { refresh, dispose }.
+ * listBookmarks() resolves to [{ url, title }] and listTabs() returns the
+ * open tabs, [{ id, name, active }]. Returns { refresh, dispose }.
  */
 export function createTabList(parent, deps) {
   const { api } = deps;
@@ -94,23 +102,14 @@ export function createTabList(parent, deps) {
   let drawnRows = '';
   let drawnTiles = '';
 
-  /** What a row shows of its tab's state, updated in place (the button, and keyboard focus on it, stay). */
-  function paint(btn, s, name) {
-    for (const old of btn.querySelectorAll('.br-fav, .br-spin, .br-sound')) old.remove();
-    const globe = btn.querySelector(':scope > .svg-icon'); if (globe) globe.style.display = s.loading || s.icon ? 'none' : ''; // the site's own mark replaces the globe
-    if (s.loading) ui.createBlock(btn, 'span', { className: 'br-spin', attrs: { role: 'img', 'aria-label': 'Loading' } });
-    else if (s.icon) mark(ui, btn, s.icon, name, 'br-fav');
-    if (s.audible) ui.createBlock(btn, 'span', { className: 'br-sound', attrs: { role: 'img', 'aria-label': 'Playing sound' } });
-  }
-
   async function draw() {
     frame = 0;
-    const open = (api.editors.openEditors || []).filter((d) => d.typeId === EDITOR_TYPE);
-    const current = open.find((d) => d.isActive) || open.find((d) => d.isShowing);
+    const open = deps.listTabs();
+    const current = open.find((d) => d.active);
     let bms = [];
     try { bms = (await deps.listBookmarks()).slice(0, MAX_TILES); } catch { bms = []; }
     // Rows are rebuilt only when the tabs themselves change; a page loading, its icon or sound only repaints its row.
-    const rowShape = JSON.stringify(open.map((d) => [d.id, d.groupId, d.name, d === current]));
+    const rowShape = JSON.stringify(open.map((d) => [d.id, d.name, d === current]));
     if (rowShape !== drawnRows) {
       drawnRows = rowShape;
       const had = list.contains(document.activeElement) ? document.activeElement : null;
@@ -119,9 +118,9 @@ export function createTabList(parent, deps) {
       const hadClose = !!had && had.classList.contains('br-tabrow-close');
       list.replaceChildren();
       for (const d of open) {
-        const row = ui.createBlock(list, 'div', { className: 'br-tabrow', attrs: { role: 'listitem', 'data-id': d.id, 'data-group': String(d.groupId) } });
+        const row = ui.createBlock(list, 'div', { className: 'br-tabrow', attrs: { role: 'listitem', 'data-id': d.id } });
         row.classList.toggle('is-active', d === current);
-        const btn = ui.createButton(row, { id: null, label: d.name || 'New Tab', icon: 'globe', size: 'sm', kind: 'ghost', title: d.description || d.name, command: 'browser.showTab', args: [d.id] });
+        const btn = ui.createButton(row, { id: null, label: d.name || 'New Tab', icon: 'globe', size: 'sm', kind: 'ghost', title: d.name, command: 'browser.showTab', args: [d.id] });
         btn.classList.add('br-tabrow-open');
         if (d === current) btn.setAttribute('aria-current', 'page');
         ui.createIconButton(row, { id: null, icon: 'x', title: `Close ${d.name || 'Tab'}`, size: 'sm', command: 'browser.closeTab', args: [d.id] }).classList.add('br-tabrow-close');
@@ -129,7 +128,7 @@ export function createTabList(parent, deps) {
       if (had) {
         // The same control of the same row; when that row closed, its neighbour's; with none left, New Tab.
         const rowsNow = [...list.children];
-        const same = hadRow && rowsNow.find((r) => r.dataset.id === hadRow.dataset.id && r.dataset.group === hadRow.dataset.group);
+        const same = hadRow && rowsNow.find((r) => r.dataset.id === hadRow.dataset.id);
         const row = same || rowsNow[Math.min(hadAt, rowsNow.length - 1)];
         const target = row ? row.querySelector(hadClose ? '.br-tabrow-close' : '.br-tabrow-open') : foot.querySelector('button');
         if (target) target.focus();
@@ -137,11 +136,11 @@ export function createTabList(parent, deps) {
     }
     for (const row of list.children) {
       const d = open.find((x) => x.id === row.dataset.id);
-      const s = _state.get(tabIdOf(row.dataset.id)) || {};
+      const s = _state.get(row.dataset.id) || {};
       const key = JSON.stringify([s.loading, s.icon, s.audible]);
       if (row.dataset.painted === key) continue;
       row.dataset.painted = key;
-      paint(row.querySelector('.br-tabrow-open'), s, d ? d.name : '');
+      paintTabButton(ui, row.querySelector('.br-tabrow-open'), s, d ? d.name : '');
     }
     const tileShape = JSON.stringify(bms.map((b) => [b.url, b.title, siteIconOf(b.url)]));
     if (tileShape === drawnTiles) return;

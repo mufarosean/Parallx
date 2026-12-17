@@ -1,0 +1,241 @@
+// page-tabs.js — the Browser is one editor tab; its pages are tabs inside it.
+//
+// The owner's pick: the Browser opens as ONE editor tab, and its pages sit in their
+// own row inside it, under the editor tabs and above the address bar, with
+// their own +, so no group's editor tab row carries a + of the Browser's.
+// Closing the last page leaves the Browser open on a new start page (his
+// rule); closing the Browser's editor tab closes its pages.
+//
+// This file holds the list of pages (the model) and draws the row. The
+// pages themselves are main.js's page panes, one per page, mounted into the
+// body here; only the page in front is shown.
+
+import { paintTabButton, tabStateOf, watchTabState } from './tab-list.js';
+import { nameBrowserTab } from './tab-title.js';
+
+const STORE_KEY = 'browser.pageTabs';
+
+/**
+ * The Browser's pages, in order, and which is in front. store is a Memento
+ * (the tool's workspaceState): the list outlives the app; private pages are
+ * never written to it.
+ */
+export function createPageModel(store) {
+  let pages = [];
+  let active = null;
+  const listeners = new Set();
+  try {
+    const saved = store && store.get(STORE_KEY);
+    if (saved && Array.isArray(saved.pages)) {
+      pages = saved.pages.filter((p) => p && typeof p.id === 'string').map((p) => ({ id: p.id, title: String(p.title || ''), private: false }));
+      active = pages.some((p) => p.id === saved.active) ? saved.active : (pages[0] ? pages[0].id : null);
+    }
+  } catch { /* a fresh list */ }
+  const save = () => {
+    if (!store) return;
+    const kept = pages.filter((p) => !p.private);
+    try { void store.update(STORE_KEY, { pages: kept.map((p) => ({ id: p.id, title: p.title })), active: kept.some((p) => p.id === active) ? active : null }); } catch { /* not saved */ }
+  };
+  const changed = (persist = true) => { if (persist) save(); for (const fn of [...listeners]) { try { fn(); } catch { /* ignore */ } } };
+  const indexOf = (id) => pages.findIndex((p) => p.id === id);
+  return {
+    get pages() { return pages; },
+    get active() { return active; },
+    has: (id) => indexOf(id) >= 0,
+    get: (id) => pages[indexOf(id)] || null,
+    hasPrivate: () => pages.some((p) => p.private),
+    /** Add a page at the end (or right after `after`) and, unless told not to, bring it to the front. */
+    add(page, opts = {}) {
+      if (indexOf(page.id) >= 0) { if (opts.activate !== false) this.activate(page.id); return; }
+      const p = { id: page.id, title: page.title || 'New Tab', private: !!page.private };
+      const at = opts.after ? indexOf(opts.after) : -1;
+      if (at >= 0) pages.splice(at + 1, 0, p); else pages.push(p);
+      if (opts.activate !== false || !active) active = p.id;
+      changed();
+    },
+    /** Take a page out; the one in front moves to its right-hand neighbour, else its left. */
+    remove(id) {
+      const i = indexOf(id);
+      if (i < 0) return;
+      pages.splice(i, 1);
+      if (active === id) active = pages.length ? pages[Math.min(i, pages.length - 1)].id : null;
+      changed();
+    },
+    activate(id) { if (indexOf(id) < 0 || active === id) return; active = id; changed(); },
+    /** The page `step` places from the one in front, wrapping round (Ctrl+Tab). */
+    neighbour(step) { const i = indexOf(active); if (i < 0 || pages.length < 2) return null; return pages[(i + step + pages.length) % pages.length].id; },
+    setTitle(id, title) { const p = pages[indexOf(id)]; if (!p || p.title === title) return; p.title = title; changed(!p.private); },
+    /** Every page goes: the Browser's editor tab was closed. */
+    clear() { if (!pages.length) return; pages = []; active = null; changed(); },
+    onChange(fn) { listeners.add(fn); return { dispose: () => listeners.delete(fn) }; },
+    /** A page's loading, icon or sound changed: redraw, nothing to save. */
+    poke() { changed(false); },
+  };
+}
+
+/**
+ * Draw the Browser's editor: the row of page tabs, then the page in front.
+ * deps: { api, model, mountPage(id, container) → { dispose() } }.
+ * Pages are mounted when first brought to the front and stay mounted while
+ * the editor is; a page not mounted keeps its live page in the main process.
+ */
+export function createPageHost(container, deps) {
+  const { api, model } = deps;
+  const ui = api.ui;
+  const root = ui.createBlock(container, 'div', { className: 'br-host' });
+  const row = ui.createBlock(root, 'div', { className: 'br-ptabs', attrs: { role: 'list', 'aria-label': 'Browser tabs' } });
+  const list = ui.createBlock(row, 'div', { className: 'br-ptabs-list' });
+  ui.createIconButton(row, { id: 'browser.pageTabs.new', icon: 'plus', title: 'New Tab (Ctrl+T)', size: 'sm', command: 'browser.newTab' }).classList.add('br-ptabs-new');
+  const body = ui.createBlock(root, 'div', { className: 'br-host-body' });
+  const mounted = new Map(); // page id → { el, handle }
+  let drawnShape = '';
+
+  // A middle click closes a page, as in every browser.
+  const onAux = (e) => { if (e.button !== 1) return; const r = e.target instanceof Element ? e.target.closest('.br-ptab') : null; if (r && r.dataset.id) { e.preventDefault(); void api.commands.executeCommand('browser.closeTab', r.dataset.id); } };
+  list.addEventListener('auxclick', onAux);
+
+  function drawRow() {
+    const shape = JSON.stringify(model.pages.map((p) => [p.id, p.title, p.private, p.id === model.active]));
+    if (shape !== drawnShape) {
+      drawnShape = shape;
+      const had = list.contains(document.activeElement) ? document.activeElement : null;
+      const hadRow = had && had.closest('.br-ptab');
+      const hadAt = hadRow ? [...list.children].indexOf(hadRow) : -1;
+      const hadClose = !!had && had.classList.contains('br-ptab-close');
+      list.replaceChildren();
+      for (const p of model.pages) {
+        const name = p.title || 'New Tab';
+        const r = ui.createBlock(list, 'div', { className: 'br-ptab', attrs: { role: 'listitem', 'data-id': p.id } });
+        const on = p.id === model.active;
+        r.classList.toggle('is-active', on);
+        r.classList.toggle('is-private', p.private);
+        const btn = ui.createButton(r, { id: null, label: name, icon: p.private ? 'eye-closed' : 'globe', size: 'sm', kind: 'ghost', title: p.private ? `Private: ${name}` : name, command: 'browser.showTab', args: [p.id] });
+        btn.classList.add('br-ptab-open');
+        if (on) btn.setAttribute('aria-current', 'page');
+        ui.createIconButton(r, { id: null, icon: 'x', title: `Close ${name}`, size: 'sm', command: 'browser.closeTab', args: [p.id] }).classList.add('br-ptab-close');
+      }
+      if (had) {
+        const rows = [...list.children];
+        const same = hadRow && rows.find((x) => x.dataset.id === hadRow.dataset.id);
+        const r = same || rows[Math.min(hadAt, rows.length - 1)];
+        const target = r ? r.querySelector(hadClose ? '.br-ptab-close' : '.br-ptab-open') : null;
+        if (target) target.focus();
+      }
+    }
+    for (const r of list.children) {
+      const p = model.get(r.dataset.id);
+      if (!p || p.private) continue; // a private page shows its mask, never a site's mark
+      const s = tabStateOf(p.id);
+      const key = JSON.stringify([s.loading, s.icon, s.audible]);
+      if (r.dataset.painted === key) continue;
+      r.dataset.painted = key;
+      paintTabButton(ui, r.querySelector('.br-ptab-open'), s, p.title);
+    }
+  }
+
+  function showActive() {
+    const id = model.active;
+    for (const [pid, m] of mounted) {
+      if (!model.has(pid)) { m.handle.dispose(); if (m.surface) m.surface.dispose(); m.el.remove(); mounted.delete(pid); continue; }
+      m.el.hidden = pid !== id;
+    }
+    if (id && !mounted.has(id)) {
+      const el = ui.createBlock(body, 'div', { className: 'br-host-page' });
+      // Each page is its own region of the scene: its toolbar's controls repeat once per page.
+      const surface = ui.createSurface ? ui.createSurface(el, { id: 'browser.tab', owner: 'browser', label: (model.get(id) || {}).title || 'New Tab', instance: id }) : null;
+      mounted.set(id, { el, surface, handle: deps.mountPage(id, el) });
+    }
+    if (id) { const a = list.querySelector('.br-ptab.is-active'); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  }
+
+  const render = () => { drawRow(); showActive(); };
+  const sub = model.onChange(render);
+  const unwatch = watchTabState(drawRow);
+  render();
+  return {
+    /** The element of the page in front, to move focus into. */
+    activeElement: () => { const m = mounted.get(model.active); return m ? m.el : null; },
+    dispose() {
+      sub.dispose(); unwatch();
+      list.removeEventListener('auxclick', onAux);
+      for (const m of mounted.values()) { try { m.handle.dispose(); if (m.surface) m.surface.dispose(); } catch { /* ignore */ } }
+      mounted.clear();
+      root.remove();
+    },
+  };
+}
+
+/**
+ * The Browser's editor: its row of pages, and the page in front under it.
+ * d: { api, model, mountPage(id, el), addStartPage(), keepPages() → true while
+ * the app closes or the tool stops }.
+ */
+export function createBrowserEditor(container, input, d) {
+  const { api, model } = d;
+  const editorId = input && input.id;
+  if (!model.pages.length) d.addStartPage();
+  const host = createPageHost(container, { api, model, mountPage: d.mountPage });
+  // The editor tab says Browser, with how many pages it holds when more than one.
+  let named = '';
+  const name = () => { const n = model.pages.length; const label = n > 1 ? `Browser (${n})` : 'Browser'; if (label !== named) { named = label; nameBrowserTab(api, editorId, label); } };
+  const sub = model.onChange(name);
+  name();
+  return {
+    dispose() {
+      sub.dispose();
+      host.dispose();
+      container.replaceChildren();
+      // Closed, or only moved to another group? A moved editor is open again
+      // within a moment; a closed Browser closes its pages. Never while the
+      // app closes or the tool stops: the pages come back with it.
+      setTimeout(() => {
+        if (d.keepPages()) return;
+        let open = true;
+        try { open = (api.editors.openEditors || []).some((e) => e.id === editorId); } catch { return; }
+        if (!open) model.clear();
+      }, 300);
+    },
+    saveViewState() { return {}; },
+    restoreViewState() { /* the page list keeps itself */ },
+  };
+}
+
+/**
+ * A page tab saved in a workspace from when every page was its own editor
+ * tab: its page joins the Browser's list, and its old editor tab closes.
+ * d: { api, model, hostId, showBrowser() }.
+ */
+export function adoptOldPageTab(input, d) {
+  const id = (input && (input.instanceId || input.id)) || '';
+  if (id && !id.startsWith('private:')) d.model.add({ id, title: (input && input.name) || 'Web Page' }, { activate: false });
+  const editorId = input && input.id;
+  setTimeout(() => {
+    if (editorId) void d.api.editors.closeEditor(editorId);
+    let hostOpen = false;
+    try { hostOpen = (d.api.editors.openEditors || []).some((e) => typeof e.id === 'string' && e.id.endsWith(`:${d.hostId}`)); } catch { /* not known */ }
+    if (!hostOpen) void d.showBrowser();
+  }, 0);
+  return { dispose() {} };
+}
+
+export const PAGE_TABS_CSS = `
+.br-host { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--px-bg); }
+.br-ptabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 6px 0; flex: none; background: var(--px-bg); min-width: 0; }
+.br-ptabs-list { display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.br-ptabs-list::-webkit-scrollbar { display: none; }
+.br-ptab { position: relative; display: flex; align-items: center; flex: 0 1 200px; min-width: 72px; height: 30px; border-radius: var(--px-radius-md) var(--px-radius-md) 0 0; }
+.br-ptab:hover { background: var(--px-surface-hover); }
+.br-ptab.is-active, .br-host-page .br-toolbar { background: var(--px-bg-elevated); }
+.br-ptab-open.px-btn { flex: 1; min-width: 0; height: 100%; justify-content: flex-start; padding-right: 28px; border: 0; background: transparent; color: var(--px-text-muted); font-weight: 400; border-radius: inherit; }
+.br-ptab-open.px-btn:hover { background: transparent; }
+.br-ptab.is-active .br-ptab-open.px-btn { color: var(--px-text); }
+.br-ptab-open .px-btn__label, .br-ptab-open > span:not(.br-fav):not(.br-spin):not(.br-sound) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-ptab-close { position: absolute; right: 4px; top: 0; bottom: 0; margin: auto 0; opacity: 0; } /* centred without transform: the kit's press style owns transform while held */
+.br-ptab:hover .br-ptab-close, .br-ptab:focus-within .br-ptab-close, [data-input-modality="touch"] .br-ptab-close { opacity: 1; }
+.br-ptab .br-sound { margin-right: 22px; }
+.br-ptabs-new { flex: none; align-self: center; margin-bottom: 1px; }
+.br-host-body { position: relative; flex: 1; min-height: 0; }
+.br-host-page { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.br-host-page > .br-pane { flex: 1; }
+.br-host-page[hidden] { display: none; }
+`;
