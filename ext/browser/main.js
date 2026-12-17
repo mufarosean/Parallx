@@ -32,7 +32,7 @@ import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js'; import { createFloatWatch } from './float-watch.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
-import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, createBrowserEditor, createPageModel } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
+import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
@@ -364,10 +364,21 @@ async function openTab(url, opts = {}) {
   _pages.add({ id: instanceId, title, private: !!opts.private }, { after: opts.after });
   await showBrowser();
 }
-/** Bring the Browser's editor tab to the front, opening it when it is not open. */
 function showBrowser() { return _api.editors.openEditor({ typeId: EDITOR_TYPE, title: 'Browser', icon: 'globe', instanceId: HOST_ID }); }
-/** Close one of the Browser's pages. The last one is replaced by a start page: the Browser stays open (the owner's rule). */
-function closePage(id) { if (!_pages.has(id)) return false; if (_pages.pages.length === 1) addStartPage(); _pages.remove(id); return true; }
+/** Close a page; the last one gives way to a start page, so the Browser stays open (the owner's rule). */
+function closePage(id) {
+  const page = _pages.get(id); if (!page) return false;
+  if (_pages.pages.length === 1) addStartPage();
+  _pages.remove(id);
+  if (!_panes.has(id)) setTimeout(() => endUnmountedPage(id, page), 0); // no pane, so no dispose to end its page view
+  return true;
+}
+function endUnmountedPage(id, page) {
+  if (_panes.has(id) || editorStillOpen(id)) return;
+  if (!page.private) Tabs.recall(id).then((row) => { if (row && isWebUrl(row.url)) { _closedTabs.push({ tabId: id, url: row.url, title: page.title }); if (_closedTabs.length > 25) _closedTabs.shift(); } }).catch(() => {});
+  V('destroy', id).catch(() => {});
+  if (page.private && !privateEditorsOpen()) { forgetPrivateZoom(); const b = bridge(); if (b) b.clearData('private').catch(() => {}); }
+}
 function addStartPage() { const fresh = newTabId(); _pendingUrls.set(fresh, homepage()); _pages.add({ id: fresh, title: INTERNAL_TITLES[homepage()] || 'New Tab' }); }
 /** A Browser page's pane, mounted by the Browser's editor into el. */
 function mountPage(id, el) {
@@ -924,7 +935,7 @@ function createPagePane(container, input, opts = {}) {
       case 'context-menu': showPageContextMenu(ev.params || {}); break;
       // A page view gives the workbench no focus event, so its group may not be the active
       // one: the tab keys (Ctrl+W, Ctrl+Tab) act on this tab's group, made active first.
-      case 'shortcut': { _activePane = pane; const cmd = SHORTCUT_COMMANDS[ev.chord]; if (cmd) Promise.resolve(cmd.startsWith('workbench.') && editorId ? _api.editors.focusEditor(editorId) : null).catch(() => {}).then(() => _api.commands.executeCommand(cmd)).catch(() => {}); break; }
+      case 'shortcut': { _activePane = pane; const cmd = SHORTCUT_COMMANDS[ev.chord]; if (cmd) Promise.resolve(editorId && (pane.isAgent || cmd.startsWith('workbench.')) ? _api.editors.focusEditor(editorId) : (_pages.has(instanceId) ? showBrowser() : null)).catch(() => {}).then(() => _api.commands.executeCommand(cmd)).catch(() => {}); break; }
       case 'focus': _activePane = pane; break; default: break;
     }
   };
@@ -1804,7 +1815,7 @@ function createSidebar(container) {
   }
   refreshAll();
   _sidebarListeners.add(refreshAll);
-  return { dispose() { _sidebarListeners.delete(refreshAll); tabs.dispose(); container.innerHTML = ''; } };
+  const pagesSub = _pages.onChange(tabs.refresh); return { dispose() { _sidebarListeners.delete(refreshAll); pagesSub.dispose(); tabs.dispose(); container.innerHTML = ''; } };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1852,7 +1863,7 @@ function registerCommands(api, context) {
   reg('browser.devTools', () => withActive((p) => p.devTools()));
   reg('browser.reopenClosedTab', () => reopenClosedTab());
   // A tab by its id: a Browser page, or an assistant tab's editor. Without one, the page in front.
-  const agentInFront = () => !!(_activePane && !_activePane.disposed && _activePane.isAgent);
+  const agentInFront = () => { try { return (api.editors.openEditors || []).some((d) => d.isActive && String(d.id).includes(`:${EDITOR_TYPE}:agent:`)); } catch { return false; } };
   reg('browser.showTab', (id) => { if (typeof id === 'string' && !showPage(id)) api.editors.focusEditor(id); });
   reg('browser.closeTab', (id) => {
     if (typeof id === 'string') { if (!closePage(id)) api.editors.closeEditor(id); return; }
@@ -1973,12 +1984,9 @@ export async function activate(api, context) {
   // process only while this extension runs: started here, stopped on deactivate.
   try { const b = bridge(); if (b && b.start) await b.start(); } catch (err) { console.warn('[browser] could not start the browser:', err && err.message); }
 
-  _keepPages = false;
-  _pages = createPageModel(context.workspaceState || null);
+  _keepPages = false; _pages = createPageModel(context.workspaceState || null);
   _pages.onChange(() => { const p = _panes.get(_pages.active); if (p && !p.disposed) _activePane = p; });
-  const onUnload = () => { _keepPages = true; };
-  window.addEventListener('beforeunload', onUnload);
-  context.subscriptions.push({ dispose: () => window.removeEventListener('beforeunload', onUnload) });
+  const onUnload = () => { _keepPages = true; }; window.addEventListener('beforeunload', onUnload); context.subscriptions.push({ dispose: () => window.removeEventListener('beforeunload', onUnload) });
   // One editor tab, the Browser, with its pages inside it (page-tabs.js); an
   // assistant tab stays its own editor. No + on the editor tab row: the
   // Browser's own row of pages has it.
@@ -1986,7 +1994,7 @@ export async function activate(api, context) {
     ribbon: false,
     createEditorPane(container, input) {
       const id = (input && (input.instanceId || input.id)) || '';
-      if (id === HOST_ID) { injectStyles(); return createBrowserEditor(container, input, { api, model: _pages, addStartPage, keepPages: () => _keepPages, mountPage }); }
+      if (id === HOST_ID) { injectStyles(); return createBrowserEditor(container, input, { api, model: _pages, addStartPage, mountPage }); }
       if (id.startsWith('agent:')) return createPagePane(container, input, { agent: true });
       return adoptOldPageTab(input, { api, model: _pages, hostId: HOST_ID, showBrowser });
     },
@@ -2015,7 +2023,17 @@ export async function activate(api, context) {
     }
     if (!privateEditorsOpen() && list.some((v) => v.kind === 'private')) { const b = bridge(); if (b) b.clearData('private').catch(() => {}); }
   };
-  if (api.editors.onDidChangeOpenEditors) context.subscriptions.push(api.editors.onDidChangeOpenEditors(() => { setTimeout(reconcileViews, 900); }));
+  // The Browser's editor closed (rendered or not): its pages close with it. A move is open again at once; app close and tool stop keep them.
+  const hostOpen = () => (api.editors.openEditors || []).some((e) => String(e.id).endsWith(`:${EDITOR_TYPE}:${HOST_ID}`));
+  let hostWasOpen = hostOpen();
+  const watchHost = () => {
+    const now = hostOpen();
+    if (hostWasOpen && !now) { const model = _pages; setTimeout(() => { if (!_keepPages && _pages === model && !hostOpen()) model.clear(); }, 300); }
+    hostWasOpen = now;
+    adoptOldPageTabs(api, { model: _pages, hostId: HOST_ID, editorType: EDITOR_TYPE, showBrowser });
+  };
+  if (api.editors.onDidChangeOpenEditors) context.subscriptions.push(api.editors.onDidChangeOpenEditors(() => { watchHost(); setTimeout(reconcileViews, 900); }));
+  setTimeout(watchHost, 0);
   setTimeout(reconcileViews, 1500);
   if (api.workspace.onDidChangeConfiguration) {
     context.subscriptions.push(api.workspace.onDidChangeConfiguration((e) => {

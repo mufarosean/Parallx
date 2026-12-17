@@ -410,3 +410,31 @@ page, which was never moved.
     gets the plain dialog after that wait.
   - Only his machine can show: the Windows dialog itself (the type shown in
     "Save as type", the extension it adds when the name is retyped).
+
+- **One Browser tab, its pages inside it (shipped 2026-12-17).** His words:
+  "Instead of several tabs, we should have one browser tab. Then within that
+  Thats where we add tthe tabs, right under the normate ditor tabs, before
+  the adress bar." Mock-ups approved the same day, with his rules: the close
+  x shows only on hover; closing the last page does not close the Browser.
+  - What it does: the Browser opens as one editor tab ("Browser", or
+    "Browser (n)" with more than one page). Its pages sit in their own row
+    under the editor tabs and above the address bar, with their own +. No
+    editor tab row carries the Browser's + any more. Closing the last page
+    leaves a start page; closing the Browser's editor tab closes its pages.
+    Ctrl+W, Ctrl+Tab and Ctrl+PageUp/Down act on the pages; a middle click
+    closes one. The list comes back after a restart (never a private page).
+    Assistant tabs stay their own editor tabs. Page tabs saved by an older
+    workspace join the Browser's list.
+  - Code: `ext/browser/page-tabs.js` (the list and the row), main.js wires it.
+  - Checked: `tests/probes/browser-one-tab-probe.mjs` (23 checks, hidden,
+    real clicks and hover, a restart), `tests/unit/browserPageTabs.test.ts`,
+    the keyboard audit on the Browser screens (0). One review found five
+    faults, all fixed (Ctrl+W in an assistant tab, a page closed while not
+    drawn keeping its page alive, the sidebar list not redrawing, a Browser
+    closed without being drawn keeping its pages).
+  - Superseded: `browser-look-acceptance.mjs` and
+    `browser-parity-acceptance.mjs` still check the old rule (every site its
+    own editor tab, a + after the last tab); their checks of the editor tab
+    row now fail by design.
+  - Not done: page tabs cannot be dragged to reorder or moved to another
+    window.

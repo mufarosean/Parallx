@@ -136,6 +136,21 @@ try {
   s = await state();
   check(s.pageTabs.length >= 2 && s.pageTabs.some((p) => /kept/.test(p.name || '')) && s.pageTabs.some((p) => /also/.test(p.name || '')), 'the pages come back after a restart', s.pageTabs);
   await shot({ path: path.join(shots, 'after-restart.png') });
+  // A page never brought to the front since the restart, closed from the row: its page view ends too.
+  const bg = await page.evaluate(() => [...document.querySelectorAll('.br-ptab:not(.is-active)')].map((r) => r.dataset.id)[0]);
+  await run('browser.showTab', bg); await sleep(1500); // give it a view
+  const other = await page.evaluate(() => [...document.querySelectorAll('.br-ptab:not(.is-active)')].map((r) => r.dataset.id)[0]);
+  await run('browser.showTab', other); await sleep(800);
+  await run('browser.closeTab', bg); await sleep(1500);
+  const viewsLeft = await page.evaluate(() => window.parallxElectron.browser.view('list', null));
+  check(!viewsLeft.some((v) => v.tabId === bg), 'a closed page behind the one in front ends its page view', viewsLeft.map((v) => v.tabId));
+  // Closing the Browser's editor tab closes its pages.
+  await run('browser.showTab', other); await sleep(300);
+  await run('workbench.action.closeActiveEditor');
+  await sleep(1500);
+  await run('browser.newTab'); await sleep(1500);
+  s = await state();
+  check(s.pageTabs.length === 1, 'after closing the Browser, a new tab opens a Browser with only that page', s.pageTabs);
   check(errors.length === 0, 'no page errors', errors);
 } catch (e) {
   check(false, 'probe ran', String(e && e.stack || e).slice(0, 600));

@@ -167,8 +167,7 @@ export function createPageHost(container, deps) {
 
 /**
  * The Browser's editor: its row of pages, and the page in front under it.
- * d: { api, model, mountPage(id, el), addStartPage(), keepPages() → true while
- * the app closes or the tool stops }.
+ * d: { api, model, mountPage(id, el), addStartPage() }.
  */
 export function createBrowserEditor(container, input, d) {
   const { api, model } = d;
@@ -181,20 +180,7 @@ export function createBrowserEditor(container, input, d) {
   const sub = model.onChange(name);
   name();
   return {
-    dispose() {
-      sub.dispose();
-      host.dispose();
-      container.replaceChildren();
-      // Closed, or only moved to another group? A moved editor is open again
-      // within a moment; a closed Browser closes its pages. Never while the
-      // app closes or the tool stops: the pages come back with it.
-      setTimeout(() => {
-        if (d.keepPages()) return;
-        let open = true;
-        try { open = (api.editors.openEditors || []).some((e) => e.id === editorId); } catch { return; }
-        if (!open) model.clear();
-      }, 300);
-    },
+    dispose() { sub.dispose(); host.dispose(); container.replaceChildren(); }, // a closed Browser's pages are cleared by main.js, which sees the editor go
     saveViewState() { return {}; },
     restoreViewState() { /* the page list keeps itself */ },
   };
@@ -207,15 +193,26 @@ export function createBrowserEditor(container, input, d) {
  */
 export function adoptOldPageTab(input, d) {
   const id = (input && (input.instanceId || input.id)) || '';
-  if (id && !id.startsWith('private:')) d.model.add({ id, title: (input && input.name) || 'Web Page' }, { activate: false });
+  if (id && !id.startsWith('private:')) d.model.add({ id, title: (input && input.name) || 'Web Page' });
   const editorId = input && input.id;
   setTimeout(() => {
     if (editorId) void d.api.editors.closeEditor(editorId);
-    let hostOpen = false;
-    try { hostOpen = (d.api.editors.openEditors || []).some((e) => typeof e.id === 'string' && e.id.endsWith(`:${d.hostId}`)); } catch { /* not known */ }
-    if (!hostOpen) void d.showBrowser();
+    void d.showBrowser(); // the page that was clicked, in front
   }, 0);
   return { dispose() {} };
+}
+
+/** Every old page tab still open (behind others, so never drawn): into the list, and its editor tab closed. d: { model, hostId, editorType, showBrowser() }. */
+export function adoptOldPageTabs(api, d) {
+  let old = [];
+  try { old = (api.editors.openEditors || []).filter((e) => { const id = String(e.id); const at = id.indexOf(`:${d.editorType}:`); if (at < 0) return false; const inst = id.slice(at + d.editorType.length + 2); return inst !== d.hostId && !inst.startsWith('agent:'); }); } catch { return; }
+  if (!old.length) return;
+  for (const e of old) {
+    const id = String(e.id); const inst = id.slice(id.indexOf(`:${d.editorType}:`) + d.editorType.length + 2);
+    if (!inst.startsWith('private:')) d.model.add({ id: inst, title: e.name || 'Web Page' }, { activate: false });
+    void api.editors.closeEditor(id);
+  }
+  void d.showBrowser();
 }
 
 export const PAGE_TABS_CSS = `
