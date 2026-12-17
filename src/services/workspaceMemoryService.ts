@@ -18,7 +18,6 @@ const LESSONS_DIR = 'lessons';
 const ARCHIVE_DIR = '_archive';
 const ARCHIVE_LESSONS_DIR = 'lessons';
 const ARCHIVE_LEGACY_CONCEPTS_FILE = 'pre-m81-concepts.md';
-const MEMORY_INDEX_DESCRIPTION_MAX = 120;
 const MEMORY_INDEX_HEADER = [
   '# Memory Index',
   '',
@@ -467,9 +466,8 @@ export class WorkspaceMemoryService extends Disposable implements IWorkspaceMemo
       throw new Error('lesson slug is required');
     }
     const trimmedSlug = slug.trim();
-    const truncatedDescription = (description ?? '').trim().slice(0, MEMORY_INDEX_DESCRIPTION_MAX);
     const title = humanizeSlug(trimmedSlug);
-    const newLine = `- [${title}](lessons/${trimmedSlug}.md) — ${truncatedDescription}`;
+    const newLine = `- [${title}](lessons/${trimmedSlug}.md) — ${(description ?? '').replace(/\s+/g, ' ').trim()}`; // as written, never cut: only kept to one line
 
     const current = normalizeMarkdown(await this.readDurableMemory());
     const base = current.includes('# Memory Index')

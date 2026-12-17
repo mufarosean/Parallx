@@ -244,7 +244,6 @@ function isMemoryEditFile(value: unknown): value is MemoryEditFile {
 
 const LESSON_SLUG_MAX_CHARS = 40;
 const LESSON_SLUG_REGEX = /^[a-z0-9][a-z0-9-]*$/;
-const LESSON_DESCRIPTION_MAX_CHARS = 120;
 
 /**
  * Validate a lesson slug. Returns an error string on failure, undefined on
@@ -302,9 +301,8 @@ function projectIndexLengthAfterAdd(
   slug: string,
   description: string,
 ): number {
-  const truncatedDescription = description.trim().slice(0, LESSON_DESCRIPTION_MAX_CHARS);
   const title = humanizeSlug(slug);
-  const newLine = `- [${title}](lessons/${slug}.md) — ${truncatedDescription}`;
+  const newLine = `- [${title}](lessons/${slug}.md) — ${description.replace(/\s+/g, ' ').trim()}`;
 
   const memoryIndexHeader = [
     '# Memory Index',
@@ -440,7 +438,7 @@ export function createMemoryEditTool(
     description:
       'Mutate canonical workspace memory (see the Memory section for when and where). ' +
       'Targets: `file=USER` | `MEMORY` | `daily` | `lesson`. ' +
-      'For `file=lesson`: `slug` (kebab-case, ≤40 chars) is required; `description` (≤120 chars) required on add; `entry` is the body. ' +
+      'For `file=lesson`: `slug` (kebab-case, ≤40 chars) is required; `description` required on add: one sentence saying when the lesson applies, so it is opened then (the full rule goes in `entry`); `entry` is the body. ' +
       'Actions: `add` appends (lesson: new file + index line); `replace` swaps `entry` for the first occurrence of `target` (lesson: rewrites body); ' +
       '`remove` deletes the first `target` occurrence (lesson: archives file + drops index line). ' +
       'On a cap overflow the tool returns the current contents so you can consolidate first. ' +
@@ -477,7 +475,7 @@ export function createMemoryEditTool(
         },
         description: {
           type: 'string',
-          description: 'One-line summary (≤120 chars) of the lesson, shown in the MEMORY.md index. Required for action=add on file=lesson; optional for action=replace (when supplied, the index entry description is also updated).',
+          description: 'One sentence saying when this lesson applies, shown in the MEMORY.md index and kept as written; the full rule goes in `entry`. Required for action=add on file=lesson; optional for action=replace (when supplied, the index entry description is also updated).',
         },
       },
     },
@@ -527,10 +525,7 @@ export function createMemoryEditTool(
             return { content: '`entry` (lesson body) is required for action=add on file=lesson.', isError: true };
           }
           if (!descriptionRaw) {
-            return { content: '`description` is required for action=add on file=lesson — a one-line summary (≤120 chars) shown in the MEMORY.md index.', isError: true };
-          }
-          if (descriptionRaw.length > LESSON_DESCRIPTION_MAX_CHARS) {
-            return { content: `\`description\` must be ≤${LESSON_DESCRIPTION_MAX_CHARS} chars (got ${descriptionRaw.length}).`, isError: true };
+            return { content: '`description` is required for action=add on file=lesson: one sentence saying when this lesson applies, shown in the MEMORY.md index.', isError: true };
           }
 
           // INDEX cap check — bounds the *number* of lessons, not their bodies.
@@ -566,9 +561,6 @@ export function createMemoryEditTool(
         if (action === 'replace') {
           if (!entry.trim()) {
             return { content: '`entry` (new lesson body) is required for action=replace on file=lesson.', isError: true };
-          }
-          if (descriptionRaw && descriptionRaw.length > LESSON_DESCRIPTION_MAX_CHARS) {
-            return { content: `\`description\` must be ≤${LESSON_DESCRIPTION_MAX_CHARS} chars (got ${descriptionRaw.length}).`, isError: true };
           }
           const existing = await workspaceMemory.readLessonFile(slug);
           if (!existing.trim()) {

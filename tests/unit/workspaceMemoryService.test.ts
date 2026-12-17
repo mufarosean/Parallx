@@ -427,18 +427,18 @@ describe('M81 Phase 8 — lessons + index', () => {
     expect(memory).toContain('- [Ollama tool result string](lessons/ollama-tool-result-string.md)');
   });
 
-  it('truncates descriptions over 120 chars in the index entry', async () => {
+  it('keeps a long description whole in the index entry (a cut can drop what matters), on one line', async () => {
     const workspaceService = createWorkspaceService(WORKSPACE_ROOT);
     const fileService = createFileServiceMock();
     const service = new WorkspaceMemoryService(fileService.service, workspaceService);
 
-    const longDescription = 'x'.repeat(200);
+    const longDescription = `${'x'.repeat(200)}\n  and the end that matters`;
     await service.addMemoryIndexEntry('long-one', longDescription);
 
     const memory = fileService.files.get(MEMORY_FILE)!;
-    const match = memory.match(/— (x+)$/m);
+    const match = memory.match(/— (x+ and the end that matters)$/m);
     expect(match).not.toBeNull();
-    expect(match![1].length).toBe(120);
+    expect(match![1].length).toBe(225);
   });
 
   it('parseMemoryIndex returns the entries previously added', async () => {

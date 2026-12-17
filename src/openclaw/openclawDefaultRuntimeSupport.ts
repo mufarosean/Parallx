@@ -394,8 +394,6 @@ const LESSONS_CONSOLIDATION_MEMORY_DIR = '.parallx/memory';
 const LESSONS_CONSOLIDATION_MAX_DAILIES = 10;
 const LESSONS_CONSOLIDATION_SLUG_REGEX = /^[a-z0-9][a-z0-9-]*$/;
 const LESSONS_CONSOLIDATION_SLUG_MAX = 40;
-const LESSONS_CONSOLIDATION_DESCRIPTION_MAX = 120;
-const LESSONS_CONSOLIDATION_BODY_MAX = 500;
 
 interface ICandidateLesson {
   slug: string;
@@ -469,7 +467,7 @@ async function runLessonsConsolidationPass(
     'You are reviewing daily memory logs to extract DURABLE LESSONS — tool-use insights, workarounds, project conventions, things-the-AI-should-remember-across-sessions.',
     '',
     'Output a JSON array of 3–8 candidate lessons. Each lesson:',
-    '{ slug: kebab-case ≤40 chars, description: ≤120 chars one-line summary, body: short markdown ≤500 chars }',
+    '{ slug: kebab-case ≤40 chars, description: one sentence saying when this lesson applies, body: the whole lesson in short markdown }',
     '',
     'Do NOT output preferences (those go to USER.md), events (those stay in dailies), or general project context (that\'s AGENTS.md).',
     'Output ONLY the JSON array, no commentary, no markdown fence.',
@@ -517,8 +515,9 @@ async function runLessonsConsolidationPass(
     if (existingSet.has(slug)) {
       continue;
     }
-    const description = (candidate.description || '').trim().slice(0, LESSONS_CONSOLIDATION_DESCRIPTION_MAX);
-    const body = (candidate.body || '').trim().slice(0, LESSONS_CONSOLIDATION_BODY_MAX);
+    // Kept as written: a cut can drop the part of a lesson that matters.
+    const description = (candidate.description || '').trim();
+    const body = (candidate.body || '').trim();
     if (!description || !body) {
       continue;
     }

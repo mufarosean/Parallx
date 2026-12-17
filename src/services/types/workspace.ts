@@ -162,7 +162,7 @@ export interface IWorkspaceMemoryService extends IDisposable {
   /** Parse `- [Title](lessons/slug.md) — desc` index lines from MEMORY.md. */
   parseMemoryIndex(): Promise<Array<{ slug: string; description: string; path: string }>>;
 
-  /** Idempotent: replace the line for `slug` if present, else append a new entry. Description truncated to 120 chars. */
+  /** Idempotent: replace the line for `slug` if present, else append a new entry. The description is kept whole, on one line. */
   addMemoryIndexEntry(slug: string, description: string): Promise<void>;
 
   /** Remove the index line matching `slug`. No-op if absent. */

@@ -103,7 +103,7 @@ function createMemoryMock(): IBuiltInToolWorkspaceMemory & {
     },
     async addMemoryIndexEntry(slug: string, description: string) {
       const trimmedSlug = slug.trim();
-      const truncatedDescription = (description ?? '').trim().slice(0, 120);
+      const truncatedDescription = (description ?? '').replace(/\s+/g, ' ').trim();
       const title = humanizeSlug(trimmedSlug);
       const newLine = `- [${title}](lessons/${trimmedSlug}.md) — ${truncatedDescription}`;
       const current = files.get('.parallx/memory/MEMORY.md') ?? '';
@@ -404,6 +404,15 @@ describe('memory_write tool (M81 Phase 2)', () => {
       expect(memoryIndex).toContain('# Memory Index');
       expect(memoryIndex).toMatch(/- \[Canvas no move tool\]\(lessons\/canvas-no-move-tool\.md\)\s+—/);
       expect(memoryIndex).toContain('canvas_set_page_property only sets metadata');
+    });
+
+    it('takes a long description on the first try: no character count to meet, and none in what the model is told', async () => {
+      const t = createMemoryEditTool(memory);
+      const description = `When renaming files in the Exam 7 folder, ${'keep the paper code first and the year last, '.repeat(5)}so the order sorts.`;
+      const result = await t.handler({ file: 'lesson', action: 'add', slug: 'exam7-file-names', description, entry: 'The whole rule.' }, noopToken);
+      expect(result.isError).toBeFalsy();
+      expect(memory.files.get('.parallx/memory/MEMORY.md')!).toContain(description);
+      expect(JSON.stringify(t)).not.toMatch(/≤\s*120|120 chars/);
     });
 
     it('rejects an invalid slug (uppercase)', async () => {

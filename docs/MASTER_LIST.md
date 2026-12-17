@@ -42,6 +42,7 @@ His words: "Yes increase cap, but do not merge memories. Merging could create is
 - Shipped already (4404d47e): the index cap is a setting, `memory.indexCapChars`, 20,000 characters by default.
 - To build: when the index is full, the least-used lines move word for word to an archive file the memory search reads. Nothing is merged, rewritten or deleted; the AI can bring a line back to the index. Removing a lesson already archives it; this does the same for the index.
 - Read from (2026-12-09): ChatGPT moves less important memories to the background, Letta keeps a small in-context block plus an archive searched on demand, Mem0 only adds and ranks.
+- Shipped (2026-12-17), his words "Yeah, lets tryy that": no character limit on a lesson's index line and no cut. It was 120 with no reason recorded; models count characters badly (CharBench, LIFEBench), so the local model retried six times. The model is told in words: "one sentence saying when this lesson applies"; the rule itself is in the lesson file. Background consolidation no longer cuts lessons at 500 characters either. `tests/probes/memory-index-recall-check.mjs` checks, with his model, that each question opens the right lesson.
 
 ## UI improvements
 
