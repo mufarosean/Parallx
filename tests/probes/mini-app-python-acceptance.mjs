@@ -5,7 +5,7 @@
 //   3  The app's Python runs in the workspace's real environment with the app's
 //      input and the app gets its reply (a sum and the Python version).
 //   4  A part that fails rejects with its error (ZeroDivisionError).
-//   5  Changed Python is asked about again and does not run until allowed.
+//   5  Changed Python runs without asking again: he allows a block once.
 //   6  No page errors.
 //
 //   xvfb-run -a node tests/probes/mini-app-python-acceptance.mjs [outDir]
@@ -84,7 +84,7 @@ try {
   await openBlockList(block); await block.locator('.canvas-toolblock__panel button').first().waitFor();
   check('2 once allowed, the block no longer offers Allow Python…', !(await allow.isVisible().catch(() => false)), null);
 
-  // Change the Python: it must be asked about again, and not run.
+  // Change the Python: allowed once, it runs as changed and the block does not ask again.
   await openBlockList(block); await block.getByRole('button', { name: 'Edit Source' }).click();
   const ta = block.locator('textarea');
   await ta.fill(app('+ 100'));
@@ -92,7 +92,7 @@ try {
   await until(async () => (await read('#r'))?.length > 0 && !(await read('#r')).startsWith('sum 10'), 15000);
   const changed = await read('#r');
   await openBlockList(block);
-  check('5 changed Python does not run until allowed again, and the block asks again', /^refused: .*Allow Python…/.test(changed ?? '') && await allow.isVisible().catch(() => false), changed);
+  check('5 changed Python runs without asking again', changed === 'sum 110 py3' && !(await allow.isVisible().catch(() => false)), changed);
   check('6 no page errors', errors.length === 0, errors);
 } catch (e) {
   check(`the probe ran to its end: ${String(e?.message ?? e).split('\n')[0]}`, false, String(e?.stack ?? e).slice(0, 600));

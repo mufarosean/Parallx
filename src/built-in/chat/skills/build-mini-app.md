@@ -110,8 +110,8 @@ const r = await parallx.python.run('fit', { xs: [1, 2, 3] });   // { mean: 2 }
 ```
 
 It runs in the workspace's own Python environment, only on a page, only
-after he presses Allow Python… on the block and reads the code; if the Python
-changes, he is asked again. Until then, and in a chat answer, `run` rejects
+after he presses Allow Python… on the block and reads the code, once per
+block (later changes do not ask again). Until then, and in a chat answer, `run` rejects
 with the reason: show it, and keep the rest of the app working. A failed part
 rejects with the end of its error output. Reply plain data (what JSON holds);
 print what is only for you.

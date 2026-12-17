@@ -35,10 +35,10 @@ describe('the AI changes a Mini-App where it is', () => {
     expect(r.isError).toBeFalsy();
     expect(b.placed[0].config).toEqual({ src: 'title: Gravity Sandbox\nuse: matter\n<p>v2</p>', state: { best: 9 }, folder: 'file:///ws/pics' });
   });
-  it('says when Python changed, refuses a non-app and a library app, and a block that is gone', async () => {
+  it('says when the block\'s Python is not allowed yet, refuses a non-app and a library app, and a block that is gone', async () => {
     const b = fakeBlocks();
     const py = await call(b, 'mini_app_update', { pageId: 'p1', blockId: 'b1', source: 'title: G\n<script type="text/python">reply(1)</script>' });
-    expect(py.content).toMatch(/Allow Python… again/);
+    expect(py.content).toMatch(/Allow Python… once/);
     expect((await call(b, 'mini_app_update', { pageId: 'p1', blockId: 'b1', source: '   ' })).isError).toBe(true);
     expect((await call(b, 'mini_app_update', { pageId: 'p2', blockId: 'b2', source: 'title: X\n<p/>' })).isError).toBe(true);
     expect((await call(b, 'mini_app_update', { pageId: 'p9', blockId: 'b9', source: 'title: X\n<p/>' })).content).toMatch(/mini_app_list/);

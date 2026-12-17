@@ -4,8 +4,8 @@
 // a new app in chat that he must save again somewhere else. mini_app_list
 // finds his apps on pages, mini_app_read gives one's source, and
 // mini_app_update replaces the source in place (he approves it), keeping all
-// the block holds: its kept value, database, folder and size. If the Python
-// changed, Allow Python… asks him again by itself (miniAppPython.ts).
+// the block holds: its kept value, database, folder and size, and Allow
+// Python… once given (he approved this change; miniAppPython.ts).
 
 import type { IDisposable } from '../../../platform/lifecycle.js';
 import type { IChatTool, IToolResult } from '../../../services/chatTypes.js';
@@ -85,7 +85,7 @@ export function createMiniAppEditTools(blocks: MiniAppBlocks): IChatTool[] {
         if (!b) return missing(pageId, blockId);
         if (readLibraryRef(b.config)) return { content: 'This app is shared from his Mini-Apps library; nothing was changed. Tell him he can use Use Own Copy on the block to change this one alone.', isError: true };
         try { await blocks.update(pageId, blockId, { src }); } catch (err) { return { content: err instanceof Error ? err.message : String(err), isError: true }; }
-        const ask = needsAllow(src, b.config) ? ' Its Python changed, so the block asks him to Allow Python… again before it runs.' : '';
+        const ask = needsAllow(src, b.config) ? ' Its Python is not allowed on this block yet, so the block asks him to Allow Python… once before it runs.' : '';
         return { content: `${parseMiniApp(src)?.title ?? 'The app'} is changed on page "${b.pageTitle}" and has started again there.${ask}` };
       },
     },

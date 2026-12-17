@@ -162,7 +162,7 @@ function formBlock(name: CoreBlock, dbs?: MiniAppDatabases, host?: Pick<AnswerFo
       const runner = name === 'app' && host?.services.has(IPythonEnvService) ? host.services.get<MiniAppPythonRunner>(IPythonEnvService) : undefined;
       const allowPython = (): void => {
         const src = srcOf(ctx.config);
-        openAllowPython(parseMiniApp(src)?.title ?? meta.label, src, (key) => ctx.setConfig({ python: key }));
+        openAllowPython(parseMiniApp(src)?.title ?? meta.label, src, () => ctx.setConfig({ python: true }));
       };
       /** On a page the app has no footer of its own: where else it can go is in the block's list. */
       const elsewhere = (): CanvasBlockAction[] => {

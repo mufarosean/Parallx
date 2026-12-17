@@ -40,10 +40,11 @@ describe('a mini-app\'s own Python', () => {
     expect([...parts.keys()]).toEqual(['fit', 'main']);
     expect(parts.get('fit')).toContain('reply({"n"');
   });
-  it('asks again when any part changes, and not for an app with no Python', () => {
+  it('asks once per block, keeps that through code changes, and never for an app with no Python', () => {
     expect(needsAllow(SRC, {})).toBe(true);
-    expect(needsAllow(SRC, { python: KEY })).toBe(false);
-    expect(needsAllow(SRC.replace('len(', 'sum(len('), { python: KEY })).toBe(true);
+    expect(needsAllow(SRC, { python: true })).toBe(false);
+    expect(needsAllow(SRC.replace('len(', 'sum(len('), { python: true })).toBe(false);
+    expect(needsAllow(SRC.replace('len(', 'sum(len('), { python: KEY })).toBe(false); // an older block keeps the code key it was allowed with
     expect(needsAllow('title: X\n<p>no python</p>', {})).toBe(false);
   });
   it('runs only what he allowed, in a workspace with Python on', async () => {

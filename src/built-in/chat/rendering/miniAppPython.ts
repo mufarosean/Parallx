@@ -6,8 +6,10 @@
 // he allows it, `parallx.python.run('fit', input)` runs the part in the
 // workspace's own Python environment (pythonEnvService, the one the
 // Notebook and the chat's Python tools use: his packages, his GPU) and
-// resolves to what it replied. The consent is for that exact code: when any
-// part changes, he is asked again. Nothing runs where Python is off for the
+// resolves to what it replied. He allows a block once ("I should
+// only need to allow it once on a mini-app"); later
+// changes to its code are his own edits or ones he approved in the chat
+// (mini_app_update), so they do not ask again. Nothing runs where Python is off for the
 // workspace, and nothing runs in a chat answer, a tab or a widget.
 
 import { escapeHtml } from '../../../ui/format.js';
@@ -46,7 +48,7 @@ export function pythonParts(src: string): Map<string, string> {
   return out;
 }
 
-/** A key for exactly this code (FNV-1a over every part): what Allow Python… stores. */
+/** A key for exactly this code (FNV-1a over every part): names the files a run writes. */
 export function pythonKey(parts: ReadonlyMap<string, string>): string {
   const text = JSON.stringify([...parts].sort(([a], [b]) => a.localeCompare(b)));
   let h = 0x811c9dc5;
@@ -54,10 +56,9 @@ export function pythonKey(parts: ReadonlyMap<string, string>): string {
   return `py-${(h >>> 0).toString(16)}-${text.length}`;
 }
 
-/** Whether the block's app has Python he has not allowed (as it is now). */
+/** Whether the block's app has Python and he has not allowed the block yet (an older block keeps a code key: that is allowed too). */
 export function needsAllow(src: string, config: Readonly<Record<string, unknown>>): boolean {
-  const parts = pythonParts(src);
-  return parts.size > 0 && config.python !== pythonKey(parts);
+  return pythonParts(src).size > 0 && !config.python;
 }
 
 /** Read input, give `reply`: what each part runs under. The reply is the last line that starts with the record separator. */
@@ -75,7 +76,7 @@ export function createMiniAppPython(runner: MiniAppPythonRunner, files: MiniAppP
       const parts = pythonParts(srcOf());
       const code = parts.get(name);
       if (code === undefined) throw new Error(parts.size ? `This app has no Python part named "${name}".` : 'This app has no Python.');
-      if (allowedOf() !== pythonKey(parts)) throw new Error('This app\'s Python is not allowed yet. Use Allow Python… on its block; it shows you the code first.');
+      if (!allowedOf()) throw new Error('This app\'s Python is not allowed yet. Use Allow Python… on its block; it shows you the code first.');
       if (!runner.isEnabled) throw new Error('Python is off for this workspace. Turn it on in Settings, under Python.');
       const root = files.root();
       if (!root) throw new Error('No workspace folder is open.');
@@ -111,19 +112,19 @@ export function createMiniAppPython(runner: MiniAppPythonRunner, files: MiniAppP
 }
 
 /** Allow Python…: show him every part, and on Allow keep the key for exactly this code. */
-export function openAllowPython(appTitle: string, src: string, allow: (key: string) => void): void {
+export function openAllowPython(appTitle: string, src: string, allow: () => void): void {
   const parts = pythonParts(src);
   if (!parts.size) return;
   const dialog = showDialog({
     id: 'chat.miniApp.python',
     title: 'Allow Python',
-    description: `${appTitle} runs this Python on your computer, in this workspace's Python, with your files and your rights. If its Python ever changes, you are asked again.`,
+    description: `${appTitle} runs this Python on your computer, in this workspace's Python, with your files and your rights. You are asked once for this block.`,
     primary: { label: 'Allow', icon: 'check', command: ALLOW_PYTHON_COMMAND },
     onClose: () => { _allow = null; },
   });
   dialog.body.replaceChildren(htmlFragment([...parts].map(([name, code]) =>
     `<p class="px-af-block__hint">${escapeHtml(name)}</p><pre class="px-af-block__source" tabindex="0" aria-label="Python part ${escapeHtml(name)}">${escapeHtml(code)}</pre>`).join('')));
-  _allow = () => { const key = pythonKey(parts); dialog.close(); allow(key); };
+  _allow = () => { dialog.close(); allow(); };
 }
 
 let _allow: (() => void) | null = null;
