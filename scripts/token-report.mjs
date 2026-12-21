@@ -57,12 +57,15 @@ export function measure(text) {
   for (const r of results) byTool[r.tool] = (byTool[r.tool] ?? 0) + r.size;
   const shell = results.filter((r) => r.tool === 'Bash');
   // Reading a file on purpose is not a leak; a program that ran and poured its output out is.
-  const ran = (r) => /\b(node|npm|npx|vitest|tsc|xvfb-run|playwright|python3?|electron)\b/.test(r.ask);
+  // (What follows a heredoc is text being written to a file, not a command.)
+  const AT = '(^|[;&|(]\\s*)(xvfb-run -a\\s+)?';
+  const typed = (r) => r.ask.split('<<')[0];
+  const ran = (r) => new RegExp(`${AT}(node|npm|npx|vitest|tsc|playwright|python3?|electron)\\s`).test(typed(r));
   const leaks = shell.filter((r) => r.size > LEAK && ran(r)).sort((a, b) => b.size - a.size);
   const seen = {};
   for (const r of shell) { const k = r.ask.slice(0, 120); (seen[k] ??= { ask: k, times: 0, size: 0 }); seen[k].times++; seen[k].size += r.size; }
   const repeats = Object.values(seen).filter((s) => s.times >= 3 && s.size > LEAK).sort((a, b) => b.size - a.size);
-  const suite = shell.filter((r) => /vitest(\.mjs)? run(?! .*(tests\/unit\/|-t ))|npm run (check:all|test:unit)|check\.mjs --all/.test(r.ask)).length;
+  const suite = shell.filter((r) => new RegExp(`${AT}(npm run (check:all|test:unit)|node scripts/check\\.mjs --all|(npx vitest|node \\S*vitest\\.mjs) run(?! .*(tests/unit/|-t )))`).test(typed(r))).length;
   return { tokens, results, total: results.reduce((n, r) => n + r.size, 0), byTool, leaks, repeats, suite, largest: [...results].sort((a, b) => b.size - a.size).slice(0, 6) };
 }
 

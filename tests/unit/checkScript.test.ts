@@ -98,14 +98,14 @@ describe('the token report', () => {
   const result = (id: string, size: number): string => row({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'x'.repeat(size) }] } });
 
   it('a program that printed too much is a leak; a file read on purpose is not', () => {
-    const m = measure([call('1', 'npx vitest run'), result('1', LEAK + 1), call('2', 'cat docs/big.md'), result('2', LEAK + 1), call('3', 'node scripts/check.mjs'), result('3', 200)].join('\n'));
+    const m = measure([call('1', 'npx vitest run'), result('1', LEAK + 1), call('2', 'cat docs/big.md; ls node_modules'), result('2', LEAK + 1), call('3', 'node scripts/check.mjs'), result('3', 200)].join('\n'));
     expect(m.leaks.map((l: { ask: string }) => l.ask)).toEqual(['npx vitest run']);
     expect(m.total).toBe(2 * LEAK + 202);
     expect(m.tokens).toMatchObject({ replies: 3, input: 3, cacheRead: 30, output: 6 });
   });
 
   it('counts the whole unit suite each time it was run, and not one file of it', () => {
-    const m = measure([call('1', 'npm run check:all'), result('1', 10), call('2', 'npx vitest run'), result('2', 10), call('3', 'npx vitest run tests/unit/a.test.ts'), result('3', 10)].join('\n'));
+    const m = measure([call('1', 'cd app && npm run check:all'), result('1', 10), call('2', 'npx vitest run'), result('2', 10), call('3', 'npx vitest run tests/unit/a.test.ts'), result('3', 10), call('4', "cat > notes.md <<'EOF' npm run check:all EOF"), result('4', 10)].join('\n'));
     expect(m.suite).toBe(2);
   });
 });
