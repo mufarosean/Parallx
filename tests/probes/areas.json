@@ -1,0 +1,39 @@
+{
+  "about": "Which probes cover which part of the app, read by scripts/probes.mjs. A change under an area's paths runs that area's probes (a probe is matched by its file name). Every file in tests/probes belongs to an area, to helpers or to hisMachine: tests/unit/checkScript.test.ts holds that. A probe found to need his machine is moved to hisMachine with the reason.",
+  "areas": {
+    "browser": { "paths": ["ext/browser/", "electron/browser"], "probes": ["^browser-", "^save-image-type-"] },
+    "budget": { "paths": ["ext/budget/"], "probes": ["^budget-", "^getting-around-budget-"] },
+    "chat": { "paths": ["src/built-in/chat/", "src/openclaw/", "src/aiSettings/", "src/built-in/ai-settings/"], "probes": ["^chat-", "^answer-forms-"] },
+    "mini-apps": { "paths": ["src/built-in/chat/rendering/miniApp"], "probes": ["^mini-app-"] },
+    "companion": { "paths": ["src/services/companion/", "src/built-in/agents/"], "probes": ["^companion-", "^bell-companion-"] },
+    "creations": { "paths": ["ext/creations-ai/"], "probes": ["^creations-", "^getting-around-creations-"] },
+    "flashcards": { "paths": ["ext/flashcards/"], "probes": ["^flashcards-", "^getting-around-flashcards-"] },
+    "study": { "paths": ["ext/study/"], "probes": ["^study-", "^getting-around-study-", "^coverage-quizzes-"] },
+    "planner": { "paths": ["src/built-in/planner/"], "probes": ["^planner-", "^getting-around-planner-"] },
+    "worksheets": { "paths": ["src/built-in/worksheet/"], "probes": ["^sheet-", "^worksheet-", "^practice-probe", "^problem-bank-", "^getting-around-worksheets-"] },
+    "atelier": { "paths": ["ext/media-organizer/"], "probes": ["^atelier-", "^mo-", "^tag-review-probe", "^tag-rules-", "^image-editor-probe", "^bulk-remove-", "^clip-graph-", "^colour-study-", "^getting-around-atelier-"] },
+    "concept-lab": { "paths": ["ext/concept-lab/"], "probes": ["^concept-map-", "^getting-around-concept-lab-"] },
+    "home": { "paths": ["src/built-in/home/"], "probes": ["^home-"] },
+    "dashboard": { "paths": ["src/built-in/dashboard/"], "probes": ["^dashboard-"] },
+    "canvas": { "paths": ["src/built-in/canvas/"], "probes": ["^column-lists-", "^markdown-page-", "^open-as-page-", "^database-title-"] },
+    "pdf": { "paths": ["src/editor/panes/pdf/"], "probes": ["^pdf-viewer-", "^document-reader-"] },
+    "frame": {
+      "paths": ["src/workbench/", "src/parts/", "src/layout/", "src/ui/", "src/theme/", "src/views/", "src/overlay/", "src/dnd/", "src/commands/", "src/contributions/", "src/editor/", "src/tools/", "src/built-in/settings/", "src/built-in/tool-gallery/", "src/built-in/explorer/", "src/built-in/theme-editor/", "src/workbench.css", "electron/main.cjs"],
+      "probes": ["^a11y-drags-", "^color-theme-retired-", "^contrast-", "^dialog-keys-", "^disabled-builtin-", "^extension-", "^floating-parts-", "^frame-", "^getting-around-(core|back|rule|tools)-", "^keyboard-audit-", "^look-details-", "^match-system-", "^menus-", "^part-glide-", "^progress-seam-", "^reduce-motion-", "^refactor-verify-", "^scene-", "^sidebar-dots-", "^text-size-", "^tool-", "^tools-list-", "^touch-drag-", "^ui-screenshot-", "^visual-consistency-probe"]
+    }
+  },
+  "helpers": ["^audit-seed", "^scene\\.mjs$", "-seed\\.cjs$", "-verify\\.cjs$", "^scan-pages", "\\.py$", "\\.json$"],
+  "hisMachine": {
+    "-model-": "needs his language model",
+    "^browser-model-benchmark": "needs his language model",
+    "^memory-index-recall-check": "needs his language model",
+    "^mini-app-webgpu-check": "needs his graphics card",
+    "^mini-app-python-": "needs Python on his machine",
+    "^run-python-stall-": "needs Python on his machine",
+    "^browser-video-crash-": "needs a real video site and his graphics card",
+    "^enhance-": "needs his graphics card",
+    "^generate-tab-": "needs his graphics card",
+    "^read-anything-": "needs the reader's model on his machine",
+    "^menus-probe": "needs a photo from his own data folder (data/dashboard-assets)"
+  }
+}

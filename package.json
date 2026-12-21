@@ -19,11 +19,13 @@
     "test:ai-eval": "npx playwright test --config=playwright.ai-eval.config.ts",
     "test:ai-eval:report": "node tests/ai-eval/aggregate.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "test:unit": "npx vitest run",
+    "test:unit": "node scripts/check.mjs --all",
     "test:unit:watch": "npx vitest",
     "check:getting-around": "node scripts/build.mjs && node tests/probes/getting-around-rule-check.mjs",
     "check": "node scripts/check.mjs",
-    "check:all": "node scripts/check.mjs --all"
+    "check:all": "node scripts/check.mjs --all",
+    "probes": "node scripts/probes.mjs",
+    "tokens": "node scripts/token-report.mjs"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.3",

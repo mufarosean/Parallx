@@ -22,6 +22,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { runVitest, selectTests } from '../../scripts/check-lib.mjs';
 
 // The drive letter as Windows spells it: started from `d:\...`, vitest loads
 // itself twice under two spellings and every file fails "to find the current
@@ -219,20 +220,36 @@ const run = (name, args) => {
   failures.push(`${name} failed${r.error ? ` (${r.error.message})` : ''}:\n${(keep.length ? keep : out.trim().split('\n').slice(-25)).join('\n')}`);
 };
 
-const source = changed.filter((f) => /\.(ts|tsx|js|mjs|cjs|json)$/.test(f));
+// A unit-test run: its whole output goes to a file; Claude is handed the failed tests' names,
+// lines and messages. A test that fails in the run and passes alone is flaky: written to
+// tests/flaky-tests.json and named, never a reason to send Claude digging (scripts/check-lib.mjs).
+const flaky = [];
+const tests = (name, args) => {
+  const left = BUDGET_MS - (Date.now() - started);
+  if (left < 20_000) { failures.push(`${name}: not run, the hook ran out of time. Run it yourself.`); return; }
+  const r = runVitest({ root, name, args, timeout: left });
+  flaky.push(...r.flaky);
+  if (!r.ok) failures.push(`${name} failed:\n${r.lines.slice(1).filter((l) => !l.startsWith('FLAKY')).join('\n')}`);
+};
+
+const source = changed.filter((f) => /\.(ts|tsx|js|mjs|cjs|json|css|html)$/.test(f));
 if (source.length) {
   const appTs = source.some((f) => (f.startsWith('src/') && f.endsWith('.ts')) || f === 'tsconfig.json' || f === 'package.json');
   const testTs = source.some((f) => f.startsWith('tests/unit/') || f === 'tsconfig.test.json');
   if (appTs) run('Typecheck (the app)', [tsc, '--noEmit']);
   if (appTs || testTs) run('Typecheck (the tests)', [tsc, '-p', 'tsconfig.test.json']);
-  // The house ratchets and compliance tests: sizes, hand-built DOM, handlers, tokens, copy, copied code, the reference docs.
-  run('Ratchets and compliance', [vitest, 'run', 'Ratchet', 'Compliance', 'referenceDocs']);
-  // The unit tests that import what changed (and the changed tests themselves).
-  const related = source.filter((f) => /^(src|ext|tests\/unit)\//.test(f) && fs.existsSync(path.join(root, f)));
-  if (related.length && related.length <= 40) run('Unit tests for the changed files', [vitest, 'related', '--run', '--passWithNoTests', ...related]);
-  // Too many to pick from: the whole suite, so the tree can still pass and be remembered.
-  else if (related.length > 40) run('The unit tests (all of them: more than 40 files changed)', [vitest, 'run']);
+  // The same choice `npm run check` makes: the tests that import a changed file or name it,
+  // and the whole suite when what changed can break any test or is too much to pick from.
+  const pick = selectTests(root, source);
+  if (pick.everything) tests(`The unit tests (all of them: ${pick.everything})`, ['run']);
+  else {
+    // The house ratchets and compliance tests: sizes, hand-built DOM, handlers, tokens, copy, copied code, the reference docs.
+    tests('Ratchets and compliance', ['run', 'Ratchet', 'Compliance', 'referenceDocs']);
+    const picked = [...pick.related, ...pick.named];
+    if (picked.length) tests('Unit tests for the changed files', ['related', '--run', '--passWithNoTests', ...picked]);
+  }
 }
+const flakyNote = () => `These tests failed in the run and passed when run again alone, so they are flaky and not this change's fault:\n${flaky.map((f) => `- ${f.file}: ${f.name}`).join('\n')}\nThey are written to tests/flaky-tests.json. Commit that file and name them to the owner in a line; do not look into them now unless the piece is about them.`;
 
 if (failures.length) {
   const report = `Checks failed on the code changed in this session (${plural(changed.length, 'file')}). Fix the cause, whoever caused it; do not skip or loosen a test.\n\n${failures.join('\n\n')}`;
@@ -246,7 +263,7 @@ if (failures.length) {
   state.lastFailure = failureHash;
   nameThem();
   save();
-  process.stderr.write(fresh.length ? `${report}\n\n${weakenedNote(fresh)}` : report);
+  process.stderr.write([report, fresh.length ? weakenedNote(fresh) : '', flaky.length ? flakyNote() : ''].filter(Boolean).join('\n\n'));
   process.exit(2);
 }
 
@@ -254,9 +271,11 @@ if (failures.length) {
 state.head = head;
 state.fingerprint = fingerprint;
 state.lastFailure = undefined;
+// Flaky tests alone do not fail the checks: the tree is remembered as passed, and Claude is told once.
+if (flaky.length && !fresh.length) { save(); process.stderr.write(`The checks pass. ${flakyNote()}`); process.exit(2); }
 if (!fresh.length) allow();
 // Some checks were weakened on the way: Claude is sent back once for them. They reach the owner at the next stop.
 nameThem();
 save();
-process.stderr.write(`The checks pass. ${weakenedNote(fresh)}`);
+process.stderr.write(`The checks pass. ${weakenedNote(fresh)}${flaky.length ? `\n\n${flakyNote()}` : ''}`);
 process.exit(2);

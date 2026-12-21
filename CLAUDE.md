@@ -39,9 +39,17 @@ In short:
   (`research-bar`), then shown as a mock-up (`mockups`) before it is built.
   Never a look from taste.
 - Do the work, then check it once: `npm run check` (the stop hook runs it),
-  one real-app run hidden for what a person meets, one `correctness-reviewer`
-  only for large or risky changes. No acceptance-probe ceremony, skeptic,
-  claim checker or second reviewer of the same thing.
+  one real-app run hidden for what a person meets (`npm run probes`), one
+  `correctness-reviewer` only for large or risky changes. No acceptance-probe
+  ceremony, skeptic, claim checker or second reviewer of the same thing.
+- Checks cost time, not tokens (his order, 2026-12-21: a simple change must
+  not end in the whole suite read line by line, and flaky tests must not send
+  anyone digging). Every check keeps its whole output in a file and prints a
+  line for a pass, a few for a failure. A failed test is run again alone
+  before it is looked into; one that then passes is flaky, goes to
+  `tests/flaky-tests.json` and is named to him, never skipped. `npm run
+  tokens` says what a session spent and what leaked; a leak is fixed where it
+  printed. `tests/README.md` has the whole of it.
 - Several hidden apps may run at once, each in its own folder; nothing waits
   in line for "the" app.
 - A check is never weakened to get a pass: no assertion removed, test
@@ -151,14 +159,21 @@ for pages and PDFs gets exactly that. So:
 - Copy: Title Case for actions and titles, sentence case for section labels
   and hints, no uppercase micro-labels, no em dashes in labels, `…` when an
   action opens a dialog.
-- Checks, and when each runs:
-  - After a change: `npm run check` (the typecheck, the ratchets and
-    compliance tests, and only the unit tests that import a changed file).
-    The stop hook runs the same, so this is rarely run by hand.
+- Checks, and when each runs (`tests/README.md` has the rules):
+  - After a change: `npm run check` (the packages, the typecheck, the
+    ratchets and compliance tests, and only the unit tests that import a
+    changed file or name it). The stop hook runs the same, so this is rarely
+    run by hand.
+  - What a person meets: `npm run probes` runs, hidden, the probes of the
+    tools the change touched (`tests/probes/areas.json` is the map); a name
+    runs one (`npm run probes -- sheet-file`). Never a probe started bare
+    with its output poured into the conversation.
   - Once for a piece, just before the push: `npm run check:all` (the
-    typecheck, every unit test, the build).
+    typecheck, every unit test, the build), then `npm run tokens`.
   - Never `npx vitest run` bare for the whole suite: it prints about 190 KB
     when it passes. One test file by name is fine.
+  - `FLAKY` in a report: commit `tests/flaky-tests.json`, name the test to
+    him in a line, and go on. `LEAK`: make what printed too much say less.
   All of them pass; there are no known failures. A failing test is the app's
   problem whoever caused it: find the cause and fix it, never list it
   as known. Tests must not depend on the machine's speed or time zone.
