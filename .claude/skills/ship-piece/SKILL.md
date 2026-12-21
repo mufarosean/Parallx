@@ -36,6 +36,10 @@ A few lines in the piece's entry under `docs/master-list/`: what shipped, how it
 
 `npm run tokens` before the last word to him. It says what the session spent, the largest things read, and any leak: a command that printed more than 8,000 characters, the same command run again and again, the whole suite run more than twice, a check over its budget. A leak is fixed where it printed (the script says less) in the same piece, or named to him if it cannot be. One line of it goes in the piece's record.
 
+## 7. The work board
+
+Edit `docs/roadmap.html` and update the artifact from it (CLAUDE.md has its address): the step moved to done, what is now next, anything new that is his to decide, the date, the session's tokens. He reads that page instead of asking where things stand; it is never behind the last push.
+
 ## What to say to him
 
 Short. What is done, what is his to decide, what is not done. No process narration.

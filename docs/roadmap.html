@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallx work board</title>
+<meta name="claude:search" content="A work board for the Parallx app: what is being built now, what comes next in order, what waits on a decision or on the owner's computer, and what is done. Each item shows its size and state, with a strip for tokens spent in the current session. A roadmap or kanban-style status page that is read, not edited.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a status strip on top, then the board: Now wide on the left, the queue beside it, the rest below in three columns. */
+:root {
+  --paper: #f3f4f0; --card: #ffffff; --ink: #1b2321; --muted: #5d6965; --line: #d9ddd6;
+  --accent: #23624a; --accent-soft: #dfece5;
+  --wait: #8a5a00; --wait-soft: #f6ead0; --you: #2c4f8f; --you-soft: #e1e8f5; --done: #5d6965;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #141917; --card: #1c2321; --ink: #e6ebe7; --muted: #98a59f; --line: #2e3835;
+  --accent: #6fc39d; --accent-soft: #1f3a2f; --wait: #e0b25a; --wait-soft: #3a2f17; --you: #8fb0ea; --you-soft: #1f2b44; --done: #98a59f;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --paper: #141917; --card: #1c2321; --ink: #e6ebe7; --muted: #98a59f; --line: #2e3835;
+  --accent: #6fc39d; --accent-soft: #1f3a2f; --wait: #e0b25a; --wait-soft: #3a2f17; --you: #8fb0ea; --you-soft: #1f2b44; --done: #98a59f;
+  color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--body); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; display: grid; gap: 22px; }
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; justify-content: space-between; }
+h1 { font: 600 30px/1.1 var(--display); margin: 0; letter-spacing: .01em; }
+h2 { font: 600 17px/1.2 var(--display); margin: 0 0 10px; letter-spacing: .02em; }
+h3 { font: 600 15px/1.35 var(--body); margin: 0; text-wrap: balance; }
+p { margin: 0; }
+.stamp, .note, .meta { color: var(--muted); font-size: 13px; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.strip div { background: var(--card); padding: 12px 14px; }
+.strip b { display: block; font: 500 20px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.board { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 22px; align-items: start; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; align-items: start; }
+@media (max-width: 860px) { .board, .three { grid-template-columns: minmax(0, 1fr); } }
+section { min-width: 0; }
+ol, ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+li.item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; display: grid; gap: 4px; }
+.row { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
+.n { font: 500 13px var(--mono); color: var(--muted); min-width: 1.6em; }
+.left { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.chip { font: 500 11px/1 var(--mono); padding: 4px 7px; border-radius: 999px; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
+.chip.now { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.chip.you { background: var(--you-soft); color: var(--you); border-color: transparent; }
+.chip.wait { background: var(--wait-soft); color: var(--wait); border-color: transparent; }
+.now-card { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.steps { display: grid; gap: 6px; }
+.step { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: baseline; }
+.dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); align-self: center; }
+.dot.done { background: var(--accent); border-color: var(--accent); }
+.dot.next { border-color: var(--accent); }
+.done-list li.item { border-style: dashed; color: var(--done); }
+.you-list li.item { border-left: 4px solid var(--you); }
+.wait-list li.item { border-left: 4px solid var(--wait); }
+.key { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Parallx work board</h1>
+      <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. To change the order, tell Claude the numbers in the order you want; this page is updated after every step.</p>
+    </div>
+    <p class="stamp">Updated 21 Dec 2026, after step 1 of the sheet file work</p>
+  </header>
+
+  <div class="strip" aria-label="Tokens this session">
+    <div><span class="meta">Session so far</span><b>80 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>279 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>90 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>16.6 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Leaks found</span><b>2</b><span class="meta">both from before the new checks</span></div>
+  </div>
+
+  <div class="board">
+    <section>
+      <h2>Now</h2>
+      <div class="now-card">
+        <div class="row"><h3>Worksheets: a sheet file's gaps</h3><span class="chip now">in progress</span></div>
+        <div class="steps">
+          <div class="step"><span class="dot done"></span><span>A sheet changed by another program while open</span><span class="chip">done</span></div>
+          <div class="step"><span class="dot next"></span><span>Edit As Sheet… on an Excel file</span><span class="chip">M</span></div>
+          <div class="step"><span class="dot"></span><span>Search and chat read a sheet's cells</span><span class="chip">L</span></div>
+        </div>
+        <p class="note">The sheet's own icon was on the list too; it was already built.</p>
+      </div>
+      <h2 style="margin-top:22px">Needs your decision</h2>
+      <ul class="you-list">
+        <li class="item"><div class="row"><h3>Sheet changed outside with unsaved work</h3><span class="chip you">new</span></div><p class="note">Built: keep both, your work as a copy, no question. The other way: stop and ask, as VS Code does.</p></li>
+        <li class="item"><h3>Home: seven questions</h3><p class="note">Buttons or a switch for picked up and pinned, the filter words, Home and the clock, and four more. Can be shown as pictures.</p></li>
+        <li class="item"><h3>Study plan: three questions</h3><p class="note">The 14 hours, the week off, the phase lengths.</p></li>
+        <li class="item"><h3>Charts in the sheet ribbon</h3><p class="note">A paid engine licence, the app's own charts, or none.</p></li>
+        <li class="item"><h3>Budget Overview redesign</h3><p class="note">Built on 8 Dec; your verdict is owed.</p></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Next, in your order of 13 Dec</h2>
+      <ol>
+        <li class="item"><div class="row"><div class="left"><span class="n">1</span><h3>Browser: the 21 failing rows of the parity check</h3></div><span class="chip">L</span></div></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">2</span><h3>Browser: Pin a tab</h3></div><span class="chip">M</span></div></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">3</span><h3>Home: more tools in the feed</h3></div><span class="chip">M</span></div></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">4</span><h3>Home: a first-step card</h3></div><span class="chip">S</span></div></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">5</span><h3>AI memory: the archive tier</h3></div><span class="chip">M</span></div><p class="note">Plumbing only; needs no model to build or check.</p></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">6</span><h3>Study: Fill From Description…, plan changed from chat, the guide, export and import</h3></div><span class="chip">L</span></div><p class="note">Some parts call the model; those are checked with a stand-in until you are home.</p></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">7</span><h3>Canvas: the new-page menu</h3></div><span class="chip">S</span></div><p class="note">Mock-ups first, your pick, then built.</p></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">8</span><h3>Study: XP, and Worksheets handing its campaign to Study</h3></div><span class="chip">L</span></div></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">9</span><h3>Worksheets: a live range in a page</h3></div><span class="chip">L</span></div></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">10</span><h3>Worksheets: the Practice home, the question panel, the exam surface</h3></div><span class="chip">L</span></div><p class="note">Three pieces, each its own session.</p></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">11</span><h3>Two flaky probes: Study's Start, Flashcards' places</h3></div><span class="chip">S</span></div><p class="note">On the flaky list; not checked since 13 Dec.</p></li>
+        <li class="item"><div class="row"><div class="left"><span class="n">12</span><h3>The 94-second test file</h3></div><span class="chip">S</span></div><p class="note">40% of the full check's time.</p></li>
+      </ol>
+    </section>
+  </div>
+
+  <div class="three">
+    <section>
+      <h2>Waits for your computer</h2>
+      <ul class="wait-list">
+        <li class="item"><h3>Budget ledger on your real emails</h3></li>
+        <li class="item"><h3>The YouTube ad crash, once more</h3></li>
+        <li class="item"><h3>Your verdicts on Gemma: writing styles, Style Text, a generated sheet</h3></li>
+        <li class="item"><h3>Generative edits: Recipes, Beyond The Edges</h3></li>
+        <li class="item"><h3>The companion: its events, removing the old build, the bell's steps 3 and 4</h3></li>
+        <li class="item"><h3>Read Anything; the image editor's 34 checks</h3></li>
+      </ul>
+    </section>
+    <section>
+      <h2>Done this session</h2>
+      <ul class="done-list">
+        <li class="item"><h3>A new way of checking</h3><p class="note">Quiet reports, a failed test run again alone, a flaky list, a probe map, a token report.</p></li>
+        <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
+      </ul>
+    </section>
+    <section>
+      <h2>Parked, never agreed</h2>
+      <ul>
+        <li class="item"><h3>A workspace's profile</h3></li>
+        <li class="item"><h3>Dashboards reimagined</h3></li>
+        <li class="item"><h3>Voice, both ways</h3></li>
+        <li class="item"><h3>Predict From This Table</h3></li>
+        <li class="item"><h3>Study's notebook shape; more Browser and Enhance features</h3></li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="key note">
+    <span><span class="chip">S</span> a short session</span>
+    <span><span class="chip">M</span> about one session</span>
+    <span><span class="chip">L</span> more than one session</span>
+    <span>Sizes are Claude's estimates, not measurements.</span>
+  </div>
+</main>
+</body>
+</html>

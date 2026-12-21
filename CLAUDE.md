@@ -58,6 +58,14 @@ In short:
 - Code copied between files can only fall (`duplicationRatchet`); the
   `consolidate` skill brings two of a thing to one.
 - Talk to him short: what is done, what is his to decide.
+- He follows the work on one page, the work board (his order, 2026-12-21:
+  no go-ahead without a clear picture of where the work is going):
+  https://claude.ai/artifact/P1fgG4yXAUe7k7eBcNDjdX, artifact
+  `b240e2d1-07ca-415e-b118-ef3fca47483e`, its page kept as
+  `docs/roadmap.html`. After every finished step, and whenever the order or
+  what is his to decide changes: edit that file (Now, Next, the date, the
+  session's tokens from `npm run tokens`) and update the artifact from it.
+  The order on it is his; the master list stays the record.
 - Cloud: the "Parallx" environment installs and builds at start; its network
   is limited to what the install needs, so reading the web for a bar wants
   the Default environment.

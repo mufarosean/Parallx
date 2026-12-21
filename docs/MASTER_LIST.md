@@ -16,6 +16,9 @@ and what is unknown (a licence, a size, a bar not yet researched).
 
 ## Order of work
 
+The picture of this list he reads and orders from: the work board,
+https://claude.ai/artifact/P1fgG4yXAUe7k7eBcNDjdX (`docs/roadmap.html`).
+
 - [Order of work (proposed 2026-11-26; items 4 to 23 agreed the same day)](master-list/order-of-work.md)
 - [Done from this order (2026-11-26)](master-list/done-from-this-order.md)
 - [Verification owed](master-list/verification-owed.md)
