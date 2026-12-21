@@ -66,6 +66,14 @@ In short:
   what is his to decide changes: edit that file (Now, Next, the date, the
   session's tokens from `npm run tokens`) and update the artifact from it.
   The order on it is his; the master list stays the record.
+  He answers and orders on the page itself, and it keeps what he picks:
+  before starting a piece read `decisions` (his picks and notes, one
+  document each) and `board/order` (the queue's ids, top first) with the
+  artifact tools `db_list` and `db_get`. A pick is his word: build to it,
+  record it in the piece's entry with its date, then take that decision off
+  the page. A new thing only he can say becomes a decision on the page (in
+  `DECISIONS`, with real options), not a question saved for later. Every
+  queue item carries a time estimate, corrected when the piece is timed.
 - Cloud: the "Parallx" environment installs and builds at start; its network
   is limited to what the install needs, so reading the web for a bar wants
   the Default environment.

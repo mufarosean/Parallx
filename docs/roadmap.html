@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Parallx work board</title>
-<meta name="claude:search" content="A work board for the Parallx app: what is being built now, what comes next in order, what waits on a decision or on the owner's computer, and what is done. Each item shows its size and state, with a strip for tokens spent in the current session. A roadmap or kanban-style status page that is read, not edited.">
+<meta name="claude:search" content="A work board for the Parallx app: what is being built now, what comes next in order, what waits on a decision or on the owner's computer, and what is done. The owner reorders the queue with arrows and answers open decisions with picks and notes, which are saved. Each item shows a time estimate, with a strip for tokens spent in the session. A roadmap or kanban-style status board.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: a status strip on top, then the board: Now wide on the left, the queue beside it, the rest below in three columns. */
@@ -59,6 +59,23 @@ li.item { background: var(--card); border: 1px solid var(--line); border-radius:
 .you-list li.item { border-left: 4px solid var(--you); }
 .wait-list li.item { border-left: 4px solid var(--wait); }
 .key { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.time { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.right { display: flex; gap: 8px; align-items: center; }
+button { font: 500 13px var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 4px 9px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.move { padding: 2px 7px; line-height: 1.2; }
+.opts { display: grid; gap: 6px; margin-top: 4px; }
+.opt { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.opt:has(input:checked) { border-color: var(--you); background: var(--you-soft); }
+.opt input { margin: 3px 0 0; accent-color: var(--you); }
+.rec { font: 500 11px var(--mono); color: var(--accent); margin-left: 6px; white-space: nowrap; }
+textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; resize: vertical; }
+.save-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.state { font-size: 13px; color: var(--muted); }
+.banner { background: var(--wait-soft); color: var(--wait); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.banner[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -66,7 +83,7 @@ li.item { background: var(--card); border: 1px solid var(--line); border-radius:
   <header>
     <div>
       <h1>Parallx work board</h1>
-      <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. To change the order, tell Claude the numbers in the order you want; this page is updated after every step.</p>
+      <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
     <p class="stamp">Updated 21 Dec 2026, after step 1 of the sheet file work</p>
   </header>
@@ -85,38 +102,22 @@ li.item { background: var(--card); border: 1px solid var(--line); border-radius:
       <div class="now-card">
         <div class="row"><h3>Worksheets: a sheet file's gaps</h3><span class="chip now">in progress</span></div>
         <div class="steps">
-          <div class="step"><span class="dot done"></span><span>A sheet changed by another program while open</span><span class="chip">done</span></div>
-          <div class="step"><span class="dot next"></span><span>Edit As Sheet… on an Excel file</span><span class="chip">M</span></div>
-          <div class="step"><span class="dot"></span><span>Search and chat read a sheet's cells</span><span class="chip">L</span></div>
+          <div class="step"><span class="dot done"></span><span>A sheet changed by another program while open</span><span class="time">done, took 30 min</span></div>
+          <div class="step"><span class="dot next"></span><span>Edit As Sheet… on an Excel file</span><span class="time">about 1 to 1.5 h</span></div>
+          <div class="step"><span class="dot"></span><span>Search and chat read a sheet's cells</span><span class="time">about 2 to 3 h</span></div>
         </div>
         <p class="note">The sheet's own icon was on the list too; it was already built.</p>
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <ul class="you-list">
-        <li class="item"><div class="row"><h3>Sheet changed outside with unsaved work</h3><span class="chip you">new</span></div><p class="note">Built: keep both, your work as a copy, no question. The other way: stop and ask, as VS Code does.</p></li>
-        <li class="item"><h3>Home: seven questions</h3><p class="note">Buttons or a switch for picked up and pinned, the filter words, Home and the clock, and four more. Can be shown as pictures.</p></li>
-        <li class="item"><h3>Study plan: three questions</h3><p class="note">The 14 hours, the week off, the phase lengths.</p></li>
-        <li class="item"><h3>Charts in the sheet ribbon</h3><p class="note">A paid engine licence, the app's own charts, or none.</p></li>
-        <li class="item"><h3>Budget Overview redesign</h3><p class="note">Built on 8 Dec; your verdict is owed.</p></li>
-      </ul>
+      <p class="note" style="margin-bottom:10px">Pick an answer here at any time. Claude reads your picks before it starts the piece each one belongs to.</p>
+      <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
+      <ul class="you-list" id="decisions"></ul>
     </section>
 
     <section>
-      <h2>Next, in your order of 13 Dec</h2>
-      <ol>
-        <li class="item"><div class="row"><div class="left"><span class="n">1</span><h3>Browser: the 21 failing rows of the parity check</h3></div><span class="chip">L</span></div></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">2</span><h3>Browser: Pin a tab</h3></div><span class="chip">M</span></div></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">3</span><h3>Home: more tools in the feed</h3></div><span class="chip">M</span></div></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">4</span><h3>Home: a first-step card</h3></div><span class="chip">S</span></div></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">5</span><h3>AI memory: the archive tier</h3></div><span class="chip">M</span></div><p class="note">Plumbing only; needs no model to build or check.</p></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">6</span><h3>Study: Fill From Description…, plan changed from chat, the guide, export and import</h3></div><span class="chip">L</span></div><p class="note">Some parts call the model; those are checked with a stand-in until you are home.</p></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">7</span><h3>Canvas: the new-page menu</h3></div><span class="chip">S</span></div><p class="note">Mock-ups first, your pick, then built.</p></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">8</span><h3>Study: XP, and Worksheets handing its campaign to Study</h3></div><span class="chip">L</span></div></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">9</span><h3>Worksheets: a live range in a page</h3></div><span class="chip">L</span></div></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">10</span><h3>Worksheets: the Practice home, the question panel, the exam surface</h3></div><span class="chip">L</span></div><p class="note">Three pieces, each its own session.</p></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">11</span><h3>Two flaky probes: Study's Start, Flashcards' places</h3></div><span class="chip">S</span></div><p class="note">On the flaky list; not checked since 13 Dec.</p></li>
-        <li class="item"><div class="row"><div class="left"><span class="n">12</span><h3>The 94-second test file</h3></div><span class="chip">S</span></div><p class="note">40% of the full check's time.</p></li>
-      </ol>
+      <h2>Next, in your order</h2>
+      <p class="note" style="margin-bottom:10px">Use the arrows to change the order. Claude takes the top item next. Times are Claude's working time, estimated from today's steps.</p>
+      <ol id="queue"></ol>
     </section>
   </div>
 
@@ -151,12 +152,173 @@ li.item { background: var(--card); border: 1px solid var(--line); border-radius:
     </section>
   </div>
 
-  <div class="key note">
-    <span><span class="chip">S</span> a short session</span>
-    <span><span class="chip">M</span> about one session</span>
-    <span><span class="chip">L</span> more than one session</span>
-    <span>Sizes are Claude's estimates, not measurements.</span>
-  </div>
+  <p class="note">Times are estimates. They are set from the two pieces timed today (30 and 40 minutes) and are corrected as pieces finish.</p>
 </main>
+<script>
+const QUEUE = [
+  { id: 'browser-parity', t: 'Browser: the 21 failing rows of the parity check', time: '3 to 4 h' },
+  { id: 'browser-pin', t: 'Browser: Pin a tab', time: '1 to 1.5 h' },
+  { id: 'home-feed', t: 'Home: more tools in the feed', time: '1.5 to 2 h', note: 'Waits on your pick below: which tools go in the feed.' },
+  { id: 'home-first-step', t: 'Home: a first-step card', time: '45 min' },
+  { id: 'memory-archive', t: 'AI memory: the archive tier', time: '1 to 1.5 h', note: 'Plumbing only; needs no model to build or check.' },
+  { id: 'study-plan-tools', t: 'Study: Fill From Description…, plan changed from chat, the guide, export and import', time: '4 to 5 h', note: 'Four pieces. Parts that call the model are checked with a stand-in until you are home.' },
+  { id: 'canvas-new-page', t: 'Canvas: the new-page menu', time: '1 h', note: 'Mock-ups first, your pick, then built.' },
+  { id: 'study-xp', t: 'Study: XP, and Worksheets handing its campaign to Study', time: '3 to 4 h' },
+  { id: 'sheet-live-range', t: 'Worksheets: a live range in a page', time: '3 to 4 h' },
+  { id: 'practice-surfaces', t: 'Worksheets: the Practice home, the question panel, the exam surface', time: '6 to 8 h', note: 'Three pieces, each its own session.' },
+  { id: 'flaky-probes', t: "Two flaky probes: Study's Start, Flashcards' places", time: '1 h', note: 'On the flaky list; not checked since 13 Dec.' },
+  { id: 'slow-test', t: 'The 94-second test file', time: '30 min', note: '40% of the full check\u2019s time.' },
+];
+const DECISIONS = [
+  { id: 'sheet-copy-rule', t: 'A sheet changed outside while it has unsaved work', why: 'Belongs to: the sheet file work, now. Built as the first answer.',
+    opts: [['keep-both', 'Keep both without asking: my work becomes a copy that opens', true], ['ask', 'Stop the save and ask me, as VS Code does']] },
+  { id: 'home-feed-tools', t: 'Home: which tools put their things in the feed', why: 'Belongs to: Home, more tools in the feed. Today only Flashcards does.',
+    opts: [['all-three', 'Planner, Study and Worksheets, all three'], ['none', 'Leave it at Flashcards']] },
+  { id: 'home-pinned-control', t: 'Home: picked up and pinned', why: 'Two buttons today. A switch is the kit\u2019s form and nearer the drawing; it changes one acceptance check.',
+    opts: [['two-buttons', 'Keep two buttons'], ['switch', 'One switch']] },
+  { id: 'home-turn-on-tools', t: 'Home: the label Turn On Tools…', why: 'It opens a page, not a dialog, so the copy rule gives it no ellipsis.',
+    opts: [['drop', 'Drop the ellipsis', true], ['keep', 'Keep it as it is']] },
+  { id: 'home-clock', t: 'Home: follow the clock while it is left in front', why: 'The greeting, the "5m ago" times, the Planner\u2019s next thing. Today it reads again only when come back to.',
+    opts: [['follow', 'Yes, keep it current'], ['on-return', 'No, as it is']] },
+  { id: 'home-ai-buttons', t: 'Home: buttons for the AI User Guide and Introduce This Workspace To The AI', why: 'Both went away with Welcome.',
+    opts: [['both', 'Bring both back'], ['introduce', 'Only Introduce This Workspace'], ['neither', 'Neither']] },
+  { id: 'home-pictures', t: 'Home: pictures of a PDF\u2019s first page, a sheet\u2019s corner, a deck', why: 'Today a paper with an icon stands for each.',
+    opts: [['pictures', 'Real pictures'], ['icons', 'The icon is enough']] },
+  { id: 'sheet-charts', t: 'Charts in the sheet ribbon', why: 'The engine\u2019s chart part needs a paid licence.',
+    opts: [['licence', 'Buy the engine\u2019s licence'], ['own', 'Build them with the app\u2019s own charts'], ['none', 'No charts']] },
+  { id: 'budget-overview', t: 'Budget Overview redesign', why: 'Built on 8 Dec. Claude will add screenshots here with sample data so you can judge it without your computer.',
+    opts: [['keep', 'Keep it'], ['change', 'Change it (say what below)']] },
+  { id: 'study-plan-three', t: 'Study plan: the 14 hours, the week off, the phase lengths', why: 'About your own exam plan. The dates in the record are from November and may be out of date; write what holds now.', opts: [] },
+];
+
+const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let db = null;
+let order = QUEUE.map((q) => q.id);
+const saved = {};   // decision id -> { choice, note, at }
+const drafts = {};  // decision id -> note being typed
+const parts = {};   // decision id -> its elements
+
+function drawQueue() {
+  const list = document.getElementById('queue');
+  const focused = document.activeElement?.dataset?.move;
+  list.replaceChildren();
+  const items = [...order.map((id) => QUEUE.find((q) => q.id === id)).filter(Boolean), ...QUEUE.filter((q) => !order.includes(q.id))];
+  items.forEach((q, i) => {
+    const li = $('li', 'item');
+    const row = $('div', 'row');
+    const left = $('div', 'left');
+    left.append($('span', 'n', String(i + 1)), $('h3', '', q.t));
+    const right = $('div', 'right');
+    right.append($('span', 'time', q.time));
+    for (const [dir, label, name] of [[-1, '\u2191', 'Move up'], [1, '\u2193', 'Move down']]) {
+      const b = $('button', 'move', label);
+      b.type = 'button'; b.title = name; b.setAttribute('aria-label', `${name}: ${q.t}`);
+      b.dataset.move = `${q.id}:${dir}`;
+      b.disabled = !db || (dir < 0 ? i === 0 : i === items.length - 1);
+      b.addEventListener('click', () => move(items.map((x) => x.id), i, dir));
+      right.append(b);
+    }
+    row.append(left, right);
+    li.append(row);
+    if (q.note) li.append($('p', 'note', q.note));
+    list.append(li);
+  });
+  if (focused) list.querySelector(`[data-move="${focused}"]:not(:disabled)`)?.focus();
+}
+async function move(ids, i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= ids.length || !db) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  order = ids;
+  drawQueue();
+  try { await db.doc('board/order').set({ ids, at: new Date().toISOString() }); } catch { /* shown as it was at the next read */ }
+}
+
+function drawDecisions() {
+  const list = document.getElementById('decisions');
+  for (const d of DECISIONS) {
+    const li = $('li', 'item');
+    const state = $('span', 'chip you', 'open');
+    const row = $('div', 'row');
+    row.append($('h3', '', d.t), state);
+    li.append(row, $('p', 'note', d.why));
+    const radios = [];
+    if (d.opts.length) {
+      const box = $('div', 'opts');
+      box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', d.t);
+      for (const [key, label, rec] of d.opts) {
+        const wrap = $('label', 'opt');
+        const input = $('input');
+        input.type = 'radio'; input.name = d.id; input.value = key; input.id = `${d.id}-${key}`; input.disabled = true;
+        input.addEventListener('change', () => save(d.id, { choice: key }));
+        const words = $('span', '', label);
+        if (rec) words.append($('span', 'rec', 'Claude\u2019s pick'));
+        wrap.append(input, words);
+        box.append(wrap);
+        radios.push(input);
+      }
+      li.append(box);
+    }
+    const note = $('textarea');
+    note.id = `${d.id}-note`; note.placeholder = d.opts.length ? 'Anything to add (optional)' : 'Your answer'; note.disabled = true;
+    note.setAttribute('aria-label', `Note: ${d.t}`);
+    note.addEventListener('input', () => { drafts[d.id] = note.value; button.disabled = false; });
+    const button = $('button', '', 'Save Note');
+    button.type = 'button'; button.disabled = true;
+    button.addEventListener('click', () => save(d.id, { note: note.value }));
+    const when = $('span', 'state', '');
+    const saveRow = $('div', 'save-row');
+    saveRow.append(when, button);
+    li.append(note, saveRow);
+    list.append(li);
+    parts[d.id] = { state, radios, note, button, when };
+  }
+}
+function showSaved(id) {
+  const p = parts[id]; const s = saved[id];
+  if (!p) return;
+  for (const r of p.radios) { r.disabled = !db; r.checked = !!s && s.choice === r.value; }
+  p.note.disabled = !db;
+  if (!(id in drafts) && document.activeElement !== p.note) p.note.value = s?.note ?? '';
+  const answered = !!s && (!!s.choice || !!(s.note ?? '').trim());
+  p.state.textContent = answered ? 'answered' : 'open';
+  p.state.className = answered ? 'chip now' : 'chip you';
+  p.when.textContent = s?.at ? `Saved ${new Date(s.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+}
+async function save(id, change) {
+  if (!db) return;
+  const next = { choice: saved[id]?.choice ?? '', note: saved[id]?.note ?? '', ...change, at: new Date().toISOString() };
+  if ('note' in change) { delete drafts[id]; parts[id].button.disabled = true; }
+  saved[id] = next;
+  showSaved(id);
+  try { await db.doc(`decisions/${id}`).set(next); }
+  catch { parts[id].when.textContent = 'Could not save. Check the connection and pick again.'; }
+}
+
+function start(kept) {
+  Object.assign(drafts, kept?.drafts ?? {});
+  drawQueue();
+  drawDecisions();
+  for (const d of DECISIONS) { showSaved(d.id); if (d.id in drafts) parts[d.id].note.value = drafts[d.id]; }
+  const use = window.claude?.use;
+  const none = () => { document.getElementById('offline').hidden = false; };
+  if (!use) { none(); return; }
+  const timer = setTimeout(none, 10000);
+  window.claude.use('db').then((got) => {
+    clearTimeout(timer);
+    if (!got) { none(); return; }
+    document.getElementById('offline').hidden = true;
+    db = got;
+    drawQueue();
+    for (const d of DECISIONS) { showSaved(d.id); if (d.id in drafts) parts[d.id].button.disabled = false; }
+    db.collection('decisions').onSnapshot((snap) => {
+      for (const doc of snap.docs) { const id = doc.id ?? doc.ref?.id; if (id) { saved[id] = { ...doc.data() }; showSaved(id); } }
+    }, () => {});
+    db.doc('board/order').onSnapshot((snap) => { const ids = snap.exists ? snap.data().ids : null; if (Array.isArray(ids)) { order = ids.filter((x) => typeof x === 'string'); drawQueue(); } }, () => {});
+  }).catch(none);
+}
+window.claude?.hot?.snapshot?.(() => ({ drafts }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+</script>
 </body>
 </html>

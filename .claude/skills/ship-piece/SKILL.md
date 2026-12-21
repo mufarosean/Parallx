@@ -38,7 +38,7 @@ A few lines in the piece's entry under `docs/master-list/`: what shipped, how it
 
 ## 7. The work board
 
-Edit `docs/roadmap.html` and update the artifact from it (CLAUDE.md has its address): the step moved to done, what is now next, anything new that is his to decide, the date, the session's tokens. He reads that page instead of asking where things stand; it is never behind the last push.
+At the start of a piece, read his picks and his order from the board's saved data (`db_list` on `decisions`, `db_get` on `board/order`); the top of his order is the next piece. At the end, edit `docs/roadmap.html` and update the artifact from it (CLAUDE.md has its address): the step moved to done, what is now next, anything new that is his to decide, the date, the session's tokens. He reads that page instead of asking where things stand; it is never behind the last push.
 
 ## What to say to him
 
