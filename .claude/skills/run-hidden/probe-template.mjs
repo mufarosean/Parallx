@@ -7,6 +7,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
+// The house screenshot: page.screenshot can wait for ever on a hidden window.
+import { screenshot } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 await fs.mkdir(path.join(repo, 'test-results'), { recursive: true });
@@ -44,13 +46,13 @@ try {
   // 1. Open the surface: await run('<command.id>', ...args);
   // 2. Act as a person does: page.mouse.click(x, y), page.keyboard.type('…'), page.keyboard.press('Control+z').
   // 3. Read the result back from the app, then: check('what should be true', value === expected, value);
-  // 4. await page.screenshot({ path: path.join(shots, 'surface.png') }); and look at it.
+  // 4. await screenshot(app, page, path.join(shots, 'surface.png'), { keepFocus: true }); and look at it.
   // 5. The hard cases: empty, twice, after another tab, after `await app.close(); await launch();`, tool turned off.
   await wait(0);
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
   problems.push('the probe stopped');
-  try { await page.screenshot({ path: path.join(shots, 'stopped.png') }); } catch { /* no window */ }
+  try { await screenshot(app, page, path.join(shots, 'stopped.png'), { keepFocus: true }); } catch { /* no window */ }
 } finally {
   await app?.close().catch(() => {});
 }

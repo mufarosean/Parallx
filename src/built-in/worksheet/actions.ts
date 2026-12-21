@@ -75,9 +75,18 @@ export async function writeSheetText(filePath: string, text: string): Promise<vo
   await fs.writeFile(fileUriOf(filePath), text);
 }
 
-/** Whether the sheet's file is still where the tab was opened from. On any doubt it is: a save is not held back by a failed question. */
-export async function sheetFileExists(filePath: string): Promise<boolean> {
-  try { return (await state.api?.workspace?.fs?.exists(fileUriOf(filePath))) !== false; } catch { return true; }
+/**
+ * What the file looks like from outside (when it was last written, how big it is): null when
+ * it is not there, '' when that could not be asked. A change of this is the cheap sign that
+ * something wrote the file; whether it was this tab is then settled by reading it.
+ */
+export async function sheetFileStamp(filePath: string): Promise<string | null> {
+  const fs = state.api?.workspace?.fs;
+  try {
+    if ((await fs?.exists(fileUriOf(filePath))) === false) return null;
+    const stat = await fs?.stat?.(fileUriOf(filePath));
+    return stat ? `${stat.mtime}:${stat.size}` : '';
+  } catch { return ''; }
 }
 
 /** Write a sheet's text to a new file beside where it was, then open it (after `beforeOpening`, when given): where the work goes when its own file is gone. Returns the copy's file name. */

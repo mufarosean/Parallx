@@ -64,6 +64,7 @@ export interface ParallxApiLike {
       writeFile(uri: string, content: string): Promise<void>;
       readdir(uri: string): Promise<{ name: string }[]>;
       exists(uri: string): Promise<boolean>;
+      stat?(uri: string): Promise<{ size: number; mtime: number }>;
     } | undefined;
   };
   chat?: {

@@ -79,6 +79,8 @@ async function main() {
   const one = (name, tag = '') => new Promise((resolve) => {
     const dir = path.join(root, 'test-results', `${name.replace(/\.(mjs|cjs)$/, '')}${tag}`);
     const file = path.join(root, 'tests/probes', name);
+    // A probe starts from nothing: what an earlier run left in its folder is not this run's.
+    fs.rmSync(dir, { recursive: true, force: true });
     const cmd = process.platform === 'linux' ? ['xvfb-run', '-a', process.execPath, file, dir] : [process.execPath, file, dir];
     const started = Date.now();
     const child = spawn(cmd[0], cmd.slice(1), { cwd: root, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' } });
@@ -91,7 +93,7 @@ async function main() {
       text = text.replace(/\x1b\[[0-9;]*m/g, '');
       fs.writeFileSync(path.join(out, `probe-${name}${tag}.log`), text);
       const all = text.split('\n');
-      const bad = all.filter((l) => /^\s*(FAIL|BREACH|UNCHECKED|✗|×)|\bFAIL\b|Error:/.test(l) && !/^\[agent-proxy\]/.test(l));
+      const bad = all.filter((l) => /^\s*(FAIL|BREACH|UNCHECKED|✗|×)|\bFAIL\b|Error:|\[probe\] (stopped|failed)/.test(l) && !/^\[agent-proxy\]/.test(l));
       const oks = all.filter((l) => /^\s*(ok|✓|PASS)\b/i.test(l)).length;
       resolve({ name, ok: status === 0, seconds: Math.round((Date.now() - started) / 1000), bad: bad.length ? bad : all.filter((l) => l.trim()).slice(-4), oks });
     });

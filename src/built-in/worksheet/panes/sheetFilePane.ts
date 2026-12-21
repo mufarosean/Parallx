@@ -12,7 +12,7 @@ import type { IWorksheetHost, SheetViewState } from '../univerHost.js';
 import { createEmptyState } from '../../../ui/kit.js';
 import { createToolbarBody } from '../../../ui/toolbar.js';
 import { mountSheetToolbar, type ISheetToolbar } from './sheetToolbar.js';
-import { readSheetText, saveSheetCopy, sheetFileExists, writeSheetText } from '../actions.js';
+import { readSheetText, saveSheetCopy, sheetFileStamp, writeSheetText } from '../actions.js';
 import { parseSheetFile, serializeSheetFile, sheetTitle } from '../sheetFile.js';
 import { FREE_SHEET_LIMITS, SHEET_ON_SCREEN_KEY } from '../worksheetConstants.js';
 import { appIsDark, decimalsListeners, getDisplayDecimals, loadUniverModule, sheetsToFocus, state } from '../state.js';
@@ -126,6 +126,10 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
   let lastSaved = '';
   /** What the file is known to hold: as read, then as last written. */
   let onDisk = '';
+  /** The file's own text as this tab last read or wrote it, and how the file looked from outside when that was last confirmed. */
+  let diskText = '';
+  let diskStamp = '';
+  let looking = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   let changedSub: { dispose(): void } | null = null;
   let pendingView: SheetViewState | null = null;
@@ -180,12 +184,71 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
   };
 
   /**
+   * Another program wrote the file while this tab had it open (a sync, a
+   * script, the same file open elsewhere). Its version is never written
+   * over. A tab with nothing unsaved shows the new version in place, without
+   * a word, as an editor does. A tab with unsaved work keeps that work as a
+   * copy beside the file, which opens; nothing is asked, for the reason
+   * `fileIsGone` gives. If the copy cannot be made the work stays on screen
+   * and the next save tries again.
+   */
+  const fileChangedOutside = async (text: string, stamp: string): Promise<void> => {
+    if (!host || disposed || gone) return;
+    host.commitEdit();
+    const snap = host.getSnapshot();
+    const mine = snap ? JSON.stringify(snap) : '';
+    const parsed = parseSheetFile(text);
+    const settle = (): void => { diskText = text; diskStamp = stamp; };
+    if (!parsed.error && parsed.workbook && JSON.stringify(parsed.workbook) === mine) { settle(); onDisk = mine; lastSaved = mine; return; }
+    if (snap && mine !== onDisk) {
+      // From here nothing of this tab's is written to the file: closing or leaving the tab saves only what differs from this.
+      lastSaved = mine;
+      dirty = false;
+      const copy = await saveSheetCopy(filePath, serializeSheetFile(snap));
+      if (!copy) { lastSaved = onDisk; dirty = true; return; }
+      void state.api?.window?.showWarningMessage?.(`"${title}" was changed outside Parallx while it had unsaved changes. What was on screen is kept as "${copy}", now open; "${title}" shows the other version.`);
+    }
+    settle();
+    // Opening the copy may already have taken this sheet down; it reads the file again when it comes back.
+    if (!host || disposed) return;
+    pendingView = host.getViewState();
+    lastSaved = JSON.stringify(host.getSnapshot() ?? null);
+    await unmount();
+    if (!disposed) void open();
+  };
+
+  /**
+   * Is the file still this tab's to write? False when it is gone or when
+   * another program changed it, each handled before this returns. On any
+   * doubt (it cannot be asked or read just now) it is: a save is not held
+   * back by a failed question.
+   */
+  const fileIsOurs = async (lastSnap: unknown): Promise<boolean> => {
+    const stamp = await sheetFileStamp(filePath);
+    if (stamp === null) { fileIsGone(lastSnap); return false; }
+    if (stamp === '' || stamp === diskStamp) return true;
+    let text: string;
+    try { text = await readSheetText(filePath); } catch { return true; }
+    if (text === diskText) { diskStamp = stamp; return true; }
+    await fileChangedOutside(text, stamp);
+    return false;
+  };
+  /** A look with nothing to save: on the timer, and when the window is come back to from another program. */
+  const look = (): void => {
+    if (looking || !fileReady || gone || disposed || dirty || writesInFlight.has(filePath)) return;
+    looking = true;
+    void fileIsOurs(host?.getSnapshot() ?? null).finally(() => { looking = false; });
+  };
+  window.addEventListener('focus', look);
+
+  /**
    * Write the sheet when it differs from what the file holds. The timer
    * passes false and skips a clean sheet. `commit` first keeps what is being
    * typed in a cell, as clicking elsewhere would: only where the pane is
    * going (a save that runs while the person types must not end the entry).
-   * Every save asks first whether the file is still there, and never brings
-   * back one that was renamed or deleted.
+   * Every save asks first whether the file is still there and still as this
+   * tab left it: it never brings back one that was renamed or deleted, and
+   * never writes over what another program put there.
    */
   const save = async (force = true, commit = false): Promise<void> => {
     if (!fileReady || gone || (!force && !dirty)) return;
@@ -198,8 +261,11 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
     lastSaved = json;
     const write = (writesInFlight.get(filePath) ?? Promise.resolve())
       .then(async () => {
-        if (!(await sheetFileExists(filePath))) { fileIsGone(snap); return; }
-        await writeSheetText(filePath, serializeSheetFile(snap));
+        if (!(await fileIsOurs(snap))) return;
+        const text = serializeSheetFile(snap);
+        await writeSheetText(filePath, text);
+        // The stamp is left as it was: the next look reads the file once and finds this text.
+        diskText = text;
         onDisk = json;
       })
       .catch((err) => {
@@ -330,7 +396,10 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
   async function open(): Promise<void> {
     try {
       await writesInFlight.get(filePath);
-      const parsed = parseSheetFile(await readSheetText(filePath));
+      // The stamp is taken before the text: a write between the two is then seen at the next look.
+      diskStamp = (await sheetFileStamp(filePath)) ?? '';
+      diskText = await readSheetText(filePath);
+      const parsed = parseSheetFile(diskText);
       if (disposed || host) return;
       if (parsed.error) {
         // Left as it is on disk.
@@ -375,9 +444,10 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
       let beat = 0;
       timer = setInterval(() => {
         void save(false);
-        // Every few beats, with nothing to save: is the file still there? So a tab left or closed
-        // long after another program took its file away does not write it back.
-        if (++beat % GONE_CHECK_BEATS === 0 && !dirty && !gone) void sheetFileExists(filePath).then((there) => { if (!there && !disposed) fileIsGone(host?.getSnapshot() ?? null); });
+        // Every few beats, with nothing to save: is the file still there, and as this tab left it?
+        // So a tab left or closed long after another program took its file away does not write it
+        // back, and one whose file another program wrote shows that version.
+        if (++beat % GONE_CHECK_BEATS === 0) look();
       }, FILE_AUTOSAVE_MS);
     } catch (err) {
       say(`"${title}" could not be opened`, err instanceof Error ? err.message : String(err));
@@ -409,6 +479,7 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
       const lastSave = unmount();
       disposed = true;
       container.removeEventListener('pointerdown', personActed, true);
+      window.removeEventListener('focus', look);
       waitingPanes.delete(paneId);
       if (comesForward === me) {
         // The pane that was to come forward is gone: the others stop waiting for it.

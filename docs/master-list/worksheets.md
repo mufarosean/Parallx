@@ -715,3 +715,28 @@ mode, the toolbar changes."
   - He can run these on his machine: `problem-bank-render` and
     `problem-bank-reader` with one of his workbooks, `worksheet-quiz-flow`,
     and `worksheet-dashboard`.
+
+**A sheet file's gaps, started 2026-12-21 (order of work, item 2).** Checked
+against the code first: the icon of its own was already there (`sheet-file`,
+given to `registerFileEditor`); three gaps were open.
+
+- *Built 2026-12-21: the file changed by another program while its tab is
+  open.* The tab looks at the file about every six seconds, when the window
+  is come back to, and before every save (`fileIsOurs` in
+  `panes/sheetFilePane.ts`: the file's time and size first, its text only
+  when those moved). Nothing unsaved: the tab shows the other version in
+  place, without a word, as VS Code does for a file with no unsaved changes.
+  Unsaved work on screen: the other version is never written over; the work
+  is kept as a copy beside the file ("Ledger 2.sheet"), which opens, and he
+  is told. The same contents written again change nothing. A file left
+  unreadable is refused in words and left alone.
+- *His to overrule:* with unsaved work VS Code stops the save and asks
+  (Compare, Overwrite). Here nothing is asked and both versions are kept,
+  the rule this pane already had for a file renamed or deleted outside.
+- *Checked:* `sheet-outside-change-probe.mjs`, 17 checks in the real app,
+  hidden; `npm run check`.
+- *Seen and left:* the Explorer in the probe's workspace did not list the
+  copy (file watching is off in a probe's workspace; not tried with it on).
+- *Still open:* Edit As Sheet… on an .xlsx; search and chat reading a
+  sheet's cells.
+
