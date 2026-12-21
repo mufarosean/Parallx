@@ -44,6 +44,9 @@ import { isReadOnRequestOnly, sourcesToRereadWithReader } from './readerPolicy.j
 import type { SourceIndexMetadata } from './vectorStoreService.js';
 import { renderTranscriptForIndexing } from './transcriptFormat.js';
 import { EmbeddingWorkerClient } from './embeddingWorker.js';
+import { readContributedFileText } from './fileTextReaders.js';
+import { ToolReadTypes } from './indexToolReadTypes.js';
+import { getExtension, extToLanguage, isToolReadExtension, isToolOnlyExtension, INDEXABLE_EXTENSIONS, RICH_DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MAX_FILE_SIZE, MAX_RICH_DOC_SIZE } from './indexingFileTypes.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -64,31 +67,9 @@ const BATCH_SIZE = 32;
  */
 const UPSERT_FLUSH_EVERY = 20;
 
-/** File extensions supported for text indexing. */
-const INDEXABLE_EXTENSIONS = new Set([
-  '.md', '.txt', '.ts', '.tsx', '.js', '.jsx', '.json', '.jsonl',
-  '.py', '.css', '.scss', '.html', '.htm', '.xml', '.yaml', '.yml',
-  '.toml', '.ini', '.cfg', '.conf', '.sh', '.bash', '.zsh',
-  '.rs', '.go', '.java', '.kt', '.swift', '.c', '.cpp', '.h', '.hpp',
-  '.rb', '.lua', '.sql', '.graphql', '.gql', '.env', '.gitignore',
-  '.dockerfile', '.csv', '.mdx', '.svelte', '.vue',
-]);
 
 const TRANSCRIPT_ROOT = '.parallx/sessions';
 
-/**
- * File extensions for rich/binary document formats that require extraction.
- * These are handled via IFileService.readDocumentText() which calls the
- * Electron main process extractor (pdf-parse, xlsx, mammoth).
- */
-const RICH_DOCUMENT_EXTENSIONS = new Set([
-  '.pdf',
-  '.xlsx', '.xls', '.xlsm', '.xlsb', '.ods', '.numbers',
-  '.docx',
-  '.pptx',  // PowerPoint support via Docling
-  '.ppt',   // M21 C.2: Legacy PowerPoint
-  '.epub',  // M21 C.2: E-books via Docling
-]);
 
 function buildPageIndexPayload(title: string, content: string, properties?: Record<string, unknown>): string {
   if (properties && Object.keys(properties).length > 0) {
@@ -97,27 +78,6 @@ function buildPageIndexPayload(title: string, content: string, properties?: Reco
   return JSON.stringify({ title, content });
 }
 
-/**
- * Image extensions that can be indexed via Docling OCR.
- */
-const IMAGE_EXTENSIONS = new Set([
-  '.png', '.jpg', '.jpeg', '.tiff', '.tif', '.bmp', '.webp',
-]);
-
-/** Max file size to index (256 KB). Larger files are skipped. */
-const MAX_FILE_SIZE = 256 * 1024;
-
-/**
- * Max file size for rich documents (100 MB). PDFs/Office docs can be larger.
- *
- * ⚠️ DUPLICATED CONSTANT — keep in sync with `MAX_RICH_DOC_SIZE` in
- * `electron/documentExtractor.cjs`. The renderer-side cap (here) filters the
- * directory walk; the main-process cap is enforced by the extractor before
- * pdf-parse / mammoth / xlsx run. If they diverge, the lower of the two wins
- * and rich-doc indexing silently skips files in the gap.
- * TODO: consolidate to a single source — see `project_indexing_size_caps`.
- */
-const MAX_RICH_DOC_SIZE = 100 * 1024 * 1024;
 
 /** Yield back to the event loop every N directory entries while walking. */
 const DIRECTORY_WALK_YIELD_EVERY = 200;
@@ -292,6 +252,7 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
   /** Abort controller for cancelling in-progress initial indexing. */
   private _abortController: AbortController | null = null;
 
+
   /** Whether initial full indexing has completed at least once. */
   private _initialIndexComplete = false; private _hasRows = false;
 
@@ -381,6 +342,19 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
   setConfigProvider(provider: { getEffectiveConfig(): { memory?: { transcriptIndexingEnabled?: boolean } } }): void {
     this._configProvider = provider;
   }
+
+  /** The index following the file readers of running tools (indexToolReadTypes.ts). */
+  private readonly _toolReadTypes = new ToolReadTypes({
+    vectorStore: () => this._vectorStore,
+    isReady: () => this._initialIndexComplete && !this._isIndexing && (!this._sessionGuard || this._sessionGuard.isValid()),
+    walk: async () => { const files: IndexableFile[] = []; for (const folder of this._workspaceService.folders) await this._walkDirectory(folder.uri, files); return files; },
+    reindexFile: (path) => this.reindexFile(path),
+  });
+  /** Say how to ask whether a tool is turned on: what a tool's reader put in the index goes once the tool is off. */
+  setToolEnabledCheck(isEnabled: (toolId: string) => boolean): void { this._toolReadTypes.isToolEnabled = isEnabled; }
+  /** Bring the index in line with the file readers of running tools now. */
+  followFileTextReaders(): Promise<void> { return this._toolReadTypes.follow(); }
+
 
   /**
    * Wire the feature-flag accessor (typically backed by
@@ -595,6 +569,8 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
       // B3 — tear down worker if installed; the cache stays warm in EmbeddingService.
       this._teardownEmbeddingWorker();
     }
+    // A tool whose reader came during the pass, or whose files are still here though it was turned off.
+    if (this._initialIndexComplete) void this.followFileTextReaders();
   }
 
   /**
@@ -930,6 +906,7 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
 
     // Collect all indexable files (with mtimes for fast-skip)
     const files: IndexableFile[] = [];
+    this._toolReadTypes.markWalked(); // the tool-read types this walk looks for; one read from later on is followed
     for (const folder of folders) {
       this._checkAborted();
       await this._walkDirectory(folder.uri, files);
@@ -1035,6 +1012,9 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
     const ext = getExtension(absolutePath);
     const isRichDoc = ext !== null && RICH_DOCUMENT_EXTENSIONS.has(ext);
     const isImage = ext !== null && IMAGE_EXTENSIONS.has(ext);
+    // A running tool's own file type, read as the tool says it reads (fileTextReaders.ts).
+    const isToolRead = ext !== null && isToolReadExtension(ext);
+    if (!isToolRead && ext !== null && isToolOnlyExtension(ext)) return false; // its tool went off while this waited: never its bytes
     const isTranscript = relPath.startsWith(`${TRANSCRIPT_ROOT}/`) && ext === '.jsonl';
 
     // Read file content — route through extraction for rich documents
@@ -1077,6 +1057,15 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
         const result = await this._fileService.readDocumentText(uri);
         content = result.text;
         pipelineUsed = 'legacy';
+      } else if (isToolRead) {
+        const fileContent = await this._fileService.readFile(uri);
+        if (fileContent.size > MAX_RICH_DOC_SIZE) { return false; }
+        const text = await readContributedFileText(absolutePath, fileContent.content);
+        // Not that kind of file after all (damaged, or the tool went off mid-read): its bytes are not indexed in its place.
+        if (text === undefined) { return false; }
+        content = text;
+        language = 'markdown';
+        pipelineUsed = 'text';
       } else {
         const fileContent = await this._fileService.readFile(uri);
         if (fileContent.size > MAX_FILE_SIZE) { return false; }
@@ -1141,6 +1130,8 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
       sourceMetadata: toSourceIndexMetadata(classification, pipelineUsed, didFallback),
     });
 
+    if (isToolRead && ext) await this._toolReadTypes.record(ext);
+
     // E.1/E.2: Record pipeline metadata for the caller
     this._lastFilePipeline = pipelineUsed;
     this._lastFileFallback = didFallback;
@@ -1198,7 +1189,9 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
           continue;
         }
         const ext = getExtension(entry.name);
-        if (ext && INDEXABLE_EXTENSIONS.has(ext) && entry.size <= MAX_FILE_SIZE) {
+        if (ext && isToolReadExtension(ext)) {
+          if (entry.size <= MAX_RICH_DOC_SIZE) results.push({ path: entry.uri.fsPath, relativePath: relPath, mtime: entry.mtime });
+        } else if (ext && INDEXABLE_EXTENSIONS.has(ext) && entry.size <= MAX_FILE_SIZE) {
           results.push({ path: entry.uri.fsPath, relativePath: relPath, mtime: entry.mtime });
         } else if (ext && RICH_DOCUMENT_EXTENSIONS.has(ext) && entry.size <= MAX_RICH_DOC_SIZE) {
           results.push({ path: entry.uri.fsPath, relativePath: relPath, mtime: entry.mtime });
@@ -1334,6 +1327,7 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
     this._register(
       this._fileService.onDidFileChange((events) => this._handleFileChanges(events)),
     );
+    this._register(this._toolReadTypes.listen()); // a tool's file reader coming or going
   }
 
   /**
@@ -1345,7 +1339,7 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
       const ext = getExtension(filePath);
 
       // Only care about indexable file types
-      if (!ext || (!INDEXABLE_EXTENSIONS.has(ext) && !RICH_DOCUMENT_EXTENSIONS.has(ext) && !IMAGE_EXTENSIONS.has(ext))) { continue; }
+      if (!ext || (!INDEXABLE_EXTENSIONS.has(ext) && !RICH_DOCUMENT_EXTENSIONS.has(ext) && !IMAGE_EXTENSIONS.has(ext) && !isToolReadExtension(ext))) { continue; }
 
       // Use workspace-relative path for DB operations (matches stored sourceId)
       const relativePath = this.sourceIdFor(filePath);
@@ -1520,28 +1514,6 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Extract file extension including the dot, e.g. '.ts'. */
-function getExtension(filePath: string): string | null {
-  const lastDot = filePath.lastIndexOf('.');
-  const lastSlash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
-  if (lastDot <= lastSlash || lastDot === filePath.length - 1) { return null; }
-  return filePath.slice(lastDot).toLowerCase();
-}
-
-/** Map file extension to a language name for the chunking service. */
-function extToLanguage(ext: string): string | undefined {
-  const map: Record<string, string> = {
-    ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript',
-    py: 'python', rs: 'rust', go: 'go', java: 'java', kt: 'kotlin',
-    swift: 'swift', c: 'c', cpp: 'cpp', h: 'c', hpp: 'cpp',
-    rb: 'ruby', lua: 'lua', sql: 'sql', css: 'css', scss: 'scss',
-    html: 'html', htm: 'html', xml: 'xml', json: 'json',
-    yaml: 'yaml', yml: 'yaml', toml: 'toml', md: 'markdown',
-    mdx: 'markdown', sh: 'shell', bash: 'shell', zsh: 'shell',
-    graphql: 'graphql', gql: 'graphql', svelte: 'svelte', vue: 'vue',
-  };
-  return map[ext];
-}
 
 function toSourceIndexMetadata(
   classification: ClassificationResult,
@@ -1557,4 +1529,4 @@ function toSourceIndexMetadata(
   };
 }
 
-export { getExtension, extToLanguage, INDEXABLE_EXTENSIONS, RICH_DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MAX_FILE_SIZE, MAX_RICH_DOC_SIZE };
+export { getExtension, extToLanguage, INDEXABLE_EXTENSIONS, RICH_DOCUMENT_EXTENSIONS, IMAGE_EXTENSIONS, MAX_FILE_SIZE, MAX_RICH_DOC_SIZE } from './indexingFileTypes.js';

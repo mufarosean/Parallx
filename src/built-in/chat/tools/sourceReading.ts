@@ -16,6 +16,7 @@
 import type { IBuiltInToolFileSystem, IBuiltInToolRetrieval } from '../chatTypes.js';
 import { labelSourceBlock, SOURCE_LABEL_GUIDE, type ISourceBlock } from '../../../services/sourceHandles.js';
 import { locatePassageUnits, isLocatableQuote } from '../../../services/quoteLocator.js';
+import { hasFileTextReader } from '../../../services/fileTextReaders.js';
 
 /** Reading material: an answer drawn from these must cite them. */
 const DOCUMENT_EXTS = new Set([
@@ -47,7 +48,8 @@ function nameOf(path: string): string {
 
 /** Whether a file is reading material, which an answer must cite. */
 export function isDocumentPath(path: string): boolean {
-  return DOCUMENT_EXTS.has(extOf(path));
+  // Also a file type a running tool reads as text (a workbook of its own, say).
+  return DOCUMENT_EXTS.has(extOf(path)) || hasFileTextReader(path);
 }
 
 /** The checked link to a spot in a workspace file (the Explorer's file link). */

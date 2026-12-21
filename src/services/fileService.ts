@@ -30,6 +30,7 @@ import {
 } from '../platform/fileTypes.js';
 import type { IFileService } from './serviceTypes.js';
 import { FileLocator, type IFileLocateResult, type ILocatorSheet } from './fileLocator.js';
+import { fileTextExtension, hasFileTextReader, readContributedFileText, RAW_TEXT_FORMAT } from './fileTextReaders.js';
 import { fetchDocumentReading, isBlankPageText, mergePageTexts, readingPageTexts } from './documentReading.js';
 
 // ── Electron bridge shape ──────────────────────────────────────────────────
@@ -362,11 +363,20 @@ export class FileService extends Disposable implements IFileService {
   }
 
   isRichDocument(ext: string): boolean {
-    return this._ensureRichDocExtensions().has(ext);
+    // Also a type a running tool reads as text (fileTextReaders.ts).
+    return this._ensureRichDocExtensions().has(ext) || hasFileTextReader(ext);
   }
 
   async readDocumentText(uri: URI): Promise<{ text: string; format: string; metadata?: Record<string, unknown>; pageTexts?: readonly string[] }> {
     this._assertBoundary(uri, 'readDocumentText');
+    const ext = fileTextExtension(uri.fsPath);
+    if (!this._ensureRichDocExtensions().has(ext) && hasFileTextReader(ext)) {
+      // A running tool's own file type: the tool says how it reads. Content
+      // that is not that kind of file reads as what it holds.
+      const { content } = await this.readFile(uri);
+      const text = await readContributedFileText(uri.fsPath, content);
+      return text === undefined ? { text: content, format: RAW_TEXT_FORMAT } : { text, format: ext.slice(1) };
+    }
     const api = (window as any).parallxElectron;
     if (!api?.document?.extractText) {
       throw new FileOperationError(

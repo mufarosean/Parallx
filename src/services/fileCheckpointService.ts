@@ -20,7 +20,7 @@
 /** Structural subset of the chat fs accessor — no cross-tree import. */
 export interface ICheckpointFileReader {
   exists(relativePath: string): Promise<boolean>;
-  readFileContent(relativePath: string): Promise<{ readonly content: string }>;
+  readFileContent(relativePath: string): Promise<{ readonly content: string; readonly type?: 'text' | 'rich-document' }>;
 }
 
 /** Structural subset of the chat writer accessor — no cross-tree import. */
@@ -110,11 +110,20 @@ export function onDidRecordCheckpoint(listener: (entry: IFileCheckpointEntry) =>
   return { dispose: () => { _listeners.delete(listener); } };
 }
 
+/**
+ * What was read, when it is what the file holds. A document's text comes
+ * from a reader (the core's, or a running tool's for its own file type):
+ * written back it would break the file, so it counts as unreadable.
+ */
+function writableText(read: { readonly content: string; readonly type?: 'text' | 'rich-document' }): string | null {
+  return read.type === 'rich-document' ? null : read.content;
+}
+
 /** What a workspace file holds now, or null when it is not there or cannot be read. */
 export async function readFileNow(path: string): Promise<string | null> {
   const { fs } = _env;
   if (!fs) return null;
-  try { return (await fs.exists(path)) ? (await fs.readFileContent(path)).content : null; } catch { return null; }
+  try { return (await fs.exists(path)) ? writableText(await fs.readFileContent(path)) : null; } catch { return null; }
 }
 
 /** Put a file back to what it held (null: it was not there, so it is moved to the trash). */
@@ -171,7 +180,7 @@ export async function revertCheckpoint(id: number): Promise<IRevertResult> {
   if (fs) {
     try {
       if (await fs.exists(entry.path)) {
-        currentContent = (await fs.readFileContent(entry.path)).content;
+        currentContent = writableText(await fs.readFileContent(entry.path));
       }
     } catch {
       // Unreadable current state — the inverse checkpoint records absence.

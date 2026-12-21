@@ -197,7 +197,11 @@ export function createWriteFileTool(
         let priorKnown = existed === false;
         if (existed === true && fs) {
           try {
-            priorContent = (await fs.readFileContent(cleanPath)).content;
+            const prior = await fs.readFileContent(cleanPath);
+            // Read through a document reader (the core's, or a running tool's for its own file type):
+            // what was read is not what the file holds, so text written over it would break it.
+            if (prior.type === 'rich-document') return binaryDocumentRefusal(cleanPath, 'write', true)!;
+            priorContent = prior.content;
             priorKnown = true;
           } catch {
             priorKnown = false;
@@ -381,8 +385,9 @@ export function createDeleteFileTool(
         // deeper net for deletes; the checkpoint makes /rewind symmetrical).
         let deleteCheckpointNote = '';
         try {
-          const prior = (await fs!.readFileContent(cleanPath)).content;
-          deleteCheckpointNote = checkpointSafely(cleanPath, prior, 'fs_delete_file', args.description);
+          const prior = await fs!.readFileContent(cleanPath);
+          // A document's extracted text is not its content: a checkpoint of it would restore a broken file.
+          if (prior.type !== 'rich-document') deleteCheckpointNote = checkpointSafely(cleanPath, prior.content, 'fs_delete_file', args.description);
         } catch { /* binary/unreadable — trash covers it */ }
 
         // Delete to trash through the one shared remover.

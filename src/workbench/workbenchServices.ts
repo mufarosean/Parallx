@@ -9,7 +9,7 @@ import { FindSurface } from './findSurface.js';
 import { setAssistantTimeZone } from '../services/localTime.js';
 import { setChatThinkingView } from '../services/chatThinkingView.js';
 import { ServiceCollection } from '../services/serviceCollection.js';
-import { IAgentApprovalService, IAgentTaskStore, ILifecycleService, ICommandService, IContextKeyService, IToolRegistryService, INotificationService, IActivationEventService, IToolErrorService, IConfigurationService, ICommandContributionService, IKeybindingContributionService, IMenuContributionService, IViewContributionService, IKeybindingService, IFileService, ITextFileModelManager, IDatabaseService, IWorkspaceService, ISessionManager, ISettingsRegistryService } from '../services/serviceTypes.js';
+import { IAgentApprovalService, IAgentTaskStore, ILifecycleService, ICommandService, IContextKeyService, IToolRegistryService, INotificationService, IActivationEventService, IToolErrorService, IConfigurationService, ICommandContributionService, IKeybindingContributionService, IMenuContributionService, IViewContributionService, IKeybindingService, IFileService, ITextFileModelManager, IDatabaseService, IWorkspaceService, ISessionManager, ISettingsRegistryService, IToolEnablementService } from '../services/serviceTypes.js';
 import { isWorkspaceSealed } from '../services/sealedWorkspace.js';
 import { createSecretStorageService } from '../services/secretStorageService.js';
 import { ILanguageModelsService, IChatService, IChatAgentService, IChatModeService, IChatWidgetService, ILanguageModelToolsService } from '../services/chatTypes.js';
@@ -350,6 +350,11 @@ export function registerIndexingServices(
     sessionManager,
     documentExtractionService,
   );
+  // What a tool's file reader put in the index goes when that tool is turned off.
+  if (services.has(IToolEnablementService)) {
+    const enablement = services.get(IToolEnablementService);
+    indexingPipeline.setToolEnabledCheck((toolId) => enablement.isEnabled(toolId));
+  }
   const retrievalService = new RetrievalService(embeddingService, vectorStoreService);
   const memoryService = new MemoryService(databaseService, embeddingService, vectorStoreService);
 

@@ -126,6 +126,13 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
   if (api.editors.registerFileEditor) {
     context.subscriptions.push(api.editors.registerFileEditor('worksheet', { extensions: [SHEET_FILE_EXTENSION], iconHtml: sheetFileIconHtml() }));
   }
+  // ...and reads as its cells to Find in Files, the knowledge index and the chat, not as the JSON it is kept in.
+  if (api.editors.registerFileTextReader) {
+    context.subscriptions.push(api.editors.registerFileTextReader({
+      extensions: [SHEET_FILE_EXTENSION],
+      read: async (content, path) => (await import('./sheetText.js')).sheetFileText(content, path),
+    }));
+  }
   context.subscriptions.push(
     api.commands.registerCommand('worksheet.newSheet', (name?: unknown, folder?: unknown) => newSheet(name, folder)),
   );

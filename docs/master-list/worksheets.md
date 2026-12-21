@@ -760,5 +760,57 @@ given to `registerFileEditor`); three gaps were open.
   had picked "ask" on the work board minutes before; a sheet saves every
   1.5 seconds, so the clash lasts under two seconds and neither version is
   lost. His to overrule.
-- *Still open:* search and chat reading a sheet's cells.
+- *Built 2026-12-21: search and chat read a sheet's cells.* A sheet file is
+  JSON, so a search matched one endless line of braces, the index did not
+  hold it and the chat was handed styles and ids. Now a running tool says how
+  its own file type reads as text (`api.editors.registerFileTextReader`, the
+  registry in `src/services/fileTextReaders.ts`; the core names no tool and
+  no extension), and Worksheets registers one for `.sheet` (`sheetText.ts`):
+  a heading per sheet, a line per row, each cell as its address and what it
+  shows, with the number under a format and the formula in brackets
+  (`B2: $1,850.50 (1850.5) | C2: 22206 (=B2*12)`). Three things read through
+  it:
+  - Find in Files finds a label or a number and shows its row.
+  - The knowledge index holds the rows (what the chat is given before it
+    answers), follows an edit, picks a sheet up when Worksheets starts after
+    the first pass, and drops them when Worksheets is turned off
+    (`indexToolReadTypes.ts`). The index remembers which tool read which
+    type, so a tool that is on but not running (the app closing, a restart)
+    keeps its files and nothing is embedded again at each launch.
+  - The chat's `fs_read_file` and `fs_grep_search` get the rows, hidden
+    sheets included. `fs_write_file` refuses to write text over a sheet file,
+    and a deleted document's extracted text is no longer kept as its
+    checkpoint (that would have restored a broken file; true of Excel files
+    before this too).
+  With Worksheets off the file reads as the JSON it is and none of it is in
+  the index.
+- *Checked:* `sheetText.test.ts` (7), `fileTextReaders.test.ts` (13: the
+  registry, and the index with a tool-read type coming, going and coming
+  back), `sheet-search-chat-probe.mjs` (25 checks in the real app, hidden: a
+  sheet typed by hand, the chat's tools called as the model calls them, Find
+  in Files by keyboard, the index, Worksheets off and on again), one
+  correctness review of the diff.
+- *What a stand-in proved, and what it did not:* there is no model in the
+  cloud. A stand-in answered the embedding calls with vectors made from the
+  words, so the probe proves the text, that it is chunked, stored, found by
+  its words and numbers, and removed. The app's relevance floor (0.5, set for
+  his embedding model) was lifted for the stand-in. Not proved: how his
+  embedding model ranks a sheet's rows for a question put in other words, and
+  what a model then answers. On his machine: ask the chat a question whose
+  answer is a cell.
+- *The review found four defects, all fixed before the push:* a reindex
+  already waiting when Worksheets was turned off would have indexed the
+  file's JSON; `/rewind` could have written a sheet's text over the file; a
+  quote link into a sheet looked in the JSON, not the text the model was
+  shown; a tool registering a type the core already reads (`.json`) would
+  have taken it over. A damaged sheet file still reads, and can be edited,
+  as text.
+- *Cost:* 30 minutes by the clock against 2 to 3 hours guessed; 64 model
+  replies, 229 K new input tokens, 81 K written. One leak named by `npm run
+  tokens`: an edit helper run 7 times (11 KB in all), not a check.
+- *Not there:* a Find in Files result opens the sheet, not the cell; charts,
+  pictures, notes on cells and conditional formats are not in the text; a
+  very large sheet is indexed whole (thousands of rows of numbers make many
+  chunks). The size ratchet made room in `indexingPipeline.ts` by moving its
+  lists of file types to `indexingFileTypes.ts`, unchanged.
 

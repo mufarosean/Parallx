@@ -25,6 +25,7 @@ export interface ParallxApiLike {
       typeId: string; title: string; iconHtml?: string; instanceId?: string;
     }): Promise<void>;
     registerFileEditor?(typeId: string, options: { extensions: readonly string[]; iconHtml?: string }): { dispose(): void };
+    registerFileTextReader?(options: { extensions: readonly string[]; read(content: string, path: string): string | undefined | Promise<string | undefined> }): { dispose(): void };
     openFileEditor?(uri: string, options?: { pinned?: boolean }): Promise<void>;
     closeEditor?(editorId: string): Promise<boolean>;
     readonly openEditors?: readonly { id: string; description: string }[];

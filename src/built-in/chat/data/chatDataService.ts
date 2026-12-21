@@ -699,7 +699,7 @@ export function buildFileSystemAccessor(
       const isRich = fileService.isRichDocument(ext);
       if (isRich) {
         const result = await fileService.readDocumentText(uri);
-        return { content: result.text, type: 'rich-document' as const, totalChars: result.text.length };
+        return { content: result.text, type: result.format === 'raw-text' /* RAW_TEXT_FORMAT: the file's own content */ ? 'text' as const : 'rich-document' as const, totalChars: result.text.length };
       }
       const result = await fileService.readFile(uri);
       return { content: result.content, type: 'text' as const, totalChars: result.content.length };

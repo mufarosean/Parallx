@@ -11,6 +11,7 @@
 // search results share one cache of extracted pages, keyed by path and
 // invalidated when the file's size or modified time changes.
 
+import { hasFileTextReader } from './fileTextReaders.js';
 import type { URI } from '../platform/uri.js';
 import { columnLetters, isLocatableQuote, locateQuote } from './quoteLocator.js';
 
@@ -79,7 +80,7 @@ export function addressingForPath(path: string): FileAddressing {
   const ext = dot >= 0 ? path.slice(dot).toLowerCase() : '';
   if (PDF_EXTS.has(ext) || IMAGE_EXTS.has(ext)) return 'page';
   if (SPREADSHEET_EXTS.has(ext)) return 'cell';
-  if (UNADDRESSED_EXTS.has(ext)) return 'none';
+  if (UNADDRESSED_EXTS.has(ext) || hasFileTextReader(ext)) return 'none'; // a running tool's own file type is found in the text its reader gives
   return 'line';
 }
 

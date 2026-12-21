@@ -21,6 +21,7 @@ import { getIcon, hasIcon } from '../../ui/iconRegistry.js';
 import { createToolEditorPane, whenClosedPanesSettle } from '../../editor/editorPane.js';
 import { EditorResolverPriority, type EditorResolverRegistration } from '../../services/editorResolverService.js';
 import { Emitter, type Event } from '../../platform/events.js';
+import { normalizeFileExtension, registerToolFileTextReader, type FileTextReaderOptions } from '../../services/fileTextReaders.js';
 import type { IEditorTrailCrumb, IEditorTrailSource } from '../../editor/editorTrail.js';
 import { createToolEditorBar, type ToolEditorBar } from '../../editor/editorBars.js';
 
@@ -139,11 +140,6 @@ export function setFileEditorRegistry(registry: FileEditorRegistry | undefined):
 
 /** The prefix of a file-backed tool editor's `instanceId`; the file's path follows it. */
 export const FILE_INSTANCE_PREFIX = 'file:';
-
-function normalizeFileExtension(extension: string): string {
-  const ext = extension.trim().toLowerCase();
-  return ext.startsWith('.') ? ext : `.${ext}`;
-}
 
 /**
  * The tool editor for a file a tool has claimed. The input's `instanceId` is
@@ -432,6 +428,7 @@ export class EditorsBridge {
     return Object.freeze({
       registerEditorProvider: (typeId: string, provider: ToolEditorProvider) => bridge.registerEditorProvider(typeId, provider),
       registerFileEditor: (typeId: string, options: { extensions: readonly string[]; iconHtml?: string }) => bridge.registerFileEditor(typeId, options),
+      registerFileTextReader: (options: FileTextReaderOptions) => registerToolFileTextReader(bridge._toolId, options, [bridge._registrations, bridge._subscriptions]), // how the tool's own file type reads as text
       openEditor: (options: OpenEditorOptions) => bridge.openEditor(options),
       closeEditor: (editorId: string) => bridge.closeEditor(editorId),
       focusEditor: (editorId: string) => bridge.focusEditor(editorId),

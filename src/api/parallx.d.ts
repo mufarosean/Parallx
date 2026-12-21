@@ -1686,6 +1686,17 @@ export namespace editors {
   export function registerFileEditor(typeId: string, options: { extensions: readonly string[]; iconHtml?: string }): IDisposable;
 
   /**
+   * Say how this tool's own file type reads as text. While the tool runs,
+   * Find in Files, the knowledge index and the chat's file tools read a file
+   * with one of the extensions through `read`: it is given the file's raw
+   * content and its path, and returns the text a person would read, as
+   * Markdown (a `## ` heading per part helps the index), or undefined when
+   * the content is not that kind of file. With the tool off the file reads
+   * as its bytes again and the index drops what `read` gave it.
+   */
+  export function registerFileTextReader(options: { extensions: readonly string[]; read(content: string, path: string): string | undefined | Promise<string | undefined> }): IDisposable;
+
+  /**
    * Open an editor in the active editor group.
    */
   export function openEditor(options: OpenEditorOptions): Promise<void>;
