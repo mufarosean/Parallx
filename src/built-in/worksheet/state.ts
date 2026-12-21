@@ -60,7 +60,7 @@ export interface ParallxApiLike {
     };
     readonly workspaceFolders?: readonly { uri: string; name: string }[] | undefined;
     readonly fs?: {
-      readFile(uri: string): Promise<{ content: string }>;
+      readFile(uri: string): Promise<{ content: string; encoding?: string }>;
       writeFile(uri: string, content: string): Promise<void>;
       readdir(uri: string): Promise<{ name: string }[]>;
       exists(uri: string): Promise<boolean>;

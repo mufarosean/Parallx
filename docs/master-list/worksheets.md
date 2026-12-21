@@ -737,6 +737,28 @@ given to `registerFileEditor`); three gaps were open.
   hidden; `npm run check`.
 - *Seen and left:* the Explorer in the probe's workspace did not list the
   copy (file watching is off in a probe's workspace; not tried with it on).
-- *Still open:* Edit As Sheet… on an .xlsx; search and chat reading a
-  sheet's cells.
+- *Built 2026-12-21: Edit As Sheet on an Excel file.* An .xlsx or .xlsm
+  open in the app's viewer has More Actions (the viewer had none; it now
+  lists the `editor/title` menu as the text and PDF panes do), and
+  Worksheets puts Edit As Sheet there. It makes `Name.sheet` beside the
+  Excel file and opens it: every sheet in order, values, formulas, formats,
+  sizes, merges and pictures (`xlsxToSheet.ts` over the reader in
+  `ooxml.ts`); a sheet hidden in Excel stays hidden so what reads it still
+  computes. The Excel file is only read, as Numbers does with one; a notice
+  says so, and that charts and macros do not come across. Asked again it
+  makes "Name 2.sheet". The chat can run it with a path
+  (`worksheet.editAsSheet`). No ellipsis: it opens no dialog.
+- *Checked:* `xlsxToSheet.test.ts` (5), `edit-as-sheet-probe.mjs` (14
+  checks in the real app: the menu by mouse, an edit recomputing across
+  sheets, the Excel file byte for byte unchanged).
+- *Not there:* the Explorer's right-click menu does not offer it (tools
+  cannot add to that menu yet); .xls and .ods (the reader takes .xlsx and
+  .xlsm). The probe's picture of the open menu came out as a stale frame;
+  the menu itself was found and clicked.
+- *Decided 2026-12-21 (his word: "Make decisions build"):* a sheet changed
+  outside with unsaved work stays as built, both kept and nothing asked. He
+  had picked "ask" on the work board minutes before; a sheet saves every
+  1.5 seconds, so the clash lasts under two seconds and neither version is
+  lost. His to overrule.
+- *Still open:* search and chat reading a sheet's cells.
 

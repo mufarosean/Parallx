@@ -110,6 +110,47 @@ export async function saveSheetCopy(filePath: string, text: string, beforeOpenin
 }
 
 /**
+ * Edit As Sheet: make a sheet file from an Excel workbook, beside it, and open
+ * it. The Excel file is only read. `target` is what an editor's More Actions
+ * passes (`{ fsPath }`) or a path. Returns the new file's path.
+ */
+export async function editAsSheet(target?: unknown): Promise<string | undefined> {
+  const api = state.api;
+  const fs = api?.workspace?.fs;
+  const filePath = typeof target === 'string' ? target : (target as { fsPath?: unknown } | null)?.fsPath;
+  if (!api || !fs || typeof filePath !== 'string' || !/\.(xlsx|xlsm)$/i.test(filePath)) {
+    void api?.window?.showInformationMessage?.('Open an Excel file (.xlsx) first, then choose Edit As Sheet from its More Actions.');
+    return undefined;
+  }
+  const source = URI.file(filePath);
+  try {
+    const read = await fs.readFile(source.toString());
+    if (read.encoding !== 'base64' || !read.content) throw new Error('the file could not be read');
+    const bin = atob(read.content);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const title = source.basename.replace(/\.[^.]+$/, '');
+    const { xlsxToWorkbook } = await import('./xlsxToSheet.js');
+    const { workbook, stats } = await xlsxToWorkbook(bytes, title);
+    const folder = source.dirname ?? source;
+    const taken = (await fs.readdir(folder.toString()).catch(() => [] as { name: string }[])).map((entry) => entry.name);
+    const made = folder.joinPath(uniqueSheetFileName(title, taken));
+    await fs.writeFile(made.toString(), serializeSheetFile(workbook));
+    sheetsToFocus.add(made.fsPath);
+    await api.editors.openFileEditor?.(made.fsPath);
+    const left = [
+      stats.imagesSkipped ? `${stats.imagesSkipped} picture${stats.imagesSkipped === 1 ? '' : 's'} in a format the app cannot show` : '',
+      stats.textBoxesDropped ? `${stats.textBoxesDropped} text box${stats.textBoxesDropped === 1 ? '' : 'es'}` : '',
+    ].filter(Boolean);
+    void api.window?.showInformationMessage?.(`"${made.basename}" was made from "${source.basename}", which is unchanged. Charts and macros do not come across${left.length ? `; nor did ${left.join(' and ')}` : ''}.`);
+    return made.fsPath;
+  } catch (err) {
+    void api.window?.showErrorMessage?.(`"${source.basename}" could not be made into a sheet: ${(err as Error).message}`);
+    return undefined;
+  }
+}
+
+/**
  * Make a new sheet file and open it. The name is asked for unless one is
  * given; the file goes in the given folder, else the workspace's first
  * folder. Returns the file's path, or undefined when nothing was made.

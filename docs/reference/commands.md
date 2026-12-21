@@ -398,6 +398,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `worksheet.bank` | Worksheets: Open Problem Bank | worksheet |  |  |  |
 | `worksheet.bringSheetForward` | Worksheets: Work on This Sheet | worksheet |  |  |  |
 | `worksheet.dashboard` | Worksheets: Open Dashboard | worksheet |  |  |  |
+| `worksheet.editAsSheet` | Worksheets: Edit As Sheet | worksheet |  |  |  |
 | `worksheet.exportSheet` | Worksheets: Export Sheet to Excel | worksheet |  |  |  |
 | `worksheet.formatCells` | Worksheets: Format the Selected Cells | worksheet |  |  |  |
 | `worksheet.generate` | Worksheets: Generate Items | worksheet |  |  |  |

@@ -12,6 +12,7 @@ import { $, hide, show } from '../../ui/dom.js';
 import { getIcon } from '../../ui/iconRegistry.js';
 import { ExcelEditorInput } from './excelEditorInput.js';
 import { takeFileReveal, type IFileRevealTarget } from '../fileReveal.js';
+import { mountEditorMoreActions, editorTitleTargetOf, type IEditorMoreActions } from '../editorMoreActions.js';
 import { parseCellRef } from '../../services/quoteLocator.js';
 
 const PANE_ID = 'excel-editor-pane';
@@ -54,6 +55,7 @@ export class ExcelEditorPane extends EditorPane {
   private _errorEl!: HTMLElement;
 
   private _current: ExcelEditorInput | null = null;
+  private _moreActions: IEditorMoreActions | undefined;
   private _sheets: readonly SpreadsheetSheet[] = [];
   private _active = 0;
   private _loadSeq = 0;
@@ -90,6 +92,8 @@ export class ExcelEditorPane extends EditorPane {
     toolbar.appendChild(spacer);
     this._metaEl = $('span.excel-toolbar-meta');
     toolbar.appendChild(this._metaEl);
+    // What running tools offer for this file (the `editor/title` menu); hidden while nothing is.
+    this._moreActions = this._register(mountEditorMoreActions(toolbar, () => (this._current ? editorTitleTargetOf(this._current.typeId, this._current.uri) : undefined)));
     container.appendChild(toolbar);
 
     // ── Grid ──
@@ -115,6 +119,7 @@ export class ExcelEditorPane extends EditorPane {
       return;
     }
     this._current = input;
+    this._moreActions?.refresh();
     const seq = ++this._loadSeq;
     this._titleEl.textContent = input.name;
     this._showLoading();

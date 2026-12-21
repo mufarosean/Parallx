@@ -41,7 +41,7 @@ import { SHEET_FILE_EXTENSION, sheetFilePathOf } from './sheetFile.js';
 import { bringSheetForward, createSheetFilePane, exportOpenSheetFile, settleSheetFiles } from './panes/sheetFilePane.js';
 import { ASK_COMMAND, FORMAT_COMMAND, MENU_COMMAND, RESET_COMMAND, askAboutSelection, formatCells, resetSheet, showSheetMenu } from './panes/sheetToolbar.js';
 import { newCoverageQuizzes } from './coverageSeries.js';
-import { newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn, startQuizWith } from './actions.js';
+import { editAsSheet, newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn, startQuizWith } from './actions.js';
 import { createPlacePane, isWorksheetPlace, worksheetPlacesContribution } from './worksheetPlaces.js';
 import { readPendingRecipes } from './panes/bankPane.js';
 import { createPracticeRunPane } from './panes/practiceRunPane.js';
@@ -131,6 +131,9 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
   );
   context.subscriptions.push(
     api.commands.registerCommand('worksheet.exportSheet', () => exportOpenSheetFile()),
+  );
+  context.subscriptions.push(
+    api.commands.registerCommand('worksheet.editAsSheet', (target?: unknown) => editAsSheet(target)),
   );
   context.subscriptions.push(
     api.commands.registerCommand('worksheet.bringSheetForward', (paneId?: unknown) => bringSheetForward(paneId)),

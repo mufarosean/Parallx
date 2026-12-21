@@ -25,6 +25,8 @@ export const WORKSHEET_MANIFEST: IToolManifest = {
         // The toolbar's own: each needs the control it was pressed from (which act, which menu), so the palette does not list them.
         { command: 'worksheet.formatCells', when: 'false' }, { command: 'worksheet.showSheetMenu', when: 'false' },
       ],
+      // An Excel file open in the app's viewer: its More Actions offers a sheet made from it.
+      'editor/title': [{ command: 'worksheet.editAsSheet', title: 'Edit As Sheet', when: "activeEditor == 'parallx.editor.excel' && (resourceExtname == '.xlsx' || resourceExtname == '.xlsm')" }],
       // Its sidebar's More Actions menu.
       'viewContainer/title': [
         { command: 'worksheet.newSheet', title: 'New Sheet…', group: '0_sheet', when: "activeViewContainer == 'worksheet-container'" },
@@ -44,6 +46,8 @@ export const WORKSHEET_MANIFEST: IToolManifest = {
         aiInvocable: true, aiDescription: 'Open a blank exam-faithful practice sheet.' },
       { id: 'worksheet.newSheet', title: 'Worksheets: New Sheet…',
         aiInvocable: true, aiDescription: 'Make a new spreadsheet file (.sheet) in the workspace and open it: every function, no size limit, saved as you work. Arguments: an optional name.' },
+      { id: 'worksheet.editAsSheet', title: 'Worksheets: Edit As Sheet',
+        aiInvocable: true, aiDescription: 'Make an editable spreadsheet file (.sheet) from an Excel workbook (.xlsx or .xlsm), beside it, and open it: every sheet, values, formulas and formats. The Excel file is left unchanged. Argument: the path of the Excel file.' },
       { id: 'worksheet.bringSheetForward', title: 'Worksheets: Work on This Sheet',
         aiInvocable: false, aiDescription: 'The button on a sheet file that is waiting for another sheet: the other saves and waits, and this one becomes the live sheet. Not run by hand.' },
       { id: 'worksheet.exportSheet', title: 'Worksheets: Export Sheet to Excel',

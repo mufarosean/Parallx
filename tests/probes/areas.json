@@ -10,7 +10,7 @@
     "flashcards": { "paths": ["ext/flashcards/"], "probes": ["^flashcards-", "^getting-around-flashcards-"] },
     "study": { "paths": ["ext/study/"], "probes": ["^study-", "^getting-around-study-", "^coverage-quizzes-"] },
     "planner": { "paths": ["src/built-in/planner/"], "probes": ["^planner-", "^getting-around-planner-"] },
-    "worksheets": { "paths": ["src/built-in/worksheet/"], "probes": ["^sheet-", "^worksheet-", "^practice-probe", "^problem-bank-", "^getting-around-worksheets-"] },
+    "worksheets": { "paths": ["src/built-in/worksheet/"], "probes": ["^sheet-", "^edit-as-sheet-", "^worksheet-", "^practice-probe", "^problem-bank-", "^getting-around-worksheets-"] },
     "atelier": { "paths": ["ext/media-organizer/"], "probes": ["^atelier-", "^mo-", "^tag-review-probe", "^tag-rules-", "^image-editor-probe", "^bulk-remove-", "^clip-graph-", "^colour-study-", "^getting-around-atelier-"] },
     "concept-lab": { "paths": ["ext/concept-lab/"], "probes": ["^concept-map-", "^getting-around-concept-lab-"] },
     "home": { "paths": ["src/built-in/home/"], "probes": ["^home-"] },
