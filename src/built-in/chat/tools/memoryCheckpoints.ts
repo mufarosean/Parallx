@@ -26,7 +26,8 @@ export function memoryWritePaths(args: Record<string, unknown>, today = appDayKe
     case 'lesson': {
       const slug = typeof args['slug'] === 'string' ? args['slug'].trim() : '';
       if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) return [];
-      return [`${MEMORY_DIR}/lessons/${slug}.md`, index, `${MEMORY_DIR}/_archive/lessons/${slug}.md`];
+      // The archive too: a full index moves lines into it, and a restore or a removal takes one out.
+      return [`${MEMORY_DIR}/lessons/${slug}.md`, index, `${MEMORY_DIR}/_archive/lessons/${slug}.md`, `${MEMORY_DIR}/MEMORY-ARCHIVE.md`];
     }
     default: return [];
   }

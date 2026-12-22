@@ -14,10 +14,10 @@
 //
 //   npm run probes -- sheet-search-chat
 import fs from 'node:fs/promises';
-import http from 'node:http';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
 import { screenshot } from './scene.mjs';
+import { requireEmbeddingStandIn } from './embedding-stand-in.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 await fs.mkdir(path.join(repo, 'test-results'), { recursive: true });
@@ -37,46 +37,8 @@ const problems = [];
 const errors = [];
 const check = (name, ok, got) => { console.log(`${ok ? '  ok ' : ' FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(got)}`}`); if (!ok) problems.push(name); };
 
-// ── The stand-in for the embedding model ──
-// Ollama's /api/embed on its own port: each text becomes 768 numbers, one
-// bucket per word, so texts that share words are near each other.
-function standInVector(text) {
-  const v = new Array(768).fill(0);
-  for (const word of String(text).toLowerCase().match(/[a-z0-9.]+/g) ?? []) {
-    let h = 2166136261;
-    for (let i = 0; i < word.length; i++) h = Math.imul(h ^ word.charCodeAt(i), 16777619);
-    v[(h >>> 0) % 768] += 1;
-  }
-  const size = Math.hypot(...v) || 1;
-  return v.map((x) => x / size);
-}
-let embedded = 0;
-const standIn = http.createServer((req, res) => {
-  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
-  if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
-  let body = '';
-  req.on('data', (c) => { body += c; });
-  req.on('end', () => {
-    if (req.url === '/api/embed') {
-      let input = [];
-      try { const parsed = JSON.parse(body).input; input = Array.isArray(parsed) ? parsed : [parsed]; } catch { /* an empty answer */ }
-      embedded += input.length;
-      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ model: 'stand-in', embeddings: input.map(standInVector) }));
-    } else if (req.url === '/api/tags' || req.url === '/api/ps') {
-      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ models: [] }));
-    } else {
-      res.writeHead(404, cors); res.end('{}');
-    }
-  });
-});
-const standInUp = await new Promise((resolve) => { standIn.once('error', () => resolve(false)); standIn.listen(11434, '127.0.0.1', () => resolve(true)); });
-if (!standInUp) {
-  console.log(' FAIL port 11434 is taken (a real Ollama, or another run of this probe): the stand-in for the embedding model cannot start');
-  console.log('[probe] 1 problems: the stand-in could not start');
-  process.exit(1);
-}
+// The stand-in for the embedding model (embedding-stand-in.mjs).
+const standIn = await requireEmbeddingStandIn();
 
 let app; let page;
 async function launch() {
@@ -158,7 +120,8 @@ try {
   for (const [a, b] of [['Item', 'Cost'], ['Rent', '1850'], ['Wombat feed', '462.4']]) { await type(a); await key('Tab'); await type(b); await key('Enter'); }
   await clickCell(3, 0); await type('Total'); await key('Tab'); await type('=SUM(B2:B3)'); await key('Enter');
   const ledger = path.join(workspace, 'Ledger.sheet');
-  const saved = await until(async () => { try { return JSON.parse(await fs.readFile(ledger, 'utf8')).workbook?.sheets && (await fs.readFile(ledger, 'utf8')).includes('SUM'); } catch { return false; } });
+  // Saved with the formula's result, not only the formula: the engine works the sum out a moment after the cell is typed.
+  const saved = await until(async () => { try { const sheets = JSON.parse(await fs.readFile(ledger, 'utf8')).workbook?.sheets ?? {}; return Object.values(sheets).some((sh) => sh.cellData?.[3]?.[1]?.f && sh.cellData[3][1].v === 2312.4); } catch { return false; } });
   check('the sheet typed by hand is saved as a sheet file', saved === true, saved);
   await screenshot(app, page, path.join(shots, '1-the-sheet.png'), { keepFocus: true });
 
@@ -197,7 +160,7 @@ try {
   const fare = await retrieve('Harare to Kigali fare');
   check('and one about the other file brings back its row', fare.some((r) => r.source === 'Trip.sheet' && r.text.includes('$318.75')), fare.map((r) => [r.source, r.text.slice(0, 120)]));
   check('what the index holds is the cells, not JSON', ![...wombat, ...fare].some((r) => r.source.endsWith('.sheet') && r.text.includes('cellData')), null);
-  check('the stand-in was asked for embeddings (no model answered)', embedded > 0, embedded);
+  check('the stand-in was asked for embeddings (no model answered)', standIn.embedded() > 0, standIn.embedded());
 
   // An edit is followed: the new label is found once the file is saved and read again.
   await run('file.openFile', ledger); await sheetUp();

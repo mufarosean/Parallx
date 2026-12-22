@@ -1,7 +1,32 @@
 {
   "about": "Tests and probes that failed in a run and passed when run again alone. Written by scripts/check-lib.mjs; an entry leaves when its cause is fixed. The two below were recorded by hand from docs/master-list/order-of-work.md (2026-12-13).",
   "tests": [
-    { "file": "tests/probes/study-start-acceptance.mjs", "name": "S1.1", "first": "2026-12-13", "last": "2026-12-13", "times": 1, "where": "probes", "message": "fails in some runs" },
-    { "file": "tests/probes/flashcards-places-review-fixes-probe.mjs", "name": "W1", "first": "2026-12-13", "last": "2026-12-13", "times": 1, "where": "probes", "message": "fails in some runs" }
+    {
+      "file": "tests/probes/study-start-acceptance.mjs",
+      "name": "S1.1",
+      "first": "2026-12-13",
+      "last": "2026-12-13",
+      "times": 1,
+      "where": "probes",
+      "message": "fails in some runs"
+    },
+    {
+      "file": "tests/probes/flashcards-places-review-fixes-probe.mjs",
+      "name": "W1",
+      "first": "2026-12-13",
+      "last": "2026-12-13",
+      "times": 1,
+      "where": "probes",
+      "message": "fails in some runs"
+    },
+    {
+      "file": "tests/probes/sheet-search-chat-probe.mjs",
+      "name": "FAIL port 11434 is taken (a real Ollama, or another probe using the stand-in): the stand-in for the embedding model cannot start",
+      "first": "2026-12-22",
+      "last": "2026-12-22",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    }
   ]
 }

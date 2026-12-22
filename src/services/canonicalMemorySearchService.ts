@@ -1,4 +1,5 @@
 import { Disposable } from '../platform/lifecycle.js';
+import { MEMORY_ARCHIVE_FILE } from './memoryIndexArchive.js';
 import { appTime } from './localTime.js';
 import type {
   ICanonicalMemorySearchResult,
@@ -16,6 +17,9 @@ function normalizeDate(date?: string): string | undefined {
   }
   return /^\d{4}-\d{2}-\d{2}$/.test(date.trim()) ? date.trim() : undefined;
 }
+
+/** The index's second tier: lessons, so durable memory, not a day's log. */
+const isArchive = (sourceId: string): boolean => sourceId.endsWith(`/${MEMORY_ARCHIVE_FILE}`);
 
 export class CanonicalMemorySearchService extends Disposable implements ICanonicalMemorySearchService {
   constructor(
@@ -56,13 +60,13 @@ export class CanonicalMemorySearchService extends Disposable implements ICanonic
       .filter((chunk) => chunk.sourceId.startsWith(MEMORY_ROOT))
       .filter((chunk) => {
         if (layer === 'durable') {
-          return chunk.sourceId === durablePath;
+          return chunk.sourceId === durablePath || isArchive(chunk.sourceId);
         }
         if (layer === 'daily') {
           if (requestedDailyPath) {
             return chunk.sourceId === requestedDailyPath;
           }
-          return chunk.sourceId !== durablePath;
+          return chunk.sourceId !== durablePath && !isArchive(chunk.sourceId);
         }
         return true;
       })
@@ -71,7 +75,7 @@ export class CanonicalMemorySearchService extends Disposable implements ICanonic
         contextPrefix: chunk.contextPrefix,
         text: chunk.text,
         score: chunk.score,
-        layer: chunk.sourceId === durablePath ? 'durable' as const : 'daily' as const,
+        layer: chunk.sourceId === durablePath || isArchive(chunk.sourceId) ? 'durable' as const : 'daily' as const,
       }));
   }
 }

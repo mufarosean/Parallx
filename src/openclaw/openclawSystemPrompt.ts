@@ -706,7 +706,7 @@ export function buildMemorySection(tools?: readonly IToolSummary[]): string {
     '- `.parallx/AGENTS.md` — project context and conventions.',
     '',
     '**Curated memory store** — at `.parallx/memory/`:',
-    '- `MEMORY.md` is an **INDEX** with a size limit the user sets (a write past it is refused and says so). Each line is `- [Title](lessons/<slug>.md) — one-line description` pointing at a lesson file. The index is in your context every turn; lesson bodies are NOT.',
+    `- \`MEMORY.md\` is an **INDEX** with a size limit the user sets. When it is full, a new lesson moves the least-used lines, word for word, to \`MEMORY-ARCHIVE.md\`, which is not in your context${search ? '; `memory_search` reads it' : ''}${write ? '; `memory_write file=lesson action=restore` puts one back' : ''}. Each line is \`- [Title](lessons/<slug>.md) — one-line description\` pointing at a lesson file. The index is in your context every turn; lesson bodies are NOT.`,
     `- \`lessons/<slug>.md\` — durable lessons (tool-use gotchas, workarounds, project conventions, things to remember across sessions).${bodyReaders.length > 0 ? ` Read a body on demand with ${bodyReaders.join(' or ')}.` : ''}`,
     '- `YYYY-MM-DD.md` — date-stamped daily logs. Unbounded; append-only narrative of what happened today.',
   ];

@@ -139,6 +139,7 @@ import { ChatProgrammaticAccess } from './chatProgrammaticAccess.js';
 import type { IChatSelectionAttachment } from '../../services/selectionActionTypes.js';
 import type { IHabitReading } from '../../openclaw/mind/habitDetector.js';
 import { DEFAULT_INDEX_CAP_CHARS } from './tools/memoryTools.js';
+import { memorySideFiles } from '../../services/memoryIndexArchive.js';
 import { habitToWorkflow } from '../../services/workflows/workflowSuggestions.js';
 import { isWorkspaceSealed, SEALED_WORKSPACE_SETTING } from '../../services/sealedWorkspace.js';
 import { createWorkflowSuggestTool } from './tools/workflowTools.js';
@@ -1492,16 +1493,13 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       }
       : undefined;
 
-    const canonicalMemorySearchAccessor = api.services.has(ICanonicalMemorySearchService)
-      ? (() => {
-          const canonicalMemorySearchService = api.services.get<import('../../services/serviceTypes.js').ICanonicalMemorySearchService>(ICanonicalMemorySearchService);
-          return {
-            isReady: () => canonicalMemorySearchService.isReady(),
-            search: (query: string, options?: { layer?: 'all' | 'durable' | 'daily'; date?: string }) =>
-              canonicalMemorySearchService.search(query, options),
-          };
-        })()
-      : undefined;
+    // Looked up at each call: the service comes with the knowledge index, which starts after the chat does.
+    const memorySearchNow = () => (api.services.has(ICanonicalMemorySearchService)
+      ? api.services.get<import('../../services/serviceTypes.js').ICanonicalMemorySearchService>(ICanonicalMemorySearchService) : undefined);
+    const canonicalMemorySearchAccessor = {
+      isReady: () => memorySearchNow()?.isReady() ?? false,
+      search: async (query: string, options?: { layer?: 'all' | 'durable' | 'daily'; date?: string }) => (await memorySearchNow()?.search(query, options)) ?? [],
+    };
 
     // workspace memory write accessor for the `memory_write` tool.
     // Thin wrapper around IWorkspaceMemoryService that exposes only the methods
@@ -1510,6 +1508,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     const workspaceMemoryAccessor = workspaceMemoryService
       ? {
           getIndexCapChars: () => unifiedConfigService?.getEffectiveConfig().memory.indexCapChars ?? DEFAULT_INDEX_CAP_CHARS,
+          sideFiles: fileService ? memorySideFiles(fileService, () => workspaceMemoryService.memoryRoot) : undefined,
           getUserFileRelativePath: () => workspaceMemoryService.getUserFileRelativePath(),
           getDurableMemoryRelativePath: () => workspaceMemoryService.getDurableMemoryRelativePath(),
           getDailyMemoryRelativePath: (date?: Date) => workspaceMemoryService.getDailyMemoryRelativePath(date),

@@ -22,7 +22,7 @@
       "probes": ["^a11y-drags-", "^color-theme-retired-", "^contrast-", "^dialog-keys-", "^disabled-builtin-", "^extension-", "^floating-parts-", "^frame-", "^getting-around-(core|back|rule|tools)-", "^keyboard-audit-", "^look-details-", "^match-system-", "^menus-", "^part-glide-", "^progress-seam-", "^reduce-motion-", "^refactor-verify-", "^scene-", "^sidebar-dots-", "^text-size-", "^tool-", "^tools-list-", "^touch-drag-", "^ui-screenshot-", "^visual-consistency-probe"]
     }
   },
-  "helpers": ["^audit-seed", "^scene\\.mjs$", "-seed\\.cjs$", "-verify\\.cjs$", "^scan-pages", "\\.py$", "\\.json$"],
+  "helpers": ["^audit-seed", "^embedding-stand-in", "^scene\\.mjs$", "-seed\\.cjs$", "-verify\\.cjs$", "^scan-pages", "\\.py$", "\\.json$"],
   "hisMachine": {
     "-model-": "needs his language model",
     "^browser-model-benchmark": "needs his language model",

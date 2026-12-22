@@ -16,7 +16,7 @@ describe('memory write checkpoints', () => {
     expect(memoryWritePaths({ file: 'MEMORY' })).toEqual(['.parallx/memory/MEMORY.md']);
     expect(memoryWritePaths({ file: 'daily', date: '2026-10-30' })).toEqual(['.parallx/memory/2026-10-30.md']);
     expect(memoryWritePaths({ file: 'daily' }, '2026-11-01')).toEqual(['.parallx/memory/2026-11-01.md']);
-    expect(memoryWritePaths({ file: 'lesson', slug: 'clark-tail' })).toEqual(['.parallx/memory/lessons/clark-tail.md', '.parallx/memory/MEMORY.md', '.parallx/memory/_archive/lessons/clark-tail.md']);
+    expect(memoryWritePaths({ file: 'lesson', slug: 'clark-tail' })).toEqual(['.parallx/memory/lessons/clark-tail.md', '.parallx/memory/MEMORY.md', '.parallx/memory/_archive/lessons/clark-tail.md', '.parallx/memory/MEMORY-ARCHIVE.md']);
     expect(memoryWritePaths({ file: 'lesson', slug: '../x' })).toEqual([]);
   });
 

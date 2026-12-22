@@ -20,10 +20,7 @@ import {
   IAgentSessionService,
   IAgentTaskStore,
   IAgentTraceService,
-  ICanonicalMemorySearchService,
-  IIndexingPipelineService,
   IMemoryService,
-  IRetrievalService,
   IUnifiedAIConfigService,
   ILayoutService,
   IWorkspaceService,
@@ -39,7 +36,6 @@ import { WorkspaceService } from '../services/workspaceService.js';
 import { WorkspaceBoundaryService } from '../services/workspaceBoundaryService.js';
 import { WorkspaceMemoryService } from '../services/workspaceMemoryService.js';
 import { WorkspaceTranscriptService } from '../services/workspaceTranscriptService.js';
-import { CanonicalMemorySearchService } from '../services/canonicalMemorySearchService.js';
 import { AgentPolicyService } from '../services/agentPolicyService.js';
 import { AgentExecutionService } from '../services/agentExecutionService.js';
 import { AgentMemoryService } from '../services/agentMemoryService.js';
@@ -140,16 +136,6 @@ export function registerFacadeServices(deps: FacadeFactoryDeps): IDisposable[] {
     workspaceTranscriptService.ensureScaffold().catch((err) => {
       console.warn('[Workbench] Failed to seed workspace transcript scaffold:', err);
     });
-  }
-
-  if (services.has(IRetrievalService) && services.has(IIndexingPipelineService) && services.has(IWorkspaceMemoryService)) {
-    const canonicalMemorySearchService = new CanonicalMemorySearchService(
-      services.get(IRetrievalService),
-      services.get(IIndexingPipelineService),
-      services.get(IWorkspaceMemoryService),
-    );
-    disposables.push(canonicalMemorySearchService);
-    services.registerInstance(ICanonicalMemorySearchService, canonicalMemorySearchService);
   }
 
   if (services.has(IWorkspaceMemoryService) && services.has(IMemoryService)) {

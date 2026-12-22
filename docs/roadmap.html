@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 22 Dec 2026: Home across tools is built; AI memory that never fills up is next</p>
+    <p class="stamp">Updated 22 Dec 2026: AI memory that never fills up is built; changing your study plan by talking is next</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -100,16 +100,16 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>AI memory that never fills up</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: the AI keeps every lesson. Old ones move to an archive it can still search, in place of being dropped at the cap.</p>
+        <div class="row"><h3>Change your study plan by talking to the AI</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: describe a subject and Study fills the plan; ask the chat to move or replan days. Parts that call the model are checked with a stand-in until you are home.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>Old lessons move to an archive at the cap, not out</span><span class="time">about 30 min</span></div>
-          <div class="step"><span class="dot"></span><span>The AI searches the archive when it looks for a lesson</span><span class="time">about 30 min</span></div>
+          <div class="step"><span class="dot next"></span><span>The AI's tools for the plan: read it, move a day, replan from a date</span><span class="time">about 1 h</span></div>
+          <div class="step"><span class="dot"></span><span>Describe a subject and Study fills the plan</span><span class="time">about 1 h</span></div>
         </div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">One question is left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -153,6 +153,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>Generative edits: Recipes, Beyond The Edges</h3></li>
         <li class="item"><h3>The companion: its events, removing the old build, the bell's steps 3 and 4</h3></li>
         <li class="item"><h3>Read Anything; the image editor's 34 checks</h3></li>
+        <li class="item"><h3>Memory search with your own embedding model</h3><p class="note">It works now, but what it returns was only seen with a stand-in.</p></li>
         <li class="item"><h3>Ask the AI a question whose answer is a cell in a sheet</h3><p class="note">The cloud has no model: a stand-in proved the cells reach the index and the AI's tools, not what your model answers.</p></li>
       </ul>
     </section>
@@ -162,6 +163,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A new way of checking</h3><p class="note">Quiet reports, a failed test run again alone, a flaky list, a probe map, a token report.</p></li>
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
+        <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 50 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
         <li class="item"><h3>Home shows your day across tools</h3><p class="note">Your open Planner tasks, your quizzes and your Study subjects are on Home beside pages and files, and each can be pinned. A new workspace shows each tool's first step and Introduce This Workspace To The AI. Picked Up and Pinned are one switch; Turn On Tools has no ellipsis; times stay true while Home is in front. 76 and 15 checks in the hidden app; took 55 min against the 2.5 to 3 h guessed. Study's and Flashcards' parts were checked by unit test only: extensions are off in a test workspace.</p></li>
         <li class="item"><h3>Search and the AI read what is inside your sheets</h3><p class="note">Find in Files finds a label or a number in a sheet and shows its row. The AI's index and its file tools get the cells, with formulas, not the file's code. Turn Worksheets off and none of it stays. 25 checks in the hidden app; took 30 min against the 2 to 3 h guessed. Not proved here: your own model answering from a cell, which needs your computer.</p></li>
       </ul>
@@ -183,7 +185,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'study-plan-tools', t: 'Change your study plan by talking to the AI', time: '4 to 5 h', note: 'You get: describe a subject and Study fills the plan; ask the chat to move or replan days. Parts that call the model are checked with a stand-in until you are home.' },
   { id: 'sheet-live-range', t: 'A live piece of a sheet inside a page', time: '3 to 4 h', note: 'You get: a table from any sheet shown in your notes, always current.' },
   { id: 'practice-surfaces', t: 'Practice: a home, a question panel and an exam surface', time: '6 to 8 h', note: 'You get: worked-problem practice that looks and runs like the exam. Three pieces.' },
   { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'You get: one measure of progress across study tools.' },
@@ -193,6 +194,11 @@ const QUEUE = [
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
 ];
 const DECISIONS = [
+  { id: 'memory-auto-recall', t: 'Should every chat be given memories found by meaning?', why: 'Before each answer the chat was meant to add up to three passages from your memory files that match your question by meaning. That has never run (the same fault that kept memory search from working). It is fixed for the search tool; this automatic part is left off, because it changes what every chat is given and cannot be judged without your model.', opts: [
+    ['off', 'Leave it off: the AI opens a lesson or searches memory when it decides to, as now', true],
+    ['try', 'Turn it on and let me try it on my computer; it goes off again if answers get worse', false],
+    ['lessons-only', 'On, but lessons only: no daily logs, only lessons and the archive are added', false],
+  ] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];
 

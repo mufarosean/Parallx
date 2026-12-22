@@ -1,5 +1,6 @@
 import { appDayKey, appTime } from '../../../services/localTime.js';
 import { stampLesson } from '../../../services/lessonProvenance.js';
+import { MEMORY_ARCHIVE_FILE, archivedLessonCount, dropFromArchive, makeRoomInIndex, recordLessonUse, restoreToIndex, oneMemoryChangeAtATime, type WithMemorySideFiles } from '../../../services/memoryIndexArchive.js';
 import type {
   IChatTool,
   IChatToolInvocationCallContext,
@@ -61,7 +62,7 @@ function normalizeLayer(value: unknown): 'durable' | 'daily' | 'all' {
 
 function formatSearchResults(results: Array<{ sourceId: string; contextPrefix: string; text: string; score: number }>): string {
   return results.map((result, index) => {
-    const layer = result.sourceId === DURABLE_MEMORY_PATH ? 'Durable' : 'Daily';
+    const layer = result.sourceId === DURABLE_MEMORY_PATH ? 'Durable' : result.sourceId === `${MEMORY_ROOT}/${MEMORY_ARCHIVE_FILE}` ? 'Archived' : 'Daily';
     const source = result.contextPrefix || result.sourceId;
     return [
       `[${index + 1}] ${layer} Memory`,
@@ -87,7 +88,7 @@ function formatSearchResults(results: Array<{ sourceId: string; contextPrefix: s
  */
 export function createMemoryGetTool(
   fs: IBuiltInToolFileSystem | undefined,
-  workspaceMemory?: IBuiltInToolWorkspaceMemory,
+  workspaceMemory?: IBuiltInToolWorkspaceMemory & WithMemorySideFiles,
 ): IChatTool {
   return {
     name: 'memory_read',
@@ -127,6 +128,7 @@ export function createMemoryGetTool(
         if (!content.trim()) {
           return { content: `No lesson found at lessons/${rawName}.md.` };
         }
+        await recordLessonUse(workspaceMemory.sideFiles, rawName, Date.now());
         return { content: `Lesson from lessons/${rawName}.md:\n\n${content}` };
       }
 
@@ -137,7 +139,9 @@ export function createMemoryGetTool(
           if (!content.trim()) {
             return { content: `No durable memory file exists yet at ${DURABLE_MEMORY_PATH}.` };
           }
-          return { content: `Durable memory from ${DURABLE_MEMORY_PATH}:\n\n${content}` };
+          const archived = await archivedLessonCount(workspaceMemory.sideFiles);
+          const note = archived ? `\n\n(${archived} older lesson${archived === 1 ? ' is' : 's are'} in ${MEMORY_ARCHIVE_FILE}, moved there word for word when the index was full: memory_search finds them, and memory_write file=lesson action=restore puts one back.)` : '';
+          return { content: `Durable memory from ${DURABLE_MEMORY_PATH}:\n\n${content}${note}` };
         }
         if (!fs) {
           return { content: 'Memory files are not available — no workspace folder is open.', isError: true };
@@ -234,7 +238,7 @@ export function createMemorySearchTool(memorySearch: IBuiltInToolCanonicalMemory
 // ─── memory_write ─────────────────────────────────────
 
 type MemoryEditFile = 'USER' | 'MEMORY' | 'daily' | 'lesson';
-type MemoryEditAction = 'add' | 'replace' | 'remove';
+type MemoryEditAction = 'add' | 'replace' | 'remove' | 'restore';
 
 function isMemoryEditFile(value: unknown): value is MemoryEditFile {
   return value === 'USER' || value === 'MEMORY' || value === 'daily' || value === 'lesson';
@@ -334,8 +338,14 @@ function projectIndexLengthAfterAdd(
   return `${trimmedBase}\n${newLine}\n`.length;
 }
 
+/** What to tell the model when lines were moved to make room. */
+function movedNote(moved: readonly string[] | null): string {
+  if (!moved || moved.length === 0) return '';
+  return ` The index was full, so the least-used ${moved.length === 1 ? 'line' : `${moved.length} lines`} moved, word for word, to ${MEMORY_ARCHIVE_FILE}: ${moved.join(', ')}. memory_search still finds ${moved.length === 1 ? 'it' : 'them'}; action=restore puts one back.`;
+}
+
 function isMemoryEditAction(value: unknown): value is MemoryEditAction {
-  return value === 'add' || value === 'replace' || value === 'remove';
+  return value === 'add' || value === 'replace' || value === 'remove' || value === 'restore';
 }
 
 /**
@@ -425,7 +435,7 @@ function formatBoundedRejection(file: MemoryEditBodyFile, current: string, cap: 
  * separate auto-extraction pipeline being wired in Phase 3.
  */
 export function createMemoryEditTool(
-  workspaceMemory: IBuiltInToolWorkspaceMemory | undefined,
+  workspaceMemory: (IBuiltInToolWorkspaceMemory & WithMemorySideFiles) | undefined,
 ): IChatTool {
   return {
     name: 'memory_write',
@@ -440,8 +450,8 @@ export function createMemoryEditTool(
       'Targets: `file=USER` | `MEMORY` | `daily` | `lesson`. ' +
       'For `file=lesson`: `slug` (kebab-case, ≤40 chars) is required; `description` required on add: one sentence saying when the lesson applies, so it is opened then (the full rule goes in `entry`); `entry` is the body. ' +
       'Actions: `add` appends (lesson: new file + index line); `replace` swaps `entry` for the first occurrence of `target` (lesson: rewrites body); ' +
-      '`remove` deletes the first `target` occurrence (lesson: archives file + drops index line). ' +
-      'On a cap overflow the tool returns the current contents so you can consolidate first. ' +
+      '`remove` deletes the first `target` occurrence (lesson: archives file + drops index line); `restore` (lesson only) puts an archived lesson back in the index. ' +
+      'A full index makes room by itself: adding a lesson moves the least-used lines, word for word, to the archive that `memory_search` reads. USER.md over its cap is refused, with its contents, so you can consolidate first. ' +
       '(For your own soft, decaying beliefs use `mind_remember` instead.)',
     parameters: {
       type: 'object',
@@ -454,8 +464,8 @@ export function createMemoryEditTool(
         },
         action: {
           type: 'string',
-          enum: ['add', 'replace', 'remove'],
-          description: 'add appends `entry` (or for lesson: creates a new lesson file + index entry); replace substitutes `entry` for the first occurrence of `target` (or for lesson: rewrites the body); remove deletes the first occurrence of `target` (or for lesson: archives the file + drops the index entry).',
+          enum: ['add', 'replace', 'remove', 'restore'],
+          description: 'restore (file=lesson only) puts an archived lesson\'s line back in the index; add appends `entry` (or for lesson: creates a new lesson file + index entry); replace substitutes `entry` for the first occurrence of `target` (or for lesson: rewrites the body); remove deletes the first occurrence of `target` (or for lesson: archives the file + drops the index entry).',
         },
         entry: {
           type: 'string',
@@ -482,7 +492,11 @@ export function createMemoryEditTool(
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'memory',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {
+    // One memory write at a time: each reads a file, changes it and writes it back.
+    handler: (args, token, invocation) => oneMemoryChangeAtATime(() => write(args, token, invocation)),
+  };
+
+  async function write(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {
       if (!workspaceMemory) {
         return { content: 'memory_write is not available — no workspace folder is open.', isError: true };
       }
@@ -494,7 +508,11 @@ export function createMemoryEditTool(
 
       const action = args['action'];
       if (!isMemoryEditAction(action)) {
-        return { content: "Invalid `action` — must be 'add', 'replace', or 'remove'.", isError: true };
+        return { content: "Invalid `action` — must be 'add', 'replace', 'remove', or (for a lesson) 'restore'.", isError: true };
+      }
+
+      if (action === 'restore' && file !== 'lesson') {
+        return { content: "action='restore' is for file='lesson' only: it puts an archived lesson's line back in the index.", isError: true };
       }
 
       const entry = typeof args['entry'] === 'string' ? args['entry'] : '';
@@ -533,7 +551,11 @@ export function createMemoryEditTool(
           const parsed = await workspaceMemory.parseMemoryIndex();
           const projectedLength = projectIndexLengthAfterAdd(currentIndex, parsed, slug, descriptionRaw);
           const cap = indexCap(workspaceMemory);
-          if (projectedLength > cap) {
+          // A full index makes room: its least-used lines move, word for word, to the archive. Nothing is merged or deleted.
+          const moved = projectedLength > cap && workspaceMemory.sideFiles
+            ? await makeRoomInIndex(workspaceMemory, workspaceMemory.sideFiles, cap, projectedLength, slug)
+            : null;
+          if (projectedLength > cap && moved === null) {
             const indexEntries = parsed.length > 0
               ? parsed.map((e) => `- ${e.slug} — ${e.description}`).join('\n')
               : '(index is empty)';
@@ -555,7 +577,9 @@ export function createMemoryEditTool(
           // Every lesson records the chat and day it came from (lessonProvenance.ts).
           await workspaceMemory.writeLessonFile(slug, stampLesson(entry, invocation?.sessionId));
           await workspaceMemory.addMemoryIndexEntry(slug, descriptionRaw);
-          return { content: `Added lesson \`${slug}\` to MEMORY.md index and wrote lessons/${slug}.md.` };
+          await dropFromArchive(workspaceMemory.sideFiles, slug); // written again: its line is in the index, not in both
+          await recordLessonUse(workspaceMemory.sideFiles, slug, Date.now(), true);
+          return { content: `Added lesson \`${slug}\` to MEMORY.md index and wrote lessons/${slug}.md.${movedNote(moved)}` };
         }
 
         if (action === 'replace') {
@@ -567,19 +591,37 @@ export function createMemoryEditTool(
             return { content: `Lesson ${slug} doesn't exist. Use action=add instead.`, isError: true };
           }
           await workspaceMemory.writeLessonFile(slug, stampLesson(entry, invocation?.sessionId, existing));
+          await recordLessonUse(workspaceMemory.sideFiles, slug, Date.now(), true);
           if (descriptionRaw) {
+            // The new description is a new line: it goes in the index as an added one does (room made for it), and the old line, archived or not, gives way.
+            const cap = indexCap(workspaceMemory);
+            const projected = projectIndexLengthAfterAdd(await workspaceMemory.readDurableMemory(), await workspaceMemory.parseMemoryIndex(), slug, descriptionRaw);
+            const moved = projected > cap && workspaceMemory.sideFiles ? await makeRoomInIndex(workspaceMemory, workspaceMemory.sideFiles, cap, projected, slug) : null;
+            if (projected > cap && moved === null) return { content: `Replaced lessons/${slug}.md. Its index description was left as it was: the new one does not fit the index.` };
             await workspaceMemory.addMemoryIndexEntry(slug, descriptionRaw);
-            return { content: `Replaced lessons/${slug}.md and updated index description.` };
+            await dropFromArchive(workspaceMemory.sideFiles, slug);
+            return { content: `Replaced lessons/${slug}.md and updated index description.${movedNote(moved)}` };
           }
           return { content: `Replaced lessons/${slug}.md.` };
         }
 
+        if (action === 'restore') {
+          if (!workspaceMemory.sideFiles) return { content: 'The memory archive is not available.', isError: true };
+          const back = await restoreToIndex(workspaceMemory, workspaceMemory.sideFiles, indexCap(workspaceMemory), slug);
+          if (back === 'missing') return { content: `Lesson ${slug} is not in ${MEMORY_ARCHIVE_FILE}.`, isError: true };
+          if (back === 'in-index') return { content: `Lesson ${slug} already has a line in the MEMORY.md index; the archived one was left where it is.`, isError: true };
+          if (back === 'no-room') return { content: `Lesson ${slug} cannot go back: its line alone is longer than the index may be.`, isError: true };
+          await recordLessonUse(workspaceMemory.sideFiles, slug, Date.now(), true);
+          return { content: `Restored lesson \`${slug}\` to the MEMORY.md index, as it was written.${movedNote(back.moved)}` };
+        }
+
         // action === 'remove'
+        const inArchive = await dropFromArchive(workspaceMemory.sideFiles, slug);
         const archived = await workspaceMemory.archiveLessonFile(slug);
         const parsedBefore = await workspaceMemory.parseMemoryIndex();
         const hadIndexEntry = parsedBefore.some((e) => e.slug === slug);
         await workspaceMemory.removeMemoryIndexEntry(slug);
-        if (!archived && !hadIndexEntry) {
+        if (!archived && !hadIndexEntry && !inArchive) {
           return { content: `Lesson ${slug} not found.`, isError: true };
         }
         return { content: `Removed lesson ${slug} (archived to _archive/lessons/${slug}.md, index entry removed).` };
@@ -662,6 +704,5 @@ export function createMemoryEditTool(
           ? `Replaced target in ${path}.`
           : `Removed target from ${path}.`,
       };
-    },
-  };
+  }
 }

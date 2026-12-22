@@ -9,7 +9,9 @@ import { FindSurface } from './findSurface.js';
 import { setAssistantTimeZone } from '../services/localTime.js';
 import { setChatThinkingView } from '../services/chatThinkingView.js';
 import { ServiceCollection } from '../services/serviceCollection.js';
-import { IAgentApprovalService, IAgentTaskStore, ILifecycleService, ICommandService, IContextKeyService, IToolRegistryService, INotificationService, IActivationEventService, IToolErrorService, IConfigurationService, ICommandContributionService, IKeybindingContributionService, IMenuContributionService, IViewContributionService, IKeybindingService, IFileService, ITextFileModelManager, IDatabaseService, IWorkspaceService, ISessionManager, ISettingsRegistryService, IToolEnablementService } from '../services/serviceTypes.js';
+import { IAgentApprovalService, IAgentTaskStore, ILifecycleService, ICommandService, IContextKeyService, IToolRegistryService, INotificationService, IActivationEventService, IToolErrorService, IConfigurationService, ICommandContributionService, IKeybindingContributionService, IMenuContributionService, IViewContributionService, IKeybindingService, IFileService, ITextFileModelManager, IDatabaseService, IWorkspaceService, ISessionManager, ISettingsRegistryService, IToolEnablementService, IWorkspaceMemoryService, ICanonicalMemorySearchService } from '../services/serviceTypes.js';
+import { CanonicalMemorySearchService } from '../services/canonicalMemorySearchService.js';
+
 import { isWorkspaceSealed } from '../services/sealedWorkspace.js';
 import { createSecretStorageService } from '../services/secretStorageService.js';
 import { ILanguageModelsService, IChatService, IChatAgentService, IChatModeService, IChatWidgetService, ILanguageModelToolsService } from '../services/chatTypes.js';
@@ -365,6 +367,11 @@ export function registerIndexingServices(
   services.registerInstance(IIndexingPipelineService, indexingPipeline);
   services.registerInstance(IRetrievalService, retrievalService);
   services.registerInstance(IMemoryService, memoryService);
+  // Search over `.parallx/memory/` (the chat's memory_search). Made here, with the retrieval it reads through:
+  // made where the workspace's other services are, it was never made at all (retrieval does not exist yet there).
+  if (services.has(IWorkspaceMemoryService)) {
+    services.registerInstance(ICanonicalMemorySearchService, new CanonicalMemorySearchService(retrievalService, indexingPipeline, services.get(IWorkspaceMemoryService)));
+  }
 
   // ── Phase 7: Advanced Feature Services ──
 
