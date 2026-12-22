@@ -89,11 +89,11 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>130 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>601 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>137 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>37.5 M</b><span class="meta">tokens, billed at a fraction</span></div>
-    <div><span class="meta">Leaks found</span><b>3</b><span class="meta">all one edit helper echoing its own text; no check leaked</span></div>
+    <div><span class="meta">Session so far</span><b>183 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>710 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>199 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>62.7 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Leaks found</span><b>4</b><span class="meta">all one edit helper echoing its own text; no check leaked</span></div>
   </div>
 
   <div class="board">
@@ -163,7 +163,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A new way of checking</h3><p class="note">Quiet reports, a failed test run again alone, a flaky list, a probe map, a token report.</p></li>
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
-        <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 50 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
         <li class="item"><h3>Home shows your day across tools</h3><p class="note">Your open Planner tasks, your quizzes and your Study subjects are on Home beside pages and files, and each can be pinned. A new workspace shows each tool's first step and Introduce This Workspace To The AI. Picked Up and Pinned are one switch; Turn On Tools has no ellipsis; times stay true while Home is in front. 76 and 15 checks in the hidden app; took 55 min against the 2.5 to 3 h guessed. Study's and Flashcards' parts were checked by unit test only: extensions are off in a test workspace.</p></li>
         <li class="item"><h3>Search and the AI read what is inside your sheets</h3><p class="note">Find in Files finds a label or a number in a sheet and shows its row. The AI's index and its file tools get the cells, with formulas, not the file's code. Turn Worksheets off and none of it stays. 25 checks in the hidden app; took 30 min against the 2 to 3 h guessed. Not proved here: your own model answering from a cell, which needs your computer.</p></li>
       </ul>
