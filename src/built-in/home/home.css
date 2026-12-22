@@ -95,10 +95,11 @@
 .home-card__line { margin: 0 0 var(--px-space-2); flex: 1; color: var(--px-text-secondary); line-height: 1.4; }
 .home-card--step { gap: var(--px-space-2); }
 .home-card--step .home-card__line { margin: 0; }
+/* A long first step keeps inside its card: its words wrap. */
+.home-card--step > button { max-width: 100%; height: auto; min-height: var(--px-control-h); padding-block: var(--px-space-1); white-space: normal; text-align: left; line-height: 1.3; }
 
 /* The filter words over the feed: what to show at the left, from when at the right. */
 .home-work { display: flex; flex-direction: column; gap: var(--px-space-1); }
-.home-filters__show { display: flex; gap: var(--px-space-1); }
 .home-filters__count { margin-left: auto; font-family: var(--px-font-mono); font-size: var(--px-text-xs); color: var(--px-text-muted); }
 .home-filters { display: flex; justify-content: space-between; align-items: center; gap: var(--px-space-3); flex-wrap: wrap; }
 

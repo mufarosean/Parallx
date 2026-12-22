@@ -85,27 +85,26 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 21 Dec 2026: sheets as real files is done, all three steps; Home across tools is next</p>
+    <p class="stamp">Updated 22 Dec 2026: Home across tools is built; AI memory that never fills up is next</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>64 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>229 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>81 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>12.5 M</b><span class="meta">tokens, billed at a fraction</span></div>
-    <div><span class="meta">Leaks found</span><b>1</b><span class="meta">an edit helper run 7 times, 11 KB in all</span></div>
+    <div><span class="meta">Session so far</span><b>130 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>601 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>137 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>37.5 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Leaks found</span><b>3</b><span class="meta">all one edit helper echoing its own text; no check leaked</span></div>
   </div>
 
   <div class="board">
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Home shows your day across tools</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: opening the app shows what is due from Planner, Study and Worksheets, not only Flashcards, plus a first step when a workspace is new. Includes your picks: one switch, no ellipsis.</p>
+        <div class="row"><h3>AI memory that never fills up</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: the AI keeps every lesson. Old ones move to an archive it can still search, in place of being dropped at the cap.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>Read how the best home screens do it, then a mock-up for you to pick from</span><span class="time">about 45 min</span></div>
-          <div class="step"><span class="dot"></span><span>Tools feed Home what is due (Planner, Study, Worksheets)</span><span class="time">about 1 h</span></div>
-          <div class="step"><span class="dot"></span><span>The switch for picked up and pinned; the first step in a new workspace</span><span class="time">about 45 min</span></div>
+          <div class="step"><span class="dot next"></span><span>Old lessons move to an archive at the cap, not out</span><span class="time">about 30 min</span></div>
+          <div class="step"><span class="dot"></span><span>The AI searches the archive when it looks for a lesson</span><span class="time">about 30 min</span></div>
         </div>
         
       </div>
@@ -163,6 +162,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A new way of checking</h3><p class="note">Quiet reports, a failed test run again alone, a flaky list, a probe map, a token report.</p></li>
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
+        <li class="item"><h3>Home shows your day across tools</h3><p class="note">Your open Planner tasks, your quizzes and your Study subjects are on Home beside pages and files, and each can be pinned. A new workspace shows each tool's first step and Introduce This Workspace To The AI. Picked Up and Pinned are one switch; Turn On Tools has no ellipsis; times stay true while Home is in front. 76 and 15 checks in the hidden app; took 55 min against the 2.5 to 3 h guessed. Study's and Flashcards' parts were checked by unit test only: extensions are off in a test workspace.</p></li>
         <li class="item"><h3>Search and the AI read what is inside your sheets</h3><p class="note">Find in Files finds a label or a number in a sheet and shows its row. The AI's index and its file tools get the cells, with formulas, not the file's code. Turn Worksheets off and none of it stays. 25 checks in the hidden app; took 30 min against the 2 to 3 h guessed. Not proved here: your own model answering from a cell, which needs your computer.</p></li>
       </ul>
     </section>
@@ -179,17 +179,17 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     </section>
   </div>
 
-  <p class="note">Times are estimates, corrected as pieces finish. The three sheet steps took 30, 25 and 30 minutes; the last was guessed at 2 to 3 hours, so the guesses below are likely high for pieces of one kind of work, and about right where a look has to be researched and shown to you first.</p>
+  <p class="note">Times are estimates, corrected as pieces finish. The three sheet steps took 30, 25 and 30 minutes and Home took 55; those two were guessed at 2 to 3 hours each, so the guesses below are likely high for pieces of one kind of work, and about right where a look has to be researched and shown to you first.</p>
 </main>
 <script>
 const QUEUE = [
-  { id: 'memory-archive', t: 'AI memory that never fills up', time: '1 to 1.5 h', note: 'You get: the AI keeps every lesson. Old ones move to an archive it can still search, in place of being dropped at the cap.' },
   { id: 'study-plan-tools', t: 'Change your study plan by talking to the AI', time: '4 to 5 h', note: 'You get: describe a subject and Study fills the plan; ask the chat to move or replan days. Parts that call the model are checked with a stand-in until you are home.' },
   { id: 'sheet-live-range', t: 'A live piece of a sheet inside a page', time: '3 to 4 h', note: 'You get: a table from any sheet shown in your notes, always current.' },
   { id: 'practice-surfaces', t: 'Practice: a home, a question panel and an exam surface', time: '6 to 8 h', note: 'You get: worked-problem practice that looks and runs like the exam. Three pieces.' },
   { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'You get: one measure of progress across study tools.' },
   { id: 'browser-pin', t: 'Browser: pin a tab', time: '1 to 1.5 h', note: 'You get: sites you keep open stay put.' },
   { id: 'browser-parity', t: 'Browser: the standard features still missing', time: '3 to 4 h', note: 'You get: 21 small things a normal browser does that this one does not yet.' },
+  { id: 'home-pictures-guide', t: 'Home: a PDF shown by its first page; the AI User Guide back in Help', time: '1.5 to 2 h', note: 'You get: a PDF on Home looks like itself. The guide needs a read-only document tab first: opened as a file it asks to add the app folder to your workspace, so it was taken out.' },
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
 ];
 const DECISIONS = [

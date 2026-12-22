@@ -5410,6 +5410,38 @@ function stHomeCard(model) {
   };
 }
 
+/** Study's first step on the app's Home, when there is no subject yet: a card with no number. */
+const ST_HOME_FIRST_STEP = {
+  id: 'today', icon: 'px-study', line: 'A subject: an exam\'s papers, their files and your notes, with a plan to the exam.',
+  action: { label: 'New Subject…', icon: 'plus', command: 'study.newSubject' },
+};
+
+/**
+ * The subjects as things for the app's Home, the one last worked on first.
+ * `rows`: { id, name, created_at, papers, last_day } (last_day: the last day
+ * with work logged, 'YYYY-MM-DD' or null). The work log keeps days, not
+ * hours: a subject worked on today is put at noon or now, whichever is
+ * earlier; on an earlier day, at that day's end.
+ */
+function stHomeSubjectItems(rows, now, open) {
+  const at = (r) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(r.last_day || ''));
+    if (!m) return Number(r.created_at) || 0;
+    const noon = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime();
+    const end = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59).getTime();
+    return Math.max(Number(r.created_at) || 0, end <= now ? end : Math.min(now, noon));
+  };
+  return (rows || []).map((r) => {
+    const papers = Number(r.papers) || 0;
+    return {
+      id: String(r.id), title: r.name || 'Untitled', kind: 'Subject', icon: 'px-study',
+      summary: r.last_day ? `Last worked on ${r.last_day}.` : 'No work logged yet.',
+      stat: { value: String(papers), unit: papers === 1 ? 'paper' : 'papers' },
+      touchedAt: at(r), open: () => open(Number(r.id)),
+    };
+  }).sort((a, b) => b.touchedAt - a.touchedAt);
+}
+
 /**
  * Has the old plan stopped changing? True once it is read, not waiting to be
  * read again, and nothing touched it for `quiet` ms: its tasks are placed
@@ -18047,12 +18079,32 @@ async function stHomeCardNow(today = stPlanToday()) {
   return stHomeCard(stHomeCardModel(plans));
 }
 
+/** Every subject with how many papers it holds and the last day work was logged on it. */
+const ST_HOME_SUBJECTS_SQL = `
+  SELECT s.id, s.name, s.created_at,
+    (SELECT COUNT(*) FROM st_papers p WHERE p.subject_id = s.id AND p.removed = 0) AS papers,
+    (SELECT MAX(l.day) FROM st_work_log l WHERE l.subject_id = s.id) AS last_day
+  FROM st_subjects s`;
+
+/** What Study's card and its subjects on the app's Home listen to. */
+const stHomeHeard = (listener) => { const offs = [onRecordChanged(() => listener()), onDataChanged(() => listener())]; return { dispose: () => { for (const off of offs) stOff(off); } }; };
+
 function registerHomeCard(context) {
   if (typeof _api.home?.registerCardProvider !== 'function') return;
   context.subscriptions.push(_api.home.registerCardProvider({
     id: 'today',
-    read: () => stHomeCardNow(),
-    onDidChange: (listener) => { const offs = [onRecordChanged(() => listener()), onDataChanged(() => listener())]; return { dispose: () => { for (const off of offs) stOff(off); } }; },
+    // No card for today and no subject at all: Study's first step.
+    read: async () => (await stHomeCardNow()) || ((await db.get('SELECT COUNT(*) AS n FROM st_subjects')).n ? null : ST_HOME_FIRST_STEP),
+    onDidChange: stHomeHeard,
+  }));
+  // Its subjects, among the things last worked on.
+  if (typeof _api.home.registerSource !== 'function') return;
+  const subjects = async (where = '', params = []) => stHomeSubjectItems(await db.all(`${ST_HOME_SUBJECTS_SQL}${where}`, params), stNow(), (id) => _api.commands.executeCommand('study.openSubject', id));
+  context.subscriptions.push(_api.home.registerSource({
+    id: 'subjects', label: 'Study',
+    listRecent: async (limit) => (await subjects()).slice(0, limit),
+    find: async (ids) => { const want = ids.map(Number).filter(Boolean); return want.length ? subjects(` WHERE s.id IN (${want.map(() => '?').join(', ')})`, want) : []; },
+    onDidChange: stHomeHeard,
   }));
 }
 
@@ -24609,7 +24661,7 @@ export const __testables = {
   // 14-progress-model: Progress, the pure part
   ST_PROGRESS_STATES, ST_PROGRESS_WORDS, ST_PROGRESS_ALSO,
   stProgressFold, stProgressAliases, stProgressMatch, stProgressCountsOf, stProgressQuestionState, stProgressQuestions,
-  stHomeCard, stPlanPace, stPlanPaceWords,
+  stHomeCard, stHomeSubjectItems, ST_HOME_FIRST_STEP, stPlanPace, stPlanPaceWords,
   stProgressBuild, stProgressWeakestFirst, stProgressBarName, stProgressPartName, stProgressCountText, stProgressCountsLine, stProgressUnmatchedText, stProgressFilterByResult,
   // 15-unit-model, 31-unit-material, 67-unit-view: a unit's material
   ST_UNIT_MATERIAL, stUnitRelative, stUnitPageSrc, stUnitFileSrc, stUnitParse, stUnitKey, stUnitItems, stUnitEntry, stUnitAdd, stUnitRemove,

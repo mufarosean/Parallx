@@ -35,7 +35,7 @@ import { registerQuestionProvider } from '../../services/questionProviders.js';
 import { worksheetProgressProvider, worksheetRecipesProvider } from './progressProvider.js';
 import { registerProgressProvider } from '../../services/progressProviders.js';
 import { registerWorkProvider } from '../../services/workProviders.js';
-import { registerWorksheetHomeCard } from './homeCard.js';
+import { registerWorksheetHomeCard, registerWorksheetHomeFeed } from './homeCard.js';
 import { worksheetWorkProvider } from './workProvider.js';
 import { SHEET_FILE_EXTENSION, sheetFilePathOf } from './sheetFile.js';
 import { bringSheetForward, createSheetFilePane, exportOpenSheetFile, settleSheetFiles } from './panes/sheetFilePane.js';
@@ -280,6 +280,8 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
   // Home: the quiz left open, as one card.
   const homeCard = registerWorksheetHomeCard(api);
   if (homeCard) context.subscriptions.push(homeCard);
+  const homeFeed = registerWorksheetHomeFeed(api, (id) => { void openPastQuiz(id); }); // and its quizzes, among the things last worked on
+  if (homeFeed) context.subscriptions.push(homeFeed);
   void carryIdleMinutes();
 
   // The AI's read surface: bank/progress + the user's actual sheet work.

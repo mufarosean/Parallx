@@ -34,6 +34,12 @@ export function plannerHomeCard(model: TodayModel, now: number): ToolHomeCard | 
   return { ...base, number: String(events + due), unit, line };
 }
 
+/** The Planner's first step: a card with no number. */
+export const PLANNER_FIRST_STEP: ToolHomeCard = {
+  id: 'today', icon: 'px-planner', line: 'Put down what you have to do and when; today\'s plan shows here each morning.',
+  action: { label: 'Open Today', icon: 'arrow-right', command: 'planner.show', args: ['today'] },
+};
+
 interface HomeApi {
   home?: { registerCardProvider?(provider: ToolHomeCardProvider): IDisposable };
 }
@@ -52,7 +58,9 @@ export function registerPlannerHomeCard(api: HomeApi, data: PlannerDataService):
       ]);
       // A calendar that is hidden hides its items; one that is unknown or unset never does.
       const hidden = new Set(calendars.filter((c) => !c.visible).map((c) => c.id));
-      return plannerHomeCard(buildTodayModel({ tasks, events, isVisible: (id) => id == null || !hidden.has(id), now }), now);
+      const card = plannerHomeCard(buildTodayModel({ tasks, events, isVisible: (id) => id == null || !hidden.has(id), now }), now);
+      // Nothing in the Planner at all: its first step (Home shows it on a workspace nothing has been opened in).
+      return card ?? (tasks.length === 0 && events.length === 0 ? PLANNER_FIRST_STEP : null);
     },
     onDidChange: (listener) => data.onDidChange(() => listener()),
   });

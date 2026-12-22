@@ -1,5 +1,58 @@
 # Home: the page the app opens on
 
+**Home across tools, built 2026-12-22 (his picks on the work board,
+2026-12-21).** The seven questions saved on 2026-11-28 are answered and
+built, except one (the PDF picture, last line).
+
+- *His picks:* the Planner, Study and Worksheets put their things in the
+  feed ("all three"); Picked Up and Pinned are one switch; Turn On Tools
+  has no ellipsis.
+- *The feed.* Beside pages, files and decks it now holds: the Planner's
+  open tasks (title, notes, tags, "Today" / "Tomorrow" / "Overdue" / a date
+  as what is due; a press opens the task); Worksheets' quizzes, open or
+  completed (where an open one stands, how many problems; a press opens
+  it); Study's subjects (how many papers, the last day work was logged; a
+  press opens its papers). Each can be pinned and found again by id. Each
+  leaves with its tool.
+- *A new workspace.* Under Start, after the app's own steps, each running
+  tool adds its first step, said to be from that tool: the Planner (Open
+  Today), Worksheets (New Sheet…), Study (New Subject…), Flashcards (Open
+  Flashcards). It is the tool's card with no number; Home shows such a
+  card only while nothing has been opened. The app's own steps gained
+  Introduce This Workspace To The AI (it sends `/init` to the chat).
+- *The switch.* Picked Up / Pinned is the kit's segmented switch: Tab
+  stops on it, the arrow keys change it.
+- *The clock (Claude's call, on the board).* Left in front, Home reads
+  the greeting and the cards again each minute and says each entry's time
+  again in place (the feed is not drawn again, so the keys and the pointer
+  stay where they were). Not while the name is being typed; not behind
+  another tab.
+- *Checks changed because the requirement changed:* Home's acceptance
+  probe, 6.3 and 6.6 (the label is now "Turn On Tools") and 9.1 (Tab stops
+  on the switch and the arrow keys reach Pinned; before, Tab had to land on
+  Pinned itself: now it also presses the arrows and reads the name back).
+  `flashcardsHome.test.ts`: no decks gave no card, now gives the first
+  step.
+- *Checked:* `home-acceptance` 76 of 76 and the new `home-feed-tools` probe
+  15 of 15 in the real app, hidden (first steps from the Planner and
+  Worksheets, a task typed into the Planner's form found on Home and
+  opened from it, the switch by the arrow keys, the Planner off and on);
+  the keyboard audit on Home all zero (3 screens); `npm run check:all`
+  (10,960 tests). New unit tests: `homeFeedTools.test.ts`, and cases in
+  `studyHome`, `flashcardsHome`, `kitHomePieces` (the clock).
+- *Cost:* 55 minutes by the clock against 2.5 to 3 hours guessed. `npm
+  run tokens` names three leaks, all one edit helper echoing its own
+  text, none a check.
+- *Seen only by unit test, not in the app:* Study's subjects and first
+  step and Flashcards' first step (extensions are off in a probe's
+  workspace); a quiz in the feed (it needs problems in the bank); the
+  minute tick (a probe would wait a minute).
+- *Not done:* a picture of a PDF's first page in the feed (Claude's call
+  on the board; the paper with an icon stays for now). The AI User Guide
+  in Help: tried and taken out. The guide is a file in the app's folder,
+  and opening it as a file asks to add that folder to the workspace; it
+  needs a read-only document tab, which the app does not have.
+
 **Built 2026-11-27, to his picks (1A, 2A, 3B, 4A titled "Welcome to
 Parallx").** The acceptance probe written before the build
 (`tests/probes/home-acceptance.mjs`, 76 checks, not edited since) passes

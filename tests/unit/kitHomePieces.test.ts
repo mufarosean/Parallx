@@ -282,3 +282,17 @@ describe('the button with a figure', () => {
     expect(b.element.getAttribute('aria-label')).toBeNull();
   });
 });
+
+describe('Home left in front follows the clock', () => {
+  it('says each entry\'s time again as it is now, without drawing the feed again', async () => {
+    const { retime } = await import('../../src/built-in/home/homeParts');
+    const feed = document.createElement('ul');
+    const now = Date.now();
+    feed.innerHTML = `<li><span class="home-entry__when" data-touched="${now - 5 * 60e3}">5m ago</span></li><li><span class="home-entry__when">kept</span></li>`;
+    const first = feed.querySelector('.home-entry__when') as HTMLElement;
+    retime(feed, now + 60e3);
+    expect(first.textContent).toBe('6m ago');
+    expect(feed.querySelector('.home-entry__when')).toBe(first); // the same element: the keys and the pointer stay where they were
+    expect(feed.querySelectorAll('.home-entry__when')[1].textContent).toBe('kept');
+  });
+});

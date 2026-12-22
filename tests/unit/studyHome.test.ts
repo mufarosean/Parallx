@@ -83,3 +83,25 @@ describe('stHomeCard: Study\'s card on the app\'s Home', () => {
     expect(card.action.args).toEqual([{ bankIds: [9] }]);
   });
 });
+
+describe('Study on the app\'s Home: its subjects and its first step', () => {
+  const now = new Date(2026, 11, 22, 9, 0).getTime();
+  it('gives each subject as a thing, the one last worked on first', () => {
+    const opened: number[] = [];
+    const items = T.stHomeSubjectItems([
+      { id: 1, name: 'Exam 7', created_at: new Date(2026, 10, 1).getTime(), papers: 22, last_day: '2026-12-20' },
+      { id: 2, name: 'Exam 8', created_at: new Date(2026, 10, 2).getTime(), papers: 1, last_day: '2026-12-22' },
+      { id: 3, name: 'Exam 9', created_at: new Date(2026, 10, 3).getTime(), papers: 0, last_day: null },
+    ], now, (id: number) => opened.push(id));
+    expect(items.map((i: { title: string }) => i.title)).toEqual(['Exam 8', 'Exam 7', 'Exam 9']);
+    expect(items[0]).toMatchObject({ id: '2', kind: 'Subject', stat: { value: '1', unit: 'paper' }, touchedAt: now }); // worked on today: not later than now
+    expect(items[1]).toMatchObject({ stat: { value: '22', unit: 'papers' }, summary: 'Last worked on 2026-12-20.', touchedAt: new Date(2026, 11, 20, 23, 59).getTime() });
+    expect(items[2]).toMatchObject({ summary: 'No work logged yet.', touchedAt: new Date(2026, 10, 3).getTime() });
+    items[1].open();
+    expect(opened).toEqual([1]);
+  });
+  it('has a first step with no number', () => {
+    expect(T.ST_HOME_FIRST_STEP.number).toBeUndefined();
+    expect(T.ST_HOME_FIRST_STEP.action.command).toBe('study.newSubject');
+  });
+});

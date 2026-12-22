@@ -8,8 +8,10 @@ import { fcHomeCard, fcHomeDecks, fcRegisterHome } from '../../ext/flashcards/ho
 const counts = (newCount: number, learnCount: number, reviewCount: number) => ({ newCount, learnCount, reviewCount, dueTotal: newCount + learnCount + reviewCount });
 
 describe('Flashcards\' card for today', () => {
-  it('has no card while there are no decks', () => {
-    expect(fcHomeCard({ decks: 0, served: 0, counts: counts(0, 0, 0) })).toBeNull();
+  it('with no decks it gives its first step: a card with no number, which Home shows only on a new workspace', () => {
+    const step = fcHomeCard({ decks: 0, served: 0, counts: counts(0, 0, 0) });
+    expect(step?.number).toBeUndefined();
+    expect(step?.action).toEqual({ label: 'Open Flashcards', command: 'flashcards.open' });
   });
 
   it('says the number the session hands over, with Study as its action', () => {

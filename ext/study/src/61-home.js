@@ -241,12 +241,32 @@ async function stHomeCardNow(today = stPlanToday()) {
   return stHomeCard(stHomeCardModel(plans));
 }
 
+/** Every subject with how many papers it holds and the last day work was logged on it. */
+const ST_HOME_SUBJECTS_SQL = `
+  SELECT s.id, s.name, s.created_at,
+    (SELECT COUNT(*) FROM st_papers p WHERE p.subject_id = s.id AND p.removed = 0) AS papers,
+    (SELECT MAX(l.day) FROM st_work_log l WHERE l.subject_id = s.id) AS last_day
+  FROM st_subjects s`;
+
+/** What Study's card and its subjects on the app's Home listen to. */
+const stHomeHeard = (listener) => { const offs = [onRecordChanged(() => listener()), onDataChanged(() => listener())]; return { dispose: () => { for (const off of offs) stOff(off); } }; };
+
 function registerHomeCard(context) {
   if (typeof _api.home?.registerCardProvider !== 'function') return;
   context.subscriptions.push(_api.home.registerCardProvider({
     id: 'today',
-    read: () => stHomeCardNow(),
-    onDidChange: (listener) => { const offs = [onRecordChanged(() => listener()), onDataChanged(() => listener())]; return { dispose: () => { for (const off of offs) stOff(off); } }; },
+    // No card for today and no subject at all: Study's first step.
+    read: async () => (await stHomeCardNow()) || ((await db.get('SELECT COUNT(*) AS n FROM st_subjects')).n ? null : ST_HOME_FIRST_STEP),
+    onDidChange: stHomeHeard,
+  }));
+  // Its subjects, among the things last worked on.
+  if (typeof _api.home.registerSource !== 'function') return;
+  const subjects = async (where = '', params = []) => stHomeSubjectItems(await db.all(`${ST_HOME_SUBJECTS_SQL}${where}`, params), stNow(), (id) => _api.commands.executeCommand('study.openSubject', id));
+  context.subscriptions.push(_api.home.registerSource({
+    id: 'subjects', label: 'Study',
+    listRecent: async (limit) => (await subjects()).slice(0, limit),
+    find: async (ids) => { const want = ids.map(Number).filter(Boolean); return want.length ? subjects(` WHERE s.id IN (${want.map(() => '?').join(', ')})`, want) : []; },
+    onDidChange: stHomeHeard,
   }));
 }
 

@@ -28,6 +28,7 @@ import { PlannerReminderScheduler } from './plannerReminderScheduler.js';
 import { registerPlannerChatTools } from './plannerChatTools.js';
 import { registerPlannerDashboardWidgets } from './widgets/registerPlannerWidgets.js';
 import { registerPlannerHomeCard } from './plannerHomeCard.js';
+import { registerPlannerHomeFeed } from './plannerHomeFeed.js';
 import { agendaBlock } from './plannerAgendaBlock.js';
 import { registerTaskSource } from '../../services/taskSources.js';
 import { registerScheduleSource } from '../../services/scheduleSources.js';
@@ -53,7 +54,7 @@ interface ParallxApi {
   canvas: {
     registerBlock(registration: import('../../api/bridges/canvasBlocksBridge.js').CanvasBlockRegistration): IDisposable;
   };
-  home?: { registerCardProvider?(provider: import('../../api/homeApi.js').ToolHomeCardProvider): IDisposable };
+  home?: { registerCardProvider?(provider: import('../../api/homeApi.js').ToolHomeCardProvider): IDisposable; registerSource?(source: import('../../services/homeSources.js').HomeSource): IDisposable };
   dashboard: {
     registerWidgetType<TConfig = Record<string, unknown>>(
       registration: import('../../api/bridges/dashboardBridge.js').WidgetTypeRegistration<TConfig>,
@@ -363,6 +364,8 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   // Home: one card for today, read when Home asks.
   const homeCard = registerPlannerHomeCard(api, _data);
   if (homeCard) context.subscriptions.push(homeCard);
+  const homeFeed = registerPlannerHomeFeed(api, _data, (id) => { void api.commands.executeCommand('planner.openTask', id); }); // its open tasks, among the things last worked on
+  if (homeFeed) context.subscriptions.push(homeFeed);
   // The timer (and anything else that offers tasks to work on) lists the
   // Planner's open tasks while it runs.
   context.subscriptions.push(registerTaskSource({

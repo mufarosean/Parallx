@@ -12,10 +12,12 @@ export const FC_HOME_DECKS_SQL = `
 /**
  * Today's card. `served` is what the next session hands over (the number
  * Flashcards' own page shows as due today); `counts.dueTotal` is everything
- * waiting, which the daily limits may hold part of back. No decks: no card.
+ * waiting, which the daily limits may hold part of back. No decks: its first
+ * step, a card with no number (Home shows it on a workspace nothing has been
+ * opened in).
  */
 export function fcHomeCard({ decks, served, counts }) {
-  if (!decks) return null;
+  if (!decks) return { id: 'today', icon: 'px-flashcards', line: 'Make a deck, or have the AI write cards from a document you are reading.', action: { label: 'Open Flashcards', command: 'flashcards.open' } };
   const base = { id: 'today', icon: 'px-flashcards', number: String(served), unit: served === 1 ? 'card due' : 'cards due' };
   if (served <= 0) return { ...base, line: 'Nothing due right now.', action: { label: 'Open Flashcards', command: 'flashcards.open' } };
   const held = Math.max(0, (counts.dueTotal || 0) - served);

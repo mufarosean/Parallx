@@ -15,7 +15,7 @@ import { defaultQuizName, newQuizId } from './labels.js';
 export interface ParallxApiLike {
   /** The core's places (services/places.ts): Worksheets' screens share its one tab. */
   places?: import('../../api/bridges/placesBridge.js').PlacesApi;
-  home?: { registerCardProvider?(provider: import('../../api/homeApi.js').ToolHomeCardProvider): { dispose(): void } };
+  home?: { registerCardProvider?(provider: import('../../api/homeApi.js').ToolHomeCardProvider): { dispose(): void }; registerSource?(source: import('../../services/homeSources.js').HomeSource): { dispose(): void } };
   views: {
     registerViewProvider(viewId: string, provider: { createView(container: HTMLElement): { dispose(): void } }): { dispose(): void };
   };

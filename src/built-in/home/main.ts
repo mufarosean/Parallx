@@ -67,6 +67,8 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   command('home.ask', () => page()?.ask());
   command('home.keepName', () => page()?.keepName());
   command('home.skipName', () => page()?.skipName());
+  // The chat reads the workspace and keeps a short account of it (its /init).
+  command('home.introduce', () => api.commands.executeCommand('chat.submitPrompt', { text: '/init' }));
 
   // The app opens on Home, once the last session's tabs are back, unless this workspace says not to.
   afterStartup(() => { if (opensOnHome(settings)) void open(); });

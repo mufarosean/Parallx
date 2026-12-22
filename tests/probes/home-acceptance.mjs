@@ -179,7 +179,7 @@ const FILE = { name: 'Clark Notes.md', folder: 'Readings', opening: 'The Cape Co
 const TOOL = { id: 'probe.home-almanac', name: 'Probe Almanac', unit: 'entries waiting', line: 'Autumn entries are waiting in the almanac.', action: 'Open Entries' };
 const THINGS = { one: 'Almanac Entry One', ten: 'Almanac Entry Ten Days', forty: 'Almanac Entry Forty Days', where: 'Almanac / Autumn', tag: 'harvest', opening: 'First frost came early this year' };
 const FLASHCARDS = 'parallx-community.flashcards';
-const STEPS = ['Open a Folder…', 'New Page', 'Turn On Tools…'];
+const STEPS = ['Open a Folder…', 'New Page', 'Turn On Tools']; // his pick, 2026-12-21: no ellipsis (it opens a page, not a dialog)
 const QUESTION = 'What should Home call you?';
 const ROW = 'Today, from your tools';
 const FILTERS = ['picked up', 'pinned', 'this week', 'this month', 'all'];
@@ -900,10 +900,10 @@ phase(5, 'The filter words over the feed, and a thing pinned (1A)', {}, {
 phase(6, 'A workspace with nothing in it: Welcome to Parallx, with first steps (4A)', { things: false, ext: false }, {
   '6.1': 'the app opens on Home by itself: Home is the tab in front at the first launch',
   '6.2': 'its title is "Welcome to Parallx", in the display face, with one italic word',
-  '6.3': 'the first steps are three buttons: Open a Folder…, New Page, Turn On Tools…',
+  '6.3': 'the first steps are buttons: Open a Folder…, New Page, Turn On Tools',
   '6.4': 'the app closed and opened, the workspace still empty: Home in front, Welcome to Parallx still',
   '6.5': 'Open a Folder… asks for a folder: the computer\'s folder dialog opens',
-  '6.6': 'Turn On Tools…, by Enter, opens Tools and Extensions',
+  '6.6': 'Turn On Tools, by Enter, opens Tools and Extensions',
   '6.7': 'New Page makes a page and opens it',
   '6.8': 'with something in the workspace, Home is no longer the welcome: the title greets, and the page is on it',
 }, async (S, c) => {
@@ -1026,7 +1026,7 @@ phase(8, 'Settings: opening on Home, per workspace; the width of the content', {
 });
 
 phase(9, 'Everyone can use it: the keys, a name, the focus shown, a finger, the words, light and dark', {}, {
-  '9.1': 'Tab alone reaches the field to ask, a card\'s action, a filter word and a feed entry, and no control of Home is left out',
+  '9.1': 'Tab alone reaches the field to ask, a card\'s action, the switch of filter words (its other word by the arrow keys) and a feed entry, and no control of Home is left out',
   '9.2': 'every control of Home has a name for a screen reader',
   '9.3': 'every control Tab stops on shows that it has the focus',
   '9.4': 'a finger works: a tap on the card\'s action runs the tool\'s command',
@@ -1048,8 +1048,16 @@ phase(9, 'Everyone can use it: the keys, a name, the focus shown, a finger, the 
     const hp = window.__hp; const reached = Array.from(hp.walk.reached);
     const hit = (e) => !!e && reached.some((r) => r === e || e.contains(r) || r.contains(e));
     return { ask: hit(hp.askEl()), action: hit(hp.cardEls(l).find((x) => hp.text(x).includes(n))), filter: hit(hp.filterEl(f)), entry: hit(hp.entryEl(t)) };
-  }, { l: ROW, n: TOOL.name, f: 'pinned', t: THINGS.one });
+  }, { l: ROW, n: TOOL.name, f: 'picked up', t: THINGS.one });
   const walk = await S.ev(() => window.__hp.walk.end());
+  // His pick, 2026-12-21: "picked up" and "pinned" are one switch. Tab stops on the switch (the word that is on);
+  // the arrow keys reach the other word. Before, each was a button and Tab had to land on "pinned" itself.
+  const name = () => S.ev(() => window.__hp.name(document.activeElement).toLowerCase());
+  await S.ev(() => window.__hp.filterEl('picked up')?.focus());
+  await S.page.keyboard.press('ArrowRight');
+  const byArrow = await name();
+  await S.page.keyboard.press('ArrowLeft');
+  marks.filter = marks.filter && byArrow === 'pinned' && (await name()) === 'picked up';
   const newOnes = marks.ask && marks.action && marks.filter && marks.entry;
   c('9.1', newOnes && walk.missed.length === 0, { reachedTheNewControls: marks, leftOut: walk.missed, stops: walk.reached.length });
   c('9.2', newOnes && walk.unnamed.length === 0, { reachedTheNewControls: marks, unnamed: walk.unnamed });

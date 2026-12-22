@@ -8,11 +8,11 @@
 
 import type { IDisposable } from '../../platform/lifecycle.js';
 import type { ToolContext } from '../../tools/toolModuleLoader.js';
-import { collectHomeCards, findHomeEntries, readHomeEntries, getHomeCardProviders, getHomeSources, onDidChangeHomeCards, onDidChangeHomeSources, type HomeEntry } from '../../services/homeSources.js';
+import { collectHomeCards, findHomeEntries, readHomeEntries, getHomeCardProviders, getHomeSources, onDidChangeHomeCards, onDidChangeHomeSources, type HomeCard, type HomeEntry } from '../../services/homeSources.js';
 import { addDisposableListener } from '../../ui/dom.js';
 import { createIconElement } from '../../ui/iconRegistry.js';
-import { createBlock, createButton, createEmptyState, createFilterChip, createIconButton, createInput, createPageHeader, createSectionLabel, createSegmented } from '../../ui/kit.js';
-import { drawCard, drawEntry, drawStep, entryKey, type HomeStep } from './homeParts.js';
+import { createBlock, createButton, createEmptyState, createIconButton, createInput, createPageHeader, createSectionLabel, createSegmented } from '../../ui/kit.js';
+import { drawCard, drawEntry, drawStep, drawToolStep, entryKey, retime, type HomeStep } from './homeParts.js';
 import { HOME_NAME, homeName, homeWidth, type HomeSettingsRegistry } from './homeSettings.js';
 
 export interface HomePageDeps {
@@ -45,12 +45,14 @@ const RANGE_KEY = 'home.range';
 const NAME_SKIPPED_KEY = 'home.nameSkipped';
 const CHANGE_PAUSE_MS = 160;
 const CARD_PAUSE_MS = 60;
+const MINUTE_MS = 60_000;
 const LABEL_ID = 'home-today-label';
 
 const STEPS: readonly HomeStep[] = [
   { id: 'openFolder', label: 'Open a Folder…', icon: 'folder-open', command: 'workspace.openFolder', hint: 'Your files appear in the sidebar and here.' },
   { id: 'newPage', label: 'New Page', icon: 'file-plus', command: 'canvas.newPage', hint: 'A page to write on.' },
-  { id: 'tools', label: 'Turn On Tools…', icon: 'blocks', command: 'tools.showInstalled', hint: 'Each tool you turn on adds what it has for today here.' },
+  { id: 'tools', label: 'Turn On Tools', icon: 'blocks', command: 'tools.showInstalled', hint: 'Each tool you turn on adds what it has for today here.' },
+  { id: 'introduce', label: 'Introduce This Workspace To The AI', icon: 'sparkles', command: 'home.introduce', hint: 'The AI reads what is here and keeps a short account of it for every chat.' },
 ];
 
 /** "Good morning", "Good afternoon" or "Good evening", by the hour of the day. */
@@ -107,11 +109,12 @@ export function renderHome(container: HTMLElement, deps: HomePageDeps): HomePage
   let mode: Mode = 'picked';
   const saved = context.workspaceState.get<Range>(RANGE_KEY);
   let range: Range = saved === 'week' || saved === 'month' ? saved : 'all';
-  // Which things: each word is a button of its own, so the keys reach Pinned directly; one of the two is on.
-  const modes = createBlock(filters, 'div', { className: 'home-filters__show', attrs: { role: 'group', 'aria-label': 'Show' } });
-  const setMode = (to: Mode): void => { mode = to; pickedChip.pressed = to === 'picked'; pinnedChip.pressed = to === 'pinned'; drawFeed(); };
-  const pickedChip = createFilterChip(modes, { id: 'home.show.pickedUp', label: 'Picked Up', pressed: true, title: 'Everything you last worked on, newest first', onToggle: () => setMode('picked') });
-  const pinnedChip = createFilterChip(modes, { id: 'home.show.pinned', label: 'Pinned', title: 'Only the things you pinned', onToggle: () => setMode('pinned') });
+  // Which things: one switch of two words (Tab reaches it, the arrow keys change it), as the range beside it.
+  const modeSwitch = createSegmented(filters, {
+    id: 'home.show', ariaLabel: 'Show', value: mode,
+    items: [{ value: 'picked', label: 'Picked Up' }, { value: 'pinned', label: 'Pinned' }],
+    onChange: (v) => { mode = v === 'pinned' ? 'pinned' : 'picked'; drawFeed(); },
+  });
   // How many things the words chosen leave: said aloud when it changes, for someone who cannot see the list change.
   const count = createBlock(filters, 'span', { className: 'home-filters__count', attrs: { role: 'status' } });
   const rangeSwitch = createSegmented(filters, {
@@ -156,6 +159,17 @@ export function renderHome(container: HTMLElement, deps: HomePageDeps): HomePage
     createButton(nameHost, { id: 'home.skipName', label: 'Not Now', size: 'sm', kind: 'ghost', command: 'home.skipName' });
   };
 
+  /** The first steps: the app's own whose command exists, then each running tool's. */
+  let stepCards: HomeCard[] = [];
+  let stepCommands: readonly string[] = [];
+  const drawSteps = (): void => {
+    const at = document.activeElement instanceof HTMLElement && stepList.contains(document.activeElement) ? Array.from(stepList.children).indexOf(document.activeElement.closest('li') as Element) : -1;
+    stepList.replaceChildren();
+    for (const step of STEPS) if (stepCommands.includes(step.command)) drawStep(stepList, step);
+    for (const card of stepCards) drawToolStep(stepList, card);
+    if (at >= 0) (stepList.children[Math.min(at, stepList.children.length - 1)]?.querySelector('button') as HTMLElement | null)?.focus();
+  };
+
   let cardRun = 0;
   const loadCards = async (): Promise<void> => {
     if (closing) return;
@@ -165,9 +179,13 @@ export function renderHome(container: HTMLElement, deps: HomePageDeps): HomePage
     // The keys stay on the card's action when its number changes under them.
     const at = document.activeElement instanceof HTMLElement && cardList.contains(document.activeElement) ? Array.from(cardList.children).indexOf(document.activeElement.closest('li') as Element) : -1;
     cardList.replaceChildren();
-    cards.forEach((card, i) => drawCard(cardList, card, i === 0));
-    today.hidden = cards.length === 0;
-    if (at >= 0) ((cardList.children[Math.min(at, cards.length - 1)]?.querySelector('button') as HTMLElement | null) ?? askInput).focus();
+    // A card with a number is about today; one without is a tool's first step, shown with the first steps of a new workspace.
+    const forToday = cards.filter((card) => !!card.number);
+    stepCards = cards.filter((card) => !card.number);
+    forToday.forEach((card, i) => drawCard(cardList, card, i === 0));
+    today.hidden = forToday.length === 0;
+    drawSteps();
+    if (at >= 0) ((cardList.children[Math.min(at, forToday.length - 1)]?.querySelector('button') as HTMLElement | null) ?? askInput).focus();
   };
 
   const pinned = (): HomeEntry[] => [...all, ...kept].filter((e) => pins.has(entryKey(e))).sort((a, b) => b.item.touchedAt - a.item.touchedAt);
@@ -200,7 +218,7 @@ export function renderHome(container: HTMLElement, deps: HomePageDeps): HomePage
       const control = atPin ? '.home-entry__pin' : '.home-entry__title';
       const same = Array.from(feed.children).find((c) => c.getAttribute('data-key') === atKey);
       const next = feed.children[Math.min(atIndex, list.length - 1)];
-      (((same ?? next)?.querySelector(control) as HTMLElement | null) ?? (mode === 'pinned' ? pinnedChip : pickedChip).element).focus();
+      (((same ?? next)?.querySelector(control) as HTMLElement | null) ?? (modeSwitch.element.querySelector<HTMLElement>('[tabindex="0"]') ?? modeSwitch.element)).focus();
     }
   };
 
@@ -219,8 +237,8 @@ export function renderHome(container: HTMLElement, deps: HomePageDeps): HomePage
     const found = missing.length ? await findHomeEntries(missing) : [];
     if (mine !== run) return;
     const entries = read.entries;
-    stepList.replaceChildren();
-    for (const step of STEPS) if (commands.includes(step.command)) drawStep(stepList, step);
+    stepCommands = commands;
+    drawSteps();
     const wasNew = isNew();
     const first = !loaded;
     const leftOff = all[0] ? entryKey(all[0]) : '';
@@ -306,6 +324,7 @@ export function renderHome(container: HTMLElement, deps: HomePageDeps): HomePage
       nameField?.dispose();
       ask.dispose();
       rangeSwitch.dispose();
+      modeSwitch.dispose();
       page.remove();
     },
   };
@@ -319,6 +338,16 @@ export function renderHome(container: HTMLElement, deps: HomePageDeps): HomePage
   });
   watcher.observe(page);
   subscriptions.push({ dispose: () => watcher.disconnect() });
+
+  // Left in front, Home follows the clock: the greeting, "5m ago" and what a tool says is next are read again each minute.
+  // Not while the name is being typed (the head would take the field with it), and not behind another tab.
+  const clock = setInterval(() => {
+    if (closing || !loaded || !inView()) return;
+    if (!nameHost.contains(document.activeElement) && !nameField?.value) drawHead();
+    retime(feed, Date.now());
+    void loadCards();
+  }, MINUTE_MS);
+  subscriptions.push({ dispose: () => clearInterval(clock) });
 
   applyWidth();
   today.hidden = true;

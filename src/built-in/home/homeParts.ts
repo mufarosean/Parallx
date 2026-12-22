@@ -68,7 +68,7 @@ export function drawEntry(list: HTMLElement, entry: HomeEntry, pinned: boolean):
     createBlock(side, 'strong', { text: item.stat.value });
     if (item.stat.unit) createBlock(side, 'span', { text: item.stat.unit });
   }
-  createBlock(side, 'span', { className: 'home-entry__when', text: formatRelativeTime(item.touchedAt, 'short') });
+  createBlock(side, 'span', { className: 'home-entry__when', text: formatRelativeTime(item.touchedAt, 'short'), attrs: { 'data-touched': String(item.touchedAt) } });
   const pin = createIconButton(side, {
     id: null, icon: pinned ? 'pin-off' : 'pin', title: `${pinned ? 'Unpin' : 'Pin'} ${title}`, size: 'sm',
     command: 'home.pinItem', args: [source.id, item.id],
@@ -78,12 +78,29 @@ export function drawEntry(list: HTMLElement, entry: HomeEntry, pinned: boolean):
   pin.classList.toggle('home-entry__pin--on', pinned);
 }
 
+/** Say each entry's time again as it is at `now` ("5m ago" a minute later is "6m ago"), without drawing the feed again. */
+export function retime(feed: HTMLElement, now: number): void {
+  for (const when of feed.querySelectorAll<HTMLElement>('.home-entry__when[data-touched]')) {
+    when.textContent = formatRelativeTime(Number(when.dataset.touched), 'short', now);
+  }
+}
+
 export interface HomeStep {
   readonly id: string;
   readonly label: string;
   readonly icon: string;
   readonly hint: string;
   readonly command: string;
+}
+
+/** A running tool's first step (its card with no number), in the form of the app's own steps: whose it is, the action, what it brings. */
+export function drawToolStep(list: HTMLElement, card: HomeCard): void {
+  const li = createBlock(list, 'li', { className: 'home-card home-card--step' });
+  const from = createBlock(li, 'div', { className: 'home-card__from' });
+  if (card.icon) from.appendChild(createIconElement(card.icon, 13));
+  createBlock(from, 'span', { text: card.from });
+  createButton(li, { id: `home.step.${sceneSlug(card.id)}`, label: card.action.label, icon: card.action.icon, kind: 'secondary', command: card.action.command, args: card.action.args });
+  createBlock(li, 'p', { className: 'home-card__line', text: card.line });
 }
 
 /** A first step on a workspace with nothing in it yet: one action and what it brings. */

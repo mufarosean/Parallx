@@ -293,6 +293,38 @@ function stHomeCard(model) {
   };
 }
 
+/** Study's first step on the app's Home, when there is no subject yet: a card with no number. */
+const ST_HOME_FIRST_STEP = {
+  id: 'today', icon: 'px-study', line: 'A subject: an exam\'s papers, their files and your notes, with a plan to the exam.',
+  action: { label: 'New Subject…', icon: 'plus', command: 'study.newSubject' },
+};
+
+/**
+ * The subjects as things for the app's Home, the one last worked on first.
+ * `rows`: { id, name, created_at, papers, last_day } (last_day: the last day
+ * with work logged, 'YYYY-MM-DD' or null). The work log keeps days, not
+ * hours: a subject worked on today is put at noon or now, whichever is
+ * earlier; on an earlier day, at that day's end.
+ */
+function stHomeSubjectItems(rows, now, open) {
+  const at = (r) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(r.last_day || ''));
+    if (!m) return Number(r.created_at) || 0;
+    const noon = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime();
+    const end = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59).getTime();
+    return Math.max(Number(r.created_at) || 0, end <= now ? end : Math.min(now, noon));
+  };
+  return (rows || []).map((r) => {
+    const papers = Number(r.papers) || 0;
+    return {
+      id: String(r.id), title: r.name || 'Untitled', kind: 'Subject', icon: 'px-study',
+      summary: r.last_day ? `Last worked on ${r.last_day}.` : 'No work logged yet.',
+      stat: { value: String(papers), unit: papers === 1 ? 'paper' : 'papers' },
+      touchedAt: at(r), open: () => open(Number(r.id)),
+    };
+  }).sort((a, b) => b.touchedAt - a.touchedAt);
+}
+
 /**
  * Has the old plan stopped changing? True once it is read, not waiting to be
  * read again, and nothing touched it for `quiet` ms: its tasks are placed
