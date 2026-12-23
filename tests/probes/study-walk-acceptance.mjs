@@ -1683,7 +1683,10 @@ async function openSetup(S, unit) {
     await openUnit(S, unit);
     must(await S.press('pane', new RegExp(`^More Actions for ${esc(unit)}$`)), `"More Actions for ${unit}" on Papers`);
     await sleep(400);
-    must(await S.press('body', /^Study…$/, '[role="menuitem"]'), `"Study…" in ${unit}'s More Actions on Papers`);
+    if (!(await S.press('body', /^Study…$/, '[role="menuitem"]'))) {
+      const seen = await S.page.evaluate(() => Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"], .parallx-quickpick-row, [role="dialog"]')).filter((n) => n.getClientRects().length).map((n) => (n.textContent || '').trim().slice(0, 40)));
+      throw new Error(`not found: "Study…" in ${unit}'s More Actions on Papers; on screen: ${JSON.stringify(seen.slice(0, 16))}`);
+    }
     must(await until(() => sheetOpen(S), 6000), 'the setup sheet after "Study…"');
     await sleep(500);
     return;

@@ -21876,7 +21876,19 @@ async function renderPlan(host, route, ctx) {
     say(`Week ${n} ${open.has(n) ? 'shown' : 'hidden'}.`);
     return true;
   };
-  _stPlanPanes.set(rows.key, { pane: page, planId: () => (data && data.state === 'plan' ? data.plan.id : 0), toggleWeek });
+  /** Show a day of the plan: its week opened, the day under it. For a page already open that is asked for a day again (a study day opened from the calendar after he looked at another). */
+  const showDay = (date) => {
+    const d = stPlanDateOf(String(date || ''));
+    if (!d || !data || data.state !== 'plan' || !open) return false;
+    shown = d;
+    rows.closeForm(false);
+    open.add(weekOf(d));
+    draw();
+    const s = secs.get(weekOf(d));
+    if (s && s.body && typeof s.body.scrollIntoView === 'function') s.body.scrollIntoView({ block: 'nearest' });
+    return true;
+  };
+  _stPlanPanes.set(rows.key, { pane: page, planId: () => (data && data.state === 'plan' ? data.plan.id : 0), toggleWeek, showDay });
   const disposeStrips = () => { for (const s of secs.values()) if (s.strip) s.strip.dispose(); };
   ctx.add({ dispose: () => { _stPlanPanes.delete(rows.key); for (const d of tools.owned) d.dispose(); disposeStrips(); } });
 
@@ -23781,6 +23793,8 @@ async function stCalOpenDay(sourceId) {
   plan = plan || plans.find((p) => p.start <= date && date < p.exam) || null;
   if (!plan) return false;
   await stOpenPane({ view: 'plan', planId: plan.id, date });
+  // A Plan page that was already open on this address may show another day by now: it is asked for the day again.
+  for (const v of _stPlanPanes.values()) if (v.pane.isConnected && v.planId() === plan.id) v.showDay(date);
   return true;
 }
 

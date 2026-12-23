@@ -131,6 +131,8 @@ async function stCalOpenDay(sourceId) {
   plan = plan || plans.find((p) => p.start <= date && date < p.exam) || null;
   if (!plan) return false;
   await stOpenPane({ view: 'plan', planId: plan.id, date });
+  // A Plan page that was already open on this address may show another day by now: it is asked for the day again.
+  for (const v of _stPlanPanes.values()) if (v.pane.isConnected && v.planId() === plan.id) v.showDay(date);
   return true;
 }
 
