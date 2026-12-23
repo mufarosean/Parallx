@@ -9,7 +9,7 @@
 // mouse drag of a task (in the list, and onto another day), a finger drag,
 // then the same Home after a restart, in the light theme.
 //
-//   xvfb-run -a node tests/probes/study-home-keys-probe.mjs <outDir> <snapshot workspace>
+//   xvfb-run -a node tests/probes/study-home-keys-probe.mjs <outDir> [snapshot workspace]
 //
 // Results are read from the page (the focused element's accessibility node,
 // the rows' order, the strip's pressed day) and from Study's own file
@@ -18,12 +18,22 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { spawnSync } from 'node:child_process';
+import { screenshot } from './scene.mjs';
 import { _electron as electron } from 'playwright';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] || path.join(repo, 'test-results', 'study-home-keys'));
-const from = path.resolve(process.argv[3] || '');
-if (!existsSync(path.join(from, '.parallx'))) { console.log('[probe] give the snapshot workspace as the second argument'); process.exit(1); }
+// The snapshot: the one named, else the one the acceptance probe left in its usual folder; with neither, that probe is run first (some minutes) to make it.
+const madeBy = path.join(repo, 'tests', 'probes', 'study-home-record-acceptance.mjs');
+const usual = path.join(repo, 'test-results', 'study-home-record-acceptance-for-keys');
+let from = process.argv[3] ? path.resolve(process.argv[3]) : path.join(repo, 'test-results', 'study-home-record-acceptance', 'runs', 'snapshot-full');
+if (!existsSync(path.join(from, '.parallx')) && !process.argv[3]) {
+  console.log('[probe] no snapshot yet: running study-home-record-acceptance to make one');
+  spawnSync(process.execPath, [madeBy, usual], { cwd: repo, stdio: 'ignore', env: { ...process.env, PARALLX_PROBE_ONLY: '1' } });
+  from = path.join(usual, 'runs', 'snapshot-full');
+}
+if (!existsSync(path.join(from, '.parallx'))) { console.log(`[probe] no snapshot workspace at ${from}: give one as the second argument (study-home-record-acceptance leaves it in <its outDir>/runs/snapshot-full)`); process.exit(1); }
 const appRoot = path.join(root, 'app');
 const workspace = path.join(root, 'workspace');
 const shots = path.join(root, 'shots');
@@ -60,7 +70,8 @@ async function launch() {
 }
 const run = (id, ...args) => page.evaluate(({ id, args }) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(id, ...args), { id, args });
 const wait = (ms) => page.waitForTimeout(ms);
-const shot = (name) => page.screenshot({ path: path.join(shots, name) });
+// The hidden window's own capture (scene.mjs): the browser's screenshot times out in a window that is not shown.
+const shot = (name) => screenshot(app, page, path.join(shots, name), { keepFocus: true });
 
 const tasksDb = () => { const d = new DatabaseSync(path.join(workspace, '.parallx/extensions/study/data.db'), { readOnly: true }); try { return d.prepare('SELECT * FROM st_tasks').all(); } finally { d.close(); } };
 const rows = () => page.evaluate(() => Array.from(document.querySelectorAll('.st-home .st-home__task')).filter((r) => r.getClientRects().length).map((r) => r.getAttribute('data-name')));

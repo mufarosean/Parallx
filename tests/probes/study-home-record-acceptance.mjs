@@ -142,7 +142,7 @@
 // copied for the run. Everything on Home is done with the real mouse and keys.
 //
 //   full (run 1, America/Chicago, today B). Mack (1994) is the first paper,
-//        its guide 40 pages, with a source file (Papers/Mack 1994.pdf) and
+//        its guide 240 pages, with a source file (Papers/Mack 1994.pdf) and
 //        four problems in Worksheets (written into Worksheets' own table with
 //        the app closed, under its key for the paper). The plan starts B-3,
 //        exam B+25, three hours a day, none on the weekday of B-2. Today's

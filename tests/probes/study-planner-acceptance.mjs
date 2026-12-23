@@ -699,6 +699,9 @@ async function main() {
     let opened = null;
     if (title) {
       await plannerWeek(S, D.tom);
+      // Each study day's event has the plan's name for its title, so the week holds several alike: the Day view of tomorrow holds only tomorrow's.
+      const dayView = await S.sp('viewButton', 'Day');
+      if (dayView) { await S.page.mouse.click(dayView.x, dayView.y); await sleep(900); }
       const ev = await S.sp('plannerEvent', title);
       if (ev) {
         await S.page.mouse.click(ev.x, ev.y);

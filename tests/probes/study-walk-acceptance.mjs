@@ -278,7 +278,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-walk-acceptance'));
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
 const ONLY = (() => {
-  const raw = String(process.env.PARALLX_PROBE_ONLY || '').trim();
+  // With nothing asked for, the phases that were kept (the header's Retired notes): the others read surfaces the app no longer has.
+  const raw = String(process.env.PARALLX_PROBE_ONLY || '6,8').trim();
   if (!raw) return null;
   const set = new Set();
   for (const part of raw.split(/[\s,]+/).filter(Boolean)) {
@@ -1735,7 +1736,9 @@ async function loggedMinutes(S, logDb, unit, ms = 6000) {
 // The page's clock (Playwright's): the app's own timers and Date, moved by the probe.
 async function fakeClock(S) {
   if (S.clockOn) return;
-  await S.page.clock.install();
+  // The page's clock starts at nine in the morning of the app's own day, whatever the hour of the run: the minutes passed here (about two hours) then never cross midnight, where a day's log ends.
+  const nine = await S.page.evaluate(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 9, 0, 0).getTime(); });
+  await S.page.clock.install({ time: nine });
   S.clockOn = true;
 }
 const MIN = 60_000;
