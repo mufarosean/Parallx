@@ -1738,6 +1738,7 @@ async function fakeClock(S) {
   if (S.clockOn) return;
   // The page's clock starts at nine in the morning of the app's own day, whatever the hour of the run: the minutes passed here (about two hours) then never cross midnight, where a day's log ends.
   const nine = await S.page.evaluate(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 9, 0, 0).getTime(); });
+  if (process.env.WALK_DEBUG) S.page.on('console', (m) => { if (/DBGCLK/.test(m.text())) console.log(m.text()); });
   await S.page.clock.install({ time: nine });
   S.clockOn = true;
 }
