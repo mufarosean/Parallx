@@ -1824,7 +1824,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   C11: 'a paper dragged with the mouse onto another: it has another place, in the record and on the page alike',
   X1: '"Export to a Database…" is found (on Papers, in a menu, or as Study\'s command of that name) and opens a dialog; while it is open and after Cancel the canvas is as it was',
   K3: 'the Export dialog keeps Tab inside it and Escape closes it',
-  X2: 'Export confirmed: the canvas has one database more, with one row for each paper of the subject and no other row',
+  X2: 'Export confirmed: the canvas has the papers database, with one row for each paper of the subject and no other row; beside it only the plan\'s database, the subject having a plan',
   X3: 'Export again: no second database, each paper still one row',
   X4: 'a paper added ("Quokka (2015)"), Export again: still one database, with one row more, for that paper',
   O1: 'the old views\' commands (study.openSubject, study.openProgress, study.openUnit) are each either gone or put Papers (or Home) in Study\'s one tab: no canvas page, no second Study tab, no tab named Progress',
@@ -2258,7 +2258,10 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   });
 
   // X. Export to a Database…
-  const exportOf = (before) => canvasDatabases(ws).filter((d) => !before.some((b) => b.id === d.id));
+  const madeSince = (before) => canvasDatabases(ws).filter((d) => !before.some((b) => b.id === d.id));
+  // Export makes the papers database and, for a subject with a plan, the plan's ("<Subject> Plan") beside it: the papers one is judged here, and nothing else may be made.
+  const exportOf = (before) => madeSince(before).filter((d) => / Papers$/.test(String(d.title)));
+  const strays = (before) => madeSince(before).filter((d) => !/ (Papers|Plan)$/.test(String(d.title)) || (/ Plan$/.test(String(d.title)) && madeSince(before).filter((x) => / Plan$/.test(String(x.title))).length > 1)).map((d) => d.title);
   const rowsRight = (db) => { const want = N().map(fold).sort(); const got = (db ? db.rows : []).map(fold).sort(); return { ok: same(got, want), rows: db ? db.rows : [], want: N() }; };
   const dbsBefore = canvasDatabases(ws);
   const canvasBeforeExport = canvasState(ws);
@@ -2296,7 +2299,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
     const made = await until(() => { const m = exportOf(dbsBefore); return m.length && rowsRight(m[0]).ok ? m : null; }, 20_000, 300) || exportOf(dbsBefore);
     exported = made[0] || null;
     await S.shot('1-exported');
-    return [made.length === 1 && rowsRight(exported).ok, { pressed: r.pressed, databasesMade: made.length, title: exported?.title, ...rowsRight(exported) }];
+    return [made.length === 1 && !strays(dbsBefore).length && rowsRight(exported).ok, { pressed: r.pressed, papersDatabasesMade: made.length, strays: strays(dbsBefore), title: exported?.title, ...rowsRight(exported) }];
   });
   await check(c, 'X3', async () => {
     if (!exported) return [false, 'nothing was exported (X2)'];
@@ -2305,7 +2308,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
     await sleep(2500);
     const made = exportOf(dbsBefore);
     const db = made.find((d) => d.id === exported.id) || made[0];
-    return [made.length === 1 && rowsRight(db).ok, { databasesNow: made.length, ...rowsRight(db) }];
+    return [made.length === 1 && !strays(dbsBefore).length && rowsRight(db).ok, { papersDatabasesNow: made.length, strays: strays(dbsBefore), ...rowsRight(db) }];
   });
   await check(c, 'X4', async () => {
     if (!exported) return [false, 'nothing was exported (X2)'];
@@ -2316,7 +2319,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
     if (!r.ok) return [false, r.why];
     const ok = await until(() => { const m = exportOf(dbsBefore); return m.length === 1 && rowsRight(m[0]).ok ? true : null; }, 15_000, 300);
     const made = exportOf(dbsBefore);
-    return [!!ok, { databasesNow: made.length, ...rowsRight(made[0]) }];
+    return [!!ok && !strays(dbsBefore).length, { papersDatabasesNow: made.length, strays: strays(dbsBefore), ...rowsRight(made[0]) }];
   });
   const canvasAfterExport = canvasState(ws);
 
@@ -2466,7 +2469,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
     const untilExport = canvasDiff(canvasStart, canvasBeforeExport);
     const sinceExport = canvasDiff(canvasAfterExport, end);
     const exportMade = canvasDiff(canvasBeforeExport, canvasAfterExport);
-    const ok = papersSeen && untilExport.pagesMade === (brehmNotes ? 1 : 0) && untilExport.pagesDeleted === 0 && untilExport.pagesTrashed === 0 && untilExport.databasesAfter === untilExport.databasesBefore && sinceExport.ok && exportMade.pagesDeleted === 0 && exportMade.pagesTrashed === 0 && exportMade.databasesAfter - exportMade.databasesBefore <= 1;
+    const ok = papersSeen && untilExport.pagesMade === (brehmNotes ? 1 : 0) && untilExport.pagesDeleted === 0 && untilExport.pagesTrashed === 0 && untilExport.databasesAfter === untilExport.databasesBefore && sinceExport.ok && exportMade.pagesDeleted === 0 && exportMade.pagesTrashed === 0 && exportMade.databasesAfter - exportMade.databasesBefore <= 2 && !strays(dbsBefore).length;
     return [ok, { papersWasOpened: papersSeen, beforeExport: untilExport, theExport: exportMade, afterExport: sinceExport }];
   });
 });

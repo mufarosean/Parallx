@@ -387,7 +387,8 @@ const BASE_PAPERS = [
 //       problems in Worksheets. bare: Mack's guide is three pages (the first day holds a second
 //       paper's reading too), no paper has a source file and Worksheets holds no problem.
 const VARIANTS = {
-  full: { pages: [40, 7, 9, 6, 10], source: { file: `${RF}/Papers/Mack 1994.pdf`, pages: 5 }, problems: 4, zone: 'America/Chicago', startBack: 3, examOn: 25 },
+  // Mack's guide is long, so the days around today are all Mack's: New Plan gives the reading a share of the plan's days, and a short guide would end on today with two more papers behind it.
+  full: { pages: [240, 7, 9, 6, 10], source: { file: `${RF}/Papers/Mack 1994.pdf`, pages: 5 }, problems: 4, zone: 'America/Chicago', startBack: 3, examOn: 25 },
   bare: { pages: [3, 7, 9, 6, 10], source: null, problems: 0, zone: 'Pacific/Pago_Pago', startBack: 0, examOn: 30 },
   // old: the plan written the old way, into the canvas, with the app closed (run 3).
   old: { pages: [3, 7, 9, 6, 10], source: null, problems: 0, zone: 'America/Chicago', startBack: 3, examOn: 25, oldPlan: true },

@@ -719,7 +719,7 @@ async function main() {
               const heads = await S.sp('headings');
               return text.includes(read) && ((day && day.pressed) || heads.some((h) => namesDay(h, D.tom))) ? { editor: a.name, day: day?.label || heads.find((h) => namesDay(h, D.tom)) } : null;
             }, 8000, 250);
-            if (!opened) { const a = await S.sp('active'); opened = { failed: true, editor: a?.id || '', text: (await S.sp('text')).slice(0, 200) }; }
+            if (!opened) { const a = await S.sp('active'); const text = await S.sp('text'); opened = { failed: true, editor: a?.id || '', wantDay: D.tom, wantReading: read, hasReading: text.includes(read), strip: (await S.sp('strip')).map((d) => `${d.label}${d.pressed ? ' (pressed)' : ''}`).slice(0, 14), headings: (await S.sp('headings')).slice(0, 8) }; }
           } else named += ' (not reached by Tab)';
         } else named = `none (the popover's buttons: ${(pop?.buttons || []).join(' | ')})`;
       } else named = `the event "${title}" is not in the week view`;

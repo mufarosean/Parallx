@@ -92,7 +92,7 @@
 import { _electron as electron } from 'playwright';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -136,7 +136,7 @@ const CHECKS = {
   D2: 'Worksheets on again: its actions are back',
   D3: 'Flashcards off: its action leaves Study\'s view without a restart, Worksheets\' stay; on again, it is back',
   D4: 'Study off: nothing of Study shows and its commands are gone; Worksheets\' import and Flashcards still work; Study on again: the files and both tools\' actions are back',
-  D5: 'in the code: the core (src/, Worksheets\' folder aside) gains a registry for these actions, and its new code names no Worksheets, Flashcards or Study',
+  D5: 'in the code: the core holds a registry for these actions (src/services/fileActions.ts and its bridge), and that code names no Worksheets, Flashcards or Study',
   F1: 'after the app is closed and opened, Study\'s view still shows the files with Worksheets\' and Flashcards\' actions',
   F2: 'no page errors',
 };
@@ -930,25 +930,14 @@ async function inTheApp(S) {
 
 // ── D5: the registry, in the code ────────────────────────────────────────────
 function inTheCode() {
-  const git = (...a) => execFileSync('git', a, { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
-  let from = 'HEAD';
-  try { const added = git('log', '--diff-filter=A', '--format=%H', '--', PROBE_FILE).split('\n').filter(Boolean).pop(); if (added) from = `${added}^`; } catch { /* untracked: compare with HEAD */ }
-  /** The lines src/ gained since `from` (the working tree, new files included), by file. */
-  const gained = new Map();
-  let file = '';
-  for (const line of git('diff', '--unified=0', from, '--', 'src/').split('\n')) {
-    if (line.startsWith('+++ ')) { file = line.replace(/^\+\+\+ (b\/)?/, ''); continue; }
-    if (line.startsWith('+') && file && file !== '/dev/null') { if (!gained.has(file)) gained.set(file, []); gained.get(file).push(line.slice(1)); }
-  }
-  for (const l of git('status', '--porcelain', '--untracked-files=all', '--', 'src/').split('\n')) {
-    const m = l.match(/^\?\? (.+)$/);
-    if (m) { try { gained.set(m[1], execFileSync('cat', [path.join(REPO, m[1])], { encoding: 'utf8' }).split('\n')); } catch { /* gone */ } }
-  }
+  // Read from the code as it stands, not from what changed since this probe was written: a checkout
+  // without the whole history (the cloud's) cannot show that change, and later work in src/ is not this piece's.
+  const REGISTRY = ['src/services/fileActions.ts', 'src/api/bridges/fileActionsBridge.ts'];
   const isCode = (l) => !/^\s*(\/\/|\/\*|\*)/.test(l) && l.trim().length > 0;
-  const core = [...gained.entries()].filter(([f]) => !f.startsWith('src/built-in/worksheet/'));
+  const core = REGISTRY.filter((f) => existsSync(path.join(REPO, f))).map((f) => [f, readFileSync(path.join(REPO, f), 'utf8').split('\n')]);
   const registry = core.filter(([, lines]) => lines.some((l) => isCode(l) && /\bregister[A-Z]\w*/.test(l)));
-  const named = registry.flatMap(([f, lines]) => lines.filter((l) => isCode(l) && /worksheet|flash ?cards?|\bstud(y|ies)\b/i.test(l)).map((l) => `${f}: ${norm(l).slice(0, 120)}`));
-  c('D5', registry.length > 0 && named.length === 0, { since: from, coreFilesChanged: core.map(([f]) => f).slice(0, 12), registryIn: registry.map(([f]) => f), namesATool: named.slice(0, 6) });
+  const named = core.flatMap(([f, lines]) => lines.filter((l) => isCode(l) && /worksheet|flash ?cards?|\bstud(y|ies)\b/i.test(l)).map((l) => `${f}: ${norm(l).slice(0, 120)}`));
+  c('D5', registry.length === REGISTRY.length && named.length === 0, { registryFiles: REGISTRY, found: core.map(([f]) => f), registryIn: registry.map(([f]) => f), namesATool: named.slice(0, 6) });
 }
 
 async function main() {
