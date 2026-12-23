@@ -83,7 +83,7 @@ const dialog = () => page.evaluate(() => {
   const d = Array.from(document.querySelectorAll('[role="dialog"]')).filter((n) => n.getClientRects().length).pop();
   if (!d) return null;
   const named = d.getAttribute('aria-label') || (d.getAttribute('aria-labelledby') ? (document.getElementById(d.getAttribute('aria-labelledby'))?.textContent || '') : '');
-  return { title: named.trim(), text: (d.innerText || '').replace(/\s+/g, ' '), modal: d.getAttribute('aria-modal'), focusInside: d.contains(document.activeElement), buttons: Array.from(d.querySelectorAll('button')).filter((b) => b.getClientRects().length).map((b) => (b.textContent || '').trim()) };
+  return { title: named.trim(), focus: (document.activeElement?.textContent || '').trim(), text: (d.innerText || '').replace(/\s+/g, ' '), modal: d.getAttribute('aria-modal'), focusInside: d.contains(document.activeElement), buttons: Array.from(d.querySelectorAll('button')).filter((b) => b.getClientRects().length).map((b) => (b.textContent || '').trim()) };
 });
 /** Press a button by its words with the real mouse: in the dialog, or (the toast's Undo) outside one. */
 async function press(label, { inDialog = true } = {}) {
@@ -139,7 +139,7 @@ try {
   const got = { name: await field('study.newPlan.name'), mon: await field('study.newPlan.hours.Mon'), sat: await field('study.newPlan.hours.Sat'), exam: await field('study.newPlan.exam'), off: await field('study.newPlan.off.1.start') };
   check('2.1 study_plan_new opens New Plan filled in: the name, the hours of each weekday, the exam date, the time off', !made.isError && got.name === 'Spring Sitting' && Number(got.mon) === 2 && Number(got.sat) === 3 && !!got.exam && !!got.off && np.buttons.includes('Create'), { got, buttons: np.buttons });
   check('2.2 its answer says nothing is made until he presses Create, and nothing is in the record', /Nothing is made yet/.test(made.content) && /Create/.test(made.content) && /weeks/.test(made.content) && all('SELECT id FROM st_plans').length === 0, { content: made.content, plans: all('SELECT id FROM st_plans').length });
-  check('2.3 the dialog is a modal dialog with a name and the keys inside it', np.modal === 'true' && np.title === 'New Plan' && np.focusInside, { modal: np.modal, title: np.title, focusInside: np.focusInside });
+  check('2.3 the dialog is a modal dialog with a name and the keys inside it', np.modal === 'true' && np.title === 'New Plan' && np.focus === 'Cancel', { focus: np.focus, modal: np.modal, title: np.title, focusInside: np.focusInside });
   const second = await tool('study_plan_change', { action: 'replan' });
   const again = await tool('study_plan_new', { subject: 'Probe Exam', exam: EXAM, hours: week });
   check('2.4 a second ask while New Plan waits is refused, and New Plan stays as it is', again.isError && /already open/.test(again.content) && (await field('study.newPlan.name')) === 'Spring Sitting', { second, again });
@@ -165,10 +165,18 @@ try {
   const md = must(await until(async () => { const d = await dialog(); return d && d.title === 'Move Tasks' ? d : null; }), 'the Move Tasks dialog');
   await sleep(400);
   await shot('3-move-day-preview');
-  check('4.1 move_day opens Move Tasks with the tasks listed, says nothing has changed, and nothing has', !mv.isError && mv.content.includes(`(${D1})`) && mv.content.includes(`(${D2})`) && /Nothing has changed yet/.test(mv.content) && md.buttons.includes('Move Tasks') && /nothing changes until you press Move Tasks/.test(md.text) && md.focusInside && where(P) === before && !undoOf(P), { content: mv.content, dialog: md.text.slice(0, 300), same: where(P) === before });
+  check('4.1 move_day opens Move Tasks with the tasks listed, says nothing has changed, and nothing has', !mv.isError && mv.content.includes(`(${D1})`) && mv.content.includes(`(${D2})`) && /Nothing has changed yet/.test(mv.content) && md.buttons.includes('Move Tasks') && /nothing changes until you press Move Tasks/.test(md.text) && md.focusInside && md.focus === 'Cancel' && where(P) === before && !undoOf(P), { focus: md.focus, content: mv.content, dialog: md.text.slice(0, 300), same: where(P) === before });
+  // The keys are on Cancel: an Enter meant for the chat closes it and changes nothing.
+  await page.keyboard.press('Enter');
+  const shut = await closed();
+  await sleep(500);
+  check('4.2 Enter pressed as it opens (the keys are on Cancel) closes it: the plan is as it was', !!shut && where(P) === before && !undoOf(P), { shut: !!shut, same: where(P) === before });
+  const both = await Promise.all([tool('study_plan_change', { action: 'time_off', date: D1 }), tool('study_plan_change', { action: 'day_hours', date: D1, hours: 1 })]);
+  await sleep(800);
+  const one = await dialog();
+  check('4.2b two changes asked in one breath: one is opened, the other refused to wait its turn', both.filter((r) => r.isError && /One change at a time/.test(r.content)).length === 1 && !!one && where(P) === before, { both, title: one?.title });
   await page.keyboard.press('Escape');
   await closed();
-  check('4.2 closed without its button: the plan is as it was', where(P) === before && !undoOf(P), { same: where(P) === before });
   await tool('study_plan_change', { action: 'move_day', date: D1, to: D2 });
   await press('Move Tasks');
   must(await until(() => onDay(P, D1).length === 0, 8000), 'tomorrow\'s tasks moved');
@@ -186,7 +194,7 @@ try {
   const bd = must(await until(async () => { const d = await dialog(); return d && d.title === 'Add Break' ? d : null; }), 'the Add Break dialog');
   await until(async () => /go(es)? to (an)?other day/.test((await dialog())?.text || ''), 4000);
   await shot('5-time-off-preview');
-  check('5.1 time_off opens Add Break filled in (name, first and last day) with what it would move, and nothing is saved', !off.isError && /Nothing has changed yet/.test(off.content) && (await field('study.plan.break.name')) === 'Dentist' && !!(await field('study.plan.break.start')) && bd.buttons.includes('Add Break') && breaksOf(P).length === 1 && where(P) === before, { content: off.content, name: await field('study.plan.break.name'), breaks: breaksOf(P).length });
+  check('5.1 time_off opens Add Break filled in (name, first and last day) with what it would move, and nothing is saved', !off.isError && /Nothing has changed yet/.test(off.content) && (await field('study.plan.break.name')) === 'Dentist' && !!(await field('study.plan.break.start')) && bd.buttons.includes('Add Break') && bd.focus === 'Cancel' && breaksOf(P).length === 1 && where(P) === before, { content: off.content, name: await field('study.plan.break.name'), breaks: breaksOf(P).length });
   await press('Add Break');
   must(await until(() => breaksOf(P).length === 2, 8000), 'the break in the record');
   await sleep(500);
@@ -199,7 +207,7 @@ try {
   const cd = must(await until(async () => { const d = await dialog(); return d && d.title === 'Change the Plan' ? d : null; }), 'the Change the Plan dialog');
   await sleep(300);
   await shot('6-day-off-preview');
-  check('6.1 day_hours 0 opens Change the Plan: a day off, its tasks staying, the hours to spare now and after; nothing saved', !dh.isError && /would be a day off/.test(cd.text) && /stays? on it/.test(cd.text) && /No task moves\. Now: .* After: /.test(cd.text) && cd.buttons.includes('Take Day Off') && cd.modal === 'true' && cd.focusInside && daysOf(P).length === 0, { text: cd.text, days: daysOf(P) });
+  check('6.1 day_hours 0 opens Change the Plan: a day off, its tasks staying, the hours to spare now and after; nothing saved', !dh.isError && /would be a day off/.test(cd.text) && /stays? on it/.test(cd.text) && /No task moves\. Now: .* After: /.test(cd.text) && cd.buttons.includes('Take Day Off') && cd.modal === 'true' && cd.focus === 'Cancel' && daysOf(P).length === 0, { text: cd.text, days: daysOf(P) });
   await press('Take Day Off');
   must(await until(() => daysOf(P).some((d) => d.date === D1 && d.off === 1), 8000), 'the day off in the record');
   check('6.2 his press takes the day off; no task moved', where(P) === before && daysOf(P).length === 1, { days: daysOf(P) });

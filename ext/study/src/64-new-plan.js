@@ -270,8 +270,7 @@ async function stNewPlanAsk(subject, filled = null) {
   };
   ask.update = () => { clearTimeout(ask.timer); ask.timer = setTimeout(paint, 120); };
   stAskEnter(ask, 'study.newPlan');
-  ask.inputs.name.focus();
-  ask.inputs.name.select();
+  if (!(had.from === 'chat' && stAskKeysOnCancel(ask.dialog, 'study.newPlan'))) { ask.inputs.name.focus(); ask.inputs.name.select(); }
   paint();
   // What the tools hold is counted before a task is laid: their reports are awaited (a few seconds at most).
   await stProgressReady(5000).catch(() => false);

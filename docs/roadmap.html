@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 22 Dec 2026: AI memory that never fills up is built; changing your study plan by talking is next</p>
+    <p class="stamp">Updated 23 Dec 2026: your study plan can be read and changed from chat; a live piece of a sheet inside a page is next</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -100,16 +100,16 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Change your study plan by talking to the AI</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: describe a subject and Study fills the plan; ask the chat to move or replan days. Parts that call the model are checked with a stand-in until you are home.</p>
+        <div class="row"><h3>A live piece of a sheet inside a page</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: a table from any sheet shown in your notes, always current.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>The AI's tools for the plan: read it, move a day, replan from a date</span><span class="time">about 1 h</span></div>
-          <div class="step"><span class="dot"></span><span>Describe a subject and Study fills the plan</span><span class="time">about 1 h</span></div>
+          <div class="step"><span class="dot next"></span><span>How the best products do it, read from their own pages, then a mock-up for your pick</span><span class="time">about 1 h</span></div>
+          <div class="step"><span class="dot"></span><span>The block: a range of a sheet in a page, following the sheet</span><span class="time">2 to 3 h</span></div>
         </div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Three questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -154,6 +154,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>The companion: its events, removing the old build, the bell's steps 3 and 4</h3></li>
         <li class="item"><h3>Read Anything; the image editor's 34 checks</h3></li>
         <li class="item"><h3>Memory search with your own embedding model</h3><p class="note">It works now, but what it returns was only seen with a stand-in.</p></li>
+        <li class="item"><h3>Change your study plan by talking, with your own model</h3><p class="note">The tools were called here as a model calls them. Whether your model picks them and gets the dates right from your words needs your computer: ask it to move tomorrow's work, or to take a day off.</p></li>
         <li class="item"><h3>Ask the AI a question whose answer is a cell in a sheet</h3><p class="note">The cloud has no model: a stand-in proved the cells reach the index and the AI's tools, not what your model answers.</p></li>
       </ul>
     </section>
@@ -164,6 +165,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Your study plan, read and changed from chat</h3><p class="note">Ask the chat what is on your plan, to replan, to move a day's work to another day, to take time off, to change a day's hours or the exam date, or describe a new plan and New Plan opens filled in. The chat never changes the plan itself: each change opens in Study showing what would move, and happens when you press its button; Undo is offered after. 31 checks in the hidden app; took about 1 h 15 min against the 2 h guessed. Not proved here: your model choosing the tool and the dates.</p></li>
         <li class="item"><h3>Home shows your day across tools</h3><p class="note">Your open Planner tasks, your quizzes and your Study subjects are on Home beside pages and files, and each can be pinned. A new workspace shows each tool's first step and Introduce This Workspace To The AI. Picked Up and Pinned are one switch; Turn On Tools has no ellipsis; times stay true while Home is in front. 76 and 15 checks in the hidden app; took 55 min against the 2.5 to 3 h guessed. Study's and Flashcards' parts were checked by unit test only: extensions are off in a test workspace.</p></li>
         <li class="item"><h3>Search and the AI read what is inside your sheets</h3><p class="note">Find in Files finds a label or a number in a sheet and shows its row. The AI's index and its file tools get the cells, with formulas, not the file's code. Turn Worksheets off and none of it stays. 25 checks in the hidden app; took 30 min against the 2 to 3 h guessed. Not proved here: your own model answering from a cell, which needs your computer.</p></li>
       </ul>
@@ -185,7 +187,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'sheet-live-range', t: 'A live piece of a sheet inside a page', time: '3 to 4 h', note: 'You get: a table from any sheet shown in your notes, always current.' },
   { id: 'practice-surfaces', t: 'Practice: a home, a question panel and an exam surface', time: '6 to 8 h', note: 'You get: worked-problem practice that looks and runs like the exam. Three pieces.' },
   { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'You get: one measure of progress across study tools.' },
   { id: 'browser-pin', t: 'Browser: pin a tab', time: '1 to 1.5 h', note: 'You get: sites you keep open stay put.' },
@@ -194,6 +195,11 @@ const QUEUE = [
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
 ];
 const DECISIONS = [
+  { id: 'study-plan-describe', t: 'Where do you describe a new study plan?', why: 'Your pick in the drawings had a Fill From Description button on New Plan. Built instead: you describe the plan in chat, and New Plan opens filled in for you to check. The chat is already where you talk to the model, and a second reader of your words inside Study would be a second set of AI rules to keep.', opts: [
+    ['chat', 'In chat only, as built', true],
+    ['button', 'Add the button too: it opens the chat with the line started for you', false],
+    ['box', 'A box inside New Plan that reads your words itself, with no chat', false],
+  ] },
   { id: 'memory-auto-recall', t: 'Should every chat be given memories found by meaning?', why: 'Before each answer the chat was meant to add up to three passages from your memory files that match your question by meaning. That has never run (the same fault that kept memory search from working). It is fixed for the search tool; this automatic part is left off, because it changes what every chat is given and cannot be judged without your model.', opts: [
     ['off', 'Leave it off: the AI opens a lesson or searches memory when it decides to, as now', true],
     ['try', 'Turn it on and let me try it on my computer; it goes off again if answers get worse', false],

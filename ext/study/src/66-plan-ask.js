@@ -16,6 +16,18 @@
 let _stPlanAsk = null;
 const stPlanAskClose = () => { const ask = _stPlanAsk; _stPlanAsk = null; if (ask) ask.dialog.close(); };
 
+/**
+ * A dialog the assistant opened takes the keys on its Cancel, not on the
+ * button that does the thing or a field whose Enter does it: he may be
+ * typing in the chat when it opens, and a key meant for the chat must
+ * change nothing.
+ */
+function stAskKeysOnCancel(dialog, id) {
+  const cancel = dialog.element.querySelector(`[data-px-id="${id}.cancel"]`);
+  if (cancel) cancel.focus();
+  return !!cancel;
+}
+
 /** Say why a command did nothing, where he is: in the page's words and in a message. */
 function stPlanRefuse(words) {
   stSay(words);
@@ -167,6 +179,7 @@ async function stPlanReplan(arg) {
     stPlanMovesList(ask.dialog.body, lines, p.moves, papers, 'Tasks that would move');
   }
   ask.why = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  if (arg && typeof arg === 'object' && arg.from === 'chat') stAskKeysOnCancel(ask.dialog, 'study.plan.replan');
   return true;
 }
 
@@ -319,7 +332,7 @@ async function stPlanAddBreak(arg) {
   ask.preview = ui.createBlock(body, 'div', { className: 'st-ask__preview', attrs: { role: 'region', 'aria-label': 'What the break would move' } });
   stAskEnter(ask, 'study.plan.addBreak');
   stPlanBreakPreview(ask, plan, today);
-  ask.inputs.name.focus();
+  if (!(arg && typeof arg === 'object' && arg.from === 'chat' && stAskKeysOnCancel(ask.dialog, 'study.plan.break'))) ask.inputs.name.focus();
   return true;
 }
 

@@ -45,8 +45,12 @@ async function stChatNoPlan(name) {
   return { content: subjects.length ? `Study has no plan yet. study_plan_new makes one for a subject: ${subjects.join(', ')}.` : 'Study has no plan and no subject yet. He makes a subject first, with New Subject… in Study.', isError: true };
 }
 
-/** A dialog of Plan's that is open and waiting for him, in words; '' when none is. One change is shown at a time: a second would take the first off the screen unanswered. */
+/** A change the assistant asked for is being worked out and opened: a second asked in the same breath waits its turn. */
+let _stChatOpening = false;
+
+/** A dialog of Plan's that is open and waiting for him (or being opened), in words; '' when none is. One change is shown at a time: a second would take the first off the screen unanswered. */
 function stChatWaiting() {
+  if (_stChatOpening) return 'Another change to the plan is being opened in Study for him. One change at a time: wait for him to press its button or close it, then call this again.';
   const open = _stNewPlanAsk ? 'New Plan' : _stPlanAsk ? ({ replan: 'Replan', break: 'Add Break', breakMoves: 'Move Its Tasks', settings: 'Plan Settings', change: 'Change the Plan' })[_stPlanAsk.kind] || 'a plan dialog' : '';
   return open ? `${open} is already open in Study and waiting for him. One change at a time: ask him to press its button or close it, then call this again.` : '';
 }
@@ -153,7 +157,8 @@ function stPlanChangeOf(plan, tasks, change, today) {
       const was = stDayEffective(plan, date);
       const own = plan.days.get(date) || { hours: null, off: false, paperId: 0, pinned: true };
       after = { ...plan, days: new Map([...plan.days, [date, h > 0 ? { ...own, hours: h, off: false } : { ...own, off: true }]]) };
-      same = h > 0 ? !was.off && was.hours === stPlanHours(h) : !!(plan.days.get(date) && plan.days.get(date).off);
+      // A day that has no hours already (the week gives it none, or it is in time off) is off as it is.
+      same = h > 0 ? !was.off && was.hours === stPlanHours(h) : was.off;
       const open = (tasks || []).filter((t) => t.date === date && !stDayTaskDone(t)).length;
       const name = stHomeDate(date, { weekday: true });
       words = `${name} would ${h > 0 ? `have ${stHomeHours(h)}` : 'be a day off'}, set by you; it has ${was.hours > 0 ? stHomeHours(was.hours) : 'no hours'} now.${open ? ` Its ${open === 1 ? 'task' : `${open} tasks`} not ticked ${open === 1 ? 'stays' : 'stay'} on it until you move ${open === 1 ? 'it' : 'them'}.` : ''}`;
@@ -224,12 +229,19 @@ async function stPlanChange(arg) {
     onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; },
   });
   _stPlanAsk = ask;
+  stAskKeysOnCancel(ask.dialog, 'study.plan.change');
   return { words: v.words, button: v.button };
 }
 
 // ── The tools ───────────────────────────────────────────────────────────────
 
 const ST_PLAN_CHAT_DAY = 'A day: a date as YYYY-MM-DD, or "today", "tomorrow", or a weekday name such as "Thursday" for the coming one.';
+
+/** One change opened at a time: `fn` runs with the others held off from its first step to its dialog on screen. */
+async function stChatOne(fn, args) {
+  _stChatOpening = true;
+  try { return await fn(args); } finally { _stChatOpening = false; }
+}
 
 /** study_plan_change, one action: what it showed him, for the assistant. */
 async function stChatPlanChange(args) {
@@ -250,6 +262,11 @@ async function stChatPlanChange(args) {
   }
   const waiting = stChatWaiting();
   if (waiting) return { content: waiting, isError: true };
+  return stChatOne(() => stChatPlanAsk(plan, a, action, today, day));
+}
+
+/** The actions of study_plan_change that open a dialog. */
+async function stChatPlanAsk(plan, a, action, today, day) {
   if (action === 'replan') {
     let from = '';
     if (a.date != null && a.date !== '') { const d = day(a.date, 'the day'); if (d.error) return d.error; from = d.date > today ? d.date : ''; }
@@ -309,18 +326,25 @@ async function stChatPlanNew(args) {
   if (!s) return { content: `${want ? `No subject is named "${want}". ` : ''}Which subject is the plan for? Subjects: ${subjects.map((x) => x.name).join(', ')}.`, isError: true };
   const waiting = stChatWaiting();
   if (waiting) return { content: waiting, isError: true };
+  return stChatOne(() => stChatPlanNewAsk(a, s));
+}
+
+async function stChatPlanNewAsk(a, s) {
   const today = stPlanToday();
+  const off = Array.isArray(a.time_off) ? a.time_off : [];
+  const unread = off.find((r) => !stPlanDayOfWords(r && r.start, today) || !stPlanDayOfWords(r && (r.end || r.start), today));
+  if (unread) return { content: `Could not read the time off ${JSON.stringify(unread)}: give its first and last day as YYYY-MM-DD. Today is ${stChatDate(today)}. Nothing was opened.`, isError: true };
   const form = {
     subjectId: s.id, name: String(a.name || '').trim() || s.name,
     exam: stPlanDayOfWords(a.exam, today), start: a.start == null || a.start === '' ? today : stPlanDayOfWords(a.start, today),
     studyDays: stChatWeek(a.hours), paperOrder: [],
-    timeOff: (Array.isArray(a.time_off) ? a.time_off : []).map((r) => ({ name: 'Time off', start: stPlanDayOfWords(r && r.start, today), end: stPlanDayOfWords(r && (r.end || r.start), today) })),
+    timeOff: off.map((r) => ({ name: 'Time off', start: stPlanDayOfWords(r && r.start, today), end: stPlanDayOfWords(r && (r.end || r.start), today) })),
   };
   const problem = stNewPlanProblem(form).words;
   if (problem) return { content: `${problem} Today is ${stChatDate(today)}. Ask him for what is missing, then call this again; nothing was opened.`, isError: true };
   await stProgressReady(5000).catch(() => false);
   const v = stNewPlanPreview(form, await stNewPlanMaterial(s.id).catch(() => ({ units: [], exams: [] })));
-  await stCmdNewPlan({ subject: s.id, ask: true, name: form.name, exam: form.exam, start: form.start, studyDays: form.studyDays, timeOff: form.timeOff });
+  await stCmdNewPlan({ subject: s.id, ask: true, from: 'chat', name: form.name, exam: form.exam, start: form.start, studyDays: form.studyDays, timeOff: form.timeOff });
   const weeks = v.groups.reduce((n, g) => n + g.weeks.length, 0);
   const has = (await stRecPlans()).filter((p) => Number(p.subjectId) === Number(s.id) && p.exam >= today);
   return { content: [

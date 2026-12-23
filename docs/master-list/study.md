@@ -3201,3 +3201,63 @@ commit after it.
   palette; the attach picker on a large plan. The last fix (task rows out
   of the picker) was seen in the real app on a one-task plan: the plan
   database and its row gone, a page of his own still offered.
+
+**The plan read and changed from chat (2026-12-23).** Top of his queue on
+the work board ("Change your study plan by talking to the AI"); his pick
+5B: a plan is changed in the views and through a Study tool in chat, the
+same change behind both. Commits `4558c2b5` and the review's fixes after
+it.
+
+- What is there. Three tools Study registers while it runs
+  (`ext/study/src/75-plan-chat.js`; the core names none of them):
+  - `study_plan` reads a plan: today's date, the exam, hours by weekday,
+    hours to spare, time off, what Undo holds, and each day of a span with
+    its hours and tasks (Study's or his).
+  - `study_plan_change` asks for one change: `replan` (all of it, or from
+    a later day on), `move_day` (Study's tasks of one day to a day he
+    names), `time_off`, `day_hours` (0 is a day off), `weekday_hours`,
+    `exam_date`, `undo`.
+  - `study_plan_new` opens New Plan… for a subject with the name, exam
+    date, start, hours of each weekday and time off filled in from what
+    he described, the plan drawn under the form.
+- The rule kept: no tool writes. Each change opens the dialog the views
+  open (Replan…, Add Break…, New Plan…), filled in, or for a setting that
+  moves no task a new small dialog, Change the Plan, which says what the
+  day, weekday or exam date would be, what it is now, and the hours to
+  spare before and after. The change is made at his press; Undo is
+  offered after (the plan's own Undo for moves and breaks, a toast for a
+  setting). Only `undo` acts at once: it puts back. The tool's answer
+  tells the model what he is being shown and that nothing has changed.
+  One change is shown at a time; a second asked meanwhile is refused.
+  A dialog opened from chat takes the keys on Cancel, so an Enter meant
+  for the chat changes nothing.
+- A day may be named "today", "tomorrow" or by weekday: a local model
+  counts days badly, so the tool works the date out and says it back
+  with its weekday.
+- Claude's calls. Tasks sent to a named day stay Study's, so Undo can put
+  them back and a later Replan may move them (a task he moves by hand
+  becomes his, as before). New Plan's time off has no name field, so a
+  name given in chat is not kept there. Fill From Description… is not a
+  button in New Plan: the chat is where he describes it (on the board as
+  his decision, `study-plan-describe`).
+- How it was checked. `tests/probes/study-plan-chat-probe.mjs`, 31 checks
+  on the real app, hidden: the tools called as a model calls them
+  (`invokeTool`), the dialogs' buttons pressed with the real mouse, the
+  record read from Study's file: nothing written before a press, each
+  press writing what was shown, Undo putting back exactly, Enter on
+  opening closing without a change, two asks at once, Study turned off
+  taking the tools away. Unit tests added to `studyReplanModel.test.ts`
+  (a replan of part of the plan, a day in words, a setting's preview).
+  One `correctness-reviewer` on the diff: three faults, fixed (a dialog
+  opened under his typing could be confirmed by Enter; a day off asked on
+  a day with no hours said "changed" and wrote nothing; two asks in one
+  turn could leave a dead dialog). `studyPane.test.ts`'s counts rose with
+  the requirement (67 commands, 6 tools).
+- Not proved here: his model choosing the tool and giving the right
+  dates from his words. A stand-in called the tools with the arguments a
+  model would give; that needs his computer.
+- Left as they are, from the review: `undo` puts back whatever the plan's
+  one Undo holds, with its name said in the answer, even when the change
+  just made moved nothing; an Undo toast pressed after a later replan
+  undoes the later one (true of Replan's toast before this piece too); a
+  setting's toast Undo writes the old value over an edit made in between.

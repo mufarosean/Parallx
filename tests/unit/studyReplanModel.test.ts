@@ -249,6 +249,10 @@ describe('a replan asked for part of the plan (the assistant)', () => {
     expect(stReplan(plan(), tasks, TODAY).moves.map((m: any) => m.id)).toContain(2);
     const r = stReplanScoped(plan(), tasks, TODAY, { from: '2027-01-11' });
     expect(r.moves.map((m: any) => [m.id, m.from, m.to])).toEqual([[4, '2027-01-11', '2027-01-12']]);
+    // Asked from a day on, none of them goes before that day, even with room there.
+    const early = [task(1, '2027-01-11'), task(2, '2027-01-11', { ord: 2 }), task(3, '2027-01-11', { ord: 3 })];
+    const full = plan({ days: new Map(['2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-18', '2027-01-19', '2027-01-20', '2027-01-21', '2027-01-22', '2027-01-23', '2027-01-25', '2027-01-26', '2027-01-27', '2027-01-28', '2027-01-29', '2027-01-30'].map((d) => [d, { hours: null, off: true, paperId: 0, pinned: true }])) });
+    expect(stReplanScoped(full, early, TODAY, { from: '2027-01-11' }).moves.every((m: any) => m.to >= '2027-01-11')).toBe(true);
     // No scope is the replan as it is.
     expect(stReplanScoped(plan(), tasks, TODAY).moves).toEqual(stReplan(plan(), tasks, TODAY).moves);
   });
@@ -294,7 +298,8 @@ describe('a day as the assistant names it', () => {
   });
 
   it('is nothing for what is not a day', () => {
-    for (const w of ['', 'soon', '2027-02-30', 'the weekend', 'mo', null, 14]) expect(stPlanDayOfWords(w as any, TODAY)).toBe('');
+    expect(stPlanDayOfWords('thurs', TODAY)).toBe('2027-01-07');
+    for (const w of ['', 'soon', '2027-02-30', 'the weekend', 'mo', null, 14, '2027-01-14 to 2027-01-20']) expect(stPlanDayOfWords(w as any, TODAY)).toBe('');
   });
 });
 
@@ -317,6 +322,8 @@ describe('a setting the assistant asks to change, said before it is saved', () =
     expect(off.button).toBe('Take Day Off');
     expect(off.words).toContain('Thursday 7 January would be a day off');
     expect(stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-01-07', hours: 2 }, TODAY).same).toBe(true);
+    // A Sunday has no hours in this plan: a day off there changes nothing, and is not said to.
+    expect(stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-01-10', hours: 0 }, TODAY).same).toBe(true);
     expect(stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-02-01', hours: 2 }, TODAY).problem).not.toBe('');
     expect(stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-01-07', hours: 30 }, TODAY).problem).toBe('Give the hours as a number from 0 to 24.');
   });

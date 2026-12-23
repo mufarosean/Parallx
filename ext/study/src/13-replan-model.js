@@ -186,7 +186,7 @@ function stReplanPlace(list, key) {
  * its place in plan order on its new day (stReplanPlace). Nothing is added,
  * dropped or cut in two.
  */
-function stReplan(plan, tasks, today, { only = null } = {}) {
+function stReplan(plan, tasks, today, { only = null, from = '' } = {}) {
   const all = tasks || [];
   const out = { moves: [], left: [], noHours: false };
   if (!plan || !plan.exam || !stPlanDateOf(today)) return out;
@@ -212,7 +212,8 @@ function stReplan(plan, tasks, today, { only = null } = {}) {
     const taken = (used.get(d) || 0) + (mine.get(d) || 0);
     return taken + need <= h + 1e-6 || (!(taken > 0) && need > h);
   };
-  let cursor = today;
+  // Asked from a later day on, none of them goes before that day.
+  let cursor = from && from > today ? from : today;
   for (const t of movable) {
     const from = t.date > cursor ? t.date : cursor;
     const need = minutesOf(t);
@@ -243,7 +244,7 @@ function stReplan(plan, tasks, today, { only = null } = {}) {
 function stReplanScoped(plan, tasks, today, scope = null) {
   const s = scope || {};
   const day = stPlanDateOf(s.day); const to = stPlanDateOf(s.to); const from = stPlanDateOf(s.from);
-  if (!day || !to) return { ...stReplan(plan, tasks, today, from ? { only: (t) => t.date >= from } : {}), over: 0 };
+  if (!day || !to) return { ...stReplan(plan, tasks, today, from ? { only: (t) => t.date >= from, from } : {}), over: 0 };
   const out = { moves: [], left: [], noHours: false, over: 0 };
   if (!plan || day === to || !stPlanDateOf(today)) return out;
   const all = (tasks || []).slice().sort(stReplanOrder);
@@ -268,16 +269,17 @@ function stReplanScoped(plan, tasks, today, scope = null) {
  * A day as the assistant may name it, from `today`: a date (year, month, day),
  * 'today', 'tomorrow', or a day of the week ('Thursday', 'thu': the first
  * such day from today on, today among them; 'next Thursday' the one a week
- * after that). '' when it is none of these.
+ * after that). '' when it is none of these: a date with more words after it
+ * is not taken for its first date.
  */
 function stPlanDayOfWords(words, today) {
   const w = String(words ?? '').trim().toLowerCase();
-  if (stPlanDateOf(w)) return stPlanDateOf(w);
+  if (/^\d{4}-\d{2}-\d{2}(t[\d:.]*z?)?$/.test(w)) return stPlanDateOf(w);
   if (!stPlanDateOf(today) || !w) return '';
   if (w === 'today') return today;
   if (w === 'tomorrow') return stPlanAddDays(today, 1);
   const m = /^(next\s+)?([a-z]{3,9})$/.exec(w);
-  const i = m ? ST_PLAN_WEEKDAY_NAMES.findIndex((n) => n.toLowerCase() === m[2] || (m[2].length === 3 && n.toLowerCase().startsWith(m[2]))) : -1;
+  const i = m ? ST_PLAN_WEEKDAY_NAMES.findIndex((n) => n.toLowerCase() === m[2] || (m[2].length >= 3 && n.toLowerCase().startsWith(m[2]))) : -1;
   if (i < 0) return '';
   return stPlanAddDays(today, ((i - stPlanWeekdayIndex(today) + 7) % 7) + (m[1] ? 7 : 0));
 }

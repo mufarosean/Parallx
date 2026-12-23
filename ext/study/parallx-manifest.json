@@ -97,6 +97,7 @@
         { "command": "study.plan.pinPaper", "when": "false" },
         { "command": "study.plan.showWeek", "when": "false" },
         { "command": "study.plan.setExam", "when": "false" },
+        { "command": "study.plan.change", "when": "false" },
         { "command": "study.plan.setWeekday", "when": "false" },
         { "command": "study.plan.setTimeOff", "when": "false" },
         { "command": "study.plan.moveBreakTasks", "when": "false" },
