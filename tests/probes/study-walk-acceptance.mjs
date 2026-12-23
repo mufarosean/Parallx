@@ -1757,6 +1757,7 @@ async function input(S, kind) {
 async function pass(S, times, minutes, kinds = []) {
   for (let i = 0; i < times; i++) {
     await S.page.clock.runFor(minutes * MIN);
+    if (process.env.WALK_DEBUG) console.log(`[debug] after stretch ${i + 1} (${minutes} min), before ${kinds[i % (kinds.length || 1)] || 'no input'}: ${JSON.stringify(await S.page.evaluate(() => ({ bar: (document.querySelector('.st-session__time, .st-bar__time, [class*="timer"]')?.textContent || '').trim(), line: Array.from(document.querySelectorAll('[class*="clock"], [class*="idle"]')).map((n) => (n.textContent || '').trim()).filter(Boolean).slice(0, 3), vis: document.visibilityState, now: new Date().toISOString() })))}`);
     if (kinds.length) await input(S, kinds[i % kinds.length]);
   }
 }
