@@ -814,3 +814,48 @@ given to `registerFileEditor`); three gaps were open.
   chunks). The size ratchet made room in `indexingPipeline.ts` by moving its
   lists of file types to `indexingFileTypes.ts`, unchanged.
 
+
+**A live piece of a sheet inside a page: the Sheet Range block
+(2026-12-23).** Top of his queue on the work board; his pick 3A of the
+drawings of 2026-11-15 ("A range lives in the page"), built to that
+drawing. Commit `1ff1e0ea`.
+
+- What is there. In a page's / menu, Sheet Range (also found by sheet,
+  spreadsheet, range, table, cells). A new one offers Choose Sheet…; the
+  sheet, and the range as A1:E7 (empty for all the sheet holds), are in
+  its Edit…. It draws the cells as the sheet shows them (a formula's
+  result, a number in its format, bold), with the column letters over
+  them and the row numbers beside, numbers to the right. Its strip names
+  the file, the sheet and the range, with Open Sheet; Enter or a
+  double-click on the cells opens the sheet at them too.
+- Live. The block looks at its file every two seconds while the window is
+  in front and when the window is come back to, and draws again when the
+  file changed: a cell typed in the sheet's own tab (which saves itself)
+  or the file saved by another program shows in the page within a few
+  seconds. The page keeps where the range is (file, sheet, range), never
+  its numbers. A file moved or renamed outside is said in words; back in
+  its place, it is drawn again. At most 60 rows and 26 columns are drawn,
+  and the rest counted.
+- Modular. Worksheets registers the block, and the two commands its
+  buttons run, while it runs (`sheetRangeBlock.ts`, `sheetRange.ts`,
+  `sheetRangeData` in `actions.ts`). Turned off, the block draws nothing
+  of the sheet and says Worksheets is needed, as every tool's block does;
+  turned on, it is as it was. The cell reader is shared with the text the
+  index and search get (`cellParts` in `sheetText.ts`).
+- How it was checked. `tests/probes/sheet-range-block-probe.mjs`, 14
+  checks on the real app, hidden: the / menu, Choose Sheet…, the values
+  and their look, the page's saved content holding no number, a change
+  from outside, a cell typed in the sheet's tab, Enter on the cells, the
+  file renamed and put back, Worksheets off and on. `sheetRange.test.ts`,
+  12 unit tests. `sheet-search-chat-probe` (the shared reader), 25 of 25.
+  No reviewer: the block only reads.
+- Not built, against the drawing: Enter does not make the range the live
+  sheet in place (it opens the sheet's tab at the range); with Worksheets
+  off the block does not show its last values (the page keeps none: the
+  drawing's "never a copy" and "shows its last values" cannot both hold);
+  the range is typed, not chosen by selecting cells in the sheet; merged
+  cells, colours and column widths are not drawn; 3C (a cell's value in a
+  sentence) is still to come. On the work board as `sheet-range-more`.
+- Not seen: the look in the light theme; a very large sheet's read time on
+  his machine; reach of the cells by Tab from the page's text (the keys
+  were put on them by the probe; Open Sheet is a kit button).
