@@ -3261,3 +3261,15 @@ it.
   just made moved nothing; an Undo toast pressed after a later replan
   undoes the later one (true of Replan's toast before this piece too); a
   setting's toast Undo writes the old value over an edit made in between.
+- Study's other probes, run for this piece: `study-plan-record-acceptance`
+  86 of 86 (Replan…, Add Break…, New Plan… as the views use them) and
+  nine more passed. Six failed, and fail the same way on `5d0fd63e`,
+  the code before this piece (four of them run there to see): 
+  `study-home-record-acceptance` (0.2, J1, J2), `study-papers-record-acceptance`
+  (X2, X3, X4, Z1), `study-planner-acceptance` (P6.2), `study-walk-acceptance`
+  (looks for the old New Plan sheet), `study-intake-acceptance` (D5 reads
+  git history a cloud checkout lacks), `study-home-keys-probe` (wants a
+  second argument). Not looked into here: on the work board as
+  `study-old-probes`.
+- Cost: 66 model replies, 244 K new input, 84 K written (`npm run tokens`);
+  one leak, the probe runner's report of those six, 500 characters over.
