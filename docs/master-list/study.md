@@ -3273,3 +3273,44 @@ it.
   `study-old-probes`.
 - Cost: 66 model replies, 244 K new input, 84 K written (`npm run tokens`);
   one leak, the probe runner's report of those six, 500 characters over.
+
+**Study's six older probes pass again (2026-12-24).** They failed on
+`5d0fd63e`, before the session's pieces. Each looked into: five were the
+probe's own, one led to a change in the app. No check was made easier; where
+one changed, the requirement had, and it is said here.
+
+- `study-home-record-acceptance` (0.2, J1, J2): its seed gave Mack 40 pages
+  and held today to one reading of Mack. New Plan now gives the reading a
+  share of the plan's days, so 40 pages end on today with two more papers
+  behind them, and "Done for today" needs all three ticked. The seed's
+  guide is 240 pages; no check changed. 49 of 49.
+- `study-home-keys-probe`: it needs the Home probe's snapshot and was run
+  without one. It now takes the snapshot the Home probe left in its usual
+  folder, or runs that probe first; its screenshots use the hidden window's
+  own capture (the browser's timed out). 0 problems.
+- `study-papers-record-acceptance` (X2, X3, X4, Z1): they held Export to one
+  new database. Since 2026-12-14 Export makes the plan's database beside
+  the papers'. The checks now judge the papers database and allow only the
+  plan's beside it (requirement changed, his go of that day). 52 of 52.
+- `study-planner-acceptance` (P6.2): it clicked the first event with the
+  title, and every study day's event has the plan's name, so it opened
+  Monday's. It now opens tomorrow's from the Day view. 37 of 37. On the way,
+  in the app: a study day opened from the calendar is asked of a Plan page
+  already open (`showDay`, 66-plan.js, 71-calendar.js), so the same day
+  opened twice, with another day looked at in between, shows the day
+  again. Read from the code (the place is not shown again for an address
+  it already has); seen working in the hidden app, not seen failing before.
+- `study-intake-acceptance` (D5): it read what `src/` gained since the
+  probe was written, which a cloud checkout without full history cannot
+  show, and which later work would have muddied. It now reads the registry
+  as the code stands (`src/services/fileActions.ts` and its bridge name no
+  Worksheets, Flashcards or Study). Requirement the same, the way of
+  reading it changed. 14 of 14.
+- `study-walk-acceptance`: run bare it tried phases its own header says
+  were retired (the old New Plan sheet). With nothing asked for it now runs
+  the kept ones (6 and 8). 6.4 (an input every 9 minutes logs all 36)
+  failed because the probe's wheel event reached the hidden app after the
+  probe had moved the clock on: the app then rightly saw ten idle minutes.
+  The probe waits until the page has had the wheel. Its clock also starts
+  at nine in the morning, so its two hours never cross midnight. 8 of 8.
+  `WALK_DEBUG=1` prints the clock after each stretch.

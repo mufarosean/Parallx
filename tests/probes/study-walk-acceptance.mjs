@@ -1749,7 +1749,14 @@ const stemPoint = (S) => S.page.evaluate(() => { const r = window.__ap.scopeEl('
 async function input(S, kind) {
   if (kind === 'key') { await S.page.keyboard.press('Shift'); return; }
   const pt = (await stemPoint(S)) || { x: 720, y: 500 };
-  if (kind === 'wheel') { await S.page.mouse.move(pt.x, pt.y); await S.page.mouse.wheel(0, 40); }
+  if (kind === 'wheel') {
+    // A turn of the wheel reaches the page some time after it is sent; the clock is not moved on until the page has had it.
+    await S.page.mouse.move(pt.x, pt.y);
+    await S.page.evaluate(() => { window.__wheelSeen = false; window.addEventListener('wheel', () => { window.__wheelSeen = true; }, { capture: true, once: true, passive: true }); });
+    await S.page.mouse.wheel(0, 40);
+    const end = Date.now() + 5000;
+    while (Date.now() < end && !(await S.page.evaluate(() => window.__wheelSeen))) await sleep(50);
+  }
   else if (kind === 'click') await S.page.mouse.click(pt.x, pt.y);
   else if (kind === 'tap') await S.tap(pt);
   await sleep(60);
