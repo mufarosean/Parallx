@@ -398,6 +398,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `worksheet.askAboutSelection` | Worksheets: Ask About the Selected Cells | worksheet |  |  |  |
 | `worksheet.bank` | Worksheets: Open Problem Bank | worksheet |  |  |  |
 | `worksheet.bringSheetForward` | Worksheets: Work on This Sheet | worksheet |  |  |  |
+| `worksheet.chooseRangeSheet` | Worksheets: Choose the Sheet of a Sheet Range… | worksheet |  |  |  |
 | `worksheet.dashboard` | Worksheets: Open Dashboard | worksheet |  |  |  |
 | `worksheet.editAsSheet` | Worksheets: Edit As Sheet | worksheet |  |  |  |
 | `worksheet.exportSheet` | Worksheets: Export Sheet to Excel | worksheet |  |  |  |
@@ -411,6 +412,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `worksheet.open` | Worksheets: Open Practice Items | worksheet |  |  |  |
 | `worksheet.openQuiz` | Worksheets: Open Quiz | worksheet |  |  |  |
 | `worksheet.openScratch` | Worksheets: Open Scratch Sheet | worksheet |  |  |  |
+| `worksheet.openSheetRange` | Worksheets: Open the Sheet of a Sheet Range | worksheet |  |  |  |
 | `worksheet.plan` | Worksheets: Open Campaign | worksheet |  |  |  |
 | `worksheet.practice` | Worksheets: Start Practice Session | worksheet |  |  |  |
 | `worksheet.quizPaper` | Worksheets: Quiz a Paper… | worksheet |  |  |  |

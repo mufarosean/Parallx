@@ -26,7 +26,7 @@ export interface ParallxApiLike {
     }): Promise<void>;
     registerFileEditor?(typeId: string, options: { extensions: readonly string[]; iconHtml?: string }): { dispose(): void };
     registerFileTextReader?(options: { extensions: readonly string[]; read(content: string, path: string): string | undefined | Promise<string | undefined> }): { dispose(): void };
-    openFileEditor?(uri: string, options?: { pinned?: boolean }): Promise<void>;
+    openFileEditor?(uri: string, options?: { pinned?: boolean; reveal?: { sheet?: string; cell?: string } }): Promise<void>;
     closeEditor?(editorId: string): Promise<boolean>;
     readonly openEditors?: readonly { id: string; description: string }[];
     setEditorStatus?(editor: string | { typeId: string; instanceId: string }, status: string | undefined): boolean;
@@ -60,6 +60,7 @@ export interface ParallxApiLike {
       update(key: string, value: unknown): Promise<void>;
     };
     readonly workspaceFolders?: readonly { uri: string; name: string }[] | undefined;
+    listFiles?(maxFiles?: number): Promise<{ uri: string; name: string; relativePath: string; folder: string }[]>;
     readonly fs?: {
       readFile(uri: string): Promise<{ content: string; encoding?: string }>;
       writeFile(uri: string, content: string): Promise<void>;

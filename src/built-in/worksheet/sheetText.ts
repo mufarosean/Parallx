@@ -11,9 +11,9 @@
 import * as XLSX from 'xlsx';
 import { parseSheetFile, sheetTitle } from './sheetFile.js';
 
-interface TextCell { v?: unknown; t?: unknown; f?: unknown; si?: unknown; s?: unknown; p?: { body?: { dataStream?: unknown } } | null }
-interface TextSheet { name?: unknown; hidden?: unknown; cellData?: Record<string, Record<string, TextCell | null> | null> }
-interface TextStyle { n?: { pattern?: unknown } | null }
+export interface TextCell { v?: unknown; t?: unknown; f?: unknown; si?: unknown; s?: unknown; p?: { body?: { dataStream?: unknown } } | null }
+export interface TextSheet { name?: unknown; hidden?: unknown; cellData?: Record<string, Record<string, TextCell | null> | null> }
+export interface TextStyle { bl?: unknown; n?: { pattern?: unknown } | null }
 
 /** The engine's cell type for TRUE and FALSE. */
 const BOOLEAN_CELL = 3;
@@ -36,18 +36,20 @@ function oneLine(text: string): string {
   return text.replace(/\r?\n|\r/g, ' ').replace(/\|/g, '/').trim();
 }
 
-/** What a cell shows, and what is behind it when that differs. */
-function cellText(cell: TextCell, styles: Record<string, TextStyle | null | undefined>): string {
+/** What a cell shows, what is behind it when that differs (the number under a format), its formula, and whether it is a number. */
+export function cellParts(cell: TextCell, styles: Record<string, TextStyle | null | undefined>): { shown: string; behind: string; formula: string; numeric: boolean } {
   const formula = typeof cell.f === 'string' && cell.f.trim() ? (cell.f.startsWith('=') ? cell.f : `=${cell.f}`) : '';
   const rich = typeof cell.p?.body?.dataStream === 'string' ? cell.p.body.dataStream.replace(/[\r\n]+$/, '') : '';
   let shown = '';
   let behind = '';
+  let numeric = false;
   const v = cell.v;
   if (rich) {
     shown = rich;
   } else if (cell.t === BOOLEAN_CELL || typeof v === 'boolean') {
     shown = v === true || v === 1 || v === '1' || String(v).toUpperCase() === 'TRUE' ? 'TRUE' : 'FALSE';
   } else if (typeof v === 'number') {
+    numeric = true;
     const plain = plainNumber(v);
     const style = typeof cell.s === 'string' ? styles[cell.s] : (cell.s as TextStyle | null | undefined);
     const pattern = typeof style?.n?.pattern === 'string' ? style.n.pattern : '';
@@ -65,8 +67,13 @@ function cellText(cell: TextCell, styles: Record<string, TextStyle | null | unde
   } else if (v !== undefined && v !== null) {
     shown = String(v);
   }
+  return { shown: oneLine(shown), behind, formula, numeric };
+}
+
+/** A cell as a line of text: what it shows and, in brackets, what is behind it. */
+function cellText(cell: TextCell, styles: Record<string, TextStyle | null | undefined>): string {
+  const { shown: text, behind, formula } = cellParts(cell, styles);
   const notes = [behind, formula].filter(Boolean).join('; ');
-  const text = oneLine(shown);
   if (!text && !notes) return '';
   return notes ? `${text} (${oneLine(notes)})`.trim() : text;
 }

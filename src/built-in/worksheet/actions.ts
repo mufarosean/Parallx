@@ -2,14 +2,15 @@
 // open a past one, import a plan, hand the plan pane its actions.
 
 import { URI } from '../../platform/uri.js';
-import { serializeSheetFile, sheetTitle, uniqueSheetFileName } from './sheetFile.js';
+import { SHEET_FILE_EXTENSION, serializeSheetFile, sheetTitle, uniqueSheetFileName } from './sheetFile.js';
+import type { SheetRangeData } from './sheetRangeBlock.js';
 import { showExtensionContextMenu, type IExtensionMenuItem } from '../../ui/contextMenu.js';
 import { createIconElement } from '../../ui/iconRegistry.js';
 import { notifyWorksheetViewsChanged, getQuizSession, savePlanJson, clearPlan } from './worksheetData.js';
 import type { PlanActions } from './panes/planPane.js';
 import { parsePlan } from './plan.js';
 import { IActivityJournalService } from '../../services/activityJournalService.js';
-import { practiceListeners, quizPresetListeners, reviewListeners, beginPractice, sheetsToFocus, state } from './state.js';
+import { practiceListeners, quizPresetListeners, reviewListeners, beginPractice, sheetsToFocus, state, type ParallxApiLike } from './state.js';
 import { WS_ICON_SVG } from './widgets.js';
 import { WS_PLACES_ID, isWorksheetPlace } from './worksheetConstants.js';
 import { currentBankParams } from './panes/bankPane.js';
@@ -307,4 +308,46 @@ export const openQuizTab = () => void openWorksheet('practice-run', state.practi
 /** The app's menu, anchored under a button, icons from the registry. */
 export function showMenu(anchor: HTMLElement, items: IExtensionMenuItem[]): void {
   showExtensionContextMenu(anchor, items, { anchorPosition: 'below' }, (icon, c) => c.appendChild(createIconElement(icon, 14)));
+}
+
+// ── The Sheet Range block's reads ──
+
+/** What the Sheet Range block (sheetRangeBlock.ts) needs of the workspace: its sheet files, a range of one read now, how a file looks from outside, and the sheet opened at a cell. A file is kept by its path from the workspace folder. */
+export function sheetRangeData(api: ParallxApiLike): SheetRangeData {
+  const sheets = async (): Promise<{ uri: string; path: string; name: string }[]> =>
+    ((await api.workspace?.listFiles?.()) ?? []).filter((f) => f.name.toLowerCase().endsWith(SHEET_FILE_EXTENSION)).map((f) => ({ uri: f.uri, path: f.relativePath, name: f.name }));
+  // A file is found by reading the folders, which is not done on every look: the place it was found at is kept until it is gone from there.
+  const found = new Map<string, string>();
+  const uriOf = async (path: string): Promise<string | undefined> => {
+    const fs = api.workspace?.fs;
+    const known = found.get(path);
+    if (known && (await fs?.exists(known).catch(() => false))) return known;
+    found.delete(path);
+    const uri = (await sheets()).find((f) => f.path === path)?.uri;
+    if (uri) found.set(path, uri);
+    return uri;
+  };
+  return {
+    listSheets: async () => (await sheets()).map((f) => ({ path: f.path, name: f.name })).sort((a, b) => a.path.localeCompare(b.path)),
+    read: async (path, sheet, range) => {
+      const uri = await uriOf(path);
+      const fs = api.workspace?.fs;
+      if (!uri || !fs) return { missing: true };
+      const content = (await fs.readFile(uri)).content ?? '';
+      return (await import('./sheetRange.js')).readSheetRange(content, sheet, range);
+    },
+    stamp: async (path) => {
+      const uri = await uriOf(path);
+      if (!uri) return 'missing';
+      const stat = await api.workspace?.fs?.stat?.(uri).catch(() => undefined);
+      return stat ? `${stat.mtime}:${stat.size}` : '';
+    },
+    choose: async () => {
+      const all = await sheets();
+      if (!all.length) { void api.window?.showInformationMessage?.('The workspace has no sheet yet. New Sheet makes one.'); return undefined; }
+      const pick = await api.window?.showQuickPick?.(all.map((f) => ({ label: f.name, description: f.path })), { placeholder: 'Show part of which sheet?' }) as { description?: string } | undefined;
+      return pick && !Array.isArray(pick) ? pick.description : undefined;
+    },
+    open: (path, sheet, cell) => { void uriOf(path).then((uri) => (uri ? api.editors.openFileEditor?.(uri, { reveal: { ...(sheet ? { sheet } : {}), ...(cell ? { cell } : {}) } }) : undefined)); },
+  };
 }

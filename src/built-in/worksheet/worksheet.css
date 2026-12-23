@@ -760,3 +760,23 @@ button.ws-list__row:focus-visible, .ws-list__text:focus-visible { outline: var(-
   box-shadow: inset 0 0 0 1px var(--px-border);
 }
 .ws-ribbon .ws-ribbon__box--font { min-width: 104px; }
+
+/* ── The Sheet Range block: part of a sheet, drawn in a page ── */
+/* Its rules name the block as well as the part, so they stand over the page's rules for its own tables. */
+.ws-range__frame { border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-elevated); overflow: hidden; }
+/* The strip's right end is left clear for the block's own menu, which the page draws there. */
+.ws-range__head { display: flex; align-items: center; gap: var(--px-space-2); min-height: 26px; padding: 0 var(--px-space-8) 0 var(--px-space-2); border-bottom: 1px solid var(--px-border); background: var(--px-bg-inset); color: var(--px-text-muted); font-size: var(--px-text-xs); }
+.ws-range__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-range__scroll { max-width: 100%; overflow-x: auto; }
+.ws-range__scroll:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: calc(-1 * var(--px-focus-width)); }
+.ws-range .ws-range__table { width: 100%; margin: 0; table-layout: auto; border-collapse: collapse; border-radius: 0; font-variant-numeric: tabular-nums; }
+.ws-range .ws-range__table th, .ws-range .ws-range__table td { height: 23px; min-width: 0; padding: 0 var(--px-space-2); border: none; border-right: 1px solid var(--px-divider); border-bottom: 1px solid var(--px-divider); font-size: var(--px-text-sm); line-height: 22px; vertical-align: middle; white-space: nowrap; }
+.ws-range .ws-range__table tr > :last-child { border-right: none; }
+.ws-range .ws-range__table tbody tr:last-child > * { border-bottom: none; }
+.ws-range .ws-range__table .ws-range__corner, .ws-range .ws-range__table .ws-range__letter, .ws-range .ws-range__table .ws-range__number { background: var(--px-bg-inset); color: var(--px-text-muted); font-size: var(--px-text-xs); font-weight: 400; text-align: center; }
+.ws-range .ws-range__table .ws-range__corner, .ws-range .ws-range__table .ws-range__number { width: 34px; min-width: 34px; }
+.ws-range .ws-range__table .ws-range__cell { color: var(--px-text); text-align: left; }
+.ws-range .ws-range__table .ws-range__cell--number { text-align: right; }
+.ws-range .ws-range__table .ws-range__cell--bold { font-weight: 600; }
+.ws-range__more { padding: var(--px-space-1) var(--px-space-2); border-top: 1px solid var(--px-divider); color: var(--px-text-muted); font-size: var(--px-text-xs); }
+.ws-range__empty { display: flex; align-items: center; gap: var(--px-space-3); flex-wrap: wrap; color: var(--px-text-muted); font-size: var(--px-text-sm); }

@@ -24,6 +24,8 @@ export const WORKSHEET_MANIFEST: IToolManifest = {
         { command: 'worksheet.exportSheet', when: SHEET_ON_SCREEN_WHEN }, { command: 'worksheet.bringSheetForward', when: 'false' },
         // The toolbar's own: each needs the control it was pressed from (which act, which menu), so the palette does not list them.
         { command: 'worksheet.formatCells', when: 'false' }, { command: 'worksheet.showSheetMenu', when: 'false' },
+        // The Sheet Range block's own: each needs the block it was pressed in.
+        { command: 'worksheet.openSheetRange', when: 'false' }, { command: 'worksheet.chooseRangeSheet', when: 'false' },
       ],
       // An Excel file open in the app's viewer: its More Actions offers a sheet made from it.
       'editor/title': [{ command: 'worksheet.editAsSheet', title: 'Edit As Sheet', when: "activeEditor == 'parallx.editor.excel' && (resourceExtname == '.xlsx' || resourceExtname == '.xlsm')" }],
@@ -52,6 +54,8 @@ export const WORKSHEET_MANIFEST: IToolManifest = {
         aiInvocable: false, aiDescription: 'The button on a sheet file that is waiting for another sheet: the other saves and waits, and this one becomes the live sheet. Not run by hand.' },
       { id: 'worksheet.exportSheet', title: 'Worksheets: Export Sheet to Excel',
         aiInvocable: false, aiDescription: 'Save a copy of the sheet file on screen as .xlsx, values and formulas. The system asks where to save it.' },
+      { id: 'worksheet.openSheetRange', title: 'Worksheets: Open the Sheet of a Sheet Range' },
+      { id: 'worksheet.chooseRangeSheet', title: 'Worksheets: Choose the Sheet of a Sheet Range…' },
       { id: 'worksheet.formatCells', title: 'Worksheets: Format the Selected Cells',
         aiInvocable: false, aiDescription: 'One act on the selected cells of the sheet on screen, as its toolbar does it. Argument: an object naming the act, such as { do: "bold" }, { do: "numberFormat", pattern: "0.00%" }, { do: "fill", color: "#fcf3bf" }, { do: "sort", ascending: true } or { do: "freeze", what: "row" }.' },
       { id: 'worksheet.showSheetMenu', title: 'Worksheets: Open a Toolbar Menu',
