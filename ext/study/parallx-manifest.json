@@ -16,6 +16,7 @@
       { "id": "study.home.tickTask", "title": "Tick or Untick a Task", "category": "Study" },
       { "id": "study.plan.replan", "title": "Replan…", "category": "Study" },
       { "id": "study.plan.undo", "title": "Undo the Last Replan", "category": "Study" },
+      { "id": "study.plan.change", "title": "Change a Setting of the Plan…", "category": "Study" },
       { "id": "study.plan.addBreak", "title": "Add Break…", "category": "Study" },
       { "id": "study.plan.removeBreak", "title": "Remove a Break from the Plan", "category": "Study" },
       { "id": "study.plan.setDay", "title": "Set a Day's Hours or Take It Off", "category": "Study" },

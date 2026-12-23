@@ -233,6 +233,56 @@ function stReplan(plan, tasks, today, { only = null } = {}) {
 }
 
 /**
+ * A replan asked for part of a plan (the assistant asks so; Replan… itself
+ * asks for all of it): `scope` { from } takes only the tasks on that day or
+ * after, as stReplan lays them; { day, to } takes Study's own tasks of one
+ * day (stReplanMovable) to another day he named, each in its place in plan
+ * order there, whatever room the day has (`over`: the minutes that day then
+ * holds past its hours, 0 when it has room). No scope is stReplan as it is.
+ */
+function stReplanScoped(plan, tasks, today, scope = null) {
+  const s = scope || {};
+  const day = stPlanDateOf(s.day); const to = stPlanDateOf(s.to); const from = stPlanDateOf(s.from);
+  if (!day || !to) return { ...stReplan(plan, tasks, today, from ? { only: (t) => t.date >= from } : {}), over: 0 };
+  const out = { moves: [], left: [], noHours: false, over: 0 };
+  if (!plan || day === to || !stPlanDateOf(today)) return out;
+  const all = (tasks || []).slice().sort(stReplanOrder);
+  const keyOf = (t) => ({ date: t.date, ord: Number(t.ord) || 0, id: Number(t.id) || 0 });
+  const list = all.filter((t) => t.date === to).map((t) => ({ id: t.id, ord: Number(t.ord) || 0, key: keyOf(t), study: t.placedBy === 'study' }));
+  let minutes = 0;
+  for (const t of all) if (t.date === to && !stDayTaskDone(t)) minutes += Math.max(0, Number(t.minutesPlanned) || 0);
+  for (const t of all) {
+    if (t.date !== day || !stReplanMovable(t, today)) continue;
+    const key = keyOf(t);
+    const place = stReplanPlace(list, key);
+    list.splice(place.at, 0, { id: t.id, ord: place.ord, key, study: true });
+    const need = Math.max(0, Number(t.minutesPlanned) || 0);
+    minutes += need;
+    out.moves.push({ id: t.id, title: t.title, paperId: Number(t.paperId) || 0, minutes: need, from: t.date, to, ord: place.ord });
+  }
+  out.over = out.moves.length ? Math.max(0, Math.round(minutes - stDayEffective(plan, to).hours * 60)) : 0;
+  return out;
+}
+
+/**
+ * A day as the assistant may name it, from `today`: a date (year, month, day),
+ * 'today', 'tomorrow', or a day of the week ('Thursday', 'thu': the first
+ * such day from today on, today among them; 'next Thursday' the one a week
+ * after that). '' when it is none of these.
+ */
+function stPlanDayOfWords(words, today) {
+  const w = String(words ?? '').trim().toLowerCase();
+  if (stPlanDateOf(w)) return stPlanDateOf(w);
+  if (!stPlanDateOf(today) || !w) return '';
+  if (w === 'today') return today;
+  if (w === 'tomorrow') return stPlanAddDays(today, 1);
+  const m = /^(next\s+)?([a-z]{3,9})$/.exec(w);
+  const i = m ? ST_PLAN_WEEKDAY_NAMES.findIndex((n) => n.toLowerCase() === m[2] || (m[2].length === 3 && n.toLowerCase().startsWith(m[2]))) : -1;
+  if (i < 0) return '';
+  return stPlanAddDays(today, ((i - stPlanWeekdayIndex(today) + 7) % 7) + (m[1] ? 7 : 0));
+}
+
+/**
  * The weeks from today's on that would still be over after a replan's
  * `moves`, and why, in words (one sentence a week; [] when none is). A week
  * is over because some of its days hold more than their hours. Replan moves

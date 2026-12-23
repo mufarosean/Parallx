@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables } from '../../ext/study/main.js';
 
-const { stWeekLine, stWeekLineWords, stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks, stNewPlanWeek, stNewPlanProblem, stNewPlanCounts, stNewPlanPhases, stNewPlanTasks, stDayEffective } = __testables;
+const { stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stWeekLine, stWeekLineWords, stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks, stNewPlanWeek, stNewPlanProblem, stNewPlanCounts, stNewPlanPhases, stNewPlanTasks, stDayEffective } = __testables;
 
 // Monday 2027-01-04 to the exam on Monday 2027-02-01. Two hours Monday to Friday, three on Saturday.
 const plan = (more: Record<string, unknown> = {}) => ({
@@ -239,5 +239,97 @@ describe('a replan keeps plan order to the last day', () => {
     const r2 = stReplan(plan(), [task(1, '2027-02-01', { ord: 1 }), task(2, '2027-02-01', { ord: 2 })], '2027-01-28');
     expect(r2.moves.map((m: any) => [m.id, m.to])).toEqual([[1, '2027-01-30'], [2, '2027-01-30']]);
     expect(r2.moves[0].ord).toBeLessThan(r2.moves[1].ord);
+  });
+});
+
+describe('a replan asked for part of the plan (the assistant)', () => {
+  it('from a day on: tasks before that day stay where they are, even over their hours', () => {
+    // Thursday 7 holds four hours on a two-hour day, and so does Monday 11.
+    const tasks = [task(1, '2027-01-07'), task(2, '2027-01-07', { ord: 2 }), task(3, '2027-01-11'), task(4, '2027-01-11', { ord: 2 })];
+    expect(stReplan(plan(), tasks, TODAY).moves.map((m: any) => m.id)).toContain(2);
+    const r = stReplanScoped(plan(), tasks, TODAY, { from: '2027-01-11' });
+    expect(r.moves.map((m: any) => [m.id, m.from, m.to])).toEqual([[4, '2027-01-11', '2027-01-12']]);
+    // No scope is the replan as it is.
+    expect(stReplanScoped(plan(), tasks, TODAY).moves).toEqual(stReplan(plan(), tasks, TODAY).moves);
+  });
+
+  it('one day to another: only Study\'s own tasks not ticked go, in plan order, before the later tasks of Study there', () => {
+    const tasks = [
+      task(1, '2027-01-07'), task(2, '2027-01-07', { ord: 2, placedBy: 'user' }), task(3, '2027-01-07', { ord: 3, pinned: true }),
+      task(4, '2027-01-07', { ord: 4, doneAt: 9 }), task(5, '2027-01-07', { ord: 5, minutesPlanned: 30 }),
+      task(6, '2027-01-09', { ord: 1, placedBy: 'user' }), task(7, '2027-01-09', { ord: 2 }),
+    ];
+    const r = stReplanScoped(plan(), tasks, TODAY, { day: '2027-01-07', to: '2027-01-09' });
+    expect(r.moves.map((m: any) => [m.id, m.to])).toEqual([[1, '2027-01-09'], [5, '2027-01-09']]);
+    // After his task (ord 1), before Study's task 7 (ord 2), and in their own order.
+    expect(r.moves[0].ord).toBeGreaterThan(1);
+    expect(r.moves[1].ord).toBeGreaterThan(r.moves[0].ord);
+    expect(r.moves[1].ord).toBeLessThan(2);
+    // Saturday has 3 h; it would hold 2 + 2 + 2 + 0.5 h: 3.5 h over.
+    expect(r.over).toBe(210);
+    // Undo's snapshot is the replan's own: each goes back to its day and place.
+    const snap = stReplanSnapshot(tasks, r.moves, TODAY);
+    const after = tasks.map((t) => { const m = r.moves.find((x: any) => x.id === t.id); return m ? { ...t, date: m.to, ord: m.ord } : t; });
+    expect(stReplanRestores(snap, after).map((t: any) => [t.id, t.date, t.ord])).toEqual([[1, '2027-01-07', 1], [5, '2027-01-07', 5]]);
+  });
+
+  it('one day to another moves nothing from a day gone by, to the same day, or without both days', () => {
+    const tasks = [task(1, '2027-01-05'), task(2, '2027-01-07')];
+    expect(stReplanScoped(plan(), tasks, TODAY, { day: '2027-01-05', to: '2027-01-08' }).moves).toEqual([]);
+    expect(stReplanScoped(plan(), tasks, TODAY, { day: '2027-01-07', to: '2027-01-07' }).moves).toEqual([]);
+    expect(stReplanScoped(plan(), tasks, TODAY, { day: '2027-01-07', to: '2027-01-08' }).over).toBe(0);
+  });
+});
+
+describe('a day as the assistant names it', () => {
+  // TODAY is Wednesday 6 January 2027.
+  it('takes a date, today, tomorrow and a weekday (the coming one, today among them)', () => {
+    expect(stPlanDayOfWords('2027-01-14', TODAY)).toBe('2027-01-14');
+    expect(stPlanDayOfWords(' Today ', TODAY)).toBe('2027-01-06');
+    expect(stPlanDayOfWords('tomorrow', TODAY)).toBe('2027-01-07');
+    expect(stPlanDayOfWords('Thursday', TODAY)).toBe('2027-01-07');
+    expect(stPlanDayOfWords('wed', TODAY)).toBe('2027-01-06');
+    expect(stPlanDayOfWords('Monday', TODAY)).toBe('2027-01-11');
+    expect(stPlanDayOfWords('next monday', TODAY)).toBe('2027-01-18');
+  });
+
+  it('is nothing for what is not a day', () => {
+    for (const w of ['', 'soon', '2027-02-30', 'the weekend', 'mo', null, 14]) expect(stPlanDayOfWords(w as any, TODAY)).toBe('');
+  });
+});
+
+describe('a setting the assistant asks to change, said before it is saved', () => {
+  const tasks = [task(1, '2027-01-07'), task(2, '2027-01-08')];
+
+  it('a day\'s hours: what it would be, what it is, its tasks staying, and the hours to spare before and after', () => {
+    const v = stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-01-07', hours: 1 }, TODAY);
+    expect(v.problem).toBe('');
+    expect(v.button).toBe('Set Hours');
+    expect(v.same).toBe(false);
+    expect(v.words).toContain('Thursday 7 January would have 1 h, set by you; it has 2 h now.');
+    expect(v.words).toContain('Its task not ticked stays on it until you move it.');
+    // 6 January to 31 January: 18 weekdays at 2 h and 4 Saturdays at 3 h is 48 h; 4 h of work.
+    expect(v.words).toContain('No task moves. Now: 44 h to spare of the 48 h left to the exam. After: 43 h to spare of the 47 h left to the exam.');
+  });
+
+  it('no hours is a day off; the same hours change nothing; a day outside the plan is refused', () => {
+    const off = stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-01-07', hours: 0 }, TODAY);
+    expect(off.button).toBe('Take Day Off');
+    expect(off.words).toContain('Thursday 7 January would be a day off');
+    expect(stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-01-07', hours: 2 }, TODAY).same).toBe(true);
+    expect(stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-02-01', hours: 2 }, TODAY).problem).not.toBe('');
+    expect(stPlanChangeOf(plan(), tasks, { kind: 'day', date: '2027-01-07', hours: 30 }, TODAY).problem).toBe('Give the hours as a number from 0 to 24.');
+  });
+
+  it('a weekday\'s hours and the exam date, each with its problem in words', () => {
+    const w = stPlanChangeOf(plan(), tasks, { kind: 'weekday', day: 'Sun', hours: 4 }, TODAY);
+    expect(w.words).toContain('Sundays would have 4 h; they have none now.');
+    expect(w.words).toContain('After: 60 h to spare of the 64 h left to the exam.');
+    expect(stPlanChangeOf(plan(), tasks, { kind: 'weekday', day: '', hours: 4 }, TODAY).problem).toBe('Give a day of the week, for example Thursday.');
+    const e = stPlanChangeOf(plan(), tasks, { kind: 'exam', exam: '2027-01-08' }, TODAY);
+    expect(e.button).toBe('Set Exam Date');
+    expect(e.words).toContain('The exam would be on Friday 8 January 2027; it is on Monday 1 February 2027 now. 1 task would then be on the exam\'s day or after it');
+    expect(stPlanChangeOf(plan(), tasks, { kind: 'exam', exam: '2027-01-04' }, TODAY).problem).toContain('must be after the plan starts');
+    expect(stPlanChangeOf(plan(), tasks, { kind: 'exam', exam: '2027-02-01' }, TODAY).same).toBe(true);
   });
 });

@@ -360,6 +360,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.papers.fileMenu` | Show a Whole-Exam File's Actions | study | Study |  |  |
 | `study.papers.openFile` | Open a File of the Whole Exam | study | Study |  |  |
 | `study.plan.addBreak` | Add Break… | study | Study |  |  |
+| `study.plan.change` | Change a Setting of the Plan… | study | Study |  |  |
 | `study.plan.moveBreakTasks` | Move the Tasks of Days Off… | study | Study |  |  |
 | `study.plan.pinPaper` | Put a Paper on a Day… | study | Study |  |  |
 | `study.plan.removeBreak` | Remove a Break from the Plan | study | Study |  |  |

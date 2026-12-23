@@ -203,27 +203,28 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
 
 // ── Replan and its Undo ─────────────────────────────────────────────────────
 
-/** What a replan of a plan would do now (stReplan), with the plan and its tasks: { plan, tasks, moves, left }, or null with no plan. */
-async function stRecReplanPreview(planId, today = stPlanToday()) {
+/** What a replan of a plan would do now (stReplan; with a `scope`, the part of it asked for, stReplanScoped), with the plan and its tasks: { plan, tasks, moves, left }, or null with no plan. */
+async function stRecReplanPreview(planId, today = stPlanToday(), scope = null) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   const tasks = await stRecTasksBetween(plan.id);
-  return { plan, tasks, ...stReplan(plan, tasks, today) };
+  return { plan, tasks, ...stReplanScoped(plan, tasks, today, scope) };
 }
 
 /**
  * Replan, confirmed: the moves worked out again from the record as it is now
- * and written together with what Undo needs (st_plan_undo, one row a plan:
- * each moved task as it was). Only Study's own tasks move, and they stay
- * Study's. Returns how many moved.
+ * (of the same `scope` he was shown) and written together with what Undo
+ * needs (st_plan_undo, one row a plan: each moved task as it was). Only
+ * Study's own tasks move, and they stay Study's. Returns how many moved.
  */
-async function stRecReplanApply(planId, today = stPlanToday()) {
-  const p = await stRecReplanPreview(planId, today);
+async function stRecReplanApply(planId, today = stPlanToday(), scope = null) {
+  const p = await stRecReplanPreview(planId, today, scope);
   if (!p || !p.moves.length) return 0;
   const at = stNow() || 1;
   const snapshot = stReplanSnapshot(p.tasks, p.moves, today);
+  const label = scope && scope.day && scope.to ? `Move of ${stHomeDate(scope.day)}` : `Replan of ${stHomeDate(today)}`;
   await db.runAll([
-    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [p.plan.id, `Replan of ${stHomeDate(today)}`, JSON.stringify(snapshot), at] },
+    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [p.plan.id, label, JSON.stringify(snapshot), at] },
     ...p.moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })),
   ]);
   stRecordChanged('tasks');

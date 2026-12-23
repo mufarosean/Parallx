@@ -103,7 +103,7 @@ async function stPlanSetting(arg, what) {
 
 /** Where Replan… was asked from, so Undo is offered there: 'plan' (a Plan page of this plan with the keys in it, or on screen when nothing else of Study has them), else 'elsewhere'. */
 function stPlanOrigin(planId, from) {
-  if (from === 'home') return 'elsewhere';
+  if (from === 'home' || from === 'chat') return 'elsewhere';
   const live = [..._stPlanPanes.values()].filter((v) => v.pane.isConnected && v.planId() === planId);
   const a = document.activeElement;
   if (live.some((v) => v.pane.contains(a))) return 'plan';
@@ -111,14 +111,26 @@ function stPlanOrigin(planId, from) {
   return live.some((v) => v.pane.getClientRects().length > 0) ? 'plan' : 'elsewhere';
 }
 
-/** Replan…: the preview (what would move, task by task, from which day to which); 'confirm' is its own button and does it. */
+/** The part of a plan a replan was asked for ({ from } or { day, to }, stReplanScoped), from a command's argument; null for all of it. */
+function stPlanScopeOf(arg) {
+  const a = arg && typeof arg === 'object' ? arg : {};
+  const day = stPlanDateOf(a.day); const to = stPlanDateOf(a.to); const from = stPlanDateOf(a.fromDate);
+  return day && to ? { day, to } : from ? { from } : null;
+}
+
+/**
+ * Replan…: the preview (what would move, task by task, from which day to
+ * which); 'confirm' is its own button and does it. Asked for part of the
+ * plan ({ fromDate }: that day and after; { day, to }: one day's tasks to
+ * another day), the preview is of that part, and so is what its button does.
+ */
 async function stPlanReplan(arg) {
   if (arg === 'confirm') {
     const ask = _stPlanAsk && _stPlanAsk.kind === 'replan' ? _stPlanAsk : null;
     if (!ask || ask.busy) return 0;
     ask.busy = true;
     let moved = 0;
-    try { moved = await stRecReplanApply(ask.planId); } catch (err) {
+    try { moved = await stRecReplanApply(ask.planId, stPlanToday(), ask.scope); } catch (err) {
       ask.busy = false;
       if (_stPlanAsk === ask) ask.why.textContent = `The tasks could not be moved: ${stSentence(stErrText(err))} Nothing changed.`;
       return 0;
@@ -131,22 +143,22 @@ async function stPlanReplan(arg) {
     return moved;
   }
   const planId = await stPlanIdFor(arg);
-  const p = planId ? await stRecReplanPreview(planId) : null;
+  const scope = stPlanScopeOf(arg);
+  const p = planId ? await stRecReplanPreview(planId, stPlanToday(), scope) : null;
   if (!p) return false;
   const ui = _api.ui;
+  const one = !!(scope && scope.day);
   const lines = stReplanLines(p.moves);
   const n = lines.length;
   const left = p.noHours ? ` ${stReplanLeftWords(p)}` : '';
   // A week still over after it, and why (everything there his, or no room elsewhere), in words.
-  const stays = p.noHours ? '' : stReplanOverWords(p.plan, p.tasks, p.moves, stPlanToday()).map((w) => ` ${w}`).join('');
+  const stays = p.noHours || one ? '' : stReplanOverWords(p.plan, p.tasks, p.moves, stPlanToday()).map((w) => ` ${w}`).join('');
   stPlanAskClose();
-  const ask = { kind: 'replan', planId, dialog: null, busy: false, why: null, origin: stPlanOrigin(planId, arg && typeof arg === 'object' ? arg.from : '') };
+  const ask = { kind: 'replan', planId, scope, dialog: null, busy: false, why: null, origin: stPlanOrigin(planId, arg && typeof arg === 'object' ? arg.from : '') };
   ask.dialog = ui.showDialog({
-    id: 'study.plan.replan', title: 'Replan',
-    description: n
-      ? `Study would move ${n === 1 ? 'one of its own tasks' : `${n} of its own tasks`} to days of the plan that have room, in plan order. Nothing you placed, pinned or ticked moves, and nothing changes until you press Replan.${left}${stays}`
-      : `Nothing to move. Every task Study placed is on a day with room for it; what you placed stays yours.${left}${stays}`,
-    ...(n ? { primary: { label: 'Replan', icon: 'refresh-cw', command: 'study.plan.replan', args: ['confirm'] } } : {}),
+    id: 'study.plan.replan', title: one ? 'Move Tasks' : 'Replan',
+    description: stPlanReplanWords(p, scope, n) + left + stays,
+    ...(n ? { primary: { label: one ? 'Move Tasks' : 'Replan', icon: one ? 'calendar-check' : 'refresh-cw', command: 'study.plan.replan', args: ['confirm'] } } : {}),
     onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; },
   });
   _stPlanAsk = ask;
@@ -156,6 +168,25 @@ async function stPlanReplan(arg) {
   }
   ask.why = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
   return true;
+}
+
+/** What a replan's preview says over its list: how many of Study's tasks would move and where, and that nothing has changed yet. */
+function stPlanReplanWords(p, scope, n) {
+  const some = n === 1 ? 'one of its own tasks' : `${n} of its own tasks`;
+  const yours = 'Nothing you placed, pinned or ticked moves, and nothing changes until you press';
+  if (scope && scope.day) {
+    const from = stHomeDate(scope.day, { weekday: true }); const to = stHomeDate(scope.to, { weekday: true });
+    if (!n) return `Nothing to move. No task Study placed on ${from} is still to do; what you placed stays yours.`;
+    const over = p.over > 0 ? ` ${to} would then hold ${stHoursFigure(p.over)} more than its hours.` : '';
+    return `Study would move ${some} from ${from} to ${to}. ${yours} Move Tasks.${over}`;
+  }
+  if (scope && scope.from) {
+    const from = stHomeDate(scope.from, { weekday: true });
+    return n ? `Study would move ${some}, of ${from} and after, to days of the plan that have room, in plan order. Tasks before that day stay. ${yours} Replan.`
+      : `Nothing to move. Every task Study placed on ${from} or after is on a day with room for it; what you placed stays yours.`;
+  }
+  return n ? `Study would move ${some} to days of the plan that have room, in plan order. ${yours} Replan.`
+    : 'Nothing to move. Every task Study placed is on a day with room for it; what you placed stays yours.';
 }
 
 /** The tasks a change would move, one a line: its words (and paper) and from which day to which. A long list scrolls; the keys reach it. */
@@ -225,7 +256,8 @@ function stAskEnter(ask, command) {
  * the day shown to begin with), and under them where Study's own tasks on
  * those days would go, before anything is saved. Given { planId, name,
  * start, end } (and `moves: true` to move them), the break is added without
- * the dialog. 'confirm' is the dialog's own button: a break that cannot be is
+ * the dialog; with `ask: true` too, the dialog opens with them filled in,
+ * for him to check (the assistant asks so). 'confirm' is the dialog's own button: a break that cannot be is
  * refused in words and the dialog stays; a write that fails is said there.
  */
 async function stPlanAddBreak(arg) {
@@ -245,22 +277,27 @@ async function stPlanAddBreak(arg) {
     }
     if (!id) { ask.busy = false; ask.why.textContent = 'The break could not be saved. Nothing changed.'; return 0; }
     stPlanAskClose();
-    stSay(`The break ${stBreakOf(draft).name} is on the plan${ask.moving ? `; ${ask.moving} ${ask.moving === 1 ? 'task' : 'tasks'} moved` : ''}.`);
+    const words = `The break ${stBreakOf(draft).name} is on the plan${ask.moving ? `; ${ask.moving} ${ask.moving === 1 ? 'task' : 'tasks'} moved` : ''}.`;
+    stSay(words);
+    // Away from the Plan page, which has its own Undo, the Undo of the moves is offered where he is.
+    if (ask.moving && ask.origin !== 'plan') _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
     return id;
   }
   const planId = await stPlanIdFor(arg);
   const plan = planId ? await stRecPlan(planId) : null;
   if (!plan) return 0;
-  if (arg && typeof arg === 'object' && (arg.start || arg.end)) {
+  const filled = arg && typeof arg === 'object' && arg.ask ? stBreakOf(arg) : null;
+  if (arg && typeof arg === 'object' && (arg.start || arg.end) && !arg.ask) {
     const problem = stBreakProblem(arg, plan).words;
     if (problem) { stPlanRefuse(problem); return 0; }
     return stRecBreakAdd(plan.id, arg, { moves: !!arg.moves });
   }
   const ui = _api.ui;
   const today = stPlanToday();
-  const first = stPlanDateOf(arg && typeof arg === 'object' ? arg.date : '') || (today > plan.start ? today : plan.start);
+  const first = (filled && filled.start) || stPlanDateOf(arg && typeof arg === 'object' ? arg.date : '') || (today > plan.start ? today : plan.start);
+  const last = (filled && filled.end) || first;
   stPlanAskClose();
-  const ask = { kind: 'break', planId: plan.id, dialog: null, busy: false, fields: {}, inputs: {}, why: null, moving: 0, tasks: await stRecTasksBetween(plan.id), papers: await stRecPapers(plan.subjectId, { removed: true }) };
+  const ask = { kind: 'break', planId: plan.id, origin: stPlanOrigin(plan.id, arg && typeof arg === 'object' ? arg.from : ''), dialog: null, busy: false, fields: {}, inputs: {}, why: null, moving: 0, tasks: await stRecTasksBetween(plan.id), papers: await stRecPapers(plan.subjectId, { removed: true }) };
   ask.dialog = ui.showDialog({
     id: 'study.plan.break', title: 'Add Break', form: true,
     description: 'Days you will not study: a trip, a holiday. They have no hours while the break stands. Study\'s own tasks on them go to days with room, as shown below; yours stay.',
@@ -269,13 +306,13 @@ async function stPlanAddBreak(arg) {
   });
   _stPlanAsk = ask;
   const body = ask.dialog.body;
-  const name = stAskField(body, { id: 'study.plan.break.name', label: 'Name', placeholder: 'A trip, a holiday' });
+  const name = stAskField(body, { id: 'study.plan.break.name', label: 'Name', placeholder: 'A trip, a holiday', value: filled && arg.name ? filled.name : '' });
   ask.fields.name = name.field;
   ask.inputs.name = name.input;
   const update = () => { clearTimeout(ask.timer); ask.timer = setTimeout(() => stPlanBreakPreview(ask, plan, today), 80); };
   name.input.addEventListener('input', update);
   for (const [key, label] of [['start', 'First day'], ['end', 'Last day']]) {
-    ask.fields[key] = stAskDate(body, { id: `study.plan.break.${key}`, label, value: first, prefill: first, onChange: update });
+    ask.fields[key] = stAskDate(body, { id: `study.plan.break.${key}`, label, value: key === 'end' ? last : first, prefill: first, onChange: update });
     ask.inputs[key] = ask.fields[key].element;
   }
   ask.why = ui.createBlock(body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
