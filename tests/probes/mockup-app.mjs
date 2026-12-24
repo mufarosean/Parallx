@@ -16,7 +16,7 @@ import path from 'node:path';
 import { _electron as electron } from 'playwright';
 import { screenshot } from './scene.mjs';
 export const repo = path.resolve(import.meta.dirname, '../..');
-export async function boot(rootArg) {
+export async function boot(rootArg, { args = [] } = {}) { // args: more switches, such as --force-device-scale-factor=2 for a sharp picture
   const root = path.resolve(rootArg);
   const appRoot = path.join(root, 'app'); const workspace = path.join(root, 'workspace'); const shots = path.join(root, 'shots');
   for (const d of [path.join(appRoot, 'data/chromium-cache'), path.join(workspace, '.parallx'), shots]) await fs.mkdir(d, { recursive: true });
@@ -24,7 +24,7 @@ export async function boot(rootArg) {
   await fs.writeFile(path.join(workspace, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: false } } }));
   const env = { ...process.env, PARALLX_TEST_MODE: '1', PARALLX_RENDERER_PORT: '0', PARALLX_APP_ROOT: appRoot, PARALLX_USER_DATA: path.join(appRoot, 'data/chromium-cache') };
   delete env.ELECTRON_RUN_AS_NODE; delete env.PARALLX_SHOW_WINDOW;
-  const app = await electron.launch({ args: ['.', '--mute-audio', '--no-sandbox', '--disable-gpu'], cwd: repo, env, timeout: 90000 });
+  const app = await electron.launch({ args: ['.', '--mute-audio', '--no-sandbox', '--disable-gpu', ...args], cwd: repo, env, timeout: 90000 });
   const page = await app.firstWindow();
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(1440, 900); });
   await page.waitForSelector('.parallx-ready', { state: 'attached', timeout: 120000 });

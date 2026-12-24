@@ -206,50 +206,29 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--sec); display: flex; flex
 </style>
 
 <main class="page">
-  <header class="stack">
-    <span class="kicker">Parallx · mock-ups · 24 December 2026</span>
-    <h1>The sidebar: alignment and sections</h1>
-    <p class="lede">You asked for more indentation in the sidebar, the same in every tool, and a clearer start and end to each section. Every picture is the app itself, hidden, with the option put into it. Each shows three tools side by side: Explorer, Canvas, Planner. Whatever you pick becomes one rule of the sidebar itself, so every tool and extension gets it.</p>
-  </header>
-
-  <section class="decision">
-    <header><span class="kicker">Measured today</span><h2>What the sidebar does now</h2>
-      <p>The tool list at the top starts its icons 16 px in. Below it, each tool decides for itself: Explorer and Planner start at 12 px, left of their own heading at 18 px; Canvas starts its Pages rows at 12 px and its Recent rows at 16 px; Dashboard and Worksheets start further in again. So a tool's rows sit left of its own title, and no two tools agree. Sections are parted by one thin line each.</p></header>
-    <div class="scroller"><img src="today.png" alt="The sidebar today in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div>
-  </section>
-
-  <section class="decision" id="d1">
-    <header><span class="kicker">Choice 1 of 2</span><h2>Where does a tool's content start?</h2>
-      <p>Microsoft's tree guidance: nesting is shown by "a combination of indentation and icons". Its spacing guidance: "consistently sized spacing and gutters semantically groups an experience into separate components". Neither gives a number for a sidebar; the 16 px step is the app's own, already used by the tool list.</p></header>
+  <header class="stack"><span class="kicker">Parallx · mock-ups · second set · 24 December 2026</span>
+    <h1>The sidebar, thought through again</h1>
+    <p class="lede">The first five are gone. This set starts from what is wrong in the sidebar and from research on how people see groups. No boxes, no bands, no lines.</p></header>
+  <section class="decision"><header><span class="kicker">What is wrong today</span><h2>Canvas: today, then the new idea, dark and light</h2>
+    <p>The left edge moves at almost every row: Find at 8 px, Recent's pages at 15, Pages at 12, the tool list at 16. Across all twelve tools there are fourteen different edges. Section names are smaller and greyer than the rows under them, so the eye passes the place where a section starts. And nothing marks an end.</p></header>
+    <div class="scroller"><img src="compare.png" alt="Canvas sidebar today, and redrawn in dark and light" style="width:728px;max-width:none;display:block;border-radius:10px"></div>
+    <p>Today's picture has six tabs open and the drawing two, so part of the extra room is that. With six open, Canvas would start about 110 px lower.</p></section>
+  <section class="decision"><header><span class="kicker">In both ideas</span><h2>One rule for every edge</h2>
+    <p>A child starts exactly under its parent's name. The icon of a row stands where the name above it begins, at every level, in every tool. Find is a row like the others: its icon with the icons, its words with the names. That is a 22 px step instead of today's 0 to 16.</p></header></section>
+  <section class="decision"><header><span class="kicker">Choice</span><h2>How a section says where it starts and ends</h2></header>
     <div class="stack-lg">
-      <div class="opt"><div class="opt-head"><span class="tag">1A</span><h3>One edge: everything starts where the heading starts</h3></div><div class="scroller"><img src="1A.png" alt="Option 1A in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> A tool's rows, its search box and its section labels all start 16 px in, under the heading and in line with the tool list above. Each level deeper is one step further.</div><div><b>It costs.</b> The least change. A tool's rows are level with its heading, not under it, so the heading reads as a label, not as a parent.</div></div></div>
-      <div class="opt"><div class="opt-head"><span class="tag">1B</span><h3>Stepped: a tool's content sits one step in from its heading</h3><span class="pick">Claude's pick</span></div><div class="scroller"><img src="1B.png" alt="Option 1B in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> The heading at 16 px, its rows one step in at 28 px, each level deeper another step. Section labels inside a tool (Recent, Pages) sit at the heading's edge with their rows under them. What belongs to what is told by position.</div><div><b>It costs.</b> About 12 px less room for long names at every level. Rests on the tree guidance quoted above; judgment for the size of the step.</div></div></div>
-    </div>
-  </section>
-
-  <section class="decision" id="d2">
-    <header><span class="kicker">Choice 2 of 2</span><h2>How do you tell where a section starts and ends?</h2>
-      <p>Shown with 1B. The sections are the tool list, Open, the tool in front, and the foot. Microsoft's navigation guidance has "Headers for labeling groups of items" and "Separators for grouping navigation items", and says a separator can be drawn "as space". Notion names its sections (Favorites, Shared, Private) and you click a name to collapse it; its help page states no lines or boxes.</p></header>
-    <div class="stack-lg">
-      <div class="opt"><div class="opt-head"><span class="tag">2A</span><h3>Space and quiet labels</h3></div><div class="scroller"><img src="2A.png" alt="Option 2A in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> The lines go. Each section starts after a clear gap, under a small muted label (Open, the tool's name, Recent, Pages). The calmest of the three, and the closest to Notion.</div><div><b>It costs.</b> Where a section ends is told only by the gap before the next one. On a short window the gaps cost about 40 px of rows.</div></div></div>
-      <div class="opt"><div class="opt-head"><span class="tag">2B</span><h3>A box for each section</h3><span class="pick">Claude's pick</span></div><div class="scroller"><img src="2B.png" alt="Option 2B in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> Open and the tool in front each sit in their own rounded box, a shade lighter than the sidebar. A section starts and ends where its box does; nothing else needs reading.</div><div><b>It costs.</b> The boxes take 8 px each side, so rows are 16 px narrower. The heaviest look of the three. Judgment: no page read does it this way.</div></div></div>
-      <div class="opt"><div class="opt-head"><span class="tag">2C</span><h3>A band across each heading</h3></div><div class="scroller"><img src="2C.png" alt="Option 2C in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> Each section's heading is a full-width band in a darker shade with a line above. The band marks the start; the next band marks the end. Familiar from code editors.</div><div><b>It costs.</b> Bands add weight at every heading, and the sub-labels inside a tool (Recent, Pages) stay plain, so there are two kinds of heading.</div></div></div>
-    </div>
-  </section>
-
-  <section class="stack-lg">
-    <div class="stack"><h2>What I need from you</h2><p>A letter for each choice is enough.</p></div>
-    <div class="asks">
-      <div class="ask"><b>1B</b><span>Claude's pick. You asked for more indentation; this is the one that adds it, and it says what belongs to what.</span></div>
-      <div class="ask"><b>2B</b><span>Claude's pick. It is the only one where the end of a section is drawn, which is what you asked for. 2A if it looks too heavy.</span></div>
-    </div>
-    <div class="stack"><h2>Set aside, and not shown</h2>
-      <ul class="plain">
-        <li>Only three tools are pictured. Dashboard, Worksheets, Study, Flashcards, Budget, Browser, Atelier and the rest get the same rule when it is built; each is checked then.</li>
-        <li>Dark theme only. The light theme is not pictured.</li>
-        <li>Collapsing a section by its name, as Notion does: the Open list already does; the tool's own sections could. Not drawn, say if you want it.</li>
-        <li>Not read: VS Code's and Linear's own guidance (their sites are not reachable from here). No page read gives an indent in pixels for a sidebar.</li>
-      </ul>
-    </div>
-  </section>
+    <div class="opt"><div class="opt-head"><span class="tag">A</span><h3>A section reads like a table: a title, its rows, a last line</h3><span class="pick">Claude's pick</span></div><div class="scroller"><img src="A.png" alt="Idea A in Canvas, Explorer, Planner and Study" style="width:976px;max-width:none;display:block;border-radius:10px"></div>
+      <div class="opt-notes"><div><b>You get.</b> The start is a title in the app's own title face, the only thing at the outer edge. The end is the section's last line: what it adds up to, and what you do when you are done with it (Close All, Trash). The end carries information, so it is not decoration. A long list scrolls between the two; both stay in view.</div>
+      <div><b>It costs.</b> About 45 px a section, for the last line and the space after it. Each tool has to say what its last line is; one with nothing useful to say shows none.</div></div></div>
+    <div class="opt"><div class="opt-head"><span class="tag">B</span><h3>The tool opens where it stands</h3></div><div class="scroller"><img src="B.png" alt="Idea B in Canvas, Explorer, Planner and Study" style="width:976px;max-width:none;display:block;border-radius:10px"></div>
+      <div class="opt-notes"><div><b>You get.</b> No second heading repeating the tool's name. What belongs to Canvas is indented under Canvas; where the edge steps back out, it has ended. Indentation does all the work.</div>
+      <div><b>It costs.</b> The tools below move when you switch, so Planner is not always in the same place. It also undoes your order of 26 November (tools, then Open, then the tool), and a tool's list could no longer be dragged out as a section of its own.</div></div></div>
+    </div></section>
+  <section class="stack-lg"><div class="stack"><h2>What this rests on</h2><ul class="plain">
+    <li>Headings must "look more important, and [be] more visible, than normal text" (Nielsen Norman Group, F-shaped pattern).</li>
+    <li>"Using whitespace alone to create clear groupings reduces the visual complexity of a design", and borders "can result in busy, cluttered designs" (the same group, common region).</li>
+    <li>Closeness "can overpower competing visual cues such as similarity of color or shape" (the same group, proximity). So the gap between sections is several times the gap between rows.</li>
+    <li>The last line with a total, and the rule for edges, are Claude's own ideas. No source was found for them, or for how many pixels to indent.</li>
+    <li>Not reachable from here: the perception studies themselves, Apple's sidebar page, the W3C on headings.</li></ul></div>
+    <div class="stack"><h2>How these were made</h2><p>Drawn in the running app, in its own fonts, colours and icons; the rows are made up. Four tools of twelve are shown.</p></div></section>
 </main>

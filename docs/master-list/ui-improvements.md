@@ -186,3 +186,28 @@ two decisions are off the board. What they had in common, as Claude reads
 it: they moved the left edge by 4 to 16 px and drew lines or boxes round
 what is there, and left the sidebar's make-up as it is. Asked him what
 was wrong before drawing again.
+
+**What was wrong, in his words, 2026-12-24:** "Look at the canvas
+sidebar. There is a row for find pages, it is not aligned. The part about
+being able to tell start and end of section, you just suggested AI slop.
+Research good design principles please." On a reference app: "No. We
+cannot copy another app just for the sake of copying. Research, come up
+with something original."
+
+- Measured in all twelve tools, hidden (the leftmost thing on each row,
+  px): Explorer 9, 24; Canvas 8, 11, 12, 15; Dashboard 15, 23; Planner
+  12, 36; Worksheets 21, 44; Browser 14; Budget 12, 16, 21; Concept Lab
+  16; Creations 10, 12; Flashcards 12, 16, 40; Atelier 12, 28; Study 12,
+  13, 17. Section names are 12 px muted over 13 px brighter rows.
+- Read (Nielsen Norman Group: proximity, common region, similarity,
+  visual hierarchy, F-shaped pattern): headings must "look more
+  important, and are more visible, than normal text"; borders "can result
+  in busy, cluttered designs"; "whitespace alone" for grouping. Not
+  reachable: Wagemans et al. 2012, Laws of UX, W3C, Apple's sidebar page.
+  No source for an indent in pixels.
+- Second set, same link, first set removed. In both: a child starts under
+  its parent's name (22 px a level), Find a row like the others. A: a
+  section is a title, its rows, and a last line with its total and closing
+  action (Claude's pick). B: the tool opens in place in the tool list; it
+  undoes his order of 2026-11-26 and moves the tools below it.
+- Waiting on his pick (`sidebar-second`).
