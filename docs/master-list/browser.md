@@ -510,3 +510,49 @@ the work board's queue. `tests/probes/browser-parity-acceptance.mjs` read
 Browser does not offer to save passwords or fill them. The parity probe's
 two password checks stay failing by that pick; they are his decision, not
 work owed.
+
+**Downloads you can steer, Ctrl+J, ask where to save, mute a tab; full
+screen checked again (2026-12-24).** The second batch from the parity
+probe.
+
+- The download list (the Browser's sidebar) offers what fits where a
+  download stands: Pause and Cancel while it runs, Resume and Cancel
+  while paused, Try Again once cancelled or failed, Show In Folder
+  always, Delete File when it is over. A paused row keeps its bar and
+  says "Paused, 4 MB of 9 MB".
+- Ctrl+J, in a page or the Browser's tab, opens the sidebar on Downloads
+  with the keys on its heading.
+- A setting, `browser.askWhereToSave` (off as it comes): each download
+  asks where to save; cancelling the dialog cancels the download. Save As
+  always asked and still does.
+- A tab's menu has Mute Tab, then Unmute Tab.
+- Found on the way, fixed: the list was emptied and filled again at every
+  step of a running download, so a button could be gone at the moment it
+  was pressed and a keyboard user lost their place. It is now emptied only
+  once the rows are in hand, a press held in it puts the redraw off, and
+  focus returns to the same button of the same download.
+- Where the code is: the page process's part is a module of its own,
+  `electron/browserDownloadControls.cjs` (pause, resume, cancel, try
+  again, asking, mute), spread into the view methods by
+  `browserPageActions.cjs`; the Browser's part is
+  `ext/browser/downloads.js`. The bridge, the preload and
+  `ext/browser/main.js` did not grow.
+- Checked: `browserDownloads.test.ts` (5), `browserPageTabs.test.ts`
+  (one more: Mute Tab), and the parity probe on the real app, hidden.
+- Two probes brought up to the Browser as it is, each named:
+  - `browser-fullscreen-acceptance.mjs` stopped at launch, and when it
+    ran failed 16 of 37. Neither was the app. The way back from a note
+    to the page looked for a tab named after the page; since the Browser
+    is one editor tab, that tab is named Browser. And Playwright's handle
+    on the main process is sometimes replaced just after a tool is turned
+    on; the probe now asks again. 37 of 37, through the runner. Page full
+    screen works, with its menu and each choice.
+  - `browser-parity-acceptance.mjs`: its two full-screen checks expected
+    the page full at once; a request is first asked where it should go,
+    so the step sets the setting to In the Pane (the menu is the other
+    probe's). Its two password checks asserted an offer to save; by his
+    decision of this date they now assert there is none and nothing is
+    filled in.
+- Left failing, on the work board for him (`browser-new-window`): Open
+  Link in New Window, Open Link in Private Window, Shift+click. Parallx
+  is one window; a page's own window exists only for full screen.

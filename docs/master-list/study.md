@@ -3326,3 +3326,37 @@ level. With what was agreed in November (XP for learning across tools,
 shown in Study; rest days never break a streak; Cash Out stays; no
 leaderboards, badges for time or strict daily streaks). Study XP is no
 longer waiting on him; not built yet.
+
+**Study XP, first piece: a level row in Home's "So far" (2026-12-24).**
+On the scale he picked the same day.
+
+- What he gets: once anything is earned, "So far" on Home has a row
+  "Level 2, 420 XP, 180 to Level 3" with a bar of the way through the
+  level and, under it, what earned it in words ("12 problems worked, 1
+  question turned from wrong to right, 31 cards kept, 1 full day").
+- The arithmetic (`ext/study/src/18-xp-model.js`, pure): 10 for each
+  problem a tool reports worked (Work Log rows of kind Problems, their
+  items); 2 for each card answered right (kind Cards, the count of right
+  ones; a row with no such count earns nothing, nothing is guessed); 10
+  for each question answered right after an answer that was not (the
+  marks of Study's sessions; once a question, however often it turns);
+  25 for each study day on which the minutes logged reached the day's
+  hours in the plan. 300 a level.
+- Kept nowhere: it is worked out from the record each time
+  (`stRecXp` in `21-record.js`). A rest day, a break, a day off or a
+  missed day earns nothing and costs nothing; there is no streak.
+- A choice made, his to overrule: "a day at his floor or more" is taken
+  as the day's hours in the plan, since the record's plan keeps one
+  figure of hours a day and no Floor.
+- The look is the existing "So far" row, with one new line of small
+  muted text under the bar; no new surface was designed.
+- Checked: `studyXp.test.ts` (5), `study-xp-probe` on the real app,
+  hidden (6: no row with nothing earned, the level and XP, the words,
+  the probe's rows left in the log, every line inside its box, no page
+  error). `studyRecord.test.ts`: the expectation of So far gained the
+  `xp` field it now carries.
+- Not built, the rest of item E: XP for discussions through a chat
+  skill; Worksheets' campaign, exam date and XP folded into Study (it
+  still keeps its own level in its Dashboard); Cash Out against Study's
+  XP. Not proved here: what Worksheets and Flashcards report for his
+  real work (the probe wrote the log rows itself).

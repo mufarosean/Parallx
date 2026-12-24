@@ -85,32 +85,31 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: your four answers are in; memory recall is on for you to try; the Browser's downloads are next, then Study XP</p>
+    <p class="stamp">Updated 24 Dec 2026: the Browser's downloads batch and the first piece of Study XP are built; Home's PDF pictures are next</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>410 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>776 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>374 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>210 M</b><span class="meta">tokens, billed at a fraction</span></div>
-    <div><span class="meta">Leaks found</span><b>1</b><span class="meta">the probe runner's report of the six failing checks ran over its budget; they pass now, so it prints a line each</span></div>
+    <div><span class="meta">Session so far</span><b>522 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>1.03 M</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>456 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>262 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Leaks found</span><b>2</b><span class="meta">the whole unit suite ran four times in the session, once for each push of a piece; a probe report ran over its budget while six checks failed</span></div>
   </div>
 
   <div class="board">
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Browser: the standard features still missing</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: the small things a normal browser does that this one does not yet. 131 of the 145 checks pass now; 8 are left to build, 2 wait on your answer about passwords, 3 are about second windows, which Parallx does not have. Move another item to the top of the queue and Claude takes that instead.</p>
+        <div class="row"><h3>Home: a PDF shown by its first page; the AI User Guide back in Help</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: a PDF on Home looks like itself instead of a plain icon, and the guide opens from Help again without asking to add a folder to your workspace. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot done"></span><span>The list read against the Browser as it is now: 20 of the 35 failures were the check looking for the old tabs. Done, 25 min</span><span class="time">about 20 min</span></div>
-          <div class="step"><span class="dot done"></span><span>Ctrl+1 to Ctrl+9 for tabs; a middle click or Ctrl+click opens a link behind. Done, 35 min</span><span class="time">about 45 min</span></div>
-          <div class="step"><span class="dot next"></span><span>Downloads you can pause, resume, cancel and try again; Ctrl+J shows them; a setting to ask where to save; mute a tab</span><span class="time">2 to 3 h</span></div>
+          <div class="step"><span class="dot next"></span><span>A PDF's first page as its picture on Home</span><span class="time">about 1 h</span></div>
+          <div class="step"><span class="dot"></span><span>A read-only document tab, and the guide opened in it from Help</span><span class="time">about 1 h</span></div>
         </div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Three questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -171,6 +170,8 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Browser: downloads you can steer, Ctrl+J, ask where to save, mute a tab</h3><p class="note">A download can be paused, resumed, cancelled and tried again from the list; Ctrl+J opens it; a setting asks where to save each one; a tab's menu has Mute Tab. The list no longer empties at every step of a download. Page full screen was checked again and works (its probe was stale): 37 of 37. Against a normal browser: 142 of 145. Took 2 h 10 min against 2 to 3 h.</p></li>
+        <li class="item"><h3>Study XP, first piece: your level on Study's Home</h3><p class="note">"So far" has a row with your level, the XP, how far to the next level, and what earned it in words. 10 a problem, 10 a question turned from wrong to right, 2 a card kept, 25 a study day whose hours were done; 300 a level. Worked out from the record each time; a rest day or a missed day costs nothing. 6 checks in the hidden app. Took 1 h 10 min.</p></li>
         <li class="item"><h3>Memory handed to each answer, found by meaning</h3><p class="note">Before each answer the app now looks through the AI's memory for passages that match your question and hands over up to three. It had never run: the search it needs is made after the chat starts, and the chat only looked once. A switch in AI Settings turns it off. 22 checks in the hidden app; took 25 min.</p></li>
         <li class="item"><h3>Browser: tabs by number, and links opened behind</h3><p class="note">Ctrl+1 to Ctrl+8 go to that tab and Ctrl+9 to the last, also while a page has the keyboard. A middle click or Ctrl+click on a link opens it in a tab behind the one you are reading. The Browser's big check was first brought up to the one-tab Browser: 131 of 145 pass. Took 1 h.</p></li>
         <li class="item"><h3>Browser: pin a tab</h3><p class="note">Right-click a tab and choose Pin Tab: it goes to the left as its icon alone, stays there after a restart, and Close Other Tabs leaves it. Unpin Tab gives it back its words and its Close. 8 checks in the hidden app; took 40 min against the 1 to 1.5 h guessed. Built on how Chrome, Edge and Firefox do it, from knowledge: their help pages cannot be read from the cloud.</p></li>
@@ -203,12 +204,15 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'You get: one measure of progress across study tools, on the scale you picked on 24 Dec.' },
-  { id: 'home-pictures-guide', t: 'Home: a PDF shown by its first page; the AI User Guide back in Help', time: '1.5 to 2 h', note: 'You get: a PDF on Home looks like itself. The guide needs a read-only document tab first: opened as a file it asks to add the app folder to your workspace, so it was taken out.' },
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
   { id: 'practice-surfaces', t: 'Practice: the question beside the sheet, and exam conditions', time: '4 to 6 h', note: 'Waits on your answer above.' },
+  { id: 'study-xp-rest', t: 'Study XP, the rest: Worksheets\' own level folded into it, XP for discussions', time: '3 to 4 h', note: 'You get: one level instead of two. The first piece is built: the level shows on Study\'s Home.' },
 ];
 const DECISIONS = [
+  { id: 'browser-new-window', t: 'Browser: should a link be able to open in a window of its own?', why: 'The Browser now passes 142 of its 145 checks against a normal browser. The three left are all one thing: Open Link in New Window, Open Link in Private Window, and Shift+click. Parallx is one window. A page can already leave it for a window of its own when a video goes full screen (Separate Window), so a link opened that way is possible: a bare window holding one page, with no tabs of its own. If you never want it, the three checks are changed to say so and the Browser is at 145 of 145.', opts: [
+    ['never', 'Never: Parallx stays one window', true],
+    ['build', 'Build it: a link can open in a window of its own', false],
+  ] },
   { id: 'practice-two', t: 'Two things for working problems in Worksheets: do you still want them?', why: 'Your note of 24 Dec said the last question was confusing, and it was. This replaces it. Nothing moves: Worksheets stays one tool. What is left of what you picked in November is two things, neither built. One: the question shown in a panel beside the sheet, instead of typed into the sheet\'s top cells, so the whole grid is yours to work in. Two: exam conditions for a timed quiz, so that while the clock runs there are no rating buttons and no Reveal Solution, as in the real exam, and they come back when you complete it. The first needs a drawing for you to pick from. The second needs no new look and could be built at once.', opts: [
     ['both', 'Both: build exam conditions now, and draw the panel for me to pick', true],
     ['exam-only', 'Only exam conditions; leave the question in the cells', false],

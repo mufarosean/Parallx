@@ -170,7 +170,12 @@ async function launch() {
   await page.evaluate(async () => { await window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).setEnablement('parallx.browser', true); });
   await page.waitForFunction(() => [...window.__parallx_workbench__._services.get({ id: 'ICommandService' }).getCommands().keys()].includes('browser.openUrl'), null, { timeout: 30000 });
   await sleep(1500);
-  mainZoom = await app.evaluate(({ webContents }, id) => webContents.fromId(id).getZoomFactor(), mainWcId);
+  // Playwright's handle on the main process is sometimes replaced just after a tool is turned on, and a call
+  // made at that moment is refused ("Execution context was destroyed"); the same call a moment later is answered.
+  for (let i = 0; ; i++) {
+    try { mainZoom = await app.evaluate(({ webContents }, id) => webContents.fromId(id).getZoomFactor(), mainWcId); break; }
+    catch (e) { if (i >= 5 || !/context was destroyed/i.test(String(e))) throw e; await sleep(1000); }
+  }
 }
 const run = (id, ...args) => page.evaluate(({ id, args }) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(id, ...args), { id, args });
 const views = () => within(10000, 'view list', page.evaluate(() => window.parallxElectron.browser.view('list', null)));
@@ -551,7 +556,8 @@ try {
         await sleep(1000);
         const off = await viewInfo(vid.webContentsId);
         check('2. while In the Pane, switching to the note tab in that group takes the page off the screen', !onScreen(off) || !overlap(off.bounds, P, 10), off);
-        const siteTab = await tabIn(centre(P), 'video page|127\\.0\\.0\\.1');
+        // The Browser is one editor tab holding its pages: the way back from the note is that tab, named Browser.
+        const siteTab = await tabIn(centre(P), '^browser\\b|video page|127\\.0\\.0\\.1');
         if (siteTab) { await clickAt(mainId, siteTab.x + siteTab.width / 2, siteTab.y + siteTab.height / 2); await sleep(1200); }
       } else skip('2. switching tabs while In the Pane', 'no note.md tab found in the site\'s group');
     } else check('2. while In the Pane, switching to the note tab in that group takes the page off the screen', false, 'In the Pane was never reached');

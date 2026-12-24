@@ -1638,7 +1638,9 @@ try {
     if (!ctl || ctl.spellcheckEnabled !== true) skip('spellcheck is on in page text fields', `a control window with spellcheck on also reports no spellcheck here (${short(ctl)}; dictionary events ${short(await P('P.spell'))}): no dictionary in this environment`);
     else put('spellcheck is on in page text fields', !!mine && mine.spellcheckEnabled === true, { pageView: mine, control: ctl });
   });
-  await step('Passwords', ['after a sign-in form, the browser offers to save the password', 'on the next visit it fills the saved sign-in', 'saving a password on a real site'], 50000, async (put, skip) => {
+  // His decision (the work board, browser-passwords: no): the Browser keeps no passwords. What is checked is that
+  // it keeps to that: nothing offered after a sign-in, nothing filled in on the next visit.
+  await step('Passwords', ['after a sign-in form, the browser does not offer to save the password (his decision)', 'on the next visit nothing is filled in (his decision)', 'saving a password on a real site'], 50000, async (put, skip) => {
     await closeEditors(() => true);
     const t = await openPage(`${A}/login`);
     await clickEl(t.wcId, '#u'); await typeText(t.wcId, 'probe-user');
@@ -1648,17 +1650,22 @@ try {
     await waitLoaded(t.wcId, '/welcome', 6000); await sleep(2500);
     const offered = await page.evaluate(() => { const re = /(save|remember).{0,30}password|password.{0,30}(save|remember)/i; const msgs = (window.__parallx_workbench__._services.get({ id: 'INotificationService' })?.history ?? []).map((n) => n.message); const onScreen = [...document.querySelectorAll('body *')].some((el) => el.offsetParent !== null && el.children.length === 0 && re.test(el.textContent || '')); return { messages: msgs.filter((m) => re.test(m)), onScreen }; });
     await shot('after-sign-in');
-    put('after a sign-in form, the browser offers to save the password', offered.messages.length > 0 || offered.onScreen, offered);
+    put('after a sign-in form, the browser does not offer to save the password (his decision)', offered.messages.length === 0 && !offered.onScreen, offered);
     const t2 = await openPage(`${A}/login`);
     await sleep(2000);
     const filled = await js(t2.wcId, 'JSON.stringify({ u: document.querySelector("#u").value, p: document.querySelector("#p").value.length })');
-    put('on the next visit it fills the saved sign-in', JSON.parse(filled).u === 'probe-user', { fields: filled, offeredBefore: offered.messages.length > 0 || offered.onScreen });
+    put('on the next visit nothing is filled in (his decision)', JSON.parse(filled).u === '' && JSON.parse(filled).p === 0, { fields: filled });
     skip('saving a password on a real site', 'needs a real site and the internet; the local sign-in form above stands in');
   });
   await closeEditors(() => true);
 
   // ═══ Fullscreen and media ═══
   await step('Fullscreen', ['a page can go full screen', 'Esc leaves page full screen'], 40000, async (put) => {
+    // A request for full screen is first asked where it should go (a menu over the page; browser-fullscreen-acceptance.mjs
+    // covers it and each choice). Here the setting says In the Pane, so the request goes there with no question.
+    const fsSetting = (value) => page.evaluate(async (value) => { await window.__parallx_workbench__._services.get({ id: 'IConfigurationService' }).getConfiguration('browser').update('fullScreen', value); }, value);
+    await fsSetting('pane');
+    await sleep(400);
     const t = await openPage(`${A}/fullscreen`);
     await clickEl(t.wcId, '#fs');
     const on = await waitFor(async () => (await js(t.wcId, '!!document.fullscreenElement')) === true, 4000);
@@ -1668,6 +1675,7 @@ try {
     const off = await waitFor(async () => (await js(t.wcId, '!!document.fullscreenElement')) === false, 3000);
     put('Esc leaves page full screen', !!on && !!off, { leftFullscreen: !!off });
     await js(t.wcId, 'document.fullscreenElement && document.exitFullscreen().catch(() => {}); true').catch(() => {});
+    await fsSetting('ask');
   });
   await step('Media', ['picture-in-picture'], 5000, async (_put, skip) => { skip('picture-in-picture', 'opens a separate always-on-top window from the OS compositor; not observable under a virtual display here'); });
 } catch (err) {
