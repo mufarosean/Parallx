@@ -179,3 +179,10 @@ mockups".
 - Waiting on his two letters (`sidebar-start`, `sidebar-sections`). Then:
   one rule in the core sidebar, each built-in brought to it, then each
   extension, each checked in the app.
+
+**His verdict on the five drawings, 2026-12-24:** "all given options are
+dog shit. Cannot move forward with any of them." All five withdrawn; the
+two decisions are off the board. What they had in common, as Claude reads
+it: they moved the left edge by 4 to 16 px and drew lines or boxes round
+what is there, and left the sidebar's make-up as it is. Asked him what
+was wrong before drawing again.
