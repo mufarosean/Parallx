@@ -881,3 +881,48 @@ drawing. Commit `1ff1e0ea`.
 - Not built: putting the cells into a page that already exists (the page
   is always a new one; the block can then be cut and pasted); the rest of
   `sheet-range-more` (a cell's value in a sentence, editing in place).
+
+**A cell's value inside a sentence: Sheet Value (2026-12-24).** Second
+step of `sheet-range-more`; his pick 3C of the drawings of 2026-11-15.
+Commits `7a49db5d`, `74f68b55`.
+
+- What is there. In a line of a page, type /sheet value: he is asked for
+  the sheet file, then the cell (E7, or Budget!E7; the cell selected in
+  that sheet's tab is offered), and the value goes into the sentence as the
+  sheet shows it, with the cell it comes from beside it in small. It
+  follows the sheet within a few seconds. A double-click opens the sheet
+  at the cell. The page keeps the file, the sheet and the cell, never the
+  number. A file gone, a sheet not there or an empty cell is said in place.
+- New in the core, for any tool: `api.canvas.registerInline`, a piece a
+  tool puts inside a line. Pages hold it as one generic node (`toolInline`:
+  which piece, its settings, the tool's name); the tool draws it, asks what
+  it shows, and says what readers see. It is in the / menu beside the
+  tool's blocks while the tool runs; turned off, the piece names its tool
+  and how to see it, and comes back as it was. Search, the index, export
+  and the AI's read of a page get the tool's line for it (for a Sheet
+  Value: the value when it was drawn this session, and where it is from).
+- How it was checked. `sheet-range-block-probe.mjs`, now 24 checks on the
+  real app, hidden: the / menu, the questions, the sentence, what the page
+  stores, undo and redo all the way, the sheet changed, Worksheets off and
+  on. Unit tests: `canvasInlines.test.ts` (7), `sheetRange.test.ts` (18).
+  One `correctness-reviewer`: undo reopened the question and trapped the
+  history (the piece was put in empty and then asked; now he is asked
+  first and it goes in whole); a bar in a piece's settings lost it in a
+  table cell of exported markdown; both fixed, with the smaller ones (a
+  block and a piece sharing an id, re-reads on every redraw, a missing
+  file looked for on every look).
+- Known and left: when the AI rewrites a sentence that holds a Sheet Value
+  (its edit-block tool), the piece becomes plain text: the AI reads it as
+  text and writes text back. A page not drawn this session reads to search
+  and the AI as "(Budget!E7, file)" without the number. A sheet name with
+  an apostrophe or an exclamation mark cannot be typed as Sheet!Cell. The
+  cell is changed by putting the piece in again. "Type =" as in the
+  drawing is not a trigger of its own: = is one of the names the / menu
+  finds it by.
+- Page probes run for this: `markdown-page-probe` 10 of 10,
+  `database-title-width-probe` 7 of 7. `column-lists-probe` fails 10
+  checks, the same on `c4f81989` before this step (the sidebar's lists of
+  Planner, Flashcards, Study): on the work board as `column-lists-probe`.
+  `open-as-page-probe` needs the document reader set up on his machine:
+  moved to his machine's list in `tests/probes/areas.json`, with that
+  reason.

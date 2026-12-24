@@ -34,6 +34,7 @@
     "^enhance-": "needs his graphics card",
     "^generate-tab-": "needs his graphics card",
     "^read-anything-": "needs the reader's model on his machine",
+    "^open-as-page-": "needs the document reader set up on his machine (Set Up Document Reader)",
     "^menus-probe": "needs a photo from his own data folder (data/dashboard-assets)"
   }
 }
