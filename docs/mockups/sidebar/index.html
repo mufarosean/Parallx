@@ -1,4 +1,4 @@
-<title>The sidebar: alignment and sections</title>
+<title>The sidebar: alignment in every tool</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -206,29 +206,15 @@ ul.plain { margin: 0; padding-left: 18px; color: var(--sec); display: flex; flex
 </style>
 
 <main class="page">
-  <header class="stack"><span class="kicker">Parallx · mock-ups · second set · 24 December 2026</span>
-    <h1>The sidebar, thought through again</h1>
-    <p class="lede">The first five are gone. This set starts from what is wrong in the sidebar and from research on how people see groups. No boxes, no bands, no lines.</p></header>
-  <section class="decision"><header><span class="kicker">What is wrong today</span><h2>Canvas: today, then the new idea, dark and light</h2>
-    <p>The left edge moves at almost every row: Find at 8 px, Recent's pages at 15, Pages at 12, the tool list at 16. Across all twelve tools there are fourteen different edges. Section names are smaller and greyer than the rows under them, so the eye passes the place where a section starts. And nothing marks an end.</p></header>
-    <div class="scroller"><img src="compare.png" alt="Canvas sidebar today, and redrawn in dark and light" style="width:728px;max-width:none;display:block;border-radius:10px"></div>
-    <p>Today's picture has six tabs open and the drawing two, so part of the extra room is that. With six open, Canvas would start about 110 px lower.</p></section>
-  <section class="decision"><header><span class="kicker">In both ideas</span><h2>One rule for every edge</h2>
-    <p>A child starts exactly under its parent's name. The icon of a row stands where the name above it begins, at every level, in every tool. Find is a row like the others: its icon with the icons, its words with the names. That is a 22 px step instead of today's 0 to 16.</p></header></section>
-  <section class="decision"><header><span class="kicker">Choice</span><h2>How a section says where it starts and ends</h2></header>
-    <div class="stack-lg">
-    <div class="opt"><div class="opt-head"><span class="tag">A</span><h3>A section reads like a table: a title, its rows, a last line</h3><span class="pick">Claude's pick</span></div><div class="scroller"><img src="A.png" alt="Idea A in Canvas, Explorer, Planner and Study" style="width:976px;max-width:none;display:block;border-radius:10px"></div>
-      <div class="opt-notes"><div><b>You get.</b> The start is a title in the app's own title face, the only thing at the outer edge. The end is the section's last line: what it adds up to, and what you do when you are done with it (Close All, Trash). The end carries information, so it is not decoration. A long list scrolls between the two; both stay in view.</div>
-      <div><b>It costs.</b> About 45 px a section, for the last line and the space after it. Each tool has to say what its last line is; one with nothing useful to say shows none.</div></div></div>
-    <div class="opt"><div class="opt-head"><span class="tag">B</span><h3>The tool opens where it stands</h3></div><div class="scroller"><img src="B.png" alt="Idea B in Canvas, Explorer, Planner and Study" style="width:976px;max-width:none;display:block;border-radius:10px"></div>
-      <div class="opt-notes"><div><b>You get.</b> No second heading repeating the tool's name. What belongs to Canvas is indented under Canvas; where the edge steps back out, it has ended. Indentation does all the work.</div>
-      <div><b>It costs.</b> The tools below move when you switch, so Planner is not always in the same place. It also undoes your order of 26 November (tools, then Open, then the tool), and a tool's list could no longer be dragged out as a section of its own.</div></div></div>
-    </div></section>
-  <section class="stack-lg"><div class="stack"><h2>What this rests on</h2><ul class="plain">
-    <li>Headings must "look more important, and [be] more visible, than normal text" (Nielsen Norman Group, F-shaped pattern).</li>
-    <li>"Using whitespace alone to create clear groupings reduces the visual complexity of a design", and borders "can result in busy, cluttered designs" (the same group, common region).</li>
-    <li>Closeness "can overpower competing visual cues such as similarity of color or shape" (the same group, proximity). So the gap between sections is several times the gap between rows.</li>
-    <li>The last line with a total, and the rule for edges, are Claude's own ideas. No source was found for them, or for how many pixels to indent.</li>
-    <li>Not reachable from here: the perception studies themselves, Apple's sidebar page, the W3C on headings.</li></ul></div>
-    <div class="stack"><h2>How these were made</h2><p>Drawn in the running app, in its own fonts, colours and icons; the rows are made up. Four tools of twelve are shown.</p></div></section>
+  <header class="stack"><span class="kicker">Parallx · the sidebar · 24 December 2026</span>
+    <h1>Alignment fixed, in every tool</h1>
+    <p class="lede">Each pair is the real sidebar of one tool: today on the left, with one rule applied on the right. The rule: a label starts at one edge (16 px), the content under it starts at a second edge (32 px), and those two edges are the same in every tool. Open and its tabs follow it too. Each picture starts at Open; the tool list above it is unchanged.</p></header>
+  <section class="decision"><header><h2>Explorer, Canvas, Dashboard, Planner</h2></header><div class="scroller"><img src="p1.png" alt="Explorer, Canvas, Dashboard and Planner, each today and aligned" style="width:1956px;max-width:none;display:block;border-radius:10px"></div></section>
+  <section class="decision"><header><h2>Worksheets, Browser, Budget, Concept Lab</h2></header><div class="scroller"><img src="p2.png" alt="Worksheets, Browser, Budget and Concept Lab, each today and aligned" style="width:1956px;max-width:none;display:block;border-radius:10px"></div></section>
+  <section class="decision"><header><h2>Creations AI, Flashcards, Atelier, Study</h2></header><div class="scroller"><img src="p3.png" alt="Creations AI, Flashcards, Atelier and Study, each today and aligned" style="width:1956px;max-width:none;display:block;border-radius:10px"></div></section>
+  <section class="stack-lg"><div class="stack"><h2>What to know</h2><ul class="plain">
+    <li>These are the tools' real rows, moved by one script; nothing is redrawn. Most tools are empty in this test workspace, so their lists are short.</li>
+    <li>Rough spots the script left, to be done properly when built: Creations AI's search box runs to the right edge, Study's labels sit 4 px off and its gaps are too tall, and trees keep each tool's own step per level.</li>
+    <li>Sections: the tool's name is brighter, labels are one size and weight, and there is more space above each label. Canvas's Find row loses its band. Nothing else was added to mark where a section starts or ends.</li>
+    <li>Dark theme only.</li></ul></div></section>
 </main>

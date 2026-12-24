@@ -218,3 +218,16 @@ app. Why the fuck are you wasting my time." Second set rejected. Both
 sets were tidy rearrangements of plain lists, chosen because they could
 be defended, not because they were good. No third set is to be drawn
 without his direction.
+
+**The issue in his words, 2026-12-24:** "You have to show me what it will
+look like when alignment is fixed. That is why we did mockups. That is
+also why I asked for you to look at every tool that uses sidebar. It has
+to be aesthetically pleasing and easy to read. Currently there are two
+problems. Not being able to tell sections apart and there not being any
+sort of indentation to signify content versus labels."
+
+- Shown the same day, same link: all twelve tools' real sidebars, each
+  today and with one rule applied by a script to the real rows: labels at
+  16 px, content at 32 px, the same in every tool and in Open
+  (`docs/mockups/sidebar/p1.png` to `p3.png`). Rough spots named on the
+  page. For sections, only label weight and the space above a label.
