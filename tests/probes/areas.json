@@ -25,6 +25,8 @@
   "helpers": ["^audit-seed", "^embedding-stand-in", "^scene\\.mjs$", "-seed\\.cjs$", "-verify\\.cjs$", "^scan-pages", "\\.py$", "\\.json$"],
   "hisMachine": {
     "-model-": "needs his language model",
+    "^worksheet-quiz-flow-probe": "needs his own workspace: it copies the Exam 7 database from his machine",
+    "^worksheet-import-probe": "needs his own workbook, given as a path on his machine",
     "^browser-model-benchmark": "needs his language model",
     "^memory-index-recall-check": "needs his language model",
     "^mini-app-webgpu-check": "needs his graphics card",

@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: the Browser's downloads batch and the first piece of Study XP are built; Home's PDF pictures are next</p>
+    <p class="stamp">Updated 24 Dec 2026: exam conditions now hold in every quiz, to your note; the Browser's downloads and the first piece of Study XP are built; Home's PDF pictures are next</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -109,7 +109,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Three questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -126,6 +126,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <p class="note" style="margin-bottom:10px">To overrule one, comment on it or tell Claude.</p>
     <div class="three">
       <ul>
+        <li class="item"><h3>Exam conditions for every problem in a quiz</h3><p class="note">Your note, 24 Dec: "We should keep exam conditions for all problems, why complicate??" Built: one rule, no setting. The panel beside the sheet is dropped unless you ask for it.</p></li>
         <li class="item"><h3>The Browser does not save passwords</h3><p class="note">Your pick, 24 Dec.</p></li>
         <li class="item"><h3>XP on Worksheets' scale, extended to Study</h3><p class="note">Your pick, 24 Dec: 10 a problem worked, 10 a question turned from wrong to right, 2 a card kept, 25 for a day at your floor or more; 300 a level.</p></li>
         <li class="item"><h3>Memory handed to each answer by meaning: on, for you to try</h3><p class="note">Your pick, 24 Dec. Built. It is a switch in AI Settings, under Agent ("memory.autoRecall"): turn it off if answers get worse.</p></li>
@@ -170,6 +171,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Worksheets: exam conditions in every quiz</h3><p class="note">While a quiz is open, a problem has no Reveal Solution and no rating, and says "Solution and rating after Complete Quiz". Complete Quiz brings both back to every problem in it. A problem opened on its own from the bank is as before. This changes how a day's quiz goes: work them all, complete, then check and rate. 10 checks in the hidden app. Took 50 min.</p></li>
         <li class="item"><h3>Browser: downloads you can steer, Ctrl+J, ask where to save, mute a tab</h3><p class="note">A download can be paused, resumed, cancelled and tried again from the list; Ctrl+J opens it; a setting asks where to save each one; a tab's menu has Mute Tab. The list no longer empties at every step of a download. Page full screen was checked again and works (its probe was stale): 37 of 37. Against a normal browser: 142 of 145. Took 2 h 10 min against 2 to 3 h.</p></li>
         <li class="item"><h3>Study XP, first piece: your level on Study's Home</h3><p class="note">"So far" has a row with your level, the XP, how far to the next level, and what earned it in words. 10 a problem, 10 a question turned from wrong to right, 2 a card kept, 25 a study day whose hours were done; 300 a level. Worked out from the record each time; a rest day or a missed day costs nothing. 6 checks in the hidden app. Took 1 h 10 min.</p></li>
         <li class="item"><h3>Memory handed to each answer, found by meaning</h3><p class="note">Before each answer the app now looks through the AI's memory for passages that match your question and hands over up to three. It had never run: the search it needs is made after the chat starts, and the chat only looked once. A switch in AI Settings turns it off. 22 checks in the hidden app; took 25 min.</p></li>
@@ -205,18 +207,12 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 <script>
 const QUEUE = [
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
-  { id: 'practice-surfaces', t: 'Practice: the question beside the sheet, and exam conditions', time: '4 to 6 h', note: 'Waits on your answer above.' },
   { id: 'study-xp-rest', t: 'Study XP, the rest: Worksheets\' own level folded into it, XP for discussions', time: '3 to 4 h', note: 'You get: one level instead of two. The first piece is built: the level shows on Study\'s Home.' },
 ];
 const DECISIONS = [
   { id: 'browser-new-window', t: 'Browser: should a link be able to open in a window of its own?', why: 'The Browser now passes 142 of its 145 checks against a normal browser. The three left are all one thing: Open Link in New Window, Open Link in Private Window, and Shift+click. Parallx is one window. A page can already leave it for a window of its own when a video goes full screen (Separate Window), so a link opened that way is possible: a bare window holding one page, with no tabs of its own. If you never want it, the three checks are changed to say so and the Browser is at 145 of 145.', opts: [
     ['never', 'Never: Parallx stays one window', true],
     ['build', 'Build it: a link can open in a window of its own', false],
-  ] },
-  { id: 'practice-two', t: 'Two things for working problems in Worksheets: do you still want them?', why: 'Your note of 24 Dec said the last question was confusing, and it was. This replaces it. Nothing moves: Worksheets stays one tool. What is left of what you picked in November is two things, neither built. One: the question shown in a panel beside the sheet, instead of typed into the sheet\'s top cells, so the whole grid is yours to work in. Two: exam conditions for a timed quiz, so that while the clock runs there are no rating buttons and no Reveal Solution, as in the real exam, and they come back when you complete it. The first needs a drawing for you to pick from. The second needs no new look and could be built at once.', opts: [
-    ['both', 'Both: build exam conditions now, and draw the panel for me to pick', true],
-    ['exam-only', 'Only exam conditions; leave the question in the cells', false],
-    ['neither', 'Neither: practice is fine as it is', false],
   ] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];

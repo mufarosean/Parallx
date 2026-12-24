@@ -15,6 +15,7 @@ import { createClockStatus } from '../../../ui/clockStatus.js';
 import { creditStudyTime } from '../workProvider.js';
 import { mountTagEditor } from './tagEditor.js';
 import { setAttemptAside, workForQuiz } from '../quizSheet.js';
+import { examConditionsChip, underExamConditions } from '../examConditions.js';
 import { fmtSeconds } from '../labels.js';
 import { openWorksheet, showMenu } from '../actions.js';
 import { reviewInChat } from '../chatReview.js';
@@ -211,7 +212,7 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
       }));
 
 
-      titleRow.appendChild(iconBtn('eye', 'Reveal Solution', { id: 'worksheet.sheet.reveal', primary: true, hint: 'Shows the worked solution.', onClick: () => void revealSolution() }));
+      titleRow.appendChild(item && underExamConditions(item.id) ? examConditionsChip() : iconBtn('eye', 'Reveal Solution', { id: 'worksheet.sheet.reveal', primary: true, hint: 'Shows the worked solution.', onClick: () => void revealSolution() }));
     } else {
       titleRow.appendChild(iconBtn('eye-off', 'Show My Work', { id: 'worksheet.sheet.showWork', hint: 'Back to your own sheet.', onClick: () => void showWorking() }));
     }
@@ -498,7 +499,8 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
           paintHeader();
         })();
       };
-      const rate = createSegmented(titleRow, {
+      const exam = underExamConditions(problem.id); // in an open quiz: no rating and no solution until it is completed
+      const rate = createSegmented(exam ? null : titleRow, {
         id: 'worksheet.sheet.rating',
         ariaLabel: 'Rate this problem',
         items: (['easy', 'medium', 'hard'] as const).map((g) => ({ value: g, label: ratingLabel(g) })),
@@ -511,7 +513,7 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
         const seg = (e.target as HTMLElement).closest<HTMLElement>('[data-value]');
         if (seg?.classList.contains('ui-segmented-control__segment--active') && seg.dataset.value === ownRating) rateWith(ownRating as 'easy' | 'medium' | 'hard');
       }, true);
-      titleRow.appendChild(el('span', 'ws-vdiv'));
+      titleRow.appendChild(exam ? examConditionsChip() : el('span', 'ws-vdiv'));
       titleRow.appendChild(starBtn(problem.id, starred, (on) => { starred = on; }, { id: 'worksheet.sheet.star' }));
       // The flag belongs to a quiz: shown only while this problem is in the running one.
       if (state.practice && state.practice.ids.includes(problem.id)) titleRow.appendChild(markBtn(state.practice, problem.id, undefined, { id: 'worksheet.sheet.mark' }));
@@ -523,7 +525,7 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
       noteBtn.classList.toggle('ws-note--on', !!problemNote);
       noteBtn.setAttribute('aria-pressed', problemNote ? 'true' : 'false');
       titleRow.appendChild(noteBtn);
-      if (problem.solutionCol >= 0 || problem.solutionRow >= 0) {
+      if (!exam && (problem.solutionCol >= 0 || problem.solutionRow >= 0)) {
         // Revealing changes the whole sheet, so it says so in words.
         createButton(titleRow, {
           id: 'worksheet.sheet.reveal',

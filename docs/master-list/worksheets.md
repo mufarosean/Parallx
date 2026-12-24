@@ -1020,3 +1020,21 @@ nothing moves. Asked again on the board in plain words (`practice-two`):
 the two things left of his November picks, the question in a panel beside
 the sheet and exam conditions for a timed quiz, and whether he still
 wants them.
+
+**His word on exam conditions, 2026-12-24 (the work board, `practice-two`,
+a note and no pick):** "We should keep exam conditions for all problems,
+why complicate??" Built to it the same day, as one rule with no setting
+and no timed mode:
+
+- A problem in a quiz that is still open is worked as in the exam: its
+  header has no Reveal Solution and no rating, and says where they went
+  ("Solution and rating after Complete Quiz"). Complete Quiz brings both
+  to every problem of the quiz, from its summary. A problem opened on
+  its own from the bank, with no quiz open that holds it, is as it was.
+- Where: `src/built-in/worksheet/examConditions.ts` (the rule and the
+  words), applied in `panes/sheetPane.ts` for both kinds of problem.
+- Taken from his note, his to overrule: "all problems" is read as every
+  quiz, timed or not. The question panel beside the sheet was not asked
+  for again and is not built; the decision is off the board.
+- Not closed: unhiding the solution's columns by hand in the grid still
+  shows them, and the workbook's own rating cell can still be typed in.

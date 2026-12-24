@@ -94,9 +94,11 @@ try {
   await close();
   { const d = new DatabaseSync(coreFile);
     try {
-      const sheet = (t) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: { 0: { 0: { v: t } }, 2: { 1: { v: 'Given the following information:' } } } } } });
+      const sheet = (t) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: { 0: { 0: { v: t } }, 2: { 1: { v: 'Given the following information:' }, 6: { v: 'Worked solution' } } } } } });
       const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, 'mack1994', 'rf', 'quant', 1, ?, 'Probe workbook')");
+      const withSolution = () => d.prepare('UPDATE ws_items SET solution_col = 6').run(); // each problem has a worked solution from column G, hidden until revealed
       for (let i = 1; i <= 4; i++) { const t = `RF Mack 1994 - ${i}`; ins.run(t, Date.now() - i * 86400000, sheet(t), t); }
+      withSolution();
     } finally { d.close(); } }
 
   // ── Launch 2: a quiz with a time limit, from New Quiz ──
@@ -152,6 +154,35 @@ try {
   await until(async () => sessions().length === 2, 15000);
   await sleep(2500);
   check('5.1 a quiz made with the field left empty has no clock and no row', sessions().length === 2 && clocks().length === 1 && !(await clock()), { sessions: sessions().length, clocks: clocks(), clock: await clock() });
+
+  // ── Exam conditions: every open quiz, timed or not ──
+  const header = () => page.evaluate(() => {
+    const seen = (sel) => Array.from(document.querySelectorAll(sel)).some((n) => n.getClientRects().length);
+    const h = Array.from(document.querySelectorAll('.ws-item__header')).find((n) => n.getClientRects().length);
+    return h ? { rating: seen('[data-px-id="worksheet.sheet.rating"]'), reveal: seen('[data-px-id="worksheet.sheet.reveal"]'), words: (h.innerText || '').replace(/\s+/g, ' ') } : null;
+  });
+  const press = async (id) => { const b = must(await until(() => at(id), 15000), id); await page.mouse.click(b.x, b.y); };
+  const pressWords = async (words, within = 'body') => {
+    const b = must(await until(() => page.evaluate(({ words, within }) => { const n = Array.from(document.querySelectorAll(`${within} button`)).find((x) => x.getClientRects().length && (x.textContent || '').trim() === words); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, { words, within }), 15000), `the button ${words}`);
+    await page.mouse.click(b.x, b.y);
+  };
+  const open = must(await until(async () => { const h = await header(); return h && /RF Mack 1994/.test(h.words) ? h : null; }, 20000), 'a problem of the open quiz on screen');
+  await shot('4-exam-conditions');
+  check('6.1 in an open quiz with no time limit, the problem offers no rating and no Reveal Solution, and says when they come', !open.rating && !open.reveal && open.words.includes('Solution and rating after Complete Quiz'), open);
+  await press('worksheet.quiz.overview');
+  await press('worksheet.quiz.summary');
+  await pressWords('Complete Quiz…');
+  await pressWords('Complete Anyway');
+  must(await until(() => page.evaluate(() => /completed /.test(document.body.innerText || '') && Array.from(document.querySelectorAll('button')).some((b) => b.getClientRects().length && (b.textContent || '').trim() === 'Reopen Quiz')), 15000), 'the quiz completed, on its summary');
+  const row = must(await page.evaluate(() => { const n = Array.from(document.querySelectorAll('.ws-list__row')).find((x) => x.getClientRects().length); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), 'a problem on the summary');
+  await page.mouse.click(row.x, row.y);
+  const after = must(await until(async () => { const h = await header(); return h && /RF Mack 1994/.test(h.words) && (h.rating || h.reveal) ? h : null; }, 20000), 'the problem of the completed quiz, with its controls');
+  await sleep(600);
+  await shot('5-after-complete');
+  check('6.2 once the quiz is completed, the same problem offers its rating and Reveal Solution', after.rating && after.reveal && !after.words.includes('after Complete Quiz'), after);
+  await press('worksheet.sheet.reveal');
+  const shown = await until(async () => { const h = await header(); return h && /Hide Solution/.test(h.words) ? h : null; }, 10000);
+  check('6.3 Reveal Solution then shows the solution (the button becomes Hide Solution)', !!shown, await header());
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
   problems.push('the probe stopped');
