@@ -3368,3 +3368,9 @@ rate, so making the two levels one changes money he pays himself. Put to
 him on the work board (`study-xp-one-level`: keep both, Study's only, or
 Worksheets' only). XP for discussions is not built either: his scale
 gives it no rate.
+
+**His pick, 2026-12-24 (`study-xp-one-level`): keep both levels.**
+Worksheets' level and Cash Out stay as they are; Study's level on Home is
+the one across tools. Nothing to build; the rest of item E's fold is
+closed by this pick. XP for discussions stays unbuilt (no rate in his
+scale).

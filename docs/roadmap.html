@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: the Canvas new page is built to your picks; the Browser passes 145 of 145; the queue now waits on your two answers</p>
+    <p class="stamp">Updated 24 Dec 2026: both XP levels stay, as you picked; the queue is empty; your exam plan's dates are the one open question</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -101,12 +101,12 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h2>Now</h2>
       <div class="now-card">
         <div class="row"><h3>Nothing is being built: the queue waits on you</h3><span class="chip now">yours</span></div>
-        <p class="note">Everything that could be built without an answer is built. The one item left, the rest of Study XP, changes what Cash Out pays, so it waits on your answer below. Add or move an item and Claude takes it.</p>
+        <p class="note">Everything that could be built without an answer is built. The queue is empty. Add an item and Claude takes it.</p>
         <div class="steps"></div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">One question is left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -123,6 +123,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <p class="note" style="margin-bottom:10px">To overrule one, comment on it or tell Claude.</p>
     <div class="three">
       <ul>
+        <li class="item"><h3>XP: both levels stay</h3><p class="note">Your pick, 24 Dec. Worksheets' level and Cash Out are untouched; Study's level is the one across tools. Nothing to build.</p></li>
         <li class="item"><h3>Canvas new page: 1A and 2A</h3><p class="note">Your word, 24 Dec: "your picks". Built.</p></li>
         <li class="item"><h3>Parallx stays one window</h3><p class="note">Your pick, 24 Dec. A link never opens in a window of its own; the Browser's three checks now say so.</p></li>
         <li class="item"><h3>Canvas: you meant both menus and the sidebar's first state</h3><p class="note">Your pick, 24 Dec. Drawings are made; two choices above.</p></li>
@@ -209,14 +210,8 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'study-xp-rest', t: 'Study XP, the rest: one level instead of two', time: '2 to 3 h', note: 'Waits on your answer above: it changes what Cash Out pays.' },
 ];
 const DECISIONS = [
-  { id: 'study-xp-one-level', t: 'XP: one level or two, and which one pays Cash Out?', why: 'There are two levels now. Worksheets\' Dashboard has its own: 10 a problem, 5 more for an Easy, 50 for a full day, plus reward bonuses, and Cash Out turns that XP into money at your rate. Study\'s Home has the new one, on the scale you picked (10, 10, 2, 25), across tools. They will not show the same number. Making them one changes what Cash Out pays, which is your money, so Claude has not touched it.', opts: [
-    ['both', 'Keep both: Worksheets\' level and Cash Out stay as they are; Study\'s is the one across tools', true],
-    ['study', 'One level, Study\'s: Worksheets shows it and Cash Out pays on it from that day on', false],
-    ['worksheets', 'One level, Worksheets\': take the level row off Study\'s Home', false],
-  ] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];
 
