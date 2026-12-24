@@ -85,26 +85,27 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 23 Dec 2026: a piece of a sheet now lives in a page, and your study plan can be changed from chat; Study's older checks are next</p>
+    <p class="stamp">Updated 24 Dec 2026: Study's six older checks pass again; a piece of a sheet lives in a page; your study plan can be changed from chat</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>112 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>345 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>136 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>30.7 M</b><span class="meta">tokens, billed at a fraction</span></div>
-    <div><span class="meta">Leaks found</span><b>1</b><span class="meta">the report of Study's older probes ran 500 characters over its budget; they are an item in the queue</span></div>
+    <div><span class="meta">Session so far</span><b>224 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>465 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>196 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>82.7 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Leaks found</span><b>1</b><span class="meta">the probe runner's report of the six failing checks ran over its budget; they pass now, so it prints a line each</span></div>
   </div>
 
   <div class="board">
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Six of Study's older checks fail</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: nothing new to see; checks you can trust again. Each is either the app's fault or a check gone stale. Move another item to the top of the queue and Claude takes that instead.</p>
+        <div class="row"><h3>Sheet Range: edit in place, pick the cells in the sheet, a cell's value in a sentence</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: the rest of your pick of 15 Nov for a sheet in a page. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>Tell the app's faults from the stale checks, one by one</span><span class="time">about 1 h</span></div>
-          <div class="step"><span class="dot"></span><span>Fix each where it is wrong</span><span class="time">1 to 2 h</span></div>
+          <div class="step"><span class="dot next"></span><span>Choose the range by selecting cells in the sheet</span><span class="time">1 to 1.5 h</span></div>
+          <div class="step"><span class="dot"></span><span>A cell's value inside a sentence</span><span class="time">1.5 to 2 h</span></div>
+          <div class="step"><span class="dot"></span><span>Enter makes the range the live sheet where it stands</span><span class="time">2 to 3 h</span></div>
         </div>
         
       </div>
@@ -165,6 +166,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Study's six older checks pass again</h3><p class="note">Five were the checks' own faults: a seed that New Plan's later rules outgrew, a check that clicked Monday's event for tomorrow's, one that needed another's output, one that read git history the cloud lacks, one whose mouse wheel reached the app too late. One change in the app on the way: a study day opened from the calendar shows that day even when Plan was already open on it. No check was made easier. 188 checks across the six, all passing; took 2 h 10 min against the 2 to 3 h guessed.</p></li>
         <li class="item"><h3>A live piece of a sheet inside a page</h3><p class="note">In a page, type /sheet range and choose a sheet: its cells are drawn in the page as the sheet shows them, under a strip naming the file, the sheet and the range. Change the sheet and the page follows within a few seconds; the page keeps no copy of the numbers. Open Sheet, Enter or a double-click opens the sheet there. Built to your pick of 15 Nov. 14 checks in the hidden app; took 50 min against the 3 to 4 h guessed. Not built yet: editing in place, picking cells in the sheet, a value inside a sentence (in the queue).</p></li>
         <li class="item"><h3>Your study plan, read and changed from chat</h3><p class="note">Ask the chat what is on your plan, to replan, to move a day's work to another day, to take time off, to change a day's hours or the exam date, or describe a new plan and New Plan opens filled in. The chat never changes the plan itself: each change opens in Study showing what would move, and happens when you press its button; Undo is offered after. 31 checks in the hidden app; took about 1 h 15 min against the 2 h guessed. Not proved here: your model choosing the tool and the dates.</p></li>
         <li class="item"><h3>Home shows your day across tools</h3><p class="note">Your open Planner tasks, your quizzes and your Study subjects are on Home beside pages and files, and each can be pinned. A new workspace shows each tool's first step and Introduce This Workspace To The AI. Picked Up and Pinned are one switch; Turn On Tools has no ellipsis; times stay true while Home is in front. 76 and 15 checks in the hidden app; took 55 min against the 2.5 to 3 h guessed. Study's and Flashcards' parts were checked by unit test only: extensions are off in a test workspace.</p></li>
@@ -188,7 +190,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'sheet-range-more', t: 'Sheet Range: edit in place, pick the cells in the sheet, a cell\'s value in a sentence', time: '4 to 6 h', note: 'You get: Enter on the range makes it the live sheet where it stands; a range chosen by selecting cells; one number from a sheet inside a line of text. The rest of your pick of 15 Nov.' },
   { id: 'practice-surfaces', t: 'Practice: a home, a question panel and an exam surface', time: '6 to 8 h', note: 'You get: worked-problem practice that looks and runs like the exam. Three pieces.' },
   { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'You get: one measure of progress across study tools.' },
   { id: 'browser-pin', t: 'Browser: pin a tab', time: '1 to 1.5 h', note: 'You get: sites you keep open stay put.' },
