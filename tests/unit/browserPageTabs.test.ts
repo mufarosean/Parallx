@@ -2,7 +2,7 @@
 // editor tab, and its pages are an ordered list with one in front.
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error a plain JS module of the Browser extension
-import { createPageModel } from '../../ext/browser/page-tabs.js';
+import { createPageModel, pageTabMenu } from '../../ext/browser/page-tabs.js';
 
 function memento(initial?: unknown) {
   const data = new Map<string, unknown>();
@@ -67,5 +67,78 @@ describe('Browser page list', () => {
     m.add({ id: 'a' }); m.clear();
     expect(m.pages).toEqual([]);
     expect(m.active).toBeNull();
+  });
+
+  const ids = (m: { pages: { id: string }[] }) => m.pages.map((p) => p.id);
+
+  it('a pinned page goes to the left, after the other pinned ones; unpinned, it is the first of the rest', () => {
+    const m = createPageModel(memento());
+    for (const id of ['a', 'b', 'c', 'd']) m.add({ id });
+    m.pin('c', true);
+    expect(ids(m)).toEqual(['c', 'a', 'b', 'd']);
+    m.pin('d', true);
+    expect(ids(m)).toEqual(['c', 'd', 'a', 'b']);
+    expect(m.pinnedCount()).toBe(2);
+    m.pin('c', false);
+    expect(ids(m)).toEqual(['d', 'c', 'a', 'b']);
+    expect(m.get('c').pinned).toBe(false);
+    // Pinning what is pinned, or a page that is not there, changes nothing.
+    m.pin('d', true); m.pin('zz', true);
+    expect(ids(m)).toEqual(['d', 'c', 'a', 'b']);
+  });
+
+  it('a page moves only among its own kind, and a new page never lands among the pinned', () => {
+    const m = createPageModel(memento());
+    for (const id of ['a', 'b', 'c', 'd']) m.add({ id });
+    m.pin('a', true); m.pin('b', true);
+    m.move('c', 0);
+    expect(ids(m)).toEqual(['a', 'b', 'c', 'd']);
+    m.move('a', 3);
+    expect(ids(m)).toEqual(['b', 'a', 'c', 'd']);
+    m.move('d', 0);
+    expect(ids(m)).toEqual(['b', 'a', 'd', 'c']);
+    m.add({ id: 'e' }, { after: 'b' });
+    expect(ids(m)).toEqual(['b', 'a', 'e', 'd', 'c']);
+  });
+
+  it('pins are kept for the next start, pinned pages first; a private page is never pinned', () => {
+    const store = memento();
+    const m = createPageModel(store);
+    m.add({ id: 'a', title: 'A' }); m.add({ id: 'b', title: 'B' }); m.add({ id: 'p', title: 'P', private: true });
+    m.pin('b', true);
+    m.pin('p', true);
+    expect(m.get('p').pinned).toBe(false);
+    expect((store.data.get('browser.pageTabs') as { pages: unknown[] }).pages).toEqual([{ id: 'b', title: 'B', pinned: true }, { id: 'a', title: 'A' }]);
+    const again = createPageModel(memento(store.data.get('browser.pageTabs')));
+    expect(again.pages.map((p: { id: string; pinned: boolean }) => [p.id, p.pinned])).toEqual([['b', true], ['a', false]]);
+    // A list saved before pinning existed, or with a pinned page out of place, comes back in order.
+    const old = createPageModel(memento({ pages: [{ id: 'x', title: 'X' }, { id: 'y', title: 'Y', pinned: true }], active: 'x' }));
+    expect(ids(old)).toEqual(['y', 'x']);
+    expect(old.active).toBe('x');
+  });
+
+  it('the tab menu offers Pin Tab or Unpin Tab, and Close Other Tabs and Close Tabs to the Right leave pinned pages', () => {
+    const m = createPageModel(memento());
+    for (const id of ['a', 'b', 'c', 'd']) m.add({ id });
+    m.add({ id: 'p', private: true });
+    const closed: string[] = [];
+    const menu = (id: string) => pageTabMenu({ model: m, id, openTab: () => {}, urlOf: () => 'https://example.org/', reload: () => {}, copy: () => {}, close: (x: string) => { closed.push(x); }, reopen: () => {}, canReopen: () => false }) as { label?: string; disabled?: boolean; handler?: () => void }[];
+    const item = (id: string, label: string) => menu(id).find((i) => i.label === label)!;
+    expect(item('b', 'Pin Tab').disabled).toBe(false);
+    expect(item('p', 'Pin Tab').disabled).toBe(true);
+    item('b', 'Pin Tab').handler!();
+    expect(ids(m)).toEqual(['b', 'a', 'c', 'd', 'p']);
+    expect(item('b', 'Unpin Tab')).toBeTruthy();
+    // The pinned page is alone among the pinned: it cannot move; the first of the others cannot move left into them.
+    expect([item('b', 'Move Left').disabled, item('b', 'Move Right').disabled, item('a', 'Move Left').disabled, item('a', 'Move Right').disabled]).toEqual([true, true, true, false]);
+    item('c', 'Close Other Tabs').handler!();
+    expect(closed).toEqual(['a', 'd', 'p']);
+    closed.length = 0;
+    item('b', 'Close Tabs to the Right').handler!();
+    expect(closed).toEqual(['a', 'c', 'd', 'p']);
+    m.pin('a', true);
+    closed.length = 0;
+    item('b', 'Close Tabs to the Right').handler!();
+    expect(closed).toEqual(['c', 'd', 'p']);
   });
 });

@@ -39,6 +39,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `browser.openHistory` | History | browser | Browser |  |  |
 | `browser.openShields` | Blocked Trackers | browser | Browser |  |  |
 | `browser.openUrl` | Open Address | browser | Browser |  |  |
+| `browser.pinTab` | Pin or Unpin Tab | browser | Browser |  |  |
 | `browser.previousTab` | Previous Tab | browser | Browser |  |  |
 | `browser.print` | Print… | browser | Browser |  |  |
 | `browser.refreshLists` | Refresh Filter Lists | browser | Browser |  |  |

@@ -49,6 +49,7 @@
       { "id": "browser.closeTab", "title": "Close Tab", "category": "Browser" },
       { "id": "browser.nextTab", "title": "Next Tab", "category": "Browser" },
       { "id": "browser.previousTab", "title": "Previous Tab", "category": "Browser" },
+      { "id": "browser.pinTab", "title": "Pin or Unpin Tab", "category": "Browser" },
       { "id": "browser.moveTabLeft", "title": "Move Tab Left", "category": "Browser" },
       { "id": "browser.moveTabRight", "title": "Move Tab Right", "category": "Browser" },
       { "id": "browser.toggleBookmarksBar", "title": "Show or Hide Bookmarks Bar", "category": "Browser" },

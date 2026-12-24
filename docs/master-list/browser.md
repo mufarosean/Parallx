@@ -445,3 +445,32 @@ page, which was never moved.
     the row by mouse, pen or finger; Ctrl+Shift+PageUp/PageDown move the
     tab in front. Checked in the same probe (26 checks) and the keyboard
     audit (0). Still not done: dragging a page out to its own window.
+
+**Pin a tab (2026-12-24).** From the work board's queue ("sites you keep
+open stay put").
+
+- What is there. A tab's menu has Pin Tab (Unpin Tab on a pinned one); the
+  palette has Pin or Unpin Tab for the page in front. A pinned tab goes to
+  the left of the row, after any others pinned, drawn as its mark alone,
+  narrow, with no Close on it; its name is still its tip ("Pinned: …") and
+  what a screen reader is told ("…, pinned"). It keeps its place through a
+  restart. Close Other Tabs and Close Tabs to the Right leave pinned tabs;
+  Close on the tab's menu and Ctrl+W still close one. A tab moves only
+  among its own kind (Move Left and Right, and a drag); a page opened from
+  a pinned tab lands after the pinned ones. A private tab cannot be
+  pinned (it is never kept). Unpinned, it is the first of the others, with
+  its words and its Close again.
+- What it rests on: how Chrome, Edge and Firefox pin a tab (left of the
+  row, the site's mark alone, kept through a restart, spared by Close
+  Other Tabs). From knowledge of those browsers, not read today: their
+  help pages are not reachable from this cloud environment.
+- How it was checked. `tests/probes/browser-pin-tab-probe.mjs`, 8 checks on
+  the real app, hidden, on a site served from the machine: the menu's
+  item, the pinned tab's place, width, mark and name, Move Tab Right
+  refused, a restart, unpinning. `browserPageTabs.test.ts`, four more
+  (11). `browser-one-tab-probe` 25 of 25 after it. The row's commands
+  moved from `main.js` to `page-tabs.js` (`registerPageCommands`), since
+  `main.js` is over the size budget and may not grow.
+- Not built: a pinned tab that refuses to leave its site (links to other
+  sites opening in a new tab), as Firefox's does; the sound mark on a
+  pinned tab (hidden, the row has no room for it).

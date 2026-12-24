@@ -18,7 +18,8 @@ const STORE_KEY = 'browser.pageTabs';
 /**
  * The Browser's pages, in order, and which is in front. store is a Memento
  * (the tool's workspaceState): the list outlives the app; private pages are
- * never written to it.
+ * never written to it. A page may be pinned: pinned pages come first in the
+ * row and stay so after a restart; a private page cannot be pinned.
  */
 export function createPageModel(store) {
   let pages = [];
@@ -27,17 +28,21 @@ export function createPageModel(store) {
   try {
     const saved = store && store.get(STORE_KEY);
     if (saved && Array.isArray(saved.pages)) {
-      pages = saved.pages.filter((p) => p && typeof p.id === 'string').map((p) => ({ id: p.id, title: String(p.title || ''), private: false }));
+      pages = saved.pages.filter((p) => p && typeof p.id === 'string').map((p) => ({ id: p.id, title: String(p.title || ''), private: false, pinned: !!p.pinned }));
+      // Pinned pages first, each group in the order it had.
+      pages = [...pages.filter((p) => p.pinned), ...pages.filter((p) => !p.pinned)];
       active = pages.some((p) => p.id === saved.active) ? saved.active : (pages[0] ? pages[0].id : null);
     }
   } catch { /* a fresh list */ }
   const save = () => {
     if (!store) return;
     const kept = pages.filter((p) => !p.private);
-    try { void store.update(STORE_KEY, { pages: kept.map((p) => ({ id: p.id, title: p.title })), active: kept.some((p) => p.id === active) ? active : null }); } catch { /* not saved */ }
+    try { void store.update(STORE_KEY, { pages: kept.map((p) => ({ id: p.id, title: p.title, ...(p.pinned ? { pinned: true } : {}) })), active: kept.some((p) => p.id === active) ? active : null }); } catch { /* not saved */ }
   };
   const changed = (persist = true) => { if (persist) save(); for (const fn of [...listeners]) { try { fn(); } catch { /* ignore */ } } };
   const indexOf = (id) => pages.findIndex((p) => p.id === id);
+  /** How many pages are pinned: they are the first so many of the row. */
+  const pinnedCount = () => pages.filter((p) => p.pinned).length;
   return {
     get pages() { return pages; },
     get active() { return active; },
@@ -47,9 +52,10 @@ export function createPageModel(store) {
     /** Add a page at the end (or right after `after`) and, unless told not to, bring it to the front. */
     add(page, opts = {}) {
       if (indexOf(page.id) >= 0) { if (opts.activate !== false) this.activate(page.id); return; }
-      const p = { id: page.id, title: page.title || 'New Tab', private: !!page.private };
+      const p = { id: page.id, title: page.title || 'New Tab', private: !!page.private, pinned: false };
       const at = opts.after ? indexOf(opts.after) : -1;
-      if (at >= 0) pages.splice(at + 1, 0, p); else pages.push(p);
+      // Never among the pinned pages: a page opened beside a pinned one goes after the last of them.
+      if (at >= 0) pages.splice(Math.max(at + 1, pinnedCount()), 0, p); else pages.push(p);
       if (opts.activate !== false || !active) active = p.id;
       changed();
     },
@@ -65,8 +71,19 @@ export function createPageModel(store) {
     /** The page `step` places from the one in front, wrapping round (Ctrl+Tab). */
     neighbour(step) { const i = indexOf(active); if (i < 0 || pages.length < 2) return null; return pages[(i + step + pages.length) % pages.length].id; },
     /** Move a page to index `to` (a drag, or Move Left/Right). */
-    move(id, to) { const i = indexOf(id); const j = Math.max(0, Math.min(pages.length - 1, to)); if (i < 0 || i === j) return; const [p] = pages.splice(i, 1); pages.splice(j, 0, p); changed(); },
+    move(id, to) { const i = indexOf(id); if (i < 0) return; const n = pinnedCount(); const j = pages[i].pinned ? Math.max(0, Math.min(n - 1, to)) : Math.max(n, Math.min(pages.length - 1, to)); if (i === j) return; const [p] = pages.splice(i, 1); pages.splice(j, 0, p); changed(); },
     indexOf,
+    pinnedCount,
+    /** Pin a page (it goes to the end of the pinned ones) or unpin it (it becomes the first of the others). A private page is not pinned. */
+    pin(id, on) {
+      const i = indexOf(id);
+      if (i < 0 || pages[i].private || pages[i].pinned === !!on) return;
+      const [p] = pages.splice(i, 1);
+      p.pinned = !!on;
+      // It is out of the list here, so the count is of the other pinned pages: the end of them either way.
+      pages.splice(pinnedCount(), 0, p);
+      changed();
+    },
     setTitle(id, title) { const p = pages[indexOf(id)]; if (!p || p.title === title) return; p.title = title; changed(!p.private); },
     /** Every page goes: the Browser's editor tab was closed. */
     clear() { if (!pages.length) return; pages = []; active = null; changed(); },
@@ -121,7 +138,7 @@ export function createPageHost(container, deps) {
   }
 
   function drawRow() {
-    const shape = JSON.stringify(model.pages.map((p) => [p.id, p.title, p.private, p.id === model.active]));
+    const shape = JSON.stringify(model.pages.map((p) => [p.id, p.title, p.private, p.id === model.active, !!p.pinned]));
     if (shape !== drawnShape) {
       drawnShape = shape;
       const had = list.contains(document.activeElement) ? document.activeElement : null;
@@ -136,10 +153,13 @@ export function createPageHost(container, deps) {
         const on = p.id === model.active;
         r.classList.toggle('is-active', on);
         r.classList.toggle('is-private', p.private);
-        const btn = ui.createButton(r, { id: null, label: name, icon: p.private ? 'eye-closed' : 'globe', size: 'sm', kind: 'ghost', title: p.private ? `Private: ${name}` : name, command: 'browser.showTab', args: [p.id] });
+        // A pinned page is its mark alone, at the left, with no Close on it: its name is still what a screen reader and the tip say.
+        r.classList.toggle('is-pinned', !!p.pinned);
+        const btn = ui.createButton(r, { id: null, label: name, icon: p.private ? 'eye-closed' : 'globe', size: 'sm', kind: 'ghost', title: p.private ? `Private: ${name}` : p.pinned ? `Pinned: ${name}` : name, command: 'browser.showTab', args: [p.id] });
+        if (p.pinned) btn.setAttribute('aria-label', `${name}, pinned`);
         btn.classList.add('br-ptab-open');
         if (on) btn.setAttribute('aria-current', 'page');
-        ui.createIconButton(r, { id: null, icon: 'x', title: `Close ${name}`, size: 'sm', command: 'browser.closeTab', args: [p.id] }).classList.add('br-ptab-close');
+        if (!p.pinned) ui.createIconButton(r, { id: null, icon: 'x', title: `Close ${name}`, size: 'sm', command: 'browser.closeTab', args: [p.id] }).classList.add('br-ptab-close');
         watchDrag(r);
       }
       if (had) {
@@ -258,15 +278,34 @@ export function pageTabMenu(d) {
     { label: 'Reload', handler: () => d.reload(id) },
     { label: 'Duplicate', handler: () => d.openTab(d.urlOf(id), { after: id, private: page.private }) },
     { label: 'Copy Address', handler: () => d.copy(d.urlOf(id)), disabled: !/^https?:/i.test(d.urlOf(id) || '') },
+    // A pinned tab stays at the left as its mark alone, through a restart, and the two Close Others below leave it.
+    { label: page.pinned ? 'Unpin Tab' : 'Pin Tab', handler: () => model.pin(id, !page.pinned), disabled: !!page.private },
     { separator: true },
-    { label: 'Move Left', handler: () => model.move(id, at - 1), disabled: at <= 0 },
-    { label: 'Move Right', handler: () => model.move(id, at + 1), disabled: at >= n - 1 },
+    // A page moves among its own kind: a pinned one among the pinned, the others after them.
+    { label: 'Move Left', handler: () => model.move(id, at - 1), disabled: at <= (page.pinned ? 0 : model.pinnedCount()) },
+    { label: 'Move Right', handler: () => model.move(id, at + 1), disabled: at >= (page.pinned ? model.pinnedCount() : n) - 1 },
     { separator: true },
     { label: 'Close', handler: () => d.close(id) },
-    { label: 'Close Other Tabs', handler: () => closeAll(model.pages.filter((p) => p.id !== id).map((p) => p.id)), disabled: n <= 1 },
-    { label: 'Close Tabs to the Right', handler: () => closeAll(model.pages.slice(at + 1).map((p) => p.id)), disabled: at >= n - 1 },
+    { label: 'Close Other Tabs', handler: () => closeAll(model.pages.filter((p) => p.id !== id && !p.pinned).map((p) => p.id)), disabled: !model.pages.some((p) => p.id !== id && !p.pinned) },
+    { label: 'Close Tabs to the Right', handler: () => closeAll(model.pages.slice(at + 1).filter((p) => !p.pinned).map((p) => p.id)), disabled: !model.pages.slice(at + 1).some((p) => !p.pinned) },
     { label: 'Reopen Closed Tab', handler: () => d.reopen(), disabled: !d.canReopen() },
   ];
+}
+
+/**
+ * The commands that act on the row itself: Move Tab Left and Right (the page in
+ * front, among its own kind), and Pin or Unpin Tab (the page in front, or the
+ * one named). `reg(id, handler)` registers one.
+ */
+export function registerPageCommands(reg, model) {
+  for (const [c, n] of [['browser.moveTabLeft', -1], ['browser.moveTabRight', 1]]) reg(c, () => { if (model.active) model.move(model.active, model.indexOf(model.active) + n); });
+  reg('browser.pinTab', (id) => {
+    const x = typeof id === 'string' && model.has(id) ? id : model.active;
+    const p = x ? model.get(x) : null;
+    if (!p || p.private) return false;
+    model.pin(x, !p.pinned);
+    return true;
+  });
 }
 
 export const PAGE_TABS_CSS = `
@@ -284,6 +323,9 @@ export const PAGE_TABS_CSS = `
 .br-ptab-close { position: absolute; right: 4px; top: 0; bottom: 0; margin: auto 0; opacity: 0; } /* centred without transform: the kit's press style owns transform while held */
 .br-ptab:hover .br-ptab-close, .br-ptab:focus-within .br-ptab-close, [data-input-modality="touch"] .br-ptab-close { opacity: 1; }
 .br-ptab .br-sound { margin-right: 22px; }
+.br-ptab.is-pinned { flex: none; min-width: 0; width: 36px; }
+.br-ptab.is-pinned .br-ptab-open { justify-content: center; padding: 0; }
+.br-ptab.is-pinned .br-ptab-open .px-btn__label, .br-ptab.is-pinned .br-sound { display: none; }
 .br-host.is-dragging .br-ptab { cursor: grabbing; }
 .br-host.is-dragging .br-ptab > * { pointer-events: none; }
 .br-host.is-dragging .br-ptab.is-active { box-shadow: var(--px-shadow-sm, none); }

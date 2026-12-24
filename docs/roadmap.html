@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: any quiz can have a time limit; Practice's look waits on your pick below; Study XP is next</p>
+    <p class="stamp">Updated 24 Dec 2026: any quiz can have a time limit; Practice and Study XP wait on your answers below; pinning a Browser tab is next</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -100,16 +100,15 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Study XP, with Worksheets feeding it</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: one measure of progress across study tools. Move another item to the top of the queue and Claude takes that instead.</p>
+        <div class="row"><h3>Browser: pin a tab</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: sites you keep open stay put. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>Your words on XP in the record read against what Study and Worksheets hold now</span><span class="time">about 30 min</span></div>
-          <div class="step"><span class="dot"></span><span>Build it</span><span class="time">3 to 4 h</span></div>
+          <div class="step"><span class="dot next"></span><span>Pin and unpin a tab; pinned tabs stay at the left and come back after a restart</span><span class="time">1 to 1.5 h</span></div>
         </div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Three questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Four questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -195,13 +194,18 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'browser-pin', t: 'Browser: pin a tab', time: '1 to 1.5 h', note: 'You get: sites you keep open stay put.' },
   { id: 'browser-parity', t: 'Browser: the standard features still missing', time: '3 to 4 h', note: 'You get: 21 small things a normal browser does that this one does not yet.' },
   { id: 'home-pictures-guide', t: 'Home: a PDF shown by its first page; the AI User Guide back in Help', time: '1.5 to 2 h', note: 'You get: a PDF on Home looks like itself. The guide needs a read-only document tab first: opened as a file it asks to add the app folder to your workspace, so it was taken out.' },
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
   { id: 'practice-surfaces', t: 'Practice: the question beside the sheet, and the exam surface', time: '5 to 7 h', note: 'Waits on you: where Practice lives (above), then your pick of a drawing in today\'s look. The exam\'s own screen has to be read first, which this cloud environment cannot reach. Already there: Worksheets opens on today, and any quiz can have a time limit.' },
+  { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'Waits on you: what earns XP and how much (above). You said in November that XP needs its own discussion.' },
 ];
 const DECISIONS = [
+  { id: 'study-xp-rules', t: 'What earns XP in Study, and how much?', why: 'In November you said XP is valuable and needs its own discussion; this is that discussion, as a proposal to accept or change. Agreed then: XP is for learning across tools and shown in Study; a question turned from wrong to right, a card kept, a problem worked and a day at your floor or more all earn it; rest days never break a streak; Cash Out stays. Set aside then: leaderboards, badges for time, strict daily streaks. Worksheets today gives 10 a problem, with bonuses for an Easy rating and a full day, and 300 XP a level. Write other numbers in the note if you want them.', opts: [
+    ['keep-scale', 'Keep Worksheets\' scale and extend it: 10 a problem worked, 10 a question turned from wrong to right, 2 a card kept, 25 for a day at your floor or more; 300 a level', true],
+    ['by-minutes', 'By time at the desk instead: 1 XP a counted minute of study in any tool, plus the day bonus', false],
+    ['talk', 'Neither: I will say what I want in the note', false],
+  ] },
   { id: 'practice-where', t: 'Is Practice a tool of its own, or the study side of Worksheets?', why: 'On 15 Nov you picked a tool of its own. Then you said the sheet should be the generic starting point "while still having the ability to go into study mode", which reads the other way. Since then Worksheets has grown what the Practice home was to be: it opens on a card for today, with the Problem Bank, quizzes, a dashboard and a campaign. A tool of its own would mean moving all of that out of Worksheets.', opts: [
     ['worksheets', 'Keep it in Worksheets: the sheet is the starting point, study is its mode. Nothing moves', true],
     ['own-tool', 'A tool of its own named Practice: the bank, quizzes, dashboard and campaign move there; Worksheets is the plain spreadsheet', false],

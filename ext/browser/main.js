@@ -32,7 +32,7 @@ import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js'; import { createFloatWatch } from './float-watch.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
-import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel, pageTabMenu } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
+import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel, pageTabMenu, registerPageCommands } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
@@ -1871,7 +1871,7 @@ function registerCommands(api, context) {
   reg('browser.showTab', (id) => { if (typeof id === 'string' && !showPage(id)) api.editors.focusEditor(id); });
   reg('browser.closeTab', (id) => { if (typeof id === 'string') { if (!closePage(id)) api.editors.closeEditor(id); } else if (agentInFront()) void api.commands.executeCommand('workbench.action.closeActiveEditor'); else if (_pages.active) closePage(_pages.active); });
   const step = (n, fallback) => { if (agentInFront()) { void api.commands.executeCommand(fallback); return; } const id = _pages.neighbour(n); if (id) showPage(id); };
-  reg('browser.nextTab', () => step(1, 'workbench.action.nextEditor')); for (const [c, n] of [['browser.moveTabLeft', -1], ['browser.moveTabRight', 1]]) reg(c, () => { if (_pages.active) _pages.move(_pages.active, _pages.indexOf(_pages.active) + n); });
+  reg('browser.nextTab', () => step(1, 'workbench.action.nextEditor')); registerPageCommands(reg, _pages);
   reg('browser.previousTab', () => step(-1, 'workbench.action.previousEditor'));
   reg('browser.toggleBookmarksBar', () => setBookmarksBar(!showBookmarksBar()));
   reg('browser.toggleReader', () => withActive((p) => p.toggleReader()));
