@@ -85,14 +85,14 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: a cell's value can sit inside a sentence and follow its sheet; editing a range in place is next</p>
+    <p class="stamp">Updated 24 Dec 2026: a Sheet Range can be edited in the page; all of your pick for a sheet in a page is built. Next: the check of the sidebar's lists</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>290 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>586 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>274 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>121 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Session so far</span><b>308 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>615 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>291 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>133 M</b><span class="meta">tokens, billed at a fraction</span></div>
     <div><span class="meta">Leaks found</span><b>1</b><span class="meta">the probe runner's report of the six failing checks ran over its budget; they pass now, so it prints a line each</span></div>
   </div>
 
@@ -100,12 +100,10 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Sheet Range: edit in place, pick the cells in the sheet, a cell's value in a sentence</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: the rest of your pick of 15 Nov for a sheet in a page. Move another item to the top of the queue and Claude takes that instead.</p>
+        <div class="row"><h3>The check of the sidebar's lists fails</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: nothing new to see; a check you can trust again. Ten checks on the lists of Planner, Flashcards and Study in the sidebar fail, the same on the code before this session. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot done"></span><span>Choose the range by selecting cells in the sheet: done, 35 min</span><span class="time">1 to 1.5 h</span></div>
-          <div class="step"><span class="dot done"></span><span>A cell's value inside a sentence: done, 1 h 20 min</span><span class="time">3 to 4 h</span></div>
-          <div class="step"><span class="dot next"></span><span>Enter makes the range the live sheet where it stands</span><span class="time">2 to 3 h</span></div>
+          <div class="step"><span class="dot next"></span><span>Tell the lists' faults from the check's, then fix each</span><span class="time">1 to 2 h</span></div>
         </div>
         
       </div>
@@ -167,6 +165,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Sheet Range: edit it where it stands</h3><p class="note">With the keys on a Sheet Range, press Enter (or double-click): the table becomes the sheet itself, in the page, and what you type is saved to the sheet. Done hands the page back. No ribbon while in the page; formatting is done in the sheet's own tab. 25 checks in the hidden app; took 40 min against the 2 to 3 h guessed. With this, all of your pick of 15 Nov for a sheet in a page is built.</p></li>
         <li class="item"><h3>A cell's value inside a sentence</h3><p class="note">In a line of a page, type /sheet value, choose the sheet and the cell: the number sits in the sentence with its cell beside it, and follows the sheet. The page keeps no copy of the number. Any tool can now put such a piece inside a line. 24 checks in the hidden app; a reviewer found that undo reopened the question, fixed. Took 1 h 20 min against the 3 to 4 h guessed. Known: when the AI rewrites that sentence, the number becomes plain text.</p></li>
         <li class="item"><h3>Sheet Range: choose the cells by selecting them in the sheet</h3><p class="note">Select cells in a sheet, then Show Selected Cells in a New Page (the tab's More Actions): a page is made that shows those cells and follows the sheet. Or, on a block already in a page, Use Selected Cells in its menu. 17 checks in the hidden app; took 35 min against the 1 to 1.5 h guessed.</p></li>
         <li class="item"><h3>Study's six older checks pass again</h3><p class="note">Five were the checks' own faults: a seed that New Plan's later rules outgrew, a check that clicked Monday's event for tomorrow's, one that needed another's output, one that read git history the cloud lacks, one whose mouse wheel reached the app too late. One change in the app on the way: a study day opened from the calendar shows that day even when Plan was already open on it. No check was made easier. 188 checks across the six, all passing; took 2 h 10 min against the 2 to 3 h guessed.</p></li>
@@ -193,7 +192,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'column-lists-probe', t: 'The check of the sidebar\'s lists fails', time: '1 to 2 h', note: 'You get: nothing new to see. Ten checks on the lists of Planner, Flashcards and Study in the sidebar fail, the same on the code before this session. Either the lists or the check went stale; not yet told apart.' },
   { id: 'practice-surfaces', t: 'Practice: a home, a question panel and an exam surface', time: '6 to 8 h', note: 'You get: worked-problem practice that looks and runs like the exam. Three pieces.' },
   { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'You get: one measure of progress across study tools.' },
   { id: 'browser-pin', t: 'Browser: pin a tab', time: '1 to 1.5 h', note: 'You get: sites you keep open stay put.' },
