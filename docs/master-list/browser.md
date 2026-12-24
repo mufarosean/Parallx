@@ -556,3 +556,9 @@ probe.
 - Left failing, on the work board for him (`browser-new-window`): Open
   Link in New Window, Open Link in Private Window, Shift+click. Parallx
   is one window; a page's own window exists only for full screen.
+
+**His pick, 2026-12-24 (the work board, `browser-new-window`): "never".**
+Parallx stays one window. The parity probe's three checks now assert it:
+the link menu has no Open Link in New Window, Open Link in Private Tab
+stands where a private window would, and Shift+click opens the link in a
+new tab in front with no second window.

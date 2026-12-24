@@ -3360,3 +3360,11 @@ On the scale he picked the same day.
   still keeps its own level in its Dashboard); Cash Out against Study's
   XP. Not proved here: what Worksheets and Flashcards report for his
   real work (the probe wrote the log rows itself).
+
+**The rest of Study XP waits on him (2026-12-24).** Folding Worksheets'
+level into Study's was not built: Worksheets' XP (10 a problem, 5 for an
+Easy, 50 a full day, reward bonuses) is what Cash Out pays on, at his
+rate, so making the two levels one changes money he pays himself. Put to
+him on the work board (`study-xp-one-level`: keep both, Study's only, or
+Worksheets' only). XP for discussions is not built either: his scale
+gives it no rate.

@@ -1,0 +1,353 @@
+<title>Canvas: starting a new page</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column of decisions. Each decision is a short question, then its
+   options as app windows drawn in Parallx's own tokens, one under the other. */
+:root {
+  /* The Studio look (src/theme/px-tokens.css), the app's default since 2026-11-25:
+     Payne's grey by night, linen and indigo by day; viridian right, ochre half,
+     vermilion wrong, ultramarine new or now. Titles in Newsreader, text in Hanken Grotesk. */
+  color-scheme: dark;
+  --window: #161a21; --bg: #1d222b; --b05: #1a1f27; --b10: #222834; --b15: #222834; --b20: #2a303c; --b25: #2e3542; --b30: #414a5a;
+  --faint: #8f95a0; --muted: #a2a7b0; --sec: #b4b8c0; --text: #ebe9e2;
+  --accent: rgb(143 165 236); --accent-soft: rgb(143 165 236 / .16); --accent-faint: rgb(143 165 236 / .08); --accent-text: rgb(143 165 236); --on-accent: #12151c;
+  --red: rgb(238 138 108); --green: rgb(108 192 162); --yellow: rgb(220 174 90); --violet: rgb(190 140 210);
+  --red-soft: rgb(238 138 108 / .15); --green-soft: rgb(108 192 162 / .15); --yellow-soft: rgb(220 174 90 / .15);
+  --shadow: 0 1px 2px rgb(0 0 0 / .30), 0 8px 24px -8px rgb(0 0 0 / .55);
+  --ui: 'Hanken Grotesk', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --mono: 'IBM Plex Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+} }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+}
+h1, h2, .doc h4, .study-h h4 { font-family: var(--display); font-weight: 500; }
+* { box-sizing: border-box; }
+body { background: var(--window); color: var(--text); font: 14px/1.55 var(--ui); padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; }
+p { margin: 0; max-width: 68ch; color: var(--sec); }
+a { color: var(--accent-text); }
+.lede { font-size: 16px; color: var(--sec); }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.stack-lg { display: flex; flex-direction: column; gap: 28px; }
+.kicker { font-size: 12px; color: var(--accent-text); font-weight: 600; }
+code { font: 12px var(--mono); background: var(--b15); padding: 1px 5px; border-radius: 4px; color: var(--sec); }
+
+/* numbers strip */
+.tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--b25); border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; }
+.tally div { background: var(--bg); padding: 14px 16px; }
+.tally b { display: block; font-size: 26px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tally span { font-size: 12px; color: var(--muted); }
+.tally .same b { color: var(--green); } .tally .diff b { color: var(--yellow); } .tally .miss b { color: var(--red); }
+
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.finding { border: 1px solid var(--b25); background: var(--bg); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.finding h3 { display: flex; gap: 8px; align-items: baseline; }
+.finding ul { margin: 0; padding-left: 18px; color: var(--sec); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+.dot.y { background: var(--yellow); } .dot.r { background: var(--red); } .dot.g { background: var(--green); } .dot.a { background: var(--accent); }
+details { border: 1px solid var(--b25); border-radius: 10px; background: var(--bg); }
+summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 13px; }
+summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.tablewrap { overflow-x: auto; border-top: 1px solid var(--b25); }
+table.checks { border-collapse: collapse; width: 100%; font-size: 12px; min-width: 720px; }
+table.checks th, table.checks td { text-align: left; vertical-align: top; padding: 7px 12px; border-bottom: 1px solid var(--b20); }
+table.checks th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--bg); }
+table.checks td.g { color: var(--muted); white-space: nowrap; }
+table.checks td.got { font-family: var(--mono); font-size: 11px; color: var(--sec); word-break: break-word; max-width: 320px; }
+.v { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.v.same { background: var(--green-soft); color: var(--green); } .v.differs { background: var(--yellow-soft); color: var(--yellow); } .v.missing { background: var(--red-soft); color: var(--red); } .v.note { background: var(--b20); color: var(--muted); }
+
+/* a decision */
+.decision { display: flex; flex-direction: column; gap: 22px; }
+.decision > header { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--b30); padding-top: 22px; }
+.opt { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.opt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tag { font: 600 12px var(--mono); padding: 2px 8px; border-radius: 6px; background: var(--b20); color: var(--text); }
+.pick { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+.opt-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 28px; font-size: 13px; color: var(--sec); }
+.opt-notes b { color: var(--text); font-weight: 600; }
+.scroller { overflow-x: auto; padding-bottom: 6px; }
+
+/* the app window */
+.win { width: 968px; border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; background: var(--bg); box-shadow: var(--shadow); font-size: 12px; line-height: 1.4; color: var(--text); }
+.win-bar { height: 26px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--window); color: var(--muted); font-size: 11.5px; border-bottom: 1px solid var(--b20); }
+.win-bar i { width: 12px; height: 10px; border-radius: 2px; background: var(--accent); transform: skewX(-12deg); display: inline-block; }
+.win-body { display: flex; height: var(--h, 400px); }
+.act { width: 40px; flex: none; background: var(--window); border-right: 1px solid var(--b20); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; color: var(--faint); }
+.act span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; }
+.act span.on { color: var(--accent-text); background: var(--accent-faint); box-shadow: inset 2px 0 0 var(--accent); }
+.side { position: relative; width: 190px; flex: none; background: var(--bg); border-right: 1px solid var(--b20); padding: 10px 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.side-h { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 6px; font-weight: 600; font-size: 12px; }
+.side-h .ib { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 6px; padding: 3px 12px; color: var(--sec); white-space: nowrap; overflow: hidden; }
+.row.i1 { padding-left: 26px; } .row.i2 { padding-left: 40px; }
+.row.on { background: var(--accent-soft); color: var(--text); }
+.row .c { color: var(--faint); margin-left: auto; font-size: 11px; }
+.row svg, .tab svg { flex: none; }
+.side-l { padding: 10px 12px 3px; font-size: 11px; color: var(--faint); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tabs { display: flex; height: 30px; flex: none; background: var(--b05); border-bottom: 1px solid var(--b20); }
+.tab { display: flex; align-items: center; gap: 6px; padding: 0 14px; color: var(--muted); border-right: 1px solid var(--b20); }
+.tab.on { background: var(--bg); color: var(--text); font-weight: 500; }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+.ico { display: inline-flex; }
+
+/* kit-like controls */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--b30); background: var(--b10); color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--sec); }
+.btn.sm { height: 22px; padding: 0 8px; font-size: 11.5px; }
+.ib { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--sec); }
+.ib.on { background: var(--accent-soft); color: var(--accent-text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--b25); color: var(--sec); font-size: 11.5px; white-space: nowrap; }
+.chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.chip b { font-weight: 600; color: var(--text); }
+.seg { display: inline-flex; border: 1px solid var(--b30); border-radius: 6px; overflow: hidden; height: 26px; }
+.seg span { padding: 0 10px; display: grid; place-items: center; color: var(--sec); border-right: 1px solid var(--b30); }
+.seg span:last-child { border-right: 0; } .seg span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.sep { width: 1px; height: 18px; background: var(--b25); flex: none; }
+.dd { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--sec); }
+.grow { flex: 1; }
+.muted { color: var(--muted); } .faint { color: var(--faint); }
+
+/* the sheet */
+.toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--b20); flex: none; background: var(--bg); }
+.ribbon-tabs { display: flex; gap: 2px; padding: 5px 8px 0; flex: none; }
+.ribbon-tabs span { padding: 3px 10px; border-radius: 6px; color: var(--sec); } .ribbon-tabs span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.fbar { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-bottom: 1px solid var(--b20); flex: none; font-family: var(--mono); font-size: 11.5px; }
+.fbar .name { width: 62px; color: var(--sec); display: flex; justify-content: space-between; align-items: center; }
+.fbar .fx { color: var(--faint); font-style: italic; font-family: var(--ui); }
+.fbar .ref1 { color: var(--accent-text); } .fbar .ref2 { color: var(--violet); }
+.gridwrap { flex: 1; min-height: 0; overflow: hidden; position: relative; background: var(--b10); }
+table.grid { border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+table.grid td, table.grid th { height: 23px; border-right: 1px solid var(--b20); border-bottom: 1px solid var(--b20); padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: clip; font-weight: 400; }
+table.grid th { background: var(--b05); color: var(--muted); text-align: center; font-size: 11px; }
+table.grid th.rn { width: 34px; }
+table.grid th.hot { background: var(--accent-soft); color: var(--accent-text); }
+table.grid td.n { text-align: right; } table.grid td.b { font-weight: 600; } table.grid td.h { color: var(--muted); font-weight: 600; }
+table.grid td.rng { background: var(--accent-faint); }
+table.grid td.sel { box-shadow: inset 0 0 0 2px var(--accent); background: var(--b10); }
+table.grid td.f { color: var(--accent-text); }
+table.grid td.q { background: var(--b15); color: var(--sec); white-space: normal; vertical-align: top; padding: 6px 8px; line-height: 1.45; }
+table.grid td.given { box-shadow: inset 0 0 0 1px var(--b30); }
+table.grid td.sol { background: var(--green-soft); }
+.sfoot { display: flex; align-items: center; gap: 10px; height: 28px; flex: none; padding: 0 8px; border-top: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; }
+.stab { padding: 3px 10px; border-radius: 6px; } .stab.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.stats { display: flex; gap: 14px; font-variant-numeric: tabular-nums; } .stats b { color: var(--text); font-weight: 600; }
+.float { position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); }
+.menu { z-index: 5; position: absolute; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; width: 190px; }
+.menu div { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 5px; color: var(--sec); } .menu div.on { background: var(--b20); color: var(--text); }
+.menu kbd { margin-left: auto; font: 10.5px var(--ui); color: var(--faint); }
+
+/* page mock */
+.doc { padding: 22px 44px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.doc h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.doc p { font-size: 13px; color: var(--sec); max-width: none; }
+.embed { border: 1px solid var(--b25); border-radius: 8px; overflow: hidden; background: var(--b10); }
+.embed-h { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; background: var(--b05); }
+.live { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 6px; border-radius: 5px; background: var(--accent-faint); color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; box-shadow: inset 0 -1px 0 var(--accent); }
+.live small { font: 10.5px var(--mono); color: var(--accent-text); font-weight: 400; }
+.card { border: 1px solid var(--b25); background: var(--b10); border-radius: 10px; padding: 12px 14px; }
+
+/* study */
+.study { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.study-h { display: flex; align-items: center; gap: 10px; }
+.study-h h4 { margin: 0; font-size: 18px; font-weight: 650; }
+.ptabs { display: flex; gap: 2px; border-bottom: 1px solid var(--b20); }
+.ptabs span { padding: 5px 12px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; } .ptabs span.on { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.cols { display: grid; gap: 12px; }
+.bar { height: 6px; border-radius: 99px; background: var(--b20); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.lst { display: flex; flex-direction: column; }
+.li { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--b20); } .li:last-child { border-bottom: 0; }
+.li .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.r { background: var(--red-soft); color: var(--red); } .pill.y { background: var(--yellow-soft); color: var(--yellow); } .pill.g { background: var(--green-soft); color: var(--green); } .pill.n { background: var(--b20); color: var(--muted); }
+table.bank { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.bank th { text-align: left; color: var(--muted); font-weight: 500; padding: 5px 8px; border-bottom: 1px solid var(--b25); font-size: 11.5px; }
+table.bank td { padding: 5px 8px; border-bottom: 1px solid var(--b20); white-space: nowrap; }
+table.bank td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--sec); }
+.day { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--b20); }
+.day .d { color: var(--muted); } .day.today .d { color: var(--accent-text); font-weight: 600; }
+.blocks { display: flex; gap: 6px; flex-wrap: wrap; }
+.blk { padding: 2px 8px; border-radius: 5px; background: var(--b15); color: var(--sec); font-size: 11.5px; } .blk.done { background: var(--green-soft); color: var(--green); } .blk.late { background: var(--yellow-soft); color: var(--yellow); }
+.sbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); flex: none; }
+.sbar .ttl { font-weight: 600; font-size: 13px; }
+.prompt { width: 300px; flex: none; border-right: 1px solid var(--b20); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.prompt p { font-size: 12.5px; max-width: none; }
+.split { flex: 1; display: flex; min-height: 0; }
+.examlight { --bg: #ffffff; --b05: #f3f4f6; --b10: #ffffff; --b15: #eef0f3; --b20: #e3e6ea; --b25: #d6dae1; --b30: #c3c9d2; --text: #1b1d21; --sec: #3c414a; --muted: #555b64; --faint: #656c78; --accent-text: hsl(205 64% 33%); --accent-faint: hsl(205 64% 50% / .08); --accent-soft: hsl(205 64% 50% / .16); color: var(--text); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--muted); }
+.asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ask { border: 1px solid var(--b25); border-radius: 10px; padding: 12px 14px; background: var(--bg); display: flex; flex-direction: column; gap: 4px; }
+.ask b { font-size: 13px; } .ask span { font-size: 12.5px; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 18px; color: var(--sec); display: flex; flex-direction: column; gap: 6px; max-width: 72ch; }
+@media (max-width: 560px) { h1 { font-size: 24px; } h2 { font-size: 19px; } .page { gap: 40px; } }
+</style>
+
+<style>
+.np { flex: 1; display: flex; flex-direction: column; padding: 34px 64px; gap: 10px; overflow: hidden; }
+.np h4 { margin: 0; font: 500 26px var(--display); color: var(--faint); }
+.np h4.set { color: var(--text); }
+.np .ph { color: var(--faint); font-size: 13px; }
+.starts { margin-top: auto; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--b20); padding-top: 12px; }
+.starts .lab { font-size: 11.5px; color: var(--muted); }
+.starts .set { display: flex; flex-wrap: wrap; gap: 6px; }
+.dim { position: absolute; inset: 0; background: rgb(0 0 0 / .35); display: grid; place-items: center; }
+.dlg { background: var(--b10); border: 1px solid var(--b30); border-radius: 12px; box-shadow: var(--shadow); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.dlg h5 { margin: 0; font: 500 20px var(--display); }
+.dlg .foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--b20); padding-top: 12px; }
+.find { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 1px solid var(--b30); border-radius: 6px; color: var(--faint); background: var(--bg); }
+.tl { display: flex; flex-direction: column; }
+.tl .l { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; color: var(--sec); }
+.tl .l.on { background: var(--accent-soft); color: var(--text); }
+.tl .l b { font-weight: 600; color: var(--text); } .tl .l small { color: var(--muted); font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.tl .grp { font-size: 11.5px; color: var(--muted); padding: 8px 8px 2px; }
+.paper { background: #f1ead7; color: #2b2a26; border-radius: 4px; box-shadow: 0 0 0 1px var(--b30), var(--shadow); padding: 10px 11px; font-size: 7.5px; line-height: 1.45; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+.paper b { font: 600 10px var(--display); } .paper i { display: block; height: 3px; border-radius: 2px; background: rgb(43 42 38 / .18); font-style: normal; }
+.pgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.pcard { display: flex; flex-direction: column; gap: 6px; } .pcard .paper { height: 132px; } .pcard.on .paper { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.pcard span { font-weight: 600; } .pcard small { color: var(--muted); font-size: 11px; }
+.empty { padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
+.empty b { font: 500 15px var(--display); color: var(--text); }
+kbd.k { font: 10.5px var(--mono); border: 1px solid var(--b30); border-radius: 4px; padding: 0 4px; color: var(--sec); }
+</style>
+<main class="page">
+  <header class="stack">
+    <span class="kicker">Parallx · mock-ups · 24 December 2026</span>
+    <h1>Canvas: starting a new page</h1>
+    <p class="lede">You said on 1 Dec that what shows when you create a page looks out of date, and on 24 Dec that you meant the template dialog, the + menu and the sidebar's first state. Two choices below. The small + menu already matches the app's other menus, so it only loses a row.</p>
+  </header>
+
+  <section class="decision" id="d1">
+    <header><span class="kicker">Choice 1 of 2</span><h2>Where do you choose what a new page starts with?</h2>
+      <p>Today a dialog of four uneven cards, in its own colours and plain headings. Notion asks inside the page itself: "select any of the options at the bottom of the page to get started". Its gallery, for people with thousands of templates, has search and a "View template" preview. You have four templates and your own.</p></header>
+    <div id="m1"></div>
+  </section>
+
+  <section class="decision" id="d2">
+    <header><span class="kicker">Choice 2 of 2</span><h2>What does the Pages sidebar show before there is a page?</h2>
+      <p>Today a heading, three lines of explanation, two buttons and three keyboard hints, all centred in a 190 px column. Notion's first sidebar holds starter pages: "you'll see a collection of templates in your sidebar".</p></header>
+    <div id="m2"></div>
+  </section>
+
+  <section class="stack-lg">
+    <div class="stack"><h2>What I need from you</h2><p>A letter for each choice is enough.</p></div>
+    <div class="asks">
+      <div class="ask"><b>1A</b><span>Claude's pick. The page opens at once and offers its starts at the bottom, as Notion does. No dialog on the way to writing.</span></div>
+      <div class="ask"><b>2A</b><span>Claude's pick. One line and one button. Judgment: the three keyboard hints are already under Ctrl+/.</span></div>
+    </div>
+    <div class="stack"><h2>Set aside, and not read</h2>
+      <ul class="plain">
+        <li>Categories and a marketplace for templates: Notion needs them for "over 10,000 templates"; you have four and your own.</li>
+        <li>The + menu keeps Blank Page, Database, Mini-App Page and From Template…. Manage Templates… moves into the template list, where it is used.</li>
+        <li>Not read: Notion's screens themselves. Its help pages describe them in words only, so the layout of its page-bottom options is from that sentence, not from a picture. Craft and Obsidian were not read.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script>
+// Icons: run `node .claude/skills/mockups/icons.mjs name name …` and paste its output here.
+const ICONS = {"files":"<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","layout-dashboard":"<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />","square-check-big":"<path d=\"M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344\" /> <path d=\"m9 11 3 3L22 4\" />","table":"<path d=\"M12 3v18\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M3 15h18\" />","graduation-cap":"<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />","file":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","chevron-down":"<path d=\"m6 9 6 6 6-6\" />","chevron-right":"<path d=\"m9 18 6-6-6-6\" />","search":"<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />","calendar-days":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M16 14h.01\" /> <path d=\"M8 18h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M16 18h.01\" />","users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /> <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /> <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /> <circle cx=\"9\" cy=\"7\" r=\"4\" />","target":"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <circle cx=\"12\" cy=\"12\" r=\"6\" /> <circle cx=\"12\" cy=\"12\" r=\"2\" />","book-template":"<path d=\"M12 17h1.5\" /> <path d=\"M12 22h1.5\" /> <path d=\"M12 2h1.5\" /> <path d=\"M17.5 22H19a1 1 0 0 0 1-1\" /> <path d=\"M17.5 2H19a1 1 0 0 1 1 1v1.5\" /> <path d=\"M20 14v3h-2.5\" /> <path d=\"M20 8.5V10\" /> <path d=\"M4 10V8.5\" /> <path d=\"M4 19.5V14\" /> <path d=\"M4 4.5A2.5 2.5 0 0 1 6.5 2H8\" /> <path d=\"M8 22H6.5a1 1 0 0 1 0-5H8\" />","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","trash":"<path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />","house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","database":"<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" /> <path d=\"M3 5V19A9 3 0 0 0 21 19V5\" /> <path d=\"M3 12A9 3 0 0 0 21 12\" />","app-window":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" /> <path d=\"M10 4v4\" /> <path d=\"M2 8h20\" /> <path d=\"M6 4v4\" />","ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />"};
+const ic = (n, s = 14) => `<span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] ?? ''}</svg></span>`;
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// ── builders ───────────────────────────────────────────────────────────────
+const win = ({ act = 0, side = '', tabs = [], pane = '', h = 400, cls = '' }) => {
+  const acts = ['files', 'file-text', 'layout-dashboard', 'square-check-big', 'table', 'graduation-cap'];
+  return `<div class="scroller"><div class="win ${cls}" style="--h:${h}px"><div class="win-bar"><i></i><span>File</span><span>Edit</span><span>View</span><span>Tools</span><span>Help</span></div><div class="win-body">
+    <div class="act">${acts.map((a, i) => `<span class="${i === act ? 'on' : ''}">${ic(a, 17)}</span>`).join('')}</div>
+    ${side ? `<div class="side">${side}</div>` : ''}
+    <div class="main"><div class="tabs">${tabs.map((t, i) => `<div class="tab ${i === (tabs.on ?? tabs.length - 1) ? 'on' : ''}">${ic(t[0], 13)}${t[1]}</div>`).join('')}</div><div class="pane">${pane}</div></div>
+  </div></div></div>`;
+};
+const colName = (i) => String.fromCharCode(65 + i);
+/** A grid. cells: { 'B2': ['text', 'classes'] }. widths in px per column. */
+const grid = ({ widths, rows, cells = {}, hotCols = [], hotRows = [] }) => {
+  let h = `<table class="grid"><colgroup><col style="width:34px">${widths.map((w) => `<col style="width:${w}px">`).join('')}</colgroup><tr><th class="rn"></th>${widths.map((_, i) => `<th class="${hotCols.includes(i) ? 'hot' : ''}">${colName(i)}</th>`).join('')}</tr>`;
+  for (let r = 1; r <= rows; r++) {
+    h += `<tr><th class="rn ${hotRows.includes(r) ? 'hot' : ''}">${r}</th>`;
+    for (let c = 0; c < widths.length; c++) {
+      const k = colName(c) + r; const v = cells[k];
+      if (v === null) continue;
+      if (v && v[2]) h += `<td class="${v[1] ?? ''}" colspan="${v[2].c ?? 1}" rowspan="${v[2].r ?? 1}">${v[0]}</td>`;
+      else h += `<td class="${v ? v[1] ?? '' : ''}">${v ? v[0] : ''}</td>`;
+    }
+    h += '</tr>';
+  }
+  return h + '</table>';
+};
+const budget = (sel = 'E7') => {
+  const c = {
+    A1: ['Category', 'h'], B1: ['Jan', 'h n'], C1: ['Feb', 'h n'], D1: ['Mar', 'h n'], E1: ['Quarter', 'h n'],
+    A2: ['Rent'], B2: ['1,850.00', 'n'], C2: ['1,850.00', 'n'], D2: ['1,850.00', 'n'], E2: ['5,550.00', 'n'],
+    A3: ['Groceries'], B3: ['612.40', 'n'], C3: ['580.15', 'n'], D3: ['640.90', 'n'], E3: ['1,833.45', 'n'],
+    A4: ['Transport'], B4: ['148.00', 'n'], C4: ['131.50', 'n'], D4: ['162.25', 'n'], E4: ['441.75', 'n'],
+    A5: ['Utilities'], B5: ['204.31', 'n'], C5: ['219.77', 'n'], D5: ['188.02', 'n'], E5: ['612.10', 'n'],
+    A6: ['Studying'], B6: ['95.00', 'n'], C6: ['95.00', 'n'], D6: ['240.00', 'n'], E6: ['430.00', 'n'],
+    A7: ['Total', 'b'], B7: ['2,909.71', 'n b'], C7: ['2,876.42', 'n b'], D7: ['3,081.17', 'n b'], E7: ['8,867.30', 'n b'],
+  };
+  if (sel === 'range') { for (const k of ['B3', 'C3', 'D3']) c[k][1] += ' rng'; c.B3[1] += ' sel'; }
+  else if (c[sel]) c[sel][1] += ' sel';
+  return c;
+};
+const W = [118, 86, 86, 86, 92, 86, 86, 86];
+const fbar = (name, f) => `<div class="fbar"><span class="name">${name}${ic('chevron-down', 11)}</span><span class="sep"></span><span class="fx">fx</span><span>${f}</span></div>`;
+const sfoot = (stats = '', tabs = ['Budget', 'Notes']) => `<div class="sfoot">${ic('plus', 13)}${tabs.map((t, i) => `<span class="stab ${i === 0 ? 'on' : ''}">${t}</span>`).join('')}<span class="grow"></span>${stats}<span>100%</span></div>`;
+const appToolbar = () => `<div class="toolbar"><span class="ib">${ic('undo-2')}</span><span class="ib">${ic('redo-2')}</span><span class="sep"></span><span class="dd">Number ${ic('chevron-down', 11)}</span><span class="ib">${ic('percent')}</span><span class="sep"></span><span class="ib on">${ic('bold')}</span><span class="ib">${ic('italic')}</span><span class="ib">${ic('underline')}</span><span class="ib">${ic('baseline')}</span><span class="ib">${ic('paint-bucket')}</span><span class="ib">${ic('grid-3x3')}</span><span class="sep"></span><span class="ib">${ic('align-left')}</span><span class="ib">${ic('wrap-text')}</span><span class="ib">${ic('merge')}</span><span class="sep"></span><span class="dd">${ic('sigma')} Sum ${ic('chevron-down', 11)}</span><span class="ib">${ic('arrow-up-down')}</span><span class="ib">${ic('funnel')}</span><span class="ib">${ic('snowflake')}</span><span class="grow"></span><span class="btn sm ghost">${ic('sparkles', 13)} Ask</span><span class="ib">${ic('ellipsis')}</span></div>`;
+const sheetPane = (opts = {}) => `${opts.toolbar ?? appToolbar()}${fbar(opts.name ?? 'E7', opts.f ?? '=SUM(<span class="ref1">E2:E6</span>)')}<div class="gridwrap">${grid({ widths: W, rows: opts.rows ?? 11, cells: opts.cells ?? budget(), hotCols: opts.hotCols ?? [4], hotRows: opts.hotRows ?? [7] })}${opts.over ?? ''}</div>${sfoot(opts.stats ?? '')}`;
+const opt = ({ tag, name, pick, mock, get, cost }) => `<div class="opt"><div class="opt-head"><span class="tag">${tag}</span><h3>${name}</h3>${pick ? `<span class="pick">Claude's pick</span>` : ''}</div>${mock}<div class="opt-notes"><div><b>You get.</b> ${get}</div><div><b>It costs.</b> ${cost}</div></div></div>`;
+const put = (id, opts) => { document.getElementById(id).innerHTML = `<div class="stack-lg">${opts.map(opt).join('')}</div>`; };
+const row = (icon, text, cls = '', count = '') => `<div class="row ${cls}">${ic(icon, 13)}<span>${text}</span>${count ? `<span class="c">${count}</span>` : ''}</div>`;
+
+
+
+const sideFull = (on = 0) => `<div class="side-h"><span>Pages</span><span style="display:flex;gap:6px;color:var(--muted)">${ic('plus', 13)}${ic('chevron-down', 12)}</span></div>${row('file-text', 'Exam 7 notes', on === 0 ? '' : '')}${row('file-text', 'Mack (1994)', 'i1')}${row('file-text', 'Venter (1998)', 'i1')}${row('database', 'Reading list')}${row('file', 'Untitled', 'on')}`;
+const paper = (title, lines) => `<div class="paper"><b>${title}</b>${lines.map((w) => `<i style="width:${w}%"></i>`).join('')}</div>`;
+const T = [['calendar-days', 'Daily Note', 'A dated page with three sections', [70, 0, 90, 60, 0, 85, 40]], ['users', 'Meeting Notes', 'Attendees, agenda, decisions, actions', [50, 80, 0, 90, 75, 0, 60]], ['graduation-cap', 'Quiz', 'Questions with room to answer', [85, 30, 0, 80, 30, 0, 75]], ['target', 'Project Brief', 'Goal, scope, deliverables, timeline', [60, 90, 0, 45, 80, 70, 0]]];
+const list = (on) => `<div class="tl"><div class="l ${on === -1 ? 'on' : ''}">${ic('file', 14)}<b>Blank Page</b><small>Nothing on it</small></div>${T.map((t, i) => `<div class="l ${i === on ? 'on' : ''}">${ic(t[0], 14)}<b>${t[1]}</b><small>${t[2]}</small></div>`).join('')}<div class="grp">Yours</div><div class="l">${ic('book-template', 14)}<b>Paper Summary</b><small>Saved from Mack (1994)</small></div></div>`;
+put('m1', [
+  { tag: '1A', name: 'In the page itself: it opens at once, and offers its starts at the bottom', pick: true,
+    mock: win({ act: 1, h: 380, side: sideFull(), tabs: [['file', 'Untitled']], pane: `<div class="np"><h4>Untitled</h4><div class="ph">Write, or press / for blocks</div><div class="starts"><span class="lab">Start with</span><div class="set">${T.map((t) => `<span class="btn">${ic(t[0], 13)}${t[1]}</span>`).join('')}<span class="btn">${ic('book-template', 13)}Paper Summary</span><span class="btn ghost">${ic('ellipsis', 13)}All Templates…</span></div></div></div>` }),
+    get: 'The + makes a page and you are in it. Its starts are a row of buttons at the bottom, gone as soon as you type. All Templates… opens the list (1B) when you have many.',
+    cost: 'From Template… in the + menu now makes the page first and shows the same row. Rests on Notion: "select any of the options at the bottom of the page to get started".' },
+  { tag: '1B', name: 'A dialog still, as a list with the template shown beside it',
+    mock: win({ act: 1, h: 450, side: sideFull(), tabs: [['file-text', 'Exam 7 notes']], pane: `<div class="dim"><div class="dlg" style="width:620px"><h5>New Page</h5><div class="find">${ic('search', 13)}<span>Find a template</span></div><div style="display:grid;grid-template-columns:1fr 190px;gap:16px"><div>${list(1)}</div><div class="paper" style="height:236px"><b>Meeting Notes</b><i style="width:45%"></i><i style="width:0"></i><b style="font-size:8px">Attendees</b><i style="width:70%"></i><b style="font-size:8px">Agenda</b><i style="width:90%"></i><i style="width:65%"></i><b style="font-size:8px">Decisions</b><i style="width:80%"></i><b style="font-size:8px">Actions</b><i style="width:55%"></i></div></div><div class="foot"><span class="btn ghost">${ic('settings', 13)}Manage Templates…</span><span class="grow" style="flex:1"></span><span class="btn">Cancel</span><span class="btn pri">Create Page</span></div></div></div>` }),
+    get: 'One list in the app\'s own rows, Blank Page first, yours under "Yours". Arrow keys move, the paper at the right shows what the page will hold, Enter creates.',
+    cost: 'Still a dialog between you and the page. Rests on Notion\'s gallery ("View template" before "Start with this template") and on Home\'s paper pictures.' },
+  { tag: '1C', name: 'A dialog still, as papers: each template a small picture of itself',
+    mock: win({ act: 1, h: 380, side: sideFull(), tabs: [['file-text', 'Exam 7 notes']], pane: `<div class="dim"><div class="dlg" style="width:640px"><h5>New Page</h5><div class="pgrid">${T.map((t, i) => `<div class="pcard ${i === 0 ? 'on' : ''}">${paper(t[1], t[3])}<span>${t[1]}</span><small>${t[2]}</small></div>`).join('')}</div><div class="foot"><span class="btn ghost">${ic('file', 13)}Blank Page</span><span class="btn ghost">${ic('settings', 13)}Manage Templates…</span><span class="grow" style="flex:1"></span><span class="btn">Cancel</span></div></div></div>` }),
+    get: 'The same four as today, each drawn as the page it makes, in the paper Home uses for its pictures. A click creates.',
+    cost: 'Closest to today, so the smallest change. With ten templates of your own it becomes a wall of papers; a list scales better. Judgment, no product read does it this way.' },
+]);
+put('m2', [
+  { tag: '2A', name: 'One line and one button', pick: true,
+    mock: win({ act: 1, h: 250, side: `<div class="side-h"><span>Pages</span><span style="display:flex;gap:6px;color:var(--muted)">${ic('plus', 13)}${ic('chevron-down', 12)}</span></div><div class="empty"><b>No pages yet</b><span>A page holds text, lists, tables and pictures.</span><span class="btn pri" style="align-self:flex-start">${ic('plus', 13)}New Page</span></div>`, tabs: [['house', 'Home']], pane: `<div class="np"><h4 class="set">Good evening</h4><div class="ph">Thursday 24 December</div></div>` }),
+    get: 'A title in the app\'s serif, one sentence, one button. With 1A the new page itself offers the templates, so the sidebar need not.',
+    cost: 'The three keyboard hints leave the sidebar; they stay under Ctrl+/. Judgment: no page read says what an empty sidebar should hold.' },
+  { tag: '2B', name: 'The starter pages, listed where pages will be',
+    mock: win({ act: 1, h: 270, side: `<div class="side-h"><span>Pages</span><span style="display:flex;gap:6px;color:var(--muted)">${ic('plus', 13)}${ic('chevron-down', 12)}</span></div><div class="side-l">Start with</div>${row('file', 'Blank Page')}${T.map((t) => row(t[0], t[1])).join('')}<div class="side-l" style="padding-top:12px">Pages you make appear here.</div>`, tabs: [['house', 'Home']], pane: `<div class="np"><h4 class="set">Good evening</h4><div class="ph">Thursday 24 December</div></div>` }),
+    get: 'The sidebar is never empty: five rows that each make a page, in the place its pages will be.',
+    cost: 'The rows go once you have a page, so the sidebar changes shape after the first one. Rests on Notion: "you\'ll see a collection of templates in your sidebar".' },
+]);
+</script>

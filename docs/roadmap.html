@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: Home shows a PDF by its first page and Help has the AI User Guide; exam conditions hold in every quiz; next is the Canvas new-page menu, which starts with drawings for you to pick</p>
+    <p class="stamp">Updated 24 Dec 2026: the Canvas drawings are ready for your two letters; the Browser stays one window, as you picked; everything left in the queue waits on an answer of yours</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -101,17 +101,17 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h2>Now</h2>
       <div class="now-card">
         <div class="row"><h3>Canvas: a better new-page menu</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: a cleaner look only. It waits on you first: which menu you meant, then drawings to pick from. Until then Claude takes the next item, the rest of Study XP. Move another item to the top of the queue and Claude takes that instead.</p>
+        <p class="note">You get: a cleaner look only. The drawings are ready: https://claude.ai/artifact/K7n76hQytvJSymYUXDzFGh. It waits on your two letters. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>Which menu you meant: two screenshots sent, your answer above</span><span class="time">yours</span></div>
-          <div class="step"><span class="dot"></span><span>Read how the best page tools do it, and draw two or three versions in the app's own look</span><span class="time">about 40 min</span></div>
-          <div class="step"><span class="dot"></span><span>Your pick</span><span class="time">yours</span></div>
+          <div class="step"><span class="dot done"></span><span>Which menu you meant: both, and the sidebar. Done</span><span class="time">yours</span></div>
+          <div class="step"><span class="dot done"></span><span>Notion's pages read; five drawings in the app's own look. Done, 35 min</span><span class="time">about 40 min</span></div>
+          <div class="step"><span class="dot next"></span><span>Your pick, two letters above</span><span class="time">yours</span></div>
           <div class="step"><span class="dot"></span><span>Build the one you picked</span><span class="time">about 40 min</span></div>
         </div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Three questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Four questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -128,6 +128,8 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <p class="note" style="margin-bottom:10px">To overrule one, comment on it or tell Claude.</p>
     <div class="three">
       <ul>
+        <li class="item"><h3>Parallx stays one window</h3><p class="note">Your pick, 24 Dec. A link never opens in a window of its own; the Browser's three checks now say so.</p></li>
+        <li class="item"><h3>Canvas: you meant both menus and the sidebar's first state</h3><p class="note">Your pick, 24 Dec. Drawings are made; two choices above.</p></li>
         <li class="item"><h3>Exam conditions for every problem in a quiz</h3><p class="note">Your note, 24 Dec: "We should keep exam conditions for all problems, why complicate??" Built: one rule, no setting. The panel beside the sheet is dropped unless you ask for it.</p></li>
         <li class="item"><h3>The Browser does not save passwords</h3><p class="note">Your pick, 24 Dec.</p></li>
         <li class="item"><h3>XP on Worksheets' scale, extended to Study</h3><p class="note">Your pick, 24 Dec: 10 a problem worked, 10 a question turned from wrong to right, 2 a card kept, 25 for a day at your floor or more; 300 a level.</p></li>
@@ -209,17 +211,22 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'study-xp-rest', t: 'Study XP, the rest: Worksheets\' own level folded into it, XP for discussions', time: '3 to 4 h', note: 'You get: one level instead of two. The first piece is built: the level shows on Study\'s Home.' },
+  { id: 'study-xp-rest', t: 'Study XP, the rest: one level instead of two', time: '2 to 3 h', note: 'Waits on your answer above: it changes what Cash Out pays.' },
 ];
 const DECISIONS = [
-  { id: 'canvas-which-menu', t: 'Canvas: which new-page menu did you mean?', why: 'On 1 Dec you said the menu that shows when you create a new canvas page looks out of date. Two things can show, and Claude sent you a screenshot of each on 24 Dec. A is the dialog "Start from a template": four cards (Daily note, Meeting notes, Quiz, Project brief) with plain headings and its own card style. B is the small menu under the + in the Pages sidebar (Blank Page, Database, Mini-App Page, From Template…), which already looks like the app\'s other menus. The same sidebar\'s first state ("Start your knowledge base") is in both screenshots. Drawings come next, of whichever you name.', opts: [
-    ['dialog', 'A: the "Start from a template" dialog', true],
-    ['menu', 'B: the small menu under the +', false],
-    ['both', 'Both, and the sidebar\'s first state too', false],
+  { id: 'study-xp-one-level', t: 'XP: one level or two, and which one pays Cash Out?', why: 'There are two levels now. Worksheets\' Dashboard has its own: 10 a problem, 5 more for an Easy, 50 for a full day, plus reward bonuses, and Cash Out turns that XP into money at your rate. Study\'s Home has the new one, on the scale you picked (10, 10, 2, 25), across tools. They will not show the same number. Making them one changes what Cash Out pays, which is your money, so Claude has not touched it.', opts: [
+    ['both', 'Keep both: Worksheets\' level and Cash Out stay as they are; Study\'s is the one across tools', true],
+    ['study', 'One level, Study\'s: Worksheets shows it and Cash Out pays on it from that day on', false],
+    ['worksheets', 'One level, Worksheets\': take the level row off Study\'s Home', false],
   ] },
-  { id: 'browser-new-window', t: 'Browser: should a link be able to open in a window of its own?', why: 'The Browser now passes 142 of its 145 checks against a normal browser. The three left are all one thing: Open Link in New Window, Open Link in Private Window, and Shift+click. Parallx is one window. A page can already leave it for a window of its own when a video goes full screen (Separate Window), so a link opened that way is possible: a bare window holding one page, with no tabs of its own. If you never want it, the three checks are changed to say so and the Browser is at 145 of 145.', opts: [
-    ['never', 'Never: Parallx stays one window', true],
-    ['build', 'Build it: a link can open in a window of its own', false],
+  { id: 'canvas-start', t: 'Canvas: where do you choose what a new page starts with?', why: 'Drawn for you to look at: https://claude.ai/artifact/K7n76hQytvJSymYUXDzFGh (choice 1). Today it is a dialog of four uneven cards. Notion asks inside the new page itself, at its bottom.', opts: [
+    ['1A', '1A: in the page itself, a row of starts at the bottom', true],
+    ['1B', '1B: a dialog still, as a list with the template shown beside it', false],
+    ['1C', '1C: a dialog still, each template a small paper', false],
+  ] },
+  { id: 'canvas-empty', t: 'Canvas: what does the Pages sidebar show before there is a page?', why: 'The same page of drawings, choice 2. Today: a heading, three lines, two buttons and three keyboard hints in a narrow column.', opts: [
+    ['2A', '2A: one line and one button', true],
+    ['2B', '2B: the starter pages listed where pages will be', false],
   ] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];

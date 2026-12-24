@@ -853,15 +853,16 @@ try {
     else { const open = await waitFor(() => wcCall(t.wcId, '(wc) => wc.isDevToolsOpened()'), 6000); put('page menu: Inspect opens DevTools', open === true, { devToolsOpen: open }); }
   });
 
-  await step('Right-click', ['link menu: Open Link In New Tab', 'link menu: Open Link In New Window', 'link menu: Open Link In Private Window', 'link menu: Save Link As…', 'link menu: Copy Link Address', 'link menu: Copy Link Address copies the address', 'link menu: Save Link As… asks where and saves the target', 'link menu: Open Link In New Tab opens it'], 60000, async (put) => {
+  await step('Right-click', ['link menu: Open Link In New Tab', 'link menu: no Open Link In New Window (his decision: one window)', 'link menu: Open Link in Private Tab stands where a private window would (his decision)', 'link menu: Save Link As…', 'link menu: Copy Link Address', 'link menu: Copy Link Address copies the address', 'link menu: Save Link As… asks where and saves the target', 'link menu: Open Link In New Tab opens it'], 60000, async (put) => {
     const t = await freshMenuTab();
     const c = await centre(t.wcId, '#lnk');
     const { menu, reached } = await rightClick(t.wcId, c.x, c.y);
     await shot('menu-link');
     const got = { reachedPage: reached, rows: labels(menu) };
     put('link menu: Open Link In New Tab', hasRow(menu, RC.linkTab), got);
-    put('link menu: Open Link In New Window', hasRow(menu, RC.linkWin), got);
-    put('link menu: Open Link In Private Window', hasRow(menu, RC.linkPriv), got);
+    // His decision (the work board, browser-new-window: never): Parallx stays one window. What is checked is that it keeps to that.
+    put('link menu: no Open Link In New Window (his decision: one window)', !hasRow(menu, RC.linkWin), got);
+    put('link menu: Open Link in Private Tab stands where a private window would (his decision)', !hasRow(menu, RC.linkPriv) && hasRow(menu, /^open link in private tab$/), got);
     put('link menu: Save Link As…', hasRow(menu, RC.saveLink), got);
     put('link menu: Copy Link Address', hasRow(menu, RC.copyLink), got);
     const target = `${A}/target.html`;
@@ -1331,7 +1332,7 @@ try {
     put('stand-in: app-command browser-forward goes forward', !!f, { listeners: l2, url: await urlOf(t.wcId) });
   });
 
-  await step('Mouse', ['middle-click on a link opens it in a new tab', 'the middle-clicked tab opens in the background', 'Ctrl+click on a link opens it in a new tab', 'the Ctrl+clicked tab opens in the background', 'Shift+click on a link opens it in a new window'], 60000, async (put) => {
+  await step('Mouse', ['middle-click on a link opens it in a new tab', 'the middle-clicked tab opens in the background', 'Ctrl+click on a link opens it in a new tab', 'the Ctrl+clicked tab opens in the background', 'Shift+click on a link opens it in a new tab in front, and no second window (his decision)'], 60000, async (put) => {
     await closeEditors(() => true);
     const t = await openPage(`${A}/links`);
     const myEditor = await activeEditorId();
@@ -1351,7 +1352,7 @@ try {
     put('Ctrl+click on a link opens it in a new tab', r.opened && r.thisTab.includes('/links'), r);
     put('the Ctrl+clicked tab opens in the background', r.opened && r.stillActive, r);
     r = await tryClick('#shf', 'left', ['shift'], '/hist2');
-    put('Shift+click on a link opens it in a new window', r.newWindows > 0 && r.thisTab.includes('/links'), r);
+    put('Shift+click on a link opens it in a new tab in front, and no second window (his decision)', r.opened && r.newWindows === 0 && !r.stillActive && r.thisTab.includes('/links'), r);
   });
 
   await step('Mouse', ['middle-click on a tab closes it'], 30000, async (put) => {
