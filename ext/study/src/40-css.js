@@ -607,6 +607,7 @@ function injectStyles() {
 .st-home__sofarrow { display: grid; gap: var(--px-space-1); }
 .st-home__sofarwords { display: flex; justify-content: space-between; gap: var(--px-space-2); font-size: var(--px-text-sm); }
 .st-home__sofarfig { color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-home__sofarnote { color: var(--px-text-muted); font-size: var(--px-text-xs); overflow-wrap: anywhere; }
 .st-home__sofarbar { height: 6px; border-radius: var(--px-radius-full); background: var(--px-bg-inset); overflow: hidden; }
 .st-home__sofarbar span { display: block; height: 100%; border-radius: inherit; background: var(--px-success); }
 .st-home__notes { display: grid; gap: var(--px-space-1); }

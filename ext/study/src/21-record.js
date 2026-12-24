@@ -642,7 +642,17 @@ async function stRecLogSetMinutes(id, minutes) {
 async function stRecSoFar(planId) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
-  return stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id));
+  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id)), xp: await stRecXp(plan) };
+}
+
+/** The XP of a plan's subject (stXpOf), from its work log and the marks of its sessions; null when it cannot be read. */
+async function stRecXp(plan) {
+  try {
+    const sid = Number(plan && plan.subjectId) || 0;
+    if (!sid) return null;
+    const marks = await db.all('SELECT i.question_id AS questionId, m.result AS result, i.answered_at AS at FROM st_subject_marks m JOIN st_session_items i ON i.id = m.item_id WHERE m.subject_id = ?', [sid]);
+    return stXpOf({ log: await stRecLog(sid), marks, plan });
+  } catch { return null; }
 }
 
 /** "X of Y h this week" for a plan on `today` (stDayHoursThisWeek). */

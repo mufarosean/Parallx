@@ -223,8 +223,9 @@ function stHomeClosed(plan, today, tasksToday, tasksByDate, paperName) {
 
 /**
  * "So far" as rows: [{ label, figure, part (0 to 1) }]: the papers done of
- * the subject's, the hours done of the plan's, and a row for each tool that
- * reports work on the subject's papers (`tools`: [{ name, good, tried }]).
+ * the subject's, the hours done of the plan's, a row for each tool that
+ * reports work on the subject's papers (`tools`: [{ name, good, tried }]),
+ * and the level his XP has reached once any is earned.
  */
 function stHomeSoFar(soFar, tools = []) {
   if (!soFar) return [];
@@ -233,6 +234,7 @@ function stHomeSoFar(soFar, tools = []) {
     { label: 'Papers', figure: `${soFar.papersDone} of ${soFar.papers} papers`, part: part(soFar.papersDone, soFar.papers) },
     { label: 'Hours', figure: `${stHomeNum(soFar.hoursDone)} of ${stHomeNum(soFar.hours)}`, part: part(soFar.hoursDone, soFar.hours) },
     ...tools.filter((t) => t && t.tried > 0).map((t) => ({ label: `${t.name} right`, figure: `${t.good} of ${t.tried} tried`, part: part(t.good, t.tried) })),
+    ...[stXpRow(soFar.xp)].filter(Boolean),
   ];
 }
 

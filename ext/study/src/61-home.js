@@ -403,6 +403,7 @@ async function renderHome(host, route, ctx) {
       const bar = block(row, 'st-home__sofarbar', { attrs: { 'aria-hidden': 'true' } });
       // The bars fill from their base the first time the page is drawn, and only then.
       block(bar, filled ? '' : 'px-fill-x', { tag: 'span' }).style.width = `${Math.round(r.part * 100)}%`;
+      if (r.note) block(row, 'st-home__sofarnote', { text: r.note }); // what the figure is made of, in words under its bar
     }
     filled = true;
   };
