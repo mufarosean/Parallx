@@ -14,7 +14,7 @@ import './canvas.css';
 import './database/database.css';
 import 'katex/dist/katex.min.css';
 import type { ToolContext } from '../../tools/toolModuleLoader.js';
-import type { IDisposable } from '../../platform/lifecycle.js';
+import type { IDisposable } from '../../platform/lifecycle.js'; import { setPageStartsApi } from './canvasTemplatePicker.js';
 import type { LinksApi } from '../../links/linksApi.js';
 import { IIndexingPipelineService, IVectorStoreService, IDatabaseService, IEditorService, ISettingsRegistryService } from '../../services/serviceTypes.js';
 import { ILanguageModelToolsService } from '../../services/chatTypes.js';
@@ -1112,11 +1112,9 @@ function _registerCommands(api: ParallxApi, context: ToolContext): void {
     );
   }
 
-  // canvas.showTemplatePicker — Open the template picker modal.
-  // Creates a new root-level page seeded with the chosen template,
-  // a blank page if the user picks the escape hatch, or opens the
-  // template manager if the user clicks "Manage templates…". Cancel /
-  // Esc / backdrop click → no-op.
+  // canvas.showTemplatePicker — the list of every template: a new page from the one chosen, a blank
+  // page, or Manage Templates…; Cancel makes nothing. An empty page's own row of starts reads the same templates.
+  setPageStartsApi(api);
   context.subscriptions.push(
     api.commands.registerCommand('canvas.showTemplatePicker', async () => {
       if (!_dataService) return;

@@ -510,34 +510,9 @@ export class CanvasSidebar {
 
       const actions = $('div.canvas-empty-actions');
 
-      createButton(actions, { id: 'canvas.sidebar.empty.blankPage', label: 'Blank Page', kind: 'primary', size: 'sm', icon: 'plus', onClick: () => this._createPage() });
-
-      // M77 Phase 11.4 ties templates in; the button is wired up here
-      // and the modal opens via a command exposed by canvas main.ts.
-      createButton(actions, {
-        id: 'canvas.sidebar.empty.template', command: 'canvas.showTemplatePicker', label: 'Use a Template…', size: 'sm', icon: 'book-template',
-        onClick: () => { void this._api.commands.executeCommand('canvas.showTemplatePicker'); },
-      });
-
+      // One way in: the new page itself offers the templates (canvasTemplatePicker.ts).
+      createButton(actions, { id: 'canvas.sidebar.empty.blankPage', label: 'New Page', kind: 'primary', size: 'sm', icon: 'plus', onClick: () => this._createPage() });
       empty.appendChild(actions);
-
-      const hints = $('div.canvas-empty-hints');
-      const hintList: { kbd: string; text: string }[] = [
-        { kbd: '/', text: 'inside a page for the block menu' },
-        { kbd: 'Ctrl+/', text: 'anywhere for keyboard shortcuts' },
-        { kbd: 'Ctrl+Shift+↑ ↓', text: 'or drag, to reorder pages in the sidebar' },
-      ];
-      for (const h of hintList) {
-        const row = $('div.canvas-empty-hint');
-        const kbd = $('kbd.canvas-empty-hint-kbd');
-        kbd.textContent = h.kbd;
-        const text = $('span.canvas-empty-hint-text');
-        text.textContent = h.text;
-        row.appendChild(kbd);
-        row.appendChild(text);
-        hints.appendChild(row);
-      }
-      empty.appendChild(hints);
 
       this._treeList.appendChild(empty);
     } else {
@@ -1224,7 +1199,6 @@ export class CanvasSidebar {
         command: 'canvas.newPageWithBlock', args: [c.registration.typeId, undefined, c.registration.label, { fill: true }],
       })),
       { label: 'From Template…', icon: 'layout-template', command: 'canvas.showTemplatePicker' },
-      { label: 'Manage Templates…', icon: 'settings', command: 'canvas.manageTemplates' },
     ];
     for (const item of items) {
       const row = $('button.canvas-sidebar-add-popover-item') as HTMLButtonElement;

@@ -15,7 +15,7 @@
     "concept-lab": { "paths": ["ext/concept-lab/"], "probes": ["^concept-map-", "^getting-around-concept-lab-"] },
     "home": { "paths": ["src/built-in/home/"], "probes": ["^home-"] },
     "dashboard": { "paths": ["src/built-in/dashboard/"], "probes": ["^dashboard-"] },
-    "canvas": { "paths": ["src/built-in/canvas/"], "probes": ["^column-lists-", "^markdown-page-", "^open-as-page-", "^database-title-"] },
+    "canvas": { "paths": ["src/built-in/canvas/"], "probes": ["^column-lists-", "^markdown-page-", "^open-as-page-", "^database-title-", "^canvas-"] },
     "pdf": { "paths": ["src/editor/panes/pdf/"], "probes": ["^pdf-viewer-", "^document-reader-"] },
     "frame": {
       "paths": ["src/workbench/", "src/parts/", "src/layout/", "src/ui/", "src/theme/", "src/views/", "src/overlay/", "src/dnd/", "src/commands/", "src/contributions/", "src/editor/", "src/tools/", "src/built-in/settings/", "src/built-in/tool-gallery/", "src/built-in/explorer/", "src/built-in/theme-editor/", "src/workbench.css", "electron/main.cjs"],

@@ -38,7 +38,7 @@ import { setAiEditMarks, getAiEditSpan, type IAiEditMark } from './plugins/aiEdi
 import { createButton } from '../../ui/kit.js';
 import { Editor, getSchema } from '@tiptap/core';
 import { common, createLowlight } from 'lowlight';
-import { $ } from '../../ui/dom.js';
+import { $ } from '../../ui/dom.js'; import { mountPageStarts } from './canvasTemplatePicker.js';
 import { createEditorExtensions, PageChromeController, renderPageIconHtml, askAndMoveBlocksIntoPage } from './config/blockRegistry.js';
 import { BlockHandlesController, BlockSelectionController, BlockMarqueeController, BlockClipboardController, TableControlsController, createBlockSelectionPlugin } from './handles/handleRegistry.js';
 import { CanvasMenuRegistry, type IBlockActionMenu } from './menus/canvasMenuRegistry.js';
@@ -1061,7 +1061,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
     );
 
     this._initComplete = true;
-
+    this._saveDisposables.add(mountPageStarts(this._editorContainer, { isEmpty: () => !!this._editor?.isEmpty, onChange: (fn) => { this._editor?.on('update', fn); return { dispose: () => { this._editor?.off('update', fn); } }; }, fill: (t) => { this._editor?.commands.setContent(t.buildDoc() as Parameters<Editor['commands']['setContent']>[0], { emitUpdate: true }); const now = (this._pageChrome?.currentPage?.title ?? '').trim(); if (!now || now === 'Untitled') void this._dataService.updatePage(this._pageId, { title: t.defaultTitle }); } })); // the row of starts under an empty page
     // Database-row pages show their database properties between the title and
     // the content (Notion parity: title → properties → body). Best-effort.
     const dbService = this._provider.databaseService;

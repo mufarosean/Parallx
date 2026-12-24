@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: the Canvas drawings are ready for your two letters; the Browser stays one window, as you picked; everything left in the queue waits on an answer of yours</p>
+    <p class="stamp">Updated 24 Dec 2026: the Canvas new page is built to your picks; the Browser passes 145 of 145; the queue now waits on your two answers</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -100,18 +100,13 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Canvas: a better new-page menu</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: a cleaner look only. The drawings are ready: https://claude.ai/artifact/K7n76hQytvJSymYUXDzFGh. It waits on your two letters. Move another item to the top of the queue and Claude takes that instead.</p>
-        <div class="steps">
-          <div class="step"><span class="dot done"></span><span>Which menu you meant: both, and the sidebar. Done</span><span class="time">yours</span></div>
-          <div class="step"><span class="dot done"></span><span>Notion's pages read; five drawings in the app's own look. Done, 35 min</span><span class="time">about 40 min</span></div>
-          <div class="step"><span class="dot next"></span><span>Your pick, two letters above</span><span class="time">yours</span></div>
-          <div class="step"><span class="dot"></span><span>Build the one you picked</span><span class="time">about 40 min</span></div>
-        </div>
+        <div class="row"><h3>Nothing is being built: the queue waits on you</h3><span class="chip now">yours</span></div>
+        <p class="note">Everything that could be built without an answer is built. The one item left, the rest of Study XP, changes what Cash Out pays, so it waits on your answer below. Add or move an item and Claude takes it.</p>
+        <div class="steps"></div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Four questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -128,6 +123,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <p class="note" style="margin-bottom:10px">To overrule one, comment on it or tell Claude.</p>
     <div class="three">
       <ul>
+        <li class="item"><h3>Canvas new page: 1A and 2A</h3><p class="note">Your word, 24 Dec: "your picks". Built.</p></li>
         <li class="item"><h3>Parallx stays one window</h3><p class="note">Your pick, 24 Dec. A link never opens in a window of its own; the Browser's three checks now say so.</p></li>
         <li class="item"><h3>Canvas: you meant both menus and the sidebar's first state</h3><p class="note">Your pick, 24 Dec. Drawings are made; two choices above.</p></li>
         <li class="item"><h3>Exam conditions for every problem in a quiz</h3><p class="note">Your note, 24 Dec: "We should keep exam conditions for all problems, why complicate??" Built: one rule, no setting. The panel beside the sheet is dropped unless you ask for it.</p></li>
@@ -175,6 +171,8 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Canvas: a new page offers its starts; the template list in the app's look</h3><p class="note">A new page opens at once with a row "Start with" at its end: your templates and All Templates…. The list of templates is a plain list named New Page. The Pages sidebar with no page says "No pages yet" with one button. Drawn first inside the real app, after you said the first drawings did not match it. 13 checks in the hidden app. Took 1 h 30 min with the drawings, against 1 h 20 min.</p></li>
+        <li class="item"><h3>Browser: 145 of 145</h3><p class="note">With your pick that Parallx stays one window, the Browser passes every check against a normal browser.</p></li>
         <li class="item"><h3>Home: a PDF shown by its first page; the AI User Guide back in Help</h3><p class="note">A PDF in Home's feed is a picture of its first page. Help has AI User Guide, opened as a read-only document tab: the app had such a tab all along, so nothing new was needed. 9 checks in the hidden app. Took 50 min against 1.5 to 2 h.</p></li>
         <li class="item"><h3>Worksheets: exam conditions in every quiz</h3><p class="note">While a quiz is open, a problem has no Reveal Solution and no rating, and says "Solution and rating after Complete Quiz". Complete Quiz brings both back to every problem in it. A problem opened on its own from the bank is as before. This changes how a day's quiz goes: work them all, complete, then check and rate. 10 checks in the hidden app. Took 50 min.</p></li>
         <li class="item"><h3>Browser: downloads you can steer, Ctrl+J, ask where to save, mute a tab</h3><p class="note">A download can be paused, resumed, cancelled and tried again from the list; Ctrl+J opens it; a setting asks where to save each one; a tab's menu has Mute Tab. The list no longer empties at every step of a download. Page full screen was checked again and works (its probe was stale): 37 of 37. Against a normal browser: 142 of 145. Took 2 h 10 min against 2 to 3 h.</p></li>
@@ -218,15 +216,6 @@ const DECISIONS = [
     ['both', 'Keep both: Worksheets\' level and Cash Out stay as they are; Study\'s is the one across tools', true],
     ['study', 'One level, Study\'s: Worksheets shows it and Cash Out pays on it from that day on', false],
     ['worksheets', 'One level, Worksheets\': take the level row off Study\'s Home', false],
-  ] },
-  { id: 'canvas-start', t: 'Canvas: where do you choose what a new page starts with?', why: 'Drawn for you to look at: https://claude.ai/artifact/K7n76hQytvJSymYUXDzFGh (choice 1). Today it is a dialog of four uneven cards. Notion asks inside the new page itself, at its bottom.', opts: [
-    ['1A', '1A: in the page itself, a row of starts at the bottom', true],
-    ['1B', '1B: a dialog still, as a list with the template shown beside it', false],
-    ['1C', '1C: a dialog still, each template a small paper', false],
-  ] },
-  { id: 'canvas-empty', t: 'Canvas: what does the Pages sidebar show before there is a page?', why: 'The same page of drawings, choice 2. Today: a heading, three lines, two buttons and three keyboard hints in a narrow column.', opts: [
-    ['2A', '2A: one line and one button', true],
-    ['2B', '2B: the starter pages listed where pages will be', false],
   ] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];

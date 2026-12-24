@@ -30,8 +30,8 @@ export const EMPTY_STATES = {
   'canvas.noPages': {
     id: 'canvas.noPages',
     icon: 'file-text',
-    headline: 'Start your knowledge base',
-    hint: 'Pages are blocks of text, lists, headings, images, and more. Nest pages to build a tree of notes.',
+    headline: 'No pages yet',
+    hint: 'A page holds text, lists, tables and pictures. Create one below.',
   },
   'chat.newSession': {
     id: 'chat.newSession',
