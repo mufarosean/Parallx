@@ -407,8 +407,9 @@ const focusPage = (wcId) => wcCall(wcId, '(wc) => { wc.focus(); return true; }')
 const scrollY = async (wcId) => Math.round(Number(await js(wcId, 'scrollY')));
 async function waitFor(fn, ms = 8000, every = 150) { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn().catch(() => undefined); if (v) return v; await sleep(every); } return v; }
 const waitLoaded = (wcId, part, ms = 10000) => waitFor(async () => { const r = await wcCall(wcId, '(wc) => ({ url: wc.getURL(), loading: wc.isLoading() })'); return r && !r.gone && r.url.includes(part) && !r.loading ? r : null; }, ms);
-const browserEditors = () => page.evaluate(() => window.__parallx_workbench__._services.get({ id: 'IEditorService' }).getOpenEditors().filter((e) => e.typeId === 'browser.page').map((e) => ({ id: e.id, tabId: e.id.replace(/^.*?browser\.page:/, '') })));
-const activeEditorId = () => page.evaluate(() => { const t = [...document.querySelectorAll('.ui-tab.ui-tab--active')].find((x) => x.offsetParent !== null); return t ? t.dataset.tabId : null; });
+// The Browser is one editor tab; its pages are the tabs of its own row (page-tabs.js), each with its page's id.
+const browserEditors = () => page.evaluate(() => [...document.querySelectorAll('.br-ptab')].map((r) => ({ id: r.dataset.id, tabId: r.dataset.id })));
+const activeEditorId = () => page.evaluate(() => { const t = [...document.querySelectorAll('.br-ptab.is-active')].find((x) => x.offsetParent !== null); return t ? t.dataset.id : null; });
 async function closeEditors(pred, arg) {
   await page.evaluate(async ([src, arg]) => {
     const keep = new Function('e', 'arg', `return !(${src})(e, arg)`);
@@ -1160,12 +1161,12 @@ try {
     const h = await openPage(`${A}/hist1`);
     await clickEl(h.wcId, '#go'); await waitLoaded(h.wcId, '/hist2');
     // Closed with the mouse (the tab's own close button), so this does not depend on Ctrl+W.
-    await page.locator(`.ui-tab[data-tab-id$="${h.tabId}"]`).first().hover();
-    await page.locator(`.ui-tab[data-tab-id$="${h.tabId}"] .ui-tab-close`).first().click();
+    await page.locator(`.br-ptab[data-id="${h.tabId}"]`).first().hover();
+    await page.locator(`.br-ptab[data-id="${h.tabId}"] .br-ptab-close`).first().click();
     await sleep(1500);
     const closed = !(await browserEditors()).some((e) => e.tabId === h.tabId);
     const before = new Set((await views()).map((v) => v.tabId));
-    await page.locator(`.ui-tab[data-tab-id$="${keep.tabId}"]`).first().click(); await sleep(500);
+    await page.locator(`.br-ptab[data-id="${keep.tabId}"]`).first().click(); await sleep(500);
     await focusPage(keep.wcId); await key(keep.wcId, 'T', ['control', 'shift']);
     const re = await waitFor(async () => (await views()).find((v) => !before.has(v.tabId) && v.url.includes('/hist2')), 4000);
     put('Ctrl+Shift+T in the page reopens the closed tab', closed && !!re, { closedByMouse: closed, reopened: re ? re.url : null, views: (await views()).map((v) => v.url.replace(A, '')) });
@@ -1177,7 +1178,7 @@ try {
     const tabs = [await openPage(`${A}/tab1`), await openPage(`${A}/tab2`), await openPage(`${A}/tab3`)];
     const ids = (await browserEditors()).map((e) => e.tabId);
     const activeIdx = async () => { const a = await activeEditorId(); return ids.findIndex((x) => a && a.endsWith(x)); };
-    const activate = async (i) => { await page.locator(`.ui-tab[data-tab-id$="${ids[i]}"]`).first().click(); await sleep(600); };
+    const activate = async (i) => { await page.locator(`.br-ptab[data-id="${ids[i]}"]`).first().click(); await sleep(600); };
     const wcOfIdx = (i) => tabs.find((x) => x.tabId === ids[i]).wcId;
     const tryKey = async (startIdx, k, mods) => { await activate(startIdx); const was = await activeIdx(); if (was !== startIdx) throw new Error(`could not start from tab ${startIdx} (active ${was})`); const w = wcOfIdx(startIdx); await focusPage(w); await key(w, k, mods); await sleep(800); return activeIdx(); };
     let r = await tryKey(0, 'Tab', ['control']); put('Ctrl+Tab in the page goes to the next tab', r === 1, { from: 0, now: r, order: ids });
@@ -1335,7 +1336,7 @@ try {
     const t = await openPage(`${A}/links`);
     const myEditor = await activeEditorId();
     const tryClick = async (sel, button, mods, want) => {
-      await page.locator(`.ui-tab[data-tab-id$="${t.tabId}"]`).first().click(); await sleep(500);
+      await page.locator(`.br-ptab[data-id="${t.tabId}"]`).first().click(); await sleep(500);
       const before = new Set((await views()).map((v) => v.tabId)); const wins = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
       const eds = (await browserEditors()).length;
       await focusPage(t.wcId); await clickEl(t.wcId, sel, button, mods);
@@ -1356,7 +1357,7 @@ try {
   await step('Mouse', ['middle-click on a tab closes it'], 30000, async (put) => {
     const t = await openPage(`${A}/tab1`);
     await sleep(300);
-    const loc = page.locator(`.ui-tab[data-tab-id$="${t.tabId}"]`).first();
+    const loc = page.locator(`.br-ptab[data-id="${t.tabId}"]`).first();
     await loc.click({ button: 'middle' }); await sleep(1200);
     const still = (await browserEditors()).some((e) => e.tabId === t.tabId);
     put('middle-click on a tab closes it', !still, { stillOpen: still });
@@ -1458,17 +1459,17 @@ try {
   await step('Tabs', ['the tab shows the site\'s favicon'], 30000, async (put) => {
     const t = await openPage(`${A}/fav`);
     await sleep(1500);
-    const tab = await page.evaluate((id) => { const el = document.querySelector(`.ui-tab[data-tab-id$="${id}"]`); if (!el) return null; const icon = el.querySelector('.ui-tab-icon') || el; const img = icon.querySelector('img, image, canvas'); const bg = [icon, ...icon.querySelectorAll('*')].map((x) => getComputedStyle(x).backgroundImage).find((b) => b && b !== 'none'); return { img: img ? (img.src || img.getAttribute('href') || img.tagName).slice(0, 80) : null, bg: bg ? bg.slice(0, 80) : null, html: icon.innerHTML.slice(0, 160) }; }, t.tabId);
+    const tab = await page.evaluate((id) => { const el = document.querySelector(`.br-ptab[data-id="${id}"]`); if (!el) return null; const icon = el.querySelector('.br-ptab-open') || el; const img = icon.querySelector('img, image, canvas'); const bg = [icon, ...icon.querySelectorAll('*')].map((x) => getComputedStyle(x).backgroundImage).find((b) => b && b !== 'none'); return { img: img ? (img.src || img.getAttribute('href') || img.tagName).slice(0, 80) : null, bg: bg ? bg.slice(0, 80) : null, html: icon.innerHTML.slice(0, 160) }; }, t.tabId);
     put('the tab shows the site\'s favicon', !!tab && (!!tab.img || !!tab.bg), tab);
   });
   await step('Tabs', ['the tab shows that its page is loading'], 30000, async (put) => {
     const t = await openPage(`${A}/tab1`);
-    const idle = await page.evaluate((id) => document.querySelector(`.ui-tab[data-tab-id$="${id}"]`)?.outerHTML || null, t.tabId);
+    const idle = await page.evaluate((id) => document.querySelector(`.br-ptab[data-id="${id}"]`)?.outerHTML || null, t.tabId);
     await page.locator('.br-pane:visible .br-address').click();
     await page.keyboard.press('Control+A'); await page.keyboard.type(`${A}/slow-page`); await page.keyboard.press('Enter');
     await waitFor(() => wcCall(t.wcId, '(wc) => wc.isLoading() && wc.getURL().includes("/slow-page")'), 5000);
     await sleep(1200);
-    const during = await page.evaluate((id) => { const el = document.querySelector(`.ui-tab[data-tab-id$="${id}"]`); if (!el) return null; const busy = el.querySelector('[aria-busy="true"], [role="progressbar"], [class*="load" i], [class*="spin" i], [class*="busy" i], [class*="progress" i]') || (el.getAttribute('aria-busy') === 'true' ? el : null); return { busy: busy ? (busy.className || busy.getAttribute('role')) : null, html: el.outerHTML.slice(0, 300) }; }, t.tabId);
+    const during = await page.evaluate((id) => { const el = document.querySelector(`.br-ptab[data-id="${id}"]`); if (!el) return null; const busy = el.querySelector('[aria-busy="true"], [role="progressbar"], [class*="load" i], [class*="spin" i], [class*="busy" i], [class*="progress" i]') || (el.getAttribute('aria-busy') === 'true' ? el : null); return { busy: busy ? (busy.className || busy.getAttribute('role')) : null, html: el.outerHTML.slice(0, 300) }; }, t.tabId);
     put('the tab shows that its page is loading', !!during && !!during.busy, { during, idleHtml: idle && idle.slice(0, 200) });
     await wcCall(t.wcId, '(wc) => { wc.stop(); return true; }');
   });
@@ -1479,17 +1480,17 @@ try {
     if (!audible) {
       skip('the tab shows that its page plays sound', `Chromium did not report the page as audible here (no audio output in this environment; the page's AudioContext: ${await js(t.wcId, 'String(window.__playing)').catch(() => '?')})`);
     } else {
-      const ind = await page.evaluate((id) => { const el = document.querySelector(`.ui-tab[data-tab-id$="${id}"]`); if (!el) return null; const a = [...el.querySelectorAll('*')].find((x) => /audio|sound|speaker|volume|mute|playing/i.test(`${x.className} ${x.getAttribute('aria-label') || ''} ${x.getAttribute('title') || ''}`)); return { indicator: a ? (a.getAttribute('aria-label') || a.className) : null, html: el.outerHTML.slice(0, 300) }; }, t.tabId);
+      const ind = await page.evaluate((id) => { const el = document.querySelector(`.br-ptab[data-id="${id}"]`); if (!el) return null; const a = [...el.querySelectorAll('*')].find((x) => /audio|sound|speaker|volume|mute|playing/i.test(`${x.className} ${x.getAttribute('aria-label') || ''} ${x.getAttribute('title') || ''}`)); return { indicator: a ? (a.getAttribute('aria-label') || a.className) : null, html: el.outerHTML.slice(0, 300) }; }, t.tabId);
       put('the tab shows that its page plays sound', !!ind && !!ind.indicator, ind);
     }
     // Mute: a control on the tab, or the tab's right-click menu.
     const muted0 = await wcCall(t.wcId, '(wc) => wc.isAudioMuted()');
     let how = null;
-    const btn = await page.evaluate((id) => { const el = document.querySelector(`.ui-tab[data-tab-id$="${id}"]`); const b = el && [...el.querySelectorAll('*')].find((x) => /^mute/i.test(x.getAttribute('aria-label') || x.getAttribute('title') || '')); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, t.tabId);
+    const btn = await page.evaluate((id) => { const el = document.querySelector(`.br-ptab[data-id="${id}"]`); const b = el && [...el.querySelectorAll('*')].find((x) => /^mute/i.test(x.getAttribute('aria-label') || x.getAttribute('title') || '')); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, t.tabId);
     if (btn) { await page.mouse.click(btn.x, btn.y); how = 'tab button'; }
     else {
       await markMenus();
-      await page.locator(`.ui-tab[data-tab-id$="${t.tabId}"]`).first().click({ button: 'right' });
+      await page.locator(`.br-ptab[data-id="${t.tabId}"]`).first().click({ button: 'right' });
       const m = await openMenu(2000);
       if (hasRow(m, /^mute( tab| site)?$/)) { await pick(/^mute( tab| site)?$/); how = 'tab menu'; } else how = `no mute control (tab menu: ${short(labels(m))})`;
       await closeMenu();
@@ -1502,7 +1503,7 @@ try {
     const t = await openPage(`${A}/tab2`);
     const before = new Set((await views()).map((v) => v.tabId));
     await markMenus();
-    await page.locator(`.ui-tab[data-tab-id$="${t.tabId}"]`).first().click({ button: 'right' });
+    await page.locator(`.br-ptab[data-id="${t.tabId}"]`).first().click({ button: 'right' });
     const m = await openMenu(2000);
     if (hasRow(m, /^duplicate( tab)?$/)) { await pick(/^duplicate( tab)?$/); await sleep(2000); }
     const nv = (await views()).filter((v) => !before.has(v.tabId) && v.url.includes('/tab2'));
