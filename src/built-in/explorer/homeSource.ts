@@ -2,12 +2,14 @@
 //
 // What was opened comes from the core RecentsService (the one owner of
 // recency). Each file is shown with its folder and, when it is plain text,
-// its opening words, and an image as itself. Registered while the explorer runs.
+// its opening words, an image as itself, and a PDF as its first page. Registered while the explorer runs.
 
 import type { IDisposable } from '../../platform/lifecycle.js';
 import { registerHomeSource, type HomeItem } from '../../services/homeSources.js';
 import type { IRecentsServiceShape } from '../../services/recentsService.js';
 import { FILE_TYPE_MAP } from '../../ui/fileTypeIcons.js';
+import { pictureOfFirstPage } from '../../services/pagePicture.js';
+import { URI } from '../../platform/uri.js';
 
 interface HomeSourceApi {
   editors?: { openFileEditor?(uri: string, options?: { pinned?: boolean }): Promise<void> };
@@ -39,6 +41,7 @@ export function registerExplorerHomeSource(api: HomeSourceApi, recents: IRecents
   const looks = new Map<string, { mtime: number; look: FileLook }>();
   const read = async (uri: string, ext: string): Promise<FileLook> => {
     try {
+      if (ext === 'pdf') { const image = await pictureOfFirstPage(URI.parse(uri).fsPath); return image ? { image } : {}; }
       const file = await api.workspace?.fs?.readFile(uri);
       if (!file) return {};
       if (IMAGE_TYPES[ext]) return file.encoding === 'base64' && file.content.length <= IMAGE_MAX ? { image: `data:${IMAGE_TYPES[ext]};base64,${file.content}` } : {};
@@ -46,12 +49,12 @@ export function registerExplorerHomeSource(api: HomeSourceApi, recents: IRecents
       return { summary: fileOpeningWords(file.content), preview: file.content.slice(0, 900).replace(/^---[\s\S]*?---\s*/, '').replace(/[#>*_`|]+ ?/g, ''), words };
     } catch { return {}; }
   };
-  /** A text file's opening words, an image itself; nothing is read for other kinds. `at` is when the file last changed, 0 when it cannot be told. */
+  /** A text file's opening words, an image itself, a PDF's first page; nothing is read for other kinds. `at` is when the file last changed, 0 when it cannot be told. */
   const lookAt = async (uri: string, ext: string): Promise<{ look: FileLook; at: number; gone: boolean }> => {
     let mtime = 0;
     let gone = false;
     try { mtime = (await api.workspace?.fs?.stat?.(uri))?.mtime ?? 0; } catch { gone = true; }
-    if (gone || (!TEXT_TYPES.has(ext) && !IMAGE_TYPES[ext])) return { look: {}, at: mtime, gone };
+    if (gone || (!TEXT_TYPES.has(ext) && !IMAGE_TYPES[ext] && ext !== 'pdf')) return { look: {}, at: mtime, gone };
     const kept = looks.get(uri);
     if (kept && mtime && kept.mtime === mtime) return { look: kept.look, at: mtime, gone };
     const look = await read(uri, ext);

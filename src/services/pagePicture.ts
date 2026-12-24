@@ -340,6 +340,31 @@ async function pieceOfPicture(fsPath: string, quote: string, limits: IPieceLimit
   return { parts, what: block?.kind ?? 'lines', ...(block ? { name: block.name } : {}) };
 }
 
+/** A document's picture in a list is drawn this wide and at most this tall, in pixels: three times the box Home shows it in, for a sharp screen. */
+const FIRST_PAGE_WIDTH = 288;
+const FIRST_PAGE_HEIGHT = 372;
+
+/**
+ * A PDF's first page as a small picture (a JPEG data: URL), from its top:
+ * what the document looks like in a list of things. Null when the file is
+ * not there or cannot be drawn.
+ */
+export async function pictureOfFirstPage(fsPath: string): Promise<string | null> {
+  try {
+    const doc = await pdfDocument(fsPath);
+    if (!doc || doc.numPages < 1) return null;
+    const page = await doc.getPage(1);
+    const view = page.getViewport({ scale: 1 });
+    if (!(view.width > 0) || !(view.height > 0)) return null;
+    const k = FIRST_PAGE_WIDTH / view.width;
+    const canvas = canvasOf(FIRST_PAGE_WIDTH, Math.min(view.height * k, FIRST_PAGE_HEIGHT));
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    await page.render({ canvasContext: g, canvas, viewport: page.getViewport({ scale: k }) }).promise;
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } catch { return null; }
+}
+
 /** A region cut out of a page is never drawn wider than this many pixels, nor at more than this many times the page's own size. */
 const REGION_PIXELS = 1400;
 const MAX_REGION_SCALE = 3;
