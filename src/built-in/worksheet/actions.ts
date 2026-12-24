@@ -342,6 +342,12 @@ export function sheetRangeData(api: ParallxApiLike): SheetRangeData {
       const stat = await api.workspace?.fs?.stat?.(uri).catch(() => undefined);
       return stat ? `${stat.mtime}:${stat.size}` : '';
     },
+    selection: async (path) => {
+      const uri = await uriOf(path);
+      const cells = uri ? (await import('./panes/sheetFilePane.js')).selectedCellsOfSheet(URI.parse(uri).fsPath) : null;
+      return cells ? { sheet: cells.sheet, range: cells.range } : null;
+    },
+    say: (words) => { void api.window?.showInformationMessage?.(words); },
     choose: async () => {
       const all = await sheets();
       if (!all.length) { void api.window?.showInformationMessage?.('The workspace has no sheet yet. New Sheet makes one.'); return undefined; }
@@ -350,4 +356,23 @@ export function sheetRangeData(api: ParallxApiLike): SheetRangeData {
     },
     open: (path, sheet, cell) => { void uriOf(path).then((uri) => (uri ? api.editors.openFileEditor?.(uri, { reveal: { ...(sheet ? { sheet } : {}), ...(cell ? { cell } : {}) } }) : undefined)); },
   };
+}
+
+/**
+ * Show the Selected Cells in a New Page: the cells selected in the sheet on
+ * screen become a Sheet Range block on a page made for it, which follows the
+ * sheet from then on. The sheet is saved first, so the page reads what he sees.
+ */
+export async function showSelectedCellsInPage(api: ParallxApiLike): Promise<boolean> {
+  const { selectedCellsOfSheet, settleSheetFiles } = await import('./panes/sheetFilePane.js');
+  const cells = selectedCellsOfSheet();
+  if (!cells) { void api.window?.showInformationMessage?.('Open a sheet and select the cells to show first.'); return false; }
+  const key = (p: string): string => p.replace(/\\/g, '/').toLowerCase();
+  const file = ((await api.workspace?.listFiles?.()) ?? []).find((f) => key(URI.parse(f.uri).fsPath) === key(cells.filePath));
+  if (!file) { void api.window?.showInformationMessage?.('The sheet is not a file of the workspace, so a page cannot follow it.'); return false; }
+  await settleSheetFiles();
+  const title = `${sheetTitle(cells.filePath)} ${cells.range}`;
+  const made = await api.commands.executeCommand?.('canvas.newPageWithBlock', 'parallx.worksheet.range', { file: file.relativePath, sheet: cells.sheet, range: cells.range }, title);
+  if (!made) { void api.window?.showInformationMessage?.('The page could not be made.'); return false; }
+  return true;
 }

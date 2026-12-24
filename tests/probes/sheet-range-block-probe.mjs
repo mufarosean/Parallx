@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright';
-import { screenshot } from './scene.mjs';
+import { screenshot, openBlockList } from './scene.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 await fs.mkdir(path.join(repo, 'test-results'), { recursive: true });
@@ -153,6 +153,28 @@ try {
   const after = await until(async () => { const b = await block(); return b && b.rows.some((r) => r.includes('Housing')) ? b : null; }, 15000);
   await shot('5-page-after-edit');
   check('4.2 a page shows what was typed in the sheet', !!after, (await block())?.rows);
+
+  // 4b. The range chosen by selecting cells in the sheet.
+  // After the Enter the sheet's keys are on A3: up and right to B2, then Shift with the arrows to C3.
+  const sheetTab = await page.evaluate(() => { const t = Array.from(document.querySelectorAll('[role="tab"]')).find((n) => n.getClientRects().length && /Budget 2026/.test(n.textContent || '')); if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  if (sheetTab) { await page.mouse.click(sheetTab.x, sheetTab.y); await sleep(1500); }
+  await page.mouse.click(typed.x, typed.y);
+  await sleep(300);
+  for (const k of ['ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowDown']) { await page.keyboard.press(k); await sleep(200); }
+  const pagesBefore = pagesHolding('parallx.worksheet.range').length;
+  const shown = await run('worksheet.showCellsInPage');
+  const fromCells = await until(async () => { const b = await block(); return b && b.title.endsWith('B2:C3') && b.rows.length === 2 ? b : null; }, 15000);
+  await shot('5b-page-from-selected-cells');
+  check('4.3 Show Selected Cells in a New Page: a page is made with those cells only, and it follows the sheet', shown === true && !!fromCells && JSON.stringify(fromCells.rows) === JSON.stringify([['2', '1,600.00', '1,450.00'], ['3', '612.40', '580.15']]) && fromCells.title === 'Budget 2026.sheet · Budget · B2:C3', { shown, block: await block() });
+  await sleep(1500);
+  check('4.4 that page is a new one, and keeps the file, the sheet and the range', pagesHolding('parallx.worksheet.range').length === pagesBefore + 1 && pagesHolding('"range":"B2:C3"').length === 1, { before: pagesBefore, now: pagesHolding('parallx.worksheet.range').length });
+  // The same on a block already on a page: its menu takes the cells selected in the sheet's tab.
+  await run('canvas.newPageWithBlock', 'parallx.worksheet.range', { file: FILE, sheet: '', range: '' }, 'Take The Selection');
+  must(await until(async () => { const b = await block(); return b && b.rows.length === 7 ? b : null; }, 15000), 'the whole sheet on a page, before the selection is taken');
+  await openBlockList(page.locator('.canvas-toolblock[data-block-type="parallx.worksheet.range"]').last());
+  await press('Use Selected Cells');
+  const took = await until(async () => { const b = await block(); return b && b.title.endsWith('B2:C3') && b.rows.length === 2 ? b : null; }, 10000);
+  check('4.5 Use Selected Cells in the block\'s menu: the block shows the cells selected in the sheet', !!took, await block());
 
   // 5. Enter on the cells opens the sheet.
   await page.evaluate(() => { const c = Array.from(document.querySelectorAll('.ws-range__scroll')).find((n) => n.getClientRects().length); c.focus(); });

@@ -859,3 +859,25 @@ drawing. Commit `1ff1e0ea`.
 - Not seen: the look in the light theme; a very large sheet's read time on
   his machine; reach of the cells by Tab from the page's text (the keys
   were put on them by the probe; Open Sheet is a kit button).
+
+**Sheet Range: the range chosen by selecting cells in the sheet
+(2026-12-24).** First step of `sheet-range-more` on the work board.
+
+- What is there, two ways. In the sheet: select cells, then Show Selected
+  Cells in a New Page (the sheet tab's More Actions, the Worksheets
+  sidebar's More Actions, the palette): the sheet is saved and a page is
+  made holding those cells as a Sheet Range, named after the file and the
+  range. On a block already on a page: Use Selected Cells in its menu
+  takes the cells selected in that sheet's tab, as they are now when the
+  tab is on screen, else as they were when it stepped back (kept for the
+  session); it can be undone. With the sheet not opened this session it
+  says what to do.
+- How it was checked: three more checks in `sheet-range-block-probe.mjs`
+  (17 of 17 on the real app, hidden): cells selected by the keys, the page
+  made from them and what it stores, the block's menu taking them. One
+  more unit test (13). The sheet engine's host was over its size budget,
+  so the selection is read from the account it already gives of itself
+  (one property added on a line, `activeSheet`).
+- Not built: putting the cells into a page that already exists (the page
+  is always a new one; the block can then be cut and pasted); the rest of
+  `sheet-range-more` (a cell's value in a sentence, editing in place).

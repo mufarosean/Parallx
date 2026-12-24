@@ -43,7 +43,7 @@ import { ASK_COMMAND, FORMAT_COMMAND, MENU_COMMAND, RESET_COMMAND, askAboutSelec
 import { newCoverageQuizzes } from './coverageSeries.js';
 import { editAsSheet, newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn, startQuizWith } from './actions.js';
 import { RANGE_CHOOSE_COMMAND, RANGE_OPEN_COMMAND, chooseForDrawnRange, openDrawnRange, sheetRangeBlock } from './sheetRangeBlock.js';
-import { sheetRangeData } from './actions.js';
+import { sheetRangeData, showSelectedCellsInPage } from './actions.js';
 import { createPlacePane, isWorksheetPlace, worksheetPlacesContribution } from './worksheetPlaces.js';
 import { readPendingRecipes } from './panes/bankPane.js';
 import { createPracticeRunPane } from './panes/practiceRunPane.js';
@@ -254,6 +254,7 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
     context.subscriptions.push(api.canvas.registerBlock(sheetRangeBlock(sheetRangeData(api))));
     context.subscriptions.push(api.commands.registerCommand(RANGE_OPEN_COMMAND, (key?: unknown) => openDrawnRange(key)));
     context.subscriptions.push(api.commands.registerCommand(RANGE_CHOOSE_COMMAND, (key?: unknown) => chooseForDrawnRange(key)));
+    context.subscriptions.push(api.commands.registerCommand('worksheet.showCellsInPage', () => showSelectedCellsInPage(api)));
   }
 
   // The essay and qualitative problems, for any tool that practises

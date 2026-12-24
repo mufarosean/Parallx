@@ -81,13 +81,16 @@ describe('the Sheet Range block', () => {
   afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
 
   function mount(config: Record<string, unknown>, files: Record<string, string>) {
-    const calls = { open: [] as unknown[][], titles: [] as string[], notes: [] as string[], actions: [] as string[][], set: [] as Record<string, unknown>[] };
+    const calls = { open: [] as unknown[][], titles: [] as string[], notes: [] as string[], actions: [] as string[][], set: [] as Record<string, unknown>[], said: [] as string[], run: new Map<string, () => void>() };
+    const selected: { now: { sheet: string; range: string } | null } = { now: null };
     const stamps: Record<string, number> = {};
     const data: SheetRangeData = {
       listSheets: async () => Object.keys(files).map((path) => ({ path, name: path.split('/').pop()! })),
       read: async (path, sheet, range) => (path in files ? readSheetRange(files[path], sheet, range) : { missing: true }),
       stamp: async (path) => (path in files ? String(stamps[path] ?? 0) : 'missing'),
       choose: async () => Object.keys(files)[0],
+      selection: async () => selected.now,
+      say: (w) => { calls.said.push(w); },
       open: (...a) => { calls.open.push(a); },
     };
     const body = document.createElement('div');
@@ -96,11 +99,11 @@ describe('the Sheet Range block', () => {
       config, editable: true,
       setConfig: (patch) => { calls.set.push(patch); },
       setTitle: (t) => { calls.titles.push(t); },
-      setActions: (a) => { calls.actions.push(a.map((x) => x.label)); },
+      setActions: (a) => { calls.actions.push(a.map((x) => x.label)); for (const x of a) calls.run.set(x.label, () => x.run(document.body)); },
       showNote: (t) => { calls.notes.push(t); body.textContent = t; },
     })!;
     const change = (path: string, content: string) => { files[path] = content; stamps[path] = (stamps[path] ?? 0) + 1; };
-    return { body, handle, calls, change };
+    return { body, handle, calls, change, selected };
   }
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   const grid = (body: HTMLElement) => [...body.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent));
@@ -114,7 +117,7 @@ describe('the Sheet Range block', () => {
     expect(m.body.querySelectorAll('th[scope="row"]').length).toBe(3);
     expect(m.body.querySelector('.ws-range__cell--number')!.textContent).toBe('1450');
     expect(m.calls.titles.at(-1)).toBe('Budget 2026.sheet · Budget · A1:C3');
-    expect(m.calls.actions.at(-1)).toEqual(['Open Sheet']);
+    expect(m.calls.actions.at(-1)).toEqual(['Open Sheet', 'Use Selected Cells']);
     const cells = m.body.querySelector<HTMLElement>('.ws-range__scroll')!;
     expect(cells.tabIndex).toBe(0);
     expect(cells.getAttribute('aria-label')).toBe('Budget 2026.sheet, sheet Budget, cells A1 to C3. Enter opens the sheet.');
@@ -175,6 +178,20 @@ describe('the Sheet Range block', () => {
     m.handle.update!({ file: 'Budget.sheet', sheet: '', range: 'A3:B3' });
     await flush();
     expect(grid(m.body)).toEqual([['3', 'Total', '2909.71']]);
+    m.handle.dispose!();
+  });
+
+  it('Use Selected Cells takes the range from the cells selected in the sheet\'s tab, and says what to do when there are none', async () => {
+    const m = mount({ file: 'Budget.sheet', sheet: '', range: '' }, { 'Budget.sheet': text });
+    await flush();
+    m.calls.run.get('Use Selected Cells')!();
+    await flush();
+    expect(m.calls.set).toEqual([]);
+    expect(m.calls.said).toEqual(['Open Budget.sheet with Open Sheet, select the cells to show, then choose Use Selected Cells again.']);
+    m.selected.now = { sheet: 'Budget', range: 'B2:C3' };
+    m.calls.run.get('Use Selected Cells')!();
+    await flush();
+    expect(m.calls.set).toEqual([{ sheet: 'Budget', range: 'B2:C3' }]);
     m.handle.dispose!();
   });
 

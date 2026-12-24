@@ -421,6 +421,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `worksheet.resetSheet` | Worksheets: Reset Sheet | worksheet |  |  |  |
 | `worksheet.reviewPaper` | Worksheets: Review a Paper | worksheet |  |  |  |
 | `worksheet.settings` | Worksheets: Settings | worksheet |  |  |  |
+| `worksheet.showCellsInPage` | Worksheets: Show Selected Cells in a New Page | worksheet |  |  |  |
 | `worksheet.showSheetMenu` | Worksheets: Open a Toolbar Menu | worksheet |  |  |  |
 | `worksheet.startRoster` | Worksheets: Start Today's Roster | worksheet |  |  |  |
 | `workspaceGraph.open` | Open Full Graph | workspace-graph | Workspace Graph |  |  |

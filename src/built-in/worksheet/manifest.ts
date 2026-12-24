@@ -21,19 +21,20 @@ export const WORKSHEET_MANIFEST: IToolManifest = {
       'menubar/tools': [{ command: 'worksheet.open', title: 'Worksheets' }],
       // The palette offers the export only while there is a sheet file to export.
       commandPalette: [
-        { command: 'worksheet.exportSheet', when: SHEET_ON_SCREEN_WHEN }, { command: 'worksheet.bringSheetForward', when: 'false' },
+        { command: 'worksheet.exportSheet', when: SHEET_ON_SCREEN_WHEN }, { command: 'worksheet.showCellsInPage', when: SHEET_ON_SCREEN_WHEN }, { command: 'worksheet.bringSheetForward', when: 'false' },
         // The toolbar's own: each needs the control it was pressed from (which act, which menu), so the palette does not list them.
         { command: 'worksheet.formatCells', when: 'false' }, { command: 'worksheet.showSheetMenu', when: 'false' },
         // The Sheet Range block's own: each needs the block it was pressed in.
         { command: 'worksheet.openSheetRange', when: 'false' }, { command: 'worksheet.chooseRangeSheet', when: 'false' },
       ],
       // An Excel file open in the app's viewer: its More Actions offers a sheet made from it.
-      'editor/title': [{ command: 'worksheet.editAsSheet', title: 'Edit As Sheet', when: "activeEditor == 'parallx.editor.excel' && (resourceExtname == '.xlsx' || resourceExtname == '.xlsm')" }],
+      'editor/title': [{ command: 'worksheet.showCellsInPage', title: 'Show Selected Cells in a New Page', when: SHEET_ON_SCREEN_WHEN }, { command: 'worksheet.editAsSheet', title: 'Edit As Sheet', when: "activeEditor == 'parallx.editor.excel' && (resourceExtname == '.xlsx' || resourceExtname == '.xlsm')" }],
       // Its sidebar's More Actions menu.
       'viewContainer/title': [
         { command: 'worksheet.newSheet', title: 'New Sheet…', group: '0_sheet', when: "activeViewContainer == 'worksheet-container'" },
         // Only while a sheet file is on screen (the key is the pane's): never an entry that answers "open one first".
         { command: 'worksheet.exportSheet', title: 'Export Sheet to Excel', group: '0_sheet', when: `activeViewContainer == 'worksheet-container' && ${SHEET_ON_SCREEN_WHEN}` },
+        { command: 'worksheet.showCellsInPage', title: 'Show Selected Cells in a New Page', group: '0_sheet', when: `activeViewContainer == 'worksheet-container' && ${SHEET_ON_SCREEN_WHEN}` },
         { command: 'worksheet.practice', title: 'Start Practice Session', group: '1_practice', when: "activeViewContainer == 'worksheet-container'" },
         { command: 'worksheet.generate', title: 'Generate Items', group: '2_items', when: "activeViewContainer == 'worksheet-container'" },
         { command: 'worksheet.bank', title: 'Open Problem Bank', group: '2_items', when: "activeViewContainer == 'worksheet-container'" },
@@ -54,6 +55,8 @@ export const WORKSHEET_MANIFEST: IToolManifest = {
         aiInvocable: false, aiDescription: 'The button on a sheet file that is waiting for another sheet: the other saves and waits, and this one becomes the live sheet. Not run by hand.' },
       { id: 'worksheet.exportSheet', title: 'Worksheets: Export Sheet to Excel',
         aiInvocable: false, aiDescription: 'Save a copy of the sheet file on screen as .xlsx, values and formulas. The system asks where to save it.' },
+      { id: 'worksheet.showCellsInPage', title: 'Worksheets: Show Selected Cells in a New Page',
+        aiInvocable: false, aiDescription: 'Makes a page holding a Sheet Range block of the cells selected in the sheet file on screen; the page follows the sheet from then on.' },
       { id: 'worksheet.openSheetRange', title: 'Worksheets: Open the Sheet of a Sheet Range' },
       { id: 'worksheet.chooseRangeSheet', title: 'Worksheets: Choose the Sheet of a Sheet Range…' },
       { id: 'worksheet.formatCells', title: 'Worksheets: Format the Selected Cells',

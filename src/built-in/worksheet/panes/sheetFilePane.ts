@@ -42,6 +42,34 @@ function noteLiveSheets(): void {
 }
 
 /** Export the sheet file on screen to .xlsx; false when none is open or it is empty. */
+/** The cells last selected in each sheet file this session, by file: kept when its tab steps back, so a page can take them while the page is in front. */
+const lastCells = new Map<string, { sheet: string; range: string }>();
+/** The sheet in front of a host and its selected range, from the host's own account of itself. */
+function cellsOf(host: IWorksheetHost): { sheet: string; range: string } | null {
+  const now = host.probeState();
+  const sheet = typeof now.activeSheet === 'string' ? now.activeSheet : '';
+  const range = typeof now.activeRange === 'string' ? now.activeRange.replace(/\$/g, '').replace(/^.*!/, '') : '';
+  return sheet && range ? { sheet, range } : null;
+}
+
+/**
+ * The cells selected in a sheet file's tab: of the file named (its path on
+ * disk), else of the sheet last opened. While the tab is on screen, what is
+ * selected now (what is being typed is kept first); once it has stepped
+ * back, what was selected when it did. null when the file was not opened
+ * this session, or nothing was selected.
+ */
+export function selectedCellsOfSheet(filePath?: string): { filePath: string; sheet: string; range: string } | null {
+  const open = filePath ? liveSheets.filter((l) => fileKey(l.filePath) === fileKey(filePath)).pop() : liveSheets[liveSheets.length - 1];
+  if (open) {
+    open.host.commitEdit();
+    const cells = cellsOf(open.host);
+    return cells ? { filePath: open.filePath, ...cells } : null;
+  }
+  const kept = filePath ? lastCells.get(fileKey(filePath)) : undefined;
+  return filePath && kept ? { filePath, ...kept } : null;
+}
+
 export function exportOpenSheetFile(): boolean {
   const open = liveSheets[liveSheets.length - 1];
   if (!open) {
@@ -344,7 +372,11 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
     stopUnloadFlush = null;
     liveSaves.delete(saveAll);
     const at = liveSheets.findIndex((entry) => entry.host === host);
-    if (at >= 0) liveSheets.splice(at, 1);
+    if (at >= 0) {
+      const cells = host ? cellsOf(host) : null;
+      if (cells) lastCells.set(fileKey(filePath), cells);
+      liveSheets.splice(at, 1);
+    }
     noteLiveSheets();
     engineWatch?.dispose();
     engineWatch = null;

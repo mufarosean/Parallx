@@ -27,6 +27,10 @@ export interface SheetRangeData {
   read(path: string, sheet: string, range: string): Promise<SheetRangeResult | { missing: true }>;
   /** What the file looks like from outside (changes when it is saved); '' when that cannot be told. */
   stamp(path: string): Promise<string>;
+  /** The cells selected now in the sheet's own tab, when the file is open there; null when it is not, or nothing is selected. */
+  selection(path: string): Promise<{ sheet: string; range: string } | null>;
+  /** Say a line to him (a message of the app). */
+  say(words: string): void;
   /** Let him choose one of the sheet files; undefined when he chose none. */
   choose(): Promise<string | undefined>;
   open(path: string, sheet: string, cell: string): void;
@@ -107,6 +111,15 @@ export function sheetRangeBlock(data: SheetRangeData): CanvasBlockRegistration {
         if (path && !disposed) ctx.setConfig({ file: path, sheet: '', range: '' });
       };
 
+      /** The range becomes the cells selected in the sheet's own tab: chosen by looking, not typed. */
+      const useSelection = async (): Promise<void> => {
+        const file = str(config.file);
+        const cells = file ? await data.selection(file).catch(() => null) : null;
+        if (disposed) return;
+        if (!cells) { data.say(`Open ${fileName(file)} with Open Sheet, select the cells to show, then choose Use Selected Cells again.`); return; }
+        ctx.setConfig({ sheet: cells.sheet, range: cells.range }, { undoable: true });
+      };
+
       const paint = (view: SheetRangeView): void => {
         shown = view;
         body.replaceChildren();
@@ -129,7 +142,7 @@ export function sheetRangeBlock(data: SheetRangeData): CanvasBlockRegistration {
       const refresh = async (): Promise<void> => {
         const mine = ++seq;
         const file = str(config.file);
-        ctx.setActions(file ? [{ label: 'Open Sheet', run: () => open() }] : []);
+        ctx.setActions(file ? [{ label: 'Open Sheet', run: () => open() }, ...(ctx.editable ? [{ label: 'Use Selected Cells', run: () => void useSelection() }] : [])] : []);
         if (!file) {
           shown = null;
           ctx.setTitle('Sheet Range');

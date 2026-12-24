@@ -880,7 +880,7 @@ export function createWorksheetHost(opts: IWorksheetHostOptions): IWorksheetHost
       const sel = sheet?.getSelection();
       return {
         activeCell: getActiveCell(),
-        activeRange: sel?.getActiveRange()?.getA1Notation() ?? null,
+        activeRange: sel?.getActiveRange()?.getA1Notation() ?? null, activeSheet: sheet?.getSheetName() ?? null,
         currentCell: (() => { const c = sel?.getCurrentCell(); return c ? `r${c.actualRow}c${c.actualColumn}` : null; })(),
         editorVisible: injector.get(IEditorBridgeService).isVisible().visible,
         tabRunMemory: !!findTabRunMemory(),
