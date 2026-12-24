@@ -786,3 +786,9 @@ button.ws-list__row:focus-visible, .ws-list__text:focus-visible { outline: var(-
 .ws-value__value { color: var(--px-text); font-variant-numeric: tabular-nums; font-weight: 600; }
 .ws-value__from { margin-left: var(--px-space-1); color: var(--px-text-muted); font-size: var(--px-text-xs); }
 .ws-value--problem .ws-value__value { color: var(--px-text-muted); font-weight: 400; }
+/* The range made the sheet itself, in the page: the engine needs a height of its own. Its ribbon stays with the
+   sheet's own tab (at a page's width it wraps and leaves the cells no room); here are the cells, the formula bar and
+   the sheet's tabs, and the keys do the rest. */
+/* A layer of its own, so nothing of the engine's is drawn over the block's Done; and room above it for that button. */
+.ws-range__live { position: relative; isolation: isolate; height: 420px; margin-top: var(--px-space-8); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); overflow: hidden; }
+.ws-range__live .ws-ribbon, .ws-range__live .ws-touchbar { display: none; }

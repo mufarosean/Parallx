@@ -352,6 +352,17 @@ export function sheetRangeData(api: ParallxApiLike): SheetRangeData & SheetValue
       return cells ? { sheet: cells.sheet, range: cells.range } : null;
     },
     say: (words) => { void api.window?.showInformationMessage?.(words); },
+    live: async (host, path, cell) => {
+      const uri = await uriOf(path);
+      if (!uri) return null;
+      const { createSheetFilePane } = await import('./panes/sheetFilePane.js');
+      const { parseRangeText } = await import('./sheetRange.js');
+      const pane = createSheetFilePane(host, URI.parse(uri).fsPath);
+      const at = parseRangeText(cell);
+      if (at) pane.restoreViewState({ view: { row: at.r0, col: at.c0, scrollRow: Math.max(0, at.r0 - 1), scrollCol: at.c0 } });
+      await pane.ready;
+      return { end: async () => { await pane.dispose(); } };
+    },
     askCell: (fileLabel, offered) => api.window?.showInputBox?.({ prompt: `Which cell of ${fileLabel}?`, value: offered, placeholder: 'E7, or with its sheet: Budget!E7' }) ?? Promise.resolve(undefined),
     choose: async () => {
       const all = await sheets();

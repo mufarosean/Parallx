@@ -926,3 +926,36 @@ Commits `7a49db5d`, `74f68b55`.
   `open-as-page-probe` needs the document reader set up on his machine:
   moved to his machine's list in `tests/probes/areas.json`, with that
   reason.
+
+**Sheet Range: Enter makes the range the sheet itself, in the page
+(2026-12-24).** Third and last step of `sheet-range-more`; the rest of
+his pick 3A ("Enter or a double-click makes it the live sheet in place;
+leaving it hands the page back").
+
+- What is there. With the keys on a Sheet Range's cells, Enter (or a
+  double-click, or Edit Here in the block's menu) puts the sheet itself
+  where the table was: its cells, formula bar and sheet tabs, on the
+  range's first cell, saving as its own tab does. Done on the block hands
+  the page back: what was typed is saved first and the table is drawn from
+  the file again. Leaving the page ends it the same way. Open Sheet in the
+  strip still opens the sheet's own tab. On a locked page Enter opens the
+  tab instead.
+- How. The block mounts the sheet file's own pane (`createSheetFilePane`)
+  inside itself, so the one live engine a window allows, the save and the
+  care for a file changed outside are the pane's own, not a second copy.
+  The ribbon is left out in the page: at a page's width it wraps to three
+  rows and left the cells no room (seen in the first run). The live area
+  is a layer of its own under the block's Done (the engine drew over the
+  button and took its click, seen in the second run).
+- How it was checked. `sheet-range-block-probe.mjs`, 25 checks on the
+  real app, hidden: Enter on the cells, the engine live inside the block
+  with the page still in front, a cell typed, Done, the file holding it
+  and the table showing it. Two more unit tests (20 in
+  `sheetRange.test.ts`). No reviewer on this step: the file's reading and
+  writing are the pane's, unchanged.
+- Known and left: no ribbon while in the page (formatting is done in the
+  sheet's own tab); the live area is 420 px high whatever the range; a
+  range on a sheet that is not the workbook's front one opens on the front
+  one; Escape does not end it (the grid uses Escape), Done does; with the
+  same file open in a split beside the page, the two wait for each other
+  as two tabs of one file do.

@@ -82,7 +82,8 @@ describe('the Sheet Range block', () => {
   afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
 
   function mount(config: Record<string, unknown>, files: Record<string, string>) {
-    const calls = { open: [] as unknown[][], titles: [] as string[], notes: [] as string[], actions: [] as string[][], set: [] as Record<string, unknown>[], said: [] as string[], run: new Map<string, () => void>() };
+    const calls = { open: [] as unknown[][], titles: [] as string[], notes: [] as string[], actions: [] as string[][], set: [] as Record<string, unknown>[], said: [] as string[], run: new Map<string, () => void>(), live: [] as unknown[][], ended: 0 };
+    const liveFails = { now: false };
     const selected: { now: { sheet: string; range: string } | null } = { now: null };
     const stamps: Record<string, number> = {};
     const data: SheetRangeData = {
@@ -92,6 +93,7 @@ describe('the Sheet Range block', () => {
       choose: async () => Object.keys(files)[0],
       selection: async () => selected.now,
       say: (w) => { calls.said.push(w); },
+      live: async (host, path, cell) => { calls.live.push([path, cell]); host.textContent = 'the live sheet'; return liveFails.now ? null : { end: async () => { calls.ended++; } }; },
       open: (...a) => { calls.open.push(a); },
     };
     const body = document.createElement('div');
@@ -104,7 +106,7 @@ describe('the Sheet Range block', () => {
       showNote: (t) => { calls.notes.push(t); body.textContent = t; },
     })!;
     const change = (path: string, content: string) => { files[path] = content; stamps[path] = (stamps[path] ?? 0) + 1; };
-    return { body, handle, calls, change, selected };
+    return { body, handle, calls, change, selected, liveFails };
   }
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   const grid = (body: HTMLElement) => [...body.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent));
@@ -118,18 +120,18 @@ describe('the Sheet Range block', () => {
     expect(m.body.querySelectorAll('th[scope="row"]').length).toBe(3);
     expect(m.body.querySelector('.ws-range__cell--number')!.textContent).toBe('1450');
     expect(m.calls.titles.at(-1)).toBe('Budget 2026.sheet · Budget · A1:C3');
-    expect(m.calls.actions.at(-1)).toEqual(['Open Sheet', 'Use Selected Cells']);
+    expect(m.calls.actions.at(-1)).toEqual(['Open Sheet', 'Edit Here', 'Use Selected Cells']);
     const cells = m.body.querySelector<HTMLElement>('.ws-range__scroll')!;
     expect(cells.tabIndex).toBe(0);
-    expect(cells.getAttribute('aria-label')).toBe('Budget 2026.sheet, sheet Budget, cells A1 to C3. Enter opens the sheet.');
-    cells.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(cells.getAttribute('aria-label')).toBe('Budget 2026.sheet, sheet Budget, cells A1 to C3. Enter makes them the sheet itself, to work in.');
+    m.calls.run.get('Open Sheet')!();
     expect(m.calls.open).toEqual([['Money/Budget 2026.sheet', 'Budget', 'A1']]);
     // Open Sheet in its strip runs the command with the block's key; taken off the page, the key opens nothing.
     expect([...m.body.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Open Sheet']);
-    for (let i = 1; i < 200 && m.calls.open.length < 2; i++) openDrawnRange(`range-${i}`);
+    for (let i = 1; i < 400 && m.calls.open.length < 2; i++) openDrawnRange(`range-${i}`);
     expect(m.calls.open.length).toBe(2);
     m.handle.dispose!();
-    for (let i = 1; i < 200; i++) openDrawnRange(`range-${i}`);
+    for (let i = 1; i < 400; i++) openDrawnRange(`range-${i}`);
     expect(m.calls.open.length).toBe(2);
   });
 
@@ -163,7 +165,7 @@ describe('the Sheet Range block', () => {
     expect(button).toBeTruthy();
     expect(m.calls.actions.at(-1)).toEqual([]);
     // The button runs Worksheets' command with its block's key (the kit's way); the command is run here as the app runs it.
-    for (let i = 1; i < 200 && !m.calls.set.length; i++) { await chooseForDrawnRange(`range-${i}`); }
+    for (let i = 1; i < 400 && !m.calls.set.length; i++) { await chooseForDrawnRange(`range-${i}`); }
     await flush();
     expect(m.calls.set).toEqual([{ file: 'Budget.sheet', sheet: '', range: '' }]);
     m.handle.dispose!();
@@ -179,6 +181,47 @@ describe('the Sheet Range block', () => {
     m.handle.update!({ file: 'Budget.sheet', sheet: '', range: 'A3:B3' });
     await flush();
     expect(grid(m.body)).toEqual([['3', 'Total', '2909.71']]);
+    m.handle.dispose!();
+  });
+
+  it('Enter on the cells makes the range the sheet itself in place; Done ends it, what was typed is saved first, and the table is drawn from the file again', async () => {
+    const files = { 'Budget.sheet': text };
+    const m = mount({ file: 'Budget.sheet', sheet: 'Budget', range: 'B2:C3' }, files);
+    await flush();
+    m.body.querySelector<HTMLElement>('.ws-range__scroll')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush();
+    expect(m.calls.live).toEqual([['Budget.sheet', 'B2']]);
+    expect(m.body.querySelector('.ws-range__live')!.textContent).toBe('the live sheet');
+    expect(m.body.querySelector('table')).toBeNull();
+    expect(m.calls.actions.at(-1)).toEqual(['Done']);
+    // While it is live the file is not read over it.
+    const cells: Cells = JSON.parse(JSON.stringify(BUDGET));
+    cells[1][1].v = 1700;
+    m.change('Budget.sheet', file([{ name: 'Budget', cells }], STYLES));
+    m.handle.update!({ file: 'Budget.sheet', sheet: 'Budget', range: 'B2:C3' });
+    await flush();
+    expect(m.body.querySelector('table')).toBeNull();
+    m.calls.run.get('Done')!();
+    await flush();
+    expect(m.calls.ended).toBe(1);
+    expect(grid(m.body)[0]).toEqual(['2', '1700', '1,450.50']);
+    expect(m.calls.actions.at(-1)).toEqual(['Open Sheet', 'Edit Here', 'Use Selected Cells']);
+    // Taken off the page while live: the sheet is ended, so what was typed is saved.
+    m.calls.run.get('Edit Here')!();
+    await flush();
+    m.handle.dispose!();
+    await flush();
+    expect(m.calls.ended).toBe(2);
+  });
+
+  it('a sheet that cannot be made live in the page is opened in its tab instead, and the table stays', async () => {
+    const m = mount({ file: 'Budget.sheet', sheet: 'Budget', range: 'B2' }, { 'Budget.sheet': text });
+    await flush();
+    m.liveFails.now = true;
+    m.calls.run.get('Edit Here')!();
+    await flush();
+    expect(m.calls.open).toEqual([['Budget.sheet', 'Budget', 'B2']]);
+    expect(grid(m.body)).toEqual([['2', '1450']]);
     m.handle.dispose!();
   });
 
@@ -224,6 +267,7 @@ describe('Sheet Value: one cell of a sheet inside a line', () => {
       choose: async () => Object.keys(files)[0],
       selection: async () => null,
       say: (w) => { calls.said.push(w); },
+      live: async () => null,
       open: (...a) => { calls.open.push(a); },
       askCell: async () => undefined,
       ...more,

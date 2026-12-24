@@ -119,7 +119,7 @@ try {
   await shot('2-whole-sheet');
   check('1.2 the sheet chosen: everything it holds is drawn, as the sheet shows it (money format, the formulas\' results)', JSON.stringify(whole.rows) === JSON.stringify(WANT) && JSON.stringify(whole.letters) === JSON.stringify(['', 'A', 'B', 'C', 'D', 'E']), whole.rows);
   check('1.3 its bar names the file, the sheet and the range, and offers Open Sheet', whole.title === 'Budget 2026.sheet · Budget · A1:E7' && whole.buttons.includes('Open Sheet'), { title: whole.title, buttons: whole.buttons });
-  check('1.4 numbers are set to the right, the bold row is bold, and the cells are one thing the keys reach, with a name', whole.numberAlign === 'right' && whole.boldWeight >= 600 && whole.tab === 0 && whole.name === 'Budget 2026.sheet, sheet Budget, cells A1 to E7. Enter opens the sheet.', { align: whole.numberAlign, weight: whole.boldWeight, tab: whole.tab, name: whole.name });
+  check('1.4 numbers are set to the right, the bold row is bold, and the cells are one thing the keys reach, with a name', whole.numberAlign === 'right' && whole.boldWeight >= 600 && whole.tab === 0 && whole.name === 'Budget 2026.sheet, sheet Budget, cells A1 to E7. Enter makes them the sheet itself, to work in.', { align: whole.numberAlign, weight: whole.boldWeight, tab: whole.tab, name: whole.name });
   await sleep(1500);
   const kept = pagesHolding('parallx.worksheet.range');
   check('1.5 the page keeps where the range is, never its numbers', kept.length === 1 && kept[0].content.includes('Money/Budget 2026.sheet') && !kept[0].content.includes('8,867.30') && !kept[0].content.includes('8867.3'), kept.map((p) => p.content.slice(0, 300)));
@@ -222,14 +222,23 @@ try {
   const valueOn = await until(async () => { const v = await inline(); return v && v.value === '7,517.30' ? v : null; }, 15000);
   check('4.11 turned on again: the value is back', !!valueOn, await inline());
 
-  // 5. Enter on the cells opens the sheet.
-  await run('canvas.newPageWithBlock', 'parallx.worksheet.range', { file: FILE, sheet: '', range: '' }, 'Enter Opens It');
+  // 5. Enter on the cells makes the range the sheet itself, in the page.
+  await run('canvas.newPageWithBlock', 'parallx.worksheet.range', { file: FILE, sheet: '', range: '' }, 'Edit It Here');
   must(await until(async () => { const b = await block(); return b && b.rows.length === 7 ? b : null; }, 15000), 'a block to press Enter on');
   await page.evaluate(() => { const c = Array.from(document.querySelectorAll('.ws-range__scroll')).find((n) => n.getClientRects().length); c.focus(); });
   const ring = await page.evaluate(() => document.activeElement?.classList.contains('ws-range__scroll'));
+  const pageTab = await page.evaluate(() => (Array.from(document.querySelectorAll('[role="tab"][aria-selected="true"]')).map((t) => (t.textContent || '').trim()).filter((t) => /Edit It Here/.test(t))[0] || ''));
   await page.keyboard.press('Enter');
-  const opened = await until(sheetInFront, 20000);
-  check('5.1 with the keys on the cells, Enter opens the sheet', ring && !!opened, { ring, opened: !!opened });
+  const liveIn = await until(() => page.evaluate(() => { const b = Array.from(document.querySelectorAll('.canvas-toolblock[data-block-type="parallx.worksheet.range"]')).filter((n) => n.getClientRects().length).pop(); const el = b && b.querySelector('.ws-range__live .ws-pane__sheet'); if (!el || !el.__wsHost) return null; const cv = Array.from(el.querySelectorAll('canvas')).find((k) => k.id.startsWith('univer-sheet-main-canvas')); if (!cv) return null; const r = cv.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, tab: (Array.from(document.querySelectorAll('[role="tab"][aria-selected="true"]')).map((t) => (t.textContent || '').trim()).filter((t) => /Edit It Here/.test(t))[0] || ''), buttons: Array.from(b.querySelectorAll('.canvas-toolblock__bar button')).filter((n) => n.getClientRects().length).map((n) => (n.textContent || '').trim()) }; }), 60000);
+  await sleep(2500);
+  await shot('8-live-in-the-page');
+  check('5.1 with the keys on the cells, Enter makes the range the live sheet inside the page (the page stays in front), with Done on the block', ring && !!liveIn && /^Edit It Here/.test(pageTab) && liveIn.tab === pageTab && liveIn.w > 300 && liveIn.h > 150 && liveIn.buttons.includes('Done'), { ring, liveIn, pageTab });
+  // A3 ("Groceries"): clicked in the live sheet, typed over, Enter; then Done.
+  if (liveIn) { await page.mouse.click(liveIn.x + 46 + 40, liveIn.y + 20 + 10 + 40); await sleep(300); await page.keyboard.type('Food', { delay: 30 }); await page.keyboard.press('Enter'); await sleep(400); await press('Done'); }
+  const afterLive = await until(async () => { const b = await block(); return b && b.rows.some((r) => r.includes('Food')) ? b : null; }, 20000);
+  await shot('9-after-done');
+  const savedLive = (await fs.readFile(sheetPath, 'utf8')).includes('Food');
+  check('5.2 a cell typed there and Done pressed: it is saved to the sheet\'s file, and the page shows the table again with the new value', !!afterLive && savedLive && afterLive.rows.length === 7 && afterLive.buttons.includes('Open Sheet'), { saved: savedLive, block: await block() });
 
   // 6. The file taken away, then Worksheets turned off and on.
   await run('canvas.newPageWithBlock', 'parallx.worksheet.range', { file: FILE, sheet: 'Budget', range: 'A1:B2' }, 'Gone And Back');

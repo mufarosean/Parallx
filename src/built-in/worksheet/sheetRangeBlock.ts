@@ -29,6 +29,11 @@ export interface SheetRangeData {
   stamp(path: string): Promise<string>;
   /** The cells selected now in the sheet's own tab, when the file is open there; null when it is not, or nothing is selected. */
   selection(path: string): Promise<{ sheet: string; range: string } | null>;
+  /**
+   * Make the sheet live inside `host`, on the cell given: the sheet itself, to work in. Returns the way to end it
+   * (what was typed is saved first), or null when the sheet cannot be made live here.
+   */
+  live(host: HTMLElement, path: string, cell: string): Promise<{ end(): Promise<void> } | null>;
   /** Say a line to him (a message of the app). */
   say(words: string): void;
   /** Let him choose one of the sheet files; undefined when he chose none. */
@@ -100,6 +105,8 @@ export function sheetRangeBlock(data: SheetRangeData): CanvasBlockRegistration {
       let disposed = false;
       let stamp = '';
       let shown: SheetRangeView | null = null;
+      /** The sheet live in place of the table, while he works in it. */
+      let live: { end(): Promise<void> } | null = null;
       const key = `range-${++drawnSeq}`;
 
       const open = (): void => {
@@ -120,6 +127,32 @@ export function sheetRangeBlock(data: SheetRangeData): CanvasBlockRegistration {
         ctx.setConfig({ sheet: cells.sheet, range: cells.range }, { undoable: true });
       };
 
+      const setBar = (): void => {
+        const file = str(config.file);
+        ctx.setActions(!file ? [] : live ? [{ label: 'Done', prominent: true, run: () => void endLive() }]
+          : [{ label: 'Open Sheet', run: () => open() }, ...(ctx.editable ? [{ label: 'Edit Here', run: () => void goLive() }, { label: 'Use Selected Cells', run: () => void useSelection() }] : [])]);
+      };
+      /** Enter on the cells: the range becomes the sheet itself, where it stands. Done, or the page left, hands the page back and the table is drawn from what was saved. */
+      const goLive = async (): Promise<void> => {
+        const file = str(config.file);
+        if (!file || live || disposed || !ctx.editable) { if (!ctx.editable) open(); return; }
+        const first = shown ? shown.first : '';
+        body.replaceChildren();
+        const host = createBlock(body, 'div', { className: 'ws-range__live' });
+        const made = await data.live(host, file, first).catch(() => null);
+        if (disposed) { void made?.end(); return; }
+        if (!made) { void refresh(); open(); return; }
+        live = made;
+        setBar();
+      };
+      const endLive = async (): Promise<void> => {
+        const was = live;
+        if (!was) return;
+        live = null;
+        await was.end().catch(() => undefined);
+        if (!disposed) void refresh();
+      };
+
       const paint = (view: SheetRangeView): void => {
         shown = view;
         body.replaceChildren();
@@ -131,9 +164,9 @@ export function sheetRangeBlock(data: SheetRangeData): CanvasBlockRegistration {
         createBlock(head, 'span', { className: 'ws-range__name', text: describeRange(config, view) });
         createButton(head, { id: 'worksheet.range.open', label: 'Open Sheet', icon: 'external-link', kind: 'ghost', size: 'sm', title: 'Open the sheet at these cells', command: RANGE_OPEN_COMMAND, args: [key] });
         // The cells take the keys as one thing: Enter opens the sheet there, and a wide range scrolls with the arrows.
-        const scroll = createBlock(frame, 'div', { className: 'ws-range__scroll', attrs: { tabindex: '0', role: 'group', 'aria-label': `${fileName(str(config.file))}, sheet ${view.sheet}, cells ${view.range.replace(':', ' to ')}. Enter opens the sheet.` } });
-        scroll.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === scroll) { e.preventDefault(); open(); } });
-        scroll.addEventListener('dblclick', () => open());
+        const scroll = createBlock(frame, 'div', { className: 'ws-range__scroll', attrs: { tabindex: '0', role: 'group', 'aria-label': `${fileName(str(config.file))}, sheet ${view.sheet}, cells ${view.range.replace(':', ' to ')}. Enter makes them the sheet itself, to work in.` } });
+        scroll.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === scroll) { e.preventDefault(); void goLive(); } });
+        scroll.addEventListener('dblclick', () => void goLive());
         drawRange(scroll, view);
         const left = [view.moreRows ? `${view.moreRows} more ${view.moreRows === 1 ? 'row' : 'rows'}` : '', view.moreColumns ? `${view.moreColumns} more ${view.moreColumns === 1 ? 'column' : 'columns'}` : ''].filter(Boolean);
         if (left.length) createBlock(frame, 'div', { className: 'ws-range__more', text: `${left.join(' and ')} in the sheet.` });
@@ -142,7 +175,8 @@ export function sheetRangeBlock(data: SheetRangeData): CanvasBlockRegistration {
       const refresh = async (): Promise<void> => {
         const mine = ++seq;
         const file = str(config.file);
-        ctx.setActions(file ? [{ label: 'Open Sheet', run: () => open() }, ...(ctx.editable ? [{ label: 'Use Selected Cells', run: () => void useSelection() }] : [])] : []);
+        setBar();
+        if (live) return;
         if (!file) {
           shown = null;
           ctx.setTitle('Sheet Range');
@@ -165,7 +199,7 @@ export function sheetRangeBlock(data: SheetRangeData): CanvasBlockRegistration {
       const look = async (): Promise<void> => {
         const file = str(config.file);
         // With the window out of sight nothing is read; coming back to it looks at once.
-        if (!file || disposed || !body.isConnected || document.hidden) return;
+        if (!file || live || disposed || !body.isConnected || document.hidden) return;
         const now = await data.stamp(file).catch(() => '');
         if (!disposed && now !== stamp) void refresh();
       };
@@ -176,8 +210,8 @@ export function sheetRangeBlock(data: SheetRangeData): CanvasBlockRegistration {
       drawn.set(key, { open, choose });
       void refresh();
       return {
-        update(next) { config = next; void refresh(); },
-        dispose() { disposed = true; drawn.delete(key); clearInterval(timer); window.removeEventListener('focus', onFocus); },
+        update(next) { config = next; if (!live) void refresh(); },
+        dispose() { disposed = true; void live?.end(); live = null; drawn.delete(key); clearInterval(timer); window.removeEventListener('focus', onFocus); },
       };
     },
   };
