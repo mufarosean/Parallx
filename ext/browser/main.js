@@ -32,7 +32,7 @@ import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js'; import { createFloatWatch } from './float-watch.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
-import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel, pageTabMenu, registerPageCommands } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
+import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel, pageTabMenu, registerPageCommands, PAGE_PLACE_KEYS } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: CONSTANTS AND MODULE STATE
@@ -361,7 +361,7 @@ async function openTab(url, opts = {}) {
   _pendingUrls.set(instanceId, target);
   if (opts.restore) _pendingRestore.set(instanceId, opts.restore);
   const title = opts.title || INTERNAL_TITLES[target] || hostOf(target) || 'Web Page';
-  _pages.add({ id: instanceId, title, private: !!opts.private }, { after: opts.after });
+  _pages.add({ id: instanceId, title, private: !!opts.private }, { after: opts.after, activate: opts.activate });
   await showBrowser();
 }
 function showBrowser() { return _api.editors.openEditor({ typeId: EDITOR_TYPE, title: 'Browser', icon: 'globe', instanceId: HOST_ID }); }
@@ -428,7 +428,7 @@ const SHORTCUT_COMMANDS = {
   // The workbench's own tab keys, which a page would otherwise swallow (and Ctrl+W would reach the Window menu's Close).
   // In the Browser they act on its page tabs, as in every browser; in an assistant tab, on the editor tabs.
   'Ctrl+W': 'browser.closeTab', 'Ctrl+F4': 'browser.closeTab',
-  'Ctrl+Tab': 'browser.nextTab', 'Ctrl+PageDown': 'browser.nextTab', 'Ctrl+Shift+Tab': 'browser.previousTab', 'Ctrl+PageUp': 'browser.previousTab',
+  'Ctrl+Tab': 'browser.nextTab', 'Ctrl+PageDown': 'browser.nextTab', 'Ctrl+Shift+Tab': 'browser.previousTab', 'Ctrl+PageUp': 'browser.previousTab', ...PAGE_PLACE_KEYS,
 };
 function editorStillOpen(instanceId) {
   if (_pages && _pages.has(instanceId)) return true;
@@ -1903,7 +1903,7 @@ function subscribeBridge() {
       if (payload && payload.url && /^(https?|about):/i.test(payload.url)) {
         const opener = payload.openerId != null ? _panesByWc.get(payload.openerId) : null;
         if (opener && opener.isAgent) return; // an assistant popup is an assistant tab (the broker's)
-        openTab(payload.url, { private: !!(opener && !opener.disposed && opener.isPrivate), after: opener && _pages.has(opener.instanceId) ? opener.instanceId : undefined });
+        openTab(payload.url, { private: !!(opener && !opener.disposed && opener.isPrivate), after: opener && _pages.has(opener.instanceId) ? opener.instanceId : undefined, activate: payload.disposition !== 'background-tab' }); // a middle click or Ctrl+click opens behind
       }
     }
     else if (type === 'permission-request') { const p = _panesByWc.get(payload.webContentsId) || _activePane; if (p) p.onPermission(payload); else b.permissionReply(payload.requestId, false, false); }

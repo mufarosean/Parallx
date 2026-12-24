@@ -52,7 +52,8 @@ export function createPageModel(store) {
     /** Add a page at the end (or right after `after`) and, unless told not to, bring it to the front. */
     add(page, opts = {}) {
       if (indexOf(page.id) >= 0) { if (opts.activate !== false) this.activate(page.id); return; }
-      const p = { id: page.id, title: page.title || 'New Tab', private: !!page.private, pinned: false };
+      // `background`: opened behind the page in front (a middle click), so it is to load without being shown. Not kept.
+      const p = { id: page.id, title: page.title || 'New Tab', private: !!page.private, pinned: false, background: opts.activate === false };
       const at = opts.after ? indexOf(opts.after) : -1;
       // Never among the pinned pages: a page opened beside a pinned one goes after the last of them.
       if (at >= 0) pages.splice(Math.max(at + 1, pinnedCount()), 0, p); else pages.push(p);
@@ -67,7 +68,7 @@ export function createPageModel(store) {
       if (active === id) active = pages.length ? pages[Math.min(i, pages.length - 1)].id : null;
       changed();
     },
-    activate(id) { if (indexOf(id) < 0 || active === id) return; active = id; changed(); },
+    activate(id) { const i = indexOf(id); if (i < 0 || active === id) return; pages[i].background = false; active = id; changed(); },
     /** The page `step` places from the one in front, wrapping round (Ctrl+Tab). */
     neighbour(step) { const i = indexOf(active); if (i < 0 || pages.length < 2) return null; return pages[(i + step + pages.length) % pages.length].id; },
     /** Move a page to index `to` (a drag, or Move Left/Right). */
@@ -187,8 +188,12 @@ export function createPageHost(container, deps) {
       if (!model.has(pid)) { m.handle.dispose(); if (m.surface) m.surface.dispose(); m.el.remove(); mounted.delete(pid); continue; }
       m.el.hidden = pid !== id;
     }
-    if (id && !mounted.has(id)) {
+    // The page in front, and any opened behind it: those load now, out of sight, as a background tab does.
+    for (const pid of [id, ...model.pages.filter((p) => p.background).map((p) => p.id)]) {
+      if (!pid || mounted.has(pid)) continue;
+      const id = pid;
       const el = ui.createBlock(body, 'div', { className: 'br-host-page' });
+      el.hidden = id !== model.active;
       // Each page is its own region of the scene: its toolbar's controls repeat once per page.
       const surface = ui.createSurface ? ui.createSurface(el, { id: 'browser.tab', owner: 'browser', label: (model.get(id) || {}).title || 'New Tab', instance: id }) : null;
       mounted.set(id, { el, surface, handle: deps.mountPage(id, el) });
@@ -293,11 +298,18 @@ export function pageTabMenu(d) {
 }
 
 /**
+ * The keys that go to a tab by its place, for the pane's table of a page's keys.
+ */
+export const PAGE_PLACE_KEYS = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`Ctrl+${n}`, `browser.goToTab${n}`]));
+
+/**
  * The commands that act on the row itself: Move Tab Left and Right (the page in
  * front, among its own kind), and Pin or Unpin Tab (the page in front, or the
  * one named). `reg(id, handler)` registers one.
  */
 export function registerPageCommands(reg, model) {
+  // A tab by its place: Ctrl+1 to Ctrl+8 the first eight, Ctrl+9 the last, as in every browser.
+  for (let n = 1; n <= 9; n++) reg(`browser.goToTab${n}`, () => { const p = n === 9 ? model.pages[model.pages.length - 1] : model.pages[n - 1]; if (p) model.activate(p.id); return !!p; });
   for (const [c, n] of [['browser.moveTabLeft', -1], ['browser.moveTabRight', 1]]) reg(c, () => { if (model.active) model.move(model.active, model.indexOf(model.active) + n); });
   reg('browser.pinTab', (id) => {
     const x = typeof id === 'string' && model.has(id) ? id : model.active;

@@ -2,7 +2,7 @@
 // editor tab, and its pages are an ordered list with one in front.
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error a plain JS module of the Browser extension
-import { createPageModel, pageTabMenu } from '../../ext/browser/page-tabs.js';
+import { createPageModel, pageTabMenu, registerPageCommands, PAGE_PLACE_KEYS } from '../../ext/browser/page-tabs.js';
 
 function memento(initial?: unknown) {
   const data = new Map<string, unknown>();
@@ -140,5 +140,33 @@ describe('Browser page list', () => {
     closed.length = 0;
     item('b', 'Close Tabs to the Right').handler!();
     expect(closed).toEqual(['c', 'd', 'p']);
+  });
+
+  it('a page opened behind the one in front does not come to the front, and is marked to load until it is shown', () => {
+    const m = createPageModel(memento());
+    m.add({ id: 'a' });
+    m.add({ id: 'b' }, { after: 'a', activate: false });
+    expect(m.active).toBe('a');
+    expect(m.get('b').background).toBe(true);
+    expect(m.get('a').background).toBe(false);
+    m.activate('b');
+    expect(m.get('b').background).toBe(false);
+  });
+
+  it('Ctrl+1 to Ctrl+8 go to a tab by its place and Ctrl+9 to the last; a place with no tab does nothing', () => {
+    const m = createPageModel(memento());
+    for (const id of ['a', 'b', 'c', 'd']) m.add({ id });
+    const commands = new Map<string, (...a: unknown[]) => unknown>();
+    registerPageCommands((id: string, fn: (...a: unknown[]) => unknown) => { commands.set(id, fn); }, m);
+    expect(Object.keys(PAGE_PLACE_KEYS).length).toBe(9);
+    expect(PAGE_PLACE_KEYS['Ctrl+3']).toBe('browser.goToTab3');
+    expect(commands.get(PAGE_PLACE_KEYS['Ctrl+1'])!()).toBe(true);
+    expect(m.active).toBe('a');
+    commands.get('browser.goToTab3')!();
+    expect(m.active).toBe('c');
+    commands.get('browser.goToTab9')!();
+    expect(m.active).toBe('d');
+    expect(commands.get('browser.goToTab7')!()).toBe(false);
+    expect(m.active).toBe('d');
   });
 });
