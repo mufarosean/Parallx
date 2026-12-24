@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: a second set of sidebar drawings, from research, waits on your pick</p>
+    <p class="stamp">Updated 24 Dec 2026: both sets of sidebar drawings were rejected; no third set without your direction</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -106,14 +106,14 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
           <div class="step"><span class="dot done"></span><span>Measured today's sidebars; five options drawn inside the app. Done, 50 min</span><span class="time">about 45 min</span></div>
           <div class="step"><span class="dot done"></span><span>You rejected all five (24 Dec). They are withdrawn</span><span class="time">yours</span></div>
           <div class="step"><span class="dot done"></span><span>Every tool's edges measured, research read, a second set drawn</span><span class="time">about 1 h</span></div>
-          <div class="step"><span class="dot next"></span><span>Your pick below</span><span class="time">yours</span></div>
+          <div class="step"><span class="dot done"></span><span>You rejected the second set too (24 Dec)</span><span class="time">yours</span></div>
           <div class="step"><span class="dot"></span><span>The rule in the sidebar; Explorer, Canvas, Planner, Dashboard, Worksheets brought to it</span><span class="time">2 to 3 h</span></div>
           <div class="step"><span class="dot"></span><span>Every extension's sidebar brought to it: Study, Flashcards, Budget, Browser, Atelier and the rest</span><span class="time">2 to 3 h</span></div>
         </div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">One question is left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -219,11 +219,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 const QUEUE = [
 ];
 const DECISIONS = [
-  { id: 'sidebar-second', t: 'Sidebar, second set: how does a section say where it starts and ends?', why: 'Drawn in the app for Canvas, Explorer, Planner and Study: https://claude.ai/artifact/6UCoK8HoQzxCbr62ftKTYm. In both, a child starts exactly under its parent\'s name, in every tool, and there are no boxes or lines.', opts: [
-    ['A', 'A: like a table, a title, its rows, and a last line with its total', true],
-    ['B', 'B: the tool opens where it stands in the tool list', false],
-    ['neither', 'Neither', false],
-  ] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];
 
