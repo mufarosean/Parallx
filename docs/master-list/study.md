@@ -3314,3 +3314,7 @@ one changed, the requirement had, and it is said here.
   The probe waits until the page has had the wheel. Its clock also starts
   at nine in the morning, so its two hours never cross midnight. 8 of 8.
   `WALK_DEBUG=1` prints the clock after each stretch.
+
+**His pick, 2026-12-24 (the work board, `study-plan-describe`): "chat".**
+A new plan is described in chat only, as built; no Fill From Description
+button in New Plan. Taken off the board's decisions.

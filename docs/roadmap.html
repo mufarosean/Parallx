@@ -110,7 +110,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Three questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -127,6 +127,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <p class="note" style="margin-bottom:10px">To overrule one, comment on it or tell Claude.</p>
     <div class="three">
       <ul>
+        <li class="item"><h3>A new study plan is described in chat</h3><p class="note">Your pick, 24 Dec. As built: no button in New Plan.</p></li>
         <li class="item"><h3>Home feed: Planner, Study and Worksheets</h3><p class="note">Your pick, 21 Dec.</p></li>
         <li class="item"><h3>Home: one switch for picked up and pinned</h3><p class="note">Your pick, 21 Dec.</p></li>
         <li class="item"><h3>Home: Turn On Tools, no ellipsis</h3><p class="note">Your pick, 21 Dec.</p></li>
@@ -199,15 +200,10 @@ const QUEUE = [
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
 ];
 const DECISIONS = [
-  { id: 'study-plan-describe', t: 'Where do you describe a new study plan?', why: 'Your pick in the drawings had a Fill From Description button on New Plan. Built instead: you describe the plan in chat, and New Plan opens filled in for you to check. The chat is already where you talk to the model, and a second reader of your words inside Study would be a second set of AI rules to keep.', opts: [
-    ['chat', 'In chat only, as built', true],
-    ['button', 'Add the button too: it opens the chat with the line started for you', false],
-    ['box', 'A box inside New Plan that reads your words itself, with no chat', false],
-  ] },
-  { id: 'memory-auto-recall', t: 'Should every chat be given memories found by meaning?', why: 'Before each answer the chat was meant to add up to three passages from your memory files that match your question by meaning. That has never run (the same fault that kept memory search from working). It is fixed for the search tool; this automatic part is left off, because it changes what every chat is given and cannot be judged without your model.', opts: [
-    ['off', 'Leave it off: the AI opens a lesson or searches memory when it decides to, as now', true],
-    ['try', 'Turn it on and let me try it on my computer; it goes off again if answers get worse', false],
-    ['lessons-only', 'On, but lessons only: no daily logs, only lessons and the archive are added', false],
+  { id: 'memory-auto-recall', t: 'Should the AI be handed matching memories before every answer?', why: 'Your question of 24 Dec: how necessary is it, and do other apps do it. It is not necessary. Every chat already gets the list of your lessons, a line each, and the AI opens one or searches memory when it thinks it needs to. This would go further: before each answer the app would look through your memory files for passages that match your question and hand over up to three, asked for or not. Other assistants do hand saved memories to every chat on their own (ChatGPT and Claude both do, from what I know of them; not read today). The gain is that it remembers without having to think to look. The cost is that every question carries extra text, and a wrong match can pull an answer off course. It has never run in Parallx, so nothing is lost by leaving it off.', opts: [
+    ['off', 'Leave it off: nothing changes', true],
+    ['try', 'Turn it on for me to try on my computer; it goes off again if answers get worse', false],
+    ['lessons-only', 'On, but only from lessons, not from daily logs', false],
   ] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];
