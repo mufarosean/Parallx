@@ -27,6 +27,55 @@ export function downloadRowActions(d, deps) {
   return out;
 }
 
+const held = new WeakMap();
+/**
+ * The list is drawn again at every step of a running download. While a
+ * press is down inside it, that would take the button from under the
+ * pointer and the press would do nothing: so a redraw asked for meanwhile
+ * waits (true is returned) and `redraw` is called once the press is over.
+ */
+export function pressHeld(body, redraw) {
+  let st = held.get(body);
+  if (!st) {
+    st = { down: false, again: false };
+    held.set(body, st);
+    const state = st;
+    body.addEventListener('pointerdown', () => { state.down = true; }, true);
+    const up = () => { if (!state.down) return; setTimeout(() => { state.down = false; if (state.again) { state.again = false; redraw(); } }, 80); };
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+  }
+  if (st.down) { st.again = true; return true; }
+  return false;
+}
+
+/**
+ * The list is about to be drawn again: when the keyboard is on one of its
+ * buttons, the returned function puts it back on the same button of the
+ * same download once the new rows are in (the button at its place when its
+ * name changed, as Pause becomes Resume). Without this a keyboard user
+ * loses their place at every step of a download.
+ */
+export function keepFocus(body) {
+  const at = document.activeElement;
+  const row = at && body.contains(at) && at.closest ? at.closest('.br-item') : null;
+  if (!row) return () => {};
+  const nameOf = (r) => { const t = r.querySelector('.br-item-title'); return t ? t.textContent : ''; };
+  const labelOf = (b) => b.getAttribute('aria-label') || b.getAttribute('title') || '';
+  const name = nameOf(row);
+  const place = [...row.parentElement.children].filter((r) => nameOf(r) === name).indexOf(row);
+  const buttons = [...row.querySelectorAll('button')];
+  const label = labelOf(at);
+  const index = buttons.indexOf(at);
+  return () => {
+    const next = [...body.querySelectorAll('.br-item')].filter((r) => nameOf(r) === name)[Math.max(0, place)];
+    if (!next) return;
+    const now = [...next.querySelectorAll('button')];
+    const to = now.find((b) => labelOf(b) === label) || now[Math.min(Math.max(0, index), now.length - 1)];
+    if (to) to.focus();
+  };
+}
+
 /** What a row says of where its download stands: sizes while it runs, the state in a word otherwise. */
 export function downloadStateWords(d, fmtBytes) {
   const sizes = `${fmtBytes(d.received)}${d.total ? ` of ${fmtBytes(d.total)}` : ''}`;

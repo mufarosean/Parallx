@@ -32,7 +32,7 @@ import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js'; import { createFloatWatch } from './float-watch.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
-import { downloadRowActions, downloadStateWords, registerDownloads } from './downloads.js';
+import { downloadRowActions, downloadStateWords, keepFocus, pressHeld, registerDownloads } from './downloads.js';
 import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel, pageTabMenu, registerPageCommands, PAGE_PLACE_KEYS } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1773,9 +1773,10 @@ function createSidebar(container) {
 
   // Downloads
   const downloads = section('Downloads', 'download', async (body) => {
-    body.innerHTML = '';
+    if (pressHeld(body, () => downloads.refresh())) return; // a button being pressed is not taken from under the pointer
     let rows = [];
     try { rows = await Downloads.list(); } catch { rows = []; }
+    const refocus = keepFocus(body); body.innerHTML = ''; // emptied only once the rows are in hand: the list is never seen empty between two steps of a download
     const tools = el('div', 'br-section-tools');
     const clear = el('button', 'br-action', { sceneId: 'browser.side.clearList', type: 'button', text: 'Clear List' });
     clear.addEventListener('click', async () => { await Downloads.clear(); notifySidebar(); });
@@ -1789,7 +1790,7 @@ function createSidebar(container) {
       if ((d.state === 'progressing' || d.state === 'paused') && d.total > 0) { const bar = el('div', 'br-dlbar'); const fill = el('div'); fill.style.width = `${Math.round((d.received / d.total) * 100)}%`; bar.appendChild(fill); row.appendChild(bar); }
       list.appendChild(row);
     }
-    body.appendChild(list);
+    body.appendChild(list); refocus();
   });
 
   // Site settings

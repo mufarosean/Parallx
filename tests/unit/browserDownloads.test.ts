@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 // The Browser's download list (ext/browser/downloads.js): what each row offers by where its
 // download stands, and what it says of it.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error a plain JS module of the Browser extension
-import { downloadRowActions, downloadStateWords } from '../../ext/browser/downloads.js';
+import { downloadRowActions, downloadStateWords, keepFocus, pressHeld } from '../../ext/browser/downloads.js';
 
 const fmt = (n: number) => `${n} B`;
 const row = (state: string, more: Record<string, unknown> = {}) => ({ path: '/d/file.bin', filename: 'file.bin', state, received: 40, total: 100, ...more });
@@ -43,5 +44,61 @@ describe('a row of the Browser\'s downloads', () => {
     expect(downloadStateWords(row('completed', { received: 100 }), fmt)).toBe('100 B');
     expect(downloadStateWords(row('cancelled'), fmt)).toBe('Cancelled');
     expect(downloadStateWords(row('failed'), fmt)).toBe('Failed');
+  });
+
+  it('is not drawn again while a press is down in the list: the redraw waits for the press to end', () => {
+    vi.useFakeTimers();
+    const body = document.createElement('div');
+    document.body.appendChild(body);
+    let redrawn = 0;
+    const redraw = () => { redrawn++; };
+    expect(pressHeld(body, redraw)).toBe(false);
+    body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(pressHeld(body, redraw)).toBe(true);
+    expect(pressHeld(body, redraw)).toBe(true);
+    window.dispatchEvent(new Event('pointerup'));
+    expect(redrawn).toBe(0);
+    vi.advanceTimersByTime(100);
+    expect(redrawn).toBe(1);
+    expect(pressHeld(body, redraw)).toBe(false);
+    // A press that ends with nothing asked for meanwhile draws nothing.
+    body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    window.dispatchEvent(new Event('pointerup'));
+    vi.advanceTimersByTime(100);
+    expect(redrawn).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('a redraw leaves the keyboard on the same button of the same download', () => {
+    const body = document.createElement('div');
+    document.body.appendChild(body);
+    const draw = (rows: [string, string[]][]) => {
+      body.replaceChildren();
+      for (const [name, titles] of rows) {
+        const r = document.createElement('div'); r.className = 'br-item';
+        const t = document.createElement('span'); t.className = 'br-item-title'; t.textContent = name; r.appendChild(t);
+        for (const title of titles) { const b = document.createElement('button'); b.title = title; r.appendChild(b); }
+        body.appendChild(r);
+      }
+    };
+    const focused = () => { const a = document.activeElement as HTMLElement; return `${a.closest('.br-item')?.querySelector('.br-item-title')?.textContent}: ${a.title}`; };
+    draw([['a.bin', ['Pause', 'Cancel']], ['b.bin', ['Pause', 'Cancel']]]);
+    (body.querySelectorAll('button')[3] as HTMLElement).focus();
+    let back = keepFocus(body);
+    draw([['a.bin', ['Pause', 'Cancel']], ['b.bin', ['Pause', 'Cancel']]]);
+    back();
+    expect(focused()).toBe('b.bin: Cancel');
+    // Its name changed (Pause became Resume): the button at the same place.
+    (body.querySelectorAll('button')[2] as HTMLElement).focus();
+    back = keepFocus(body);
+    draw([['a.bin', ['Pause', 'Cancel']], ['b.bin', ['Resume', 'Cancel']]]);
+    back();
+    expect(focused()).toBe('b.bin: Resume');
+    // Focus somewhere else is left alone.
+    (document.activeElement as HTMLElement).blur();
+    back = keepFocus(body);
+    draw([['a.bin', ['Pause']]]);
+    back();
+    expect(body.contains(document.activeElement)).toBe(false);
   });
 });
