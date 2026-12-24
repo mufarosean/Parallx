@@ -85,14 +85,14 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: any quiz can have a time limit; Practice and Study XP wait on your answers below; pinning a Browser tab is next</p>
+    <p class="stamp">Updated 24 Dec 2026: a Browser tab can be pinned; next is the Browser's missing standard features. Practice and Study XP wait on your answers below</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>350 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>691 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>330 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>163 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Session so far</span><b>377 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>734 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>354 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>183 M</b><span class="meta">tokens, billed at a fraction</span></div>
     <div><span class="meta">Leaks found</span><b>1</b><span class="meta">the probe runner's report of the six failing checks ran over its budget; they pass now, so it prints a line each</span></div>
   </div>
 
@@ -100,10 +100,11 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Browser: pin a tab</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: sites you keep open stay put. Move another item to the top of the queue and Claude takes that instead.</p>
+        <div class="row"><h3>Browser: the standard features still missing</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: 21 small things a normal browser does that this one does not yet. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>Pin and unpin a tab; pinned tabs stay at the left and come back after a restart</span><span class="time">1 to 1.5 h</span></div>
+          <div class="step"><span class="dot next"></span><span>The list read against the Browser as it is now; what is already there struck off</span><span class="time">about 20 min</span></div>
+          <div class="step"><span class="dot"></span><span>Build them, smallest first</span><span class="time">3 to 4 h</span></div>
         </div>
         
       </div>
@@ -165,6 +166,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Browser: pin a tab</h3><p class="note">Right-click a tab and choose Pin Tab: it goes to the left as its icon alone, stays there after a restart, and Close Other Tabs leaves it. Unpin Tab gives it back its words and its Close. 8 checks in the hidden app; took 40 min against the 1 to 1.5 h guessed. Built on how Chrome, Edge and Firefox do it, from knowledge: their help pages cannot be read from the cloud.</p></li>
         <li class="item"><h3>A time limit on any quiz</h3><p class="note">New Quiz has a Time limit field. The quiz's bar counts it down and says Time when it runs out; it stops nothing, and it is still there after a restart. Until now only a Campaign exam block had a clock. 7 checks in the hidden app; took 35 min. The rest of Practice waits on your pick above.</p></li>
         <li class="item"><h3>The check of the sidebar's lists passes again</h3><p class="note">All ten failures were the check's own: the lists had moved on by pieces you agreed (one shared mark for where you are, Study's list without Progress, the app's own date words) and the check had not. Nothing changed in the app. 30 checks; took 25 min against the 1 to 2 h guessed.</p></li>
         <li class="item"><h3>Sheet Range: edit it where it stands</h3><p class="note">With the keys on a Sheet Range, press Enter (or double-click): the table becomes the sheet itself, in the page, and what you type is saved to the sheet. Done hands the page back. No ribbon while in the page; formatting is done in the sheet's own tab. 25 checks in the hidden app; took 40 min against the 2 to 3 h guessed. With this, all of your pick of 15 Nov for a sheet in a page is built.</p></li>
@@ -194,7 +196,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'browser-parity', t: 'Browser: the standard features still missing', time: '3 to 4 h', note: 'You get: 21 small things a normal browser does that this one does not yet.' },
   { id: 'home-pictures-guide', t: 'Home: a PDF shown by its first page; the AI User Guide back in Help', time: '1.5 to 2 h', note: 'You get: a PDF on Home looks like itself. The guide needs a read-only document tab first: opened as a file it asks to add the app folder to your workspace, so it was taken out.' },
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
   { id: 'practice-surfaces', t: 'Practice: the question beside the sheet, and the exam surface', time: '5 to 7 h', note: 'Waits on you: where Practice lives (above), then your pick of a drawing in today\'s look. The exam\'s own screen has to be read first, which this cloud environment cannot reach. Already there: Worksheets opens on today, and any quiz can have a time limit.' },
