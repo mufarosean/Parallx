@@ -959,3 +959,55 @@ leaving it hands the page back").
   one; Escape does not end it (the grid uses Escape), Done does; with the
   same file open in a split beside the page, the two wait for each other
   as two tabs of one file do.
+
+**Practice (a home, a question panel, an exam surface): read, mapped, one
+part built, the look waiting on him (2026-12-24).** Next on the work
+board after Sheet Range. His picks of 2026-11-15 were 4i with 4A, 5B, and
+5C for timed sessions; his words after them ("for practice exams, keep it
+on the sheet"; a generic starting point "while still having the ability
+to go into study mode") left open whether Practice is a tool of its own
+(4i) or Worksheets' study side.
+
+- What Worksheets already has (read from the code, 2026-12-24), so none
+  of it is proposed as new. It opens on Home with a card for today (4A in
+  effect). Its places: Home, Problem Bank, Study Dashboard, Campaign,
+  Quizzes, New Quiz. A problem is a header over the sheet: count-up timer
+  that takes back idle time, Easy, Medium, Hard, star, mark, note and
+  tags, Reveal Solution, Review in Chat. The question is in the sheet's
+  cells; there is no panel beside the sheet (5B is not built). A quiz
+  runs one problem a sheet with a bar (previous, n of N, next, status
+  dots, Overview, Next Marked) and ends in a summary with Complete Quiz.
+  The exam's limits (150 by 40, the exam's functions) are on every
+  problem sheet, in a quiz or not; limits a set carries are not built.
+  A countdown existed only for a quiz started from a Campaign exam block.
+- The bar, read 2026-12-24 from this cloud environment, each vendor's own
+  page. The Infinite Actuary (theinfiniteactuary.com): "Open Clear and
+  you'll know exactly what to do today."; a practice card "Practice ·
+  Annuities 7 of 12" with "Check Answer" and "Solution"; "Built-in
+  spreadsheet: Work spreadsheet problems right in Clear, the way exams
+  with a spreadsheet expect."; "Full-length practice modeled on the
+  computer-based test." with a clock ("2:30:00") and a numbered question
+  strip. Coaching Actuaries (coachingactuaries.com/practice-to-pass):
+  "An easy-to-access sidebar keeps essential tools, question stats, and
+  performance insights at your fingertips."; "Practice with exam-like
+  spreadsheets, fully embedded and built for fast self-grading". Not
+  read: UWorld's product pages (its host is not allowed here; the home
+  page says nothing of the interface), the CAS's and Pearson VUE's pages
+  on the exam's own screen (hosts not allowed), Microsoft's exam page
+  (404). No page read says whether a clock can be paused or what the
+  review before submitting is. The exam's own screen is the bar that
+  matters most for 5C and could not be read from here: it wants the
+  Default environment.
+- Built now, because it needed no new look: a time limit on any quiz. New
+  Quiz has Time limit (minutes, empty for none); the quiz's bar counts it
+  down as a Campaign exam block's does, says "Time" with a message when it
+  runs out, and stops nothing. Kept with the quiz (`ws_quiz_clock`,
+  migration 022; `quizClock.ts`), so it is there after a restart. Checked:
+  `tests/probes/worksheet-timed-quiz-probe.mjs`, 7 of 7 on the real app,
+  hidden; `quizClock.test.ts`, 3. Rests on TIA's timed full-length
+  practice and on the clock the app already had.
+- Waiting on him: where Practice lives (the work board, `practice-where`),
+  then a drawing in today's look of the question beside the sheet (5B) and
+  of the exam surface (5C), from the exam's own screen once it is read.
+  Not built until he picks: the question panel, exam conditions (no
+  rating or solution while the clock runs), limits a set carries.

@@ -5,6 +5,7 @@ import { URI } from '../../platform/uri.js';
 import { SHEET_FILE_EXTENSION, serializeSheetFile, sheetTitle, uniqueSheetFileName } from './sheetFile.js';
 import type { SheetRangeData } from './sheetRangeBlock.js';
 import type { SheetValueAsk } from './sheetValueInline.js';
+import { setQuizMinutes } from './quizClock.js';
 import { showExtensionContextMenu, type IExtensionMenuItem } from '../../ui/contextMenu.js';
 import { createIconElement } from '../../ui/iconRegistry.js';
 import { notifyWorksheetViewsChanged, getQuizSession, savePlanJson, clearPlan } from './worksheetData.js';
@@ -29,10 +30,12 @@ export async function openPastQuiz(id: string): Promise<void> {
   await openWorksheet('practice-run', state.practice?.name || 'Quiz');
 }
 /** A new quiz over exactly these problems, in this order, under `name`; on `paper` (ws_items.paper) when it is one paper's. */
-export function startQuizWith(ids: number[], startAt = 0, name = '', paper = ''): void {
+export function startQuizWith(ids: number[], startAt = 0, name = '', paper = '', minutes = 0): void {
   if (ids.length === 0) return;
   void (async () => {
     await beginPractice(ids, startAt, name, paper);
+    // A time limit is the quiz's own, kept with it before its screen opens and reads it.
+    if (minutes > 0 && state.practice) await setQuizMinutes(state.practice.id, minutes).catch((err) => console.warn('[Worksheet] the quiz\'s time limit was not kept:', err));
     if (state.api?.activity) state.api.activity.note('started', `the quiz "${state.practice?.name ?? name}" (${ids.length} ${ids.length === 1 ? 'problem' : 'problems'})`);
     await openWorksheet('practice-run', state.practice?.name || 'Quiz');
   })();

@@ -1,11 +1,13 @@
 // Worksheets: the quiz builder.
 
 import { declareControl, sceneSlug } from '../../../ui/kit.js';
-import { createButton, createEmptyState, createFilterChip, createIconButton, createPageHeader, createSectionLabel, createSegmented } from '../../../ui/kit.js';
+import { createBlock, createButton, createEmptyState, createFilterChip, createIconButton, createPageHeader, createSectionLabel, createSegmented } from '../../../ui/kit.js';
 import { listItems, type WorksheetItemSummary } from '../worksheetData.js';
 import { paperLabel, SOURCE_LABELS, KIND_LABELS } from '../problemImport.js';
 import { buildPracticeSet } from '../practiceSession.js';
 import { openWorksheet, startQuizWith } from '../actions.js';
+import { createNumberField } from '../../../ui/numberField.js';
+import { QUIZ_MINUTES_MAX, quizMinutesOf } from '../quizClock.js';
 import { quizPresetListeners, state } from '../state.js';
 import { STAR_HINT, el } from '../widgets.js';
 
@@ -91,6 +93,11 @@ export function createPracticeConfigPane(container: HTMLElement) {
   shuffleWrap.append(shuffleIn, document.createTextNode('Shuffle'));
   declareControl(shuffleIn, { id: 'worksheet.builder.shuffle', label: 'Shuffle', kind: 'toggle', state: () => ({ kind: 'pressed', value: shuffleIn.checked }) });
   side.appendChild(shuffleWrap);
+  // A time limit, for a timed practice exam: a clock in the quiz's bar. Empty for none.
+  const timeLabel = createBlock(null, 'div', { className: 'ws-builder__field' });
+  createBlock(timeLabel, 'span', { className: 'ws-builder__fieldlabel', text: 'Time limit', attrs: { 'aria-hidden': 'true' } });
+  const timeIn = createNumberField(timeLabel, { id: 'worksheet.builder.minutes', label: 'Time limit in minutes', min: 1, max: QUIZ_MINUTES_MAX, step: 5, unit: 'min', placeholder: 'None', hint: 'A clock counts down in the quiz. When it runs out it says so and stops nothing.' });
+  side.appendChild(timeLabel);
   // The quiz's name: what Home lists it under, filled from the choices until you type one.
   const nameLabel = el('label', 'ws-builder__field');
   nameLabel.appendChild(el('span', 'ws-builder__fieldlabel', 'Name'));
@@ -200,7 +207,7 @@ export function createPracticeConfigPane(container: HTMLElement) {
     clampCount();
     const ids = buildPracticeSet(pool(), currentFilters());
     if (ids.length === 0) return;
-    startQuizWith(ids, 0, nameIn.value.trim() || filtersName());
+    startQuizWith(ids, 0, nameIn.value.trim() || filtersName(), '', quizMinutesOf(timeIn.input.value.trim() === '' ? timeIn.value : timeIn.input.value));
   });
 
   // The choices of a builder just opened: generated items are left out until asked for, so a quiz is the workbook's problems by default.

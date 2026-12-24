@@ -6,6 +6,7 @@ import { createIconElement } from '../../../ui/iconRegistry.js';
 import { listItems, onWorksheetDataChanged, getSessionGrades, finishQuizSession, renameQuizSession, reopenQuizSession, getSessionItemStates, getProblemNotes, setProblemNote, getPlanBlockBySession } from '../worksheetData.js';
 import { normalizeRating, paperLabel } from '../problemImport.js';
 import { examClockFor } from './planPane.js';
+import { getQuizMinutes, quizClockWords } from '../quizClock.js';
 import { itemTags, nextMarkedIndex } from '../practiceSession.js';
 import { mountTagEditor } from './tagEditor.js';
 import { createWorkClock } from '../../../services/workClock.js';
@@ -68,15 +69,15 @@ export function createPracticeRunPane(container: HTMLElement, input?: { setName?
     // The exam clock: an exam block's minutes from the quiz's start, in the bar.
     stopClock();
     let timeCalled = false;
-    void examClockFor(session.id, getPlanBlockBySession).then((clock) => {
+    // A Campaign exam block's clock first; else the time limit the quiz itself carries (the builder's).
+    void examClockFor(session.id, getPlanBlockBySession).then(async (block) => block ?? (await getQuizMinutes(session.id).then((minutes) => (minutes ? { minutes, title: session.name } : null)))).then((clock) => {
       if (disposed || !clock) return;
       const paint = () => {
         if (disposed) { stopClock(); return; }
-        const left = session.startedAt + clock.minutes * 60_000 - Date.now();
+        const { left, words } = quizClockWords(session.startedAt, clock.minutes, Date.now());
         clockEl.hidden = false;
         clockEl.classList.toggle('ws-sessionbar__clock--over', left <= 0);
-        const s = Math.max(0, Math.floor(left / 1000));
-        clockEl.textContent = left > 0 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : 'Time';
+        clockEl.textContent = words;
         clockEl.title = `${clock.title}: ${clock.minutes} minutes from ${appDateTimeString(session.startedAt)}.`;
         if (left <= 0 && !timeCalled) { timeCalled = true; void state.api?.window?.showInformationMessage?.(`Time. ${clock.title} is over: finish the line you are on, then complete the quiz from its summary.`); }
       };
