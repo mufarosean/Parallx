@@ -1716,3 +1716,27 @@ and its tests; nothing more is queued on them):
   through `registerHomeSource` (`api.home.registerSource` for
   extensions). Pages and files feed it today. He judged it short of the
   idea; the redesign is the next entry.
+
+**The sidebar lists' probe passes again (2026-12-24).**
+`tests/probes/column-lists-probe.mjs` failed ten checks, the same on
+`c4f81989` before the day's work. All ten were the probe's: the lists had
+moved on, by pieces he had agreed, and the probe had not. No change in the
+app. 30 of 30 now, alone and through the runner. What changed in the
+probe, each because the requirement had:
+
+- Where he is, on Planner's and Flashcards' rows, is the shared mark
+  (`px-current`, `aria-current`); the probe looked for each tool's old
+  class and for a selected tab. Flashcards' rows are links to places, not
+  a strip of tabs: the check that the strip says it runs down is now that
+  one row is marked; the arrows move along the rows and Enter goes, where
+  the probe expected an arrow to open.
+- Study's list is Home, the subject and its plan: the subject's Progress
+  and its units' places went with Papers (2026-12-07). The two checks are
+  the order of the three, and the plan's row opening Plan.
+- A day of the small month is named in the app's own date words ("Sunday
+  24 January 2027"); the probe read an American date.
+- Open: another editor may show a live word of its own (a quiz's "1 of
+  4"), so the word set is looked for on its row and no other; and a
+  tool's row takes its one tab to its first place, so that tab's row may
+  be renamed (Study's "Papers" becomes "Home"): as many rows as before,
+  no more than that one under another name.

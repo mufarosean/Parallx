@@ -83,7 +83,8 @@ try {
   }));
   let rows = await openRows();
   check('Open: every open editor has a row with its icon, 26 px tall', rows.length >= 3 && rows.every((r) => r.icon && r.h === 26), rows.slice(0, 4));
-  check('Open: an editor\'s live word shows on its row, and on no other', word.set === true && word.missing === false && rows.filter((r) => r.word).length === 1 && rows.find((r) => r.name === word.name)?.word === 'p. 214', { word, rows: rows.filter((r) => r.word) });
+  // Another editor may show a word of its own (a quiz says "1 of 4"): this word is on its row and no other.
+  check('Open: an editor\'s live word shows on its row, and on no other', word.set === true && word.missing === false && rows.filter((r) => r.word === 'p. 214').length === 1 && rows.find((r) => r.name === word.name)?.word === 'p. 214', { word, rows: rows.filter((r) => r.word) });
   check('Open: one row is the Tab stop and the arrows walk the rows', rows.filter((r) => r.tab === 0).length === 1, rows.map((r) => r.tab));
   await page.evaluate(() => document.querySelector('.sidebar-open .open-editors-item[tabindex="0"]')?.focus());
   await page.keyboard.press('Home'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await wait(500);
@@ -93,7 +94,11 @@ try {
   for (const name of ['Planner', 'Study']) {
     await tool(name);
     rows = await openRows();
-    check(`Open: the same rows are there with ${name}'s list showing`, rows.map((r) => r.name).join('|') === names && rows.some((r) => r.shown), rows.map((r) => r.name));
+    // A tool's row may open a tab of its own (Study's opens its Home): every row that was there still is, in its order.
+    // A tool's row takes its one tab to its first place, so that tab's row may be renamed (Study's "Papers" becomes "Home"): as many rows as before, and no more than that one under another name.
+    const before = names.split('|'); const now = rows.map((r) => r.name);
+    const renamed = before.filter((n, i) => now[i] !== n).length;
+    check(`Open: the same rows are there with ${name}'s list showing`, now.length === before.length && renamed <= 1 && rows.some((r) => r.shown), { before, now });
   }
   await tool('Explorer');
   await shot('dark-files.png');
@@ -102,7 +107,7 @@ try {
   await page.evaluate(() => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('planner.open')); await wait(1_200);
   check('Planner: its row opens its list', await tool('Planner') && (await head()) === 'Planner', await head());
   const planner = () => page.evaluate(() => {
-    const rows = [...document.querySelectorAll('.planner-sidebar .planner-sidebar__row[data-key]')].map((r) => ({ key: r.dataset.key, name: r.querySelector('.px-btn__label')?.textContent, count: r.querySelector('[data-role="count"]:not([hidden])')?.textContent ?? null, active: r.classList.contains('planner-sidebar__row--active'), h: Math.round(r.getBoundingClientRect().height) }));
+    const rows = [...document.querySelectorAll('.planner-sidebar .planner-sidebar__row[data-key]')].map((r) => ({ key: r.dataset.key, name: r.querySelector('.px-btn__label')?.textContent, count: r.querySelector('[data-role="count"]:not([hidden])')?.textContent ?? null, active: r.classList.contains('px-current') || r.hasAttribute('aria-current'), h: Math.round(r.getBoundingClientRect().height) }));
     const month = document.querySelector('.planner-sidebar .px-smallmonth');
     return {
       rows, month: month ? { title: month.querySelector('.px-datepicker__title')?.textContent, days: month.querySelectorAll('.px-datepicker__day').length, today: month.querySelector('.px-datepicker__day--today')?.textContent ?? null, stops: month.querySelectorAll('.px-datepicker__day[tabindex="0"]').length } : null,
@@ -135,7 +140,8 @@ try {
   const picked = await page.evaluate(() => ({ label: document.activeElement?.getAttribute('aria-label') ?? null, inMonth: !!document.activeElement?.closest('.px-smallmonth') }));
   await page.keyboard.press('Enter'); await wait(900);
   p = await planner();
-  const shownMonth = (picked.label ?? '').match(/, (\w+) \d+, (\d{4})/);
+  // A day is named "Sunday 24 January 2027" (the app's own date words).
+  const shownMonth = (picked.label ?? '').match(/(\p{L}+) (\d{4})$/u);
   const pageSays = await page.evaluate(() => (document.querySelector('.editor-pane-container')?.innerText ?? '').slice(0, 600));
   check('Planner: Page Down in the small month moves to the next month and keeps the keys inside it', picked.inMonth && p.month.title !== monthBefore, { picked, was: monthBefore, now: p.month.title });
   check('Planner: Enter on a day opens the calendar on that day\'s month', !!shownMonth && pageSays.includes(shownMonth[1]) && p.rows.find((r) => r.key === 'calendar')?.active === true, { picked: picked.label, page: pageSays.slice(0, 120) });
@@ -147,17 +153,21 @@ try {
   await cmd(page, 'flashcards.open'); await wait(1_200);
   check('Flashcards: its row opens its list', await tool('Flashcards') && (await head()) === 'Flashcards', await head());
   const fc = () => page.evaluate(() => {
-    const items = [...document.querySelectorAll('.fc-sidebar .fc-sb__nav-item')].map((i) => { const r = i.getBoundingClientRect(); return { view: i.dataset.view, name: i.textContent.trim(), icon: !!i.querySelector('.fc-sb__nav-icon svg') && i.querySelector('.fc-sb__nav-icon').getClientRects().length > 0, y: Math.round(r.y), x: Math.round(r.x), h: Math.round(r.height), selected: i.getAttribute('aria-selected') }; });
+    const items = [...document.querySelectorAll('.fc-sidebar .fc-sb__nav-item')].map((i) => { const r = i.getBoundingClientRect(); return { view: i.dataset.view, name: i.textContent.trim(), icon: !!i.querySelector('.fc-sb__nav-icon svg') && i.querySelector('.fc-sb__nav-icon').getClientRects().length > 0, y: Math.round(r.y), x: Math.round(r.x), h: Math.round(r.height), selected: i.hasAttribute('aria-current') ? 'true' : null }; });
     return { items, orientation: document.querySelector('.fc-sb__nav')?.getAttribute('aria-orientation'), decks: !!document.querySelector('.fc-sidebar .fc-sb__decks'), title: document.querySelector('.fc-pane h1, .fc-pane .fc-home__title, .fc-pane [class*="__title"]')?.textContent ?? null };
   });
   let f = await fc();
   check('Flashcards: a named row a destination, one under the other, each with its icon', f.items.map((i) => i.name).join('|') === 'Decks|Study|Stats|Make Cards|Import' && f.items.every((i, k) => i.icon && i.h >= 24 && (k === 0 || (i.y > f.items[k - 1].y && i.x === f.items[0].x))), f.items);
-  check('Flashcards: the rows say they run down, and the decks are under them', f.orientation === 'vertical' && f.decks, { o: f.orientation, decks: f.decks });
+  // The rows are links to places (one is marked as where he is), no longer a strip of tabs that says which way it runs.
+  check('Flashcards: one row is marked as where he is, and the decks are under them', f.items.filter((i) => i.selected === 'true').length === 1 && f.decks, { marked: f.items.map((i) => [i.view, i.selected]), decks: f.decks });
   check('Flashcards: pressing Stats opens Stats and marks the row', await press('flashcards.side.stats') && (f = await fc()).items.find((i) => i.view === 'stats')?.selected === 'true' && f.items.filter((i) => i.selected === 'true').length === 1, f.items.map((i) => [i.view, i.selected]));
-  await page.evaluate(() => document.querySelector('.fc-sb__nav-item[aria-selected="true"]')?.focus());
-  await page.keyboard.press('ArrowDown'); await wait(700);
+  await page.evaluate(() => document.querySelector('.fc-sb__nav-item[aria-current]')?.focus());
+  // The rows are links: the arrows move along them and Enter goes.
+  await page.keyboard.press('ArrowDown'); await wait(300);
+  const onNext = await page.evaluate(() => document.activeElement?.dataset?.view ?? null);
+  await page.keyboard.press('Enter'); await wait(700);
   f = await fc();
-  check('Flashcards: the Down arrow moves to the next row and opens it', f.items.find((i) => i.view === 'create')?.selected === 'true', f.items.map((i) => [i.view, i.selected]));
+  check('Flashcards: the Down arrow moves to the next row, and Enter opens it', onNext === 'create' && f.items.find((i) => i.view === 'create')?.selected === 'true', { onNext, marked: f.items.map((i) => [i.view, i.selected]) });
   await press('flashcards.side.decks');
   await shot('dark-flashcards.png');
 
@@ -167,10 +177,11 @@ try {
   const st = await page.evaluate(() => {
     const ids = [...document.querySelectorAll('.sidebar-views [data-px-id^="study.side."]')].filter((e) => e.getClientRects().length).map((e) => ({ id: e.dataset.pxId, y: Math.round(e.getBoundingClientRect().y), name: (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 30) }));
     const first = (re) => ids.find((i) => re.test(i.id));
-    return { home: first(/^study\.side\.home/), subject: first(/^study\.side\.subject\.\d+$/), plan: first(/^study\.side\.plan\./), progress: first(/^study\.side\.progress\./), unit: first(/^study\.side\.unit\.[^.]+\.[^.]+$/), all: ids.slice(0, 14).map((i) => i.id) };
+    return { home: first(/^study\.side\.home/), subject: first(/^study\.side\.subject\.\d+$/), plan: first(/^study\.side\.plan\./), all: ids.slice(0, 14).map((i) => i.id) };
   });
-  check('Study: Home, the subject, its plan, Progress, then its units, in that order', !!st.home && !!st.subject && !!st.plan && !!st.progress && !!st.unit && st.home.y < st.subject.y && st.subject.y < st.plan.y && st.plan.y < st.progress.y && st.progress.y < st.unit.y, st);
-  check('Study: pressing Progress opens the subject\'s Progress tab', await press(st.progress?.id ?? 'none') && /progress/i.test((await activeTab()) ?? ''), await activeTab());
+  // The subject's Progress and its units' places went with Papers (2026-12-07): the list is Home, the subject, its plan.
+  check('Study: Home, the subject, then its plan, in that order', !!st.home && !!st.subject && !!st.plan && st.home.y < st.subject.y && st.subject.y < st.plan.y, st);
+  check('Study: pressing the plan opens Plan', await press(st.plan?.id ?? 'none') && /plan/i.test((await activeTab()) ?? ''), await activeTab());
   await cmd(page, 'study.open'); await wait(1_000);
   await shot('dark-study.png');
 
