@@ -37,7 +37,7 @@ import {
   type InsertActionContext as _InsertActionContext,
   type InsertActionBaseContext as _InsertActionBaseContext,
 } from '../config/blockRegistry.js';
-import { getContributedBlocks, getContributedBlock } from '../../../api/bridges/canvasBlocksBridge.js';
+import { getSlashContributions as getContributedBlocks, getSlashContribution as getContributedBlock } from '../../../api/bridges/canvasBlocksBridge.js';
 import { toolBlockContent } from '../extensions/toolBlockNode.js';
 
 /** / menu ids of blocks other tools bring: `tool:<typeId>`. */
@@ -721,7 +721,7 @@ export class CanvasMenuRegistry {
     const fromTools: MenuBlockInfo[] = getContributedBlocks()
       .map((c) => ({
         id: TOOL_SLASH_PREFIX + c.registration.typeId,
-        name: 'toolBlock',
+        name: c.inline ? 'toolInline' : 'toolBlock',
         label: c.registration.label,
         icon: c.registration.icon,
         slashMenu: { description: c.registration.description, category: 'tools', aliases: c.registration.aliases },

@@ -780,3 +780,9 @@ button.ws-list__row:focus-visible, .ws-list__text:focus-visible { outline: var(-
 .ws-range .ws-range__table .ws-range__cell--bold { font-weight: 600; }
 .ws-range__more { padding: var(--px-space-1) var(--px-space-2); border-top: 1px solid var(--px-divider); color: var(--px-text-muted); font-size: var(--px-text-xs); }
 .ws-range__empty { display: flex; align-items: center; gap: var(--px-space-3); flex-wrap: wrap; color: var(--px-text-muted); font-size: var(--px-text-sm); }
+
+/* ── Sheet Value: one cell of a sheet inside a line of a page ── */
+.ws-value { padding: 0 var(--px-space-1); border: 1px solid var(--px-border); border-radius: var(--px-radius-sm); background: var(--px-bg-elevated); cursor: default; }
+.ws-value__value { color: var(--px-text); font-variant-numeric: tabular-nums; font-weight: 600; }
+.ws-value__from { margin-left: var(--px-space-1); color: var(--px-text-muted); font-size: var(--px-text-xs); }
+.ws-value--problem .ws-value__value { color: var(--px-text-muted); font-weight: 400; }

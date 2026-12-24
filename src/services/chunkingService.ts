@@ -18,6 +18,7 @@
 import { Disposable } from '../platform/lifecycle.js';
 import type { IChunkingService } from './serviceTypes.js';
 import { toolBlockReadable } from '../api/bridges/toolBlockReading.js';
+import { toolInlineReadable } from '../api/bridges/canvasInlinesBridge.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -569,6 +570,8 @@ function extractTextFromBlock(node: TipTapNode): string {
   if (node.type === 'toolBlock') {
     return toolBlockReadable(node.attrs?.['blockType'], node.attrs?.['config']);
   }
+  // A tool's piece inside a line: what its running tool says it reads as.
+  if (node.type === 'toolInline') return toolInlineReadable(node.attrs?.['inlineType'], node.attrs?.['config']);
 
   // Math blocks — extract LaTeX
   if ((node.type === 'mathBlock' || node.type === 'inlineMath') && node.attrs?.['latex']) {
@@ -597,7 +600,7 @@ function extractTextFromBlock(node: TipTapNode): string {
 
 /** Whether a TipTap node type is inline (text-level). */
 function isInlineType(type: string): boolean {
-  return type === 'text' || type === 'inlineMath';
+  return type === 'text' || type === 'inlineMath' || type === 'toolInline';
 }
 
 /**

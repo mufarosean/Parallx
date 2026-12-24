@@ -31,6 +31,7 @@
 // No external dependencies — pure string transformation.
 
 import { readableToolBlock } from './extensions/toolBlockNode.js';
+import { readableToolInline } from './extensions/toolInlineNode.js';
 import { publicConfig } from '../../api/bridges/toolBlockReading.js';
 
 // ─── Types for TipTap JSON AST ──────────────────────────────────────────────
@@ -132,6 +133,7 @@ const closeMark = () => (_reading ? '' : '<!-- parallx:close -->');
 function readableInline(node: TipTapNode): string {
   if (node.type === 'text') return node.text ?? '';
   if (node.type === 'inlineMath') return `$${String(node.attrs?.latex ?? '')}$`;
+  if (node.type === 'toolInline') return readableToolInline(node.attrs ?? {});
   if (node.type === 'hardBreak') return '\n';
   return plainText(node);
 }
@@ -361,7 +363,7 @@ function isBlockLike(node: TipTapNode): boolean {
   return node.type !== 'text' && !INLINE_TYPES.has(node.type);
 }
 
-const INLINE_TYPES = new Set(['text', 'hardBreak', 'inlineMath', 'unsupportedInline']);
+const INLINE_TYPES = new Set(['text', 'hardBreak', 'inlineMath', 'toolInline', 'unsupportedInline']);
 
 function parseRaw(raw: unknown): TipTapNode | null {
   if (typeof raw !== 'string' || !raw) return null;

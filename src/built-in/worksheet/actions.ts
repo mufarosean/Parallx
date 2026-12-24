@@ -4,6 +4,7 @@
 import { URI } from '../../platform/uri.js';
 import { SHEET_FILE_EXTENSION, serializeSheetFile, sheetTitle, uniqueSheetFileName } from './sheetFile.js';
 import type { SheetRangeData } from './sheetRangeBlock.js';
+import type { SheetValueAsk } from './sheetValueInline.js';
 import { showExtensionContextMenu, type IExtensionMenuItem } from '../../ui/contextMenu.js';
 import { createIconElement } from '../../ui/iconRegistry.js';
 import { notifyWorksheetViewsChanged, getQuizSession, savePlanJson, clearPlan } from './worksheetData.js';
@@ -313,7 +314,7 @@ export function showMenu(anchor: HTMLElement, items: IExtensionMenuItem[]): void
 // ── The Sheet Range block's reads ──
 
 /** What the Sheet Range block (sheetRangeBlock.ts) needs of the workspace: its sheet files, a range of one read now, how a file looks from outside, and the sheet opened at a cell. A file is kept by its path from the workspace folder. */
-export function sheetRangeData(api: ParallxApiLike): SheetRangeData {
+export function sheetRangeData(api: ParallxApiLike): SheetRangeData & SheetValueAsk {
   const sheets = async (): Promise<{ uri: string; path: string; name: string }[]> =>
     ((await api.workspace?.listFiles?.()) ?? []).filter((f) => f.name.toLowerCase().endsWith(SHEET_FILE_EXTENSION)).map((f) => ({ uri: f.uri, path: f.relativePath, name: f.name }));
   // A file is found by reading the folders, which is not done on every look: the place it was found at is kept until it is gone from there.
@@ -348,6 +349,7 @@ export function sheetRangeData(api: ParallxApiLike): SheetRangeData {
       return cells ? { sheet: cells.sheet, range: cells.range } : null;
     },
     say: (words) => { void api.window?.showInformationMessage?.(words); },
+    askCell: (fileLabel, offered) => api.window?.showInputBox?.({ prompt: `Which cell of ${fileLabel}?`, value: offered, placeholder: 'E7, or with its sheet: Budget!E7' }) ?? Promise.resolve(undefined),
     choose: async () => {
       const all = await sheets();
       if (!all.length) { void api.window?.showInformationMessage?.('The workspace has no sheet yet. New Sheet makes one.'); return undefined; }

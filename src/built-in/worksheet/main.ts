@@ -44,6 +44,7 @@ import { newCoverageQuizzes } from './coverageSeries.js';
 import { editAsSheet, newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn, startQuizWith } from './actions.js';
 import { RANGE_CHOOSE_COMMAND, RANGE_OPEN_COMMAND, chooseForDrawnRange, openDrawnRange, sheetRangeBlock } from './sheetRangeBlock.js';
 import { sheetRangeData, showSelectedCellsInPage } from './actions.js';
+import { sheetValueInline } from './sheetValueInline.js';
 import { createPlacePane, isWorksheetPlace, worksheetPlacesContribution } from './worksheetPlaces.js';
 import { readPendingRecipes } from './panes/bankPane.js';
 import { createPracticeRunPane } from './panes/practiceRunPane.js';
@@ -251,7 +252,10 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
 
   // The Sheet Range block: part of a sheet file in a page, following the file.
   if (api.canvas) {
-    context.subscriptions.push(api.canvas.registerBlock(sheetRangeBlock(sheetRangeData(api))));
+    const sheetFiles = sheetRangeData(api);
+    context.subscriptions.push(api.canvas.registerBlock(sheetRangeBlock(sheetFiles)));
+    // Sheet Value: one cell of a sheet inside a line of a page.
+    if (api.canvas.registerInline) context.subscriptions.push(api.canvas.registerInline(sheetValueInline(sheetFiles)));
     context.subscriptions.push(api.commands.registerCommand(RANGE_OPEN_COMMAND, (key?: unknown) => openDrawnRange(key)));
     context.subscriptions.push(api.commands.registerCommand(RANGE_CHOOSE_COMMAND, (key?: unknown) => chooseForDrawnRange(key)));
     context.subscriptions.push(api.commands.registerCommand('worksheet.showCellsInPage', () => showSelectedCellsInPage(api)));

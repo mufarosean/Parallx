@@ -5,6 +5,7 @@
 // (single entry point). Infrastructure extensions (marks, plugins, utilities)
 // are loaded directly here.
 
+import { ToolInline } from '../extensions/toolInlineNode.js';
 import StarterKit from '@tiptap/starter-kit';
 import { PAGE_LINK_SCHEME } from '../pageLinks.js';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -482,6 +483,8 @@ export function createEditorExtensions(lowlight: any, context?: EditorExtensionC
 
     // ── 2. Block extensions from registry ──
     ...getBlockExtensions(registryContext),
+    // A piece a running tool puts inside a line (api.canvas.registerInline): one node for all of them.
+    ToolInline,
 
     // ── 3. Infrastructure (marks, plugins, utilities) ──
     Placeholder.configure({

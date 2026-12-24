@@ -15,7 +15,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import {
   getContributedBlock, onDidChangeContributedBlocks,
-  type CanvasBlockAction, type CanvasBlockHandle, type ContributedCanvasBlock,
+  type CanvasBlockAction, type CanvasBlockHandle, type ContributedCanvasBlock, type SlashContribution,
 } from '../../../api/bridges/canvasBlocksBridge.js';
 import { toolBlockReadable } from '../../../api/bridges/toolBlockReading.js';
 import './toolBlock.css';
@@ -61,8 +61,9 @@ export function readableToolBlock(attrs: { blockType?: unknown; config?: unknown
   return `[Block from ${String(attrs.from || 'a tool that is turned off')}]`;
 }
 
-/** The node a contributed block is inserted as. */
-export function toolBlockContent(c: ContributedCanvasBlock): { type: string; attrs: Record<string, unknown> } {
+/** The node a contributed block is inserted as; a piece that goes inside a line (`inline`) as its own node, with no settings yet: it asks for them as it is drawn (toolInlineNode.ts). */
+export function toolBlockContent(c: SlashContribution): { type: string; attrs: Record<string, unknown> } {
+  if (c.inline) return { type: 'toolInline', attrs: { inlineType: c.registration.typeId, config: {}, from: c.ownerName } };
   return { type: TOOL_BLOCK, attrs: { blockType: c.registration.typeId, config: { ...c.registration.defaultConfig }, from: c.ownerName } };
 }
 

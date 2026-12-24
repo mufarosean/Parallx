@@ -1,0 +1,4 @@
+/* A piece another tool puts inside a line of a page (toolInlineNode.ts). The tool draws what is inside. */
+.canvas-toolinline { display: inline; white-space: nowrap; border-radius: var(--px-radius-sm); }
+.canvas-toolinline.ProseMirror-selectednode { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
+.canvas-toolinline--off { padding: 0 var(--px-space-1); background: var(--px-bg-inset); color: var(--px-text-muted); font-size: var(--px-text-sm); }

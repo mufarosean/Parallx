@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { serializeSheetFile } from '../../src/built-in/worksheet/sheetFile';
 import { parseRangeText, rangeText, readSheetRange, sheetNamesOf, RANGE_MAX_ROWS } from '../../src/built-in/worksheet/sheetRange';
+import { sheetValueInline, parseCellText, cellReference, type SheetValueAsk } from '../../src/built-in/worksheet/sheetValueInline';
 import { sheetRangeBlock, describeRange, chooseForDrawnRange, openDrawnRange, RANGE_LOOK_MS, type SheetRangeData } from '../../src/built-in/worksheet/sheetRangeBlock';
 
 type Cells = Record<string, Record<string, Record<string, unknown>>>;
@@ -198,5 +199,109 @@ describe('the Sheet Range block', () => {
   it('reads as one line for search and the AI', () => {
     expect(describeRange({ file: 'Money/Budget 2026.sheet', sheet: 'Budget', range: 'A1:E7' })).toBe('Budget 2026.sheet · Budget · A1:E7');
     expect(sheetRangeBlock({} as SheetRangeData).readable!({ file: '', sheet: '', range: '' })).toBe('[Sheet range: Sheet Range]');
+  });
+});
+
+describe('Sheet Value: one cell of a sheet inside a line', () => {
+  afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
+
+  it('reads a cell as written, with or without its sheet', () => {
+    expect(parseCellText('E7')).toEqual({ sheet: '', cell: 'E7' });
+    expect(parseCellText(' Budget!e7 ')).toEqual({ sheet: 'Budget', cell: 'E7' });
+    expect(parseCellText("'My Budget'!$B$2")).toEqual({ sheet: 'My Budget', cell: 'B2' });
+    for (const t of ['', 'Budget', 'A1:B2', 'E0', 'Budget!']) expect(parseCellText(t)).toBeNull();
+    expect(cellReference({ sheet: 'Budget', cell: 'E7' })).toBe('Budget!E7');
+    expect(cellReference({ sheet: '', cell: 'E7' })).toBe('E7');
+  });
+
+  function make(files: Record<string, string>, more: Partial<SheetRangeData & SheetValueAsk> = {}) {
+    const stamps: Record<string, number> = {};
+    const calls = { open: [] as unknown[][], said: [] as string[], reads: 0, stamps: 0 };
+    const data: SheetRangeData & SheetValueAsk = {
+      listSheets: async () => [],
+      read: async (path, sheet, range) => { calls.reads++; return path in files ? readSheetRange(files[path], sheet, range) : { missing: true }; },
+      stamp: async (path) => { calls.stamps++; return path in files ? String(stamps[path] ?? 0) : 'missing'; },
+      choose: async () => Object.keys(files)[0],
+      selection: async () => null,
+      say: (w) => { calls.said.push(w); },
+      open: (...a) => { calls.open.push(a); },
+      askCell: async () => undefined,
+      ...more,
+    };
+    const change = (path: string, content: string) => { files[path] = content; stamps[path] = (stamps[path] ?? 0) + 1; };
+    return { data, calls, change };
+  }
+  const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const draw = (reg: ReturnType<typeof sheetValueInline>, config: Record<string, unknown>) => {
+    const el = document.createElement('span');
+    document.body.appendChild(el);
+    const handle = reg.render(el, { config, editable: true, setConfig: () => {} })!;
+    return { el, handle };
+  };
+
+  it('shows what the cell shows with where it is from, names itself, and opens the sheet there on a double-click', async () => {
+    const m = make({ 'Money/Budget.sheet': text });
+    const reg = sheetValueInline(m.data);
+    const { el, handle } = draw(reg, { file: 'Money/Budget.sheet', sheet: 'Budget', cell: 'C2' });
+    await flush();
+    expect(el.querySelector('.ws-value__value')!.textContent).toBe('1,450.50');
+    expect(el.querySelector('.ws-value__from')!.textContent).toBe('Budget!C2');
+    expect(el.getAttribute('aria-label')).toBe('1,450.50, from Budget!C2 in Budget.sheet');
+    expect(reg.readable!({ file: 'Money/Budget.sheet', sheet: 'Budget', cell: 'C2' })).toBe('1,450.50 (Budget!C2, Budget.sheet)');
+    expect(reg.readable!({ file: 'Money/Budget.sheet', sheet: 'Budget', cell: 'B9' })).toBe('(Budget!B9, Budget.sheet)');
+    el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(m.calls.open).toEqual([['Money/Budget.sheet', 'Budget', 'C2']]);
+    handle.dispose!();
+  });
+
+  it('follows the file, and two values of one file share one look at it', async () => {
+    vi.useFakeTimers();
+    const m = make({ 'Budget.sheet': text });
+    const reg = sheetValueInline(m.data);
+    const a = draw(reg, { file: 'Budget.sheet', sheet: '', cell: 'B2' });
+    const b = draw(reg, { file: 'Budget.sheet', sheet: '', cell: 'B3' });
+    await flush();
+    expect([a.el, b.el].map((e) => e.querySelector('.ws-value__value')!.textContent)).toEqual(['1450', '2909.71']);
+    // With no sheet named, where it is from still says the sheet read.
+    expect(a.el.querySelector('.ws-value__from')!.textContent).toBe('Budget!B2');
+    const before = m.calls.stamps;
+    await vi.advanceTimersByTimeAsync(RANGE_LOOK_MS);
+    expect(m.calls.stamps - before).toBe(1);
+    const cells: Cells = JSON.parse(JSON.stringify(BUDGET));
+    cells[1][1].v = 1500;
+    m.change('Budget.sheet', file([{ name: 'Budget', cells }], STYLES));
+    await vi.advanceTimersByTimeAsync(RANGE_LOOK_MS);
+    await flush();
+    expect(a.el.querySelector('.ws-value__value')!.textContent).toBe('1500');
+    a.handle.dispose!(); b.handle.dispose!();
+    const after = m.calls.stamps;
+    await vi.advanceTimersByTimeAsync(RANGE_LOOK_MS * 3);
+    expect(m.calls.stamps).toBe(after);
+  });
+
+  it('says so in place when the file is gone, the sheet is not there or the cell is empty', async () => {
+    const m = make({ 'Budget.sheet': text });
+    const reg = sheetValueInline(m.data);
+    const gone = draw(reg, { file: 'Gone.sheet', sheet: '', cell: 'A1' });
+    const noSheet = draw(reg, { file: 'Budget.sheet', sheet: 'Plan', cell: 'A1' });
+    const empty = draw(reg, { file: 'Budget.sheet', sheet: 'Budget', cell: 'Z9' });
+    await flush();
+    expect(gone.el.textContent).toContain('?');
+    expect(gone.el.title).toMatch(/"Gone.sheet" is not in the workspace/);
+    expect(noSheet.el.title).toBe('The file has no sheet named "Plan". Its sheets: Budget, Notes.');
+    expect(empty.el.querySelector('.ws-value__value')!.textContent).toBe('(empty)');
+    for (const x of [gone, noSheet, empty]) x.handle.dispose!();
+  });
+
+  it('asks for the file, then the cell, offering the cell selected in the sheet; a cell it cannot read is asked again', async () => {
+    const asked: string[][] = [];
+    const answers = ['the total', 'Budget!E7'];
+    const m = make({ 'Budget.sheet': text }, { selection: async () => ({ sheet: 'Budget', range: 'B2:C3' }), askCell: async (label, offered) => { asked.push([label, offered]); return answers.shift(); } });
+    expect(await sheetValueInline(m.data).pick()).toEqual({ file: 'Budget.sheet', sheet: 'Budget', cell: 'E7' });
+    expect(asked).toEqual([['Budget.sheet', 'Budget!B2'], ['Budget.sheet', 'Budget!B2']]);
+    expect(m.calls.said).toEqual(['"the total" is not a cell. Write it as E7, or with its sheet as Budget!E7.']);
+    // Nothing chosen: nothing is put in.
+    expect(await sheetValueInline(make({ 'Budget.sheet': text }).data).pick()).toBeUndefined();
+    expect(await sheetValueInline(make({}, { choose: async () => undefined }).data).pick()).toBeUndefined();
   });
 });

@@ -45,7 +45,10 @@ export interface ParallxApiLike {
   };
   icons?: { createIconHtml?(id: string, size?: number): string };
   context?: { createContextKey?<T extends string | number | boolean | undefined>(name: string, defaultValue: T): { set(value: T): void } };
-  canvas?: { registerBlock(registration: import('../../api/bridges/canvasBlocksBridge.js').CanvasBlockRegistration): { dispose(): void } };
+  canvas?: {
+    registerBlock(registration: import('../../api/bridges/canvasBlocksBridge.js').CanvasBlockRegistration): { dispose(): void };
+    registerInline?(registration: import('../../api/bridges/canvasInlinesBridge.js').CanvasInlineRegistration): { dispose(): void };
+  };
   window?: {
     showConfirmModal?(options: { message: string; detail?: string; confirmLabel?: string; cancelLabel?: string | null; danger?: boolean }): Promise<boolean>;
     showWarningMessage?(message: string, ...actions: { title: string }[]): Promise<{ title: string } | undefined>;

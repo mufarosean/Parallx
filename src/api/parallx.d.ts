@@ -2541,6 +2541,40 @@ export namespace canvas {
     readonly privateConfig?: readonly string[];
   }
   export function registerBlock(registration: BlockRegistration): Disposable;
+  /** What a piece inside a line is given when it is drawn. */
+  interface InlineContext {
+    /** The piece's settings as stored in the page. */
+    readonly config: Readonly<Record<string, unknown>>;
+    /** False on a locked or read-only page. */
+    readonly editable: boolean;
+    /** Store new settings (merged); the piece is drawn again through update(). */
+    setConfig(patch: Record<string, unknown>): void;
+  }
+  interface InlineHandle { update?(config: Readonly<Record<string, unknown>>): void; dispose?(): void }
+  /** A piece that goes inside a line of a page: a value of the extension's, in a sentence. */
+  interface InlineRegistration {
+    /** `<extensionId>.<name>`. */
+    readonly typeId: string;
+    /** Title Case name in the / menu. */
+    readonly label: string;
+    readonly description: string;
+    readonly aliases?: readonly string[];
+    /** An icon registry id. */
+    readonly icon: string;
+    /** Ask the user what the piece shows when one is put in; undefined (nothing chosen) puts none in. */
+    pick(): Promise<Record<string, unknown> | undefined>;
+    /** Draw the piece into `element`, a span inside the line. Keep it one line and short. */
+    render(element: HTMLElement, ctx: InlineContext): InlineHandle | void;
+    /** What search, the index, export and the AI read of the piece, one line. */
+    readable?(config: Readonly<Record<string, unknown>>): string;
+  }
+  /**
+   * Contribute a piece that goes inside a line of a page. It is in the / menu
+   * only while the extension runs: turned off, pages keep the piece and it
+   * says which extension it needs. The page keeps its settings, so keep in
+   * them where the value is, not the value.
+   */
+  export function registerInline(registration: InlineRegistration): Disposable;
   interface CoverItem { readonly id: string; readonly title: string }
   /** A tab in the page cover picker, there while the extension runs. */
   interface CoverSource {

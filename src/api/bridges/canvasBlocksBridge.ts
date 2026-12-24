@@ -19,6 +19,7 @@ import { type IDisposable, toDisposable } from '../../platform/lifecycle.js';
 import type { CanvasDatabasesApi } from './canvasDatabasesBridge.js';
 import { CanvasDatabaseViewsBridge, type CanvasDatabaseViewRegistration } from './canvasDatabaseViewsBridge.js';
 import { CanvasRowSectionsBridge, type CanvasRowSectionRegistration } from './canvasRowSectionsBridge.js';
+import { CanvasInlinesBridge, getContributedInline, getContributedInlines, type CanvasInlineRegistration } from './canvasInlinesBridge.js';
 
 // ─── Contract ────────────────────────────────────────────────────────────────
 
@@ -161,6 +162,23 @@ export function getContributedBlock(typeId: string): ContributedCanvasBlock | un
   return _contributions.get(typeId);
 }
 
+/** What the / menu lists of a running tool: a block, or (`inline`) a piece that goes inside a line. */
+export interface SlashContribution {
+  readonly ownerName: string;
+  readonly inline?: true;
+  readonly registration: { readonly typeId: string; readonly label: string; readonly description: string; readonly icon: string; readonly aliases?: readonly string[]; readonly defaultConfig?: Readonly<Record<string, unknown>> };
+}
+
+/** Everything running tools bring to the / menu: their blocks, then their inline pieces. */
+export function getSlashContributions(): readonly SlashContribution[] {
+  return [...getContributedBlocks(), ...getContributedInlines().map((c) => ({ ...c, inline: true as const }))];
+}
+
+export function getSlashContribution(typeId: string): SlashContribution | undefined {
+  const inline = getContributedInline(typeId);
+  return getContributedBlock(typeId) ?? (inline ? { ...inline, inline: true as const } : undefined);
+}
+
 /** Fires when a tool adds or removes a block (it was turned on or off). */
 export function onDidChangeContributedBlocks(listener: () => void): IDisposable {
   _listeners.add(listener);
@@ -235,6 +253,8 @@ export class CanvasBlocksBridge {
   readonly databaseViews: CanvasDatabaseViewsBridge;
   /** The kinds of row section this tool adds (canvasRowSectionsBridge.ts). */
   readonly rowSections: CanvasRowSectionsBridge;
+  /** The tool's pieces that go inside a line (canvasInlinesBridge.ts). */
+  readonly inlines: CanvasInlinesBridge;
 
   constructor(
     private readonly _toolId: string,
@@ -243,6 +263,7 @@ export class CanvasBlocksBridge {
   ) {
     this.databaseViews = new CanvasDatabaseViewsBridge(_toolId, _toolName, _subscriptions);
     this.rowSections = new CanvasRowSectionsBridge(_toolId, _toolName, _subscriptions);
+    this.inlines = new CanvasInlinesBridge(_toolId, _toolName);
   }
 
   registerBlock(registration: CanvasBlockRegistration): IDisposable {
@@ -309,6 +330,7 @@ export class CanvasBlocksBridge {
     this._myCovers.clear();
     this.databaseViews.dispose();
     this.rowSections.dispose();
+    this.inlines.dispose();
   }
 }
 
@@ -325,6 +347,13 @@ export interface CanvasApi {
    * from (`id` is `<toolId>.<name>`). The tab is there only while the tool runs.
    */
   registerCoverSource(source: CanvasCoverSource): IDisposable;
+  /**
+   * Contribute a piece that goes inside a line of a page (the / menu and
+   * pages): a value from the tool, shown in a sentence. typeIds are
+   * namespaced as a block's. It exists only while the tool runs: turned
+   * off, pages keep it and it says which tool it needs.
+   */
+  registerInline(registration: CanvasInlineRegistration): IDisposable;
   /**
    * Contribute a kind of database view, beside Table, Board and the rest
    * (`typeId` is `<toolId>.<name>`). It is in Add a View… only while the tool
@@ -358,6 +387,7 @@ export function createCanvasApi(bridge: CanvasBlocksBridge, databases: CanvasDat
     registerRowSection: (registration: CanvasRowSectionRegistration) => bridge.rowSections.registerRowSection(registration),
     registerBlock: (registration: CanvasBlockRegistration) => bridge.registerBlock(registration),
     registerCoverSource: (source: CanvasCoverSource) => bridge.registerCoverSource(source),
+    registerInline: (registration: CanvasInlineRegistration) => bridge.inlines.registerInline(registration),
     blocks: Object.freeze({
       find: (typeId?: string) => bridge.findPlaced(typeId),
       update: (pageId: string, blockId: string, patch: Record<string, unknown>) => bridge.updatePlaced(pageId, blockId, patch),

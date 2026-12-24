@@ -14,6 +14,7 @@
 
 import type { IDisposable } from '../../../platform/lifecycle.js';
 import { toolBlockReadable } from '../../../api/bridges/toolBlockReading.js';
+import { toolInlineReadable } from '../../../api/bridges/canvasInlinesBridge.js';
 import type {
   IChatTool,
   ILanguageModelToolsService,
@@ -223,6 +224,7 @@ function nodeText(node: unknown): string {
     const attrs = (n['attrs'] ?? {}) as Record<string, unknown>;
     return toolBlockReadable(attrs['blockType'], attrs['config']);
   }
+  if (n['type'] === 'toolInline') { const a = (n['attrs'] ?? {}) as Record<string, unknown>; return toolInlineReadable(a['inlineType'], a['config']); }
   const children = Array.isArray(n['content']) ? n['content'] as unknown[] : [];
   const inline = children.some((c) => (c as Record<string, unknown> | null)?.['type'] === 'text');
   return children.map(nodeText).join(inline ? '' : ' ');

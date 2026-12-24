@@ -176,7 +176,47 @@ try {
   const took = await until(async () => { const b = await block(); return b && b.title.endsWith('B2:C3') && b.rows.length === 2 ? b : null; }, 10000);
   check('4.5 Use Selected Cells in the block\'s menu: the block shows the cells selected in the sheet', !!took, await block());
 
+  // 4c. One cell's value inside a sentence.
+  const inline = () => page.evaluate(() => { const n = Array.from(document.querySelectorAll('.canvas-toolinline')).filter((x) => x.getClientRects().length).pop(); if (!n) return null; const line = n.closest('p'); return { value: n.querySelector('.ws-value__value')?.textContent || '', from: n.querySelector('.ws-value__from')?.textContent || '', text: (n.textContent || '').trim(), title: n.getAttribute('title') || n.querySelector('.ws-value')?.getAttribute('title') || '', name: n.querySelector('.ws-value')?.getAttribute('aria-label') || '', line: (line?.textContent || '').trim(), off: n.classList.contains('canvas-toolinline--off') }; });
+  await run('canvas.newPage');
+  const sentence = page.locator('.canvas-tiptap-editor > p').last();
+  await sentence.waitFor({ state: 'visible', timeout: 15000 });
+  await sentence.click();
+  await page.keyboard.type('The quarter came to /sheet value', { delay: 25 });
+  await sleep(900);
+  const offeredValue = await page.evaluate(() => Array.from(document.querySelectorAll('[role="option"], [role="menuitem"], .canvas-slash-item, .slash-menu-item')).filter((n) => n.getClientRects().length).map((n) => (n.textContent || '').replace(/\s+/g, ' ').trim()));
+  await page.keyboard.press('Enter');
+  await sleep(1200);
+  await page.keyboard.press('Enter'); // the sheet file, the only one
+  const box = must(await until(() => page.evaluate(() => { const i = Array.from(document.querySelectorAll('.parallx-modal-box input, .parallx-quickpick input, [role="dialog"] input')).find((n) => n.getClientRects().length); return i ? { value: i.value } : null; }), 8000), 'the question for the cell');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('Budget!E7', { delay: 25 });
+  await page.keyboard.press('Enter');
+  const placed = must(await until(async () => { const v = await inline(); return v && v.value ? v : null; }, 10000), 'the value in the line');
+  await page.keyboard.type(' in all.', { delay: 25 });
+  await sleep(700);
+  await shot('5c-value-in-a-sentence');
+  const lineNow = await inline();
+  check('4.6 /sheet value asks for the sheet and the cell (offering the cell selected in the sheet), and puts the value in the line with where it is from', offeredValue.some((t) => /Sheet Value/.test(t)) && box.value === 'Budget!B2' && placed.value === '9,017.30' && placed.from === 'Budget!E7' && /^The quarter came to\s*9,017.30\s*Budget!E7\s*in all\.$/.test(lineNow.line), { offered: offeredValue.slice(0, 5), offeredCell: box.value, placed, line: lineNow.line });
+  check('4.7 it has a name a screen reader reads, and says where it is from', placed.name === '9,017.30, from Budget!E7 in Budget 2026.sheet' && /Budget!E7 in Budget 2026.sheet/.test(placed.title), placed);
+  await sleep(1500);
+  const keptValue = pagesHolding('parallx.worksheet.value');
+  check('4.8 the page keeps the file, the sheet and the cell, never the number', keptValue.length === 1 && keptValue[0].content.includes('"cell":"E7"') && !keptValue[0].content.includes('9,017.30') && !keptValue[0].content.includes('9017.3'), keptValue.map((p) => p.content.slice(0, 400)));
+  const cheaper = dearer.map((r) => (r[0] === 'Rent' ? ['Housing', 1000, 1000, 1000] : r));
+  await fs.writeFile(sheetPath, `${JSON.stringify(workbook(cheaper))}\n`);
+  const followedValue = await until(async () => { const v = await inline(); return v && v.value === '7,517.30' ? v : null; }, 12000);
+  check('4.9 the sheet changed: the value in the sentence follows within a few seconds', !!followedValue, await inline());
+  await setWorksheets(false);
+  const valueOff = await until(async () => { const v = await inline(); return v && v.off ? v : null; }, 10000);
+  await shot('5d-value-worksheets-off');
+  check('4.10 Worksheets turned off: the sentence shows no number, the piece names Worksheets and says how to see it', !!valueOff && valueOff.text === 'Worksheets' && /Worksheets, which is turned off/.test(valueOff.title) && !/7,517/.test(valueOff.line), valueOff);
+  await setWorksheets(true);
+  const valueOn = await until(async () => { const v = await inline(); return v && v.value === '7,517.30' ? v : null; }, 15000);
+  check('4.11 turned on again: the value is back', !!valueOn, await inline());
+
   // 5. Enter on the cells opens the sheet.
+  await run('canvas.newPageWithBlock', 'parallx.worksheet.range', { file: FILE, sheet: '', range: '' }, 'Enter Opens It');
+  must(await until(async () => { const b = await block(); return b && b.rows.length === 7 ? b : null; }, 15000), 'a block to press Enter on');
   await page.evaluate(() => { const c = Array.from(document.querySelectorAll('.ws-range__scroll')).find((n) => n.getClientRects().length); c.focus(); });
   const ring = await page.evaluate(() => document.activeElement?.classList.contains('ws-range__scroll'));
   await page.keyboard.press('Enter');
