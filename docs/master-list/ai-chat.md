@@ -62,3 +62,25 @@ chat had an answer; the audit now has a chat with one
 every check so far used a stand-in that replies in Ollama's format (the
 field names are from Ollama's API reference), so what his Ollama reports
 for his models has not been seen in the line yet.
+
+**Memory handed to each answer, found by meaning: on, for him to try
+(2026-12-24).** His pick on the work board (`memory-auto-recall`: "try"),
+after his question of how necessary it is and whether other assistants do
+it (answered there: not necessary; others do).
+
+- What it does. Before each answer the chat's recall looks through his
+  memory files for passages that match the question by meaning and hands
+  over up to three, beside the memory files it already handed over. It had
+  never run: the search it uses is made with the knowledge index, after
+  the chat starts, and the chat looked for it once at its own start. It
+  is now looked up at each turn (`src/built-in/chat/main.ts`).
+- His switch: `memory.autoRecall` in AI Settings, under Agent, on as it
+  comes. Off, nothing is searched before an answer and the AI opens a
+  lesson or searches memory only when it decides to.
+- Checked: `chat-memory-archive-probe`, three more checks (22 of 22) on
+  the real app, hidden: the search is asked once per recall with the
+  setting on, not at all with it off, and again when it is back on.
+- Not proved here: whether what it finds makes his model's answers
+  better. A stand-in answers the embedding calls in the cloud, so only
+  that the search runs was seen. His verdict on his machine decides
+  whether it stays on.

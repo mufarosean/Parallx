@@ -214,6 +214,18 @@ const SCHEMAS: readonly IBoundSchema[] = ([
     read: (c) => c.memory.indexCapChars,
     write: (v) => ({ memory: { indexCapChars: v as number } }),
   } as IBoundSchema<number>,
+  {
+    schema: {
+      key: 'memory.autoRecall',
+      type: 'boolean',
+      default: true,
+      scope: 'workspace',
+      description: 'Before each answer, look through the AI\'s memory for passages that match your question by meaning and hand it up to three, asked for or not. Off: it opens a lesson or searches memory only when it decides to.',
+      category: 'Agent',
+    },
+    read: (c) => c.memory.autoRecall,
+    write: (v) => ({ memory: { autoRecall: v as boolean } }),
+  } as IBoundSchema<boolean>,
 
   // ── Tools ──
   {

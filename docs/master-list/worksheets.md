@@ -1011,3 +1011,12 @@ to go into study mode") left open whether Practice is a tool of its own
   of the exam surface (5C), from the exam's own screen once it is read.
   Not built until he picks: the question panel, exam conditions (no
   rating or solution while the clock runs), limits a set carries.
+
+**His note on the Practice question, 2026-12-24:** "I am very confused by
+this? What exactly are you trying to build here. It's been over a month
+since November 15." The question (a tool of its own, or Worksheets' study
+side) was Claude's to settle and badly put: Worksheets stays one tool and
+nothing moves. Asked again on the board in plain words (`practice-two`):
+the two things left of his November picks, the question in a panel beside
+the sheet and exam conditions for a timed quiz, and whether he still
+wants them.

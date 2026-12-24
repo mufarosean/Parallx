@@ -138,6 +138,8 @@ export interface IUnifiedMemoryConfig {
   readonly transcriptIndexingEnabled: boolean;
   /** Most characters the memory index (MEMORY.md) may hold; it is in context every turn. */
   readonly indexCapChars: number;
+  /** Before each answer, hand the chat up to three passages of memory found by meaning for the question. */
+  readonly autoRecall: boolean;
 }
 
 // ─── Tool Overrides ────────────────────────────────────────────────
@@ -392,6 +394,7 @@ export const DEFAULT_UNIFIED_CONFIG: IUnifiedAIConfig = {
     memoryEnabled: true,
     transcriptIndexingEnabled: false,
     indexCapChars: 20_000,
+    autoRecall: true,
   },
   tools: {
     workbenchControlEnabled: false, // ships OFF; user opts in explicitly

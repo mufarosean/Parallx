@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: the Browser goes to a tab by Ctrl+1 to 9 and opens middle-clicked links behind; downloads you can pause and a mute for tabs are next. Five questions wait below</p>
+    <p class="stamp">Updated 24 Dec 2026: your four answers are in; memory recall is on for you to try; the Browser's downloads are next, then Study XP</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -110,7 +110,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Five questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -127,6 +127,9 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <p class="note" style="margin-bottom:10px">To overrule one, comment on it or tell Claude.</p>
     <div class="three">
       <ul>
+        <li class="item"><h3>The Browser does not save passwords</h3><p class="note">Your pick, 24 Dec.</p></li>
+        <li class="item"><h3>XP on Worksheets' scale, extended to Study</h3><p class="note">Your pick, 24 Dec: 10 a problem worked, 10 a question turned from wrong to right, 2 a card kept, 25 for a day at your floor or more; 300 a level.</p></li>
+        <li class="item"><h3>Memory handed to each answer by meaning: on, for you to try</h3><p class="note">Your pick, 24 Dec. Built. It is a switch in AI Settings, under Agent ("memory.autoRecall"): turn it off if answers get worse.</p></li>
         <li class="item"><h3>A new study plan is described in chat</h3><p class="note">Your pick, 24 Dec. As built: no button in New Plan.</p></li>
         <li class="item"><h3>Home feed: Planner, Study and Worksheets</h3><p class="note">Your pick, 21 Dec.</p></li>
         <li class="item"><h3>Home: one switch for picked up and pinned</h3><p class="note">Your pick, 21 Dec.</p></li>
@@ -156,6 +159,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>The companion: its events, removing the old build, the bell's steps 3 and 4</h3></li>
         <li class="item"><h3>Read Anything; the image editor's 34 checks</h3></li>
         <li class="item"><h3>Memory search with your own embedding model</h3><p class="note">It works now, but what it returns was only seen with a stand-in.</p></li>
+        <li class="item"><h3>Memory handed to each answer: is it better with your model?</h3><p class="note">It is on now. Here it was only seen to search; whether what it finds helps your model's answers needs your computer.</p></li>
         <li class="item"><h3>Change your study plan by talking, with your own model</h3><p class="note">The tools were called here as a model calls them. Whether your model picks them and gets the dates right from your words needs your computer: ask it to move tomorrow's work, or to take a day off.</p></li>
         <li class="item"><h3>Ask the AI a question whose answer is a cell in a sheet</h3><p class="note">The cloud has no model: a stand-in proved the cells reach the index and the AI's tools, not what your model answers.</p></li>
       </ul>
@@ -167,6 +171,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Memory handed to each answer, found by meaning</h3><p class="note">Before each answer the app now looks through the AI's memory for passages that match your question and hands over up to three. It had never run: the search it needs is made after the chat starts, and the chat only looked once. A switch in AI Settings turns it off. 22 checks in the hidden app; took 25 min.</p></li>
         <li class="item"><h3>Browser: tabs by number, and links opened behind</h3><p class="note">Ctrl+1 to Ctrl+8 go to that tab and Ctrl+9 to the last, also while a page has the keyboard. A middle click or Ctrl+click on a link opens it in a tab behind the one you are reading. The Browser's big check was first brought up to the one-tab Browser: 131 of 145 pass. Took 1 h.</p></li>
         <li class="item"><h3>Browser: pin a tab</h3><p class="note">Right-click a tab and choose Pin Tab: it goes to the left as its icon alone, stays there after a restart, and Close Other Tabs leaves it. Unpin Tab gives it back its words and its Close. 8 checks in the hidden app; took 40 min against the 1 to 1.5 h guessed. Built on how Chrome, Edge and Firefox do it, from knowledge: their help pages cannot be read from the cloud.</p></li>
         <li class="item"><h3>A time limit on any quiz</h3><p class="note">New Quiz has a Time limit field. The quiz's bar counts it down and says Time when it runs out; it stops nothing, and it is still there after a restart. Until now only a Campaign exam block had a clock. 7 checks in the hidden app; took 35 min. The rest of Practice waits on your pick above.</p></li>
@@ -198,31 +203,16 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
+  { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'You get: one measure of progress across study tools, on the scale you picked on 24 Dec.' },
   { id: 'home-pictures-guide', t: 'Home: a PDF shown by its first page; the AI User Guide back in Help', time: '1.5 to 2 h', note: 'You get: a PDF on Home looks like itself. The guide needs a read-only document tab first: opened as a file it asks to add the app folder to your workspace, so it was taken out.' },
   { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
-  { id: 'practice-surfaces', t: 'Practice: the question beside the sheet, and the exam surface', time: '5 to 7 h', note: 'Waits on you: where Practice lives (above), then your pick of a drawing in today\'s look. The exam\'s own screen has to be read first, which this cloud environment cannot reach. Already there: Worksheets opens on today, and any quiz can have a time limit.' },
-  { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'Waits on you: what earns XP and how much (above). You said in November that XP needs its own discussion.' },
+  { id: 'practice-surfaces', t: 'Practice: the question beside the sheet, and exam conditions', time: '4 to 6 h', note: 'Waits on your answer above.' },
 ];
 const DECISIONS = [
-  { id: 'browser-passwords', t: 'Should the Browser offer to save passwords and fill them in?', why: 'Every browser does, and it is the one standard feature left that is yours to decide: it means Parallx keeping your sign-ins on this computer. They would be kept encrypted with the key Windows holds for your account, never sent anywhere, and never shown to the AI. If you use a password manager already, this adds nothing.', opts: [
-    ['no', 'No: I use a password manager, or would rather type them', true],
-    ['yes', 'Yes: offer to save after a sign-in, fill on the next visit, with a list where I can delete them', false],
-    ['fill-only', 'Only for sites I add by hand: never offer on its own', false],
-  ] },
-  { id: 'study-xp-rules', t: 'What earns XP in Study, and how much?', why: 'In November you said XP is valuable and needs its own discussion; this is that discussion, as a proposal to accept or change. Agreed then: XP is for learning across tools and shown in Study; a question turned from wrong to right, a card kept, a problem worked and a day at your floor or more all earn it; rest days never break a streak; Cash Out stays. Set aside then: leaderboards, badges for time, strict daily streaks. Worksheets today gives 10 a problem, with bonuses for an Easy rating and a full day, and 300 XP a level. Write other numbers in the note if you want them.', opts: [
-    ['keep-scale', 'Keep Worksheets\' scale and extend it: 10 a problem worked, 10 a question turned from wrong to right, 2 a card kept, 25 for a day at your floor or more; 300 a level', true],
-    ['by-minutes', 'By time at the desk instead: 1 XP a counted minute of study in any tool, plus the day bonus', false],
-    ['talk', 'Neither: I will say what I want in the note', false],
-  ] },
-  { id: 'practice-where', t: 'Is Practice a tool of its own, or the study side of Worksheets?', why: 'On 15 Nov you picked a tool of its own. Then you said the sheet should be the generic starting point "while still having the ability to go into study mode", which reads the other way. Since then Worksheets has grown what the Practice home was to be: it opens on a card for today, with the Problem Bank, quizzes, a dashboard and a campaign. A tool of its own would mean moving all of that out of Worksheets.', opts: [
-    ['worksheets', 'Keep it in Worksheets: the sheet is the starting point, study is its mode. Nothing moves', true],
-    ['own-tool', 'A tool of its own named Practice: the bank, quizzes, dashboard and campaign move there; Worksheets is the plain spreadsheet', false],
-    ['see-first', 'Show me both drawn before I say', false],
-  ] },
-  { id: 'memory-auto-recall', t: 'Should the AI be handed matching memories before every answer?', why: 'Your question of 24 Dec: how necessary is it, and do other apps do it. It is not necessary. Every chat already gets the list of your lessons, a line each, and the AI opens one or searches memory when it thinks it needs to. This would go further: before each answer the app would look through your memory files for passages that match your question and hand over up to three, asked for or not. Other assistants do hand saved memories to every chat on their own (ChatGPT and Claude both do, from what I know of them; not read today). The gain is that it remembers without having to think to look. The cost is that every question carries extra text, and a wrong match can pull an answer off course. It has never run in Parallx, so nothing is lost by leaving it off.', opts: [
-    ['off', 'Leave it off: nothing changes', true],
-    ['try', 'Turn it on for me to try on my computer; it goes off again if answers get worse', false],
-    ['lessons-only', 'On, but only from lessons, not from daily logs', false],
+  { id: 'practice-two', t: 'Two things for working problems in Worksheets: do you still want them?', why: 'Your note of 24 Dec said the last question was confusing, and it was. This replaces it. Nothing moves: Worksheets stays one tool. What is left of what you picked in November is two things, neither built. One: the question shown in a panel beside the sheet, instead of typed into the sheet\'s top cells, so the whole grid is yours to work in. Two: exam conditions for a timed quiz, so that while the clock runs there are no rating buttons and no Reveal Solution, as in the real exam, and they come back when you complete it. The first needs a drawing for you to pick from. The second needs no new look and could be built at once.', opts: [
+    ['both', 'Both: build exam conditions now, and draw the panel for me to pick', true],
+    ['exam-only', 'Only exam conditions; leave the question in the cells', false],
+    ['neither', 'Neither: practice is fine as it is', false],
   ] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];

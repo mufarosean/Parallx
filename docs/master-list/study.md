@@ -3318,3 +3318,11 @@ one changed, the requirement had, and it is said here.
 **His pick, 2026-12-24 (the work board, `study-plan-describe`): "chat".**
 A new plan is described in chat only, as built; no Fill From Description
 button in New Plan. Taken off the board's decisions.
+
+**His pick, 2026-12-24 (the work board, `study-xp-rules`): Worksheets'
+scale, extended.** 10 XP a problem worked, 10 a question turned from
+wrong to right, 2 a card kept, 25 for a day at his floor or more; 300 a
+level. With what was agreed in November (XP for learning across tools,
+shown in Study; rest days never break a streak; Cash Out stays; no
+leaderboards, badges for time or strict daily streaks). Study XP is no
+longer waiting on him; not built yet.

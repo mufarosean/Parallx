@@ -628,9 +628,8 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   if (chatService.onDidCompleteRequest && chatService.setSessionTitle) context.subscriptions.push(registerChatTitleNamer({ // the model names each chat after its first answer
     onDidCompleteRequest: chatService.onDidCompleteRequest, getSession: (id) => chatService.getSession(id), setSessionTitle: (id, t) => chatService.setSessionTitle!(id, t),
     sendChatRequestForModel: (m, msgs, o, sig) => languageModelsService.sendChatRequestForModel(m, msgs, o, sig), enabled: () => api.workspace.getConfiguration('chat').get<boolean>('nameWithModel', true) !== false }));
-  const canonicalMemorySearchService = api.services.has(ICanonicalMemorySearchService)
-    ? api.services.get<import('../../services/serviceTypes.js').ICanonicalMemorySearchService>(ICanonicalMemorySearchService)
-    : undefined;
+  // The memory search by meaning, for the passages handed to each answer: looked up at each turn (it is made with the knowledge index, after this point of startup), only while memory.autoRecall is on.
+  const memorySearchNow = () => (unifiedConfigService?.getEffectiveConfig().memory.autoRecall !== false && api.services.has(ICanonicalMemorySearchService) ? api.services.get<import('../../services/serviceTypes.js').ICanonicalMemorySearchService>(ICanonicalMemorySearchService) : undefined);
 
   // ── 1b. Build file system accessor for built-in tools ──
 
@@ -828,7 +827,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     indexingPipelineService,
     memoryService,
     workspaceMemoryService,
-    canonicalMemorySearchService,
+    get canonicalMemorySearchService() { return memorySearchNow(); },
     languageModelsService,
     languageModelToolsService,
     chatService,
@@ -959,6 +958,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   if (window.parallxElectron?.testMode) {
     (window as unknown as Record<string, unknown>).__parallx_chat_debug__ = {
       getSnapshot: () => dataService.getTestDebugSnapshot(),
+      recallMemories: (query: string) => dataService.recallMemories(query),
       resetSnapshot: () => dataService.resetTestDebugSnapshot(),
       getIndexingProgress: () => dataService.buildWidgetServices().getIndexingProgress?.(),
       getIndexStats: () => dataService.buildWidgetServices().getIndexStats?.(),

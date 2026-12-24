@@ -92,6 +92,22 @@ try {
   const last = await add(n + 1); n++;
   check('the tool tells the model what moved and how to get it back', /moved, word for word, to MEMORY-ARCHIVE\.md: lesson-\d+/.test(last.content) && last.content.includes('action=restore'), last.content);
 
+  // ── Before each answer, memory is searched by meaning (his setting, memory.autoRecall), and not when he turns that off ──
+  const recall = (on) => page.evaluate(async (on) => {
+    const dbg = window.__parallx_chat_debug__;
+    if (on !== null) { await dbg.updateWorkspaceOverride({ memory: { autoRecall: on } }); await new Promise((r) => setTimeout(r, 300)); }
+    const svc = window.__parallx_workbench__._services.get({ id: 'ICanonicalMemorySearchService' });
+    const real = svc.search.bind(svc); let asked = 0; let found = 0;
+    svc.search = async (...a) => { asked++; const r = await real(...a); found = r.length; return r; };
+    try { const text = await dbg.recallMemories('What should I do about topic number 1?'); return { setting: dbg.getEffectiveConfig().memory.autoRecall, asked, found, text: String(text || '').slice(0, 200) }; } finally { svc.search = real; }
+  }, on);
+  const recalledByDefault = await recall(null);
+  check('the chat\'s recall before an answer searches memory by meaning, with the setting on as it comes', recalledByDefault.setting === true && recalledByDefault.asked === 1, recalledByDefault);
+  const recalledOff = await recall(false);
+  check('with the setting turned off it does not search, and still hands over the memory files as before', recalledOff.setting === false && recalledOff.asked === 0 && recalledOff.text.length > 0, recalledOff);
+  const recalledOn = await recall(true);
+  check('turned on again, it searches again', recalledOn.setting === true && recalledOn.asked === 1, recalledOn);
+
   // ── The model can still reach an archived lesson ──
   const opened = await tool('memory_read', { name: moved });
   check('memory_read opens an archived lesson by its name', !opened.isError && opened.content.includes(expected.entry.split('\n').pop()), opened.content.slice(0, 300));

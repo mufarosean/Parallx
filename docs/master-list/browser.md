@@ -505,3 +505,8 @@ the work board's queue. `tests/probes/browser-parity-acceptance.mjs` read
   - Not told apart yet (2): a page going full screen and Esc leaving it
     fail in this probe; `browser-fullscreen-acceptance.mjs` is the probe
     of that feature and was not run today.
+
+**His pick, 2026-12-24 (the work board, `browser-passwords`): "no".** The
+Browser does not offer to save passwords or fill them. The parity probe's
+two password checks stay failing by that pick; they are his decision, not
+work owed.
