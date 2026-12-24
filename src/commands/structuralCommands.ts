@@ -58,6 +58,7 @@ import { progressGetRegistry } from './progressCommands.js';
 import { calendarGetRegistry } from './calendarCommands.js';
 import { quickPickAccept, quickPickCancel } from './quickPickCommands.js';
 import { copyDiagnostics } from './diagnosticsCommands.js';
+import { openAiUserGuide } from './guideCommands.js';
 import { openRecentItem } from './startCommands.js';
 import { showModelCalls, clearModelCalls, closeModelCalls } from './modelCallsCommands.js';
 import { ALL_NAVIGATION_COMMANDS } from './navigationCommands.js';
@@ -424,6 +425,7 @@ const ALL_BUILTIN_COMMANDS: CommandDescriptor[] = [
   readDocumentAgain,
   // Help
   copyDiagnostics,
+  openAiUserGuide,
   // AI: the model-call ledger
   showModelCalls,
   clearModelCalls,

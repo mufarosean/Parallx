@@ -192,6 +192,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `workbench.action.navigateBack` | Go Back | core | Go | Alt+Left |  |
 | `workbench.action.navigateForward` | Go Forward | core | Go | Alt+Right |  |
 | `workbench.action.nextEditor` | Open Next Editor | core | Editor | Ctrl+PageDown |  |
+| `workbench.action.openAiUserGuide` | AI User Guide | core | Help |  |  |
 | `workbench.action.openKeybindings` | Open Keyboard Shortcuts | core | Preferences | Ctrl+K Ctrl+S |  |
 | `workbench.action.openRecentItem` | Open Recent Item | core | File |  |  |
 | `workbench.action.openSettings` | Open Settings | core | Preferences |  |  |

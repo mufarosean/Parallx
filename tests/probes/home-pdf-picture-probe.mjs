@@ -1,4 +1,4 @@
-// home-pdf-picture-probe.mjs — Home's feed shows a PDF by its first page.
+// home-pdf-picture-probe.mjs — Home's feed shows a PDF by its first page; Help opens the AI User Guide.
 //
 // Boots the built app hidden with a new profile and a workspace holding one PDF and one text
 // file, opens both as a person does (quick open), then reads Home's feed: the PDF's picture is
@@ -80,7 +80,24 @@ try {
     return { dark, light, all: d.length / 4 };
   });
   check('5. the picture shows the page: white paper with its line of text in ink', !!inked && inked.dark > 20 && inked.light > inked.all * 0.8, inked);
-  check('6. no error in the page', errors.length === 0, errors);
+
+  // ── Help's AI User Guide: a read-only tab, from the app's own folder ──
+  // The editor's own tabs (the Open list in the sidebar names each tab too, and is not counted).
+  const tabs = () => page.evaluate(() => Array.from(document.querySelectorAll('.editor-group [role="tab"]')).filter((n) => n.getClientRects().length && /AI User Guide/.test(n.textContent || '')).length);
+  const helpBtn = await page.evaluate(() => { const b = Array.from(document.querySelectorAll('[role="menuitem"], [role="button"], button')).find((n) => n.getClientRects().length && (n.textContent || '').trim() === 'Help'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  if (helpBtn) await page.mouse.click(helpBtn.x, helpBtn.y);
+  const item = await until(() => page.evaluate(() => { const n = Array.from(document.querySelectorAll('[role="menuitem"]')).find((x) => x.getClientRects().length && /^AI User Guide/.test((x.textContent || '').trim())); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), 5000);
+  check('7. Help has AI User Guide', !!helpBtn && !!item, { helpBtn, item });
+  if (item) await page.mouse.click(item.x, item.y); else await run('workbench.action.openAiUserGuide');
+  const shown = await until(() => page.evaluate(() => { const h = Array.from(document.querySelectorAll('h1')).find((n) => n.getClientRects().length && /Parallx AI User Guide/.test(n.textContent || '')); return h ? { heading: h.textContent.trim(), editable: !!h.closest('[contenteditable="true"]'), dialog: !!Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => d.getClientRects().length) } : null; }), 15000);
+  await wait(600);
+  await screenshot(app, page, path.join(shots, '2-ai-user-guide.png'), { keepFocus: true }); await wait(300);
+  await screenshot(app, page, path.join(shots, '2-ai-user-guide.png'), { keepFocus: true });
+  check('8. it opens the guide as a document in a tab named AI User Guide, with nothing asked (no dialog) and nothing to edit', !!shown && !shown.dialog && !shown.editable && (await tabs()) === 1, { shown, tabs: await tabs() });
+  await run('home.open'); await wait(500);
+  await run('workbench.action.openAiUserGuide'); await wait(1200);
+  check('9. asked for again, the same tab comes back: there is one, not two', (await tabs()) === 1, await tabs());
+  check('10. no error in the page', errors.length === 0, errors);
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
   problems.push('the probe stopped');

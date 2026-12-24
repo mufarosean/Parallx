@@ -335,3 +335,30 @@ order's first tier.
     function names for a tool.
   - At app close: chat, dashboard and worksheet each "deactivated with 1
     error(s)", `[SettingsRegistry] unregistered key: home.width`.
+
+**Built 2026-12-24: a PDF by its first page; the AI User Guide back in
+Help.** The two things left "not done" above.
+
+- A PDF in Home's feed is shown by its first page, from the top, in the
+  same box as every other picture (drawn at three times the box, 288
+  pixels wide, for a sharp screen). Drawn once for a file as it stands
+  and kept while the file has not changed; a PDF that cannot be drawn
+  keeps the paper with its icon. Where: `pictureOfFirstPage` in
+  `src/services/pagePicture.ts` (the service that already draws pieces
+  of a page for citations), used by the explorer's source
+  (`src/built-in/explorer/homeSource.ts`).
+- Help has AI User Guide again. The premise recorded above was wrong:
+  the app does have a read-only document tab (the one Session Memory
+  opens in). The guide is read from the app's folder through the app's
+  own page and shown there, so nothing asks to add a folder and nothing
+  can be changed. Asked for twice, the one tab comes back.
+  `src/commands/guideCommands.ts`; `referenceDocs.test.ts` lists the new
+  command module, as it must every one.
+- Checked: `home-pdf-picture-probe`, 9 of 9 on the real app, hidden
+  (the picture is an image of the page with ink on white paper, in the
+  feed's box; a text file is still its words; Help's entry, the tab, no
+  dialog, no twin).
+- Not checked: the guide's own words against the app as it is today
+  (last edited 2026-12-15), and its table of contents' links. Not done:
+  a sheet's corner or a deck's first slide as a picture; a PDF's picture
+  is drawn again after each start of the app (it is not kept on disk).

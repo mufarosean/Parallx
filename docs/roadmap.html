@@ -85,26 +85,27 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: exam conditions now hold in every quiz, to your note; the Browser's downloads and the first piece of Study XP are built; Home's PDF pictures are next</p>
+    <p class="stamp">Updated 24 Dec 2026: Home shows a PDF by its first page and Help has the AI User Guide; exam conditions hold in every quiz; next is the Canvas new-page menu, which starts with drawings for you to pick</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>522 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>1.03 M</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>456 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>262 M</b><span class="meta">tokens, billed at a fraction</span></div>
-    <div><span class="meta">Leaks found</span><b>2</b><span class="meta">the whole unit suite ran four times in the session, once for each push of a piece; a probe report ran over its budget while six checks failed</span></div>
+    <div><span class="meta">Session so far</span><b>596 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>1.13 M</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>502 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>284 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Leaks found</span><b>2</b><span class="meta">the whole unit suite ran once for each piece pushed, six times in the session; a probe report ran over its budget while six checks failed</span></div>
   </div>
 
   <div class="board">
     <section>
       <h2>Now</h2>
       <div class="now-card">
-        <div class="row"><h3>Home: a PDF shown by its first page; the AI User Guide back in Help</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: a PDF on Home looks like itself instead of a plain icon, and the guide opens from Help again without asking to add a folder to your workspace. Move another item to the top of the queue and Claude takes that instead.</p>
+        <div class="row"><h3>Canvas: a better new-page menu</h3><span class="chip now">up next</span></div>
+        <p class="note">You get: a cleaner look only. It starts with drawings for you to pick from, so nothing is built until you have chosen. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>A PDF's first page as its picture on Home</span><span class="time">about 1 h</span></div>
-          <div class="step"><span class="dot"></span><span>A read-only document tab, and the guide opened in it from Help</span><span class="time">about 1 h</span></div>
+          <div class="step"><span class="dot next"></span><span>Read how the best page tools lay out a new-page menu, and draw two or three versions in the app's own look</span><span class="time">about 40 min</span></div>
+          <div class="step"><span class="dot"></span><span>Your pick</span><span class="time">yours</span></div>
+          <div class="step"><span class="dot"></span><span>Build the one you picked</span><span class="time">about 40 min</span></div>
         </div>
         
       </div>
@@ -171,6 +172,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Home: a PDF shown by its first page; the AI User Guide back in Help</h3><p class="note">A PDF in Home's feed is a picture of its first page. Help has AI User Guide, opened as a read-only document tab: the app had such a tab all along, so nothing new was needed. 9 checks in the hidden app. Took 50 min against 1.5 to 2 h.</p></li>
         <li class="item"><h3>Worksheets: exam conditions in every quiz</h3><p class="note">While a quiz is open, a problem has no Reveal Solution and no rating, and says "Solution and rating after Complete Quiz". Complete Quiz brings both back to every problem in it. A problem opened on its own from the bank is as before. This changes how a day's quiz goes: work them all, complete, then check and rate. 10 checks in the hidden app. Took 50 min.</p></li>
         <li class="item"><h3>Browser: downloads you can steer, Ctrl+J, ask where to save, mute a tab</h3><p class="note">A download can be paused, resumed, cancelled and tried again from the list; Ctrl+J opens it; a setting asks where to save each one; a tab's menu has Mute Tab. The list no longer empties at every step of a download. Page full screen was checked again and works (its probe was stale): 37 of 37. Against a normal browser: 142 of 145. Took 2 h 10 min against 2 to 3 h.</p></li>
         <li class="item"><h3>Study XP, first piece: your level on Study's Home</h3><p class="note">"So far" has a row with your level, the XP, how far to the next level, and what earned it in words. 10 a problem, 10 a question turned from wrong to right, 2 a card kept, 25 a study day whose hours were done; 300 a level. Worked out from the record each time; a rest day or a missed day costs nothing. 6 checks in the hidden app. Took 1 h 10 min.</p></li>
@@ -206,7 +208,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'canvas-new-page', t: 'Canvas: a better new-page menu', time: '1 h', note: 'You get: a cleaner look only. Mock-ups first.' },
   { id: 'study-xp-rest', t: 'Study XP, the rest: Worksheets\' own level folded into it, XP for discussions', time: '3 to 4 h', note: 'You get: one level instead of two. The first piece is built: the level shows on Study\'s Home.' },
 ];
 const DECISIONS = [
