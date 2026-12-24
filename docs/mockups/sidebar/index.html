@@ -1,0 +1,255 @@
+<title>The sidebar: alignment and sections</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column of decisions. Each decision is a short question, then its
+   options as app windows drawn in Parallx's own tokens, one under the other. */
+:root {
+  /* The Studio look (src/theme/px-tokens.css), the app's default since 2026-11-25:
+     Payne's grey by night, linen and indigo by day; viridian right, ochre half,
+     vermilion wrong, ultramarine new or now. Titles in Newsreader, text in Hanken Grotesk. */
+  color-scheme: dark;
+  --window: #161a21; --bg: #1d222b; --b05: #1a1f27; --b10: #222834; --b15: #222834; --b20: #2a303c; --b25: #2e3542; --b30: #414a5a;
+  --faint: #8f95a0; --muted: #a2a7b0; --sec: #b4b8c0; --text: #ebe9e2;
+  --accent: rgb(143 165 236); --accent-soft: rgb(143 165 236 / .16); --accent-faint: rgb(143 165 236 / .08); --accent-text: rgb(143 165 236); --on-accent: #12151c;
+  --red: rgb(238 138 108); --green: rgb(108 192 162); --yellow: rgb(220 174 90); --violet: rgb(190 140 210);
+  --red-soft: rgb(238 138 108 / .15); --green-soft: rgb(108 192 162 / .15); --yellow-soft: rgb(220 174 90 / .15);
+  --shadow: 0 1px 2px rgb(0 0 0 / .30), 0 8px 24px -8px rgb(0 0 0 / .55);
+  --ui: 'Hanken Grotesk', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --mono: 'IBM Plex Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+} }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --window: #eceee8; --bg: #f7f8f4; --b05: #e6e9e1; --b10: #ffffff; --b15: #e3e6de; --b20: #dde0d7; --b25: #d3d7cd; --b30: #b9beb2;
+  --faint: #636a77; --muted: #555c69; --sec: #434a58; --text: #1c2230;
+  --accent: rgb(47 75 168); --accent-text: rgb(47 75 168); --accent-soft: rgb(47 75 168 / .12); --accent-faint: rgb(47 75 168 / .06); --on-accent: #f7f8f4;
+  --red: rgb(178 66 38); --green: rgb(38 112 90); --yellow: rgb(135 94 20); --violet: rgb(128 74 158);
+  --red-soft: rgb(178 66 38 / .12); --green-soft: rgb(38 112 90 / .12); --yellow-soft: rgb(135 94 20 / .14);
+  --shadow: 0 1px 2px rgb(28 34 48 / .06), 0 6px 20px -6px rgb(28 34 48 / .14);
+}
+h1, h2, .doc h4, .study-h h4 { font-family: var(--display); font-weight: 500; }
+* { box-sizing: border-box; }
+body { background: var(--window); color: var(--text); font: 14px/1.55 var(--ui); padding-block: 40px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; }
+p { margin: 0; max-width: 68ch; color: var(--sec); }
+a { color: var(--accent-text); }
+.lede { font-size: 16px; color: var(--sec); }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.stack-lg { display: flex; flex-direction: column; gap: 28px; }
+.kicker { font-size: 12px; color: var(--accent-text); font-weight: 600; }
+code { font: 12px var(--mono); background: var(--b15); padding: 1px 5px; border-radius: 4px; color: var(--sec); }
+
+/* numbers strip */
+.tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--b25); border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; }
+.tally div { background: var(--bg); padding: 14px 16px; }
+.tally b { display: block; font-size: 26px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tally span { font-size: 12px; color: var(--muted); }
+.tally .same b { color: var(--green); } .tally .diff b { color: var(--yellow); } .tally .miss b { color: var(--red); }
+
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.finding { border: 1px solid var(--b25); background: var(--bg); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.finding h3 { display: flex; gap: 8px; align-items: baseline; }
+.finding ul { margin: 0; padding-left: 18px; color: var(--sec); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+.dot.y { background: var(--yellow); } .dot.r { background: var(--red); } .dot.g { background: var(--green); } .dot.a { background: var(--accent); }
+details { border: 1px solid var(--b25); border-radius: 10px; background: var(--bg); }
+summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 13px; }
+summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.tablewrap { overflow-x: auto; border-top: 1px solid var(--b25); }
+table.checks { border-collapse: collapse; width: 100%; font-size: 12px; min-width: 720px; }
+table.checks th, table.checks td { text-align: left; vertical-align: top; padding: 7px 12px; border-bottom: 1px solid var(--b20); }
+table.checks th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--bg); }
+table.checks td.g { color: var(--muted); white-space: nowrap; }
+table.checks td.got { font-family: var(--mono); font-size: 11px; color: var(--sec); word-break: break-word; max-width: 320px; }
+.v { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.v.same { background: var(--green-soft); color: var(--green); } .v.differs { background: var(--yellow-soft); color: var(--yellow); } .v.missing { background: var(--red-soft); color: var(--red); } .v.note { background: var(--b20); color: var(--muted); }
+
+/* a decision */
+.decision { display: flex; flex-direction: column; gap: 22px; }
+.decision > header { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--b30); padding-top: 22px; }
+.opt { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.opt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tag { font: 600 12px var(--mono); padding: 2px 8px; border-radius: 6px; background: var(--b20); color: var(--text); }
+.pick { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+.opt-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px 28px; font-size: 13px; color: var(--sec); }
+.opt-notes b { color: var(--text); font-weight: 600; }
+.scroller { overflow-x: auto; padding-bottom: 6px; }
+
+/* the app window */
+.win { width: 968px; border: 1px solid var(--b25); border-radius: 10px; overflow: hidden; background: var(--bg); box-shadow: var(--shadow); font-size: 12px; line-height: 1.4; color: var(--text); }
+.win-bar { height: 26px; display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--window); color: var(--muted); font-size: 11.5px; border-bottom: 1px solid var(--b20); }
+.win-bar i { width: 12px; height: 10px; border-radius: 2px; background: var(--accent); transform: skewX(-12deg); display: inline-block; }
+.win-body { display: flex; height: var(--h, 400px); }
+.act { width: 40px; flex: none; background: var(--window); border-right: 1px solid var(--b20); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; color: var(--faint); }
+.act span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; }
+.act span.on { color: var(--accent-text); background: var(--accent-faint); box-shadow: inset 2px 0 0 var(--accent); }
+.side { position: relative; width: 190px; flex: none; background: var(--bg); border-right: 1px solid var(--b20); padding: 10px 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.side-h { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 6px; font-weight: 600; font-size: 12px; }
+.side-h .ib { color: var(--muted); }
+.row { display: flex; align-items: center; gap: 6px; padding: 3px 12px; color: var(--sec); white-space: nowrap; overflow: hidden; }
+.row.i1 { padding-left: 26px; } .row.i2 { padding-left: 40px; }
+.row.on { background: var(--accent-soft); color: var(--text); }
+.row .c { color: var(--faint); margin-left: auto; font-size: 11px; }
+.row svg, .tab svg { flex: none; }
+.side-l { padding: 10px 12px 3px; font-size: 11px; color: var(--faint); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tabs { display: flex; height: 30px; flex: none; background: var(--b05); border-bottom: 1px solid var(--b20); }
+.tab { display: flex; align-items: center; gap: 6px; padding: 0 14px; color: var(--muted); border-right: 1px solid var(--b20); }
+.tab.on { background: var(--bg); color: var(--text); font-weight: 500; }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+.ico { display: inline-flex; }
+
+/* kit-like controls */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--b30); background: var(--b10); color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--sec); }
+.btn.sm { height: 22px; padding: 0 8px; font-size: 11.5px; }
+.ib { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--sec); }
+.ib.on { background: var(--accent-soft); color: var(--accent-text); }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--b25); color: var(--sec); font-size: 11.5px; white-space: nowrap; }
+.chip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); font-weight: 600; }
+.chip b { font-weight: 600; color: var(--text); }
+.seg { display: inline-flex; border: 1px solid var(--b30); border-radius: 6px; overflow: hidden; height: 26px; }
+.seg span { padding: 0 10px; display: grid; place-items: center; color: var(--sec); border-right: 1px solid var(--b30); }
+.seg span:last-child { border-right: 0; } .seg span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.sep { width: 1px; height: 18px; background: var(--b25); flex: none; }
+.dd { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--sec); }
+.grow { flex: 1; }
+.muted { color: var(--muted); } .faint { color: var(--faint); }
+
+/* the sheet */
+.toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--b20); flex: none; background: var(--bg); }
+.ribbon-tabs { display: flex; gap: 2px; padding: 5px 8px 0; flex: none; }
+.ribbon-tabs span { padding: 3px 10px; border-radius: 6px; color: var(--sec); } .ribbon-tabs span.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.fbar { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-bottom: 1px solid var(--b20); flex: none; font-family: var(--mono); font-size: 11.5px; }
+.fbar .name { width: 62px; color: var(--sec); display: flex; justify-content: space-between; align-items: center; }
+.fbar .fx { color: var(--faint); font-style: italic; font-family: var(--ui); }
+.fbar .ref1 { color: var(--accent-text); } .fbar .ref2 { color: var(--violet); }
+.gridwrap { flex: 1; min-height: 0; overflow: hidden; position: relative; background: var(--b10); }
+table.grid { border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+table.grid td, table.grid th { height: 23px; border-right: 1px solid var(--b20); border-bottom: 1px solid var(--b20); padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: clip; font-weight: 400; }
+table.grid th { background: var(--b05); color: var(--muted); text-align: center; font-size: 11px; }
+table.grid th.rn { width: 34px; }
+table.grid th.hot { background: var(--accent-soft); color: var(--accent-text); }
+table.grid td.n { text-align: right; } table.grid td.b { font-weight: 600; } table.grid td.h { color: var(--muted); font-weight: 600; }
+table.grid td.rng { background: var(--accent-faint); }
+table.grid td.sel { box-shadow: inset 0 0 0 2px var(--accent); background: var(--b10); }
+table.grid td.f { color: var(--accent-text); }
+table.grid td.q { background: var(--b15); color: var(--sec); white-space: normal; vertical-align: top; padding: 6px 8px; line-height: 1.45; }
+table.grid td.given { box-shadow: inset 0 0 0 1px var(--b30); }
+table.grid td.sol { background: var(--green-soft); }
+.sfoot { display: flex; align-items: center; gap: 10px; height: 28px; flex: none; padding: 0 8px; border-top: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; }
+.stab { padding: 3px 10px; border-radius: 6px; } .stab.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.stats { display: flex; gap: 14px; font-variant-numeric: tabular-nums; } .stats b { color: var(--text); font-weight: 600; }
+.float { position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); }
+.menu { z-index: 5; position: absolute; background: var(--b10); border: 1px solid var(--b30); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; width: 190px; }
+.menu div { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 5px; color: var(--sec); } .menu div.on { background: var(--b20); color: var(--text); }
+.menu kbd { margin-left: auto; font: 10.5px var(--ui); color: var(--faint); }
+
+/* page mock */
+.doc { padding: 22px 44px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.doc h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.doc p { font-size: 13px; color: var(--sec); max-width: none; }
+.embed { border: 1px solid var(--b25); border-radius: 8px; overflow: hidden; background: var(--b10); }
+.embed-h { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); color: var(--muted); font-size: 11.5px; background: var(--b05); }
+.live { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 6px; border-radius: 5px; background: var(--accent-faint); color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; box-shadow: inset 0 -1px 0 var(--accent); }
+.live small { font: 10.5px var(--mono); color: var(--accent-text); font-weight: 400; }
+.card { border: 1px solid var(--b25); background: var(--b10); border-radius: 10px; padding: 12px 14px; }
+
+/* study */
+.study { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.study-h { display: flex; align-items: center; gap: 10px; }
+.study-h h4 { margin: 0; font-size: 18px; font-weight: 650; }
+.ptabs { display: flex; gap: 2px; border-bottom: 1px solid var(--b20); }
+.ptabs span { padding: 5px 12px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; } .ptabs span.on { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.cols { display: grid; gap: 12px; }
+.bar { height: 6px; border-radius: 99px; background: var(--b20); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.lst { display: flex; flex-direction: column; }
+.li { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--b20); } .li:last-child { border-bottom: 0; }
+.li .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.r { background: var(--red-soft); color: var(--red); } .pill.y { background: var(--yellow-soft); color: var(--yellow); } .pill.g { background: var(--green-soft); color: var(--green); } .pill.n { background: var(--b20); color: var(--muted); }
+table.bank { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.bank th { text-align: left; color: var(--muted); font-weight: 500; padding: 5px 8px; border-bottom: 1px solid var(--b25); font-size: 11.5px; }
+table.bank td { padding: 5px 8px; border-bottom: 1px solid var(--b20); white-space: nowrap; }
+table.bank td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--sec); }
+.day { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--b20); }
+.day .d { color: var(--muted); } .day.today .d { color: var(--accent-text); font-weight: 600; }
+.blocks { display: flex; gap: 6px; flex-wrap: wrap; }
+.blk { padding: 2px 8px; border-radius: 5px; background: var(--b15); color: var(--sec); font-size: 11.5px; } .blk.done { background: var(--green-soft); color: var(--green); } .blk.late { background: var(--yellow-soft); color: var(--yellow); }
+.sbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--b20); flex: none; }
+.sbar .ttl { font-weight: 600; font-size: 13px; }
+.prompt { width: 300px; flex: none; border-right: 1px solid var(--b20); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.prompt p { font-size: 12.5px; max-width: none; }
+.split { flex: 1; display: flex; min-height: 0; }
+.examlight { --bg: #ffffff; --b05: #f3f4f6; --b10: #ffffff; --b15: #eef0f3; --b20: #e3e6ea; --b25: #d6dae1; --b30: #c3c9d2; --text: #1b1d21; --sec: #3c414a; --muted: #555b64; --faint: #656c78; --accent-text: hsl(205 64% 33%); --accent-faint: hsl(205 64% 50% / .08); --accent-soft: hsl(205 64% 50% / .16); color: var(--text); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--muted); }
+.asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ask { border: 1px solid var(--b25); border-radius: 10px; padding: 12px 14px; background: var(--bg); display: flex; flex-direction: column; gap: 4px; }
+.ask b { font-size: 13px; } .ask span { font-size: 12.5px; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 18px; color: var(--sec); display: flex; flex-direction: column; gap: 6px; max-width: 72ch; }
+@media (max-width: 560px) { h1 { font-size: 24px; } h2 { font-size: 19px; } .page { gap: 40px; } }
+</style>
+
+<main class="page">
+  <header class="stack">
+    <span class="kicker">Parallx · mock-ups · 24 December 2026</span>
+    <h1>The sidebar: alignment and sections</h1>
+    <p class="lede">You asked for more indentation in the sidebar, the same in every tool, and a clearer start and end to each section. Every picture is the app itself, hidden, with the option put into it. Each shows three tools side by side: Explorer, Canvas, Planner. Whatever you pick becomes one rule of the sidebar itself, so every tool and extension gets it.</p>
+  </header>
+
+  <section class="decision">
+    <header><span class="kicker">Measured today</span><h2>What the sidebar does now</h2>
+      <p>The tool list at the top starts its icons 16 px in. Below it, each tool decides for itself: Explorer and Planner start at 12 px, left of their own heading at 18 px; Canvas starts its Pages rows at 12 px and its Recent rows at 16 px; Dashboard and Worksheets start further in again. So a tool's rows sit left of its own title, and no two tools agree. Sections are parted by one thin line each.</p></header>
+    <div class="scroller"><img src="today.png" alt="The sidebar today in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div>
+  </section>
+
+  <section class="decision" id="d1">
+    <header><span class="kicker">Choice 1 of 2</span><h2>Where does a tool's content start?</h2>
+      <p>Microsoft's tree guidance: nesting is shown by "a combination of indentation and icons". Its spacing guidance: "consistently sized spacing and gutters semantically groups an experience into separate components". Neither gives a number for a sidebar; the 16 px step is the app's own, already used by the tool list.</p></header>
+    <div class="stack-lg">
+      <div class="opt"><div class="opt-head"><span class="tag">1A</span><h3>One edge: everything starts where the heading starts</h3></div><div class="scroller"><img src="1A.png" alt="Option 1A in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> A tool's rows, its search box and its section labels all start 16 px in, under the heading and in line with the tool list above. Each level deeper is one step further.</div><div><b>It costs.</b> The least change. A tool's rows are level with its heading, not under it, so the heading reads as a label, not as a parent.</div></div></div>
+      <div class="opt"><div class="opt-head"><span class="tag">1B</span><h3>Stepped: a tool's content sits one step in from its heading</h3><span class="pick">Claude's pick</span></div><div class="scroller"><img src="1B.png" alt="Option 1B in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> The heading at 16 px, its rows one step in at 28 px, each level deeper another step. Section labels inside a tool (Recent, Pages) sit at the heading's edge with their rows under them. What belongs to what is told by position.</div><div><b>It costs.</b> About 12 px less room for long names at every level. Rests on the tree guidance quoted above; judgment for the size of the step.</div></div></div>
+    </div>
+  </section>
+
+  <section class="decision" id="d2">
+    <header><span class="kicker">Choice 2 of 2</span><h2>How do you tell where a section starts and ends?</h2>
+      <p>Shown with 1B. The sections are the tool list, Open, the tool in front, and the foot. Microsoft's navigation guidance has "Headers for labeling groups of items" and "Separators for grouping navigation items", and says a separator can be drawn "as space". Notion names its sections (Favorites, Shared, Private) and you click a name to collapse it; its help page states no lines or boxes.</p></header>
+    <div class="stack-lg">
+      <div class="opt"><div class="opt-head"><span class="tag">2A</span><h3>Space and quiet labels</h3></div><div class="scroller"><img src="2A.png" alt="Option 2A in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> The lines go. Each section starts after a clear gap, under a small muted label (Open, the tool's name, Recent, Pages). The calmest of the three, and the closest to Notion.</div><div><b>It costs.</b> Where a section ends is told only by the gap before the next one. On a short window the gaps cost about 40 px of rows.</div></div></div>
+      <div class="opt"><div class="opt-head"><span class="tag">2B</span><h3>A box for each section</h3><span class="pick">Claude's pick</span></div><div class="scroller"><img src="2B.png" alt="Option 2B in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> Open and the tool in front each sit in their own rounded box, a shade lighter than the sidebar. A section starts and ends where its box does; nothing else needs reading.</div><div><b>It costs.</b> The boxes take 8 px each side, so rows are 16 px narrower. The heaviest look of the three. Judgment: no page read does it this way.</div></div></div>
+      <div class="opt"><div class="opt-head"><span class="tag">2C</span><h3>A band across each heading</h3></div><div class="scroller"><img src="2C.png" alt="Option 2C in Explorer, Canvas and Planner" style="width:728px;max-width:none;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)"></div><div class="opt-notes"><div><b>You get.</b> Each section's heading is a full-width band in a darker shade with a line above. The band marks the start; the next band marks the end. Familiar from code editors.</div><div><b>It costs.</b> Bands add weight at every heading, and the sub-labels inside a tool (Recent, Pages) stay plain, so there are two kinds of heading.</div></div></div>
+    </div>
+  </section>
+
+  <section class="stack-lg">
+    <div class="stack"><h2>What I need from you</h2><p>A letter for each choice is enough.</p></div>
+    <div class="asks">
+      <div class="ask"><b>1B</b><span>Claude's pick. You asked for more indentation; this is the one that adds it, and it says what belongs to what.</span></div>
+      <div class="ask"><b>2B</b><span>Claude's pick. It is the only one where the end of a section is drawn, which is what you asked for. 2A if it looks too heavy.</span></div>
+    </div>
+    <div class="stack"><h2>Set aside, and not shown</h2>
+      <ul class="plain">
+        <li>Only three tools are pictured. Dashboard, Worksheets, Study, Flashcards, Budget, Browser, Atelier and the rest get the same rule when it is built; each is checked then.</li>
+        <li>Dark theme only. The light theme is not pictured.</li>
+        <li>Collapsing a section by its name, as Notion does: the Open list already does; the tool's own sections could. Not drawn, say if you want it.</li>
+        <li>Not read: VS Code's and Linear's own guidance (their sites are not reachable from here). No page read gives an indent in pixels for a sidebar.</li>
+      </ul>
+    </div>
+  </section>
+</main>

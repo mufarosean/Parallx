@@ -148,3 +148,34 @@ lent to the assistant with "Needs you" in the bell, Send To (each tool
 registers: page, database, flashcard, image editor, transcript), ask the
 page or all tabs, highlights kept on sites, read aloud, Glance and a
 Quick Look window, a weekly privacy note. Claude's pick to start: page memory.
+
+## The sidebar: alignment and sections (2026-12-24)
+
+**His words:** "we need to work on alignment in sidebar. There is very
+little indentation currently, and we have to do this for every extension
+and tool that opens in primary sidebar. I also think we need better ways
+to be able to tell where each section of sidebar starts and ends. Need
+mockups".
+
+- Measured in the app, hidden: the tool list's icons start 16 px in; the
+  tool's heading 18 px; Explorer and Planner rows 12 px; Canvas Pages rows
+  12 px and Recent rows 16 px; Dashboard and Worksheets further in. Each
+  tool sets its own left edge inside `.sidebar-views .view-section-body`,
+  which has none of its own. Sections are parted by one 1 px line.
+- The bar, read: Microsoft's tree view ("a combination of indentation and
+  icons to represent the nested relationship"), spacing ("consistently
+  sized spacing and gutters semantically groups an experience into
+  separate components"), navigation view ("Headers for labeling groups of
+  items", "Separators for grouping navigation items", a separator drawn
+  "as space"); Notion's sidebar (named sections, a click on the name
+  collapses one). No page gives an indent in pixels. Not read: VS Code,
+  Linear (not reachable from the cloud).
+- Drawn inside the real app (Explorer, Canvas, Planner; dark only):
+  https://claude.ai/artifact/6UCoK8HoQzxCbr62ftKTYm,
+  `docs/mockups/sidebar/`. Choice 1: 1A one edge at the heading; 1B
+  stepped, content one step in (Claude's pick). Choice 2: 2A space and
+  quiet labels; 2B a box for each section (Claude's pick); 2C a band
+  across each heading.
+- Waiting on his two letters (`sidebar-start`, `sidebar-sections`). Then:
+  one rule in the core sidebar, each built-in brought to it, then each
+  extension, each checked in the app.
