@@ -8,6 +8,7 @@
 'use strict';
 
 const path = require('path');
+const { createDownloadControls } = require('./browserDownloadControls.cjs');
 
 function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveView, BRIDGE_WORLD_ID }) {
   const closedHistories = new Map(); // closed tabId -> { index, entries, scroll }
@@ -50,11 +51,13 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
   let lastSaveDir = null;
   const startIn = (name) => path.join(lastSaveDir || downloadDir(), name);
   const picks = (picked) => { if (!picked || picked.canceled || !picked.filePath) return false; lastSaveDir = path.dirname(picked.filePath); return true; };
-  /** The path the user picked for this download, if it came from Save As. */
+  const downloadControls = createDownloadControls({ dialog, getMainWindow, liveView, startIn, picks });
+  /** The path the user picked for this download: from Save As, or asked now when the user has every download ask. Every download passes here, so it is also where one becomes known to the list's controls. */
   function askedPath(item) {
+    downloadControls.track(item);
     const chain = (() => { try { return item.getURLChain(); } catch { return []; } })();
     const key = [chain[0], item.getURL()].find((u) => u && pendingSaves.has(u));
-    if (!key) return null;
+    if (!key) return downloadControls.askFor(item) || null;
     const picked = pendingSaves.get(key);
     pendingSaves.delete(key);
     return picked;
@@ -112,6 +115,7 @@ function createPageActions({ dialog, policy, getMainWindow, downloadDir, liveVie
     return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); })]).finally(() => clearTimeout(timer));
   }
   const methods = {
+    ...downloadControls.methods,
     reloadHard: (tabId) => { liveView(tabId).wc.reloadIgnoringCache(); return true; },
     find: (tabId, text, opts) => liveView(tabId).wc.findInPage(String(text), opts || {}),
     stopFind: (tabId, action) => { liveView(tabId).wc.stopFindInPage(action || 'clearSelection'); return true; },

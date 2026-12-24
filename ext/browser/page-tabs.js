@@ -86,6 +86,8 @@ export function createPageModel(store) {
       changed();
     },
     setTitle(id, title) { const p = pages[indexOf(id)]; if (!p || p.title === title) return; p.title = title; changed(!p.private); },
+    /** A page's sound was muted or given back: for its menu to say which. Not kept. */
+    setMuted(id, on) { const p = pages[indexOf(id)]; if (!p || !!p.muted === !!on) return; p.muted = !!on; changed(false); },
     /** Every page goes: the Browser's editor tab was closed. */
     clear() { if (!pages.length) return; pages = []; active = null; changed(); },
     onChange(fn) { listeners.add(fn); return { dispose: () => listeners.delete(fn) }; },
@@ -285,6 +287,8 @@ export function pageTabMenu(d) {
     { label: 'Copy Address', handler: () => d.copy(d.urlOf(id)), disabled: !/^https?:/i.test(d.urlOf(id) || '') },
     // A pinned tab stays at the left as its mark alone, through a restart, and the two Close Others below leave it.
     { label: page.pinned ? 'Unpin Tab' : 'Pin Tab', handler: () => model.pin(id, !page.pinned), disabled: !!page.private },
+    // Its sound off or on again; the page says how it now is. A page not yet loaded has none to mute.
+    { label: page.muted ? 'Unmute Tab' : 'Mute Tab', handler: () => { Promise.resolve(d.mute(id, !page.muted)).then((now) => model.setMuted(id, !!now), () => {}); }, disabled: !d.mute },
     { separator: true },
     // A page moves among its own kind: a pinned one among the pinned, the others after them.
     { label: 'Move Left', handler: () => model.move(id, at - 1), disabled: at <= (page.pinned ? 0 : model.pinnedCount()) },

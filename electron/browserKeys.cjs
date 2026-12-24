@@ -26,7 +26,7 @@ const FORWARDED_KEYS = new Set([
   'Alt+ArrowLeft', 'Alt+ArrowRight', 'Ctrl+=', 'Ctrl+Shift+=', 'Ctrl+-', 'Ctrl+0',
   'Ctrl+P', 'Ctrl+S', 'Ctrl+U', 'F12', 'Ctrl+Shift+I',
   // A tab by its place in the row: the first eight, and Ctrl+9 for the last.
-  'Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9',
+  'Ctrl+J', 'Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9',
 ]);
 // None of these is an accelerator of the application menu, so leaving one to the page is safe.
 const PAGE_FIRST_KEYS = new Set(['Ctrl+S', 'Ctrl+P', 'Ctrl+U', 'Ctrl+G', 'Ctrl+Shift+G', 'F3', 'Shift+F3', 'Ctrl+Shift+B']);

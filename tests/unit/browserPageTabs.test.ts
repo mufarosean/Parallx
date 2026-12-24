@@ -169,4 +169,19 @@ describe('Browser page list', () => {
     expect(commands.get('browser.goToTab7')!()).toBe(false);
     expect(m.active).toBe('d');
   });
+
+  it('the tab menu offers Mute Tab, then Unmute Tab once the page says it is muted', async () => {
+    const m = createPageModel(memento());
+    m.add({ id: 'a' });
+    const asked: unknown[][] = [];
+    const menu = () => pageTabMenu({ model: m, id: 'a', openTab: () => {}, urlOf: () => '', reload: () => {}, copy: () => {}, close: () => {}, reopen: () => {}, canReopen: () => false, mute: async (id: string, on: boolean) => { asked.push([id, on]); return on; } }) as { label?: string; handler?: () => void }[];
+    menu().find((i) => i.label === 'Mute Tab')!.handler!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual([['a', true]]);
+    expect(m.get('a').muted).toBe(true);
+    menu().find((i) => i.label === 'Unmute Tab')!.handler!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual([['a', true], ['a', false]]);
+    expect(m.get('a').muted).toBe(false);
+  });
 });

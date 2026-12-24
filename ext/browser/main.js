@@ -32,6 +32,7 @@ import { createLayerMenus } from './menu-layer.js';
 import { createPageOverlay } from './overlay.js'; import { createFloatWatch } from './float-watch.js';
 import { clampZoom, createZoomControl, forgetPrivateZoom, forgetSiteZoom, forgetZoom, rememberZoom, storedZoom, zoomSite, zoomStep, setZoomState } from './zoom.js';
 import { pageContextItems } from './page-menu.js';
+import { downloadRowActions, downloadStateWords, registerDownloads } from './downloads.js';
 import { TAB_LIST_CSS, createTabList, noteTabEvent, resetTabList, showIconOnTab } from './tab-list.js'; import { PAGE_TABS_CSS, adoptOldPageTab, adoptOldPageTabs, createBrowserEditor, createPageModel, pageTabMenu, registerPageCommands, PAGE_PLACE_KEYS } from './page-tabs.js'; import { NEWTAB_CSS, buildNewTabView } from './newtab.js'; import { askFullScreen } from './fullscreen.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -381,7 +382,7 @@ function endUnmountedPage(id, page) {
 }
 function onTabMenu(id, at) { // over the page in front, which the menu would otherwise fall behind
   const front = _panes.get(_pages.active); const urlOf = (x) => { const p = _panes.get(x); return p ? p.url : _pendingUrls.get(x) || ''; };
-  void showMenu(at, pageTabMenu({ model: _pages, id, openTab, urlOf, reload: (x) => { const p = _panes.get(x); if (p) p.reload(); }, copy: (t) => navigator.clipboard.writeText(t).catch(() => {}), close: closePage, reopen: reopenClosedTab, canReopen: () => _closedTabs.length > 0 }), front && front.menuOver ? front.menuOver(false, 'Tab') : {});
+  void showMenu(at, pageTabMenu({ model: _pages, id, openTab, urlOf, reload: (x) => { const p = _panes.get(x); if (p) p.reload(); }, copy: (t) => navigator.clipboard.writeText(t).catch(() => {}), close: closePage, mute: (x, on) => V('mute', x, on), reopen: reopenClosedTab, canReopen: () => _closedTabs.length > 0 }), front && front.menuOver ? front.menuOver(false, 'Tab') : {});
 }
 function addStartPage() { const fresh = newTabId(); _pendingUrls.set(fresh, homepage()); _pages.add({ id: fresh, title: INTERNAL_TITLES[homepage()] || 'New Tab' }); }
 /** A Browser page's pane, mounted by the Browser's editor into el. */
@@ -424,7 +425,7 @@ const SHORTCUT_COMMANDS = {
   'Alt+ArrowLeft': 'browser.back', 'Alt+ArrowRight': 'browser.forward', 'Ctrl+=': 'browser.zoomIn', 'Ctrl+Shift+=': 'browser.zoomIn', 'Ctrl+-': 'browser.zoomOut', 'Ctrl+0': 'browser.zoomReset',
   'Alt+D': 'browser.focusAddress', 'F6': 'browser.focusAddress', 'F3': 'browser.findNext', 'Ctrl+G': 'browser.findNext', 'Shift+F3': 'browser.findPrevious', 'Ctrl+Shift+G': 'browser.findPrevious',
   'Ctrl+F5': 'browser.reloadHard', 'Ctrl+Shift+R': 'browser.reloadHard', 'Ctrl+P': 'browser.print', 'Ctrl+S': 'browser.savePage', 'Ctrl+U': 'browser.viewSource',
-  'F12': 'browser.devTools', 'Ctrl+Shift+I': 'browser.devTools', 'Ctrl+Shift+T': 'browser.reopenClosedTab', 'Ctrl+Shift+B': 'browser.toggleBookmarksBar', 'Ctrl+Shift+Delete': 'browser.clearData',
+  'F12': 'browser.devTools', 'Ctrl+Shift+I': 'browser.devTools', 'Ctrl+Shift+T': 'browser.reopenClosedTab', 'Ctrl+J': 'browser.showDownloads', 'Ctrl+Shift+B': 'browser.toggleBookmarksBar', 'Ctrl+Shift+Delete': 'browser.clearData',
   // The workbench's own tab keys, which a page would otherwise swallow (and Ctrl+W would reach the Window menu's Close).
   // In the Browser they act on its page tabs, as in every browser; in an assistant tab, on the editor tabs.
   'Ctrl+W': 'browser.closeTab', 'Ctrl+F4': 'browser.closeTab',
@@ -1784,11 +1785,8 @@ function createSidebar(container) {
     const b = bridge();
     const list = el('div', 'br-list');
     for (const d of rows) {
-      const stateText = d.state === 'completed' ? fmtBytes(d.received) : (d.state === 'progressing' ? `${fmtBytes(d.received)}${d.total ? ` of ${fmtBytes(d.total)}` : ''}` : d.state);
-      const actions = [{ icon: 'external-link', title: 'Show In Folder', handler: () => { if (b) b.showDownload(d.path); } }];
-      if (d.state !== 'progressing' && d.path) actions.push({ icon: 'trash', title: 'Delete File', handler: () => deleteDownload(d) });
-      const row = item(d.filename, stateText, () => { if (b && d.state === 'completed') b.openDownload(d.path); }, 'download', actions);
-      if (d.state === 'progressing' && d.total > 0) { const bar = el('div', 'br-dlbar'); const fill = el('div'); fill.style.width = `${Math.round((d.received / d.total) * 100)}%`; bar.appendChild(fill); row.appendChild(bar); }
+      const row = item(d.filename, downloadStateWords(d, fmtBytes), () => { if (b && d.state === 'completed') b.openDownload(d.path); }, 'download', downloadRowActions(d, { show: (p) => { if (b) b.showDownload(p); }, remove: deleteDownload, control: (p, a) => V('downloadControl', _pages.active, p, a).then(notifySidebar, notifySidebar) }));
+      if ((d.state === 'progressing' || d.state === 'paused') && d.total > 0) { const bar = el('div', 'br-dlbar'); const fill = el('div'); fill.style.width = `${Math.round((d.received / d.total) * 100)}%`; bar.appendChild(fill); row.appendChild(bar); }
       list.appendChild(row);
     }
     body.appendChild(list);
@@ -1872,6 +1870,7 @@ function registerCommands(api, context) {
   reg('browser.closeTab', (id) => { if (typeof id === 'string') { if (!closePage(id)) api.editors.closeEditor(id); } else if (agentInFront()) void api.commands.executeCommand('workbench.action.closeActiveEditor'); else if (_pages.active) closePage(_pages.active); });
   const step = (n, fallback) => { if (agentInFront()) { void api.commands.executeCommand(fallback); return; } const id = _pages.neighbour(n); if (id) showPage(id); };
   reg('browser.nextTab', () => step(1, 'workbench.action.nextEditor')); registerPageCommands(reg, _pages);
+  context.subscriptions.push(registerDownloads(reg, { api, view: (m, ...a) => V(m, _pages.active, ...a), showSidebar: () => api.commands.executeCommand('workbench.view.show', 'browser.sidebar') }));
   reg('browser.previousTab', () => step(-1, 'workbench.action.previousEditor'));
   reg('browser.toggleBookmarksBar', () => setBookmarksBar(!showBookmarksBar()));
   reg('browser.toggleReader', () => withActive((p) => p.toggleReader()));

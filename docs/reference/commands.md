@@ -57,6 +57,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `browser.reopenClosedTab` | Reopen Closed Tab | browser | Browser |  |  |
 | `browser.savePage` | Save Page As… | browser | Browser |  |  |
 | `browser.sendToChat` | Send Page To Chat | browser | Browser |  |  |
+| `browser.showDownloads` | Show Downloads | browser | Browser |  |  |
 | `browser.toggleBookmarksBar` | Show or Hide Bookmarks Bar | browser | Browser |  |  |
 | `browser.toggleReader` | Reader Mode | browser | Browser |  |  |
 | `browser.viewSource` | View Page Source | browser | Browser |  |  |

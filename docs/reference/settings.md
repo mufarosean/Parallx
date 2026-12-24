@@ -6,6 +6,7 @@ The settings tools declare in their manifests, with the tool that owns each. Set
 
 | Key | Type | Default | Owner | Group | Description |
 |---|---|---|---|---|---|
+| `browser.askWhereToSave` | boolean | false | browser | Browser | Ask where to save each download. Off: downloads go to the downloads folder; Save As always asks. |
 | `browser.blockAnnoyances` | boolean | true | browser | Browser | Also hide cookie consent banners, newsletter and social overlays and other annoyances (EasyList Cookie and the uBlock annoyance lists). Off: ads and trackers only, which is what Brave ships by default. |
 | `browser.clearOnExit` | boolean | false | browser | Browser | Clear the browser's cookies, cache and site storage when Parallx closes. History and bookmarks stay. |
 | `browser.fullScreen` | ask \\| pip \\| separate \\| pane \\| window \\| screen | "ask" | browser | Browser | When a page goes full screen (a video's full screen button), where it goes. Ask shows a menu over the page each time. |
