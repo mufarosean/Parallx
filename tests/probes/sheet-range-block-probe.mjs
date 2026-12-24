@@ -202,6 +202,14 @@ try {
   await sleep(1500);
   const keptValue = pagesHolding('parallx.worksheet.value');
   check('4.8 the page keeps the file, the sheet and the cell, never the number', keptValue.length === 1 && keptValue[0].content.includes('"cell":"E7"') && !keptValue[0].content.includes('9,017.30') && !keptValue[0].content.includes('9017.3'), keptValue.map((p) => p.content.slice(0, 400)));
+  // Undo and redo across the piece: it goes and comes back whole, and no question is asked again.
+  const asked = () => page.evaluate(() => Array.from(document.querySelectorAll('.parallx-modal-box input, .parallx-quickpick input, .parallx-quickpick-row')).some((n) => n.getClientRects().length));
+  let askedOnUndo = false;
+  for (let i = 0; i < 8; i++) { await page.keyboard.press('Control+z'); await sleep(250); askedOnUndo = askedOnUndo || await asked(); }
+  const undone = { piece: await inline(), text: await page.evaluate(() => (Array.from(document.querySelectorAll('.canvas-tiptap-editor')).find((n) => n.getClientRects().length)?.textContent || '').trim()) };
+  for (let i = 0; i < 8; i++) { await page.keyboard.press('Control+Shift+z'); await sleep(250); askedOnUndo = askedOnUndo || await asked(); }
+  const redone = await until(async () => { const v = await inline(); return v && v.value === '9,017.30' ? v : null; }, 6000);
+  check('4.8b undone all the way and redone: the piece goes and comes back whole with its value, the typing can be undone, and nothing is asked again', !askedOnUndo && !undone.piece && undone.text === '' && !!redone && /^The quarter came to\s*9,017.30\s*Budget!E7\s*in all\.$/.test(redone.line), { askedOnUndo, undone, redone });
   const cheaper = dearer.map((r) => (r[0] === 'Rent' ? ['Housing', 1000, 1000, 1000] : r));
   await fs.writeFile(sheetPath, `${JSON.stringify(workbook(cheaper))}\n`);
   const followedValue = await until(async () => { const v = await inline(); return v && v.value === '7,517.30' ? v : null; }, 12000);

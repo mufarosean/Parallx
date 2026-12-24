@@ -319,13 +319,16 @@ export function sheetRangeData(api: ParallxApiLike): SheetRangeData & SheetValue
     ((await api.workspace?.listFiles?.()) ?? []).filter((f) => f.name.toLowerCase().endsWith(SHEET_FILE_EXTENSION)).map((f) => ({ uri: f.uri, path: f.relativePath, name: f.name }));
   // A file is found by reading the folders, which is not done on every look: the place it was found at is kept until it is gone from there.
   const found = new Map<string, string>();
+  const missed = new Map<string, number>();
   const uriOf = async (path: string): Promise<string | undefined> => {
     const fs = api.workspace?.fs;
     const known = found.get(path);
     if (known && (await fs?.exists(known).catch(() => false))) return known;
     found.delete(path);
+    // A file that was not there is looked for again only after a while: finding it reads every folder.
+    if (Date.now() - (missed.get(path) ?? 0) < 4_000) return undefined;
     const uri = (await sheets()).find((f) => f.path === path)?.uri;
-    if (uri) found.set(path, uri);
+    if (uri) { found.set(path, uri); missed.delete(path); } else missed.set(path, Date.now());
     return uri;
   };
   return {

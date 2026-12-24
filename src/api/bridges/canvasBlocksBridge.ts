@@ -387,7 +387,10 @@ export function createCanvasApi(bridge: CanvasBlocksBridge, databases: CanvasDat
     registerRowSection: (registration: CanvasRowSectionRegistration) => bridge.rowSections.registerRowSection(registration),
     registerBlock: (registration: CanvasBlockRegistration) => bridge.registerBlock(registration),
     registerCoverSource: (source: CanvasCoverSource) => bridge.registerCoverSource(source),
-    registerInline: (registration: CanvasInlineRegistration) => bridge.inlines.registerInline(registration),
+    registerInline: (registration: CanvasInlineRegistration) => {
+      if (getContributedBlock(registration?.typeId)) throw new Error(`[api.canvas] "${registration.typeId}" is already a block: an inline piece needs a typeId of its own.`);
+      return bridge.inlines.registerInline(registration);
+    },
     blocks: Object.freeze({
       find: (typeId?: string) => bridge.findPlaced(typeId),
       update: (pageId: string, blockId: string, patch: Record<string, unknown>) => bridge.updatePlaced(pageId, blockId, patch),

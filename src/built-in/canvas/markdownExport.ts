@@ -115,7 +115,8 @@ let _private = true;
 
 /** JSON that is safe inside an HTML comment (no `--`, so no `-->`). */
 export function commentJson(value: unknown): string {
-  return JSON.stringify(value).replace(/--/g, '-\\u002d');
+  // A bar would end a table's cell and lose what is carried: written as its escape, it reads back the same.
+  return JSON.stringify(value).replace(/--/g, '-\\u002d').replace(/\|/g, '\\u007c');
 }
 
 function carry(kind: string, value: unknown): string {

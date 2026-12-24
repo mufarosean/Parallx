@@ -38,7 +38,7 @@ import {
   type InsertActionBaseContext as _InsertActionBaseContext,
 } from '../config/blockRegistry.js';
 import { getSlashContributions as getContributedBlocks, getSlashContribution as getContributedBlock } from '../../../api/bridges/canvasBlocksBridge.js';
-import { toolBlockContent } from '../extensions/toolBlockNode.js';
+import { toolBlockContent, insertInlineContribution } from '../extensions/toolBlockNode.js';
 
 /** / menu ids of blocks other tools bring: `tool:<typeId>`. */
 const TOOL_SLASH_PREFIX = 'tool:';
@@ -783,7 +783,7 @@ export class CanvasMenuRegistry {
     if (blockId.startsWith(TOOL_SLASH_PREFIX)) {
       const c = getContributedBlock(blockId.slice(TOOL_SLASH_PREFIX.length));
       if (!c) return;
-      editor.chain().insertContentAt(range, toolBlockContent(c)).focus().run();
+      if (!(await insertInlineContribution(editor, range, c))) editor.chain().insertContentAt(range, toolBlockContent(c)).focus().run();
       _moveCaretPastInsertedBlock(editor);
       return;
     }

@@ -6,7 +6,9 @@
 import { describe, it, expect } from 'vitest';
 import { CanvasInlinesBridge, getContributedInline, getContributedInlines, onDidChangeContributedInlines, toolInlineReadable, type CanvasInlineRegistration } from '../../src/api/bridges/canvasInlinesBridge';
 import { getSlashContribution, getSlashContributions } from '../../src/api/bridges/canvasBlocksBridge';
-import { toolBlockContent } from '../../src/built-in/canvas/extensions/toolBlockNode';
+import { toolBlockContent, insertInlineContribution } from '../../src/built-in/canvas/extensions/toolBlockNode';
+import { commentJson } from '../../src/built-in/canvas/markdownExport';
+import { createCanvasApi, CanvasBlocksBridge } from '../../src/api/bridges/canvasBlocksBridge';
 import { readableToolInline, missingInlineNote } from '../../src/built-in/canvas/extensions/toolInlineNode';
 
 const reg = (more: Partial<CanvasInlineRegistration> = {}): CanvasInlineRegistration => ({
@@ -66,5 +68,45 @@ describe('a tool\'s inline pieces', () => {
     other.registerInline(reg({ readable: () => { throw new Error('no'); } }));
     expect(readableToolInline(attrs)).toBe('[Sheet Value]');
     other.dispose();
+  });
+
+  /** An editor that records what is done to it, as the / menu's insert uses one. */
+  const fakeEditor = () => {
+    const done: unknown[][] = [];
+    const chain = () => { const c: any = { deleteRange: (r: unknown) => { done.push(['deleteRange', r]); return c; }, focus: () => { done.push(['focus']); return c; }, insertContent: (n: unknown) => { done.push(['insertContent', n]); return c; }, run: () => true }; return c; };
+    return { done, editor: { chain, isDestroyed: false, commands: { focus: () => { done.push(['focus']); } } } };
+  };
+
+  it('put in from the / menu: the query goes, he is asked first, and the piece goes in whole, once; nothing chosen puts nothing in', async () => {
+    const bridge = new CanvasInlinesBridge('acme.sheets', 'Acme Sheets');
+    let answer: Record<string, unknown> | undefined = { cell: 'E7' };
+    bridge.registerInline(reg({ pick: async () => answer }));
+    const c = getSlashContribution('acme.sheets.value')!;
+    const a = fakeEditor();
+    expect(await insertInlineContribution(a.editor, { from: 5, to: 17 }, c)).toBe(true);
+    expect(a.done).toEqual([['deleteRange', { from: 5, to: 17 }], ['focus'], ['insertContent', { type: 'toolInline', attrs: { inlineType: 'acme.sheets.value', config: { cell: 'E7' }, from: 'Acme Sheets' } }]]);
+    answer = undefined;
+    const b = fakeEditor();
+    expect(await insertInlineContribution(b.editor, { from: 5, to: 17 }, c)).toBe(true);
+    expect(b.done).toEqual([['deleteRange', { from: 5, to: 17 }], ['focus']]);
+    // A block is not this function's: the menu puts it in as before.
+    expect(await insertInlineContribution(fakeEditor().editor, { from: 1, to: 2 }, { ownerName: 'Acme', registration: { typeId: 'acme.block', label: 'B', description: 'd', icon: 'grid' } })).toBe(false);
+    bridge.dispose();
+  });
+
+  it('may not share a typeId with a block of the tool', () => {
+    const subs: { dispose(): void }[] = [];
+    const blocks = new CanvasBlocksBridge('acme.sheets', 'Acme Sheets', subs as never);
+    const api = createCanvasApi(blocks, {} as never);
+    api.registerBlock({ typeId: 'acme.sheets.value', label: 'Value', description: 'd', icon: 'grid', defaultConfig: {}, render: () => {} });
+    expect(() => api.registerInline(reg())).toThrow(/already a block/);
+    blocks.dispose();
+  });
+
+  it('is carried through a table cell of exported markdown: a bar in its settings is written as its escape and reads back the same', () => {
+    const node = { type: 'toolInline', attrs: { inlineType: 'acme.sheets.value', config: { sheet: 'A|B', cell: 'E7' }, from: 'Acme Sheets' } };
+    const written = commentJson(node);
+    expect(written).not.toContain('|');
+    expect(JSON.parse(written)).toEqual(node);
   });
 });

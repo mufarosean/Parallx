@@ -18,6 +18,7 @@ import {
   type CanvasBlockAction, type CanvasBlockHandle, type ContributedCanvasBlock, type SlashContribution,
 } from '../../../api/bridges/canvasBlocksBridge.js';
 import { toolBlockReadable } from '../../../api/bridges/toolBlockReading.js';
+import { getContributedInline } from '../../../api/bridges/canvasInlinesBridge.js';
 import './toolBlock.css';
 import { createSizeEdge } from '../../../ui/sizeEdge.js';
 import { registerKeyboardResize } from '../../../ui/keyboardResize.js';
@@ -61,10 +62,25 @@ export function readableToolBlock(attrs: { blockType?: unknown; config?: unknown
   return `[Block from ${String(attrs.from || 'a tool that is turned off')}]`;
 }
 
-/** The node a contributed block is inserted as; a piece that goes inside a line (`inline`) as its own node, with no settings yet: it asks for them as it is drawn (toolInlineNode.ts). */
-export function toolBlockContent(c: SlashContribution): { type: string; attrs: Record<string, unknown> } {
-  if (c.inline) return { type: 'toolInline', attrs: { inlineType: c.registration.typeId, config: {}, from: c.ownerName } };
+/** The node a contributed block is inserted as. A piece that goes inside a line (`inline`) is its own node (toolInlineNode.ts), put in by insertInlineContribution once he has said what it shows. */
+export function toolBlockContent(c: SlashContribution, config: Record<string, unknown> = {}): { type: string; attrs: Record<string, unknown> } {
+  if (c.inline) return { type: 'toolInline', attrs: { inlineType: c.registration.typeId, config, from: c.ownerName } };
   return { type: TOOL_BLOCK, attrs: { blockType: c.registration.typeId, config: { ...c.registration.defaultConfig }, from: c.ownerName } };
+}
+
+/**
+ * Put a tool's inline piece in at `range` (the "/query" he typed): the
+ * query goes, he is asked what the piece shows (the tool's `pick`), and the
+ * piece is put in where the caret is, whole, as one step he can undo.
+ * Nothing chosen puts nothing in. False when `c` is not an inline piece.
+ */
+export async function insertInlineContribution(editor: any, range: { from: number; to: number }, c: SlashContribution): Promise<boolean> {
+  if (!c.inline) return false;
+  editor.chain().deleteRange(range).run();
+  const picked = await getContributedInline(c.registration.typeId)?.registration.pick().catch((err: unknown) => { console.error('[Canvas] an inline piece could not ask:', err); return undefined; });
+  if (picked && Object.keys(picked).length && !editor.isDestroyed) editor.chain().focus().insertContent(toolBlockContent(c, picked)).run();
+  else if (!editor.isDestroyed) editor.commands.focus();
+  return true;
 }
 
 // A page locked or unlocked while open changes the editor's editable prop with no 'update' event (pageChrome),

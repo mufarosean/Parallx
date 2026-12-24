@@ -6,9 +6,9 @@
 // piece is this one node, inside the text, holding which piece it is, its
 // settings and the tool's name. The tool draws it.
 //
-// Put in from the / menu, a piece has no settings yet: it asks him for them
-// (the tool's `pick`) as it is first drawn, and is taken out again when he
-// chooses nothing. A tool turned off takes its pieces out of the / menu;
+// Put in from the / menu, he is asked what the piece shows (the tool's
+// `pick`) first, and it is put in whole, as one step (toolBlockNode.ts,
+// insertInlineContribution); nothing chosen puts nothing in. A tool turned off takes its pieces out of the / menu;
 // pieces already in pages keep their settings, say which tool they need, and
 // come back as they were when it is turned on again.
 
@@ -90,27 +90,24 @@ export const ToolInline = Node.create({
         if (pos === null || gone) return;
         editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, config: { ...(current.attrs.config ?? {}), ...patch } }));
       };
-      const remove = (): void => {
-        const pos = position();
-        if (pos === null || gone) return;
-        editor.view.dispatch(editor.state.tr.delete(pos, pos + current.nodeSize));
-      };
       const unmount = (): void => {
         if (!mounted) return;
         try { mounted.handle?.dispose?.(); } catch (err) { console.error('[Canvas] an inline piece failed to close:', err); }
         mounted = null;
       };
 
-      /** Just put in from the / menu: ask what it shows; nothing chosen takes it out again. */
-      const ask = async (entry: ContributedCanvasInline): Promise<void> => {
-        if (asking) return;
+      /** A piece with no settings (one left unfinished): a double-click asks what it shows. Never asked unbidden: redoing or undoing a step must not open a question. */
+      const ask = async (): Promise<void> => {
+        const entry = getContributedInline(String(current.attrs.inlineType ?? ''));
+        if (asking || !entry || !editor.isEditable || Object.keys((current.attrs.config ?? {}) as object).length) return;
         asking = true;
         let picked: Record<string, unknown> | undefined;
         try { picked = await entry.registration.pick(); } catch (err) { console.error('[Canvas] an inline piece could not ask:', err); }
         asking = false;
-        if (gone) return;
-        if (picked && Object.keys(picked).length) { setConfig(picked); editor.commands.focus(); } else remove();
+        if (!gone && picked && Object.keys(picked).length) setConfig(picked);
       };
+      dom.addEventListener('dblclick', () => void ask());
+      let drawnConfig = '';
 
       const draw = (): void => {
         const entry = getContributedInline(String(current.attrs.inlineType ?? ''));
@@ -129,12 +126,18 @@ export const ToolInline = Node.create({
         if (!Object.keys(config).length) {
           unmount();
           dom.replaceChildren();
-          dom.textContent = '…';
-          // Only one he has just put in asks: a page opened with an unfinished piece waits for him.
-          if (editor.isEditable && editor.isFocused) void ask(entry);
+          dom.classList.add('canvas-toolinline--off');
+          dom.title = `Double-click to choose what this ${entry.registration.label} shows.`;
+          dom.textContent = entry.registration.label;
           return;
         }
-        if (mounted && mounted.entry === entry) { try { mounted.handle?.update?.(config); } catch (err) { console.error('[Canvas] an inline piece failed to update:', err); } return; }
+        const key = JSON.stringify(config);
+        if (mounted && mounted.entry === entry) {
+          // Drawn again for something else (the line around it changed): the tool is told only of new settings.
+          if (key !== drawnConfig) { drawnConfig = key; try { mounted.handle?.update?.(config); } catch (err) { console.error('[Canvas] an inline piece failed to update:', err); } }
+          return;
+        }
+        drawnConfig = key;
         unmount();
         dom.replaceChildren();
         const host = createBlock(dom, 'span', { className: 'canvas-toolinline__body' });
