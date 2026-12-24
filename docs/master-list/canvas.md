@@ -33,3 +33,12 @@ describe them in words), Craft, Obsidian.
 - The + menu already matches the app's menus; Manage Templates… would
   move into the template list.
 Waiting on his two letters (`canvas-start`, `canvas-empty`).
+
+**His words on the drawings, 2026-12-24:** "your mockups do not match
+what the app currently looks like". They were drawn in the mock-up kit's
+own window (an icon strip at the left, its own tab row), which is not the
+app. Redrawn the same day inside the real app, hidden: each option put
+into the page's own DOM with the app's classes and tokens and
+photographed (`docs/mockups/canvas-new-page/`, the same link). The
+`mockups` skill now says so, with a helper (`tests/probes/mockup-app.mjs`).
+Dark only; the light theme was not photographed.

@@ -236,7 +236,7 @@ kbd.k { font: 10.5px var(--mono); border: 1px solid var(--b30); border-radius: 4
   <header class="stack">
     <span class="kicker">Parallx · mock-ups · 24 December 2026</span>
     <h1>Canvas: starting a new page</h1>
-    <p class="lede">You said on 1 Dec that what shows when you create a page looks out of date, and on 24 Dec that you meant the template dialog, the + menu and the sidebar's first state. Two choices below. The small + menu already matches the app's other menus, so it only loses a row.</p>
+    <p class="lede">You said on 1 Dec that what shows when you create a page looks out of date, and on 24 Dec that you meant the template dialog, the + menu and the sidebar's first state. Two choices below. Each picture is the app itself, hidden, with the option put into it: the frame, fonts and colours are the app's own. The small + menu already matches the app's other menus, so it only loses a row.</p>
   </header>
 
   <section class="decision" id="d1">
@@ -322,31 +322,28 @@ const row = (icon, text, cls = '', count = '') => `<div class="row ${cls}">${ic(
 
 
 
-const sideFull = (on = 0) => `<div class="side-h"><span>Pages</span><span style="display:flex;gap:6px;color:var(--muted)">${ic('plus', 13)}${ic('chevron-down', 12)}</span></div>${row('file-text', 'Exam 7 notes', on === 0 ? '' : '')}${row('file-text', 'Mack (1994)', 'i1')}${row('file-text', 'Venter (1998)', 'i1')}${row('database', 'Reading list')}${row('file', 'Untitled', 'on')}`;
-const paper = (title, lines) => `<div class="paper"><b>${title}</b>${lines.map((w) => `<i style="width:${w}%"></i>`).join('')}</div>`;
-const T = [['calendar-days', 'Daily Note', 'A dated page with three sections', [70, 0, 90, 60, 0, 85, 40]], ['users', 'Meeting Notes', 'Attendees, agenda, decisions, actions', [50, 80, 0, 90, 75, 0, 60]], ['graduation-cap', 'Quiz', 'Questions with room to answer', [85, 30, 0, 80, 30, 0, 75]], ['target', 'Project Brief', 'Goal, scope, deliverables, timeline', [60, 90, 0, 45, 80, 70, 0]]];
-const list = (on) => `<div class="tl"><div class="l ${on === -1 ? 'on' : ''}">${ic('file', 14)}<b>Blank Page</b><small>Nothing on it</small></div>${T.map((t, i) => `<div class="l ${i === on ? 'on' : ''}">${ic(t[0], 14)}<b>${t[1]}</b><small>${t[2]}</small></div>`).join('')}<div class="grp">Yours</div><div class="l">${ic('book-template', 14)}<b>Paper Summary</b><small>Saved from Mack (1994)</small></div></div>`;
+const pic = (n) => `<img src="${n}.png" alt="The option ${n}, in the app" style="width:100%;display:block;border-radius:10px;border:1px solid var(--b25);box-shadow:var(--shadow)">`;
 put('m1', [
   { tag: '1A', name: 'In the page itself: it opens at once, and offers its starts at the bottom', pick: true,
-    mock: win({ act: 1, h: 380, side: sideFull(), tabs: [['file', 'Untitled']], pane: `<div class="np"><h4>Untitled</h4><div class="ph">Write, or press / for blocks</div><div class="starts"><span class="lab">Start with</span><div class="set">${T.map((t) => `<span class="btn">${ic(t[0], 13)}${t[1]}</span>`).join('')}<span class="btn">${ic('book-template', 13)}Paper Summary</span><span class="btn ghost">${ic('ellipsis', 13)}All Templates…</span></div></div></div>` }),
+    mock: pic('1A'),
     get: 'The + makes a page and you are in it. Its starts are a row of buttons at the bottom, gone as soon as you type. All Templates… opens the list (1B) when you have many.',
     cost: 'From Template… in the + menu now makes the page first and shows the same row. Rests on Notion: "select any of the options at the bottom of the page to get started".' },
   { tag: '1B', name: 'A dialog still, as a list with the template shown beside it',
-    mock: win({ act: 1, h: 450, side: sideFull(), tabs: [['file-text', 'Exam 7 notes']], pane: `<div class="dim"><div class="dlg" style="width:620px"><h5>New Page</h5><div class="find">${ic('search', 13)}<span>Find a template</span></div><div style="display:grid;grid-template-columns:1fr 190px;gap:16px"><div>${list(1)}</div><div class="paper" style="height:236px"><b>Meeting Notes</b><i style="width:45%"></i><i style="width:0"></i><b style="font-size:8px">Attendees</b><i style="width:70%"></i><b style="font-size:8px">Agenda</b><i style="width:90%"></i><i style="width:65%"></i><b style="font-size:8px">Decisions</b><i style="width:80%"></i><b style="font-size:8px">Actions</b><i style="width:55%"></i></div></div><div class="foot"><span class="btn ghost">${ic('settings', 13)}Manage Templates…</span><span class="grow" style="flex:1"></span><span class="btn">Cancel</span><span class="btn pri">Create Page</span></div></div></div>` }),
+    mock: pic('1B'),
     get: 'One list in the app\'s own rows, Blank Page first, yours under "Yours". Arrow keys move, the paper at the right shows what the page will hold, Enter creates.',
     cost: 'Still a dialog between you and the page. Rests on Notion\'s gallery ("View template" before "Start with this template") and on Home\'s paper pictures.' },
   { tag: '1C', name: 'A dialog still, as papers: each template a small picture of itself',
-    mock: win({ act: 1, h: 380, side: sideFull(), tabs: [['file-text', 'Exam 7 notes']], pane: `<div class="dim"><div class="dlg" style="width:640px"><h5>New Page</h5><div class="pgrid">${T.map((t, i) => `<div class="pcard ${i === 0 ? 'on' : ''}">${paper(t[1], t[3])}<span>${t[1]}</span><small>${t[2]}</small></div>`).join('')}</div><div class="foot"><span class="btn ghost">${ic('file', 13)}Blank Page</span><span class="btn ghost">${ic('settings', 13)}Manage Templates…</span><span class="grow" style="flex:1"></span><span class="btn">Cancel</span></div></div></div>` }),
+    mock: pic('1C'),
     get: 'The same four as today, each drawn as the page it makes, in the paper Home uses for its pictures. A click creates.',
     cost: 'Closest to today, so the smallest change. With ten templates of your own it becomes a wall of papers; a list scales better. Judgment, no product read does it this way.' },
 ]);
 put('m2', [
   { tag: '2A', name: 'One line and one button', pick: true,
-    mock: win({ act: 1, h: 250, side: `<div class="side-h"><span>Pages</span><span style="display:flex;gap:6px;color:var(--muted)">${ic('plus', 13)}${ic('chevron-down', 12)}</span></div><div class="empty"><b>No pages yet</b><span>A page holds text, lists, tables and pictures.</span><span class="btn pri" style="align-self:flex-start">${ic('plus', 13)}New Page</span></div>`, tabs: [['house', 'Home']], pane: `<div class="np"><h4 class="set">Good evening</h4><div class="ph">Thursday 24 December</div></div>` }),
+    mock: pic('2A'),
     get: 'A title in the app\'s serif, one sentence, one button. With 1A the new page itself offers the templates, so the sidebar need not.',
     cost: 'The three keyboard hints leave the sidebar; they stay under Ctrl+/. Judgment: no page read says what an empty sidebar should hold.' },
   { tag: '2B', name: 'The starter pages, listed where pages will be',
-    mock: win({ act: 1, h: 270, side: `<div class="side-h"><span>Pages</span><span style="display:flex;gap:6px;color:var(--muted)">${ic('plus', 13)}${ic('chevron-down', 12)}</span></div><div class="side-l">Start with</div>${row('file', 'Blank Page')}${T.map((t) => row(t[0], t[1])).join('')}<div class="side-l" style="padding-top:12px">Pages you make appear here.</div>`, tabs: [['house', 'Home']], pane: `<div class="np"><h4 class="set">Good evening</h4><div class="ph">Thursday 24 December</div></div>` }),
+    mock: pic('2B'),
     get: 'The sidebar is never empty: five rows that each make a page, in the place its pages will be.',
     cost: 'The rows go once you have a page, so the sidebar changes shape after the first one. Rests on Notion: "you\'ll see a collection of templates in your sidebar".' },
 ]);

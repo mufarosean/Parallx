@@ -13,6 +13,7 @@ A surface is drawn before it is built, as a page of choices. Each choice shows i
 
 ## Drawing
 
+- A surface the app already has is drawn in the app itself, never in a look-alike frame (his words, 2026-12-24, of drawings made in the kit's window: "your mockups do not match what the app currently looks like"). Boot the built app hidden with `tests/probes/mockup-app.mjs`, put each option into the page's own DOM with the app's classes and `--px-*` tokens, and photograph it; the page of choices shows those pictures. The kit's `win()` frame is only for a surface that does not exist yet, and the page then says so.
 - Start from [mockup-kit.html](mockup-kit.html): the tokens from `src/theme/px-tokens.css` for both modes, the window frame (title bar, activity bar, sidebar, tabs, pane), kit-like controls (`.btn`, `.ib`, `.chip`, `.seg`, `.pill`), a spreadsheet grid, a page, lists, and the builders `win()`, `grid()`, `row()`, `opt()`, `put()`.
 - Icons come from the app's registry: `node .claude/skills/mockups/icons.mjs <names…>` prints the object to paste in place of `__ICONS__`.
 - One job per screen, in the Studio look he picked (2026-11-25: air, 15 px reading text, Newsreader titles, colour only where it means something). His words on 2026-12-01, of a page that filled every edge: "you flood the pages with an insane amount of information." A screen shows what its job needs; totals, alternatives and what comes next sit one click away, and the page says so in a line. Captions are a sentence, not a paragraph.
