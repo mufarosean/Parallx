@@ -101,16 +101,17 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h2>Now</h2>
       <div class="now-card">
         <div class="row"><h3>Canvas: a better new-page menu</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: a cleaner look only. It starts with drawings for you to pick from, so nothing is built until you have chosen. Move another item to the top of the queue and Claude takes that instead.</p>
+        <p class="note">You get: a cleaner look only. It waits on you first: which menu you meant, then drawings to pick from. Until then Claude takes the next item, the rest of Study XP. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>Read how the best page tools lay out a new-page menu, and draw two or three versions in the app's own look</span><span class="time">about 40 min</span></div>
+          <div class="step"><span class="dot next"></span><span>Which menu you meant: two screenshots sent, your answer above</span><span class="time">yours</span></div>
+          <div class="step"><span class="dot"></span><span>Read how the best page tools do it, and draw two or three versions in the app's own look</span><span class="time">about 40 min</span></div>
           <div class="step"><span class="dot"></span><span>Your pick</span><span class="time">yours</span></div>
           <div class="step"><span class="dot"></span><span>Build the one you picked</span><span class="time">about 40 min</span></div>
         </div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Three questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -211,6 +212,11 @@ const QUEUE = [
   { id: 'study-xp-rest', t: 'Study XP, the rest: Worksheets\' own level folded into it, XP for discussions', time: '3 to 4 h', note: 'You get: one level instead of two. The first piece is built: the level shows on Study\'s Home.' },
 ];
 const DECISIONS = [
+  { id: 'canvas-which-menu', t: 'Canvas: which new-page menu did you mean?', why: 'On 1 Dec you said the menu that shows when you create a new canvas page looks out of date. Two things can show, and Claude sent you a screenshot of each on 24 Dec. A is the dialog "Start from a template": four cards (Daily note, Meeting notes, Quiz, Project brief) with plain headings and its own card style. B is the small menu under the + in the Pages sidebar (Blank Page, Database, Mini-App Page, From Template…), which already looks like the app\'s other menus. The same sidebar\'s first state ("Start your knowledge base") is in both screenshots. Drawings come next, of whichever you name.', opts: [
+    ['dialog', 'A: the "Start from a template" dialog', true],
+    ['menu', 'B: the small menu under the +', false],
+    ['both', 'Both, and the sidebar\'s first state too', false],
+  ] },
   { id: 'browser-new-window', t: 'Browser: should a link be able to open in a window of its own?', why: 'The Browser now passes 142 of its 145 checks against a normal browser. The three left are all one thing: Open Link in New Window, Open Link in Private Window, and Shift+click. Parallx is one window. A page can already leave it for a window of its own when a video goes full screen (Separate Window), so a link opened that way is possible: a bare window holding one page, with no tabs of its own. If you never want it, the three checks are changed to say so and the Browser is at 145 of 145.', opts: [
     ['never', 'Never: Parallx stays one window', true],
     ['build', 'Build it: a link can open in a window of its own', false],
