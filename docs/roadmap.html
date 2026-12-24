@@ -85,14 +85,14 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 24 Dec 2026: a Browser tab can be pinned; next is the Browser's missing standard features. Practice and Study XP wait on your answers below</p>
+    <p class="stamp">Updated 24 Dec 2026: the Browser goes to a tab by Ctrl+1 to 9 and opens middle-clicked links behind; downloads you can pause and a mute for tabs are next. Five questions wait below</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>377 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>734 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>354 K</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>183 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Session so far</span><b>410 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>776 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>374 K</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>210 M</b><span class="meta">tokens, billed at a fraction</span></div>
     <div><span class="meta">Leaks found</span><b>1</b><span class="meta">the probe runner's report of the six failing checks ran over its budget; they pass now, so it prints a line each</span></div>
   </div>
 
@@ -101,15 +101,16 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h2>Now</h2>
       <div class="now-card">
         <div class="row"><h3>Browser: the standard features still missing</h3><span class="chip now">up next</span></div>
-        <p class="note">You get: 21 small things a normal browser does that this one does not yet. Move another item to the top of the queue and Claude takes that instead.</p>
+        <p class="note">You get: the small things a normal browser does that this one does not yet. 131 of the 145 checks pass now; 8 are left to build, 2 wait on your answer about passwords, 3 are about second windows, which Parallx does not have. Move another item to the top of the queue and Claude takes that instead.</p>
         <div class="steps">
-          <div class="step"><span class="dot next"></span><span>The list read against the Browser as it is now; what is already there struck off</span><span class="time">about 20 min</span></div>
-          <div class="step"><span class="dot"></span><span>Build them, smallest first</span><span class="time">3 to 4 h</span></div>
+          <div class="step"><span class="dot done"></span><span>The list read against the Browser as it is now: 20 of the 35 failures were the check looking for the old tabs. Done, 25 min</span><span class="time">about 20 min</span></div>
+          <div class="step"><span class="dot done"></span><span>Ctrl+1 to Ctrl+9 for tabs; a middle click or Ctrl+click opens a link behind. Done, 35 min</span><span class="time">about 45 min</span></div>
+          <div class="step"><span class="dot next"></span><span>Downloads you can pause, resume, cancel and try again; Ctrl+J shows them; a setting to ask where to save; mute a tab</span><span class="time">2 to 3 h</span></div>
         </div>
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Four questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Five questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -166,6 +167,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
         <li class="item"><h3>AI memory that never fills up</h3><p class="note">At the cap nothing is refused or dropped: the least-used lessons move, word for word, to an archive the AI can still search and open, and it can put one back. Found on the way and fixed: the AI's memory search had never worked. 19 checks in the hidden app; took 30 min against the 1 to 1.5 h guessed. Not proved here: your model choosing the right lesson.</p></li>
+        <li class="item"><h3>Browser: tabs by number, and links opened behind</h3><p class="note">Ctrl+1 to Ctrl+8 go to that tab and Ctrl+9 to the last, also while a page has the keyboard. A middle click or Ctrl+click on a link opens it in a tab behind the one you are reading. The Browser's big check was first brought up to the one-tab Browser: 131 of 145 pass. Took 1 h.</p></li>
         <li class="item"><h3>Browser: pin a tab</h3><p class="note">Right-click a tab and choose Pin Tab: it goes to the left as its icon alone, stays there after a restart, and Close Other Tabs leaves it. Unpin Tab gives it back its words and its Close. 8 checks in the hidden app; took 40 min against the 1 to 1.5 h guessed. Built on how Chrome, Edge and Firefox do it, from knowledge: their help pages cannot be read from the cloud.</p></li>
         <li class="item"><h3>A time limit on any quiz</h3><p class="note">New Quiz has a Time limit field. The quiz's bar counts it down and says Time when it runs out; it stops nothing, and it is still there after a restart. Until now only a Campaign exam block had a clock. 7 checks in the hidden app; took 35 min. The rest of Practice waits on your pick above.</p></li>
         <li class="item"><h3>The check of the sidebar's lists passes again</h3><p class="note">All ten failures were the check's own: the lists had moved on by pieces you agreed (one shared mark for where you are, Study's list without Progress, the app's own date words) and the check had not. Nothing changed in the app. 30 checks; took 25 min against the 1 to 2 h guessed.</p></li>
@@ -202,6 +204,11 @@ const QUEUE = [
   { id: 'study-xp', t: 'Study XP, with Worksheets feeding it', time: '3 to 4 h', note: 'Waits on you: what earns XP and how much (above). You said in November that XP needs its own discussion.' },
 ];
 const DECISIONS = [
+  { id: 'browser-passwords', t: 'Should the Browser offer to save passwords and fill them in?', why: 'Every browser does, and it is the one standard feature left that is yours to decide: it means Parallx keeping your sign-ins on this computer. They would be kept encrypted with the key Windows holds for your account, never sent anywhere, and never shown to the AI. If you use a password manager already, this adds nothing.', opts: [
+    ['no', 'No: I use a password manager, or would rather type them', true],
+    ['yes', 'Yes: offer to save after a sign-in, fill on the next visit, with a list where I can delete them', false],
+    ['fill-only', 'Only for sites I add by hand: never offer on its own', false],
+  ] },
   { id: 'study-xp-rules', t: 'What earns XP in Study, and how much?', why: 'In November you said XP is valuable and needs its own discussion; this is that discussion, as a proposal to accept or change. Agreed then: XP is for learning across tools and shown in Study; a question turned from wrong to right, a card kept, a problem worked and a day at your floor or more all earn it; rest days never break a streak; Cash Out stays. Set aside then: leaderboards, badges for time, strict daily streaks. Worksheets today gives 10 a problem, with bonuses for an Easy rating and a full day, and 300 XP a level. Write other numbers in the note if you want them.', opts: [
     ['keep-scale', 'Keep Worksheets\' scale and extend it: 10 a problem worked, 10 a question turned from wrong to right, 2 a card kept, 25 for a day at your floor or more; 300 a level', true],
     ['by-minutes', 'By time at the desk instead: 1 XP a counted minute of study in any tool, plus the day bonus', false],

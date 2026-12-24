@@ -474,3 +474,34 @@ open stay put").
 - Not built: a pinned tab that refuses to leave its site (links to other
   sites opening in a new tab), as Firefox's does; the sound mark on a
   pinned tab (hidden, the row has no room for it).
+
+**The standard features still missing, first batch (2026-12-24).** From
+the work board's queue. `tests/probes/browser-parity-acceptance.mjs` read
+110 pass, 35 fail, 9 not run this morning; 131, 14 and 9 now.
+
+- The probe first. Twenty of the 35 were the probe's: it was written when
+  each page was an editor tab, and the Browser has been one editor tab
+  with its own row of pages since. Its helpers that find, count, press and
+  close a tab now use that row (`.br-ptab`). No check's meaning changed.
+  That alone took it to 126 and 19.
+- Built: Ctrl+1 to Ctrl+8 go to a tab by its place and Ctrl+9 to the last,
+  from inside a page too (the page hands those chords over,
+  `electron/browserKeys.cjs`); a link opened by a middle click or
+  Ctrl+click opens behind the page in front and loads there, as a
+  background tab does (it used to come to the front).
+- Checked: the parity probe's five checks for those now pass;
+  `browserPageTabs.test.ts` 13; `browser-one-tab-probe` 25 of 25 and
+  `browser-pin-tab-probe` 8 of 8 after it.
+- Still failing, 14, in three kinds:
+  - To build next (8): Ctrl+J shows downloads; a tab can be muted; a
+    download can be paused, resumed, cancelled and tried again; a setting
+    to ask where to save each download. These need new calls between the
+    window and the page process (`browserBridge.cjs`).
+  - His to decide (2): offering to save a password and filling it on the
+    next visit (the work board, `browser-passwords`).
+  - Not Parallx's shape (3): Open Link in New Window, in a Private Window,
+    and Shift+click opening a new window. Parallx is one window; links
+    open in tabs. Left failing and said here, not removed from the probe.
+  - Not told apart yet (2): a page going full screen and Esc leaving it
+    fail in this probe; `browser-fullscreen-acceptance.mjs` is the probe
+    of that feature and was not run today.
