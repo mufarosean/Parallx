@@ -33,6 +33,7 @@ Changes to what is already there: a tool, a pane, a prompt, a pipeline.
 - [The companion talks through the bell (agreed 2026-12-09; steps 1 and 2 shipped, 3 and 4 next)](master-list/the-companion-talks-through-the-bell.md)
 - [AI chat: message times, model speed, dates on old chats](master-list/ai-chat.md)
 - [Enhance for short videos: bigger resolution](master-list/enhance-for-short-videos.md)
+- [Step Inside: a photo you can move around in, in Atelier (liked 2026-12-25, not to be built yet; a rough demo exists)](master-list/step-inside.md)
 - [Browser: the standard features, measured](master-list/browser.md)
 - [Budget ledger integrity (shipped 2026-12-07)](master-list/budget-ledger-integrity.md)
 - [Budget reads bank emails by rule (agreed 2026-12-07, shipped 2026-12-07)](master-list/budget-reads-bank-emails-by-rule.md)

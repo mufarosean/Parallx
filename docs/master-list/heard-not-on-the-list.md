@@ -14,3 +14,10 @@ Recorded so they are not proposed again as new.
   the Recycle Bin on the same volume and are deleted in place on another.
 - Music generation (ACE-Step 1.5, YuE2): not offered; next to the
   rejected soundscape round of 2026-09.
+- **A companion character you can see** (the pet, the floating
+  character): "We should shelve this idea" (2026-12-25). Two versions
+  drawn in code in August were turned down ("the design is bad; animated
+  is better"); the design is `docs/PET_DESIGN_2026-10-25.md`. If he
+  brings it back: the art is made by an image model on his machine from a
+  character of his, never drawn in code, and the first test is it moving,
+  not still pictures.
