@@ -231,3 +231,28 @@ sort of indentation to signify content versus labels."
   16 px, content at 32 px, the same in every tool and in Open
   (`docs/mockups/sidebar/p1.png` to `p3.png`). Rough spots named on the
   page. For sections, only label weight and the space above a label.
+
+**His words, 2026-12-24:** asked whether Claude had looked at what it
+sent, the answer was two of three sheets at half size and none judged.
+"I will not approve a half-ass attempt that you do not care enough to
+even look at."
+
+**Redone and looked at, 2026-12-25.** A prototype script on the real rows
+of all twelve tools (`docs/mockups/sidebar/prototype.mjs.txt`), run and
+corrected ten times, every tool's picture opened at full size each time.
+Same link; `pair1.png` to `pair6.png`.
+- The rule: a label's words at 16 px (the tool list's icon column), the
+  content under it at 40 px (the tool list's name column), a name 22 px
+  after its icon, 20 px a level, words-only rows under the parent's name.
+  Labels one size, weight and colour with 18 px above; a label's button
+  or fold arrow at the right; a row's highlight moves with it.
+- Faults found by looking and fixed: highlights left behind at the edge;
+  Open's arrow clipped; Canvas rows 6 px off Find; a parent page's name in
+  the icon column; Planner's sub-rows 2 px off; Study's labels moved
+  twice; Atelier's hints a level too deep; Browser's label icons
+  scattered; Budget's card off the label edge; names in four different
+  columns across tools.
+- Faults left, named on the page: names lose 24 px; Study's Open list
+  cut in the prototype; Planner's month grid, the Browser's top row,
+  Creations' search field, Canvas's gap under Find; Explorer's row height.
+  Not shown: long lists, deep trees, the light theme.

@@ -1,0 +1,103 @@
+// Temporary: one alignment rule applied to the real sidebar of every tool, photographed before and after.
+import fs from 'node:fs/promises'; import path from 'node:path';
+import { boot, repo } from './mockup-app.mjs';
+const root = path.resolve(process.argv[2]);
+await fs.mkdir(path.join(root, 'app', 'ext'), { recursive: true });
+for (const d of await fs.readdir(path.join(repo, 'ext'), { withFileTypes: true })) if (d.isDirectory()) await fs.symlink(path.join(repo, 'ext', d.name), path.join(root, 'app', 'ext', d.name)).catch(() => {});
+for (const d of ['Readings/Mack (1994)', 'Readings/Venter (1998)', 'Exams']) await fs.mkdir(path.join(root, 'workspace', d), { recursive: true });
+for (const f of ['Readings/Mack (1994)/notes.md', 'Readings/Mack (1994)/summary.md', 'Exams/2025 spring.md', 'plan.md']) await fs.writeFile(path.join(root, 'workspace', f), '# x\n');
+const { app, page, wait, shot } = await boot(root, { args: ['--force-device-scale-factor=2'] });
+try {
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(1440, 1400); }); await wait(800);
+  await page.evaluate(async () => { const S = window.__parallx_workbench__._services; const en = S.get({ id: 'IToolEnablementService' }); for (const t of S.get({ id: 'IToolRegistryService' }).getAll()) { const id = t.description?.manifest?.id || t.manifest?.id || t.id; try { if (!en.isEnabled?.(id)) await en.setEnablement(id, true); } catch { /* fixed on */ } } });
+  await wait(9000);
+  const make = (title, parentId) => page.evaluate(async ([title, parentId]) => { const r = await Promise.race([window.__parallx_workbench__._services.get({ id: 'ILanguageModelToolsService' }).invokeTool('canvas_create_page', { title, ...(parentId ? { parentId } : {}) }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) }), new Promise((r) => setTimeout(() => r(null), 5000))]); const m = /[0-9a-f]{8}-[0-9a-f-]{27}/.exec(String(r?.content || '')); return m ? m[0] : null; }, [title, parentId]);
+  const ex = await make('Exam 7 notes'); await make('Mack (1994)', ex); await make('Venter (1998)', ex); await make('Weekly review'); await wait(800);
+  await page.evaluate(() => {
+    // Two columns the app already has, in its tool list: icons at 16 px, names at 40 px.
+    // A label's words start at the first; the content under it starts at the second.
+    const L = 16, C = 40, PILL = 8, GUT = 8;
+    const side = () => document.querySelector('[data-part-id="workbench.parts.sidebar"]');
+    const shown = (el, stop) => { for (let n = el; n && n !== stop.parentElement; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.visibility === 'hidden' || cs.opacity === '0' || cs.display === 'none') return false; } return true; };
+    const isChevron = (svg) => { const r = svg.getBoundingClientRect(); return r.width <= 12.5 || /m6 9 6 6 6-6|m9 18 6-6-6-6|m18 15-6-6-6 6|m15 18-6-6 6-6/.test(svg.innerHTML) || /chevron|twist|toggle|caret|arrow|expand|fold/i.test(`${svg.parentElement?.className} ${svg.parentElement?.parentElement?.className}`); };
+    /** Where a line's own content begins: its icon, or its words when it has none. A fold arrow is not content. */
+    const refX = (el, words = false) => { let icon = Infinity, text = Infinity, chev = Infinity; const w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.nodeType === 3) { if (!n.nodeValue.trim() || !shown(n.parentElement, el)) continue; const g = document.createRange(); g.selectNodeContents(n); const r = g.getBoundingClientRect(); if (r.width > 0) text = Math.min(text, r.left); } else if (n.tagName.toLowerCase() === 'svg') { const r = n.getBoundingClientRect(); if (r.width > 0 && shown(n, el)) { if (isChevron(n)) chev = Math.min(chev, r.left); else icon = Math.min(icon, r.left); } } else if (n.tagName === 'INPUT' || n.tagName === 'IMG' || /(^|\s)(tree-node-icon|[a-z-]*file-icon|fc-[a-z_-]*icon|[a-z_-]*swatch|[a-z_-]*checkbox)(\s|$)/.test(String(n.className))) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.width < 40 && shown(n, el)) icon = Math.min(icon, r.left); else if (r.width >= 40 && n.tagName === 'INPUT') text = Math.min(text, r.left); } } return words ? text : isFinite(icon) ? Math.min(icon, text) : Math.min(chev, text); };
+    const LABELS = '.canvas-sidebar-recents-header, .canvas-sidebar-section-header, .px-section-label, .br-section-head, .cl-side-level, .tg-chat-section-header, .fc-sb__section-head, .mo-sidebar-section-header, .st-sb__secl, .column-open-label';
+    const ROWS = '.tree-node, .canvas-node, .canvas-sidebar-search, .canvas-sidebar-trash-btn, .dashboard-sidebar__newbtn, .dashboard-sidebar__row, .planner-sidebar__row, .planner-sidebar__row-label, .ws-nav__item, .px-btn, .budget-label, .budget-nav-footer, .cl-side-row, .tg-search, .tg-nav-item-label, .tg-empty, .fc-sb__nav-item, .fc-today__done, .fc-sb__decks > *, .mo-sidebar-item, .mo-sidebar-hint, .mo-browse-seg, .mo-sidebar-search, .st-sb__none, .st-sb__it, .open-editors-item, .br-item';
+    const linesOf = (rootEl) => {
+      const vis = (n) => n.getClientRects().length && !n.closest('.px-datepicker, .canvas-empty');
+      let labels = Array.from(rootEl.querySelectorAll(LABELS)).filter(vis); labels = labels.filter((n) => !labels.some((m) => m !== n && m.contains(n)));
+      let rows = Array.from(rootEl.querySelectorAll(ROWS)).filter(vis).filter((n) => !n.closest(LABELS)).map((n) => (n.tagName === 'SPAN' || n.tagName === 'INPUT') ? (n.closest('button, a, [role="button"], label') || n.parentElement) : n);
+      rows = [...new Set(rows)].filter((n) => rootEl.contains(n) && n !== rootEl); rows = rows.filter((n) => !rows.some((m) => m !== n && m.contains(n)));
+      return [...labels.map((n) => ({ n, kind: 'label' })), ...rows.map((n) => ({ n, kind: 'row' }))].sort((a, b) => a.n.getBoundingClientRect().top - b.n.getBoundingClientRect().top);
+    };
+    const keep = (n) => { if (n.dataset.zz) return; n.dataset.zz = JSON.stringify([n.style.paddingLeft, n.style.marginLeft, n.style.marginRight, n.style.width, n.style.boxSizing, n.style.borderRadius, n.style.marginTop, n.style.maxWidth]); };
+    /** Put a line's content at `to` from the sidebar's left. Its own background comes with it and ends GUT short of the right edge. */
+    const place = (n, to, sx, right, words) => {
+      keep(n); n.style.boxSizing = 'border-box';
+      let o = refX(n, words) - n.getBoundingClientRect().left; if (!isFinite(o)) return;
+      const pl = parseFloat(getComputedStyle(n).paddingLeft) || 0; const cut = Math.min(pl, Math.max(0, o - PILL)); if (cut) { n.style.paddingLeft = (pl - cut) + 'px'; o = refX(n, words) - n.getBoundingClientRect().left; }
+      const ml = parseFloat(getComputedStyle(n).marginLeft) || 0; n.style.marginLeft = (ml + (sx + to - o) - n.getBoundingClientRect().left) + 'px';
+      const mine = n.getBoundingClientRect(); const shares = Array.from(n.parentElement.children).some((c) => c !== n && c.getClientRects().length && c.getBoundingClientRect().top < mine.bottom - 4 && c.getBoundingClientRect().bottom > mine.top + 4);
+      if (shares) return; // a line it shares with other controls keeps its own width
+      n.style.marginRight = '0px'; n.style.maxWidth = 'none';
+      const r = n.getBoundingClientRect(); if (Math.abs(r.right - (right - GUT)) > 0.6) n.style.width = Math.max(40, right - GUT - r.left) + 'px';
+    };
+    window.__unfix = () => { document.getElementById('zz-fix')?.remove(); document.querySelectorAll('[data-zz]').forEach((n) => { const v = JSON.parse(n.dataset.zz); [n.style.paddingLeft, n.style.marginLeft, n.style.marginRight, n.style.width, n.style.boxSizing, n.style.borderRadius, n.style.marginTop, n.style.maxWidth] = v; delete n.dataset.zz; n.classList.remove('zz-label', 'zz-row', 'zz-first'); }); document.querySelectorAll('[data-zz-name]').forEach((n) => { n.style.marginLeft = n.dataset.zzName; delete n.dataset.zzName; }); document.querySelectorAll('.zz-chev, .zz-fill, .zz-push').forEach((n) => { n.classList.remove('zz-chev', 'zz-fill', 'zz-push', 'zz-chev-after'); }); };
+    window.__fix = () => {
+      const sx = side().getBoundingClientRect().left; const right = side().getBoundingClientRect().right;
+      let st = document.getElementById('zz-fix'); if (!st) { st = document.createElement('style'); st.id = 'zz-fix'; document.head.appendChild(st); }
+      st.textContent = `
+        .sidebar-header { padding-left: ${L}px !important; }
+        .sidebar-header-label { color: var(--px-text) !important; font-size: var(--px-text-base) !important; font-weight: 600 !important; }
+        .zz-fill { display: flex !important; flex: 1 1 auto !important; align-items: center !important; gap: 6px; background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; color: inherit !important; font: inherit !important; text-align: left !important; min-width: 0; }
+        .zz-label { flex-wrap: nowrap !important; align-items: center !important; justify-content: flex-start !important; text-align: left !important; color: var(--px-text-muted) !important; font-size: var(--px-text-sm) !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; background: none !important; border: 0 !important; }
+        .zz-label * { font-size: inherit !important; font-weight: inherit !important; letter-spacing: 0 !important; text-transform: none !important; }
+        .zz-chev { order: 99 !important; margin-left: auto !important; margin-right: 6px !important; opacity: .7; }
+        .column-open-label.px-btn::after { margin-left: 2px; }
+        .zz-row { border-radius: var(--px-radius-md) !important; }
+        .zz-push { margin-left: auto !important; order: 98 !important; }
+        .zz-chev.zz-chev-after { margin-left: 8px !important; }
+        .zz-chev ~ .zz-chev { margin-left: 4px !important; }
+        .zz-label .br-chevron { margin-left: 6px !important; order: 100 !important; }
+        .fc-sb__scroll * { border-top-color: transparent !important; border-bottom-color: transparent !important; }
+        .zz-row input { min-width: 0 !important; flex: 1 1 0 !important; width: auto !important; }
+        .budget-nav > :first-child:not(.budget-nav-list) { margin-left: 8px !important; margin-right: 0 !important; }
+        .canvas-sidebar-recents-header .canvas-sidebar-section-label, .zz-label > span:not(.zz-chev) { flex: none !important; }
+        .tree-node::after, .tree-children::before, [class*="indent-guide"] { display: none !important; }
+        .canvas-sidebar-search { background: var(--px-bg-inset) !important; border-bottom: 0 !important; }
+        .canvas-sidebar-recents, .canvas-sidebar-trash-btn, .mo-sidebar-section, .tg-chat-section-header, .fc-sb__section, .fc-sb__section-head, .fc-sb__scroll > *, .fc-sb__filter, .tg-nav, .tg-search-wrap, .dashboard-sidebar__list, .dashboard-sidebar > * { border-color: transparent !important; }
+        .tree-indent-guide, .explorer-indent-guide { display: none !important; }
+        .tree-node--selected::before { display: none !important; }`;
+      const nameAt = (n) => { const ix = refX(n), tx = refX(n, true); if (!isFinite(ix) || !isFinite(tx) || tx - ix < 6 || Math.abs(tx - ix - 22) < 0.6) return; const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let host = null; for (let t = w.nextNode(); t; t = w.nextNode()) { if (!t.nodeValue.trim() || !shown(t.parentElement, n)) continue; const g = document.createRange(); g.selectNodeContents(t); if (Math.abs(g.getBoundingClientRect().left - tx) < 0.6) { host = t.parentElement; break; } } if (!host || host === n) return; host.dataset.zzName = host.style.marginLeft; const ml = parseFloat(getComputedStyle(host).marginLeft) || 0; host.style.marginLeft = (ml + 22 - (tx - ix)) + 'px'; };
+      const out = [];
+      for (const zone of [side().querySelector('.sidebar-open'), side().querySelector('.sidebar-views')]) {
+        if (!zone) continue; const ls = linesOf(zone);
+        const rows = ls.filter((l) => l.kind === 'row'); const min = rows.length ? Math.min(...rows.map((l) => refX(l.n)).filter(isFinite)) : 0;
+        const tOf = (n) => refX(n, true) - refX(n); const ts = rows.map((l) => tOf(l.n)).filter((t) => isFinite(t) && t > 6).sort((a, b) => a - b); const T = ts.length ? ts[Math.floor(ts.length / 2)] : 22;
+        let first = true; let prev = null;
+        for (const l of ls) {
+          if (l.kind === 'label') { for (const svg of l.n.querySelectorAll('svg')) if (isChevron(svg) && svg.getBoundingClientRect().left < refX(l.n, true)) { let host = l.n; let t = svg; while (t.parentElement && t.parentElement !== host) t = t.parentElement; if ((t.textContent || '').trim()) { t.classList.add('zz-fill'); host = t; t = svg; while (t.parentElement && t.parentElement !== host) t = t.parentElement; } t.classList.add('zz-chev'); } l.n.classList.add('zz-label'); if (first) l.n.classList.add('zz-first'); { const kids = Array.from(l.n.children).filter((c) => c.getClientRects().length && !c.classList.contains('zz-chev')); const act = kids.find((c) => (c.matches('button, [role="button"]') || c.querySelector('button')) && !(c.textContent || '').trim()); if (act) { act.classList.add('zz-push'); const cv = l.n.querySelector(':scope > .zz-chev'); if (cv) cv.classList.add('zz-chev-after'); } } place(l.n, L, sx, right, true); if (!first && prev) { keep(l.n); const gap = l.n.getBoundingClientRect().top - prev.getBoundingClientRect().bottom; const mt = parseFloat(getComputedStyle(l.n).marginTop) || 0; l.n.style.marginTop = Math.max(0, Math.min(18, mt + 18 - gap)) + 'px'; } }
+          else { l.n.classList.add('zz-row'); { const d = refX(l.n) - min; const depth = (d < 10 || l.n.matches('.mo-sidebar-hint, .st-sb__none, .fc-today__done, .tg-empty, .budget-nav-footer, .fc-sb__decks > *:not(button):not(a)')) ? 0 : Math.round(d / 20); const wordsOnly = !(tOf(l.n) > 6); place(l.n, wordsOnly && depth > 0 ? C + (depth - 1) * 20 + 22 : C + depth * 20, sx, right, false); if (!wordsOnly) nameAt(l.n); } }
+          first = false; prev = l.n;
+        }
+        for (const l of ls) out.push(`${l.kind[0]}${Math.round(refX(l.n, l.kind === 'label') - sx)}`);
+      }
+      return [...new Set(out)].join(' ');
+    };
+  });
+  const ids = await page.evaluate(() => Array.from(document.querySelectorAll('.sidebar-tools [data-px-id^="activitybar."]')).map((n) => [n.getAttribute('data-px-id'), (n.querySelector('.activity-bar-item-name')?.textContent || '').trim()]));
+  for (const [id, name] of ids) {
+    const p = await page.evaluate((id) => { const n = document.querySelector(`[data-px-id="${id}"]`); n?.scrollIntoView({ block: 'nearest' }); const r = n?.getBoundingClientRect(); return r && r.height ? { x: r.x + 60, y: r.y + r.height / 2 } : null; }, id);
+    if (!p) continue;
+    await page.mouse.click(p.x, p.y); await wait(2000);
+    if (name === 'Explorer') for (const f of ['Readings', 'Mack (1994)']) { const at = await page.evaluate((f) => { const n = Array.from(document.querySelectorAll('.tree-node-label')).find((x) => x.getClientRects().length && x.textContent.trim() === f); const r = n?.getBoundingClientRect(); return r ? { x: r.x + 10, y: r.y + r.height / 2 } : null; }, f); if (at) { await page.mouse.click(at.x, at.y); await wait(600); } }
+    await page.mouse.move(900, 600); await wait(300);
+    const file = name.toLowerCase().replace(/[^a-z]+/g, '-');
+    await shot(`${file}-0`);
+    const edges = await page.evaluate(() => window.__fix()); await wait(400);
+    await shot(`${file}-1`);
+    console.log('FIX', name, '|', edges);
+    await page.evaluate(() => window.__unfix());
+  }
+} catch (e) { console.log('ERR', String(e).slice(0, 400)); } finally { await app.close().catch(() => {}); }
