@@ -1297,14 +1297,13 @@ video.vw__fill { object-fit: contain; background: #000; }
 }
 
 .dashboard-sidebar__toolbar {
-  padding: 8px 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--vscode-editor-foreground, #d4d4d4) 6%, transparent);
+  padding: 8px var(--px-side-end) 8px var(--px-side-row); /* the sidebar's content edge (--px-side-*) */
 }
 
 .dashboard-sidebar__newbtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(var(--px-side-name) - 14px);
   width: 100%;
   border: 1px solid color-mix(in srgb, var(--vscode-editor-foreground, #d4d4d4) 14%, transparent);
   background: transparent;
@@ -1315,7 +1314,7 @@ video.vw__fill { object-fit: contain; background: #000; }
   transition: background var(--px-dur-base) var(--px-ease), border-color var(--px-dur-base) var(--px-ease);
   box-sizing: border-box;
   height: var(--px-control-h);
-  padding: 0 12px;
+  padding: 0 12px 0 calc(var(--px-side-pad) - 1px);
   border-radius: var(--px-radius-sm);
   font-size: var(--px-text-sm);
   line-height: 1;
@@ -1329,7 +1328,7 @@ video.vw__fill { object-fit: contain; background: #000; }
 .dashboard-sidebar__list {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 6px 6px 12px;
+  padding: 6px var(--px-side-end) 12px var(--px-side-row);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -1338,9 +1337,9 @@ video.vw__fill { object-fit: contain; background: #000; }
 .dashboard-sidebar__row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(var(--px-side-name) - 15px);
   height: 26px;
-  padding: 0 8px;
+  padding: 0 8px 0 calc(var(--px-side-pad) - 1px);
   border-radius: 5px;
   cursor: pointer;
   user-select: none;

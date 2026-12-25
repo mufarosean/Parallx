@@ -1,0 +1,84 @@
+// sidebar-edges-probe.mjs — the sidebar's two edges, measured in every tool.
+//
+// The rule (src/theme/px-tokens.css, --px-side-*): a label's words start at 16 px from the
+// sidebar's left, the content under it at 40 px and each level deeper 20 px further in, a row's
+// name 22 px after its icon, and a row of words only under its parent's name. Open follows it too.
+//
+// Boots the built app hidden with every tool and extension turned on, opens each tool's sidebar
+// and measures where every label and row begins. A tool that drifts fails here by name.
+//
+//   npm run probes -- sidebar-edges
+import fs from 'node:fs/promises'; import path from 'node:path';
+import { boot, repo } from './mockup-app.mjs';
+const root = path.resolve(process.argv[2] || `test-results/probe-sidebar-edges-${Date.now()}`);
+await fs.mkdir(path.join(root, 'app', 'ext'), { recursive: true });
+for (const d of await fs.readdir(path.join(repo, 'ext'), { withFileTypes: true })) if (d.isDirectory()) await fs.symlink(path.join(repo, 'ext', d.name), path.join(root, 'app', 'ext', d.name)).catch(() => {});
+for (const d of ['Readings/Mack (1994)', 'Readings/Venter (1998)', 'Exams']) await fs.mkdir(path.join(root, 'workspace', d), { recursive: true });
+for (const f of ['Readings/Mack (1994)/notes.md', 'Readings/Mack (1994)/summary.md', 'Exams/2025 spring.md', 'plan.md']) await fs.writeFile(path.join(root, 'workspace', f), '# x\n');
+const { app, page, wait, shot, shots } = await boot(root);
+const problems = []; const errors = [];
+page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
+const check = (name, ok, got) => { console.log(`${ok ? '  ok ' : ' FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) problems.push(name); };
+try {
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(1440, 1400); }); await wait(800);
+  await page.evaluate(async () => { const S = window.__parallx_workbench__._services; const en = S.get({ id: 'IToolEnablementService' }); for (const t of S.get({ id: 'IToolRegistryService' }).getAll()) { const id = t.description?.manifest?.id || t.manifest?.id || t.id; try { if (!en.isEnabled?.(id)) await en.setEnablement(id, true); } catch { /* fixed on */ } } });
+  await wait(9000);
+  const make = (title, parentId) => page.evaluate(async ([title, parentId]) => { const r = await Promise.race([window.__parallx_workbench__._services.get({ id: 'ILanguageModelToolsService' }).invokeTool('canvas_create_page', { title, ...(parentId ? { parentId } : {}) }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) }), new Promise((r) => setTimeout(() => r(null), 5000))]); const m = /[0-9a-f]{8}-[0-9a-f-]{27}/.exec(String(r?.content || '')); return m ? m[0] : null; }, [title, parentId]);
+  const ex = await make('Exam 7 notes'); await make('Mack (1994)', ex); await make('Venter (1998)', ex); await make('Weekly review'); await wait(800);
+  await page.evaluate(() => {
+    const L = 16, C = 40, NAME = 22, STEP = 20, END = 8;
+    const side = () => document.querySelector('[data-part-id="workbench.parts.sidebar"]');
+    const shown = (el, stop) => { for (let n = el; n && n !== stop.parentElement; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.visibility === 'hidden' || cs.opacity === '0' || cs.display === 'none') return false; } return true; };
+    const isChevron = (svg) => { const r = svg.getBoundingClientRect(); return r.width <= 12.5 || /m6 9 6 6 6-6|m9 18 6-6-6-6|m18 15-6-6-6 6|m15 18-6-6 6-6/.test(svg.innerHTML) || /chevron|twist|toggle|caret|arrow|expand|fold/i.test(`${svg.parentElement?.className} ${svg.parentElement?.parentElement?.className}`); };
+    /** Where a line's own content begins: its icon, or its words when it has none. A fold arrow is not content. */
+    const refX = (el, words = false) => { let icon = Infinity, text = Infinity, chev = Infinity; const w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.nodeType === 3) { if (!n.nodeValue.trim() || !shown(n.parentElement, el)) continue; const g = document.createRange(); g.selectNodeContents(n); const r = g.getBoundingClientRect(); if (r.width > 0) text = Math.min(text, r.left); } else if (n.tagName.toLowerCase() === 'svg') { const r = n.getBoundingClientRect(); if (r.width > 0 && shown(n, el)) { if (isChevron(n)) chev = Math.min(chev, r.left); else icon = Math.min(icon, r.left); } } else if (n.tagName === 'INPUT' || n.tagName === 'IMG' || /(^|\s)(tree-node-icon|[a-z-]*file-icon|fc-[a-z_-]*icon|[a-z_-]*swatch|[a-z_-]*checkbox)(\s|$)/.test(String(n.className))) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.width < 40 && shown(n, el)) icon = Math.min(icon, r.left); else if (r.width >= 40 && n.tagName === 'INPUT') text = Math.min(text, r.left); } } return words ? text : isFinite(icon) ? Math.min(icon, text) : Math.min(chev, text); };
+    const LABELS = '.canvas-sidebar-recents-header, .canvas-sidebar-section-header, .px-section-label, .br-section-head, .cl-side-level, .tg-chat-section-header, .fc-sb__section-head, .mo-sidebar-section-header, .st-sb__secl, .column-open-label';
+    const ROWS = '.tree-node, .canvas-node, .canvas-sidebar-search, .canvas-sidebar-trash-btn, .dashboard-sidebar__newbtn, .dashboard-sidebar__row, .planner-sidebar__row, .planner-sidebar__row-label, .ws-nav__item, .px-btn, .budget-label, .budget-nav-footer, .cl-side-row, .tg-search, .tg-nav-item-label, .tg-empty, .fc-sb__nav-item, .fc-today__done, .fc-sb__decks > *, .mo-sidebar-item, .mo-sidebar-hint, .mo-browse-seg, .mo-sidebar-search, .st-sb__none, .st-sb__it, .open-editors-item, .br-item';
+    const linesOf = (rootEl) => {
+      const vis = (n) => n.getClientRects().length && !n.closest('.px-datepicker, .canvas-empty');
+      let labels = Array.from(rootEl.querySelectorAll(LABELS)).filter(vis); labels = labels.filter((n) => !labels.some((m) => m !== n && m.contains(n)));
+      let rows = Array.from(rootEl.querySelectorAll(ROWS)).filter(vis).filter((n) => !n.closest(LABELS)).map((n) => (n.tagName === 'SPAN' || n.tagName === 'INPUT') ? (n.closest('button, a, [role="button"], label') || n.parentElement) : n);
+      rows = [...new Set(rows)].filter((n) => rootEl.contains(n) && n !== rootEl); rows = rows.filter((n) => !rows.some((m) => m !== n && m.contains(n)));
+      return [...labels.map((n) => ({ n, kind: 'label' })), ...rows.map((n) => ({ n, kind: 'row' }))].sort((a, b) => a.n.getBoundingClientRect().top - b.n.getBoundingClientRect().top);
+    };
+    /** Every line of the sidebar's Open list and of the tool in front that is off the rule, in words. */
+    window.__sidebarEdges = () => {
+      const sx = side().getBoundingClientRect().left; const right = side().getBoundingClientRect().right; const off = []; let n = 0;
+      const near = (a, b) => Math.abs(a - b) <= 1;
+      for (const zone of [side().querySelector('.sidebar-open'), side().querySelector('.sidebar-views')]) {
+        if (!zone) continue;
+        for (const l of linesOf(zone)) {
+          const words = (l.n.textContent || '').trim().slice(0, 22); n++;
+          if (l.kind === 'label') { const x = Math.round(refX(l.n, true) - sx); if (isFinite(x) && !near(x, L)) off.push(`label "${words}" at ${x}, not ${L}`); continue; }
+          const ix = refX(l.n) - sx; const tx = refX(l.n, true) - sx; if (!isFinite(ix)) continue;
+          const wordsOnly = !(tx - ix > 6);
+          const k = Math.round((ix - (wordsOnly ? C + NAME : C)) / STEP);
+          const want = (wordsOnly && ix > C + 4 ? C + NAME : C) + Math.max(0, wordsOnly && ix > C + 4 ? k : Math.round((ix - C) / STEP)) * STEP;
+          if (!near(ix, want)) off.push(`row "${words}" at ${Math.round(ix)}, not ${want}`);
+          else if (!wordsOnly && isFinite(tx) && !near(tx - ix, NAME)) off.push(`name of "${words}" ${Math.round(tx - ix)} after its icon, not ${NAME}`);
+          const r = l.n.getBoundingClientRect(); if (r.right > right - END + 1) off.push(`row "${words}" ends ${Math.round(right - r.right)} from the right edge, not ${END}`);
+        }
+      }
+      return { lines: n, off };
+    };
+  });
+  const ids = await page.evaluate(() => Array.from(document.querySelectorAll('.sidebar-tools [data-px-id^="activitybar."]')).map((n) => [n.getAttribute('data-px-id'), (n.querySelector('.activity-bar-item-name')?.textContent || '').trim()]));
+  check('every tool with a sidebar is here (twelve)', ids.length === 12, ids.map((x) => x[1]));
+  for (const [id, name] of ids) {
+    const p = await page.evaluate((id) => { const n = document.querySelector(`[data-px-id="${id}"]`); n?.scrollIntoView({ block: 'nearest' }); const r = n?.getBoundingClientRect(); return r && r.height ? { x: r.x + 60, y: r.y + r.height / 2 } : null; }, id);
+    if (!p) { check(`${name}: its row is in the tool list`, false, id); continue; }
+    await page.mouse.click(p.x, p.y); await wait(2000);
+    if (name === 'Explorer') for (const f of ['Readings', 'Mack (1994)']) { const at = await page.evaluate((f) => { const n = Array.from(document.querySelectorAll('.tree-node-label')).find((x) => x.getClientRects().length && x.textContent.trim() === f); const r = n?.getBoundingClientRect(); return r ? { x: r.x + 10, y: r.y + r.height / 2 } : null; }, f); if (at) { await page.mouse.click(at.x, at.y); await wait(600); } }
+    await page.mouse.move(900, 600); await wait(300);
+    const m = await page.evaluate(() => window.__sidebarEdges());
+    check(`${name}: every label at 16 px, every row at 40 px (20 a level), every name 22 px after its icon (${m.lines} lines)`, m.lines > 0 && m.off.length === 0, m.off);
+    await shot(name.toLowerCase().replace(/[^a-z]+/g, '-'));
+  }
+  check('no error in the page', errors.length === 0, errors);
+} catch (err) {
+  console.log(`[probe] stopped: ${err?.stack ?? err}`); problems.push('the probe stopped');
+} finally { await app.close().catch(() => {}); }
+console.log(`\n[probe] page errors: ${errors.length}`);
+console.log(`[probe] ${problems.length} problems${problems.length ? ': ' + problems.join('; ') : ''}`);
+console.log(`[probe] shots: ${shots}`);
+process.exitCode = problems.length ? 1 : 0;

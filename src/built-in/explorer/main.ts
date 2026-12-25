@@ -94,7 +94,6 @@ interface ParallxApi {
 
 const FILE_TYPE_FILE = 1;
 const FILE_TYPE_DIRECTORY = 2;
-const INDENT_PX = 20;
 const EXPAND_STATE_KEY = 'explorer.expandedPaths';
 
 // ─── Tree Node Model ─────────────────────────────────────────────────────────
@@ -487,7 +486,7 @@ function renderNodeFlat(container: HTMLElement | DocumentFragment, node: TreeNod
     } else if (node.loaded && node.children.length === 0) {
       const emptyEl = $('div');
       emptyEl.className = 'tree-empty-dir';
-      emptyEl.style.paddingLeft = `${INDENT_PX + 20}px`;
+      emptyEl.style.paddingLeft = `calc(var(--px-side-content) + var(--px-side-name) + ${1} * var(--px-side-step))`;
       emptyEl.textContent = '(empty)';
       container.appendChild(emptyEl);
     } else {
@@ -504,8 +503,8 @@ function renderNodeFlat(container: HTMLElement | DocumentFragment, node: TreeNod
   el.setAttribute('role', 'treeitem'); el.id = `explorer-row-${++_rowSeq}`;
   el.setAttribute('data-uri', node.uri);
   // Computed layout dimension — allowed inline per project rules
-  el.style.paddingLeft = `${depth * INDENT_PX + 4}px`;
-  el.style.setProperty('--tree-depth', String(depth)); // its indent guides (explorer.css)
+  // How deep it is; explorer.css places the row from it, on the sidebar's two edges (--px-side-*).
+  el.style.setProperty('--tree-depth', String(depth));
   // Chevron for directories: the registry's chevron, turned when open.
   if (node.type === FILE_TYPE_DIRECTORY) {
     el.setAttribute('aria-expanded', String(node.expanded));
@@ -578,7 +577,7 @@ function renderNodeFlat(container: HTMLElement | DocumentFragment, node: TreeNod
       const emptyEl = $('div');
       emptyEl.className = 'tree-empty-dir';
       // Computed layout dimension
-      emptyEl.style.paddingLeft = `${(depth + 1) * INDENT_PX + 20}px`;
+      emptyEl.style.paddingLeft = `calc(var(--px-side-content) + var(--px-side-name) + ${depth + 1} * var(--px-side-step))`;
       emptyEl.textContent = '(empty)';
       container.appendChild(emptyEl);
     } else {
@@ -593,7 +592,7 @@ function createLoadingElement(depth: number): HTMLElement {
   const el = $('div');
   el.className = 'tree-loading';
   // Computed layout dimension
-  el.style.paddingLeft = `${depth * INDENT_PX + 20}px`;
+  el.style.paddingLeft = `calc(var(--px-side-content) + var(--px-side-name) + ${depth} * var(--px-side-step))`;
   el.textContent = '...';
   return el;
 }
@@ -608,7 +607,7 @@ function createErrorElement(node: TreeNode, depth: number): HTMLElement {
   const el = $('div');
   el.className = 'tree-node-error';
   // Computed layout dimension
-  el.style.paddingLeft = `${depth * INDENT_PX + 20}px`;
+  el.style.paddingLeft = `calc(var(--px-side-content) + var(--px-side-name) + ${depth} * var(--px-side-step))`;
 
   const text = $('span');
   text.className = 'tree-node-error-text';
@@ -1487,7 +1486,7 @@ function insertCreateInput(parentNode: TreeNode, kind: 'file' | 'folder'): void 
   const inputRow = $('div');
   inputRow.className = 'tree-create-row';
   // Computed layout dimension
-  inputRow.style.paddingLeft = `${depth * INDENT_PX + 20}px`;
+  inputRow.style.paddingLeft = `calc(var(--px-side-content) + ${depth} * var(--px-side-step))`;
 
   const iconSpan = $('span');
   iconSpan.className = 'tree-create-icon';

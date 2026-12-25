@@ -250,10 +250,10 @@ body > [data-radix-popper-content-wrapper] :where(input, textarea, select) {
 
 /* ── Sidebar view ── */
 
-.ws-sidebar { display: flex; flex-direction: column; gap: var(--px-space-2); padding: var(--px-space-3); overflow-y: auto; height: 100%; }
+.ws-sidebar { display: flex; flex-direction: column; gap: var(--px-space-2); padding: var(--px-space-3) var(--px-side-end) var(--px-space-3) var(--px-side-row); overflow-y: auto; height: 100%; } /* the sidebar's content edge (--px-side-*) */
 .ws-sidebar__actions { display: flex; flex-direction: column; gap: var(--px-space-1); }
 .ws-sidebar__label {
-  margin-top: var(--px-space-2);
+  margin-top: var(--px-space-2); margin-left: calc(var(--px-side-label) - var(--px-side-row));
   font-size: var(--px-text-xs); font-weight: 700; text-transform: none;
   letter-spacing: normal; color: var(--px-text-muted);
 }
@@ -433,7 +433,7 @@ body > [data-radix-popper-content-wrapper] button { color: inherit; }
 
 /* ── Sidebar as navigation: Home, Settings, then the bank snapshot that opens as a tab ── */
 .ws-nav { display: flex; flex-direction: column; gap: 2px; }
-.ws-nav__item { display: flex; align-items: center; gap: var(--px-space-2); width: 100%; padding: 5px var(--px-space-2); border: 0; border-radius: var(--px-radius-sm); background: transparent; color: var(--px-text); font: inherit; font-size: var(--px-text-sm); text-align: left; cursor: pointer; }
+.ws-nav__item { display: flex; align-items: center; gap: calc(var(--px-side-name) - 14px); width: 100%; padding: 5px var(--px-space-2) 5px var(--px-side-pad); border: 0; border-radius: var(--px-radius-sm); background: transparent; color: var(--px-text); font: inherit; font-size: var(--px-text-sm); text-align: left; cursor: pointer; }
 .ws-nav__item:hover, .ws-nav__item:focus-visible { background: var(--px-surface-hover); outline: none; }
 .ws-nav__item svg { width: 14px; height: 14px; flex: 0 0 auto; color: var(--px-text-muted); }
 .ws-nav__item.px-current[aria-current] { background: var(--px-surface-selected); }

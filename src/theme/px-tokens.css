@@ -194,6 +194,21 @@
      card border on BOTH sides. Change here to re-space every sidebar at once. */
   --px-sidebar-inset: 12px;
 
+  /* The sidebar's two edges, the same in every tool (tests/probes/sidebar-edges-probe.mjs
+     measures them). A label's words start at --px-side-label; the content under it starts
+     at --px-side-content, where the tool list's names are. A row's name starts
+     --px-side-name after its icon; a level deeper is --px-side-step further in; a row's
+     own background begins --px-side-pad before its icon and ends --px-side-end short of
+     the right edge. */
+  --px-side-label: 16px;
+  --px-side-content: 40px;
+  --px-side-name: 22px;
+  --px-side-step: 20px;
+  --px-side-pad: 8px;
+  --px-side-end: 8px;
+  /* Where a row's background begins: --px-side-content less --px-side-pad. */
+  --px-side-row: 32px;
+
   /* Spacing — strict 4px grid. */
   --px-space-1: 4px;
   --px-space-2: 8px;

@@ -90,7 +90,8 @@
 .planner-sidebar__list {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: var(--px-space-1) var(--px-space-1) var(--px-space-3);
+  /* The sidebar's two edges (--px-side-*): rows begin at the content edge, a label at the label edge. */
+  padding: var(--px-space-1) var(--px-side-end) var(--px-space-3) var(--px-side-row);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -99,9 +100,9 @@
 .planner-sidebar__row {
   display: flex;
   align-items: center;
-  gap: var(--px-space-2);
+  gap: calc(var(--px-side-name) - 14px);
   height: var(--px-control-h);
-  padding: 0 var(--px-space-2);
+  padding: 0 var(--px-space-2) 0 var(--px-side-pad);
   border: 0;
   border-radius: var(--px-radius-sm);
   background: transparent;
@@ -159,7 +160,8 @@
 /* Calendars — one checkbox row per calendar, box filled in the calendar's
    own colour (user data, carried as --cal-color) when it is shown. */
 .planner-sidebar__cals { display: flex; flex-direction: column; gap: 1px; margin-top: var(--px-space-4); }
-.planner-sidebar__label { padding-inline: var(--px-space-2); }
+.planner-sidebar__label { padding-inline: 0; margin-left: calc(var(--px-side-label) - var(--px-side-row)); }
+.planner-sidebar__cal { gap: calc(var(--px-side-name) - 14px); }
 .planner-sidebar__cal-list { display: flex; flex-direction: column; gap: 1px; }
 .planner-sidebar__cal[aria-checked="false"] { color: var(--px-text-muted); }
 .planner-sidebar__cal-box {

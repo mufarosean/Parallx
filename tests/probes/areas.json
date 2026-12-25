@@ -19,7 +19,7 @@
     "pdf": { "paths": ["src/editor/panes/pdf/"], "probes": ["^pdf-viewer-", "^document-reader-"] },
     "frame": {
       "paths": ["src/workbench/", "src/parts/", "src/layout/", "src/ui/", "src/theme/", "src/views/", "src/overlay/", "src/dnd/", "src/commands/", "src/contributions/", "src/editor/", "src/tools/", "src/built-in/settings/", "src/built-in/tool-gallery/", "src/built-in/explorer/", "src/built-in/theme-editor/", "src/workbench.css", "electron/main.cjs"],
-      "probes": ["^a11y-drags-", "^color-theme-retired-", "^contrast-", "^dialog-keys-", "^disabled-builtin-", "^extension-", "^floating-parts-", "^frame-", "^getting-around-(core|back|rule|tools)-", "^keyboard-audit-", "^look-details-", "^match-system-", "^menus-", "^part-glide-", "^progress-seam-", "^reduce-motion-", "^refactor-verify-", "^scene-", "^sidebar-dots-", "^text-size-", "^tool-", "^tools-list-", "^touch-drag-", "^ui-screenshot-", "^visual-consistency-probe"]
+      "probes": ["^sidebar-edges-", "^a11y-drags-", "^color-theme-retired-", "^contrast-", "^dialog-keys-", "^disabled-builtin-", "^extension-", "^floating-parts-", "^frame-", "^getting-around-(core|back|rule|tools)-", "^keyboard-audit-", "^look-details-", "^match-system-", "^menus-", "^part-glide-", "^progress-seam-", "^reduce-motion-", "^refactor-verify-", "^scene-", "^sidebar-dots-", "^text-size-", "^tool-", "^tools-list-", "^touch-drag-", "^ui-screenshot-", "^visual-consistency-probe"]
     }
   },
   "helpers": ["^audit-seed", "^embedding-stand-in", "^scene\\.mjs$", "^mockup-app\\.mjs$", "-seed\\.cjs$", "-verify\\.cjs$", "^scan-pages", "\\.py$", "\\.json$"],

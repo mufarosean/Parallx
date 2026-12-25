@@ -83,7 +83,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: var(--px-text-base);
-  margin: 1px 4px;
+  /* Its icon at the sidebar's content edge, a level deeper a step further in; the fold arrow
+     (16 px) and 4 px of the row's own room come before the icon. */
+  margin: 1px var(--px-side-end) 1px calc(var(--px-side-content) - 20px + var(--tree-depth, 0) * var(--px-side-step));
+  padding-left: 4px;
   padding-right: 8px;
   border-radius: var(--px-radius-sm);
   color: var(--px-text-secondary);
@@ -99,16 +102,6 @@
 .tree-node--selected {
   background-color: var(--px-surface-selected);
   color: var(--px-text);
-}
-.tree-node--selected::before {
-  content: '';
-  position: absolute;
-  left: -2px;
-  top: 4px;
-  bottom: 4px;
-  width: 2px;
-  border-radius: var(--px-radius-full);
-  background: var(--px-accent);
 }
 .tree-node--selected:hover {
   background-color: var(--px-surface-selected);
@@ -153,18 +146,6 @@
   color: var(--px-text-secondary);
 }
 
-/* Indent guides: one faint line per level, under the parent's chevron. */
-.tree-node::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: calc(var(--tree-depth, 0) * 20px);
-  background: repeating-linear-gradient(to right, transparent 0 11px, var(--px-border) 11px 12px, transparent 12px 20px);
-  pointer-events: none;
-}
-
 .tree-node-spacer {
   width: 16px;
   flex-shrink: 0;
@@ -175,7 +156,7 @@
 .tree-node-icon {
   display: inline-flex;
   align-items: center;
-  margin-right: 4px;
+  margin-right: calc(var(--px-side-name) - 16px); /* the name 22 px after the icon's left */
   flex-shrink: 0;
   width: var(--parallx-icon-size-sm, 16px);
   height: var(--parallx-icon-size-sm, 16px);

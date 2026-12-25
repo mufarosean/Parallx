@@ -32,7 +32,6 @@ import { getContributedBlocks } from '../../api/bridges/canvasBlocksBridge.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const INDENT_PX = 20;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -394,7 +393,6 @@ export class CanvasSidebar {
         for (const page of this._recentPages) {
           const row = $('div.canvas-node.canvas-recent-node');
           row.setAttribute('data-page-id', page.id);
-          row.style.paddingLeft = '12px';
           if (this._selectedPageId === page.id) row.classList.add('canvas-node--selected');
 
           const iconArea = $('span.canvas-node-icon-area');
@@ -652,7 +650,7 @@ export class CanvasSidebar {
     const row = $('div.canvas-node');
     row.setAttribute('role', 'treeitem');
     row.setAttribute('data-page-id', node.id);
-    row.style.paddingLeft = `${8 + depth * INDENT_PX}px`;
+    row.style.setProperty('--tree-depth', String(depth)); // how deep it is; canvas.css places the row from it
     row.draggable = true;
 
     const hasChildren = node.children.length > 0;

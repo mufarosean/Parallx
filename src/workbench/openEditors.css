@@ -39,8 +39,8 @@
   /* 26 px: a row a finger can hit (24 px is the floor). */
   height: 26px;
   line-height: 26px;
-  margin: 0 8px 1px;
-  padding: 0 4px 0 8px;
+  margin: 0 var(--px-side-end) 1px var(--px-side-row);
+  padding: 0 4px 0 var(--px-side-pad);
   border-radius: var(--px-radius-md);
   cursor: pointer;
   font-size: var(--px-text-base);

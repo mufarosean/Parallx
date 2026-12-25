@@ -249,10 +249,11 @@
   justify-content: flex-start;
   gap: 6px;
   height: 24px;
-  margin: 0 8px 2px;
+  margin: 0 var(--px-side-end) 2px calc(var(--px-side-label) - 8px);
   padding: 0 8px;
   border: 0;
 }
+.column-open-label.px-btn > .svg-icon { order: 3; margin-left: auto; } /* a label's words first, its fold arrow at the right */
 .column-open-label.px-btn svg { width: 12px; height: 12px; transition: transform var(--px-dur-fast) var(--px-ease); }
 .column-open-label.px-btn::after {
   content: attr(data-count);
@@ -268,9 +269,11 @@
   height: 30px;
   flex: none;
   border-top: 1px solid var(--px-chrome-line);
-  padding: 4px var(--px-sidebar-inset, 10px) 0 calc(var(--px-sidebar-inset, 10px) + 6px);
+  padding: 4px var(--px-sidebar-inset, 10px) 0 var(--px-side-label);
 }
 .sidebar-header-label {
+  color: var(--px-text); /* the tool's own name: the one bright label */
+  font-size: var(--px-text-base);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
