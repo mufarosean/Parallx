@@ -256,3 +256,30 @@ Same link; `pair1.png` to `pair6.png`.
   cut in the prototype; Planner's month grid, the Browser's top row,
   Creations' search field, Canvas's gap under Find; Explorer's row height.
   Not shown: long lists, deep trees, the light theme.
+
+**His word, 2026-12-25: "let's build". Built the same day.**
+- The rule is in the app as shared measurements (`--px-side-*` in
+  `src/theme/px-tokens.css`): a label's words at 16 px, the content under
+  it at 40 px, a name 22 px after its icon, 20 px a level, a row's own
+  background beginning 8 px before its icon and ending 8 px short of the
+  right edge.
+- Brought to it, each in its own styles: Open and the tool's heading
+  (`frame.css`, `openEditors.css`), Explorer, Canvas, Dashboard, Planner,
+  Worksheets, and the extensions Study, Flashcards, Atelier, Browser,
+  Budget, Concept Lab, Creations AI. Labels are one size, weight and
+  colour; a label's button or fold arrow sits at the right; lines inside a
+  tool are gone; Canvas's Find is a field in line with its pages; Planner's
+  month grid starts at the label edge. Explorer and Canvas place a row from
+  its depth in CSS, not from a padding set in code.
+- Gone with it: Explorer's indent guide lines and the accent rail on its
+  selected row, as in the pictures he approved.
+- The check: `tests/probes/sidebar-edges-probe.mjs` turns every tool on
+  and measures every label and row in all twelve; 14 of 14. Also passing
+  on the real app: sidebar-dots (163), column-lists (30), canvas-new-page
+  (13), browser-one-tab (25), study-home-keys (28), touch-drag.
+- Looked at: all twelve built sidebars at full size, dark. One fault seen
+  and fixed (Creations AI's search field ran off the edge).
+- Not done: the light theme was not looked at; long lists and deep trees
+  were not looked at (most tools are empty in the test workspace);
+  Explorer's rows are still 24 px tall where others are 27 or 28; names
+  have 24 px less room. `keyboard-audit-probe` is still owed.
