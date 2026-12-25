@@ -5595,39 +5595,39 @@ const MO_CSS = `
   align-items: center;
   gap: var(--px-space-1);
   height: 30px;
-  margin-top: var(--px-space-2);
-  padding: 0 var(--px-space-2) 0 var(--px-space-3);
-  border-top: 1px solid var(--px-divider);
+  margin-top: var(--px-space-3);
+  padding: 0 var(--px-side-end) 0 var(--px-side-label); /* the sidebar's label edge (--px-side-*) */
   flex: 0 0 auto;
-  font-size: var(--px-text-xs);
+  font-size: var(--px-text-sm);
   font-weight: 600;
   color: var(--px-text-muted);
   cursor: pointer;
   user-select: none;
 }
 .mo-sidebar-section-header:hover { color: var(--px-text-secondary); }
-.mo-sidebar-section-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-sidebar-section-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mo-sidebar-section-header .mo-chevron {
-  order: -1;
+  order: 9; /* the label's words first, its fold arrow at the right */
+  margin-right: var(--px-space-1);
   display: inline-flex;
   width: 12px;
   color: var(--px-text-faint);
   transition: transform var(--px-dur-fast) var(--px-ease);
 }
-.mo-sidebar-header-btns { display: flex; align-items: center; gap: 2px; margin-left: auto; opacity: 0; transition: opacity var(--px-dur-fast) var(--px-ease); }
+.mo-sidebar-header-btns { display: flex; align-items: center; gap: 2px; margin-left: 0; opacity: 0; transition: opacity var(--px-dur-fast) var(--px-ease); }
 .mo-sidebar:hover .mo-sidebar-header-btns, .mo-sidebar:focus-within .mo-sidebar-header-btns, [data-input-modality="touch"] .mo-sidebar .mo-sidebar-header-btns { opacity: 1; }
 .mo-sidebar-header-btn.is-active { background: var(--px-surface-selected); color: var(--px-text); }
 /* Browse: Folders | Tags, then the chosen list's filter and actions, then the list. */
 .mo-section-browse > .mo-sidebar-section-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 0; }
 .mo-section-browse > .mo-sidebar-section-body.collapsed { display: none; }
-.mo-browse-seg { display: flex; flex: 0 0 auto; margin: var(--px-space-1) var(--px-space-2) var(--px-space-2); padding: 2px; background: var(--px-bg-inset); border-radius: var(--px-radius-md); }
+.mo-browse-seg { display: flex; flex: 0 0 auto; margin: var(--px-space-1) var(--px-side-end) var(--px-space-2) var(--px-side-row); padding: 2px; background: var(--px-bg-inset); border-radius: var(--px-radius-md); }
 .mo-browse-segbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--px-space-1); height: var(--px-control-h-sm); border: 0; border-radius: var(--px-radius-sm); background: transparent; color: var(--px-text-muted); font: inherit; font-size: var(--px-text-sm); cursor: pointer; }
 .mo-browse-segbtn:hover { color: var(--px-text); }
 .mo-browse-segbtn.is-on { background: var(--px-surface-active); color: var(--px-text); font-weight: 600; box-shadow: var(--px-shadow-sm); }
 .mo-browse-segbtn:focus-visible { outline: 2px solid var(--px-accent); outline-offset: -2px; }
 .mo-browse-segcount { font-size: var(--px-text-2xs); font-weight: 400; color: var(--px-text-faint); font-variant-numeric: tabular-nums; }
 .mo-browse-pane { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.mo-browse-bar { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin: 0 var(--px-space-2) var(--px-space-1) var(--px-space-2); }
+.mo-browse-bar { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin: 0 var(--px-side-end) var(--px-space-1) var(--px-side-row); }
 .mo-browse-bar .mo-sidebar-search-wrap { flex: 1 1 auto; min-width: 0; margin: 0; }
 /* The filter is a quiet line, not a box: the placeholder over a faint
    underline (what says "type here"), a text cursor, and a faint surface only
@@ -5641,10 +5641,10 @@ const MO_CSS = `
 .mo-sidebar-foot { flex: 0 0 auto; border-top: 1px solid var(--px-divider); padding: var(--px-space-1) 0; }
 .mo-sidebar-foot .mo-sidebar-item-label { color: var(--px-text-secondary); }
 /* A line of help where a list is empty. */
-.mo-sidebar-hint { font-size: var(--px-text-xs); line-height: 1.45; color: var(--px-text-faint); padding: 2px var(--px-space-3) var(--px-space-2) calc(var(--px-space-3) + 16px); }
+.mo-sidebar-hint { font-size: var(--px-text-xs); line-height: 1.45; color: var(--px-text-faint); padding: 2px var(--px-side-end) var(--px-space-2) var(--px-side-content); }
 .mo-tag-section-count { font-weight: 400; color: var(--px-text-muted); }
 /* The filter field, in the Browse bar. */
-.mo-sidebar-search-wrap { position: relative; margin: 2px var(--px-sidebar-inset) var(--px-space-1); }
+.mo-sidebar-search-wrap { position: relative; margin: 2px var(--px-side-end) var(--px-space-1) var(--px-side-row); }
 .mo-sidebar-search-wrap .mo-sidebar-search { width: 100%; height: var(--px-control-h-sm); box-sizing: border-box; padding: 0 var(--px-space-6) 0 var(--px-space-2); font-size: var(--px-text-sm); }
 .mo-sidebar-search-clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--px-radius-sm); background: transparent; color: var(--px-text-muted); cursor: pointer; }
 .mo-sidebar-search-clear:hover { background: var(--px-surface-hover); color: var(--px-text); }
@@ -5713,11 +5713,11 @@ kbd.mo-key {
 .mo-sidebar-item {
   display: flex;
   align-items: center;
-  gap: var(--px-space-2);
+  gap: calc(var(--px-side-name) - 14px);
   min-height: var(--px-control-h);
-  margin: 0 var(--px-space-1);
-  padding: 0 var(--px-space-2);
-  border-radius: var(--px-radius-sm);
+  margin: 0 var(--px-side-end) 0 var(--px-side-row);
+  padding: 0 var(--px-space-2) 0 var(--px-side-pad);
+  border-radius: var(--px-radius-md);
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -10396,7 +10396,7 @@ function renderBrowserSidebar(container, api) {
     row.dataset.tagId = String(tag.id);
     row.dataset.view = `grid:${branchKey}`;
     row.dataset.tagInstance = String(tag.id);
-    if (!flat) row.style.paddingLeft = (10 + depth * 14) + 'px';
+    if (!flat) row.style.paddingLeft = `calc(var(--px-side-pad) + ${depth} * var(--px-side-step))`;
 
     // Expand/collapse chevron (tags with children, tree mode only). A spacer
     // keeps leaf rows aligned with rows that have a chevron.
@@ -10949,7 +10949,7 @@ function renderBrowserSidebar(container, api) {
 
           const row = moEl('div', 'mo-sidebar-item mo-album-row');
           // Lined up with every other row; nested albums step in and carry a fold chevron.
-          row.style.paddingLeft = `calc(var(--px-space-2) + ${depth * 12}px)`;
+          row.style.paddingLeft = `calc(var(--px-side-pad) + ${depth} * var(--px-side-step))`;
           row.dataset.albumId = String(album.id);
           row.dataset.view = `album:${album.id}`;
           row.setAttribute('draggable', 'true');

@@ -5554,20 +5554,21 @@ const CL_CSS = `
 .cl-conn-row:focus-visible, .cl-predict-opt:focus-visible { outline: none; box-shadow: var(--px-ring-accent); }
 
 /* ── Sidebar ────────────────────────────────────────────────────────── */
-.cl-side { display: flex; flex-direction: column; gap: 2px; padding: var(--px-space-2); }
+.cl-side { display: flex; flex-direction: column; gap: 2px; padding: var(--px-space-2) var(--px-side-end) var(--px-space-2) var(--px-side-row); } /* the sidebar's content edge (--px-side-*) */
 .cl-side-level {
-  font-size: var(--px-text-xs);
+  font-size: var(--px-text-sm);
   font-weight: 600;
   letter-spacing: normal;
   text-transform: none;
-  color: var(--px-text-faint);
-  padding: var(--px-space-3) var(--px-space-2) var(--px-space-1);
+  color: var(--px-text-muted);
+  margin-left: calc(var(--px-side-label) - var(--px-side-row));
+  padding: var(--px-space-4) 0 var(--px-space-1);
 }
 .cl-side-row {
   display: flex;
   align-items: center;
-  gap: var(--px-space-2);
-  padding: var(--px-space-1) var(--px-space-2);
+  gap: calc(var(--px-side-name) - 14px);
+  padding: var(--px-space-1) var(--px-space-2) var(--px-space-1) var(--px-side-pad);
   border-radius: var(--px-radius-md);
   cursor: pointer;
   font-size: var(--px-text-sm);

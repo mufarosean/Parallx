@@ -309,7 +309,7 @@ const CSS = `
 .br-tile-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .br-tile-host { font-size: 11px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .br-list { display: flex; flex-direction: column; }
-.br-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; min-width: 0; }
+.br-item { display: flex; align-items: center; gap: calc(var(--px-side-name) - 12px); padding: 5px 8px 5px var(--px-side-pad); border-radius: 4px; cursor: pointer; font-size: 12px; min-width: 0; }
 .br-item:hover { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
 .br-item .br-item-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .br-item .br-item-meta { opacity: 0.55; font-size: 11px; white-space: nowrap; }
@@ -319,13 +319,13 @@ const CSS = `
 .br-sidebar { display: flex; flex-direction: column; height: 100%; overflow: hidden; font-size: 12px; }
 .br-sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .br-section-head:focus-visible, .br-sidebar-scroll:focus-visible { outline: var(--px-focus-width, 2px) solid var(--px-accent); outline-offset: -2px; }
-.br-section-head { display: flex; width: calc(100% - 12px); border: 0; background: transparent; font: inherit; text-align: left; align-items: center; gap: 6px; margin: 8px 6px 0; padding: 6px 8px; border-radius: var(--px-radius-sm); font-size: var(--px-text-sm); font-weight: 500; color: var(--px-text-secondary); cursor: pointer; user-select: none; }
+.br-section-head { display: flex; width: calc(100% - var(--px-side-end) - var(--px-side-label) + 8px); border: 0; background: transparent; font: inherit; text-align: left; align-items: center; gap: 6px; margin: 10px var(--px-side-end) 0 calc(var(--px-side-label) - 8px); padding: 6px 8px; border-radius: var(--px-radius-sm); font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-muted); cursor: pointer; user-select: none; }
 .br-section-head:hover { background: var(--px-surface-hover); color: var(--px-text); }
-.br-section-head .br-chevron { margin-left: auto; transition: transform var(--px-dur-fast, 120ms); display: inline-flex; }
+.br-section-head > :first-child { order: 8; margin-left: auto; } .br-section-head .br-chevron { order: 9; transition: transform var(--px-dur-fast, 120ms); display: inline-flex; }
 .br-section-head.is-collapsed .br-chevron { transform: rotate(-90deg); }
-.br-section-body { padding: 0 4px 6px; }
+.br-section-body { padding: 0 var(--px-side-end) 6px var(--px-side-row); }
 .br-section-body.is-collapsed { display: none; }
-.br-section-tools { display: flex; gap: 6px; align-items: center; padding: 2px 4px 6px; }
+.br-section-tools { display: flex; gap: 6px; align-items: center; padding: 2px 0 6px var(--px-side-pad); }
 .br-section-tools input { flex: 1; min-width: 0; border: 1px solid var(--vscode-panel-border, var(--px-border)); background: var(--vscode-input-background, var(--px-bg-inset)); color: inherit; font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 4px; outline: none; }
 .br-section-tools input:focus { border-color: var(--vscode-focusBorder, var(--px-accent)); }
 .br-day { padding: 6px 8px 2px; font-size: 11px; opacity: 0.6; }

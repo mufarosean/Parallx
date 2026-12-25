@@ -168,7 +168,7 @@ export function createTabList(parent, deps) {
 }
 
 export const TAB_LIST_CSS = `
-.br-tabs { display: flex; flex-direction: column; gap: 6px; padding: 8px 6px 4px; flex: none; }
+.br-tabs { display: flex; flex-direction: column; gap: 6px; padding: 8px var(--px-side-end) 4px var(--px-side-row); flex: none; } /* the sidebar's content edge (--px-side-*) */
 .br-pins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 2px 4px; }
 .br-pins[hidden] { display: none; }
 .br-pin.px-btn, .br-pin { width: auto; height: 34px; position: relative; border-radius: var(--px-radius-md); background: var(--px-surface-hover); }
@@ -191,7 +191,7 @@ export const TAB_LIST_CSS = `
 .br-tabrow-close { position: absolute; right: 2px; top: 0; bottom: 0; margin: auto 0; opacity: 0; } /* centred without transform: the kit's press style owns transform while held */
 .br-tabrow.is-active .br-tabrow-close, .br-tabrow:hover .br-tabrow-close, .br-tabrow:focus-within .br-tabrow-close, [data-input-modality="touch"] .br-tabrow-close { opacity: 1; }
 .br-tabrow-foot { display: flex; align-items: center; gap: 2px; }
-.br-tabrow-new.px-btn { flex: 1; justify-content: flex-start; border: 0; background: transparent; color: var(--px-text-muted); font-weight: 400; }
+.br-tabrow-new.px-btn { flex: 1; justify-content: flex-start; gap: calc(var(--px-side-name) - 14px); border: 0; background: transparent; color: var(--px-text-muted); font-weight: 400; }
 .br-tabrow-new.px-btn:hover { background: var(--px-surface-hover); color: var(--px-text); }
 @media (prefers-reduced-motion: reduce) { .br-spin { animation-duration: 2.4s; } }
 `;

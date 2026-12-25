@@ -349,7 +349,7 @@ function injectStyles() {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: var(--px-space-2);
+  padding: var(--px-space-2) var(--px-side-end) var(--px-space-2) var(--px-side-row); /* the sidebar's content edge (--px-side-*) */
   box-sizing: border-box;
   gap: var(--px-space-3);
   color: var(--px-text);
@@ -360,6 +360,7 @@ function injectStyles() {
   display: flex;
   flex-direction: column;
   gap: var(--px-space-1);
+  margin-left: calc(var(--px-side-label) - var(--px-side-row));
   padding: var(--px-space-3);
   border: 1px solid var(--px-border);
   border-radius: var(--px-radius-md);
@@ -376,12 +377,12 @@ function injectStyles() {
 .budget-nav-row {
   display: flex;
   align-items: center;
-  gap: var(--px-space-2);
+  gap: calc(var(--px-side-name) - 16px);
   width: 100%;
   height: var(--px-control-h);
-  padding: 0 var(--px-space-2);
+  padding: 0 var(--px-space-2) 0 var(--px-side-pad);
   border: 0;
-  border-radius: var(--px-radius-sm);
+  border-radius: var(--px-radius-md);
   background: transparent;
   color: var(--px-text-secondary);
   font: inherit;
@@ -405,8 +406,7 @@ function injectStyles() {
 .budget-nav-footer {
   flex-shrink: 0;
   display: flex; align-items: center; gap: var(--px-space-2);
-  padding: var(--px-space-2) var(--px-space-1) 0;
-  border-top: 1px solid var(--px-divider);
+  padding: var(--px-space-2) var(--px-space-1) 0 var(--px-side-pad);
 }
 .budget-nav-status { flex: 1; min-width: 0; font-size: var(--px-text-xs); color: var(--px-text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ═══ The Budget editor ═══ */

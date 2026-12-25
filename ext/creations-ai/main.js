@@ -128,13 +128,12 @@ function injectStyles() {
 .tg-search-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--vscode-panel-border, var(--px-bg-inset));
+  gap: calc(var(--px-side-name) - 22px); /* the field's own 8 px of padding makes up the rest */
+  margin: 8px var(--px-side-end) 8px var(--px-side-content); /* the sidebar's content edge (--px-side-*) */
 }
 .tg-search-wrap .tg-icon { color: var(--vscode-descriptionForeground); }
 .tg-search {
-  flex: 1;
+  flex: 1; min-width: 0;
   background: var(--vscode-input-background, var(--px-border));
   color: var(--vscode-input-foreground, #ccc);
   border: 1px solid var(--vscode-input-border, #555);
@@ -196,14 +195,14 @@ function injectStyles() {
 .tg-nav {
   display: flex;
   flex-direction: column;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--vscode-panel-border, var(--px-bg-inset));
+  padding: 4px var(--px-side-end) 4px var(--px-side-row);
 }
 .tg-nav-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
+  gap: calc(var(--px-side-name) - 14px);
+  padding: 7px 8px 7px var(--px-side-pad);
+  border-radius: var(--px-radius-md);
   cursor: pointer;
   font-size: var(--px-text-base);
   color: var(--vscode-foreground);
@@ -224,14 +223,14 @@ function injectStyles() {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 18px var(--px-side-end) 6px var(--px-side-label);
   font-size: var(--px-text-sm);
   font-weight: 600;
   text-transform: none;
   letter-spacing: normal;
-  color: var(--vscode-descriptionForeground);
-  border-bottom: 1px solid var(--vscode-panel-border, var(--px-bg-inset));
+  color: var(--px-text-muted);
 }
+.tg-chat-section-header > :first-child { order: 9; margin-left: auto; } /* the label's words first, its icon at the right */
 .tg-chat-section-header .tg-count {
   font-weight: 400;
   opacity: 0.7;
@@ -241,12 +240,14 @@ function injectStyles() {
 .tg-chat-list {
   flex: 1;
   overflow-y: auto;
+  padding: 0 var(--px-side-end) 0 var(--px-side-row);
 }
 .tg-chat-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
+  gap: calc(var(--px-side-name) - 14px);
+  padding: 7px 8px 7px var(--px-side-pad);
+  border-radius: var(--px-radius-md);
   cursor: pointer;
   font-size: var(--px-text-base);
   color: var(--vscode-foreground);
@@ -324,11 +325,9 @@ function injectStyles() {
 
 /* Empty state */
 .tg-empty {
-  padding: 12px 16px;
+  padding: 4px 0 12px var(--px-side-pad);
   font-size: var(--px-text-sm);
   color: var(--px-text-muted);
-  font-style: italic;
-  text-align: center;
 }
 
 /* ═══ Editor Pages (Home, Characters, Settings) ═══ */

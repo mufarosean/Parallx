@@ -364,16 +364,18 @@ function injectStyles() {
 /* ── Sidebar ────────────────────────────────────────────────────────────── */
 .st-sb { display: flex; flex-direction: column; height: 100%; min-width: 0; font-size: var(--px-text-sm); }
 .st-sb__btn--on { color: var(--px-accent-text); background: var(--px-accent-faint); }
-.st-sb__body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--px-space-3); }
+/* The sidebar's two edges (--px-side-*): rows begin at the content edge, a section's label at the label edge. */
+.st-sb__body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--px-side-end) var(--px-space-3) var(--px-side-row); }
 .st-sb__sec { padding: var(--px-space-1) 0 var(--px-space-2); }
-.st-sb__secl { display: flex; align-items: center; gap: var(--px-space-1); min-height: var(--px-control-h); padding: 0 var(--px-space-2) 0 var(--px-sidebar-inset); }
+.st-sb__secl { display: flex; align-items: center; gap: var(--px-space-1); min-height: var(--px-control-h); margin-left: calc(var(--px-side-label) - var(--px-side-row)); padding: 0; }
 .st-sb__secl .px-section-label + .st-sp { min-width: var(--px-space-2); }
 .st-sb__secl .px-section-label { display: inline-flex; align-items: center; gap: var(--px-space-1); min-width: 0; }
-.st-sb__secl--fold .px-section-label { cursor: pointer; color: var(--px-text-faint); }
+.st-sb__secl--fold .px-section-label { cursor: pointer; color: var(--px-text-faint); flex: 1; }
+.st-sb__secl--fold .px-section-label > span:first-child { order: 9; display: inline-flex; margin: 0 var(--px-space-2) 0 auto; } /* the label's words first, its fold arrow at the right */
 .st-sb__secl--fold .px-section-label:hover { color: var(--px-text-secondary); }
 .st-sb__secl--fold .px-section-label:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 2px; border-radius: var(--px-radius-sm); color: var(--px-text-secondary); }
 .st-sb__n { color: var(--px-text-faint); font-weight: 500; margin-left: var(--px-space-1); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
-.st-sb__it { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-2); height: var(--px-control-h); padding: 0 var(--px-sidebar-inset); color: var(--px-text-secondary); white-space: nowrap; cursor: pointer; transition: background var(--px-dur-fast) var(--px-ease), color var(--px-dur-fast) var(--px-ease); }
+.st-sb__it { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: calc(var(--px-side-name) - 16px); height: var(--px-control-h); padding: 0 var(--px-space-2) 0 var(--px-side-pad); border-radius: var(--px-radius-md); color: var(--px-text-secondary); white-space: nowrap; cursor: pointer; transition: background var(--px-dur-fast) var(--px-ease), color var(--px-dur-fast) var(--px-ease); }
 .st-sb__it:hover { background: var(--px-surface-hover); color: var(--px-text); }
 /* Where he is (the one shared mark, px-current, 68-places.js): the column's own colours and hover do not hide it. */
 .st-sb .px-current[aria-current], .st-sb .px-current[aria-current]:hover { background: var(--px-surface-selected); color: var(--px-text); }
@@ -382,18 +384,18 @@ function injectStyles() {
 .st-mini { width: 48px; height: 3px; border-radius: var(--px-radius-full); background: var(--px-surface-active); overflow: hidden; display: flex; }
 .st-sb__r { font-size: var(--px-text-xs); color: var(--px-text-faint); font-variant-numeric: tabular-nums; }
 .st-sb__r--weak { color: var(--px-danger); }
-.st-sb__it--sub { padding-left: var(--px-space-8); grid-template-columns: minmax(0, 1fr) auto; }
+.st-sb__it--sub { padding-left: calc(var(--px-side-pad) + var(--px-side-name)); grid-template-columns: minmax(0, 1fr) auto; }
 /* Select mode: a check well replaces the icon; chosen rows tint. */
 .st-sb__ck { width: 15px; height: 15px; border-radius: var(--px-radius-sm); border: 1px solid var(--px-border-strong); background: var(--px-bg-inset); display: inline-flex; align-items: center; justify-content: center; color: transparent; }
 .st-sb__ck .svg-icon svg { width: 11px; height: 11px; }
 .st-sb__ck--on { background: var(--px-accent); border-color: var(--px-accent); color: var(--px-text-on-accent); }
 .st-sb__it--picked { background: var(--px-accent-faint); color: var(--px-text); }
-.st-sb__bar { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--px-space-2); margin: var(--px-space-1) var(--px-sidebar-inset) var(--px-space-2); padding: var(--px-space-2) var(--px-space-3); white-space: nowrap; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-elevated); font-size: var(--px-text-sm); color: var(--px-text-secondary); animation: st-card-in var(--px-dur-base) var(--px-ease-out); }
+.st-sb__bar { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--px-space-2); margin: var(--px-space-1) 0 var(--px-space-2); padding: var(--px-space-2) var(--px-space-3); white-space: nowrap; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-elevated); font-size: var(--px-text-sm); color: var(--px-text-secondary); animation: st-card-in var(--px-dur-base) var(--px-ease-out); }
 .st-sb__bar b { color: var(--px-text); font-weight: 600; }
 .st-sb__bar small { display: block; font-size: var(--px-text-xs); color: var(--px-text-muted); margin-top: 1px; }
 .st-sb__live { width: 6px; height: 6px; border-radius: var(--px-radius-full); background: var(--px-accent); animation: st-pulse calc(var(--px-dur-slow) * 6) var(--px-ease) infinite; justify-self: center; }
 /* Review rows (Weak Spots, Marked): kit buttons laid out as the rows around them. */
-.st-sb__sec--review .st-sb__nav, .st-sb__sec--subjects .st-sb__nav { display: flex; width: 100%; justify-content: flex-start; gap: var(--px-space-2); height: var(--px-control-h); padding: 0 var(--px-sidebar-inset); border-radius: 0; color: var(--px-text-secondary); font-weight: 400; }
+.st-sb__sec--review .st-sb__nav, .st-sb__sec--subjects .st-sb__nav { display: flex; width: 100%; justify-content: flex-start; gap: calc(var(--px-side-name) - 14px); height: var(--px-control-h); padding: 0 var(--px-space-2) 0 var(--px-side-pad); border-radius: var(--px-radius-md); color: var(--px-text-secondary); font-weight: 400; }
 .st-sb__nav .px-btn__label { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 /* A subject: its name opens its Papers, More Actions beside it; its plan is the row under it. */
 .st-sb__subj { display: flex; align-items: center; padding-right: var(--px-space-2); }
@@ -406,8 +408,8 @@ function injectStyles() {
 .st-sb__sec--subjects .st-sb__nav .px-btn__label { flex: 1 1 min(7ch, calc(100% - 16px - var(--px-space-2))); }
 .st-sb__sec--subjects .st-sb__nav .st-sb__r { margin-left: auto; }
 .st-sb .px-empty .px-btn--ghost { margin-top: var(--px-space-2); }
-.st-sb .px-empty { padding: var(--px-space-6) var(--px-sidebar-inset); }
-.st-sb__none { padding: var(--px-space-1) var(--px-sidebar-inset); font-size: var(--px-text-xs); color: var(--px-text-muted); }
+.st-sb .px-empty { padding: var(--px-space-6) 0 var(--px-space-6) var(--px-side-pad); }
+.st-sb__none { padding: var(--px-space-1) 0 var(--px-space-1) var(--px-side-pad); font-size: var(--px-text-xs); color: var(--px-text-muted); }
 
 /* ── Weak Spots and Marked (68-place-pages.js): the header, then their groups as quiet lists. Each group's name with
    its count, its actions at the end of that line; under it one line per item. ── */
@@ -534,7 +536,7 @@ function injectStyles() {
 }
 
 .st-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.st-sb__home { display: flex; justify-content: flex-start; width: calc(100% - 2 * var(--px-space-2)); margin: var(--px-space-2) var(--px-space-2) var(--px-space-1); font-weight: 600; }
+.st-sb__home { display: flex; justify-content: flex-start; gap: calc(var(--px-side-name) - 14px); width: 100%; margin: var(--px-space-2) 0 var(--px-space-1); padding-left: var(--px-side-pad); font-weight: 600; }
 
 
 /* ── Home: the exam, the weeks, the week, the day and its tasks, so far ─── */

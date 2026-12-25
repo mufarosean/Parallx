@@ -4682,11 +4682,11 @@ function injectStyles() {
 /* The destinations, one named row each, pinned above the scrolling deck list. */
 .fc-sb__nav {
   display: flex; flex-direction: column; flex: 0 0 auto; gap: 1px;
-  padding: var(--px-space-1) var(--px-space-2) var(--px-space-2);
+  padding: var(--px-space-1) var(--px-side-end) var(--px-space-2) var(--px-side-row); /* the sidebar's content edge (--px-side-*) */
 }
 .fc-sb__nav-item {
-  display: flex; align-items: center; gap: var(--px-space-2); flex: none; min-width: 0;
-  height: var(--px-control-h); padding: 0 var(--px-space-2); border: 0; border-radius: var(--px-radius-md);
+  display: flex; align-items: center; gap: calc(var(--px-side-name) - 16px); flex: none; min-width: 0;
+  height: var(--px-control-h); padding: 0 var(--px-space-2) 0 var(--px-side-pad); border: 0; border-radius: var(--px-radius-md);
   background: transparent; color: var(--px-text-secondary);
   font: inherit; font-size: var(--px-text-base); font-weight: 400;
   text-align: left; cursor: pointer;
@@ -4705,10 +4705,10 @@ function injectStyles() {
 .fc-sb__section { display: flex; flex-direction: column; }
 .fc-sb__section-head {
   display: flex; align-items: center; gap: var(--px-space-1);
-  height: 24px; padding: 0 var(--px-space-2) 0 var(--px-sidebar-inset);
-  margin-top: var(--px-space-3);
+  height: 24px; padding: 0 var(--px-side-end) 0 var(--px-side-label);
+  margin-top: var(--px-space-4);
   font-size: var(--px-text-sm); font-weight: 600;
-  color: var(--px-text-secondary); user-select: none;
+  color: var(--px-text-muted); user-select: none;
 }
 .fc-sb__section-title { min-width: 0; }
 .fc-sb__section-count { flex: 1; margin-left: 4px; font-size: var(--px-text-xs); font-weight: 400; color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
@@ -4723,9 +4723,8 @@ function injectStyles() {
 
 /* Group queue totals with a compact study action. */
 .fc-today {
-  margin: var(--px-space-2) var(--px-sidebar-inset) 0;
+  margin: var(--px-space-2) var(--px-side-end) 0 var(--px-side-content);
   padding-bottom: var(--px-space-3);
-  border-bottom: 1px solid var(--px-divider);
 }
 .fc-today__stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--px-space-3); margin-bottom: var(--px-space-3); }
 .fc-today__stat { display: flex; flex-direction: row; align-items: baseline; gap: 4px; }
@@ -4762,8 +4761,8 @@ function injectStyles() {
 }
 
 /* Deck rows — glyph, name, neutral counts. The row is the object, no chrome. */
-.fc-sb__decks { display: flex; flex-direction: column; padding: var(--px-space-1) var(--px-space-1) 0; }
-.fc-sb__filter { display: flex; align-items: center; gap: 6px; margin: 6px var(--px-sidebar-inset); border-bottom: 1px solid var(--px-divider); color: var(--px-text-muted); }
+.fc-sb__decks { display: flex; flex-direction: column; padding: var(--px-space-1) var(--px-side-end) 0 var(--px-side-row); }
+.fc-sb__filter { display: flex; align-items: center; gap: calc(var(--px-side-name) - 13px); margin: 6px var(--px-side-end) 6px var(--px-side-content); border-bottom: 1px solid var(--px-divider); color: var(--px-text-muted); }
 .fc-sb__filter svg { width: 13px; height: 13px; flex-shrink: 0; }
 .fc-sb__filter input { width: 100%; min-width: 0; height: 28px; color: var(--px-text); }
 .fc-sb__filter:focus-within { color: var(--px-accent-text); border-color: var(--px-accent); }
@@ -4772,8 +4771,8 @@ function injectStyles() {
 .fc-sb__no-match { margin: 8px 12px; font-size: var(--px-text-sm); color: var(--px-text-muted); }
 .fc-sb__filter[hidden], .fc-sb__columns[hidden], .fc-sb__no-match[hidden], .fc-deck-row[hidden] { display: none; }
 .fc-deck-row {
-  display: flex; align-items: center; gap: var(--px-space-2); width: 100%;
-  height: 30px; padding: 0 var(--px-space-1) 0 var(--px-space-2); border: 0; border-radius: var(--px-radius-sm);
+  display: flex; align-items: center; gap: calc(var(--px-side-name) - 13px); width: 100%;
+  height: 30px; padding: 0 var(--px-space-1) 0 var(--px-side-pad); border: 0; border-radius: var(--px-radius-md);
   background: transparent; color: var(--px-text-secondary);
   font: inherit; font-size: var(--px-text-base); cursor: pointer; text-align: left;
   transition: background var(--px-dur-fast) var(--px-ease), color var(--px-dur-fast) var(--px-ease);
@@ -4811,7 +4810,7 @@ function injectStyles() {
   .fc-deck-row__more { grid-column: 2; grid-row: 1 / 3; }
   .fc-deck-row__apart { grid-column: 1; grid-row: 2; justify-self: end; }
 }
-.fc-sb__empty { padding: var(--px-space-3) var(--px-sidebar-inset); font-size: var(--px-text-sm); line-height: var(--px-leading-base); color: var(--px-text-muted); }
+.fc-sb__empty { padding: var(--px-space-3) 0 var(--px-space-3) var(--px-side-pad); font-size: var(--px-text-sm); line-height: var(--px-leading-base); color: var(--px-text-muted); }
 
 /* ── Buttons — text-forward; ghost default, one accent primary ── */
 .fc-btn {
