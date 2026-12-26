@@ -1,0 +1,164 @@
+// reader.js — what is on screen, as Autopilot reads it.
+//
+// A list of the controls a person could use now, each with a number, its
+// name, its state and WHAT IT CAN DO (open, menu, type, turn on, scroll,
+// move), with the words around them in reading order. The model picks a
+// number and an action; it never works out a gesture (docs/master-list/
+// autopilot.md, "The bar he set").
+//
+// It reads what a screen reader would (roles, names, states), so a control
+// Autopilot cannot find is one a blind person cannot find either.
+
+const FIELD = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=file]),textarea,[contenteditable=""],[contenteditable=true],[role=textbox],[role=searchbox]';
+const CONTROL = `button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],${['button', 'link', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem', 'switch', 'checkbox', 'radio', 'combobox', 'slider', 'spinbutton', 'separator', 'textbox', 'searchbox'].map((r) => `[role=${r}]`).join(',')},[tabindex="0"],[tabindex="-1"][role=row],[tabindex="-1"][role=gridcell],[tabindex="-1"][role=listitem]`;
+/** Holders of controls: focusable, but not a thing to press. */
+const HOLDER = '[role=tree],[role=list],[role=listbox],[role=tablist],[role=grid],[role=menu],[role=menubar],[role=toolbar],[role=radiogroup],[role=region],[role=group],[role=tabpanel],[role=dialog],[role=alertdialog],[role=document],[role=application],[role=feed]';
+const PICTURE = 'canvas,[role=application],[role=img][tabindex]';
+const KINDS = { a: 'link', button: 'button', select: 'dropdown', summary: 'fold', tab: 'tab', link: 'link', menuitem: 'menu item', menuitemcheckbox: 'menu item', menuitemradio: 'menu item', option: 'option', treeitem: 'row', row: 'row', listitem: 'row', gridcell: 'cell', switch: 'switch', checkbox: 'checkbox', radio: 'choice', combobox: 'dropdown', slider: 'slider', spinbutton: 'number', separator: 'divider' };
+const PARTS = [['titlebar', 'Title bar'], ['statusbar', 'Status bar'], ['sidebar', 'Sidebar'], ['auxiliary', 'Right panel'], ['panel', 'Bottom panel'], ['editor', 'Main page']];
+
+const words = (t) => String(t ?? '').replace(/[\u200b\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+const cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+
+/** What a screen reader would call it. */
+export function nameOf(el) {
+  const doc = el.ownerDocument;
+  const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => doc.getElementById(id)?.textContent).join(' ');
+  const own = el.matches(FIELD) ? '' : (el.innerText ?? el.textContent);
+  return cut(words(el.getAttribute('aria-label')) || words(by) || words(el.labels?.[0]?.textContent) || words(own) || words(el.getAttribute('placeholder')) || words(el.getAttribute('data-placeholder')) || words(el.getAttribute('aria-placeholder')) || words(el.getAttribute('title')) || words(el.querySelector?.('img[alt]')?.getAttribute('alt')), 80);
+}
+
+/** The part of `el` a pointer can reach now, or null: off screen, hidden, or under something else. */
+export function pressPoint(el) {
+  const win = el.ownerDocument.defaultView, r = el.getBoundingClientRect();
+  if (r.width < 3 || r.height < 3) return null;
+  const x0 = Math.max(r.left, 0), x1 = Math.min(r.right, win.innerWidth), y0 = Math.max(r.top, 0), y1 = Math.min(r.bottom, win.innerHeight);
+  if (x1 - x0 < 2 || y1 - y0 < 2) return null;
+  // The middle first; a wide row's middle may be empty or hold another control, so its start too.
+  for (const [fx, fy] of [[.5, .5], [.15, .5], [.85, .5], [.5, .2], [.5, .8]]) {
+    const x = x0 + (x1 - x0) * fx, y = y0 + (y1 - y0) * fy, top = el.ownerDocument.elementFromPoint(x, y);
+    if (top && (top === el || (el.contains(top) && (top.closest(CONTROL) === el || !top.closest(CONTROL) || !el.contains(top.closest(CONTROL)))) || el.control === top || (el.labels && [...el.labels].some((l) => l.contains(top))))) return { x, y };
+  }
+  return null;
+}
+
+const shown = (el) => { const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const cs = el.ownerDocument.defaultView.getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none'; };
+
+/** Some of it is on top: a dialog behind the open one is not. */
+const pressable = (el) => { const r = el.getBoundingClientRect(), top = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 60)); return !!top && el.contains(top); };
+
+function kindOf(el) {
+  if (el.matches(FIELD)) return el.type === 'date' || el.type === 'time' ? `${el.type} field` : 'text field';
+  const role = el.getAttribute('role');
+  if (role && KINDS[role]) return KINDS[role];
+  if (el.tagName === 'INPUT') return { checkbox: 'checkbox', radio: 'choice', range: 'slider', file: 'file button' }[el.type] ?? 'button';
+  return KINDS[el.tagName.toLowerCase()] ?? 'item';
+}
+
+function stateOf(el, doc) {
+  const out = [], a = (n) => el.getAttribute(n);
+  if (el === doc.activeElement) out.push('focused');
+  if (a('aria-selected') === 'true' || a('aria-current') && a('aria-current') !== 'false') out.push('selected');
+  const on = el.type === 'checkbox' || el.type === 'radio' ? String(el.checked) : a('aria-checked') ?? a('aria-pressed');
+  if (on !== null && on !== undefined) out.push(on === 'true' ? 'on' : 'off');
+  if (a('aria-expanded')) out.push(a('aria-expanded') === 'true' ? 'open' : 'closed');
+  if (el.disabled || a('aria-disabled') === 'true') out.push('not available now');
+  const value = el.matches(FIELD) ? words(el.value ?? el.innerText) : el.tagName === 'SELECT' ? words(el.selectedOptions?.[0]?.textContent) : words(a('aria-valuetext') ?? a('aria-valuenow'));
+  if (value) out.push(`contains "${el.type === 'password' ? 'hidden' : cut(value, 80)}"`); else if (el.matches(FIELD)) out.push('empty');
+  return out;
+}
+
+/** What can be done with it, in the words the model answers with. */
+function doesOf(el, kind, gestures) {
+  if (el.disabled || el.getAttribute('aria-disabled') === 'true') return [];
+  const g = gestures ? gestures(el) : { menu: false, doubleClick: false, drag: false };
+  const out = kind.endsWith('field') ? ['type'] : kind === 'slider' || kind === 'number' || kind === 'divider' ? ['set'] : ['press'];
+  if (g.doubleClick && !kind.endsWith('field')) out.push('open');
+  if (g.menu) out.push('menu');
+  if (g.drag && kind !== 'divider') out.push('move');
+  return out;
+}
+
+function placeOf(el) {
+  const dialog = el.closest('[role=dialog],[role=alertdialog],[aria-modal=true]');
+  if (dialog) return `Dialog${nameOfDialog(dialog)}`;
+  if (el.closest('[role=menu],[role=listbox]') && !el.closest('[data-part-id]')) return 'Menu';
+  const part = el.closest('[data-part-id]')?.getAttribute('data-part-id') ?? '';
+  return PARTS.find(([k]) => part.toLowerCase().includes(k))?.[1] ?? 'Window';
+}
+const nameOfDialog = (d) => { const n = words(d.getAttribute('aria-label')) || words((d.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => d.ownerDocument.getElementById(i)?.textContent).join(' ')); return n ? `: ${cut(n, 60)}` : ''; };
+
+/** The areas that hold more than they show, and which way the rest is. */
+function areasOf(root, win) {
+  const out = [];
+  for (const el of root.querySelectorAll('*')) {
+    const down = el.scrollHeight - el.clientHeight > 12, wide = el.scrollWidth - el.clientWidth > 12;
+    if (!(down || wide) || el.clientHeight < (wide ? 20 : 40) || el.clientWidth < 60) continue;
+    const cs = win.getComputedStyle(el), y = down && /auto|scroll/.test(cs.overflowY), x = wide && /auto|scroll/.test(cs.overflowX);
+    if (!(x || y) || !shown(el)) continue;
+    const r = el.getBoundingClientRect(), px = Math.min(Math.max(r.left + r.width / 2, 1), win.innerWidth - 2), py = Math.min(Math.max(r.top + r.height / 2, 1), win.innerHeight - 2);
+    const top = el.ownerDocument.elementFromPoint(px, py); if (!top || !el.contains(top)) continue;
+    const more = [y && el.scrollTop > 6 && 'up', y && el.scrollTop + el.clientHeight < el.scrollHeight - 6 && 'down', x && el.scrollLeft > 6 && 'left', x && el.scrollLeft + el.clientWidth < el.scrollWidth - 6 && 'right'].filter(Boolean);
+    if (more.length) out.push({ el, more, name: cut(words(el.getAttribute('aria-label')) || words(el.querySelector(':scope > [role=tablist]') && 'tabs') || words(el.closest('[aria-label]')?.getAttribute('aria-label')) || 'page', 50) });
+  }
+  return out;
+}
+
+/**
+ * Read the screen. opts.gestures(el) → { menu, doubleClick, drag } (api.ui.gesturesOf).
+ * Returns { items, areas, nameless, text }: items[i].n is the number the text shows.
+ */
+export function readScreen(doc, opts = {}) {
+  const win = doc.defaultView, cap = opts.maxText ?? 90;
+  const modal = [...doc.querySelectorAll('[aria-modal=true],[role=alertdialog]')].filter(shown).pop();
+  // What floats over a dialog (a calendar, a menu, a list of choices) is read with it, and first.
+  const over = !modal ? [] : [...doc.querySelectorAll('[role=menu],[role=listbox],[role=dialog],[role=grid],[role=tree]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && !modal.contains(m) && !m.contains(modal) && pressable(m)).filter((m, _, all) => !all.some((o) => o !== m && o.contains(m)));
+  const roots = modal ? [...over, modal] : [doc.body];
+  const items = [], nameless = [], lines = new Map(); let texts = 0;
+  const say = (place, line) => { if (!lines.has(place)) lines.set(place, []); lines.get(place).push(line); };
+  const visit = (el) => {
+    if (el.matches('script,style,template,noscript,[hidden],[aria-hidden=true]')) return;
+    // A plain box that only takes the focus (a PDF page's text) is its words, not a control.
+    const plain = !el.hasAttribute('role') && /^(DIV|SPAN|SECTION|MAIN|ARTICLE|P)$/.test(el.tagName) && !el.isContentEditable && !el.hasAttribute('aria-label') && !opts.gestures?.(el).menu && doc.defaultView.getComputedStyle(el).cursor !== 'pointer';
+    if (el.matches(CONTROL) && !el.matches(HOLDER) && !plain && shown(el)) {
+      const at = pressPoint(el), inner = el.matches(FIELD) ? null : el.querySelector(CONTROL);
+      if (at) {
+        const kind = kindOf(el), name = nameOf(el), place = placeOf(el);
+        if (!name && kind !== 'text field') nameless.push(el);
+        const item = { n: items.length + 1, el, at, kind, name, place, state: stateOf(el, doc), does: doesOf(el, kind, opts.gestures) };
+        items.push(item);
+        say(place, `[${item.n}] ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}${item.does.filter((d) => d !== 'press' && d !== 'type').length ? ` {${item.does.join(', ')}}` : ''}`);
+      }
+      if (!inner) return;
+      for (const c of el.children) if (c.matches(CONTROL) || c.querySelector(CONTROL)) visit(c);
+      return;
+    }
+    if (el.matches(PICTURE) && shown(el) && pressPoint(el) && el.getBoundingClientRect().width > 120) say(placeOf(el), `(a drawn area${nameOf(el) ? `: "${nameOf(el)}"` : ''}; its content is not in this list)`);
+    if (el.tagName === 'IFRAME' && shown(el)) { let d = null; try { d = el.contentDocument; } catch { /* another site's page */ } say(placeOf(el), `(a page inside the page${nameOf(el) ? `: "${nameOf(el)}"` : ''}; ${d ? 'its content is not in this list yet' : 'it belongs to another site'})`); return; }
+    for (const c of el.childNodes) {
+      if (c.nodeType === 1) visit(c);
+      else if (c.nodeType === 3 && texts < cap) { const t = words(c.data); if (t.length > 1 && shown(el) && inView(el, win)) { texts++; say(placeOf(el), `- ${cut(t, 120)}`); } }
+    }
+  };
+  for (const r of roots) visit(r);
+  tellApart(items, lines);
+  const areas = roots.flatMap((r) => areasOf(r, win)).map((a, i) => ({ ...a, id: String.fromCharCode(65 + i) }));
+  const order = ['Menu', 'Dialog', 'Main page', 'Sidebar', 'Right panel', 'Bottom panel', 'Window', 'Title bar', 'Status bar'];
+  const text = [...lines].sort((a, b) => rank(order, a[0]) - rank(order, b[0])).map(([p, l]) => `${p.toUpperCase()}\n${l.join('\n')}`).join('\n\n')
+    + (areas.length ? `\n\nMORE THAN IS SHOWN\n${areas.map((a) => `Area ${a.id} "${a.name}": scroll ${a.more.join(' or ')}`).join('\n')}` : '');
+  return { items, areas, nameless, text };
+}
+/** Two controls with one name in one place: what each says of itself, or which it is of them. */
+function tellApart(items, lines) {
+  const same = new Map(); for (const i of items) { const k = `${i.place}|${i.kind}|${i.name}`; same.set(k, [...(same.get(k) ?? []), i]); }
+  for (const group of same.values()) {
+    if (group.length < 2) continue;
+    group.forEach((item, at) => {
+      const says = words(item.el.getAttribute('aria-description')), l = lines.get(item.place), i = l.findIndex((x) => x.startsWith(`[${item.n}] `));
+      item.which = `${says ? `${cut(says, 60)}, ` : ''}${at + 1} of ${group.length} with this name`;
+      l[i] += ` <${item.which}>`;
+    });
+  }
+}
+const rank = (order, p) => { const i = order.findIndex((o) => p.startsWith(o)); return i < 0 ? 99 : i; };
+const inView = (el, win) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.right > 0 && r.top < win.innerHeight && r.left < win.innerWidth; };

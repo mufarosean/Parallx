@@ -21,6 +21,7 @@ import './access.css';
 import type { IDisposable } from '../platform/lifecycle.js';
 import { installInputModality } from './inputModality.js';
 import { installExternalLinks } from './externalLinks.js';
+import { noteDrag } from './gestureRecord.js';
 
 /** The document's pointer and keyboard access: drag and drop by finger, focus rings by modality, links that never leave the app. */
 export function installInputAccess(doc: Document = document): IDisposable {
@@ -84,6 +85,7 @@ let dndInFlight = false;
  */
 export function onDragPress(el: HTMLElement, handler: (e: MouseEvent) => void, opts: IDragPressOptions = {}): IDisposable {
   const capture = !!opts.capture;
+  noteDrag(el);
   const onMouse = (e: MouseEvent): void => { if (!fromTouch(e)) handler(e); };
   const onPointer = (e: PointerEvent): void => {
     if (!e.isPrimary) return;

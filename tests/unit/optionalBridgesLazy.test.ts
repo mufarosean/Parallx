@@ -16,7 +16,7 @@ const E = (name: string) => require.resolve(`../../electron/${name}`);
 
 const BRIDGE_MODULES = [
   'webFetchBridge.cjs', 'googleSyncBridge.cjs', 'imageBridge.cjs', 'modelBridge.cjs',
-  'ankiBridge.cjs', 'screenRecorderBridge.cjs', 'runtimeBridge.cjs',
+  'ankiBridge.cjs', 'screenRecorderBridge.cjs', 'runtimeBridge.cjs', 'inputBridge.cjs',
 ];
 
 function loadedModules(): string[] {
@@ -154,6 +154,9 @@ describe('the channel lists match what each bridge registers', () => {
 
   it('webFetch', () => {
     expect(channelsOf((ipc) => require('../../electron/webFetchBridge.cjs').setupWebFetchBridge(ipc, d.appRoot, d.secrets.readSecret))).toEqual(sorted(C.webFetch));
+  });
+  it('input', () => {
+    expect(channelsOf((ipc) => require('../../electron/inputBridge.cjs').setupInputBridge(ipc, { getMainWindow: () => null }))).toEqual(sorted(C.input));
   });
   it('google', () => {
     expect(channelsOf((ipc) => require('../../electron/googleSyncBridge.cjs').setupGoogleSyncBridge(ipc, d.appRoot, d.secrets))).toEqual(sorted(C.google));

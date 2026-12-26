@@ -30699,6 +30699,9 @@ async function moPracticeThumb(img, photoId, api) {
       }
     }
     if (display) setThumbImgSrc(img, display, {});
+    // Which photo: a row of pictures all named by their date cannot be told apart by ear.
+    const tile = img.closest('[role=button]'), name = String(display || '').split(/[\\/]/).pop().replace(/\.\w+$/, '');
+    if (tile && name) tile.setAttribute('aria-label', `Open ${name}, ${tile.textContent}`);
   } catch { /* leave the placeholder */ }
 }
 

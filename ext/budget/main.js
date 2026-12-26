@@ -5471,6 +5471,8 @@ function buildBar(groups, opts) {
       rect.appendChild(t);
       if (opts && typeof opts.onClick === 'function') {
         rect.addEventListener('click', () => opts.onClick(g, v));
+        rect.setAttribute('role', 'button'); rect.setAttribute('tabindex', '0'); rect.setAttribute('aria-label', t.textContent);
+        rect.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opts.onClick(g, v); } });
       }
       svg.appendChild(rect);
     });

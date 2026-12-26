@@ -13,9 +13,12 @@ import { Workbench } from './workbench/workbench.js';
 import { installGlobalTooltipDelegate } from './ui/tooltip.js';
 import { applySavedAppearance, healAppearanceFromDurable, healPresetsFromDurable } from './theme/pxAppearance.js'; // restore base palette + accent
 import { installRecentErrorCapture } from './platform/recentErrors.js';
+import { installGestureRecord } from './ui/gestureRecord.js';
 
 // The recent-error log for Help › Copy Diagnostics: first, so start-up failures are kept.
 installRecentErrorCapture();
+// Which elements answer a right or double click (api.ui.gesturesOf): before any part is built.
+installGestureRecord();
 
 // ── Electron window controls bridge ──
 

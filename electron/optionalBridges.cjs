@@ -72,6 +72,8 @@ const OPTIONAL_BRIDGE_CHANNELS = Object.freeze({
   models: ['models:status', 'models:download', 'models:cancelDownload', 'models:run'],
   // Any tool that declares a runtime (Atelier's Enhance first): electron/runtimeBridge.cjs
   runtimes: ['runtimes:check', 'runtimes:status', 'runtimes:install', 'runtimes:cancel', 'runtimes:remove', 'runtimes:run'],
+  // Autopilot (ext/autopilot): electron/inputBridge.cjs
+  input: ['input:press', 'input:drag', 'input:key', 'input:text'],
   // Flashcards (ext/flashcards): electron/ankiBridge.cjs
   anki: ['anki:read'],
   // Atelier: electron/screenRecorderBridge.cjs
@@ -130,6 +132,11 @@ function setupOptionalBridges(ipcMain, deps) {
       name: 'runtimes',
       channels: C.runtimes,
       setup: (ipc) => require('./runtimeBridge.cjs').setupRuntimeBridge(ipc, { appRoot: deps.appRoot, getMainWindow: deps.getMainWindow, isSealed: deps.isSealed }),
+    }),
+    input: registerLazyBridge(ipcMain, {
+      name: 'input',
+      channels: C.input,
+      setup: (ipc) => require('./inputBridge.cjs').setupInputBridge(ipc, { getMainWindow: deps.getMainWindow }),
     }),
     anki: registerLazyBridge(ipcMain, {
       name: 'anki',

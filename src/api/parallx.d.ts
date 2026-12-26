@@ -913,6 +913,14 @@ export namespace ui {
   export function onDragPress(element: HTMLElement, handler: (e: MouseEvent) => void, opts?: { scrolls?: boolean; hold?: boolean; capture?: boolean; pointerEvents?: boolean }): IDisposable;
 
   /**
+   * What an element answers to beyond a click: whether a right click opens a
+   * menu, whether a double click does something, whether it can be dragged.
+   * For a tool that works the app on a person's behalf, which cannot find out
+   * by trying.
+   */
+  export function gesturesOf(element: Element): { readonly menu: boolean; readonly doubleClick: boolean; readonly drag: boolean };
+
+  /**
    * A modal dialog keeps Tab inside it: past its last control focus goes round
    * to its first, and Shift+Tab from the first to the last. `listenOn` takes
    * the key (the dialog, or the backdrop round it); `within` holds the stops.

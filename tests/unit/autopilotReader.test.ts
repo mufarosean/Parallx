@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+// autopilotReader.test.ts — what Autopilot reads off a screen (ext/autopilot/reader.js)
+// and the record of gestures it asks for (src/ui/gestureRecord.ts).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// @ts-expect-error a plain-JS extension module
+import { readScreen } from '../../ext/autopilot/reader.js';
+import { gesturesOf, installGestureRecord, noteDrag } from '../../src/ui/gestureRecord';
+
+// jsdom lays nothing out: every element gets a box, and the pointer finds the element asked about.
+let under: Element | null = null;
+beforeEach(() => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { under = this; return { left: 10, top: 10, right: 110, bottom: 40, width: 100, height: 30, x: 10, y: 10, toJSON() {} } as DOMRect; });
+  document.elementFromPoint = () => under;
+});
+afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+const read = (html: string, opts = {}) => { document.body.innerHTML = html; return readScreen(document, opts); };
+
+describe('readScreen', () => {
+  it('lists a control with its number, kind, name and state', () => {
+    const s = read('<button aria-pressed="true">Light</button><input aria-label="Title"><div role="treeitem" tabindex="-1" aria-selected="true">Groceries</div>');
+    expect(s.text).toContain('[1] button "Light" (on)');
+    expect(s.text).toContain('[2] text field "Title" (empty)');
+    expect(s.text).toContain('[3] row "Groceries" (selected)');
+  });
+  it('keeps the words between controls, so a result that is only text is seen', () => {
+    expect(read('<button>New Task</button><p>Call the dentist</p>').text).toContain('- Call the dentist');
+  });
+  it('says what a thing can do beyond a press', () => {
+    const s = read('<div role="treeitem">Page</div>', { gestures: () => ({ menu: true, doubleClick: true, drag: true }) });
+    expect(s.items[0].does).toEqual(['press', 'open', 'menu', 'move']);
+    expect(s.text).toContain('{press, open, menu, move}');
+  });
+  it('offers nothing on a control that is not available, and says so', () => {
+    const s = read('<button disabled>Save</button>');
+    expect(s.items[0].does).toEqual([]);
+    expect(s.text).toContain('not available now');
+  });
+  it('reads only the dialog while one is open', () => {
+    const s = read('<button>Behind</button><div role="dialog" aria-modal="true" aria-label="New Task"><button>Create Task</button></div>');
+    expect(s.text).toContain('DIALOG: NEW TASK');
+    expect(s.text).not.toContain('Behind');
+  });
+  it('never shows a password', () => {
+    expect(read('<input type="password" aria-label="Key" value="sk-secret">').text).not.toContain('sk-secret');
+  });
+  it('reports a control nothing names', () => {
+    expect(read('<button><svg></svg></button>').nameless).toHaveLength(1);
+  });
+  it('leaves out what is hidden from a screen reader', () => {
+    expect(read('<div aria-hidden="true"><button>Ghost</button></div>').items).toHaveLength(0);
+  });
+});
+
+describe('gesturesOf', () => {
+  it('knows a right-click menu on the row or on its list, and a drag', () => {
+    const undo = installGestureRecord();
+    document.body.innerHTML = '<div role="list"><div id="row"><button>A</button></div></div><button id="other">B</button><i id="grip"></i>';
+    const row = document.getElementById('row')!, b = row.querySelector('button')!;
+    expect(gesturesOf(b).menu).toBe(false);
+    row.parentElement!.addEventListener('contextmenu', () => {});
+    expect(gesturesOf(b)).toEqual({ menu: true, doubleClick: false, drag: false });
+    expect(gesturesOf(document.getElementById('other')!).menu).toBe(false);
+    noteDrag(document.getElementById('grip')!);
+    expect(gesturesOf(document.getElementById('grip')!).drag).toBe(true);
+    undo.dispose();
+  });
+  it('still calls the listener, and stops noting once disposed', () => {
+    const undo = installGestureRecord(); const heard = vi.fn(); const el = document.createElement('div'); document.body.append(el);
+    el.addEventListener('dblclick', heard); el.dispatchEvent(new MouseEvent('dblclick')); expect(heard).toHaveBeenCalledOnce();
+    undo.dispose(); const late = document.createElement('div'); document.body.append(late); late.addEventListener('dblclick', () => {}); expect(gesturesOf(late).doubleClick).toBe(false);
+  });
+});

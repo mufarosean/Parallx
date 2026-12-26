@@ -111,6 +111,7 @@ export const MO_CSS_MORE = `
 .mo-tr-btn.has-rules { border-color: var(--vscode-focusBorder, var(--px-accent)); }
 .mo-tr-btn.is-on { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
 .mo-tr-rules { display: flex; flex-direction: column; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--vscode-panel-border, var(--px-border)); }
+.mo-tr-rules[hidden] { display: none; }
 .mo-tr-rules-box { width: 100%; box-sizing: border-box; resize: none; field-sizing: content; max-height: var(--px-textarea-max-h); min-height: 88px; font: inherit; font-size: 12px; line-height: 1.45; padding: 6px 8px; border: 1px solid var(--vscode-panel-border, var(--px-border)); border-radius: var(--px-radius-md); background: var(--vscode-input-background, var(--px-bg-inset)); color: inherit; outline: none; }
 .mo-tr-rules-box:focus { border-color: var(--vscode-focusBorder, var(--px-accent)); }
 .mo-tr-rules-status { font-size: 11px; min-height: 14px; color: var(--vscode-descriptionForeground, var(--px-text-secondary)); }

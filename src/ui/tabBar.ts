@@ -448,6 +448,7 @@ export class TabBar extends Disposable {
     tab.dataset.tabId = item.id;
 
     if (item.tooltip) setupTooltip(tab, item.tooltip);
+    if (item.tooltip && item.tooltip !== item.label) tab.setAttribute('aria-description', item.tooltip); // what tells it from a tab of the same name
 
     toggleClass(tab, 'ui-tab--italic', !!item.italic);
     toggleClass(tab, 'ui-tab--sticky', !!item.decorations?.pinned);

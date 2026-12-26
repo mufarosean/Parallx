@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 1,
+  "id": "parallx.autopilot",
+  "name": "Autopilot",
+  "version": "0.1.0",
+  "publisher": "parallx",
+  "description": "Works Parallx for you: say what you want done, and it presses, types and scrolls until it is.",
+  "main": "main.js",
+  "activationEvents": ["*"],
+  "engines": { "parallx": "^0.1.0" },
+  "contributes": {
+    "commands": [
+      { "id": "autopilot.readScreen", "title": "Autopilot: Read The Screen" },
+      { "id": "autopilot.act", "title": "Autopilot: Do One Thing" }
+    ]
+  }
+}

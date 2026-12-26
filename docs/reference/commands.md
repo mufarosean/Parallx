@@ -19,6 +19,8 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `ai-settings.open` | Parallx: Open AI Settings | ai-settings |  |  |  |
 | `memory.openDurable` | Parallx: Open Durable Memory | ai-settings |  |  |  |
 | `memory.openTodayLog` | Parallx: Open Today's Memory Log | ai-settings |  |  |  |
+| `autopilot.act` | Autopilot: Do One Thing | autopilot |  |  |  |
+| `autopilot.readScreen` | Autopilot: Read The Screen | autopilot |  |  |  |
 | `browser.back` | Back | browser | Browser |  |  |
 | `browser.bookmark` | Bookmark This Page | browser | Browser |  |  |
 | `browser.clearAgentData` | Clear Assistant Browser Data | browser | Browser |  |  |

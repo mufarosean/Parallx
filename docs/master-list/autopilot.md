@@ -1,7 +1,8 @@
 # Autopilot: Parallx runs itself by point and click
 
-**Status (2026-12-26):** his idea, tested the same day, not yet agreed to
-build. Nothing is in the app.
+**Status (2026-12-26):** go given for all of it: "I want you to plan all
+the work. You have my go ahead to automatically work through all parts of
+this including dictation until we are done." The plan is below.
 
 **His words:** "can we enable parallx to run itself? ... what if I wanted
 it to run my app for me. An autopilot mode. This helps us move away from
@@ -74,6 +75,31 @@ How it is worked (Claude's):
   "Tools", the app; pressing "Create Task" as a key and not seeing the new
   task, the driver; saying "done" before doing anything, the model.
 
+## Built
+
+**1. The reader and the map; 2. the hands (2026-12-26).** An extension,
+`ext/autopilot`, off until turned on. No model uses it yet.
+- `reader.js` reads the screen as a numbered list: name, kind, state, what
+  each control can do beyond a press, the words between them, and which
+  areas hold more than they show. Two controls with one name are told
+  apart. A password is never read.
+- What a row's right click does cannot be asked of a web page, so the core
+  notes it as listeners are added (`src/ui/gestureRecord.ts`,
+  `api.ui.gesturesOf`).
+- `hands.js` presses, opens, asks for the menu, types, sets, scrolls,
+  moves and presses keys. Real presses are made by the main process
+  (`electron/inputBridge.cjs`), into Parallx's own window only. What is
+  picked up and carried goes by a held finger, through the app's touch
+  drag, because made mouse input cannot start that kind of drag.
+- `autopilot-map-probe` walks all 128 screens of the keyboard audit (their
+  list is now `audit-screens.mjs`, shared) and what their controls open.
+  The first walk: 10,791 controls, 14 distinct faults, no screen unread.
+- `autopilot-hands-probe`: 11 of 11, one check for each action.
+- The map's finds, mended: Atelier's Tag Review showed its Rules box while
+  its button said closed; Budget's chart bars had no keyboard or name;
+  photos in Practice were all named by their date; tabs of one name now
+  say what tells them apart.
+
 ## The test (in the cloud, app hidden, no graphics card)
 
 A 4B text model (Qwen3-4B, 2.5 GB) got the goal, a numbered list of what
@@ -106,16 +132,34 @@ real one must also be given the text on screen.
   Home open, the tool list lit Home instead of Planner (seen twice; not
   looked into).
 
-## If he says go
+## The plan (2026-12-26), worked top to bottom
 
-1. The driver in the core: the list, real clicks and keys, a visible
-   pointer, Stop on Escape, and it asks before anything that deletes,
-   sends or buys. The chat's existing approval rules decide.
-2. The text on screen beside the controls, and a judge for "finished".
-3. His own model on his card against about 20 everyday jobs. If it does
-   not manage most of them, stop there.
-4. The same jobs as a standing test: a job a model used to manage and now
-   cannot, or that takes more clicks, is reported.
+Each piece ships alone, off by default until it is good.
+
+1. **The reader and the map.** Autopilot's own reading of the screen (what
+   is there, what it says, what each thing can do) as app code in an
+   optional built-in tool, `src/built-in/autopilot/`. A probe walks every
+   screen with it and lists each control with no way in. Bar: none.
+2. **The hands.** One function per action (open, menu, type, turn on,
+   scroll, move, resize), each by its surest way, each checked on the real
+   app.
+3. **Autopilot in the chat.** Say a job, watch a pointer do it; Stop;
+   it asks before it deletes, sends or buys; it says when it is stuck. The
+   look is drawn from how the best do it, then mocked up, then built.
+4. **The jobs test.** About 20 everyday jobs, run by a local model, with
+   where it got lost. Each miss is a fix in the app (Turn On Tools first).
+5. **The painted surfaces:** worksheet grid, PDF, graph, image editor.
+6. **Dictation.** Hold a key or the microphone button, speak, the words
+   land in the chat box. Parakeet through the app's own model runner, on
+   the processor. The chat gets a generic point to fill its input; Voice is
+   an extension that uses it.
+7. **Hands-free.** "Stop", "yes" and "no" by voice; a spoken job runs.
+8. **It answers aloud,** then conversation.
+
+What cannot be finished in the cloud: his model's score on the jobs, how
+quick each step is on his card, his microphone, and which voice he likes.
+Each is built and checked here as far as a machine without them allows,
+and what is left is listed for his machine.
 
 Existing commands and tools stay: they are quicker where they exist.
 Autopilot is for everything that has none.

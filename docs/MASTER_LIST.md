@@ -29,7 +29,7 @@ Changes to what is already there: a tool, a pane, a prompt, a pipeline.
 
 - [Worksheets: a full redesign, generalized](master-list/worksheets.md)
 - [Study: rework it into what it was meant to be](master-list/study.md)
-- [Autopilot: Parallx runs itself by point and click (his idea, tested 2026-12-26; his go owed)](master-list/autopilot.md)
+- [Autopilot: Parallx runs itself by point and click (his go for all of it 2026-12-26, dictation included; being built)](master-list/autopilot.md)
 - [The companion: the core of autonomy](master-list/the-companion.md)
 - [The companion talks through the bell (agreed 2026-12-09; steps 1 and 2 shipped, 3 and 4 next)](master-list/the-companion-talks-through-the-bell.md)
 - [AI chat: message times, model speed, dates on old chats](master-list/ai-chat.md)

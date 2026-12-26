@@ -13,6 +13,7 @@
     "worksheets": { "paths": ["src/built-in/worksheet/", "src/services/fileTextReaders.ts"], "probes": ["^sheet-", "^edit-as-sheet-", "^worksheet-", "^practice-probe", "^problem-bank-", "^getting-around-worksheets-"] },
     "atelier": { "paths": ["ext/media-organizer/"], "probes": ["^atelier-", "^mo-", "^tag-review-probe", "^tag-rules-", "^image-editor-probe", "^bulk-remove-", "^clip-graph-", "^colour-study-", "^getting-around-atelier-"] },
     "concept-lab": { "paths": ["ext/concept-lab/"], "probes": ["^concept-map-", "^getting-around-concept-lab-"] },
+    "autopilot": { "paths": ["ext/autopilot/"], "probes": ["^autopilot-"] },
     "home": { "paths": ["src/built-in/home/"], "probes": ["^home-"] },
     "dashboard": { "paths": ["src/built-in/dashboard/"], "probes": ["^dashboard-"] },
     "canvas": { "paths": ["src/built-in/canvas/"], "probes": ["^column-lists-", "^markdown-page-", "^open-as-page-", "^database-title-", "^canvas-"] },
@@ -22,7 +23,7 @@
       "probes": ["^sidebar-edges-", "^a11y-drags-", "^color-theme-retired-", "^contrast-", "^dialog-keys-", "^disabled-builtin-", "^extension-", "^floating-parts-", "^frame-", "^getting-around-(core|back|rule|tools)-", "^keyboard-audit-", "^look-details-", "^match-system-", "^menus-", "^part-glide-", "^progress-seam-", "^reduce-motion-", "^refactor-verify-", "^scene-", "^sidebar-dots-", "^text-size-", "^tool-", "^tools-list-", "^touch-drag-", "^ui-screenshot-", "^visual-consistency-probe"]
     }
   },
-  "helpers": ["^audit-seed", "^embedding-stand-in", "^scene\\.mjs$", "^mockup-app\\.mjs$", "-seed\\.cjs$", "-verify\\.cjs$", "^scan-pages", "\\.py$", "\\.json$"],
+  "helpers": ["^audit-seed", "^audit-screens", "^embedding-stand-in", "^scene\\.mjs$", "^mockup-app\\.mjs$", "-seed\\.cjs$", "-verify\\.cjs$", "^scan-pages", "\\.py$", "\\.json$"],
   "hisMachine": {
     "-model-": "needs his language model",
     "^worksheet-quiz-flow-probe": "needs his own workspace: it copies the Exam 7 database from his machine",
