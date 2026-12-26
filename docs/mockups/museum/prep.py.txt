@@ -1,0 +1,12 @@
+import sys,cv2,numpy as np,json,onnxruntime as o
+so=o.SessionOptions(); so.intra_op_num_threads=2
+D=o.InferenceSession('../sharp/m/model.onnx',so,providers=['CPUExecutionProvider'])
+S={}
+for n in sys.argv[1:]:
+    im=cv2.imread(f'art/{n}.jpg'); h,w=im.shape[:2]
+    c=int(.012*max(h,w)); im=im[c:h-c,c:w-c]; h,w=im.shape[:2]; k=1360/max(h,w); im=cv2.resize(im,None,fx=k,fy=k,interpolation=cv2.INTER_AREA if k<1 else cv2.INTER_CUBIC); h,w=im.shape[:2]
+    k=700/max(h,w); H,W=[round(v*k/14)*14 for v in(h,w)]
+    x=cv2.resize(im[:,:,::-1],(W,H),interpolation=cv2.INTER_AREA).astype('f4')/255; x=((x-[.485,.456,.406])/[.229,.224,.225]).astype('f4').transpose(2,0,1)[None,None]
+    v=1/np.maximum(D.run(None,{'pixel_values':x})[0][0,0],1e-3); lo,hi=np.percentile(v,1),np.percentile(v,99); v=np.clip(v,lo,hi)
+    gw=540; gh=round(gw*h/w); v=cv2.resize(v,(gw,gh)).astype('f4'); ke=np.ones((9,9),'u1'); mx,mn=cv2.dilate(v,ke),cv2.erode(v,ke); v=np.where(mx-mn>.12*mx,np.where(v-mn>mx-v,mx,mn),v).astype('f4'); v=cv2.medianBlur(v,5)
+    np.savez(f'sc/{n}.npz',v=v,im=im); print(n,(w,h),'near/far %.1f'%(v.max()/v.min()),flush=True)

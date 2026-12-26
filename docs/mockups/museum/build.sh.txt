@@ -1,0 +1,11 @@
+set -e; cd /tmp/claude-0/s/716075207185/scratchpad/museum
+python3 - <<'P'
+import json; json.dump({n:json.load(open(f'sc/{n}.json')) for n in '35 393 203 158 97 284 305 162 220'.split()},open('scenes.json','w'))
+P
+mkdir -p node_modules && ln -sfn ../three node_modules/three
+/home/user/parallx/node_modules/.bin/esbuild main.js --bundle --minify --format=iife --outfile=out.js --log-level=error
+python3 - <<'P'
+j=open('out.js').read().replace('</script','<\\/script')
+open(__import__('os').environ.get('OUT','museum.html'),'w').write('''<!doctype html><html lang=en><meta charset=utf-8><title>The Museum</title><meta name=viewport content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0c0e;color:#ebe9e2;font:15px/1.4 Georgia,serif}canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#v{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 55%,#0007 100%)}#h{position:fixed;left:0;right:0;bottom:26px;text-align:center;pointer-events:none;text-shadow:0 1px 8px #000;transition:opacity .8s}#l{position:fixed;inset:0;display:grid;place-items:center;background:#0b0c0e;font-size:20px;transition:opacity 1.4s;pointer-events:none}.off{opacity:0}#b{position:fixed;top:20px;left:20px;font:inherit;color:inherit;background:#0b0c0ecc;border:1px solid #ebe9e240;border-radius:8px;padding:8px 14px;cursor:pointer}#b[hidden]{display:none}#b:focus-visible{outline:2px solid #8fa5ec;outline-offset:2px}</style><body><div id=v></div><button id=b hidden>Step Back Out</button><div id=h>Drag to look, click the floor or use W A S D to walk, click a picture to step inside</div><div id=l>Hanging the pictures…</div><script>'''+j+'''</script></body></html>''')
+P
+ls -la ${OUT:-museum.html} | awk '{print $5/1e6" MB"}'

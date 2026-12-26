@@ -1,0 +1,11 @@
+import sys,cv2,numpy as np,json,base64,onnxruntime as o
+so=o.SessionOptions(); so.intra_op_num_threads=2
+L=o.InferenceSession('../sharp/m/lama.onnx',so,providers=['CPUExecutionProvider'])
+b64=lambda im,e,q=[]:'data:image/%s;base64,'%e+base64.b64encode(cv2.imencode('.'+e,im,q)[1]).decode()
+for n in sys.argv[1:]:
+    z=np.load(f'sc/{n}.npz'); v,im=z['v'],z['im']; h,w=im.shape[:2]; gh,gw=v.shape; el=lambda r:cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(r,r)); k3=np.ones((3,3),'u1'); R=29
+    bg=np.minimum(cv2.GaussianBlur(cv2.erode(v,el(R)),(0,0),4),v); mx=cv2.dilate(v,k3); J=(mx-cv2.erode(v,k3)>.10*mx).astype('u1'); M=((v-bg>.08*v)&(cv2.dilate(J,el(R))>0)).astype('u1'); M=cv2.dilate(M,np.ones((6,6),'u1')); s=cv2.GaussianBlur(M.astype('f4'),(0,0),1.5); bg=bg*s+v*(1-s)*.995
+    a=cv2.resize(im,(512,512),interpolation=cv2.INTER_AREA)[:,:,::-1].astype('f4').transpose(2,0,1)[None]/255; m=(cv2.resize(M,(512,512))>0).astype('f4')[None,None]; i=L.get_inputs(); r=L.run(None,{i[0].name:a,i[1].name:m})[0][0].transpose(1,2,0)[:,:,::-1]; r=np.clip(r if r.max()>2 else r*255,0,255).astype('u1')
+    A=cv2.GaussianBlur(cv2.resize(M*255,(w,h)),(0,0),2)[...,None]/255.; back=(im*(1-A)+cv2.resize(r,(w,h),interpolation=cv2.INTER_CUBIC)*A).astype('u1'); back=cv2.resize(back,None,fx=.7,fy=.7,interpolation=cv2.INTER_AREA)
+    enc=lambda v:np.dstack([np.zeros_like(q:=np.clip(v/v0*65535,0,65535).astype('u4')),q&255,q>>8]).astype('u1'); v0=float(v.max())
+    json.dump(dict(w=w,h=h,gw=gw,gh=gh,far=float(v0/v.min()),im=b64(im,'jpg',[1,86]),back=b64(back,'jpg',[1,80]),d=b64(enc(v),'png'),bd=b64(enc(bg),'png')),open(f'sc/{n}.json','w')); print(n,'hidden %.0f%%'%(M.mean()*100),flush=True)
