@@ -23,12 +23,12 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const no = (why) => ({ ok: false, why });
 
 /** Until the page has stopped changing for a moment, or `max` has passed. */
-export function settled(doc, quiet = 220, max = 3000) {
+export function settled(doc, quiet = 380, max = 3500) {
   return new Promise((done) => {
-    let timer; const end = () => { watch.disconnect(); clearTimeout(timer); clearTimeout(last); done(); };
+    let timer; const end = () => { watch.disconnect(); doc.removeEventListener('focusin', again); clearTimeout(timer); clearTimeout(last); done(); };
     const again = () => { clearTimeout(timer); timer = setTimeout(end, quiet); };
     const watch = new MutationObserver(again); const last = setTimeout(end, max);
-    watch.observe(doc.body, { subtree: true, childList: true, attributes: true, characterData: true }); again();
+    doc.addEventListener('focusin', again); watch.observe(doc.body, { subtree: true, childList: true, attributes: true, characterData: true }); again();
   });
 }
 

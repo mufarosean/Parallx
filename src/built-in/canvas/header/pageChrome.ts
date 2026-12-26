@@ -65,6 +65,8 @@ export interface PageChromeOptions {
 
 // ── Controller ──────────────────────────────────────────────────────────────
 
+const madeJustNow = (at?: string): boolean => !!at && Math.abs(Date.now() - Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : `${at.replace(' ', 'T')}Z`)) < 6_000;
+
 export class PageChromeController {
   // ── Page header elements ──
   private _topRibbon: HTMLElement | null = null;
@@ -542,7 +544,7 @@ export class PageChromeController {
     this._titleEl.setAttribute('data-placeholder', 'Untitled'); this._titleEl.setAttribute('role', 'textbox'); this._titleEl.setAttribute('aria-label', 'Page title');
     const displayTitle = this._currentPage?.title;
     this._titleEl.textContent = (displayTitle && displayTitle !== 'Untitled') ? displayTitle : '';
-
+    if (this._titleEl.textContent === '' && madeJustNow(this._currentPage?.createdAt)) { const el = this._titleEl; requestAnimationFrame(() => { if (el.isConnected && !el.textContent) el.focus(); }); } // a new page is named first
     // Title input → debounced save + immediate tab label + breadcrumb sync
     this._titleEl.addEventListener('input', () => {
       const newTitle = this._titleEl?.textContent?.trim() || 'Untitled';

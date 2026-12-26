@@ -56,7 +56,7 @@ async function localModel() {
     // The part of the prompt that is the same is not read again: the sequence keeps what matches.
     const s = new LlamaChatSession({ contextSequence: seq, systemPrompt: `${messages[0].content} /no_think` });
     const t0 = Date.now(); const text = await s.prompt(messages.at(-1).content, { grammar: format ? grammars.get(key) : undefined, maxTokens: 400, temperature: 0 }).catch((e) => `error: ${e.message}`);
-    s.dispose({ disposeSequence: false }); if (process.env.TALK) console.log(`   [model] ${Math.round((Date.now() - t0) / 100) / 10}s for ${messages.at(-1).content.length} characters: ${text.replace(/\s+/g, ' ').slice(0, 170)}`); return text;
+    s.dispose({ disposeSequence: false }); if (process.env.TALK) console.log(`   [model] ${Math.round((Date.now() - t0) / 100) / 10}s for ${messages.at(-1).content.length} characters: ${text.replace(/\s+/g, ' ').slice(0, 330)}`); return text;
   };
 }
 
@@ -68,7 +68,7 @@ for (const [id, job, ok] of JOBS) for (let t = 0; t < TIMES; t++) {
     await stubNativeDialogs(app); await setToolEnabled(page, 'parallx.autopilot', true); await page.waitForTimeout(1500);
     if (reply) await installModel(page, reply);
     const from = Date.now();
-    const r = await page.evaluate(({ job, ms }) => { const run = (id, a) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(id, a); return Promise.race([run('autopilot.doJob', job), new Promise((d) => setTimeout(() => { void run('autopilot.stop'); d({ ok: false, said: 'out of time', steps: [], lost: [] }); }, ms))]); }, { job, ms: Number(process.env.JOB_MS || 420_000) });
+    const r = await page.evaluate(({ job, ms }) => { const run = (id, a) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(id, a); const end = setTimeout(() => void run('autopilot.stop'), ms); return run('autopilot.doJob', job).then((r) => { clearTimeout(end); return r; }); }, { job, ms: Number(process.env.JOB_MS || 420_000) });
     await page.waitForTimeout(500);
     row = { id, job, ok: await page.evaluate(ok).catch(() => false), agreed: r.ok, steps: r.steps.length, seconds: Math.round((Date.now() - from) / 1000), said: r.said, did: r.steps, lost: r.lost };
     await screenshot(app, page, path.join(out, `${id}-${t}.png`), { keepFocus: true }).catch(() => {});

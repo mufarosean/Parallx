@@ -487,7 +487,7 @@ export class TabBar extends Disposable {
     // Close button
     const closable = item.closable ?? true;
     if (closable) {
-      const closeEl = $('span.ui-tab-close', '×');
+      const closeEl = $('span.ui-tab-close', '×'); closeEl.setAttribute('aria-hidden', 'true'); // Delete on the tab, or its menu, closes it: the mark is no part of its name
       setupTooltip(closeEl, 'Close');
       this._tabListeners.add(addDisposableListener(closeEl, 'click', (e) => {
         e.stopPropagation();

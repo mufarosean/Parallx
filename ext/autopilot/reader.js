@@ -94,6 +94,7 @@ function placeOf(el) {
   const dialog = el.closest('[role=dialog],[role=alertdialog],[aria-modal=true]');
   if (dialog) return `Dialog${nameOfDialog(dialog)}`;
   if (el.closest('[role=menu],[role=listbox]') && !el.closest('[data-part-id]')) return 'Menu';
+  if (el.closest('[role=tablist][aria-orientation=vertical],.sidebar-tools')) return 'Tools';
   const part = el.closest('[data-part-id]')?.getAttribute('data-part-id') ?? '';
   return PARTS.find(([k]) => part.toLowerCase().includes(k))?.[1] ?? 'Window';
 }
@@ -155,7 +156,7 @@ export function readScreen(doc, opts = {}) {
   for (const r of roots) visit(r);
   tellApart(items, lines);
   const areas = roots.flatMap((r) => areasOf(r, win)).map((a, i) => ({ ...a, id: String.fromCharCode(65 + i) }));
-  const order = ['Menu', 'Dialog', 'Main page', 'Sidebar', 'Right panel', 'Bottom panel', 'Window', 'Title bar', 'Status bar'];
+  const order = ['Menu', 'Dialog', 'Main page', 'Tools', 'Sidebar', 'Right panel', 'Bottom panel', 'Window', 'Title bar', 'Status bar'];
   const text = [...lines].sort((a, b) => rank(order, a[0]) - rank(order, b[0])).map(([p, l]) => `${p.toUpperCase()}\n${l.join('\n')}`).join('\n\n')
     + (areas.length ? `\n\nMORE THAN IS SHOWN\n${areas.map((a) => `Area ${a.id} "${a.name}": scroll ${a.more.join(' or ')}`).join('\n')}` : '');
   return { items, areas, nameless, text };

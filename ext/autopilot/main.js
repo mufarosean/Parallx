@@ -52,8 +52,10 @@ async function run(api, job, { signal } = {}) {
     return api.lm.parseJson(text);
   };
   const orStop = (p) => Promise.race([p, new Promise((_, no) => over.signal.addEventListener('abort', () => no(new Error(STOPPED)), { once: true }))]);
+  const did = [], lost = [];
   try {
     return await orStop(pilot(job, {
+      did, lost,
       gate, read, think,
       show: ({ thought }) => stage.say(thought),
       act: async (screen, step) => {
@@ -66,8 +68,8 @@ async function run(api, job, { signal } = {}) {
       answer: async (question) => { stage.say(question); return api.window.showInputBox({ prompt: question, placeholder: 'Your answer' }); },
     }));
   } catch (err) {
-    if (over.signal.aborted) return { ok: false, said: STOPPED, steps: [], lost: [], stopped: true };
-    return { ok: false, said: `It could not go on: ${err?.message ?? err}`, steps: [], lost: [] };
+    if (over.signal.aborted) return { ok: false, said: STOPPED, steps: did, lost, stopped: true };
+    return { ok: false, said: `It could not go on: ${err?.message ?? err}`, steps: did, lost };
   } finally { endWatch(); stage.close(); current = null; signal?.removeEventListener?.('abort', stop); }
 }
 

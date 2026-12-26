@@ -52,7 +52,8 @@ export function whatChanged(before, after) {
  * Resolves { ok, said, steps, lost }.
  */
 export async function pilot(job, deps, { most = 40 } = {}) {
-  const did = [], lost = []; let doubted = 0, still = 0, screen = await deps.read();
+  const did = deps.did ?? [], lost = deps.lost ?? []; // the caller's own, so a stopped run still says what it did
+  let doubted = 0, still = 0, screen = await deps.read();
   const end = (ok, words) => ({ ok, said: words, steps: did, lost });
   for (let n = 0; n < most; n++) {
     await deps.gate?.();
