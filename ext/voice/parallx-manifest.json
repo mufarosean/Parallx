@@ -84,7 +84,7 @@
           "voice.voice": {
             "type": "string",
             "label": "Its Voice",
-            "default": "alba",
+            "default": "eve",
             "enum": [
               "alba",
               "anna",

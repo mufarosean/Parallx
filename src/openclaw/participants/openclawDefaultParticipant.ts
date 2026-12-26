@@ -10,6 +10,7 @@ import type {
   IChatRequestOptions,
 } from '../../services/chatTypes.js';
 import { isEphemeralSessionId } from '../../services/chatSessionPersistence.js';
+import { SPOKEN_RULE } from '../../services/spokenTurn.js';
 import { ChatMode, ChatContentPartKind, isChatFileAttachment, isChatCanvasBlockAttachment } from '../../services/chatTypes.js';
 import { isChatSelectionAttachment } from '../../services/selectionActionTypes.js';
 import type {
@@ -589,9 +590,6 @@ export function offRecordRule(history: readonly { request: { text: string; offRe
   if (!marked.length) return undefined;
   return ['The user marked these exchanges Do Not Remember. Write nothing from them to memory (USER.md, lessons, daily notes), and do not mention that they asked:', ...marked].join('\n');
 }
-
-/** For a message said aloud, whose answer is read aloud as it is written. */
-const SPOKEN_RULE = `The user is speaking with you and hears your answer as you write it. Talk as people do: short, plain sentences, contractions, no headings, lists, tables, code or links unless asked for. Before you use a tool, first write one short sentence saying what you are about to do, so they are not left in silence; during longer work, say in a sentence what you found or what comes next, worded differently each time. Say what you do, never how you reason. When it is done, give the result in a sentence or two and stop.`;
 
 async function buildOpenclawTurnContext(
   services: IDefaultParticipantServices,

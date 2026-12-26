@@ -30,16 +30,24 @@ export function sentences(text) {
 const plural = (n, one, many = `${one}s`) => `${n} ${Number(n) === 1 ? one : many}`;
 /** Numbers, money, times and short forms as they are said. */
 export function asSaid(text) {
-  return text.replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/\s*[—–]\s*/g, ', ')
+  return text.replace(/\b(a|an|the|your|my|of) ([$£€])(\d[\d,]*)(?= [a-z])/gi, (_, w, c, n) => `${w} ${n} ${{ $: 'dollar', '£': 'pound', '€': 'euro' }[c]}`).replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/\s*[—–]\s*/g, ', ')
     .replace(/\bDr\.(?= [A-Z])/g, 'Doctor').replace(/\bMr\./g, 'Mister').replace(/\bMrs\./g, 'Missus').replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is').replace(/\betc\./gi, 'et cetera').replace(/\bvs\.?(?=\s)/gi, 'versus')
     .replace(/(\d),(?=\d{3}\b)/g, '$1')
     .replace(/([$£€])(\d+)(?:\.(\d{2}))?\b/g, (_, c, a, b) => { const [big, small] = { $: ['dollar', 'cent'], '£': ['pound', 'penny'], '€': ['euro', 'cent'] }[c]; return plural(a, big) + (b && +b ? ` and ${plural(+b, small, small === 'penny' ? 'pence' : undefined)}` : ''); })
+    .replace(/\b(\d{1,2}):00\s*([ap])\.?m\b\.?/gi, (_, h, x) => `${h} ${x.toUpperCase()}M`)
     .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h, m) => (m === '00' ? `${h} o'clock` : m[0] === '0' ? `${h} oh ${m[1]}` : `${h} ${m}`))
     .replace(/\b(1[1-9]|20)(\d{2})\b(?![.,]?\d| (?:dollar|pound|euro))/g, (y, a, b) => (b === '00' ? (a === '20' ? '2000' : `${a} hundred`) : a === '20' && b[0] === '0' ? y : b[0] === '0' ? `${a} oh ${b[1]}` : `${a} ${b}`))
     .replace(/(\d+)\.(\d+)/g, (_, a, b) => `${a} point ${b.split('').join(' ')}`).replace(/(\d)%/g, '$1 percent').replace(/&/g, ' and ').replace(/\s+/g, ' ').trim();
 }
 
 /** Says sentences one after another, each made while the one before is heard. make(sentence, stopped) → its sound in pieces, as they are made. */
+/** The sentences that are ready, as one breath: said together they carry one melody across, where each made alone starts over. */
+export function nextBreath(list, most = 32) {
+  let out = list.shift(), n = out.split(/\s+/).length;
+  while (list.length && n + list[0].split(/\s+/).length <= most) { const s = list.shift(); out += ` ${s}`; n += s.split(/\s+/).length; }
+  return out;
+}
+
 /** A sentence's pieces: as they are made when that is quicker than hearing them, else all at once, so it never stops in the middle of a word. */
 export function createPieces(make) {
   let pace = Infinity; // seconds of sound made in a second
@@ -65,7 +73,7 @@ export function createMouth(make) {
           while (!list.length && !ended && !signal.aborted) await new Promise((r) => { more = r; });
           if (signal.aborted) return false; if (!list.length) break;
           let any = false; making = true;
-          for await (const sound of pieces(list.shift(), () => signal.aborted)) {
+          for await (const sound of pieces(nextBreath(list), () => signal.aborted)) {
             if (signal.aborted) return false; if (!sound.length) continue;
             const b = ctx.createBuffer(1, sound.length, SPEECH_RATE); b.copyToChannel(sound, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination);
             // A piece made late begins now; the first has a little room, so the next is never waited for in the middle of a word.

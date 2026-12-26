@@ -4,6 +4,22 @@
 feel like I need to improve the surfaces a bit more, make the app feel
 more polished before going to voice."
 
+**How it talks (2026-12-27).** His words: "I like Eve, my issue is that the
+cadence and the way it talks does not feel natural … it is when it is reading,
+it sounds robotic in the way it talks. Not like how you talk or ChatGPT."
+- Read from a real model's spoken answers: the voice was given reports to
+  read ("I'm about to summarize the upcoming events for this week. The tools
+  returned the following events"). The rule for spoken turns now shows how
+  people talk, with examples (`SPOKEN_RULE`, `src/services/spokenTurn.ts`).
+  The same question to the same 4B model: "Oh, the budget's a bit tight this
+  month. You're over on groceries, mostly."
+- Sentences that are ready are said in one breath (up to 32 words), so the
+  melody carries across them; each used to start over.
+- Eve is the default voice. Amounts and hours are said as people say them.
+- What is left between this and ChatGPT's voice: that one hears and speaks
+  with one model; here a voice reads words, and cannot take its tone from how
+  he sounded.
+
 **Made a conversation (2026-12-26), after he used Talk.** His words: "It
 should feel more like a conversation"; "the model waits until it had one
 tasks to respond. This is wrong"; "when I take a pause to think while

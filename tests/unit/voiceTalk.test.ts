@@ -1,7 +1,7 @@
 // voiceTalk.test.ts — Voice in a conversation: what is read aloud (ext/voice/speak.js) and who was meant (ext/voice/ears.js).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error a plain-JS extension module
-import { asSaid, createPieces, forTheEar, sentences } from '../../ext/voice/speak.js';
+import { asSaid, createPieces, forTheEar, nextBreath, sentences } from '../../ext/voice/speak.js';
 // @ts-expect-error a plain-JS extension module
 import { createEars, isEcho, understand } from '../../ext/voice/ears.js';
 // @ts-expect-error a plain-JS extension module
@@ -151,6 +151,10 @@ describe('createTalk', () => {
 });
 
 describe('the voice', () => {
+  it('says the sentences that are ready in one breath, up to a length', () => {
+    const list = ['Oh, it is tight.', 'Mostly groceries.', `${'long '.repeat(40)}one.`, 'End.']; expect(nextBreath(list)).toBe('Oh, it is tight. Mostly groceries.'); expect(nextBreath(list)).toMatch(/^long .*one\.$/); expect(nextBreath(list)).toBe('End.'); expect(list).toEqual([]);
+  });
+  it('says amounts and hours as people do', () => { expect(asSaid('over the $500 limit')).toBe('over the 500 dollar limit'); expect(asSaid('It was $500.')).toBe('It was 500 dollars.'); expect(asSaid('at 10:00 AM')).toBe('at 10 AM'); });
   it('waits for a whole sentence once it is made slower than it is heard', async () => {
     vi.useFakeTimers(); const events: string[] = []; const make = async function* () { for (const n of [1, 2]) { await vi.advanceTimersByTimeAsync(2_000); events.push(`made ${n}`); yield new Float32Array(24_000); } };
     const say = createPieces(make); for (const _ of [1, 2]) for await (const s of say('x', () => false)) events.push(`heard ${s.length / 24_000}`); vi.useRealTimers();
