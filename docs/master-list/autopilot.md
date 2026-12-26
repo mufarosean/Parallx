@@ -52,6 +52,28 @@ The design that follows (Claude's, his yes owed):
   Browser's own driver covers them); Windows' own file windows, which are
   outside the app; anything shown only on hover.
 
+## A failure is the app's first (his principle, 2026-12-26)
+
+"If it's a model issue, we identify and build our app in a way that is
+easier for the model to pick correctly. ... My expectation of this is that
+we will have problems with models, but those problems are not because the
+model is stupid, but because the app is badly designed."
+
+How it is worked (Claude's):
+
+- Every failed job is put down to the app until shown otherwise, and ends
+  in a change to the app or the driver, never in a hint written for the
+  model about that one screen. A hint would hide the fault from him.
+- What tells them apart: the same job is run several times and by more
+  than one model. All lost at the same place is the app. One model, or
+  now and then, is the model.
+- A fix must make the screen clearer to a person too (a plainer name, the
+  wanted thing first, a visible sign that it worked). One that only helps
+  the model is not a fix.
+- The misses in the first test, sorted: Turn On Tools and the tool called
+  "Tools", the app; pressing "Create Task" as a key and not seeing the new
+  task, the driver; saying "done" before doing anything, the model.
+
 ## The test (in the cloud, app hidden, no graphics card)
 
 A 4B text model (Qwen3-4B, 2.5 GB) got the goal, a numbered list of what
