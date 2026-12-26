@@ -17,10 +17,10 @@ const HARMLESS = /\b(clear (search|filter|selection|recent)|remove (filter|sort)
 
 /** The question to ask first, or null. `step`: { action, … }; `item`: what it acts on. */
 export function asksFirst(step, item) {
-  if (!item || !['press', 'open', 'key'].includes(step.action)) return null;
+  if (!item || !['click', 'double-click', 'key'].includes(step.action)) return null;
   const name = item.name ?? ''; if (HARMLESS.test(name)) return null;
   const hit = ASKS.find(([re]) => re.test(name)); if (!hit) return null;
-  return { question: `Press "${name}"?`, why: hit[1], in: item.place };
+  return { question: `Click "${name}"?`, why: hit[1], in: item.place };
 }
 
 /** Why it will not do this at all, or null. */

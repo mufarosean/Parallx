@@ -32,8 +32,7 @@ describe('readScreen', () => {
   });
   it('says what a thing can do beyond a press', () => {
     const s = read('<div role="treeitem">Page</div>', { gestures: () => ({ menu: true, doubleClick: true, drag: true }) });
-    expect(s.items[0].does).toEqual(['press', 'open', 'menu', 'move']);
-    expect(s.text).toContain('{open, menu, move}');
+    expect(s.items[0].does).toEqual(['click', 'double-click', 'right-click', 'drag']);
   });
   it('offers nothing on a control that is not available, and says so', () => {
     const s = read('<button disabled>Save</button>');
@@ -44,6 +43,14 @@ describe('readScreen', () => {
     const s = read('<button>Behind</button><div role="dialog" aria-modal="true" aria-label="New Task"><button>Create Task</button></div>');
     expect(s.text).toContain('DIALOG: NEW TASK');
     expect(s.text).not.toContain('Behind');
+  });
+  it('reads only the menu while one is open', () => {
+    const s = read('<button>Behind</button><div role="menu"><div role="menuitem" tabindex="-1">Rename…</div></div>');
+    expect(s.text).toBe('MENU\n[1] menu item "Rename…"');
+  });
+  it('says where the cursor is, as a person sees it blink', () => {
+    document.body.innerHTML = '<input aria-label="Title">'; (document.querySelector('input') as HTMLInputElement).focus();
+    expect(readScreen(document).text).toMatch(/^The cursor is in \[1\] text field "Title", which is empty/);
   });
   it('never shows a password', () => {
     expect(read('<input type="password" aria-label="Key" value="sk-secret">').text).not.toContain('sk-secret');

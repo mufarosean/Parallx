@@ -26,8 +26,8 @@ export function wgGraphKeys(cvs, opts) {
   opts.describe?.(cvs, () => {
     const shown = opts.nodes().filter((n) => n.visible);
     return { words: [`${shown.length} nodes${shown.length > 60 ? ', the first 60 listed' : ''}`], things: shown.slice(0, 60).map((n) => ({
-      name: n.label, kind: 'node', does: ['open'], state: [...(n.pinned ? ['pinned'] : []), ...(n.id === pickedId ? ['selected'] : [])],
-      run: (action) => { if (action === 'open') { if (!opts.open) return 'nodes do not open here'; opts.open(n); return true; } pickedId = n.id; intoView(n); cvs.focus(); name(); opts.pick(n); opts.redraw(); return true; },
+      name: n.label, kind: 'node', does: ['double-click'], state: [...(n.pinned ? ['pinned'] : []), ...(n.id === pickedId ? ['selected'] : [])],
+      run: (action) => { if (action === 'double-click') { if (!opts.open) return 'nodes do not open here'; opts.open(n); return true; } pickedId = n.id; intoView(n); cvs.focus(); name(); opts.pick(n); opts.redraw(); return true; },
     })) };
   });
 

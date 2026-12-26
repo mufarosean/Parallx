@@ -36,7 +36,7 @@ try {
   await stubNativeDialogs(app); await setToolEnabled(page, 'parallx.autopilot', true); await wait(1500);
   await installModel(page, reply);
 
-  slow = 700; script = [['press', 'Planner"', '', 'Opening the Planner'], ['press', 'Tasks"', '', 'Going to your tasks'], ['press', 'New Task"', '', 'Starting a new task'], ['type', 'Title"', 'Call the dentist', 'Writing the title'], ['press', 'Create Task"', '', 'Saving it'], ['done', null, 'Call the dentist']];
+  slow = 700; script = [['click', 'Planner"', '', 'Opening the Planner'], ['click', 'Tasks"', '', 'Going to your tasks'], ['click', 'New Task"', '', 'Starting a new task'], ['type', 'Title"', 'Call the dentist', 'Writing the title'], ['click', 'Create Task"', '', 'Saving it'], ['done', null, 'Call the dentist']];
   await start('Add a task called "Call the dentist"');
   check('it says what it is doing, with Take Over and Stop', await until('Opening the Planner') && /Take Over/.test(await bar()) && /Stop/.test(await bar()), await bar()); await shot('1-working');
   await until('Writing the title'); await shot('2-typing');
@@ -45,16 +45,16 @@ try {
   check('it leaves nothing behind on the screen', await page.evaluate(() => !document.querySelector('[data-autopilot]')));
 
   slow = 0; const files = () => page.evaluate(() => [...document.querySelectorAll('[role=treeitem]')].some((n) => /alpha\.md/.test(n.textContent)));
-  script = [['press', 'Explorer"'], ['menu', 'alpha\\.md"'], ['press', 'Delete', '', 'Deleting alpha.md'], ['stuck', null, 'you said no']];
-  await start('Delete alpha.md'); const asked = await until('Press "Delete'); await wait(300); await shot('4-asks');
+  script = [['click', 'Explorer"'], ['right-click', 'alpha\\.md"'], ['click', 'Delete', '', 'Deleting alpha.md'], ['stuck', null, 'you said no']];
+  await start('Delete alpha.md'); const asked = await until('Click "Delete'); await wait(300); await shot('4-asks');
   check('it asks before a delete, and waits', asked && await files(), await bar());
   await page.locator('.ap-bar button', { hasText: 'No' }).click({ timeout: 4_000 }); r = await finished(); check('no means no', !r.ok && await files() && r.steps.some((s) => s.came === 'the person said no'), JSON.stringify(r.steps).slice(0, 400));
   await page.keyboard.press('Escape');
 
-  slow = 1500; script = [['press', 'Canvas"'], ['press', 'Dashboard"'], ['press', 'Worksheets"']];
+  slow = 1500; script = [['click', 'Canvas"'], ['click', 'Dashboard"'], ['click', 'Worksheets"']];
   await start('Look around'); await until('Canvas'); await page.keyboard.press('Escape'); r = await finished(5_000); check('Escape stops it at once', r.stopped === true, JSON.stringify(r).slice(0, 200));
 
-  slow = 900; script = [['press', 'Canvas"'], ['press', 'Dashboard"'], ['done', null, 'Dashboard']];
+  slow = 900; script = [['click', 'Canvas"'], ['click', 'Dashboard"'], ['done', null, 'Dashboard']];
   await start('Open the Dashboard'); await until('Canvas'); await wait(400);
   const spot = await page.evaluate(() => { const e = document.querySelector('.editor-watermark, .home, [data-part-id*=editor]').getBoundingClientRect(); return { x: e.right - 60, y: e.bottom - 160 }; });
   await page.mouse.click(spot.x, spot.y); const waits = await until('You have the app'); await wait(300); await shot('5-taken-over'); const n0 = script.length; await wait(1800);

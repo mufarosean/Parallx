@@ -100,6 +100,8 @@ export class PlannerSidebar implements IDisposable {
       return row;
     };
 
+    // First, what the Planner is opened for: from any page, without finding the one that has the button.
+    addRow(list, 'newTask', 'New Task…', 'plus', 'planner.newTask', []);
     for (const [key, label] of [['today', 'Today'], ['calendar', 'Calendar'], ['tasks', 'Tasks']] as const) {
       addRow(list, key, label, ICONS[key], 'planner.show', [key]);
       if (key !== 'tasks') continue;

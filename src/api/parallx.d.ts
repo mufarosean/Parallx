@@ -926,7 +926,7 @@ export namespace ui {
    * A surface you paint yourself (a canvas) is pixels to everything but the eye.
    * Say what it draws: `read` is asked when someone wants to know, and gives its
    * content in words, a line at a time, and the things in it with what they do
-   * ('press' and, in `does`, more). What works the app for a person reads it.
+   * ('click' and, in `does`, 'double-click' or 'type'). What works the app for a person reads it.
    */
   export function describeDrawing(element: Element, read: () => { readonly words: readonly string[]; readonly things: readonly DrawnThing[] }): IDisposable;
   /** What the canvas (or the box round it) has drawn; null when it does not say. */

@@ -83,10 +83,10 @@ function doesOf(el, kind, gestures) {
   if (el.disabled || el.getAttribute('aria-disabled') === 'true') return [];
   const part = /^(row|tab|option|cell|item|link)$/.test(kind); // a button in a row does not do what the row does
   const g = gestures ? gestures(el, !part) : { menu: false, doubleClick: false, drag: false };
-  const out = kind.endsWith('field') ? ['type'] : kind === 'slider' || kind === 'number' || kind === 'divider' ? ['set'] : ['press'];
-  if (g.doubleClick && !kind.endsWith('field')) out.push('open');
-  if (g.menu) out.push('menu');
-  if (g.drag && kind !== 'divider') out.push('move');
+  const out = kind.endsWith('field') ? ['type'] : kind === 'slider' || kind === 'number' || kind === 'divider' ? ['set'] : ['click'];
+  if (g.doubleClick && !kind.endsWith('field')) out.push('double-click');
+  if (g.menu) out.push('right-click');
+  if (g.drag && kind !== 'divider') out.push('drag');
   return out;
 }
 
@@ -94,11 +94,11 @@ function placeOf(el) {
   const dialog = el.closest('[role=dialog],[role=alertdialog],[aria-modal=true]');
   if (dialog) return `Dialog${nameOfDialog(dialog)}`;
   if (el.closest('[role=menu],[role=listbox]') && !el.closest('[data-part-id]')) return 'Menu';
-  if (el.closest('[role=tablist][aria-orientation=vertical],.sidebar-tools')) return 'Tools';
+  if (el.closest('.sidebar-tools')) return 'Tools';
+  if (el.closest('.sidebar-open')) return 'Open now';
   const part = el.closest('[data-part-id]')?.getAttribute('data-part-id') ?? '';
   return PARTS.find(([k]) => part.toLowerCase().includes(k))?.[1] ?? 'Window';
 }
-const more = (item) => item.does.filter((d) => d !== 'press' && d !== 'type').join(', ');
 const nameOfDialog = (d) => { const n = words(d.getAttribute('aria-label')) || words((d.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => d.ownerDocument.getElementById(i)?.textContent).join(' ')); return n ? `: ${cut(n, 60)}` : ''; };
 
 /** The areas that hold more than they show, and which way the rest is. */
@@ -123,9 +123,11 @@ function areasOf(root, win) {
  */
 export function readScreen(doc, opts = {}) {
   const win = doc.defaultView, cap = opts.maxText ?? 90;
-  const modal = [...doc.querySelectorAll('[aria-modal=true],[role=alertdialog]')].filter(shown).pop();
+  // An open menu has the app to itself: a press anywhere else only closes it.
+  const menu = [...doc.querySelectorAll('[role=menu]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && m.querySelector('[role^=menuitem]') && pressable(m)).pop();
+  const modal = menu ?? [...doc.querySelectorAll('[aria-modal=true],[role=alertdialog]')].filter(shown).pop();
   // What floats over a dialog (a calendar, a menu, a list of choices) is read with it, and first.
-  const over = !modal ? [] : [...doc.querySelectorAll('[role=menu],[role=listbox],[role=dialog],[role=grid],[role=tree]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && !modal.contains(m) && !m.contains(modal) && pressable(m)).filter((m, _, all) => !all.some((o) => o !== m && o.contains(m)));
+  const over = !modal || menu ? [] : [...doc.querySelectorAll('[role=menu],[role=listbox],[role=dialog],[role=grid],[role=tree]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && !modal.contains(m) && !m.contains(modal) && pressable(m)).filter((m, _, all) => !all.some((o) => o !== m && o.contains(m)));
   const roots = modal ? [...over, modal] : [doc.body];
   const items = [], nameless = [], lines = new Map(), drawn = new Set(); let texts = 0;
   const say = (place, line, rest) => { if (!lines.has(place)) lines.set(place, []); lines.get(place).push(rest ? { item: line, rest } : line); };
@@ -140,7 +142,7 @@ export function readScreen(doc, opts = {}) {
         if (!name && kind !== 'text field') nameless.push(el);
         const item = { n: items.length + 1, el, at, kind, name, place, state: stateOf(el, doc), does: doesOf(el, kind, opts.gestures) };
         items.push(item);
-        say(place, item, ` ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}${more(item) ? ` {${more(item)}}` : ''}`);
+        say(place, item, ` ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}`);
       }
       if (!inner) return;
       for (const c of el.children) if (c.matches(CONTROL) || c.querySelector(CONTROL)) visit(c);
@@ -151,7 +153,7 @@ export function readScreen(doc, opts = {}) {
       if (d) {
         if (drawn.has(d.of)) return; drawn.add(d.of); const place = placeOf(el), at = pressPoint(el);
         for (const w of d.drawing.words) say(place, `- ${cut(words(w), 400)}`);
-        for (const t of d.drawing.things) { const item = { n: items.length + 1, el, at, kind: t.kind, name: words(t.name), place, state: [...(t.state ?? [])], does: ['press', ...t.does], run: t.run }; items.push(item); say(place, item, ` ${t.kind} "${item.name}"${item.state.length ? ` (${item.state.join(', ')})` : ''} {${t.does.join(', ')}}`); }
+        for (const t of d.drawing.things) { const item = { n: items.length + 1, el, at, kind: t.kind, name: words(t.name), place, state: [...(t.state ?? [])], does: ['click', ...t.does], run: t.run }; items.push(item); say(place, item, ` ${t.kind} "${item.name}"${item.state.length ? ` (${item.state.join(', ')})` : ''}`); }
         return;
       }
       say(placeOf(el), `(a drawn area${nameOf(el) ? `: "${nameOf(el)}"` : ''}; its content is not in this list)`);
@@ -165,14 +167,16 @@ export function readScreen(doc, opts = {}) {
   for (const r of roots) visit(r);
   tellApart(items, lines);
   // Numbered down the page as it is printed: a list whose numbers jump about is miscounted.
-  const order = ['Menu', 'Dialog', 'Main page', 'Tools', 'Sidebar', 'Right panel', 'Bottom panel', 'Window', 'Title bar', 'Status bar'];
+  const order = ['Menu', 'Dialog', 'Main page', 'Tools', 'Sidebar', 'Open now', 'Right panel', 'Bottom panel', 'Window', 'Title bar', 'Status bar'];
   const places = [...lines].sort((a, b) => rank(order, a[0]) - rank(order, b[0])); let n = 0;
   for (const [, l] of places) for (const x of l) if (x.item) x.item.n = ++n;
   items.sort((a, b) => a.n - b.n);
   const areas = roots.flatMap((r) => areasOf(r, win)).map((a, i) => ({ ...a, id: String.fromCharCode(65 + i) }));
   const text = places.map(([p, l]) => `${p.toUpperCase()}\n${l.map((x) => (x.item ? `[${x.item.n}]${x.rest}` : x)).join('\n')}`).join('\n\n')
     + (areas.length ? `\n\nMORE THAN IS SHOWN\n${areas.map((a) => `Area ${a.id} "${a.name}": scroll ${a.more.join(' or ')}`).join('\n')}` : '');
-  return { items, areas, nameless, text };
+  // What a person sees blinking.
+  const cursor = items.find((i) => i.kind.endsWith('field') && i.state.includes('focused'));
+  return { items, areas, nameless, text: `${cursor ? `The cursor is in [${cursor.n}] ${cursor.kind} "${cursor.name}"${cursor.state.includes('empty') ? ', which is empty and waits to be filled in' : ''}: what is typed goes there.\n\n` : ''}${text}` };
 }
 /** Two controls with one name in one place: what each says of itself, or which it is of them. */
 function tellApart(items, lines) {

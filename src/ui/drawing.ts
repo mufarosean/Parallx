@@ -11,7 +11,7 @@ export interface IDrawnThing {
   readonly name: string;
   /** 'cells', 'node', 'picture': what it is, in a word. */
   readonly kind: string;
-  /** What `run` takes beyond 'press': 'type', 'open'. */
+  /** What `run` takes beyond 'click': 'type', 'double-click'. */
   readonly does: readonly string[];
   readonly state?: readonly string[];
   /** Do it. True when it was done, or why it could not be. */

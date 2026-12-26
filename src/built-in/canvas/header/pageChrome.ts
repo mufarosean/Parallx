@@ -544,7 +544,7 @@ export class PageChromeController {
     this._titleEl.setAttribute('data-placeholder', 'Untitled'); this._titleEl.setAttribute('role', 'textbox'); this._titleEl.setAttribute('aria-label', 'Page title');
     const displayTitle = this._currentPage?.title;
     this._titleEl.textContent = (displayTitle && displayTitle !== 'Untitled') ? displayTitle : '';
-    if (this._titleEl.textContent === '' && madeJustNow(this._currentPage?.createdAt)) { const el = this._titleEl; requestAnimationFrame(() => { if (el.isConnected && !el.textContent) el.focus(); }); } // a new page is named first
+    if (this._titleEl.textContent === '' && madeJustNow(this._currentPage?.createdAt)) { const el = this._titleEl; setTimeout(() => { if (el.isConnected && !el.textContent) el.focus(); }, 30); } // a new page is named first
     this._titleEl.addEventListener('input', () => {
       const newTitle = this._titleEl?.textContent?.trim() || 'Untitled';
       if (this._host.input && typeof (this._host.input as any).setName === 'function') {

@@ -132,12 +132,12 @@ export async function act(screen, step, now) {
   if (step.action === 'set' && item.kind.endsWith('field')) return type(item.el, String(step.text ?? ''));
   if (step.action === 'type' && !item.kind.endsWith('field') && item.kind !== 'dropdown' && item.kind !== 'cell') return no(`[${item.n}] is the ${item.kind} "${item.name}", not a text field${fields()}`);
   switch (step.action) {
-    case 'press': return press(item.el);
-    case 'open': return press(item.el, { double: true });
-    case 'menu': return press(item.el, { button: 'right' });
+    case 'click': return press(item.el);
+    case 'double-click': return press(item.el, { double: true });
+    case 'right-click': return press(item.el, { button: 'right' });
     case 'type': return item.el.tagName === 'SELECT' ? choose(item.el, step.text) : type(item.el, step.text ?? '');
     case 'set': return set(item.el, String(step.text ?? ''));
-    case 'move': return move(item.el, screen.items.find((i) => i.n === Number(step.to))?.el);
+    case 'drag': return move(item.el, screen.items.find((i) => i.n === Number(step.to))?.el);
     default: return no(`"${step.action}" is not something Autopilot does`);
   }
 }

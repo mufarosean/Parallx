@@ -282,7 +282,7 @@ function renderToolSidebar(container: HTMLElement, api: ParallxApi, nav: ToolGal
     if (!api.tools.canChangeEnablement(tool.id)) {
       row.title = `${tool.name} is part of Parallx and is always on.`;
     } else {
-      const sw = createToggle(row, { id: null, label: `${tool.name}: on`, checked: enabled, onChange: (on) => {
+      const sw = createToggle(row, { id: null, label: tool.name, checked: enabled, onChange: (on) => {
         api.tools.setEnabled(tool.id, on).catch((err: unknown) => {
           console.error(`[ToolGallery] Toggle failed for "${tool.id}":`, err);
           sw.checked = !on;

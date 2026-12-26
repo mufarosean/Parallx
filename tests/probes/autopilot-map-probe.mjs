@@ -74,9 +74,9 @@ async function walk() {
         const opened = await page.evaluate(async (done) => {
           const run = (id, a) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(id, a);
           const s = await run('autopilot.readScreen');
-          const next = s.items.find((i) => i.does.includes('press') && (/^(menu|dialog|listbox|grid|tree|true)$/.test(i.el.getAttribute('aria-haspopup') ?? '') || i.kind === 'dropdown') && i.el.getAttribute('aria-expanded') !== 'true' && i.el.tagName !== 'SELECT' && !done.includes(`${i.place}|${i.name}`));
+          const next = s.items.find((i) => i.does.includes('click') && (/^(menu|dialog|listbox|grid|tree|true)$/.test(i.el.getAttribute('aria-haspopup') ?? '') || i.kind === 'dropdown') && i.el.getAttribute('aria-expanded') !== 'true' && i.el.tagName !== 'SELECT' && !done.includes(`${i.place}|${i.name}`));
           if (!next) return null;
-          const r = await run('autopilot.act', { action: 'press', target: next.n });
+          const r = await run('autopilot.act', { action: 'click', target: next.n });
           return { key: `${next.place}|${next.name}`, ok: r.ok, why: r.why };
         }, [...popups]).catch(() => null);
         if (!opened) break;
