@@ -34,7 +34,7 @@ import {
 } from './viewCommands.js';
 import {
   toggleWordWrap, changeEncoding,
-  splitEditor, splitEditorOrthogonal, moveEditorToNextGroup, moveEditorToPreviousGroup, closeActiveEditor, nextEditor, previousEditor,
+  splitEditor, splitEditorOrthogonal, showOnBothSides, moveEditorToNextGroup, moveEditorToPreviousGroup, closeActiveEditor, nextEditor, previousEditor,
   markdownOpenPreviewToSide, markdownOpenPreview, markdownEditSource,
   addSelectionToChat,
 } from './editorCommands.js';
@@ -349,6 +349,7 @@ const ALL_BUILTIN_COMMANDS: CommandDescriptor[] = [
   ...ALL_EDITOR_MORE_ACTIONS_COMMANDS,
   splitEditor,
   splitEditorOrthogonal,
+  showOnBothSides,
   moveEditorToNextGroup,
   moveEditorToPreviousGroup,
   closeActiveEditor,

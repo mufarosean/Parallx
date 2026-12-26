@@ -632,12 +632,7 @@ export class EditorsBridge {
     const right = groups.findGroup(GroupDirection.Right, active.id);
     if (right) return right.id;
 
-    const split = groups.splitGroup(active.id, GroupDirection.Right);
-    if (!split) return undefined;
-    // The split copies the active editor into the new group; the file takes
-    // its place (as markdown.showPreviewToSide does for its preview).
-    if (split.model.count > 0) split.model.closeEditor(0, true);
-    return split.id;
+    return groups.splitGroup(active.id, GroupDirection.Right)?.id;
   }
 
   dispose(): void {

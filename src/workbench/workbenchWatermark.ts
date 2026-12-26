@@ -11,7 +11,7 @@
 
 import { getIcon } from '../ui/iconRegistry.js';
 import { formatKeybindingForDisplay } from '../services/keybindingUtils.js';
-import { createButton, createSection } from '../ui/kit.js';
+import { createBlock, createButton, createSection } from '../ui/kit.js';
 import { formatRelativeTime } from '../ui/relativeTime.js';
 import './editorStart.css';
 import type { RecentOpenedItem } from '../services/recentsService.js';
@@ -44,6 +44,10 @@ export interface EditorStartSource {
   recentOpens(): readonly RecentOpenedItem[];
   hasCommand(commandId: string): boolean;
   readonly onDidChange: Event<void>;
+  /** A side was added or closed: an empty one beside another offers Start too. */
+  readonly onDidChangeSides?: Event<unknown>;
+  /** On screen in some tab already: an empty side does not offer it. */
+  isOpen?(item: RecentOpenedItem): boolean;
   /** Commands registered or removed, so New Page shows once its tool is up. */
   readonly onDidChangeCommand?: Event<{ readonly commandId: string }>;
 }
@@ -58,9 +62,18 @@ export function installEditorStart(editorElement: HTMLElement, source: EditorSta
   const refresh = () => {
     const watermark = editorElement.querySelector('.editor-watermark') as HTMLElement | null;
     if (watermark) fillStart(watermark);
+    const sides = [...editorElement.querySelectorAll<HTMLElement>('.editor-group-empty')];
+    for (const side of sides) {
+      side.replaceChildren(); if (sides.length < 2) continue; // the only group: the watermark is over it
+      const start = createBlock(side, 'div', { className: 'editor-start' });
+      createBlock(start, 'div', { className: 'editor-start-side', text: 'Open something on this side' });
+      createBlock(start, 'div', { className: 'editor-start-actions' }); createBlock(start, 'div', { className: 'editor-start-recent' });
+      fillStart(side);
+    }
   };
   refresh();
   const subs = [source.onDidChange(refresh)];
+  if (source.onDidChangeSides) subs.push(source.onDidChangeSides(() => queueMicrotask(refresh))); // told before the side is on the page
   if (source.onDidChangeCommand) subs.push(source.onDidChangeCommand((e) => { if (START_TOOL_COMMANDS.has(e.commandId)) refresh(); }));
   return { dispose: () => { subs.forEach((d) => d.dispose()); if (_start === source) _start = undefined; } };
 }
@@ -136,7 +149,8 @@ function fillStart(watermark: HTMLElement): void {
     createButton(actions, { id: 'workbench.start.newPage', command: 'canvas.newPage', label: 'New Page', icon: 'file-plus', kind: 'primary' });
   }
   createButton(actions, { id: 'workbench.start.openFile', command: 'file.openFile', label: 'Open File…', icon: 'folder-open' });
-  const items = source.recentOpens().slice(0, START_RECENT);
+  const side = !watermark.classList.contains('editor-watermark');
+  const items = source.recentOpens().filter((i) => !side || !source.isOpen?.(i)).slice(0, START_RECENT);
   if (!items.length) return;
   const list = createSection(recent, 'Recent', 'editor-start-list');
   items.forEach((item, i) => {

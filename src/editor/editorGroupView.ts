@@ -642,14 +642,10 @@ export class EditorGroupView extends Disposable implements IGridView {
       }
     }
 
-    // Split button — SVG matching VS Code's split-editor codicon
-    const splitBtn = this._createToolbarButton(
-      getIcon('split-editor')!,
-      'Split Editor Right',
-      () => { this._onDidRequestSplit.fire(GroupDirection.Right); },
-      true
-    );
-    slot.appendChild(splitBtn);
+    // Split; on an empty side, which has nothing to split, Close.
+    slot.appendChild(activeEditor
+      ? this._createToolbarButton(getIcon('split-editor')!, 'Split Editor Right', () => { this._onDidRequestSplit.fire(GroupDirection.Right); }, true)
+      : this._createToolbarButton(getIcon('close')!, 'Close This Side', () => { this._onDidRequestClose.fire(); }, true));
   }
 
   private _createToolbarButton(content: string, title: string, onClick: () => void, isSvg = false): HTMLElement {

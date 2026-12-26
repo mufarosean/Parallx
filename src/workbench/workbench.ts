@@ -1320,7 +1320,7 @@ export class Workbench extends Layout {
 
     // Quick Access — unified overlay for commands + workspace switching
     this._commandPalette = new QuickAccessWidget(cmdService, this._recentsService);
-    this._register(this._commandPalette); this._register(installEditorStart(this._editor.element, { recentOpens: () => this._recentsService.getRecentOpens(), hasCommand: (id) => cmdService.hasCommand(id), onDidChange: this._recentsService.onDidChangeOpens, onDidChangeCommand: (l) => { const a = cmdService.onDidRegisterCommand(l), b = cmdService.onDidUnregisterCommand(l); return { dispose: () => { a.dispose(); b.dispose(); } }; } }));
+    this._register(this._commandPalette); this._register(installEditorStart(this._editor.element, { recentOpens: () => this._recentsService.getRecentOpens(), hasCommand: (id) => cmdService.hasCommand(id), onDidChange: this._recentsService.onDidChangeOpens, onDidChangeSides: (this._editor as EditorPart).onDidGroupCountChange, isOpen: (i) => (this._editor as EditorPart).groups.some((g) => g.model.editors.some((e) => (i.kind === 'page' ? e.id.endsWith(`:${i.target}`) : e.uri?.scheme === 'file' && e.uri.fsPath === i.target))), onDidChangeCommand: (l) => { const a = cmdService.onDidRegisterCommand(l), b = cmdService.onDidUnregisterCommand(l); return { dispose: () => { a.dispose(); b.dispose(); } }; } }));
 
     // Wire editor group service for Go to Line provider
     const editorGroupSvc = this._services.get(IEditorGroupService);

@@ -234,7 +234,7 @@ export class EditorPart extends Part {
     store.add(group.onDidFocus(() => this._setActiveGroup(group)));
 
     // Split request
-    store.add(group.onDidRequestSplit((direction) => this.splitGroup(group.id, direction)));
+    store.add(group.onDidRequestSplit((direction) => this.splitEditor(group.id, direction)));
 
     // Markdown preview request
     store.add(group.onDidRequestMarkdownPreview(() => this._onDidRequestMarkdownPreview.fire(group)));
@@ -318,8 +318,9 @@ export class EditorPart extends Part {
    * 1. Determine split orientation & direction from GroupDirection
    * 2. Compute size from the SOURCE view's current size (not the container)
    * 3. Insert new group into grid beside the source
-   * 4. Copy the active editor from source into the new group (VS Code parity)
-   * 5. Activate the new group (it now shows the same editor)
+   * 4. Activate the new group. It is empty: whoever asked says what goes in
+   *    it. A page is never copied into it, so a split does not leave the same
+   *    page open twice.
    */
   splitGroup(sourceGroupId: string, direction: GroupDirection): EditorGroupView | undefined {
     if (!this._grid) return undefined;
@@ -361,18 +362,30 @@ export class EditorPart extends Part {
       newGroup.create(newGroup.element.parentElement ?? this._grid.element);
     }
 
-    // VS Code parity: copy the active editor from the source group into the
-    // new split so the user sees the same file on both sides (like VS Code's
-    // "Split Editor Right"). Without this, the new group shows an empty watermark.
-    const activeEditor = source.model.activeEditor;
-    if (activeEditor) {
-      // Open in new group as pinned (same as VS Code split behaviour)
-      newGroup.openEditor(activeEditor, { pinned: true });
-    }
-
     this._setActiveGroup(newGroup);
     this._relayout();
     return newGroup;
+  }
+
+  /**
+   * The Split Editor button and commands: the tab in front goes to the new
+   * side, and the tabs left keep theirs. A tab on its own stays, and the new
+   * side offers what to open there (Start). An empty side is not split again.
+   */
+  splitEditor(sourceGroupId: string, direction: GroupDirection): EditorGroupView | undefined {
+    const source = this._groups.get(sourceGroupId), editor = source?.model.activeEditor;
+    if (!source || !editor) return undefined;
+    const alone = source.model.count <= 1, target = this.splitGroup(sourceGroupId, direction);
+    if (!target || alone) return target;
+    target.openEditor(editor, { pinned: true });
+    source.model.closeEditor(source.model.editors.indexOf(editor), true);
+    return target;
+  }
+
+  /** The group that has this editor open: the active one before any other. */
+  groupWith(input: IEditorInput): EditorGroupView | undefined {
+    const active = this.activeGroup;
+    return active && active.model.indexOf(input) >= 0 ? active : this.groups.find((g) => g.model.indexOf(input) >= 0);
   }
 
   /**
@@ -470,12 +483,10 @@ export class EditorPart extends Part {
     let target = this._screenNeighbor(sourceGroupId, where);
     if (!target) {
       if (where === 'previous' || source.model.count <= 1) return undefined;
-      source.model.setActive(idx);
       target = this.splitGroup(sourceGroupId, GroupDirection.Right);
       if (!target) return undefined;
-    } else {
-      target.openEditor(editor, { pinned: true });
     }
+    target.openEditor(editor, { pinned: true });
     source.model.closeEditor(source.model.editors.indexOf(editor), true);
     this._setActiveGroup(target);
     if (source.isEmpty && this._groups.size > 1) this.removeGroup(source.id);

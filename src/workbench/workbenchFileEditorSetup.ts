@@ -330,10 +330,6 @@ function _initFileEditorResolver(
     const newGroup = editorPart.splitGroup(sourceGroup.id, GroupDirection.Right);
     if (!newGroup) return;
 
-    if (newGroup.model.count > 0) {
-      newGroup.model.closeEditor(0, true);
-    }
-
     const previewInput = MarkdownPreviewInput.create(activeEditor);
     newGroup.openEditor(previewInput, { pinned: true });
   }));

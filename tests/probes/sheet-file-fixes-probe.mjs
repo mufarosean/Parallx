@@ -687,7 +687,7 @@ try {
 
     const file = await newSheet('Twin');
     await enter(0, 0, 'one'); await wait(2600);
-    await run('workbench.action.splitEditor'); await wait(3500);
+    await run('workbench.action.showOnBothSides'); await wait(3500);
     let st = await state();
     await shot('split-same-file');
     console.log(`       after Split Editor: ${JSON.stringify(st)}`);
@@ -714,7 +714,7 @@ try {
 
     // The reverse: split again, close the waiting one first.
     await reset(); await run('file.openFile', file); await sheetUp('Twin.sheet');
-    await run('workbench.action.splitEditor'); await wait(3500);
+    await run('workbench.action.showOnBothSides'); await wait(3500);
     const wi2 = await waitIndex('Twin.sheet');
     check('split again: one live, one waiting', (await oneLive('Twin.sheet')) && wi2 >= 0, await state());
     await closeTabX('Twin.sheet', wi2); await wait(2500);
@@ -726,8 +726,8 @@ try {
 
     // Split twice: three panes.
     await reset(); await run('file.openFile', file); await sheetUp('Twin.sheet');
-    await run('workbench.action.splitEditor'); await wait(3000);
-    await run('workbench.action.splitEditor'); await wait(3500);
+    await run('workbench.action.showOnBothSides'); await wait(3000);
+    await run('workbench.action.showOnBothSides'); await wait(3500);
     st = await state();
     await shot('split-twice');
     console.log(`       split twice: ${JSON.stringify(st)}`);
@@ -743,7 +743,7 @@ try {
 
     // Switch tabs within the live group and back.
     await reset(); await run('file.openFile', file); await sheetUp('Twin.sheet');
-    await run('workbench.action.splitEditor'); await wait(3500);
+    await run('workbench.action.showOnBothSides'); await wait(3500);
     const liveG = await liveIndex('Twin.sheet');
     await enter(5, 0, 'six', liveG); // not yet saved when the tab is left
     await clickTab('Home', liveG); await wait(4000);
@@ -777,7 +777,7 @@ try {
 
     // An entry still being typed in the live pane when it is closed.
     await reset(); await run('file.openFile', file); await sheetUp('Twin.sheet');
-    await run('workbench.action.splitEditor'); await wait(3500);
+    await run('workbench.action.showOnBothSides'); await wait(3500);
     const l3 = await liveIndex('Twin.sheet');
     await clickCell(20, 0, l3); await page.keyboard.type('halfway', { delay: 20 });
     await closeTabX('Twin.sheet', l3); await wait(4500);
@@ -791,13 +791,13 @@ try {
     await sheetUp('Twin.sheet').catch(() => {});
     st = await state();
     check('closed and opened again three times, quickly: one live sheet, with the entry made just before', st.filter((s) => s.live).length === 1 && (await cell(21, 0)) === 'beforeclose' && (await cell(0, 0)) === 'one', { st, a22: await cell(21, 0) });
-    await run('workbench.action.splitEditor'); await page.waitForTimeout(150); await closeTabX('Twin.sheet', 0); await wait(4500);
+    await run('workbench.action.showOnBothSides'); await page.waitForTimeout(150); await closeTabX('Twin.sheet', 0); await wait(4500);
     st = await state();
     check('split and the first pane closed at once: the pane left is live, not left waiting for nobody', st.filter((s) => s.shown === 'Twin.sheet').length === 1 && st.filter((s) => s.live).length === 1, st);
 
     // Renamed in the Explorer while it is shown twice.
     await reset(); await run('file.openFile', file); await sheetUp('Twin.sheet');
-    await run('workbench.action.splitEditor'); await wait(3500);
+    await run('workbench.action.showOnBothSides'); await wait(3500);
     const how = await renameInExplorer('Twin.sheet', 'Twin Renamed.sheet', 'menu'); await wait(5000);
     st = await state();
     await shot('split-renamed');
@@ -1313,7 +1313,7 @@ try {
       const switched = await setMode(mode); await wait(800);
       const name = `Words ${mode}`;
       const file = await newSheet(name); await enter(0, 0, 'one'); await wait(2600);
-      await run('workbench.action.splitEditor'); await wait(3500);
+      await run('workbench.action.showOnBothSides'); await wait(3500);
       await shot(`waiting-pane-${mode}`);
       const waitingWords = await page.evaluate(() => { const p = [...document.querySelectorAll('.ws-pane')].filter((e) => e.getClientRects().length && !e.querySelector('canvas')).pop(); return p ? [...p.querySelectorAll('*')].filter((e) => e.children.length === 0 && (e.textContent ?? '').trim()).map((e) => { e.setAttribute('data-fx-word', '1'); return (e.textContent ?? '').trim(); }) : []; });
       const waitingContrast = await contrastOf('[data-fx-word="1"]');

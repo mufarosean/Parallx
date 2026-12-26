@@ -148,6 +148,9 @@ export class EditorService extends Disposable implements IEditorService {
   }
 
   async openEditor(input: IEditorInput, options?: EditorOpenOptions, groupId?: string): Promise<void> {
+    // Open already on another side: it is shown there, not opened a second time. A caller that names a group means that one.
+    const there = groupId ? undefined : this._editorPart.groupWith(input);
+    if (there && there !== this._editorPart.activeGroup) this._editorPart.activateGroup(there.model.id);
     await this._editorPart.openEditor(input, options, groupId);
     // Note: onDidActiveEditorChange is fired by the group model listener.
   }

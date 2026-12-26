@@ -51,6 +51,10 @@ export class EditorGroupService extends Disposable implements IEditorGroupServic
     return this._editorPart.splitGroup(sourceGroupId, direction);
   }
 
+  splitEditor(sourceGroupId: string, direction: GroupDirection): EditorGroupView | undefined {
+    return this._editorPart.splitEditor(sourceGroupId, direction);
+  }
+
   addGroup(referenceGroupId: string, direction: GroupDirection): EditorGroupView | undefined {
     return this._editorPart.addGroup(referenceGroupId, direction);
   }

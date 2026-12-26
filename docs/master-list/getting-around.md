@@ -1740,3 +1740,23 @@ probe, each because the requirement had:
   tool's row takes its one tab to its first place, so that tab's row may
   be renamed (Study's "Papers" becomes "Home"): as many rows as before,
   no more than that one under another name.
+
+
+**One page, one tab (2026-12-27).** His words, with a picture of Dashboard
+open on both sides: "why is it that tabs get opened in two separate editors.
+the same page. we need to fix this."
+- Opening a page looked only at the side in use. It now goes to the side
+  that has it open (`EditorService.openEditor`).
+- Split Editor copied the page in front, as VS Code does. It now takes that
+  tab to the new side; a tab on its own stays, and the new side offers what
+  to open there. Dragging a tab to an edge, which split the same way, leaves
+  no copy behind either.
+- Two places in one long page at once is still there, by its own command:
+  Show This Page on Both Sides.
+- Two copies already in a saved layout stay until one is closed.
+- Checks: `split-tabs-probe`; `sheet-file-fixes` and `budget-places-review`
+  used Split to put one page on both sides and now use that command.
+- Found on the way, not from this change: `sheet-file-fixes-probe` fails on
+  the version before it too, over 20 checks when it was last looked at: files cut, pasted
+  or renamed outside the app, and entries typed low in a sheet shown on two
+  sides. Whether the app or the probe is out of date is not looked into.

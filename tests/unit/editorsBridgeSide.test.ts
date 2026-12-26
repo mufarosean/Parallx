@@ -48,11 +48,11 @@ describe('openFileEditor to the side', () => {
     expect(groupService.splitGroup).not.toHaveBeenCalled();
   });
 
-  it('splits the active group to the right when nothing is there, dropping the copied editor', async () => {
+  it('splits the active group to the right when nothing is there; the new side holds only the file', async () => {
     const { bridge, editorService, groupService, split } = setup();
     await bridge.openFileEditor(FILE, { side: true, reveal: { page: 17, quote: 'Fewer parameters' } });
     expect(groupService.splitGroup).toHaveBeenCalledWith('g1', GroupDirection.Right);
-    expect(split.model.closeEditor).toHaveBeenCalledWith(0, true);
+    expect(split.model.closeEditor).not.toHaveBeenCalled(); // a split copies nothing into it
     expect(editorService.openEditor).toHaveBeenCalledWith(expect.objectContaining({ id: FILE }), { pinned: true }, 'g2');
     expect(groupService.activateGroup).toHaveBeenCalledWith('g2');
     // The reveal is filed for the pane to take once shown.

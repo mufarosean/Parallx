@@ -59,7 +59,7 @@ export const splitEditor: CommandDescriptor = {
   category: 'Editor',
   keybinding: 'Ctrl+\\',
   aiInvocable: true,
-  aiDescription: 'Split the active editor into a second editor group beside it.',
+  aiDescription: 'Split the editor area: the active tab moves to a new side on the right; a tab on its own stays and the new side is empty.',
   handler(ctx) {
     const editorGroupService = ctx.getService<IEditorGroupService>('IEditorGroupService');
     if (!editorGroupService) {
@@ -71,7 +71,7 @@ export const splitEditor: CommandDescriptor = {
       console.warn('[Command] splitEditor — no active editor group');
       return;
     }
-    editorGroupService.splitGroup(activeGroup.id, GroupDirection.Right);
+    editorGroupService.splitEditor(activeGroup.id, GroupDirection.Right);
   },
 };
 
@@ -80,7 +80,7 @@ export const splitEditorOrthogonal: CommandDescriptor = {
   title: 'Split Editor Down',
   category: 'Editor',
   aiInvocable: true,
-  aiDescription: 'Split the active editor in the perpendicular direction.',
+  aiDescription: 'Split the editor area: the active tab moves to a new side below; a tab on its own stays and the new side is empty.',
   handler(ctx) {
     const editorGroupService = ctx.getService<IEditorGroupService>('IEditorGroupService');
     if (!editorGroupService) {
@@ -92,7 +92,22 @@ export const splitEditorOrthogonal: CommandDescriptor = {
       console.warn('[Command] splitEditorOrthogonal — no active editor group');
       return;
     }
-    editorGroupService.splitGroup(activeGroup.id, GroupDirection.Down);
+    editorGroupService.splitEditor(activeGroup.id, GroupDirection.Down);
+  },
+};
+
+/** On purpose: two places in one long page at once. Nothing else opens a page twice. */
+export const showOnBothSides: CommandDescriptor = {
+  id: 'workbench.action.showOnBothSides',
+  title: 'Show This Page on Both Sides',
+  category: 'Editor',
+  aiInvocable: true,
+  aiDescription: 'Open the active page a second time beside itself, to see two places in it at once.',
+  handler(ctx) {
+    const groups = ctx.getService<IEditorGroupService>('IEditorGroupService'), group = groups?.activeGroup, editor = group?.model.activeEditor;
+    if (!groups || !group || !editor) return;
+    const beside = groups.findGroup(GroupDirection.Right, group.id) ?? groups.splitGroup(group.id, GroupDirection.Right);
+    beside?.openEditor(editor, { pinned: true });
   },
 };
 
@@ -220,10 +235,6 @@ export const markdownOpenPreviewToSide: CommandDescriptor = {
     const newGroup = editorGroupService.splitGroup(activeGroup.id, GroupDirection.Right);
     if (!newGroup) return;
 
-    // Close the duplicated text editor from the new group (split copies active editor)
-    if (newGroup.model.count > 0) {
-      newGroup.model.closeEditor(0, true);
-    }
     newGroup.openEditor(previewInput, { pinned: true });
   },
 };
@@ -247,8 +258,6 @@ export const markdownEditSource: CommandDescriptor = {
     }
     const newGroup = editorGroupService.splitGroup(activeGroup.id, GroupDirection.Right);
     if (!newGroup) return;
-    // The split copies the page into the new group: the source takes its place there.
-    if (newGroup.model.count > 0) newGroup.model.closeEditor(0, true);
     newGroup.openEditor(source, { pinned: true });
   },
 };

@@ -283,7 +283,7 @@ try {
   // ── A3: two Budget tabs side by side ──
   await closeAll();
   await runCmd('budget.openTransactions'); await wait(2_500);
-  await runCmd('workbench.action.splitEditor'); await wait(2_500);
+  await runCmd('workbench.action.showOnBothSides'); await wait(2_500);
   s = await read();
   console.log(`[A3] groups after split: ${JSON.stringify(s.groups.map((g) => ({ tabs: g.tabs.map((x) => x.label), rows: g.rows.length })))}`);
   if (s.groups.length >= 2 && s.groups[1].tabs.length === 0) { await page.mouse.click(s.groups[1].x + 200, 300); await runCmd('budget.openTransactions'); await wait(2_500); s = await read(); }

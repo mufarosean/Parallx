@@ -215,6 +215,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `workbench.action.saveLayout` | Save Current Layout | core | View |  |  |
 | `workbench.action.selectTheme` | Color Theme… | core | Preferences |  |  |
 | `workbench.action.showCommands` | Show All Commands | core | View | Ctrl+Shift+P |  |
+| `workbench.action.showOnBothSides` | Show This Page on Both Sides | core | Editor |  |  |
 | `workbench.action.splitEditor` | Split Editor Right | core | Editor | Ctrl+\ |  |
 | `workbench.action.splitEditorOrthogonal` | Split Editor Down | core | Editor |  |  |
 | `workbench.action.toggleAuxiliaryBar` | Toggle Right Area | core | View |  |  |

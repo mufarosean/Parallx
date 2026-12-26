@@ -33,3 +33,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* In a side that was just split off. */
+.editor-start-side {
+  color: var(--px-text-muted);
+}

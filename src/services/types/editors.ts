@@ -156,6 +156,9 @@ export interface IEditorGroupService extends IDisposable {
   /** Split a group in a direction (creates new group, copies active editor). */
   splitGroup(sourceGroupId: string, direction: GroupDirection): EditorGroupView | undefined;
 
+  /** Split Editor: the tab in front goes to the new side; a tab on its own stays and the new side is empty. */
+  splitEditor(sourceGroupId: string, direction: GroupDirection): EditorGroupView | undefined;
+
   /** Add a group adjacent to the reference group (VS Code naming for splitGroup). */
   addGroup(referenceGroupId: string, direction: GroupDirection): EditorGroupView | undefined;
 

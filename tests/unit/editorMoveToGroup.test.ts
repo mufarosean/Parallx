@@ -7,6 +7,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { EditorPart } from '../../src/parts/editorPart';
 import { GroupDirection } from '../../src/editor/editorTypes';
+import { EditorService } from '../../src/services/editorService';
 import { Orientation } from '../../src/layout/layoutTypes';
 import type { IEditorInput } from '../../src/editor/editorInput';
 
@@ -91,5 +92,25 @@ describe('moving an editor to another group', () => {
     expect(part.groupCount).toBe(1);
     expect(part.groups[0].id).toBe(second.id);
     expect(second.model.editors.map((e) => e.id)).toEqual([a.id, b.id]);
+  });
+});
+
+describe('one page, one tab', () => {
+  const ids = (part: EditorPart) => part.groups.map((g) => g.model.editors.map((e) => e.name));
+  it('splitting takes the tab in front to the new side', () => {
+    const part = mountPart(), group = part.groups[0]; for (const e of [input('Home'), input('Dashboard')]) group.openEditor(e, { pinned: true });
+    part.splitEditor(group.id, GroupDirection.Right); expect(ids(part)).toEqual([['Home'], ['Dashboard']]);
+  });
+  it('a tab on its own stays, the new side is empty, and an empty side is not split again', () => {
+    const part = mountPart(), group = part.groups[0]; group.openEditor(input('Dashboard'), { pinned: true });
+    const side = part.splitEditor(group.id, GroupDirection.Right)!; expect(ids(part)).toEqual([['Dashboard'], []]); expect(part.activeGroup?.id).toBe(side.id);
+    expect(side.element.querySelector('[aria-label="Close This Side"]')).toBeTruthy(); expect(part.splitEditor(side.id, GroupDirection.Right)).toBeUndefined(); expect(part.groupCount).toBe(2);
+  });
+  it('opening a page that is open on another side shows it there', async () => {
+    const part = mountPart(), left = part.groups[0], page = input('Dashboard'); left.openEditor(page, { pinned: true }); left.openEditor(input('Home'), { pinned: true });
+    const right = part.splitEditor(left.id, GroupDirection.Right)!; expect(part.activeGroup?.id).toBe(right.id);
+    const service = new EditorService(part); await service.openEditor({ ...page } as IEditorInput, { pinned: true });
+    expect(ids(part)).toEqual([['Dashboard'], ['Home']]); expect(part.activeGroup?.id).toBe(left.id);
+    await service.openEditor(page, { pinned: true }, right.id); expect(ids(part)).toEqual([['Dashboard'], ['Home', 'Dashboard']]); service.dispose(); // asked for that side by name
   });
 });
