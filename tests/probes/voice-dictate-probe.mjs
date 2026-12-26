@@ -26,15 +26,21 @@ try {
   await screenshot(app, page, path.join(shots, '1-idle.png'));
   if (!LISTENER) {
     await mic.click(); await page.waitForTimeout(700);
-    check('not set up, it says what it would fetch and waits', /660 MB/.test(await page.evaluate(() => document.body.innerText)));
+    check('not set up, it says what it would fetch and waits', /1322 MB/.test(await page.evaluate(() => document.body.innerText)));
   } else {
-    await box.fill('Note:'); await mic.click(); const t0 = Date.now();
-    await page.waitForFunction(() => (document.querySelector('.parallx-chat-input-textarea')?.value.length ?? 0) > 12, null, { timeout: 40_000 });
-    console.log(`[voice] first words after ${((Date.now() - t0) / 1000).toFixed(1)} s: ${await box.inputValue()}`);
+    await page.waitForTimeout(Number(process.env.WARM ?? 12_000)); // it loads its listener a little after it is turned on
+    await box.fill('Note:');
+    // What a person sees: every change of the box, and when.
+    await page.evaluate(() => { const b = document.querySelector('.parallx-chat-input-textarea'), t0 = performance.now(); window.__seen = []; let was = b.value; window.__look = setInterval(() => { if (b.value !== was) { was = b.value; window.__seen.push([Math.round(performance.now() - t0), was]); } }, 10); });
+    await mic.click(); await page.waitForTimeout(60); check('the button is lit at once', await mic.getAttribute('aria-pressed') === 'true');
+    await page.waitForFunction(() => window.__seen.length > 2, null, { timeout: 40_000 });
     await screenshot(app, page, path.join(shots, '2-listening.png'));
-    check('while it listens the button says so', await mic.getAttribute('aria-pressed') === 'true' && /Stop/.test(await mic.getAttribute('aria-label') ?? ''));
-    await page.waitForTimeout(6_000); const t1 = Date.now(); await mic.click(); await page.waitForFunction(() => /Speak/.test(document.querySelector('.parallx-chat-input-actions button')?.getAttribute('aria-label') ?? ''), null, { timeout: 40_000 });
-    const said = await box.inputValue(); console.log(`[voice] written ${((Date.now() - t1) / 1000).toFixed(1)} s after the end: ${said}`);
+    check('while it listens the button says so', /Stop/.test(await mic.getAttribute('aria-label') ?? ''));
+    await page.waitForTimeout(8_000); await mic.click(); await page.waitForTimeout(80); check('stopped, the words are there and the button is free', /Speak/.test(await mic.getAttribute('aria-label') ?? '') && (await box.inputValue()).length > 40, await box.inputValue());
+    await page.waitForTimeout(6_000); const seen = await page.evaluate(() => { clearInterval(window.__look); return window.__seen; }); const said = await box.inputValue();
+    const live = seen.slice(1).filter(([t], i) => t - seen[i][0] < 3_000), gaps = live.map(([t], i) => t - (i ? live[i - 1][0] : seen[0][0])).sort((a, b) => a - b), grew = seen.slice(0, -1).filter(([, w], i) => i && w.startsWith(seen[i - 1][1])).length;
+    console.log(`[voice] first words ${seen[0][0]} ms after the press; ${seen.length} changes, ${gaps[gaps.length >> 1]} ms between them (longest ${gaps.at(-1)}): ${said}`);
+    check('words come a few at a time, only ever added to', seen.length > 12 && grew >= seen.length - 3, JSON.stringify(seen.map((x) => x[1].slice(-24))).slice(0, 700));
     check('what was said is in the box, after what was there', said.startsWith('Note: ') && said.toLowerCase().includes(SAYS.toLowerCase()), said);
     await screenshot(app, page, path.join(shots, '3-written.png'));
     await box.fill('Keep me'); await mic.click(); await page.waitForTimeout(2_500); await page.keyboard.press('Escape'); await page.waitForTimeout(1_500);

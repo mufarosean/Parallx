@@ -3250,6 +3250,8 @@ export namespace chat {
   export function onDidChangeShownSession(listener: () => void): IDisposable;
   /** Fires when the chat has finished an answer: its words as Markdown, without the thinking or the tools it used. */
   export function onDidAnswer(listener: (answer: { readonly sessionId: string; readonly text: string }) => void): IDisposable;
+  /** Fires as an answer grows, with all of it so far, for a tool that follows it (reads it aloud). `onDidAnswer` still fires at the end. */
+  export function onDidWrite(listener: (answer: { readonly sessionId: string; readonly text: string }) => void): IDisposable;
 
   /**
    * Create and register a chat participant.

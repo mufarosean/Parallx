@@ -4,6 +4,32 @@
 feel like I need to improve the surfaces a bit more, make the app feel
 more polished before going to voice."
 
+**Made live (2026-12-26), after he used it.** His words: "both work, but not
+well. There is a lag. I can't see a stream of what I say as I say it. It
+feels clunky."
+- The cause was the design: every half second it read everything said so far
+  again from the start, and Talk showed nothing until a second's silence.
+- Words are now written as they are said, by a listener made for it (NVIDIA
+  Nemotron Speech Streaming 0.6B English, NVIDIA Open Model License, 662 MB,
+  on the processor): 0.16 s of sound at a time, never rewritten. When
+  dictation stops, Parakeet hears the whole of it once more and puts right
+  what it heard better, unless the text was touched or sent. Two listeners,
+  as RealtimeSTT pairs them.
+- Talk shows what it hears as it is said, sends after 0.7 s of silence, and
+  begins to speak while the answer is still being written
+  (`api.chat.onDidWrite`).
+- Also mended: the models were unloaded after two minutes (now an hour, and
+  the listener is loaded when Parallx opens); speaking and listening shared a
+  worker (each has its own lane now); the button's ring made the chat read
+  its skills again about fifteen times a second.
+- Measured in the cloud, 4 cores, no graphics card: Talk sent 5.3 s after the
+  last word appeared, now 0.8 to 0.9 s; the voice is heard 1.0 s after the
+  chat is asked, with a stand-in model that answers at once.
+- English only while speaking; Parakeet's other languages come only at the
+  end. Not timed on his machine.
+- Checks: the chat's list of files (`chatGateCompliance.test.ts`) has the new
+  `followAnswers.ts`, allowed to import no other part of the chat.
+
 **Dictation is built (2026-12-26),** on his go ("automatically work through
 all parts of this including dictation until we are done"). An extension,
 `ext/voice`, off until turned on.

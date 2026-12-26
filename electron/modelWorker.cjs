@@ -6,8 +6,9 @@
 // 2026-09-28. A model that will not load or run there falls back to the
 // processor, once, and stays there.
 //
-// in:  { id, op: 'run', model, data: [{ path, name }], inputs: { name: { data, dims: number[], type } } }
+// in:  { id, op: 'run', model, data: [{ path, name }], inputs: { name: { data, dims: number[], type } }, keep, stream, fresh }
 //      (data: the model's weights files, read once when it is opened; type float32, int64 or int32)
+//      (keep { output: input }: held here under `stream` and fed to its next run instead of being sent; fresh: forget it first)
 //      { id, op: 'release' }
 // out: { id, ok: true, outputs: { name: { data: Float32Array, dims } }, provider, ms, loadMs }
 //      { id, ok: false, error }
@@ -17,6 +18,8 @@ const fs = require('node:fs');
 
 let ort = null;
 const sessions = new Map();   // model path -> { session, provider, loadMs }
+const streams = new Map();    // model path and stream -> { input name: tensor }
+const MAX_STREAMS = 4;
 
 async function open(model, providers, data) {
   if (!ort) ort = require('onnxruntime-node');
@@ -37,13 +40,16 @@ async function release(entry) {
   try { if (entry && entry.session && typeof entry.session.release === 'function') await entry.session.release(); } catch { /* gone */ }
 }
 
-async function run(model, inputs, data, providers) {
+async function run(model, inputs, data, providers, { keep, stream, fresh }) {
+  const key = `${model}|${stream}`;
+  if (fresh) streams.delete(key);
   let entry = sessions.get(model);
   let loadMs = 0;
   if (!entry) { entry = await open(model, providers, data); sessions.set(model, entry); loadMs = entry.loadMs; }
   const feeds = () => {
     const f = {};
     for (const [name, v] of Object.entries(inputs)) f[name] = new ort.Tensor(v.type || 'float32', v.data, v.dims);
+    if (keep) for (const [name, t] of Object.entries(streams.get(key) || {})) if (!(name in f)) f[name] = t;
     return f;
   };
   const t = Date.now();
@@ -58,8 +64,14 @@ async function run(model, inputs, data, providers) {
     loadMs += entry.loadMs;
     result = await entry.session.run(feeds());
   }
+  if (keep) {
+    const held = {}; for (const [out, into] of Object.entries(keep)) if (result[out]) held[into] = result[out];
+    streams.delete(key); streams.set(key, held);
+    while (streams.size > MAX_STREAMS) streams.delete(streams.keys().next().value);
+  }
   const outputs = {};
   for (const [name, tensor] of Object.entries(result)) {
+    if (keep && name in keep) continue;
     const d = tensor.data;
     outputs[name] = { data: d instanceof Float32Array ? d : Float32Array.from(d, Number), dims: Array.from(tensor.dims) };
   }
@@ -71,12 +83,12 @@ parentPort.on('message', async (msg) => {
   try {
     if (msg.op === 'release') {
       for (const entry of sessions.values()) await release(entry);
-      sessions.clear();
+      sessions.clear(); streams.clear();
       parentPort.postMessage({ id, ok: true });
       return;
     }
     if (msg.op === 'run') {
-      const r = await run(msg.model, msg.inputs, msg.data, msg.onProcessor ? ['cpu'] : ['webgpu', 'cpu']);
+      const r = await run(msg.model, msg.inputs, msg.data, msg.onProcessor ? ['cpu'] : ['webgpu', 'cpu'], msg);
       parentPort.postMessage({ id, ok: true, ...r });
       return;
     }

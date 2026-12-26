@@ -147,6 +147,7 @@ const FOLDER_RULES: Record<string, string[]> = {
   'providers/openaiCompatibleRegistration.ts': ['providers/'],  // settings + live registration
 
   // ── utilities/ — mention resolution, shared helpers ──────────────────
+  'utilities/followAnswers.ts':     [],
   'utilities/backgroundPromptRunner.ts': [],  // M86 C4 — headless prompt turns (imports openclaw/services, outside chat)
   'utilities/engineBrokerPresence.ts': [],
   'utilities/memoryCommands.ts': [],

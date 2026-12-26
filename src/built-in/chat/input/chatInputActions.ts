@@ -4,7 +4,7 @@
 
 import './chatInputActions.css';
 import { DisposableStore, type IDisposable } from '../../../platform/lifecycle.js';
-import { getChatInputActions, offerChatInput, onDidChangeChatContributions, type ChatInputBox } from '../../../services/chatContributions.js';
+import { getChatInputActions, offerChatInput, onDidChangeChatInputActions, type ChatInputBox } from '../../../services/chatContributions.js';
 import { createBlock, createIconButton } from '../../../ui/kit.js';
 import { addDisposableListener } from '../../../ui/dom.js';
 
@@ -32,7 +32,7 @@ export function mountInputActions(toolbar: HTMLElement, textarea: HTMLTextAreaEl
       if (focused) b.focus();
     }
   };
-  store.add(onDidChangeChatContributions(draw));
+  store.add(onDidChangeChatInputActions(draw));
   draw();
   store.add({ dispose: () => host.remove() });
   return store;

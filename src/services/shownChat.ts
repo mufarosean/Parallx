@@ -35,6 +35,12 @@ export interface IChatAnswer { readonly sessionId: string; readonly text: string
 const _onDidAnswer = new Emitter<IChatAnswer>();
 /** The chat says an answer is finished (built-in/chat). */
 export function noteChatAnswer(answer: IChatAnswer): void { _onDidAnswer.fire(answer); }
+const _onDidWrite = new Emitter<IChatAnswer>();
+let _following = 0;
+/** Whether anyone follows an answer as it is written: when not, the chat puts none together. */
+export const answersFollowed = (): boolean => _following > 0;
+/** The chat says how far an answer it is still writing has got. */
+export function noteChatWriting(answer: IChatAnswer): void { _onDidWrite.fire(answer); }
 
 /** The members `api.chat` gains; `keep` ties a listener to the tool that asked. */
 export function shownChatApi(keep: (d: IDisposable) => IDisposable) {
@@ -45,6 +51,11 @@ export function shownChatApi(keep: (d: IDisposable) => IDisposable) {
     onDidChangeShownSession: (listener: () => void): IDisposable => keep(onDidChangeShownChat(() => listener())),
     /** Fires when the chat has finished an answer. */
     onDidAnswer: (listener: (answer: IChatAnswer) => void): IDisposable => keep(_onDidAnswer.event((a) => listener(a))),
+    /** Fires as an answer grows, with all of it so far. */
+    onDidWrite: (listener: (answer: IChatAnswer) => void): IDisposable => {
+      const d = _onDidWrite.event((a) => listener(a)); let on = true; _following++;
+      return keep({ dispose: () => { if (!on) return; on = false; _following--; d.dispose(); } });
+    },
   };
 }
 export type ShownChatApi = ReturnType<typeof shownChatApi>;

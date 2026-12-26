@@ -156,15 +156,18 @@ export interface ContributedChatInputAction extends ChatInputActionLook {
 
 const _inputActions: { action: ContributedChatInputAction; look: ChatInputActionLook }[] = [];
 const _boxes: ChatInputBox[] = [];
+// Their own event: a look changes many times a second (a level that follows a voice), and commands and skills are read again on the other.
+const _onDidChangeActions = new Emitter<void>();
+export const onDidChangeChatInputActions: Event<void> = _onDidChangeActions.event;
 
 /** The returned `update` changes how the button looks, wherever it shows. */
 export function registerChatInputAction(action: ContributedChatInputAction): IDisposable & { update(look: ChatInputActionLook): void } {
   if (!action || !/^[a-z][\w.-]{0,40}$/i.test(String(action.id)) || !action.icon || !action.title || !action.command) throw new Error('[api.chat] An input action needs an id, an icon, a title and the command it runs.');
   const entry = { action, look: { icon: action.icon, title: action.title, active: action.active } as ChatInputActionLook };
-  _inputActions.push(entry); _onDidChange.fire();
+  _inputActions.push(entry); _onDidChangeActions.fire();
   return {
-    update: (look) => { entry.look = { ...look }; if (_inputActions.includes(entry)) _onDidChange.fire(); },
-    dispose: () => { const i = _inputActions.indexOf(entry); if (i >= 0) { _inputActions.splice(i, 1); _onDidChange.fire(); } },
+    update: (look) => { entry.look = { ...look }; if (_inputActions.includes(entry)) _onDidChangeActions.fire(); },
+    dispose: () => { const i = _inputActions.indexOf(entry); if (i >= 0) { _inputActions.splice(i, 1); _onDidChangeActions.fire(); } },
   };
 }
 export function getChatInputActions(): readonly { readonly action: ContributedChatInputAction; readonly look: ChatInputActionLook }[] { return _inputActions; }

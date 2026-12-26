@@ -58,7 +58,7 @@ export function createListener(run) {
   return async (sound, signal) => { const out = []; for (const [a, b] of cuts(sound)) out.push(await piece(sound.slice(a, b), signal)); return out.filter(Boolean).join(' '); };
 }
 
-/** The app's runner, asked to keep to the processor. */
-export function appRunner(invoke) {
-  return async (sha256, inputs) => { const r = await invoke('models:run', sha256, inputs, { onProcessor: true }); if (!r?.ok) throw new Error(r?.error || 'The listener did not answer.'); return r.outputs; };
+/** The app's runner, kept to the processor, in a lane of its own (listening is never held up by speaking) and loaded for an hour after it was last used. */
+export function appRunner(invoke, lane) {
+  return async (sha256, inputs, opts = {}) => { const r = await invoke('models:run', sha256, inputs, { onProcessor: true, lane, restMs: 3_600_000, ...opts }); if (!r?.ok) throw new Error(r?.error || 'The voice model did not answer.'); return r.outputs; };
 }

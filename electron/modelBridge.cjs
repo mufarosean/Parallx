@@ -129,33 +129,54 @@ function setupModelBridge(ipcMain, opts) {
   });
 
   // ── run ──
-  let worker = null; let nextId = 1; let idle = null;
-  const pending = new Map();
-  const failAll = (message) => { for (const job of pending.values()) job.resolve({ ok: false, error: message }); pending.clear(); };
-  const ensureWorker = () => {
-    if (worker) return worker;
-    worker = new Worker(path.join(__dirname, 'modelWorker.cjs'));
-    worker.on('message', (msg) => { const job = pending.get(msg.id); if (job) { pending.delete(msg.id); job.resolve(msg); } });
-    worker.on('error', (err) => { worker = null; failAll((err && err.message) || 'The model runner stopped.'); });
-    worker.on('exit', () => { worker = null; failAll('The model runner stopped.'); });
+  // Each lane is a worker of its own, so one tool's long run never holds up another's (a voice
+  // being made, while someone speaks). No lane given: the one everybody shares.
+  let nextId = 1;
+  const lanes = new Map();   // name -> { worker, idle, pending: Map }
+  const laneFor = (name) => { let l = lanes.get(name); if (!l) lanes.set(name, l = { worker: null, idle: null, pending: new Map() }); return l; };
+  const failAll = (lane, message) => { for (const job of lane.pending.values()) job({ ok: false, error: message }); lane.pending.clear(); };
+  const ensureWorker = (lane) => {
+    if (lane.worker) return lane.worker;
+    const worker = lane.worker = new Worker(path.join(__dirname, 'modelWorker.cjs'));
+    const gone = (message) => { if (lane.worker === worker) { lane.worker = null; failAll(lane, message); } };
+    worker.on('message', (msg) => { const job = lane.pending.get(msg.id); if (job) { lane.pending.delete(msg.id); job(msg); } });
+    worker.on('error', (err) => gone((err && err.message) || 'The model runner stopped.'));
+    worker.on('exit', () => gone('The model runner stopped.'));
     worker.unref();
     return worker;
   };
-  const call = (msg, transfer) => new Promise((resolve) => {
+  const call = (lane, msg) => new Promise((resolve) => {
     const id = nextId++;
-    pending.set(id, { resolve });
-    ensureWorker().postMessage({ id, ...msg }, transfer || []);
+    lane.pending.set(id, resolve);
+    ensureWorker(lane).postMessage({ id, ...msg });
   });
-  const rest = () => {
-    if (idle) clearTimeout(idle);
-    idle = setTimeout(() => { idle = null; if (worker && pending.size === 0) void call({ op: 'release' }); }, IDLE_MS);
-    if (typeof idle.unref === 'function') idle.unref();
+  const rest = (lane, ms) => {
+    if (lane.idle) clearTimeout(lane.idle);
+    lane.idle = setTimeout(() => { lane.idle = null; if (lane.worker && lane.pending.size === 0) void call(lane, { op: 'release' }); }, ms);
+    if (typeof lane.idle.unref === 'function') lane.idle.unref();
+  };
+  /** What a run may ask for beyond its inputs; anything malformed is refused, never guessed at. */
+  const runOptions = (opts) => {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    if (o.lane !== undefined && !/^[a-z]{1,16}$/.test(String(o.lane))) return { error: 'A lane is named in lower-case letters.' };
+    let keep = null;
+    if (o.keep !== undefined) {
+      const pairs = Object.entries(o.keep && typeof o.keep === 'object' ? o.keep : {});
+      if (!/^[\w-]{1,40}$/.test(String(o.stream || '')) || !pairs.length || pairs.length > 8 || pairs.some(([a, b]) => typeof b !== 'string' || a.length > 80 || b.length > 80)) return { error: 'To keep outputs for the next run, name the stream and, for each output, the input it becomes.' };
+      keep = Object.fromEntries(pairs);
+    }
+    return { lane: String(o.lane || ''), keep, stream: keep ? String(o.stream) : '', fresh: !!o.fresh, onProcessor: !!o.onProcessor, restMs: Math.min(Math.max(Number(o.restMs) || IDLE_MS, 1_000), 3_600_000) };
   };
 
   // opts.data: the model's weights files, [{ sha256, name }], name being what the model calls the file.
+  // opts.onProcessor: leave the graphics card to the chat model. opts.lane: a worker of its own.
+  // opts.restMs: how long the model stays loaded once idle (up to an hour).
+  // opts.stream and opts.keep ({ output: input }): those outputs stay in the worker and are the
+  // next run's inputs, for a model that carries a large state from step to step; opts.fresh begins again.
   ipcMain.handle('models:run', async (_event, sha256, inputs, opts) => {
     const sha = String(sha256 || '').toLowerCase();
     if (!SHA_RE.test(sha)) return { ok: false, error: 'A model is named by the SHA-256 of its file.' };
+    const o = runOptions(opts); if (o.error) return { ok: false, error: o.error };
     if (!runtimePresent()) return { ok: false, code: 'NO_RUNTIME', error: 'The model runtime is not installed.' };
     if (!fs.existsSync(fileFor(sha))) return { ok: false, code: 'NO_MODEL', error: 'The model has not been fetched yet.' };
     const data = [];
@@ -176,15 +197,16 @@ function setupModelBridge(ipcMain, opts) {
     }
     if (!Object.keys(clean).length) return { ok: false, error: 'There is nothing to run the model on.' };
     if (total > MAX_INPUT_BYTES) return { ok: false, error: 'The input is too large.' };
-    const r = await call({ op: 'run', model: fileFor(sha), data, inputs: clean, onProcessor: !!(opts && opts.onProcessor) }); // opts.onProcessor: leave the graphics card to the chat model
-    rest();
+    const lane = laneFor(o.lane);
+    const r = await call(lane, { op: 'run', model: fileFor(sha), data, inputs: clean, onProcessor: o.onProcessor, keep: o.keep, stream: o.stream, fresh: o.fresh });
+    rest(lane, o.restMs);
     return r;
   });
 
   return {
     modelsDir,
     /** Let go of the worker (app quit). */
-    dispose() { if (idle) clearTimeout(idle); for (const c of downloads.values()) c.abort(); if (worker) { void worker.terminate(); worker = null; } },
+    dispose() { for (const c of downloads.values()) c.abort(); for (const l of lanes.values()) { if (l.idle) clearTimeout(l.idle); if (l.worker) { void l.worker.terminate(); l.worker = null; } } lanes.clear(); },
   };
 }
 

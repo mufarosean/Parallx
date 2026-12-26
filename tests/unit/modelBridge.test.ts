@@ -172,6 +172,13 @@ describe('running a model', () => {
     expect(missing.ok).toBe(false);
     expect(['NO_MODEL', 'NO_RUNTIME']).toContain(missing.code);
   });
+  it('refuses a lane or a kept output that is not plainly named', async () => {
+    const h = harness(); const input = { x: { data: new Float32Array(1), dims: [1] } };
+    expect((await h.call('models:run', SHA, input, { lane: '../x' })).error).toMatch(/lane/);
+    expect((await h.call('models:run', SHA, input, { keep: { a: 'b' } })).error).toMatch(/name the stream/);
+    expect((await h.call('models:run', SHA, input, { stream: 's1', keep: { a: 3 } })).error).toMatch(/name the stream/);
+    expect(['NO_MODEL', 'NO_RUNTIME']).toContain((await h.call('models:run', SHA, input, { lane: 'hear', stream: 's1', keep: { a: 'b' } })).code);
+  });
   it('checks the input against the size its dims say', async () => {
     const h = harness();
     mkdirSync(h.models, { recursive: true });

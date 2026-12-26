@@ -2,31 +2,30 @@
 // it begins, where it ends, and who it was for.
 import { RATE } from './hear.js';
 
-const BLOCK = 2048, EACH = BLOCK / RATE;
+const BLOCK = 1024, EACH = BLOCK / RATE;
 
 /**
- * Fed blocks of sound, it hands on each thing said: onSaid(sound). The room's
- * own sound is learnt as it goes. A pause of `pause` seconds ends it.
+ * Fed blocks of sound, it tells when someone speaks: onBegin(the blocks from
+ * just before), onMore(block) while they do, onEnd(enough) after a pause of
+ * `pause` seconds; `enough` is false for a click or a cough. The room's own
+ * sound is learnt as it goes.
  */
-export function createEars(onSaid, { pause = 1.0, most = 28 } = {}) {
-  let room = .004, before = [], said = null, loud = 0, quiet = 0;
+export function createEars({ onBegin, onMore, onEnd }, { pause = .7, most = 60 } = {}) {
+  let room = .004, before = [], blocks = 0, loud = 0, quiet = 0;
   return {
     hear(block) {
       let s = 0; for (const x of block) s += x * x; const v = Math.sqrt(s / block.length), speech = v > Math.max(room * 3, .008);
-      if (!speech) room = room * .97 + v * .03;
-      if (!said) {
-        before.push(block); if (before.length > 5) before.shift();
-        loud = speech ? loud + 1 : 0; if (loud >= 2) { said = before; before = []; quiet = 0; loud = 2; }
+      if (!speech) room = room * .985 + v * .015;
+      if (!blocks) {
+        before.push(block); if (before.length > 9) before.shift();
+        loud = speech ? loud + 1 : 0; if (loud >= 3) { blocks = before.length; quiet = 0; onBegin(before); before = []; }
         return v;
       }
-      said.push(block); if (speech) { quiet = 0; loud++; } else quiet++;
-      if (quiet * EACH >= pause || said.length * EACH >= most) {
-        const whole = said, enough = loud >= 3; said = null; loud = 0;
-        if (enough) { const out = new Float32Array(whole.reduce((n, b) => n + b.length, 0)); let at = 0; for (const b of whole) { out.set(b, at); at += b.length; } onSaid(out); }
-      }
+      blocks++; onMore(block); if (speech) { quiet = 0; loud++; } else quiet++;
+      if (quiet * EACH >= pause || blocks * EACH >= most) { const enough = loud >= 5; blocks = 0; loud = 0; onEnd(enough); }
       return v;
     },
-    hearing: () => !!said,
+    hearing: () => !!blocks,
   };
 }
 

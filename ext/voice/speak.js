@@ -10,14 +10,16 @@ import { SOUNDS } from './sounds.js';
 export const SPEAKING = [{ name: 'Kokoro, the voice', url: 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/model_quantized.onnx', sha256: 'fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478', bytes: 92361116 }];
 export const SPEECH_RATE = 24_000;
 
-/** An answer as it is read aloud: its words, without what only the eye can use. `most`: about how many words before the rest is left to the screen. */
-export function forTheEar(markdown, most = 90) {
+/** An answer as it is read aloud: its words, without what only the eye can use. `most`: about how many words before the rest is left to the screen; `writing`: it is not finished. */
+export function forTheEar(markdown, most = 90, writing = false) {
   let t = String(markdown ?? '').replace(/```[\s\S]*?(```|$)/g, '\n').replace(/^\s*\|.*\|\s*$/gm, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\[\^?\d+(?:\s*,\s*\d+)*\]/g, '').replace(/https?:\/\/\S+/g, 'a link').replace(/<[^>]+>/g, '')
     .replace(/^\s{0,3}#{1,6}\s*(.+?)\s*$/gm, '$1.').replace(/^\s*(?:[-*+]|\d+[.)])\s+(.+?)\s*$/gm, (_, l) => (/[.!?:;,]$/.test(l) ? l : `${l}.`)).replace(/[*_~`]{1,3}/g, '').replace(/^\s*>\s?/gm, '').replace(/\.{2,}/g, '…').replace(/[ \t]+/g, ' ').trim();
   const cutShort = /```|^\s*\|.*\|/m.test(String(markdown ?? ''));
-  const out = []; let n = 0, left = false;
-  for (const s of sentences(t)) { const w = s.split(/\s+/).length; if (n && n + w > most) { left = true; break; } out.push(s); n += w; }
-  if (left || (cutShort && out.length)) out.push('The rest is on the screen.');
+  const all = sentences(t), out = []; let n = 0, left = false;
+  // Still being written: its last sentence may not be whole yet.
+  if (writing && !/[.!?…:]["”')\]]*$/.test(t)) all.pop();
+  for (const s of all) { const w = s.split(/\s+/).length; if (n && n + w > most) { left = true; break; } out.push(s); n += w; }
+  if (!writing && (left || (cutShort && out.length))) out.push('The rest is on the screen.');
   return out;
 }
 
@@ -62,23 +64,34 @@ export function createSpeaker(run, phonemize) {
   };
 }
 
-/** Plays sounds one after another, made a little ahead. */
+/** The opening of a sentence that can be said while the rest is made: to its first pause, when that is not at once nor near the end. */
+export function firstBite(sentence) {
+  const m = /^.{18,90}?[,;:]\s/.exec(sentence); return m && sentence.length - m[0].length > 25 ? [m[0].trim(), sentence.slice(m[0].length)] : [sentence];
+}
+
+/** Says sentences one after another, each made while the one before is heard. */
 export function createMouth(make) {
   let over = null;
   const stop = () => { const was = !!over; over?.abort(); over = null; return was; };
-  /** Say the sentences. Resolves true when all were said, false when it was stopped. */
-  async function say(list) {
-    stop(); const mine = over = new AbortController(), ctx = new AudioContext({ sampleRate: SPEECH_RATE }); let at = ctx.currentTime + .05;
-    mine.signal.addEventListener('abort', () => void ctx.close().catch(() => {}), { once: true });
-    try {
-      for (const s of list) {
-        const sound = await make(s); if (mine.signal.aborted) return false; if (!sound.length) continue;
-        const b = ctx.createBuffer(1, sound.length, SPEECH_RATE); b.copyToChannel(sound, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination);
-        at = Math.max(at, ctx.currentTime + .02); n.start(at); at += b.duration + .12;
-      }
-      await new Promise((r) => { const t = setTimeout(r, Math.max(0, at - ctx.currentTime) * 1000); mine.signal.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
-      return !mine.signal.aborted;
-    } finally { if (over === mine) { over = null; void ctx.close().catch(() => {}); } }
+  /** Begin speaking. { add(sentence), end(), done }: `done` resolves true when all was said, false when stopped. */
+  function open() {
+    stop(); const mine = over = new AbortController(), signal = mine.signal, ctx = new AudioContext({ sampleRate: SPEECH_RATE }), list = [];
+    let at = 0, more = null, ended = false, first = true; const wake = () => { more?.(); more = null; };
+    signal.addEventListener('abort', () => { wake(); void ctx.close().catch(() => {}); }, { once: true });
+    const done = (async () => {
+      try {
+        for (;;) {
+          while (!list.length && !ended && !signal.aborted) await new Promise((r) => { more = r; });
+          if (signal.aborted) return false; if (!list.length) break;
+          const sound = await make(list.shift()); if (signal.aborted) return false; if (!sound.length) continue;
+          const b = ctx.createBuffer(1, sound.length, SPEECH_RATE); b.copyToChannel(sound, 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(ctx.destination);
+          at = Math.max(at, ctx.currentTime + .02); n.start(at); at += b.duration + .08;
+        }
+        await new Promise((r) => { const t = setTimeout(r, Math.max(0, at - ctx.currentTime) * 1000); signal.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
+        return !signal.aborted;
+      } finally { if (over === mine) { over = null; void ctx.close().catch(() => {}); } }
+    })();
+    return { add(s) { list.push(...(first ? firstBite(s) : [s])); first = false; wake(); }, end() { ended = true; wake(); }, done };
   }
-  return { say, stop, speaking: () => !!over };
+  return { open, say(sentences_) { const m = open(); for (const s of sentences_) m.add(s); m.end(); return m.done; }, stop, speaking: () => !!over };
 }
