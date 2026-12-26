@@ -15,7 +15,7 @@ await fs.mkdir(path.join(root, 'app', 'ext'), { recursive: true });
 for (const d of await fs.readdir(path.join(repo, 'ext'), { withFileTypes: true })) if (d.isDirectory()) await fs.symlink(path.join(repo, 'ext', d.name), path.join(root, 'app', 'ext', d.name)).catch(() => {});
 for (const d of ['Readings/Mack (1994)', 'Readings/Venter (1998)', 'Exams']) await fs.mkdir(path.join(root, 'workspace', d), { recursive: true });
 for (const f of ['Readings/Mack (1994)/notes.md', 'Readings/Mack (1994)/summary.md', 'Exams/2025 spring.md', 'plan.md']) await fs.writeFile(path.join(root, 'workspace', f), '# x\n');
-const { app, page, wait, shot, shots } = await boot(root);
+const { app, page, wait, run, shot, shots } = await boot(root);
 const problems = []; const errors = [];
 page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
 const check = (name, ok, got) => { console.log(`${ok ? '  ok ' : ' FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) problems.push(name); };
@@ -32,7 +32,7 @@ try {
     const isChevron = (svg) => { const r = svg.getBoundingClientRect(); return r.width <= 12.5 || /m6 9 6 6 6-6|m9 18 6-6-6-6|m18 15-6-6-6 6|m15 18-6-6 6-6/.test(svg.innerHTML) || /chevron|twist|toggle|caret|arrow|expand|fold/i.test(`${svg.parentElement?.className} ${svg.parentElement?.parentElement?.className}`); };
     /** Where a line's own content begins: its icon, or its words when it has none. A fold arrow is not content. */
     const refX = (el, words = false) => { let icon = Infinity, text = Infinity, chev = Infinity; const w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.nodeType === 3) { if (!n.nodeValue.trim() || !shown(n.parentElement, el)) continue; const g = document.createRange(); g.selectNodeContents(n); const r = g.getBoundingClientRect(); if (r.width > 0) text = Math.min(text, r.left); } else if (n.tagName.toLowerCase() === 'svg') { const r = n.getBoundingClientRect(); if (r.width > 0 && shown(n, el)) { if (isChevron(n)) chev = Math.min(chev, r.left); else icon = Math.min(icon, r.left); } } else if (n.tagName === 'INPUT' || n.tagName === 'IMG' || /(^|\s)(tree-node-icon|[a-z-]*file-icon|fc-[a-z_-]*icon|[a-z_-]*swatch|[a-z_-]*checkbox)(\s|$)/.test(String(n.className))) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.width < 40 && shown(n, el)) icon = Math.min(icon, r.left); else if (r.width >= 40 && n.tagName === 'INPUT') text = Math.min(text, r.left + (parseFloat(getComputedStyle(n).paddingLeft) || 0)); } } return words ? text : isFinite(icon) ? Math.min(icon, text) : Math.min(chev, text); };
-    const LABELS = '.canvas-sidebar-recents-header, .canvas-sidebar-section-header, .px-section-label, .br-section-head, .cl-side-level, .tg-chat-section-header, .fc-sb__section-head, .mo-sidebar-section-header, .st-sb__secl, .column-open-label';
+    const LABELS = '.canvas-sidebar-recents-header, .canvas-sidebar-section-header, .px-section-label, .br-section-head, .cl-side-level, .tg-chat-section-header, .fc-sb__section-head, .mo-sidebar-section-header, .st-sb__secl, .column-open-label, .open-editors-group-header';
     const ROWS = '.tree-node, .canvas-node, .canvas-sidebar-search, .canvas-sidebar-trash-btn, .dashboard-sidebar__newbtn, .dashboard-sidebar__row, .planner-sidebar__row, .planner-sidebar__row-label, .ws-nav__item, .px-btn, .budget-label, .budget-nav-footer, .cl-side-row, .tg-search, .tg-nav-item-label, .tg-empty, .fc-sb__nav-item, .fc-today__done, .fc-sb__decks > *, .mo-sidebar-item, .mo-sidebar-hint, .mo-sidebar-search, .st-sb__none, .st-sb__it, .open-editors-item, .br-item';
     const linesOf = (rootEl) => {
       const vis = (n) => n.getClientRects().length && !n.closest('.px-datepicker, .canvas-empty');
@@ -75,6 +75,12 @@ try {
     check(`${name}: every label at 16 px, every row at 40 px (20 a level), every name 22 px after its icon (${m.lines} lines)`, m.lines > 0 && m.off.length === 0, m.off);
     await shot(name.toLowerCase().replace(/[^a-z]+/g, '-'));
   }
+  // Open again with the editor split: a label for each group, and the same two edges.
+  for (const id of ['parallx.planner', 'parallx.worksheet']) { await run('canvas.openAppLink', `parallx://place/tools/tool?id=${id}`); await wait(1200); }
+  await run('workbench.action.splitEditor'); await wait(1500);
+  const split = await page.evaluate(() => ({ groups: document.querySelectorAll('.sidebar-open .open-editors-group-header').length, ...window.__sidebarEdges() }));
+  check(`Open with the editor split: ${split.groups} group labels at 16 px, their rows at 40 px`, split.groups === 2 && split.off.length === 0, split);
+  await shot('open-split');
   check('no error in the page', errors.length === 0, errors);
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`); problems.push('the probe stopped');

@@ -117,16 +117,15 @@ function renderOpenEditors(container: HTMLElement, editors: IOpenEditorsHost, se
     }
     // A type whose editors share one tab shows one row here too: the one in front, or shown last.
     const typed = groupEditors.map((e) => ({ ...e, typeId: e.typeId ?? '' }));
-    for (const editor of tabRowEditors(groupKey(groupId), typed, typed.find((e) => e.isShowing))) container.appendChild(createOpenEditorRow(editor, multipleGroups, editors));
+    for (const editor of tabRowEditors(groupKey(groupId), typed, typed.find((e) => e.isShowing))) container.appendChild(createOpenEditorRow(editor, editors));
   }
   setCount(container.querySelectorAll('.open-editors-item').length);
 }
 
 /** One row: a tab of the list that opens its editor; its close mark closes that editor. */
-function createOpenEditorRow(editor: OpenEditor, indented: boolean, editors: IOpenEditorsHost): HTMLElement {
+function createOpenEditorRow(editor: OpenEditor, editors: IOpenEditorsHost): HTMLElement {
   const row = $('div');
   row.className = 'open-editors-item';
-  if (indented) row.classList.add('open-editors-item--grouped');
   if (editor.isActive) row.classList.add('open-editors-item--active');
   row.setAttribute('role', 'tab');
   row.setAttribute('aria-selected', String(editor.isActive));
