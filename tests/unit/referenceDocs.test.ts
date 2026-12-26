@@ -14,6 +14,7 @@ import type { CommandDescriptor } from '../../src/commands/commandTypes.js';
 import * as calendarCommands from '../../src/commands/calendarCommands.js';
 import * as diagnosticsCommands from '../../src/commands/diagnosticsCommands.js';
 import * as guideCommands from '../../src/commands/guideCommands.js';
+import * as speechCommands from '../../src/commands/speechCommands.js';
 import * as doclingCommands from '../../src/commands/doclingCommands.js';
 import * as editorCommands from '../../src/commands/editorCommands.js';
 import * as fileCommands from '../../src/commands/fileCommands.js';
@@ -38,6 +39,7 @@ const COMMAND_MODULES: Record<string, Record<string, unknown>> = {
   'calendarCommands.ts': calendarCommands,
   'diagnosticsCommands.ts': diagnosticsCommands,
   'guideCommands.ts': guideCommands,
+  'speechCommands.ts': speechCommands,
   'doclingCommands.ts': doclingCommands,
   'editorCommands.ts': editorCommands,
   'fileCommands.ts': fileCommands,

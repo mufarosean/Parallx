@@ -920,6 +920,18 @@ export namespace ui {
    */
   export function gesturesOf(element: Element, own?: boolean): { readonly menu: boolean; readonly doubleClick: boolean; readonly drag: boolean };
 
+  /** A thing in a drawing: a graph's node, a sheet's cells. `run` does it and answers true, or why it could not. */
+  export interface DrawnThing { readonly name: string; readonly kind: string; readonly does: readonly string[]; readonly state?: readonly string[]; run(action: string, text: string): true | string | Promise<true | string> }
+  /**
+   * A surface you paint yourself (a canvas) is pixels to everything but the eye.
+   * Say what it draws: `read` is asked when someone wants to know, and gives its
+   * content in words, a line at a time, and the things in it with what they do
+   * ('press' and, in `does`, more). What works the app for a person reads it.
+   */
+  export function describeDrawing(element: Element, read: () => { readonly words: readonly string[]; readonly things: readonly DrawnThing[] }): IDisposable;
+  /** What the canvas (or the box round it) has drawn; null when it does not say. */
+  export function drawingOf(element: Element): { readonly of: Element; readonly drawing: { readonly words: readonly string[]; readonly things: readonly DrawnThing[] } } | null;
+
   /**
    * A modal dialog keeps Tab inside it: past its last control focus goes round
    * to its first, and Shift+Tab from the first to the last. `listenOn` takes
@@ -3230,6 +3242,8 @@ export namespace chat {
   export function shownSession(): ShownSession | undefined;
   /** Fires when the chat opens another conversation. */
   export function onDidChangeShownSession(listener: () => void): IDisposable;
+  /** Fires when the chat has finished an answer: its words as Markdown, without the thinking or the tools it used. */
+  export function onDidAnswer(listener: (answer: { readonly sessionId: string; readonly text: string }) => void): IDisposable;
 
   /**
    * Create and register a chat participant.

@@ -30,13 +30,21 @@ export function shownChat(): IShownChat | undefined {
   try { return _source?.(); } catch { return undefined; }
 }
 
-/** The two members `api.chat` gains; `keep` ties a listener to the tool that asked. */
+/** An answer the chat has finished writing: its words as Markdown, without the thinking or the tools it used. */
+export interface IChatAnswer { readonly sessionId: string; readonly text: string }
+const _onDidAnswer = new Emitter<IChatAnswer>();
+/** The chat says an answer is finished (built-in/chat). */
+export function noteChatAnswer(answer: IChatAnswer): void { _onDidAnswer.fire(answer); }
+
+/** The members `api.chat` gains; `keep` ties a listener to the tool that asked. */
 export function shownChatApi(keep: (d: IDisposable) => IDisposable) {
   return {
     /** The conversation the chat has open and whether it is on screen now; undefined when it has none. */
     shownSession: (): IShownChat | undefined => shownChat(),
     /** Fires when the chat opens another conversation. */
     onDidChangeShownSession: (listener: () => void): IDisposable => keep(onDidChangeShownChat(() => listener())),
+    /** Fires when the chat has finished an answer. */
+    onDidAnswer: (listener: (answer: IChatAnswer) => void): IDisposable => keep(_onDidAnswer.event((a) => listener(a))),
   };
 }
 export type ShownChatApi = ReturnType<typeof shownChatApi>;

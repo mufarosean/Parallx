@@ -20,23 +20,54 @@
       },
       {
         "id": "autopilot.stop",
-        "title": "Autopilot: Stop"
+        "title": "Autopilot: Stop",
+        "spoken": [
+          "stop",
+          "stop it",
+          "stop autopilot"
+        ]
       },
       {
         "id": "autopilot.takeOver",
-        "title": "Autopilot: Take Over"
+        "title": "Autopilot: Take Over",
+        "spoken": [
+          "wait",
+          "pause",
+          "hold on"
+        ]
       },
       {
         "id": "autopilot.handBack",
-        "title": "Autopilot: Hand Back"
+        "title": "Autopilot: Hand Back",
+        "spoken": [
+          "go on",
+          "carry on",
+          "continue"
+        ]
       },
       {
         "id": "autopilot.yes",
-        "title": "Autopilot: Answer Yes"
+        "title": "Autopilot: Answer Yes",
+        "spoken": [
+          "yes",
+          "yeah",
+          "yes please",
+          "go ahead",
+          "do it",
+          "okay",
+          "ok"
+        ]
       },
       {
         "id": "autopilot.no",
-        "title": "Autopilot: Answer No"
+        "title": "Autopilot: Answer No",
+        "spoken": [
+          "no",
+          "no thanks",
+          "don't",
+          "do not",
+          "cancel"
+        ]
       },
       {
         "id": "autopilot.readScreen",

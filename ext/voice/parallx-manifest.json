@@ -4,7 +4,7 @@
   "name": "Voice",
   "version": "0.1.0",
   "publisher": "parallx",
-  "description": "Speak instead of typing: what you say is written in the chat. It listens on this computer only.",
+  "description": "Speak instead of typing, and hear the answer. It listens and speaks on this computer only.",
   "main": "main.js",
   "activationEvents": [
     "*"
@@ -19,14 +19,93 @@
         "title": "Voice: Speak to the Chat"
       },
       {
+        "id": "voice.talk",
+        "title": "Voice: Talk with the Chat"
+      },
+      {
+        "id": "voice.quiet",
+        "title": "Voice: Stop Speaking",
+        "spoken": [
+          "stop",
+          "stop talking",
+          "be quiet",
+          "quiet",
+          "shush",
+          "enough"
+        ]
+      },
+      {
         "id": "voice.setUp",
-        "title": "Voice: Set Up Listening…"
+        "title": "Voice: Set Up…"
       }
     ],
     "keybindings": [
       {
         "command": "voice.dictate",
         "key": "Ctrl+Shift+Space"
+      },
+      {
+        "command": "voice.talk",
+        "key": "Ctrl+Alt+Space"
+      }
+    ],
+    "configuration": [
+      {
+        "title": "Voice",
+        "properties": {
+          "voice.handsFree": {
+            "type": "boolean",
+            "label": "Listen From the Start",
+            "default": false,
+            "scope": "user",
+            "description": "Listens whenever Parallx is open and does what you say after its name: \"Parallax, add a task for Friday\". Nothing you say is kept or leaves this computer."
+          },
+          "voice.speakAnswers": {
+            "type": "string",
+            "label": "Read Answers Aloud",
+            "default": "spoken",
+            "enum": [
+              "spoken",
+              "always",
+              "never"
+            ],
+            "enumItemLabels": [
+              "When You Spoke",
+              "Always",
+              "Never"
+            ],
+            "scope": "user",
+            "description": "Which of the chat's answers are read aloud."
+          },
+          "voice.voice": {
+            "type": "string",
+            "label": "Its Voice",
+            "default": "af_heart",
+            "enum": [
+              "af_heart",
+              "am_michael",
+              "bf_emma",
+              "bm_george"
+            ],
+            "enumItemLabels": [
+              "Heart (American, warm)",
+              "Michael (American, calm)",
+              "Emma (British, clear)",
+              "George (British, low)"
+            ],
+            "scope": "user",
+            "description": "The voice that reads aloud."
+          },
+          "voice.speed": {
+            "type": "number",
+            "label": "How Fast It Speaks",
+            "default": 1,
+            "minimum": 0.7,
+            "maximum": 1.6,
+            "scope": "user",
+            "description": "1 is its own pace."
+          }
+        }
       }
     ]
   }

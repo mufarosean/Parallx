@@ -26,6 +26,7 @@
   },
   "helpers": ["^audit-seed", "^audit-screens", "^probe-model", "^embedding-stand-in", "^scene\\.mjs$", "^mockup-app\\.mjs$", "-seed\\.cjs$", "-verify\\.cjs$", "^scan-pages", "\\.py$", "\\.json$"],
   "hisMachine": {
+    "^voice-talk-probe": "needs the listener's and the voice's models and a recording (LISTENER, SPEECH)",
     "^voice-dictate-probe": "needs the listener's models and a recording (LISTENER, SPEECH)",
     "-model-": "needs his language model",
     "^worksheet-quiz-flow-probe": "needs his own workspace: it copies the Exam 7 database from his machine",

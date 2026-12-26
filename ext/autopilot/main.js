@@ -16,8 +16,9 @@ let current = null; // the job that is running: { stop, answer, say }
 
 /** Input Autopilot made itself, so what the person does can be told from it. */
 function personWatch({ onStop, onTakeOver }) {
-  const mine = []; const off = onOwnInput((e) => { mine.push({ ...e, till: Date.now() + 600 }); });
-  const isMine = (test) => { const now = Date.now(); const i = mine.findIndex((m) => m.till > now && test(m)); if (i < 0) return false; mine.splice(i, 1); return true; };
+  // Kept until it arrives: a busy machine delivers a press late, and one forgotten by then would pass for the person's.
+  const mine = []; const off = onOwnInput((e) => { mine.push(e); if (mine.length > 40) mine.shift(); });
+  const isMine = (test) => { const i = mine.findIndex(test); if (i < 0) return false; mine.splice(i, 1); return true; };
   const inBar = (e) => !!e.target?.closest?.('[data-autopilot]');
   const key = (e) => {
     if (!e.isTrusted || /^(Shift|Control|Alt|Meta)$/.test(e.key)) return;
@@ -45,7 +46,7 @@ async function run(api, job, { signal } = {}) {
   current = { stop, takeOver, handBack: resume, answer: (v) => stage.answer(v) };
 
   const gate = async () => { while (held && !over.signal.aborted) await held; if (over.signal.aborted) throw new Error(STOPPED); };
-  const read = () => stage.through(async () => readScreen(document, { gestures: api.ui.gesturesOf }));
+  const read = () => stage.through(async () => readScreen(document, { gestures: api.ui.gesturesOf, drawing: api.ui.drawingOf }));
   const think = async (messages, format) => {
     let text = '';
     for await (const c of api.lm.sendChatRequest(model, messages, { format, think: false, temperature: 0, engine: { label: 'Autopilot' } }, over.signal)) if (c?.content) text += c.content;
@@ -61,10 +62,10 @@ async function run(api, job, { signal } = {}) {
       act: async (screen, step) => {
         const item = screen.items.find((i) => i.n === Number(step.target));
         await stage.goTo(step.action === 'key' || step.action === 'scroll' ? null : item?.at); await gate();
-        const done = await stage.through(async () => { const r = await act(screen, step); await settled(document); return r; });
+        const done = await stage.through(async () => { const r = await act(screen, step, () => readScreen(document, { gestures: api.ui.gesturesOf, drawing: api.ui.drawingOf })); await settled(document); return r; });
         stage.rest(); return done;
       },
-      confirm: (ask) => stage.ask(ask),
+      confirm: (ask) => { void api.commands.executeCommand('speech.say', `${ask.question} ${ask.why}`); return stage.ask(ask); }, // aloud too, for someone not looking
       answer: async (question) => { stage.say(question); return api.window.showInputBox({ prompt: question, placeholder: 'Your answer' }); },
     }));
   } catch (err) {
@@ -87,8 +88,8 @@ export function activate(api, context) {
   // What the bar's buttons run, and a spoken word can: each does nothing when there is nothing to do it to, and says so.
   for (const [name, does] of [['stop', () => (current ? (current.stop(), true) : false)], ['takeOver', () => (current ? (current.takeOver(), true) : false)], ['handBack', () => (current ? (current.handBack(), true) : false)], ['yes', () => !!current?.answer(true)], ['no', () => !!current?.answer(false)]]) on(api.commands.registerCommand(`autopilot.${name}`, does));
   // For the probes that prove the reader and the hands.
-  on(api.commands.registerCommand('autopilot.readScreen', () => readScreen(document, { gestures: api.ui.gesturesOf })));
-  on(api.commands.registerCommand('autopilot.act', async (step) => { const r = await act(readScreen(document, { gestures: api.ui.gesturesOf }), step); await settled(document); return r; }));
+  on(api.commands.registerCommand('autopilot.readScreen', () => readScreen(document, { gestures: api.ui.gesturesOf, drawing: api.ui.drawingOf })));
+  on(api.commands.registerCommand('autopilot.act', async (step) => { const r = await act(readScreen(document, { gestures: api.ui.gesturesOf, drawing: api.ui.drawingOf }), step); await settled(document); return r; }));
   on(api.chat.registerTool('autopilot_run', {
     description: 'Work Parallx for the person by pressing, typing and scrolling on screen, the way they would, while they watch. Use it when they ask you to do something in the app and no other tool does it. Give the whole job in one go, in plain words, with every name, date and text it needs.',
     parameters: { type: 'object', properties: { job: { type: 'string', description: 'What to do, in plain words, with everything needed to do it.' } }, required: ['job'] },

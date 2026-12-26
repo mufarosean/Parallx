@@ -21,6 +21,26 @@ all parts of this including dictation until we are done"). An extension,
   end, on the same machine. `voice-dictate-probe` 7 of 7.
 - Not known: his microphone, his voice, the delay on his machine.
 
+**Answers aloud and hands-free are built (2026-12-26).**
+- Talk, a second button beside Send (Ctrl+Alt+Space): what is said goes to
+  the chat and the answer is read aloud. Speaking over it stops it.
+- Listen From the Start (a setting, off): Parallx listens whenever it is
+  open and does what follows its name, "Parallax, ...". Nothing needs to be
+  pressed.
+- The voice is Kokoro 82M (Apache 2.0), 92 MB, on the processor, with four
+  voices to choose from. An answer is made fit for the ear first: no code or
+  tables, numbers and money as they are said, about 90 words and then "The
+  rest is on the screen."
+- A command can name the words that run it (`spoken` in a manifest): "stop",
+  "yes" and "no" work Autopilot this way. A tool with something to say
+  aloud runs `speech.say`. The core names neither tool.
+- Proved in the cloud (`voice-talk-probe`, 5 of 5): a recording calling it by
+  name, nothing pressed; the chat was asked "Make a new page called
+  Groceries."; the answer was spoken, and the listener wrote it back word
+  for word.
+- Not known: how well it hears him across a room, whether it hears itself
+  through his speakers, whether it wakes when it should not.
+
 **What it is.** Qwen3-ASR (0.6B and 1.7B): speech recognition plus
 forced alignment (word timestamps). Qwen3-TTS and Breeze TTS 2: voice
 design from a plain description, cloning from a short sample, streaming.

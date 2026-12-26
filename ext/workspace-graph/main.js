@@ -2119,7 +2119,7 @@ function createGraphEditor(container, api) {
     view.y = my - (my - view.y) * (ns / view.s);
     view.s = ns;
   }, { passive: false });
-  wgGraphKeys(cvs, { label: 'Workspace graph', nodes: () => m.nodes, view, pick: (n) => { hovered = n; }, moved: resetSimulation,
+  wgGraphKeys(cvs, { describe: api.ui.describeDrawing, label: 'Workspace graph', nodes: () => m.nodes, view, pick: (n) => { hovered = n; }, moved: resetSimulation,
     redraw: () => drawGraph(ctx, cvs, m.nodes, m.edges, m.byId, view, selected, hovered, showEdges), open: _openInspector, fit: _fitAndDraw });
 
   // ── Inspector ──
@@ -2680,7 +2680,7 @@ function createGraphSidebar(container, api) {
     view.y = my - (my - view.y) * (ns / view.s);
     view.s = ns;
   }, { passive: false });
-  wgGraphKeys(cvs, { label: 'Workspace graph', nodes: () => m.nodes, view, pick: (n) => { hovered = n; }, moved: resetSimulation,
+  wgGraphKeys(cvs, { describe: api.ui.describeDrawing, label: 'Workspace graph', nodes: () => m.nodes, view, pick: (n) => { hovered = n; }, moved: resetSimulation,
     redraw: () => drawGraph(ctx, cvs, m.nodes, m.edges, m.byId, view, null, hovered, true), fit: () => Object.assign(view, fitAll(m.nodes, cvs.clientWidth, cvs.clientHeight)) });
 
   // Animation — uses shared model data, doesn't run its own physics

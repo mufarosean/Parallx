@@ -127,7 +127,7 @@ export function readScreen(doc, opts = {}) {
   // What floats over a dialog (a calendar, a menu, a list of choices) is read with it, and first.
   const over = !modal ? [] : [...doc.querySelectorAll('[role=menu],[role=listbox],[role=dialog],[role=grid],[role=tree]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && !modal.contains(m) && !m.contains(modal) && pressable(m)).filter((m, _, all) => !all.some((o) => o !== m && o.contains(m)));
   const roots = modal ? [...over, modal] : [doc.body];
-  const items = [], nameless = [], lines = new Map(); let texts = 0;
+  const items = [], nameless = [], lines = new Map(), drawn = new Set(); let texts = 0;
   const say = (place, line, rest) => { if (!lines.has(place)) lines.set(place, []); lines.get(place).push(rest ? { item: line, rest } : line); };
   const visit = (el) => {
     if (el.matches('script,style,template,noscript,[hidden],[aria-hidden=true],[data-autopilot]')) return;
@@ -146,7 +146,16 @@ export function readScreen(doc, opts = {}) {
       for (const c of el.children) if (c.matches(CONTROL) || c.querySelector(CONTROL)) visit(c);
       return;
     }
-    if (el.matches(PICTURE) && shown(el) && pressPoint(el) && el.getBoundingClientRect().width > 120) say(placeOf(el), `(a drawn area${nameOf(el) ? `: "${nameOf(el)}"` : ''}; its content is not in this list)`);
+    if (el.matches(PICTURE) && shown(el) && pressPoint(el) && el.getBoundingClientRect().width > 120) {
+      const d = opts.drawing?.(el);
+      if (d) {
+        if (drawn.has(d.of)) return; drawn.add(d.of); const place = placeOf(el), at = pressPoint(el);
+        for (const w of d.drawing.words) say(place, `- ${cut(words(w), 400)}`);
+        for (const t of d.drawing.things) { const item = { n: items.length + 1, el, at, kind: t.kind, name: words(t.name), place, state: [...(t.state ?? [])], does: ['press', ...t.does], run: t.run }; items.push(item); say(place, item, ` ${t.kind} "${item.name}"${item.state.length ? ` (${item.state.join(', ')})` : ''} {${t.does.join(', ')}}`); }
+        return;
+      }
+      say(placeOf(el), `(a drawn area${nameOf(el) ? `: "${nameOf(el)}"` : ''}; its content is not in this list)`);
+    }
     if (el.tagName === 'IFRAME' && shown(el)) { let d = null; try { d = el.contentDocument; } catch { /* another site's page */ } say(placeOf(el), `(a page inside the page${nameOf(el) ? `: "${nameOf(el)}"` : ''}; ${d ? 'its content is not in this list yet' : 'it belongs to another site'})`); return; }
     for (const c of el.childNodes) {
       if (c.nodeType === 1) visit(c);

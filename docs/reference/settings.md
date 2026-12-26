@@ -69,6 +69,10 @@ The settings tools declare in their manifests, with the tool that owns each. Set
 | `study.sessionSize` | number | 20 | study | Study | Questions per session. Refresh draws the next set from the same scope. |
 | `study.staleDays` | number | 14 | study | Study | Days without an answer before a clean concept counts as stale. |
 | `study.syllabus` | string | "" | study | Study | What your exam expects: paste the syllabus or learning objectives. Concepts and questions are aimed at it. Empty: questions follow the material alone. |
+| `voice.handsFree` | boolean | false | voice | Voice | Listens whenever Parallx is open and does what you say after its name: "Parallax, add a task for Friday". Nothing you say is kept or leaves this computer. |
+| `voice.speakAnswers` | spoken \\| always \\| never | "spoken" | voice | Voice | Which of the chat's answers are read aloud. |
+| `voice.speed` | number | 1 | voice | Voice | 1 is its own pace. |
+| `voice.voice` | af_heart \\| am_michael \\| bf_emma \\| bm_george | "af_heart" | voice | Voice | The voice that reads aloud. |
 | `webResearch.braveApiKey` | string | "" | web-research | Web Research | Optional. With a key, web searches go through Brave Search; without one, they go through DuckDuckGo, which limits how often it answers. Get a key at brave.com/search/api. Kept encrypted on this computer. |
 | `webResearch.browserFallback` | boolean | true | web-research | Web Research | When a site refuses the plain fetch (a 403 from a bot wall), load the page in a hidden browser window instead. If the site then asks you to prove you are human, the window is shown so you can tick the box; the read goes on once you have. The same rules apply: https only, nothing on this computer or the local network, nothing kept afterwards. |
 | `webResearch.dailyBudget` | number | 100 | web-research | Web Research | Most web searches allowed per day. Resets at local midnight. |

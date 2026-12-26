@@ -120,6 +120,17 @@ Autopilot: Do a Job…, with the chat's own model.
   was shown first: he had given his go to work straight through.
 - `autopilot-run-probe`: 8 of 8, with a scripted model.
 
+**5. Painted surfaces (2026-12-26).** A surface that paints its content says
+what it has drawn (`api.ui.describeDrawing`, `src/ui/drawing.ts`), and
+Autopilot reads it like anything else.
+- A sheet: its cells by name and value, written as "B3: 1200" or a formula,
+  through the engine's command, so Undo takes it back.
+- The workspace graph: its nodes, to pick or open.
+- PDF pages: their text is on the page and was read already.
+- The image editor's canvases still say nothing. Its tools and sliders are
+  ordinary controls; the way to a mask without a hand is Select By Words.
+- `autopilot-hands-probe`: 13 of 13.
+
 ## The test (in the cloud, app hidden, no graphics card)
 
 A 4B text model (Qwen3-4B, 2.5 GB) got the goal, a numbered list of what

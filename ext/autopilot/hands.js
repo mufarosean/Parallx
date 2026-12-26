@@ -111,16 +111,23 @@ async function key(chord) {
   await invoke('input:key', k, parts.map((p) => ({ ctrl: 'control', cmd: 'meta' }[p] ?? p))); return { ok: true };
 }
 
+/** A page may have drawn itself again while the step was being chosen: the same control, new. `now()` reads the screen again. */
+export function stillThere(item, now) {
+  if (!item || item.el.isConnected || !now) return item;
+  return now().items.find((i) => i.kind === item.kind && i.name === item.name && i.place === item.place && i.which === item.which) ?? item;
+}
+
 /**
  * Do one thing. `step`: { action, target, text, to }, numbers as the reading
  * gave them; `screen`: that reading (reader.js).
  */
-export async function act(screen, step) {
-  const item = screen.items.find((i) => i.n === Number(step.target));
+export async function act(screen, step, now) {
+  const item = stillThere(screen.items.find((i) => i.n === Number(step.target)), now);
   if (step.action === 'key') return key(step.text);
   if (step.action === 'scroll') { const id = String(step.target ?? '').trim().toUpperCase(); return scroll(screen.areas.find((a) => a.id === id) ?? (screen.areas.length === 1 ? screen.areas[0] : null), String(step.text ?? 'down').toLowerCase()); }
   const fields = () => { const f = screen.items.filter((i) => i.kind.endsWith('field')); return f.length ? `; you can type in ${f.slice(0, 6).map((i) => `[${i.n}] "${i.name}"`).join(', ')}` : '; there is nothing to type in here'; };
   if (!item) return no(`there is no [${step.target}] on screen${step.action === 'type' ? fields() : ''}`);
+  if (item.run) { const r = await item.run(step.action, String(step.text ?? '')); return r === true ? { ok: true } : no(r); } // something drawn: it does it itself
   // Said of a box, "set" is typing; said of a button, typing is a wrong number.
   if (step.action === 'set' && item.kind.endsWith('field')) return type(item.el, String(step.text ?? ''));
   if (step.action === 'type' && !item.kind.endsWith('field') && item.kind !== 'dropdown' && item.kind !== 'cell') return no(`[${item.n}] is the ${item.kind} "${item.name}", not a text field${fields()}`);

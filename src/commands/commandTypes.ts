@@ -121,6 +121,9 @@ export interface CommandDescriptor {
    */
   readonly aiDescription?: string;
 
+  /** Words that run it when a person says just them, for a tool that listens. It answers `true` when it had something to do. */
+  readonly spoken?: readonly string[];
+
   /** The handler function invoked when the command is executed. */
   readonly handler: CommandHandler;
 }

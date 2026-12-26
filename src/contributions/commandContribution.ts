@@ -140,6 +140,7 @@ export class CommandContributionProcessor extends Disposable implements IContrib
         when: cmd.when,
         aiInvocable: cmd.aiInvocable,
         aiDescription: cmd.aiDescription,
+        spoken: cmd.spoken,
         handler: proxyHandler,
       };
 

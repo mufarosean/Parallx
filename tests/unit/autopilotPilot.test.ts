@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { pilot, whatChanged } from '../../ext/autopilot/pilot.js';
 // @ts-expect-error a plain-JS extension module
 import { asksFirst, refuses } from '../../ext/autopilot/caution.js';
+// @ts-expect-error a plain-JS extension module
+import { stillThere } from '../../ext/autopilot/hands.js';
 
 const item = (n: number, name: string, kind = 'button', more = {}) => ({ n, name, kind, place: 'Main page', state: [] as string[], el: {}, does: ['press'], ...more });
 const screenOf = (...items: ReturnType<typeof item>[]) => ({ items, areas: [], text: items.map((i) => `[${i.n}] ${i.kind} "${i.name}"`).join('\n') });
@@ -71,4 +73,10 @@ describe('caution', () => {
     expect(refuses(press, item(1, 'Close', 'button', { place: 'Title bar' }))).toMatch(/window/);
     expect(refuses(press, item(1, 'Close', 'button', { place: 'Dialog: New Task' }))).toBeNull();
   });
+});
+
+describe('stillThere', () => {
+  const at = (isConnected: boolean, name = 'New Page') => ({ ...item(1, name), el: { isConnected } });
+  it('finds the control again when the page drew itself anew', () => { const fresh = at(true); expect(stillThere(at(false), () => ({ items: [at(true, 'Other'), fresh] }))).toBe(fresh); });
+  it('does not read again when it is there, and keeps the lost one when nothing matches', () => { const now = vi.fn(() => ({ items: [] })); const here = at(true), gone = at(false); expect(stillThere(here, now)).toBe(here); expect(now).not.toHaveBeenCalled(); expect(stillThere(gone, now)).toBe(gone); });
 });

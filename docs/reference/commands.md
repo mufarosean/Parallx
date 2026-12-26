@@ -121,6 +121,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `chat.clearModelCalls` | Clear Model Calls | core | AI |  |  |
 | `chat.closeModelCalls` | Close Model Calls | core | AI |  |  |
 | `chat.showModelCalls` | Show Model Calls | core | AI |  |  |
+| `commands.spoken` | Get Spoken Commands | core | Speech |  |  |
 | `edit.copy` | Copy | core | Edit | Ctrl+C |  |
 | `edit.cut` | Cut | core | Edit | Ctrl+X |  |
 | `edit.find` | Find | core | Edit | Ctrl+F |  |
@@ -163,6 +164,8 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `questions.getRegistry` | Get Question Providers | core | Questions |  |  |
 | `quickPick.accept` | Accept the Ticked Items | core | Quick Pick |  |  |
 | `quickPick.cancel` | Close the Pick | core | Quick Pick |  |  |
+| `speech.say` | Say Aloud | core | Speech |  |  |
+| `speech.setSpeaker` | Set What Speaks | core | Speech |  |  |
 | `view.moveToPanel` | Move View to Panel | core | View |  |  |
 | `view.moveToSidebar` | Move View to Sidebar | core | View |  |  |
 | `workbench.action.addWidget` | Add Widget to Workbench | core | View |  |  |
@@ -415,7 +418,9 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `theme-editor.open` | Parallx: Appearance | theme-editor |  |  |  |
 | `tools.showInstalled` | Tools: Show Tools and Extensions | tool-gallery |  |  |  |
 | `voice.dictate` | Voice: Speak to the Chat | voice |  |  |  |
-| `voice.setUp` | Voice: Set Up Listening… | voice |  |  |  |
+| `voice.quiet` | Voice: Stop Speaking | voice |  |  |  |
+| `voice.setUp` | Voice: Set Up… | voice |  |  |  |
+| `voice.talk` | Voice: Talk with the Chat | voice |  |  |  |
 | `worksheet.addTag` | Worksheets: Add Tag to Problem | worksheet |  |  |  |
 | `worksheet.askAboutSelection` | Worksheets: Ask About the Selected Cells | worksheet |  |  |  |
 | `worksheet.bank` | Worksheets: Open Problem Bank | worksheet |  |  |  |

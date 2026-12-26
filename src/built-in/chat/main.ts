@@ -13,6 +13,7 @@ import { readToolIntent } from '../../services/toolIntent.js';
 import { buildApprovalNode } from './rendering/chatApproval.js';
 import { setChatLinkChecker } from './rendering/chatContentParts.js'; import { setCitationPeekRoot } from './rendering/chatCitationPeek.js';
 import { appDateString, appDateTimeString } from '../../services/localTime.js';
+import { noteChatAnswer } from '../../services/shownChat.js'; import { ChatContentPartKind } from '../../services/chatTypes.js';
 import type { EditApplyEventDetail, IBuiltInToolFileWriter, IBuiltInToolFileSystem } from './chatTypes.js';
 import { commandPrefix } from '../../services/commandRules.js';
 import { ALWAYS_REQUIRE_CONFIRMATION } from '../../services/permissionService.js';
@@ -625,6 +626,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     ? api.services.get<import('../../services/serviceTypes.js').IWorkspaceMemoryService>(IWorkspaceMemoryService)
     : undefined;
   context.subscriptions.push(...registerMemoryCommands(api.commands, workspaceMemoryService, (uri) => { void api.editors.openFileEditor(uri); }), registerOffRecordCommand(api.commands, chatService), registerAnswerTimingCommand(api.commands), ...registerSkillDraftCommands(api.commands, fileService, () => workspaceService?.folders?.[0]?.uri, (uri) => { void api.editors.openFileEditor(uri); })); // lessons, Do Not Remember This, an answer's time and speed, skill drafts
+  if (chatService.onDidCompleteRequest) context.subscriptions.push(chatService.onDidCompleteRequest(({ sessionId }) => { const r = chatService.getSession(sessionId)?.messages.at(-1)?.response; const text = (r?.parts ?? []).map((p) => (p.kind === ChatContentPartKind.Markdown ? (p as { content: string }).content : '')).join('\n\n').trim(); if (text) noteChatAnswer({ sessionId, text }); })); // api.chat.onDidAnswer
   if (chatService.onDidCompleteRequest && chatService.setSessionTitle) context.subscriptions.push(registerChatTitleNamer({ // the model names each chat after its first answer
     onDidCompleteRequest: chatService.onDidCompleteRequest, getSession: (id) => chatService.getSession(id), setSessionTitle: (id, t) => chatService.setSessionTitle!(id, t),
     sendChatRequestForModel: (m, msgs, o, sig) => languageModelsService.sendChatRequestForModel(m, msgs, o, sig), enabled: () => api.workspace.getConfiguration('chat').get<boolean>('nameWithModel', true) !== false }));

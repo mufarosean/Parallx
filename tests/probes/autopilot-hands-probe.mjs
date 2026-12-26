@@ -48,6 +48,13 @@ try {
   const o0 = await order(); r = await does('move', 'tab', '^Planner$', { to: await find('tab', '^Canvas$') }); await page.waitForTimeout(500); const o1 = await order();
   check('move: a tool is dragged to another place', r.ok && o1.indexOf('Planner') < o0.indexOf('Planner'), `${JSON.stringify(r)} ${o0} -> ${o1}`);
 
+  // What is painted: a sheet's cells, and a graph's nodes.
+  await cmd(page, 'worksheet.openScratch'); await page.waitForTimeout(4_000);
+  r = await does('type', 'cells', '^the cells of', { text: 'A1: Rent\nB1: 1200\nB2: =B1*12' }); await page.waitForTimeout(900); const cells = await text();
+  check('type: a sheet\'s cells, by name, and their formula\'s answer is read', r.ok && /A1 "Rent", B1 "1200"/.test(cells) && /B2 "14400"/.test(cells), `${JSON.stringify(r)} ${cells.slice(cells.indexOf('cells of') - 300, cells.indexOf('cells of') + 80)}`);
+  await setToolEnabled(page, 'parallx.workspace-graph', true); await page.waitForTimeout(800); await cmd(page, 'workspaceGraph.open'); await page.waitForTimeout(3_500);
+  r = await does('press', 'node', '.'); const graph = await text(); check('press: a node of the graph is picked', r.ok && /node "[^"]+" \([^)]*selected/.test(graph), `${JSON.stringify(r)} ${graph.slice(0, 500)}`);
+
   await open('settings.open'); await page.waitForTimeout(900); await does('press', 'button', '^Appearance$'); await page.waitForTimeout(500);
   r = await does('press', 'button', '^Light$'); check('press: the app turns light', r.ok && /"Light" \(.*on/.test(await text()), JSON.stringify(r)); await does('press', 'button', '^Dark$');
   await act({ action: 'key', text: 'Escape' });

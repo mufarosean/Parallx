@@ -1,11 +1,11 @@
 // microphone.js — the sound from the microphone, as numbers, while it is on.
 import { RATE } from './hear.js';
 
-/** Turn it on. onLevel(0..1) as it hears. Resolves { sound(), stop() }. */
-export async function openMicrophone(onLevel) {
+/** Turn it on. onLevel(0..1) as it hears; with `onBlock` each block is handed on and none is kept. Resolves { sound(), stop() }. */
+export async function openMicrophone(onLevel, onBlock) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const ctx = new AudioContext({ sampleRate: RATE }), source = ctx.createMediaStreamSource(stream), tap = ctx.createScriptProcessor(2048, 1, 1), chunks = []; let n = 0, loud = 0, quiet = Infinity;
-  tap.onaudioprocess = (e) => { const c = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(c)); n += c.length; let s = 0; for (const x of c) s += x * x; const v = Math.sqrt(s / c.length); quiet = Math.min(quiet, Math.max(v, 1e-4)); if (v > Math.max(quiet * 3, .006)) loud++; onLevel?.(Math.min(1, v * 8)); };
+  tap.onaudioprocess = (e) => { const c = e.inputBuffer.getChannelData(0); if (onBlock) onBlock(new Float32Array(c)); else chunks.push(new Float32Array(c)); n += c.length; let s = 0; for (const x of c) s += x * x; const v = Math.sqrt(s / c.length); quiet = Math.min(quiet, Math.max(v, 1e-4)); if (v > Math.max(quiet * 3, .006)) loud++; onLevel?.(Math.min(1, v * 8)); };
   source.connect(tap); tap.connect(ctx.destination); await ctx.resume();
   return {
     seconds: () => n / RATE,

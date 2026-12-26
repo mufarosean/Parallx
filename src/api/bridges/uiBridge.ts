@@ -60,6 +60,7 @@ import { createIconElement } from '../../ui/iconRegistry.js';
 import { registerKeyboardResize, type IKeyboardResizable } from '../../ui/keyboardResize.js';
 import { onDragPress } from '../../ui/touchDrag.js';
 import { gesturesOf } from '../../ui/gestureRecord.js';
+import { describeDrawing, drawingOf } from '../../ui/drawing.js';
 import { markCurrent, bindPlaceLink } from '../../ui/link.js';
 import { keepTabInside } from '../../ui/dom.js';
 import { createNumberField as kitCreateNumberField, type IKitNumberFieldOptions } from '../../ui/numberField.js';
@@ -157,7 +158,7 @@ export function createUiApi() {
     declareControl: (element: HTMLElement, declaration: IKitInPlaceDeclaration) => kitDeclareControl(element, declaration),
     registerKeyboardResize: (element: HTMLElement, target: IKeyboardResizable) => registerKeyboardResize(element, target),
     onDragPress: (element: HTMLElement, handler: (e: MouseEvent) => void, opts?: { scrolls?: boolean; hold?: boolean; capture?: boolean; pointerEvents?: boolean }) => onDragPress(element, handler, opts),
-    gesturesOf,
+    gesturesOf, describeDrawing, drawingOf,
     keepTabInside: (within: HTMLElement, listenOn?: HTMLElement) => keepTabInside(within, listenOn),
     // Places (services/places.ts): the one mark for where you are in a column, and a link to a place.
     markCurrent: (element: HTMLElement, current: boolean) => markCurrent(element, current),

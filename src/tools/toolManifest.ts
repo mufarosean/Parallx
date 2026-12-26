@@ -107,6 +107,13 @@ export interface IManifestCommandDescriptor {
    * whether to call this command.
    */
   readonly aiDescription?: string;
+  /**
+   * Words that run it when a person says just them ("stop", "yes"), for a tool that
+   * listens (`commands.executeCommand('commands.spoken')` lists them). The handler
+   * answers `true` when it had something to do, so the word is not taken from
+   * whatever else it might mean.
+   */
+  readonly spoken?: readonly string[];
 }
 
 /**
