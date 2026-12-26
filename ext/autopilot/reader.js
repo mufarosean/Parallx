@@ -25,7 +25,7 @@ function ownWords(el, win, inside = false) {
   let t = '';
   for (const c of el.childNodes) {
     if (c.nodeType === 3) t += c.data;
-    else if (c.nodeType === 1 && !c.matches('svg,canvas,style,script,[aria-hidden=true],[hidden]') && !(c.matches(CONTROL) && !c.matches('[tabindex="0"]:not([role]):not(button):not(input)'))) { const cs = win.getComputedStyle(c); if (cs.display !== 'none' && cs.visibility !== 'hidden') { const w = ownWords(c, win, true); t += cs.display === 'inline' ? w : ` ${w} `; } }
+    else if (c.nodeType === 1 && !c.matches('svg,canvas,style,script,kbd,[class*=keybinding],[class*=shortcut],[aria-hidden=true],[hidden]') && !(c.matches(CONTROL) && !c.matches('[tabindex="0"]:not([role]):not(button):not(input)'))) { const cs = win.getComputedStyle(c); if (cs.display !== 'none' && cs.visibility !== 'hidden') { const w = ownWords(c, win, true); t += cs.display === 'inline' ? w : ` ${w} `; } }
   }
   return inside ? t : words(t);
 }
@@ -87,6 +87,7 @@ function doesOf(el, kind, gestures) {
   if (g.doubleClick && !kind.endsWith('field')) out.push('double-click');
   if (g.menu) out.push('right-click');
   if (g.drag && kind !== 'divider') out.push('drag');
+  if (kind === 'tab' && el.querySelector('.ui-tab-close')) out.push('close');
   return out;
 }
 
@@ -100,6 +101,17 @@ function placeOf(el) {
   return PARTS.find(([k]) => part.toLowerCase().includes(k))?.[1] ?? 'Window';
 }
 const nameOfDialog = (d) => { const n = words(d.getAttribute('aria-label')) || words((d.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => d.ownerDocument.getElementById(i)?.textContent).join(' ')); return n ? `: ${cut(n, 60)}` : ''; };
+
+/** The area that scrolls which holds it out of sight, or null. */
+function scrollerOf(el, win) {
+  const r = el.getBoundingClientRect(); if (r.width < 3 || r.height < 3) return null;
+  for (let n = el.parentElement; n && n !== el.ownerDocument.body; n = n.parentElement) {
+    if (n.scrollHeight - n.clientHeight < 12 && n.scrollWidth - n.clientWidth < 12) continue;
+    const cs = win.getComputedStyle(n); if (!/auto|scroll/.test(cs.overflowY + cs.overflowX)) continue;
+    const b = n.getBoundingClientRect(); return r.bottom <= b.top + 4 || r.top >= b.bottom - 4 || r.right <= b.left + 4 || r.left >= b.right - 4 ? n : null;
+  }
+  return null;
+}
 
 /** The areas that hold more than they show, and which way the rest is. */
 function areasOf(root, win) {
@@ -129,7 +141,7 @@ export function readScreen(doc, opts = {}) {
   // What floats over a dialog (a calendar, a menu, a list of choices) is read with it, and first.
   const over = !modal || menu ? [] : [...doc.querySelectorAll('[role=menu],[role=listbox],[role=dialog],[role=grid],[role=tree]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && !modal.contains(m) && !m.contains(modal) && pressable(m)).filter((m, _, all) => !all.some((o) => o !== m && o.contains(m)));
   const roots = modal ? [...over, modal] : [doc.body];
-  const items = [], nameless = [], lines = new Map(), drawn = new Set(); let texts = 0;
+  const items = [], nameless = [], lines = new Map(), drawn = new Set(); let texts = 0, further = 0;
   const say = (place, line, rest) => { if (!lines.has(place)) lines.set(place, []); lines.get(place).push(rest ? { item: line, rest } : line); };
   const visit = (el) => {
     if (el.matches('script,style,template,noscript,[hidden],[aria-hidden=true],[data-autopilot]')) return;
@@ -137,10 +149,13 @@ export function readScreen(doc, opts = {}) {
     const plain = !el.hasAttribute('role') && /^(DIV|SPAN|SECTION|MAIN|ARTICLE|P)$/.test(el.tagName) && !el.isContentEditable && !el.hasAttribute('aria-label') && (!opts.gestures?.(el).menu || !nameOf(el)) && doc.defaultView.getComputedStyle(el).cursor !== 'pointer';
     if (el.matches(CONTROL) && !el.matches(HOLDER) && !plain && shown(el)) {
       const at = pressPoint(el), inner = el.matches(FIELD) ? null : el.querySelector(CONTROL);
-      if (at) {
+      // Out of sight in an area that scrolls: listed too, up to a point; the hands bring it into view.
+      const below = !at && further < 45 && !el.querySelector(CONTROL) && scrollerOf(el, win);
+      if (at || below) {
+        if (below) further++;
         const kind = kindOf(el), name = nameOf(el), place = placeOf(el);
         if (!name && kind !== 'text field') nameless.push(el);
-        const item = { n: items.length + 1, el, at, kind, name, place, state: stateOf(el, doc), does: doesOf(el, kind, opts.gestures) };
+        const item = { n: items.length + 1, el, at, kind, name, place, state: [...stateOf(el, doc), ...(below ? ['further along'] : [])], does: doesOf(el, kind, opts.gestures) };
         items.push(item);
         say(place, item, ` ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}`);
       }

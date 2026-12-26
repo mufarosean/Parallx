@@ -15,12 +15,13 @@ const ASKS = [
 /** Words that hold one of those but do nothing lasting. */
 const HARMLESS = /\b(clear (search|filter|selection|recent)|remove (filter|sort)|send to (chat|back|front)|reset zoom|replay|order by|sort order|reorder|allowance|checkout page)\b/i;
 
-/** The question to ask first, or null. `step`: { action, … }; `item`: what it acts on. */
-export function asksFirst(step, item) {
+/** The question to ask first, or null. `step`: { action, … }; `item`: what it acts on; `about`: what the open menu is about. */
+export function asksFirst(step, item, about = '') {
   if (!item || !['click', 'double-click', 'key'].includes(step.action)) return null;
-  const name = item.name ?? ''; if (HARMLESS.test(name)) return null;
+  // "…" opens a dialog that asks again; its own button is the one that does it.
+  const name = item.name ?? ''; if (HARMLESS.test(name) || /…(\s+\S+)?$/.test(name)) return null;
   const hit = ASKS.find(([re]) => re.test(name)); if (!hit) return null;
-  return { question: `Click "${name}"?`, why: hit[1], in: item.place };
+  return { question: `Click "${name}"${about ? ` for ${about}` : ''}?`, why: hit[1], in: item.place };
 }
 
 /** Why it will not do this at all, or null. */

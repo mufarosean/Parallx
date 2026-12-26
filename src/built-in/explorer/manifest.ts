@@ -60,6 +60,8 @@ export const EXPLORER_MANIFEST: IToolManifest = {
     // The sidebar header's More Actions menu while the Explorer is showing.
     menus: {
       'viewContainer/title': [
+        { command: 'explorer.newFile', title: 'New File…', group: '0_create', when: "activeViewContainer == 'explorer-container'" },
+        { command: 'explorer.newFolder', title: 'New Folder…', group: '0_create', when: "activeViewContainer == 'explorer-container'" },
         { command: 'explorer.collapse', title: 'Collapse All', group: '1_actions', when: "activeViewContainer == 'explorer-container'" },
         { command: 'explorer.refresh', title: 'Refresh', group: '1_actions', when: "activeViewContainer == 'explorer-container'" },
       ],

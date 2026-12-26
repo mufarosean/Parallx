@@ -52,6 +52,7 @@ describe('readScreen', () => {
     document.body.innerHTML = '<input aria-label="Title">'; (document.querySelector('input') as HTMLInputElement).focus();
     expect(readScreen(document).text).toMatch(/^The cursor is in \[1\] text field "Title", which is empty/);
   });
+  it('offers to close a tab that can be closed', () => { expect(read('<div role="tab">Home<span class="ui-tab-close" aria-hidden="true">×</span></div>').items[0]).toMatchObject({ name: 'Home', does: ['click', 'close'] }); });
   it('never shows a password', () => {
     expect(read('<input type="password" aria-label="Key" value="sk-secret">').text).not.toContain('sk-secret');
   });

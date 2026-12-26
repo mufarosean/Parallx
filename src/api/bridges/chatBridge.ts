@@ -109,6 +109,8 @@ export class ChatBridge {
       untrustedOutput?: boolean;
       /** Tool profiles beyond `full` it belongs to: 'standard' (safe writes) and/or 'readonly'. */
       profiles?: readonly string[];
+      /** Always sent to the model, never behind tool_search. */
+      alwaysLoad?: boolean;
     },
   ): IDisposable {
     this._throwIfDisposed();
@@ -127,6 +129,7 @@ export class ChatBridge {
       ownerToolId: this._toolId,
       reachesNetwork: tool.reachesNetwork === true,
       untrustedOutput: tool.untrustedOutput === true,
+      ...(tool.alwaysLoad === true ? { alwaysLoad: true } : {}),
       // Only the two narrower profiles an extension may opt into; `full`
       // has every tool already, and anything else is dropped.
       ...(Array.isArray(tool.profiles) && tool.profiles.some((p) => p === 'readonly' || p === 'standard')

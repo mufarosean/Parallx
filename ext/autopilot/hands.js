@@ -128,6 +128,8 @@ export async function act(screen, step, now) {
   const fields = () => { const f = screen.items.filter((i) => i.kind.endsWith('field')); return f.length ? `; you can type in ${f.slice(0, 6).map((i) => `[${i.n}] "${i.name}"`).join(', ')}` : '; there is nothing to type in here'; };
   if (!item) return no(`there is no [${step.target}] on screen${step.action === 'type' ? fields() : ''}`);
   if (item.run) { const r = await item.run(step.action, String(step.text ?? '')); return r === true ? { ok: true } : no(r); } // something drawn: it does it itself
+  // Said of a switch, "set to off" is a click, unless it is off.
+  if (step.action === 'set' && /^(switch|checkbox)$/.test(item.kind)) { const on = /^(on|true|yes)$/i.test(String(step.text).trim()); return item.state.includes(on ? 'on' : 'off') ? no(`it is already ${on ? 'on' : 'off'}`) : press(item.el); }
   // Said of a box, "set" is typing; said of a button, typing is a wrong number.
   if (step.action === 'set' && item.kind.endsWith('field')) return type(item.el, String(step.text ?? ''));
   if (step.action === 'type' && !item.kind.endsWith('field') && item.kind !== 'dropdown' && item.kind !== 'cell') return no(`[${item.n}] is the ${item.kind} "${item.name}", not a text field${fields()}`);
@@ -136,6 +138,7 @@ export async function act(screen, step, now) {
     case 'double-click': return press(item.el, { double: true });
     case 'right-click': return press(item.el, { button: 'right' });
     case 'type': return item.el.tagName === 'SELECT' ? choose(item.el, step.text) : type(item.el, step.text ?? '');
+    case 'close': { const x = item.el.querySelector('.ui-tab-close'); if (!x) return no(`${item.kind} "${item.name}" has nothing to close it by`); const r = x.getBoundingClientRect(); await invoke('input:press', { x: r.left + r.width / 2, y: r.top + r.height / 2 }); return { ok: true }; }
     case 'set': return set(item.el, String(step.text ?? ''));
     case 'drag': return move(item.el, screen.items.find((i) => i.n === Number(step.to))?.el);
     default: return no(`"${step.action}" is not something Autopilot does`);

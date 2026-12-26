@@ -3,7 +3,7 @@
 //
 // Boots the built app hidden on a seeded workspace, opens each tool's list
 // and uses it as a person would: Open lists every open editor with its live
-// word whatever tool is showing; Files is the file tree; Planner has Today, Calendar, Tasks with
+// word whatever tool is showing; Files is the file tree; Planner has New Task…, then Today, Calendar, Tasks with
 // its six lists and their counts, a small month that opens the calendar on
 // the day pressed, the calendars and Settings; Flashcards has a named row a
 // destination; Study has Home, the subject, its plan, Progress and its units.
@@ -116,7 +116,7 @@ try {
     };
   });
   let p = await planner();
-  check('Planner: Today, Calendar, Tasks, then Tasks\' six lists', p.rows.map((r) => r.name).join('|') === 'Today|Calendar|Tasks|Review Queue|Today|This Week|Overdue|All Tasks|Completed|Settings', p.rows.map((r) => r.name));
+  check('Planner: New Task, Today, Calendar, Tasks, then Tasks\' six lists', p.rows.map((r) => r.name).join('|') === 'New Task…|Today|Calendar|Tasks|Review Queue|Today|This Week|Overdue|All Tasks|Completed|Settings', p.rows.map((r) => r.name));
   check('Planner: no row is squeezed (each at least 24 px)', p.rows.every((r) => r.h >= 24), p.rows.map((r) => r.h));
   check('Planner: each of the six lists shows its count', p.rows.filter((r) => r.key.startsWith('tasks.')).every((r) => /^\d+$/.test(r.count ?? '')), p.rows.filter((r) => r.key.startsWith('tasks.')));
   check('Planner: the small month is there, 42 days, today marked, one Tab stop', !!p.month && p.month.days === 42 && !!p.month.today && p.month.stops === 1, p.month);

@@ -51,11 +51,11 @@ async function localModel() {
   const { getLlama, LlamaChatSession } = await import(path.join(process.env.LLAMA, 'node_modules/node-llama-cpp/dist/index.js'));
   const llama = await getLlama({ gpu: false, build: 'never', logLevel: 'error' }), model = await llama.loadModel({ modelPath: process.env.GGUF });
   const seq = (await model.createContext({ contextSize: 10_240, threads: 4 })).getSequence(), grammars = new Map();
-  return async (messages, { format }) => {
+  return async (messages, { format, temperature = 0 }) => {
     const key = JSON.stringify(format); if (format && !grammars.has(key)) grammars.set(key, await llama.createGrammarForJsonSchema(format));
     // The part of the prompt that is the same is not read again: the sequence keeps what matches.
     const s = new LlamaChatSession({ contextSequence: seq, systemPrompt: `${messages[0].content} /no_think` });
-    const t0 = Date.now(); const text = await s.prompt(messages.at(-1).content, { grammar: format ? grammars.get(key) : undefined, maxTokens: 400, temperature: 0 }).catch((e) => `error: ${e.message}`);
+    const t0 = Date.now(); const text = await s.prompt(messages.at(-1).content, { grammar: format ? grammars.get(key) : undefined, maxTokens: 400, temperature }).catch((e) => `error: ${e.message}`);
     s.dispose({ disposeSequence: false }); if (process.env.TALK) console.log(`   [model] ${Math.round((Date.now() - t0) / 100) / 10}s for ${messages.at(-1).content.length} characters: ${text.replace(/\s+/g, ' ').slice(0, 330)}`); return text;
   };
 }

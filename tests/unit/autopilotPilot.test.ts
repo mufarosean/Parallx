@@ -33,6 +33,11 @@ describe('pilot', () => {
     const no = vi.fn(async () => false); const r = rig([screenOf(item(1, 'Delete Page'))], [step('click', '1'), step('stuck')], { confirm: no });
     await pilot('tidy up', r.deps); expect(no).toHaveBeenCalledOnce(); expect(r.act).not.toHaveBeenCalled();
   });
+  it('says whose menu it is about', async () => {
+    const no = vi.fn(async (_a: { question: string }) => false); const menu = screenOf(item(1, 'Delete', 'menu item')); menu.text = `MENU\n${menu.text}`;
+    const r = rig([screenOf(item(1, 'alpha.md', 'row', { does: ['click', 'right-click'] })), menu], [step('right-click', '1'), step('click', '1'), step('stuck')], { confirm: no });
+    await pilot('tidy up', r.deps); expect(no.mock.calls[0][0].question).toBe('Click "Delete" for alpha.md?');
+  });
   it('asks before Enter when Delete has the focus', async () => {
     const no = vi.fn(async () => false); const r = rig([screenOf(item(1, 'Delete', 'button', { state: ['focused'] }))], [step('key', '', 'Enter'), step('stuck')], { confirm: no });
     await pilot('go on', r.deps); expect(no).toHaveBeenCalledOnce(); expect(r.act).not.toHaveBeenCalled();
@@ -51,7 +56,12 @@ describe('pilot', () => {
   });
   it('stops when nothing it does changes anything', async () => {
     const r = rig([screenOf(item(1, 'A'))], Array.from({ length: 20 }, () => step('click', '1')));
-    const out = await pilot('j', r.deps); expect(out.ok).toBe(false); expect(r.act).toHaveBeenCalledTimes(5); expect(out.lost.length).toBe(5);
+    const out = await pilot('j', r.deps); expect(out.ok).toBe(false); expect(r.act).toHaveBeenCalledOnce(); // what changed nothing is not done twice
+  });
+  it('looks whether it has arrived before doing one thing a third time', async () => {
+    const months = ['January', 'February', 'March', 'April'].map((m) => ({ ...screenOf(item(1, 'Next Month')), text: `[1] button "Next Month"\n- ${m}` }));
+    const r = rig(months, [step('click', '1'), step('click', '1'), step('click', '1'), yes]);
+    const out = await pilot('show March', r.deps); expect(out.ok).toBe(true); expect(r.act).toHaveBeenCalledTimes(2);
   });
   it('stops at once when the person stops it', async () => {
     let n = 0; const r = rig([screenOf(item(1, 'A'))], [step('click', '1')], { gate: async () => { if (++n > 1) throw new Error('stopped'); } });

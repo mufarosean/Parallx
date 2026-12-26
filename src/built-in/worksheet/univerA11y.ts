@@ -157,6 +157,14 @@ export function installSheetAccess(
   // and ArrowDown itself once it can hold focus; a plain one gets a click.
   // The zoom slider's grips are pointer helpers: Ctrl+= and Ctrl+- zoom,
   // and the zoom button sits beside them.
+  // A row the engine only ever expected a pointer on (the name box's "Manager named"): its words are its name.
+  const plainRows = (scope: ParentNode): void => {
+    for (const el of Array.from(scope.querySelectorAll<HTMLElement>('div.univer-cursor-pointer:not([role]):not([tabindex])'))) {
+      if (el.dataset.pxPressable || el.closest('button, a, [role=button], [role=option], [role=menuitem], .univer-toolbar-selector-root') || el.querySelector('button, input, [tabindex]') || !el.textContent?.trim()) continue;
+      el.dataset.pxPressable = '1'; el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
+    }
+  };
   const pressable = (scope: ParentNode): void => {
     // A closed side panel slides off the edge but stays in the page: out of reach until it opens.
     for (const side of Array.from(scope.querySelectorAll<HTMLElement>('[data-u-comp="sidebar"]'))) {
@@ -174,12 +182,7 @@ export function installSheetAccess(
       el.setAttribute('aria-label', String(el.className).includes('trigger') ? `${label} options` : label);
       if (!el.hasAttribute('data-state')) el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
     }
-    // A row the engine only ever expected a pointer on (the name box's "Manager named"): its words are its name.
-    for (const el of Array.from(scope.querySelectorAll<HTMLElement>('div.univer-cursor-pointer:not([role]):not([tabindex])'))) {
-      if (el.dataset.pxPressable || el.closest('button, [role], .univer-toolbar-selector-root') || el.querySelector('button, input, [tabindex]') || !el.textContent?.trim()) continue;
-      el.dataset.pxPressable = '1'; el.tabIndex = 0; el.setAttribute('role', 'button');
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
-    }
+    plainRows(scope);
     // A clickable icon the engine draws as a span or div (the formula bar's fx, its expand arrow): a named button.
     for (const el of Array.from(scope.querySelectorAll<HTMLElement>('span[class*="univer-cursor-pointer"], div[class*="univer-cursor-pointer"]'))) {
       const host = el.parentElement?.closest('button, a, [role="button"], [role="tab"], [role="menuitem"], [role="option"]');
@@ -256,6 +259,10 @@ export function installSheetAccess(
     mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     return mo;
   });
+  // Some of its popups open on the page itself, beside the window's own.
+  const page = new MutationObserver((ms) => { if (ms.some((m) => m.addedNodes.length)) requestAnimationFrame(() => { for (const pop of Array.from(container.ownerDocument.querySelectorAll('[data-radix-popper-content-wrapper]'))) plainRows(pop); }); });
+  page.observe(container.ownerDocument.body, { childList: true });
+  observers.push(page);
 
   // F6 from the grid goes to the sheet tabs below it (Tab moves between
   // cells, so nothing after the grid is reached by Tab); F6 there leaves

@@ -36,7 +36,7 @@ describe('sidebar More Actions (viewContainer/title)', () => {
     menus.processContributions(desc(EXPLORER_MANIFEST));
     menus.processContributions(desc(atelierManifest));
     active.set('explorer-container');
-    expect(ids(menus)).toEqual(['explorer.collapse=Collapse All', 'explorer.refresh=Refresh']);
+    expect(ids(menus)).toEqual(['explorer.newFile=New File…', 'explorer.newFolder=New Folder…', 'explorer.collapse=Collapse All', 'explorer.refresh=Refresh']);
     active.set('media-organizer-container');
     expect(menus.getViewContainerTitleItems().map((m) => m.commandId)).toEqual([
       'media-organizer.rescan', 'media-organizer.importFiles', 'media-organizer.createAlbum',

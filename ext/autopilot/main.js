@@ -47,9 +47,9 @@ async function run(api, job, { signal } = {}) {
 
   const gate = async () => { while (held && !over.signal.aborted) await held; if (over.signal.aborted) throw new Error(STOPPED); };
   const read = () => stage.through(async () => readScreen(document, { gestures: api.ui.gesturesOf, drawing: api.ui.drawingOf }));
-  const think = async (messages, format) => {
+  const think = async (messages, format, { loose = false } = {}) => { // loose: it is stuck, so let it try something less likely
     let text = '';
-    for await (const c of api.lm.sendChatRequest(model, messages, { format, think: false, temperature: 0, engine: { label: 'Autopilot' } }, over.signal)) if (c?.content) text += c.content;
+    for await (const c of api.lm.sendChatRequest(model, messages, { format, think: false, temperature: loose ? .7 : 0, engine: { label: 'Autopilot' } }, over.signal)) if (c?.content) text += c.content;
     return api.lm.parseJson(text);
   };
   const orStop = (p) => Promise.race([p, new Promise((_, no) => over.signal.addEventListener('abort', () => no(new Error(STOPPED)), { once: true }))]);
@@ -93,6 +93,7 @@ export function activate(api, context) {
   on(api.chat.registerTool('autopilot_run', {
     description: 'Work Parallx for the person by pressing, typing and scrolling on screen, the way they would, while they watch. Use it when they ask you to do something in the app and no other tool does it. Give the whole job in one go, in plain words, with every name, date and text it needs.',
     parameters: { type: 'object', properties: { job: { type: 'string', description: 'What to do, in plain words, with everything needed to do it.' } }, required: ['job'] },
+    alwaysLoad: true, profiles: ['standard'], // it stands in for whatever has no tool, for small models too
     requiresConfirmation: false, // the person asked and watches; what cannot be undone is asked about as it comes (caution.js)
     handler: async (args, token) => {
       const job = String(args.job ?? '').trim(); if (!job) return { content: 'Give the job.', isError: true };

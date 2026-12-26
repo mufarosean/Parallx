@@ -6,7 +6,7 @@
 
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { launchApp, setToolEnabled, screenshot, PROJECT_ROOT } from './scene.mjs';
+import { launchApp, setToolEnabled, cmd, screenshot, PROJECT_ROOT } from './scene.mjs';
 import { auditWorkspace, stubNativeDialogs } from './audit-screens.mjs';
 import { installModel } from './probe-model.mjs';
 
@@ -19,8 +19,11 @@ const wait = (ms) => page.waitForTimeout(ms);
 
 /** The script: for each choice, [action, name of the control (a pattern), text]; the numbers are found on the screen it was sent. */
 let script = [], slow = 0;
-const reply = async (messages) => {
+let chatReply = () => 'Understood.';
+const reply = async (messages, options) => {
   const ask = messages.at(-1).content;
+  if (!options.format) return chatReply(messages, options); // the chat itself
+
   if (/Is it finished\?$/.test(ask)) return JSON.stringify({ proof: 'x', finished: true, missing: '' });
   if (slow) await new Promise((r) => setTimeout(r, slow));
   const [action, name, text = '', thought = ''] = script.shift() ?? ['stuck', null, 'the script ended'];
@@ -46,7 +49,7 @@ try {
 
   slow = 0; const files = () => page.evaluate(() => [...document.querySelectorAll('[role=treeitem]')].some((n) => /alpha\.md/.test(n.textContent)));
   script = [['click', 'Explorer"'], ['right-click', 'alpha\\.md"'], ['click', 'Delete', '', 'Deleting alpha.md'], ['stuck', null, 'you said no']];
-  await start('Delete alpha.md'); const asked = await until('Click "Delete'); await wait(300); await shot('4-asks');
+  await start('Delete alpha.md'); const asked = await until('Click "Delete" for alpha'); await wait(300); await shot('4-asks');
   check('it asks before a delete, and waits', asked && await files(), await bar());
   await page.locator('.ap-bar button', { hasText: 'No' }).click({ timeout: 4_000 }); r = await finished(); check('no means no', !r.ok && await files() && r.steps.some((s) => s.came === 'the person said no'), JSON.stringify(r.steps).slice(0, 400));
   await page.keyboard.press('Escape');
@@ -60,6 +63,14 @@ try {
   await page.mouse.click(spot.x, spot.y); const waits = await until('You have the app'); await wait(300); await shot('5-taken-over'); const n0 = script.length; await wait(1800);
   check('a hand on the app takes over, and it waits', waits && script.length >= n0 - 1 && await page.evaluate(() => !window.__done), await bar());
   await page.locator('.ap-bar button', { hasText: 'Hand Back' }).click(); r = await finished(); check('Hand Back lets it go on and finish', r.ok, JSON.stringify(r).slice(0, 200));
+
+  // From the chat, as a person asks: the chat's model hands the job to Autopilot, and answers with what came of it.
+  slow = 0; script = [['click', 'New Task'], ['type', 'Title"', 'Book the train', 'Writing the title'], ['click', 'Create Task"'], ['done', null, 'Book the train']]; let offered = false, told = '';
+  chatReply = (messages, options) => { if (process.env.TALK) console.log(`[chat] tools ${options.tools.length}: ${options.tools.join(' ').slice(0, 900)} | last ${messages.at(-1).role}: ${messages.at(-1).content.slice(-120).replace(/\s+/g, ' ')}`); const last = messages.at(-1); if (options.tools.includes('autopilot_run') && last.role === 'user') { offered = true; return 'CALL autopilot_run {"job":"Add a task called Book the train"}'; } if (last.role === 'tool' || /What it did/.test(last.content)) { told = last.content; return 'I added the task Book the train.'; } return 'Understood.'; };
+  await cmd(page, 'planner.show', 'tasks'); await cmd(page, 'chat.show'); await wait(1000);
+  await page.locator('.parallx-chat-input-textarea').first().fill('Add a task to book the train'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /I added the task Book the train/.test(document.body.innerText), null, { timeout: 45_000 }).catch(() => {}); await shot('6-from-the-chat');
+  check('asked in the chat, the job is done and the chat says so', offered && /^Done/.test(told) && await page.evaluate(() => /Book the train/.test(document.querySelector('[data-part-id*=editor]')?.innerText ?? '')), `offered ${offered}; told: ${told.slice(0, 300)}`);
 } catch (e) { check('the run', false, `${String(e?.message ?? e).slice(0, 120)} | last: ${JSON.stringify(await page.evaluate(() => window.__done).catch(() => null))?.slice(0, 900)} | bar: ${await bar().catch(() => '')}`); await shot('failed').catch(() => {}); }
 await app.close().catch(() => {});
 process.exit(process.exitCode ?? 0);

@@ -131,6 +131,37 @@ Autopilot reads it like anything else.
   ordinary controls; the way to a mask without a hand is Select By Words.
 - `autopilot-hands-probe`: 13 of 13.
 
+**4. The jobs test (2026-12-26).** `autopilot-jobs-model-probe`: 19 everyday
+jobs, each judged by the app and not by what the model said. By the 4B
+model, on 4 processor cores:
+- First full run: 11 of 19 done, 8 of those known to be done. Of the eight
+  missed, run again after the fixes: rename and new folder done, six still
+  missed (a task with a date, bigger text, a tool off, next month's
+  calendar, closing a tab, the problem bank). Two of those six had a fault
+  mended after that run (a switch "set to off", which of two tabs can be
+  closed). All 19 have not been run again since.
+- 9 to 40 seconds a step there. Never run on his card or with his models.
+- What moved it most was the driver: the words models know (click,
+  right-click, drag), numbers that run down the page, where the cursor is,
+  a right answer accepted in the wrong place. An 8B model gave the same
+  sixteen single decisions as well as the 4B, and its reasons were right
+  where its answers were misplaced.
+- Mended in the app because a model was lost there: Tools and Extensions
+  lists what is off first; a new page puts the cursor in its title; the
+  Planner's column has New Task; Explorer's More Actions has New File and
+  New Folder; a tool's switch is named for the tool, not "Flashcards: on".
+- The map, at the end: 128 screens and 141 things they open, 12,737
+  controls, none missed and none without a name. 45 sets of controls share
+  a name and place, to be told apart only by their order ("0", "Swap",
+  "Select"): a list for the app, in `test-results/autopilot-map-probe`.
+
+**Left**
+- On his machine: his model on the 19 jobs (`npm run probes --
+  autopilot-jobs-model`), and how long a step takes.
+- The 45 shared names.
+- The image editor's canvases do not say what they show.
+- Autopilot works Parallx only. Windows' own file windows are out of reach.
+
 ## The test (in the cloud, app hidden, no graphics card)
 
 A 4B text model (Qwen3-4B, 2.5 GB) got the goal, a numbered list of what

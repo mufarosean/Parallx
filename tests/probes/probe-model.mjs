@@ -11,8 +11,9 @@ export async function installModel(page, reply, { name = 'Probe Model' } = {}) {
       id: 'probe', displayName: 'Probe', local: true,
       async listModels() { return [info]; }, async checkAvailability() { return { available: true }; }, async getModelInfo() { return info; },
       async *sendChatRequest(_id, messages, options, signal) {
-        const text = await window.__probeReply(messages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '') })), { format: options?.format ?? null });
-        if (!signal?.aborted) yield { content: text, done: false };
+        const given = await window.__probeReply(messages.map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '') })), { format: options?.format ?? null, temperature: options?.temperature ?? 0, tools: (options?.tools ?? []).map((t) => t.function?.name ?? t.name) });
+        const call = /^CALL (\S+) (.*)$/s.exec(given); // a reply that uses a tool: "CALL name {json}"
+        if (!signal?.aborted) yield call ? { content: '', done: false, toolCalls: [{ function: { name: call[1], arguments: JSON.parse(call[2]) } }] } : { content: given, done: false };
         yield { content: '', done: true };
       },
     });

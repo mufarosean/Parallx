@@ -35,9 +35,12 @@ async function look() {
   const words = (x) => (x ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
   const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || r.bottom < 1 || r.right < 1 || r.top > innerHeight - 1 || r.left > innerWidth - 1) return false; const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 2), y = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 2), top = document.elementFromPoint(x, y); return !!top && (e.contains(top) || top === e); };
   const say = (e) => { const s = e.closest('[data-px-surface]'); return `${s?.getAttribute('data-px-surface') ?? '(window)'} :: ${e.tagName.toLowerCase()}${e.getAttribute('role') ? `[${e.getAttribute('role')}]` : ''}${e.getAttribute('data-px-id') ? `#${e.getAttribute('data-px-id')}` : `.${String(e.className?.baseVal ?? e.className).split(' ')[0]}`} "${words(e.getAttribute('aria-label') || e.innerText)}"`; };
+  const said = globalThis[Symbol.for('parallx.drawings')]; const says = (e) => { for (let n = e; n; n = n.parentElement) if (said?.has(n)) return true; return false; }; // it says what it has drawn (api.ui.describeDrawing)
   const els = seen.items.map((i) => i.el), listed = new Set(els);
   const covered = (e) => listed.has(e) || els.some((x) => x.contains(e)) || els.some((x) => e.contains(x));
-  const modal = [...document.querySelectorAll('[aria-modal=true],[role=alertdialog]')].filter(shown).pop() ?? document.body;
+  // An open menu, then a dialog, is all there is to use.
+  const menu = [...document.querySelectorAll('[role=menu]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && m.querySelector('[role^=menuitem]')).pop();
+  const modal = menu ?? [...document.querySelectorAll('[aria-modal=true],[role=alertdialog]')].filter(shown).pop() ?? document.body;
   const missed = new Set(), stoodIn = new Set(); // aria-hidden: the app says another control does this; listed apart, so it cannot hide a fault
   const note = (e) => (e.closest('[aria-hidden=true]') ? stoodIn : missed).add(say(e));
   for (const e of modal.querySelectorAll('*')) {
@@ -50,7 +53,7 @@ async function look() {
   const twins = new Set(); const by = new Map();
   for (const i of seen.items) if (/^\d+ of \d+ with/.test(i.which ?? '')) { const k = `${i.place}: ${i.kind} "${i.name}"`; by.set(k, [...(by.get(k) ?? []), i]); }
   for (const [k, g] of by) if (!(command(g[0].el) && g.every((i) => command(i.el).split('.').pop().slice(0, 6) === command(g[0].el).split('.').pop().slice(0, 6)) && g[0].kind === 'button' && g.length === 2)) twins.add(`${k} ×${g.length}`);
-  return { ms, items: seen.items.length, chars: seen.text.length, missed: [...missed], stoodIn: [...stoodIn], nameless: seen.nameless.map(say), twins: [...twins], sealed: [...document.querySelectorAll('canvas,iframe')].filter((e) => shown(e) && e.getBoundingClientRect().width > 120 && !e.closest('[aria-hidden=true]')).map(say), text: seen.text };
+  return { ms, items: seen.items.length, chars: seen.text.length, missed: [...missed], stoodIn: [...stoodIn], nameless: seen.nameless.map(say), twins: [...twins], sealed: [...document.querySelectorAll('canvas,iframe')].filter((e) => shown(e) && e.getBoundingClientRect().width > 120 && !e.closest('[aria-hidden=true]') && !says(e)).map(say), text: seen.text };
 }
 
 async function walk() {

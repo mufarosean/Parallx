@@ -3122,6 +3122,12 @@ export interface ChatToolDefinition {
    * with `standard`, so a tool without it is hidden from such a model.
    */
   readonly profiles?: readonly ('readonly' | 'standard')[];
+  /**
+   * Sent to the model with every request, where others wait to be searched
+   * for when the list is long. For a tool the model would not think to look
+   * for; each one costs every request its size.
+   */
+  readonly alwaysLoad?: boolean;
 }
 
 /**
