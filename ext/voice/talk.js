@@ -83,7 +83,7 @@ export function createTalk(deps) {
       const t = turn; if (!t) return true; const n = t.sound.reduce((a, b) => a + b.length, 0), all = new Float32Array(n); let at = 0; for (const b of t.sound) { all.set(b, at); at += b.length; }
       return (await deps.turns(all)) > .5;
     },
-    holds: () => hangs(turn?.text ?? ''),
+    holds: () => hangs(turn?.hears.raw?.() ?? turn?.text ?? ''),
     onEnd(enough) {
       const t = turn; turn = null; if (!t) return; if (!enough) { t.hears.drop(); if (t.shown) deps.show(''); goOn(t); return; }
       void t.hears.end({ paused: true, within: 350 }).then(async (text) => {

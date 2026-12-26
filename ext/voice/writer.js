@@ -16,6 +16,15 @@ const plain = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, '');
 const wordsOf = (t) => t.split(/\s+/).filter(Boolean);
 const glue = (...parts) => parts.filter(Boolean).join(' ');
 
+/** Without the sounds people make while they think (um, uh, er; not ER), nor the commas around them. Those that mean something (mm-hmm, uh-huh, oh, ah) stay. */
+export function withoutUms(text) {
+  const UM = "(?:[Uu]+h*m+|[Uu]+h+|[Ee]+r+m*)(?![\\p{L}\\p{N}'’-])", at = "(?<![\\p{L}\\p{N}'’-])";
+  return String(text)
+    .replace(new RegExp(`(^|[.?!…]\\s+)(?:${UM}[,.…]*\\s*)+(\\p{L}?)`, 'gu'), (_, before, next) => before + next.toUpperCase()) // it began a sentence: the next word does
+    .replace(new RegExp(`,?\\s*${at}${UM}(?:,?\\s+${UM})*(?=\\s*[.?!…])`, 'gu'), '')
+    .replace(new RegExp(`,?\\s+${at}${UM}(?:,?\\s+${UM})*,?(?=\\s|$)`, 'gu'), '').trim();
+}
+
 /** How many of the live words `text` stands for: more than there are, when the last ones are still on their way. */
 export function covers(text, live) {
   const c = wordsOf(text).map(plain), l = live.map(plain), n = c.length; if (!n) return 0;
@@ -38,7 +47,7 @@ export function createWriter(live, listen) {
     let settled = '', done = 0, fixed = null; // settled: sentences no longer gone over, standing for the first `done` live words; fixed: { text, upto }, what came after them, gone over
     const s = live.begin(() => show());
     const text = () => { const tail = wordsOf(s.words()).slice(fixed?.upto ?? done), f = fixed?.text ?? ''; return glue(settled, tail.length && !/^(?!I\b)\p{Lu}/u.test(tail[0]) ? f.replace(/\.$/, '') : f, ...tail); }; // a full stop it put at a pause, and the next word goes on small: it was not the end
-    const show = () => { if (!over) onWords?.(text()); };
+    const show = () => { if (!over) onWords?.(withoutUms(text())); };
     const soundFrom = (at) => { while (chunks.length && base + chunks[0].length <= at) base += chunks.shift().length; const out = new Float32Array(total - base); let i = 0; for (const c of chunks) { out.set(c, i); i += c.length; } return out.subarray(at - base); };
 
     async function goOver(paused) {
@@ -62,12 +71,14 @@ export function createWriter(live, listen) {
         if (speech) { quiet = 0; fresh = true; } else quiet += block.length;
         if (fresh && quiet >= PAUSE && !busy) { fresh = false; void pass(true); } else if (fresh && total - Math.max(heardTo, from) > WHILE && !busy) void pass(false);
       },
-      words: text,
+      words: () => withoutUms(text()),
+      /** With the ums: someone who ends on one has more to say. */
+      raw: text,
       /** No more is coming (`paused`: it ended in silence). All of it, gone over; `within`: milliseconds it may take for that. */
       async end({ paused = false, within = Infinity } = {}) {
         await s.end({ paused });
         if (listen) { const all = (async () => { await busy; if (fresh) { fresh = false; await pass(true); } })(); await (Number.isFinite(within) ? Promise.race([all, new Promise((r) => setTimeout(r, within))]) : all); }
-        over = true; return text();
+        over = true; return withoutUms(text());
       },
       drop() { over = 'dropped'; s.drop(); },
     };
