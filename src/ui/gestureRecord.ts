@@ -36,10 +36,10 @@ export function installGestureRecord(win: Window & typeof globalThis = window): 
 /** Where a list ends: what listens on the list itself is about the list, so it is asked only for the list's own rows. */
 const LIST = '[role=tree],[role=list],[role=listbox],[role=tablist],[role=grid],[role=menu],ul,table';
 
-/** What `el` answers to, by itself or through the row or list it sits in. */
-export function gesturesOf(el: Element): IGestures {
+/** What `el` answers to, by itself or through the row or list it sits in; `own`: by itself alone (a button in a row is not the row). */
+export function gesturesOf(el: Element, own = false): IGestures {
   let menu = false, doubleClick = false, drag = false, lists = 0;
-  for (let n: Element | null = el, up = 0; n && n !== el.ownerDocument.body && up < 8 && lists < 2; n = n.parentElement, up++) {
+  for (let n: Element | null = el, up = 0; n && n !== el.ownerDocument.body && up < (own ? 1 : 8) && lists < 2; n = n.parentElement, up++) {
     menu ||= noted.contextmenu.has(n);
     doubleClick ||= noted.dblclick.has(n);
     drag ||= up < 2 && (noted.drag.has(n) || n.getAttribute('draggable') === 'true');

@@ -37,10 +37,10 @@ async function release(entry) {
   try { if (entry && entry.session && typeof entry.session.release === 'function') await entry.session.release(); } catch { /* gone */ }
 }
 
-async function run(model, inputs, data) {
+async function run(model, inputs, data, providers) {
   let entry = sessions.get(model);
   let loadMs = 0;
-  if (!entry) { entry = await open(model, ['webgpu', 'cpu'], data); sessions.set(model, entry); loadMs = entry.loadMs; }
+  if (!entry) { entry = await open(model, providers, data); sessions.set(model, entry); loadMs = entry.loadMs; }
   const feeds = () => {
     const f = {};
     for (const [name, v] of Object.entries(inputs)) f[name] = new ort.Tensor(v.type || 'float32', v.data, v.dims);
@@ -76,7 +76,7 @@ parentPort.on('message', async (msg) => {
       return;
     }
     if (msg.op === 'run') {
-      const r = await run(msg.model, msg.inputs, msg.data);
+      const r = await run(msg.model, msg.inputs, msg.data, msg.onProcessor ? ['cpu'] : ['webgpu', 'cpu']);
       parentPort.postMessage({ id, ok: true, ...r });
       return;
     }

@@ -78,7 +78,7 @@ Licences are not checked for any of them; that is the first step of each.
 
 - [Build plan for the three (proposed 2026-11-12)](master-list/build-plan-for-the-three.md)
 - [Read Anything: a better local reader for scans and photos of pages](master-list/read-anything.md)
-- [Voice, both ways, local (after the surfaces are polished)](master-list/voice-both-ways-local.md)
+- [Voice, both ways, local (dictation built 2026-12-26; speaking and conversation next)](master-list/voice-both-ways-local.md)
 - [Predict From This Table](master-list/predict-from-this-table.md)
 - [Generative edits in the Image Editor](master-list/generative-edits-in-the-image-editor.md)
 

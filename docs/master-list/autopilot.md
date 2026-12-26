@@ -100,6 +100,26 @@ How it is worked (Claude's):
   photos in Practice were all named by their date; tabs of one name now
   say what tells them apart.
 
+**3. A whole job (2026-12-26).** From the chat (its `autopilot_run` tool) or
+Autopilot: Do a Job…, with the chat's own model.
+- `pilot.js`: look, choose one thing, do it, look again. Each step is a
+  fresh question holding the job, what was done and what came of it, and
+  the screen now. "Done" is checked against the screen by a second
+  question. A run keeps where it was lost.
+- `caution.js` decides what is asked about first (delete, send, pay, allow,
+  download and their like), never the model; it never types a password or
+  closes the window.
+- `stage.js`: a soft light at the window's edges, a pointer, and a bar
+  saying what it does, with Take Over and Stop. Each button runs a command,
+  so a spoken word can be the same press. A press or key of his own takes
+  over; Escape stops.
+- The look rests on two agent browsers whose changes could be read (a glow
+  that never blocks a press, still when less motion is asked for, Take
+  Over and Stop on a pill) and Claude in Chrome's page on what it always
+  confirms. OpenAI's and Google's pages could not be reached. No mock-up
+  was shown first: he had given his go to work straight through.
+- `autopilot-run-probe`: 8 of 8, with a scripted model.
+
 ## The test (in the cloud, app hidden, no graphics card)
 
 A 4B text model (Qwen3-4B, 2.5 GB) got the goal, a numbered list of what

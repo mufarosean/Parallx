@@ -27,10 +27,10 @@ export function launchEnv(appRoot) {
  * workbench is up. Software WebGL, because a container has no GPU. The
  * hidden copy never reaches the Ollama the real app uses.
  */
-export async function launchApp(appRoot) {
+export async function launchApp(appRoot, { model = false, args = [], env = {} } = {}) { // model: let the app reach this computer's own Ollama (a probe that needs a real model)
   const errors = [];
-  const app = await electron.launch({ args: ['.', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'], cwd: PROJECT_ROOT, env: launchEnv(appRoot) });
-  await app.context().route(/^https?:\/\/(localhost|127\.0\.0\.1):11434\//, (route) => route.abort('connectionrefused'));
+  const app = await electron.launch({ args: ['.', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', ...args], cwd: PROJECT_ROOT, env: { ...launchEnv(appRoot), ...env } });
+  if (!model) await app.context().route(/^https?:\/\/(localhost|127\.0\.0\.1):11434\//, (route) => route.abort('connectionrefused'));
   const page = await app.firstWindow();
   page.on('pageerror', (e) => errors.push(`pageerror: ${String(e).slice(0, 400)}`));
   // The refused Ollama route above shows as a resource error; it is not one.

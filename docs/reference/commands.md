@@ -19,8 +19,14 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `ai-settings.open` | Parallx: Open AI Settings | ai-settings |  |  |  |
 | `memory.openDurable` | Parallx: Open Durable Memory | ai-settings |  |  |  |
 | `memory.openTodayLog` | Parallx: Open Today's Memory Log | ai-settings |  |  |  |
-| `autopilot.act` | Autopilot: Do One Thing | autopilot |  |  |  |
-| `autopilot.readScreen` | Autopilot: Read The Screen | autopilot |  |  |  |
+| `autopilot.act` | Autopilot: Do One Thing (for checks) | autopilot |  |  |  |
+| `autopilot.doJob` | Autopilot: Do a Job… | autopilot |  |  |  |
+| `autopilot.handBack` | Autopilot: Hand Back | autopilot |  |  |  |
+| `autopilot.no` | Autopilot: Answer No | autopilot |  |  |  |
+| `autopilot.readScreen` | Autopilot: Read The Screen (for checks) | autopilot |  |  |  |
+| `autopilot.stop` | Autopilot: Stop | autopilot |  |  |  |
+| `autopilot.takeOver` | Autopilot: Take Over | autopilot |  |  |  |
+| `autopilot.yes` | Autopilot: Answer Yes | autopilot |  |  |  |
 | `browser.back` | Back | browser | Browser |  |  |
 | `browser.bookmark` | Bookmark This Page | browser | Browser |  |  |
 | `browser.clearAgentData` | Clear Assistant Browser Data | browser | Browser |  |  |
@@ -408,6 +414,8 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `terminal.restart` | Terminal: Restart Shell | terminal |  |  |  |
 | `theme-editor.open` | Parallx: Appearance | theme-editor |  |  |  |
 | `tools.showInstalled` | Tools: Show Tools and Extensions | tool-gallery |  |  |  |
+| `voice.dictate` | Voice: Speak to the Chat | voice |  |  |  |
+| `voice.setUp` | Voice: Set Up Listening… | voice |  |  |  |
 | `worksheet.addTag` | Worksheets: Add Tag to Problem | worksheet |  |  |  |
 | `worksheet.askAboutSelection` | Worksheets: Ask About the Selected Cells | worksheet |  |  |  |
 | `worksheet.bank` | Worksheets: Open Problem Bank | worksheet |  |  |  |

@@ -174,6 +174,12 @@ export function installSheetAccess(
       el.setAttribute('aria-label', String(el.className).includes('trigger') ? `${label} options` : label);
       if (!el.hasAttribute('data-state')) el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
     }
+    // A row the engine only ever expected a pointer on (the name box's "Manager named"): its words are its name.
+    for (const el of Array.from(scope.querySelectorAll<HTMLElement>('div.univer-cursor-pointer:not([role]):not([tabindex])'))) {
+      if (el.dataset.pxPressable || el.closest('button, [role], .univer-toolbar-selector-root') || el.querySelector('button, input, [tabindex]') || !el.textContent?.trim()) continue;
+      el.dataset.pxPressable = '1'; el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
+    }
     // A clickable icon the engine draws as a span or div (the formula bar's fx, its expand arrow): a named button.
     for (const el of Array.from(scope.querySelectorAll<HTMLElement>('span[class*="univer-cursor-pointer"], div[class*="univer-cursor-pointer"]'))) {
       const host = el.parentElement?.closest('button, a, [role="button"], [role="tab"], [role="menuitem"], [role="option"]');

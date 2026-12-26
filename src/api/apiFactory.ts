@@ -63,7 +63,7 @@ import { createWorkApi, type WorkApi } from './bridges/workBridge.js';
 import { createFileActionsApi, type FileActionsApi } from './bridges/fileActionsBridge.js';
 import { shownChatApi, type ShownChatApi } from '../services/shownChat.js';
 import { createCanvasDatabasesApi } from './bridges/canvasDatabasesBridge.js';
-import { registerContributedSlashCommand, registerContributedSkill, registerChatDropHandler, type ChatDropResult } from '../services/chatContributions.js'; import { registerAnswerForm, type AnswerForm } from '../ui/answerForms.js'; import { callToolAsApp } from '../services/appConnections.js';
+import { registerContributedSlashCommand, registerContributedSkill, registerChatDropHandler, registerChatInputAction, currentChatInput, type ChatDropResult, type ChatInputBox, type ChatInputActionLook, type ContributedChatInputAction } from '../services/chatContributions.js'; import { registerAnswerForm, type AnswerForm } from '../ui/answerForms.js'; import { callToolAsApp } from '../services/appConnections.js';
 import { parseSkillFrontmatter } from '../services/skillLoaderService.js';
 import { ILinkResolverService, type LinkCheck, type LinkCheckOptions, type LinkContract, type LinkMetadata } from '../links/linkResolverService.js';
 import type { ParsedLink } from '../links/parallxUri.js';
@@ -321,7 +321,7 @@ export interface ParallxApiObject {
      * attach, `resolve` says what to attach (`paths`) or what to tell the user.
      */
     registerDropHandler(handler: { mimeType: string; resolve(data: string): ChatDropResult | undefined | Promise<ChatDropResult | undefined> }): IDisposable;
-    /** A form an answer can take (a fence the model writes, drawn instead of code); ui/answerForms.ts. */
+    registerInputAction(action: Omit<ContributedChatInputAction, 'ownerToolId'>): IDisposable & { update(look: ChatInputActionLook): void }; currentInput(): ChatInputBox | undefined; // a button beside Send, and the chat box used last
     registerAnswerForm(form: Omit<AnswerForm, 'ownerToolId'>): IDisposable;
     /** Use another tool (its chat tool name), with the person's permission: resolves { content, data } or rejects with why not. */
     invokeTool(name: string, args?: Record<string, unknown>): Promise<{ content: string; data?: unknown }>;
@@ -409,7 +409,7 @@ export function createToolApi(
 ): { api: ParallxApiObject; dispose: () => void } {
   const toolId = toolDescription.manifest.id;
   const subscriptions: IDisposable[] = [];
-  const keep = (d: IDisposable): IDisposable => { subscriptions.push(d); return d; };
+  const keep = <T extends IDisposable>(d: T): T => { subscriptions.push(d); return d; };
   // An extension the main process unpacked (a .plx or a reviewed draft): the workbench registers it.
   const registerInstalled = async (result: { error?: string | null; toolId?: string; toolPath?: string; manifest?: unknown }): Promise<{ toolId: string } | { error: string }> => {
     if (result?.error || !result?.toolId) return { error: result?.error || 'The extension could not be installed.' };
@@ -995,11 +995,11 @@ export function createToolApi(
       ? Object.freeze({
           createChatParticipant: (id: string, handler: any) => chatBridge.createChatParticipant(id, handler),
           registerTool: (name: string, tool: any) => chatBridge.registerTool(name, tool),
-          // A slash command or a skill this tool brings to the chat while it
-          // runs; deactivation removes them (subscriptions).
+          // What this tool brings to the chat while it runs; deactivation removes it (subscriptions).
           registerSlashCommand: (cmd: { name: string; description: string; promptTemplate: string }) => keep(registerContributedSlashCommand({ ...cmd, ownerToolId: toolId })),
           registerSkill: (content: string) => keep(registerContributedSkill(String(parseSkillFrontmatter(String(content ?? ''))?.frontmatter?.name ?? ''), { content: String(content), ownerToolId: toolId })),
           registerAnswerForm: (form: Omit<AnswerForm, 'ownerToolId'>) => keep(registerAnswerForm({ ...form, ownerToolId: toolId })),
+          registerInputAction: (action: Omit<ContributedChatInputAction, 'ownerToolId'>) => keep(registerChatInputAction({ ...action, ownerToolId: toolId })), currentInput: () => currentChatInput(),
           registerDropHandler: (handler: { mimeType: string; resolve(data: string): ChatDropResult | undefined | Promise<ChatDropResult | undefined> }) =>
             keep(registerChatDropHandler({ mimeType: handler?.mimeType, resolve: (data: string) => handler.resolve(data), ownerToolId: toolId })),
           // Another tool, used with the person's permission (services/appConnections; chat asks them).

@@ -20,11 +20,21 @@ const PARTS = [['titlebar', 'Title bar'], ['statusbar', 'Status bar'], ['sidebar
 const words = (t) => String(t ?? '').replace(/[\u200b\ufeff]/g, '').replace(/\s+/g, ' ').trim();
 const cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 
+/** Its own words: not the letters drawn in an icon, nor what a button inside it says, nor what is hidden. */
+function ownWords(el, win, inside = false) {
+  let t = '';
+  for (const c of el.childNodes) {
+    if (c.nodeType === 3) t += c.data;
+    else if (c.nodeType === 1 && !c.matches('svg,canvas,style,script,[aria-hidden=true],[hidden]') && !(c.matches(CONTROL) && !c.matches('[tabindex="0"]:not([role]):not(button):not(input)'))) { const cs = win.getComputedStyle(c); if (cs.display !== 'none' && cs.visibility !== 'hidden') { const w = ownWords(c, win, true); t += cs.display === 'inline' ? w : ` ${w} `; } }
+  }
+  return inside ? t : words(t);
+}
+
 /** What a screen reader would call it. */
 export function nameOf(el) {
   const doc = el.ownerDocument;
   const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => doc.getElementById(id)?.textContent).join(' ');
-  const own = el.matches(FIELD) ? '' : (el.innerText ?? el.textContent);
+  const own = el.matches(FIELD) ? '' : ownWords(el, doc.defaultView) || (el.innerText ?? el.textContent);
   return cut(words(el.getAttribute('aria-label')) || words(by) || words(el.labels?.[0]?.textContent) || words(own) || words(el.getAttribute('placeholder')) || words(el.getAttribute('data-placeholder')) || words(el.getAttribute('aria-placeholder')) || words(el.getAttribute('title')) || words(el.querySelector?.('img[alt]')?.getAttribute('alt')), 80);
 }
 
@@ -71,7 +81,8 @@ function stateOf(el, doc) {
 /** What can be done with it, in the words the model answers with. */
 function doesOf(el, kind, gestures) {
   if (el.disabled || el.getAttribute('aria-disabled') === 'true') return [];
-  const g = gestures ? gestures(el) : { menu: false, doubleClick: false, drag: false };
+  const part = /^(row|tab|option|cell|item|link)$/.test(kind); // a button in a row does not do what the row does
+  const g = gestures ? gestures(el, !part) : { menu: false, doubleClick: false, drag: false };
   const out = kind.endsWith('field') ? ['type'] : kind === 'slider' || kind === 'number' || kind === 'divider' ? ['set'] : ['press'];
   if (g.doubleClick && !kind.endsWith('field')) out.push('open');
   if (g.menu) out.push('menu');
@@ -86,6 +97,7 @@ function placeOf(el) {
   const part = el.closest('[data-part-id]')?.getAttribute('data-part-id') ?? '';
   return PARTS.find(([k]) => part.toLowerCase().includes(k))?.[1] ?? 'Window';
 }
+const more = (item) => item.does.filter((d) => d !== 'press' && d !== 'type').join(', ');
 const nameOfDialog = (d) => { const n = words(d.getAttribute('aria-label')) || words((d.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => d.ownerDocument.getElementById(i)?.textContent).join(' ')); return n ? `: ${cut(n, 60)}` : ''; };
 
 /** The areas that hold more than they show, and which way the rest is. */
@@ -117,9 +129,9 @@ export function readScreen(doc, opts = {}) {
   const items = [], nameless = [], lines = new Map(); let texts = 0;
   const say = (place, line) => { if (!lines.has(place)) lines.set(place, []); lines.get(place).push(line); };
   const visit = (el) => {
-    if (el.matches('script,style,template,noscript,[hidden],[aria-hidden=true]')) return;
+    if (el.matches('script,style,template,noscript,[hidden],[aria-hidden=true],[data-autopilot]')) return;
     // A plain box that only takes the focus (a PDF page's text) is its words, not a control.
-    const plain = !el.hasAttribute('role') && /^(DIV|SPAN|SECTION|MAIN|ARTICLE|P)$/.test(el.tagName) && !el.isContentEditable && !el.hasAttribute('aria-label') && !opts.gestures?.(el).menu && doc.defaultView.getComputedStyle(el).cursor !== 'pointer';
+    const plain = !el.hasAttribute('role') && /^(DIV|SPAN|SECTION|MAIN|ARTICLE|P)$/.test(el.tagName) && !el.isContentEditable && !el.hasAttribute('aria-label') && (!opts.gestures?.(el).menu || !nameOf(el)) && doc.defaultView.getComputedStyle(el).cursor !== 'pointer';
     if (el.matches(CONTROL) && !el.matches(HOLDER) && !plain && shown(el)) {
       const at = pressPoint(el), inner = el.matches(FIELD) ? null : el.querySelector(CONTROL);
       if (at) {
@@ -127,7 +139,7 @@ export function readScreen(doc, opts = {}) {
         if (!name && kind !== 'text field') nameless.push(el);
         const item = { n: items.length + 1, el, at, kind, name, place, state: stateOf(el, doc), does: doesOf(el, kind, opts.gestures) };
         items.push(item);
-        say(place, `[${item.n}] ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}${item.does.filter((d) => d !== 'press' && d !== 'type').length ? ` {${item.does.join(', ')}}` : ''}`);
+        say(place, `[${item.n}] ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}${more(item) ? ` {${more(item)}}` : ''}`);
       }
       if (!inner) return;
       for (const c of el.children) if (c.matches(CONTROL) || c.querySelector(CONTROL)) visit(c);

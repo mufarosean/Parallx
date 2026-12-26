@@ -125,3 +125,53 @@ export function getChatDropHandlers(types?: readonly string[]): readonly Contrib
   const wanted = new Set(types.map((t) => t.toLowerCase()));
   return _dropHandlers.filter((h) => wanted.has(h.mimeType));
 }
+
+// ── Input actions: buttons a tool puts beside Send ──
+
+/** The chat box, as an input action's command works on it. */
+export interface ChatInputBox {
+  getText(): string;
+  /** Replaces what the box holds, the caret at the end. */
+  setText(text: string): void;
+  /** Sends what the box holds, as Enter does. */
+  send(): void;
+}
+
+export interface ChatInputActionLook {
+  /** A registry icon id. */
+  readonly icon: string;
+  readonly title: string;
+  /** Shown as pressed: it is doing its work now. */
+  readonly active?: boolean;
+  /** 0 to 1, while active: how loud it hears, how far it is. Drawn as a ring; changing it alone does not redraw the button. */
+  readonly level?: number;
+}
+
+export interface ContributedChatInputAction extends ChatInputActionLook {
+  readonly id: string;
+  readonly ownerToolId: string;
+  /** The command the button runs; it finds the box it was pressed in with `currentChatInput`. */
+  readonly command: string;
+}
+
+const _inputActions: { action: ContributedChatInputAction; look: ChatInputActionLook }[] = [];
+const _boxes: ChatInputBox[] = [];
+
+/** The returned `update` changes how the button looks, wherever it shows. */
+export function registerChatInputAction(action: ContributedChatInputAction): IDisposable & { update(look: ChatInputActionLook): void } {
+  if (!action || !/^[a-z][\w.-]{0,40}$/i.test(String(action.id)) || !action.icon || !action.title || !action.command) throw new Error('[api.chat] An input action needs an id, an icon, a title and the command it runs.');
+  const entry = { action, look: { icon: action.icon, title: action.title, active: action.active } as ChatInputActionLook };
+  _inputActions.push(entry); _onDidChange.fire();
+  return {
+    update: (look) => { entry.look = { ...look }; if (_inputActions.includes(entry)) _onDidChange.fire(); },
+    dispose: () => { const i = _inputActions.indexOf(entry); if (i >= 0) { _inputActions.splice(i, 1); _onDidChange.fire(); } },
+  };
+}
+export function getChatInputActions(): readonly { readonly action: ContributedChatInputAction; readonly look: ChatInputActionLook }[] { return _inputActions; }
+
+/** A chat box says it is here; the one used last answers `currentChatInput`. */
+export function offerChatInput(box: ChatInputBox): IDisposable & { used(): void } {
+  _boxes.push(box);
+  return { used: () => { const i = _boxes.indexOf(box); if (i >= 0) { _boxes.splice(i, 1); _boxes.push(box); } }, dispose: () => { const i = _boxes.indexOf(box); if (i >= 0) _boxes.splice(i, 1); } };
+}
+export function currentChatInput(): ChatInputBox | undefined { return _boxes[_boxes.length - 1]; }

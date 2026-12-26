@@ -11,7 +11,14 @@
 
 import { pressPoint } from './reader.js';
 
-const invoke = (channel, ...args) => window.parallxElectron.optionalBridges.invoke(channel, ...args);
+const listeners = new Set();
+/** Told of each press and key Autopilot makes, just before it is made: anything else is the person. */
+export function onOwnInput(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+const invoke = (channel, a, ...rest) => {
+  const e = channel === 'input:press' || channel === 'input:drag' ? { at: a } : channel === 'input:key' ? { key: a } : null;
+  if (e) for (const fn of listeners) { fn(e); if (rest[0]?.double) fn(e); }
+  return window.parallxElectron.optionalBridges.invoke(channel, a, ...rest);
+};
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const no = (why) => ({ ok: false, why });
 

@@ -176,7 +176,7 @@ function setupModelBridge(ipcMain, opts) {
     }
     if (!Object.keys(clean).length) return { ok: false, error: 'There is nothing to run the model on.' };
     if (total > MAX_INPUT_BYTES) return { ok: false, error: 'The input is too large.' };
-    const r = await call({ op: 'run', model: fileFor(sha), data, inputs: clean });
+    const r = await call({ op: 'run', model: fileFor(sha), data, inputs: clean, onProcessor: !!(opts && opts.onProcessor) }); // opts.onProcessor: leave the graphics card to the chat model
     rest();
     return r;
   });

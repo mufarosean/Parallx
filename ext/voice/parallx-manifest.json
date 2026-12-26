@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 1,
+  "id": "parallx.voice",
+  "name": "Voice",
+  "version": "0.1.0",
+  "publisher": "parallx",
+  "description": "Speak instead of typing: what you say is written in the chat. It listens on this computer only.",
+  "main": "main.js",
+  "activationEvents": [
+    "*"
+  ],
+  "engines": {
+    "parallx": "^0.1.0"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "id": "voice.dictate",
+        "title": "Voice: Speak to the Chat"
+      },
+      {
+        "id": "voice.setUp",
+        "title": "Voice: Set Up Listening…"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "voice.dictate",
+        "key": "Ctrl+Shift+Space"
+      }
+    ]
+  }
+}

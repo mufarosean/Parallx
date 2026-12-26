@@ -916,9 +916,9 @@ export namespace ui {
    * What an element answers to beyond a click: whether a right click opens a
    * menu, whether a double click does something, whether it can be dragged.
    * For a tool that works the app on a person's behalf, which cannot find out
-   * by trying.
+   * by trying. `own` leaves out what the row or list around it answers to.
    */
-  export function gesturesOf(element: Element): { readonly menu: boolean; readonly doubleClick: boolean; readonly drag: boolean };
+  export function gesturesOf(element: Element, own?: boolean): { readonly menu: boolean; readonly doubleClick: boolean; readonly drag: boolean };
 
   /**
    * A modal dialog keeps Tab inside it: past its last control focus goes round
@@ -3259,6 +3259,15 @@ export namespace chat {
   export function registerDropHandler(handler: ChatDropHandler): IDisposable;
 
   /**
+   * A button beside Send, on every chat box, while the tool runs (a
+   * microphone that writes what you say). `update` on what it returns
+   * changes its icon, title and pressed look.
+   */
+  export function registerInputAction(action: ChatInputAction): IDisposable & { update(look: ChatInputActionLook): void };
+  /** The chat box used last, for a command that works on it; undefined when no chat is open. */
+  export function currentInput(): ChatInputBox | undefined;
+
+  /**
    * A form an AI answer can take while the tool runs. A fence the model
    * writes in this form's name (```name) draws through `render` instead of
    * as code, and the model is taught it through `hint`. Disposed (or the
@@ -3275,6 +3284,28 @@ export namespace chat {
    * `data`; rejects with the reason when the tool is off or not allowed.
    */
   export function invokeTool(name: string, args?: Record<string, unknown>): Promise<{ content: string; data?: unknown }>;
+}
+
+/** The chat box, as an input action works on it. */
+export interface ChatInputBox {
+  getText(): string;
+  /** Replaces what the box holds, the caret at the end. */
+  setText(text: string): void;
+  /** Sends what the box holds, as Enter does. */
+  send(): void;
+}
+export interface ChatInputActionLook {
+  /** A registry icon id. */
+  readonly icon: string;
+  readonly title: string;
+  readonly active?: boolean;
+  /** 0 to 1, while active: how loud it hears, how far it is. Drawn as a ring. */
+  readonly level?: number;
+}
+export interface ChatInputAction extends ChatInputActionLook {
+  readonly id: string;
+  /** The command it runs, which finds the box it was pressed in with `chat.currentInput()`. */
+  readonly command: string;
 }
 
 /** What an answer form gets to draw with. */

@@ -1,0 +1,3 @@
+/* The buttons running tools put beside Send. Doing its work, one is lit, with a ring as wide as what it hears. */
+.parallx-chat-input-actions { display: flex; align-items: center; gap: 2px; }
+.parallx-chat-input-toolbar .parallx-chat-input-actions button[aria-pressed="true"] { color: var(--px-accent-text); background: var(--px-accent-soft); box-shadow: 0 0 0 calc(1px + var(--action-level, 0) * 5px) var(--px-accent-soft); border-radius: var(--px-radius-full); transition: box-shadow var(--px-dur-fast) var(--px-ease); }

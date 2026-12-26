@@ -22,6 +22,7 @@ import { chatIcons } from '../chatIcons.js';
 import { ChatContextAttachments } from './chatContextAttachments.js';
 import type { IAttachmentServices, IWorkspaceFileEntry } from '../chatTypes.js';
 import type { IChatAttachment, IChatSelectionAttachment, IChatCanvasBlockAttachment, IContextPill } from '../../../services/chatTypes.js';
+import { mountInputActions } from './chatInputActions.js';
 import { ChatContextPills } from './chatContextPills.js';
 import { ChatMentionAutocomplete } from './chatMentionAutocomplete.js';
 import { getChatDropHandlers } from '../../../services/chatContributions.js';
@@ -159,14 +160,13 @@ export class ChatInputPart extends Disposable {
       this._onDidRequestOpenToolSettings.fire();
     }));
 
-    // Spacer
     const spacer = $('div.parallx-chat-input-toolbar-spacer');
     this._toolbar.appendChild(spacer);
 
     // Pre-send context visibility and exclusions live in a toolbar menu.
     this._contextPills = this._register(new ChatContextPills(this._toolbar));
 
-    // Submit button (icon-only: ↑ arrow, VS Code style)
+    this._register(mountInputActions(this._toolbar, this._textarea, { getText: () => this._textarea.value, setText: (t) => this.stageValue(t), send: () => this._submit() })); // a running tool's buttons
     this._submitBtn = iconButton('parallx-chat-input-submit', chatIcons.send, 'Send message (Enter)', 'Send message', 'chat.send');
     this._toolbar.appendChild(this._submitBtn);
 

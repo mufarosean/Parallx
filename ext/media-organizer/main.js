@@ -30701,7 +30701,7 @@ async function moPracticeThumb(img, photoId, api) {
     if (display) setThumbImgSrc(img, display, {});
     // Which photo: a row of pictures all named by their date cannot be told apart by ear.
     const tile = img.closest('[role=button]'), name = String(display || '').split(/[\\/]/).pop().replace(/\.\w+$/, '');
-    if (tile && name) tile.setAttribute('aria-label', `Open ${name}, ${tile.textContent}`);
+    if (tile?.textContent && name) tile.setAttribute('aria-label', `Open ${name}, ${tile.textContent}`);
   } catch { /* leave the placeholder */ }
 }
 
@@ -31152,7 +31152,7 @@ function renderPracticePlayer(container, api, sessionId) {
   function renderCounter() { counter.textContent = (state.idx + 1) + ' / ' + state.draws.length; }
   function markStrip() {
     [...strip.children].forEach((c, i) => {
-      c.classList.toggle('is-current', i === state.idx);
+      c.classList.toggle('is-current', i === state.idx); c.setAttribute('aria-current', String(i === state.idx));
       c.classList.toggle('is-done', i !== state.idx && state.draws[i] && state.draws[i].outcome !== 'pending');
     });
   }
@@ -31164,6 +31164,8 @@ function renderPracticePlayer(container, api, sessionId) {
       it.appendChild(t);
       void moPracticeThumb(t, d.photo_id, api);
       it.addEventListener('click', (e) => { e.stopPropagation(); void goTo(i); });
+      it.setAttribute('role', 'button'); it.tabIndex = 0; it.setAttribute('aria-label', `Picture ${i + 1} of ${state.draws.length}`);
+      it.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); void goTo(i); } });
       strip.appendChild(it);
     });
   }

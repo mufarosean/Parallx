@@ -4,6 +4,23 @@
 feel like I need to improve the surfaces a bit more, make the app feel
 more polished before going to voice."
 
+**Dictation is built (2026-12-26),** on his go ("automatically work through
+all parts of this including dictation until we are done"). An extension,
+`ext/voice`, off until turned on.
+- A microphone beside Send, and Ctrl+Shift+Space. The words appear as they
+  are said and wait in the box to be read before they are sent; Escape puts
+  back what was there. The button's ring moves with the voice.
+- Parakeet TDT 0.6B v3 (CC BY 4.0) through the app's own model runner, on
+  the processor; 660 MB, fetched once when he says so. Nothing is sent
+  anywhere.
+- The chat's part is generic: `api.chat.registerInputAction` (a button
+  beside Send that runs a command) and `api.chat.currentInput`.
+- Proved in the cloud: a 13 s recording written word for word in 0.65 s on
+  4 processor cores, outside the app. Inside it, played into the
+  microphone, the first words came after 4 s and the last 3 s after the
+  end, on the same machine. `voice-dictate-probe` 7 of 7.
+- Not known: his microphone, his voice, the delay on his machine.
+
 **What it is.** Qwen3-ASR (0.6B and 1.7B): speech recognition plus
 forced alignment (word timestamps). Qwen3-TTS and Breeze TTS 2: voice
 design from a plain description, cloning from a short sample, streaming.

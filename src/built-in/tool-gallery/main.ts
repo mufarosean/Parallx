@@ -343,27 +343,14 @@ function renderToolSidebar(container: HTMLElement, api: ParallxApi, nav: ToolGal
       return;
     }
 
-    // Group by enabled/disabled when in "installed" mode
+    // In two groups, what is off first: turning a tool on is what the page is opened for,
+    // and below a screenful of tools already on nobody found them.
     if (currentFilter === 'installed' && !searchText) {
-      const enabled = tools.filter(t => api.tools.isEnabled(t.id));
-      const disabled = tools.filter(t => !api.tools.isEnabled(t.id));
-
-      if (enabled.length > 0) {
-        list.appendChild(createGroupHeader('On', enabled.length, 'enabled'));
-        if (!collapsedGroups.has('enabled')) {
-          for (const tool of enabled) {
-            list.appendChild(createToolRow(tool));
-          }
-        }
-      }
-
-      if (disabled.length > 0) {
-        list.appendChild(createGroupHeader('Off', disabled.length, 'disabled'));
-        if (!collapsedGroups.has('disabled')) {
-          for (const tool of disabled) {
-            list.appendChild(createToolRow(tool));
-          }
-        }
+      for (const [label, key, on] of [['Off', 'disabled', false], ['On', 'enabled', true]] as const) {
+        const group = tools.filter((t) => api.tools.isEnabled(t.id) === on);
+        if (!group.length) continue;
+        list.appendChild(createGroupHeader(label, group.length, key));
+        if (!collapsedGroups.has(key)) for (const tool of group) list.appendChild(createToolRow(tool));
       }
     } else {
       // Flat list for filtered views

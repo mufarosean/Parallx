@@ -28,7 +28,7 @@ describe('readScreen', () => {
   it('says what a thing can do beyond a press', () => {
     const s = read('<div role="treeitem">Page</div>', { gestures: () => ({ menu: true, doubleClick: true, drag: true }) });
     expect(s.items[0].does).toEqual(['press', 'open', 'menu', 'move']);
-    expect(s.text).toContain('{press, open, menu, move}');
+    expect(s.text).toContain('{open, menu, move}');
   });
   it('offers nothing on a control that is not available, and says so', () => {
     const s = read('<button disabled>Save</button>');
@@ -42,6 +42,11 @@ describe('readScreen', () => {
   });
   it('never shows a password', () => {
     expect(read('<input type="password" aria-label="Key" value="sk-secret">').text).not.toContain('sk-secret');
+  });
+  it('takes a control\'s own words, not its icon\'s letters nor the button inside it', () => {
+    const s = read('<div role="tab"><svg><text>MD</text></svg><span>alpha</span><span>.md</span><button aria-label="Close">×</button></div>');
+    expect(s.items[0].name).toBe('alpha.md');
+    expect(s.items[1].name).toBe('Close');
   });
   it('reports a control nothing names', () => {
     expect(read('<button><svg></svg></button>').nameless).toHaveLength(1);

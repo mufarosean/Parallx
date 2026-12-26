@@ -27,6 +27,7 @@ const EXEMPT_FILES = new Set([
   'defaults/SOUL.md',               // Default prompt file
   'defaults/TOOLS.md',              // Default prompt file
   'input/chatInput.css',            // Stylesheet
+  'input/chatInputActions.css',            // Stylesheet
   'widgets/chatWidget.css',         // Stylesheet
   'widgets/chatView.css',           // Stylesheet
   'widgets/chatTokenStatusBar.css', // Stylesheet
@@ -68,6 +69,7 @@ const FOLDER_RULES: Record<string, string[]> = {
   // ── input/ — chat input components ──────────────────────────────────────
   'input/chatContextAttachments.ts': ['chatIcons'],
   'input/chatContextPills.ts':       ['chatIcons'],
+  'input/chatInputActions.ts':       [],
   'input/chatInputPart.ts':          ['chatIcons', 'input/'],
   'input/chatMentionAutocomplete.ts': ['chatIcons'],
   'input/chatRequestParser.ts':      [],
