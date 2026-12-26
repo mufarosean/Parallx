@@ -142,14 +142,13 @@ export class PlannerTaskPopover {
     pop.appendChild(body);
 
     // Footer
-    const foot = el('div', 'planner-popover__foot');
+    const foot = el('div', 'planner-popover__foot px-btn-row px-btn-row--fill');
     if (task) {
       createButton(foot, {
         id: 'planner.task.delete', label: 'Delete', kind: 'danger',
         onClick: () => { void this._pane._data.removeTask(task.id).then(close); },
       });
     }
-    foot.appendChild(el('span', 'planner-popover__spacer'));
     createButton(foot, { id: 'planner.task.cancel', label: 'Cancel', kind: 'secondary', onClick: () => close() });
     const doSave = async () => {
       const name = title.value.trim();

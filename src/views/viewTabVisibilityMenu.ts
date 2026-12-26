@@ -12,15 +12,13 @@ export interface IViewTabVisibilityHost {
 }
 
 export function showTabVisibilityMenu(host: IViewTabVisibilityHost, x: number, y: number): void {
-  // Build items: one row per registered view with a checkmark for visible ones
+  // Build items: one row per registered view the visible ones on
   const items: IContextMenuItem[] = host.tabOrder.map(viewId => {
     const isVisible = !host.isHidden(viewId);
     return {
       id: viewId,
       label: host.nameOf(viewId),
-      renderIcon: isVisible
-        ? (container: HTMLElement) => { container.textContent = '✓'; container.style.width = '16px'; }
-        : (container: HTMLElement) => { container.style.width = '16px'; },
+      checked: isVisible,
     };
   });
 

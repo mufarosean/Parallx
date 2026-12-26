@@ -1,7 +1,12 @@
 /* ── SegmentedControl ── */
 
+/* Every part is as wide as the longest one, so a switch reads as one thing and
+   the marked part does not change size as it moves. */
 .ui-segmented-control {
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  max-width: 100%;
   box-sizing: border-box;
   border-radius: var(--px-radius-md);
   overflow: hidden;
@@ -12,6 +17,10 @@
 }
 
 .ui-segmented-control__segment {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
   padding: 2px 12px;
   font-size: var(--px-text-sm);
   font-family: inherit;
@@ -64,8 +73,6 @@
 
 .ui-segmented-control--cards {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
   gap: var(--px-space-2);
   padding: 0;
   border: none;

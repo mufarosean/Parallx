@@ -122,16 +122,8 @@
 
 /* ── Actions row ──────────────────────────────────────────────────────────── */
 
-.parallx-notification-actions {
-  display: flex;
-  gap: var(--px-space-2);
-  justify-content: flex-end;
-  margin-left: 38px; /* align under the message, clear of the icon tile */
-}
-
 .parallx-notification--prompt .parallx-notification-actions {
   margin-top: var(--px-space-2);
-  margin-left: 0;
 }
 
 /*
@@ -291,9 +283,6 @@
 /* ── Modal buttons ────────────────────────────────────────────────────────── */
 
 .parallx-modal-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--px-space-2);
   margin-top: var(--px-space-3);
 }
 

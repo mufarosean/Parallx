@@ -115,7 +115,7 @@
 .explorer-properties-grid { display: grid; grid-template-columns: max-content 1fr; gap: var(--px-space-2) var(--px-space-4); margin: 0; font-size: var(--px-text-sm); }
 .explorer-properties-grid dt { color: var(--px-text-muted); }
 .explorer-properties-grid dd { margin: 0; overflow-wrap: anywhere; }
-.explorer-properties-footer { display: flex; justify-content: flex-end; gap: var(--px-space-2); margin-top: var(--px-space-5); }
+.explorer-properties-footer { margin-top: var(--px-space-5); }
 
 /* Flash highlight — temporary cue when revealing via breadcrumbs / Reveal in Explorer */
 @keyframes tree-node-flash {

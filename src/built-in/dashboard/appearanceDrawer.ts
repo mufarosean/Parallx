@@ -189,7 +189,7 @@ export function openAppearanceDrawer(host: AppearanceDrawerHost): void {
   hideCheckbox.addEventListener('change', () => { draft.titleHidden = hideCheckbox.checked; preview(); });
   body.appendChild(hideBlock);
 
-  const foot = el('div', 'dashboard-settings__foot');
+  const foot = el('div', 'dashboard-settings__foot px-btn-row px-btn-row--fill');
   const cancel = el('button', 'dashboard-btn dashboard-btn--ghost');
   cancel.type = 'button';
   cancel.textContent = 'Cancel';

@@ -145,7 +145,7 @@
 }
 .canvas-sidebar-recents-chevron {
   order: 2; /* the label's words first, its fold arrow at the right */
-  margin: 0 calc(var(--px-side-end) + 2px) 0 auto;
+  margin: 0 calc(var(--px-side-mark) - var(--px-side-end) - 5px) 0 auto;
   display: inline-flex;
   align-items: center;
   transition: transform var(--px-dur-fast) var(--px-ease);
@@ -234,8 +234,7 @@
 .canvas-template-list .canvas-template-row { justify-content: flex-start; gap: var(--px-space-3); height: auto; min-height: 34px; padding: var(--px-space-1) var(--px-space-2); font-weight: 600; text-align: left; }
 .canvas-template-row-note { margin-left: auto; padding-left: var(--px-space-4); color: var(--px-text-muted); font-size: var(--px-text-sm); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .canvas-template-list-label { padding: var(--px-space-3) var(--px-space-2) var(--px-space-1); color: var(--px-text-muted); font-size: var(--px-text-sm); }
-.canvas-template-picker-footer { display: flex; align-items: center; gap: var(--px-space-2); padding-top: var(--px-space-4); border-top: 1px solid var(--px-border); }
-.canvas-template-picker-gap { flex: 1; }
+.canvas-template-picker-footer { padding-top: var(--px-space-4); border-top: 1px solid var(--px-border); }
 
 /* the row of starts under an empty page */
 .canvas-page-starts { display: flex; flex-direction: column; gap: var(--px-space-2); box-sizing: border-box; width: 100%; max-width: var(--canvas-content-max-width); margin: 14vh auto var(--px-space-8); padding: 0 var(--canvas-content-gutter); }
@@ -247,13 +246,13 @@
 .canvas-sidebar-add-group {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
 }
+.canvas-sidebar-add-group > button { width: 24px; }
 .canvas-sidebar-add-menu-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
   height: 22px;
   background: transparent;
   border: none;
@@ -1273,10 +1272,9 @@
   margin-left: auto;
 }
 
-.block-action-check {
-  font-size: var(--px-text-md);
-  color: var(--vscode-textLink-foreground, rgba(var(--px-accent-rgb), 0.8));
-  margin-left: auto;
+.block-action-item--on, .block-action-item--on:hover {
+  background: var(--px-accent-soft);
+  color: var(--px-accent-text);
 }
 
 .block-action-separator {
@@ -2720,8 +2718,6 @@
   position: absolute;
   bottom: 12px;
   right: 16px;
-  display: flex;
-  gap: 6px;
   z-index: 11;
 }
 
@@ -4404,8 +4400,6 @@
 
 /* Action buttons on assistant messages */
 .canvas-ai-chat-actions {
-  display: flex;
-  gap: 6px;
   padding-top: 4px;
 }
 

@@ -28,7 +28,7 @@
 .column-section-more.px-btn {
   position: absolute;
   top: var(--column-dots-top, 3px);
-  right: var(--column-dots-right, 10px);
+  right: var(--column-dots-right, 8px);
   z-index: 2;
   width: 22px;
   height: 22px;
@@ -250,7 +250,7 @@
   gap: 6px;
   height: 24px;
   margin: 0 var(--px-side-end) 2px calc(var(--px-side-label) - 8px);
-  padding: 0 8px;
+  padding: 0 calc(var(--px-side-mark) - var(--px-side-end) - 7px) 0 8px;
   border: 0;
 }
 .column-open-label.px-btn > .svg-icon { order: 3; margin-left: auto; } /* a label's words first, its fold arrow at the right */

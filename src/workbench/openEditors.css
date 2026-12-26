@@ -1,7 +1,6 @@
 /* openEditors.css — Open: the rows of what is open, in the column (openEditorsView.ts). */
 
 .open-editors-view {
-  overflow: auto;
   user-select: none;
   /* As tall as its rows, up to six; past that it scrolls inside itself. */
   max-height: 162px;
@@ -38,7 +37,7 @@
   /* 26 px: a row a finger can hit (24 px is the floor). */
   height: 26px;
   line-height: 26px;
-  margin: 0 var(--px-side-end) 1px var(--px-side-row);
+  margin: 0 0 1px var(--px-side-row);
   padding: 0 4px 0 var(--px-side-pad);
   border-radius: var(--px-radius-md);
   cursor: pointer;

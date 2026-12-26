@@ -265,7 +265,7 @@ export function openPdfExportDialog(source: PdfExportSource): void {
   const status = el('div', 'canvas-pdf-dialog__status');
   options.appendChild(status);
 
-  const foot = el('div', 'canvas-pdf-dialog__foot');
+  const foot = el('div', 'canvas-pdf-dialog__foot px-btn-row px-btn-row--fill');
   const exportBtn = el('button', 'canvas-pdf-dialog__btn canvas-pdf-dialog__btn--primary');
   exportBtn.type = 'button';
   exportBtn.textContent = 'Export PDF';

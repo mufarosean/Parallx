@@ -691,7 +691,7 @@ function _buildCalendar(
 
     // ── Footer: Today / Clear
     const footer = document.createElement('div');
-    footer.className = 'canvas-prop-calendar__footer';
+    footer.className = 'canvas-prop-calendar__footer px-btn-row px-btn-row--fill';
 
     const todayBtn = document.createElement('button');
     todayBtn.className = 'canvas-prop-calendar__footer-btn';

@@ -291,7 +291,7 @@ function seatDotsOnRow(host: HTMLElement, more: HTMLElement, headerOnly: boolean
     const size = more.getBoundingClientRect().height || r.height;
     // An absolute child of a scrolling box is placed from its padding edge, in its scrolled content.
     const top = r.top - (h.top + host.clientTop) + host.scrollTop + (r.height - size) / 2;
-    const right = h.left + host.clientLeft + host.clientWidth - r.right + 2;
+    const right = h.left + host.clientLeft + host.clientWidth - r.right;
     more.style.setProperty('--column-dots-top', `${Math.round(top)}px`);
     more.style.setProperty('--column-dots-right', `${Math.round(right)}px`);
   };

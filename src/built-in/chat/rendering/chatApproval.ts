@@ -94,7 +94,7 @@ export function buildApprovalNode(opts: IApprovalNodeOptions): HTMLElement {
   }
   if (opts.reason) card.appendChild(el('div', 'parallx-chat-approval-reason', opts.reason));
 
-  const bar = el('div', 'parallx-chat-approval-buttons');
+  const bar = el('div', 'parallx-chat-approval-buttons px-btn-row px-btn-row--wrap');
   let decided = false;
   const decide = (d: ToolGrantDecision): void => {
     if (decided) return;

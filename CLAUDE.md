@@ -152,6 +152,12 @@ for pages and PDFs gets exactly that. So:
   block), never a stray value. `docs/PARALLX_EXTENSION_AUTHORING_FOR_AI.md`
   §6 has the rules; the compliance tests in `tests/unit/*Compliance.test.ts`
   and `extStyleRatchet.test.ts` enforce them.
+- Buttons that belong together are equal (his rule, 2026-12-26: "they should be
+  equal length so they feel uniform"): the parts of a switch, and the buttons
+  that answer a dialog, a menu or a card, are all as wide as the longest. The
+  kit's `createSegmented` does it for a switch; the answers go in a
+  `px-btn-row` (`src/theme/px-controls.css`). `equalPartsCompliance` and
+  `frame-equal-parts-probe` hold it.
 - Accessibility is part of done, for every person: someone who cannot see
   (a screen reader), who uses only a keyboard, or only a finger or pen.
   Every control is reachable by keyboard, has a name, shows when focused;

@@ -60,7 +60,7 @@ export async function showFormulaDialog(
   for (const f of FORMULA_FUNCTIONS) createButton(fnList, { id: null, label: f.name, kind: 'ghost', size: 'sm', icon: 'calculator', title: f.hint, onClick: () => insert(`${f.name}(`) });
 
   const error = createBlock(pop, 'div', { className: 'canvas-db-popover__error' });
-  const actions = createBlock(pop, 'div', { className: 'canvas-db-dialog__actions' });
+  const actions = createBlock(pop, 'div', { className: 'canvas-db-dialog__actions px-btn-row px-btn-row--end' });
   createButton(actions, { id: null, label: 'Cancel', kind: 'ghost', size: 'sm', onClick: () => { close(); onDone(null); } });
   createButton(actions, { id: null, label: existing ? 'Save' : 'Create Formula', icon: 'calculator', kind: 'primary', size: 'sm', onClick: async () => {
     const config = { expression: expr.value.trim() };

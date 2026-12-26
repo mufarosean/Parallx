@@ -209,12 +209,11 @@ export class ChatEngineChip extends Disposable {
       row.className = 'parallx-chat-engine-model';
       row.setAttribute('aria-pressed', m.id === active ? 'true' : 'false');
       declareControl(row, { id: `chat.engine.model.${sceneSlug(m.id)}`, label: m.id, state: () => ({ kind: 'pressed', value: row.getAttribute('aria-pressed') === 'true' }) });
-      const check = $('span.parallx-chat-engine-check', m.id === active ? '✓' : '');
       const text = $('span.parallx-chat-engine-model-text');
       text.appendChild($('span.parallx-chat-engine-model-name', m.displayName || m.id));
       const bits = [m.parameterSize, m.contextLength > 0 ? `holds up to ${formatTokens(m.contextLength)}` : ''].filter(Boolean).join(' · ');
       if (bits) text.appendChild($('span.parallx-chat-engine-model-meta', bits));
-      row.append(check, text);
+      row.append(text);
       // The popover stays open: model and size are set together, so the
       // sizes below are drawn again for the model just picked.
       row.addEventListener('click', () => {

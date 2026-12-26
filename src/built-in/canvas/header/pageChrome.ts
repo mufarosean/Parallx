@@ -937,7 +937,7 @@ export class PageChromeController {
       e.preventDefault(); e.stopPropagation();
     });
 
-    const actionBar = $('div.canvas-cover-reposition-actions');
+    const actionBar = $('div.canvas-cover-reposition-actions.px-btn-row');
 
     const cancelBtn = $('button.canvas-cover-btn');
     cancelBtn.textContent = 'Cancel';

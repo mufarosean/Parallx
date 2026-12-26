@@ -656,7 +656,8 @@ button.ws-list__row:focus-visible, .ws-list__text:focus-visible { outline: var(-
 .ws-dash__tilelink { margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--px-accent-text); cursor: pointer; }
 .ws-dash__tilelink:hover { text-decoration: underline; }
 /* A long switch (the rating bands) wraps rather than run off a narrow pane. */
-.ws-builder .ui-segmented-control { flex-wrap: wrap; max-width: 100%; }
+/* Seven ratings do not fit on one line: they go onto more, still equal. */
+.ws-builder .ui-segmented-control { display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); }
 
 /* ── Practice Problems block for pages (worksheetPracticeBlock.ts) ── */
 .ws-practice__row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 2px 4px; background: none; border: none; border-radius: var(--px-radius-sm); color: var(--px-text); font: inherit; text-align: left; cursor: pointer; }

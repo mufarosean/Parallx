@@ -146,6 +146,6 @@ export const MO_PLAN_CSS = `
 .mo-mk-switch { display: flex; justify-content: space-between; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); margin: var(--px-space-1) 0; }
 
 /* A choice of a few fills its row */
-.mo-plan-panel .ui-segmented-control { display: flex; width: 100%; }
-.mo-plan-panel .ui-segmented-control__segment { flex: 1 1 0; min-width: 0; padding: 2px; overflow: hidden; text-overflow: ellipsis; }
+.mo-plan-panel .ui-segmented-control { width: 100%; }
+.mo-plan-panel .ui-segmented-control__segment { padding: 2px; }
 `;

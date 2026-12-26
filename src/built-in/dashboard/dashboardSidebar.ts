@@ -83,7 +83,7 @@ export class DashboardSidebar implements IDisposable {
     root.appendChild(toolbar);
 
     // List
-    const list = el('div', 'dashboard-sidebar__list');
+    const list = el('div', 'dashboard-sidebar__list px-side-scroll');
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', 'Dashboards');
     this._list = list;

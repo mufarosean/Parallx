@@ -400,7 +400,7 @@ th.canvas-db-col--frozen { z-index: 4; }
 .canvas-db-dialog__field { display: flex; flex-direction: column; gap: 2px; }
 .canvas-db-dialog__fieldlabel { font-size: var(--px-text-xs); color: var(--px-text-muted); }
 .canvas-db-dialog__hint { color: var(--px-text-secondary); padding: 4px 6px; }
-.canvas-db-dialog__actions { display: flex; justify-content: flex-end; gap: var(--px-space-1); margin-top: var(--px-space-1); }
+.canvas-db-dialog__actions { margin-top: var(--px-space-1); }
 
 /* ── Formula dialog and errors ── */
 .canvas-db-formula { min-width: 460px; max-width: 560px; }

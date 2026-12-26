@@ -211,7 +211,7 @@ export class AgentSection extends SettingsSection {
     panel.appendChild(overlayField.container);
 
     // Button row
-    const btnRow = $('div.ai-settings-agent-card__btn-row');
+    const btnRow = $('div.ai-settings-agent-card__btn-row.px-btn-row');
     const saveBtn = $('button.ai-settings-agent-card__save-btn', 'Save');
     declareControl(saveBtn, { id: 'aiSettings.agent.save', label: 'Save' });
     saveBtn.addEventListener('click', () => {

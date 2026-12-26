@@ -255,7 +255,7 @@
 .agents-routine__run { color: var(--px-text-secondary); font-variant-numeric: tabular-nums; }
 .agents-routine__error { color: var(--px-danger); font-size: var(--px-text-xs); }
 .agents-routine__error:empty { display: none; }
-.agents-routine__actions { display: flex; justify-content: flex-end; gap: var(--px-space-1); }
+
 
 @keyframes agents-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
@@ -270,6 +270,7 @@
 }
 .agents-tabs { display: flex; align-items: center; gap: var(--px-space-1); }
 .agents-tabs > :first-child { flex: 1; min-width: 0; }
+.agents-tabs .ui-segmented-control__segment { padding-inline: var(--px-space-1); } /* five equal parts in a narrow panel: the longest word still fits */
 .agents-rt__switch { flex: none; display: inline-flex; margin-left: auto; }
 .agents-dot--off { background: var(--px-text-faint); }
 .agents-card__finding {

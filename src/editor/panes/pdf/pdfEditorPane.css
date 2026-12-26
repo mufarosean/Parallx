@@ -311,14 +311,12 @@
 /* The app's segmented control, stretched to the panel and sized to the
    toolbar's controls. */
 .pdf-side-panel-header .ui-segmented-control {
-  display: flex;
   width: 100%;
   background: var(--px-bg-inset);
   border-color: var(--px-divider);
 }
 
 .pdf-side-panel-header .ui-segmented-control__segment {
-  flex: 1;
   padding: 2px 8px;
   font-size: var(--px-text-sm);
 }

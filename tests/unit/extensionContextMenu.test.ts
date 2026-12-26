@@ -3,7 +3,7 @@
 // .context-menu the workbench draws, reached through showExtensionContextMenu.
 // Media-organizer, browser and flashcards call it with the flat shape below.
 // These pin the mapping they rely on: separators as group dividers, checked
-// rows with a mark column on EVERY row, tooltips, submenus whose handlers still
+// what is on said by aria-checked, tooltips, submenus whose handlers still
 // fire through the parent, element anchors, and onClose on both exit routes.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { showExtensionContextMenu } from '../../src/ui/contextMenu';
@@ -24,25 +24,14 @@ describe('showExtensionContextMenu', () => {
     expect(r[2].classList.contains('context-menu-item--disabled')).toBe(true);
   });
 
-  it('reserves a mark column on every row once any item is checkable, and marks the checked one', () => {
+  it('says what is on by aria-checked, which the look fills, and pushes no row in for a mark', () => {
     showExtensionContextMenu({ x: 5, y: 5 }, [
       { label: 'Ascending', checked: true }, { label: 'Descending', checked: false }, { label: 'Group By Date' },
     ]);
-    const menu = document.querySelector('.context-menu') as HTMLElement;
-    expect(menu.classList.contains('context-menu--has-checks')).toBe(true);
-    const marks = rows().map((r) => r.querySelector('.context-menu-item-check'));
-    expect(marks.every(Boolean)).toBe(true);
-    expect(marks[0]!.textContent).toBe('✓');
-    expect(marks[1]!.textContent).toBe('');
-    expect(rows()[0].getAttribute('aria-checked')).toBe('true');
-    expect(rows()[0].getAttribute('role')).toBe('menuitemcheckbox');
-    expect(rows()[2].getAttribute('role')).toBe('menuitem');
-  });
-
-  it('has no mark column when nothing is checkable', () => {
-    showExtensionContextMenu({ x: 5, y: 5 }, [{ label: 'A' }, { label: 'B' }]);
-    expect(document.querySelector('.context-menu--has-checks')).toBeNull();
-    expect(document.querySelector('.context-menu-item-check')).toBeNull();
+    expect(rows().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', null]);
+    expect(rows().map((r) => r.getAttribute('role'))).toEqual(['menuitemcheckbox', 'menuitemcheckbox', 'menuitem']);
+    expect(rows().map((r) => r.textContent)).toEqual(['Ascending', 'Descending', 'Group By Date']);
+    expect(rows().every((r) => r.firstElementChild?.classList.contains('context-menu-item-label'))).toBe(true);
   });
 
   it('puts a tooltip on the row', () => {
@@ -110,17 +99,17 @@ describe('showExtensionContextMenu', () => {
       { label: 'Auto', checked: true, keepOpen: true, onSelect: () => picked.push('auto') },
       { label: '8K', checked: false, keepOpen: true, onSelect: () => picked.push('8k') },
     ], { onClose });
-    const marks = () => rows().map((r) => r.querySelector('.context-menu-item-check')!.textContent);
+    const marks = () => rows().map((r) => r.getAttribute('aria-checked') === 'true');
     rows()[1].click();
     expect(picked).toEqual(['llama']);
     expect(document.querySelector('.context-menu')).not.toBeNull();
     expect(onClose).not.toHaveBeenCalled();
-    expect(marks()).toEqual(['', '✓', '✓', '']);
+    expect(marks()).toEqual([false, true, true, false]);
     expect(rows()[1].getAttribute('aria-checked')).toBe('true');
     rows()[3].click();
     rows()[0].click();
     expect(picked).toEqual(['llama', '8k', 'qwen']);
-    expect(marks()).toEqual(['✓', '', '', '✓']);
+    expect(marks()).toEqual([true, false, false, true]);
   });
 
   it('update() redraws the open menu in place and the new rows run their own handlers', () => {
@@ -131,11 +120,11 @@ describe('showExtensionContextMenu', () => {
       ...sizes.map((z) => ({ label: z, keepOpen: true, checked: false, onSelect: () => picked.push(z) })),
     ];
     const handle = showExtensionContextMenu({ x: 5, y: 5 }, build(['8K']));
-    expect(rows().map((r) => r.textContent?.replace('✓', ''))).toEqual(['Big', '8K']);
+    expect(rows().map((r) => r.textContent)).toEqual(['Big', '8K']);
     rows()[0].click();
     expect(document.querySelectorAll('.context-menu').length).toBe(1);
     expect(document.querySelectorAll('.context-menu-separator').length).toBe(1);
-    expect(rows().map((r) => r.textContent?.replace('✓', ''))).toEqual(['Big', '8K', '128K']);
+    expect(rows().map((r) => r.textContent)).toEqual(['Big', '8K', '128K']);
     rows()[2].click();
     expect(picked).toEqual(['big', '128K']);
     handle.dispose();

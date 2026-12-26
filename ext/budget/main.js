@@ -373,7 +373,7 @@ function injectStyles() {
 .budget-glance-fill { height: 100%; background: var(--px-accent); border-radius: var(--px-radius-full); transition: width var(--px-dur-base, 200ms) var(--px-ease, ease); }
 .budget-glance-fill.is-over { background: var(--px-danger); }
 .budget-glance-hint { font-size: var(--px-text-xs); color: var(--px-text-faint); }
-.budget-nav-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.budget-nav-list { margin-right: calc(-1 * var(--px-space-2)); flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .budget-nav-row {
   display: flex;
   align-items: center;
@@ -406,7 +406,7 @@ function injectStyles() {
 .budget-nav-footer {
   flex-shrink: 0;
   display: flex; align-items: center; gap: var(--px-space-2);
-  padding: var(--px-space-2) var(--px-space-1) 0 var(--px-side-pad);
+  padding: var(--px-space-2) 0 0 var(--px-side-pad);
 }
 .budget-nav-status { flex: 1; min-width: 0; font-size: var(--px-text-xs); color: var(--px-text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ═══ The Budget editor ═══ */
@@ -1041,11 +1041,9 @@ function injectStyles() {
   min-height: 58px; resize: none; field-sizing: content; max-height: var(--px-textarea-max-h);
 }
 .budget-drawer-foot {
-  display: flex; align-items: center; gap: 8px;
   padding: 12px 18px;
   border-top: 1px solid var(--px-divider, var(--vscode-panel-border, #2a2a2a));
 }
-.budget-drawer-foot .spacer { flex: 1; }
 .budget-btn-danger {
   background: var(--px-danger-soft, rgba(224, 108, 102, 0.15));
   color: var(--px-danger, #e06c66);
@@ -1180,7 +1178,7 @@ function renderSidebarNav(container, api) {
   root.appendChild(glance);
 
   const list = document.createElement('nav');
-  list.className = 'budget-nav-list';
+  list.className = 'budget-nav-list px-side-scroll';
   list.setAttribute('aria-label', 'Budget'); api.ui.createList(list, { id: 'budget.sections', label: 'Budget sections', rows: () => [...list.children], selected: () => [...rows].filter(([, r]) => r.row.hasAttribute('aria-current')).map(([sid]) => sid) });
   root.appendChild(list);
 
@@ -1219,7 +1217,7 @@ function renderSidebarNav(container, api) {
   const status = document.createElement('div');
   status.className = 'budget-nav-status';
   footer.appendChild(status);
-  const syncBtn = api.ui.createIconButton(footer, { id: 'budget.sync', command: 'budget.sync', icon: 'refresh-cw', title: 'Sync Now' });
+  const syncBtn = api.ui.createIconButton(footer, { id: 'budget.sync', command: 'budget.sync', icon: 'refresh-cw', size: 'sm', title: 'Sync Now' });
   syncBtn.addEventListener('click', () => { api.commands.executeCommand('budget.sync').catch(err => console.error('[Budget] sync failed:', err)); });
   root.appendChild(footer);
 
@@ -1907,12 +1905,12 @@ async function openTxEditor(api, opts = {}) {
   }
 
   // Footer
-  const foot = document.createElement('div'); foot.className = 'budget-drawer-foot';
+  const foot = document.createElement('div'); foot.className = 'budget-drawer-foot px-btn-row px-btn-row--fill';
   if (!isCreate) {
     let armed = false; let armTimer = null;
     const delBtn = makeButton('Delete', { id: 'budget.txEditor.delete', onClick: async () => {
       if (!armed) {
-        armed = true; delBtn.querySelector('span:last-child').textContent = 'Click again to delete';
+        armed = true; delBtn.querySelector('span:last-child').textContent = 'Delete?';
         delBtn.classList.add('px-btn--danger');
         armTimer = setTimeout(() => { armed = false; delBtn.querySelector('span:last-child').textContent = 'Delete'; delBtn.classList.remove('px-btn--danger'); }, 3000);
         return;
@@ -1926,7 +1924,6 @@ async function openTxEditor(api, opts = {}) {
     } });
     foot.appendChild(delBtn);
   }
-  const spacer = document.createElement('div'); spacer.className = 'spacer'; foot.appendChild(spacer);
   foot.appendChild(makeButton('Cancel', { id: 'budget.txEditor.cancel', onClick: close }));
 
   let saving = false;
@@ -3489,12 +3486,12 @@ async function openManualBalanceEditor(api, opts = {}) {
   form.appendChild(field('Notes', notesInput));
   drawer.appendChild(form);
 
-  const foot = document.createElement('div'); foot.className = 'budget-drawer-foot';
+  const foot = document.createElement('div'); foot.className = 'budget-drawer-foot px-btn-row px-btn-row--fill';
   if (!isCreate) {
     let armed = false, armTimer = null;
     const delBtn = makeButton('Delete', { id: 'budget.holdingEditor.delete', onClick: async () => {
       if (!armed) {
-        armed = true; delBtn.querySelector('span:last-child').textContent = 'Click again to delete';
+        armed = true; delBtn.querySelector('span:last-child').textContent = 'Delete?';
         delBtn.classList.add('px-btn--danger');
         armTimer = setTimeout(() => { armed = false; delBtn.querySelector('span:last-child').textContent = 'Delete'; delBtn.classList.remove('px-btn--danger'); }, 3000);
         return;
@@ -3505,7 +3502,6 @@ async function openManualBalanceEditor(api, opts = {}) {
     } });
     foot.appendChild(delBtn);
   }
-  const spacer = document.createElement('div'); spacer.className = 'spacer'; foot.appendChild(spacer);
   foot.appendChild(makeButton('Cancel', { id: 'budget.holdingEditor.cancel', onClick: close }));
   async function save() {
     const name = nameInput.value.trim();
@@ -3818,18 +3814,17 @@ async function openGoalEditor(api, opts = {}) {
   form.appendChild(field('Notes', notesInput));
   drawer.appendChild(form);
 
-  const foot = document.createElement('div'); foot.className = 'budget-drawer-foot';
+  const foot = document.createElement('div'); foot.className = 'budget-drawer-foot px-btn-row px-btn-row--fill';
   if (!isCreate) {
     let armed = false, armTimer = null;
     const delBtn = makeButton('Delete', { id: 'budget.goalEditor.delete', onClick: async () => {
-      if (!armed) { armed = true; delBtn.querySelector('span:last-child').textContent = 'Click again to delete'; delBtn.classList.add('px-btn--danger'); armTimer = setTimeout(() => { armed = false; delBtn.querySelector('span:last-child').textContent = 'Delete'; delBtn.classList.remove('px-btn--danger'); }, 3000); return; }
+      if (!armed) { armed = true; delBtn.querySelector('span:last-child').textContent = 'Delete?'; delBtn.classList.add('px-btn--danger'); armTimer = setTimeout(() => { armed = false; delBtn.querySelector('span:last-child').textContent = 'Delete'; delBtn.classList.remove('px-btn--danger'); }, 3000); return; }
       if (armTimer) clearTimeout(armTimer);
       try { await db.run('DELETE FROM goals WHERE id=?', [opts.id]); close(); opts.onSaved?.(); }
       catch (e) { await api.window?.showErrorMessage?.('Could not delete: ' + (e instanceof Error ? e.message : String(e))); }
     } });
     foot.appendChild(delBtn);
   }
-  const spacer = document.createElement('div'); spacer.className = 'spacer'; foot.appendChild(spacer);
   foot.appendChild(makeButton('Cancel', { id: 'budget.goalEditor.cancel', onClick: close }));
   async function save() {
     const name = nameInput.value.trim(); if (!name) { nameInput.focus(); return; }

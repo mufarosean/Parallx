@@ -128,7 +128,7 @@ function renderApprovalRequest(taskId: string, request: AgentApprovalRequest): H
     root.appendChild(targets);
   }
 
-  const actions = $('div.parallx-chat-agent-approval-actions');
+  const actions = $('div.parallx-chat-agent-approval-actions.px-btn-row.px-btn-row--wrap');
   actions.appendChild(_approvalButton('Allow', taskId, request.id, 'approve-once'));
   actions.appendChild(_approvalButton('Allow This Task', taskId, request.id, 'approve-for-task'));
   actions.appendChild(_approvalButton('Reject', taskId, request.id, 'deny'));

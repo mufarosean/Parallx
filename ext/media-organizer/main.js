@@ -5608,8 +5608,9 @@ const MO_CSS = `
 .mo-sidebar-section-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mo-sidebar-section-header .mo-chevron {
   order: 9; /* the label's words first, its fold arrow at the right */
-  margin-right: var(--px-space-1);
+  margin: 0 calc(var(--px-side-mark) - var(--px-side-end) - 6px) 0 4px;
   display: inline-flex;
+  justify-content: center;
   width: 12px;
   color: var(--px-text-faint);
   transition: transform var(--px-dur-fast) var(--px-ease);
@@ -5620,14 +5621,15 @@ const MO_CSS = `
 /* Browse: Folders | Tags, then the chosen list's filter and actions, then the list. */
 .mo-section-browse > .mo-sidebar-section-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 0; }
 .mo-section-browse > .mo-sidebar-section-body.collapsed { display: none; }
-.mo-browse-seg { display: flex; flex: 0 0 auto; margin: var(--px-space-1) var(--px-side-end) var(--px-space-2) var(--px-side-row); padding: 2px; background: var(--px-bg-inset); border-radius: var(--px-radius-md); }
-.mo-browse-segbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--px-space-1); height: var(--px-control-h-sm); border: 0; border-radius: var(--px-radius-sm); background: transparent; color: var(--px-text-muted); font: inherit; font-size: var(--px-text-sm); cursor: pointer; }
+.mo-browse-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 0 0 auto; margin: var(--px-space-1) var(--px-side-end) var(--px-space-2) var(--px-side-row); padding: 2px; background: var(--px-bg-inset); border-radius: var(--px-radius-md); }
+.mo-browse-segbtn { display: inline-flex; align-items: center; justify-content: center; gap: var(--px-space-1); height: var(--px-control-h-sm); border: 0; border-radius: var(--px-radius-sm); background: transparent; color: var(--px-text-muted); font: inherit; font-size: var(--px-text-sm); cursor: pointer; }
 .mo-browse-segbtn:hover { color: var(--px-text); }
 .mo-browse-segbtn.is-on { background: var(--px-surface-active); color: var(--px-text); font-weight: 600; box-shadow: var(--px-shadow-sm); }
 .mo-browse-segbtn:focus-visible { outline: 2px solid var(--px-accent); outline-offset: -2px; }
 .mo-browse-segcount { font-size: var(--px-text-2xs); font-weight: 400; color: var(--px-text-faint); font-variant-numeric: tabular-nums; }
 .mo-browse-pane { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .mo-browse-bar { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; margin: 0 var(--px-side-end) var(--px-space-1) var(--px-side-row); }
+.mo-browse-bar > .px-btn, .mo-sidebar-header-btns > .px-btn { flex: none; width: 24px; }
 .mo-browse-bar .mo-sidebar-search-wrap { flex: 1 1 auto; min-width: 0; margin: 0; }
 /* The filter is a quiet line, not a box: the placeholder over a faint
    underline (what says "type here"), a text cursor, and a faint surface only
@@ -5933,7 +5935,7 @@ kbd.mo-key {
 .mo-filter-pop-opts { display: flex; align-items: center; gap: var(--px-space-3); padding: var(--px-space-1) 0; font-size: var(--px-text-xs); color: var(--px-text-muted); }
 .mo-filter-pop .mo-tagmatch { margin-left: 0; gap: var(--px-space-1); }
 .mo-filter-pop .mo-tagmatch-label { opacity: 1; }
-.mo-filter-pop .mo-tagmatch-btn { height: auto; padding: 0 2px; border: 0; background: transparent; box-shadow: none; color: var(--px-text-muted); font: inherit; font-size: var(--px-text-xs); cursor: pointer; }
+.mo-filter-pop .mo-tagmatch-btn { height: auto; padding: 0 2px; min-width: 2.5em; text-align: center; border: 0; background: transparent; box-shadow: none; color: var(--px-text-muted); font: inherit; font-size: var(--px-text-xs); cursor: pointer; }
 .mo-filter-pop .mo-tagmatch-btn.active { color: var(--px-text); font-weight: 600; background: transparent; box-shadow: none; }
 .mo-tagmatch-dot { color: var(--px-text-faint); }
 .mo-filter-pop .mo-filter-depth-label { margin-left: auto; display: inline-flex; align-items: center; gap: var(--px-space-1); font-size: var(--px-text-xs); color: var(--px-text-muted); }
@@ -6714,12 +6716,10 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
   font-size: var(--px-text-sm);
 }
 .mo-bulk-mode-btns {
-  display: flex;
   gap: 4px;
   margin-bottom: 6px;
 }
 .mo-bulk-mode-btns button {
-  flex: 1;
   padding: 3px 0;
   border: 1px solid var(--vscode-button-secondaryBackground, var(--vscode-widget-border, #444));
   background: none;
@@ -6734,9 +6734,6 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
   border-color: var(--vscode-button-background, var(--vscode-button-background, #0e639c));
 }
 .mo-bulk-dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
   margin-top: 16px;
 }
 .mo-bulk-dialog-footer button {
@@ -7584,7 +7581,7 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 .mo-ce .mo-mark-btn.mo-active { background: var(--px-surface-selected); border-color: var(--px-accent-soft); color: var(--px-accent-text); }
 .mo-ce .mo-mark-btn:disabled { opacity: 0.5; cursor: default; }
 .mo-ce .mo-clip-mode-toggle, .mo-ce-seg {
-  display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--px-radius-md);
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 2px; gap: 2px; border-radius: var(--px-radius-md);
   background: var(--px-bg-inset); border: 1px solid var(--px-border);
 }
 .mo-ce .mo-clip-mode-toggle button, .mo-ce-seg button {
@@ -7640,7 +7637,7 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 .mo-ce-pop-body { overflow-y: auto; padding: 0 var(--px-space-4); min-height: 0; }
 .mo-ce-popgroup { padding: var(--px-space-2) 0 var(--px-space-3); border-bottom: 1px solid var(--px-border); }
 .mo-ce-popgroup:last-child { border-bottom: 0; }
-.mo-ce-pop-foot { display: flex; align-items: center; gap: var(--px-space-2); padding: var(--px-space-3) var(--px-space-4); border-top: 1px solid var(--px-border); }
+.mo-ce-pop-foot { padding: var(--px-space-3) var(--px-space-4); border-top: 1px solid var(--px-border); }
 .mo-ce-queue {
   grid-area: insp; position: relative; z-index: 15; min-height: 0;
   display: flex; flex-direction: column;
@@ -7805,8 +7802,7 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 .mo-ce .mo-clip-segrow.mo-dragging { opacity: 0.5; }
 .mo-ce .mo-clip-segrow.mo-drop-above { box-shadow: inset 0 2px 0 var(--px-accent); }
 .mo-ce .mo-clip-segrow.mo-drop-below { box-shadow: inset 0 -2px 0 var(--px-accent); }
-.mo-ce-seg--fill { display: flex; }
-.mo-ce-seg--fill button { flex: 1 1 0; }
+.mo-ce-seg--fill { display: grid; }
 .mo-ce-switchrow { justify-content: space-between; flex-wrap: nowrap; }
 .mo-ce-switchrow .mo-clip-check { margin: 0 0 0 auto; }
 /* Timeline: cut gaps, block edges, the glide and zoom bars on the Motion lane */
@@ -8275,7 +8271,7 @@ select.mo-select-bound:disabled { opacity: 0.55; cursor: default; }
   background: var(--vscode-button-secondaryHoverBackground, var(--vscode-button-secondaryHoverBackground, #45494e));
 }
 .mo-clip-mode-toggle {
-  display: inline-flex; border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, #444));
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, #444));
   border-radius: 3px; overflow: hidden;
 }
 .mo-clip-mode-toggle button {
@@ -9821,7 +9817,7 @@ function renderBrowserSidebar(container, api) {
   const root = moEl('div', 'mo-sidebar');
   container.appendChild(root);
 
-  const sections = moEl('div', 'mo-sidebar-sections');
+  const sections = moEl('div', 'mo-sidebar-sections px-side-scroll');
   root.appendChild(sections);
 
   // ── Sections ─────────────────────────────────────────────────────────────
@@ -17400,7 +17396,7 @@ function showBulkTagDialog(state, api, onComplete) {
   // Mode selector (Add / Remove / Replace)
   const modeSection = moEl('div', 'mo-bulk-dialog-section');
   modeSection.appendChild(moEl('label', null, { textContent: 'Mode' }));
-  const modeBtns = moEl('div', 'mo-bulk-mode-btns');
+  const modeBtns = moEl('div', 'mo-bulk-mode-btns px-btn-row px-btn-row--fill');
   let mode = 'ADD';
   const addBtn = moEl('button', 'active', { sceneId: 'media-organizer.bulkTag.mode.add', textContent: 'Add', type: 'button' });
   addBtn.title = 'Add picked tags to all selected items. Existing tags are kept.';
@@ -17698,7 +17694,7 @@ function showBulkTagDialog(state, api, onComplete) {
   loadInitial();
 
   // Footer
-  const footer = moEl('div', 'mo-bulk-dialog-footer');
+  const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
   const cancelBtn = moEl('button', null, { sceneId: 'media-organizer.bulkTag.cancel', textContent: 'Cancel', type: 'button' });
   diagnostics.push('showBulkTagDialog: created Cancel button');
   cancelBtn.addEventListener('click', () => overlay.remove());
@@ -17853,7 +17849,7 @@ function showAddToAlbumDialog(state, api, onComplete) {
     })
     .catch(() => {});
 
-  const footer = moEl('div', 'mo-bulk-dialog-footer');
+  const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
   const cancelBtn = moEl('button', null, { sceneId: 'media-organizer.addToAlbum.cancel', textContent: 'Cancel' });
   cancelBtn.addEventListener('click', () => overlay.remove());
   const applyBtn = moEl('button', 'primary', { sceneId: 'media-organizer.addToAlbum.add', textContent: 'Add' });
@@ -17923,7 +17919,7 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
   optsRow.appendChild(moEl('span', null, { textContent: ' Also delete source files (home-drive files → recycle bin; external/removable-drive files are permanently deleted in place)' }));
   dialog.appendChild(optsRow);
 
-  const footer = moEl('div', 'mo-bulk-dialog-footer');
+  const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
   const cancelBtn = moEl('button', null, { sceneId: 'media-organizer.bulkDelete.cancel', textContent: 'Cancel' });
   cancelBtn.addEventListener('click', () => overlay.remove());
   const confirmBtn = moEl('button', 'mo-sel-delete primary', { sceneId: 'media-organizer.bulkDelete.confirm', textContent: 'Delete' });
@@ -18036,7 +18032,7 @@ function showCreateTagDialog(api, onComplete, opts = {}) {
   section.appendChild(statusLine);
   dialog.appendChild(section);
 
-  const footer = moEl('div', 'mo-bulk-dialog-footer');
+  const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
   const cancelBtn = moEl('button', null, { sceneId: 'media-organizer.createTag.cancel', textContent: 'Cancel', type: 'button' });
   const createBtn = moEl('button', 'primary', { sceneId: 'media-organizer.createTag.create', textContent: 'Create', type: 'button' });
   createBtn.disabled = true;
@@ -18195,7 +18191,7 @@ function showOptimizeGifDialog(gifFiles, api, onComplete) {
   dialog.appendChild(progressWrap);
 
   // Footer
-  const footer = moEl('div', 'mo-bulk-dialog-footer');
+  const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
   const cancelBtn = moEl('button', null, { sceneId: 'media-organizer.optimizeGif.cancel', textContent: 'Cancel' });
   const optimizeBtn = moEl('button', 'primary', { sceneId: 'media-organizer.optimizeGif.optimize', textContent: 'Optimize' });
   optimizeBtn.disabled = true;
@@ -21450,7 +21446,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   const popEstimateSub = moEl('span', 'mo-ce-pop-est-sub');
   popHead.append(popEstimate, popEstimateSub);
   const popBody = moEl('div', 'mo-ce-pop-body');
-  const popFoot = moEl('div', 'mo-ce-pop-foot');
+  const popFoot = moEl('div', 'mo-ce-pop-foot px-btn-row px-btn-row--fill');
   pop.append(popHead, popBody, popFoot);
   overlay.appendChild(pop);
   function setPopOpen(open) {
@@ -25111,7 +25107,6 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   loadPresetsFromStore().then(renderPresets);
   const secQueue = addSection('queue', 'Queue');
   popFoot.appendChild(addBtn);
-  popFoot.appendChild(moEl('span', 'mo-ce-spacer'));
   api.ui.createButton(popFoot, { id: 'media-organizer.clipEditor.exportPopover.export', label: 'Export…', icon: 'download', kind: 'primary', title: 'Export now with these settings', onClick: () => { setPopOpen(false); exportBtn.click(); } });
 
   secQueue.appendChild(queueWrap);
@@ -27247,7 +27242,7 @@ function showUpscaleDialog(targets, skipped, api, onComplete) {
   dialog.appendChild(progressWrap);
 
   // Footer
-  const footer = moEl('div', 'mo-bulk-dialog-footer');
+  const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
   const cancelBtn = moEl('button', null, { sceneId: 'media-organizer.upscale.cancel', textContent: 'Cancel' });
   const runBtn = moEl('button', 'primary', { sceneId: 'media-organizer.upscale.run', textContent: 'Upscale' });
   footer.append(cancelBtn, runBtn);
@@ -27397,7 +27392,7 @@ function showUpscaleSetupDialog(api) {
   const close = () => { card.dispose(); overlay.remove(); };
   const card = moEnhanceCard(api, () => { close(); api.window.showInformationMessage('Enhance is ready. Choose Upscale again.'); });
   dialog.appendChild(card.el);
-  const footer = moEl('div', 'mo-bulk-dialog-footer');
+  const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
   const closeBtn = moEl('button', null, { sceneId: 'media-organizer.upscaleSetup.close', textContent: 'Close' });
   closeBtn.addEventListener('click', close);
   footer.append(closeBtn);
@@ -34340,7 +34335,7 @@ function moEditAskSave(n, overable) {
     });
     text.style.cssText = 'font-size:12px;line-height:1.5;';
     dialog.appendChild(text);
-    const footer = moEl('div', 'mo-bulk-dialog-footer');
+    const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
     const later = moEl('button', null, { sceneId: 'media-organizer.askSave.notNow', type: 'button', textContent: 'Not Now' });
     const over = moEl('button', null, { sceneId: 'media-organizer.askSave.saveOver', type: 'button', textContent: overable === 1 ? 'Save Over Original' : `Save Over ${overable} Originals` });
     const copy = moEl('button', 'primary', { sceneId: 'media-organizer.askSave.saveCopy', type: 'button', textContent: n === 1 ? 'Save As Copy' : `Save ${n} Copies` });

@@ -294,7 +294,7 @@ const CSS = `
 .br-panel-row .ui-dropdown, .br-panel-row .br-dropdown-slot { min-width: 150px; }
 .br-hosts { max-height: 120px; overflow-y: auto; margin: 4px 0 8px; font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; opacity: 0.85; }
 .br-hosts div { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
-.br-panel-foot { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.br-panel-foot { margin-top: 8px; }
 .br-switch { position: relative; width: 34px; height: 18px; border-radius: 9px; border: none; background: var(--vscode-scrollbarSlider-background, rgba(121,121,121,0.4)); cursor: pointer; padding: 0; flex: 0 0 auto; }
 .br-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--vscode-editor-background, #fff); transition: left var(--px-dur-fast, 120ms) var(--px-ease, ease); }
 .br-switch.is-on { background: var(--vscode-button-background, var(--px-accent)); }
@@ -319,9 +319,9 @@ const CSS = `
 .br-sidebar { display: flex; flex-direction: column; height: 100%; overflow: hidden; font-size: 12px; }
 .br-sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .br-section-head:focus-visible, .br-sidebar-scroll:focus-visible { outline: var(--px-focus-width, 2px) solid var(--px-accent); outline-offset: -2px; }
-.br-section-head { display: flex; width: calc(100% - var(--px-side-end) - var(--px-side-label) + 8px); border: 0; background: transparent; font: inherit; text-align: left; align-items: center; gap: 6px; margin: 10px var(--px-side-end) 0 calc(var(--px-side-label) - 8px); padding: 6px 8px; border-radius: var(--px-radius-sm); font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-muted); cursor: pointer; user-select: none; }
+.br-section-head { display: flex; width: calc(100% - var(--px-side-end) - var(--px-side-label) + 8px); border: 0; background: transparent; font: inherit; text-align: left; align-items: center; gap: 6px; margin: 10px var(--px-side-end) 0 calc(var(--px-side-label) - 8px); padding: 6px 7px 6px 8px; border-radius: var(--px-radius-sm); font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-muted); cursor: pointer; user-select: none; }
 .br-section-head:hover { background: var(--px-surface-hover); color: var(--px-text); }
-.br-section-head > :first-child { order: 8; margin-left: auto; } .br-section-head .br-chevron { order: 9; transition: transform var(--px-dur-fast, 120ms); display: inline-flex; }
+.br-section-head > :first-child { order: 8; margin-left: auto; } .br-section-head .br-chevron { order: 9; margin-left: 9px; transition: transform var(--px-dur-fast, 120ms); display: inline-flex; }
 .br-section-head.is-collapsed .br-chevron { transform: rotate(-90deg); }
 .br-section-body { padding: 0 var(--px-side-end) 6px var(--px-side-row); }
 .br-section-body.is-collapsed { display: none; }
@@ -1075,7 +1075,7 @@ function createPagePane(container, input, opts = {}) {
       });
       dd.onDidChange((v) => apply({ cookies: v }));
     } catch { slot.textContent = s.cookies; }
-    const foot = el('div', 'br-panel-foot');
+    const foot = el('div', 'br-panel-foot px-btn-row px-btn-row--fill');
     const clearBtn = el('button', 'br-action', { sceneId: 'browser.shields.clearSiteData', type: 'button', text: 'Clear Site Data', title: 'Remove this site’s cookies and storage.' });
     clearBtn.addEventListener('click', async () => { if (b) { await b.clearSiteData(pane.url); forgetSiteZoom(pane.url); reload(); } });
     const resetBtn = el('button', 'br-action', { sceneId: 'browser.shields.resetSite', type: 'button', text: 'Reset Site', title: 'Forget this site’s shield settings and permission answers.' });
@@ -1703,7 +1703,7 @@ function createSidebar(container) {
   injectStyles();
   const root = el('div', 'br-sidebar');
   container.appendChild(root);
-  const scroll = el('div', 'br-sidebar-scroll');
+  const scroll = el('div', 'br-sidebar-scroll px-side-scroll');
   root.appendChild(scroll);
   const tabs = createTabList(scroll, { api: _api, listBookmarks: () => Bookmarks.list(''), listTabs });  // the owner's pick, 2B: the sites live here, scrolling with the sections below
 

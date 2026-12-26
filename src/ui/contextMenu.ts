@@ -39,8 +39,9 @@ export interface IContextMenuItem {
   /** Optional extra CSS class(es) added to the row element (e.g. for danger styling). */
   readonly className?: string;
   /**
-   * Checked state. A menu with any checkable item reserves a mark column on
-   * EVERY row, so labels line up whether or not a given row is checked.
+   * On or off, or the pick among several. What is on is filled with the
+   * accent (`aria-checked` carries it, ui.css draws it); no mark, so every
+   * row's words start on the same line in every menu.
    */
   readonly checked?: boolean;
   /** Tooltip on the row: a disabled item's reason, a longer explanation. */
@@ -354,7 +355,6 @@ export class ContextMenu extends Disposable {
 
   private _renderItems(items: readonly IContextMenuItem[]): void {
     let lastGroup: string | undefined;
-    this._el.classList.toggle('context-menu--has-checks', items.some((it) => it.checked !== undefined));
 
     for (const item of items) {
       // Group separator
@@ -385,14 +385,6 @@ export class ContextMenu extends Disposable {
         hint: item.tooltip,
         state: () => (item.checked === undefined ? { kind: 'enabled', value: !item.disabled } : { kind: 'pressed', value: row.getAttribute('aria-checked') === 'true' }),
       }));
-
-      // Mark column (present on every row once any item in this menu is checkable)
-      if (this._el.classList.contains('context-menu--has-checks')) {
-        const check = document.createElement('span');
-        check.classList.add('context-menu-item-check');
-        if (item.checked) check.textContent = '\u2713';
-        row.appendChild(check);
-      }
 
       // Icon (optional)
       if (item.renderIcon) {
@@ -481,8 +473,6 @@ export class ContextMenu extends Disposable {
         const it = this._items[i];
         if (!it || it.group !== item.group || it.checked === undefined) return;
         row.setAttribute('aria-checked', String(!!it.checked));
-        const mark = row.querySelector('.context-menu-item-check');
-        if (mark) mark.textContent = it.checked ? '\u2713' : '';
       });
     }
     this._onDidSelect.fire({ item });

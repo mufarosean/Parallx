@@ -206,6 +206,11 @@
   --px-side-step: 20px;
   --px-side-pad: 8px;
   --px-side-end: 8px;
+  /* The right-hand line: whatever stands at a row's or a label's right (a fold
+     arrow, a +, the three dots) has its centre --px-side-mark from the right
+     edge, and one beside it --px-side-mark-2. */
+  --px-side-mark: 20px;
+  --px-side-mark-2: 46px;
   /* Where a row's background begins: --px-side-content less --px-side-pad. */
   --px-side-row: 32px;
 

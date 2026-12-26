@@ -81,10 +81,9 @@ export async function showCanvasTemplatePicker(api: CanvasTemplateApi): Promise<
       for (const t of own) row(`canvas.template.${sceneSlug(t.id)}`, t.icon, t.name, t.description, { template: t });
     }
 
-    const footer = createBlock(modal, 'div', { className: 'canvas-template-picker-footer' });
+    const footer = createBlock(createBlock(modal, 'div', { className: 'canvas-template-picker-footer' }), 'div', { className: 'px-btn-row px-btn-row--end' });
     const manage = createButton(footer, { id: 'canvas.templatePicker.manage', label: 'Manage Templates…', icon: 'settings', kind: 'ghost', size: 'sm' });
     manage.addEventListener('click', () => finish({ template: null, openedManager: true }));
-    createBlock(footer, 'span', { className: 'canvas-template-picker-gap' });
     const cancel = createButton(footer, { id: 'canvas.templatePicker.cancel', label: 'Cancel', size: 'sm' });
     cancel.addEventListener('click', () => finish({ template: null }));
 

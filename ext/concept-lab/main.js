@@ -5554,7 +5554,7 @@ const CL_CSS = `
 .cl-conn-row:focus-visible, .cl-predict-opt:focus-visible { outline: none; box-shadow: var(--px-ring-accent); }
 
 /* ── Sidebar ────────────────────────────────────────────────────────── */
-.cl-side { display: flex; flex-direction: column; gap: 2px; padding: var(--px-space-2) var(--px-side-end) var(--px-space-2) var(--px-side-row); } /* the sidebar's content edge (--px-side-*) */
+.cl-side { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: var(--px-space-2) var(--px-side-end) var(--px-space-2) var(--px-side-row); } /* the sidebar's content edge (--px-side-*) */
 .cl-side-level {
   font-size: var(--px-text-sm);
   font-weight: 600;
@@ -10396,7 +10396,7 @@ function renderSidebar(container) {
   injectStyles();
   container.innerHTML = '';
   const root = document.createElement('div');
-  root.className = 'cl-side';
+  root.className = 'cl-side px-side-scroll';
   const home = document.createElement('div');
   home.className = 'cl-side-row';
   home.innerHTML = `<span class="cl-side-icon">${clIcon('layout-grid', 15)}</span><span>${HOME_TITLE}</span>`;

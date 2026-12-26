@@ -38,7 +38,7 @@ export interface IOpenEditorsHost {
 }
 
 export function createOpenEditorsView(container: HTMLElement, editors: IOpenEditorsHost, setCount: (count: number) => void): IDisposable {
-  container.classList.add('open-editors-view');
+  container.classList.add('open-editors-view', 'px-side-scroll');
   // The rows are the open tabs again, down the column: a tab list, like the
   // strip over the editor, so each row is a tab and the one in front is selected.
   container.setAttribute('role', 'tablist');

@@ -380,7 +380,7 @@ export class McpSection extends SettingsSection {
     const status = $('div.ai-settings-mcp-install-status');
     host.appendChild(status);
 
-    const btnRow = $('div.ai-settings-mcp-form-actions');
+    const btnRow = $('div.ai-settings-mcp-form-actions.px-btn-row');
 
     const installBtn = document.createElement('button');
     installBtn.className = 'ai-settings-mcp-btn';
@@ -466,7 +466,7 @@ export class McpSection extends SettingsSection {
     const status = $('div.ai-settings-mcp-install-status');
     host.appendChild(status);
 
-    const btnRow = $('div.ai-settings-mcp-form-actions');
+    const btnRow = $('div.ai-settings-mcp-form-actions.px-btn-row');
 
     const saveBtn = document.createElement('button');
     saveBtn.className = 'ai-settings-mcp-btn';
