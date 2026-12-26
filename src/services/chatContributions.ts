@@ -128,13 +128,23 @@ export function getChatDropHandlers(types?: readonly string[]): readonly Contrib
 
 // ── Input actions: buttons a tool puts beside Send ──
 
+/** For a message that was said, not typed. */
+export interface ChatSendHow {
+  /** Said aloud, and the answer is read aloud: 'quick' answers without reasoning first. */
+  readonly spoken: 'quick' | 'careful';
+  /** What is said is the rest of this message (its words): if it is the last one here and the chat has only begun to answer it, it is taken back and both go as one. */
+  readonly joins?: string;
+}
+
 /** The chat box, as an input action's command works on it. */
 export interface ChatInputBox {
   getText(): string;
   /** Replaces what the box holds, the caret at the end. */
   setText(text: string): void;
   /** Sends what the box holds, as Enter does. */
-  send(): void;
+  send(how?: ChatSendHow): void;
+  /** Stops the answer to this message (its words) when it is the last one here and has done nothing yet, because more is being said; `send` with `joins` goes on from there (with nothing in the box: as it was). The id of what was stopped, or undefined. */
+  hold(message: string): string | undefined;
 }
 
 export interface ChatInputActionLook {

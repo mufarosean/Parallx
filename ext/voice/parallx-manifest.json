@@ -37,6 +37,10 @@
       {
         "id": "voice.setUp",
         "title": "Voice: Set Up…"
+      },
+      {
+        "id": "voice.check",
+        "title": "Voice: Check How Fast It Is Here"
       }
     ],
     "keybindings": [
@@ -80,30 +84,79 @@
           "voice.voice": {
             "type": "string",
             "label": "Its Voice",
-            "default": "af_heart",
+            "default": "alba",
             "enum": [
-              "af_heart",
-              "am_michael",
-              "bf_emma",
-              "bm_george"
+              "alba",
+              "anna",
+              "azelma",
+              "bill_boerst",
+              "caro_davy",
+              "charles",
+              "cosette",
+              "eponine",
+              "eve",
+              "fantine",
+              "george",
+              "jane",
+              "javert",
+              "jean",
+              "marius",
+              "mary",
+              "michael",
+              "paul",
+              "peter_yearsley",
+              "stuart_bell",
+              "vera"
             ],
             "enumItemLabels": [
-              "Heart (American, warm)",
-              "Michael (American, calm)",
-              "Emma (British, clear)",
-              "George (British, low)"
+              "Alba",
+              "Anna",
+              "Azelma",
+              "Bill",
+              "Caro",
+              "Charles",
+              "Cosette",
+              "Eponine",
+              "Eve",
+              "Fantine",
+              "George",
+              "Jane",
+              "Javert",
+              "Jean",
+              "Marius",
+              "Mary",
+              "Michael",
+              "Paul",
+              "Peter",
+              "Stuart",
+              "Vera"
             ],
             "scope": "user",
-            "description": "The voice that reads aloud."
+            "description": "The person it sounds like. Picking one says a line in that voice; a new one is a small download."
           },
-          "voice.speed": {
-            "type": "number",
-            "label": "How Fast It Speaks",
-            "default": 1,
-            "minimum": 0.7,
-            "maximum": 1.6,
+          "voice.patience": {
+            "type": "string",
+            "label": "When You Pause to Think",
+            "default": "normal",
+            "enum": [
+              "short",
+              "normal",
+              "long"
+            ],
+            "enumItemLabels": [
+              "Wait 2 Seconds",
+              "Wait 4 Seconds",
+              "Wait 8 Seconds"
+            ],
             "scope": "user",
-            "description": "1 is its own pace."
+            "description": "How long it waits when you stop in the middle of a thought. When you sound finished it answers at once."
+          },
+          "voice.thinkFirst": {
+            "type": "boolean",
+            "label": "Think Before Answering Aloud",
+            "default": false,
+            "scope": "user",
+            "description": "Lets the model reason before it speaks. Slower to start, better on hard questions."
           }
         }
       }

@@ -39,7 +39,7 @@ const IDLE_MS = 120_000;
 const SHA_RE = /^[0-9a-f]{64}$/;
 const DATA_NAME_RE = /^[A-Za-z0-9._-]{1,128}$/;
 // What a run's inputs may be: the typed array each tensor type arrives as.
-const INPUT_TYPES = [[Float32Array, 'float32'], [BigInt64Array, 'int64'], [Int32Array, 'int32']];
+const INPUT_TYPES = [[Float32Array, 'float32'], [BigInt64Array, 'int64'], [Int32Array, 'int32'], [Uint8Array, 'bool']];
 
 function runtimePresent() {
   try { require.resolve('onnxruntime-node'); return true; } catch { return false; }
@@ -69,6 +69,15 @@ function setupModelBridge(ipcMain, opts) {
     const d = checkDesc(desc);
     if (d.error) return { ok: false, error: d.error };
     return { ok: true, runtime: runtimePresent(), present: await present(d.sha, d.bytes, d.kind), downloading: downloads.has(d.sha) };
+  });
+
+  // A data file a tool fetched (a voice), whole, for the tool to read: small ones only.
+  ipcMain.handle('models:read', async (_event, desc) => {
+    const d = checkDesc(desc);
+    if (d.error) return { ok: false, error: d.error };
+    if (d.kind !== 'data' || d.bytes > 32 * 1024 * 1024) return { ok: false, error: 'Only a data file of up to 32 MB is read this way.' };
+    if (!(await present(d.sha, d.bytes, 'data'))) return { ok: false, code: 'NO_MODEL', error: 'The file has not been fetched yet.' };
+    const b = await fsp.readFile(fileFor(d.sha, 'data')); return { ok: true, data: new Uint8Array(b.buffer, b.byteOffset, b.length) };
   });
 
   // ── download ──
@@ -162,17 +171,20 @@ function setupModelBridge(ipcMain, opts) {
     let keep = null;
     if (o.keep !== undefined) {
       const pairs = Object.entries(o.keep && typeof o.keep === 'object' ? o.keep : {});
-      if (!/^[\w-]{1,40}$/.test(String(o.stream || '')) || !pairs.length || pairs.length > 8 || pairs.some(([a, b]) => typeof b !== 'string' || a.length > 80 || b.length > 80)) return { error: 'To keep outputs for the next run, name the stream and, for each output, the input it becomes.' };
+      if (!/^[\w-]{1,40}$/.test(String(o.stream || '')) || !pairs.length || pairs.length > 128 || pairs.some(([a, b]) => typeof b !== 'string' || a.length > 80 || b.length > 80)) return { error: 'To keep outputs for the next run, name the stream and, for each output, the input it becomes.' };
       keep = Object.fromEntries(pairs);
+      if (o.from !== undefined && !/^[\w-]{1,40}$/.test(String(o.from))) return { error: 'A stream begins from another by its name.' };
     }
-    return { lane: String(o.lane || ''), keep, stream: keep ? String(o.stream) : '', fresh: !!o.fresh, onProcessor: !!o.onProcessor, restMs: Math.min(Math.max(Number(o.restMs) || IDLE_MS, 1_000), 3_600_000) };
+    return { lane: String(o.lane || ''), keep, stream: keep || o.hold ? String(o.stream) : '', fresh: !!o.fresh, hold: !!o.hold && !!o.stream && /^[\w-]{1,40}$/.test(String(o.stream)), from: keep && o.from !== undefined ? String(o.from) : '', onProcessor: !!o.onProcessor, threads: Math.min(Math.max(Math.round(Number(o.threads) || 0), 0), 16), restMs: Math.min(Math.max(Number(o.restMs) || IDLE_MS, 1_000), 3_600_000) };
   };
 
   // opts.data: the model's weights files, [{ sha256, name }], name being what the model calls the file.
   // opts.onProcessor: leave the graphics card to the chat model. opts.lane: a worker of its own.
+  // opts.threads: how many processor cores it may use (a small step made often is slower on all of them).
   // opts.restMs: how long the model stays loaded once idle (up to an hour).
   // opts.stream and opts.keep ({ output: input }): those outputs stay in the worker and are the
-  // next run's inputs, for a model that carries a large state from step to step; opts.fresh begins again.
+  // next run's inputs, for a model that carries a large state from step to step; opts.fresh begins again;
+  // opts.hold runs nothing: the inputs become what the stream remembers. opts.from begins where another stream of the model stands, and leaves that one as it is (code NO_STREAM: it is gone).
   ipcMain.handle('models:run', async (_event, sha256, inputs, opts) => {
     const sha = String(sha256 || '').toLowerCase();
     if (!SHA_RE.test(sha)) return { ok: false, error: 'A model is named by the SHA-256 of its file.' };
@@ -198,7 +210,7 @@ function setupModelBridge(ipcMain, opts) {
     if (!Object.keys(clean).length) return { ok: false, error: 'There is nothing to run the model on.' };
     if (total > MAX_INPUT_BYTES) return { ok: false, error: 'The input is too large.' };
     const lane = laneFor(o.lane);
-    const r = await call(lane, { op: 'run', model: fileFor(sha), data, inputs: clean, onProcessor: o.onProcessor, keep: o.keep, stream: o.stream, fresh: o.fresh });
+    const r = await call(lane, { op: 'run', model: fileFor(sha), data, inputs: clean, onProcessor: o.onProcessor, keep: o.keep, stream: o.stream, fresh: o.fresh, from: o.from, hold: o.hold, threads: o.threads });
     rest(lane, o.restMs);
     return r;
   });

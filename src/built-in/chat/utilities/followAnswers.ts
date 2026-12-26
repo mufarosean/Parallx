@@ -5,7 +5,7 @@
 import type { IDisposable } from '../../../platform/lifecycle.js';
 import type { Event } from '../../../platform/events.js';
 import { ChatContentPartKind, type IChatSession } from '../../../services/chatTypes.js';
-import { answersFollowed, noteChatAnswer, noteChatWriting } from '../../../services/shownChat.js';
+import { answersFollowed, noteChatAnswer, noteChatWriting, type IChatAnswer } from '../../../services/shownChat.js';
 
 export interface IAnsweringChat {
   readonly onDidChangeSession: Event<string>;
@@ -14,15 +14,22 @@ export interface IAnsweringChat {
 }
 
 export function followAnswers(chat: IAnsweringChat): IDisposable[] {
-  const last = (sessionId: string) => chat.getSession(sessionId)?.messages.at(-1)?.response;
-  const words = (r: ReturnType<typeof last>): string => (r?.parts ?? []).map((p) => (p.kind === ChatContentPartKind.Markdown ? (p as { content: string }).content : '')).join('\n\n').trim();
+  const read = (sessionId: string, done: boolean): IChatAnswer | undefined => {
+    const pair = chat.getSession(sessionId)?.messages.at(-1); if (!pair) return undefined;
+    const all = pair.response.parts, parts: { text: string; whole: boolean }[] = []; let tools = 0;
+    all.forEach((p, i) => {
+      if (p.kind === ChatContentPartKind.ToolInvocation) tools++;
+      if (p.kind === ChatContentPartKind.Markdown) { const text = (p as { content: string }).content.trim(); if (text) parts.push({ text, whole: done || i < all.length - 1 }); }
+    });
+    return { sessionId, text: parts.map((p) => p.text).join('\n\n'), to: pair.request.text, id: pair.request.requestId, parts, tools };
+  };
   let told = '';
   const out: IDisposable[] = [chat.onDidChangeSession((sessionId) => {
-    if (!answersFollowed()) return;
-    const r = last(sessionId); if (!r || r.isComplete) return;
-    const text = words(r); if (!text || text === told) return;
-    told = text; noteChatWriting({ sessionId, text });
+    if (!answersFollowed() || (chat.getSession(sessionId)?.messages.at(-1)?.response.isComplete ?? true)) return;
+    const a = read(sessionId, false); if (!a) return;
+    const now = `${a.tools}|${a.parts.length}|${a.parts.at(-1)?.whole}|${a.text}`; if (now === told || (!a.text && !a.tools)) return;
+    told = now; noteChatWriting(a);
   })];
-  if (chat.onDidCompleteRequest) out.push(chat.onDidCompleteRequest(({ sessionId }) => { const text = words(last(sessionId)); told = ''; if (text) noteChatAnswer({ sessionId, text }); }));
+  if (chat.onDidCompleteRequest) out.push(chat.onDidCompleteRequest(({ sessionId }) => { const a = read(sessionId, true); told = ''; if (a) noteChatAnswer(a); }));
   return out;
 }

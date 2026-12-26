@@ -69,11 +69,11 @@ const OPTIONAL_BRIDGE_CHANNELS = Object.freeze({
   // Worksheets: electron/imageBridge.cjs
   images: ['image:rasterizeMetafile', 'image:renderEquations'],
   // Atelier (ext/media-organizer): electron/modelBridge.cjs (onnxruntime in its worker)
-  models: ['models:status', 'models:download', 'models:cancelDownload', 'models:run'],
+  models: ['models:status', 'models:download', 'models:cancelDownload', 'models:run', 'models:read'],
   // Any tool that declares a runtime (Atelier's Enhance first): electron/runtimeBridge.cjs
   runtimes: ['runtimes:check', 'runtimes:status', 'runtimes:install', 'runtimes:cancel', 'runtimes:remove', 'runtimes:run'],
   // Autopilot (ext/autopilot): electron/inputBridge.cjs
-  input: ['input:press', 'input:drag', 'input:key', 'input:text'],
+  input: ['input:press', 'input:drag', 'input:key', 'input:text', 'input:picture'],
   // Flashcards (ext/flashcards): electron/ankiBridge.cjs
   anki: ['anki:read'],
   // Atelier: electron/screenRecorderBridge.cjs

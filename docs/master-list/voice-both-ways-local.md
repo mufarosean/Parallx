@@ -4,6 +4,34 @@
 feel like I need to improve the surfaces a bit more, make the app feel
 more polished before going to voice."
 
+**Made a conversation (2026-12-26), after he used Talk.** His words: "It
+should feel more like a conversation"; "the model waits until it had one
+tasks to respond. This is wrong"; "when I take a pause to think while
+talking, the voice ends"; "The voice sounds robotic and not natural at all."
+- *Pauses.* It no longer goes by silence. Smart Turn v3.2 (pipecat, BSD
+  2-Clause, 9 MB) judges from how it was said whether he is done; words that
+  cannot end there ("and", "to the") hold it open as well. Done: it answers
+  after half a second. Not done: it waits 4 seconds (a setting: 2, 4 or 8).
+- *Going on after it was sent.* As he speaks again the answer stops, unless
+  it has already used a tool, and both parts go as one message. Nothing said
+  is ever queued. Once a tool was used, what he adds turns the answer
+  (`spokenSend.ts`).
+- *Speaking while it works.* A spoken message tells the model to say what it
+  is about to do before each step, and each piece is spoken as it is written.
+  Quiet for 2.5 seconds, the app says a word itself, then every 12 seconds.
+  Autopilot says what it is doing now and then.
+- *Quicker.* A spoken question is answered without reasoning first (a
+  setting, Think Before Answering Aloud, turns it on).
+- *The voice.* Kyutai Pocket TTS (CC BY 4.0, 125 MB and about 6 MB a voice)
+  in place of Kokoro: it carries on a real person's recording instead of
+  reading a table of sounds. 21 voices, run by the app's own model runner.
+  Its speed setting went: the model has none.
+- *Set aside.* Breeze TTS 2 scores highest of what fits the card, but needs
+  one developer's own program and 3.6 GB; not built. Chatterbox scores under
+  Kokoro in the arena read.
+- Voice: Check How Fast It Is Here times listening and speaking on the
+  machine it runs on.
+
 **Made live (2026-12-26), after he used it.** His words: "both work, but not
 well. There is a lag. I can't see a stream of what I say as I say it. It
 feels clunky."

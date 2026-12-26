@@ -3,15 +3,20 @@
 import { RATE } from './hear.js';
 
 const BLOCK = 1024, EACH = BLOCK / RATE;
+/** Blocks of silence after which it is asked whether that was the end: a quarter of a second, and once more after a little over one. */
+const ASK = Math.ceil(.25 / EACH), ASK_AGAIN = Math.ceil(1.2 / EACH);
 
 /**
  * Fed blocks of sound, it tells when someone speaks: onBegin(the blocks from
- * just before), onMore(block) while they do, onEnd(enough) after a pause of
- * `pause` seconds; `enough` is false for a click or a cough. The room's own
- * sound is learnt as it goes.
+ * just before), onMore(block) while they do, onEnd(enough) when they are
+ * done; `enough` is false for a click or a cough. When they stop, isDone() is
+ * asked whether that was the end: a yes ends it after a short silence, a no
+ * waits for them, up to `patience()` seconds. holds() keeps it open whatever
+ * was answered. The room's own sound is learnt as it goes.
  */
-export function createEars({ onBegin, onMore, onEnd }, { pause = .7, most = 60 } = {}) {
-  let room = .004, before = [], blocks = 0, loud = 0, quiet = 0;
+export function createEars({ onBegin, onMore, onEnd, isDone, holds = () => false }, { patience = () => 4, most = 120 } = {}) {
+  let room = .004, before = [], blocks = 0, loud = 0, quiet = 0, asked = 0, done = false;
+  const ask = () => { const mine = ++asked; void Promise.resolve(isDone()).then((v) => { if (mine === asked) done = !!v; }, () => {}); };
   return {
     hear(block) {
       let s = 0; for (const x of block) s += x * x; const v = Math.sqrt(s / block.length), speech = v > Math.max(room * 3, .008);
@@ -21,8 +26,9 @@ export function createEars({ onBegin, onMore, onEnd }, { pause = .7, most = 60 }
         loud = speech ? loud + 1 : 0; if (loud >= 3) { blocks = before.length; quiet = 0; onBegin(before); before = []; }
         return v;
       }
-      blocks++; onMore(block); if (speech) { quiet = 0; loud++; } else quiet++;
-      if (quiet * EACH >= pause || blocks * EACH >= most) { const enough = loud >= 5; blocks = 0; loud = 0; onEnd(enough); }
+      blocks++; onMore(block); if (speech) { quiet = 0; loud++; asked++; done = false; } else quiet++;
+      if (quiet === ASK || quiet === ASK_AGAIN) ask();
+      const pause = quiet * EACH; if ((done && !holds() && pause >= .55) || pause >= patience() || blocks * EACH >= most) { const enough = loud >= 5; blocks = 0; loud = 0; asked++; done = false; onEnd(enough); }
       return v;
     },
     hearing: () => !!blocks,

@@ -2909,7 +2909,7 @@ export interface LanguageModelInfo {
   readonly parameterSize: string;
   readonly quantization: string;
   readonly contextLength: number;
-  readonly capabilities: readonly ('completion' | 'tools' | 'thinking')[];
+  readonly capabilities: readonly ('completion' | 'tools' | 'thinking' | 'vision')[];
 }
 
 /**
@@ -2921,6 +2921,8 @@ export interface ChatMessage {
   readonly toolCalls?: readonly ToolCallInfo[];
   readonly toolName?: string;
   readonly thinking?: string;
+  /** Pictures for a model whose capabilities include 'vision': base64 without the data: prefix. */
+  readonly images?: readonly { readonly data: string; readonly mimeType: string }[];
 }
 
 /**
@@ -3248,10 +3250,20 @@ export namespace chat {
   export function shownSession(): ShownSession | undefined;
   /** Fires when the chat opens another conversation. */
   export function onDidChangeShownSession(listener: () => void): IDisposable;
-  /** Fires when the chat has finished an answer: its words as Markdown, without the thinking or the tools it used. */
-  export function onDidAnswer(listener: (answer: { readonly sessionId: string; readonly text: string }) => void): IDisposable;
+  export interface ChatAnswer {
+    readonly sessionId: string;
+    readonly text: string;
+    /** The message it answers, and that request's id. */
+    readonly to: string; readonly id: string;
+    /** What it wrote between its steps, in order; `whole`: nothing more is added to that one. */
+    readonly parts: readonly { readonly text: string; readonly whole: boolean }[];
+    /** How many tools it has used so far. */
+    readonly tools: number;
+  }
+  /** Fires when the chat has finished an answer, however it ended (stopped before a word, `text` is empty): its words as Markdown, without the thinking or the tools it used. */
+  export function onDidAnswer(listener: (answer: ChatAnswer) => void): IDisposable;
   /** Fires as an answer grows, with all of it so far, for a tool that follows it (reads it aloud). `onDidAnswer` still fires at the end. */
-  export function onDidWrite(listener: (answer: { readonly sessionId: string; readonly text: string }) => void): IDisposable;
+  export function onDidWrite(listener: (answer: ChatAnswer) => void): IDisposable;
 
   /**
    * Create and register a chat participant.

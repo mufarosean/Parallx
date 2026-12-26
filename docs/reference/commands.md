@@ -417,6 +417,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `terminal.restart` | Terminal: Restart Shell | terminal |  |  |  |
 | `theme-editor.open` | Parallx: Appearance | theme-editor |  |  |  |
 | `tools.showInstalled` | Tools: Show Tools and Extensions | tool-gallery |  |  |  |
+| `voice.check` | Voice: Check How Fast It Is Here | voice |  |  |  |
 | `voice.dictate` | Voice: Speak to the Chat | voice |  |  |  |
 | `voice.quiet` | Voice: Stop Speaking | voice |  |  |  |
 | `voice.setUp` | Voice: Set Up… | voice |  |  |  |

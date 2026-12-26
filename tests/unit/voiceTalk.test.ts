@@ -1,9 +1,13 @@
 // voiceTalk.test.ts — Voice in a conversation: what is read aloud (ext/voice/speak.js) and who was meant (ext/voice/ears.js).
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error a plain-JS extension module
-import { asSaid, createSpeaker, firstBite, forTheEar, sentences } from '../../ext/voice/speak.js';
+import { asSaid, createPieces, forTheEar, sentences } from '../../ext/voice/speak.js';
 // @ts-expect-error a plain-JS extension module
 import { createEars, isEcho, understand } from '../../ext/voice/ears.js';
+// @ts-expect-error a plain-JS extension module
+import { POCKET, createPocket, piecesOf } from '../../ext/voice/pocket.js';
+// @ts-expect-error a plain-JS extension module
+import { hangs } from '../../ext/voice/turn.js';
 // @ts-expect-error a plain-JS extension module
 import { createTalk } from '../../ext/voice/talk.js';
 // @ts-expect-error a plain-JS extension module
@@ -27,10 +31,6 @@ describe('an answer still being written', () => {
     expect(forTheEar('It is done. I also mov', 90, true)).toEqual(['It is done.']); expect(forTheEar('It is done.', 90, true)).toEqual(['It is done.']);
     expect(forTheEar('Here:\n\n```js\nlet', 90, true)).toEqual(['Here:']);
   });
-  it('says the opening of a long sentence first', () => {
-    expect(firstBite('I looked through your planner, and there are three things due on Friday.')).toEqual(['I looked through your planner,', 'and there are three things due on Friday.']);
-    expect(firstBite('Yes, it is done.')).toEqual(['Yes, it is done.']);
-  });
 });
 describe('sentences', () => {
   it('does not cut inside a number or a file name', () => { expect(sentences('It is 3.5 percent. Open notes.md now!')).toEqual(['It is 3.5 percent.', 'Open notes.md now!']); });
@@ -39,25 +39,27 @@ describe('sentences', () => {
 describe('asSaid', () => {
   it.each([['$1,250.50 due', '1250 dollars and 50 cents due'], ['at 14:05', 'at 14 oh 5'], ['in 1998 and 2027', 'in 19 98 and 20 27'], ['up 3.5%', 'up 3 point 5 percent'], ['Dr. Who', 'Doctor Who']])('%s', (a, b) => { expect(asSaid(a)).toBe(b); });
 });
-describe('createSpeaker', () => {
-  it('keeps the punctuation between the sounds, and gives the row for the length', async () => {
-    const run = vi.fn(async (_s: string, _i: Record<string, { data: ArrayLike<number | bigint>; dims: number[] }>) => ({ waveform: { data: new Float32Array(9) } }));
-    const say = createSpeaker(run, async (t: string) => [t.toLowerCase()]); const rows = new Int16Array(510 * 256); rows.fill(32767, 256 * 5, 256 * 6);
-    await say('Hi, a.', { rows: Buffer.from(rows.buffer).toString('base64'), peak: 2 });
-    const i = run.mock.calls[0][1]; expect(i.input_ids.dims).toEqual([1, 8]); expect(Array.from(i.style.data).slice(0, 2)).toEqual([0, 0]); expect(i.style.dims).toEqual([1, 256]);
-  });
-});
 
 describe('createEars', () => {
   const noise = (v: number) => new Float32Array(1024).fill(v);
-  const rig = () => { const on = { onBegin: vi.fn(), onMore: vi.fn(), onEnd: vi.fn() }; const e = createEars(on); return { on, feed: (v: number, n: number) => { for (let i = 0; i < n; i++) e.hear(noise(v)); } }; };
-  it('begins with what came just before, goes on while they speak, and ends after a pause', () => {
-    const r = rig(); r.feed(.002, 20); expect(r.on.onBegin).not.toHaveBeenCalled(); r.feed(.1, 10);
+  const rig = (done = true, patience = 4) => { const on = { onBegin: vi.fn(), onMore: vi.fn(), onEnd: vi.fn(), isDone: vi.fn(async () => done), holds: vi.fn(() => false) }; const e = createEars(on, { patience: () => patience }); return { on, feed: async (v: number, n: number) => { for (let i = 0; i < n; i++) { e.hear(noise(v)); await Promise.resolve(); await Promise.resolve(); } } }; };
+  it('begins with what came just before, goes on while they speak, and ends soon once they sound done', async () => {
+    const r = rig(); await r.feed(.002, 20); expect(r.on.onBegin).not.toHaveBeenCalled(); await r.feed(.1, 10);
     expect(r.on.onBegin).toHaveBeenCalledOnce(); expect(r.on.onBegin.mock.calls[0][0].length).toBe(9); expect(r.on.onMore).toHaveBeenCalledTimes(7); expect(r.on.onEnd).not.toHaveBeenCalled();
-    r.feed(.002, 11); expect(r.on.onEnd).toHaveBeenCalledWith(true);
+    await r.feed(.002, 9); expect(r.on.onEnd).toHaveBeenCalledWith(true);
   });
-  it('says a cough was not enough', () => { const r = rig(); r.feed(.3, 3); r.feed(.002, 20); expect(r.on.onEnd).toHaveBeenCalledWith(false); });
-  it('learns a noisy room', () => { const r = rig(); r.feed(.0075, 600); r.feed(.012, 80); expect(r.on.onBegin).not.toHaveBeenCalled(); });
+  it('waits through a pause to think, and takes what follows as the same turn', async () => {
+    const r = rig(false); await r.feed(.002, 10); await r.feed(.1, 10); await r.feed(.002, 40); expect(r.on.onEnd).not.toHaveBeenCalled(); await r.feed(.1, 10); expect(r.on.onBegin).toHaveBeenCalledOnce();
+    await r.feed(.002, 61); expect(r.on.onEnd).not.toHaveBeenCalled(); await r.feed(.002, 3); expect(r.on.onEnd).toHaveBeenCalledOnce();
+  });
+  it('holds on when the words cannot end there, however done it sounded', async () => { const r = rig(true, 2); r.on.holds.mockReturnValue(true); await r.feed(.1, 10); await r.feed(.002, 20); expect(r.on.onEnd).not.toHaveBeenCalled(); await r.feed(.002, 14); expect(r.on.onEnd).toHaveBeenCalledOnce(); });
+  it('says a cough was not enough', async () => { const r = rig(); await r.feed(.3, 3); await r.feed(.002, 20); expect(r.on.onEnd).toHaveBeenCalledWith(false); });
+  it('learns a noisy room', async () => { const r = rig(); await r.feed(.0075, 600); await r.feed(.012, 80); expect(r.on.onBegin).not.toHaveBeenCalled(); });
+});
+
+describe('hangs', () => {
+  it.each(['Add a task to', 'Move it and', 'Um', 'I want the', 'Open the planner,'])('"%s" is not the end', (t) => expect(hangs(t)).toBe(true));
+  it.each(['Turn it on', 'What time is it?', 'Do that', 'I think so'])('"%s" can be', (t) => expect(hangs(t)).toBe(false));
 });
 
 describe('understand', () => {
@@ -97,28 +99,73 @@ describe('createLive', () => {
 });
 
 describe('createTalk', () => {
+  beforeEach(() => { vi.useFakeTimers(); }); afterEach(() => { vi.useRealTimers(); });
   /** A conversation with made-up ears, mouth and chat. `speak(words…)`: someone says it, a word at a time. */
   function rig(reads = 'spoken') {
-    let block: (b: Float32Array) => void = () => {}, onWords: (t: string) => void = () => {}, whole = ''; const heard: string[] = [], shown: string[] = [], sent: string[] = [], ran: string[] = []; let speaking = false, over: () => void = () => {};
-    const mouth = { open: () => { speaking = true; let r: (v: boolean) => void; const done = new Promise<boolean>((x) => { r = x; }); over = () => { speaking = false; r(false); }; return { add: (s: string) => heard.push(s), end: () => {}, done }; }, stop: () => { const was = speaking; over(); return was; }, speaking: () => speaking };
+    let block: (b: Float32Array) => void = () => {}, onWords: (t: string) => void = () => {}, whole = ''; const heard: string[] = [], shown: string[] = [], sent: string[] = [], ran: string[] = [], joined: boolean[] = []; let open = false, over: () => void = () => {}; const now = { speaking: false }, held = { n: 0 };
+    const mouth = { open: () => { over(); open = true; let r: (v: boolean) => void; const done = new Promise<boolean>((x) => { r = x; }); over = () => { open = false; now.speaking = false; r(false); }; return { add: (s: string) => { heard.push(s); }, end: () => {}, done }; }, stop: () => { const was = open; over(); return was; }, speaking: () => now.speaking };
     const live = { begin: (f: typeof onWords) => { onWords = f; return { hear() {}, end: async () => whole, drop() {} }; } };
-    const talk = createTalk({ openMic: async (_l: unknown, b: typeof block) => { block = b; return { stop() {} }; }, live, mouth, spoken: () => [{ id: 'x.stop', words: ['stop'] }], run: async (id: string) => { ran.push(id); return true; }, show: (t: string) => shown.push(t), send: async (t: string) => { sent.push(t); }, onState() {}, trouble: (m: string) => { throw new Error(m); }, reads: () => reads });
-    const feed = (v: number, n: number) => { for (let i = 0; i < n; i++) block(new Float32Array(1024).fill(v)); };
-    const speak = async (...w: string[]) => { feed(.002, 10); feed(.1, 6); await Promise.resolve(); w.forEach((_, i) => { whole = w.slice(0, i + 1).join(' '); onWords(whole); }); feed(.002, 12); await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0)); };
-    return { talk, speak, heard, shown, sent, ran };
+    const talk = createTalk({ openMic: async (_l: unknown, b: typeof block) => { block = b; return { stop() {} }; }, live, turns: async () => 1, patience: () => 4, mouth, spoken: () => [{ id: 'x.stop', words: ['stop'] }], run: async (id: string) => { ran.push(id); return true; }, show: (t: string) => shown.push(t), send: async (t: string, h: { joins?: string }) => { sent.push(t); joined.push(!!h.joins); }, hold: () => `old${++held.n}`, onState() {}, trouble: (m: string) => { throw new Error(m); }, reads: () => reads });
+    const feed = async (v: number, n: number) => { for (let i = 0; i < n; i++) { block(new Float32Array(1024).fill(v)); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); } };
+    const speak = async (...w: string[]) => { await feed(.002, 10); await feed(.1, 6); w.forEach((_, i) => { whole = w.slice(0, i + 1).join(' '); onWords(whole); }); await feed(.002, 12); await vi.advanceTimersByTimeAsync(1); };
+    const answer = (to: string, parts: string[], done = false, id = 'r') => talk.answer({ to, id, parts: parts.map((text, i) => ({ text, whole: done || i < parts.length - 1 })) }, done);
+    return { talk, speak, answer, heard, shown, sent, ran, joined, now, held };
   }
   it('shows words as they are said, sends them, and speaks the answer while it is written', async () => {
     const r = rig(); await r.talk.start(); await r.speak('Add', 'a', 'task.'); expect(r.shown.slice(0, 3)).toEqual(['Add', 'Add a', 'Add a task.']); expect(r.sent).toEqual(['Add a task.']);
-    r.talk.answer('Done. I add', false); expect(r.heard).toEqual(['Done.']); r.talk.answer('Done. I added it.', true); expect(r.heard).toEqual(['Done.', 'I added it.']);
+    r.answer('Add a task.', ['Done. I add']); expect(r.heard).toEqual(['Done.']); r.answer('Add a task.', ['Done. I added it.'], true); expect(r.heard).toEqual(['Done.', 'I added it.']);
+  });
+  it('speaks between its steps, each piece once, with its own length to say', async () => {
+    const r = rig(); await r.talk.start(); await r.speak('Tidy', 'up.'); r.answer('Tidy up.', ["I'll look at your pages first"]); expect(r.heard).toEqual([]);
+    r.answer('Tidy up.', ["I'll look at your pages first", 'Two are empty. Now']); expect(r.heard).toEqual(["I'll look at your pages first", 'Two are empty.']);
+  });
+  it('gives a word of life when it is quiet at work, and does not cut it off with the answer', async () => {
+    const r = rig(); await r.talk.start(); await r.speak('Tidy', 'up.'); await vi.advanceTimersByTimeAsync(3_000); expect(r.heard).toHaveLength(1); await vi.advanceTimersByTimeAsync(5_000); expect(r.heard).toHaveLength(1); await vi.advanceTimersByTimeAsync(9_000); expect(r.heard).toHaveLength(2);
+    r.answer('Tidy up.', ['All tidy.'], true); expect(r.heard.at(-1)).toBe('All tidy.');
+  });
+  it('joins what is said after a pause to the request it has not begun to answer, and drops the answer it took back', async () => {
+    const r = rig(); await r.talk.start(); await r.speak('Add', 'a', 'task.'); await r.speak('For', 'Friday.'); expect(r.sent).toEqual(['Add a task.', 'For Friday.']); expect(r.joined).toEqual([false, true]); expect(r.held.n).toBe(1);
+    r.answer('Add a task.', ['Which day?'], true); expect(r.heard).toEqual([]); r.answer('Add a task for Friday.', ['Added.'], true); expect(r.heard).toEqual(['Added.']);
+    await r.speak('And', 'now?'); expect(r.joined.at(-1)).toBe(false);
   });
   it('says no more of an answer once it was talked over', async () => {
-    const r = rig(); await r.talk.start(); await r.speak('Tell', 'me.'); r.talk.answer('One is here.', false); r.talk.hush(); r.talk.answer('One is here. Two is there.', false); r.talk.answer('One is here. Two is there. Three.', true); expect(r.heard).toEqual(['One is here.']);
-    await r.speak('And', 'now?'); r.talk.answer('Now it is.', true); expect(r.heard).toEqual(['One is here.', 'Now it is.']);
+    const r = rig(); await r.talk.start(); await r.speak('Tell', 'me.'); r.answer('Tell me.', ['One is here. T']); r.talk.hush(); r.answer('Tell me.', ['One is here. Two is there. T']); r.answer('Tell me.', ['One is here. Two is there. Three.'], true); expect(r.heard).toEqual(['One is here.']);
+    await r.speak('And', 'now?'); r.answer('And now?', ['Now it is.'], true); expect(r.heard).toEqual(['One is here.', 'Now it is.']);
+  });
+  it('goes on with what it stopped when nothing more came of it after all', async () => {
+    const r = rig(); await r.talk.start(); await r.speak('Add', 'a', 'task.'); await r.speak('Hey', 'Parallax.'); expect(r.sent).toEqual(['Add a task.', '']); expect(r.joined.at(-1)).toBe(true);
+    r.answer('Add a task.', [], true, 'old1'); expect(r.talk.state()).not.toBe('listening'); r.answer('Add a task.', ['Added.'], true, 'new'); expect(r.heard.at(-1)).toBe('Added.');
+  });
+  it('is done waiting when an answer ends without a word', async () => { const r = rig(); await r.talk.start(); await r.speak('Hi', 'there.'); r.answer('Hi there.', [], true); await vi.advanceTimersByTimeAsync(20_000); expect(r.heard).toEqual([]); expect(r.talk.state()).toBe('listening'); });
+  it('leaves no microphone on when it is ended while one opens', async () => {
+    const stops: string[] = []; let give: ((m: object) => void)[] = []; const t = createTalk({ openMic: () => new Promise((r) => give.push(r)), live: {}, turns: async () => 1, patience: () => 4, mouth: { stop: () => false, speaking: () => false }, spoken: () => [], run: async () => false, show() {}, send: async () => {}, hold: () => undefined, onState() {}, trouble() {}, reads: () => 'spoken' });
+    const a = t.start(); t.stop(); give[0]({ stop: () => stops.push('a') }); await a; expect(stops).toEqual(['a']); expect(t.on()).toBe(false);
+    give = []; const b = t.start(), c = t.start(); give[0]({ stop: () => stops.push('b') }); give[1]({ stop: () => stops.push('c') }); await b; await c; expect(stops).toEqual(['a', 'b']); expect(t.on()).toBe(true); t.dispose(); expect(stops).toEqual(['a', 'b', 'c']);
   });
   it('waits for its name, and shows nothing of what was not meant for it', async () => {
     const r = rig(); await r.talk.start({ needsName: true }); await r.speak('I', 'told', 'her.'); expect(r.shown).toEqual([]); expect(r.sent).toEqual([]);
     await r.speak('Parallax,', 'open', 'it.'); expect(r.sent).toEqual(['Open it.']);
   });
   it('runs a spoken command and sends nothing', async () => { const r = rig(); await r.talk.start(); await r.speak('Stop.'); expect(r.ran).toEqual(['x.stop']); expect(r.sent).toEqual([]); expect(r.shown).toEqual([]); });
-  it('stays quiet when answers are not to be read', async () => { const r = rig('never'); await r.talk.start(); await r.speak('Hi.'); r.talk.answer('Hello.', true); expect(r.heard).toEqual([]); });
+  it('stays quiet when answers are not to be read', async () => { const r = rig('never'); await r.talk.start(); await r.speak('Hi.'); await vi.advanceTimersByTimeAsync(20_000); r.answer('Hi.', ['Hello.'], true); expect(r.heard).toEqual([]); });
+});
+
+describe('the voice', () => {
+  it('waits for a whole sentence once it is made slower than it is heard', async () => {
+    vi.useFakeTimers(); const events: string[] = []; const make = async function* () { for (const n of [1, 2]) { await vi.advanceTimersByTimeAsync(2_000); events.push(`made ${n}`); yield new Float32Array(24_000); } };
+    const say = createPieces(make); for (const _ of [1, 2]) for await (const s of say('x', () => false)) events.push(`heard ${s.length / 24_000}`); vi.useRealTimers();
+    expect(events).toEqual(['made 1', 'heard 1', 'made 2', 'heard 1', 'made 1', 'made 2', 'heard 1', 'heard 1']);
+  });
+  it('cuts words into the pieces it was taught, and spells what it does not know by its bytes', () => { expect(piecesOf('Hello there.')).toEqual([2994, 310, 263]); expect(piecesOf('☃').length).toBeGreaterThan(2); });
+  it('speaks in pieces from a held voice, and takes the voice up again when it had been put away', async () => {
+    const [MAIN, FLOW, SOUND] = POCKET.map((m: { sha256: string }) => m.sha256); let step = 0, gone = true; const holds: string[] = [];
+    const run = vi.fn(async (sha: string, x: Record<string, { data: Float32Array }>, o: { hold?: boolean; from?: string; stream?: string } = {}) => {
+      if (sha === MAIN) { if (o.hold) { holds.push(o.stream!); return {}; } if (o.from) { if (gone) { gone = false; throw Object.assign(new Error('gone'), { code: 'NO_STREAM' }); } return {}; } return { c: { data: new Float32Array(1024), dims: [1, 1024] }, eos: { data: Float32Array.of(++step > 6 ? 1 : -9) } }; }
+      if (sha === FLOW) return { f: { data: new Float32Array(32), dims: [1, 32] } }; if (sha === SOUND) return { a: { data: new Float32Array(x.latent.data.length / 32 * 1920) } }; return { e: { data: new Float32Array(1024) } };
+    });
+    const layer = (l: number, t = 2) => ({ [`transformer.layers.${l}.self_attn/cache`]: [t], [`transformer.layers.${l}.self_attn/offset`]: null }); let at = 0; const head: Record<string, object> = {};
+    for (let l = 0; l < 6; l++) for (const k of Object.keys(layer(l))) { const cache = k.endsWith('cache'), size = cache ? 2 * 2 * 1024 * 4 : 8; head[k] = { dtype: cache ? 'F32' : 'I64', shape: cache ? [2, 1, 2, 16, 64] : [1], data_offsets: [at, at + size] }; at += size; }
+    const h = new TextEncoder().encode(JSON.stringify(head)), file = new Uint8Array(8 + h.length + at); new DataView(file.buffer).setBigUint64(0, BigInt(h.length), true); file.set(h, 8);
+    const out: number[] = []; for await (const s of createPocket(run, async () => file)('hello', 'alba')) out.push(s.length / 1920); expect(out[0]).toBe(2); expect(out.reduce((a, b) => a + b, 0)).toBe(11); expect(holds).toEqual(['v-alba', 'v-alba']);
+  });
 });

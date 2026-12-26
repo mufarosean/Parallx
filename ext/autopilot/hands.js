@@ -124,7 +124,7 @@ export function stillThere(item, now) {
 export async function act(screen, step, now) {
   const item = stillThere(screen.items.find((i) => i.n === Number(step.target)), now);
   if (step.action === 'key') return key(step.text);
-  if (step.action === 'scroll') { const id = String(step.target ?? '').trim().toUpperCase(); return scroll(screen.areas.find((a) => a.id === id) ?? (screen.areas.length === 1 ? screen.areas[0] : null), String(step.text ?? 'down').toLowerCase()); }
+  if (step.action === 'scroll') { const id = String(step.target ?? '').trim().toUpperCase(); return scroll(screen.areas.find((a) => a.id === id) ?? (screen.areas.length === 1 || !id ? screen.areas[0] : null), String(step.text ?? 'down').toLowerCase()); }
   const fields = () => { const f = screen.items.filter((i) => i.kind.endsWith('field')); return f.length ? `; you can type in ${f.slice(0, 6).map((i) => `[${i.n}] "${i.name}"`).join(', ')}` : '; there is nothing to type in here'; };
   if (!item) return no(`there is no [${step.target}] on screen${step.action === 'type' ? fields() : ''}`);
   if (item.run) { const r = await item.run(step.action, String(step.text ?? '')); return r === true ? { ok: true } : no(r); } // something drawn: it does it itself

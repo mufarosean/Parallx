@@ -53,6 +53,10 @@ describe('readScreen', () => {
     expect(readScreen(document).text).toMatch(/^The cursor is in \[1\] text field "Title", which is empty/);
   });
   it('offers to close a tab that can be closed', () => { expect(read('<div role="tab">Home<span class="ui-tab-close" aria-hidden="true">×</span></div>').items[0]).toMatchObject({ name: 'Home', does: ['click', 'close'] }); });
+  it('reads a page of writing as its lines, each with what it is, and the controls among them', () => {
+    const s = read('<div contenteditable="true" role="textbox" aria-multiline="true" aria-label="Page content"><h2>Plan</h2><p>Buy <b>milk</b></p><ul><li><p>one</p></li></ul><h3></h3><div><button aria-label="Unfold">x</button></div></div>');
+    expect(s.text).toContain('text field "Page content", a page of writing'); expect(s.text).toContain('- heading 2: Plan\n- Buy milk\n- list item: one\n- heading 3, empty\n[2] button "Unfold"');
+  });
   it('never shows a password', () => {
     expect(read('<input type="password" aria-label="Key" value="sk-secret">').text).not.toContain('sk-secret');
   });

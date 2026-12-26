@@ -60,6 +60,8 @@ export function createStage(ui, job) {
     rest() { light.classList.remove('is-acting'); },
     /** The bar lets presses through while the screen is read and worked, so it never stands in the way. */
     async through(run) { bar.classList.add('is-passing'); try { return await run(); } finally { bar.classList.remove('is-passing'); } },
+    /** Out of the picture while one is taken. */
+    async away(run) { const all = [light, pointer, bar]; for (const e of all) e.style.visibility = 'hidden'; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); try { return await run(); } finally { for (const e of all) e.style.visibility = ''; } },
     working,
     waiting(t) { light.className = 'ap-light is-waiting'; now.textContent = t; show([HAND_BACK, STOP]); },
     /** Ask yes or no, and wait for the person. */

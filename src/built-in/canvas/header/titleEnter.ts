@@ -11,8 +11,8 @@ export function focusPageStart(editor: Editor | null | undefined): void {
   if (!editor) return;
   const first = editor.state.doc.firstChild;
   if (first && !first.isTextblock && editor.isEditable) {
-    editor.chain().insertContentAt(0, { type: 'paragraph' }).focus('start').run();
+    editor.chain().insertContentAt(0, { type: 'paragraph' }).focus('start').run(); editor.view?.focus();
     return;
   }
-  editor.commands.focus('start');
+  editor.commands.focus('start'); editor.view?.focus(); // now, not a frame later: what is typed next is the page's
 }

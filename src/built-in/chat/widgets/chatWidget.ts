@@ -36,9 +36,8 @@ import type {
   IContextPill,
   IChatPendingRequest,
   IChatUserMessage,
-  ILanguageModelInfo,
 } from '../../../services/chatTypes.js';
-import { ChatRequestQueueKind } from '../../../services/chatTypes.js';
+import { ChatRequestQueueKind } from '../../../services/chatTypes.js'; import type { ChatSendHow } from '../../../services/chatContributions.js'; import { holdSpoken, sendSpoken } from '../../../services/spokenSend.js'; import { modelSees } from '../../../services/modelSees.js';
 import type { IChatSelectionAttachment, IChatAttachment, IChatFileAttachment, IChatCanvasBlockAttachment } from '../../../services/chatTypes.js';
 import { isChatFileAttachment, isChatCanvasBlockAttachment } from '../../../services/chatTypes.js';
 import type {
@@ -331,7 +330,8 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
         // Model query failed — no-op
       });
     }));
-    this._register(this._inputPart.onDidAcceptInput((text) => this._handleSubmit(text)));
+    this._inputPart.holdAnswer = (m) => holdSpoken(this._services, this._session, m);
+    this._register(this._inputPart.onDidAcceptInput(({ text, how }) => this._handleSubmit(text, how)));
     this._register(this._inputPart.onDidRequestStop(() => this._handleStop()));
     this._register(this._inputPart.onDidRequestOpenToolSettings(() => this._onDidRequestOpenToolSettings.fire()));
 
@@ -445,7 +445,7 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
     const flushSessionChange = rafThrottle(() => {
       if (activeSessionDirty) {
         activeSessionDirty = false;
-        this._renderMessages();
+        this._renderMessages(); if (!this._session?.requestInProgress) this._endStreaming(); // a turn the queue started (a steer) has no sender waiting on its end
       }
       // Always refresh sidebar so new sessions / title changes appear immediately
       this._sessionSidebar.refresh();
@@ -637,8 +637,8 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
 
   // ── Input submission ──
 
-  private async _handleSubmit(text: string): Promise<void> {
-    if (!text.trim()) {
+  private async _handleSubmit(text: string, how?: ChatSendHow): Promise<void> {
+    if (!text.trim() && !how) {
       return;
     }
 
@@ -660,6 +660,7 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
     // same reliability as selection attachments which carry selectedText.
     const attachments = await this._resolveAttachmentContent(rawAttachments);
 
+    if (how) return this._sendSpoken(session, text, how, attachments); // said, not typed: it may join the message before it, or turn the answer
     // If a request is already in progress, queue the message
     if (session.requestInProgress) {
       if (this._services.queueRequest) {
@@ -685,10 +686,15 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
     } catch (err) {
       console.error('[ChatWidget] Send request failed:', err);
     } finally {
-      this._inputPart.setStreaming(false);
-      // Clear pending message UI for any that were processed
-      this._clearProcessedPendingMessages();
+      this._endStreaming();
     }
+  }
+  private _endStreaming(): void { this._inputPart.setStreaming(false); this._clearProcessedPendingMessages(); }
+
+  private async _sendSpoken(session: IChatSession, text: string, how: ChatSendHow, attachments: readonly IChatAttachment[]): Promise<void> {
+    this._inputPart.clear(); this._inputPart.setStreaming(true); this._onDidAcceptInput.fire(text);
+    try { await sendSpoken(this._services, session, text, how, attachments); } catch (err) { console.error('[ChatWidget] Send request failed:', err); }
+    if (!session.requestInProgress) this._endStreaming();
   }
 
   /**
@@ -788,34 +794,10 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
   }
 
   private async _syncVisionSupport(): Promise<void> {
-    const syncRequestId = ++this._visionSyncRequestId;
-    const modelPicker = this._services.modelPicker;
-    if (!modelPicker) {
-      this._inputPart.setVisionSupported(false);
-      return;
-    }
-
-    const activeModelId = modelPicker.getActiveModel();
-    if (!activeModelId) {
-      this._inputPart.setVisionSupported(false);
-      return;
-    }
-
-    if (modelPicker.getModelInfo) {
-      const activeModel = await modelPicker.getModelInfo(activeModelId).catch((): ILanguageModelInfo | undefined => undefined);
-      if (syncRequestId !== this._visionSyncRequestId || modelPicker.getActiveModel() !== activeModelId) {
-        return;
-      }
-      this._inputPart.setVisionSupported(!!activeModel?.capabilities?.includes('vision'));
-      return;
-    }
-
-    const models = await modelPicker.getModels().catch((): readonly ILanguageModelInfo[] => []);
-    if (syncRequestId !== this._visionSyncRequestId || modelPicker.getActiveModel() !== activeModelId) {
-      return;
-    }
-    const activeModel = models.find((model) => model.id === activeModelId);
-    this._inputPart.setVisionSupported(!!activeModel?.capabilities?.includes('vision'));
+    const mine = ++this._visionSyncRequestId, picker = this._services.modelPicker, active = picker?.getActiveModel();
+    const sees = !!picker && !!active && await modelSees(picker, active);
+    // Asked again, or another model picked, while this was being found out.
+    if (mine === this._visionSyncRequestId && picker?.getActiveModel() === active) this._inputPart.setVisionSupported(sees);
   }
 
   // ── Pending Message Queue UI ──

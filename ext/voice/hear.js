@@ -59,6 +59,6 @@ export function createListener(run) {
 }
 
 /** The app's runner, kept to the processor, in a lane of its own (listening is never held up by speaking) and loaded for an hour after it was last used. */
-export function appRunner(invoke, lane) {
-  return async (sha256, inputs, opts = {}) => { const r = await invoke('models:run', sha256, inputs, { onProcessor: true, lane, restMs: 3_600_000, ...opts }); if (!r?.ok) throw new Error(r?.error || 'The voice model did not answer.'); return r.outputs; };
+export function appRunner(invoke, lane, threads = 0) {
+  return async (sha256, inputs, opts = {}) => { const r = await invoke('models:run', sha256, inputs, { onProcessor: true, lane, threads, restMs: 3_600_000, ...opts }); if (!r?.ok) throw Object.assign(new Error(r?.error || 'The voice model did not answer.'), { code: r?.code }); return r.outputs; };
 }

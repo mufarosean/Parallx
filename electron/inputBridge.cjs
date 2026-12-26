@@ -42,6 +42,11 @@ function setupInputBridge(ipcMain, { getMainWindow }) {
     }
     return true;
   });
+  /** A picture of the window as it is now, no larger than a model needs, for one that can see. */
+  ipcMain.handle('input:picture', async (event) => {
+    const img = await page(event).capturePage(), { width } = img.getSize();
+    return (width > 1600 ? img.resize({ width: 1600, quality: 'good' }) : img).toPNG().toString('base64');
+  });
   ipcMain.handle('input:drag', async (event, from, to) => {
     const wc = page(event), a = at(wc, from), b = at(wc, to), held = ['leftButtonDown'];
     wc.focus();

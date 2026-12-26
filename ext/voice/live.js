@@ -22,7 +22,7 @@ const f32 = (data, dims) => ({ data, dims }), i32 = (n, dims) => ({ data: Int32A
 
 /** run(sha256, inputs, opts) → outputs by name. */
 export function createLive(run) {
-  let count = 0;
+  let count = 0; const took = [];
   /** Begin. onWords(all of them so far) as they come. Resolves nothing: feed it with hear(), finish with end(). */
   function begin(onWords) {
     const stream = `s${++count}`, spectrum = createSpectrum(); let mel = Array.from({ length: BEFORE }, () => new Float32Array(BANDS)), started = false, over = false;
@@ -32,6 +32,7 @@ export function createLive(run) {
     async function step(frames) {
       const x = new Float32Array(BANDS * WIDE); for (let t = 0; t < WIDE; t++) for (let b = 0; b < BANDS; b++) x[b * WIDE + t] = frames[t][b];
       const first = started ? {} : { cache_last_channel: f32(new Float32Array(24 * 70 * 1024), [1, 24, 70, 1024]), cache_last_time: f32(new Float32Array(24 * 1024 * 8), [1, 24, 1024, 8]), cache_last_channel_len: i64(0) };
+      const from = performance.now();
       const heard = (await run(HEAR, { audio_signal: f32(x, [1, BANDS, WIDE]), length: i64(WIDE), ...first }, { stream, keep: KEEP, fresh: !started })).outputs; started = true;
       memory ??= await remember(); const [, D, T] = heard.dims; let more = '';
       for (let t = 0; t < T; t++) {
@@ -42,6 +43,7 @@ export function createLive(run) {
           more += PIECES[best]; last = best; one = memory.states.data; two = memory['162'].data; memory = await remember();
         }
       }
+      took.push(performance.now() - from); if (took.length > 60) took.shift();
       if (more) { text += more.replace(/<[^>]*>/g, '').replace(/▁/g, ' '); if (!over) onWords?.(text.trim()); }
     }
     const take = (sound) => { line = line.then(async () => { if (failed) return; mel.push(...spectrum(sound)); while (mel.length >= WIDE) { const f = mel.slice(0, WIDE); mel = mel.slice(STEP); await step(f); } }).catch((err) => { failed = err; }); return line; };
@@ -53,5 +55,7 @@ export function createLive(run) {
       drop() { over = true; failed ??= new Error('dropped'); },
     };
   }
-  return { begin, /** Load it, so the first word is not kept waiting. */ async warm() { const s = begin(); s.hear(new Float32Array(STEP * 160)); await s.end(); } };
+  /** Milliseconds a step takes, of the 160 it has: over that, words fall behind. */
+  const pace = () => (took.length ? Math.round([...took].sort((a, b) => a - b)[took.length >> 1]) : null);
+  return { begin, pace, /** Load it, so the first word is not kept waiting. */ async warm() { const s = begin(); s.hear(new Float32Array(STEP * 160)); await s.end(); } };
 }

@@ -25,7 +25,7 @@ import type { IChatAttachment, IChatSelectionAttachment, IChatCanvasBlockAttachm
 import { mountInputActions } from './chatInputActions.js';
 import { ChatContextPills } from './chatContextPills.js';
 import { ChatMentionAutocomplete } from './chatMentionAutocomplete.js';
-import { getChatDropHandlers } from '../../../services/chatContributions.js';
+import { getChatDropHandlers, type ChatSendHow } from '../../../services/chatContributions.js';
 import type { IMentionSuggestionProvider, ISlashCommandProvider } from '../chatTypes.js';
 
 /**
@@ -74,8 +74,9 @@ export class ChatInputPart extends Disposable {
 
   // ── Events ──
 
-  private readonly _onDidAcceptInput = this._register(new Emitter<string>());
-  readonly onDidAcceptInput: Event<string> = this._onDidAcceptInput.event;
+  private readonly _onDidAcceptInput = this._register(new Emitter<{ readonly text: string; readonly how?: ChatSendHow }>());
+  readonly onDidAcceptInput: Event<{ readonly text: string; readonly how?: ChatSendHow }> = this._onDidAcceptInput.event;
+  holdAnswer?: (message: string) => string | undefined; // set by the widget (ChatInputBox.hold)
 
   private readonly _onDidRequestStop = this._register(new Emitter<void>());
   readonly onDidRequestStop: Event<void> = this._onDidRequestStop.event;
@@ -166,7 +167,7 @@ export class ChatInputPart extends Disposable {
     // Pre-send context visibility and exclusions live in a toolbar menu.
     this._contextPills = this._register(new ChatContextPills(this._toolbar));
 
-    this._register(mountInputActions(this._toolbar, this._textarea, { getText: () => this._textarea.value, setText: (t) => this.stageValue(t), send: () => this._submit() })); // a running tool's buttons
+    this._register(mountInputActions(this._toolbar, this._textarea, { getText: () => this._textarea.value, setText: (t) => this.stageValue(t), send: (how) => this._submit(how), hold: (m) => this.holdAnswer?.(m) })); // a running tool's buttons
     this._submitBtn = iconButton('parallx-chat-input-submit', chatIcons.send, 'Send message (Enter)', 'Send message', 'chat.send');
     this._toolbar.appendChild(this._submitBtn);
 
@@ -451,16 +452,14 @@ export class ChatInputPart extends Disposable {
 
   // ── Internal ──
 
-  private _submit(): void {
+  private _submit(how?: ChatSendHow): void {
     if (!this._enabled) {
       return;
     }
     const text = this.getValue().trim();
-    if (!text) {
-      return;
-    }
+    if (!text && !how?.joins) return;
     // During streaming, still fire the event — the widget handles queuing
-    this._onDidAcceptInput.fire(text);
+    this._onDidAcceptInput.fire({ text, how });
   }
 
   /** Auto-expand textarea up to max-height, then scroll. */

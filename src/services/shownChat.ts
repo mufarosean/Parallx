@@ -31,9 +31,17 @@ export function shownChat(): IShownChat | undefined {
 }
 
 /** An answer the chat has finished writing: its words as Markdown, without the thinking or the tools it used. */
-export interface IChatAnswer { readonly sessionId: string; readonly text: string }
+export interface IChatAnswer {
+  readonly sessionId: string; readonly text: string;
+  /** The message it answers, and that request's id. */
+  readonly to: string; readonly id: string;
+  /** What it wrote between its steps, in order; `whole`: nothing more is added to that one. */
+  readonly parts: readonly { readonly text: string; readonly whole: boolean }[];
+  /** How many tools it has used so far. */
+  readonly tools: number;
+}
 const _onDidAnswer = new Emitter<IChatAnswer>();
-/** The chat says an answer is finished (built-in/chat). */
+/** The chat says an answer is finished (built-in/chat), however it ended: stopped or failed, `text` may be empty. */
 export function noteChatAnswer(answer: IChatAnswer): void { _onDidAnswer.fire(answer); }
 const _onDidWrite = new Emitter<IChatAnswer>();
 let _following = 0;

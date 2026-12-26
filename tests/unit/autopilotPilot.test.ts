@@ -1,7 +1,7 @@
 // autopilotPilot.test.ts — Autopilot's loop and what it asks about first (ext/autopilot/pilot.js, caution.js).
 import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error a plain-JS extension module
-import { byName, pilot, targetOf, whatChanged } from '../../ext/autopilot/pilot.js';
+import { byName, pilot, targetOf, wayOf, whatChanged } from '../../ext/autopilot/pilot.js';
 // @ts-expect-error a plain-JS extension module
 import { asksFirst, refuses } from '../../ext/autopilot/caution.js';
 // @ts-expect-error a plain-JS extension module
@@ -58,10 +58,37 @@ describe('pilot', () => {
     const r = rig([screenOf(item(1, 'A'))], Array.from({ length: 20 }, () => step('click', '1')));
     const out = await pilot('j', r.deps); expect(out.ok).toBe(false); expect(r.act).toHaveBeenCalledOnce(); // what changed nothing is not done twice
   });
+  const pageOf = (...lines: string[]) => ({ items: [], areas: [], text: `MAIN PAGE\n${lines.map((l) => `- ${l}`).join('\n')}\n\nMORE THAN IS SHOWN\nArea A "Page" (Main page): scroll down` });
+  it('keeps what it read while scrolling, and its notes, for the answer and for the check of it', async () => {
+    const r = rig([pageOf('First line'), pageOf('Second line')], [{ ...step('scroll', 'A', 'down'), note: 'the first is fine' }, step('done', '', 'something hasty'), { answer: 'Two lines, both fine.' }, yes]);
+    const out = await pilot('read the page', r.deps); expect(out).toMatchObject({ ok: true, said: 'Two lines, both fine.', notes: ['the first is fine'], read: ['First line', 'Second line'] });
+    const asked = r.think.mock.calls[1][0][1].content; expect(asked).toContain('READ SO FAR ON THE PAGE\n- First line\n- Second line'); expect(asked).toContain('YOUR NOTES\n- the first is fine');
+    expect(r.think.mock.calls[2][0][1].content).toContain('- Second line'); expect(r.think.mock.calls[2][0][1].content).not.toContain('THE SCREEN NOW'); expect(r.think.mock.calls[3][0][1].content).toContain('THE ANSWER GIVEN\nTwo lines, both fine.');
+  });
+  it('is told what it tried on this very screen, thinks harder when nothing new comes, and does not go round for ever', async () => {
+    const a = pageOf('Top'), b = pageOf('Bottom'); let at = 0; const act = vi.fn(async () => { at = 1 - at; return { ok: true }; });
+    const think = vi.fn(async (_m: { content: string }[], schema: { required: string[] }, _o?: { deep?: boolean }) => (schema.required.includes('finished') ? { proof: '', finished: false, missing: 'x' } : step('scroll', 'A', at ? 'up' : 'down')));
+    const out = await pilot('look', { read: async () => [a, b][at], act, think }); expect(out).toMatchObject({ ok: false, said: 'It went round in circles.' }); expect(act.mock.calls.length).toBeLessThan(6);
+    expect(think.mock.calls.some((c) => c[0][1].content.includes('Already tried on this very screen'))).toBe(true); expect(think.mock.calls.some((c) => c[2]?.deep)).toBe(true);
+  });
+  it('looks at a picture when the model can see, and offers it only then', async () => {
+    const look = vi.fn(async () => 'the heading overlaps the picture'); const r = rig([screenOf(item(1, 'A'))], [step('look', '', 'Does anything overlap?'), step('done', '', 'Yes, the heading.'), yes], { look });
+    const out = await pilot('check the look', r.deps); expect(look).toHaveBeenCalledWith('Does anything overlap?'); expect(out.notes[0]).toContain('the heading overlaps the picture'); expect(r.think.mock.calls[0][0][0].content).toContain('- look:');
+    const blind = rig([screenOf(item(1, 'A'))], [step('stuck')]); await pilot('j', blind.deps); expect(blind.think.mock.calls[0][0][0].content).not.toContain('- look:');
+  });
+  it('keeps with each step what it was thinking and the screen it saw', async () => {
+    const r = rig([screenOf(item(1, 'A')), screenOf(item(1, 'B'))], [{ ...step('click', '1'), thought: 'Open A', reasoning: 'A is the way in' }, step('stuck')]);
+    const out = await pilot('j', r.deps); expect(out.steps[0]).toMatchObject({ thought: 'Open A', reasoning: 'A is the way in', screen: '[1] button "A"' });
+    const { report, stepReport } = await import('../../ext/autopilot/main.js' as string); expect(report(out)).toContain('it thought: "Open A"'); expect(stepReport({ job: 'j', ...out }, 1)).toContain('A is the way in');
+  });
   it('looks whether it has arrived before doing one thing a third time', async () => {
     const months = ['January', 'February', 'March', 'April'].map((m) => ({ ...screenOf(item(1, 'Next Month')), text: `[1] button "Next Month"\n- ${m}` }));
     const r = rig(months, [step('click', '1'), step('click', '1'), step('click', '1'), yes]);
     const out = await pilot('show March', r.deps); expect(out.ok).toBe(true); expect(r.act).toHaveBeenCalledTimes(2);
+  });
+  it('scrolls the way that was meant, however it was put', async () => {
+    expect(wayOf({ text: 'scroll down to the bottom of the page' })).toBe('down'); expect(wayOf({ text: 'bottom' })).toBe('bottom'); expect(wayOf({ text: '', target: '', thought: 'I scroll up again' })).toBe('up'); expect(wayOf({ text: '' })).toBe('down');
+    expect(targetOf({ items: [] }, { action: 'scroll', target: 'bottom', control: "Area A 'Editor' (Main page)" })).toBe('A');
   });
   it('stops at once when the person stops it', async () => {
     let n = 0; const r = rig([screenOf(item(1, 'A'))], [step('click', '1')], { gate: async () => { if (++n > 1) throw new Error('stopped'); } });

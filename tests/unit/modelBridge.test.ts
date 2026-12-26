@@ -179,6 +179,11 @@ describe('running a model', () => {
     expect((await h.call('models:run', SHA, input, { stream: 's1', keep: { a: 3 } })).error).toMatch(/name the stream/);
     expect(['NO_MODEL', 'NO_RUNTIME']).toContain((await h.call('models:run', SHA, input, { lane: 'hear', stream: 's1', keep: { a: 'b' } })).code);
   });
+  it('reads out a fetched data file, never a model and never one not fetched', async () => {
+    const h = harness(); mkdirSync(h.models, { recursive: true });
+    expect((await h.call('models:read', { sha256: SHA, bytes: BYTES.length, kind: 'data' })).code).toBe('NO_MODEL'); writeFileSync(join(h.models, `${SHA}.onnx_data`), BYTES);
+    expect([...(await h.call('models:read', { sha256: SHA, bytes: BYTES.length, kind: 'data' })).data]).toEqual([...BYTES]); expect((await h.call('models:read', { sha256: SHA, bytes: BYTES.length })).ok).toBe(false);
+  });
   it('checks the input against the size its dims say', async () => {
     const h = harness();
     mkdirSync(h.models, { recursive: true });

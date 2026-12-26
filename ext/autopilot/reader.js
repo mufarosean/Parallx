@@ -124,9 +124,11 @@ function areasOf(root, win) {
     const r = el.getBoundingClientRect(), px = Math.min(Math.max(r.left + r.width / 2, 1), win.innerWidth - 2), py = Math.min(Math.max(r.top + r.height / 2, 1), win.innerHeight - 2);
     const top = el.ownerDocument.elementFromPoint(px, py); if (!top || !el.contains(top)) continue;
     const more = [y && el.scrollTop > 6 && 'up', y && el.scrollTop + el.clientHeight < el.scrollHeight - 6 && 'down', x && el.scrollLeft > 6 && 'left', x && el.scrollLeft + el.clientWidth < el.scrollWidth - 6 && 'right'].filter(Boolean);
-    if (more.length) out.push({ el, more, name: cut(words(el.getAttribute('aria-label')) || words(el.querySelector(':scope > [role=tablist]') && 'tabs') || words(el.closest('[aria-label]')?.getAttribute('aria-label')) || 'page', 50) });
+    const deep = Math.max(1, el.scrollHeight - el.clientHeight);
+    if (more.length) out.push({ el, more, place: placeOf(el), size: el.clientWidth * el.clientHeight, at: y ? Math.round(100 * el.scrollTop / deep) : null, name: cut(words(el.getAttribute('aria-label')) || words(el.querySelector(':scope > [role=tablist]') && 'tabs') || words(el.closest('[aria-label]')?.getAttribute('aria-label')) || 'page', 50) });
   }
-  return out;
+  // The page itself first: it is what "scroll" means when nothing else is said.
+  return out.sort((a, b) => (b.place === 'Main page') - (a.place === 'Main page') || b.size - a.size);
 }
 
 /**
@@ -141,8 +143,22 @@ export function readScreen(doc, opts = {}) {
   // What floats over a dialog (a calendar, a menu, a list of choices) is read with it, and first.
   const over = !modal || menu ? [] : [...doc.querySelectorAll('[role=menu],[role=listbox],[role=dialog],[role=grid],[role=tree]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && !modal.contains(m) && !m.contains(modal) && pressable(m)).filter((m, _, all) => !all.some((o) => o !== m && o.contains(m)));
   const roots = modal ? [...over, modal] : [doc.body];
-  const items = [], nameless = [], lines = new Map(), drawn = new Set(); let texts = 0, further = 0;
+  const items = [], nameless = [], lines = new Map(), drawn = new Set(), clips = new Map(); let texts = 0, further = 0, written = 0;
   const say = (place, line, rest) => { if (!lines.has(place)) lines.set(place, []); lines.get(place).push(rest ? { item: line, rest } : line); };
+  /** The lines of a body of writing that are in view, each with what it is, and the controls among them. */
+  const write = (el, place) => {
+    for (const c of el.children) {
+      if (c.matches('script,style,template,[hidden]') || !shown(c) && !c.matches(LINES)) continue;
+      if (c.matches(LINES)) {
+        if (!inView(c, win) || !inClip(c, win, clips)) continue;
+        const t = words(c.innerText ?? c.textContent), kind = lineKind(c);
+        if (written < 160) { if (t) { written++; say(place, `- ${kind ? `${kind}: ` : ''}${cut(t, 300)}`); } else if (kind) { written++; say(place, `- ${kind}, empty`); } }
+        for (const i of c.querySelectorAll(CONTROL)) if (!i.parentElement.closest(CONTROL) || i.parentElement.closest(CONTROL).contains(c)) visit(i);
+      } else if (c.tagName === 'IMG') { if (inView(c, win) && inClip(c, win, clips)) say(place, `- picture${c.alt ? `: ${cut(words(c.alt), 80)}` : ''}`); }
+      else if (c.matches(CONTROL) && !c.matches('[contenteditable=""],[contenteditable=true]')) visit(c); // a control among the lines: a box to tick, a fold
+      else if (c.querySelector(`${LINES},${CONTROL},img`)) write(c, place); else { const t = words(c.innerText ?? c.textContent); if (t.length > 1 && written < 160 && inView(c, win) && inClip(c, win, clips)) { written++; say(place, `- ${cut(t, 300)}`); } }
+    }
+  };
   const visit = (el) => {
     if (el.matches('script,style,template,noscript,[hidden],[aria-hidden=true],[data-autopilot]')) return;
     // A plain box that only takes the focus (a PDF page's text) is its words, not a control.
@@ -158,6 +174,7 @@ export function readScreen(doc, opts = {}) {
         const item = { n: items.length + 1, el, at, kind, name, place, state: [...stateOf(el, doc), ...(below ? ['further along'] : [])], does: doesOf(el, kind, opts.gestures) };
         items.push(item);
         say(place, item, ` ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}`);
+        if (el.matches(FIELD) && isWriting(el)) { item.writing = true; const line = lines.get(place).at(-1), holds = item.state.filter((s) => s !== 'empty' && !s.startsWith('contains')); line.rest = ` ${kind} "${name || 'no name'}"${holds.length ? ` (${holds.join(', ')})` : ''}, a page of writing. In view now:`; write(el, place); return; }
       }
       if (!inner) return;
       for (const c of el.children) if (c.matches(CONTROL) || c.querySelector(CONTROL)) visit(c);
@@ -176,7 +193,7 @@ export function readScreen(doc, opts = {}) {
     if (el.tagName === 'IFRAME' && shown(el)) { let d = null; try { d = el.contentDocument; } catch { /* another site's page */ } say(placeOf(el), `(a page inside the page${nameOf(el) ? `: "${nameOf(el)}"` : ''}; ${d ? 'its content is not in this list yet' : 'it belongs to another site'})`); return; }
     for (const c of el.childNodes) {
       if (c.nodeType === 1) visit(c);
-      else if (c.nodeType === 3 && texts < cap) { const t = words(c.data); if (t.length > 1 && shown(el) && inView(el, win)) { texts++; say(placeOf(el), `- ${cut(t, 120)}`); } }
+      else if (c.nodeType === 3 && texts < cap) { const t = words(c.data); if (t.length > 1 && shown(el) && inView(el, win) && inClip(el, win, clips)) { texts++; say(placeOf(el), `- ${cut(t, 120)}`); } }
     }
   };
   for (const r of roots) visit(r);
@@ -187,8 +204,9 @@ export function readScreen(doc, opts = {}) {
   for (const [, l] of places) for (const x of l) if (x.item) x.item.n = ++n;
   items.sort((a, b) => a.n - b.n);
   const areas = roots.flatMap((r) => areasOf(r, win)).map((a, i) => ({ ...a, id: String.fromCharCode(65 + i) }));
+  const main = areas.find((a) => a.place === 'Main page' && a.at !== null);
   const text = places.map(([p, l]) => `${p.toUpperCase()}\n${l.map((x) => (x.item ? `[${x.item.n}]${x.rest}` : x)).join('\n')}`).join('\n\n')
-    + (areas.length ? `\n\nMORE THAN IS SHOWN\n${areas.map((a) => `Area ${a.id} "${a.name}": scroll ${a.more.join(' or ')}`).join('\n')}` : '');
+    + (areas.length ? `\n\nMORE THAN IS SHOWN\n${areas.map((a) => `Area ${a.id} "${a.name}" (${a.place}${a === main ? ', what this page shows' : ''}): scroll ${a.more.join(' or ')}${a.at === null ? '' : a.more.includes('down') ? (a.more.includes('up') ? `, now ${a.at}% of the way down` : ', now at the top') : ', now at the end, nothing more below'}`).join('\n')}` : '');
   // What a person sees blinking.
   const cursor = items.find((i) => i.kind.endsWith('field') && i.state.includes('focused'));
   return { items, areas, nameless, text: `${cursor ? `The cursor is in [${cursor.n}] ${cursor.kind} "${cursor.name}"${cursor.state.includes('empty') ? ', which is empty and waits to be filled in' : ''}: what is typed goes there.\n\n` : ''}${text}` };
@@ -204,6 +222,16 @@ function tellApart(items, lines) {
       line.rest += ` <${item.which}>`;
     });
   }
+}
+/** A body of writing (a canvas page, a document): read as its lines, not as one box. */
+const isWriting = (el) => el.isContentEditable !== false && el.matches('[contenteditable=""],[contenteditable=true]') && (el.getAttribute('aria-multiline') === 'true' || el.childElementCount > 1) && !!el.querySelector(LINES);
+const LINES = 'h1,h2,h3,h4,h5,h6,p,pre,td,th,figcaption,summary';
+const lineKind = (el) => { const t = el.tagName; if (/^H\d$/.test(t)) return `heading ${t[1]}`; if (t === 'PRE') return 'code'; if (t === 'TD' || t === 'TH') return 'table cell'; if (t === 'FIGCAPTION') return 'caption'; const li = el.closest('li'); return li ? (li.closest('[data-type=taskList]') ? 'to-do' : li.parentElement?.tagName === 'OL' ? 'numbered item' : 'list item') : el.closest('blockquote') ? 'quote' : ''; };
+/** Not scrolled away under the edge of what holds it. */
+function inClip(el, win, clips) {
+  const p = el.parentElement; let clip = clips.get(p);
+  if (clip === undefined) { clip = null; for (let n = p; n && n !== el.ownerDocument.body; n = n.parentElement) if (n.scrollHeight - n.clientHeight > 12 && /auto|scroll|hidden/.test(win.getComputedStyle(n).overflowY)) { clip = n; break; } clips.set(p, clip); }
+  if (!clip) return true; const r = el.getBoundingClientRect(), b = clip.getBoundingClientRect(); return r.bottom > b.top + 4 && r.top < b.bottom - 4;
 }
 const rank = (order, p) => { const i = order.findIndex((o) => p.startsWith(o)); return i < 0 ? 99 : i; };
 const inView = (el, win) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.right > 0 && r.top < win.innerHeight && r.left < win.innerWidth; };

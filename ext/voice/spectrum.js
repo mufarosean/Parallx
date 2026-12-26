@@ -7,14 +7,15 @@ const RATE = 16_000, N = 512, WINDOW = 400, HOP = 160, BANDS = 128, FLOOR = 2 **
 const mel = (f) => (f < 1000 ? f / (200 / 3) : 15 + Math.log(f / 1000) / (Math.log(6.4) / 27));
 const hz = (m) => (m < 15 ? m * (200 / 3) : 1000 * Math.exp((Math.log(6.4) / 27) * (m - 15)));
 /** Each band's weights over the transform's bins: [first bin, weights]. */
-const FILTERS = (() => {
+const filtersOf = (BANDS, N) => {
   const top = mel(RATE / 2), at = Array.from({ length: BANDS + 2 }, (_, i) => hz(top * i / (BANDS + 1)));
   return Array.from({ length: BANDS }, (_, b) => {
     const [lo, mid, hi] = at.slice(b, b + 3), scale = 2 / (hi - lo); let first = -1; const w = [];
     for (let k = 0; k <= N / 2; k++) { const f = k * RATE / N, v = Math.max(0, Math.min((f - lo) / (mid - lo), (hi - f) / (hi - mid))) * scale; if (v > 0) { if (first < 0) first = k; w.push(v); } else if (first >= 0) break; }
     return [Math.max(first, 0), Float64Array.from(w)];
   });
-})();
+};
+const FILTERS = filtersOf(BANDS, N);
 const HANN = Float64Array.from({ length: WINDOW }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / (WINDOW - 1)));
 const COS = Float64Array.from({ length: N / 2 }, (_, i) => Math.cos(2 * Math.PI * i / N)), SIN = Float64Array.from({ length: N / 2 }, (_, i) => -Math.sin(2 * Math.PI * i / N));
 
@@ -41,5 +42,20 @@ export function createSpectrum() {
       frames.push(out);
     }
     held = all.slice(at); return frames;
+  };
+}
+
+/**
+ * Whisper's mel bands, of one 400-sample window at a time (a plain transform
+ * of 400 points: few windows are asked for, so it need not be the fast one).
+ */
+export function createMel(bands) {
+  const n = 400, filters = filtersOf(bands, n), hann = Float64Array.from({ length: n }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / n)), cos = Float64Array.from({ length: n }, (_, i) => Math.cos(2 * Math.PI * i / n));
+  // 400 = 16 × 25: sixteen short transforms joined by one of sixteen.
+  const A = 16, B = 25, c = (k) => cos[k % n], s = (k) => cos[(k + 300) % n], re = new Float64Array(n), im = new Float64Array(n), power = new Float64Array(n / 2 + 1);
+  return (sound, at) => {
+    for (let a = 0; a < A; a++) for (let k = 0; k < B; k++) { let r = 0, q = 0; for (let b = 0; b < B; b++) { const v = sound[at + b * A + a] * hann[b * A + a], w = (b * k % B) * A; r += v * c(w); q += v * s(w); } re[a * B + k] = r; im[a * B + k] = q; }
+    for (let f = 0; f <= n / 2; f++) { let r = 0, q = 0; const k = f % B; for (let a = 0; a < A; a++) { const w = a * f % n, x = re[a * B + k], y = im[a * B + k], cw = c(w), sw = s(w); r += x * cw - y * sw; q += x * sw + y * cw; } power[f] = r * r + q * q; }
+    return filters.map(([first, w]) => { let v = 0; for (let k = 0; k < w.length; k++) v += w[k] * power[first + k]; return v; });
   };
 }

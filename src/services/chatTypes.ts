@@ -17,7 +17,7 @@
 //   src/vs/workbench/contrib/chat/common/chatService/chatService.ts
 //   src/vs/workbench/contrib/chat/common/tools/languageModelToolsService.ts
 
-import { createServiceIdentifier } from '../platform/types.js';
+import { createServiceIdentifier } from '../platform/types.js'; import type { ISpokenTurn } from './spokenTurn.js';
 import type { IDisposable } from '../platform/lifecycle.js';
 import type { Event } from '../platform/events.js';
 import type { URI } from '../platform/uri.js';
@@ -796,7 +796,7 @@ export interface IChatParticipantRequestInterpretation {
  *
  * VS Code reference: IChatAgentRequest
  */
-export interface IChatParticipantRequest {
+export interface IChatParticipantRequest extends ISpokenTurn {
   /** User's message text (after extracting @mention and /command). */
   readonly text: string;
   /** Unique request ID (UUID for cancellation/retry tracking). */
@@ -1406,7 +1406,7 @@ export interface IChatService extends IDisposable {
  *
  * VS Code reference: IChatSendRequestOptions
  */
-export interface IChatSendRequestOptions {
+export interface IChatSendRequestOptions extends ISpokenTurn {
   /** Override the participant to route to. */
   readonly participantId?: string;
   /** Override the slash command. */

@@ -155,6 +155,28 @@ model, on 4 processor cores:
   a name and place, to be told apart only by their order ("0", "Swap",
   "Select"): a list for the app, in `test-results/autopilot-map-probe`.
 
+**6. Reading a page, and not going in circles (2026-12-26).** He gave it a
+page to read through and four runs in a row scrolled up and down until they
+were stopped; the chat then blamed the way the job was put. It was the app:
+- A page of writing was one text box to it, cut at 80 characters, so a page
+  scrolled to its end looked the same as before. It now reads the lines in
+  view, each with what it is (heading, list item, to-do, empty heading) and
+  the controls among them.
+- Scroll areas had no order and names that said nothing. The page comes
+  first, with how far down it is and when that is the end.
+- Nothing was carried from one step to the next. What it reads while
+  scrolling, and its own notes, now are; the check that a job is done sees
+  them and the answer, so a job that changes nothing can be finished.
+- It could do on a screen what had led nowhere there before. That is now
+  refused and said; when nothing new has come up for five steps the model is
+  given time to reason, and after twelve the run ends and says why.
+- A model that can see may look at a picture of the window (`look`), for
+  questions of layout the words cannot answer.
+- *What it was thinking.* The chat gets every step with its reason and what
+  came of it, and `autopilot_last_run` shows any step whole: the screen as it
+  read it and its reasoning. A failed run is explained from that, not
+  guessed.
+
 **Left**
 - On his machine: his model on the 19 jobs (`npm run probes --
   autopilot-jobs-model`), and how long a step takes.

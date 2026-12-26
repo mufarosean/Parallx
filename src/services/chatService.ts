@@ -994,7 +994,7 @@ export class ChatService extends Disposable implements IChatService {
       modelId: session.modelId,
       attachments: options?.attachments,
       attempt,
-      isSteeringTurn: options?.isSteeringTurn,
+      isSteeringTurn: options?.isSteeringTurn, spoken: options?.spoken,
     };
 
     const history = session.messages.slice(0, -1);
