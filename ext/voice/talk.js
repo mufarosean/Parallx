@@ -86,7 +86,7 @@ export function createTalk(deps) {
     holds: () => hangs(turn?.text ?? ''),
     onEnd(enough) {
       const t = turn; turn = null; if (!t) return; if (!enough) { t.hears.drop(); if (t.shown) deps.show(''); goOn(t); return; }
-      void t.hears.end({ paused: true }).then(async (text) => {
+      void t.hears.end({ paused: true, within: 350 }).then(async (text) => {
         if (!mic || !text || (t.over && isEcho(text, t.over))) { if (t.shown) deps.show(''); goOn(t); return; }
         const u = understand(text, { spoken: words, open: isOpen(t.over) });
         if (t.shown && u.do !== 'say') deps.show('');

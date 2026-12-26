@@ -36,11 +36,14 @@ try {
     await page.waitForFunction(() => window.__seen.length > 2, null, { timeout: 40_000 });
     await screenshot(app, page, path.join(shots, '2-listening.png'));
     check('while it listens the button says so', /Stop/.test(await mic.getAttribute('aria-label') ?? ''));
-    await page.waitForTimeout(8_000); await mic.click(); await page.waitForTimeout(80); check('stopped, the words are there and the button is free', /Speak/.test(await mic.getAttribute('aria-label') ?? '') && (await box.inputValue()).length > 40, await box.inputValue());
+    await page.waitForTimeout(Number(process.env.SPEAKS ?? 8_000)); const during = await box.inputValue(); await mic.click(); await page.waitForTimeout(80); check('stopped, the words are there and the button is free', /Speak/.test(await mic.getAttribute('aria-label') ?? '') && (await box.inputValue()).length > 40, await box.inputValue());
     await page.waitForTimeout(6_000); const seen = await page.evaluate(() => { clearInterval(window.__look); return window.__seen; }); const said = await box.inputValue();
     const live = seen.slice(1).filter(([t], i) => t - seen[i][0] < 3_000), gaps = live.map(([t], i) => t - (i ? live[i - 1][0] : seen[0][0])).sort((a, b) => a - b), grew = seen.slice(0, -1).filter(([, w], i) => i && w.startsWith(seen[i - 1][1])).length;
     console.log(`[voice] first words ${seen[0][0]} ms after the press; ${seen.length} changes, ${gaps[gaps.length >> 1]} ms between them (longest ${gaps.at(-1)}): ${said}`);
-    check('words come a few at a time, only ever added to', seen.length > 12 && grew >= seen.length - 3, JSON.stringify(seen.map((x) => x[1].slice(-24))).slice(0, 700));
+    // At a pause the careful listener puts right what was just written (a full stop, a capital), so a change is not always more words; none are lost.
+    const count = (t) => t.split(/\s+/).length, lost = seen.slice(1).filter(([, w], i) => count(w) < count(seen[i][1]) - 1).length;
+    if (process.env.SENTENCES) { console.log(`[voice] still speaking: ${during}`); check('sentences end while it is still being said', (during.match(/[.?!](?=\s)/g) ?? []).length >= Number(process.env.SENTENCES), during); }
+    check('words come a few at a time, and none are lost', seen.length > 12 && lost === 0 && grew > seen.length / 2, JSON.stringify(seen.map((x) => x[1].slice(-24))).slice(0, 700));
     check('what was said is in the box, after what was there', said.startsWith('Note: ') && said.toLowerCase().includes(SAYS.toLowerCase()), said);
     await screenshot(app, page, path.join(shots, '3-written.png'));
     await box.fill('Keep me'); await mic.click(); await page.waitForTimeout(2_500); await page.keyboard.press('Escape'); await page.waitForTimeout(1_500);

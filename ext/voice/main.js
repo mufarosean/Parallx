@@ -2,9 +2,8 @@
 // (docs/master-list/voice-both-ways-local.md).
 //
 // Two buttons beside Send. The microphone (Ctrl+Shift+Space) writes what is
-// said in the chat box as it is said (live.js) and, once it is stopped, puts
-// right what a second, more careful listener heard better (hear.js); Escape puts back what
-// was there. Talk (Ctrl+Alt+Space) is a conversation (talk.js). The Listen
+// said in the chat box as it is said, and puts it right as it goes
+// (writer.js); Escape puts back what was there. Talk (Ctrl+Alt+Space) is a conversation (talk.js). The Listen
 // From the Start setting begins one without a hand, for when it is called by
 // name.
 
@@ -14,6 +13,7 @@ import { microphoneTrouble, openMicrophone } from './microphone.js';
 import { POCKET, createPocket } from './pocket.js';
 import { createMouth, asSaid } from './speak.js';
 import { createTalk } from './talk.js';
+import { createWriter } from './writer.js';
 import { TURNS, createTurns } from './turn.js';
 import { VOICES } from './voices.js';
 
@@ -29,6 +29,7 @@ export function activate(api, context) {
   const cores = Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 4) / 2))); // small steps, made often: more cores only wait on each other
   const live = createLive(appRunner(invoke, 'hear', cores)), listen = createListener(appRunner(invoke, 'check')), turns = createTurns(appRunner(invoke, 'turn', 1));
   const voiceNow = () => (VOICES[setting('voice')] ? setting('voice') : 'eve'), SPEAKING = () => [...POCKET, VOICES[voiceNow()]], TALKING = () => [...STREAMING, ...TURNS, ...SPEAKING()];
+  const writer = createWriter(live, listen); // words as they are said, put right as they go
   const speaks = createPocket(appRunner(invoke, 'speak', cores), async (name) => { const r = await invoke('models:read', VOICES[name]); if (!r?.ok) throw new Error(r?.error || 'That voice is not here.'); return r.data; });
   const dictateButton = keep(api.chat.registerInputAction({ id: 'voice.speak', ...IDLE, command: 'voice.dictate' }));
   const talkButton = keep(api.chat.registerInputAction({ id: 'voice.talk', ...TALK.off, command: 'voice.talk' }));
@@ -60,21 +61,20 @@ export function activate(api, context) {
     const before = box.getText(), lead = before && !/\s$/.test(before) ? `${before} ` : before;
     const pressed = performance.now(), times = [], job = now = { box, before, lead, put: before, mic: null, wasTalking, hears: null };
     const put = (text) => { if (box.getText() !== job.put) return false; job.put = text; box.setText(text); return true; }; job.putText = put;
+    void listen(new Float32Array(8_000)).catch(() => {}); // loaded while the first words are said
     // Lit at once: the sound is kept from the first moment, whether or not the listener is loaded yet.
-    dictateButton.update(ON); job.hears = live.begin((text) => { if (now === job && text) { times.push(performance.now()); put(lead + text); } }); lastTime = { times, pressed };
-    try { job.mic = await openMicrophone((level) => { const l = Math.round(level * 10) / 10, look = live.pace() === null ? GETTING_READY : ON; if (now === job && (l !== job.level || look !== job.look)) { job.level = l; job.look = look; dictateButton.update({ ...look, level: l }); } }, (block) => job.hears.hear(block)); lastTime.open = performance.now(); } catch (err) { if (now === job) now = null; dictateButton.update(IDLE); trouble(err); return; }
+    dictateButton.update(ON); job.hears = writer.begin((text) => { if (now === job && text) { times.push(performance.now()); put(lead + text); } }); lastTime = { times, pressed };
+    try { job.mic = await openMicrophone((level) => { const l = Math.round(level * 10) / 10, look = live.pace() === null ? GETTING_READY : ON; if (now === job && (l !== job.level || look !== job.look)) { job.level = l; job.look = look; dictateButton.update({ ...look, level: l }); } }, (block) => job.hears.hear(block), { forget: true }); lastTime.open = performance.now(); } catch (err) { if (now === job) now = null; dictateButton.update(IDLE); trouble(err); return; }
     if (now !== job) job.mic.stop(); // stopped before it had opened
   }
   async function stopDictating(keepWords = true) {
     const job = now; if (!job) return; now = null; dictateButton.update(IDLE);
-    const sound = job.mic?.sound(), spoken = job.mic?.spoken(); job.mic?.stop();
+    const spoken = job.mic?.spoken(); job.mic?.stop();
     if (!keepWords) { job.hears.drop(); job.box.setText(job.before); return; }
     if (job.wasTalking) void handsFree();
     try {
       const text = await job.hears.end(); if (text) job.putText(job.lead + text);
       if (!text && !spoken) { void api.window.showInformationMessage('Nothing was heard. Check that the right microphone is on.'); return; }
-      // The careful listener hears all of it at once, which the live one cannot: its words replace the live ones unless they were touched or sent meanwhile.
-      const better = sound?.length ? await listen(sound).catch(() => '') : ''; if (better && job.box.getText() === job.put) job.putText(job.lead + better);
     } catch (err) { trouble(`What you said could not be written: ${err?.message ?? err}`); }
   }
 
@@ -83,8 +83,9 @@ export function activate(api, context) {
   /** Its voice loaded and warm: the first thing it says is not kept waiting. */
   const warmVoice = async () => { for await (const s of make('Yes.', () => false)) if (s.length) break; };
   const boxNow = async () => { let box = api.chat.currentInput(); if (!box) { await api.commands.executeCommand('chat.show'); for (let i = 0; i < 20 && !(box = api.chat.currentInput()); i++) await new Promise((r) => setTimeout(r, 100)); } if (!box) throw new Error('The chat is not open.'); return box; };
+  let careful = false; // the careful listener is here too (it comes with dictation): a conversation is written with it
   const talk = createTalk({
-    openMic: openMicrophone, live, turns, mouth: createMouth(make), trouble,
+    openMic: openMicrophone, live: { begin: (onWords) => (careful ? writer : live).begin(onWords) }, turns, mouth: createMouth(make), trouble,
     patience: () => ({ short: 2, long: 8 })[setting('patience')] ?? 4,
     spoken: () => api.commands.executeCommand('commands.spoken'),
     run: (id) => api.commands.executeCommand(id).catch(() => false),
@@ -95,7 +96,7 @@ export function activate(api, context) {
     reads: () => setting('speakAnswers') || 'spoken',
   });
   /** Its voice is loaded while the first question is being asked. */
-  async function begin(how) { if (await talk.start(how)) void warmVoice().catch(() => {}); }
+  async function begin(how) { careful = !(await missing(LISTENING)).length; if (careful) void listen(new Float32Array(8_000)).catch(() => {}); if (await talk.start(how)) void warmVoice().catch(() => {}); }
   async function toggleTalk() {
     if (talk.on()) { talk.stop(); return; }
     if (now) await stopDictating();

@@ -37,25 +37,31 @@ export function cuts(sound, most = 28 * RATE) {
 /** run(sha256, inputs) → the model's outputs by name. */
 export function createListener(run) {
   async function piece(sound, signal) {
-    if (sound.length < RATE / 4) return '';
+    if (sound.length < RATE / 4) return { ids: [], at: [] };
     const mel = await run(SOUND, { waveforms: { data: sound, dims: [1, sound.length] }, waveforms_lens: { data: BigInt64Array.of(BigInt(sound.length)), dims: [1] } });
     const e = await run(HEARD, { audio_signal: mel.features, length: { data: BigInt64Array.from(mel.features_lens.data, (n) => BigInt(Math.round(n))), dims: [1] } });
     const heard = e.outputs.data, [, D, T] = e.outputs.dims, end = Math.min(T, Math.round(e.encoded_lengths.data[0]));
-    let one = new Float32Array(1280), two = new Float32Array(1280), last = BLANK; const ids = [];
+    let one = new Float32Array(1280), two = new Float32Array(1280), last = BLANK; const ids = [], at = [];
     for (let t = 0, here = 0; t < end;) {
-      if (signal?.aborted) return '';
+      if (signal?.aborted) return { ids: [], at: [] };
       const frame = new Float32Array(D); for (let i = 0; i < D; i++) frame[i] = heard[i * T + t];
       const r = await run(WORDS, { encoder_outputs: { data: frame, dims: [1, D, 1] }, targets: { data: Int32Array.of(last), dims: [1, 1] }, target_length: { data: Int32Array.of(1), dims: [1] }, input_states_1: { data: one, dims: STATE }, input_states_2: { data: two, dims: STATE } });
       const out = r.outputs.data, id = best(out, 0, PIECES.length); let skip = best(out, PIECES.length, out.length);
-      if (id !== BLANK) { ids.push(id); last = id; one = r.output_states_1.data; two = r.output_states_2.data; }
+      if (id !== BLANK) { ids.push(id); at.push(t); last = id; one = r.output_states_1.data; two = r.output_states_2.data; }
       // It must move on: after silence, and after more pieces in one moment than speech has.
       if (!skip && (id === BLANK || ++here > 8)) skip = 1;
       if (skip) { t += skip; here = 0; }
     }
-    return spell(ids);
+    return { ids, at };
   }
   /** What was said in `sound` (16,000 samples a second, one channel). */
-  return async (sound, signal) => { const out = []; for (const [a, b] of cuts(sound)) out.push(await piece(sound.slice(a, b), signal)); return out.filter(Boolean).join(' '); };
+  const listen = async (sound, signal) => { const out = []; for (const [a, b] of cuts(sound)) out.push(spell((await piece(sound.slice(a, b), signal)).ids)); return out.filter(Boolean).join(' '); };
+  /** The same, with when each piece of a word was said (`at`, in twelfths of a second) and whether a sentence ends there; `spell(from, to)`: the words of some of them. */
+  listen.timed = async (sound) => {
+    const ids = [], parts = []; for (const [a, b] of cuts(sound)) { const p = await piece(sound.slice(a, b)); p.ids.forEach((id, i) => { ids.push(id); parts.push({ at: a / 1280 + p.at[i], ends: /^[.?!]$/.test((PIECES[id] ?? '').replace(/▁/g, '')) }); }); }
+    return { text: spell(ids), parts, spell: (from, to) => spell(ids.slice(from, to)) };
+  };
+  return listen;
 }
 
 /** The app's runner, kept to the processor, in a lane of its own (listening is never held up by speaking) and loaded for an hour after it was last used. */

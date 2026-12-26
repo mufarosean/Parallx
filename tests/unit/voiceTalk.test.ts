@@ -9,6 +9,8 @@ import { POCKET, createPocket, piecesOf } from '../../ext/voice/pocket.js';
 // @ts-expect-error a plain-JS extension module
 import { hangs } from '../../ext/voice/turn.js';
 // @ts-expect-error a plain-JS extension module
+import { covers, createWriter } from '../../ext/voice/writer.js';
+// @ts-expect-error a plain-JS extension module
 import { createTalk } from '../../ext/voice/talk.js';
 // @ts-expect-error a plain-JS extension module
 import { createSpectrum } from '../../ext/voice/spectrum.js';
@@ -171,5 +173,31 @@ describe('the voice', () => {
     for (let l = 0; l < 6; l++) for (const k of Object.keys(layer(l))) { const cache = k.endsWith('cache'), size = cache ? 2 * 2 * 1024 * 4 : 8; head[k] = { dtype: cache ? 'F32' : 'I64', shape: cache ? [2, 1, 2, 16, 64] : [1], data_offsets: [at, at + size] }; at += size; }
     const h = new TextEncoder().encode(JSON.stringify(head)), file = new Uint8Array(8 + h.length + at); new DataView(file.buffer).setBigUint64(0, BigInt(h.length), true); file.set(h, 8);
     const out: number[] = []; for await (const s of createPocket(run, async () => file)('hello', 'alba')) out.push(s.length / 1920); expect(out[0]).toBe(2); expect(out.reduce((a, b) => a + b, 0)).toBe(11); expect(holds).toEqual(['v-alba', 'v-alba']);
+  });
+});
+
+describe('createWriter', () => {
+  it('knows how many live words the careful ones stand for, late or miscounted', () => {
+    expect(covers('One two three.', ['one', 'two', 'three', 'four'])).toBe(3); expect(covers('One two three.', ['one', 'two'])).toBe(3); expect(covers('It costs 28 dollars now.', ['it', 'costs', 'twenty', 'eight', 'dollars', 'now', 'and'])).toBe(6); expect(covers('', ['a'])).toBe(0);
+  });
+  /** Someone talking: `say` gives the live listener its words and a second of sound, `pause` silence; `careful` answers for each pass. */
+  function rig(careful: string[]) {
+    let words = '', on: () => void = () => {}; const seen: string[] = [], heard: number[] = [];
+    const live = { begin: (f: () => void) => { on = f; return { hear() {}, words: () => words, end: async () => words, drop() {} }; } };
+    const listen = Object.assign(async () => '', { timed: vi.fn(async (sound: Float32Array) => { heard.push(Math.round(sound.length / 16_000)); const text = careful.shift() ?? ''; const w = text.split(/(?=\s)|(?=[.?!])/); return { text, parts: w.map((x, i) => ({ at: i * 5, ends: /[.?!]/.test(x) })), spell: (a: number, b?: number) => w.slice(a, b).join('').trim() }; }) });
+    const w = createWriter(live, listen).begin((t: string) => seen.push(t)); const feed = async (v: number, n: number) => { for (let i = 0; i < n; i++) { w.hear(new Float32Array(1024).fill(v)); await Promise.resolve(); } for (let i = 0; i < 9; i++) await Promise.resolve(); };
+    return { w, seen, heard, say: async (t: string, seconds = 1) => { words = `${words} ${t}`.trim(); on(); await feed(.1, Math.round(seconds * 15.6)); }, pause: () => feed(.001, 8) };
+  }
+  it('puts sentences in at a pause, and goes on after them', async () => {
+    const r = rig(['I think so. We should go.']); await r.say('i think so we should go'); expect(r.seen.at(-1)).toBe('i think so we should go'); await r.pause(); expect(r.seen.at(-1)).toBe('I think so. We should go.');
+    await r.say('to town'); expect(r.seen.at(-1)).toBe('I think so. We should go to town'); await r.say('Then home'); expect(r.seen.at(-1)).toContain('go to town Then home');
+  });
+  it('keeps the full stop when a new sentence follows', async () => { const r = rig(['We should go.']); await r.say('we should go'); await r.pause(); await r.say('Can you'); expect(r.seen.at(-1)).toBe('We should go. Can you'); });
+  it('settles what has clearly ended, so a long talk is not heard from the start again', async () => {
+    const q = rig(['x', 'x', 'One is here. Two is there now.', 'Two is there now, and three.']); await q.say('one is here two is there now', 12); await q.pause(); await q.say('and three', 1); await q.pause(); expect(q.heard.at(-1)!).toBeLessThan(14); expect(q.seen.at(-1)).toMatch(/^One is here\. Two is there now, and three\.$/);
+  });
+  it('gives all of it at the end, gone over once more, or the live words when that takes too long', async () => {
+    const r = rig(['Done now.']); await r.say('done now'); expect(await r.w.end()).toBe('Done now.');
+    const slow = rig([]); await slow.say('done now'); expect(await slow.w.end({ within: 1 })).toBe('done now');
   });
 });

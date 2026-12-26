@@ -4,6 +4,17 @@
 feel like I need to improve the surfaces a bit more, make the app feel
 more polished before going to voice."
 
+**Sentences while he dictates (2026-12-27).** His words: "the new way of
+dictating does not end sentences. It just goes on and on. It streams fine,
+but the writing is one long sentence."
+- The live listener hears no further than the word it is on, so talk that
+  runs on gets few full stops; the careful one, which puts them in, only ran
+  when dictation stopped. It now runs at every small pause, and every five
+  seconds without one, over what was said since the last settled sentence
+  (`ext/voice/writer.js`). Finished sentences are not heard again, so a long
+  dictation stays quick and stopping waits only for the last of it.
+- Talk is written the same way once dictation's listener has been fetched.
+
 **How it talks (2026-12-27).** His words: "I like Eve, my issue is that the
 cadence and the way it talks does not feel natural … it is when it is reading,
 it sounds robotic in the way it talks. Not like how you talk or ChatGPT."
