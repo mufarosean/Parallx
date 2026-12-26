@@ -119,7 +119,11 @@ export async function act(screen, step) {
   const item = screen.items.find((i) => i.n === Number(step.target));
   if (step.action === 'key') return key(step.text);
   if (step.action === 'scroll') { const id = String(step.target ?? '').trim().toUpperCase(); return scroll(screen.areas.find((a) => a.id === id) ?? (screen.areas.length === 1 ? screen.areas[0] : null), String(step.text ?? 'down').toLowerCase()); }
-  if (!item) return no(`there is no [${step.target}] on screen`);
+  const fields = () => { const f = screen.items.filter((i) => i.kind.endsWith('field')); return f.length ? `; you can type in ${f.slice(0, 6).map((i) => `[${i.n}] "${i.name}"`).join(', ')}` : '; there is nothing to type in here'; };
+  if (!item) return no(`there is no [${step.target}] on screen${step.action === 'type' ? fields() : ''}`);
+  // Said of a box, "set" is typing; said of a button, typing is a wrong number.
+  if (step.action === 'set' && item.kind.endsWith('field')) return type(item.el, String(step.text ?? ''));
+  if (step.action === 'type' && !item.kind.endsWith('field') && item.kind !== 'dropdown' && item.kind !== 'cell') return no(`[${item.n}] is the ${item.kind} "${item.name}", not a text field${fields()}`);
   switch (step.action) {
     case 'press': return press(item.el);
     case 'open': return press(item.el, { double: true });

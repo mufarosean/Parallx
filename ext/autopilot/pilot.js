@@ -20,7 +20,7 @@ Answer with ONE step as JSON: {"thought", "action", "target", "text", "to"}.
 - press: press control [target]. The usual step.
 - type: write "text" in the text field [target]. It replaces what a box holds, and adds to the end of a page.
 - open: double-click [target]. menu: open the right-click menu of [target]; its choices are on the next screen.
-- set: put the slider or number [target] at "text".
+- set: put a slider or number (not a text field) at "text".
 - scroll: show more of an area. target = its letter, text = up, down, left, right, top or bottom.
 - move: carry [target] to where control "to" is.
 - key: press the key in "text": Enter, Escape, Tab, ArrowDown, Ctrl+Z.

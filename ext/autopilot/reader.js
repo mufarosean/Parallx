@@ -128,7 +128,7 @@ export function readScreen(doc, opts = {}) {
   const over = !modal ? [] : [...doc.querySelectorAll('[role=menu],[role=listbox],[role=dialog],[role=grid],[role=tree]')].filter((m) => shown(m) && !m.closest('[data-part-id]') && !modal.contains(m) && !m.contains(modal) && pressable(m)).filter((m, _, all) => !all.some((o) => o !== m && o.contains(m)));
   const roots = modal ? [...over, modal] : [doc.body];
   const items = [], nameless = [], lines = new Map(); let texts = 0;
-  const say = (place, line) => { if (!lines.has(place)) lines.set(place, []); lines.get(place).push(line); };
+  const say = (place, line, rest) => { if (!lines.has(place)) lines.set(place, []); lines.get(place).push(rest ? { item: line, rest } : line); };
   const visit = (el) => {
     if (el.matches('script,style,template,noscript,[hidden],[aria-hidden=true],[data-autopilot]')) return;
     // A plain box that only takes the focus (a PDF page's text) is its words, not a control.
@@ -140,7 +140,7 @@ export function readScreen(doc, opts = {}) {
         if (!name && kind !== 'text field') nameless.push(el);
         const item = { n: items.length + 1, el, at, kind, name, place, state: stateOf(el, doc), does: doesOf(el, kind, opts.gestures) };
         items.push(item);
-        say(place, `[${item.n}] ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}${more(item) ? ` {${more(item)}}` : ''}`);
+        say(place, item, ` ${kind} "${name || 'no name'}"${item.state.length ? ` (${item.state.join(', ')})` : ''}${more(item) ? ` {${more(item)}}` : ''}`);
       }
       if (!inner) return;
       for (const c of el.children) if (c.matches(CONTROL) || c.querySelector(CONTROL)) visit(c);
@@ -155,9 +155,13 @@ export function readScreen(doc, opts = {}) {
   };
   for (const r of roots) visit(r);
   tellApart(items, lines);
-  const areas = roots.flatMap((r) => areasOf(r, win)).map((a, i) => ({ ...a, id: String.fromCharCode(65 + i) }));
+  // Numbered down the page as it is printed: a list whose numbers jump about is miscounted.
   const order = ['Menu', 'Dialog', 'Main page', 'Tools', 'Sidebar', 'Right panel', 'Bottom panel', 'Window', 'Title bar', 'Status bar'];
-  const text = [...lines].sort((a, b) => rank(order, a[0]) - rank(order, b[0])).map(([p, l]) => `${p.toUpperCase()}\n${l.join('\n')}`).join('\n\n')
+  const places = [...lines].sort((a, b) => rank(order, a[0]) - rank(order, b[0])); let n = 0;
+  for (const [, l] of places) for (const x of l) if (x.item) x.item.n = ++n;
+  items.sort((a, b) => a.n - b.n);
+  const areas = roots.flatMap((r) => areasOf(r, win)).map((a, i) => ({ ...a, id: String.fromCharCode(65 + i) }));
+  const text = places.map(([p, l]) => `${p.toUpperCase()}\n${l.map((x) => (x.item ? `[${x.item.n}]${x.rest}` : x)).join('\n')}`).join('\n\n')
     + (areas.length ? `\n\nMORE THAN IS SHOWN\n${areas.map((a) => `Area ${a.id} "${a.name}": scroll ${a.more.join(' or ')}`).join('\n')}` : '');
   return { items, areas, nameless, text };
 }
@@ -167,9 +171,9 @@ function tellApart(items, lines) {
   for (const group of same.values()) {
     if (group.length < 2) continue;
     group.forEach((item, at) => {
-      const says = words(item.el.getAttribute('aria-description')), l = lines.get(item.place), i = l.findIndex((x) => x.startsWith(`[${item.n}] `));
+      const says = words(item.el.getAttribute('aria-description')), line = lines.get(item.place).find((x) => x.item === item);
       item.which = `${says ? `${cut(says, 60)}, ` : ''}${at + 1} of ${group.length} with this name`;
-      l[i] += ` <${item.which}>`;
+      line.rest += ` <${item.which}>`;
     });
   }
 }

@@ -22,6 +22,11 @@ describe('readScreen', () => {
     expect(s.text).toContain('[2] text field "Title" (empty)');
     expect(s.text).toContain('[3] row "Groceries" (selected)');
   });
+  it('numbers down the page as it is printed, not as it was found', () => {
+    const s = read('<div data-part-id="workbench.parts.statusbar"><button>Status</button></div><div data-part-id="workbench.parts.editor"><button>New Page</button></div>');
+    expect(s.text.match(/\[\d+\]/g)).toEqual(['[1]', '[2]']);
+    expect(s.items[0]).toMatchObject({ n: 1, name: 'New Page' });
+  });
   it('keeps the words between controls, so a result that is only text is seen', () => {
     expect(read('<button>New Task</button><p>Call the dentist</p>').text).toContain('- Call the dentist');
   });

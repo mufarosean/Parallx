@@ -545,7 +545,6 @@ export class PageChromeController {
     const displayTitle = this._currentPage?.title;
     this._titleEl.textContent = (displayTitle && displayTitle !== 'Untitled') ? displayTitle : '';
     if (this._titleEl.textContent === '' && madeJustNow(this._currentPage?.createdAt)) { const el = this._titleEl; requestAnimationFrame(() => { if (el.isConnected && !el.textContent) el.focus(); }); } // a new page is named first
-    // Title input → debounced save + immediate tab label + breadcrumb sync
     this._titleEl.addEventListener('input', () => {
       const newTitle = this._titleEl?.textContent?.trim() || 'Untitled';
       if (this._host.input && typeof (this._host.input as any).setName === 'function') {
