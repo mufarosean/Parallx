@@ -16,6 +16,42 @@ This is the September vision (`docs/WORKBENCH_DRIVER_BRIEF.md`, never
 built) with one change that is his: it clicks like a person, so no tool
 needs its own `describe()` or its own scripts.
 
+## The bar he set (2026-12-26)
+
+"Navigation, how does it know how to navigate? For example, left click to
+select, right click to open menu, scroll up or down, some places like big
+canvas databases, you may have to click and drag the bar to scroll
+horizontally." "I do not want to half-ass an autopilot mode. Imagine you
+have a user with no hands, imagine we have built dictation. The user needs
+to be able to use our app through just saying what they want the app to do
+and having autopilot do it. That means that there can be no surface that
+we fail it, not a single one."
+
+The design that follows (Claude's, his yes owed):
+
+- **The app says what each thing can do; the model never works out a
+  gesture.** Beside a control's name the list carries its actions (open,
+  menu, type, turn on, scroll left or right, move, resize). The model picks
+  the action; the driver performs it.
+- **The driver takes the surest way, not the human one.** A menu opens with
+  Shift+F10, a wide table scrolls by its scroller, a drag goes through the
+  keyboard way each drag has had since 2026-10-13 (`docs/ACCESSIBILITY.md`,
+  section 6). A real pointer drag is the last resort.
+- **The accessibility tests become its map.** The keyboard audit already
+  walks every screen and lists what no key reaches; the touch probe has one
+  check for each way a drag starts. The same walk writes, for each control,
+  which action works on it, and fails on one with none.
+- **Two bars, kept apart.** Reach (every control on every screen has a way
+  the driver can use) can be proved and must be 100%. Understanding (the
+  model picks the right one) can only be measured, job by job.
+- **No hands changes the driver too.** Stop, yes and no must work by voice,
+  not only by Escape and a button; when stuck it says so and asks.
+- **Hard surfaces, each needing its own answer:** the worksheet grid, PDF
+  pages, the graph and the image editor are painted, so no list describes
+  them; painting a mask by hand has no words for it; web pages (the
+  Browser's own driver covers them); Windows' own file windows, which are
+  outside the app; anything shown only on hover.
+
 ## The test (in the cloud, app hidden, no graphics card)
 
 A 4B text model (Qwen3-4B, 2.5 GB) got the goal, a numbered list of what
