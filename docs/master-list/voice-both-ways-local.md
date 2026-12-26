@@ -13,6 +13,10 @@ all parts of this including dictation until we are done"). An extension,
 - Parakeet TDT 0.6B v3 (CC BY 4.0) through the app's own model runner, on
   the processor; 660 MB, fetched once when he says so. Nothing is sent
   anywhere.
+- A check changed with it: `chatGateCompliance.test.ts` keeps a list of every
+  file in the chat and what each may import. The two new files behind the
+  button beside Send were added to it (`chatInputActions.ts`, allowed to
+  import no other part of the chat, and its stylesheet). No rule was loosened.
 - The chat's part is generic: `api.chat.registerInputAction` (a button
   beside Send that runs a command) and `api.chat.currentInput`.
 - Proved in the cloud: a 13 s recording written word for word in 0.65 s on
