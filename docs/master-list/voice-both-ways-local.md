@@ -13,6 +13,13 @@ be heard; transcripts of his own recordings linked to the moment.
 
 **Gate.** Polish first, by his call. Not started until he reopens it.
 
+**He raised it again (2026-12-26):** "what if we gave it a voice, not some
+siri robotic voice, but a real one. We add a feature to be able to do
+voice transcription, where I can speak and the AI writes what I say in
+chat? We could even go as far as full on conversation feature." So the
+wish is now dictation into the chat, a natural voice, and conversation
+after that. Whether this opens the gate is his to say.
+
 **Research (2026-11-12, each model's own card, repository or licence
 page read that day; the two rankings read from their own data).**
 
