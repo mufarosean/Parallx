@@ -9,7 +9,7 @@ import { POCKET, createPocket, piecesOf } from '../../ext/voice/pocket.js';
 // @ts-expect-error a plain-JS extension module
 import { hangs } from '../../ext/voice/turn.js';
 // @ts-expect-error a plain-JS extension module
-import { covers, createWriter } from '../../ext/voice/writer.js';
+import { covers, createWriter, withoutUms } from '../../ext/voice/writer.js';
 // @ts-expect-error a plain-JS extension module
 import { createTalk } from '../../ext/voice/talk.js';
 // @ts-expect-error a plain-JS extension module
@@ -176,7 +176,15 @@ describe('the voice', () => {
   });
 });
 
+describe('withoutUms', () => {
+  it.each([
+    ['next month and um we should book', 'next month and we should book'], ['Um, we should book.', 'We should book.'], ['Book, um, the flights.', 'Book the flights.'], ['It is late. Uh can you check?', 'It is late. Can you check?'],
+    ['I am not sure, um.', 'I am not sure.'], ['Um uh, erm, yes.', 'Yes.'], ['Um', ''], ['The umbrella is under her errand.', 'The umbrella is under her errand.'], ['Uh-huh, mm-hmm. Oh, ah!', 'Uh-huh, mm-hmm. Oh, ah!'], ['The ER is open.', 'The ER is open.'],
+  ])('"%s"', (said, written) => expect(withoutUms(said)).toBe(written));
+});
+
 describe('createWriter', () => {
+  it('writes no ums, and still knows someone who ends on one has more to say', async () => { const r = rig([]); await r.say('i want um'); expect(r.seen.at(-1)).toBe('i want'); expect(hangs(r.w.raw())).toBe(true); expect(await r.w.end()).toBe('i want'); });
   it('knows how many live words the careful ones stand for, late or miscounted', () => {
     expect(covers('One two three.', ['one', 'two', 'three', 'four'])).toBe(3); expect(covers('One two three.', ['one', 'two'])).toBe(3); expect(covers('It costs 28 dollars now.', ['it', 'costs', 'twenty', 'eight', 'dollars', 'now', 'and'])).toBe(6); expect(covers('', ['a'])).toBe(0);
   });

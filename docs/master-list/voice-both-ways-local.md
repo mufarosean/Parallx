@@ -13,6 +13,8 @@ but the writing is one long sentence."
   seconds without one, over what was said since the last settled sentence
   (`ext/voice/writer.js`). Finished sentences are not heard again, so a long
   dictation stays quick and stopping waits only for the last of it.
+- No ums (his yes, 2026-12-27): um, uh and er are left out of what is written,
+  here and in Talk. Ending on one still tells Talk he has more to say.
 - Talk is written the same way once dictation's listener has been fetched.
 
 **How it talks (2026-12-27).** His words: "I like Eve, my issue is that the
