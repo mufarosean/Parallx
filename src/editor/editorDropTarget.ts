@@ -110,8 +110,7 @@ class EditorDropOverlay extends Disposable {
       e.preventDefault();
       e.dataTransfer!.dropEffect = 'move';
 
-      const rect = this._container.getBoundingClientRect();
-      this._positionOverlay(e.clientX, e.clientY, rect);
+      this.showAt(e.clientX, e.clientY);
     };
 
     const onDragEnter = (e: DragEvent): void => {
@@ -158,6 +157,11 @@ class EditorDropOverlay extends Disposable {
         document.removeEventListener('dragend', onDragEnd);
       },
     });
+  }
+
+  /** Show the drop zone under a point given in client coordinates. */
+  showAt(clientX: number, clientY: number): void {
+    this._positionOverlay(clientX, clientY, this._container.getBoundingClientRect());
   }
 
   // ── Overlay positioning (VS Code's positionOverlay pattern) ──
@@ -296,12 +300,13 @@ export class EditorDropTarget extends Disposable {
       const groupElement = this._findGroupElement(e.target as HTMLElement | null);
       if (!groupElement) return;
 
-      // Don't create overlay if we're over the tab bar area — UNLESS the
-      // group is empty (no tabs to act as drop targets). VS Code parity:
-      // empty groups accept drops on the tab bar via the pane overlay.
-      if (this._isOverTabBar(e.target as HTMLElement | null)) {
-        const hasEditors = groupElement.querySelectorAll('.ui-tab').length > 0;
-        if (hasEditors) return;
+      // The preview belongs to the pane alone. The tab strip has its own drop
+      // marker, and the row of bars between them (back, forward, breadcrumb)
+      // takes no drop: over either, a preview would have no zone to show and
+      // sit in the pane's corner as a dot made of its own border.
+      if (!this._isOverPane(e.target as HTMLElement | null)) {
+        this._clearOverlay();
+        return;
       }
 
       // VS Code parity: if the overlay belongs to a different group, switch it
@@ -312,6 +317,8 @@ export class EditorDropTarget extends Disposable {
       // Create overlay if needed
       if (!this._activeOverlay) {
         this._createOverlayForGroup(groupElement);
+        // Sized from the event that made it, so it never paints without a zone.
+        this._activeOverlay!.showAt(e.clientX, e.clientY);
       }
     };
 
@@ -404,16 +411,9 @@ export class EditorDropTarget extends Disposable {
     return null;
   }
 
-  /**
-   * Check if the event target is inside the tab bar (we don't show the
-   * split overlay when dragging over tabs — tabs have their own DnD).
-   */
-  private _isOverTabBar(el: HTMLElement | null): boolean {
-    while (el && el !== this._container) {
-      if (el.classList.contains('editor-tab-bar')) return true;
-      el = el.parentElement;
-    }
-    return false;
+  /** Whether the event target is inside a group's pane (the overlay is too). */
+  private _isOverPane(el: HTMLElement | null): boolean {
+    return !!el?.closest('.editor-pane-container');
   }
 
   private _toGroupDirection(pos: OverlayPosition): GroupDirection | undefined {

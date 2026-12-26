@@ -82,4 +82,31 @@ describe('EditorDropTarget overlay teardown', () => {
 
     expect(container.querySelector('.editor-drop-overlay')).toBeNull();
   });
+
+  // The "blue dot" while dragging: a preview made over the breadcrumb row had
+  // no zone, so only its border showed, and going back to the tabs kept it.
+  it('makes no overlay over the tab strip or the bars between it and the pane', () => {
+    for (const name of ['editor-tab-bar', 'editor-bars']) {
+      const row = document.createElement('div');
+      row.classList.add(name);
+      pane.before(row);
+      row.dispatchEvent(makeDragEvent('dragover'));
+      expect(container.querySelector('.editor-drop-overlay')).toBeNull();
+
+      startDragOverPane();
+      expect(container.querySelector('.editor-drop-overlay')).not.toBeNull();
+      row.dispatchEvent(makeDragEvent('dragover'));
+      expect(container.querySelector('.editor-drop-overlay')).toBeNull();
+    }
+  });
+
+  it('gives the overlay its zone from the event that creates it', () => {
+    const rect = container.getBoundingClientRect();
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    startDragOverPane();
+    spy.mockRestore();
+    const indicator = container.querySelector<HTMLElement>('.editor-drop-overlay-indicator')!;
+    expect(indicator.style.width).toBe('50%');
+    expect(indicator.style.height).toBe('100%');
+  });
 });
