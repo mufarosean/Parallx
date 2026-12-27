@@ -283,3 +283,33 @@ Same link; `pair1.png` to `pair6.png`.
   were not looked at (most tools are empty in the test workspace);
   Explorer's rows are still 24 px tall where others are 27 or 28; names
   have 24 px less room. `keyboard-audit-probe` is still owed.
+
+## One look for all twelve sidebars: assessment and mock-ups (2026-12-27)
+
+His words: "we need an assessment of all the primary sidebars for all
+inbuilt and extensions and tools. We need to standardize look and font. I
+need mockups. Well-designed mocks."
+
+- Page: https://claude.ai/artifact/2GTgS29V4qjNsEQ6ndcNXn; files in
+  `docs/mockups/sidebars-standard/` (`draw.mjs` draws `content.mjs` with
+  `parts.mjs` into the running app, hidden).
+- Measured in the app with every tool on: 8 mixes of text size and weight
+  (18 with colour), rows 18 to 31 px apart, icons 12 to 16 px, five search
+  fields, five ways to make something new, five selected looks. Most tools
+  were empty, so styles that appear only with data are not in the count.
+- The standard in all three options: 13 px rows 29 px apart, 16 px icons,
+  12 px semibold labels with the count beside them (16 px in C), counts at
+  the right edge, New as the first row, one filled search field, one
+  selected row, Settings, Trash and Sync at the foot.
+- His to pick: A, the name one step larger than the rows; B, the name in
+  Newsreader with today's one figure under it (Claude's pick); C, no name,
+  the sections lead. On the work board as `sidebars-standard`.
+- Read: the source of Fluent, WinUI, Material, Primer, Carbon, Atlassian
+  and Polaris, Apple's guidelines, Microsoft's typography page, Nielsen
+  Norman Group on type sizes and on pairing typefaces. Not reachable:
+  Linear's articles, the Fluent, Atlassian and Carbon sites.
+- Set aside: smaller rows, moving the tool list (his order of 2026-11-26),
+  boxes, bands and dividers (his rejection of 2026-12-24).
+- Not solved: with all tools on and eight pages open, a tool gets about
+  280 of the column's 948 px before it scrolls.
+- Nothing is built until he picks.
