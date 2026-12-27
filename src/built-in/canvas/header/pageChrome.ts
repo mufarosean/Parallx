@@ -5,6 +5,7 @@
 // cover image, cover picker, icon picker, page menu, and popup lifecycle.
 
 import type { Editor } from '@tiptap/core';
+import { createFavoriteCorner, type IFavoriteCorner } from './favoriteCorner.js';
 import type { IDisposable } from '../../../platform/lifecycle.js';
 import type { IEditorInput } from '../../../editor/editorInput.js';
 import type { IPage, ICanvasDataService, SaveStateEvent, PageChangeEvent, PageMutationField } from '../canvasTypes.js';
@@ -70,7 +71,7 @@ const madeJustNow = (at?: string): boolean => !!at && Math.abs(Date.now() - Date
 export class PageChromeController {
   // ── Page header elements ──
   private _topRibbon: HTMLElement | null = null;
-  private _ribbonFavoriteBtn: HTMLElement | null = null;
+  private _favorite: IFavoriteCorner | null = null;
   private _ribbonEditedLabel: HTMLElement | null = null;
   private _ribbonSaveIndicator: HTMLElement | null = null;
   private _saveStateSub: IDisposable | null = null;
@@ -306,7 +307,8 @@ export class PageChromeController {
     this._saveStateSub?.dispose();
     this._saveStateSub = null;
     this._topRibbon = null;
-    this._ribbonFavoriteBtn = null;
+    this._favorite?.dispose();
+    this._favorite = null;
     this._ribbonEditedLabel = null;
     this._ribbonSaveIndicator = null;
     this._pageHeader = null;
@@ -410,7 +412,7 @@ export class PageChromeController {
     this._loadBreadcrumbs();
     this._topRibbon.appendChild(ribbonLeft);
 
-    // ── Right: save indicator, edited timestamp, favorite star, ⋯ menu ──
+    // ── Right: save indicator, edited timestamp, favorite corner, ⋯ menu ──
     const ribbonRight = $('div.canvas-top-ribbon-right');
 
     // save indicator. Subtle text + dot that reflects
@@ -430,20 +432,14 @@ export class PageChromeController {
     this._ribbonEditedLabel.addEventListener('click', () => this._openVersionHistory());
     ribbonRight.appendChild(this._ribbonEditedLabel);
 
-    // Favorite star toggle
-    if (!this._options.hideFavoriteButton) {
-      this._ribbonFavoriteBtn = $('button.canvas-top-ribbon-btn.canvas-top-ribbon-favorite');
-      this._ribbonFavoriteBtn.title = 'Add to Favorites';
-      declareControl(this._ribbonFavoriteBtn, { id: 'canvas.page.favorite', label: 'Favorite', kind: 'iconButton', state: () => ({ kind: 'pressed', value: this._currentPage?.isFavorited === true }) });
-      this._updateFavoriteIcon();
-      this._ribbonFavoriteBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this._host.dataService.toggleFavorite(this._host.pageId);
-      });
-      ribbonRight.appendChild(this._ribbonFavoriteBtn);
-    } else {
-      this._ribbonFavoriteBtn = null;
-    }
+    // Favorite: the page's corner, folded when on
+    this._favorite?.dispose();
+    this._favorite = this._options.hideFavoriteButton ? null : createFavoriteCorner({
+      pane: this._host.editorContainer?.parentElement,
+      isFavorite: () => this._currentPage?.isFavorited === true,
+      pageId: this._host.pageId,
+    });
+    if (this._favorite) ribbonRight.appendChild(this._favorite.button);
 
     // ⋯ Page menu button
     this._pageMenuBtn = $('button.canvas-top-ribbon-btn.canvas-top-ribbon-menu');
@@ -467,22 +463,11 @@ export class PageChromeController {
   /** Put the ribbon back in the bar under the tabs: the page's tab came to the front again (its pane was kept). */
   mountRibbon(container: HTMLElement): void { if (this._topRibbon && this._topRibbon.parentElement !== container) container.appendChild(this._topRibbon); }
 
-  private _updateFavoriteIcon(): void {
-    if (!this._ribbonFavoriteBtn) return;
-    const isFav = !!this._currentPage?.isFavorited;
-    const iconId = isFav ? 'star-filled' : 'star';
-    this._ribbonFavoriteBtn.innerHTML = svgIcon(iconId);
-    const svg = this._ribbonFavoriteBtn.querySelector('svg');
-    if (svg) { svg.setAttribute('width', '16'); svg.setAttribute('height', '16'); }
-    this._ribbonFavoriteBtn.classList.toggle('canvas-top-ribbon-favorite--active', isFav);
-    this._ribbonFavoriteBtn.title = isFav ? 'Remove from Favorites' : 'Add to Favorites';
-  }
-
   private _refreshRibbon(): void {
     if (this._ribbonEditedLabel) {
       this._ribbonEditedLabel.textContent = this._formatRelativeTime(this._currentPage?.updatedAt);
     }
-    this._updateFavoriteIcon();
+    this._favorite?.update();
   }
 
   private _formatRelativeTime(isoStr?: string | null): string {

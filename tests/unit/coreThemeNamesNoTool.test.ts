@@ -35,7 +35,7 @@ describe('core theme and UI vocabulary name no optional tool', () => {
 
   it('brand icons are the core nouns only', () => {
     expect(Object.keys(BRAND_ICONS).sort()).toEqual(
-      ['px-ai-mark', 'px-canvas', 'px-dashboard', 'px-mark', 'px-tools'],
+      ['px-ai-mark', 'px-canvas', 'px-corner', 'px-corner-folded', 'px-dashboard', 'px-mark', 'px-tools'],
     );
   });
 
