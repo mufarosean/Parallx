@@ -5117,6 +5117,7 @@ button.fc-exam-chip:hover { background: var(--px-accent-faint); }
   font-size: var(--px-text-xs); color: var(--px-text-faint); font-variant-numeric: tabular-nums;
   cursor: pointer; user-select: none;
 }
+.fc-cardrow:hover .fc-cardrow__id, .fc-cardrow--selected .fc-cardrow__id { color: var(--px-text-muted); }
 .fc-card__id:hover, .fc-cardrow__id:hover, .fc-edit__id:hover { color: var(--px-text); }
 .fc-card__id:focus-visible, .fc-cardrow__id:focus-visible, .fc-edit__id:focus-visible { outline: none; color: var(--px-text); border-radius: var(--px-radius-sm); box-shadow: var(--px-ring-accent); }
 .fc-card__id--copied, .fc-card__id--copied:hover { color: var(--px-success); }
