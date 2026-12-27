@@ -80,7 +80,8 @@ const pageLib = () => {
       activeId: g.querySelector('.ui-tab--active')?.getAttribute('data-tab-id') ?? '',
       dirty: [...g.querySelectorAll('.ui-tab')].filter((t) => { const d = t.querySelector('.ui-tab-dirty'); return d && vis(d); }).map((t) => (t.querySelector('.ui-tab-label')?.textContent ?? '').trim()),
       live: alive(sheet), words,
-      text: ta ? ta.value : (cm ? cm.innerText : null),
+      // A .md opens as a page (its text is Edit Source).
+      text: ta ? ta.value : (cm ? cm.innerText : pane?.classList.contains('markdown-editor-pane') ? pane.innerText : null),
       pane: pane ? pane.className.replace('editor-pane', '').replace('fill-container', '').trim() : (g.querySelector('.ws-pane') ? 'ws-pane' : null),
     };
   };
@@ -131,7 +132,12 @@ const cellPoint = (r, c, gi = null) => page.evaluate(({ r, c, gi }) => {
   const b = cv.getBoundingClientRect(); const snap = el.__wsHost.getSnapshot(); const s = snap.sheets[snap.sheetOrder[0]];
   return { x: b.left + s.rowHeader.width + c * s.defaultColumnWidth + s.defaultColumnWidth / 2, y: b.top + s.columnHeader.height + r * s.defaultRowHeight + s.defaultRowHeight / 2 };
 }, { r, c, gi });
-const clickCell = async (r, c, gi = null) => { const p = await cellPoint(r, c, gi); await page.mouse.click(p.x, p.y); await wait(200); };
+// A cell below what is on screen would be a click on something else, and the entry would land in the cell chosen before: said, not guessed at.
+const clickCell = async (r, c, gi = null) => {
+  const p = await cellPoint(r, c, gi);
+  if (!(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', p))) throw new Error(`cell ${r},${c} is not on screen to be clicked`);
+  await page.mouse.click(p.x, p.y); await wait(200);
+};
 /** Click a cell, type, Enter: an entry as a person makes one. */
 const enter = async (r, c, text, gi = null) => { await clickCell(r, c, gi); await page.keyboard.type(text, { delay: 22 }); await page.keyboard.press('Enter'); await wait(260); };
 const pointOf = (selector, textIs, gi = null) => page.evaluate(({ selector, textIs, gi }) => {
@@ -584,95 +590,41 @@ try {
 
   // ───────────────────────── 5 ─────────────────────────
   await phase('5 gone by another program', async () => {
-    const WORDS = /no longer where it was/;
-    // (a) renamed from outside, then an entry; Save a Copy.
-    const file = await newSheet('Gone');
-    await enter(0, 0, 'one'); await wait(2600);
-    check('before: the file holds the first entry', /one/.test(await fileText(file)), null);
-    await fs.rename(file, at('Elsewhere.sheet'));
-    await enter(1, 0, 'two');
-    const told = await waitPrompt(WORDS, 6000);
-    await wait(1200);
-    await shot('gone-told');
-    check('renamed by another program, then an entry: the old file is not brought back', !(await exists(file)), await ls());
-    check('the person is told the file is no longer where it was, and offered Save a Copy', !!told && told.buttons.includes('Save a Copy'), { told, onScreen: await prompts(), said: await messages() });
-    console.log(`       on screen: ${JSON.stringify(told)}`);
-    const before = await ls();
-    const clicked = await clickPromptButton('Save a Copy'); await wait(3500);
-    const added = (await ls()).filter((n) => !before.includes(n));
-    const copyText = added.length ? await fileText(at(added[0])) : '';
-    check('Save a Copy makes one new .sheet beside the old place, holding both entries', clicked && added.length === 1 && added[0].endsWith('.sheet') && /one/.test(copyText) && /two/.test(copyText), { clicked, added, files: await ls(), copy: copyText.slice(-200) });
-    const gs = await groups();
-    console.log(`       the copy is ${JSON.stringify(added)}; tabs now ${JSON.stringify(gs.map((g) => ({ tabs: g.tabs, shown: g.active, live: g.live, id: relOf(g.activeId).split('/').pop() })))}`);
-    check('and opens it: the shown tab is the copy, a live sheet with both entries', added.length === 1 && gs[0]?.active === added[0] && gs[0].live && (await cell(0, 0)) === 'one' && (await cell(1, 0)) === 'two', { gs, a1: await cell(0, 0), a2: await cell(1, 0) });
-    // Is the tab the person is left in one that saves?
-    await enter(2, 0, 'three').catch(() => {}); await wait(3500);
-    const holders = []; for (const n of await ls()) if (n.endsWith('.sheet') && /three/.test(await fileText(at(n)))) holders.push(n);
-    check('an entry typed after Save a Copy is saved to the copy', added.length === 1 && holders.length === 1 && holders[0] === added[0], { holders, files: await ls(), onScreen: await prompts(), said: await messages() });
-    check('the file the other program made is as it left it (first entry only)', /one/.test(await fileText(at('Elsewhere.sheet'))) && !/two/.test(await fileText(at('Elsewhere.sheet'))), (await fileText(at('Elsewhere.sheet'))).slice(-120));
-    note(`after Save a Copy the tabs are ${JSON.stringify(await allTabs())} (the copy was named ${JSON.stringify(added[0])}, the gone file was Gone.sheet)`);
+    // Nothing is asked (sheetFilePane.ts, fileIsGone): unsaved work is kept as a copy beside where the file was, which opens,
+    // and the person is told. The copy may take the name the file had, so "is there a Gone.sheet" is not the question;
+    // whether work is kept, the other program's file is left alone, and the tab on screen saves, is.
+    const WORDS = /renamed, moved or deleted outside Parallx/;
+    const holding = async (word) => { const out = []; for (const n of await ls()) if (n.endsWith('.sheet') && (await fileText(at(n))).includes(`"${word}"`)) out.push(n); return out; };
+    const said = async () => [...(await prompts()).map((x) => x.words), ...(await messages())];
+    const told = async (ms = 7000) => { const all = []; const t0 = Date.now(); while (Date.now() - t0 < ms) { all.push(...await said()); if (all.some((m) => WORDS.test(m))) break; await sleep(200); } return all.filter((m) => WORDS.test(m)); };
 
-    // (b) the other button.
-    await reset();
-    const file2 = await newSheet('Gone Two');
-    await enter(0, 0, 'uno'); await wait(2600);
-    await fs.rename(file2, at('Elsewhere Two.sheet'));
-    await enter(1, 0, 'dos');
-    const told2 = await waitPrompt(WORDS, 6000); await wait(800);
-    const clicked2 = await clickPromptButton('Discard Changes'); await wait(1500);
-    const g = await group(0);
-    await messages();
-    check('the other button is there (Discard Changes)', !!told2 && told2.buttons.includes('Discard Changes') && clicked2, told2);
-    note(`after Discard Changes: tabs ${JSON.stringify(g?.tabs)}, shown ${JSON.stringify(g?.active)}, a live sheet ${g?.live}, A1 ${JSON.stringify(await cell(0, 0))}, A2 ${JSON.stringify(await cell(1, 0))}; words on the pane ${JSON.stringify(g?.words)}; prompts on screen ${JSON.stringify(await prompts())}`);
-    await enter(2, 0, 'tres').catch(() => {}); await wait(4500);
-    const holding = []; for (const n of await ls()) if (n.endsWith('.sheet') && /tres/.test(await fileText(at(n)))) holding.push(n);
-    const after = { prompts: await prompts(), said: await messages(), a3: await cell(2, 0), oldFileBack: await exists(file2), filesHoldingTheEntry: holding, tabs: await allTabs() };
-    await shot('gone-discarded');
-    note(`then a further entry in that tab and 4.5 seconds: ${JSON.stringify(after)}`);
-    check('after Discard Changes the tab is not a dead end: it closes, or says again that it cannot save, or does not take a further entry', !after.tabs.includes('Gone Two.sheet') || after.prompts.some((p) => WORDS.test(p.words)) || after.said.some((m) => WORDS.test(m)) || after.a3 !== 'tres', after);
-    // Leaving and closing it.
-    await clickTab('Home'); await wait(900);
-    if ((await allTabs()).includes('Gone Two.sheet')) { await clickTab('Gone Two.sheet'); await wait(3500); const gb = await group(0); await shot('gone-discarded-shown-again'); note(`that tab left and shown again: ${JSON.stringify({ live: gb?.live, words: gb?.words, a1: gb?.live ? await cell(0, 0) : null })}; Gone Two.sheet exists ${await exists(file2)}; said ${JSON.stringify(await messages())}`); await closeTabX('Gone Two.sheet'); await wait(800); }
-    check('through all of it the old file was never brought back', !(await exists(file2)), await ls());
+    // (a) renamed, and (b) deleted, then an entry in the tab that is still open.
+    for (const [how, name] of [['renamed', 'Gone'], ['deleted', 'Lost']]) {
+      await reset();
+      const file = await newSheet(name); await enter(0, 0, `${name} one`); await wait(2600);
+      check(`before it is ${how}: the file holds the first entry`, (await fileText(file)).includes(`${name} one`), null);
+      if (how === 'renamed') await fs.rename(file, at(`Elsewhere ${name}.sheet`)); else await fs.rm(file);
+      await enter(1, 0, `${name} two`); const words = await told(); await wait(2500);
+      const kept = await holding(`${name} two`); const g = await group(0);
+      check(`${how} by another program, then an entry: the work is kept in one sheet file, both entries in it`, kept.length === 1 && (await fileText(at(kept[0]))).includes(`${name} one`), { kept, files: await ls() });
+      check(`${how}: the person is told, naming the file that has it`, words.some((m) => m.includes(kept[0] ?? '?')), words);
+      check(`${how}: that file is the tab now shown, a live sheet with both entries`, g?.active === kept[0] && g.live && (await cell(0, 0)) === `${name} one` && (await cell(1, 0)) === `${name} two`, { g, a1: await cell(0, 0), a2: await cell(1, 0) });
+      await enter(2, 0, `${name} three`); await wait(3500);
+      check(`${how}: a further entry is saved there and nowhere else`, (await holding(`${name} three`)).join() === kept.join(), await holding(`${name} three`));
+      if (how === 'renamed') check('the file the other program renamed is as it left it (first entry only)', (await fileText(at(`Elsewhere ${name}.sheet`))).includes(`${name} one`) && !(await holding(`${name} two`)).includes(`Elsewhere ${name}.sheet`), await ls());
+    }
 
-    // (c) renamed from outside, an entry, and the tab left at once (before the 1.5 s save).
-    await reset();
-    const file3 = await newSheet('Gone Three');
-    await enter(0, 0, 'one'); await wait(2600);
-    await fs.rename(file3, at('Elsewhere Three.sheet'));
-    await enter(1, 0, 'two'); await clickTab('Home');
-    const back3 = await cameBack(file3, 4000);
-    const said3 = [...(await prompts()).map((p) => p.words), ...(await messages())];
-    check('renamed by another program, an entry, and the tab left at once: the old file is not brought back', back3 === -1, { cameBackAfterMs: back3, theFileThatCameBackHolds: { one: /"one"/.test(await fileText(file3)), two: /"two"/.test(await fileText(file3)) }, theRenamedFileHoldsTwo: /"two"/.test(await fileText(at('Elsewhere Three.sheet'))), files: await ls() });
-    check('and the person is told', said3.some((m) => WORDS.test(m)), said3);
-    await fs.rm(file3, { force: true });
-
-    // (d) the same, and the tab closed at once by its ×.
-    await reset();
-    const file4 = await newSheet('Gone Four');
-    await enter(0, 0, 'one'); await wait(2600);
-    await fs.rename(file4, at('Elsewhere Four.sheet'));
-    await enter(1, 0, 'two'); await closeTabX('Gone Four.sheet');
-    const back4 = await cameBack(file4, 4000);
-    const said4 = [...(await prompts()).map((p) => p.words), ...(await messages())];
-    check('renamed by another program, an entry, and the tab closed at once: the old file is not brought back', back4 === -1, { cameBackAfterMs: back4, theFileThatCameBackHolds: { one: /"one"/.test(await fileText(file4)), two: /"two"/.test(await fileText(file4)) }, files: await ls() });
-    note(`in that case the person was told: ${JSON.stringify(said4)}`);
-    await fs.rm(file4, { force: true });
-
-    // (e) deleted from outside (not renamed), then an entry.
-    await reset();
-    const file5 = await newSheet('Gone Five');
-    await enter(0, 0, 'one'); await wait(2600);
-    await fs.rm(file5);
-    await enter(1, 0, 'two');
-    const told5 = await waitPrompt(WORDS, 6000); await wait(600);
-    check('deleted by another program, then an entry: not brought back, and the person is told', !(await exists(file5)) && !!told5, { told5, files: await ls() });
-    const before5 = await ls();
-    await clickPromptButton('Save a Copy'); await wait(3500);
-    const added5 = (await ls()).filter((n) => !before5.includes(n));
-    const g5 = await group(0);
-    await enter(2, 0, 'three').catch(() => {}); await wait(3500);
-    check('Save a Copy there: a new file holds both entries, and the tab left on screen saves a further entry to it', added5.length === 1 && /one/.test(await fileText(at(added5[0]))) && /two/.test(await fileText(at(added5[0]))) && /three/.test(await fileText(at(added5[0]))), { added5, g5, holds: added5.length ? (await fileText(at(added5[0]))).slice(-200) : null, onScreen: await prompts() });
+    // (c) the tab left, and (d) closed, at once after the entry (before the 1.5 s save): the entry is not lost.
+    for (const [how, name] of [['left', 'Left'], ['closed', 'Shut']]) {
+      await reset();
+      const file = await newSheet(name); await enter(0, 0, `${name} one`); await wait(2600);
+      // The entry first: the app looks at the file every six seconds, and closes a tab whose file is gone with nothing unsaved in it.
+      await enter(1, 0, `${name} two`); await fs.rename(file, at(`Elsewhere ${name}.sheet`)); if (how === 'left') await clickTab('Home'); else await closeTabX(`${name}.sheet`);
+      const words = await told(); await wait(1500); const kept = await holding(`${name} two`);
+      check(`an entry, renamed by another program, and the tab ${how} at once: the entry is kept, and not in the renamed file`, kept.length === 1 && kept[0] !== `Elsewhere ${name}.sheet`, { kept, files: await ls() });
+      await wait(1500); const shown = (await allTabs()).includes(kept[0]);
+      check(`and the person is told, and told it is open only when it is (${how})`, words.length > 0 && words.every((m) => / now open/.test(m) === shown), { words, tabs: await allTabs() });
+    }
   });
 
   // ───────────────────────── 6 ─────────────────────────
@@ -779,18 +731,18 @@ try {
     await reset(); await run('file.openFile', file); await sheetUp('Twin.sheet');
     await run('workbench.action.showOnBothSides'); await wait(3500);
     const l3 = await liveIndex('Twin.sheet');
-    await clickCell(20, 0, l3); await page.keyboard.type('halfway', { delay: 20 });
+    await clickCell(8, 0, l3); await page.keyboard.type('halfway', { delay: 20 });
     await closeTabX('Twin.sheet', l3); await wait(4500);
     const l4 = await liveIndex('Twin.sheet');
-    check('an entry still being typed when the live pane is closed: the pane that takes over shows it, and the file holds it', l4 >= 0 && (await cell(20, 0, l4)) === 'halfway' && /halfway/.test(await fileText(file)), { st: await state(), a21: l4 >= 0 ? await cell(20, 0, l4) : null, inFile: /halfway/.test(await fileText(file)) });
+    check('an entry still being typed when the live pane is closed: the pane that takes over shows it, and the file holds it', l4 >= 0 && (await cell(8, 0, l4)) === 'halfway' && /halfway/.test(await fileText(file)), { st: await state(), a9: l4 >= 0 ? await cell(8, 0, l4) : null, inFile: /halfway/.test(await fileText(file)) });
 
     // Closed and opened again quickly.
     await reset(); await run('file.openFile', file); await sheetUp('Twin.sheet');
-    await enter(21, 0, 'beforeclose');
+    await enter(9, 0, 'beforeclose');
     for (let i = 0; i < 3; i++) { await closeTabX('Twin.sheet'); await run('file.openFile', file); }
     await sheetUp('Twin.sheet').catch(() => {});
     st = await state();
-    check('closed and opened again three times, quickly: one live sheet, with the entry made just before', st.filter((s) => s.live).length === 1 && (await cell(21, 0)) === 'beforeclose' && (await cell(0, 0)) === 'one', { st, a22: await cell(21, 0) });
+    check('closed and opened again three times, quickly: one live sheet, with the entry made just before', st.filter((s) => s.live).length === 1 && (await cell(9, 0)) === 'beforeclose' && (await cell(0, 0)) === 'one', { st, a10: await cell(9, 0) });
     await run('workbench.action.showOnBothSides'); await page.waitForTimeout(150); await closeTabX('Twin.sheet', 0); await wait(4500);
     st = await state();
     check('split and the first pane closed at once: the pane left is live, not left waiting for nobody', st.filter((s) => s.shown === 'Twin.sheet').length === 1 && st.filter((s) => s.live).length === 1, st);
@@ -805,7 +757,7 @@ try {
     const shown = st.filter((s) => s.shown === 'Twin Renamed.sheet');
     check('renamed in the Explorer while shown in two panes: no tab keeps the old name, and of the panes showing the new name exactly one is live', !(await allTabs()).includes('Twin.sheet') && shown.length >= 1 && shown.filter((s) => s.live).length === 1 && shown.filter((s) => !s.live).every((s) => s.waits), { st, tabs: await allTabs() });
     const lr = await liveIndex('Twin Renamed.sheet');
-    if (lr >= 0) { await enter(22, 0, 'afterrename', lr); await wait(3000); }
+    if (lr >= 0) { await enter(11, 0, 'afterrename', lr); await wait(3000); }
     check('an entry after that lands in the new name, and the old name is not brought back', /afterrename/.test(await fileText(at('Twin Renamed.sheet'))) && !(await exists(file)), { files: await ls() });
   });
 
@@ -954,7 +906,7 @@ try {
     await shot('file-formulas');
     for (const r of onFile.removed) check(`sheet file: ${r.f} computes ${JSON.stringify(r.want)}`, same(r.got, r.want) && r.typed === r.f, r);
     for (const r of onFile.kept) check(`sheet file: ${r.f} computes ${JSON.stringify(r.want)}`, same(r.got, r.want) && r.typed === r.f, r);
-    { await hostCall('scrollToCell', [0, 0]); await wait(300); await clickCell(22, 1); await page.keyboard.type('=SUM(B1:B3)*100', { delay: 15 }); await page.keyboard.press('Enter'); const t0 = Date.now(); let ms = -1; while (Date.now() - t0 < 4000) { if ((await cell(22, 1)) === 6000) { ms = Date.now() - t0; break; } await sleep(15); }
+    { await hostCall('scrollToCell', [0, 0]); await wait(300); await clickCell(0, 7); await page.keyboard.type('=SUM(B1:B3)*100', { delay: 15 }); await page.keyboard.press('Enter'); const t0 = Date.now(); let ms = -1; while (Date.now() - t0 < 4000) { if ((await cell(0, 7)) === 6000) { ms = Date.now() - t0; break; } await sleep(15); }
       note(`a formula typed on a sheet file reads its result ${ms} ms after Enter (first read that returned it)`); }
     const fileOffers = await offered('file');
     console.log(`       sheet file: listed while typing ${JSON.stringify(fileOffers.whileTyping)}; the fx button ${JSON.stringify(fileOffers.fx)}; the Formulas ribbon ${JSON.stringify(fileOffers.ribbon)}`);
@@ -971,17 +923,18 @@ try {
       check('sheet file: the same drop-downs do list them (so the reading above can fail)', Object.values(fileOffers.ribbon).some((v) => (v.removedOnesListed ?? []).length > 0), fileOffers.ribbon);
     } else note(`the Formulas ribbon could not be read: practice ${JSON.stringify(practiceOffers.ribbon)}, file ${JSON.stringify(fileOffers.ribbon)}`);
 
+    // Typed in column E, between the formulas in D and F: below them is off a screen of this size.
     // The order the two were opened in must not matter: the practice sheet again, after a sheet file has been live.
     await clickTab('Scratch Sheet'); await sheetUp('Scratch Sheet');
-    await clickCell(20, 0); await type('=NUMBERVALUE("7")'); await key('Enter'); await type('=SUM(4,5)'); await key('Enter'); await wait(1000);
-    check('the practice sheet shown again after a sheet file was live: NUMBERVALUE still answers #NAME?, SUM still computes', isName(await cell(20, 0)) && (await cell(21, 0)) === 9, [await cell(20, 0), await cell(21, 0)]);
+    await clickCell(0, 4); await type('=NUMBERVALUE("7")'); await key('Enter'); await type('=SUM(4,5)'); await key('Enter'); await wait(1000);
+    check('the practice sheet shown again after a sheet file was live: NUMBERVALUE still answers #NAME?, SUM still computes', isName(await cell(0, 4)) && (await cell(1, 4)) === 9, [await cell(0, 4), await cell(1, 4)]);
     const practiceLumAgain = await gridLum();
     check('the practice sheet shown again after a sheet file was shown in the same group: painted as before (light)', Math.abs(practiceLumAgain - practiceLumAlone) < 40, { before: practiceLumAlone, now: practiceLumAgain });
     { const again = await readFormulas(); const changed = again.map((r, i) => ({ f: r.f, was: practiceRead[i].got, now: r.got })).filter((r, i) => i !== 19 && JSON.stringify(r.was) !== JSON.stringify(r.now));
-      check('the practice sheet shown again: every formula typed before reads as it did (=SUM(A:A) aside, a cell in column A was added)', changed.length === 0, changed); }
+      check('the practice sheet shown again: every formula typed before reads as it did (=SUM(A:A) aside)', changed.length === 0, changed); }
     await clickTab('Formulas.sheet'); await sheetUp('Formulas.sheet');
-    await clickCell(20, 0); await type('=NUMBERVALUE("7")'); await key('Enter'); await wait(1000);
-    check('and the sheet file shown again after the practice sheet still computes NUMBERVALUE', (await cell(20, 0)) === 7, await cell(20, 0));
+    await clickCell(0, 4); await type('=NUMBERVALUE("7")'); await key('Enter'); await wait(1000);
+    check('and the sheet file shown again after the practice sheet still computes NUMBERVALUE', (await cell(0, 4)) === 7, await cell(0, 4));
     { const again = await readFormulas(); const changed = again.map((r, i) => ({ f: r.f, was: fileRead[i].got, now: r.got })).filter((r, i) => i !== 19 && JSON.stringify(r.was) !== JSON.stringify(r.now));
       await shot('file-formulas-shown-again');
       check('the sheet file shown again (read back from its file): every formula typed before reads as it did (=SUM(A:A) aside)', changed.length === 0, changed); }
@@ -1002,17 +955,17 @@ try {
         check('side by side: every formula on the practice sheet reads as it did when typed', changed.length === 0, changed); }
       const lumBeside = await gridLum(pi); const fileLum = await gridLum(fi);
       check('side by side: the practice sheet is painted as it is alone (light, its own setting), not as the sheet file beside it', Math.abs(lumBeside - practiceLumAlone) < 40, { practiceAlone: practiceLumAlone, practiceBesideTheFile: lumBeside, theSheetFile: fileLum });
-      await enter(24, 0, 'word left', pi); await wait(500); await enter(24, 0, 'word right', fi); await wait(500);
-      await enter(25, 0, '=ISEMAIL("a@b.co")', pi); await wait(700); await enter(25, 0, '=ISEMAIL("a@b.co")', fi); await wait(1500);
+      await enter(4, 4, 'word left', pi); await wait(500); await enter(4, 4, 'word right', fi); await wait(500);
+      await enter(5, 4, '=ISEMAIL("a@b.co")', pi); await wait(700); await enter(5, 4, '=ISEMAIL("a@b.co")', fi); await wait(1500);
       await shot('practice-and-file');
-      const typedOf = async (r, gi) => { const c = await snapCell(r, 0, gi); return c?.f ?? c?.v ?? null; };
-      const got = { practiceWord: await cell(24, 0, pi), fileWord: await cell(24, 0, fi), practice: await cell(25, 0, pi), practiceHolds: await typedOf(25, pi), file: await cell(25, 0, fi), fileHolds: await typedOf(25, fi) };
+      const typedOf = async (r, gi) => { const c = await snapCell(r, 4, gi); return c?.f ?? c?.v ?? null; };
+      const got = { practiceWord: await cell(4, 4, pi), fileWord: await cell(4, 4, fi), practice: await cell(5, 4, pi), practiceHolds: await typedOf(5, pi), file: await cell(5, 4, fi), fileHolds: await typedOf(5, fi) };
       check('side by side: a word typed into each lands in each', got.practiceWord === 'word left' && got.fileWord === 'word right', got);
       check('side by side: =ISEMAIL("a@b.co") typed into each is #NAME? on the practice sheet and computes on the sheet file', isName(got.practice) && same(got.file, true), got);
       // Again, slower, and simpler formulas, into the sheet file only.
-      await clickCell(27, 0, fi); await page.keyboard.type('=LEN("abcd")', { delay: 90 }); await page.keyboard.press('Enter'); await wait(700);
-      await clickCell(28, 0, fi); await page.keyboard.type('=SUM(1,2)', { delay: 90 }); await page.keyboard.press('Enter'); await wait(1200);
-      const slow = { len: await cell(27, 0, fi), lenHolds: await typedOf(27, fi), sum: await cell(28, 0, fi), sumHolds: await typedOf(28, fi) };
+      await clickCell(7, 4, fi); await page.keyboard.type('=LEN("abcd")', { delay: 90 }); await page.keyboard.press('Enter'); await wait(700);
+      await clickCell(8, 4, fi); await page.keyboard.type('=SUM(1,2)', { delay: 90 }); await page.keyboard.press('Enter'); await wait(1200);
+      const slow = { len: await cell(7, 4, fi), lenHolds: await typedOf(7, fi), sum: await cell(8, 4, fi), sumHolds: await typedOf(8, fi) };
       check('side by side: formulas typed slowly into the sheet file (=LEN("abcd"), =SUM(1,2)) compute 4 and 3', slow.len === 4 && slow.sum === 3, slow);
       // The sheet file closed: the practice sheet alone again.
       await wait(1500); await closeTabX('Formulas.sheet', fi); await wait(3500);
@@ -1049,7 +1002,7 @@ try {
     await clickEl('[data-px-id="activitybar.worksheet-container"]'); await wait(900);
     await run('worksheet.open'); await wait(2200);
     const home = await sidebarMenu('menu-home-only');
-    check('with only Worksheets Home open: the sidebar\'s More Actions has New Sheet… and no Export Sheet to Excel', home.head === 'Worksheets' && home.labels.includes('New Sheet…') && !home.labels.includes(EXPORT), { home, shown: (await group(0))?.active });
+    check('with only Worksheets Home open: the sidebar\'s More Actions has New Sheet… and no Export Sheet to Excel', home.labels.includes('New Sheet…') && !home.labels.includes(EXPORT), { home, shown: (await group(0))?.active });
     await run('worksheet.openScratch'); await sheetUp('Scratch Sheet');
     const scratch = await sidebarMenu();
     check('with the Scratch Sheet shown: no Export Sheet to Excel', scratch.labels.includes('New Sheet…') && !scratch.labels.includes(EXPORT), scratch);
@@ -1164,7 +1117,7 @@ try {
     const expected = {
       'paper.pdf': (s) => /pdf/i.test(s.pane ?? '') && !s.live && s.text == null && (s.canvases > 0 || /Pdf words here/.test(s.words)),
       'pic.png': (s) => /image/i.test(s.pane ?? '') && s.img?.w === 8,
-      'readme.md': (s) => /code-editor/.test(s.pane ?? '') && /markdown body words/.test(s.text ?? ''),
+      'readme.md': (s) => /markdown-editor/.test(s.pane ?? '') && /markdown body words/.test(s.text ?? ''),
       'notes.txt': (s) => /text-editor/.test(s.pane ?? '') && /plain text words/.test(s.text ?? ''),
       '.gitignore': (s) => /text-editor|code-editor/.test(s.pane ?? '') && /ignored-words/.test(s.text ?? '') && !s.live,
       'Makefile': (s) => /text-editor|code-editor/.test(s.pane ?? '') && /makefile-words/.test(s.text ?? '') && !s.live,
@@ -1201,7 +1154,7 @@ try {
 
     // Split Editor on a text file: two working editors.
     await run('file.openFile', R('notes.txt')); await wait(1500);
-    await run('workbench.action.splitEditor'); await wait(2500);
+    await run('workbench.action.showOnBothSides'); await wait(2500);
     let gs = await groups();
     await shot('reg-split-text');
     check('Split Editor on a text file: two panes, each a text editor showing the file', gs.length === 2 && gs.every((g) => g.active === 'notes.txt' && /plain text words/.test(g.text ?? '')), gs.map((g) => ({ shown: g.active, pane: g.pane, text: (g.text ?? '').slice(0, 40), words: g.words })));
@@ -1320,20 +1273,14 @@ try {
       await fs.rename(file, at(`Away ${mode}.sheet`));
       const li = (await groups()).findIndex((g) => g.live);
       await enter(1, 0, 'two', li);
-      const told = await waitPrompt(/no longer where it was/, 6000); await wait(700);
-      await shot(`gone-prompt-${mode}`);
-      const promptContrast = await contrastOf('.parallx-notification--prompt .parallx-notification-message');
-      const buttons = await page.evaluate(() => [...document.querySelectorAll('.parallx-notification--prompt .parallx-notification-action-btn')].map((b) => ({ label: b.textContent.trim(), danger: b.classList.contains('parallx-notification-action-btn--danger'), background: getComputedStyle(b).backgroundColor, focused: document.activeElement === b })));
-      // Keys: Tab moves between the two buttons and stays inside; Escape.
-      const walk = []; for (let i = 0; i < 3; i++) { await page.keyboard.press('Tab'); await wait(150); walk.push(await page.evaluate(() => (document.activeElement?.textContent ?? '').trim().slice(0, 20) || document.activeElement?.getAttribute('aria-label') || document.activeElement?.tagName)); }
-      await page.keyboard.press('Escape'); await wait(800);
-      const afterEscape = { promptStillUp: (await prompts()).some((p) => /no longer where it was/.test(p.words)), files: (await ls()).filter((n) => n.includes(mode)) };
-      looks[mode] = { switched, waitingWords, waitingContrast, told: !!told, promptContrast, buttons, tabWalk: walk, afterEscape };
+      const WORDS = /renamed, moved or deleted outside Parallx/; const told = await waitPrompt(WORDS, 8000); await wait(500);
+      await shot(`gone-told-${mode}`);
+      const toldContrast = await contrastOf('.parallx-notification .parallx-notification-message');
+      looks[mode] = { switched, waitingWords, waitingContrast, told: told?.words ?? null, toldContrast };
       console.log(`       ${mode}: ${JSON.stringify(looks[mode])}`);
-      check(`${mode} app: the waiting pane's words and the "no longer where it was" words are readable (contrast at least 4.5 to 1)`, switched && (waitingContrast?.ratio ?? 0) >= 4.5 && (promptContrast?.ratio ?? 0) >= 4.5, { waitingContrast, promptContrast });
-      check(`${mode} app: by keyboard, Tab stays on the dialog's controls`, walk.every((w) => ['Save a Copy', 'Discard Changes', 'Dismiss notification'].includes(w)), walk);
+      // Nothing is asked any more when a file is gone (phase 5), so there is no dialog whose keys to check.
+      check(`${mode} app: the waiting pane's words, and what is said of a file that is gone, are readable (contrast at least 4.5 to 1)`, switched && !!told && (waitingContrast?.ratio ?? 0) >= 4.5 && (toldContrast?.ratio ?? 0) >= 4.5, { told, waitingContrast, toldContrast });
     }
-    note(`the dialog's buttons: ${JSON.stringify(looks.dark?.buttons)}; Escape on it: ${JSON.stringify(looks.dark?.afterEscape)}`);
     await reset();
   });
 

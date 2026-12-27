@@ -107,6 +107,15 @@ interface ActiveMode {
   /** Outside-pointer arming is deferred one tick past the opening press. */
   armed: boolean;
   exited: boolean;
+  /** Where everything that can move the anchor stood when the mode began. */
+  readonly scrolledTo: ReadonlyMap<Element, readonly [number, number]>;
+}
+
+/** How far each element holding `anchor` (itself too) is scrolled now. */
+function _scrollsOf(anchor: Element | null | undefined): Map<Element, readonly [number, number]> {
+  const out = new Map<Element, readonly [number, number]>();
+  for (let e: Element | null = anchor ?? null; e; e = e.parentElement) out.set(e, [e.scrollTop, e.scrollLeft]);
+  return out;
 }
 
 const _stack: ActiveMode[] = [];
@@ -225,6 +234,10 @@ function _installDocListeners(): void {
       if (target && _contains(mode, target)) continue;
       const anchor = mode.options.scrollAnchor?.();
       if (anchor && anchor.isConnected && target instanceof Element && target !== document.documentElement && target !== document.body && !target.contains(anchor)) continue;
+      // The browser tells of a scroll a frame or more after it: one that ended before the mode began (scroll a list, then
+      // right-click a row) moves nothing now. It closed the menu that had just opened.
+      const was = target instanceof Element ? mode.scrolledTo.get(target) : undefined;
+      if (was && target instanceof Element && was[0] === target.scrollTop && was[1] === target.scrollLeft) continue;
       _exitMode(mode, 'scroll');
     }
   };
@@ -273,6 +286,7 @@ export function enterMode(options: InteractionModeOptions): ModeHandle {
       ? document.activeElement : null,
     armed: false,
     exited: false,
+    scrolledTo: _scrollsOf(options.exitOnScroll ? options.scrollAnchor?.() : undefined),
   };
   _stack.push(mode);
   _markStack();

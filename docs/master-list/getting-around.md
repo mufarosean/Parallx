@@ -1756,7 +1756,3 @@ the same page. we need to fix this."
 - Two copies already in a saved layout stay until one is closed.
 - Checks: `split-tabs-probe`; `sheet-file-fixes` and `budget-places-review`
   used Split to put one page on both sides and now use that command.
-- Found on the way, not from this change: `sheet-file-fixes-probe` fails on
-  the version before it too, over 20 checks when it was last looked at: files cut, pasted
-  or renamed outside the app, and entries typed low in a sheet shown on two
-  sides. Whether the app or the probe is out of date is not looked into.

@@ -65,6 +65,7 @@
   background: var(--px-bg);
   border-bottom: 1px solid var(--px-part-border);
   font-family: var(--px-font-ui);
+  container: px-ribbon / inline-size;
 }
 .px-ribbon__tabrow { display: flex; align-items: center; gap: var(--px-space-2); padding: var(--px-space-1) var(--px-space-2) 0; }
 .px-ribbon__tabs { display: flex; gap: 2px; min-width: 0; }
@@ -96,6 +97,14 @@
   row-gap: var(--px-space-1);
   /* Every tab is as tall as the tallest: what is under the ribbon does not move when the tab changes. */
   min-height: 108px;
+}
+/* Narrower still, two lines would become three to six and leave no room for what is under them: one line, scrolled sideways
+   (the arrow keys bring the control they reach into view). */
+@container px-ribbon (max-width: 700px) {
+  .px-ribbon .px-ribbon__bar { flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: thin; }
+  .px-ribbon .px-ribbon__group { flex: none; }
+  .px-ribbon .px-ribbon__tabs { overflow: auto hidden; scrollbar-width: none; }
+  .px-ribbon .px-ribbon__tab { flex: none; }
 }
 .px-ribbon__group { display: flex; flex-direction: column; padding: 0 6px; position: relative; }
 .px-ribbon__group + .px-ribbon__group::before {

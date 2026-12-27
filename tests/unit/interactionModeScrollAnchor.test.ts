@@ -18,6 +18,10 @@ describe('scroll exits follow the anchor', () => {
     const mode = enterMode({ id: 'test-menu', ownedRoots: () => [menu], onExit, exitOnScroll: true, scrollAnchor: () => anchor });
     log.dispatchEvent(new Event('scroll'));
     expect(onExit).not.toHaveBeenCalled();
+    // Told of a scroll that ended before the menu opened (nothing has moved since): it stays.
+    page.dispatchEvent(new Event('scroll'));
+    expect(onExit).not.toHaveBeenCalled();
+    page.scrollTop = 40;
     page.dispatchEvent(new Event('scroll'));
     expect(onExit).toHaveBeenCalledWith('scroll');
     mode.exit();
