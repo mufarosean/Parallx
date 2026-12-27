@@ -1046,7 +1046,8 @@ try {
     const welcome = await page.evaluate(() => { const g = window.__fx.groups()[0]; const pane = g.querySelector('.editor-pane-container'); return { text: (pane?.innerText ?? '').replace(/\n+/g, ' | ').slice(0, 6000), rows: [...(pane?.querySelectorAll('button, a, [role="button"], li') ?? [])].filter((e) => e.getClientRects().length).map((e) => (e.textContent ?? '').trim()).filter(Boolean) }; });
     await shot('welcome');
     console.log(`       the Welcome page reads: ${welcome.text}`);
-    check('Home, in a workspace that is used, shows the sheets last worked on (its tools\' first steps are for a new one, homePage.ts)', /Picked Up/.test(welcome.text) && welcome.rows.some((r) => /\.sheet/.test(r)), welcome);
+    const unused = /Nothing has been opened here yet/.test(welcome.text); // this phase run alone, or after the others
+    check(`Home, in ${unused ? 'a new workspace, has Worksheets\' first step, New Sheet…' : 'one that is used, shows the sheets last worked on'}`, unused ? welcome.rows.includes('New Sheet…') : /Picked Up/.test(welcome.text) && welcome.rows.some((r) => /\.sheet/.test(r)), welcome);
 
     // The command palette.
     const before = await ls();
