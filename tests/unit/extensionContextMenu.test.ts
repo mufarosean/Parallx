@@ -34,6 +34,12 @@ describe('showExtensionContextMenu', () => {
     expect(rows().every((r) => r.firstElementChild?.classList.contains('context-menu-item-label'))).toBe(true);
   });
 
+  it('says nothing is on or off when nothing is checkable', () => {
+    showExtensionContextMenu({ x: 5, y: 5 }, [{ label: 'A' }, { label: 'B' }]);
+    expect(document.querySelector('.context-menu [aria-checked]')).toBeNull();
+    expect(rows().map((r) => r.getAttribute('role'))).toEqual(['menuitem', 'menuitem']);
+  });
+
   it('puts a tooltip on the row', () => {
     showExtensionContextMenu({ x: 5, y: 5 }, [{ label: 'Group By Date', disabled: true, tooltip: 'A feed has no day headers' }]);
     expect(rows()[0].title).toBe('A feed has no day headers');
