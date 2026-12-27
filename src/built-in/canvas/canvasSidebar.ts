@@ -189,7 +189,7 @@ export class CanvasSidebar {
     container.appendChild(searchBox);
 
     // Tree list container (toolbar is integrated into section headers)
-    this._treeList = $('div.canvas-tree-list');
+    this._treeList = $('div.canvas-tree-list.px-side-scroll');
     createTree(this._treeList, { id: 'canvas.sidebar.tree', label: 'Pages', rows: () => Array.from(this._treeList?.children ?? []) as HTMLElement[], selected: () => (this._selectedPageId ? [this._selectedPageId] : []) });
     this._treeList.tabIndex = 0;
     this._treeList.setAttribute('role', 'tree');

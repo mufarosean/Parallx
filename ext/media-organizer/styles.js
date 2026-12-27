@@ -448,8 +448,8 @@ export const MO_CSS_MORE = `
 .mo-edit-dim { font-size: var(--px-text-sm); color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
 .mo-edit-edited { flex: none; font-size: var(--px-text-xs); color: var(--px-accent-text); background: var(--px-accent-soft); padding: 1px var(--px-space-2); border-radius: var(--px-radius-full); white-space: nowrap; }
 .mo-edit-sep { width: 1px; height: 18px; background: var(--px-border); margin: 0 var(--px-space-1); flex: none; }
-.mo-edit-seg { display: inline-flex; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); overflow: hidden; flex: none; }
-.mo-edit-segbtn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 var(--px-space-2); border: 0; border-right: 1px solid var(--px-border); background: transparent; color: var(--px-text-secondary); font: inherit; font-size: var(--px-text-sm); cursor: pointer; user-select: none; }
+.mo-edit-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); overflow: hidden; flex: none; }
+.mo-edit-segbtn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; padding: 0 var(--px-space-2); border: 0; border-right: 1px solid var(--px-border); background: transparent; color: var(--px-text-secondary); font: inherit; font-size: var(--px-text-sm); cursor: pointer; user-select: none; }
 .mo-edit-segbtn:last-child { border-right: 0; }
 .mo-edit-segbtn:hover:not(:disabled) { background: var(--px-surface-hover); color: var(--px-text); }
 .mo-edit-segbtn.is-on { background: var(--px-surface-selected); color: var(--px-accent-text); }

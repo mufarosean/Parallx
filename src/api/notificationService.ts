@@ -336,7 +336,7 @@ export class NotificationService extends Disposable {
     // `Close` strings throughout the codebase already.
     if (notification.actions.length > 0) {
       const actionsRow = $('div');
-      actionsRow.className = 'parallx-notification-actions';
+      actionsRow.className = 'parallx-notification-actions px-btn-row px-btn-row--end';
 
       const isCancel = (t: string) => /^(cancel|close|dismiss|no)$/i.test(t.trim());
       const isDanger = notification.severity === NotificationSeverity.Warning
@@ -463,7 +463,7 @@ export function showConfirmModal(
     }
 
     const btnRow = $('div');
-    btnRow.className = 'parallx-modal-buttons';
+    btnRow.className = 'parallx-modal-buttons px-btn-row px-btn-row--end';
 
     const finish = (result: boolean) => {
       if (resolved) return;
@@ -589,7 +589,7 @@ export function showInputBoxModal(
 
     // ── Button row ──
     const btnRow = $('div');
-    btnRow.className = 'parallx-modal-buttons';
+    btnRow.className = 'parallx-modal-buttons px-btn-row px-btn-row--end';
 
     const cancelBtn = $('button');
     cancelBtn.type = 'button';

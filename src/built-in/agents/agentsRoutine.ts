@@ -128,7 +128,7 @@ export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) =
   error.setAttribute('role', 'alert');
   form.appendChild(error);
 
-  const bar = $('div.agents-routine__actions');
+  const bar = $('div.px-btn-row.px-btn-row--end');
   createButton(bar, { id: 'agents.routineForm.cancel', label: 'Cancel', kind: 'ghost', size: 'sm', onClick: () => onClose(false) });
   const tryNow = createButton(bar, { id: 'agents.routineForm.tryNow', label: 'Try It Once Now', icon: 'play', kind: 'secondary', size: 'sm', onClick: () => save(true) });
   const saveBtn = createButton(bar, { id: 'agents.routineForm.save', label: 'Save Routine', kind: 'primary', size: 'sm', onClick: () => save(false) });

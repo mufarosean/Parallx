@@ -4714,7 +4714,7 @@ function injectStyles() {
 .fc-sb__section-count { flex: 1; margin-left: 4px; font-size: var(--px-text-xs); font-weight: 400; color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
 .fc-sb__section-add {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 18px; height: 18px; border: 0; border-radius: var(--px-radius-sm);
+  width: 24px; height: 24px; border: 0; border-radius: var(--px-radius-sm);
   background: transparent; color: var(--px-text-muted); cursor: pointer;
   transition: background var(--px-dur-fast) var(--px-ease), color var(--px-dur-fast) var(--px-ease), opacity var(--px-dur-fast) var(--px-ease);
 }
@@ -4972,7 +4972,6 @@ button.fc-exam-chip:hover { background: var(--px-accent-faint); }
   display: flex; flex-direction: column; gap: var(--px-space-3);
 }
 .fc-datedlg__title { font-size: var(--px-text-md); font-weight: 650; letter-spacing: -0.01em; }
-.fc-datedlg__foot { display: flex; gap: var(--px-space-2); justify-content: flex-end; }
 .fc-datedlg__decks {
   display: flex; flex-direction: column; gap: 2px;
   max-height: 180px; overflow-y: auto;
@@ -5438,7 +5437,7 @@ button.fc-exam-chip:hover { background: var(--px-accent-faint); }
 .fc-study__notes-body .px-markdown > :last-child { margin-bottom: 0; }
 .fc-study__notes-body .katex-display { padding: 4px 0; }
 :is(.fc-card__body, .fc-study__notes-body) table { width: 100%; table-layout: auto; } :is(.fc-card__body, .fc-study__notes-body) :is(td, th) { overflow-wrap: normal; word-break: normal; hyphens: none; } :is(.fc-card__body, .fc-study__notes-body) th { white-space: nowrap; } /* never scroll, never split a word: fitWide.js */
-.fc-study__notes-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 10px; }
+.fc-study__notes-foot { margin-top: 10px; }
 .fc-study__notes-status { font-size: var(--px-text-sm); color: var(--px-text-muted); }
 /* Auto-grown (fcAutoGrow), so no min-height and no drag handle: the box is
    already the size of what is in it, and a manual resize would be undone by
@@ -5692,7 +5691,7 @@ function createSidebarView(container) {
   }
   root.appendChild(nav);
 
-  const scroll = el('div', 'fc-sb__scroll');
+  const scroll = el('div', 'fc-sb__scroll px-side-scroll');
   root.appendChild(scroll);
 
   // ── Today section ──
@@ -6161,7 +6160,7 @@ async function _setExamDateFlow(deck) {
         ? `Currently ${new Date(deck.examDate).toLocaleDateString()}. Pick a new date, or clear it.`
         : 'Pick the real exam date. The scheduler plans backward from it: intervals cap so every card gets a final review in time, and new cards pace to finish introducing before the freeze window.'));
     dlg.appendChild(fcCalendarEl({ selected: deck.examDate || 0, onPick: (ms) => close(ms) }));
-    const foot = el('div', 'fc-datedlg__foot');
+    const foot = el('div', 'px-btn-row px-btn-row--end');
     if (deck.examDate) {
       const clearBtn = el('button', 'fc-btn');
       clearBtn.textContent = 'Clear Date';
@@ -6217,7 +6216,7 @@ async function _setExamDatesBulkFlow() {
         close({ ids, ms });
       },
     }));
-    const foot = el('div', 'fc-datedlg__foot');
+    const foot = el('div', 'px-btn-row px-btn-row--end');
     const clearBtn = el('button', 'fc-btn');
     clearBtn.textContent = 'Clear Dates';
     clearBtn.title = 'Remove the exam date from every ticked deck.';
@@ -6911,7 +6910,7 @@ function fcCreateStudyNotes(card, {
       fcAutoGrow(input, { maxPx: 360 });
     }
     if (mode === 'edit' || mode === 'draft') {
-      const foot = el('div', 'fc-study__notes-foot'); root.appendChild(foot);
+      const foot = el('div', 'fc-study__notes-foot px-btn-row px-btn-row--end'); root.appendChild(foot);
       if (mode === 'edit') textButton(foot, 'Preview', () => { mode = 'draft'; paint(); }, 'flashcards.notes.preview').disabled = saving;
       else textButton(foot, 'Edit Notes', edit, 'flashcards.notes.editDraft').disabled = saving;
       textButton(foot, 'Discard', cancel, 'flashcards.notes.discard').disabled = saving;
@@ -7043,7 +7042,7 @@ function fcCardEditorEl(card, { onSave, onCancel }) {
   saveBtn.textContent = 'Save';
   const cancelBtn = el('button', 'fc-btn');
   cancelBtn.textContent = 'Cancel';
-  actions.append(saveBtn, cancelBtn); fcDeclare(saveBtn, 'flashcards.cardEditor.save'); fcDeclare(cancelBtn, 'flashcards.cardEditor.cancel');
+  const pair = el('div', 'px-btn-row'); pair.append(saveBtn, cancelBtn); actions.append(pair); fcDeclare(saveBtn, 'flashcards.cardEditor.save'); fcDeclare(cancelBtn, 'flashcards.cardEditor.cancel');
   actions.appendChild(el('span', 'fc-hint', 'Ctrl+Enter saves · Esc cancels · $…$ renders math'));
   form.appendChild(actions);
 

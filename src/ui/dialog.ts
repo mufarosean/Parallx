@@ -78,7 +78,7 @@ export function showDialog(options: IKitDialogOptions): IKitDialog {
   createBlock(box, 'div', { className: 'px-dialog__title', text: options.title, attrs: { role: 'heading', 'aria-level': '2' } });
   if (options.description) createBlock(box, 'p', { className: 'px-dialog__words', text: options.description });
   const body = createBlock(box, 'div', { className: 'px-dialog__body' });
-  const foot = createBlock(box, 'div', { className: 'px-dialog__foot' });
+  const foot = createBlock(box, 'div', { className: 'px-dialog__foot px-btn-row px-btn-row--end' });
   let open = true;
   const close = (): void => {
     if (!open) return;

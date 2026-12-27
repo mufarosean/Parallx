@@ -314,7 +314,7 @@ function _updateSectionTitle(): void {
 }
 
 function createExplorerView(container: HTMLElement): IDisposable {
-  container.classList.add('explorer-tree');
+  container.classList.add('explorer-tree', 'px-side-scroll');
   container.setAttribute('role', 'tree'); container.setAttribute('aria-multiselectable', 'true');
   container.tabIndex = 0;
 

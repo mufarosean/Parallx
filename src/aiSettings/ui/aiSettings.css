@@ -691,8 +691,6 @@ input[type="number"].ai-settings-agent-card__field-input {
 }
 
 .ai-settings-agent-card__btn-row {
-  display: flex;
-  gap: 6px;
   margin-top: 12px;
 }
 

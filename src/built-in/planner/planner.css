@@ -639,9 +639,6 @@
 .planner-popover__close:hover { background: var(--px-surface-hover); color: var(--px-text); }
 .planner-popover__body { padding: var(--px-space-3) var(--px-space-4); display: flex; flex-direction: column; gap: var(--px-space-2); }
 .planner-popover__foot {
-  display: flex;
-  align-items: center;
-  gap: var(--px-space-2);
   padding: var(--px-space-3) var(--px-space-4);
   border-top: 1px solid var(--px-divider);
 }

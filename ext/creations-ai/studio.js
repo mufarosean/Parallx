@@ -100,7 +100,7 @@ export function injectStudioStyles() {
 .cs-section--closed .cs-section-chev { transform: rotate(-90deg); }
 .cs-section-body { margin-top: var(--px-space-3); display: flex; flex-direction: column; gap: var(--px-space-3); }
 .cs-section--closed .cs-section-body { display: none; }
-.cs-modes { display: flex; gap: var(--px-space-1); }
+.cs-modes { gap: var(--px-space-1); }
 .cs-mode { font-size: var(--px-text-xs); line-height: 20px; padding: 0 var(--px-space-2); border-radius: var(--px-radius-full); border: 1px solid var(--px-border); background: transparent; color: var(--px-text-muted); cursor: pointer; font-family: inherit; }
 .cs-mode[aria-pressed="true"] { color: var(--px-accent-text); border-color: var(--px-accent); background: var(--px-accent-faint); }
 .cs-field { display: flex; flex-direction: column; gap: var(--px-space-1); }
@@ -304,7 +304,7 @@ export function renderStudioPane(container, parallx, ctx, deps) {
   // ── Make ───────────────────────────────────────────────────────────────
   const make = section('Make', 'Concept, sources, changes, the dials.');
   mainCol.appendChild(make.root);
-  const modes = el('div', 'cs-modes');
+  const modes = el('div', 'cs-modes px-btn-row');
   const modeBtn = (key, label) => {
     const b = el('button', 'cs-mode', { text: label });
     b.setAttribute('aria-pressed', state.mode === key ? 'true' : 'false');

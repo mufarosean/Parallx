@@ -1525,7 +1525,8 @@ Calm, dense, dark-first desktop workbench in the spirit of Linear and Obsidian: 
 7. **One primary action per view.** Everything else is secondary, ghost, or behind ⋯ (the page header enforces this).
 8. **No emoji** in any UI string. Icons come from `api.icons.createIconHtml(id, size)`.
 9. **No native dialogs or selects:** no `confirm()`, `alert()`, `prompt()`, `<select>`.
-10. **Stay in your container.** No `position: fixed` outside it, no `vh`/`vw`, no z-index (menus and dialogs from the kit already sit on the workbench's popup layer).
+10. **Buttons that belong together are equal.** The parts of a switch (`createSegmented`) and the buttons that answer a dialog, a menu or a card are all as wide as the longest one. The kit does it for a switch; put the answers in a `px-btn-row` (with `--end` at the right, `--fill` across the whole width, `--pairs` two by two, `--wrap` where there may be no room). `tests/unit/equalPartsCompliance.test.ts` checks it.
+11. **Stay in your container.** No `position: fixed` outside it, no `vh`/`vw`, no z-index (menus and dialogs from the kit already sit on the workbench's popup layer).
 
 ### 6.3 The kit: use these, do not style your own
 

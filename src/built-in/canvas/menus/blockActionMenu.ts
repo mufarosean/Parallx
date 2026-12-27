@@ -525,9 +525,7 @@ export class BlockActionMenuController implements ICanvasMenu {
         row.appendChild(sc);
       }
       if (this._isCurrentBlockType(def.name, def.defaultAttrs)) {
-        const check = $('span.block-action-check');
-        check.textContent = '\u2713';
-        row.appendChild(check);
+        row.classList.add('block-action-item--on');
       }
       row.addEventListener('mousedown', (e) => { e.preventDefault(); this._turnBlockInto(def.name, def.defaultAttrs); });
       this._turnIntoSubmenu!.appendChild(row);

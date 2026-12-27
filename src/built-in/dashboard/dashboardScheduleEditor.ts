@@ -116,7 +116,7 @@ export async function openScheduleEditor(host: IScheduleEditorHost, anchor: HTML
   syncVisibility();
   select.onDidChange(syncVisibility);
 
-  const row = el('div', 'dashboard-schedule-pop__actions');
+  const row = el('div', 'px-btn-row px-btn-row--end');
   const save = el('button', 'dashboard-btn dashboard-btn--primary');
   save.textContent = 'Save';
   declareControl(save, { id: 'dashboard.schedule.save', label: 'Save' });

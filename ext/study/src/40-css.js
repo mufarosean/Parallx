@@ -371,7 +371,7 @@ function injectStyles() {
 .st-sb__secl .px-section-label + .st-sp { min-width: var(--px-space-2); }
 .st-sb__secl .px-section-label { display: inline-flex; align-items: center; gap: var(--px-space-1); min-width: 0; }
 .st-sb__secl--fold .px-section-label { cursor: pointer; color: var(--px-text-faint); flex: 1; }
-.st-sb__secl--fold .px-section-label > span:first-child { order: 9; display: inline-flex; margin: 0 var(--px-space-2) 0 auto; } /* the label's words first, its fold arrow at the right */
+.st-sb__secl--fold .px-section-label > span:first-child { order: 9; display: inline-flex; margin: 0 calc(var(--px-side-mark) - var(--px-side-end) - 6px) 0 auto; } /* the label's words first, its fold arrow at the right */
 .st-sb__secl--fold .px-section-label:hover { color: var(--px-text-secondary); }
 .st-sb__secl--fold .px-section-label:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 2px; border-radius: var(--px-radius-sm); color: var(--px-text-secondary); }
 .st-sb__n { color: var(--px-text-faint); font-weight: 500; margin-left: var(--px-space-1); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }

@@ -80,7 +80,7 @@ export function registerAppConnections(api: AppConnectionsApi, state: Memento): 
         + `<div class="parallx-modal-detail" id="${id}-d">${escapeHtml(whatItDoes(tool))}`
         + (changes ? ` This changes your data${Object.keys(args).length ? `: ${escapeHtml(argSummary(args))}` : ''}.` : '')
         + (everyTime ? ' You are asked every time for this one.' : '')
-        + `</div><div class="parallx-modal-buttons"></div></div></div>`,
+        + `</div><div class="parallx-modal-buttons px-btn-row px-btn-row--end"></div></div></div>`,
       ).firstElementChild as HTMLElement;
       const box = overlay.querySelector<HTMLElement>('.parallx-modal-box')!;
       const row = overlay.querySelector<HTMLElement>('.parallx-modal-buttons')!;

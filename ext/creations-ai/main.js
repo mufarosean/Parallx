@@ -201,7 +201,7 @@ function injectStyles() {
   display: flex;
   align-items: center;
   gap: calc(var(--px-side-name) - 14px);
-  padding: 7px 8px 7px var(--px-side-pad);
+  padding: 7px 6px 7px var(--px-side-pad);
   border-radius: var(--px-radius-md);
   cursor: pointer;
   font-size: var(--px-text-base);
@@ -230,7 +230,7 @@ function injectStyles() {
   letter-spacing: normal;
   color: var(--px-text-muted);
 }
-.tg-chat-section-header > :first-child { order: 9; margin-left: auto; } /* the label's words first, its icon at the right */
+.tg-chat-section-header > :first-child { order: 9; margin: 0 calc(var(--px-side-mark) - var(--px-side-end) - 6px) 0 auto; } /* the label's words first, its icon at the right */
 .tg-chat-section-header .tg-count {
   font-weight: 400;
   opacity: 0.7;
@@ -1319,6 +1319,7 @@ function injectStyles() {
   white-space: pre-wrap;
   font-family: var(--vscode-editor-font-family, monospace);
 }
+.tg-modal-answers { padding: 8px 16px; }
 .tg-modal-footer {
   display: flex;
   align-items: center;
@@ -2236,7 +2237,6 @@ ${CREATIONS_PARTS_CSS}
 .cr-memory-open:disabled { color: var(--px-text-muted); cursor: default; text-decoration: none; }
 .cr-memory-actions { display: inline-flex; gap: var(--px-space-3); align-items: center; }
 .cr-memory-seg { align-self: stretch; }
-.cr-memory-seg button { flex: 1; }
 .cr-memory-list { display: flex; flex-direction: column; }
 .cr-memory-item { padding: var(--px-space-2) 0; border-top: 1px solid var(--px-divider); font-size: var(--px-text-sm); color: var(--px-text-secondary); line-height: 1.45; }
 .cr-memory-item:first-child { border-top: 0; }
@@ -4823,7 +4823,7 @@ function renderSidebar(container, parallx) {
   // ── Nav links ──
   const nav = el('div', 'tg-nav');
 
-  const chatList = el('div', 'tg-chat-list');
+  const chatList = el('div', 'tg-chat-list px-side-scroll');
   // Each row a link to its place (places.js): Ctrl+click or its menu, a tab of its own; the shared mark on where he is.
   const rowsByKey = new Map();
   for (const p of creationsColumnPlaces()) {
@@ -6218,8 +6218,7 @@ function renderChatEditor(container, parallx, input) {
       }
     }
 
-    const footer = el('div', 'tg-modal-footer');
-    footer.style.cssText = 'display:flex; justify-content:flex-end; padding:8px 16px;';
+    const footer = el('div', 'tg-modal-answers px-btn-row px-btn-row--end');
     const cancelBtn = el('button', 'tg-shortcut-btn', { sceneId: 'textGenerator.chat.characterShortcut.cancel', text: 'Cancel' });
     cancelBtn.addEventListener('click', () => overlay.remove());
     footer.appendChild(cancelBtn);
@@ -6315,8 +6314,7 @@ function renderChatEditor(container, parallx, input) {
     modal.appendChild(body);
 
     // Footer
-    const footer = el('div', 'tg-modal-footer');
-    footer.style.cssText = 'display:flex; justify-content:space-between; padding:8px 16px;';
+    const footer = el('div', 'tg-modal-answers px-btn-row px-btn-row--fill');
     const cancelBtn = el('button', 'tg-shortcut-btn', { sceneId: 'textGenerator.chat.customShortcut.cancel', text: 'Cancel' });
     cancelBtn.addEventListener('click', () => overlay.remove());
     const createBtn = el('button', 'tg-shortcut-btn', { sceneId: 'textGenerator.chat.customShortcut.create', text: 'Create' });
@@ -6382,8 +6380,7 @@ function renderChatEditor(container, parallx, input) {
     modal.appendChild(body);
 
     // Footer
-    const footer = el('div', 'tg-modal-footer');
-    footer.style.cssText = 'display:flex; justify-content:space-between; padding:8px 16px;';
+    const footer = el('div', 'tg-modal-answers px-btn-row px-btn-row--fill');
     const cancelBtn = el('button', 'tg-shortcut-btn', { sceneId: 'textGenerator.chat.bulkShortcuts.cancel', text: 'Cancel' });
     cancelBtn.addEventListener('click', () => overlay.remove());
     const saveBtn = el('button', 'tg-shortcut-btn', { sceneId: 'textGenerator.chat.bulkShortcuts.save', text: 'Save' });

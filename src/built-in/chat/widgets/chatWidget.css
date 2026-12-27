@@ -162,11 +162,7 @@
 }
 
 .parallx-chat-agent-task-actions,
-.parallx-chat-agent-approval-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+
 
 .parallx-chat-agent-task-button,
 .parallx-chat-agent-approval-button {
@@ -1761,7 +1757,7 @@
 .parallx-chat-approval-preview--add .parallx-chat-approval-line { color: var(--px-success, #6cbf8f); }
 .parallx-chat-approval-preview--cmd .parallx-chat-approval-line { color: var(--px-text, #e8eaee); }
 .parallx-chat-approval-reason { font-size: var(--px-text-xs, 11px); color: var(--px-text-muted, #9ea3ad); }
-.parallx-chat-approval-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
 .parallx-chat-approval-btn {
   height: var(--px-control-h, 28px);
   padding: 0 12px;
@@ -1780,7 +1776,6 @@
 .parallx-chat-approval-btn--primary { background: var(--px-accent, #569cd6); border-color: var(--px-accent, #569cd6); color: var(--px-text-on-accent, #0d1620); }
 .parallx-chat-approval-btn--primary:hover { background: var(--px-accent-hover, #6aaee2); }
 .parallx-chat-approval-always {
-  margin-left: auto;
   border: 0;
   background: none;
   padding: 0;
@@ -1984,12 +1979,6 @@
   margin: 0;
   max-height: 100px;
   overflow-y: auto;
-}
-
-.parallx-chat-confirmation-buttons {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .parallx-chat-confirmation-btn {
@@ -2557,8 +2546,6 @@
   color: var(--vscode-list-activeSelectionForeground, rgba(255, 255, 255, 0.7));
 }
 
-
-
 /* Delete button — positioned absolutely so it never shifts layout */
 .parallx-chat-session-sidebar-item-delete {
   display: inline-flex;
@@ -3075,7 +3062,7 @@
   transition: background-color var(--px-dur-fast) var(--px-ease);
 }
 .parallx-chat-engine-model:hover, .parallx-chat-engine-model:focus-visible { background: var(--px-surface-hover, #2b2e34); outline: none; }
-.parallx-chat-engine-check { width: 14px; flex: none; color: var(--px-accent-text, #6aaee2); text-align: center; }
+.parallx-chat-engine-model[aria-pressed="true"] { background: var(--px-accent-soft); color: var(--px-accent-text); } /* the one in use is filled, as in every menu */
 .parallx-chat-engine-model-text { display: flex; flex-direction: column; min-width: 0; }
 .parallx-chat-engine-model-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parallx-chat-engine-model-meta { font-size: var(--px-text-xs, 11px); color: var(--px-text-muted, #9ea3ad); }

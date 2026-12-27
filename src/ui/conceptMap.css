@@ -294,7 +294,9 @@
 
 /* The layout switch: Radial, Tree, Top-Down. */
 .canvas-conceptmap__seg {
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   border: 1px solid var(--px-border, #3c3c3c);
   border-radius: var(--px-radius-full, 999px);
   background: var(--px-bg-elevated, #2d2d2d);

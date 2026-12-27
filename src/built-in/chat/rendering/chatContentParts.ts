@@ -1546,7 +1546,7 @@ function _renderConfirmation(part: IChatConfirmationContent): HTMLElement {
   }
 
   // Legacy Accept / Reject buttons (no onGrant callback)
-  const buttonBar = $('div.parallx-chat-confirmation-buttons');
+  const buttonBar = $('div.parallx-chat-confirmation-buttons.px-btn-row');
 
   const acceptBtn = document.createElement('button');
   acceptBtn.className = 'parallx-chat-confirmation-btn parallx-chat-confirmation-btn--accept';

@@ -13,7 +13,7 @@ import { el } from '../widgets.js';
 // ── Sidebar view (activity bar → Worksheets): navigation, then the bank snapshot ──
 
 export function createSidebarView(container: HTMLElement) {
-  const root = el('div', 'ws-sidebar');
+  const root = el('div', 'ws-sidebar px-side-scroll');
   container.appendChild(root);
   let disposed = false;
   /** Each row's place link, undone when the rows are drawn again. */

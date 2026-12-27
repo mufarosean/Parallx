@@ -15,7 +15,7 @@ import { apiSurfaceOf, draftFailures, EXTENSION_ONLY_API, readExtensionDraft, ty
 import { htmlFragment } from '../../../ui/answerForms.js';
 import { escapeHtml } from '../../../ui/format.js';
 import { getIcon } from '../../../ui/iconRegistry.js';
-import { createButton } from '../../../ui/kit.js';
+import { createBlock, createButton } from '../../../ui/kit.js';
 import './extensionReview.css';
 
 export const EXTENSION_REVIEW_EDITOR = 'chat.extensionReview';
@@ -75,8 +75,9 @@ function paint(host: HTMLElement, id: string): void {
   host.replaceChildren(htmlFragment(reviewHtml(d)));
   const actions = host.querySelector<HTMLElement>('.px-xr__actions');
   if (!actions || d.outcome?.kind === 'installed' || d.outcome?.kind === 'declined') return;
+  const row = createBlock(actions, 'div', { className: 'px-btn-row px-btn-row--end' });
   const button = (label: string, action: string, kind: 'primary' | 'secondary' | 'ghost') =>
-    createButton(actions, { id: null, label, kind, disabled: d.busy, command: EXTENSION_DRAFT_COMMAND, args: [id, action] });
+    createButton(row, { id: null, label, kind, disabled: d.busy, command: EXTENSION_DRAFT_COMMAND, args: [id, action] });
   button('Not Now', 'decline', 'ghost');
   button(d.showCode ? 'Hide Code' : 'View Code…', 'code', 'secondary');
   button(d.busy ? 'Installing…' : 'Install', 'install', 'primary');

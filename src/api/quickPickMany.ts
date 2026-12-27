@@ -59,8 +59,9 @@ export function showQuickPickMany<T extends Item>(
 
     const footer = createBlock(box, 'div', { className: 'parallx-quickpick-footer' });
     const count = createBlock(footer, 'span', { className: 'parallx-quickpick-count', attrs: { 'aria-live': 'polite' } });
-    createButton(footer, { id: 'quickPick.cancel', label: 'Cancel', kind: 'secondary', command: 'quickPick.cancel' });
-    const okBtn = createButton(footer, { id: 'quickPick.confirm', label: options.confirmLabel || 'OK', icon: 'check', kind: 'primary', command: 'quickPick.accept' });
+    const answers = createBlock(footer, 'div', { className: 'px-btn-row' });
+    createButton(answers, { id: 'quickPick.cancel', label: 'Cancel', kind: 'secondary', command: 'quickPick.cancel' });
+    const okBtn = createButton(answers, { id: 'quickPick.confirm', label: options.confirmLabel || 'OK', icon: 'check', kind: 'primary', command: 'quickPick.accept' });
 
     const say = () => {
       count.textContent = picked.size ? `${picked.size} chosen` : '';

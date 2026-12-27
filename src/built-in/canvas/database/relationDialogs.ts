@@ -41,7 +41,7 @@ export async function showRelationDialog(anchor: HTMLElement, db: DatabaseDataSe
   const syncRow = field(pop, 'Show on the other database too');
   const sync = createToggle(syncRow, { id: null, label: 'Show on the other database too', checked: false });
   const error = createBlock(pop, 'div', { className: 'canvas-db-popover__error' });
-  const actions = createBlock(pop, 'div', { className: 'canvas-db-dialog__actions' });
+  const actions = createBlock(pop, 'div', { className: 'canvas-db-dialog__actions px-btn-row px-btn-row--end' });
   createButton(actions, { id: null, label: 'Cancel', kind: 'ghost', size: 'sm', onClick: () => { target.dispose(); close(); onDone(null); } });
   createButton(actions, { id: null, label: 'Create Relation', icon: 'arrow-right-left', kind: 'primary', size: 'sm', onClick: async () => {
     const targetId = target.value;
@@ -61,7 +61,7 @@ export async function showRollupDialog(anchor: HTMLElement, db: DatabaseDataServ
   const { pop, close } = popover(anchor, existing ? 'Rollup' : 'New rollup');
   if (relations.length === 0) {
     createBlock(pop, 'div', { className: 'canvas-db-dialog__hint', text: 'A rollup follows a relation. Add a relation property first.' });
-    createButton(createBlock(pop, 'div', { className: 'canvas-db-dialog__actions' }), { id: null, label: 'Close', kind: 'ghost', size: 'sm', onClick: () => { close(); onDone(null); } });
+    createButton(createBlock(pop, 'div', { className: 'canvas-db-dialog__actions px-btn-row px-btn-row--end' }), { id: null, label: 'Close', kind: 'ghost', size: 'sm', onClick: () => { close(); onDone(null); } });
     return;
   }
   const current = existing ? rollupConfig(existing) : null;
@@ -92,7 +92,7 @@ export async function showRollupDialog(anchor: HTMLElement, db: DatabaseDataServ
   propSel.onDidChange(syncFns);
   await syncProps();
   const error = createBlock(pop, 'div', { className: 'canvas-db-popover__error' });
-  const actions = createBlock(pop, 'div', { className: 'canvas-db-dialog__actions' });
+  const actions = createBlock(pop, 'div', { className: 'canvas-db-dialog__actions px-btn-row px-btn-row--end' });
   const dispose = (): void => { rel.dispose(); propSel.dispose(); fnSel.dispose(); close(); };
   createButton(actions, { id: null, label: 'Cancel', kind: 'ghost', size: 'sm', onClick: () => { dispose(); onDone(null); } });
   createButton(actions, { id: null, label: existing ? 'Save' : 'Create Rollup', icon: 'sigma', kind: 'primary', size: 'sm', onClick: async () => {

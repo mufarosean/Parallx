@@ -79,7 +79,7 @@ export class PlannerSidebar implements IDisposable {
     root.setAttribute('aria-label', 'Planner navigation');
     this._root = root;
 
-    const list = el('div', 'planner-sidebar__list');
+    const list = el('div', 'planner-sidebar__list px-side-scroll');
     root.appendChild(list);
 
     /**

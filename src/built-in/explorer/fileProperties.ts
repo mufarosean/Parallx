@@ -85,7 +85,7 @@ export function showFileProperties(items: readonly IPropertiesItem[], copyText: 
     grid.append(dt, dd);
     return dd;
   };
-  const footer = $('div.explorer-properties-footer');
+  const footer = $('div.explorer-properties-footer.px-btn-row.px-btn-row--end');
   createButton(footer, { id: 'explorer.properties.copyPath', label: one ? 'Copy Path' : 'Copy Paths', icon: 'copy', kind: 'secondary', onClick: () => copyText(items.map((i) => i.path).join('\n')) });
   createButton(footer, { id: 'explorer.properties.close', label: 'Close', kind: 'primary', onClick: () => overlay.hide() });
   dialog.append(title, grid, footer);

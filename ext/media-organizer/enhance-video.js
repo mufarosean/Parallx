@@ -264,7 +264,7 @@ export function moEnhanceVideoOpen(api, target, deps) {
     dialog.replaceChildren();
     dialog.appendChild(moEl('h3', 'mo-ev-title', { textContent: `Enhance ${noun}` }));
     dialog.appendChild(p('mo-ev-name', target.basename));
-    const foot = moEl('div', 'mo-ev-foot');
+    const foot = moEl('div', 'mo-ev-foot px-btn-row px-btn-row--end');
     if (!S.plan && !S.error) {
       dialog.appendChild(p('mo-gen-dim', 'Reading the video', { 'aria-live': 'polite' }));
     } else if (!S.plan) {
@@ -332,7 +332,7 @@ export const MO_ENHANCE_VIDEO_CSS = `
 .mo-ev-dialog p { margin: 0; font-size: var(--px-text-sm); line-height: 1.45; }
 .mo-ev-facts { display: flex; flex-direction: column; gap: var(--px-space-1); }
 .mo-ev-kept { display: flex; align-items: center; gap: var(--px-space-2); justify-content: space-between; padding: var(--px-space-2) 0; border-top: 1px solid var(--px-border); }
-.mo-ev-foot { display: flex; justify-content: flex-end; gap: var(--px-space-2); margin-top: var(--px-space-2); }
+.mo-ev-foot { margin-top: var(--px-space-2); }
 .mo-ev-compare { position: relative; --mo-ev-at: 50%; border-radius: var(--px-radius-sm); overflow: hidden; background: var(--px-bg); line-height: 0; }
 .mo-ev-video { display: block; width: 100%; max-height: 46vh; object-fit: contain; }
 .mo-ev-after { position: absolute; inset: 0; height: 100%; clip-path: inset(0 0 0 var(--mo-ev-at)); }

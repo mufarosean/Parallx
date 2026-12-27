@@ -88,7 +88,7 @@ async function shot(page, name) {
   console.log(`[probe] ${name} -> ${file} (${how})`);
 }
 
-// What a menu looks like from the DOM: THE .context-menu, its rows, mark column, z-index.
+// What a menu looks like from the DOM: THE .context-menu, its rows, which are on, z-index.
 const menuState = (page) => page.evaluate(() => {
   const menus = Array.from(document.querySelectorAll('.context-menu'));
   const clones = document.querySelectorAll('.mo-context-menu, .br-menu, .mo-select-popup, .mo-dropdown__list').length;
@@ -96,11 +96,11 @@ const menuState = (page) => page.evaluate(() => {
     menus: menus.length,
     clones,
     items: menus.map((m) => Array.from(m.querySelectorAll('.context-menu-item')).map((r) => {
-      const check = r.querySelector('.context-menu-item-check');
-      return (check ? (check.textContent ? '[x] ' : '[ ] ') : '') + (r.querySelector('.context-menu-item-label')?.textContent || r.textContent)
+      const on = r.getAttribute('aria-checked');
+      return (on ? (on === 'true' ? '[x] ' : '[ ] ') : '') + (r.querySelector('.context-menu-item-label')?.textContent || r.textContent)
         + (r.classList.contains('context-menu-item--disabled') ? '(off)' : '') + (r.classList.contains('context-menu-item--danger') ? '(danger)' : '');
     }).join(' | ')),
-    hasChecks: menus.map((m) => m.classList.contains('context-menu--has-checks')),
+    hasChecks: menus.map((m) => !!m.querySelector('[aria-checked]')),
     z: menus.map((m) => getComputedStyle(m).zIndex),
     parent: menus.map((m) => m.parentElement?.tagName),
   };
@@ -165,7 +165,7 @@ async function main() {
         const st2 = opened2 ? await menuState(page) : null;
         console.log(`[probe] sort menu: ${JSON.stringify(st2)}`);
         if (opened2) {
-          check(st2.hasChecks[0] && /\[x\]/.test(st2.items[0]), 'sort menu reserves the mark column and shows the checked row');
+          check(st2.hasChecks[0] && /\[x\]/.test(st2.items[0]), 'sort menu shows the row that is on');
           await shot(page, 'menus-sort-checked');
           await page.keyboard.press('Escape');
           await page.waitForTimeout(300);

@@ -376,6 +376,41 @@ select:disabled {
 /* A finger needs a bigger target than a pointer. */
 [data-input-modality="touch"] .px-toast > .px-btn { height: var(--px-control-h-lg); min-width: var(--px-control-h-lg); }
 
+/* ── A sidebar list that scrolls ──────────────────────────────────────── */
+/* Its bar takes the rows' own end space, kept free whether it scrolls or not,
+   so a long list ends its rows and marks on the same lines as a short one. */
+.px-side-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  --px-side-end: 0px;
+  --px-side-mark: 12px;
+  --px-side-mark-2: 38px;
+}
+.px-side-scroll::-webkit-scrollbar { width: 8px; }
+.px-side-scroll::-webkit-scrollbar-thumb { border-width: 2px; }
+
+/* ── A row of buttons ─────────────────────────────────────────────────── */
+/* The buttons that answer a dialog, a menu or a card: every one as wide as the
+   longest, never each as wide as its own words. The row is as wide as it needs;
+   --end puts it at the right, --fill shares out the whole width, --pairs is two
+   across, --wrap goes onto more lines when there is no room, still equal.
+   (A switch between a few choices is the kit's segmented control, equal too.) */
+.px-btn-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--px-space-2);
+  align-items: stretch;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.px-btn-row--end { margin-left: auto; }
+.px-btn-row--fill, .px-btn-row--pairs, .px-btn-row--wrap { width: auto; }
+.px-btn-row--pairs { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.px-btn-row--wrap { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.px-btn-row > button { min-width: 0; justify-content: center; text-align: center; }
+
 /* ── Places (src/ui/link.ts, src/services/places.ts) ─────────────────── */
 /* After a move the keys land on the page's title (tabindex -1, so not in the
    Tab order): it is where you are, not a control, so no ring; a screen reader

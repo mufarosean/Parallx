@@ -146,7 +146,7 @@ function createSidebarView(container) {
     addBtn.classList.add('st-sb__add');
   };
 
-  const body = el('div', 'st-sb__body');
+  const body = el('div', 'st-sb__body px-side-scroll');
   root.appendChild(body);
 
   // ── Rows ──

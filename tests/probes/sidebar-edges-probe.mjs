@@ -3,6 +3,7 @@
 // The rule (src/theme/px-tokens.css, --px-side-*): a label's words start at 16 px from the
 // sidebar's left, the content under it at 40 px and each level deeper 20 px further in, a row's
 // name 22 px after its icon, and a row of words only under its parent's name. Open follows it too.
+// At the right, a mark (a fold arrow, a +, the dots) has its centre 20 px from the edge, one beside it 46.
 //
 // Boots the built app hidden with every tool and extension turned on, opens each tool's sidebar
 // and measures where every label and row begins. A tool that drifts fails here by name.
@@ -15,7 +16,7 @@ await fs.mkdir(path.join(root, 'app', 'ext'), { recursive: true });
 for (const d of await fs.readdir(path.join(repo, 'ext'), { withFileTypes: true })) if (d.isDirectory()) await fs.symlink(path.join(repo, 'ext', d.name), path.join(root, 'app', 'ext', d.name)).catch(() => {});
 for (const d of ['Readings/Mack (1994)', 'Readings/Venter (1998)', 'Exams']) await fs.mkdir(path.join(root, 'workspace', d), { recursive: true });
 for (const f of ['Readings/Mack (1994)/notes.md', 'Readings/Mack (1994)/summary.md', 'Exams/2025 spring.md', 'plan.md']) await fs.writeFile(path.join(root, 'workspace', f), '# x\n');
-const { app, page, wait, shot, shots } = await boot(root);
+const { app, page, wait, run, shot, shots } = await boot(root);
 const problems = []; const errors = [];
 page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
 const check = (name, ok, got) => { console.log(`${ok ? '  ok ' : ' FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(got).slice(0, 700)}`}`); if (!ok) problems.push(name); };
@@ -32,7 +33,7 @@ try {
     const isChevron = (svg) => { const r = svg.getBoundingClientRect(); return r.width <= 12.5 || /m6 9 6 6 6-6|m9 18 6-6-6-6|m18 15-6-6-6 6|m15 18-6-6 6-6/.test(svg.innerHTML) || /chevron|twist|toggle|caret|arrow|expand|fold/i.test(`${svg.parentElement?.className} ${svg.parentElement?.parentElement?.className}`); };
     /** Where a line's own content begins: its icon, or its words when it has none. A fold arrow is not content. */
     const refX = (el, words = false) => { let icon = Infinity, text = Infinity, chev = Infinity; const w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.nodeType === 3) { if (!n.nodeValue.trim() || !shown(n.parentElement, el)) continue; const g = document.createRange(); g.selectNodeContents(n); const r = g.getBoundingClientRect(); if (r.width > 0) text = Math.min(text, r.left); } else if (n.tagName.toLowerCase() === 'svg') { const r = n.getBoundingClientRect(); if (r.width > 0 && shown(n, el)) { if (isChevron(n)) chev = Math.min(chev, r.left); else icon = Math.min(icon, r.left); } } else if (n.tagName === 'INPUT' || n.tagName === 'IMG' || /(^|\s)(tree-node-icon|[a-z-]*file-icon|fc-[a-z_-]*icon|[a-z_-]*swatch|[a-z_-]*checkbox)(\s|$)/.test(String(n.className))) { const r = n.getBoundingClientRect(); if (r.width > 0 && r.width < 40 && shown(n, el)) icon = Math.min(icon, r.left); else if (r.width >= 40 && n.tagName === 'INPUT') text = Math.min(text, r.left + (parseFloat(getComputedStyle(n).paddingLeft) || 0)); } } return words ? text : isFinite(icon) ? Math.min(icon, text) : Math.min(chev, text); };
-    const LABELS = '.canvas-sidebar-recents-header, .canvas-sidebar-section-header, .px-section-label, .br-section-head, .cl-side-level, .tg-chat-section-header, .fc-sb__section-head, .mo-sidebar-section-header, .st-sb__secl, .column-open-label';
+    const LABELS = '.canvas-sidebar-recents-header, .canvas-sidebar-section-header, .px-section-label, .br-section-head, .cl-side-level, .tg-chat-section-header, .fc-sb__section-head, .mo-sidebar-section-header, .st-sb__secl, .column-open-label, .open-editors-group-header';
     const ROWS = '.tree-node, .canvas-node, .canvas-sidebar-search, .canvas-sidebar-trash-btn, .dashboard-sidebar__newbtn, .dashboard-sidebar__row, .planner-sidebar__row, .planner-sidebar__row-label, .ws-nav__item, .px-btn, .budget-label, .budget-nav-footer, .cl-side-row, .tg-search, .tg-nav-item-label, .tg-empty, .fc-sb__nav-item, .fc-today__done, .fc-sb__decks > *, .mo-sidebar-item, .mo-sidebar-hint, .mo-sidebar-search, .st-sb__none, .st-sb__it, .open-editors-item, .br-item';
     const linesOf = (rootEl) => {
       const vis = (n) => n.getClientRects().length && !n.closest('.px-datepicker, .canvas-empty');
@@ -60,6 +61,12 @@ try {
           const r = l.n.getBoundingClientRect(); if (r.right > right - END + 1) off.push(`row "${words}" ends ${Math.round(right - r.right)} from the right edge, not ${END}`);
         }
       }
+      // The right-hand line: a mark at a row's or a label's right has its centre 20 px in, one beside it 46.
+      for (const zone of side().querySelectorAll('.sidebar-open, .sidebar-header, .sidebar-views')) for (const s of zone.querySelectorAll('svg')) {
+        if (!s.getClientRects().length || s.closest('.px-datepicker, .ui-segmented-control, .mo-browse-seg, .canvas-empty') || s.closest('button')?.textContent.trim() && !s.closest('button').matches(LABELS + ', .br-section-head')) continue;
+        const r = s.getBoundingClientRect(); const at = right - r.left - r.width / 2;
+        if (at < 60 && !near(at, 20) && !near(at, 46)) off.push(`mark ${s.closest('button')?.title || s.closest('[class]').parentElement.className} at ${Math.round(at)} from the right, not 20 or 46`);
+      }
       return { lines: n, off };
     };
   });
@@ -72,9 +79,17 @@ try {
     if (name === 'Explorer') for (const f of ['Readings', 'Mack (1994)']) { const at = await page.evaluate((f) => { const n = Array.from(document.querySelectorAll('.tree-node-label')).find((x) => x.getClientRects().length && x.textContent.trim() === f); const r = n?.getBoundingClientRect(); return r ? { x: r.x + 10, y: r.y + r.height / 2 } : null; }, f); if (at) { await page.mouse.click(at.x, at.y); await wait(600); } }
     await page.mouse.move(900, 600); await wait(300);
     const m = await page.evaluate(() => window.__sidebarEdges());
-    check(`${name}: every label at 16 px, every row at 40 px (20 a level), every name 22 px after its icon (${m.lines} lines)`, m.lines > 0 && m.off.length === 0, m.off);
+    check(`${name}: every label at 16 px, every row at 40 px (20 a level), every name 22 px after its icon, every mark at the right on its line (${m.lines} lines)`, m.lines > 0 && m.off.length === 0, m.off);
     await shot(name.toLowerCase().replace(/[^a-z]+/g, '-'));
   }
+  // Open again with the editor split: a label for each group, and the same two edges.
+  for (const id of ['parallx.planner', 'parallx.worksheet']) { await run('canvas.openAppLink', `parallx://place/tools/tool?id=${id}`); await wait(1200); }
+  await run('workbench.action.splitEditor'); await wait(1500);
+  const split = await page.evaluate(() => ({ groups: document.querySelectorAll('.sidebar-open .open-editors-group-header').length, ...window.__sidebarEdges() }));
+  check(`Open with the editor split: ${split.groups} group labels at 16 px, their rows at 40 px`, split.groups === 2 && split.off.length === 0, split);
+  const ends = await page.evaluate(() => { const list = document.querySelector('.sidebar-open .open-editors-view'); const right = document.querySelector('[data-part-id="workbench.parts.sidebar"]').getBoundingClientRect().right; return { scrolls: list.scrollHeight > list.clientHeight, ends: [...new Set([...list.querySelectorAll('.open-editors-item')].map((r) => Math.round(right - r.getBoundingClientRect().right)))] }; });
+  check('Open scrolling: its rows still end 8 px from the right edge (1 px for the border)', ends.scrolls && ends.ends.length === 1 && Math.abs(ends.ends[0] - 8) <= 1, ends);
+  await shot('open-split');
   check('no error in the page', errors.length === 0, errors);
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`); problems.push('the probe stopped');

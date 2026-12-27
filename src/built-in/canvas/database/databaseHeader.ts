@@ -210,7 +210,7 @@ function renderCover(wrap: HTMLElement, info: IDatabaseIdentity, deps: IDatabase
       controls.style.display = 'none';
       const overlay = createBlock(cover, 'div', { className: 'canvas-cover-reposition-overlay', text: 'Drag the image, or use the arrow keys, to reposition' });
       overlay.tabIndex = 0;
-      const actions = createBlock(cover, 'div', { className: 'canvas-cover-reposition-actions' });
+      const actions = createBlock(cover, 'div', { className: 'canvas-cover-reposition-actions px-btn-row' });
       const finish = (save: boolean): void => {
         if (!repositioning) return;
         repositioning = false;

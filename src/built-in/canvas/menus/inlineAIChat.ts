@@ -391,7 +391,7 @@ export class InlineAIChatController implements ICanvasMenu {
   }
 
   private _appendActionButtons(bubble: HTMLElement): void {
-    const actions = $('div.canvas-ai-chat-actions');
+    const actions = $('div.canvas-ai-chat-actions.px-btn-row');
 
     // ✓ Replace Selection
     const replaceBtn = $('button.canvas-ai-chat-action-btn.canvas-ai-chat-replace');

@@ -63,8 +63,7 @@ export class PlannerEventPopover {
       }
       pop.appendChild(bodyEl);
 
-      const foot = el('div', 'planner-popover__foot');
-      foot.appendChild(el('span', 'planner-popover__spacer'));
+      const foot = el('div', 'planner-popover__foot px-btn-row px-btn-row--fill');
       createButton(foot, { id: 'planner.event.scope.cancel', label: 'Cancel', kind: 'secondary', onClick: () => done(null) });
       pop.appendChild(foot);
 
@@ -243,7 +242,7 @@ export class PlannerEventPopover {
     pop.appendChild(body);
 
     // Footer
-    const foot = el('div', 'planner-popover__foot');
+    const foot = el('div', 'planner-popover__foot px-btn-row px-btn-row--fill');
     if (event) {
       const del: HTMLButtonElement = createButton(foot, {
         id: 'planner.event.delete', label: 'Delete', kind: 'danger',
@@ -262,12 +261,12 @@ export class PlannerEventPopover {
     // Another tool's day (put through the core's calendar seam) opens where it lives, while that tool runs.
     const opener = event ? plannerEntryOpener(event) : null;
     if (event && opener) {
+      foot.classList.replace('px-btn-row--fill', 'px-btn-row--pairs'); // four answers: two by two
       createButton(foot, {
         id: 'planner.event.openIn', label: `Open in ${opener.label}`, icon: 'external-link', kind: 'secondary',
         title: `Show this day in ${opener.label}.`, command: 'planner.openEntry', args: [event.id],
       });
     }
-    foot.appendChild(el('span', 'planner-popover__spacer'));
     createButton(foot, { id: 'planner.event.cancel', label: 'Cancel', kind: 'secondary', onClick: () => close() });
     const doSave = async () => {
       const name = title.value.trim();
