@@ -39,7 +39,7 @@ import { CanvasEditorProvider } from './canvasEditorProvider.js';
 import { DatabaseDataService } from './database/databaseDataService.js';
 import { DatabaseEditorPane } from './database/databaseEditorPane.js'; import { registerDatabaseCommands } from './database/databaseCommands.js';
 import { setOnLinkedPageBlockDeleted, renderPageIconHtml } from './config/blockRegistry.js';
-import { pageMoveTargets } from './pageMoveTargets.js'; import { registerPageBundleCommands } from './export/pageBundle.js'; import { electronImageStoreHost, setImageStoreHost } from './imageStore.js'; import { registerPageEditSignals } from './pageEditSignals.js'; import { registerPageRecents } from './pageRecents.js'; import { IRecentsService, type IRecentsServiceShape } from '../../services/recentsService.js'; import { storePicturesAsFiles } from './imageMigration.js'; import { registerScanPages } from './scanPage.js'; import { URI } from '../../platform/uri.js'; import { showUndoToast } from '../../ui/kit.js';
+import { registerPageCommands } from './pageCommands.js'; import { registerPageBundleCommands } from './export/pageBundle.js'; import { electronImageStoreHost, setImageStoreHost } from './imageStore.js'; import { registerPageEditSignals } from './pageEditSignals.js'; import { registerPageRecents } from './pageRecents.js'; import { IRecentsService, type IRecentsServiceShape } from '../../services/recentsService.js'; import { storePicturesAsFiles } from './imageMigration.js'; import { registerScanPages } from './scanPage.js'; import { URI } from '../../platform/uri.js'; import { showUndoToast } from '../../ui/kit.js';
 import type { SendChatRequestFn } from './menus/inlineAIChat.js';
 import { registerCanvasPageSources } from './pageSources.js';
 import { registerTrashCommands } from './canvasTrashPanel.js'; import { registerDatabaseCsvCommands } from './database/databaseCsvActions.js';
@@ -1332,35 +1332,7 @@ function _registerCommands(api: ParallxApi, context: ToolContext): void {
   );
 
   context.subscriptions.push(...registerPageBundleCommands(api, () => _dataService, () => { const u = api.workspace.workspaceFolders?.[0]?.uri; return u ? URI.parse(u).fsPath : undefined; }), api.commands.registerCommand('canvas.storePicturesAsFiles', async () => { if (!_dataService) return; if (!api.workspace.workspaceFolders?.length) { await api.window.showErrorMessage('Pictures are stored in the workspace folder, and none is open.'); return; } const ds = _dataService; const r = await storePicturesAsFiles({ getPageTree: () => ds.getPageTree(), getArchivedPages: () => ds.getArchivedPages(), getPage: (id) => ds.getPage(id), rewritePageContent: (id, b, o) => ds.rewritePageContent(id, b, o), updatePage: (id, u) => ds.updatePage(id, u), notifyExternalPageMutation: (id, k) => ds.notifyExternalPageMutation(id, k), decode: (c) => decodeCanvasContent(c).doc }); await api.window.showInformationMessage(r.pictures ? `Moved ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'} from ${r.pages} ${r.pages === 1 ? 'page' : 'pages'} into .parallx/media.` : 'No page holds a picture inside it.'); })); // Export With Sub-Pages, Export All Pages; old pictures out of the pages (imageMigration.ts)
-  // canvas.movePageTo — Move To…: pick a new parent (or the top level) for a
-  // page. Used by the page ⋯ menu and the sidebar's page menu.
-  context.subscriptions.push(
-    api.commands.registerCommand('canvas.movePageTo', async (...args: unknown[]) => {
-      const pageId = args[0] as string | undefined;
-      if (!_dataService || !pageId) return;
-      try {
-        const [page, tree] = await Promise.all([_dataService.getPage(pageId), _dataService.getPageSummaryTree()]);
-        if (!page) return;
-        const targets = pageMoveTargets(tree, pageId, (id) => _databaseService?.isDatabase(id) ?? false);
-        const items = [
-          { label: 'Top Level', description: page.parentId === null ? 'Current' : 'No parent page', _id: null as string | null },
-          ...targets.map((t) => ({
-            label: `${'\u2003'.repeat(t.depth)}${t.title}`,
-            description: t.id === page.parentId ? 'Current' : undefined,
-            _id: t.id as string | null,
-          })),
-        ];
-        const picked = await api.window.showQuickPick(items, { placeholder: `Move "${page.title || 'Untitled'}" to…` }) as (typeof items)[number] | undefined;
-        if (!picked || picked._id === page.parentId) return;
-        await _dataService.movePage(pageId, picked._id);
-        const where = picked._id ? `"${targets.find((t) => t.id === picked._id)?.title ?? 'page'}"` : 'the top level';
-        await api.window.showInformationMessage(`Moved to ${where}.`);
-      } catch (err) {
-        console.error('[Canvas] Move failed:', err);
-        await api.window.showErrorMessage(`Could not move the page. ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }),
-  );
+  context.subscriptions.push(...registerPageCommands(api, () => _dataService, (id) => _databaseService?.isDatabase(id) ?? false)); // Favorite, Move To…
 
   // canvas.pickPageLink — open a quick pick of all pages and return a
   // `parallx://canvas/page/<id>` link for the chosen one. Used by other

@@ -882,7 +882,7 @@ export class CanvasSidebar {
     addAction({
       id: 'favorite',
       label: page.isFavorited ? 'Remove from Favorites' : 'Add to Favorites',
-      iconId: page.isFavorited ? 'star-filled' : 'star',
+      iconId: page.isFavorited ? 'px-corner-folded' : 'px-corner',
       action: async () => {
         await this._dataService.toggleFavorite(page.id);
       },

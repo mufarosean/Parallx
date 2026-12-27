@@ -82,6 +82,15 @@ export const BRAND_ICONS: Record<string, string> = {
     + '<path d="M13.5 10 L19.5 10"/>',
   ),
 
+  /**
+   * Favorite — a page's top corner, and the same corner folded down, as you
+   * fold the page of a book to find it again. Only the corner, never the whole
+   * page, so it does not read as a file. The folded flap is filled: the one
+   * fill among the nouns, since here it is the state.
+   */
+  'px-corner': brand('<path d="M5 5 L13 5 L19 11 L19 19"/><path d="M13 5 L13 11 L19 11" opacity="0.5"/>'),
+  'px-corner-folded': brand('<path d="M5 5 L11 5 L19 13 L19 19"/><path d="M11 5 L11 13 L19 13 Z" fill="currentColor"/>'),
+
   /** Tool gallery — the plate with a puzzle notch in its top edge. */
   'px-tools': brand(
     '<path d="M4.5 4 L10 4 A2 2 0 0 0 14 4 L19.5 4 L19.5 20 L4.5 20 Z"/>',
