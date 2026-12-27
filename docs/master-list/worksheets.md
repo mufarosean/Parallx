@@ -716,6 +716,25 @@ mode, the toolbar changes."
     `problem-bank-reader` with one of his workbooks, `worksheet-quiz-flow`,
     and `worksheet-dashboard`.
 
+**The sheet check brought up to date, and what it found (2026-12-27).**
+`sheet-file-fixes-probe` had failed over 20 checks for some time. Each was
+traced; none of his entries was being lost. In the app, fixed:
+- *A menu could close by itself* (the Explorer's, and any right-click menu):
+  scroll a list and right-click at once, and the browser's late word of that
+  scroll closed the menu. A menu now closes only when what it hangs from has
+  moved since it opened (`interactionMode.ts`; `menu-after-scroll-probe`,
+  3 of 6 before, 6 of 6 after). That was the Cut and Rename that did nothing.
+- *The ribbon in a narrow side* stacked up to six rows and left 47 pixels of
+  cells. Under 700 pixels wide it is one row that scrolls sideways; from
+  there to about 1,340 it still goes on to a second line, as he has it.
+- *"… is kept as X, now open"* was said also when he had closed the tab and
+  nothing was open. It says so only when it is.
+In the check, out of date: it expected a question when another program moves
+a sheet's file (since 21 December the work is kept as a copy and he is told),
+Markdown as text, Split Editor to show one page twice, and it clicked cells
+below the edge of the window, so its entries went into the cell chosen
+before. A click that misses its cell now stops it with the reason.
+
 **A sheet file's gaps, started 2026-12-21 (order of work, item 2).** Checked
 against the code first: the icon of its own was already there (`sheet-file`,
 given to `registerFileEditor`); three gaps were open.

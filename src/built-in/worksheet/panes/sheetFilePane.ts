@@ -185,6 +185,13 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
    * where it was, which opens in this tab's place; with nothing unsaved the
    * tab is closed. Either way the person is told.
    */
+  /** The copy by name, and that it is open when it is: closed by the person while it was being made (it may have the closing tab's own name), it stays closed. */
+  const keptAs = async (copy: string): Promise<string> => {
+    await new Promise((r) => setTimeout(r, 400));
+    const open = state.api?.editors.openEditors?.some((e) => (e.description ?? '').replace(/\\/g, '/').endsWith(`/${copy}`));
+    return `What was on screen is kept as "${copy}"${open ? ', now open' : ''}`;
+  };
+
   const fileIsGone = (lastSnap: unknown): void => {
     if (gone) return;
     gone = true;
@@ -207,7 +214,7 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
       // The copy is written first, then this tab closed, then the copy opened: it may take the very name the
       // file had, and would otherwise be shown in the tab that is going.
       const copy = await saveSheetCopy(filePath, serializeSheetFile(snap as Parameters<typeof serializeSheetFile>[0]), closeThisTab);
-      if (copy) void api?.window?.showWarningMessage?.(`${where} What was on screen is kept as "${copy}", now open.`);
+      if (copy) void api?.window?.showWarningMessage?.(`${where} ${await keptAs(copy)}.`);
     })();
   };
 
@@ -234,7 +241,7 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
       dirty = false;
       const copy = await saveSheetCopy(filePath, serializeSheetFile(snap));
       if (!copy) { lastSaved = onDisk; dirty = true; return; }
-      void state.api?.window?.showWarningMessage?.(`"${title}" was changed outside Parallx while it had unsaved changes. What was on screen is kept as "${copy}", now open; "${title}" shows the other version.`);
+      void keptAs(copy).then((kept) => state.api?.window?.showWarningMessage?.(`"${title}" was changed outside Parallx while it had unsaved changes. ${kept}; "${title}" ${kept.endsWith('open') ? 'shows' : 'holds'} the other version.`));
     }
     settle();
     // Opening the copy may already have taken this sheet down; it reads the file again when it comes back.
