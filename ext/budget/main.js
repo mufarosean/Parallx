@@ -805,7 +805,7 @@ function injectStyles() {
   white-space: nowrap;
 }
 .budget-amount.negative { color: var(--vscode-charts-red, #a43b38); }
-.budget-amount.positive { color: var(--vscode-charts-green, #5da56e); }
+.budget-amount.positive { color: var(--px-success, #5da56e); }
 /* Status tags — quiet outline chips, uppercase, square. No filled pills. */
 .budget-pill {
   display: inline-flex;

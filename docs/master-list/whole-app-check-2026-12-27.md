@@ -3,8 +3,9 @@
 His words: "Right now we should be making sure that our full system is working."
 
 Every unit test and every hidden-app probe that can run in the cloud, on
-`d138bf0`. The keyboard audit was still going when this was written: 171 of
-about 640 screens, one finding, fixed below.
+`d138bf0`. The keyboard audit ran to its end over 171 screens, with their
+menus, touch and light mode: what it found is fixed below, but for two Budget
+labels at 4.50 to 1 (4.5 is the line).
 
 **Broken, and fixed:**
 - Chat: a link a tool had just given (a new character, for one) was sent back
@@ -14,6 +15,7 @@ about 640 screens, one finding, fixed below.
   the cell, Enter took the wrong entry and typing did not go back to the grid.
   Broken since the ribbon (2026-12-01).
 - Flashcards: a card's number was too faint on the row under the pointer.
+- Budget: amounts in green were too pale in light mode.
 
 **Checks that are out of date (the app is right), not yet changed:**
 - The Browser is one tab: `browser-look-acceptance`, `browser-menu-layer-probe`
@@ -42,9 +44,12 @@ about 640 screens, one finding, fixed below.
 - Early audits of a Browser since rebuilt: `browser-agent-audit`,
   `browser-transport-probe`.
 
+- `keyboard-audit-probe` calls the Replan dialog a trap when Close is its only
+  button; that is how a dialog should be.
+
 **Cannot be judged in the cloud:** what needs his models, photos, workbook or
-Document Reader; and `part-glide-probe` and `match-system-probe`, because a
-hidden window there draws two frames a second. The probe runner starts every
+Document Reader; and `part-glide-probe`, `match-system-probe` and `study-app-probe`'s
+pictures, because a hidden window there draws two frames a second. The probe runner starts every
 probe with Node; `browser-cosmetics`, `browser-scrollbar`, `browser-cdp-audit`,
 `browser-turnstile`, `dashboard-timer`, `problem-bank-render`,
 `worksheet-dashboard` and `tag-rules` want Electron.
