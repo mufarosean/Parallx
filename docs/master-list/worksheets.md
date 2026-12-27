@@ -1057,3 +1057,8 @@ and no timed mode:
   for again and is not built; the decision is off the board.
 - Not closed: unhiding the solution's columns by hand in the grid still
   shows them, and the workbook's own rating cell can still be typed in.
+
+**The study half's planning hands over to Study: planned, 2026-12-27.** The
+plan, what stays here and what goes, and his two decisions are in
+[Study](study.md), "The handover from Worksheets". Nothing is built; the
+Problem Bank, quizzes, sheets, level and Cash Out stay here.

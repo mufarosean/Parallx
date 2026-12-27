@@ -3374,3 +3374,78 @@ Worksheets' level and Cash Out stay as they are; Study's level on Home is
 the one across tools. Nothing to build; the rest of item E's fold is
 closed by this pick. XP for discussions stays unbuilt (no rate in his
 scale).
+
+**The handover from Worksheets, planned (2026-12-27); nothing built.** He
+asked how Study and Worksheets overlap and answered "Plan the handover".
+Read for it: Worksheets' campaign, plan, roster, rewards, dashboard and
+progress provider; Study's record, Home, plan phases and task opening; the
+core's progress-provider seam. His real data was not read (it is on his
+machine).
+
+*The rule.* Study says what to do and when, and how far along he is.
+Worksheets holds problems, works them, and knows facts about problems.
+Neither names the other; what is new goes through the core's
+progress-provider seam. With Study off, Worksheets is still a whole
+practice tool: bank, quizzes, what is due, scores.
+
+*What the reading changed.* The November text says campaign, dashboard, day
+plan, roster, rewards and clock all retire. Three of those do not hold now:
+- The dashboard is two things. The campaign, its day strip, pace and days to
+  exam are planning. Due now, Keeps going wrong, Weakest papers, Quick wins,
+  Starred, scores by paper, the timeline and minutes per problem are facts
+  only Worksheets has. That half stays.
+- The clock stays: it is the core's, and what it logs is how Study gets his
+  minutes on problems.
+- XP is worked out from the campaign (`campaignProgress`): with no campaign
+  there is no level, no XP and nothing for Cash Out. He picked on 2026-12-24
+  to keep Worksheets' level and Cash Out, so XP is separated from the
+  campaign before the campaign goes.
+
+| In Worksheets now | After | How |
+|---|---|---|
+| Campaign: a quota a day over the whole bank | Study's plan | new phase work New Problems: problems never rated, spread over the papers |
+| Imported day plan (quiz, exam and session blocks) | Study's plan | its phases already lay Problems, Mixed, Hard Ones, Practice Exams and Quizzes |
+| Daily roster: a tagged starred set, shrinking | Study's plan | new phase work Starred Ones, with an optional tag; it shrinks because he unstars |
+| A practice exam sat with a clock | Study's task opens it | a Practice Exams task opens the exam's file today; it asks a tool for a timed quiz first and falls back to the file |
+| Exam date, days to exam | Study's plan date | the setting goes |
+| Pace, day strip, rest days | Study's Home and Plan | already there |
+| Streaks | gone | his rule for Study: no streak to lose; streak rewards already earned stay earned |
+| Dashboard, the half about problems | stays, as Progress | no campaign on it |
+| Level, rewards, Cash Out | stay | counted from the ratings, no campaign needed |
+| Problem Bank, Quizzes, sheets, tags, stars, notes, clock | stay | unchanged |
+
+*The steps.* Each ends with both systems whole; nothing leaves Worksheets
+before step 4.
+1. Study can do the campaign's jobs (2 to 3 h). The seam's piece of work
+   gains `pick` ('new', 'starred', 'due') with an optional tag, and the kind
+   'exam' with minutes. Worksheets answers them; Study gains New Problems and
+   Starred Ones as phase work. A draw for a task is kept, so opening the task
+   again gives the same problems. Proof: a real plan in the hidden app opens
+   each kind, and what is rated comes back to Study's Home.
+2. Worksheets' XP stands without a campaign (1 to 1.5 h). Same sum for the
+   same history: a test holds the level and XP of a seeded campaign equal
+   before and after. Needs his answer on the full-day bonus (below).
+3. He uses Study's plan beside the campaign on his own data, about a week.
+   He says go, or what is missing.
+4. Worksheets hands over (2 to 3 h, drawn for him first). Dashboard becomes
+   Progress; Campaign, its settings, the exam date and the roster settings
+   leave. `worksheet.plan`, `worksheet.startRoster`, `worksheet.importPlan`
+   and old links go to Worksheets' Home with a line saying where planning
+   is, without naming a tool that may be off. Checks of what went are retired
+   with it and listed to him; checks of what stays are kept.
+
+*Kept safe.* No table is dropped and no row deleted: `ws_campaign`,
+`ws_daily_draw`, `ws_plan`, `ws_plan_block`, `ws_roster`, `ws_star_log`,
+`ws_reward` and `ws_xp_cashout` stay, so step 4 can be undone by putting the
+page back. Ratings, attempts, stars and minutes are untouched throughout.
+
+*Risks.* Study's Problems phases go paper by paper, while the campaign mixes
+papers from day one: New Problems must mix, or it is not the same thing.
+Study's tasks need hours to be laid; a bare quota ("12 a day") has none, so
+minutes per problem are taken from his own record, else 15. Whether his own
+spring 2027 plan is in Study's record on his machine was not checked.
+
+*His to decide (on the work board).* `study-handover`: go, or change it.
+`worksheet-xp-full-day`: the 50 XP for a full day needs a quota, which only
+the campaign has. Claude's pick: it stops, what was earned stays, and
+problems keep paying 10 and 5.
