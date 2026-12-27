@@ -729,11 +729,17 @@ traced; none of his entries was being lost. In the app, fixed:
   there to about 1,340 it still goes on to a second line, as he has it.
 - *"… is kept as X, now open"* was said also when he had closed the tab and
   nothing was open. It says so only when it is.
+- *Split with a sheet in front and another in the tab behind* (since Split
+  moves the tab, 27 December): the one behind took over and the keyboard
+  with it, and the one being worked on waited. The sheet on the side in use
+  now goes first; the other waits and has Work on This Sheet, a practice
+  sheet too. A sheet just made with New Sheet comes forward by itself.
 In the check, out of date: it expected a question when another program moves
 a sheet's file (since 21 December the work is kept as a copy and he is told),
 Markdown as text, Split Editor to show one page twice, and it clicked cells
 below the edge of the window, so its entries went into the cell chosen
-before. A click that misses its cell now stops it with the reason.
+before. A click that misses its cell now stops it with the reason. Read a
+run for parts that stopped, not only for FAIL: one had been missed that way.
 
 **A sheet file's gaps, started 2026-12-21 (order of work, item 2).** Checked
 against the code first: the icon of its own was already there (`sheet-file`,
