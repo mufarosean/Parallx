@@ -48,6 +48,7 @@ import { validateCitations } from './openclawResponseValidation.js';
 import { executeModelStream } from './openclawModelStream.js';
 import { refuseUnoffered } from './openclawUnofferedTool.js';
 import { buildCitationCorrection, checkCitations, renderCitedAnswer, type ICitationContext } from './openclawCitationCheck.js';
+import { noteToolLinks } from './openclawToolLinks.js';
 import { getSourceHandle, sessionSourceHandles, sourceHandleMark, sourceHandlesSince, wasLinkMinted } from '../services/sourceHandles.js';
 
 // ---------------------------------------------------------------------------
@@ -636,18 +637,16 @@ export async function executeOpenclawAttempt(
       // root cause), so truncate from the head and keep the tail when
       // isError is set.
       // Defensive: extensions occasionally return the MCP tool-result shape
-      // `{ content: [{ type: 'text', text }, ...] }` instead of Parallx's
-      // `{ content: string }`. An array would propagate to `role: 'tool'`
-      // message content and trip Ollama's HTTP 400 ("cannot unmarshal array
-      // into Go struct field ChatRequest.messages.content of type string").
-      // Normalize here so a single misbehaving extension can't break the
-      // whole chat turn.
+      // `{ content: [{ type: 'text', text }, ...] }` instead of a string, which
+      // Ollama refuses with HTTP 400. Normalized here, so a single misbehaving
+      // extension can't break the whole chat turn.
       roundResults.push({
         name: toolCall.function.name,
         content: normalizeToolResultContent(toolResult.content, toolCall.function.name),
         isError: !!toolResult.isError,
         ...(context.supportsVision && toolResult.images?.length ? { images: toolResult.images } : {}),
       });
+      noteToolLinks(citationSession, roundResults[roundResults.length - 1]);
     }
 
     // Cap the round as a whole, not just each result: the per-result cap is a

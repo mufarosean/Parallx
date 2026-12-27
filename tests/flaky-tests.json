@@ -27,6 +27,60 @@
       "times": 1,
       "where": "probes",
       "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/creations-directions-probe.mjs",
+      "name": "[probe] failed: Error: listen EADDRINUSE: address already in use 127.0.0.1:11434",
+      "first": "2026-12-27",
+      "last": "2026-12-27",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/creations-lore-probe.mjs",
+      "name": "[probe] failed: Error: listen EADDRINUSE: address already in use 127.0.0.1:11434",
+      "first": "2026-12-27",
+      "last": "2026-12-27",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/colour-study-acceptance.mjs",
+      "name": "FAIL 4.4 the wheel is redrawn for the model (its pixels differ between Painter and Screen): {\"same\":true}",
+      "first": "2026-12-27",
+      "last": "2026-12-27",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/mo-keys-probe.mjs",
+      "name": "[probe] FAIL + zooms the photo in (the stage pans)  ({\"pannable\":false,\"tab\":0,\"keys\":\"+ - 0 ArrowLeft ArrowRight ArrowUp ArrowDown\"})",
+      "first": "2026-12-27",
+      "last": "2026-12-27",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/companion-core-acceptance.mjs",
+      "name": "[probe] port 11434 is taken (EADDRINUSE); stop Ollama and run again.",
+      "first": "2026-12-27",
+      "last": "2026-12-27",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/companion-undo-acceptance.mjs",
+      "name": "[probe] port 11434 is taken (EADDRINUSE); stop Ollama and run again.",
+      "first": "2026-12-27",
+      "last": "2026-12-27",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
     }
   ]
 }
