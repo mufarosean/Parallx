@@ -133,19 +133,19 @@ export function resetSheet(): boolean {
   return true;
 }
 
-/** worksheet.showSheetMenu: opens one of the toolbar's menus under its button. */
-export function showSheetMenu(name: unknown): boolean {
+/** worksheet.showSheetMenu: opens one of the toolbar's menus under its button; asked for by its key in the grid, at the selection. */
+export function showSheetMenu(name: unknown, fromKey = false): boolean {
   if (!live || typeof name !== 'string') return false;
   const items = menuItems(name as SheetMenuName, live);
   if (!items) return false;
   // Under the button that was pressed: the bar at the selection has the same menus as the row on top.
   const buttons = Array.from(document.querySelectorAll<HTMLElement>(`[data-ws-menu="${name}"]`)).filter((b) => b.getClientRects().length > 0);
-  // A menu with no button of its own (Insert, asked for by its key) opens at the selection.
-  const cell = buttons.length ? null : live.format.selectionRect();
-  const anchor = buttons.find((b) => b === document.activeElement) ?? buttons[0] ?? (cell ? new DOMRect(cell.left, cell.top, cell.right - cell.left, cell.bottom - cell.top) : null);
+  // Asked for by its key from the grid (Insert), or with no button of its own, it opens at the selection.
+  const cell = !buttons.length || fromKey ? live.format.selectionRect() : null;
+  const anchor = (cell ? null : buttons.find((b) => b === document.activeElement) ?? buttons[0]) ?? (cell ? new DOMRect(cell.left, cell.top, cell.right - cell.left, cell.bottom - cell.top) : null);
   if (!anchor) return false;
   // Opened by a key (its own, or Enter on its button), the first entry is highlighted, so Enter takes it.
-  const fromGrid = !buttons.length;
+  const fromGrid = !!cell;
   const byKey = fromGrid || document.documentElement.dataset.inputModality === 'keyboard';
   // A menu that came to the selection takes the keys out of the grid while it is open (the grid would act on
   // each arrow and Enter as well), and gives them back when it closes.
@@ -671,7 +671,7 @@ export function mountSheetToolbar(sheetEl: HTMLElement, format: ISheetFormat, op
   const sub = format.onChange(refresh);
   // A key in the sheet that asks for one of these menus (Ctrl+Shift+Plus: Insert).
   // Opened once the key is done with: the engine takes the keys back to the grid as it finishes one, and the menu must have them after that.
-  const onMenuKey = (e: Event): void => { const name = (e as CustomEvent).detail; setTimeout(() => { if (live === mine) showSheetMenu(name); }, 0); };
+  const onMenuKey = (e: Event): void => { const name = (e as CustomEvent).detail; setTimeout(() => { if (live === mine) showSheetMenu(name, true); }, 0); };
   sheetEl.addEventListener(SHEET_MENU_EVENT, onMenuKey);
   const modality = new MutationObserver(placeTouchBar);
   modality.observe(document.documentElement, { attributes: true, attributeFilter: ['data-input-modality'] });
