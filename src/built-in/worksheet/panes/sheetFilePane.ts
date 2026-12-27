@@ -97,9 +97,42 @@ const waitingPanes = new Map<string, { readonly token: symbol; retry(): void }>(
 /** The waiting pane that asked to come forward: it is the one that mounts when the engine is free. */
 let comesForward: symbol | null = null;
 let paneSeq = 0;
+/** The practice sheets that are waiting (practiceWaits), by the id their notice's button carries: called, one opens. */
+const practiceWaiting = new Map<string, () => void>();
+
+/** Every sheet file's pane, and whether its sheet is still on its way (not live, and not one that could not be opened). */
+const filePanes = new Set<{ readonly container: HTMLElement; coming(): boolean }>();
+/** The side of the editor area being used. Two sheets that could both be live next (a tab split off, the one behind it now showing): the one in use comes first. */
+const sideInUse = (el: HTMLElement): boolean => { const group = el.closest('.editor-group'); return !group || group.classList.contains('editor-group--active'); };
+const fileInUse = (but?: HTMLElement): boolean => [...filePanes].some((p) => p.container !== but && sideInUse(p.container));
+
+/**
+ * For the practice sheet's pane, which otherwise takes the engine from any
+ * sheet file: shown on a side that is not in use while a sheet file is on
+ * the one that is, it waits until its own side is used or that file is gone.
+ * Undefined when it need not.
+ */
+export function practiceWaits(container: HTMLElement, into: HTMLElement): { readonly turn: Promise<void>; dispose(): void } | undefined {
+  const group = container.closest('.editor-group');
+  if (!group || sideInUse(container) || !fileInUse(container)) return undefined;
+  const id = `practice-sheet-waits-${++paneSeq}`;
+  const notice = createEmptyState(into, {
+    icon: 'table', headline: 'Another sheet is being worked on', hint: 'One sheet is live at a time. Going to this side saves the other, which then waits.',
+    action: { label: 'Work on This Sheet', command: 'worksheet.bringSheetForward', args: [id] },
+  });
+  let done: () => void = () => {};
+  const turn = new Promise<void>((resolve) => { done = () => { practiceWaiting.delete(id); notice.remove(); resolve(); }; });
+  practiceWaiting.set(id, () => done());
+  const seen = new MutationObserver(() => { if (sideInUse(container) || !fileInUse(container)) { seen.disconnect(); done(); } });
+  for (const g of document.querySelectorAll('.editor-group')) seen.observe(g, { attributes: true, attributeFilter: ['class'] });
+  const area = group.parentElement?.closest('[data-part-id]') ?? document.body;
+  seen.observe(area, { childList: true, subtree: true }); // that file closed, or its side
+  return { turn, dispose: () => { seen.disconnect(); done(); } };
+}
 
 /** Bring a waiting sheet forward: the live one saves and gives way (the command behind the notice's button). */
 export async function bringSheetForward(paneId: unknown): Promise<void> {
+  if (typeof paneId === 'string' && practiceWaiting.has(paneId)) { practiceWaiting.get(paneId)!(); return; } // it opens, and the sheet file gives way to it
   const waiter = typeof paneId === 'string' ? waitingPanes.get(paneId) : undefined;
   if (!waiter) return;
   if (!liveFilePane) { waiter.retry(); return; }
@@ -361,6 +394,7 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
   for (let el = document.activeElement as HTMLElement | null; el && el !== document.body; el = el.parentElement) focusTrail.push(el);
   const editorArea = container.closest('[data-part-id]');
   const madeToType = sheetsToFocus.delete(filePath);
+  let justMade = madeToType;
   let keepFocusOutside = !madeToType && focusTrail.length > 0 && !!editorArea && !editorArea.contains(focusTrail[0]);
   const personActed = (): void => { keepFocusOutside = false; };
   container.addEventListener('pointerdown', personActed, true);
@@ -429,10 +463,19 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
     readyResolve();
     waitingPanes.set(paneId, { token: me, retry: () => { void open(); } });
     engineWatch?.dispose();
-    engineWatch = mod.liveEngines.onChange(() => { if (mod.liveEngines.count === 0 && !host && !disposed) void open(); });
+    engineWatch = mod.liveEngines.onChange(() => {
+      if (host || disposed) return;
+      if (mod.liveEngines.count === 0) void open(); else if (!action && liveFilePane) wait(mod); // the sheet waited for is up: it can be asked to give way
+    });
   }
 
+  let refused = false;
+  const pane = { container, coming: () => !host && !refused && !disposed };
+  /** This one will not be live after all: whoever waited for it tries again. */
+  const letOthersIn = (): void => { refused = true; if (comesForward === me) comesForward = null; for (const waiter of [...waitingPanes.values()]) if (waiter.token !== me) waiter.retry(); };
+
   async function open(): Promise<void> {
+    refused = false;
     try {
       await writesInFlight.get(filePath);
       // The stamp is taken before the text: a write between the two is then seen at the next look.
@@ -444,12 +487,20 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
         // Left as it is on disk.
         say(`"${title}" could not be opened as a sheet`, parsed.error);
         readyResolve();
+        letOthersIn();
         return;
       }
       const mod = await loadUniverModule();
       if (disposed || host) return;
       // From here to the engine being made nothing is awaited: two panes cannot both find it free.
-      if (mod.liveEngines.count > 0 || (comesForward !== null && comesForward !== me)) { wait(mod); return; }
+      if (mod.liveEngines.count > 0 || (comesForward !== null && comesForward !== me)) {
+        wait(mod);
+        // Just made by the person: it is the one they mean to work on.
+        if (justMade && liveFilePane) { justMade = false; void bringSheetForward(paneId); }
+        return;
+      }
+      justMade = false;
+      if (comesForward === null && !sideInUse(container) && [...filePanes].some((p) => p !== pane && p.coming() && sideInUse(p.container))) { wait(mod); return; }
       if (comesForward === me) comesForward = null;
       waitingPanes.delete(paneId);
       engineWatch?.dispose();
@@ -491,9 +542,11 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
     } catch (err) {
       say(`"${title}" could not be opened`, err instanceof Error ? err.message : String(err));
       readyResolve();
+      letOthersIn();
       console.error('[Worksheet] sheet file load failed:', err);
     }
   }
+  filePanes.add(pane);
   void open();
 
   return {
@@ -515,8 +568,10 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
     dispose: () => {
       readyResolve();
       // The write of what was on screen outlives the teardown: it is returned, so whoever closed the tab can wait for it.
+      const wasLive = !!host;
       const lastSave = unmount();
       disposed = true;
+      filePanes.delete(pane);
       container.removeEventListener('pointerdown', personActed, true);
       window.removeEventListener('focus', look);
       waitingPanes.delete(paneId);
@@ -524,7 +579,7 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
         // The pane that was to come forward is gone: the others stop waiting for it.
         comesForward = null;
         for (const waiter of [...waitingPanes.values()]) waiter.retry();
-      }
+      } else if (!wasLive) letOthersIn();
       decimalsListeners.delete(applyDecimals);
       modeObserver.disconnect();
       notice?.remove();

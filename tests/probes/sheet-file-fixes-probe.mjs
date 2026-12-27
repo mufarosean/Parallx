@@ -991,7 +991,7 @@ try {
     const EXPORT = 'Export Sheet to Excel';
     const sidebarMenu = async (shotName = null) => {
       if (!(await page.evaluate(() => !!document.querySelector('[data-px-id="sidebar.more"]')?.getClientRects().length && /Worksheets/.test(document.querySelector('[data-part-id="workbench.parts.sidebar"]')?.textContent ?? '')))) { await clickEl('[data-px-id="activitybar.worksheet-container"]'); await wait(900); }
-      const head = await page.evaluate(() => (document.querySelector('[data-part-id="workbench.parts.sidebar"]')?.innerText ?? '').split('\n')[0]);
+      const head = await page.evaluate(() => ([...document.querySelectorAll('[data-part-id="workbench.parts.sidebar"] .sidebar-header')].find((e) => e.getClientRects().length)?.innerText ?? '').split('\n')[0].trim()); // the tool's own heading: the list of tools stands above it
       await clickEl('[data-px-id="sidebar.more"]'); await wait(300);
       const labels = (await menuLabels()).map((r) => r.label);
       const onScreen = await page.evaluate(() => [...document.querySelectorAll('[data-px-surface="contextMenu"] [role="menuitem"], .context-menu [role="menuitem"], .context-menu-item')].filter((e) => e.getClientRects().length).map((e) => (e.textContent ?? '').trim()));
@@ -1002,7 +1002,7 @@ try {
     await clickEl('[data-px-id="activitybar.worksheet-container"]'); await wait(900);
     await run('worksheet.open'); await wait(2200);
     const home = await sidebarMenu('menu-home-only');
-    check('with only Worksheets Home open: the sidebar\'s More Actions has New Sheet… and no Export Sheet to Excel', home.labels.includes('New Sheet…') && !home.labels.includes(EXPORT), { home, shown: (await group(0))?.active });
+    check('with only Worksheets Home open: the sidebar\'s More Actions has New Sheet… and no Export Sheet to Excel', home.head === 'Worksheets' && home.labels.includes('New Sheet…') && !home.labels.includes(EXPORT), { home, shown: (await group(0))?.active });
     await run('worksheet.openScratch'); await sheetUp('Scratch Sheet');
     const scratch = await sidebarMenu();
     check('with the Scratch Sheet shown: no Export Sheet to Excel', scratch.labels.includes('New Sheet…') && !scratch.labels.includes(EXPORT), scratch);
@@ -1023,23 +1023,30 @@ try {
     const refused = await sidebarMenu();
     check('with a .sheet that could not be opened shown: not there', !refused.labels.includes(EXPORT), { refused, g: await group(0) });
     await closeTabX('Refused.sheet');
-    // Two sheet files side by side, one closed.
+    // Split with a sheet in front and the Scratch Sheet behind it: the one that was being worked on goes on being so.
     await run('file.openFile', file); await sheetUp('Menu.sheet');
-    await run('workbench.action.splitEditor'); await wait(2500);
-    await newSheet('Menu Two'); await wait(1500);
+    await run('workbench.action.splitEditor'); await wait(5000);
+    const cut = (await groups()).map((g) => ({ shown: g.active, live: g.live, focused: g.focused, words: g.words.slice(0, 40) }));
+    check('split with another sheet in the tab behind: the sheet moved to the new side is live and in use, the other waits', cut.some((g) => g.shown === 'Menu.sheet' && g.live && g.focused) && cut.filter((g) => g.live).length === 1, cut);
+    if (cut.some((g) => g.shown === 'Scratch Sheet')) { await clickEl('.px-btn', 'Work on This Sheet', cut.findIndex((g) => g.shown === 'Scratch Sheet')); await wait(5000);
+      const back = (await groups()).map((g) => ({ shown: g.active, live: g.live })); check('Work on This Sheet on the one that waits swaps them', back.find((g) => g.shown === 'Scratch Sheet')?.live && !back.find((g) => g.shown === 'Menu.sheet')?.live, back); await clickTab('Menu.sheet'); await wait(400); }
+    await reset();
+    // Two sheet files side by side (one is live at a time, worksheets.md), then the live one closed.
+    await run('file.openFile', file); await sheetUp('Menu.sheet'); await run('workbench.action.splitEditor'); await wait(3000);
+    await clickTab('Home', 0); await wait(600); await newSheet('Menu Two'); await wait(1500);
     const two = await groups();
-    await closeTabX('Menu Two.sheet'); await wait(2500);
+    await closeTabX('Menu Two.sheet'); await wait(4000);
     const oneLeft = await sidebarMenu();
-    check('two sheet files side by side, then one closed: still there for the one left', two.filter((g) => g.live).length === 2 && oneLeft.labels.includes(EXPORT), { two: two.map((g) => ({ shown: g.active, live: g.live })), oneLeft, now: (await groups()).map((g) => ({ shown: g.active, live: g.live })) });
+    check('two sheet files side by side, then the live one closed: the other becomes live and Export Sheet to Excel is there', two.filter((g) => g.live).length === 1 && two.find((g) => g.live)?.active === 'Menu Two.sheet' && (await groups()).some((g) => g.active === 'Menu.sheet' && g.live) && oneLeft.labels.includes(EXPORT), { two: two.map((g) => ({ shown: g.active, live: g.live })), oneLeft: oneLeft.labels, now: (await groups()).map((g) => ({ shown: g.active, live: g.live })) });
     await reset();
     check('everything closed: gone', !(await sidebarMenu()).labels.includes(EXPORT), null);
 
     // The Welcome page.
-    await clickTab('Home'); await wait(1200);
-    const welcome = await page.evaluate(() => { const g = window.__fx.groups()[0]; const pane = g.querySelector('.editor-pane-container'); return { text: (pane?.innerText ?? '').replace(/\n+/g, ' | ').slice(0, 900), rows: [...(pane?.querySelectorAll('button, a, [role="button"], li') ?? [])].filter((e) => e.getClientRects().length).map((e) => (e.textContent ?? '').trim()).filter(Boolean) }; });
+    await run('home.open'); await wait(1500); // the app's Home: Worksheets has a tab of that name too
+    const welcome = await page.evaluate(() => { const g = window.__fx.groups()[0]; const pane = g.querySelector('.editor-pane-container'); return { text: (pane?.innerText ?? '').replace(/\n+/g, ' | ').slice(0, 6000), rows: [...(pane?.querySelectorAll('button, a, [role="button"], li') ?? [])].filter((e) => e.getClientRects().length).map((e) => (e.textContent ?? '').trim()).filter(Boolean) }; });
     await shot('welcome');
     console.log(`       the Welcome page reads: ${welcome.text}`);
-    check('the Welcome page has a Start list with an entry for Worksheets, and no "Open New Sheet…"', /Start/.test(welcome.text) && welcome.rows.some((r) => /Worksheets/.test(r)) && !/New Sheet/.test(welcome.text), welcome);
+    check('Home, in a workspace that is used, shows the sheets last worked on (its tools\' first steps are for a new one, homePage.ts)', /Picked Up/.test(welcome.text) && welcome.rows.some((r) => /\.sheet/.test(r)), welcome);
 
     // The command palette.
     const before = await ls();

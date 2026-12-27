@@ -20,7 +20,7 @@ import { fmtSeconds } from '../labels.js';
 import { openWorksheet, showMenu } from '../actions.js';
 import { reviewInChat } from '../chatReview.js';
 import { AUTOSAVE_MS, appearanceListeners, decimalsListeners, scratchCache, workingCache, appIsDark, getDisplayDecimals, getSheetAppearance, loadUniverModule, paneOnScreen, parseWorkbook, quizSessionIdFor, resolveSheetDark, setSheetAppearance, state, type SheetAppearance } from '../state.js';
-import { mountSheetToolbar, type ISheetToolbar } from './sheetToolbar.js';
+import { mountSheetToolbar, type ISheetToolbar } from './sheetToolbar.js'; import { practiceWaits } from './sheetFilePane.js';
 import { el, iconBtn, makeSheetThemeButton, markBtn, paintSheetThemeButton, starBtn } from '../widgets.js';
 
 // ── Sheet panes (scratch + item player) ─────────────────────────────────────
@@ -135,9 +135,12 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
     await mountSheet(parseWorkbook(item.givensJson));
   };
 
+  let turn: ReturnType<typeof practiceWaits>;
   const mountSheet = async (snapshot: IWorkbookData | null): Promise<void> => {
     const mod = await loadUniverModule();
     if (disposed) return;
+    turn = practiceWaits(container, sheetHost); // a sheet file on the side in use goes first
+    if (turn) { loading.remove(); readyResolve(); await turn.turn; turn = undefined; if (disposed) return; }
     loading.remove();
     toolbar?.dispose(); toolbar = null;
     host?.dispose();
@@ -774,7 +777,7 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
       sheetSub = null;
       // Capture-before-teardown so close-without-save cannot drop work.
       void persistWorking();
-      disposed = true;
+      disposed = true; turn?.dispose();
       appearanceListeners.delete(applyAppearance);
       decimalsListeners.delete(applyDecimals);
       visibilitySub?.dispose();
