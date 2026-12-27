@@ -593,7 +593,10 @@ function injectStyles() {
 .st-home__none, .st-home__emptywords { color: var(--px-text-muted); }
 .st-home__form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); padding: var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
 .st-home__formtitle { flex: 1 1 14rem; min-width: 10rem; }
-.st-home__formacts { display: flex; gap: var(--px-space-2); }
+.st-home__form .ui-input-box-input { height: var(--px-control-h); box-sizing: border-box; padding-block: 0; }
+.st-home__form .ui-input-box-validation { display: none; } /* what is wrong is said in the form's own line */
+.st-home__formpick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); }
+.st-home__formpick[hidden] { display: none; }
 .st-home__formwhy { flex-basis: 100%; font-size: var(--px-text-sm); color: var(--px-danger); }
 .st-home__formwhy:empty { display: none; }
 .st-home__carried { display: grid; gap: var(--px-space-2); }

@@ -15,6 +15,7 @@
 // custom and generated banks: the campaign is the workbook, every Rising
 // Fellow and released CAS problem in it; other banks are drawn by a plan.
 import { normalizeRating } from './problemImport.js';
+import { spreadOverPapers } from './workPicks.js';
 import { dayKey, isWorkbookProblem, type InsightItem, type InsightAttempt } from './progressInsights.js';
 
 export interface Campaign {
@@ -398,12 +399,6 @@ export function dayStory(campaign: Campaign, items: readonly InsightItem[], atte
   return { today: todayT, last, lastAgo: last ? daysBetween(last.day, today) : 0, best, bestToday: !!best && todayT.done > best.done, week };
 }
 
-function hash(s: string): number {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
-  return h;
-}
-
 /**
  * Today's draw: `count` problems not yet done in the campaign, taken round
  * robin across papers (largest remaining first), never-attempted problems
@@ -413,22 +408,5 @@ function hash(s: string): number {
 export function drawToday(campaign: Campaign, items: readonly InsightItem[], attempts: readonly InsightAttempt[], count: number, day: string): number[] {
   const done = campaignDone(campaign, items, attempts);
   const pool = items.filter((i) => isCampaignProblem(i) && !done.has(i.id));
-  const byPaper = new Map<string, InsightItem[]>();
-  for (const it of pool) { if (!byPaper.has(it.paper)) byPaper.set(it.paper, []); byPaper.get(it.paper)!.push(it); }
-  const rank = (it: InsightItem) => (it.attemptCount === 0 && !it.attemptState ? 0 : 1);
-  const queues = [...byPaper.entries()]
-    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-    .map(([, list]) => list.sort((a, b) => rank(a) - rank(b) || hash(`${day}:${a.id}`) - hash(`${day}:${b.id}`)));
-  const out: number[] = [];
-  const n = Math.max(0, Math.min(count, pool.length));
-  while (out.length < n) {
-    let took = false;
-    for (const q of queues) {
-      if (out.length >= n) break;
-      const next = q.shift();
-      if (next) { out.push(next.id); took = true; }
-    }
-    if (!took) break;
-  }
-  return out;
+  return spreadOverPapers(pool, count, day);
 }

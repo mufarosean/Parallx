@@ -299,6 +299,7 @@ export const __testables = {
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
   stRecordImport, stRecImportUpgradeOp, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
   // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
+  stIsPick, stHomeAddTask, stPickWords, stPickOfWords, stRepeatDays, stRepeatChoices, stHomeAddOn, stHomeRemoveSeries, stExamHolder, stTodaySize,
   stWeekLine, stWeekLineWords, stWeekLineDetail, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeekGroups, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,

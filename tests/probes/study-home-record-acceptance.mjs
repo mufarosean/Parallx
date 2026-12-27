@@ -1103,7 +1103,8 @@ function installHomeHelpers() {
       }
       return null;
     },
-    rating: () => Array.from(document.querySelectorAll('[role="radiogroup"][aria-label="Rate this problem"] [role="radio"]')).filter(shown).length,
+    // A problem's sheet: its rating, or in a quiz still open what stands in its place (exam conditions).
+    rating: () => Array.from(document.querySelectorAll('[role="radiogroup"][aria-label="Rate this problem"] [role="radio"], .ws-exam-chip')).filter(shown).length,
   };
   return true;
 }

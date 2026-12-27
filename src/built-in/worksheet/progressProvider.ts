@@ -11,6 +11,7 @@ import type { IProgressGroup, IProgressProvider, IProgressSaved, IProgressSeries
 import { isWorkbookProblem, progressByPaper, type InsightItem } from './progressInsights.js';
 import { normalizeRating, paperLabel } from './problemImport.js';
 import { recipeKey } from './recipes.js';
+import { examNames, examOfWork, pickedIds } from './workPicks.js';
 
 /** A saved quiz as the provider reads it: its paper ('' none), its problems, finished or not, where it was left and when it began. */
 export interface WorksheetQuizRow {
@@ -46,8 +47,12 @@ export function worksheetProgressProvider(deps: {
   onDidChange(listener: () => void): { dispose(): void };
   /** Open the quiz builder with exactly these problems chosen, under this name. */
   openQuiz(ids: number[], name: string): void;
-  /** Start a quiz of exactly these problems, in this order, under this name; on `paper` when it is one paper's. */
-  startQuiz?(ids: number[], name: string, paper?: string): void;
+  /** Start a quiz of exactly these problems, in this order, under this name; on `paper` when it is one paper's, with a clock and kept for a piece of work when `more` says so. */
+  startQuiz?(ids: number[], name: string, paper?: string, more?: { readonly minutes?: number; readonly key?: string }): void | Promise<void>;
+  /** The quiz already made for a piece of work, '' when none. */
+  quizOfWork?(key: string): Promise<string>;
+  /** Problems in quizzes made for a piece of work and still open. */
+  heldForWork?(): Promise<ReadonlySet<number>>;
   /** The saved quizzes: id, name, whether finished, the paper it is on and its problems. */
   listQuizzes?(): Promise<readonly WorksheetQuizRow[]>;
   /** Open a saved quiz where it was left. */
@@ -55,12 +60,14 @@ export function worksheetProgressProvider(deps: {
   /** Offer to make a series of quizzes, `count` of them to begin with. */
   makeSeries?(count?: number): void;
 }): IProgressProvider {
+  // One piece of work is opened at a time: Start pressed twice finds the quiz the first press made.
+  let opening: Promise<unknown> = Promise.resolve();
   return {
     id: 'worksheets.problems',
     displayName: 'Problems',
     toolId: 'parallx.worksheet',
     words: WORKSHEET_PROGRESS_WORDS,
-    workKinds: ['problems', 'quiz'],
+    workKinds: ['problems', 'quiz', 'exam'],
     newLabel: 'New Quiz',
     async groups() {
       return worksheetProgressGroups(await deps.listItems());
@@ -85,40 +92,58 @@ export function worksheetProgressProvider(deps: {
       if (!deps.listQuizzes) return [];
       return worksheetSavedQuizzes(await deps.listQuizzes(), await deps.listItems(), groups);
     },
+    async exams() { return examNames(await deps.listItems()); },
     async series() { return deps.listQuizzes ? worksheetSeriesOf(await deps.listQuizzes()) : null; },
-    async openWork(work) {
-      if (work.what === 'saved') {
-        if (!deps.listQuizzes || !deps.openSavedQuiz || !work.id) return false;
-        if (!(await deps.listQuizzes()).some((q) => q.id === work.id)) return false;
-        deps.openSavedQuiz(work.id);
-        return true;
-      }
-      if (work.what === 'new') {
-        // A new quiz on these papers: all their problems, kept as the paper's when it is one.
-        if (!deps.startQuiz || !work.groups || !work.groups.length) return false;
-        const ids = worksheetWorkIds(await deps.listItems(), { what: 'problems', groups: work.groups });
-        if (!ids.length) return false;
-        const one = new Set(work.groups).size === 1 ? work.groups[0] : '';
-        deps.startQuiz(ids, work.title || work.groups.map(paperLabel).join(', '), one);
-        return true;
-      }
-      if (work.what === 'quiz') {
-        if (!deps.listQuizzes || !deps.openSavedQuiz) return false;
-        const quizzes = await deps.listQuizzes();
-        const id = worksheetSeriesQuiz(quizzes, work);
-        // No series made yet: the making of one is offered, of the size the plan counts on.
-        if (!id && deps.makeSeries && !worksheetSeriesOf(quizzes)) { deps.makeSeries(Math.floor(Number(work.of) || 0) || undefined); return true; }
-        if (!id) return false;
-        deps.openSavedQuiz(id);
-        return true;
-      }
-      if (work.what !== 'problems' || !deps.startQuiz) return false;
-      const ids = worksheetWorkIds(await deps.listItems(), work);
-      if (!ids.length) return false;
-      deps.startQuiz(ids, work.title || 'Problems', work.groups && new Set(work.groups).size === 1 ? work.groups[0] : '');
-      return true;
+    openWork(work) {
+      const next = opening.then(() => open(work));
+      opening = next.catch(() => {});
+      return next;
     },
   };
+
+  async function open(work: IProgressWork): Promise<boolean> {
+    if (work.what === 'saved') {
+      if (!deps.listQuizzes || !deps.openSavedQuiz || !work.id) return false;
+      if (!(await deps.listQuizzes()).some((q) => q.id === work.id)) return false;
+      deps.openSavedQuiz(work.id);
+      return true;
+    }
+    if (work.what === 'new') {
+      // A new quiz on these papers: all their problems, kept as the paper's when it is one.
+      if (!deps.startQuiz || !work.groups || !work.groups.length) return false;
+      const ids = worksheetWorkIds(await deps.listItems(), { what: 'problems', groups: work.groups });
+      if (!ids.length) return false;
+      const one = new Set(work.groups).size === 1 ? work.groups[0] : '';
+      deps.startQuiz(ids, work.title || work.groups.map(paperLabel).join(', '), one);
+      return true;
+    }
+    if (work.what === 'quiz') {
+      if (!deps.listQuizzes || !deps.openSavedQuiz) return false;
+      const quizzes = await deps.listQuizzes();
+      const id = worksheetSeriesQuiz(quizzes, work);
+      // No series made yet: the making of one is offered, of the size the plan counts on.
+      if (!id && deps.makeSeries && !worksheetSeriesOf(quizzes)) { deps.makeSeries(Math.floor(Number(work.of) || 0) || undefined); return true; }
+      if (!id) return false;
+      deps.openSavedQuiz(id);
+      return true;
+    }
+    if ((work.what !== 'problems' && work.what !== 'exam') || !deps.startQuiz) return false;
+    // Opened before: the same quiz, where it was left.
+    const kept = work.key && deps.quizOfWork && deps.openSavedQuiz ? await deps.quizOfWork(work.key) : '';
+    if (kept) { deps.openSavedQuiz!(kept); return true; }
+    const items = await deps.listItems();
+    const more = { ...(work.minutes && work.minutes > 0 ? { minutes: work.minutes } : {}), ...(work.key ? { key: work.key } : {}) };
+    if (work.what === 'exam') {
+      const exam = examOfWork(items, work.title ?? '');
+      if (!exam.ids.length) return false;
+      await deps.startQuiz(exam.ids, work.title || paperLabel(exam.paper), exam.paper, more);
+      return true;
+    }
+    const ids = work.pick ? pickedIds(items, work, await deps.heldForWork?.()) : worksheetWorkIds(items, work);
+    if (!ids.length) return false;
+    await deps.startQuiz(ids, work.title || 'Problems', work.groups && new Set(work.groups).size === 1 ? work.groups[0] : '', ...(Object.keys(more).length ? [more] : []));
+    return true;
+  }
 }
 
 /** When a quiz began, as a person reads it: "7 Dec, 14:05". */

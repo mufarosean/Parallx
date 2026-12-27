@@ -129,7 +129,7 @@ describe('the tool a task\'s work opens in', () => {
       expect(await T.stHomeOpenTaskNow(hard)).toBe(true);
       expect(calls).toEqual([
         ['cards.open', ['mack'], 'rest'],
-        ['problems.openWork', { what: 'problems', groups: ['mack'], title: 'Hard problems', state: 'poor' }],
+        ['problems.openWork', { what: 'problems', groups: ['mack'], title: 'Hard problems', state: 'poor', key: `study:task:${hard.id}` }],
       ]);
     } finally { T._stProgressProviders.clear(); }
   });

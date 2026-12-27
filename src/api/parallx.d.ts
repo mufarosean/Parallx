@@ -1275,12 +1275,14 @@ export interface ProgressProvider {
   groups(): Promise<ProgressGroup[]> | ProgressGroup[];
   onDidChange(listener: () => void): IDisposable;
   count?(groups: readonly string[]): Promise<Omit<ProgressGroup, 'group' | 'label'>> | Omit<ProgressGroup, 'group' | 'label'>;
-  readonly workKinds?: readonly ('problems' | 'cards' | 'quiz')[];
+  readonly workKinds?: readonly ('problems' | 'cards' | 'quiz' | 'exam')[];
   open?(groups: readonly string[], state: 'good' | 'middling' | 'poor' | 'rest'): Promise<boolean>;
   /** Open a plan's task, or a door's work ('items', 'new', 'saved'), where it is done; false when it is not yours. */
   openWork?(work: ProgressWork): Promise<boolean>;
   /** How much of these groups there is, in the tool's own words ("2 due · 1 new of 4"); '' for nothing to say. */
   figure?(groups: readonly string[]): Promise<string>;
+  /** The names of the whole practice exams you hold ('exam' in `workKinds`); a reader opens one with openWork({ what: 'exam', title, minutes }). */
+  exams?(): Promise<readonly string[]>;
   /** What the tool keeps by name for these groups (a quiz saved to one paper), each opened by openWork({ what: 'saved', id }). */
   saved?(groups: readonly string[]): Promise<{ id: string; label: string; detail?: string; done: boolean }[]>;
   /** The action, in your words and Title Case, that starts something new on a door's groups (openWork({ what: 'new' })): "New Quiz". */
@@ -1306,7 +1308,7 @@ export interface ProgressGroup {
 /** A piece of work a reader asks a provider to open. */
 export interface ProgressWork {
   /** A plan's task ('problems', 'cards', 'quiz'), or from a door: 'items' (the groups' items, the tool's own way), 'new' (new work on them, kept as theirs), 'saved' (the thing `saved` named `id`). */
-  readonly what: 'problems' | 'cards' | 'quiz' | 'items' | 'new' | 'saved';
+  readonly what: 'problems' | 'cards' | 'quiz' | 'exam' | 'items' | 'new' | 'saved';
   readonly groups?: readonly string[];
   /** 'saved' only. */
   readonly id?: string;
@@ -1317,6 +1319,14 @@ export interface ProgressWork {
   readonly index?: number;
   readonly of?: number;
   readonly title?: string;
+  /** 'problems' only: items you choose, `count` at most: never worked ('new'), kept by the person ('starred'), time to come back to ('due'). */
+  readonly pick?: 'new' | 'starred' | 'due';
+  /** With `pick`: only items carrying this tag. */
+  readonly tag?: string;
+  /** 'exam' only: the minutes on its clock. */
+  readonly minutes?: number;
+  /** The reader's own name for this work: keep what you opened for it, and open the same items again for the same key. */
+  readonly key?: string;
 }
 
 /**

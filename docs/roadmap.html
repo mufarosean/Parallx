@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 27 Dec 2026: planning moves from Worksheets to Study: the plan is written, two answers are yours</p>
+    <p class="stamp">Updated 27 Dec 2026: Study does the campaign's jobs (step 1 of the handover); the XP answer is yours before step 2</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -106,7 +106,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Three questions are left that only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Two questions are left that only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -123,6 +123,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <p class="note" style="margin-bottom:10px">To overrule one, comment on it or tell Claude.</p>
     <div class="three">
       <ul>
+        <li class="item"><h3>Planning moves from Worksheets to Study</h3><p class="note">Your word, 27 Dec: "Start step 1". Nothing leaves Worksheets until you have used both and say so.</p></li>
         <li class="item"><h3>XP: both levels stay</h3><p class="note">Your pick, 24 Dec. Worksheets' level and Cash Out are untouched; Study's level is the one across tools. Nothing to build.</p></li>
         <li class="item"><h3>Canvas new page: 1A and 2A</h3><p class="note">Your word, 24 Dec: "your picks". Built.</p></li>
         <li class="item"><h3>Parallx stays one window</h3><p class="note">Your pick, 24 Dec. A link never opens in a window of its own; the Browser's three checks now say so.</p></li>
@@ -168,6 +169,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Done this session</h2>
       <ul class="done-list">
+        <li class="item"><h3>Study does the campaign's jobs</h3><p class="note">Add Task on Study's Home: New problems, Starred problems, Problems due again, with how many, a tag, and Repeat up to the exam. Start opens the quiz, and opens the same one again. A practice exam opens whole with its clock. 11 checks in the hidden app with both tools; a reviewer's four bugs fixed. To do on your computer: use it beside the campaign for about a week.</p></li>
         <li class="item"><h3>A new way of checking</h3><p class="note">Quiet reports, a failed test run again alone, a flaky list, a probe map, a token report.</p></li>
         <li class="item"><h3>A sheet changed by another program while open</h3><p class="note">17 checks in the hidden app.</p></li>
         <li class="item"><h3>Edit As Sheet: any Excel file becomes a sheet you can work on</h3><p class="note">From the Excel viewer's More Actions. The Excel file is left unchanged. 14 checks in the hidden app.</p></li>
@@ -213,9 +215,10 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
+  { id: 'handover-xp', t: 'Handover, step 2: Worksheets\u2019 level and Cash Out without a campaign', time: '1 to 1.5 h', note: 'Waits on your answer about the full day XP.' },
+  { id: 'handover-letgo', t: 'Handover, step 4: Worksheets lets go of the campaign', time: '2 to 3 h', note: 'After about a week with both, when you say so. Drawn for you first.' },
 ];
 const DECISIONS = [
-  { id: 'study-handover', t: 'Planning moves from Worksheets to Study: go?', why: 'Study gets the plan: new problems spread over all papers, the starred set, timed practice exams. Worksheets keeps the Problem Bank, quizzes, sheets, scores and its lists of what is due or keeps going wrong. The Campaign page, roster, exam date and streaks go, but only after you have used Study beside them for about a week and say so. Nothing you recorded is deleted. About 5 to 8 h in three pieces.', opts: [['go', 'Go: start with Study doing the campaign\u2019s jobs', true], ['change', 'Change it first (say what below)'], ['no', 'No: keep both as they are']] },
   { id: 'worksheet-xp-full-day', t: 'The 50 XP for a full day, once the campaign is gone', why: 'A full day means meeting the campaign\u2019s daily number, and without a campaign there is none. This is XP that Cash Out pays on, so it is yours to say. What you have earned stays either way, and a problem keeps paying 10, plus 5 for an Easy.', opts: [['stop', 'It stops; problems and rewards still pay', true], ['number', 'Keep it: I set a number of problems that makes a full day']] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];

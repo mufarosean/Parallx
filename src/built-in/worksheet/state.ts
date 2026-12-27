@@ -338,10 +338,13 @@ export async function persistPractice(announce = false): Promise<void> {
 }
 /** A new, named quiz over these problems, starting at `startAt`. Open quizzes
  *  stay open: a quiz is a saved thing, and only Complete Quiz on its summary
- *  finishes it. */
-export async function beginPractice(ids: number[], startAt = 0, name = '', paper = ''): Promise<void> {
-  state.practice = { id: newQuizId(), name: name.trim() || defaultQuizName(ids.length), ids: [...ids], index: Math.max(0, Math.min(startAt, ids.length - 1)), startedAt: Date.now(), skipped: new Set(), marked: new Set(), finishedAt: null, paper };
+ *  finishes it. `keep` stores what goes with the quiz (its time limit) once
+ *  it has its id, before its screen is told of it and reads that. */
+export async function beginPractice(ids: number[], startAt = 0, name = '', paper = '', keep?: (id: string) => Promise<void>): Promise<void> {
+  const made: RunningPractice = { id: newQuizId(), name: name.trim() || defaultQuizName(ids.length), ids: [...ids], index: Math.max(0, Math.min(startAt, ids.length - 1)), startedAt: Date.now(), skipped: new Set(), marked: new Set(), finishedAt: null, paper };
+  state.practice = made;
   await persistPractice(true);
+  await keep?.(made.id); // by its own id: another quiz may have begun meanwhile
   for (const fn of practiceListeners) { try { fn(); } catch { /* pane torn down */ } }
 }
 /** The quiz in memory, else the stored open one (app restart, tool reload). */

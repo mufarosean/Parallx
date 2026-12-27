@@ -229,11 +229,7 @@ export function drawBlock(day: string, block: PlanBlock, ctx: DrawContext): numb
   return out;
 }
 
-/** An exam's questions in the exam's order: the paper's items by sheet number. */
-export function examItems(paper: string, items: readonly InsightItem[]): number[] {
-  const qn = (it: InsightItem) => { const m = /Q\s*#?\s*(\d+)/i.exec(it.title); return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER; };
-  return items.filter((it) => it.paper === paper && it.source === 'exam').sort((a, b) => qn(a) - qn(b) || a.id - b.id).map((it) => it.id);
-}
+export { examItems } from './workPicks.js';
 
 // ── Status and progress ─────────────────────────────────────────────────────
 

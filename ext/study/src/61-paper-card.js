@@ -140,21 +140,21 @@ async function stPaperOpenFile(file, page = 0) {
 }
 
 /** The kind of planned work a task of each kind is, as the progress seam names it. */
-const ST_WORK_OF_KIND = { problems: 'problems', mixed: 'problems', hard: 'problems', cards: 'cards', quiz: 'quiz' };
+const ST_WORK_OF_KIND = { problems: 'problems', mixed: 'problems', hard: 'problems', new: 'problems', starred: 'problems', due: 'problems', cards: 'cards', quiz: 'quiz', exam: 'exam' };
 
 /**
  * The tools that hold a kind of planned work ('problems', 'cards', 'quiz')
  * for these papers ([{ name, also }]): [{ id, provider, groups: [the
  * provider's keys] }]. A tool is one only when it says it holds that kind
  * (its provider's workKinds) and reports items in a group that is one of the
- * papers'; a quiz is a series of the tool's own, of no paper. `providers`
+ * papers'; a quiz of a series and a practice exam are the tool's own, of no paper. `providers`
  * are the tools' reports ([{ provider, groups }]).
  */
 function stWorkHolders(what, units, providers) {
   const out = [];
   for (const { provider, groups } of providers || []) {
     if (!provider || !Array.isArray(provider.workKinds) || !provider.workKinds.includes(what)) continue;
-    if (what === 'quiz') { out.push({ id: String(provider.id), provider, groups: [] }); continue; }
+    if (what === 'quiz' || what === 'exam') { out.push({ id: String(provider.id), provider, groups: [] }); continue; }
     // Each paper's groups as its doors have them: its name's, and those tied to it (a unit with an id).
     const keys = [...new Set((units || []).flatMap((u) => stPaperGroupKeys({ id: u.id, subjectId: u.subjectId, name: u.name, alsoCalled: u.also }, groups || [], provider.id)))];
     if (keys.length) out.push({ id: String(provider.id), provider, groups: keys });
@@ -163,7 +163,7 @@ function stWorkHolders(what, units, providers) {
 }
 
 /** Can one of these holders open the work: by openWork, or (not a quiz) by showing its groups. */
-const stWorkCanOpen = (what, holders) => holders.some((h) => typeof h.provider.openWork === 'function' || (what !== 'quiz' && typeof h.provider.open === 'function'));
+const stWorkCanOpen = (what, holders) => holders.some((h) => typeof h.provider.openWork === 'function' || (what !== 'quiz' && what !== 'exam' && typeof h.provider.open === 'function'));
 
 /**
  * Open planned work of a kind on these papers in the tool that holds it:
@@ -181,7 +181,7 @@ async function stWorkOpen(what, units, more = {}, providers = [..._stProgressPro
         if ((await provider.openWork({ what, ...(groups.length ? { groups } : {}), ...more })) === true) return true;
         continue;
       }
-      if (what !== 'quiz' && typeof provider.open === 'function' && (await provider.open(groups, more.state || 'rest')) !== false) return true;
+      if (what !== 'quiz' && what !== 'exam' && typeof provider.open === 'function' && (await provider.open(groups, more.state || 'rest')) !== false) return true;
     } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
   }
   return false;
@@ -198,7 +198,7 @@ async function stPaperOpenTool(paper, providerId = '') {
     if (providerId && id !== String(providerId)) continue;
     const mine = [...new Set(stPaperGroups(paper, groups, id).map((g) => String(g.group ?? '')).filter(Boolean))];
     if (!mine.length) continue;
-    const what = (Array.isArray(provider.workKinds) ? provider.workKinds : []).find((k) => k !== 'quiz') || '';
+    const what = (Array.isArray(provider.workKinds) ? provider.workKinds : []).find((k) => k !== 'quiz' && k !== 'exam') || '';
     try {
       if (typeof provider.openWork === 'function') {
         // The tool's own view of these items first; else what it saved for them and left open, carried on

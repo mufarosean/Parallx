@@ -18,7 +18,7 @@ function stBarClockWords(seconds) {
 }
 
 /** The kinds of task whose work is counted in items, and what an item is called. */
-const ST_BAR_ITEMS = { problems: 'problems', mixed: 'problems', hard: 'problems', cards: 'cards' };
+const ST_BAR_ITEMS = { problems: 'problems', mixed: 'problems', hard: 'problems', new: 'problems', starred: 'problems', due: 'problems', cards: 'cards' };
 
 /**
  * Is a Read task finished by the page in front: its last page (`task.to`)

@@ -74,19 +74,36 @@ function stHomeCanOpen(task, has) {
   switch (task && task.kind) {
     case 'read': return !!has.guide;
     case 'notes': return !!has.notes;
-    case 'problems': case 'cards': case 'mixed': case 'hard': case 'quiz': return !!has.tool;
+    case 'problems': case 'cards': case 'mixed': case 'hard': case 'new': case 'starred': case 'due': case 'quiz': return !!has.tool;
     case 'exam': return !!has.exam;
     default: return false;
   }
 }
 
-/** The papers a task's work in a tool is of, as the tools' groups are matched ([{ name, also }]): its own paper (by id, else the one its words name), every paper of the subject for mixed and hard problems. */
+/** The papers a task's work in a tool is of, as the tools' groups are matched ([{ name, also }]): its own paper (by id, else the one its words name), every paper of the subject for mixed and hard problems, and for the ones a tool chooses when the task names no paper. */
 function stHomeUnitsOf(task, papers) {
-  const live = (papers || []).filter((p) => !p.removed);
-  if (task.kind === 'mixed' || task.kind === 'hard') return live.map((p) => ({ id: p.id, subjectId: p.subjectId, name: p.name, also: p.alsoCalled }));
+  if (task.kind === 'mixed' || task.kind === 'hard' || (stIsPick(task.kind) && !Number(task.paperId))) return stLiveUnits(papers);
   const named = stTodayTarget(task.title);
   const paper = (papers || []).find((p) => p.id === Number(task.paperId)) || (named && named.unit ? (papers || []).find((p) => stSubjectSameName(p.name, named.unit)) : null) || null;
   return paper ? [{ id: paper.id, subjectId: paper.subjectId, name: paper.name, also: paper.alsoCalled }] : [];
+}
+
+/** The practice exam a task names. */
+function stExamNameOf(task) {
+  const named = stTodayTarget(task.title);
+  return named && named.kind === 'exam' ? named.unit : String(task.title || '');
+}
+
+/** Papers as the tools' groups are matched, the removed ones left out. */
+const stLiveUnits = (papers) => (papers || []).filter((p) => !p.removed).map((p) => ({ id: p.id, subjectId: p.subjectId, name: p.name, also: p.alsoCalled }));
+
+/** Does a tool ([{ provider, groups }]'s entry) hold problems for these papers: so its practice exams are this subject's too, not another's. */
+const stToolIsOfSubject = (entry, units) => stWorkHolders('problems', units, [entry]).length > 0;
+
+/** The tool that holds a practice exam of this name for the subject of these papers, or null. */
+function stExamHolder(name, papers, providers = [..._stProgressProviders.values()]) {
+  const units = stLiveUnits(papers);
+  return providers.find((e) => (e.exams || []).some((x) => stSubjectSameName(x, name)) && stToolIsOfSubject(e, units)) || null;
 }
 
 /** What stHomeCanOpen asks of a task, from the day's data: `tool` only when a tool holds work of the task's kind for its paper and can open it. */
@@ -97,8 +114,8 @@ function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
   return {
     guide: files.some((f) => f.kind === 'guide' && f.path),
     notes: !!(paper && paper.notesPageId) || files.some((f) => f.kind === 'notes' && f.pageId),
-    tool: !!what && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
-    exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path),
+    tool: !!what && what !== 'exam' && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
+    exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path) || (task.kind === 'exam' && !!stExamHolder(stExamNameOf(task), data.papers, providers)),
   };
 }
 
@@ -111,6 +128,8 @@ async function stHomeOpenTaskNow(task) {
   const named = stTodayTarget(task.title);
   let paper = task.paperId ? await stRecPaper(task.paperId) : null;
   if (!paper && named && named.unit) paper = await stRecPaperByName(plan.subjectId, named.unit);
+  // The task's own name for its work: a tool that keeps what it opened for it opens the same again.
+  const key = `study:task:${task.id}`;
   switch (task.kind) {
     case 'read': {
       if (!paper) return false;
@@ -119,13 +138,18 @@ async function stHomeOpenTaskNow(task) {
     }
     case 'notes': return paper ? stPaperOpen(paper.id, 'notes') : false;
     case 'exam': {
-      const want = named && named.kind === 'exam' ? named.unit : task.title;
+      // A tool that holds the exam opens it as a sitting with the task's minutes on its clock; else the exam's file.
+      const want = stExamNameOf(task);
+      const holder = stExamHolder(want, await stRecPapers(plan.subjectId));
+      if (holder && (await holder.provider.openWork({ what: 'exam', title: want, minutes: task.minutesPlanned, key }).catch(() => false)) === true) return true;
       const exams = (await stRecPaperFiles(plan.subjectId, 0)).filter((f) => f.kind === 'exam' && f.path);
       return stPaperOpenFile(exams.find((f) => stSubjectSameName(stUnitStem(f.label), want)) || (exams.length === 1 ? exams[0] : null));
     }
     case 'quiz': return stWorkOpen('quiz', [], { index: task.from, of: task.to, title: task.title });
-    case 'problems': case 'cards': case 'mixed': case 'hard': {
-      const range = { title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}), ...(task.kind === 'hard' ? { state: 'poor' } : {}) };
+    case 'problems': case 'cards': case 'mixed': case 'hard': case 'new': case 'starred': case 'due': {
+      // The problems a tool chooses are a quiz a day of one name: the day tells them apart.
+      const pick = stIsPick(task.kind) ? { pick: task.kind, title: `${task.title}, ${stHomeDate(task.date)}`, ...(task.tag ? { tag: task.tag } : {}) } : {};
+      const range = { key, title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}), ...(task.kind === 'hard' ? { state: 'poor' } : {}), ...pick };
       return stWorkOpen(ST_WORK_OF_KIND[task.kind], stHomeUnitsOf(task, await stRecPapers(plan.subjectId, { removed: true })), range);
     }
     default: return false;
@@ -181,13 +205,34 @@ async function stHomeRemoveTask(taskId) {
   return true;
 }
 
+/** Put a task on a day, or on each study day `repeat` reaches from it, with Undo for the many. Resolves the task's id, how many days it went on, or null. */
+async function stHomeAddOn(planId, date, task, repeat = '') {
+  if (!repeat) { const made = await stRecTaskAdd(planId, date, task); return made ? made.id : null; }
+  const days = stRepeatDays(await stRecPlan(planId), date, repeat);
+  const series = await stRecTaskAddSeries(planId, days, task);
+  if (!series) return null;
+  _api.ui.showUndoToast({ message: `Added to ${days.length} study ${days.length === 1 ? 'day' : 'days'}`, undo: async () => { await stRecTasksTake(await stRecSeriesFrom({ planId, series, date })); stSay(`${task.title} taken off again.`); } });
+  return days.length;
+}
+
+/** Remove a task and the rest of its series from its day on; the ones ticked stay. Undo puts them back. */
+async function stHomeRemoveSeries(taskId) {
+  const task = await stRecTask(taskId);
+  const kept = await stRecTasksTake(await stRecSeriesFrom(task));
+  if (!kept.length) return false;
+  stSay(`${task.title} removed from ${kept.length} ${kept.length === 1 ? 'day' : 'days'}.`);
+  _api.ui.showUndoToast({ message: `Removed from ${kept.length} ${kept.length === 1 ? 'day' : 'days'}`, undo: async () => { await stRecTasksPutBack(kept); stSay(`${task.title} put back.`); } });
+  return true;
+}
+
 /**
  * Add Task. With nothing given: the form opens on the day shown, in the pane
  * the command is for (`key`: the list a button belongs to; without one, the
  * pane with the focus, and Home is opened when no list is on screen).
  * 'commit' and 'cancel' are the form's own buttons. A task given ({ title,
- * kind, paperId, minutes, date, planId }) is added without the form, to the
- * day named (today when none is).
+ * kind, paperId, minutes, count, tag, date, repeat, planId }) is added without
+ * the form, to the day named (today when none is), or from it to each study
+ * day `repeat` reaches ('week', 'phase', 'exam').
  */
 async function stHomeAddTask(arg, key) {
   if (arg === 'commit' || arg === 'cancel') { const v = stTaskView(key); return v ? v[arg]() : false; }
@@ -197,8 +242,7 @@ async function stHomeAddTask(arg, key) {
     const at = stTaskView();
     const planId = Number(arg.planId) || (at ? at.planId() : 0) || ((await stRecPlans()).find((p) => p.exam >= today) || {}).id || 0;
     if (!task || !planId) return null;
-    const made = await stRecTaskAdd(planId, stPlanDateOf(arg.date) || today, task);
-    return made ? made.id : null;
+    return stHomeAddOn(planId, stPlanDateOf(arg.date) || today, task, ST_REPEATS.includes(arg.repeat) ? arg.repeat : '');
   }
   if (!stTaskView(key)) await stOpenHome();
   for (let i = 0; i < 40 && !(stTaskView(key) && stTaskView(key).ready()); i++) await new Promise((r) => setTimeout(r, 50));

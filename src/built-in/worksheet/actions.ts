@@ -6,6 +6,7 @@ import { SHEET_FILE_EXTENSION, serializeSheetFile, sheetTitle, uniqueSheetFileNa
 import type { SheetRangeData } from './sheetRangeBlock.js';
 import type { SheetValueAsk } from './sheetValueInline.js';
 import { setQuizMinutes } from './quizClock.js';
+import { keepQuizOfWork } from './workPicks.js';
 import { showExtensionContextMenu, type IExtensionMenuItem } from '../../ui/contextMenu.js';
 import { createIconElement } from '../../ui/iconRegistry.js';
 import { notifyWorksheetViewsChanged, getQuizSession, savePlanJson, clearPlan } from './worksheetData.js';
@@ -31,14 +32,17 @@ export async function openPastQuiz(id: string): Promise<void> {
 }
 /** A new quiz over exactly these problems, in this order, under `name`; on `paper` (ws_items.paper) when it is one paper's. */
 export function startQuizWith(ids: number[], startAt = 0, name = '', paper = '', minutes = 0): void {
-  if (ids.length === 0) return;
-  void (async () => {
-    await beginPractice(ids, startAt, name, paper);
-    // A time limit is the quiz's own, kept with it before its screen opens and reads it.
-    if (minutes > 0 && state.practice) await setQuizMinutes(state.practice.id, minutes).catch((err) => console.warn('[Worksheet] the quiz\'s time limit was not kept:', err));
-    if (state.api?.activity) state.api.activity.note('started', `the quiz "${state.practice?.name ?? name}" (${ids.length} ${ids.length === 1 ? 'problem' : 'problems'})`);
-    await openWorksheet('practice-run', state.practice?.name || 'Quiz');
-  })();
+  if (ids.length > 0) void makeQuiz(ids, startAt, name, paper, minutes);
+}
+
+/** The same, resolved once the quiz is open; `workKey` keeps it for the piece of work it was made for. */
+export async function makeQuiz(ids: number[], startAt: number, name: string, paper: string, minutes: number, workKey = ''): Promise<void> {
+  await beginPractice(ids, startAt, name, paper, async (id) => {
+    if (workKey) await keepQuizOfWork(workKey, id);
+    if (minutes > 0) await setQuizMinutes(id, minutes).catch((err) => console.warn('[Worksheet] the quiz\'s time limit was not kept:', err));
+  });
+  if (state.api?.activity) state.api.activity.note('started', `the quiz "${state.practice?.name ?? name}" (${ids.length} ${ids.length === 1 ? 'problem' : 'problems'})`);
+  await openWorksheet('practice-run', state.practice?.name || 'Quiz');
 }
 
 export async function beginReview(ids: readonly number[]): Promise<void> {

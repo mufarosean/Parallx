@@ -44,8 +44,16 @@ export interface IProgressGroup {
 /** Counts with no group to belong to: a set of groups taken together. */
 export type IProgressCounts = Pick<IProgressGroup, 'total' | 'good' | 'middling' | 'poor'>;
 
-/** The kinds of planned work a provider can hold: problems to work, cards to go through, a quiz of a series it made. */
-export type ProgressWorkKind = 'problems' | 'cards' | 'quiz';
+/** The kinds of planned work a provider can hold: problems to work, cards to go through, a quiz of a series it made, a whole practice exam. */
+export type ProgressWorkKind = 'problems' | 'cards' | 'quiz' | 'exam';
+
+/**
+ * Items the provider chooses itself, because only it knows which they are:
+ * 'new' (never worked, spread evenly over the groups), 'starred' (the ones
+ * the person marked to keep) or 'due' (worked before, and time to come back
+ * to).
+ */
+export type ProgressPick = 'new' | 'starred' | 'due';
 
 export interface IProgressProvider {
   /** Stable, unique across tools: `<tool>.<store>`. */
@@ -117,6 +125,12 @@ export interface IProgressProvider {
    * with `openWork({ what: 'quiz', index: k, of })`.
    */
   series?(): Promise<IProgressSeries | null>;
+  /**
+   * The names of the whole practice exams it holds (a provider with 'exam'
+   * in `workKinds`), as a person reads them. A reader opens one with
+   * `openWork({ what: 'exam', title: <the name>, minutes })`.
+   */
+  exams?(): Promise<readonly string[]>;
   /** Where `addItems` puts them, as a person reads it after "to": "My Decks". A reader names its action with it. */
   readonly addLabel?: string;
 }
@@ -152,14 +166,17 @@ export interface IProgressSaved {
  * A piece of work a reader asks a tool to open. `what` is the kind of work:
  * 'problems' (these groups' items; `from` to `to` in the provider's own
  * order, numbered from 1, all when there is no range; `count` of them drawn
- * at random instead; `state` only those in that state), 'cards' (these
+ * at random instead; `state` only those in that state; `pick` the ones the
+ * provider chooses, `count` of them at most, `tag` only those carrying it),
+ * 'exam' (the practice exam named by `title`, whole, with `minutes` on its
+ * clock), 'cards' (these
  * groups' cards, the same way), 'quiz' (the `index`-th of a series of `of`,
  * both from 1, that the provider made); and, from a door of the reader's
  * (a paper and the groups tied to it), 'items' (these groups' items shown
  * where the tool shows them: a review of a tag's cards, the recipes of a
  * paper), 'new' (a new piece of work on these groups, kept as theirs: a quiz
  * on one paper) or 'saved' (the thing `saved` listed under `id`, opened
- * where it was left). The kinds of the first three are what `workKinds`
+ * where it was left). 'problems', 'cards', 'quiz' and 'exam' are what `workKinds`
  * names; the last three need no declaring, and a tool that has no such view
  * resolves false.
  */
@@ -176,6 +193,17 @@ export interface IProgressWork {
   readonly of?: number;
   /** The words of the task, for the name of what opens. */
   readonly title?: string;
+  /** 'problems' only: the ones the provider chooses. */
+  readonly pick?: ProgressPick;
+  /** With `pick`: only items carrying this tag. */
+  readonly tag?: string;
+  /** 'exam' only: the minutes on its clock; none when left out. */
+  readonly minutes?: number;
+  /**
+   * The reader's own name for this piece of work. What was opened for it is
+   * kept, so the same key opens the same items again, where they were left.
+   */
+  readonly key?: string;
 }
 
 /** The live object `progress.getRegistry` returns to extensions. */

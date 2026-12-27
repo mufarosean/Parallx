@@ -22,7 +22,7 @@ describe('a view container\'s icon pressed', () => {
 describe('the kinds of planned work a tool holds', () => {
   it('Worksheets holds problems and quizzes, Flashcards holds cards', () => {
     const ws = worksheetProgressProvider({ listItems: async () => [], onDidChange: () => ({ dispose() {} }), openQuiz() {} });
-    expect(ws.workKinds).toEqual(['problems', 'quiz']);
+    expect(ws.workKinds).toEqual(['problems', 'quiz', 'exam']);
     expect(fcProgressProvider({ all: async () => [], onDidChange: () => ({ dispose() {} }) }).workKinds).toEqual(['cards']);
   });
 });

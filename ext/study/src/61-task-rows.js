@@ -289,9 +289,21 @@ function stTaskRows(ctx, o) {
     const eff = stDayEffective(st.plan, st.shown);
     const paper = ui.createDropdown(box, { id: 'study.home.add.paper', ariaLabel: 'Paper', selected: String(stHomePaperOfDay(eff, st.tasks) || 0), items: [{ value: '0', label: 'No paper' }, ...st.papers.filter((p) => !p.removed).map((p) => ({ value: String(p.id), label: p.name }))] });
     const kind = ui.createDropdown(box, { id: 'study.home.add.kind', ariaLabel: 'Kind of task', selected: 'other', items: ST_TASK_KINDS.map((k) => ({ value: k, label: ST_HOME_KIND_WORDS[k] || k })) });
+    // Problems a tool chooses: how many, and a tag they carry.
+    const picks = block(box, 'st-home__formpick');
+    const count = ui.createNumberField(picks, { id: 'study.home.add.count', label: 'How many', min: 0, max: 500, step: 1, unit: 'problems', onSubmit: () => void commit() });
+    const tag = ui.createInput(picks, { id: 'study.home.add.tag', label: 'Tag', placeholder: 'Any tag' });
     const minutes = ui.createNumberField(box, { id: 'study.home.add.minutes', label: 'Minutes', min: 0, max: 1440, step: 5, unit: 'min', onSubmit: () => void commit() });
-    const acts = block(box, 'st-home__formacts');
-    ui.createButton(acts, { id: 'study.home.add.commit', label: 'Add', icon: 'check', size: 'sm', title: 'Add the task to the day.', command: 'study.home.addTask', args: ['commit', key] });
+    const repeat = ui.createDropdown(box, { id: 'study.home.add.repeat', ariaLabel: 'Repeat', selected: '', items: stRepeatChoices(st.plan, st.shown) });
+    const onKind = () => {
+      const pick = stIsPick(kind.value);
+      picks.hidden = !pick;
+      titleInput.placeholder = pick ? stPickWords(kind.value) : 'What to do';
+    };
+    kind.onDidChange(onKind);
+    onKind();
+    const acts = block(box, 'st-home__formacts px-btn-row');
+    ui.createButton(acts, { id: 'study.home.add.commit', label: 'Add', icon: 'check', size: 'sm', title: 'Add the task.', command: 'study.home.addTask', args: ['commit', key] });
     ui.createButton(acts, { id: 'study.home.add.cancel', label: 'Cancel', icon: 'x', kind: 'ghost', size: 'sm', command: 'study.home.addTask', args: ['cancel', key] });
     const why = block(box, 'st-home__formwhy', { attrs: { role: 'alert' } });
     const onKey = (e) => {
@@ -299,15 +311,15 @@ function stTaskRows(ctx, o) {
       else if (e.key === 'Enter' && e.target === titleInput) { e.preventDefault(); void commit(); }
     };
     box.addEventListener('keydown', onKey);
-    form = { box, title, titleInput, paper, kind, minutes, why, planId: st.plan.id, date: st.shown, owned: [title, minutes, paper, kind, { dispose: () => box.removeEventListener('keydown', onKey) }] };
+    form = { box, title, titleInput, paper, kind, count, tag, repeat, minutes, why, nameOf: (id) => (st.papers.find((p) => p.id === Number(id)) || {}).name || '', planId: st.plan.id, date: st.shown, owned: [title, minutes, paper, kind, count, tag, repeat, { dispose: () => box.removeEventListener('keydown', onKey) }] };
     titleInput.focus();
     return true;
   };
   const commit = async () => {
     if (!form || form.busy) return false;
     // What is typed in the minutes counts, Enter pressed in the title or not.
-    const typed = form.minutes.input.value.trim();
-    const task = stHomeDraftTask({ title: form.title.value, kind: form.kind.value, paperId: form.paper.value, minutes: typed === '' ? form.minutes.value : typed });
+    const typedIn = (f) => { const typed = f.input.value.trim(); return typed === '' ? f.value : typed; };
+    const task = stHomeDraftTask({ title: form.title.value, kind: form.kind.value, paperId: form.paper.value, paperName: form.nameOf(form.paper.value), count: typedIn(form.count), tag: form.tag.value, minutes: typedIn(form.minutes) });
     if (!task) {
       form.why.textContent = 'A task needs a title.';
       form.titleInput.setAttribute('aria-invalid', 'true');
@@ -315,9 +327,10 @@ function stTaskRows(ctx, o) {
       return false;
     }
     form.busy = true;
-    const made = await stRecTaskAdd(form.planId, form.date, task).catch(() => null);
+    const repeats = !!form.repeat.value;
+    const made = await stHomeAddOn(form.planId, form.date, task, form.repeat.value).catch(() => null);
     if (ctx.disposed()) return false;
-    if (!made) { form.busy = false; form.why.textContent = 'The task could not be added.'; return false; }
+    if (!made) { form.busy = false; form.why.textContent = repeats ? 'No day from here on has hours for it.' : 'The task could not be added.'; return false; }
     closeForm(true);
     o.say(`${task.title} added.`);
     return true;
@@ -342,6 +355,7 @@ function stTaskRows(ctx, o) {
       { label: 'Move to…', icon: 'calendar', onSelect: () => run('study.home.moveTask', task.id) },
       { separator: true },
       { label: 'Remove', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveTask(task.id) },
+      ...(task.series ? [{ label: 'Remove This and Later Ones', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveSeries(task.id) }] : []),
     ];
     ui.showContextMenu(row.querySelector(`[data-st-key="more:${taskId}"]`) || row, items);
     return true;

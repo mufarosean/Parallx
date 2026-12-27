@@ -76,7 +76,8 @@
 //       logs time with a paper's PDF showing); Clark's guide's page reached
 //       is 2 (S6.5).
 //   S7  A problems task, "3 problems on Mack (1994)": Start opens the tool's
-//       work with the bar naming it (S7.1); one problem rated (Worksheets'
+//       work with the bar naming it (S7.1); the quiz completed (an open one takes no
+//       rating), one problem rated (Worksheets'
 //       "Rate this problem", Easy) and the bar counts it, "1 of 3" or "1
 //       done" (S7.2); Stop (a control beginning "Stop") ends it: the bar
 //       goes and the task is not ticked (S7.3).
@@ -932,7 +933,15 @@ async function main() {
       const b0 = must(await bar(S, W.probs), 'the bar');
       const DONE1 = /\b1 of 3\b|\b1 (?:problems? )?(?:done|rated|worked)\b/i;
       must(!DONE1.test(b0.text), `the bar not yet at one done (it says ${b0.text.slice(0, 120)})`);
-      const e = must(await S.sb('rateEasy'), 'Easy in "Rate this problem"');
+      // A quiz still open takes no rating (Worksheets' exam conditions): Complete Quiz on its summary first, then rate.
+      const vis = (css) => S.page.locator(css).locator('visible=true').first();
+      for (let i = 0; i < 3; i++) { await vis('[data-px-id="worksheet.run.next"]').click(); await sleep(700); }
+      await vis('button:has-text("Complete Quiz")').click(); await sleep(700);
+      const sure = S.page.locator('.parallx-modal-btn--primary, .parallx-modal-btn--danger, .parallx-notification-action-btn--primary').locator('visible=true').first();
+      if (await sure.isVisible().catch(() => false)) await sure.click();
+      await sleep(900);
+      await vis('.ws-list__time').click();
+      const e = must(await until(() => S.sb('rateEasy'), 6000, 200), 'Easy in "Rate this problem"');
       await S.page.mouse.click(e.x, e.y);
       const b1 = await until(async () => { const x = await bar(S, W.probs); return x && DONE1.test(x.text) ? x : null; }, 6000, 200);
       return [!!b1, (b1 || (await bar(S, W.probs)))?.text?.slice(0, 200) || 'no bar'];

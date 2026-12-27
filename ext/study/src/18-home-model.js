@@ -239,19 +239,25 @@ function stHomeSoFar(soFar, tools = []) {
 }
 
 /** What a kind of task is called where he picks one. */
-const ST_HOME_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Mixed problems', hard: 'Hard problems', cards: 'Cards', quiz: 'Quiz', exam: 'Practice exam', other: 'Other' };
+const ST_HOME_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Mixed problems', hard: 'Hard problems', new: 'New problems', starred: 'Starred problems', due: 'Problems due again', cards: 'Cards', quiz: 'Quiz', exam: 'Practice exam', other: 'Other' };
 
 /**
  * Add Task's form as a task for the record, or null when it has no title: {
- * title, kind, paperId, minutes }. A kind not known is 'other'; minutes not a
- * number, or below none, are none.
+ * title, kind, paperId, minutes, count, tag }. A kind not known is 'other';
+ * minutes not a number, or below none, are none. A task whose problems a tool
+ * chooses needs no title: its count, tag and paper (`paperName`) say it, and
+ * its minutes come from its count until he gives them.
  */
 function stHomeDraftTask(draft) {
   const d = draft || {};
-  const title = String(d.title || '').replace(/\s+/g, ' ').trim();
+  const kind = ST_TASK_KINDS.includes(String(d.kind)) ? String(d.kind) : 'other';
+  const pick = stIsPick(kind);
+  const count = pick ? Math.max(0, Math.floor(Number(d.count) || 0)) : 0;
+  const tag = pick ? String(d.tag || '').replace(/[\s,]+/g, ' ').trim().replace(/^#/, '') : '';
+  const title = String(d.title || '').replace(/\s+/g, ' ').trim() || stPickWords(kind, { count, tag, paper: String(d.paperName || '') });
   if (!title) return null;
   const minutes = Number(d.minutes);
-  return { title, kind: ST_TASK_KINDS.includes(String(d.kind)) ? String(d.kind) : 'other', paperId: Number(d.paperId) || 0, minutes: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : 0 };
+  return { title, kind, paperId: Number(d.paperId) || 0, minutes: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : stPickMinutes(kind, count), ...(pick ? { count, tag } : {}) };
 }
 
 /**

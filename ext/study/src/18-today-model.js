@@ -45,6 +45,7 @@ function stTodayTaskId(task) {
   const t = String(task || '').trim();
   const target = stTodayTarget(t);
   if (target && target.unit) return `${target.kind}|${target.unit}`;
+  if (target && stIsPick(target.kind)) return target.kind;
   if (/^\d+ mixed problems?$|^Problems, mixed$/.test(t)) return 'mixed';
   if (/^\d+ hard problems?$|^The hard ones$/.test(t)) return 'hard';
   return t;
@@ -74,6 +75,8 @@ function stTodaySize(task) {
   if (/, (?:p\.|problem) \d+$/.test(t)) return 1;
   m = /^(\d+) (?:mixed|hard) problems?$/.exec(t);
   if (m) return Math.max(1, Number(m[1]));
+  const pick = stPickOfWords(t);
+  if (pick && pick.count) return pick.count;
   return 0;
 }
 
@@ -121,5 +124,6 @@ function stTodayTarget(task) {
   if (t === 'The hard ones') return at('hard', '');
   m = /^Coverage quiz (\d+) of (\d+)$/.exec(t);
   if (m) return at('quiz', '', { index: Number(m[1]), of: Number(m[2]) });
-  return null;
+  const pick = stPickOfWords(t);
+  return pick ? at(pick.kind, pick.unit, { count: pick.count, ...(pick.tag ? { tag: pick.tag } : {}) }) : null;
 }

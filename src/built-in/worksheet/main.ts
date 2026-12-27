@@ -41,7 +41,7 @@ import { SHEET_FILE_EXTENSION, sheetFilePathOf } from './sheetFile.js';
 import { bringSheetForward, createSheetFilePane, exportOpenSheetFile, settleSheetFiles } from './panes/sheetFilePane.js';
 import { ASK_COMMAND, FORMAT_COMMAND, MENU_COMMAND, RESET_COMMAND, askAboutSelection, formatCells, resetSheet, showSheetMenu } from './panes/sheetToolbar.js';
 import { newCoverageQuizzes } from './coverageSeries.js';
-import { editAsSheet, newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn, startQuizWith } from './actions.js';
+import { editAsSheet, newSheet, sheetFileIconHtml, importPlanFromPath, openBuilderWith, openPastQuiz, openWorksheet, pickAndImportPlan, refreshFlashcardsOn, makeQuiz } from './actions.js'; import { heldForWork, quizOfWork } from './workPicks.js';
 import { RANGE_CHOOSE_COMMAND, RANGE_OPEN_COMMAND, chooseForDrawnRange, openDrawnRange, sheetRangeBlock } from './sheetRangeBlock.js';
 import { sheetRangeData, showSelectedCellsInPage } from './actions.js';
 import { sheetValueInline } from './sheetValueInline.js';
@@ -276,7 +276,7 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
     onDidChange: (listener) => onWorksheetDataChanged(listener),
     openQuiz: (ids, name) => openBuilderWith({ ids, name }),
     // A plan's task (Study's Today, through openWork): its problems started as a quiz, or a coverage quiz reopened.
-    startQuiz: (ids, name, paper) => startQuizWith(ids, 0, name, paper ?? ''),
+    startQuiz: (ids, name, paper, more) => makeQuiz(ids, 0, name, paper ?? '', more?.minutes ?? 0, more?.key), quizOfWork, heldForWork,
     listQuizzes: () => listQuizSessions(500),
     openSavedQuiz: (id) => void openPastQuiz(id),
     makeSeries: (count) => void newCoverageQuizzes(count),

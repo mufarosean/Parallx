@@ -4908,7 +4908,7 @@ function stPlanTaskLists(rules, days, { units = [], exams = [], fixed = new Map(
 // stRecPlan gives it. A task is a row of st_tasks as stRecTasks gives it.
 
 /** The kinds a task can be. */
-const ST_TASK_KINDS = ['read', 'notes', 'problems', 'mixed', 'hard', 'cards', 'quiz', 'exam', 'other'];
+const ST_TASK_KINDS = ['read', 'notes', 'problems', 'mixed', 'hard', 'new', 'starred', 'due', 'cards', 'quiz', 'exam', 'other'];
 
 /** The Monday of a date's week (weeks run Monday to Sunday). */
 const stDayMonday = (iso) => stPlanAddDays(iso, -stPlanWeekdayIndex(iso));
@@ -5144,6 +5144,7 @@ function stDayWordsOfId(id) {
   if (kind === 'exam' && name) return `Practice exam: ${name}`;
   if (s === 'mixed') return 'Problems, mixed';
   if (s === 'hard') return 'The hard ones';
+  if (stIsPick(s)) return stPickWords(s);
   return s;
 }
 
@@ -5408,19 +5409,25 @@ function stHomeSoFar(soFar, tools = []) {
 }
 
 /** What a kind of task is called where he picks one. */
-const ST_HOME_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Mixed problems', hard: 'Hard problems', cards: 'Cards', quiz: 'Quiz', exam: 'Practice exam', other: 'Other' };
+const ST_HOME_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Mixed problems', hard: 'Hard problems', new: 'New problems', starred: 'Starred problems', due: 'Problems due again', cards: 'Cards', quiz: 'Quiz', exam: 'Practice exam', other: 'Other' };
 
 /**
  * Add Task's form as a task for the record, or null when it has no title: {
- * title, kind, paperId, minutes }. A kind not known is 'other'; minutes not a
- * number, or below none, are none.
+ * title, kind, paperId, minutes, count, tag }. A kind not known is 'other';
+ * minutes not a number, or below none, are none. A task whose problems a tool
+ * chooses needs no title: its count, tag and paper (`paperName`) say it, and
+ * its minutes come from its count until he gives them.
  */
 function stHomeDraftTask(draft) {
   const d = draft || {};
-  const title = String(d.title || '').replace(/\s+/g, ' ').trim();
+  const kind = ST_TASK_KINDS.includes(String(d.kind)) ? String(d.kind) : 'other';
+  const pick = stIsPick(kind);
+  const count = pick ? Math.max(0, Math.floor(Number(d.count) || 0)) : 0;
+  const tag = pick ? String(d.tag || '').replace(/[\s,]+/g, ' ').trim().replace(/^#/, '') : '';
+  const title = String(d.title || '').replace(/\s+/g, ' ').trim() || stPickWords(kind, { count, tag, paper: String(d.paperName || '') });
   if (!title) return null;
   const minutes = Number(d.minutes);
-  return { title, kind: ST_TASK_KINDS.includes(String(d.kind)) ? String(d.kind) : 'other', paperId: Number(d.paperId) || 0, minutes: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : 0 };
+  return { title, kind, paperId: Number(d.paperId) || 0, minutes: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes) : stPickMinutes(kind, count), ...(pick ? { count, tag } : {}) };
 }
 
 /**
@@ -5707,7 +5714,7 @@ function stBarClockWords(seconds) {
 }
 
 /** The kinds of task whose work is counted in items, and what an item is called. */
-const ST_BAR_ITEMS = { problems: 'problems', mixed: 'problems', hard: 'problems', cards: 'cards' };
+const ST_BAR_ITEMS = { problems: 'problems', mixed: 'problems', hard: 'problems', new: 'problems', starred: 'problems', due: 'problems', cards: 'cards' };
 
 /**
  * Is a Read task finished by the page in front: its last page (`task.to`)
@@ -5832,6 +5839,7 @@ function stTodayTaskId(task) {
   const t = String(task || '').trim();
   const target = stTodayTarget(t);
   if (target && target.unit) return `${target.kind}|${target.unit}`;
+  if (target && stIsPick(target.kind)) return target.kind;
   if (/^\d+ mixed problems?$|^Problems, mixed$/.test(t)) return 'mixed';
   if (/^\d+ hard problems?$|^The hard ones$/.test(t)) return 'hard';
   return t;
@@ -5861,6 +5869,8 @@ function stTodaySize(task) {
   if (/, (?:p\.|problem) \d+$/.test(t)) return 1;
   m = /^(\d+) (?:mixed|hard) problems?$/.exec(t);
   if (m) return Math.max(1, Number(m[1]));
+  const pick = stPickOfWords(t);
+  if (pick && pick.count) return pick.count;
   return 0;
 }
 
@@ -5908,7 +5918,8 @@ function stTodayTarget(task) {
   if (t === 'The hard ones') return at('hard', '');
   m = /^Coverage quiz (\d+) of (\d+)$/.exec(t);
   if (m) return at('quiz', '', { index: Number(m[1]), of: Number(m[2]) });
-  return null;
+  const pick = stPickOfWords(t);
+  return pick ? at(pick.kind, pick.unit, { count: pick.count, ...(pick.tag ? { tag: pick.tag } : {}) }) : null;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -6067,6 +6078,74 @@ function stCalStudyEntries(plans, tasksByPlan, papers) {
     const names = [...d.papers].map((id) => paperOf.get(id)).sort((a, b) => (Number(a.ord) || 0) - (Number(b.ord) || 0) || a.id - b.id).map((p) => p.name);
     return { sourceId: date, title: `Study: ${(names.length ? names : d.plans).join(', ')}`, startAt: stCalMs(date), endAt: stCalMs(date, 23, 59), allDay: true, description: d.tasks.filter(Boolean).join('\n') };
   });
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION 19b: PROBLEMS A TOOL CHOOSES — new, starred, due again (pure)
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// Three kinds of task name problems by what they are to him, not by paper and
+// number: never worked, starred, or due again. Which those are only the tool
+// that holds them knows, so the task says how many and the tool chooses when
+// it is started (`pick` in the progress seam). Such a task can stand on many
+// days at once: a steady count of new problems across the plan, or a starred
+// set gone over every day, which shrinks as he takes stars off.
+
+/** The words of each: with a count, one, and with none. */
+const ST_PICKS = {
+  new: { many: 'new problems', one: 'new problem', all: 'New problems', minutes: 15 },
+  starred: { many: 'starred problems', one: 'starred problem', all: 'Every starred problem', minutes: 10 },
+  due: { many: 'problems due again', one: 'problem due again', all: 'Problems due again', minutes: 10 },
+};
+
+/** Is this kind of task one whose problems a tool chooses? */
+const stIsPick = (kind) => Object.prototype.hasOwnProperty.call(ST_PICKS, String(kind));
+
+/** A task's words: "12 new problems", "Every starred problem, Mack (1994)", "8 starred problems tagged final". */
+function stPickWords(kind, { count = 0, paper = '', tag = '' } = {}) {
+  const p = ST_PICKS[kind];
+  if (!p) return '';
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  const t = String(tag || '').trim();
+  return `${n ? `${n} ${n === 1 ? p.one : p.many}` : p.all}${t ? ` tagged ${t}` : ''}${paper ? `, ${paper}` : ''}`;
+}
+
+/** What such words mean ({ kind, count, unit, tag }), or null: the way back from stPickWords. */
+function stPickOfWords(words) {
+  const s = String(words ?? '').trim();
+  for (const [kind, p] of Object.entries(ST_PICKS)) {
+    const m = new RegExp(`^(?:(\\d+) (?:${p.many}|${p.one})|${p.all})(?: tagged ([^,]+))?(?:, (.+))?$`).exec(s);
+    if (m) return { kind, count: Number(m[1]) || 0, tag: (m[2] || '').trim(), unit: m[3] || '' };
+  }
+  return null;
+}
+
+/** The minutes such a task takes to begin with, by its count; 0 with no count: nothing is guessed. */
+const stPickMinutes = (kind, count) => (ST_PICKS[kind] ? ST_PICKS[kind].minutes * Math.max(0, Math.floor(Number(count) || 0)) : 0);
+
+/** How far a task can repeat: a week, its phase, to the exam. */
+const ST_REPEATS = ['week', 'phase', 'exam'];
+
+/** How far a task repeats, as he picks it: its value and words. `phase` only while the day is in one. */
+function stRepeatChoices(plan, date) {
+  return [
+    { value: '', label: 'This day only' },
+    { value: 'week', label: 'Each study day for a week' },
+    ...(plan && stDayPhaseOn(plan.phases, date) ? [{ value: 'phase', label: 'Each study day of this phase' }] : []),
+    { value: 'exam', label: 'Each study day to the exam' },
+  ];
+}
+
+/** The days a repeated task stands on: the days from `date` that have hours, to a week on, the end of the phase or the day before the exam. */
+function stRepeatDays(plan, date, repeat) {
+  if (!ST_REPEATS.includes(repeat)) return [date];
+  if (!plan || !plan.exam || !stPlanDateOf(date)) return [];
+  const last = stPlanAddDays(plan.exam, -1);
+  const phase = repeat === 'phase' ? stDayPhaseOn(plan.phases, date) : null;
+  const to = repeat === 'week' ? stPlanAddDays(date, 6) : repeat === 'phase' ? (phase ? phase.end : date) : last;
+  const out = [];
+  for (let d = date; d <= to && d <= last && out.length < 400; d = stPlanAddDays(d, 1)) if (!stDayEffective(plan, d).off) out.push(d);
+  return out;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -8417,6 +8496,44 @@ async function stAttachQuestionsTo(subjectId, id, names) {
   return { title: String(info.title || 'The database'), n, read: ST_SUBJECT_ROLES.filter((r) => mapping[r]).map((r) => `${ST_SUBJECT_ROLE_LABELS[r].toLowerCase()} from ${mapping[r].name}`) };
 }
 
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION 21c: THE RECORD OF A TASK ON MANY DAYS — added together, taken away
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// A task he puts on every study day is one row a day, each ticked, timed and
+// moved as any other, and all of them carry the same series, so the rest of
+// them can be taken away at once. They are his (pinned): Replan leaves them.
+
+let _stSeriesSeq = 0;
+
+/** One task on each of `dates`, as stRecTaskAdd makes it, all of one series and written together. Returns the series, '' when nothing was made. */
+async function stRecTaskAddSeries(planId, dates, task) {
+  if (!Number(planId) || !dates.length || !String((task && task.title) || '').trim()) return '';
+  const series = `${stNow()}-${(_stSeriesSeq += 1)}`;
+  await db.runAll(dates.map((date) => stRecTaskInsert(planId, date, { ...task, series }, 'user')));
+  stRecordChanged('tasks');
+  return series;
+}
+
+/** The tasks of a task's series from its day on that are not ticked, itself among them. */
+async function stRecSeriesFrom(task) {
+  if (!task || !task.series) return [];
+  return (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND series = ? AND date >= ? AND done_at = 0 ORDER BY date, ord, id', [task.planId, task.series, task.date])).map(stRecTaskOf);
+}
+
+/** Take away tasks not ticked, all together. Returns what stRecTasksPutBack needs to put them back. */
+async function stRecTasksTake(tasks) {
+  const kept = [];
+  for (const t of tasks) { const k = await stRecTaskKeep(t.id); if (k) kept.push(k); }
+  if (kept.length) await db.runAll(kept.map((k) => ({ sql: 'DELETE FROM st_tasks WHERE id = ? AND done_at = 0', params: [k.task.id] })));
+  stRecordChanged('tasks');
+  return kept;
+}
+
+async function stRecTasksPutBack(kept) {
+  for (const k of kept) await stRecTaskRestore(k);
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 21: THE RECORD — Study's own tables for papers, plans, days and tasks
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -8769,7 +8886,7 @@ function stRecTaskOf(r) {
     from: stRecNum(r.target_from), to: stRecNum(r.target_to), count: stRecNum(r.target_count),
     minutesPlanned: stRecNum(r.minutes_planned), minutesDone: r.minutes_done === null || r.minutes_done === undefined ? null : stRecNum(r.minutes_done),
     doneAt: stRecNum(r.done_at), doneOn: r.done_on || '', ord: stRecNum(r.ord), placedBy: r.placed_by || 'study', pinned: !!r.pinned,
-    carriedFrom: r.carried_from || '', phaseId: stRecNum(r.phase_id), legacyKey: r.legacy_key || '',
+    carriedFrom: r.carried_from || '', phaseId: stRecNum(r.phase_id), legacyKey: r.legacy_key || '', tag: r.target_tag || '', series: r.series || '',
   };
 }
 
@@ -8796,20 +8913,26 @@ async function stRecCarried(planId, today) {
 
 const stRecKind = (kind) => (ST_TASK_KINDS.includes(String(kind)) ? String(kind) : 'other');
 
+/** The statement that puts a task last in a day (stRecTaskAdd, and a task put on many days at once). */
+function stRecTaskInsert(planId, date, task, by) {
+  const mine = by !== 'study';
+  return {
+    sql: 'INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, target_tag, series, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_tasks WHERE plan_id = ? AND date = ?), ?, ?, ?, ?, ?, ?)',
+    params: [Number(planId), date, Number(task.paperId) || 0, stRecKind(task.kind), String(task.title).trim(), Math.floor(stRecNum(task.from)), Math.floor(stRecNum(task.to)), Math.floor(stRecNum(task.count)), stRecMinutes(task.minutes), Number(planId), date, mine ? 'user' : 'study', mine ? 1 : 0, Number(task.phaseId) || 0, String(task.tag || '').trim(), String(task.series || ''), stNow()],
+  };
+}
+
 /**
  * Add Task: a task he names on a day, last in it. `task` is { title, kind,
- * paperId, minutes, from, to, count }. His, so placed_by 'user' and pinned
+ * paperId, minutes, from, to, count, tag }. His, so placed_by 'user' and pinned
  * (`by: 'study'` is for the plan placing work: not pinned). Returns the task.
  */
 async function stRecTaskAdd(planId, date, task = {}, { by = 'user' } = {}) {
   const id = Number(planId) || 0;
   const title = String(task.title || '').trim();
   if (!id || !stPlanDateOf(date) || !title) return null;
-  const mine = by !== 'study';
-  const res = await db.run(
-    'INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_tasks WHERE plan_id = ? AND date = ?), ?, ?, ?, ?)',
-    [id, date, Number(task.paperId) || 0, stRecKind(task.kind), title, Math.floor(stRecNum(task.from)), Math.floor(stRecNum(task.to)), Math.floor(stRecNum(task.count)), stRecMinutes(task.minutes), id, date, mine ? 'user' : 'study', mine ? 1 : 0, Number(task.phaseId) || 0, stNow()],
-  );
+  const row = stRecTaskInsert(id, date, { ...task, title }, by);
+  const res = await db.run(row.sql, row.params);
   stRecordChanged('tasks');
   return stRecTask(res.lastInsertRowid);
 }
@@ -8843,7 +8966,7 @@ async function stRecSubjectOfPlan(planId) {
 }
 
 /** What a task's work is called in the work log. */
-const ST_REC_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Problems', hard: 'Problems', cards: 'Cards', exam: 'Practice Exam', quiz: 'Quiz', other: 'Tasks' };
+const ST_REC_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Problems', hard: 'Problems', new: 'Problems', starred: 'Problems', due: 'Problems', cards: 'Cards', exam: 'Practice Exam', quiz: 'Quiz', other: 'Tasks' };
 
 /**
  * A ticked task's row in the work log, made to say what the task says now:
@@ -10071,7 +10194,8 @@ function stProgressRead(id, token) {
       // The sets counted together are counted again with the groups, so a bar never shows new groups beside old sums.
       const keys = [...entry.counted.keys()].filter((key) => key.split('\u0000').every((k) => groups.some((g) => g.group === k)));
       const counted = new Map(await Promise.all(keys.map(async (key) => [key, await stProgressAskCount(entry.provider, key)])));
-      if (current()) { entry.groups = groups; entry.counted = counted; bus.emit('progress'); }
+      const exams = await stProgressExamsOf(entry.provider);
+      if (current()) { entry.groups = groups; entry.exams = exams; entry.counted = counted; bus.emit('progress'); }
     })
     .catch((err) => {
       if (!current()) return;
@@ -10147,7 +10271,7 @@ function stProgressSync(context, token) {
     let done = false;
     const sub = { dispose() { if (done) return; done = true; try { if (raw && typeof raw.dispose === 'function') raw.dispose(); else if (typeof raw === 'function') raw(); } catch { /* the provider's own */ } } };
     context.subscriptions.push(sub);
-    _stProgressProviders.set(id, { provider, groups: null, counted: new Map(), asking: new Set(), failed: false, sub, seq: 0, timer: 0 });
+    _stProgressProviders.set(id, { provider, groups: null, exams: [], counted: new Map(), asking: new Set(), failed: false, sub, seq: 0, timer: 0 });
     changed = true;
     if (_stProgressWanted) stProgressRead(id, token);
   }
@@ -10185,7 +10309,13 @@ function stProgressListed() {
   try { return registry && typeof registry.list === 'function' ? (registry.list() || []).filter((p) => p && typeof p === 'object') : []; } catch { return []; }
 }
 
-/** A provider says it holds this kind of planned work ('problems', 'cards', 'quiz'). */
+/** The names of the practice exams a tool holds, as it says them; none when it holds none or cannot say. */
+async function stProgressExamsOf(provider) {
+  if (!stProgressHolds(provider, 'exam') || typeof provider.exams !== 'function') return [];
+  try { return ((await provider.exams()) || []).map((x) => String(x || '').trim()).filter(Boolean); } catch { return []; }
+}
+
+/** A provider says it holds this kind of planned work ('problems', 'cards', 'quiz', 'exam'). */
 function stProgressHolds(provider, kind) {
   return !!provider && Array.isArray(provider.workKinds) && provider.workKinds.includes(kind);
 }
@@ -14455,7 +14585,10 @@ function injectStyles() {
 .st-home__none, .st-home__emptywords { color: var(--px-text-muted); }
 .st-home__form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); padding: var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
 .st-home__formtitle { flex: 1 1 14rem; min-width: 10rem; }
-.st-home__formacts { display: flex; gap: var(--px-space-2); }
+.st-home__form .ui-input-box-input { height: var(--px-control-h); box-sizing: border-box; padding-block: 0; }
+.st-home__form .ui-input-box-validation { display: none; } /* what is wrong is said in the form's own line */
+.st-home__formpick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); }
+.st-home__formpick[hidden] { display: none; }
 .st-home__formwhy { flex-basis: 100%; font-size: var(--px-text-sm); color: var(--px-danger); }
 .st-home__formwhy:empty { display: none; }
 .st-home__carried { display: grid; gap: var(--px-space-2); }
@@ -18055,19 +18188,36 @@ function stHomeCanOpen(task, has) {
   switch (task && task.kind) {
     case 'read': return !!has.guide;
     case 'notes': return !!has.notes;
-    case 'problems': case 'cards': case 'mixed': case 'hard': case 'quiz': return !!has.tool;
+    case 'problems': case 'cards': case 'mixed': case 'hard': case 'new': case 'starred': case 'due': case 'quiz': return !!has.tool;
     case 'exam': return !!has.exam;
     default: return false;
   }
 }
 
-/** The papers a task's work in a tool is of, as the tools' groups are matched ([{ name, also }]): its own paper (by id, else the one its words name), every paper of the subject for mixed and hard problems. */
+/** The papers a task's work in a tool is of, as the tools' groups are matched ([{ name, also }]): its own paper (by id, else the one its words name), every paper of the subject for mixed and hard problems, and for the ones a tool chooses when the task names no paper. */
 function stHomeUnitsOf(task, papers) {
-  const live = (papers || []).filter((p) => !p.removed);
-  if (task.kind === 'mixed' || task.kind === 'hard') return live.map((p) => ({ id: p.id, subjectId: p.subjectId, name: p.name, also: p.alsoCalled }));
+  if (task.kind === 'mixed' || task.kind === 'hard' || (stIsPick(task.kind) && !Number(task.paperId))) return stLiveUnits(papers);
   const named = stTodayTarget(task.title);
   const paper = (papers || []).find((p) => p.id === Number(task.paperId)) || (named && named.unit ? (papers || []).find((p) => stSubjectSameName(p.name, named.unit)) : null) || null;
   return paper ? [{ id: paper.id, subjectId: paper.subjectId, name: paper.name, also: paper.alsoCalled }] : [];
+}
+
+/** The practice exam a task names. */
+function stExamNameOf(task) {
+  const named = stTodayTarget(task.title);
+  return named && named.kind === 'exam' ? named.unit : String(task.title || '');
+}
+
+/** Papers as the tools' groups are matched, the removed ones left out. */
+const stLiveUnits = (papers) => (papers || []).filter((p) => !p.removed).map((p) => ({ id: p.id, subjectId: p.subjectId, name: p.name, also: p.alsoCalled }));
+
+/** Does a tool ([{ provider, groups }]'s entry) hold problems for these papers: so its practice exams are this subject's too, not another's. */
+const stToolIsOfSubject = (entry, units) => stWorkHolders('problems', units, [entry]).length > 0;
+
+/** The tool that holds a practice exam of this name for the subject of these papers, or null. */
+function stExamHolder(name, papers, providers = [..._stProgressProviders.values()]) {
+  const units = stLiveUnits(papers);
+  return providers.find((e) => (e.exams || []).some((x) => stSubjectSameName(x, name)) && stToolIsOfSubject(e, units)) || null;
 }
 
 /** What stHomeCanOpen asks of a task, from the day's data: `tool` only when a tool holds work of the task's kind for its paper and can open it. */
@@ -18078,8 +18228,8 @@ function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
   return {
     guide: files.some((f) => f.kind === 'guide' && f.path),
     notes: !!(paper && paper.notesPageId) || files.some((f) => f.kind === 'notes' && f.pageId),
-    tool: !!what && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
-    exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path),
+    tool: !!what && what !== 'exam' && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
+    exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path) || (task.kind === 'exam' && !!stExamHolder(stExamNameOf(task), data.papers, providers)),
   };
 }
 
@@ -18092,6 +18242,8 @@ async function stHomeOpenTaskNow(task) {
   const named = stTodayTarget(task.title);
   let paper = task.paperId ? await stRecPaper(task.paperId) : null;
   if (!paper && named && named.unit) paper = await stRecPaperByName(plan.subjectId, named.unit);
+  // The task's own name for its work: a tool that keeps what it opened for it opens the same again.
+  const key = `study:task:${task.id}`;
   switch (task.kind) {
     case 'read': {
       if (!paper) return false;
@@ -18100,13 +18252,18 @@ async function stHomeOpenTaskNow(task) {
     }
     case 'notes': return paper ? stPaperOpen(paper.id, 'notes') : false;
     case 'exam': {
-      const want = named && named.kind === 'exam' ? named.unit : task.title;
+      // A tool that holds the exam opens it as a sitting with the task's minutes on its clock; else the exam's file.
+      const want = stExamNameOf(task);
+      const holder = stExamHolder(want, await stRecPapers(plan.subjectId));
+      if (holder && (await holder.provider.openWork({ what: 'exam', title: want, minutes: task.minutesPlanned, key }).catch(() => false)) === true) return true;
       const exams = (await stRecPaperFiles(plan.subjectId, 0)).filter((f) => f.kind === 'exam' && f.path);
       return stPaperOpenFile(exams.find((f) => stSubjectSameName(stUnitStem(f.label), want)) || (exams.length === 1 ? exams[0] : null));
     }
     case 'quiz': return stWorkOpen('quiz', [], { index: task.from, of: task.to, title: task.title });
-    case 'problems': case 'cards': case 'mixed': case 'hard': {
-      const range = { title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}), ...(task.kind === 'hard' ? { state: 'poor' } : {}) };
+    case 'problems': case 'cards': case 'mixed': case 'hard': case 'new': case 'starred': case 'due': {
+      // The problems a tool chooses are a quiz a day of one name: the day tells them apart.
+      const pick = stIsPick(task.kind) ? { pick: task.kind, title: `${task.title}, ${stHomeDate(task.date)}`, ...(task.tag ? { tag: task.tag } : {}) } : {};
+      const range = { key, title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}), ...(task.kind === 'hard' ? { state: 'poor' } : {}), ...pick };
       return stWorkOpen(ST_WORK_OF_KIND[task.kind], stHomeUnitsOf(task, await stRecPapers(plan.subjectId, { removed: true })), range);
     }
     default: return false;
@@ -18162,13 +18319,34 @@ async function stHomeRemoveTask(taskId) {
   return true;
 }
 
+/** Put a task on a day, or on each study day `repeat` reaches from it, with Undo for the many. Resolves the task's id, how many days it went on, or null. */
+async function stHomeAddOn(planId, date, task, repeat = '') {
+  if (!repeat) { const made = await stRecTaskAdd(planId, date, task); return made ? made.id : null; }
+  const days = stRepeatDays(await stRecPlan(planId), date, repeat);
+  const series = await stRecTaskAddSeries(planId, days, task);
+  if (!series) return null;
+  _api.ui.showUndoToast({ message: `Added to ${days.length} study ${days.length === 1 ? 'day' : 'days'}`, undo: async () => { await stRecTasksTake(await stRecSeriesFrom({ planId, series, date })); stSay(`${task.title} taken off again.`); } });
+  return days.length;
+}
+
+/** Remove a task and the rest of its series from its day on; the ones ticked stay. Undo puts them back. */
+async function stHomeRemoveSeries(taskId) {
+  const task = await stRecTask(taskId);
+  const kept = await stRecTasksTake(await stRecSeriesFrom(task));
+  if (!kept.length) return false;
+  stSay(`${task.title} removed from ${kept.length} ${kept.length === 1 ? 'day' : 'days'}.`);
+  _api.ui.showUndoToast({ message: `Removed from ${kept.length} ${kept.length === 1 ? 'day' : 'days'}`, undo: async () => { await stRecTasksPutBack(kept); stSay(`${task.title} put back.`); } });
+  return true;
+}
+
 /**
  * Add Task. With nothing given: the form opens on the day shown, in the pane
  * the command is for (`key`: the list a button belongs to; without one, the
  * pane with the focus, and Home is opened when no list is on screen).
  * 'commit' and 'cancel' are the form's own buttons. A task given ({ title,
- * kind, paperId, minutes, date, planId }) is added without the form, to the
- * day named (today when none is).
+ * kind, paperId, minutes, count, tag, date, repeat, planId }) is added without
+ * the form, to the day named (today when none is), or from it to each study
+ * day `repeat` reaches ('week', 'phase', 'exam').
  */
 async function stHomeAddTask(arg, key) {
   if (arg === 'commit' || arg === 'cancel') { const v = stTaskView(key); return v ? v[arg]() : false; }
@@ -18178,8 +18356,7 @@ async function stHomeAddTask(arg, key) {
     const at = stTaskView();
     const planId = Number(arg.planId) || (at ? at.planId() : 0) || ((await stRecPlans()).find((p) => p.exam >= today) || {}).id || 0;
     if (!task || !planId) return null;
-    const made = await stRecTaskAdd(planId, stPlanDateOf(arg.date) || today, task);
-    return made ? made.id : null;
+    return stHomeAddOn(planId, stPlanDateOf(arg.date) || today, task, ST_REPEATS.includes(arg.repeat) ? arg.repeat : '');
   }
   if (!stTaskView(key)) await stOpenHome();
   for (let i = 0; i < 40 && !(stTaskView(key) && stTaskView(key).ready()); i++) await new Promise((r) => setTimeout(r, 50));
@@ -18736,21 +18913,21 @@ async function stPaperOpenFile(file, page = 0) {
 }
 
 /** The kind of planned work a task of each kind is, as the progress seam names it. */
-const ST_WORK_OF_KIND = { problems: 'problems', mixed: 'problems', hard: 'problems', cards: 'cards', quiz: 'quiz' };
+const ST_WORK_OF_KIND = { problems: 'problems', mixed: 'problems', hard: 'problems', new: 'problems', starred: 'problems', due: 'problems', cards: 'cards', quiz: 'quiz', exam: 'exam' };
 
 /**
  * The tools that hold a kind of planned work ('problems', 'cards', 'quiz')
  * for these papers ([{ name, also }]): [{ id, provider, groups: [the
  * provider's keys] }]. A tool is one only when it says it holds that kind
  * (its provider's workKinds) and reports items in a group that is one of the
- * papers'; a quiz is a series of the tool's own, of no paper. `providers`
+ * papers'; a quiz of a series and a practice exam are the tool's own, of no paper. `providers`
  * are the tools' reports ([{ provider, groups }]).
  */
 function stWorkHolders(what, units, providers) {
   const out = [];
   for (const { provider, groups } of providers || []) {
     if (!provider || !Array.isArray(provider.workKinds) || !provider.workKinds.includes(what)) continue;
-    if (what === 'quiz') { out.push({ id: String(provider.id), provider, groups: [] }); continue; }
+    if (what === 'quiz' || what === 'exam') { out.push({ id: String(provider.id), provider, groups: [] }); continue; }
     // Each paper's groups as its doors have them: its name's, and those tied to it (a unit with an id).
     const keys = [...new Set((units || []).flatMap((u) => stPaperGroupKeys({ id: u.id, subjectId: u.subjectId, name: u.name, alsoCalled: u.also }, groups || [], provider.id)))];
     if (keys.length) out.push({ id: String(provider.id), provider, groups: keys });
@@ -18759,7 +18936,7 @@ function stWorkHolders(what, units, providers) {
 }
 
 /** Can one of these holders open the work: by openWork, or (not a quiz) by showing its groups. */
-const stWorkCanOpen = (what, holders) => holders.some((h) => typeof h.provider.openWork === 'function' || (what !== 'quiz' && typeof h.provider.open === 'function'));
+const stWorkCanOpen = (what, holders) => holders.some((h) => typeof h.provider.openWork === 'function' || (what !== 'quiz' && what !== 'exam' && typeof h.provider.open === 'function'));
 
 /**
  * Open planned work of a kind on these papers in the tool that holds it:
@@ -18777,7 +18954,7 @@ async function stWorkOpen(what, units, more = {}, providers = [..._stProgressPro
         if ((await provider.openWork({ what, ...(groups.length ? { groups } : {}), ...more })) === true) return true;
         continue;
       }
-      if (what !== 'quiz' && typeof provider.open === 'function' && (await provider.open(groups, more.state || 'rest')) !== false) return true;
+      if (what !== 'quiz' && what !== 'exam' && typeof provider.open === 'function' && (await provider.open(groups, more.state || 'rest')) !== false) return true;
     } catch (err) { console.warn('[Study] a tool could not open the work:', err && err.message); }
   }
   return false;
@@ -18794,7 +18971,7 @@ async function stPaperOpenTool(paper, providerId = '') {
     if (providerId && id !== String(providerId)) continue;
     const mine = [...new Set(stPaperGroups(paper, groups, id).map((g) => String(g.group ?? '')).filter(Boolean))];
     if (!mine.length) continue;
-    const what = (Array.isArray(provider.workKinds) ? provider.workKinds : []).find((k) => k !== 'quiz') || '';
+    const what = (Array.isArray(provider.workKinds) ? provider.workKinds : []).find((k) => k !== 'quiz' && k !== 'exam') || '';
     try {
       if (typeof provider.openWork === 'function') {
         // The tool's own view of these items first; else what it saved for them and left open, carried on
@@ -19223,9 +19400,21 @@ function stTaskRows(ctx, o) {
     const eff = stDayEffective(st.plan, st.shown);
     const paper = ui.createDropdown(box, { id: 'study.home.add.paper', ariaLabel: 'Paper', selected: String(stHomePaperOfDay(eff, st.tasks) || 0), items: [{ value: '0', label: 'No paper' }, ...st.papers.filter((p) => !p.removed).map((p) => ({ value: String(p.id), label: p.name }))] });
     const kind = ui.createDropdown(box, { id: 'study.home.add.kind', ariaLabel: 'Kind of task', selected: 'other', items: ST_TASK_KINDS.map((k) => ({ value: k, label: ST_HOME_KIND_WORDS[k] || k })) });
+    // Problems a tool chooses: how many, and a tag they carry.
+    const picks = block(box, 'st-home__formpick');
+    const count = ui.createNumberField(picks, { id: 'study.home.add.count', label: 'How many', min: 0, max: 500, step: 1, unit: 'problems', onSubmit: () => void commit() });
+    const tag = ui.createInput(picks, { id: 'study.home.add.tag', label: 'Tag', placeholder: 'Any tag' });
     const minutes = ui.createNumberField(box, { id: 'study.home.add.minutes', label: 'Minutes', min: 0, max: 1440, step: 5, unit: 'min', onSubmit: () => void commit() });
-    const acts = block(box, 'st-home__formacts');
-    ui.createButton(acts, { id: 'study.home.add.commit', label: 'Add', icon: 'check', size: 'sm', title: 'Add the task to the day.', command: 'study.home.addTask', args: ['commit', key] });
+    const repeat = ui.createDropdown(box, { id: 'study.home.add.repeat', ariaLabel: 'Repeat', selected: '', items: stRepeatChoices(st.plan, st.shown) });
+    const onKind = () => {
+      const pick = stIsPick(kind.value);
+      picks.hidden = !pick;
+      titleInput.placeholder = pick ? stPickWords(kind.value) : 'What to do';
+    };
+    kind.onDidChange(onKind);
+    onKind();
+    const acts = block(box, 'st-home__formacts px-btn-row');
+    ui.createButton(acts, { id: 'study.home.add.commit', label: 'Add', icon: 'check', size: 'sm', title: 'Add the task.', command: 'study.home.addTask', args: ['commit', key] });
     ui.createButton(acts, { id: 'study.home.add.cancel', label: 'Cancel', icon: 'x', kind: 'ghost', size: 'sm', command: 'study.home.addTask', args: ['cancel', key] });
     const why = block(box, 'st-home__formwhy', { attrs: { role: 'alert' } });
     const onKey = (e) => {
@@ -19233,15 +19422,15 @@ function stTaskRows(ctx, o) {
       else if (e.key === 'Enter' && e.target === titleInput) { e.preventDefault(); void commit(); }
     };
     box.addEventListener('keydown', onKey);
-    form = { box, title, titleInput, paper, kind, minutes, why, planId: st.plan.id, date: st.shown, owned: [title, minutes, paper, kind, { dispose: () => box.removeEventListener('keydown', onKey) }] };
+    form = { box, title, titleInput, paper, kind, count, tag, repeat, minutes, why, nameOf: (id) => (st.papers.find((p) => p.id === Number(id)) || {}).name || '', planId: st.plan.id, date: st.shown, owned: [title, minutes, paper, kind, count, tag, repeat, { dispose: () => box.removeEventListener('keydown', onKey) }] };
     titleInput.focus();
     return true;
   };
   const commit = async () => {
     if (!form || form.busy) return false;
     // What is typed in the minutes counts, Enter pressed in the title or not.
-    const typed = form.minutes.input.value.trim();
-    const task = stHomeDraftTask({ title: form.title.value, kind: form.kind.value, paperId: form.paper.value, minutes: typed === '' ? form.minutes.value : typed });
+    const typedIn = (f) => { const typed = f.input.value.trim(); return typed === '' ? f.value : typed; };
+    const task = stHomeDraftTask({ title: form.title.value, kind: form.kind.value, paperId: form.paper.value, paperName: form.nameOf(form.paper.value), count: typedIn(form.count), tag: form.tag.value, minutes: typedIn(form.minutes) });
     if (!task) {
       form.why.textContent = 'A task needs a title.';
       form.titleInput.setAttribute('aria-invalid', 'true');
@@ -19249,9 +19438,10 @@ function stTaskRows(ctx, o) {
       return false;
     }
     form.busy = true;
-    const made = await stRecTaskAdd(form.planId, form.date, task).catch(() => null);
+    const repeats = !!form.repeat.value;
+    const made = await stHomeAddOn(form.planId, form.date, task, form.repeat.value).catch(() => null);
     if (ctx.disposed()) return false;
-    if (!made) { form.busy = false; form.why.textContent = 'The task could not be added.'; return false; }
+    if (!made) { form.busy = false; form.why.textContent = repeats ? 'No day from here on has hours for it.' : 'The task could not be added.'; return false; }
     closeForm(true);
     o.say(`${task.title} added.`);
     return true;
@@ -19276,6 +19466,7 @@ function stTaskRows(ctx, o) {
       { label: 'Move to…', icon: 'calendar', onSelect: () => run('study.home.moveTask', task.id) },
       { separator: true },
       { label: 'Remove', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveTask(task.id) },
+      ...(task.series ? [{ label: 'Remove This and Later Ones', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveSeries(task.id) }] : []),
     ];
     ui.showContextMenu(row.querySelector(`[data-st-key="more:${taskId}"]`) || row, items);
     return true;
@@ -20649,7 +20840,7 @@ const stNewPlanAskClose = () => { const ask = _stNewPlanAsk; _stNewPlanAsk = nul
  * units: [{ id, name, pages, problems, hard }] (its papers in their order: a
  * guide's pages as the paper has them, else as its guide file says, else
  * counted from the PDF; the problems a tool holds for the paper and the ones
- * rated poor), exams: [the practice exams' names], quizzes: the series of
+ * rated poor), exams: [the practice exams' names, from its files, else from the tools], quizzes: the series of
  * quizzes a tool that is on holds ({ of, items }; 15 of unknown size when it
  * has made none yet), null when no tool holds quizzes }.
  */
@@ -20674,6 +20865,8 @@ async function stNewPlanMaterial(subjectId) {
     units.push({ id: p.id, name: p.name, pages, problems, hard });
   }
   const exams = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
+  // With no exam among its files, the ones a tool holds beside this subject's own problems. (Never both: one exam under two names would be sat twice.)
+  if (!exams.length) for (const e of providers) if (stToolIsOfSubject(e, stLiveUnits(papers))) exams.push(...(e.exams || []));
   return { units, exams, quizzes: await stQuizSeries() };
 }
 
@@ -25329,6 +25522,7 @@ export const __testables = {
   stRecLog, stRecLogUpsert, stRecLogRemove, stRecLogSetMinutes, stRecSoFar, stRecHoursThisWeek, stRecImportStates, stRecSweep,
   stRecordImport, stRecImportUpgradeOp, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
   // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
+  stIsPick, stHomeAddTask, stPickWords, stPickOfWords, stRepeatDays, stRepeatChoices, stHomeAddOn, stHomeRemoveSeries, stExamHolder, stTodaySize,
   stWeekLine, stWeekLineWords, stWeekLineDetail, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeekGroups, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,

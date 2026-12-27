@@ -49,7 +49,8 @@ function stProgressRead(id, token) {
       // The sets counted together are counted again with the groups, so a bar never shows new groups beside old sums.
       const keys = [...entry.counted.keys()].filter((key) => key.split('\u0000').every((k) => groups.some((g) => g.group === k)));
       const counted = new Map(await Promise.all(keys.map(async (key) => [key, await stProgressAskCount(entry.provider, key)])));
-      if (current()) { entry.groups = groups; entry.counted = counted; bus.emit('progress'); }
+      const exams = await stProgressExamsOf(entry.provider);
+      if (current()) { entry.groups = groups; entry.exams = exams; entry.counted = counted; bus.emit('progress'); }
     })
     .catch((err) => {
       if (!current()) return;
@@ -125,7 +126,7 @@ function stProgressSync(context, token) {
     let done = false;
     const sub = { dispose() { if (done) return; done = true; try { if (raw && typeof raw.dispose === 'function') raw.dispose(); else if (typeof raw === 'function') raw(); } catch { /* the provider's own */ } } };
     context.subscriptions.push(sub);
-    _stProgressProviders.set(id, { provider, groups: null, counted: new Map(), asking: new Set(), failed: false, sub, seq: 0, timer: 0 });
+    _stProgressProviders.set(id, { provider, groups: null, exams: [], counted: new Map(), asking: new Set(), failed: false, sub, seq: 0, timer: 0 });
     changed = true;
     if (_stProgressWanted) stProgressRead(id, token);
   }
@@ -163,7 +164,13 @@ function stProgressListed() {
   try { return registry && typeof registry.list === 'function' ? (registry.list() || []).filter((p) => p && typeof p === 'object') : []; } catch { return []; }
 }
 
-/** A provider says it holds this kind of planned work ('problems', 'cards', 'quiz'). */
+/** The names of the practice exams a tool holds, as it says them; none when it holds none or cannot say. */
+async function stProgressExamsOf(provider) {
+  if (!stProgressHolds(provider, 'exam') || typeof provider.exams !== 'function') return [];
+  try { return ((await provider.exams()) || []).map((x) => String(x || '').trim()).filter(Boolean); } catch { return []; }
+}
+
+/** A provider says it holds this kind of planned work ('problems', 'cards', 'quiz', 'exam'). */
 function stProgressHolds(provider, kind) {
   return !!provider && Array.isArray(provider.workKinds) && provider.workKinds.includes(kind);
 }

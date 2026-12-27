@@ -3449,3 +3449,40 @@ spring 2027 plan is in Study's record on his machine was not checked.
 `worksheet-xp-full-day`: the 50 XP for a full day needs a quota, which only
 the campaign has. Claude's pick: it stops, what was earned stays, and
 problems keep paying 10 and 5.
+
+**His word, 2026-12-27: "Start step 1". Step 1 shipped the same day: Study can
+do the campaign's jobs.** `study-handover` is a go; steps 2 to 4 stand as
+planned above.
+
+- What he gets. Add Task has three new kinds: New problems, Starred problems,
+  Problems due again. Each takes how many, a tag, and Repeat (this day, a week,
+  this phase, to the exam), and names itself ("12 new problems"). Start opens
+  a quiz Worksheets chose: new ones are never rated and spread over the papers;
+  starred ones shrink as he takes stars off (the roster); due is Hard after 3
+  days, Medium after 7. Start again is the same quiz where it was left, for
+  every kind of problem task (until now a mixed task drew again each time). A
+  practice exam task opens the bank's exam whole with the task's minutes on
+  its clock, else its file as before. New Plan counts the bank's practice
+  exams when the subject has no exam files. A repeated task's menu has Remove
+  This and Later Ones, with Undo.
+- Differs from the plan: new and starred are tasks he puts on days, not phases
+  New Plan lays. New Plan already lays every problem by paper; a second phase
+  over the same problems would have planned them twice.
+- How: `pick`, `tag`, `minutes`, `key` and the kind 'exam' in the core's
+  progress seam; `workPicks.ts` and `ws_quiz_work` in Worksheets;
+  `19-picks-model.js`, `21-record-series.js` and `study_019` in Study. Neither
+  names the other.
+- Checked: `worksheetWorkPicks.test.ts`, `studyPicks.test.ts`, `study-picks-probe`
+  (real app, hidden, both tools: 11), and the Start, plan-quizzes, doors,
+  no-tool-names, timed-quiz and Home record probes. One reviewer found four
+  bugs, all fixed with tests: two quick Starts could tie a task to another's
+  quiz; an exam of the same name could open for another subject; New Plan took
+  the bank's exams for any subject; an unknown repeat ran to the exam.
+- Fixed on the way: a quiz's clock did not show when a quiz tab was already
+  open.
+- Checks changed because the requirement had: `study-start-acceptance` S7.2 and
+  `study-home-record-acceptance` D6 looked for the rating in an open quiz, which
+  exam conditions took away on 2026-12-24; `viewContainerPress.test.ts` lists
+  'exam' among what Worksheets holds; `studyHomeFixes.test.ts` expects the key.
+- Known, from before: while a quiz is open Study's bar stays at "0 of 6
+  problems", because it counts ratings and those come after Complete Quiz.

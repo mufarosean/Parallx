@@ -26,7 +26,7 @@ const stNewPlanAskClose = () => { const ask = _stNewPlanAsk; _stNewPlanAsk = nul
  * units: [{ id, name, pages, problems, hard }] (its papers in their order: a
  * guide's pages as the paper has them, else as its guide file says, else
  * counted from the PDF; the problems a tool holds for the paper and the ones
- * rated poor), exams: [the practice exams' names], quizzes: the series of
+ * rated poor), exams: [the practice exams' names, from its files, else from the tools], quizzes: the series of
  * quizzes a tool that is on holds ({ of, items }; 15 of unknown size when it
  * has made none yet), null when no tool holds quizzes }.
  */
@@ -51,6 +51,8 @@ async function stNewPlanMaterial(subjectId) {
     units.push({ id: p.id, name: p.name, pages, problems, hard });
   }
   const exams = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
+  // With no exam among its files, the ones a tool holds beside this subject's own problems. (Never both: one exam under two names would be sat twice.)
+  if (!exams.length) for (const e of providers) if (stToolIsOfSubject(e, stLiveUnits(papers))) exams.push(...(e.exams || []));
   return { units, exams, quizzes: await stQuizSeries() };
 }
 

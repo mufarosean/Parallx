@@ -350,7 +350,7 @@ function stRecTaskOf(r) {
     from: stRecNum(r.target_from), to: stRecNum(r.target_to), count: stRecNum(r.target_count),
     minutesPlanned: stRecNum(r.minutes_planned), minutesDone: r.minutes_done === null || r.minutes_done === undefined ? null : stRecNum(r.minutes_done),
     doneAt: stRecNum(r.done_at), doneOn: r.done_on || '', ord: stRecNum(r.ord), placedBy: r.placed_by || 'study', pinned: !!r.pinned,
-    carriedFrom: r.carried_from || '', phaseId: stRecNum(r.phase_id), legacyKey: r.legacy_key || '',
+    carriedFrom: r.carried_from || '', phaseId: stRecNum(r.phase_id), legacyKey: r.legacy_key || '', tag: r.target_tag || '', series: r.series || '',
   };
 }
 
@@ -377,20 +377,26 @@ async function stRecCarried(planId, today) {
 
 const stRecKind = (kind) => (ST_TASK_KINDS.includes(String(kind)) ? String(kind) : 'other');
 
+/** The statement that puts a task last in a day (stRecTaskAdd, and a task put on many days at once). */
+function stRecTaskInsert(planId, date, task, by) {
+  const mine = by !== 'study';
+  return {
+    sql: 'INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, target_tag, series, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_tasks WHERE plan_id = ? AND date = ?), ?, ?, ?, ?, ?, ?)',
+    params: [Number(planId), date, Number(task.paperId) || 0, stRecKind(task.kind), String(task.title).trim(), Math.floor(stRecNum(task.from)), Math.floor(stRecNum(task.to)), Math.floor(stRecNum(task.count)), stRecMinutes(task.minutes), Number(planId), date, mine ? 'user' : 'study', mine ? 1 : 0, Number(task.phaseId) || 0, String(task.tag || '').trim(), String(task.series || ''), stNow()],
+  };
+}
+
 /**
  * Add Task: a task he names on a day, last in it. `task` is { title, kind,
- * paperId, minutes, from, to, count }. His, so placed_by 'user' and pinned
+ * paperId, minutes, from, to, count, tag }. His, so placed_by 'user' and pinned
  * (`by: 'study'` is for the plan placing work: not pinned). Returns the task.
  */
 async function stRecTaskAdd(planId, date, task = {}, { by = 'user' } = {}) {
   const id = Number(planId) || 0;
   const title = String(task.title || '').trim();
   if (!id || !stPlanDateOf(date) || !title) return null;
-  const mine = by !== 'study';
-  const res = await db.run(
-    'INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_tasks WHERE plan_id = ? AND date = ?), ?, ?, ?, ?)',
-    [id, date, Number(task.paperId) || 0, stRecKind(task.kind), title, Math.floor(stRecNum(task.from)), Math.floor(stRecNum(task.to)), Math.floor(stRecNum(task.count)), stRecMinutes(task.minutes), id, date, mine ? 'user' : 'study', mine ? 1 : 0, Number(task.phaseId) || 0, stNow()],
-  );
+  const row = stRecTaskInsert(id, date, { ...task, title }, by);
+  const res = await db.run(row.sql, row.params);
   stRecordChanged('tasks');
   return stRecTask(res.lastInsertRowid);
 }
@@ -424,7 +430,7 @@ async function stRecSubjectOfPlan(planId) {
 }
 
 /** What a task's work is called in the work log. */
-const ST_REC_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Problems', hard: 'Problems', cards: 'Cards', exam: 'Practice Exam', quiz: 'Quiz', other: 'Tasks' };
+const ST_REC_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Problems', hard: 'Problems', new: 'Problems', starred: 'Problems', due: 'Problems', cards: 'Cards', exam: 'Practice Exam', quiz: 'Quiz', other: 'Tasks' };
 
 /**
  * A ticked task's row in the work log, made to say what the task says now:
