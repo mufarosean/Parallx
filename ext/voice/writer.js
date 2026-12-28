@@ -59,7 +59,8 @@ export function punctuate(live, text) {
     }
     let w = (SHORT.test(word) ? word : word.replace(MARKS, '')) + (SHORT.test(word) ? mark.replace(/^\./, '') : mark);
     if (same) { if (!/\p{Lu}.*\p{Lu}/u.test(careful[j])) w = isCapital(careful[j]) ? capital(w) : small(w); } // us is not US
-    else if (stops(before)) w = capital(w); else if (i && stops(live[i - 1])) w = small(w);
+    else if (i && stops(live[i - 1])) w = small(w);
+    if (stops(before)) w = capital(w);
     out.push(w);
   });
   return out;

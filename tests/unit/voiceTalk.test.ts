@@ -196,6 +196,7 @@ describe('createWriter', () => {
     ['we go then we eat', 'We go home. Then we eat.', 'We go. Then we eat.'], // a word it did not write is not added
     ['we do really go now', 'We do go now.', 'We do really go now.'], // nor one taken away
     ['tell us about Mr. Smith it is 50% off', 'Tell US about mister Smith. It is 50 off.', 'Tell us about Mr. Smith. It is 50% off.'],
+    ["it is high for us let's start", "It is high for us. This let's start.", "It is high for us. Let's start."], // a sentence begins with a capital, whatever was heard before it
     ['we should go to town to go', 'We should go.', 'We should go to town to go'],
     ['I left it there and then', 'Guten Tag, wie geht es.', 'I left it there and then'], // it heard something else altogether
   ])('gives "%s" its marks and keeps its words', (live, careful, want) => { expect(punctuate(live.split(' '), careful).join(' ')).toBe(want); });

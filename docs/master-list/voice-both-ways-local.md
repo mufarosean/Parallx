@@ -14,9 +14,25 @@ the meaning of a sentence."
   nothing changes after about a second and a half.
 - Measured with the real listeners, two recordings of 25 s: 6 and 16 rewrites
   of words on screen before, none after.
-- The price: a word the live listener mishears stays. On four clean recordings
-  (261 words) it had 17 wrong, the careful one 8. His call if that is
-  too many.
+- The price: a word the live listener mishears stays.
+- *Checked afterwards, on his question whether this was researched* (it had
+  not been). Wrong words, real listeners, not his voice: 44 clips of phone
+  calls (345 words), live 62, careful 73; 32 of volunteers reading (248
+  words), live 28, careful 20; one audiobook reader (261 words), live 17,
+  careful 8. The careful one is no safer on natural talk, and it invents:
+  "not able to fulfill in Q4" became "not able to complete initial thoughts".
+- Its full stops are worth having: 27 sentences run together, the live one
+  ended 14, the live words with the careful one's marks 21.
+- *What a product does.* OpenWhispr ships the same live listener and "commits
+  the streamed text the moment you stop (no second decode" (its 1.7.6 release
+  notes, read through a search). Apple's speech API does replace rough words
+  with better ones, only when an app asks for it (WWDC25, session 277, the same way).
+- *A longer look ahead, set aside.* The same listener in 0.56 s steps, the
+  one OpenWhispr lists: NVIDIA's card gives 7.07% wrong against 7.67% at
+  0.16 s; here 87 against 90 of 593 words, for half the processor time. Words
+  would come about 0.4 s later, and lag was his first complaint.
+- Not read (blocked here): Superwhisper, Wispr Flow, Microsoft's voice typing
+  page, Google's study of captions that change.
 - `voice-dictate-probe` now fails if a written word changes. The unit test of
   `covers` changed with what it does.
 
