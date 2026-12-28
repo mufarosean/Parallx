@@ -9,7 +9,7 @@ import { POCKET, createPocket, piecesOf } from '../../ext/voice/pocket.js';
 // @ts-expect-error a plain-JS extension module
 import { hangs } from '../../ext/voice/turn.js';
 // @ts-expect-error a plain-JS extension module
-import { covers, createWriter, withoutUms } from '../../ext/voice/writer.js';
+import { covers, createWriter, punctuate, withoutUms } from '../../ext/voice/writer.js';
 // @ts-expect-error a plain-JS extension module
 import { createTalk } from '../../ext/voice/talk.js';
 // @ts-expect-error a plain-JS extension module
@@ -185,8 +185,23 @@ describe('withoutUms', () => {
 
 describe('createWriter', () => {
   it('writes no ums, and still knows someone who ends on one has more to say', async () => { const r = rig([]); await r.say('i want um'); expect(r.seen.at(-1)).toBe('i want'); expect(hangs(r.w.raw())).toBe(true); expect(await r.w.end()).toBe('i want'); });
-  it('knows how many live words the careful ones stand for, late or miscounted', () => {
-    expect(covers('One two three.', ['one', 'two', 'three', 'four'])).toBe(3); expect(covers('One two three.', ['one', 'two'])).toBe(3); expect(covers('It costs 28 dollars now.', ['it', 'costs', 'twenty', 'eight', 'dollars', 'now', 'and'])).toBe(6); expect(covers('', ['a'])).toBe(0);
+  it('knows how many live words the careful ones stand for, however they were written, and when they are not all here yet', () => {
+    const n = (live: string, careful: string, k: number) => covers(live.split(' '), careful.split(' '), k);
+    expect(n('one two three four', 'One two three. Four', 3)).toBe(3); expect(n('one two', 'One two three. Four', 3)).toBe(-1); expect(n('it costs twenty eight dollars now and', 'It costs 28 dollars now. And', 5)).toBe(6);
+  });
+  it.each([
+    ['i can go we should wait', "I can't go. We should wait.", 'I can go. We should wait.'], // a word heard otherwise stays as written
+    ['send it to rugged o today', 'Send it to Ruggedo, today.', 'Send it to rugged o, today.'],
+    ['it costs twenty eight then we go', 'It costs 28. Then we go.', 'It costs twenty eight. Then we go.'],
+    ['we go then we eat', 'We go home. Then we eat.', 'We go. Then we eat.'], // a word it did not write is not added
+    ['we do really go now', 'We do go now.', 'We do really go now.'], // nor one taken away
+    ['tell us about Mr. Smith it is 50% off', 'Tell US about mister Smith. It is 50 off.', 'Tell us about Mr. Smith. It is 50% off.'],
+    ['we should go to town to go', 'We should go.', 'We should go to town to go'],
+    ['I left it there and then', 'Guten Tag, wie geht es.', 'I left it there and then'], // it heard something else altogether
+  ])('gives "%s" its marks and keeps its words', (live, careful, want) => { expect(punctuate(live.split(' '), careful).join(' ')).toBe(want); });
+  it('never changes a word that was written, while someone speaks or after they stop', async () => {
+    const r = rig(['You should not go, Ann.', 'You should not go, Ann. Tell him.']); await r.say('you should go and'); await r.pause(); expect(r.seen.at(-1)).toBe('You should go, and.'); await r.say('tell them');
+    expect((await r.w.end()).toLowerCase().replace(/[.,]/g, '')).toBe('you should go and tell them');
   });
   /** Someone talking: `say` gives the live listener its words and a second of sound, `pause` silence; `careful` answers for each pass. */
   function rig(careful: string[]) {

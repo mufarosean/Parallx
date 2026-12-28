@@ -29,7 +29,7 @@ export function activate(api, context) {
   const cores = Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 4) / 2))); // small steps, made often: more cores only wait on each other
   const live = createLive(appRunner(invoke, 'hear', cores)), listen = createListener(appRunner(invoke, 'check')), turns = createTurns(appRunner(invoke, 'turn', 1));
   const voiceNow = () => (VOICES[setting('voice')] ? setting('voice') : 'eve'), SPEAKING = () => [...POCKET, VOICES[voiceNow()]], TALKING = () => [...STREAMING, ...TURNS, ...SPEAKING()];
-  const quickWriter = createWriter(live, null), writer = createWriter(live, listen); // words as they are said, put right as they go
+  const quickWriter = createWriter(live, null), writer = createWriter(live, listen); // words as they are said, given their full stops as they go
   const speaks = createPocket(appRunner(invoke, 'speak', cores), async (name) => { const r = await invoke('models:read', VOICES[name]); if (!r?.ok) throw new Error(r?.error || 'That voice is not here.'); return r.data; });
   const dictateButton = keep(api.chat.registerInputAction({ id: 'voice.speak', ...IDLE, command: 'voice.dictate' }));
   const talkButton = keep(api.chat.registerInputAction({ id: 'voice.talk', ...TALK.off, command: 'voice.talk' }));
@@ -73,7 +73,7 @@ export function activate(api, context) {
     if (!keepWords) { job.hears.drop(); job.box.setText(job.before); return; }
     if (job.wasTalking) void handsFree();
     try {
-      const text = await job.hears.end(); if (text) job.putText(job.lead + text);
+      const text = await job.hears.end({ within: 1_500 }); if (text) job.putText(job.lead + text);
       if (!text && !spoken) { void api.window.showInformationMessage('Nothing was heard. Check that the right microphone is on.'); return; }
     } catch (err) { trouble(`What you said could not be written: ${err?.message ?? err}`); }
   }

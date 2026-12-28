@@ -4,6 +4,22 @@
 feel like I need to improve the surfaces a bit more, make the app feel
 more polished before going to voice."
 
+**Words stay as written (2026-12-28).** His words: the new dictation "changes
+sentences after user has stopped. And it rewrites words and completely changes
+the meaning of a sentence."
+- The careful listener put its own words in place of the live ones at every
+  pause and again after Stop. It now gives full stops, commas and capitals
+  only (`punctuate`, `ext/voice/writer.js`), in dictation and in Talk.
+- After Stop: the word being said is finished, the last marks go in, and
+  nothing changes after about a second and a half.
+- Measured with the real listeners, two recordings of 25 s: 6 and 16 rewrites
+  of words on screen before, none after.
+- The price: a word the live listener mishears stays. On four clean recordings
+  (261 words) it had 17 wrong, the careful one 8. His call if that is
+  too many.
+- `voice-dictate-probe` now fails if a written word changes. The unit test of
+  `covers` changed with what it does.
+
 **Sentences while he dictates (2026-12-27).** His words: "the new way of
 dictating does not end sentences. It just goes on and on. It streams fine,
 but the writing is one long sentence."
