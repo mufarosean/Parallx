@@ -50,8 +50,8 @@ async function main() {
   const { appRoot } = await makeRoots();
   const app = await electron.launch({ args: ['.', '--mute-audio'], cwd: PROJECT_ROOT, env: launchEnv(appRoot) });
   const errors = [];
-  // The window is never shown, so Playwright's screenshot can wait forever on a paint: Electron's own capture works.
-  const shot = async (name) => { const f = path.join(outDir, name); const b64 = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64')); await fs.writeFile(f, Buffer.from(b64, 'base64')); console.log(`[probe] screenshot -> ${f}`); };
+  // The window is never shown, so Playwright's screenshot can wait forever on a paint: Electron's own capture works, once the new frame is drawn.
+  const shot = async (name) => { const f = path.join(outDir, name); await new Promise((r) => setTimeout(r, 1_000)); const b64 = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64')); await fs.writeFile(f, Buffer.from(b64, 'base64')); console.log(`[probe] screenshot -> ${f}`); };
   let failures = 0;
   const check = (label, ok, detail) => { console.log(`[probe] ${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ' :: ' + String(detail).slice(0, 200) : ''}`); if (!ok) failures++; };
   try {
