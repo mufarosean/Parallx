@@ -1,6 +1,7 @@
 // pageCommands.ts — the commands of one page its bar and its menus run:
 // Favorite, and Move To….
 
+import { toggleWordCount } from './header/wordCount.js';
 import type { CanvasDataService } from './canvasDataService.js';
 import { pageMoveTargets } from './pageMoveTargets.js';
 import type { IDisposable } from '../../platform/lifecycle.js';
@@ -21,6 +22,9 @@ export function registerPageCommands(api: IPageCommandsApi, pages: () => CanvasD
     api.commands.registerCommand('canvas.toggleFavorite', async (...args) => {
       if (typeof args[0] === 'string') await pages()?.toggleFavorite(args[0]);
     }),
+
+    // How long a page is (the number in its bar).
+    api.commands.registerCommand('canvas.wordCount', async (...args) => { if (typeof args[0] === 'string') toggleWordCount(args[0]); }),
 
     // Pick a new parent (or the top level) for a page: the page's menu and the sidebar's.
     api.commands.registerCommand('canvas.movePageTo', async (...args) => {

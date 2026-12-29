@@ -45,6 +45,9 @@ import { CanvasMenuRegistry, type IBlockActionMenu } from './menus/canvasMenuReg
 import type { SendChatRequestFn, RetrieveContextFn } from './menus/canvasMenuRegistry.js';
 import { motionReduced } from '../../ui/motionPreference.js';
 import { editorContentForStorage, wrapUnknownContent } from './unknownContent.js';
+import { watchReading } from './pageReading.js';
+import { asEditorWouldStore, commitOpenEditors, linkedPageIds } from './openPageState.js';
+import { pageEditChange } from './pageEditChange.js';
 import { joinPaneMirror, broadcastPaneDoc, type PaneMirrorTarget, paneMirrorSize } from './paneMirror.js';
 import { mergeLocalEdits } from './reloadMerge.js';
 import { setBlockDocValidator } from './ai/blockApi.js';
@@ -156,6 +159,9 @@ export class CanvasEditorProvider {
    *  even though the panes are never disposed on those paths (the renderer just
    *  reloads, so their dispose→commitPageClose never runs). */
   private readonly _commitHandlers = new Map<string, () => Promise<void>>();
+
+  /** Who is told that a page was read, when it leaves the screen (pageReading.ts). */
+  readingNotes: ((pageId: string, title: string, detail: string) => void) | undefined;
 
   /** Inline AI provider functions (set after chat tool activation). */
   private _inlineAISendChat: SendChatRequestFn | undefined;
@@ -392,6 +398,8 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
    * flag prevents that whole class of false-positive archive cascades.
    */
   private _initialContentLoaded = false;
+  /** This page's content as this editor last showed it and the store held it: what the user's edits are measured from. */
+  private _shown: string | undefined;
   private readonly _saveDisposables = new DisposableStore();
 
   /** What blocks that show live data get (extensions/liveBlock.ts): one
@@ -738,12 +746,14 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
   requestSave(_reason: string): void {
     if (!this._editor || !this._pageId || !this._initComplete) return;
     const json = editorContentForStorage(this._editor);
-    this._dataService.scheduleContentSave(this._pageId, json);
+    this._dataService.scheduleContentSave(this._pageId, json, this._shown);
   }
 
   async init(): Promise<void> {
     // Create editor wrapper
     this._editorContainer = $('div.canvas-editor-wrapper');
+    const pageId = this._pageId;
+    this._saveDisposables.add(watchReading(this._editorContainer, (detail) => void this._dataService.getPage(pageId).then((p) => { if (p) this._provider.readingNotes?.(pageId, p.title?.trim() || 'Untitled', detail); })));
     this._container.appendChild(this._editorContainer);
 
     // ── Load page data for header rendering ──
@@ -865,7 +875,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
         // permanent data loss.
         if (!this._initialContentLoaded) return;
         const json = editorContentForStorage(editor);
-        this._dataService.scheduleContentSave(this._pageId, json);
+        this._dataService.scheduleContentSave(this._pageId, json, this._shown);
         // Other editors showing this page take the edit too. Serializing a
         // second time is only worth it when there is one.
         if (paneMirrorSize(this._pageId) > 1) broadcastPaneDoc(this, editor.getJSON());
@@ -915,7 +925,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
 
     // Load content (skip corrupted content gracefully)
     try {
-      await this._loadContent();
+      await this._loadContent(); if (this._editor) this._pageChrome.words.follow(this._editor);
     } catch (err) {
       console.warn('[CanvasEditorPane] Content loading failed, starting with empty editor:', err);
     }
@@ -1037,6 +1047,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
     this._saveDisposables.add(
       this._dataService.onDidSavePage((e) => {
         if (e.pageId !== this._pageId || !e.page?.content || !this._editor) return;
+        if (this._initialContentLoaded) this._shown = e.page.content;
         const decoded = decodeCanvasContent(e.page.content);
         if (!decoded.unreadable) this._syncedBase = wrapUnknownContent(decoded.doc, this._editor.schema);
       }),
@@ -1123,23 +1134,6 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
   // ══════════════════════════════════════════════════════════════════════════════
 
   /**
-   * Walk the current editor doc and return the set of pageIds referenced by
-   * pageBlock nodes anywhere in the tree (including nested in columns,
-   * callouts, details, etc.).
-   */
-  private _collectPageBlockIds(editor: Editor): Set<string> {
-    const ids = new Set<string>();
-    editor.state.doc.descendants((node: any) => {
-      if (node.type?.name === 'pageBlock') {
-        const pid = node.attrs?.pageId;
-        if (typeof pid === 'string' && pid.length > 0) ids.add(pid);
-      }
-      return true;
-    });
-    return ids;
-  }
-
-  /**
    * Diff the current pageBlock set against the previous snapshot.  When the
    * user deletes a pageBlock, archive the linked page so it disappears from
    * the sidebar.  When the user undoes that or pastes the card back, restore
@@ -1147,7 +1141,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
    * layer (pages.parent_id + is_archived) coherent.
    */
   private _reconcilePageBlockHierarchy(editor: Editor, transaction?: { getMeta(key: string): unknown }): void {
-    const current = this._collectPageBlockIds(editor);
+    const current = linkedPageIds(editor.state.doc);
     const previous = this._pageBlockIds;
 
     const removed: string[] = [];
@@ -1231,7 +1225,8 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
           // from storage, and save the merge (C16).
           let docForEditor = storedDoc;
           let mergedLocalEdits = false;
-          if (this._initialContentLoaded && this._syncedBase && !decoded.unreadable) {
+          // Only when the user did change something: the editor's own blank first line is no edit to keep.
+          if (this._initialContentLoaded && this._syncedBase && !decoded.unreadable && pageEditChange(this._shown, editorContentForStorage(this._editor!))) {
             const merged = mergeLocalEdits(
               this._syncedBase as never,
               this._editor!.getJSON() as never,
@@ -1254,8 +1249,9 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
           if (!surgical) {
             this._editor!.commands.setContent(docForEditor);
           }
+          this._shown = mergedLocalEdits ? asEditorWouldStore(storedDoc, this._editor!.schema) : editorContentForStorage(this._editor!);
           if (mergedLocalEdits) {
-            this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(this._editor!));
+            this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(this._editor!), this._shown);
           }
           if (decoded.recovered) {
             console.warn(`[CanvasEditorPane] Recovered and normalized content for page "${this._pageId}"`);
@@ -1264,7 +1260,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
           // freshly loaded doc, not whatever was there before. M77 Phase
           // 8.4 — assigned together with the load completion so no
           // transaction observes an empty snapshot.
-          this._pageBlockIds = this._collectPageBlockIds(this._editor!);
+          this._pageBlockIds = linkedPageIds(this._editor!.state.doc);
         } finally {
           // Only the current generation clears suppress — otherwise a superseded
           // reload's finally could un-suppress mid-animation of a newer reload,
@@ -1275,7 +1271,8 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
         // New / empty page: the editor doc is whatever TipTap created by
         // default (an empty paragraph).  Seed the snapshot from that doc so
         // any subsequent docChanged diff is well-defined.
-        this._pageBlockIds = this._collectPageBlockIds(this._editor);
+        this._pageBlockIds = linkedPageIds(this._editor.state.doc);
+        this._shown = editorContentForStorage(this._editor!);
       }
       // Mark that the snapshot is now valid (regardless of whether content
       // existed) — safe to enable reconciler.
@@ -1603,10 +1600,11 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
    *  pane from wiping a populated page. */
   private async _commitNow(): Promise<void> {
     if (!this._pageId) return;
+    commitOpenEditors(this._editor);
     const finalJson = (this._editor && this._initialContentLoaded)
       ? editorContentForStorage(this._editor)
       : undefined;
-    await this._dataService.commitPageClose(this._pageId, finalJson);
+    await this._dataService.commitPageClose(this._pageId, finalJson, this._shown);
   }
 
   get mirrorPageId(): string | null { return this._pageId || null; }
@@ -1623,7 +1621,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
     this._suppressUpdate = true;
     try {
       if (!this._applyExternalDoc(json)) this._editor.commands.setContent(json as any);
-      this._pageBlockIds = this._collectPageBlockIds(this._editor);
+      this._pageBlockIds = linkedPageIds(this._editor.state.doc);
     } finally {
       this._suppressUpdate = false;
     }
@@ -1654,10 +1652,11 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
     // a populated page), and checkpoints it. _initialContentLoaded gates the
     // doc so a pane that never loaded content hands over nothing to persist.
     if (this._pageId) {
+      commitOpenEditors(this._editor);
       const finalJson = (this._editor && this._initialContentLoaded)
         ? editorContentForStorage(this._editor)
         : undefined;
-      void this._dataService.commitPageClose(this._pageId, finalJson).catch((err) => {
+      void this._dataService.commitPageClose(this._pageId, finalJson, this._shown).catch((err) => {
         console.warn(`[CanvasEditorPane] Failed to commit page close for "${this._pageId}":`, err);
       });
     }

@@ -31,6 +31,7 @@ import type { ICanvasDataService } from './canvasTypes.js';
 import type { DatabaseDataService } from './database/databaseDataService.js';
 import type { OpenEditorFn } from './canvasEditorProvider.js';
 import { editorContentForStorage, wrapUnknownContent } from './unknownContent.js';
+import { commitOpenEditors } from './openPageState.js';
 import { joinPaneMirror, broadcastPaneDoc, type PaneMirrorTarget } from './paneMirror.js';
 import { applyExternalDoc } from './externalDocApply.js';
 import type { LiveBlockServices } from './config/blockRegistry.js';
@@ -75,6 +76,8 @@ export class CanvasEditorView implements CanvasMenuHost, PaneMirrorTarget {
   private _disposed = false;
   private _leaveMirror: (() => void) | null = null;
   private _initialContentLoaded = false;
+  /** The content as this editor last showed it and the store held it: what the user's edits are measured from. */
+  private _shown: string | undefined;
   private _suppressUpdate = false;
 
   constructor(
@@ -119,7 +122,7 @@ export class CanvasEditorView implements CanvasMenuHost, PaneMirrorTarget {
 
   requestSave(_reason: string): void {
     if (!this._editor || !this._initialContentLoaded) return;
-    this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(this._editor));
+    this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(this._editor), this._shown);
   }
 
   async copyLinkToClipboard(href: string): Promise<void> {
@@ -172,7 +175,7 @@ export class CanvasEditorView implements CanvasMenuHost, PaneMirrorTarget {
         if (this._suppressUpdate || !this._initialContentLoaded) return;
         // setEditable() emits `update` too; only a document change is an edit.
         if (!transaction.docChanged) return;
-        this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(editor));
+        this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(editor), this._shown);
         // Other editors of this page (another copy of a synced block, the
         // full page) take the edit at once.
         broadcastPaneDoc(this, editor.getJSON());
@@ -225,6 +228,7 @@ export class CanvasEditorView implements CanvasMenuHost, PaneMirrorTarget {
       void this._loadContent();
     }));
     this._initialContentLoaded = true;
+    this._store.add(this._dataService.onDidSavePage((e) => { if (e.pageId === this._pageId && e.page?.content) this._shown = e.page.content; }));
     this._leaveMirror = joinPaneMirror(this._pageId, this);
   }
 
@@ -261,6 +265,7 @@ export class CanvasEditorView implements CanvasMenuHost, PaneMirrorTarget {
       } finally {
         this._suppressUpdate = false;
       }
+      this._shown = editorContentForStorage(this._editor);
     } catch (err) {
       this._suppressUpdate = false;
       console.warn(`[CanvasEditorView] Failed to load page "${this._pageId}":`, err);
@@ -279,7 +284,7 @@ export class CanvasEditorView implements CanvasMenuHost, PaneMirrorTarget {
     this._blockSelection?.dispose();
     this._menuRegistry?.dispose();
     if (this._editor) {
-      try { this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(this._editor)); } catch { /* best-effort flush */ }
+      try { commitOpenEditors(this._editor); if (this._initialContentLoaded) this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(this._editor), this._shown); } catch { /* best-effort flush */ }
       this._editor.destroy();
       this._editor = null;
     }

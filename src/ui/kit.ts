@@ -36,6 +36,8 @@ export { createChoiceGrid, type IKitChoiceGridOptions, type IKitChoiceGrid, type
 export { createStackedBar, type IKitStackedBarOptions, type IKitStackedBar, type IKitStackedBarPart, type StackedBarState } from './stackedBar.js';
 export { installKitCommands, runKitCommand } from './kitCommands.js';
 import { runCommand } from './kitCommands.js';
+import { createBlock } from './block.js';
+import { NATIVE_FOCUS, makeKeyboardReachable } from './keyboardReach.js';
 export { showUndoToast, type IUndoToastOptions, type IUndoToast } from './undoToast.js';
 
 export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -257,6 +259,17 @@ export function createButton(container: HTMLElement | null | undefined, options:
   mount(container, btn);
   declare(btn, 'button', options, options.label, { command: options.command, state: enabledState(btn) });
   return btn;
+}
+
+/**
+ * A quiet reading that opens something ("105 words"): text that tells, not a
+ * button that asks. It looks like the text around it until pointed at or focused.
+ */
+export function createReading(container: HTMLElement | null | undefined, options: IKitControlDeclaration & IKitCommandAction & { readonly label: string; readonly text: string; readonly className?: string }): HTMLElement {
+  const el = createBlock(container, 'span', { className: options.className, text: options.text, attrs: { title: options.label } });
+  el.addEventListener('click', () => runCommand(options));
+  declareControl(el, { id: options.id ?? '', label: options.label, command: options.command });
+  return el;
 }
 
 export function createIconButton(container: HTMLElement | null | undefined, options: IKitIconButtonOptions): HTMLButtonElement {
@@ -487,25 +500,6 @@ export function declareControl(element: HTMLElement, declaration: IKitInPlaceDec
   makeKeyboardReachable(element, kind);
   if (!element.hasAttribute('aria-label') && !element.textContent?.trim()) element.setAttribute('aria-label', declaration.label);
   return declare(element, kind, declaration, declaration.label, { command: declaration.command, state: declaration.state });
-}
-
-const NATIVE_FOCUS = 'button, input, select, textarea, a[href], [contenteditable="true"], [tabindex]';
-
-/**
- * A pressable control the keyboard cannot reach is not a control to a
- * keyboard user. An element that is not natively focusable, has no
- * tabindex of its own and holds nothing focusable (a div or span with a
- * click listener) joins the Tab order and answers Enter and Space with a
- * click: the WAI-ARIA button pattern. An element that already set a
- * tabindex handles its own keys and is left alone. docs/ACCESSIBILITY.md.
- */
-function makeKeyboardReachable(element: HTMLElement, kind: SceneKind): void {
-  if (kind !== 'button' && kind !== 'iconButton' && kind !== 'chip' && kind !== 'toggle') return;
-  if (element.matches(NATIVE_FOCUS) || element.querySelector(NATIVE_FOCUS)) return;
-  element.tabIndex = 0;
-  element.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target === element) { e.preventDefault(); element.click(); }
-  });
 }
 
 const ROLE_OF: Record<Exclude<SceneKind, 'surface'>, string | undefined> = {

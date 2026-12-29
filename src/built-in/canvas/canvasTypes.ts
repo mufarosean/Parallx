@@ -4,6 +4,7 @@
 // ICanvasDataService interface consumed by all canvas components.
 // All database rows map to IPage. Tree assembly produces IPageTreeNode.
 
+import type { PageEditChange } from './pageEditChange.js';
 import type { Event } from '../../platform/events.js';
 import { createServiceIdentifier } from '../../platform/types.js';
 
@@ -193,6 +194,14 @@ export interface PageSaveEvent {
   readonly page: IPage;
 }
 
+/** A change to a page's content a person would call an edit, whose it is, and how much (pageEditChange.ts). */
+export interface PageEditEvent {
+  readonly pageId: string;
+  readonly page: IPage;
+  readonly by: 'user' | 'ai';
+  readonly change: PageEditChange;
+}
+
 // ─── Save State Events ──────────────────────────────────────────────────────
 //
 // Lifecycle states fired by the auto-save pipeline. M77 Phase 11.1 — moved
@@ -251,6 +260,9 @@ export interface ICanvasDataService {
    *  Legacy listeners can still ignore the second argument; the event
    *  emitter passes only the first positional value to handlers. */
   readonly onDidSavePage: Event<PageSaveEvent>;
+
+  /** A real edit, the user's or the AI's: never a save the app made for itself. */
+  readonly onDidEditPage: Event<PageEditEvent>;
 
   /** Fires every time the save pipeline transitions state for a page
    *  (Pending → Flushing → Saved, or Retrying / Failed). M77 Phase 11.1 —
@@ -371,7 +383,7 @@ export interface ICanvasDataService {
 
   // ── Auto-save ──
 
-  scheduleContentSave(pageId: string, content: string): void;
+  scheduleContentSave(pageId: string, content: string, shown?: string): void;
   flushPendingSaves(): Promise<void>;
   hasPendingSave(pageId: string): boolean;
   /**
@@ -380,7 +392,7 @@ export interface ICanvasDataService {
    * guarded), then snapshot it into version history. `editorContent` is the
    * pane's final serialized doc; omit it to only flush + checkpoint the DB.
    */
-  commitPageClose(pageId: string, editorContent?: string): Promise<void>;
+  commitPageClose(pageId: string, editorContent?: string, shown?: string): Promise<void>;
   /**
    * Cancel any pending debounced auto-save for a page. Used by callers
    * that are about to mutate that page's content through a non-debounced

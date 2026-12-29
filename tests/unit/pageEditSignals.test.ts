@@ -6,15 +6,16 @@ import { normalizeAutonomySignal } from '../../src/services/autonomySignalServic
 
 describe('page edits wake the heartbeat', () => {
   it('signals each page once per gap, as the user\'s ongoing work', () => {
-    let fire: ((e: { pageId: string; page: { title: string } }) => void) | undefined;
+    let fire: ((e: { pageId: string; page: { title: string }; by: string }) => void) | undefined;
     const sent: Record<string, unknown>[] = [];
     let t = 1_000_000;
     const d = registerPageEditSignals((fn) => { fire = fn as never; return { dispose() { fire = undefined; } }; }, (p) => sent.push(p), () => t);
-    fire!({ pageId: 'a', page: { title: 'Clark notes' } });
-    fire!({ pageId: 'a', page: { title: 'Clark notes' } }); // the same typing session
-    fire!({ pageId: 'b', page: { title: '' } });
+    fire!({ pageId: 'a', page: { title: 'Clark notes' }, by: 'user' });
+    fire!({ pageId: 'a', page: { title: 'Clark notes' }, by: 'user' }); // the same typing session
+    fire!({ pageId: 'b', page: { title: '' }, by: 'user' });
+    fire!({ pageId: 'c', page: { title: 'Made by the AI' }, by: 'ai' }); // not his work
     t += PAGE_EDIT_SIGNAL_GAP_MS;
-    fire!({ pageId: 'a', page: { title: 'Clark notes' } });
+    fire!({ pageId: 'a', page: { title: 'Clark notes' }, by: 'user' });
     expect(sent.map((s) => s.title)).toEqual(['edited page "Clark notes"', 'edited page "Untitled"', 'edited page "Clark notes"']);
     expect(normalizeAutonomySignal(sent[0])).toMatchObject({ source: 'canvas', kind: 'page-edited', actor: 'user', habit: false, severity: 'info' });
     d.dispose();

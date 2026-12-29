@@ -19,6 +19,22 @@ Notion copy to being even greater?"
 `scenes.mjs` holds each option, `draw.mjs` photographs them). Nothing is
 built until he picks.
 
+## His picks (2026-12-29)
+
+"I am aligned with your picks, but do not like ideas 7A and B, C is
+promising. I want you to be careful when building UI with buttons, go for a
+minimalistic look, clean, not busy."
+
+- Go: the fixes, 1A, 2A, 3A always on, 3B on a key, the dictionary, 4A then
+  4B, 5 dictation, 6 photos, the older blocks. 7C (a claim checked against
+  his readings): tested with his model before it is built.
+- Dropped: 7A (every paragraph remembers) and 7B (what if). Not to be
+  proposed again.
+- **The look, for every piece here:** text before boxes; one filled button
+  at most in a card, the rest plain words or keys; an action shows when it is
+  needed (on the thing pointed at or focused), not always; nothing added to
+  the ribbon but the count.
+
 ## Found (2026-12-29)
 
 - **Activity blames him for the AI's edits.** `canvas/main.ts` writes "user
@@ -71,3 +87,13 @@ older blocks in one shared design.
   unless told otherwise: to be checked, since nothing may leave the machine.
 - Not read: Grammarly's help pages (extracts only), Cotypist, Ollama's site.
 - No evidence, judgment: 7A to 7C, 1A over 1B, 2A over 2B.
+
+## Shipped
+
+**Honest Activity and the page's length (2026-12-29).**
+- Cause of "you edited this page": every save was written down as his edit, also the save an editor makes when it opens a page the AI wrote (ids filled in, a blank first line). Now a save counts as his only when words or blocks really changed, and says how much ("12 words added"). The AI's edits are recorded as the AI's. A page opened and scrolled is recorded as read, with how far and how long. Version history follows the same rule.
+- A page he empties is saved empty. Before, the guard against blanking a page also refused his own emptying, and the text came back.
+- An open formula or diagram is asked to finish before its page closes.
+- The ribbon says how many words the page has; a selection is counted alone. A press opens five plain lines. The goal from the drawing was left out (his look rule). The AI gets the same numbers in `canvas_read_page`.
+- The kit gained `createReading`: a quiet text that opens something.
+- Checked: `canvas-honest-activity-probe` in the real app (12 checks), every unit test.

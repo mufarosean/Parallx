@@ -41,7 +41,7 @@ import { CanvasEditorProvider } from './canvasEditorProvider.js';
 import { DatabaseDataService } from './database/databaseDataService.js';
 import { DatabaseEditorPane } from './database/databaseEditorPane.js'; import { registerDatabaseCommands } from './database/databaseCommands.js';
 import { setOnLinkedPageBlockDeleted, renderPageIconHtml } from './config/blockRegistry.js';
-import { registerPageCommands } from './pageCommands.js'; import { registerPageBundleCommands } from './export/pageBundle.js'; import { electronImageStoreHost, setImageStoreHost } from './imageStore.js'; import { registerPageEditSignals } from './pageEditSignals.js'; import { registerPageRecents } from './pageRecents.js'; import { IRecentsService, type IRecentsServiceShape } from '../../services/recentsService.js'; import { storePicturesAsFiles } from './imageMigration.js'; import { registerScanPages } from './scanPage.js'; import { URI } from '../../platform/uri.js'; import { showUndoToast } from '../../ui/kit.js';
+import { registerPageCommands } from './pageCommands.js'; import { registerPageBundleCommands } from './export/pageBundle.js'; import { electronImageStoreHost, setImageStoreHost } from './imageStore.js'; import { registerPageEditSignals, registerPageEditJournal } from './pageEditSignals.js'; import { registerPageRecents } from './pageRecents.js'; import { IRecentsService, type IRecentsServiceShape } from '../../services/recentsService.js'; import { storePicturesAsFiles } from './imageMigration.js'; import { registerScanPages } from './scanPage.js'; import { URI } from '../../platform/uri.js'; import { showUndoToast } from '../../ui/kit.js';
 import type { SendChatRequestFn } from './menus/inlineAIChat.js';
 import { registerCanvasPageSources } from './pageSources.js';
 import { registerTrashCommands } from './canvasTrashPanel.js'; import { registerDatabaseCsvCommands } from './database/databaseCsvActions.js';
@@ -525,30 +525,12 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
         actor: _aiMutatedPageIds.has(event.pageId) ? 'agent' : 'user',
       }).catch(() => { /* perception is best-effort; never block page creation */ });
     }),
-    registerPageEditSignals((fn) => dataServiceRef.onDidSavePage(fn), (p) => { void api.commands?.executeCommand?.('parallx.autonomy.signal', p)?.catch?.(() => undefined); }), registerPageRecents(dataServiceRef.onDidChangePage, api.services.has(IRecentsService) ? api.services.get<IRecentsServiceShape>(IRecentsService) : undefined), // edits wake the heartbeat too (pageEditSignals.ts); renames and Trash reach Start's list (pageRecents.ts)
+    registerPageEditSignals((fn) => dataServiceRef.onDidEditPage(fn), (p) => { void api.commands?.executeCommand?.('parallx.autonomy.signal', p)?.catch?.(() => undefined); }), registerPageRecents(dataServiceRef.onDidChangePage, api.services.has(IRecentsService) ? api.services.get<IRecentsServiceShape>(IRecentsService) : undefined), // edits wake the heartbeat too (pageEditSignals.ts); renames and Trash reach Start's list (pageRecents.ts)
   );
 
-  // Canvas typing → the activity journal. onDidSavePage fires ONLY from the
-  // editor's save pipeline (debounce/flush/retry) — AI page tools go through
-  // updatePage/notifyExternalPageMutation and never reach it — so these are
-  // the user's own keystrokes, already debounced into save-sized bites. The
-  // journal's 90s coalescing folds a typing session into one "×N" line. ref
-  // carries the page id so a reader (human or model) can tell two same-titled
-  // pages apart and act on the exact one.
   if (api.services.has(IActivityJournalService)) {
     const journal = api.services.get<import('../../services/activityJournalService.js').IActivityJournalService>(IActivityJournalService);
-    context.subscriptions.push(
-      dataServiceRef.onDidSavePage(({ pageId, page }) => {
-        const title = page?.title?.trim() || 'Untitled';
-        const chars = typeof page?.content === 'string' ? page.content.length : 0;
-        journal.note({
-          actor: 'user', source: 'canvas', verb: 'edited',
-          object: `page "${title}"`,
-          detail: chars > 0 ? `~${chars} chars` : undefined,
-          ref: `page:${pageId}`,
-        });
-      }),
-    );
+    context.subscriptions.push(registerPageEditJournal((fn) => dataServiceRef.onDidEditPage(fn), journal));
   }
 
   // 2a. parentId is the source of truth for hierarchy — no content reconciliation needed.
@@ -579,6 +561,10 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   // 4. Register editor provider for Canvas panes (Cap 5)
   const editorProvider = new CanvasEditorProvider(_dataService, api.window);
   _editorProvider = editorProvider;
+  if (api.services.has(IActivityJournalService)) {
+    const journal = api.services.get<import('../../services/activityJournalService.js').IActivityJournalService>(IActivityJournalService);
+    editorProvider.readingNotes = (pageId, title, detail) => journal.note({ actor: 'user', source: 'canvas', verb: 'read', object: `page "${title}"`, detail, ref: `page:${pageId}` });
+  }
   editorProvider.setDatabaseService(_databaseService);
   editorProvider.setOpenEditor((opts) => api.editors.openEditor(opts));
   editorProvider.setExecuteCommand((id, ...args) => Promise.resolve(api.commands.executeCommand(id, ...args)));

@@ -69,7 +69,7 @@ export type ActivitySource =
  *             enabled, disabled (extension lifecycle; successful boot
  *             activations stay quiet — introspection carries their timing)
  *   storage   storage failed
- *   content   edited, created, deleted, imported, generated
+ *   content   edited, read, created, deleted, imported, generated
  *   processes installed, removed, started, stopped, restarted, ran,
  *             finished; failures phrase as `<verb> failed` or
  *             `failed to <verb>`
@@ -172,7 +172,7 @@ export function renderActivityLine(ev: IActivityEvent): string {
 // ── Service ─────────────────────────────────────────────────────────────────
 
 const RING_CAP = 600;           // in-memory session history
-const COALESCE_WINDOW_MS = 90_000;
+export const COALESCE_WINDOW_MS = 90_000;
 const FLUSH_DELAY_MS = 1_000;   // batch window
 const FLUSH_MAX_PENDING = 32;   // force-flush threshold
 const RETENTION_ROWS = 4_000;   // per-workspace DB cap

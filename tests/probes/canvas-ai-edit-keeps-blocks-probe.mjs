@@ -32,16 +32,16 @@ check('it is open in the editor with its five blocks', (await until(async () => 
 // The person types at the end of the last line, and the AI edits before that is saved.
 let body = await read();
 await page.locator('.ProseMirror > *', { hasText: 'Back on Monday' }).click(); await page.keyboard.press('End'); await page.keyboard.type(', late');
-// Seven in the store: the five, and two empty lines the editor keeps.
+// Six in the store: the five, and the empty line the editor keeps at the end.
 const one = await tool('canvas_edit_page', { pageId: id, markdown: `<!-- block:${idOf(body, 'Hotel is booked')} -->\nHotel is paid` });
-check('one block sent back: the answer counts 1 changed, 0 removed', /1 changed, 0 added, 0 removed, 6 left/.test(one.content), one);
+check('one block sent back: the answer counts 1 changed, 0 removed', /1 changed, 0 added, 0 removed, 5 left/.test(one.content), one);
 await until(async () => (await screen()).some((t) => t === 'Hotel is paid'));
 check('on screen the other four are there, with what was just typed', JSON.stringify(await screen()) === JSON.stringify(['Where', 'Fly on Friday', 'Passport\nTickets\nCharger\nCoat', 'Hotel is paid', 'Back on Monday, late']), await screen());
 
 body = await read();
 const before = await screen();
 const part = await tool('canvas_edit_page', { pageId: id, mode: 'replace', markdown: '# Where\n\nHotel is cancelled' });
-check('part of the page sent as the whole is refused and names what would go', part.isError && /would delete 4 of the page's 7 blocks/.test(part.content), part);
+check('part of the page sent as the whole is refused and names what would go', part.isError && /would delete 4 of the page's 6 blocks/.test(part.content), part);
 const list = idOf(body, 'Passport');
 const row = await tool('canvas_edit_page', { pageId: id, markdown: `<!-- block:${list} -->\n- Passport (renewed)` });
 const rowBlock = await tool('canvas_edit_block', { pageId: id, blockId: list, newContent: '- Passport (renewed)' });

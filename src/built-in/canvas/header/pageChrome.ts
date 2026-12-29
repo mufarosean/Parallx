@@ -5,7 +5,7 @@
 // cover image, cover picker, icon picker, page menu, and popup lifecycle.
 
 import type { Editor } from '@tiptap/core';
-import { createFavoriteCorner, type IFavoriteCorner } from './favoriteCorner.js';
+import { createFavoriteCorner, type IFavoriteCorner } from './favoriteCorner.js'; import { createWordCount, type IWordCount } from './wordCount.js';
 import type { IDisposable } from '../../../platform/lifecycle.js';
 import type { IEditorInput } from '../../../editor/editorInput.js';
 import type { IPage, ICanvasDataService, SaveStateEvent, PageChangeEvent, PageMutationField } from '../canvasTypes.js';
@@ -72,6 +72,7 @@ export class PageChromeController {
   // ── Page header elements ──
   private _topRibbon: HTMLElement | null = null;
   private _favorite: IFavoriteCorner | null = null;
+  readonly words: IWordCount; // the page's length, in the ribbon
   private _ribbonEditedLabel: HTMLElement | null = null;
   private _ribbonSaveIndicator: HTMLElement | null = null;
   private _saveStateSub: IDisposable | null = null;
@@ -105,7 +106,7 @@ export class PageChromeController {
   constructor(
     private readonly _host: PageChromeHost,
     private readonly _options: PageChromeOptions = {},
-  ) {}
+  ) { this.words = createWordCount(_host.pageId); }
 
   // ── Public API ──────────────────────────────────────────────────────────
 
@@ -307,7 +308,7 @@ export class PageChromeController {
     this._saveStateSub?.dispose();
     this._saveStateSub = null;
     this._topRibbon = null;
-    this._favorite?.dispose();
+    this._favorite?.dispose(); this.words.dispose();
     this._favorite = null;
     this._ribbonEditedLabel = null;
     this._ribbonSaveIndicator = null;
@@ -415,9 +416,7 @@ export class PageChromeController {
     // ── Right: save indicator, edited timestamp, favorite corner, ⋯ menu ──
     const ribbonRight = $('div.canvas-top-ribbon-right');
 
-    // save indicator. Subtle text + dot that reflects
-    // the auto-save pipeline state ("Saving…", "Saved", "Retrying…").
-    // Idle is invisible to keep the chrome quiet when nothing's happening.
+    // The auto-save's state ("Saving…", "Saved", "Retrying…"); nothing when idle.
     this._ribbonSaveIndicator = $('span.canvas-top-ribbon-save');
     this._ribbonSaveIndicator.style.display = 'none';
     ribbonRight.appendChild(this._ribbonSaveIndicator);
@@ -431,6 +430,7 @@ export class PageChromeController {
     this._ribbonEditedLabel.setAttribute('role', 'button'); declareControl(this._ribbonEditedLabel, { id: 'canvas.page.versionHistory', label: 'Version History' });
     this._ribbonEditedLabel.addEventListener('click', () => this._openVersionHistory());
     ribbonRight.appendChild(this._ribbonEditedLabel);
+    if (this._options.menuKind !== 'database') ribbonRight.appendChild(this.words.button);
 
     // Favorite: the page's corner, folded when on
     this._favorite?.dispose();

@@ -36,6 +36,8 @@ import {
   normalizeCanvasContentForStorage,
   isUnreadableCanvasContent,
 } from './contentSchema.js';
+import { pageEditChange, samePage } from './pageEditChange.js';
+import { wouldBlank } from './blankGuard.js';
 import { unwrapUnknownContent } from './unknownContent.js'; import { pageLinkForms } from './pageLinks.js';
 
 // SaveStateKind / SaveStateEvent moved to canvasTypes.ts
@@ -127,6 +129,10 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
   private readonly _onDidSavePage = this._register(new Emitter<import('./canvasTypes.js').PageSaveEvent>());
   readonly onDidSavePage: Event<import('./canvasTypes.js').PageSaveEvent> = this._onDidSavePage.event;
 
+  /** A page's content changed in a way a person would call an edit, and who did it. */
+  private readonly _onDidEditPage = this._register(new Emitter<import('./canvasTypes.js').PageEditEvent>());
+  readonly onDidEditPage: Event<import('./canvasTypes.js').PageEditEvent> = this._onDidEditPage.event;
+
   /** Fires when save lifecycle state changes (pending/flushing/saved/failed). */
   private readonly _onDidChangeSaveState = this._register(new Emitter<SaveStateEvent>());
   readonly onDidChangeSaveState: Event<SaveStateEvent> = this._onDidChangeSaveState.event;
@@ -189,7 +195,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
    * the editor's edit is based on. If a DIFFERENT writer (an AI tool streaming a
    * page, a sidebar merge) commits new content before this debounce fires, the
    * queued doc is stale and must not clobber the newer content (_pendingSaveIsStale). */
-  private readonly _pendingSaves = new Map<string, { timer: ReturnType<typeof setTimeout>; content: string; schemaVersion: number; expectedRevision?: number; baseContent?: string }>();
+  private readonly _pendingSaves = new Map<string, { timer: ReturnType<typeof setTimeout>; content: string; schemaVersion: number; expectedRevision?: number; baseContent?: string; shown?: string }>();
 
   /** Per-page retry state for failed auto-saves (exponential backoff). */
   private readonly _retryQueue = new Map<string, { timer: ReturnType<typeof setTimeout>; content: string; retries: number; expectedRevision?: number }>();
@@ -424,6 +430,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
     pageId: string,
     updates: PageUpdateData,
   ): Promise<IPage> {
+    const before = this._knownStoredContent.get(pageId);
     const changedFields = this._getChangedFields(updates);
     // Writes to a page are serialized (see _pageWriteChain), so by the time
     // this one runs, every earlier write from THIS service has committed and
@@ -463,8 +470,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
       // paths are already guarded; this catches a blanking write arriving through
       // any OTHER path (streamPageBody, reconcile, restore, raw editor flush).
       if (
-        this._isEffectivelyEmptyStored(normalized.storedContent) &&
-        !this._isEffectivelyEmptyStored(this._knownStoredContent.get(pageId))
+        wouldBlank(normalized.storedContent, this._knownStoredContent.get(pageId))
       ) {
         console.warn(`[canvas-diag] content-blanking write to populated page "${pageId}" editSource=${updates.editSource ?? 'user'} expRev=${expectedRevision ?? 'none'}. Caller: ${this._shortStack()}`);
       }
@@ -538,7 +544,9 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
     this._rememberPageState(page);
     // Version history: mark the page dirty so the next interval tick checkpoints
     // its new content. Covers user auto-save (→ updatePage) and streamed writes.
-    if (updates.content !== undefined) {
+    // An editor saving what someone else wrote, with ids filled in, does not
+    // make it the user's version.
+    if (updates.content !== undefined && (updates.editSource || !before || !samePage(before, page.content))) {
       this._dirtyPages.set(pageId, updates.editSource ?? 'user');
     }
     this._onDidChangePage.fire({ kind: PageChangeKind.Updated, pageId, page, changedFields });
@@ -596,6 +604,10 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
         contentSchemaVersion: encoded.schemaVersion,
         editSource: opts.source ?? 'ai',
       });
+      if ((opts.source ?? 'ai') === 'ai') {
+        const change = pageEditChange(page.content, updated.content);
+        if (change) this._onDidEditPage.fire({ pageId, page: updated, by: 'ai', change });
+      }
       return { ok: true as const, page: updated, doc: next };
     });
   }
@@ -1467,41 +1479,9 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
       && currentStored !== targetStored;  // and it isn't already what we're about to write
   }
 
-  /** True when stored content decodes to a doc with no text and no real blocks
-   *  (an empty page — just blank paragraph(s)). Errs toward `false` (not empty)
-   *  so an unparseable doc is never mistaken for empty. */
-  private _isEffectivelyEmptyStored(stored: string | undefined): boolean {
-    if (!stored) return true;
-    try {
-      const { doc } = decodeCanvasContent(stored);
-      const blocks: unknown[] = Array.isArray(doc?.content) ? doc.content : [];
-      if (blocks.length === 0) return true;
-      const hasRealContent = blocks.some((b) => {
-        if (!b || typeof b !== 'object') return false;
-        const block = b as { type?: string; content?: unknown[] };
-        if (block.type && block.type !== 'paragraph') return true;      // any non-paragraph block
-        return Array.isArray(block.content) && block.content.length > 0; // paragraph with inline content
-      });
-      return !hasRealContent;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Safety invariant for the auto-save/flush paths: a background debounced save
-   * must never silently blank a page that currently holds real content. This is
-   * the final backstop for every "a stale editor doc (never loaded the streamed
-   * content, or an embed still on the empty placeholder) saves empty over it"
-   * data-loss path — including ones the content-staleness check can't see
-   * because the editor's base already matches the stored content.
-   *
-   * A genuine user "select-all → delete" clears blocks but the editor keeps the
-   * content it loaded, so this only ever fires for stale/never-populated docs.
-   */
-  private _autoSaveWouldBlankPopulated(pageId: string, targetStored: string): boolean {
-    return this._isEffectivelyEmptyStored(targetStored)
-      && !this._isEffectivelyEmptyStored(this._knownStoredContent.get(pageId));
+  /** A background save that would silently blank a page (blankGuard.ts). `shown` is what the saving editor last showed. */
+  private _autoSaveWouldBlankPopulated(pageId: string, targetStored: string, shown?: string): boolean {
+    return wouldBlank(targetStored, this._knownStoredContent.get(pageId), shown);
   }
 
   /** A few frames of the current call stack, for diagnostics. */
@@ -1509,7 +1489,14 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
     return (new Error().stack ?? '').split('\n').slice(3, 8).map((s) => s.trim()).join(' <- ');
   }
 
-  scheduleContentSave(pageId: string, content: string): void {
+  /** After an editor's save landed: tell who listens for edits, when the content really changed. */
+  private _reportUserEdit(pageId: string, page: IPage, before: string | undefined): void {
+    const change = pageEditChange(before, page.content);
+    if (change) this._onDidEditPage.fire({ pageId, page, by: 'user', change });
+  }
+
+  /** `shown`: the content the editor last showed that matched the store (what an edit is measured from). */
+  scheduleContentSave(pageId: string, content: string, shown?: string): void {
     const knownContent = this._knownStoredContent.get(pageId);
     // The editor shows unreadable pages read-only; this is the backstop.
     if (isUnreadableCanvasContent(knownContent)) {
@@ -1557,7 +1544,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
         this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'debounce' });
         return;
       }
-      if (this._autoSaveWouldBlankPopulated(pageId, normalized.storedContent)) {
+      if (this._autoSaveWouldBlankPopulated(pageId, normalized.storedContent, shown)) {
         console.warn(`[CanvasDataService] Blocked auto-save that would blank populated page "${pageId}" (stale/never-loaded editor doc). Caller: ${this._shortStack()}`);
         this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'debounce' });
         return;
@@ -1572,6 +1559,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
       const expectedRevision = this._knownRevisions.get(pageId);
       this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Flushing, source: 'debounce' });
       try {
+        const was = shown ?? this._knownStoredContent.get(pageId);
         const page = await this.updatePage(pageId, {
           content: normalized.storedContent,
           contentSchemaVersion: normalized.schemaVersion,
@@ -1579,6 +1567,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
         });
         this._knownRevisions.set(pageId, page.revision);
         this._onDidSavePage.fire({ pageId, page });
+        this._reportUserEdit(pageId, page, was);
         this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'debounce' });
       } catch (err) {
         console.error(`[CanvasDataService] Auto-save failed for page "${pageId}":`, err);
@@ -1598,7 +1587,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
           });
         } else {
           // Non-revision-conflict failure — schedule retry with backoff
-          this._scheduleRetry(pageId, normalized.storedContent, normalized.schemaVersion, 0, scheduleBase);
+          this._scheduleRetry(pageId, normalized.storedContent, normalized.schemaVersion, 0, scheduleBase, shown);
         }
       }
     }, this._autoSaveMs);
@@ -1609,6 +1598,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
       schemaVersion: normalized.schemaVersion,
       expectedRevision: this._knownRevisions.get(pageId),
       baseContent: scheduleBase,
+      shown,
     });
     this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Pending, source: 'debounce' });
   }
@@ -1662,7 +1652,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
 
   private async _flushPendingEntry(
     pageId: string,
-    { timer, content, baseContent }: { timer: ReturnType<typeof setTimeout>; content: string; baseContent?: string },
+    { timer, content, baseContent, shown }: { timer: ReturnType<typeof setTimeout>; content: string; baseContent?: string; shown?: string },
   ): Promise<void> {
     clearTimeout(timer);
     const normalized = normalizeCanvasContentForStorage(content);
@@ -1674,7 +1664,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
       this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'flush' });
       return;
     }
-    if (this._autoSaveWouldBlankPopulated(pageId, normalized.storedContent)) {
+    if (this._autoSaveWouldBlankPopulated(pageId, normalized.storedContent, shown)) {
       console.warn(`[CanvasDataService] Blocked flush that would blank populated page "${pageId}" (stale/never-loaded editor doc). Caller: ${this._shortStack()}`);
       this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'flush' });
       return;
@@ -1685,6 +1675,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
     const expectedRevision = this._knownRevisions.get(pageId);
     this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Flushing, source: 'flush' });
     try {
+      const was = shown ?? this._knownStoredContent.get(pageId);
       const page = await this.updatePage(pageId, {
         content: normalized.storedContent,
         contentSchemaVersion: normalized.schemaVersion,
@@ -1692,6 +1683,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
       });
       this._knownRevisions.set(pageId, page.revision);
       this._onDidSavePage.fire({ pageId, page });
+      this._reportUserEdit(pageId, page, was);
       this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'flush' });
     } catch (err) {
       console.error(`[CanvasDataService] Flush failed for page "${pageId}":`, err);
@@ -2467,6 +2459,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
     schemaVersion: number,
     attempt: number,
     baseContent?: string,
+    shown?: string,
   ): void {
     if (attempt >= CanvasDataService.MAX_RETRIES) {
       console.error(`[CanvasDataService] Auto-save retry exhausted for page "${pageId}" after ${attempt} attempts`);
@@ -2492,7 +2485,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
         this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'debounce' });
         return;
       }
-      if (this._autoSaveWouldBlankPopulated(pageId, storedContent)) {
+      if (this._autoSaveWouldBlankPopulated(pageId, storedContent, shown)) {
         console.warn(`[CanvasDataService] Blocked retry that would blank populated page "${pageId}".`);
         this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'debounce' });
         return;
@@ -2501,6 +2494,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
       try {
         // Re-fetch latest revision for the retry attempt
         const freshRevision = this._knownRevisions.get(pageId);
+        const was = shown ?? this._knownStoredContent.get(pageId);
         const page = await this.updatePage(pageId, {
           content: storedContent,
           contentSchemaVersion: schemaVersion,
@@ -2508,6 +2502,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
         });
         this._knownRevisions.set(pageId, page.revision);
         this._onDidSavePage.fire({ pageId, page });
+        this._reportUserEdit(pageId, page, was);
         this._onDidChangeSaveState.fire({ pageId, kind: SaveStateKind.Saved, source: 'debounce' });
       } catch (retryErr) {
         console.error(`[CanvasDataService] Retry ${attempt + 1}/${CanvasDataService.MAX_RETRIES} failed for page "${pageId}":`, retryErr);
@@ -2522,7 +2517,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
         }
         // After a revision conflict the refreshed page is the known state, so
         // the next attempt sees the other writer's content and stands down.
-        this._scheduleRetry(pageId, storedContent, schemaVersion, attempt + 1, baseContent);
+        this._scheduleRetry(pageId, storedContent, schemaVersion, attempt + 1, baseContent, shown);
       }
     }, delayMs);
 
@@ -2844,7 +2839,7 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
    * is the truth" guarantee — restored and AI-authored content both survive a
    * close instead of relying on the interval checkpoint firing first.
    */
-  async commitPageClose(pageId: string, editorContent?: string): Promise<void> {
+  async commitPageClose(pageId: string, editorContent?: string, shown?: string): Promise<void> {
     // 1. Land any debounced keystrokes still in flight (its own guards apply).
     await this.flushPendingSaveNow(pageId);
 
@@ -2856,15 +2851,17 @@ export class CanvasDataService extends Disposable implements ICanvasDataService 
       const normalized = normalizeCanvasContentForStorage(editorContent);
       if (
         this._knownStoredContent.get(pageId) !== normalized.storedContent &&
-        !this._autoSaveWouldBlankPopulated(pageId, normalized.storedContent)
+        !this._autoSaveWouldBlankPopulated(pageId, normalized.storedContent, shown)
       ) {
         try {
+          const was = shown ?? this._knownStoredContent.get(pageId);
           const page = await this.updatePage(pageId, {
             content: normalized.storedContent,
             contentSchemaVersion: normalized.schemaVersion,
             expectedRevision: this._knownRevisions.get(pageId),
           });
           this._knownRevisions.set(pageId, page.revision);
+          this._reportUserEdit(pageId, page, was);
         } catch (err) {
           console.warn(`[CanvasDataService] commitPageClose persist skipped for "${pageId}":`, err);
         }

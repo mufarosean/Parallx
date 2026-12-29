@@ -58,7 +58,7 @@ const EXEMPT_FILES = new Set([
   'ribbonPlace.ts',                // Which group's ribbon goes with which pane (pure DOM, no gate interaction)
   'reloadMerge.ts',                // Reload keeps unsaved edits (pure JSON, no gate interaction)
   'externalDocApply.ts',           // Another writer's doc into an open editor (diff + one transaction)
-  'pageCommands.ts',               // Favorite and Move To… as commands (data service only, no gate interaction)
+  'pageCommands.ts',               // Favorite, Move To… and the word count as commands (data service, the ribbon's count)
   'pageLinks.ts',                  // In-app link hrefs (parallx-page:<page>#<block>)
   'pageMoveTargets.ts',            // Move To…: which pages a page can go under (pure)
   'markdownExport.ts',             // Export utility
@@ -90,6 +90,11 @@ const EXEMPT_FILES = new Set([
   'ai/blockTools.ts',              // M84 — canvas block AI tools (moved from chat)
   'ai/blockApi.ts',                // M84 — block manipulation helpers for the AI tools
   'ai/pageWriter.ts',              // The one way the AI tools write pages (data service or bare DB)
+  'pageEditChange.ts',             // is a save an edit, and how much: pure, over contentSchema and the version diff
+  'blankGuard.ts',                 // a save never blanks a page nobody emptied: pure, over contentSchema
+  'openPageState.ts',              // small helpers over an open editor, over unknownContent
+  'pageCounts.ts',                 // how long a page is: pure, for the ribbon and the read tool
+  'pageReading.ts',                // a page looked at is read: watches its scroller, no canvas imports
   'ai/editPageTool.ts',            // canvas_edit_page, beside the other page tools
   'ai/toolArgs.ts',                // How the AI tools read a call's arguments: pure functions
   'ai/pageFindTool.ts',            // canvas_find_pages (takes DB as a dependency)
@@ -128,7 +133,7 @@ const GATE_RULES: Record<string, string[]> = {
   'extensions/pageBlockNode.ts':           ['config/blockRegistry'],
   'extensions/conceptMapNode.ts':          ['config/blockRegistry'],
   // M93 — the ⋯ menu / Ctrl+P lazy-load the PDF export dialog.
-  'header/pageChrome.ts':                  ['config/blockRegistry', 'canvasVersionHistoryPanel', 'export/pdfExportDialog', 'config/fontRegistry', 'header/pageFontMenu', 'header/titleEnter', 'header/favoriteCorner'],
+  'header/pageChrome.ts':                  ['config/blockRegistry', 'canvasVersionHistoryPanel', 'export/pdfExportDialog', 'config/fontRegistry', 'header/pageFontMenu', 'header/titleEnter', 'header/favoriteCorner', 'header/wordCount'],
   'canvasSidebarKeyboardMove.ts':          ['canvasTypes'],  // Ctrl+Shift+arrows in the page tree, split out of canvasSidebar
   // The page menu's Font section, split out of pageChrome.
   'header/pageFontMenu.ts':                ['config/blockRegistry', 'config/fontRegistry', 'canvasTypes'],
@@ -144,7 +149,7 @@ const GATE_RULES: Record<string, string[]> = {
 
   // tiptapExtensions.ts — assembler role: imports from blockRegistry +
   // infrastructure extensions that have zero canvas-internal imports.
-  'config/tiptapExtensions.ts':            ['config/blockRegistry', 'extensions/', 'plugins/', 'menus/imagePathResolver', 'pageLinks', 'imageStore'],
+  'config/tiptapExtensions.ts':            ['config/blockRegistry', 'extensions/', 'plugins/', 'menus/imagePathResolver', 'pageLinks', 'imageStore', 'writing/writingHelp'],
 
   // ── CanvasMenuRegistry children ─────────────────────────────────────────
   'menus/slashMenu.ts':                    ['menus/canvasMenuRegistry', 'menus/slashMenuInsert'],
@@ -156,7 +161,7 @@ const GATE_RULES: Record<string, string[]> = {
   'menus/coverMenu.ts':                    ['menus/canvasMenuRegistry'],
   'menus/inlineAIChat.ts':                 ['menus/canvasMenuRegistry', 'menus/inlineAIReplace'],   // M48 Phase 5
   'menus/inlineAIReplace.ts':              [],  // Replace action: markdown in and out, tracked range
-  'math/inlineMathEditor.ts':              ['menus/canvasMenuRegistry'],
+  'math/inlineMathEditor.ts':              ['menus/canvasMenuRegistry', 'math/formulaEditor', 'math/mathWords'],
   'menus/slashMenuItems.ts':               [],  // pure data — zero imports
   'menus/slashMenuQuery.ts':               [],  // the "/" trigger rule and search ranking: pure
   'menus/slashMenuInsert.ts':              ['menus/slashMenuQuery'],  // where the "/" is, where a pick goes
@@ -215,7 +220,7 @@ const GATE_RULES: Record<string, string[]> = {
   // the whole table; structural edits come from tableOps via the gate.
   'extensions/tableKeyboardPolicy.ts':     ['config/blockStateRegistry/blockStateRegistry'],
   'extensions/detailsEnterHandler.ts':     [],
-  'extensions/mathBlockNode.ts':           [],
+  'extensions/mathBlockNode.ts':           ['math/formulaEditor', 'math/inlineMathNode', 'math/mathRender'],
   'extensions/tableOfContentsNode.ts':     [],
   'extensions/toggleHeadingNode.ts':       [],
   'extensions/databaseInlineNode.ts':      ['config/blockRegistry'],
@@ -242,7 +247,7 @@ const GATE_RULES: Record<string, string[]> = {
   'invariants/canvasStructuralInvariants.ts': [],  // zero relative imports
 
   // ── PDF export (M93) ────────────────────────────────────────────────────
-  'pageEditSignals.ts':                    ['canvasTypes'],      // page edits wake the heartbeat
+  'pageEditSignals.ts':                    ['canvasTypes', 'pageEditChange'],      // page edits wake the heartbeat and reach the journal
   'pageRecents.ts':                        ['canvasTypes'],      // renames and Trash keep the recent list true
   'imageStore.ts':                         [],                    // pictures as workspace files, not base64 in the page
   'imageMigration.ts':                     ['imageStore', 'canvasTypes'],  // old pages' pictures moved out to files
@@ -255,6 +260,7 @@ const GATE_RULES: Record<string, string[]> = {
   'database/cellRender.ts':                ['database/databaseTypes', 'database/cellValues'],  // a cell's value, read-only, for every type
   'database/databaseHeader.ts':            ['config/iconRegistry', 'menus/coverMenu', 'menus/canvasMenuRegistry'],  // cover, icon, title, description, the database menu
   'database/databaseMeta.ts':              ['database/databaseDataService'],  // description, lock and settings of a database
+  'header/wordCount.ts':                   ['pageCounts'],  // the page's length in its ribbon
   'header/favoriteCorner.ts':              [],  // the favorite button and the fold over the page's corner (no canvas imports)
   'header/titleEnter.ts':                  [],  // Enter in the title: the caret goes to the page's first line (no canvas imports)
   'database/rowSections.ts':               ['database/databaseDataService', 'database/databaseMeta', 'database/databaseCommands'],  // the sections a database shows on every row's page

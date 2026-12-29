@@ -21,6 +21,7 @@ import { extractSnippet, extractTextContent } from '../../chat/tools/builtInTool
 import { markdownToTiptapJson } from '../markdownImport.js';
 import { tiptapJsonToMarkdown } from '../markdownExport.js';
 import { decodeCanvasContent } from '../contentSchema.js';
+import { countProse, countsForModel } from '../pageCounts.js';
 import { validateBlockDoc, type DocNode } from './blockApi.js';
 import type { CanvasTemplateApi } from '../canvasTemplates.js';
 import { getAllCanvasTemplates } from '../canvasTemplates.js';
@@ -60,7 +61,7 @@ export function createReadPageTool(
     name: 'canvas_read_page', alwaysLoad: true,
     displaySummary: 'Read a canvas page (body + metadata + properties).',
     description:
-      'Read a canvas page: metadata, properties, and the body as markdown with each top-level block after a `<!-- block:ID -->` line (the ids canvas_read_block / canvas_edit_block take). '
+      'Read a canvas page: metadata, length (words, characters, reading time), properties, and the body as markdown with each top-level block after a `<!-- block:ID -->` line (the ids canvas_read_block / canvas_edit_block take). '
       + 'Blocks markdown cannot express (columns, toggle headings, colours, sub-page cards, media) appear as `<!-- parallx:… -->` comments around readable markdown: keep those lines as they are when rewriting the page, or the blocks are lost. '
       + '`pageId` accepts a UUID, a case-insensitive title, or "current" for the open page.',
     parameters: {
@@ -172,6 +173,7 @@ export function createReadPageTool(
         `**Updated:** ${formatStoredTimeForModel(page.updated_at)}`,
         page.is_archived ? '**Archived:** Yes' : null,
         `**Blocks:** ${blockCount?.cnt ?? 0}`,
+        decodedForCount.unreadable ? null : `**Length:** ${countsForModel(countProse(decodedForCount.doc))}`,
         partOf ? `No page is titled "${identifier}". This is the only one with that in its title.` : null,
         decodedForCount.unreadable ? 'The content of this page cannot be read as blocks. Below is the text found in it; the page cannot be edited.' : null,
         asDatabase?.database_id === page.id ? `**This page is a DATABASE.** Its rows are not shown here: read them with canvas_query_database (databaseId: ${page.id}).` : null,
