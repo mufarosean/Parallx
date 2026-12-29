@@ -9,7 +9,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CanvasDataService } from '../../src/built-in/canvas/canvasDataService';
 import { dataServicePageWriter } from '../../src/built-in/canvas/ai/pageWriter';
-import { createEditPageTool, createSetPageStyleTool } from '../../src/built-in/canvas/ai/pageTools';
+import { createSetPageStyleTool } from '../../src/built-in/canvas/ai/pageTools';
+import { createEditPageTool } from '../../src/built-in/canvas/ai/editPageTool';
 import { createEditBlockTool } from '../../src/built-in/canvas/ai/blockTools';
 
 function sqliteBridge() {

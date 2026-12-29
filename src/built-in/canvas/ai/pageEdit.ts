@@ -10,6 +10,7 @@
 // Pure functions over the page's JSON: no database, no editor.
 
 import type { DocNode } from './blockApi.js';
+import { isStandIn } from '../../../services/standInText.js';
 
 type Block = DocNode;
 
@@ -26,6 +27,8 @@ export type PagePlan = { readonly content: Block[]; readonly notes: string[] } |
 
 /** More than this many lines gone from a block that stays needs the block named in `shortenBlockIds`. */
 const LINES_MAY_GO = 1;
+/** Losing more than this many characters, and more than half of the text, needs it too. */
+const TEXT_MAY_GO = 200;
 const EXCERPT = 60;
 
 export const blockId = (n: Block): string | null => (typeof n.attrs?.['id'] === 'string' && n.attrs['id'] ? n.attrs['id'] as string : null);
@@ -103,22 +106,27 @@ export function shrinkRefusal(before: Block, after: readonly Block[], how: strin
     return `Nothing was changed. Your new version of block ${nameBlock(before)} no longer holds its ${parts.join(', ')}. Read the block again and keep its \`<!-- parallx:… -->\` lines. ${how}`;
   }
   const gone = linesGone(before, after);
-  const net = linesOf(before).length - after.flatMap(linesOf).length;
+  // New lines make up for lost ones only in the block itself or more of its kind: loose text after a list is not its rows.
+  const had = linesOf(before);
+  const like = after.filter((b, i) => i === 0 || b.type === before.type).flatMap(linesOf).filter((l) => !had.includes(l));
+  const net = gone.length - like.length;
+  const size = (lines: readonly string[]): number => lines.join(' ').length;
+  const lostText = size(had) - size(after.flatMap(linesOf));
+  if (net <= LINES_MAY_GO && lostText > TEXT_MAY_GO && lostText > size(had) / 2) {
+    return `Nothing was changed. Your new version of block ${nameBlock(before)} has ${size(after.flatMap(linesOf))} characters; the block has ${size(had)} now, so most of its text would be lost. `
+      + `Send the whole block again with the text that stays. ${how}`;
+  }
   if (net <= LINES_MAY_GO) return null;
   return `Nothing was changed. Your new version of block ${nameBlock(before)} has ${net} lines fewer than the block has now. These lines would be lost:\n${list(gone, 12)}\n`
     + `Send the whole block again with those lines in it. ${how}`;
 }
-
-/** "… rest unchanged", or a mark left where a long read was cut: a stand-in for text the model did not send. */
-const STAND_IN = /^[\s([{<*_#>-]*(?:(?:\.{3}|…)[\s\S]{0,40}|(?:the\s+)?(?:rest|remainder|remaining|other|existing|previous)\b[\w\s]{0,40}\b(?:unchanged|same|as before|as is|here)|(?:content\s+)?unchanged|(?:no change|same as before|keep as is))[\s.…)\]}>*_-]*$/i;
-const CUT_MARK = /\[(?:\.{3}|…)\s*(?:result\s+)?truncated/i;
 
 /** A stand-in the model wrote in place of content, or null. */
 export function standInIn(blocks: readonly Block[], existing: readonly Block[]): string | null {
   const own = new Set(existing.flatMap(linesOf));
   for (const line of blocks.flatMap(linesOf)) {
     if (own.has(line)) continue;
-    if (CUT_MARK.test(line) || STAND_IN.test(line)) return line;
+    if (isStandIn(line)) return line;
   }
   return null;
 }
@@ -152,21 +160,36 @@ export function planUpdate(existing: readonly Block[], ask: PageEditAsk): PagePl
   const standIn = standInIn(ask.incoming, existing);
   if (standIn) return { refused: standInRefusal(standIn) };
 
-  // An unmarked block the page already has word for word was sent as context: it stands for that block.
-  const taken = new Set(ask.incoming.map(blockId).filter(Boolean) as string[]);
+  // Where each sent block belongs, by its place on the page. An unmarked block that is word for word the page's
+  // next one was sent as context and stands for it. The same words anywhere else are new text: the second "Tasks"
+  // of a page is not the first.
+  const indexOf = new Map(existing.map((b, i) => [blockId(b), i] as const).filter(([id]) => id));
+  const taken = new Set(ask.incoming.map(blockId).filter(Boolean).map((id) => indexOf.get(id)!));
+  const gone = (i: number): boolean => ask.removeIds.has(blockId(existing[i]!) ?? '');
+  const free = (i: number): boolean => i < existing.length && !taken.has(i) && !gone(i);
   const notes: string[] = [];
+  let at = -1;
+  const twinOf = (block: Block): number => {
+    if (at < 0) {
+      const same = existing.flatMap((e, i) => (free(i) && sameContent(e, block) ? [i] : []));
+      return textOf(block) !== '' ? (same.length === 1 ? same[0]! : -1) : (same[0] === 0 ? 0 : -1);
+    }
+    let next = at + 1;
+    while (next < existing.length && isBlankBlock(existing[next]!) && !isBlankBlock(block)) next++;
+    return free(next) && sameContent(existing[next]!, block) ? next : -1;
+  };
   const steps = ask.incoming.map((block) => {
     const id = blockId(block);
-    if (id) return { at: id, block };
-    const twin = existing.find((e) => { const eid = blockId(e); return !!eid && !taken.has(eid) && !ask.removeIds.has(eid) && textOf(e) !== '' && sameContent(e, block); });
-    if (!twin) return { at: null, block };
-    taken.add(blockId(twin)!);
-    notes.push(`Already on the page, left as it is: ${nameBlock(twin)}`);
-    return { at: blockId(twin)!, block: null };
+    if (id) { at = indexOf.get(id)!; return { at, block }; }
+    const twin = twinOf(block);
+    if (twin >= 0) { taken.add(twin); at = twin; return { at: twin, block: null }; }
+    const elsewhere = textOf(block) !== '' ? existing.find((e, i) => !gone(i) && !taken.has(i) && sameContent(e, block)) : undefined;
+    if (elsewhere) notes.push(`The page now has this text twice, since it was sent without an id in another place: ${nameBlock(elsewhere)}. If you meant the one already there, remove the new one.`);
+    return { at: null, block };
   });
 
   const blank = existing.every(isBlankBlock);
-  const anchored = steps.some((s) => s.at);
+  const anchored = steps.some((s) => s.at !== null);
   if (!anchored && steps.length > 0 && !blank) {
     return { refused: 'Nothing was changed. The markdown names no block of the page, so it is not clear what it replaces or where it goes. '
       + 'To change a block, put its `<!-- block:ID -->` line above the new text. To add at the end or the start, use mode `append` or `prepend`. '
@@ -174,13 +197,13 @@ export function planUpdate(existing: readonly Block[], ask: PageEditAsk): PagePl
   }
   if (!anchored && blank) return { content: [...existing.filter((b) => !isBlankBlock(b)), ...steps.map((s) => s.block!)], notes };
 
-  const before = new Map<string, Block[]>();
-  const after = new Map<string, Block[]>();
-  const instead = new Map<string, Block>();
-  let last: string | null = null;
+  const before = new Map<number, Block[]>();
+  const after = new Map<number, Block[]>();
+  const instead = new Map<number, Block>();
+  let last: number | null = null;
   const lead: Block[] = [];
   for (const s of steps) {
-    if (s.at) {
+    if (s.at !== null) {
       if (last === null && lead.length > 0) before.set(s.at, lead);
       last = s.at;
       if (s.block) instead.set(s.at, s.block);
@@ -189,20 +212,18 @@ export function planUpdate(existing: readonly Block[], ask: PageEditAsk): PagePl
   }
 
   const content: Block[] = [];
-  for (const block of existing) {
+  for (const [i, block] of existing.entries()) {
+    if (gone(i)) continue;
     const id = blockId(block);
-    if (!id) { content.push(block); continue; }
-    if (ask.removeIds.has(id)) continue;
-    const now = instead.get(id);
-    if (now && !ask.shortenIds.has(id)) {
-      const short = shrinkRefusal(block, [now, ...(after.get(id) ?? [])], `If the user wants them gone, name "${id}" in \`shortenBlockIds\`.`);
+    const now = instead.get(i);
+    if (now && id && !ask.shortenIds.has(id)) {
+      const short = shrinkRefusal(block, [now, ...(after.get(i) ?? [])], `If the user wants them gone, name "${id}" in \`shortenBlockIds\`.`);
       if (short) return { refused: short };
     }
-    content.push(...(before.get(id) ?? []), now ?? block, ...(after.get(id) ?? []));
+    content.push(...(before.get(i) ?? []), now ?? block, ...(after.get(i) ?? []));
   }
-  const asked = steps.map((s) => s.at).filter(Boolean) as string[];
-  const order = existing.map(blockId).filter((id): id is string => !!id && asked.includes(id));
-  if (asked.join() !== order.join()) notes.push('The blocks you sent were in another order than on the page; they kept their places. To move blocks, use mode `replace` with every block of the page.');
+  const asked = steps.map((s) => s.at).filter((i): i is number => i !== null);
+  if (asked.some((i, n) => n > 0 && i < asked[n - 1]!)) notes.push('The blocks you sent were in another order than on the page; they kept their places. To move blocks, use mode `replace` with every block of the page.');
   return { content, notes };
 }
 

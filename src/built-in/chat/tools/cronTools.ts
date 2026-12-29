@@ -25,6 +25,7 @@ import type {
   ICancellationToken,
   IToolResult,
 } from '../../../services/chatTypes.js';
+import { answering, BadArgument, flagArg, numberArg, objectArg, oneOfArg, wordsArg } from './toolArgs.js';
 import type {
   CronService,
   ICronJob,
@@ -33,8 +34,8 @@ import type {
   ICronPayload,
   ICronRunResult,
   ICronSchedule,
-  CronWakeMode,
 } from '../../../openclaw/openclawCronService.js';
+import { computeNextRun } from '../../../openclaw/openclawCronService.js';
 import { cronToolPermissionLevel } from '../../../openclaw/openclawToolPolicy.js';
 
 // Type-only re-export so test + documentation consumers can pin to the real
@@ -87,43 +88,56 @@ function jobWithLocalTimes(job: ICronJob): Record<string, unknown> {
   };
 }
 
-function readString(v: unknown): string | undefined {
-  return typeof v === 'string' && v.length > 0 ? v : undefined;
+type Args = Record<string, unknown>;
+
+function readSchedule(args: Args): ICronSchedule | undefined {
+  const raw = objectArg(args, 'schedule', ['at', 'every', 'cron']);
+  return raw && { at: wordsArg(raw, 'at'), every: wordsArg(raw, 'every'), cron: wordsArg(raw, 'cron') };
 }
 
-function readOptionalString(v: unknown): string | undefined {
-  return typeof v === 'string' ? v : undefined;
+/** What the job does: only what was sent, and never an empty one, which would fire and do nothing. */
+function readPayload(args: Args): ICronPayload | undefined {
+  const raw = objectArg(args, 'payload', ['agentTurn', 'systemEvent']);
+  if (!raw) return undefined;
+  const agentTurn = wordsArg(raw, 'agentTurn');
+  const systemEvent = objectArg(raw, 'systemEvent');
+  if (!agentTurn && !(systemEvent && Object.keys(systemEvent).length)) {
+    throw new BadArgument('`payload` says what the job does and is empty. Set payload.agentTurn to the instruction to run each time, e.g. {"agentTurn": "Remind the user to water the plants."}. Nothing was done.');
+  }
+  return { ...(agentTurn ? { agentTurn } : {}), ...(systemEvent ? { systemEvent } : {}) };
 }
 
-function readNumber(v: unknown): number | undefined {
-  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+function readSettings(args: Args) {
+  const contextMessages = numberArg(args, 'contextMessages', { min: 0, max: 10 });
+  return {
+    wakeMode: oneOfArg(args, 'wakeMode', ['now', 'next-heartbeat']),
+    contextMessages,
+    enabled: flagArg(args, 'enabled'),
+    description: wordsArg(args, 'description'),
+    deleteAfterRun: flagArg(args, 'deleteAfterRun'),
+  };
 }
 
-function readBoolean(v: unknown): boolean | undefined {
-  return typeof v === 'boolean' ? v : undefined;
+/** Why a job on this schedule would never run, or null. A schedule that is not valid is the scheduler's to refuse. */
+function neverRuns(schedule: ICronSchedule): string | null {
+  let next: number | null;
+  try { next = computeNextRun(schedule, Date.now(), Date.now()); } catch { return null; }
+  if (next !== null) return null;
+  if (schedule.at) return Number.isFinite(computeNextRun({ at: schedule.at }, 0) ?? NaN)
+    ? `schedule.at "${schedule.at}" has already passed (it is ${fmtLocal(Date.now())} now), so the job would never run. Nothing was done.` : null;
+  return schedule.cron ? `No day in the next year fits the cron expression "${schedule.cron}", so the job would never run. Nothing was done.` : null;
 }
 
-function readSchedule(v: unknown): ICronSchedule | undefined {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
-  const raw = v as Record<string, unknown>;
-  const at = readOptionalString(raw.at);
-  const every = readOptionalString(raw.every);
-  const cron = readOptionalString(raw.cron);
-  return { at, every, cron };
-}
+const jobNames = (host: ICronToolHost): string => host.jobs.map((j) => `${j.id} "${j.name}"`).join(', ') || 'none';
+const noSuchJob = (host: ICronToolHost, id: string): IToolResult => failure(`There is no job with id "${id}". Nothing was done. The jobs: ${jobNames(host)}.`);
 
-function readPayload(v: unknown): ICronPayload | undefined {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
-  const raw = v as Record<string, unknown>;
-  const agentTurn = readOptionalString(raw.agentTurn);
-  const systemEvent = (raw.systemEvent && typeof raw.systemEvent === 'object' && !Array.isArray(raw.systemEvent))
-    ? raw.systemEvent as Record<string, unknown>
-    : undefined;
-  return { agentTurn, systemEvent };
-}
-
-function readWakeMode(v: unknown): CronWakeMode | undefined {
-  return v === 'now' || v === 'next-heartbeat' ? v : undefined;
+/** The fields an update changed, before and after. */
+function changesOf(before: ICronJob, after: ICronJob): Record<string, { from: unknown; to: unknown }> {
+  const out: Record<string, { from: unknown; to: unknown }> = {};
+  for (const key of ['name', 'schedule', 'payload', 'wakeMode', 'contextMessages', 'enabled', 'description', 'deleteAfterRun'] as const) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) out[key] = { from: before[key] ?? null, to: after[key] ?? null };
+  }
+  return out;
 }
 
 function missingHost(): IToolResult {
@@ -221,30 +235,31 @@ export function createCronAddTool(host: ICronToolHost | undefined): IChatTool {
     permissionLevel: cronToolPermissionLevel(name),
     category: 'cron',
     source: 'built-in',
-    handler: async (args, _token): Promise<IToolResult> => {
+    handler: answering(async (args): Promise<IToolResult> => {
       if (!host) return missingHost();
-      const jobName = readString(args.name);
+      const jobName = wordsArg(args, 'name');
       if (!jobName) return failure('Missing required argument: name');
-      const schedule = readSchedule(args.schedule);
+      const schedule = readSchedule(args);
       if (!schedule) return failure('Missing required argument: schedule');
-      const payload = readPayload(args.payload);
+      const payload = readPayload(args);
       if (!payload) return failure('Missing required argument: payload');
+      const settings = readSettings(args);
+      const same = host.jobs.find((j) => j.name.trim().toLowerCase() === jobName.toLowerCase());
+      if (same) return failure(`There is already a job named "${same.name}" (${same.id}${same.enabled ? '' : ', off'}). Nothing was added. Change it with cron_update, or give this one another name.`);
+      const never = neverRuns(schedule);
+      if (never) return failure(never);
       try {
         const job = host.addJob({
           name: jobName,
           schedule,
           payload,
-          wakeMode: readWakeMode(args.wakeMode),
-          contextMessages: readNumber(args.contextMessages),
-          enabled: readBoolean(args.enabled),
-          description: readOptionalString(args.description),
-          deleteAfterRun: readBoolean(args.deleteAfterRun),
+          ...settings,
         });
         return success({ job: jobWithLocalTimes(job) });
       } catch (err) {
         return failure(err instanceof Error ? err.message : String(err));
       }
-    },
+    }, failure),
   };
 }
 
@@ -256,7 +271,7 @@ export function createCronUpdateTool(host: ICronToolHost | undefined): IChatTool
   const name = 'cron_update';
   return {
     name,
-    description: 'Update a cron job.',
+    description: 'Change a cron job. Only what you send changes; the rest of the job stays as it is.',
     parameters: {
       type: 'object',
       required: ['id'],
@@ -276,27 +291,33 @@ export function createCronUpdateTool(host: ICronToolHost | undefined): IChatTool
     permissionLevel: cronToolPermissionLevel(name),
     category: 'cron',
     source: 'built-in',
-    handler: async (args, _token): Promise<IToolResult> => {
+    handler: answering(async (args): Promise<IToolResult> => {
       if (!host) return missingHost();
-      const id = readString(args.id);
+      const id = wordsArg(args, 'id');
       if (!id) return failure('Missing required argument: id');
+      const before = host.getJob(id);
+      if (!before) return noSuchJob(host, id);
+      const payload = readPayload(args);
+      const patch: ICronJobUpdateParams = {
+        name: wordsArg(args, 'name'),
+        schedule: readSchedule(args),
+        payload: payload && { ...before.payload, ...payload },
+        ...readSettings(args),
+      };
+      if (Object.values(patch).every((v) => v === undefined)) return failure('Nothing to change was sent. Send the fields that should change.');
+      if (patch.schedule || patch.enabled === true) {
+        const never = (patch.enabled ?? before.enabled) ? neverRuns(patch.schedule ?? before.schedule) : null;
+        if (never) return failure(never);
+      }
       try {
-        const patch: ICronJobUpdateParams = {
-          name: readString(args.name),
-          schedule: readSchedule(args.schedule),
-          payload: readPayload(args.payload),
-          wakeMode: readWakeMode(args.wakeMode),
-          contextMessages: readNumber(args.contextMessages),
-          enabled: readBoolean(args.enabled),
-          description: readOptionalString(args.description),
-          deleteAfterRun: readBoolean(args.deleteAfterRun),
-        };
         const job = host.updateJob(id, patch);
-        return success({ job: jobWithLocalTimes(job) });
+        const changed = changesOf(before, job);
+        if (Object.keys(changed).length === 0) return failure('The job already has exactly these values, so nothing was changed.');
+        return success({ changed, job: jobWithLocalTimes(job) });
       } catch (err) {
         return failure(err instanceof Error ? err.message : String(err));
       }
-    },
+    }, failure),
   };
 }
 
@@ -320,13 +341,16 @@ export function createCronRemoveTool(host: ICronToolHost | undefined): IChatTool
     permissionLevel: cronToolPermissionLevel(name),
     category: 'cron',
     source: 'built-in',
-    handler: async (args, _token): Promise<IToolResult> => {
+    handler: answering(async (args): Promise<IToolResult> => {
       if (!host) return missingHost();
-      const id = readString(args.id);
+      const id = wordsArg(args, 'id');
       if (!id) return failure('Missing required argument: id');
-      const removed = host.removeJob(id);
-      return success({ removed, id });
-    },
+      const job = host.getJob(id);
+      if (!job || !host.removeJob(id)) return noSuchJob(host, id);
+      // The whole job is given back, so cron_add can make it again.
+      const { name: jobName, schedule, payload, wakeMode, contextMessages, enabled, description, deleteAfterRun } = job;
+      return success({ removed: true, id, removedJob: { name: jobName, schedule, payload, wakeMode, contextMessages, enabled, description, deleteAfterRun }, jobsLeft: host.jobs.length });
+    }, failure),
   };
 }
 
@@ -350,17 +374,19 @@ export function createCronRunTool(host: ICronToolHost | undefined): IChatTool {
     permissionLevel: cronToolPermissionLevel(name),
     category: 'cron',
     source: 'built-in',
-    handler: async (args, _token): Promise<IToolResult> => {
+    handler: answering(async (args): Promise<IToolResult> => {
       if (!host) return missingHost();
-      const id = readString(args.id);
+      const id = wordsArg(args, 'id');
       if (!id) return failure('Missing required argument: id');
+      if (!host.getJob(id)) return noSuchJob(host, id);
       try {
         const result = await host.runJob(id);
+        if (!result.success) return failure(`The job "${result.jobName}" was started and failed: ${result.error ?? 'no reason was given'}`);
         return success({ result });
       } catch (err) {
         return failure(err instanceof Error ? err.message : String(err));
       }
-    },
+    }, failure),
   };
 }
 
@@ -383,12 +409,13 @@ export function createCronRunsTool(host: ICronToolHost | undefined): IChatTool {
     permissionLevel: cronToolPermissionLevel(name),
     category: 'cron',
     source: 'built-in',
-    handler: async (args, _token): Promise<IToolResult> => {
+    handler: answering(async (args): Promise<IToolResult> => {
       if (!host) return missingHost();
-      const jobId = readString(args.jobId);
+      const jobId = wordsArg(args, 'jobId');
       const runs = jobId ? host.getJobRuns(jobId) : host.runHistory;
+      if (jobId && runs.length === 0 && !host.getJob(jobId)) return noSuchJob(host, jobId);
       return success({ runs });
-    },
+    }, failure),
   };
 }
 

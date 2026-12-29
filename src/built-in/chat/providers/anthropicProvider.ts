@@ -25,6 +25,7 @@
 // no IPC).
 
 import { Disposable, toDisposable } from '../../../platform/lifecycle.js';
+import { parseToolArguments } from '../../../services/toolArgumentCheck.js';
 import { Emitter } from '../../../platform/events.js';
 import type { Event } from '../../../platform/events.js';
 import type {
@@ -379,10 +380,7 @@ export function createAnthropicStreamDecoder(): IAnthropicStreamDecoder {
         const b = toolBlocks.get(evt.index);
         if (!b) return [];
         toolBlocks.delete(evt.index);
-        let args: Record<string, unknown> = {};
-        try { args = b.json ? JSON.parse(b.json) as Record<string, unknown> : {}; }
-        catch { args = {}; }
-        return [{ content: '', toolCalls: [{ function: { name: b.name, arguments: args } }], done: false }];
+        return [{ content: '', toolCalls: [{ function: { name: b.name, arguments: parseToolArguments(b.json ?? '') } }], done: false }];
       }
       case 'message_delta':
         if (typeof evt.usage?.output_tokens === 'number') outputTokens = evt.usage.output_tokens;

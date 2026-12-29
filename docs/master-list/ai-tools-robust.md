@@ -38,12 +38,50 @@ dashboard, worksheets, extensions) and the layer they pass through, and
 ran the ones that looked wrong. About 70 faults, most proven by running.
 Each piece below lists what was fixed.
 
-**Pages (built 2026-12-29).** `src/built-in/canvas/ai/pageEdit.ts` holds
-the rules; `canvas_edit_page` and the block tools use them. The default
-mode is `update`: blocks are named by id and the rest cannot be touched.
-Refused, with what would be lost: a `replace` that leaves blocks out, a
-list or table that loses more than one line, a card, picture or columns
-that would vanish, "… rest unchanged" written as content, an unknown id or
-mode. The answer counts changed, added, removed and untouched blocks and
-shows the page as stored. Block edits now make an undo point too. 40 tests
-in `canvasPageEditKeepsBlocks.test.ts`.
+**Built 2026-12-29.** Three independent reviews of the result found 18
+more faults; all are fixed.
+
+- *Pages.* `src/built-in/canvas/ai/pageEdit.ts` holds the rules for
+  `canvas_edit_page` and the block tools. The default mode is `update`:
+  blocks are named by id and the rest cannot be touched. Refused, with
+  what would be lost: a `replace` that leaves blocks out, a list or table
+  that loses more than one line, a long text cut by half, a card, picture
+  or columns that would vanish, "rest unchanged" written as content, an
+  unknown id or mode. The answer counts changed, added, removed and
+  untouched blocks and shows the page as stored. Block edits make an undo
+  point.
+- *Every call* (`toolArgumentCheck.ts`, `src/openclaw`). Required, type and
+  choice are checked against the tool's own description before it runs. A
+  retry after a dropped connection goes on from the calls already made. The
+  model is told what it has done this turn when the chat is shortened. An
+  answer that claims a change that failed gets a visible note. The same
+  change sent twice in a row runs once.
+- *Files, notebooks, memory, plans, routines.* A file read in part cannot
+  be written over by accident; notebooks, mini apps and lessons refuse big
+  losses; a routine with a date in the past or no task is an error.
+- *Planner, databases, dashboard.* One day of a repeating event is one day;
+  dates and states it cannot read are errors; the AI can write only to
+  widgets that take content, and the previous content can be put back.
+- *Budget.* Dollars in and out, income signs put right, a blank never means
+  $0, before and after in each answer, one rule for a merchant,
+  `budget.listRules`. Rows whose sign was already stored wrong are named,
+  not rewritten.
+- *Flashcards.* A filter it cannot read is refused (each used to select the
+  whole deck). Deleted cards and decks are kept for 30 days with schedule
+  and reviews; Undo in Browse, Study, Find Duplicates and after deleting a
+  deck.
+- *Creations, Web Research, Concept Lab, Atelier.* The same rules; a long
+  web page says which part it is and can be read on.
+
+**Checked.** The whole unit suite (over 11,500 tests, about 300 new), and
+in the real app, hidden: pages, new page, mini apps, Planner, Budget and
+Flashcards. Not tried: any of it with his own model.
+
+**Left.**
+- One "undo this answer" for all tools in ordinary chat (background runs
+  have it). Files' undo points still go when the app closes.
+- `toolArgs.ts` exists three times (canvas, chat, planner): one to make of
+  them (`consolidate`).
+- A workspace that has its own `.parallx/skills/budget-sync/SKILL.md` or
+  `.parallx/TOOLS.md` keeps the old wording; wrong arguments are refused,
+  not misread.

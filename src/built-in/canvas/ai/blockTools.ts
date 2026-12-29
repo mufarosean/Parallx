@@ -143,7 +143,7 @@ export function createReadBlockTool(db: IBuiltInToolDatabase | undefined): IChat
       // M85 Slice C — block ids only come from a page read, and this read
       // shows current content: mark the page seen for the mutation tools.
       if (invocation?.sessionId) {
-        markResourceSeen(invocation.sessionId, pageResourceKey(pageId));
+        markResourceSeen(invocation.sessionId, pageResourceKey(pageId), { partial: true, content: page.content });
       }
 
       // A tool's block reads as its readable line; what it keeps for itself stays out (canvas_edit_block puts it back).

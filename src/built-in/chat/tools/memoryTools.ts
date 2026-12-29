@@ -1,6 +1,8 @@
 import { appDayKey, appTime } from '../../../services/localTime.js';
-import { stampLesson } from '../../../services/lessonProvenance.js';
+import { readLesson, stampLesson } from '../../../services/lessonProvenance.js';
 import { MEMORY_ARCHIVE_FILE, archivedLessonCount, dropFromArchive, makeRoomInIndex, recordLessonUse, restoreToIndex, oneMemoryChangeAtATime, type WithMemorySideFiles } from '../../../services/memoryIndexArchive.js';
+import { answering, dayArg, flagArg, oneOfArg, textArg, wordsArg } from './toolArgs.js';
+import { bigLoss, bulletList, filledLines, itemsGone, standInLine, standInRefusal } from './contentLoss.js';
 import type {
   IChatTool,
   IChatToolInvocationCallContext,
@@ -41,23 +43,9 @@ function formatDate(date: Date): string {
   return appDayKey(date);
 }
 
-function resolveDailyPath(dateInput?: string): { path: string; date: string } | { error: string } {
-  const date = (dateInput?.trim() || formatDate(new Date()));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return { error: 'date must be in YYYY-MM-DD format' };
-  }
-  return {
-    path: `${MEMORY_ROOT}/${date}.md`,
-    date,
-  };
-}
-
-function normalizeLayer(value: unknown): 'durable' | 'daily' | 'all' {
-  const layer = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  if (layer === 'durable' || layer === 'daily') {
-    return layer;
-  }
-  return 'all';
+/** The daily log of a day (today when none is given; `date` is a checked YYYY-MM-DD). */
+function dailyLog(date = formatDate(new Date())): { path: string; date: string } {
+  return { path: `${MEMORY_ROOT}/${date}.md`, date };
 }
 
 function formatSearchResults(results: Array<{ sourceId: string; contextPrefix: string; text: string; score: number }>): string {
@@ -113,9 +101,9 @@ export function createMemoryGetTool(
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'memory',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
+    handler: answering(async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
       // ── Lesson read by slug ──
-      const rawName = typeof args['name'] === 'string' ? args['name'].trim() : '';
+      const rawName = wordsArg(args, 'name') ?? '';
       if (rawName) {
         if (!workspaceMemory) {
           return { content: 'Lesson files are not available — no workspace folder is open.', isError: true };
@@ -132,7 +120,9 @@ export function createMemoryGetTool(
         return { content: `Lesson from lessons/${rawName}.md:\n\n${content}` };
       }
 
-      const layer = normalizeLayer(args['layer']) === 'daily' ? 'daily' : 'durable';
+      const date = dayArg(args, 'date');
+      // A date names a daily log, whether or not the layer is given with it.
+      const layer = oneOfArg(args, 'layer', ['durable', 'daily']) ?? (date ? 'daily' : 'durable');
       if (layer === 'durable') {
         if (workspaceMemory) {
           const content = await workspaceMemory.readDurableMemory();
@@ -153,10 +143,7 @@ export function createMemoryGetTool(
         return { content: `Durable memory from ${DURABLE_MEMORY_PATH}:\n\n${result.content}` };
       }
 
-      const resolved = resolveDailyPath(typeof args['date'] === 'string' ? args['date'] : undefined);
-      if ('error' in resolved) {
-        return { content: resolved.error, isError: true };
-      }
+      const resolved = dailyLog(date);
       if (workspaceMemory) {
         const dateObj = parseDateString(resolved.date);
         const content = await workspaceMemory.readDailyMemory(dateObj);
@@ -173,7 +160,7 @@ export function createMemoryGetTool(
       }
       const result = await fs.readFileContent(resolved.path);
       return { content: `Daily memory from ${resolved.path}:\n\n${result.content}` };
-    },
+    }),
   };
 }
 
@@ -194,13 +181,13 @@ export function createMemorySearchTool(memorySearch: IBuiltInToolCanonicalMemory
       properties: {
         query: { type: 'string', description: 'Natural-language query describing the topic to recall.' },
         layer: { type: 'string', enum: ['all', 'durable', 'daily'], description: 'Restrict search to one layer. Defaults to all.' },
-        date: { type: 'string', description: 'YYYY-MM-DD filter for daily layer.' },
+        date: { type: 'string', description: 'YYYY-MM-DD: only that day\'s log. Not given: every day.' },
       },
     },
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'memory',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
+    handler: answering(async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
       if (!memorySearch) {
         return { content: 'Memory search is not available — the retrieval service has not been initialized.', isError: true };
       }
@@ -208,30 +195,26 @@ export function createMemorySearchTool(memorySearch: IBuiltInToolCanonicalMemory
         return { content: 'Memory search is not available yet — canonical memory indexing is still in progress. Please try again shortly.' };
       }
 
-      const query = String(args['query'] || '').trim();
+      const query = wordsArg(args, 'query');
       if (!query) {
         return { content: 'Search query is empty.', isError: true };
       }
 
-      const layer = normalizeLayer(args['layer']);
-      const dailyFilter = resolveDailyPath(typeof args['date'] === 'string' ? args['date'] : undefined);
-      if (typeof args['date'] === 'string' && 'error' in dailyFilter) {
-        return { content: dailyFilter.error, isError: true };
-      }
+      const date = dayArg(args, 'date');
+      const layer = oneOfArg(args, 'layer', ['all', 'durable', 'daily']) ?? (date ? 'daily' : 'all');
+      if (date && layer !== 'daily') return { content: `\`date\` picks a daily log, so it goes with layer "daily", not "${layer}".`, isError: true };
 
-      const filtered = await memorySearch.search(query, {
-        layer,
-        date: 'path' in dailyFilter ? dailyFilter.date : undefined,
-      });
+      const filtered = await memorySearch.search(query, { layer, date });
+      const where = date ? ` in the daily log of ${date}` : layer === 'all' ? '' : ` in the ${layer} memory`;
 
       if (filtered.length === 0) {
-        return { content: `No canonical memory results found for "${query}".` };
+        return { content: `No canonical memory results found for "${query}"${where}.` };
       }
 
       return {
-        content: `Found ${filtered.length} canonical memory result(s):\n\n${formatSearchResults(filtered)}`,
+        content: `Found ${filtered.length} canonical memory result(s)${where}:\n\n${formatSearchResults(filtered)}`,
       };
-    },
+    }),
   };
 }
 
@@ -449,8 +432,8 @@ export function createMemoryEditTool(
       'Mutate canonical workspace memory (see the Memory section for when and where). ' +
       'Targets: `file=USER` | `MEMORY` | `daily` | `lesson`. ' +
       'For `file=lesson`: `slug` (kebab-case, ≤40 chars) is required; `description` required on add: one sentence saying when the lesson applies, so it is opened then (the full rule goes in `entry`); `entry` is the body. ' +
-      'Actions: `add` appends (lesson: new file + index line); `replace` swaps `entry` for the first occurrence of `target` (lesson: rewrites body); ' +
-      '`remove` deletes the first `target` occurrence (lesson: archives file + drops index line); `restore` (lesson only) puts an archived lesson back in the index. ' +
+      'Actions: `add` appends (lesson: new file + index line); `replace` swaps `entry` for `target` (lesson: rewrites body); ' +
+      '`remove` deletes `target` (lesson: archives file + drops index line); `restore` (lesson only) puts an archived lesson back in the index. ' +
       'A full index makes room by itself: adding a lesson moves the least-used lines, word for word, to the archive that `memory_search` reads. USER.md over its cap is refused, with its contents, so you can consolidate first. ' +
       '(For your own soft, decaying beliefs use `mind_remember` instead.)',
     parameters: {
@@ -465,7 +448,7 @@ export function createMemoryEditTool(
         action: {
           type: 'string',
           enum: ['add', 'replace', 'remove', 'restore'],
-          description: 'restore (file=lesson only) puts an archived lesson\'s line back in the index; add appends `entry` (or for lesson: creates a new lesson file + index entry); replace substitutes `entry` for the first occurrence of `target` (or for lesson: rewrites the body); remove deletes the first occurrence of `target` (or for lesson: archives the file + drops the index entry).',
+          description: 'restore (file=lesson only) puts an archived lesson\'s line back in the index; add appends `entry` (or for lesson: creates a new lesson file + index entry); replace substitutes `entry` for `target` (or for lesson: rewrites the body); remove deletes `target` (or for lesson: archives the file + drops the index entry).',
         },
         entry: {
           type: 'string',
@@ -473,11 +456,15 @@ export function createMemoryEditTool(
         },
         target: {
           type: 'string',
-          description: 'The substring to match for replace and remove on USER / MEMORY / daily files. Ignored for file=lesson (lessons are addressed by slug). The first occurrence is acted on.',
+          description: 'For replace and remove on USER / MEMORY / daily files: the exact text to change, long enough to be there only once. Ignored for file=lesson (lessons are addressed by slug).',
         },
         date: {
           type: 'string',
           description: 'YYYY-MM-DD. Only applies when file=daily. Defaults to today.',
+        },
+        allow_shrink: {
+          type: 'boolean',
+          description: 'With action=replace on file=lesson: true when much of the lesson is meant to go. Without it that is refused, with what would go.',
         },
         slug: {
           type: 'string',
@@ -493,7 +480,7 @@ export function createMemoryEditTool(
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'memory',
     // One memory write at a time: each reads a file, changes it and writes it back.
-    handler: (args, token, invocation) => oneMemoryChangeAtATime(() => write(args, token, invocation)),
+    handler: answering((args, token, invocation) => oneMemoryChangeAtATime(() => write(args, token, invocation))),
   };
 
   async function write(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {
@@ -515,28 +502,19 @@ export function createMemoryEditTool(
         return { content: "action='restore' is for file='lesson' only: it puts an archived lesson's line back in the index.", isError: true };
       }
 
-      const entry = typeof args['entry'] === 'string' ? args['entry'] : '';
-      const target = typeof args['target'] === 'string' ? args['target'] : '';
-      const rawDate = typeof args['date'] === 'string' ? args['date'].trim() : '';
-      let date: Date | undefined;
-      if (file === 'daily' && rawDate) {
-        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate);
-        if (!m) {
-          return { content: '`date` must be in YYYY-MM-DD format.', isError: true };
-        }
-        // Midnight of that day in the app's Time Zone, so it round-trips through
-        // `formatIsoDate` (which reads the day in that zone).
-        date = new Date(appTime(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-      }
+      const entry = textArg(args, 'entry') ?? '';
+      const target = textArg(args, 'target') ?? '';
+      const day = file === 'daily' ? dayArg(args, 'date') : undefined;
+      const date = day ? parseDateString(day) : undefined;
 
       // ── file=lesson branch ──
       if (file === 'lesson') {
-        const slug = typeof args['slug'] === 'string' ? args['slug'].trim() : '';
+        const slug = wordsArg(args, 'slug') ?? '';
         const slugError = validateLessonSlug(slug);
         if (slugError) {
           return { content: slugError, isError: true };
         }
-        const descriptionRaw = typeof args['description'] === 'string' ? args['description'].trim() : '';
+        const descriptionRaw = wordsArg(args, 'description') ?? '';
 
         if (action === 'add') {
           if (!entry.trim()) {
@@ -544,6 +522,11 @@ export function createMemoryEditTool(
           }
           if (!descriptionRaw) {
             return { content: '`description` is required for action=add on file=lesson: one sentence saying when this lesson applies, shown in the MEMORY.md index.', isError: true };
+          }
+
+          const written = await workspaceMemory.readLessonFile(slug);
+          if (written.trim()) {
+            return { content: `There is already a lesson \`${slug}\`. Nothing was changed. To change it use action=replace with its whole new text; for another lesson use another slug; if its line is in the archive, action=restore puts it back in the index. It says:\n\n${written}`, isError: true };
           }
 
           // INDEX cap check — bounds the *number* of lessons, not their bodies.
@@ -590,6 +573,15 @@ export function createMemoryEditTool(
           if (!existing.trim()) {
             return { content: `Lesson ${slug} doesn't exist. Use action=add instead.`, isError: true };
           }
+          const standIn = standInLine(existing, entry);
+          if (standIn) return { content: standInRefusal(standIn), isError: true };
+          const body = readLesson(existing).body;
+          const loss = flagArg(args, 'allow_shrink') === true ? null : bigLoss(filledLines(body), filledLines(entry));
+          if (loss) {
+            return { content: `Nothing was changed. \`entry\` takes the place of the whole lesson, and these lines of it would be lost:\n${bulletList(loss)}\nSend the whole lesson with your change in it, or allow_shrink: true if they are meant to go.`, isError: true };
+          }
+          const gone = itemsGone(filledLines(body), filledLines(entry));
+          const what = gone.length ? ` Lines no longer in it as they were:\n${bulletList(gone, 8)}` : ' Every line it had is still there.';
           await workspaceMemory.writeLessonFile(slug, stampLesson(entry, invocation?.sessionId, existing));
           await recordLessonUse(workspaceMemory.sideFiles, slug, Date.now(), true);
           if (descriptionRaw) {
@@ -600,9 +592,9 @@ export function createMemoryEditTool(
             if (projected > cap && moved === null) return { content: `Replaced lessons/${slug}.md. Its index description was left as it was: the new one does not fit the index.` };
             await workspaceMemory.addMemoryIndexEntry(slug, descriptionRaw);
             await dropFromArchive(workspaceMemory.sideFiles, slug);
-            return { content: `Replaced lessons/${slug}.md and updated index description.${movedNote(moved)}` };
+            return { content: `Replaced lessons/${slug}.md and updated index description.${movedNote(moved)}${what}` };
           }
-          return { content: `Replaced lessons/${slug}.md.` };
+          return { content: `Replaced lessons/${slug}.md.${what}` };
         }
 
         if (action === 'restore') {
@@ -624,7 +616,11 @@ export function createMemoryEditTool(
         if (!archived && !hadIndexEntry && !inArchive) {
           return { content: `Lesson ${slug} not found.`, isError: true };
         }
-        return { content: `Removed lesson ${slug} (archived to _archive/lessons/${slug}.md, index entry removed).` };
+        const did = [
+          archived ? `archived to _archive/lessons/${slug}.md` : 'it had no lesson file, so there is no archived copy',
+          hadIndexEntry ? 'index entry removed' : inArchive ? `its line in ${MEMORY_ARCHIVE_FILE} removed` : 'it had no index entry',
+        ];
+        return { content: `Removed lesson ${slug} (${did.join(', ')}).` };
       }
 
       const path = filePath(workspaceMemory, file, date);
@@ -634,14 +630,17 @@ export function createMemoryEditTool(
           return { content: '`entry` is required and cannot be empty for action=add.', isError: true };
         }
 
+        const has = await readFileContent(workspaceMemory, file, date);
+        if (`\n${has.replace(/\r/g, '')}\n`.includes(`\n${entry.replace(/\r/g, '').trim()}\n`)) {
+          return { content: `${path} already says exactly this. Nothing was added.` };
+        }
+
         if (file === 'daily') {
-          // Daily files are append-only. WorkspaceMemoryService.appendDailyMemory
-          // handles directory + scaffold + idempotent write.
           await workspaceMemory.appendDailyMemory(entry, date);
           return { content: `Appended to ${path}.` };
         }
 
-        const current = await readFileContent(workspaceMemory, file, date);
+        const current = has;
         const cap = fileCap(file, workspaceMemory);
         if (cap !== null) {
           // Account for the "\n\n" separator the append will introduce when the
@@ -677,6 +676,13 @@ export function createMemoryEditTool(
         };
       }
 
+      // The first of several would be a guess at which one is meant.
+      const again = current.indexOf(target, matchIdx + 1);
+      if (again >= 0) {
+        const lineOf = (at: number): string => current.slice(current.lastIndexOf('\n', at - 1) + 1, (current.indexOf('\n', at) + 1 || current.length + 1) - 1);
+        return { content: `\`target\` is in ${path} more than once. Nothing was changed. Send more of the text around the one you mean. Two of them:\n- ${lineOf(matchIdx)}\n- ${lineOf(again)}`, isError: true };
+      }
+
       let next: string;
       if (action === 'replace') {
         if (!entry.trim()) {
@@ -699,10 +705,12 @@ export function createMemoryEditTool(
       }
 
       await writeFileContent(workspaceMemory, file, next, date);
+      const lines = next.split('\n');
+      const at = next.slice(0, matchIdx).split('\n').length - 1;
+      const till = at + (action === 'replace' ? entry.split('\n').length : 1);
+      const around = lines.slice(Math.max(0, at - 1), till + 1).join('\n').trim();
       return {
-        content: action === 'replace'
-          ? `Replaced target in ${path}.`
-          : `Removed target from ${path}.`,
+        content: `${action === 'replace' ? 'Replaced target in' : 'Removed target from'} ${path}. It was:\n${bulletList(target.split('\n').filter((l) => l.trim()))}\nThat part now reads:\n${around || '(nothing)'}`,
       };
   }
 }

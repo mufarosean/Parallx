@@ -37,7 +37,7 @@ describe('the AI changes a Mini-App where it is', () => {
   });
   it('says when the block\'s Python is not allowed yet, refuses a non-app and a library app, and a block that is gone', async () => {
     const b = fakeBlocks();
-    const py = await call(b, 'mini_app_update', { pageId: 'p1', blockId: 'b1', source: 'title: G\n<script type="text/python">reply(1)</script>' });
+    const py = await call(b, 'mini_app_update', { pageId: 'p1', blockId: 'b1', source: 'title: G\nuse: matter\n<script type="text/python">reply(1)</script>' });
     expect(py.content).toMatch(/Allow Python… once/);
     expect((await call(b, 'mini_app_update', { pageId: 'p1', blockId: 'b1', source: '   ' })).isError).toBe(true);
     expect((await call(b, 'mini_app_update', { pageId: 'p2', blockId: 'b2', source: 'title: X\n<p/>' })).isError).toBe(true);

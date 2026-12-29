@@ -11,6 +11,7 @@
 // in version control alongside everything else, and the run log points at
 // something that still exists afterwards. Inline code would give up all three.
 
+import { answering, listArg, textListArg, wordsArg } from './toolArgs.js';
 import { INTENT_PARAM_NAME, INTENT_PARAM_SCHEMA } from '../../../services/toolIntent.js';
 import type {
   IChatTool,
@@ -28,7 +29,10 @@ const MAX_TOOL_OUTPUT = 20_000;
 
 function truncate(text: string): string {
   if (text.length <= MAX_TOOL_OUTPUT) return text;
-  return text.slice(0, MAX_TOOL_OUTPUT) + `\n\n… (truncated, ${text.length} chars total)`;
+  // The end says how it finished (a traceback names its error on the last line), so most of what is kept is from there.
+  const head = MAX_TOOL_OUTPUT / 4;
+  const tail = MAX_TOOL_OUTPUT - head;
+  return `${text.slice(0, head)}\n\n… (${text.length - MAX_TOOL_OUTPUT} of ${text.length} characters left out here) …\n\n${text.slice(-tail)}`;
 }
 
 // ── python_run_script ───────────────────────────────────────────────────────
@@ -65,14 +69,12 @@ export function createPythonRunScriptTool(service: IPythonEnvService): IChatTool
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'python',
-    async handler(args: Record<string, unknown>, token: ICancellationToken): Promise<IToolResult> {
-      const scriptPath = String(args['scriptPath'] || '').trim();
+    handler: answering(async (args: Record<string, unknown>, token: ICancellationToken): Promise<IToolResult> => {
+      const scriptPath = wordsArg(args, 'scriptPath') ?? '';
       if (!scriptPath) {
         return { content: 'scriptPath is required', isError: true };
       }
-      const scriptArgs = Array.isArray(args['args'])
-        ? (args['args'] as unknown[]).map((a) => String(a))
-        : [];
+      const scriptArgs = (listArg(args, 'args') ?? []).map((a) => (typeof a === 'string' ? a : JSON.stringify(a)));
 
       const started = await service.runScript(scriptPath, scriptArgs);
       if (!started.ok || !started.handle) {
@@ -136,7 +138,7 @@ export function createPythonRunScriptTool(service: IPythonEnvService): IChatTool
       }
       const where = exit.outDir ? `\n\nOutput folder: ${exit.outDir}` : '';
       return { content: `Script ${scriptPath} finished in ${exit.durationMs}ms.\n\n${output}${where}` };
-    },
+    }),
   };
 }
 
@@ -165,10 +167,8 @@ export function createPythonInstallTool(service: IPythonEnvService): IChatTool {
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'python',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
-      const packages = Array.isArray(args['packages'])
-        ? (args['packages'] as unknown[]).map((p) => String(p).trim()).filter(Boolean)
-        : [];
+    handler: answering(async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
+      const packages = textListArg(args, 'packages') ?? [];
       if (!packages.length) {
         return { content: 'packages is required and must be a non-empty array', isError: true };
       }
@@ -191,7 +191,7 @@ export function createPythonInstallTool(service: IPythonEnvService): IChatTool {
         };
       }
       return { content: `Installed: ${packages.join(', ')}\n\n${truncate(res.output ?? '')}`.trim() };
-    },
+    }),
   };
 }
 

@@ -27,28 +27,27 @@ import type { IOpenclawAssembleResult, IOpenclawContextEngine } from './openclaw
 import type { IBootstrapFile, IOpenclawRuntimeInfo, IOpenclawLinkContractDescriptor } from './openclawSystemPrompt.js';
 import type { IChatRuntimeToolInvocationObserver } from './openclawTypes.js';
 import type { IOpenclawBootstrapDebugReport, IOpenclawSystemPromptReport } from '../services/chatRuntimeTypes.js';
-import { ChatToolLoopSafety } from '../services/chatToolLoopSafety.js';
 import { isToolImageGone } from '../services/toolImageLifetime.js';
-import { describeUndeclaredArguments } from '../services/toolArgumentCheck.js';
+import { cutReadsOutOfView } from '../services/toolResourceRegistry.js';
 import { estimateMessagesTokens, estimateTokens } from './openclawTokenBudget.js';
 import type { IOpenclawRuntimeSkillState } from './openclawSkillState.js';
 import { buildOpenclawPromptArtifacts } from './openclawPromptArtifacts.js';
 import { formatTurnClock } from './openclawSystemPrompt.js';
-import { MAX_TOOL_RESULT_CHARS, ROUND_RESULT_FLOOR_CHARS, capToolResultRound, withoutToolImages, elideLongToolCallArgs, normalizeToolResultContent } from './openclawToolResultCaps.js';
+import { MAX_TOOL_RESULT_CHARS, elideLongToolCallArgs } from './openclawToolResultCaps.js';
 // The caps stay reachable from here for the callers and tests that import them by this path.
 export { capToolResultContent, capToolResultRound, withoutToolImages, elideLongToolCallArgs, normalizeToolResultContent } from './openclawToolResultCaps.js';
 import { scene, formatSceneLine } from '../ui/scene.js';
 import type { IOpenclawRuntimeToolState } from './openclawToolState.js';
-import { TOOL_SEARCH_NAME, defersTools, loadedTools, planToolSurface, runToolSearch, type IToolSurface } from './openclawToolDeferral.js';
+import { defersTools, loadedTools, planToolSurface, type IToolSurface } from './openclawToolDeferral.js';
 import { _detectHallucinatedToolCall } from './openclawHallucinatedToolCall.js';
 export { _detectHallucinatedToolCall } from './openclawHallucinatedToolCall.js';
 import type { IResolvedAgentConfig } from './agents/openclawAgentConfig.js';
 import { resolveModelTier } from './openclawModelTier.js';
 import { validateCitations } from './openclawResponseValidation.js';
 import { executeModelStream } from './openclawModelStream.js';
-import { refuseUnoffered } from './openclawUnofferedTool.js';
+import { runToolRound } from './openclawToolRound.js';
+import { TurnProgress, buildFailureCorrection, failureWarning, hidesFailure } from './openclawTurnProgress.js';
 import { buildCitationCorrection, checkCitations, renderCitedAnswer, type ICitationContext } from './openclawCitationCheck.js';
-import { noteToolLinks } from './openclawToolLinks.js';
 import { getSourceHandle, sessionSourceHandles, sourceHandleMark, sourceHandlesSince, wasLinkMinted } from '../services/sourceHandles.js';
 
 // ---------------------------------------------------------------------------
@@ -223,6 +222,8 @@ export async function executeOpenclawAttempt(
   assembled: IOpenclawAssembleResult,
   response: IChatResponseStream,
   token: ICancellationToken,
+  /** What earlier attempts of this turn did: this one goes on from there. */
+  progress: TurnProgress = new TurnProgress(),
 ): Promise<IOpenclawAttemptResult> {
 
   const promptArtifacts = buildOpenclawPromptArtifacts({
@@ -299,10 +300,10 @@ export async function executeOpenclawAttempt(
     userContent = contextSection + '\n\n---\n\n' + userContent;
   }
 
-  const messages: IChatMessage[] = [
+  const baseMessages: IChatMessage[] = [
     { role: 'system', content: effectiveSystemPrompt },
     ...assembled.messages,
-    { role: 'user', content: userContent, images: request.attachments?.filter(a => a.kind === 'image') },
+    { role: 'user', content: progress.withLedger(userContent), images: request.attachments?.filter(a => a.kind === 'image') },
   ];
 
   // 5. Execute model turn with tool loop
@@ -320,16 +321,15 @@ export async function executeOpenclawAttempt(
     maxTokens: context.maxTokens || undefined,
   };
 
-  const loopSafety = new ChatToolLoopSafety();
   let markdown = '';
   let thinking = '';
-  let toolCallCount = 0;
   let promptTokens: number | undefined;
   let completionTokens: number | undefined;
-  let currentMessages = messages;
+  let baseLength = baseMessages.length;
+  let currentMessages: IChatMessage[] = [...baseMessages, ...progress.exchange];
   // Messages carrying tool images (a page capture). Only the newest keep their
   // images within the turn; none are persisted (afterTurn below).
-  const toolImageMessages = new Set<IChatMessage>();
+  const { toolImageMessages } = progress;
   const dropToolImages = (m: IChatMessage): IChatMessage => (
     toolImageMessages.has(m) ? { role: m.role, content: `${m.content} (image no longer attached)` } : m
   );
@@ -347,7 +347,6 @@ export async function executeOpenclawAttempt(
       return next;
     });
   };
-  let iterations = 0;
   let lastHadToolCalls = false;
   let loopBlocked = false;
   let emptyResponseContinuations = 0;
@@ -364,6 +363,7 @@ export async function executeOpenclawAttempt(
     isLinkMinted: (uri) => wasLinkMinted(citationSession, uri),
   } : undefined;
   let citationCorrections = 0;
+  let failureCorrections = 0;
 
   // Budget-aware per-tool-result cap. A single tool result must never be
   // allowed to exceed a fraction of the model's context window. The mid-loop
@@ -378,7 +378,7 @@ export async function executeOpenclawAttempt(
     : MAX_TOOL_RESULT_CHARS;
 
   try {
-  while (!token.isCancellationRequested && iterations < context.maxToolIterations + 1) {
+  while (!token.isCancellationRequested && progress.iterations < context.maxToolIterations + 1) {
     // D4: Fire before-model-call hook
     const hookMessages = context.messageObserver ? currentMessages.map(m => ({ role: m.role, content: m.content })) : undefined;
     if (context.messageObserver?.onBeforeModelCall && hookMessages) {
@@ -386,6 +386,8 @@ export async function executeOpenclawAttempt(
     }
     const modelCallStart = Date.now();
     currentMessages = withoutErasedToolImages(currentMessages);
+    progress.exchange = currentMessages.slice(baseLength);
+    cutReadsOutOfView(context.sessionId, currentMessages.flatMap((m) => (m.role === 'tool' ? [m.content] : [])));
     surface = planToolSurface(context.toolState.availableDefinitions, loaded, context.deferTools !== false);
     // Execute model call
     const turnResult = await executeModelStream(
@@ -478,6 +480,18 @@ export async function executeOpenclawAttempt(
         );
       }
 
+      // An answer that calls the work done when the change failed and nothing
+      // was changed after it goes back once. When something did work later it
+      // may be the repair, so that answer stands with a note under it, below.
+      const unmade = progress.ledger.unmade();
+      if (unmade.worked.length === 0 && hidesFailure(markdown, unmade) && response.replaceMarkdownTail && failureCorrections < 1 && !token.isCancellationRequested) {
+        failureCorrections++;
+        response.replaceMarkdownTail(markdown, '');
+        currentMessages = [...currentMessages, { role: 'assistant', content: markdown }, { role: 'user', content: buildFailureCorrection(unmade) }];
+        markdown = '';
+        continue;
+      }
+
       // ── Citation check, before the answer is final ──
       //
       // A citation that names the wrong source, or a fact taken from a
@@ -525,141 +539,12 @@ export async function executeOpenclawAttempt(
       break; // No tool execution capability
     }
 
-    // Collect all tool results first, then batch-append to messages.
-    // This avoids duplicating the assistant message for each tool result
-    // when the model returns multiple tool calls in a single turn.
-    const toolResultMessages: IChatMessage[] = [];
-    const roundResults: Array<{ name: string; content: string; isError: boolean; images?: IToolResult['images'] }> = [];
-    loopBlocked = false;
-    // Each call's share of the round cap (as capToolResultRound splits it),
-    // with room for the error marker: a tool that returns JSON fits itself to
-    // this instead of being cut mid-object below.
-    const perCallResultBudget = Math.max(
-      ROUND_RESULT_FLOOR_CHARS,
-      Math.floor(toolResultCharCap / Math.max(1, turnResult.toolCalls.length)),
-    ) - 600;
-
-    for (const toolCall of turnResult.toolCalls) {
-      if (token.isCancellationRequested) break;
-
-      // Safety: detect infinite tool loops
-      const safety = loopSafety.record(toolCall.function.name, toolCall.function.arguments);
-      if (safety.blocked) {
-        loopBlocked = true;
-        break;
-      }
-
-      // Execute the tool
-      const toolCallId = `${toolCall.function.name}-${toolCallCount}`;
-      response.beginToolInvocation(
-        toolCallId,
-        toolCall.function.name,
-        toolCall.function.arguments,
-      );
-      response.updateToolInvocation(toolCallId, { status: 'running' });
-
-      // Only tools this turn OFFERED may run (the API-level rule every
-      // frontier harness enforces: an unknown tool name is an error, not a
-      // registry lookup). A 'reader' subagent, a readonly participant, or a
-      // profile allowlist filtered the catalog — dispatch must honour that
-      // filter, or a model that knows a write tool's name from training
-      // walks straight past it. (Review fix 2026-09-02.)
-      // (An empty catalog carries no filter: nothing was offered, so
-      // nothing was withheld; the PDP alone gates that path.)
-      // tool_search is answered here: it loads deferred tools for the next call.
-      if (toolCall.function.name === TOOL_SEARCH_NAME && surface.deferred.length > 0) {
-        const found = runToolSearch(toolCall.function.arguments, surface.deferred, loaded);
-        toolCallCount++;
-        response.updateToolInvocation(toolCallId, { status: 'completed', isComplete: true, isError: false, result: { content: found.content } });
-        roundResults.push({ name: TOOL_SEARCH_NAME, content: found.content, isError: false });
-        continue;
-      }
-      const offered = context.toolState.availableDefinitions;
-      const definition = offered.find((d) => d.name === toolCall.function.name);
-      // A deferred tool called by name without a search is loaded by the call.
-      if (definition) loaded.add(definition.name);
-      // Nor may a call carry an argument the offered schema does not declare:
-      // the handler would drop it and run a different call from the one the
-      // model wrote (toolArgumentCheck.ts). Refused before approval, so the
-      // user is never asked to approve a call that would not run as it reads.
-      const argumentProblem = definition
-        ? describeUndeclaredArguments(definition.name, definition.parameters, toolCall.function.arguments)
-        : undefined;
-      const toolResult = argumentProblem
-        ? { content: argumentProblem, isError: true }
-        : offered.length === 0 || definition
-        ? await context.invokeToolWithRuntimeControl(
-          toolCall.function.name,
-          toolCall.function.arguments,
-          token,
-          context.toolObserver,
-          context.sessionId,
-          // This loop hands tool images to a model that can see (roundResults
-          // below), so only then may a tool make an image for it.
-          { resultCharBudget: perCallResultBudget, ...(context.supportsVision === true ? { acceptsImages: true } : {}) },
-        )
-        : refuseUnoffered(toolCall.function.name, toolCall.function.arguments, context.sessionId);
-      toolCallCount++;
-
-      const toolStatus = toolResult.isError
-        ? (toolResult.content.includes('rejected by user') ? 'rejected' : 'error')
-        : 'completed';
-      response.updateToolInvocation(toolCallId, {
-        status: toolStatus,
-        isComplete: true,
-        isError: toolResult.isError,
-        result: withoutToolImages(toolResult),
-      });
-
-      // ── Tool result formatting (M67 follow-up — tool-error reliability) ──
-      //
-      // The Claude API has a typed `is_error: true` on every tool_result
-      // block; the model reads that flag directly and can't gloss over
-      // failures. Ollama's `/api/chat` does NOT carry a typed error flag
-      // on tool messages — they're plain `role: 'tool'` + content — so
-      // the model has nothing to read except prose. Result: when a tool
-      // returned `{ content: "File not found", isError: true }`, we kept
-      // the flag locally (UI badge / taint gate) and sent the model only
-      // "File not found", which small/quantized models routinely
-      // misinterpret as success and narrate accordingly.
-      //
-      // Fix: bake the error signal INTO the content with a marker no
-      // tool-result content can legitimately produce on its own. The
-      // marker is what Claude's typed flag would be if Ollama supported
-      // it, plus an instruction the model can act on directly. This is
-      // the documented workaround for backends that lack a typed
-      // is_error: https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
-      //
-      // Truncation: long success outputs keep the head (typical case —
-      // a stack trace lives near the bottom anyway, and head-truncating
-      // a 100kB file dump still gives the model useful surface area).
-      // For errors, the diagnostic info lives at the END (stack frames,
-      // root cause), so truncate from the head and keep the tail when
-      // isError is set.
-      // Defensive: extensions occasionally return the MCP tool-result shape
-      // `{ content: [{ type: 'text', text }, ...] }` instead of a string, which
-      // Ollama refuses with HTTP 400. Normalized here, so a single misbehaving
-      // extension can't break the whole chat turn.
-      roundResults.push({
-        name: toolCall.function.name,
-        content: normalizeToolResultContent(toolResult.content, toolCall.function.name),
-        isError: !!toolResult.isError,
-        ...(context.supportsVision && toolResult.images?.length ? { images: toolResult.images } : {}),
-      });
-      noteToolLinks(citationSession, roundResults[roundResults.length - 1]);
-    }
-
-    // Cap the round as a whole, not just each result: the per-result cap is a
-    // share of the WINDOW, and three parallel calls at that cap summed past it.
-    for (const r of capToolResultRound(roundResults, toolResultCharCap, toolResultCharCap)) {
-      const formattedContent = r.isError
-        ? `[TOOL ERROR] The "${r.name}" tool FAILED. `
-          + `Do not claim this action succeeded. State to the user that the call failed and `
-          + `(when reasonable) what went wrong.\n\n`
-          + `Failure detail:\n${r.content}`
-        : r.content;
-      toolResultMessages.push({ role: 'tool', content: formattedContent, toolName: r.name });
-    }
+    const { results: roundResults, messages: toolResultMessages, loopBlocked: blocked } = await runToolRound(turnResult.toolCalls, {
+      progress, offered: context.toolState.availableDefinitions, surface, loaded,
+      invoke: context.invokeToolWithRuntimeControl, observer: context.toolObserver, sessionId: context.sessionId,
+      supportsVision: context.supportsVision === true, resultCharCap: toolResultCharCap, response, token,
+    });
+    loopBlocked = blocked;
     const planLine = planCheckIn?.afterRound(roundResults.map((r) => r.name)); // the plan, shown back past 5 calls without an update
     const lastResult = toolResultMessages[toolResultMessages.length - 1];
     if (planLine && lastResult) toolResultMessages[toolResultMessages.length - 1] = { ...lastResult, content: lastResult.content + planLine };
@@ -750,10 +635,13 @@ export async function executeOpenclawAttempt(
         // keep recent tool exchange, add user message (with context prepended)
         // and this round's tool images: the result text may point into them
         // (a capture's click_at coordinates).
+        // The rounds before this one go; the ledger says what they did.
+        progress.folded = true;
+        baseLength = reAssembled.messages.length + 2;
         currentMessages = [
           currentMessages[0], // system prompt
           ...reAssembled.messages,
-          { role: 'user', content: userContent, images: request.attachments?.filter(a => a.kind === 'image') },
+          { role: 'user', content: progress.withLedger(userContent), images: request.attachments?.filter(a => a.kind === 'image') },
           assistantToolMessage,
           ...toolResultMessages,
           ...(imageMessage ? [imageMessage] : []),
@@ -763,7 +651,7 @@ export async function executeOpenclawAttempt(
       }
     }
 
-    iterations++;
+    progress.iterations++;
     // Reset for the next round — this round's text already streamed and is
     // captured in the history messages.
     markdown = '';
@@ -780,6 +668,11 @@ export async function executeOpenclawAttempt(
         + `Its reasoning is shown above — the answer is likely in there.`,
       );
     } catch { /* diagnostics must not break the return path */ }
+  }
+
+  const unmade = progress.ledger.unmade();
+  if (!lastHadToolCalls && !token.isCancellationRequested && hidesFailure(markdown, unmade)) {
+    try { response.warning(failureWarning(unmade)); } catch { /* a closed stream */ }
   }
 
   // 6. Validate citations — remap mismatched indices so the displayed
@@ -821,7 +714,7 @@ export async function executeOpenclawAttempt(
   return {
     markdown: displayMarkdown,
     thinking: combinedThinking,
-    toolCallCount,
+    toolCallCount: progress.toolCallCount,
     continuationRequested: lastHadToolCalls && !loopBlocked,
     emptyResponseContinuations: emptyResponseContinuations > 0 ? emptyResponseContinuations : undefined,
     promptTokens,

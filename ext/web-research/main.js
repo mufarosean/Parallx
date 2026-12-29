@@ -18,6 +18,7 @@
 // Readability (Mozilla's article extractor) is the vendored ./readability.js.
 
 import { Readability } from './readability.js';
+import { httpStatusMessage, isRefusal, pagePart, partText, readOffset, wrapUntrusted } from './page-reading.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SECTION 1 — Constants & module state
@@ -124,7 +125,7 @@ function canonicalUrl(input) {
 function _ensureTurn(turnId) {
   let t = _turnState.get(turnId);
   if (!t) {
-    t = { urls: new Set(), searches: 0, fetches: 0 };
+    t = { urls: new Set(), pages: new Map(), searches: 0, fetches: 0 };
     _turnState.set(turnId, t);
     // Bounded growth — keep at most the most recent 32 turns.
     if (_turnState.size > 32) {
@@ -383,19 +384,8 @@ function sanitizeHtml(html, opts = {}) {
              .replace(/\n{3,}/g, '\n\n')
              .trim();
 
-  if (text.length > MAX_SANITIZED_BYTES) {
-    text = text.slice(0, MAX_SANITIZED_BYTES);
-  }
-  return text;
-}
-
-/** Wrap a sanitized body in the C9 framing tag. The source is the final URL. */
-function wrapUntrusted(source, body) {
-  // Source is included as an attribute. We escape " and < just in case.
-  const safeSource = String(source || '').replace(/[<"&]/g, (c) =>
-    c === '<' ? '&lt;' : c === '"' ? '&quot;' : '&amp;'
-  );
-  return `<untrusted_web_content source="${safeSource}">\n${body}\n</untrusted_web_content>`;
+  // `whole`: the caller gives it out in parts of that size and says so.
+  return opts.whole ? text : text.slice(0, MAX_SANITIZED_BYTES);
 }
 
 /**
@@ -492,11 +482,16 @@ async function webSearchTool(args, turnId) {
 // SECTION 7 — Tool: webFetch
 // ═══════════════════════════════════════════════════════════════════════════
 
-async function webFetchTool(args, turnId) {
+async function webFetchTool(args, turnId, room = 0) {
   const url = args && typeof args.url === 'string' ? args.url.trim() : '';
   if (url.length === 0) return softError('BAD_URL', 'url must be a non-empty string');
+  const offset = readOffset(args.offset);
+  if (Number.isNaN(offset)) return softError('BAD_OFFSET', 'offset must be a whole number from 0: the one the last part of the page gave');
 
   const t = _ensureTurn(turnId);
+  // Reading on: the page this turn already fetched, with no second request.
+  const held = offset > 0 ? t.pages.get(canonicalUrl(url)) : null;
+  if (held) return _pageAnswer(held, offset, room);
   const fetchCap = await _readPerTurnFetchCap();
   if (t.fetches >= fetchCap) {
     return softError('TURN_FETCH_CAP', `per-turn fetch cap (${fetchCap}) reached`);
@@ -526,7 +521,7 @@ async function webFetchTool(args, turnId) {
   // (not a missing page) is tried once more with the real browser engine,
   // which passes the bot walls a plain client cannot (webFetch:browserRequest).
   let httpStatus = res.result && Number(res.result.status) || 0;
-  if (_isRefusal(httpStatus) && _browserFallbackOn()) {
+  if (isRefusal(httpStatus) && _browserFallbackOn()) {
     let viaBrowser = null;
     try { viaBrowser = await invoke('webFetch:browserRequest', { url, turnId, interactive: t.interactive !== false }); }
     catch (err) { viaBrowser = { ok: false, error: { code: 'NO_BROWSER', message: (err && err.message) || 'the browser engine is not available' } }; }
@@ -535,12 +530,12 @@ async function webFetchTool(args, turnId) {
       res = viaBrowser;
       httpStatus = browserStatus;
     } else {
-      const why = viaBrowser && !viaBrowser.ok && viaBrowser.error ? viaBrowser.error.message : (browserStatus ? _httpStatusMessage(browserStatus) : 'no page came back');
-      return softError(`HTTP_${httpStatus}`, `${_httpStatusMessage(httpStatus)} The browser engine could not get it either: ${why}`);
+      const why = viaBrowser && !viaBrowser.ok && viaBrowser.error ? viaBrowser.error.message : (browserStatus ? httpStatusMessage(browserStatus) : 'no page came back');
+      return softError(`HTTP_${httpStatus}`, `${httpStatusMessage(httpStatus)} The browser engine could not get it either: ${why}`);
     }
   }
   if (httpStatus >= 400) {
-    return softError(`HTTP_${httpStatus}`, _httpStatusMessage(httpStatus));
+    return softError(`HTTP_${httpStatus}`, httpStatusMessage(httpStatus));
   }
 
   // Add the final resolved URL to provenance (C5) so a subsequent fetch of
@@ -554,32 +549,28 @@ async function webFetchTool(args, turnId) {
   const body = (res.result && typeof res.result.body === 'string') ? res.result.body : '';
   let sanitized;
   try {
-    sanitized = sanitizeWithReadability(body);
+    sanitized = sanitizeWithReadability(body, { whole: true });
   } catch (err) {
     // Per audit: hard fail, do NOT proceed with raw HTML.
     return softError('SANITIZE_FAILED', err && err.message ? err.message : 'sanitization failed');
   }
-  const framed = wrapUntrusted(finalUrl, sanitized);
   // The page title rides along for callers that show sources by name (the
   // Character Studio); the chat tool ignores it.
   const titleMatch = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-  return { isError: false, content: framed, title, finalUrl };
+  const page = { text: sanitized, title, finalUrl };
+  for (const key of [canonicalUrl(url), cFinal]) if (key) t.pages.set(key, page);
+  while (t.pages.size > 12) t.pages.delete(t.pages.keys().next().value);
+  return _pageAnswer(page, offset, room);
 }
 
-/** A status that says "not you", where a real browser may be let in; a missing page is not one. */
-function _isRefusal(status) {
-  const s = Number(status) || 0;
-  return s === 401 || s === 403 || s === 429 || s >= 500;
-}
-
-/** What a site's error status means, in words the user can act on. */
-function _httpStatusMessage(status) {
-  if (status === 401 || status === 403) return `The site refused the request (${status}). It may block anything that is not a browser, or need a login.`;
-  if (status === 404 || status === 410) return `The site has no page at this address (${status}).`;
-  if (status === 429) return 'The site says too many requests (429). Try again later.';
-  if (status >= 500) return `The site is having trouble (${status}). Try again later.`;
-  return `The site answered with an error (${status}).`;
+/** One part of a fetched page, or why there is none to give. */
+function _pageAnswer(page, offset, room) {
+  const total = page.text.length;
+  if (total === 0) return softError('EMPTY_PAGE', 'the page was fetched but has no readable text (it may be drawn by a script, or be only pictures). Nothing was read from it');
+  if (offset >= total) return softError('PAST_END', `the page has ${total} characters, so there is nothing at offset ${offset}: all of it was given`);
+  const part = pagePart(page.text, { offset, max: MAX_SANITIZED_BYTES, room });
+  return { isError: false, content: partText(page.finalUrl, part), title: page.title, finalUrl: page.finalUrl };
 }
 
 /**
@@ -608,7 +599,7 @@ async function fetchReadableForExtension(url) {
       const message = content.replace(/^\[web-research\]\s*[A-Z0-9_]+:\s*/, '').trim() || 'fetch failed';
       return { ok: false, error: { code, message } };
     }
-    const text = String(result.content || '').replace(/^<untrusted_web_content[^>]*>\n?/, '').replace(/\n?<\/untrusted_web_content>\s*$/, '');
+    const text = (_ensureTurn(turnId).pages.get(exact)?.text || '').slice(0, MAX_SANITIZED_BYTES);
     return { ok: true, text, title: result.title || '', source: result.finalUrl || String(url || '') };
   } finally {
     resetTurn(turnId);
@@ -631,14 +622,14 @@ async function fetchReadableForExtension(url) {
  *   - If Readability throws or returns null (non-article page, parse error),
  *     we fall back to sanitizing the raw HTML directly. NEVER emit raw HTML.
  */
-function sanitizeWithReadability(html) {
+function sanitizeWithReadability(html, opts = {}) {
   if (typeof html !== 'string') throw new Error('[web-research] sanitizeWithReadability: input must be a string');
 
   const Parser = _defaultDOMParser;
   if (!Parser) {
     // No DOMParser available — fall back to direct sanitization (which will
     // also throw, but at least it gives the canonical error path).
-    return sanitizeHtml(html);
+    return sanitizeHtml(html, opts);
   }
 
   let readableHtml = null;
@@ -656,7 +647,7 @@ function sanitizeWithReadability(html) {
     readableHtml = null;
   }
 
-  return sanitizeHtml(readableHtml ?? html);
+  return sanitizeHtml(readableHtml ?? html, opts);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -886,15 +877,16 @@ function _registerTools(api) {
   }));
 
   _commandDisposables.push(api.chat.registerTool('webFetch', {
-    description: 'Fetch a single URL through the secure egress chokepoint, sanitize the page, and return it framed as <untrusted_web_content>. CRITICAL: the URL must come from (a) the current user message, (b) a prior webSearch result this turn, or (c) the final URL of a prior webFetch this turn. You cannot synthesize URLs. A site that refuses the plain fetch is read with the browser engine automatically. Cap: 20 fetches/turn by default (adjustable in Settings → Web Research). Links inside fetched pages are NOT automatically fetchable (depth-1 stop).',
+    description: 'Fetch a single URL through the secure egress chokepoint, sanitize the page, and return it framed as <untrusted_web_content>. CRITICAL: the URL must come from (a) the current user message, (b) a prior webSearch result this turn, or (c) the final URL of a prior webFetch this turn. You cannot synthesize URLs. A long page comes in parts: the answer says how long it is and the offset to read on from. A site that refuses the plain fetch is read with the browser engine automatically. Cap: 20 fetches/turn by default (adjustable in Settings → Web Research). Links inside fetched pages are NOT automatically fetchable (depth-1 stop).',
     parameters: {
       type: 'object',
       properties: {
         url: { type: 'string', description: 'An https:// URL that came from the user message or a prior tool result.' },
+        offset: { type: 'integer', description: 'Only to read on in a long page: the offset the last part gave. Reading on does not count as a fetch.' },
       },
       required: ['url'],
     },
-    handler: async (args, token) => webFetchTool(args, getTurnId(token)),
+    handler: async (args, token, invocation) => webFetchTool(args, getTurnId(token), Number(invocation?.resultCharBudget) || 0),
     requiresConfirmation: false,
     reachesNetwork: true,
     untrustedOutput: true,
@@ -1279,7 +1271,7 @@ export const __test__ = Object.freeze({
   /** Stub the bridge: `handlers` maps a channel to its main-process answer;
    *  any other channel is refused, as the preload refuses it. */
   _wireChatTurns,
-  _isRefusal,
+  _isRefusal: isRefusal,
   lexUrls,
   _setSearchPacing(p) { _searchPacing = { ..._searchPacing, ...(p || {}) }; },
   _setBridge(handlers) {

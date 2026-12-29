@@ -23,8 +23,10 @@ import type {
 } from '../../../services/chatTypes.js';
 import type { IChatToolInvocationCallContext } from '../../../services/chatTypes.js';
 import type { IBuiltInToolFileSystem, IBuiltInToolFileWriter } from '../chatTypes.js';
-import { markResourceSeen, wasResourceSeen, fileResourceKey } from '../../../services/toolResourceRegistry.js';
-import { sanitizeRelativePath } from './writeTools.js';
+import { markResourceSeen, resourceReadState, wasResourceSeen, fileResourceKey } from '../../../services/toolResourceRegistry.js';
+import { checkpointSafely, sanitizeRelativePath } from './writeTools.js';
+import { answering, flagArg, numberArg, oneOfArg, wordsArg } from './toolArgs.js';
+import { CELL_TYPES, cellsArg, cellsAround, cellsMark, checkMeantCell, nameCell, overwriteLoss, sourceArg } from './notebookCells.js';
 import type { INotebookKernelService } from '../../../services/notebookKernelService.js';
 import {
   parseNotebook,
@@ -34,7 +36,6 @@ import {
   setCellExecutionTiming,
   CellOutputSink,
   NotebookParseError,
-  type CellType,
   type NotebookCell,
   type NotebookDocument,
 } from '../../../editor/panes/notebook/notebookModel.js';
@@ -104,8 +105,8 @@ function requireSeen(
     + `contents, not a remembered earlier state.`;
 }
 
-function markSeen(invocation: IChatToolInvocationCallContext | undefined, path: string): void {
-  if (invocation?.sessionId) markResourceSeen(invocation.sessionId, fileResourceKey(path));
+function markSeen(invocation: IChatToolInvocationCallContext | undefined, path: string, doc: NotebookDocument, partial = false): void {
+  if (invocation?.sessionId) markResourceSeen(invocation.sessionId, fileResourceKey(path), { partial, content: cellsMark(doc) });
 }
 
 interface Loaded { doc: NotebookDocument; }
@@ -204,10 +205,6 @@ async function persistNotebook(
   return saveNotebook(writer, relativePath, doc);
 }
 
-function cellSource(cell: NotebookCell): string {
-  return cell.source;
-}
-
 function renderOutputs(cell: NotebookCell, budget: number): string {
   if (!cell.outputs.length) return '';
   const text = cell.outputs.map(outputToText).filter(Boolean).join('\n');
@@ -216,22 +213,28 @@ function renderOutputs(cell: NotebookCell, budget: number): string {
   return `[… ${text.length - budget} earlier characters elided …]\n` + text.slice(-budget);
 }
 
-/** A compact, stable rendering of a notebook for the model to read. */
-function describeNotebook(doc: NotebookDocument, includeOutputs: boolean): string {
+/** A compact, stable rendering of a notebook from `from` on, as far as `budget` goes, and the cell after the last one shown. */
+function describeNotebook(doc: NotebookDocument, includeOutputs: boolean, from: number, budget: number): { body: string; next: number } {
   const parts: string[] = [];
   let spent = 0;
-  doc.cells.forEach((cell, i) => {
+  let size = 0;
+  let i = from;
+  for (; i < doc.cells.length; i++) {
+    const cell = doc.cells[i];
     const count = cell.cellType === 'code'
       ? (cell.executionCount === null ? '[ ]' : `[${cell.executionCount}]`)
       : '';
-    parts.push(`--- cell ${i} (${cell.cellType})${count ? ' ' + count : ''} ---`);
-    parts.push(cellSource(cell) || '(empty)');
+    const cellParts = [`--- cell ${i} (${cell.cellType})${count ? ' ' + count : ''} ---`, cell.source || '(empty)'];
     if (includeOutputs && cell.cellType === 'code' && spent < MAX_TOTAL_OUTPUT_CHARS) {
       const out = renderOutputs(cell, Math.min(MAX_OUTPUT_CHARS, MAX_TOTAL_OUTPUT_CHARS - spent));
-      if (out) { spent += out.length; parts.push('--- output ---', out); }
+      if (out) { spent += out.length; cellParts.push('--- output ---', out); }
     }
-  });
-  return parts.join('\n');
+    const text = cellParts.join('\n');
+    if (parts.length > 0 && size + text.length > budget) break;
+    size += text.length + 1;
+    parts.push(text);
+  }
+  return { body: parts.join('\n'), next: i };
 }
 
 function requireAll(
@@ -264,7 +267,7 @@ export function createNotebookCreateTool(
         path: { type: 'string', description: 'Workspace-relative path ending in .ipynb, e.g. "analysis/sales.ipynb".' },
         cells: {
           type: 'array',
-          description: 'Cells in order. Defaults to a single empty code cell.',
+          description: 'All the cells, in order. Not given: a single empty code cell.',
           items: {
             type: 'object',
             required: ['source'],
@@ -274,19 +277,23 @@ export function createNotebookCreateTool(
             },
           },
         },
-        overwrite: { type: 'boolean', description: 'Replace the file if it already exists. Default false.' },
+        overwrite: { type: 'boolean', description: 'Replace the whole notebook if it already exists: `cells` is then all it holds. Default false.' },
+        allow_shrink: { type: 'boolean', description: 'With overwrite: true when many of its cells are meant to go. Without it that is refused, with what would go.' },
       },
     },
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'notebook',
-    async handler(
+    handler: answering(async (
       args: Record<string, unknown>,
       _token: ICancellationToken,
       invocation?: IChatToolInvocationCallContext,
-    ): Promise<IToolResult> {
+    ): Promise<IToolResult> => {
       if (!fs || !writer) return { content: 'The workspace filesystem is not available.', isError: true };
-      const raw = String(args['path'] || '').trim();
+      const raw = wordsArg(args, 'path') ?? '';
+      const overwrite = flagArg(args, 'overwrite') === true;
+      const allowShrink = flagArg(args, 'allow_shrink') === true;
+      const cells = cellsArg(args);
       if (!raw) return { content: 'path is required', isError: true };
       if (!isNotebookPath(raw)) {
         return { content: `Notebook paths must end in .ipynb — got "${raw}".`, isError: true };
@@ -300,29 +307,33 @@ export function createNotebookCreateTool(
       const live = resolveOpen?.(path);
 
       const exists = (live !== undefined) || await fs.exists(path);
-      if (args['overwrite'] !== true && exists) {
+      if (!overwrite && exists) {
         return {
           content: `"${path}" already exists. Pass overwrite:true to replace it, or edit it with notebook_edit_cell.`,
           isError: true,
         };
       }
+      let before: NotebookDocument | undefined;
       if (exists) {
-        // Overwriting is destroying content, so the same read-before-edit rule
-        // fs_write_file applies to an existing file applies here.
+        // Overwriting is destroying content, so the rules fs_write_file applies
+        // to an existing file apply here.
         const unseen = requireSeen(invocation, path, 'overwriting it');
         if (unseen) return { content: unseen, isError: true };
+        const now = await openNotebookFor(fs, path, resolveOpen);
+        if ('error' in now) return { content: now.error, isError: true };
+        before = now.doc;
+        const read = invocation?.sessionId ? resourceReadState(invocation.sessionId, fileResourceKey(path), cellsMark(before)) : null;
+        if (read && (read.changed || !read.whole)) {
+          return { content: `Nothing was changed. ${read.changed ? `"${path}" has changed since you read it` : `You have read only part of "${path}"`}, and this would replace all of its ${before.cells.length} cells. Read it with notebook_read, or change single cells with notebook_edit_cell.`, isError: true };
+        }
+        const loss = allowShrink ? null : overwriteLoss(before.cells, cells);
+        if (loss) return { content: loss, isError: true };
       }
 
       const doc = createEmptyNotebook();
-      doc.cells = [];
-      const specs = Array.isArray(args['cells']) ? (args['cells'] as Record<string, unknown>[]) : [];
-      for (const spec of specs) {
-        const type = String(spec?.['type'] ?? 'code') as CellType;
-        const cell = createEmptyCell(type === 'markdown' || type === 'raw' ? type : 'code');
-        cell.source = String(spec?.['source'] ?? '');
-        doc.cells.push(cell);
-      }
-      if (doc.cells.length === 0) doc.cells.push(createEmptyCell('code'));
+      doc.cells = cells.length > 0 ? cells : [createEmptyCell('code')];
+      const note = before ? checkpointSafely(path, serialiseNotebook(before), 'notebook_create', undefined) : checkpointSafely(path, null, 'notebook_create', undefined);
+      const had = before?.cells.length;
 
       let failure: string | null;
       if (live) {
@@ -338,16 +349,17 @@ export function createNotebookCreateTool(
       if (failure) return { content: failure, isError: true };
 
       // The assistant now knows exactly what is in it — it just wrote it.
-      markSeen(invocation, path);
+      markSeen(invocation, path, doc);
       const where = live ? ' (updated the open tab)' : '';
-      return { content: `Created "${path}" with ${doc.cells.length} cell(s)${where}. Run it with notebook_run.` };
-    },
+      const did = had === undefined ? `Created "${path}" with ${doc.cells.length} cell(s)` : `Replaced "${path}": it had ${had} cell(s) and now has ${doc.cells.length}`;
+      return { content: `${did}${where}${note}. Run it with notebook_run.\n${doc.cells.slice(0, 20).map((c, i) => `- ${nameCell(c, i)}`).join('\n')}${doc.cells.length > 20 ? `\n- and ${doc.cells.length - 20} more` : ''}` };
+    }),
   };
 }
 
 // ─── notebook_read ───────────────────────────────────────────────────────────
 
-export function createNotebookReadTool(fs: IBuiltInToolFileSystem | undefined): IChatTool {
+export function createNotebookReadTool(fs: IBuiltInToolFileSystem | undefined, resolveOpen?: OpenNotebookResolver): IChatTool {
   return {
     name: 'notebook_read',
     displaySummary: 'Read a notebook\'s cells and outputs.',
@@ -361,6 +373,7 @@ export function createNotebookReadTool(fs: IBuiltInToolFileSystem | undefined): 
       properties: {
         path: { type: 'string', description: 'Workspace-relative path to a .ipynb file.' },
         includeOutputs: { type: 'boolean', description: 'Include stored cell outputs. Default true.' },
+        startCell: { type: 'number', description: 'Read from this cell on (0-based). A long notebook says where it stopped.' },
       },
     },
     requiresConfirmation: false,
@@ -370,29 +383,37 @@ export function createNotebookReadTool(fs: IBuiltInToolFileSystem | undefined): 
     // autonomy, which is exactly where a read tool should still be available.
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'notebook',
-    async handler(
+    handler: answering(async (
       args: Record<string, unknown>,
       _token: ICancellationToken,
       invocation?: IChatToolInvocationCallContext,
-    ): Promise<IToolResult> {
+    ): Promise<IToolResult> => {
       if (!fs) return { content: 'The workspace filesystem is not available.', isError: true };
-      const path = String(args['path'] || '').trim();
+      const path = (wordsArg(args, 'path') ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
       if (!path) return { content: 'path is required', isError: true };
+      const from = Math.floor(numberArg(args, 'startCell', { min: 0 }) ?? 0);
+      const includeOutputs = flagArg(args, 'includeOutputs') !== false;
 
-      const loaded = await loadNotebook(fs, path);
+      // The open tab when there is one: an edit goes to it, so the cells must be counted in it.
+      const loaded = await openNotebookFor(fs, path, resolveOpen);
       if ('error' in loaded) return { content: loaded.error, isError: true };
+      const total = loaded.doc.cells.length;
+      if (from > 0 && from >= total) return { content: `"${path}" has ${total} cell(s), so there is no cell ${from}.`, isError: true };
+
+      const budget = Math.max(4_000, (invocation?.resultCharBudget ?? 90_000) - 500);
+      const { body, next } = describeNotebook(loaded.doc, includeOutputs, from, budget);
 
       // Satisfies the read-before-edit contract for a later notebook_edit_cell.
-      markSeen(invocation, path);
-
-      const includeOutputs = args['includeOutputs'] !== false;
-      const body = describeNotebook(loaded.doc, includeOutputs);
-      return { content: `${path} — ${loaded.doc.cells.length} cell(s)\n\n${body}` };
-    },
+      markSeen(invocation, path, loaded.doc, from > 0 || next < total);
+      const more = next < total ? `\n\nStopped at cell ${next - 1} of ${total} cells (0-based, length limit). To read on, startCell=${next}.` : '';
+      return { content: `${path} — ${total} cell(s)${from > 0 ? `, from cell ${from}` : ''}\n\n${body}${more}` };
+    }),
   };
 }
 
 // ─── notebook_edit_cell ──────────────────────────────────────────────────────
+
+const OPERATIONS = ['insert', 'replace', 'delete'] as const;
 
 export function createNotebookEditCellTool(
   fs: IBuiltInToolFileSystem | undefined,
@@ -405,32 +426,38 @@ export function createNotebookEditCellTool(
     description:
       'Change one cell of an existing notebook. Indices come from notebook_read and are '
       + '0-based. "insert" places a new cell AT the index, shifting the rest down; append '
-      + 'by passing an index equal to the cell count.',
+      + 'by passing an index equal to the cell count. "replace" and "delete" need `cell_begins`, the '
+      + 'first words of the cell you mean, since indices move when cells are added or deleted. '
+      + 'The result lists the cells around the change with their new indices.',
     parameters: {
       type: 'object',
       required: ['path', 'operation', 'index'],
       properties: {
         path: { type: 'string', description: 'Workspace-relative path to a .ipynb file.' },
-        operation: { type: 'string', enum: ['insert', 'replace', 'delete'] },
+        operation: { type: 'string', enum: [...OPERATIONS] },
         index: { type: 'number', description: '0-based cell index.' },
         type: { type: 'string', enum: ['code', 'markdown', 'raw'], description: 'For insert/replace. Defaults to "code" on insert, unchanged on replace.' },
-        source: { type: 'string', description: 'Cell contents. Required for insert and replace.' },
+        source: { type: 'string', description: 'The whole new text of the cell. Required for insert, and for replace unless only the type changes.' },
+        cell_begins: { type: 'string', description: 'For replace and delete: the first words of the cell as it is now, copied from notebook_read.' },
       },
     },
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'notebook',
-    async handler(
+    handler: answering(async (
       args: Record<string, unknown>,
       _token: ICancellationToken,
       invocation?: IChatToolInvocationCallContext,
-    ): Promise<IToolResult> {
+    ): Promise<IToolResult> => {
       if (!fs || !writer) return { content: 'The workspace filesystem is not available.', isError: true };
-      const raw = String(args['path'] || '').trim();
-      const operation = String(args['operation'] || '').trim();
-      const index = Number(args['index']);
+      const raw = wordsArg(args, 'path');
+      const operation = oneOfArg(args, 'operation', OPERATIONS);
+      const index = numberArg(args, 'index');
+      const type = oneOfArg(args, 'type', CELL_TYPES);
+      const source = sourceArg(args);
       if (!raw) return { content: 'path is required', isError: true };
-      if (!Number.isInteger(index) || index < 0) {
+      if (!operation) return { content: 'operation is required: insert, replace or delete.', isError: true };
+      if (index === undefined || !Number.isInteger(index) || index < 0) {
         return { content: 'index must be a non-negative integer.', isError: true };
       }
       const cleaned = cleanWritePath(raw, writer);
@@ -447,50 +474,61 @@ export function createNotebookEditCellTool(
       const cells = loaded.doc.cells;
 
       if (operation === 'insert') {
-        if (index > cells.length) {
-          return { content: `index ${index} is past the end (${cells.length} cells). Append with index ${cells.length}.`, isError: true };
+        if (index > cells.length) return { content: `index ${index} is past the end (${cells.length} cells). Append with index ${cells.length}.`, isError: true };
+        if (!source?.trim()) return { content: 'source is required for insert: the text of the new cell. Nothing was changed.', isError: true };
+      } else {
+        if (index >= cells.length) return { content: `index ${index} is out of range (${cells.length} cells).`, isError: true };
+        const wrong = checkMeantCell(cells, index, sourceArg(args, 'cell_begins'), operation);
+        if (wrong) return { content: wrong, isError: true };
+        if (operation === 'replace') {
+          const retyped = type !== undefined && type !== cells[index].cellType;
+          if (source === undefined ? !retyped : !source.trim()) return { content: 'source is required for replace: the whole new text of the cell. Nothing was changed. To remove the cell use operation "delete".', isError: true };
+          if (!retyped && source === cells[index].source) return { content: `Cell ${index} already says exactly this. Nothing was changed.`, isError: true };
         }
-        const type = String(args['type'] ?? 'code') as CellType;
-        const cell = createEmptyCell(type === 'markdown' || type === 'raw' ? type : 'code');
-        cell.source = String(args['source'] ?? '');
+      }
+
+      const priorText = serialiseNotebook(loaded.doc);
+      const known = invocation?.sessionId ? resourceReadState(invocation.sessionId, fileResourceKey(path), cellsMark(loaded.doc)) : null;
+      let did: string;
+
+      if (operation === 'insert') {
+        const cell = createEmptyCell(type ?? 'code');
+        cell.source = source!;
         cells.splice(index, 0, cell);
+        did = `Inserted ${nameCell(cell, index)}`;
       } else if (operation === 'replace') {
-        if (index >= cells.length) {
-          return { content: `index ${index} is out of range (${cells.length} cells).`, isError: true };
-        }
-        const requested = args['type'] === undefined ? undefined : String(args['type']) as CellType;
         const target = cells[index];
-        if (requested && requested !== target.cellType) {
+        const was = nameCell(target, index);
+        if (type && type !== target.cellType) {
           // Outputs belong to code cells; carrying them onto a markdown cell
           // would write a notebook the schema does not allow.
-          const replacement = createEmptyCell(requested);
+          const replacement = createEmptyCell(type);
           replacement.id = target.id;
           replacement.metadata = target.metadata;
           replacement.unknownFields = target.unknownFields;
-          replacement.source = String(args['source'] ?? target.source);
+          replacement.source = source ?? target.source;
           cells[index] = replacement;
         } else {
-          target.source = String(args['source'] ?? target.source);
+          target.source = source!;
           // The stored output describes code that no longer exists.
           target.outputs = [];
           target.executionCount = null;
           setCellExecutionTiming(target, null, null);
         }
-      } else if (operation === 'delete') {
-        if (index >= cells.length) {
-          return { content: `index ${index} is out of range (${cells.length} cells).`, isError: true };
-        }
-        cells.splice(index, 1);
-        if (cells.length === 0) cells.push(createEmptyCell('code'));
+        did = `Replaced ${was}\nIt is now ${nameCell(cells[index], index)}`;
       } else {
-        return { content: `Unknown operation "${operation}". Use insert, replace or delete.`, isError: true };
+        const [gone] = cells.splice(index, 1);
+        if (cells.length === 0) cells.push(createEmptyCell('code'));
+        did = `Deleted ${nameCell(gone, index)}`;
       }
 
       const failure = await persistNotebook(writer, path, loaded.doc, loaded.live);
       if (failure) return { content: failure, isError: true };
+      const note = checkpointSafely(path, priorText, 'notebook_edit_cell', undefined);
+      markSeen(invocation, path, loaded.doc, !known?.whole || known.changed);
       const where = loaded.live ? ' (in the open tab)' : '';
-      return { content: `${operation} at cell ${index} — "${path}" now has ${cells.length} cell(s)${where}.` };
-    },
+      return { content: `${did}\n"${path}" now has ${cells.length} cell(s)${where}${note}. Every other cell is as it was. The cells around it now:\n${cellsAround(cells, index)}` };
+    }),
   };
 }
 
@@ -521,16 +559,16 @@ export function createNotebookRunTool(
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'notebook',
-    async handler(
+    handler: answering(async (
       args: Record<string, unknown>,
       token: ICancellationToken,
       invocation?: IChatToolInvocationCallContext,
-    ): Promise<IToolResult> {
+    ): Promise<IToolResult> => {
       const missing = requireAll(kernel, fs);
       if (missing) return { content: missing, isError: true };
       if (!writer) return { content: 'The workspace filesystem is not available.', isError: true };
 
-      const raw = String(args['path'] || '').trim();
+      const raw = wordsArg(args, 'path') ?? '';
       if (!raw) return { content: 'path is required', isError: true };
       const cleaned = cleanWritePath(raw, writer);
       if ('error' in cleaned) return { content: cleaned.error, isError: true };
@@ -544,10 +582,9 @@ export function createNotebookRunTool(
       if ('error' in loaded) return { content: loaded.error, isError: true };
       const doc = loaded.doc;
 
-      // Running reads the whole notebook and reports every cell's output back,
-      // so the assistant has seen its current contents — enough to satisfy
-      // read-before-edit for a follow-up notebook_edit_cell.
-      markSeen(invocation, path);
+      // The outputs come back, not the cells' text: enough for an edit that
+      // names its cell, not for writing over the notebook whole.
+      markSeen(invocation, path, doc, true);
 
       // A missing kernel is the common first-run state and has a specific fix,
       // so say which one it is rather than "could not start".
@@ -562,10 +599,10 @@ export function createNotebookRunTool(
         return { content: 'Could not check whether this workspace can run notebooks.', isError: true };
       }
 
-      const only = args['cellIndex'];
+      const only = numberArg(args, 'cellIndex');
       let targets: number[];
       if (only !== undefined) {
-        const i = Number(only);
+        const i = only;
         if (!Number.isInteger(i) || i < 0 || i >= doc.cells.length) {
           return { content: `cellIndex ${only} is out of range (${doc.cells.length} cells).`, isError: true };
         }
@@ -683,7 +720,7 @@ export function createNotebookRunTool(
         ? `Ran ${ran} cell(s) in "${path}".`
         : `Ran ${ran} cell(s) in "${path}"; stopped at cell ${failedAt}.`;
       return { content: `${head}\n\n${report.join('\n')}`, isError: failedAt !== null };
-    },
+    }),
   };
 }
 
@@ -706,7 +743,7 @@ export function createNotebookFileTools(
 ): IChatTool[] {
   return [
     createNotebookCreateTool(fs, writer, resolveOpen),
-    createNotebookReadTool(fs),
+    createNotebookReadTool(fs, resolveOpen),
     createNotebookEditCellTool(fs, writer, resolveOpen),
   ];
 }

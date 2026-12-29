@@ -18,7 +18,6 @@ import {
   createReadPageTool,
   createListTemplatesTool,
   createCreatePageTool,
-  createEditPageTool,
   createMovePageTool,
   createListPropertyDefinitionsTool,
   createSetPagePropertyTool,
@@ -27,6 +26,7 @@ import {
   type MovePageFn,
   type NewPageLayoutDefaults,
 } from './pageTools.js';
+import { createEditPageTool } from './editPageTool.js';
 import { createBlockTools } from './blockTools.js';
 import { createCanvasBlockStore } from './blockStore.js';
 import { setCanvasBlockStore } from '../../../api/bridges/canvasBlocksBridge.js';

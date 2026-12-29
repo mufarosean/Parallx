@@ -7,6 +7,7 @@ import type {
   IToolDefinition,
 } from '../../services/chatTypes.js';
 import { ChatContentPartKind } from '../../services/chatTypes.js';
+import { cutNote } from '../../services/cutMark.js';
 import type {
   IChatContextPlan,
   IChatRuntimeTrace,
@@ -287,7 +288,7 @@ function trimBootstrapContent(content: string, fileName: string, maxChars: numbe
     return { content, truncated: false };
   }
 
-  const marker = `\n[...truncated, read ${fileName} for full content...]\n`;
+  const marker = `\n${cutNote(`truncated, read ${fileName} for full content`)}\n`;
   if (marker.length >= maxChars) {
     return { content: content.slice(0, maxChars), truncated: true };
   }
@@ -338,7 +339,7 @@ function elideAgedArgs(args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(args)) {
     if (typeof value === 'string' && value.length > AGED_ARG_VALUE_CHARS) {
-      out[key] = `${value.slice(0, AGED_ARG_VALUE_CHARS)}…[+${value.length - AGED_ARG_VALUE_CHARS} chars elided by history aging]`;
+      out[key] = `${value.slice(0, AGED_ARG_VALUE_CHARS)}${cutNote(`+${value.length - AGED_ARG_VALUE_CHARS} chars elided by history aging`)}`;
       changed = true;
     } else {
       out[key] = value;
@@ -366,7 +367,7 @@ function toolResultText(inv: IChatToolInvocationContent, aged: boolean): string 
   if (base.length <= cap) {
     return base;
   }
-  return `${base.slice(0, cap)}\n[…result truncated by history aging — ${base.length} chars total; re-run ${inv.toolName} if the full output is needed]`;
+  return `${base.slice(0, cap)}\n${cutNote(`result truncated by history aging, ${base.length} chars total; re-run ${inv.toolName} if the full output is needed`)}`;
 }
 
 /**

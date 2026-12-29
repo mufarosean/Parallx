@@ -174,7 +174,8 @@ describe('the memory tools when the index is full', () => {
   it('a lesson written again while archived is in the index only', async () => {
     const m = memory(HEADER.length + 110);
     await add(m, 'alpha'); await add(m, 'beta'); await add(m, 'gamma');
-    await add(m, 'alpha', 'When A, again.');
+    expect((await add(m, 'alpha', 'When A, again.')).isError).toBe(true); // it exists: adding is not how it is changed
+    await createMemoryEditTool(m).handler({ file: 'lesson', action: 'replace', slug: 'alpha', description: 'When A, again.', entry: 'The body, again.' }, token);
     const everywhere = [...slugs(m.files.get('MEMORY.md')!), ...slugs(m.side.get(MEMORY_ARCHIVE_FILE)!)];
     expect(everywhere.filter((s) => s === 'alpha')).toEqual(['alpha']);
     expect(slugs(m.files.get('MEMORY.md')!)).toContain('alpha');

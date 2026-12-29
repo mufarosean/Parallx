@@ -2,7 +2,11 @@
 // (what the AI actually reads when it looks at the bank and the user's work).
 
 import { describe, it, expect } from 'vitest';
-import { buildProgressReport, buildUserWorkReport, buildNotesDigest } from '../../src/built-in/worksheet/worksheetChat.js';
+import { DatabaseSync } from 'node:sqlite';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildProgressReport, buildUserWorkReport, buildNotesDigest, registerWorksheetChatTools } from '../../src/built-in/worksheet/worksheetChat.js';
+import { attachWorksheetDatabase } from '../../src/built-in/worksheet/worksheetData.js';
 import type { WorksheetItem, WorksheetItemSummary, WorksheetAttempt } from '../../src/built-in/worksheet/worksheetData.js';
 
 function summary(over: Partial<WorksheetItemSummary>): WorksheetItemSummary {
@@ -127,5 +131,41 @@ describe('notes in the other reports', () => {
     expect(out).toContain("THE USER'S OWN NOTE ON THIS PROBLEM:");
     expect(out).toContain('redo this');
     expect(buildUserWorkReport(item({ id: 1 }), null)).not.toContain('OWN NOTE');
+  });
+});
+
+describe('worksheet.getUserWork finds the item meant', () => {
+  const db = new DatabaseSync(':memory:');
+  const dir = join(__dirname, '../../src/built-in/worksheet/migrations');
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) db.exec(readFileSync(join(dir, f), 'utf8'));
+  const p = (x?: unknown[]) => (x ?? []) as never[];
+  const cells = JSON.stringify({ sheets: { s: { cellData: { 0: Object.fromEntries(Array.from({ length: 510 }, (_, i) => [i, { v: i }])) } } } });
+  const add = db.prepare('INSERT INTO ws_items (title, question_md, solution_json, created_at) VALUES (?, ?, ?, ?)');
+  add.run('Brosius', 'whole title', cells, 1);
+  add.run('Brosius least squares', 'newer', '', 2);
+  add.run('Mack 100%', 'percent', '', 3);
+  attachWorksheetDatabase({
+    get: async (sql: string, x?: unknown[]) => ({ error: null, row: db.prepare(sql).get(...p(x)) ?? null }),
+    all: async (sql: string, x?: unknown[]) => ({ error: null, rows: db.prepare(sql).all(...p(x)) }),
+    run: async (sql: string, x?: unknown[]) => { db.prepare(sql).run(...p(x)); return { error: null }; },
+  } as never);
+  const tools = new Map<string, (args: Record<string, unknown>, token: unknown) => Promise<{ content: string; isError?: boolean }>>();
+  registerWorksheetChatTools({ chat: { registerTool: (name, tool) => { tools.set(name, tool.handler); return { dispose() { /* none */ } }; } } }, { push() { /* none */ } });
+  const work = (args: Record<string, unknown>) => tools.get('worksheet.getUserWork')!(args, {});
+
+  it('the whole title wins over a newer item that contains it; a part two share is a question', async () => {
+    expect((await work({ title: 'brosius' })).content).toContain('whole title');
+    const two = await work({ title: 'bros' });
+    expect(two.isError).toBe(true);
+    expect(two.content).toContain('[id 1] "Brosius"');
+    expect(two.content).toContain('[id 2] "Brosius least squares"');
+    expect((await work({ title: '100%' })).content).toContain('percent');
+    expect((await work({ itemId: '2' })).content).toContain('newer');
+    expect((await work({ itemId: 'two', title: 'Mack' })).isError).toBe(true);
+  });
+
+  it('a long sheet says it was cut, and reads on', async () => {
+    expect((await work({ itemId: 1 })).content).toContain('Filled cells 1 to 500 of 510; the rest are not shown.]\nCall worksheet.getUserWork again with cellsFrom: 500');
+    expect((await work({ itemId: 1, cellsFrom: 500 })).content).toContain('Filled cells 501 to 510 of 510.]');
   });
 });

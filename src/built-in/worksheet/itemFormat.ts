@@ -293,7 +293,7 @@ function normalizeCells(value: unknown, minRow = 0): ItemCell[] {
  * can read. Multi-sheet workbooks (one tab per part) get a "[Tab: name]"
  * header per sheet, in tab order. Empty cells are skipped; row-major.
  */
-export function serializeWorkbookCells(json: string, maxCells = 500): string {
+export function serializeWorkbookCells(json: string, maxCells = 500, skip = 0): string {
   let wb: IWorkbookData | null = null;
   try { wb = JSON.parse(json) as IWorkbookData; } catch { return ''; }
   const cast = wb as unknown as {
@@ -316,17 +316,18 @@ export function serializeWorkbookCells(json: string, maxCells = 500): string {
     for (const row of rows) {
       const cols = Object.keys(cellData[row] ?? {}).map(Number).sort((a, b) => a - b);
       for (const col of cols) {
-        if (cells >= maxCells) return lines.join('\n');
         const data = cellData[row][col];
         if (data?.v === undefined && data?.f === undefined) continue;
+        if (cells++ < skip || cells > skip + maxCells) continue;
         const ref = `${colToLetters(col)}${row + 1}`;
         const value = data.v !== undefined ? String(data.v) : '';
         const formula = data.f ? ` (${data.f})` : '';
         lines.push(`${ref}: ${value}${formula}`.trim());
-        cells++;
       }
     }
   }
+  const last = Math.min(cells, skip + maxCells);
+  if (skip > 0 || last < cells) lines.push(skip >= cells ? `[There are only ${cells} filled cells.]` : `[Filled cells ${skip + 1} to ${last} of ${cells}${last < cells ? '; the rest are not shown' : ''}.]`);
   return lines.join('\n');
 }
 

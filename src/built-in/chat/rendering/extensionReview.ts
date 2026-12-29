@@ -184,6 +184,10 @@ export function registerExtensionReview(api: ExtensionReviewApi): IDisposable[] 
       if (reading.passed < reading.checks.length) {
         return { content: `The draft did not pass these checks; fix them and call extension_propose again:\n${draftFailures(reading)}` };
       }
+      // Install refuses an id that is in use, so say it now, to the one who can change it.
+      if (api.tools?.getById(reading.id)) {
+        return { content: `An extension with the id "${reading.id}" is already installed, and a review could not install over it. No review was opened. Give this one another id (for example "${reading.id}-2") and call extension_propose again, or ask the person to remove the old one in Tools first.`, isError: true };
+      }
       const id = `draft-${++_next}`;
       _drafts.set(id, { draft, reading, showCode: false, busy: false });
       await api.editors.openEditor({ typeId: EXTENSION_REVIEW_EDITOR, title: `Review: ${reading.name}`, icon: 'puzzle', instanceId: id });

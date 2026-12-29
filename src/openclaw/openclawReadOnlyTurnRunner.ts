@@ -30,7 +30,7 @@ import { sleep } from '../platform/timing.js';
 import { normalizeToolResultContent } from './openclawAttempt.js';
 import { isTransientError, isTimeoutError } from './openclawErrorClassification.js';
 import { ChatToolLoopSafety } from '../services/chatToolLoopSafety.js';
-import { describeUndeclaredArguments } from '../services/toolArgumentCheck.js';
+import { readToolCall, runTool, toolResultForModel } from './openclawToolCall.js';
 
 // ---------------------------------------------------------------------------
 // Constants (shared with openclawTurnRunner.ts)
@@ -259,7 +259,7 @@ export async function runOpenclawReadOnlyTurn(
         // Safety: detect infinite tool loops
         const safety = loopSafety.record(toolName, toolCall.function.arguments);
         if (safety.blocked) {
-          response.warning(`Stopped: repeated identical ${toolName} calls detected.`);
+          response.warning(safety.note ?? `Stopped: repeated identical ${toolName} calls detected.`);
           loopBlocked = true;
           break;
         }
@@ -273,14 +273,13 @@ export async function runOpenclawReadOnlyTurn(
         }
         // No acceptsImages: this loop sends tool results as text only, so a tool
         // that makes an image for the model (browserCapture) refuses here.
-        // An argument the offered schema does not declare is refused, not dropped (toolArgumentCheck.ts).
-        const definition = options.tools.find((d) => d.name === toolName);
-        const argumentProblem = definition
-          ? describeUndeclaredArguments(definition.name, definition.parameters, toolCall.function.arguments)
-          : undefined;
-        const toolResult = argumentProblem
-          ? { content: argumentProblem, isError: true }
-          : await options.invokeToolWithRuntimeControl(toolName, toolCall.function.arguments, token, undefined, options.sessionId);
+        // Only what this turn offered runs: the list is the whole of what a read-only turn may do.
+        const { arguments: given } = toolCall.function;
+        const read = readToolCall(toolName, given, filteredTools.find((d) => d.name === toolName), options.sessionId ?? '');
+        const invoke = options.invokeToolWithRuntimeControl;
+        const toolResult = 'refused' in read
+          ? read.refused
+          : await runTool(() => invoke(toolName, read.args, token, undefined, options.sessionId), toolName);
         // D4: Fire after-tool hook (approval hooks skipped — readonly tools have no approval flow)
         if (options.toolObserver?.onExecuted) {
           try { options.toolObserver.onExecuted(hookMetadata, toolResult); } catch (e) { console.warn('[D4] Readonly tool hook error:', e); }
@@ -288,7 +287,8 @@ export async function runOpenclawReadOnlyTurn(
         // Defensive: same MCP-shape unwrap as openclawAttempt — extensions
         // returning `[{ type: 'text', text }]` instead of plain string would
         // otherwise trip Ollama's HTTP 400.
-        toolResultMessages.push({ role: 'tool', content: normalizeToolResultContent(toolResult.content, toolName), toolName });
+        const content = normalizeToolResultContent(toolResult.content, toolName);
+        toolResultMessages.push({ role: 'tool', content: toolResultForModel({ name: toolName, content, isError: !!toolResult.isError }), toolName });
       }
 
       // Batch-append: one assistant message + all collected tool result messages

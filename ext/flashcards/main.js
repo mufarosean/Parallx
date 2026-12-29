@@ -35,6 +35,7 @@ import { FC_DUP_SIM_EMBEDDING, FC_DUP_SIM_TRIGRAM, FC_EMB_DIMS, FC_SWEEP_SIM_EMB
 import { el, fcDeclare, fcDeclareToggle, fcList, fcSlug, fcSurface, setSceneUi } from './dom.js'; import { fcFitWide } from './fitWide.js';
 import { FC_DECK_VIEWS, FC_NAV_DEFS, FC_VIEW_LABELS, fcBindPlaceLink, fcCurrentRoute, fcMarkKeyOf, fcNavViewFor, fcOnPlaceMove, fcOpenPlace, fcPlaceCustomOfTag, fcPlaceMenuItems, fcPlacesActivate } from './places.js';
 import { fcRouteScope, fcScopeHas, fcScopeKey, fcWithRegistry } from './progress.js'; import { fcRegisterProviders, fcStudyWork } from './work.js'; import { fcRegisterHome } from './home.js'; import { fcRegisterCompanion } from './companion.js'; import { fcExtOf, fcImportKindOf, fcRegisterFileActions } from './fileActions.js';
+import { createCardCopies } from './cardCopies.js'; import { fcRegisterQueryTool } from './chatQuery.js'; import { fcRegisterEditTool } from './chatEdit.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: DATABASE WRAPPER
@@ -1440,14 +1441,6 @@ async function openFlashcards(route) {
 // SECTION 4: DATA LAYER
 // ═══════════════════════════════════════════════════════════════════════════════
 
-/** A card id as the user or the AI may write it: 123, "123", "#123", "card #123". */
-function fcParseCardId(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
-  const m = String(value ?? '').match(/(\d+)\s*$/);
-  const n = m ? parseInt(m[1], 10) : NaN;
-  return Number.isInteger(n) && n > 0 ? n : null;
-}
-
 /** The visible id: every card wears its number, and a click copies "#id".
  *  The chat tools find and edit cards by that id (Mufaro, 2026-09-14). */
 function fcIdChip(id, className = 'fc-card__id') {
@@ -1609,6 +1602,7 @@ async function fcSetDeckExamDate(id, examDate) {
   _emitDataChanged();
 }
 
+/** Delete a deck with its cards, all kept 30 days (cardCopies.js); returns the ids of the cards. */
 async function fcDeleteDeck(id) {
   try {
     await db.run(
@@ -1616,9 +1610,10 @@ async function fcDeleteDeck(id) {
       [id],
     );
   } catch { /* vec table absent or subquery unsupported — orphans are harmless (JOIN filters them) */ }
-  await db.run('DELETE FROM fc_cards WHERE deck_id = ?', [id]);
-  await db.run('DELETE FROM fc_decks WHERE id = ?', [id]);
+  const ids = (await db.all('SELECT id FROM fc_cards WHERE deck_id = ?', [id])).map((r) => r.id);
+  await _cardCopies.remove(ids, _cardCopies.stamp(), id);
   _emitDataChanged();
+  return ids;
 }
 
 /**
@@ -2194,7 +2189,7 @@ async function fcCreateNote(deckId, input) {
  * (new-state) siblings, and ordinals that vanished lose theirs — review
  * history of surviving ordinals is untouched.
  */
-async function fcReconcileClozeGroup(noteGroup, deckId, newFront, newBack, editedId = null) {
+async function fcReconcileClozeGroup(noteGroup, deckId, newFront, newBack, editedId = null, at = _cardCopies.stamp()) {
   const siblings = await db.all(
     "SELECT id, cloze_index FROM fc_cards WHERE note_group = ? AND card_type = 'cloze'", [noteGroup],
   );
@@ -2204,11 +2199,8 @@ async function fcReconcileClozeGroup(noteGroup, deckId, newFront, newBack, edite
   // edited row survives as basic and only the OTHER siblings go. Deleting
   // the whole group, edited card included, was the M99 review's finding.
   if (wanted.size === 0) {
-    for (const s of siblings) {
-      if (editedId != null && s.id === editedId) continue;
-      await fcDeleteCard(s.id);
-    }
     const keepId = editedId ?? siblings[0].id;
+    await fcDeleteCards(siblings.map((s) => s.id).filter((id) => id !== keepId), at);
     await db.run(
       "UPDATE fc_cards SET card_type = 'basic', note_group = '', cloze_index = 0, front = ?, back = ? WHERE id = ?",
       [fcNormalizeCardText(newFront), fcNormalizeCardText(newBack ?? ''), keepId],
@@ -2217,13 +2209,12 @@ async function fcReconcileClozeGroup(noteGroup, deckId, newFront, newBack, edite
     return;
   }
   const have = new Map(siblings.map((s) => [s.cloze_index, s.id]));
+  // Before the group takes the new text, so the copies kept hold the old one.
+  await fcDeleteCards([...have].filter(([ord]) => !wanted.has(ord)).map(([, id]) => id), at);
   await db.run(
     "UPDATE fc_cards SET front = ?, back = ? WHERE note_group = ? AND card_type = 'cloze'",
     [fcNormalizeCardText(newFront), fcNormalizeCardText(newBack ?? ''), noteGroup],
   );
-  for (const [ord, id] of have) {
-    if (!wanted.has(ord)) await fcDeleteCard(id);
-  }
   const missing = [...wanted].filter((ord) => !have.has(ord));
   if (missing.length) {
     await fcCreateCardsBulk(deckId, missing.map((ord) => ({
@@ -2980,7 +2971,7 @@ async function fcCoverageReview(docs, deckCards, { onChunk } = {}) {
   return { report, missing };
 }
 
-async function fcUpdateCard(id, patch) {
+async function fcUpdateCard(id, patch, at) {
   const sets = [];
   const params = [];
   const map = { front: 'front', back: 'back', notes: 'notes', tags: 'tags', deckId: 'deck_id' };
@@ -3008,7 +2999,7 @@ async function fcUpdateCard(id, patch) {
       before.note_group, before.deck_id,
       patch.front !== undefined ? patch.front : before.front,
       patch.back !== undefined ? patch.back : before.back,
-      id,
+      id, at,
     );
   }
   _emitDataChanged();
@@ -3025,10 +3016,33 @@ async function fcUpdateCard(id, patch) {
   }
 }
 
-async function fcDeleteCard(id) {
-  await db.run('DELETE FROM fc_cards WHERE id = ?', [id]);
-  try { await db.run('DELETE FROM fc_card_embeddings WHERE card_id = ?', [String(id)]); } catch { /* vec absent */ }
+/** Delete cards, a copy of each kept first (cardCopies.js) with its schedule and reviews. */
+async function fcDeleteCards(ids, at = _cardCopies.stamp()) {
+  await _cardCopies.remove(ids, at);
+  for (const id of ids) {
+    try { await db.run('DELETE FROM fc_card_embeddings WHERE card_id = ?', [String(id)]); } catch { /* vec absent */ }
+  }
   _emitDataChanged();
+}
+
+/** Put cards back from their copies; the options and what it returns are cardCopies.restore's. */
+async function fcRestoreCards(ids, how) {
+  const done = await _cardCopies.restore(ids, how);
+  const all = [...done.back.map((c) => c.id), ...done.undone];
+  if (all.length) void db.all(`SELECT id, front, back FROM fc_cards WHERE id IN (${all.map(() => '?').join(',')})`, all).then(fcEmbedCards).catch(() => { /* best-effort */ });
+  _emitDataChanged();
+  return done;
+}
+
+/** After the person deleted cards: say so, with Undo. */
+function fcOfferUndo(ids, message, after) {
+  void (async () => {
+    const pick = await _api.window.showInformationMessage?.(message, { title: 'Undo' });
+    if (pick?.title !== 'Undo') return;
+    const done = await fcRestoreCards(ids);
+    if (done.missing.length) throw new Error('no copy of them is kept');
+    after?.();
+  })().catch((e) => _api.window.showErrorMessage?.(`Could not bring the cards back: ${e.message}`));
 }
 
 // ── Move / copy across decks (user ask: bulk card moves + deck grouping) ────
@@ -6245,8 +6259,8 @@ async function _setExamDatesBulkFlow() {
 async function _deleteDeckFlow(deck) {
   const total = deck.total ?? 0;
   const detail = total > 0
-    ? `This permanently deletes the deck and its ${total} ${total === 1 ? 'card' : 'cards'}, including review history. This cannot be undone.`
-    : 'This permanently deletes the deck. This cannot be undone.';
+    ? `This deletes the deck and its ${total} ${total === 1 ? 'card' : 'cards'}. They are kept for 30 days with their review history, so you can bring the deck back with Undo.`
+    : 'The deck is empty.';
   let ok = false;
   if (_api.window.showConfirmModal) {
     ok = await _api.window.showConfirmModal({ message: `Delete "${deck.name}"?`, detail, confirmLabel: 'Delete Deck', danger: true });
@@ -6254,7 +6268,9 @@ async function _deleteDeckFlow(deck) {
     const pick = await _api.window.showWarningMessage(`Delete "${deck.name}"? ${detail}`, { title: 'Delete Deck' });
     ok = pick?.title === 'Delete Deck';
   }
-  if (ok) await fcDeleteDeck(deck.id);
+  if (!ok) return;
+  const ids = await fcDeleteDeck(deck.id);
+  if (ids.length) fcOfferUndo(ids, `Deleted "${deck.name}" and its ${ids.length} ${ids.length === 1 ? 'card' : 'cards'}.`);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -7716,7 +7732,7 @@ async function renderBrowse(body, route, setRoute) {
     const delBtn = el('button', 'fc-btn fc-btn--danger');
     delBtn.textContent = 'Delete';
     fcDeclare(delBtn, 'flashcards.card.delete'); delBtn.addEventListener('click', () => {
-      void fcDeleteCard(card.id).then(() => renderList());
+      void fcDeleteCards([card.id]).then(() => { void renderList(); fcOfferUndo([card.id], `Deleted card #${card.id}.`, () => void renderList()); });
     });
     btns.appendChild(delBtn);
     content.appendChild(btns);
@@ -7884,9 +7900,9 @@ async function renderDedup(body, route, setRoute) {
               try {
                 await fcBatchWrites(async () => {
                   await fcUpdateCard(cluster.keepId, patch);
-                  for (const id of cluster.cardIds) {
-                    if (id !== cluster.keepId) { await fcDeleteCard(id); staged.delete(id); }
-                  }
+                  const others = cluster.cardIds.filter((id) => id !== cluster.keepId);
+                  await fcDeleteCards(others);
+                  for (const id of others) staged.delete(id);
                 });
                 group.classList.add('fc-dupgroup--resolved');
                 group.replaceChildren(el('div', 'fc-hint', 'Merged. The survivor keeps its scheduling history.'));
@@ -7938,17 +7954,18 @@ async function renderDedup(body, route, setRoute) {
       void (async () => {
         const ok = await _api.window.showConfirmModal?.({
           message: `Delete ${staged.size} ${staged.size === 1 ? 'card' : 'cards'}?`,
-          detail: 'The cards and their review history are permanently removed. This cannot be undone.',
+          detail: 'They are kept for 30 days with their review history, so you can bring them back with Undo.',
           confirmLabel: 'Delete Cards',
           danger: true,
         }) ?? false;
         if (!ok) return;
         applyBtn.disabled = true;
         try {
-          await fcBatchWrites(async () => { for (const id of staged) await fcDeleteCard(id); });
+          const gone = [...staged];
+          await fcDeleteCards(gone);
           // Toast fire-and-forget: awaiting it holds the route switch until
           // the notification dismisses.
-          void _api.window.showInformationMessage(`Deleted ${staged.size} duplicate ${staged.size === 1 ? 'card' : 'cards'}.`);
+          fcOfferUndo(gone, `Deleted ${gone.length} duplicate ${gone.length === 1 ? 'card' : 'cards'}.`);
           setRoute({ view: 'browse', deckId: deckRow.id });
         } catch (e) {
           errEl.textContent = e.message;
@@ -9298,12 +9315,13 @@ async function renderStudy(body, route, paneState, setRoute, aheadMs = 0) {
       void (async () => {
         const ok = await _api.window.showConfirmModal?.({
           message: 'Delete this card?',
-          detail: 'The card and its review history are permanently removed. This cannot be undone.',
+          detail: 'It is kept for 30 days with its review history, so you can bring it back with Undo.',
           confirmLabel: 'Delete Card',
           danger: true,
         }) ?? false;
         if (!ok) return;
-        await fcDeleteCard(card.id);
+        await fcDeleteCards([card.id]);
+        fcOfferUndo([card.id], `Deleted card #${card.id}.`);
         // Purge every queued/pending appearance (a re-queued learning copy
         // of the same card may sit later in the session).
         session.queue.splice(session.index, 1);
@@ -10917,575 +10935,26 @@ function registerDashboardWidget(context) {
 // SECTION 11: CHAT TOOLS
 // ═══════════════════════════════════════════════════════════════════════════════
 
+const _cardCopies = createCardCopies({
+  ...db,
+  /** All of these writes, or none of them. */
+  async writeAll(statements) {
+    if (typeof _dbBridge.runTransaction !== 'function') { for (const s of statements) await db.run(s.sql, s.params); return; }
+    const res = await _dbBridge.runTransaction(statements.map((s) => ({ type: 'run', sql: s.sql, params: s.params })));
+    if (res?.error) throw new Error(`[FC-DB] ${res.error.message}`);
+  },
+});
+
+/** The two chat tools over the cards, chatQuery.js and chatEdit.js, with what they use of this file. */
 function registerChatTools(context) {
   if (!_api.chat?.registerTool) return;
-
-  // Two tools (Mufaro, 2026-09-14). flashcards.query answers questions about
-  // the collection: find, count, coverage, what is due, decks, stats, read a
-  // card, scan a deck for duplicates. flashcards.edit changes it: create,
-  // update one card or many with every field the card editor has, delete.
-  // Cards are identified by #id, shown on every card.
-
-  const deckNameMap = async () => new Map((await fcListDecks()).map((d) => [d.id, d.name]));
-  const deckByName = (decks, name) => {
-    const n = String(name || '').trim().toLowerCase();
-    return decks.find((d) => String(d.name).toLowerCase() === n) || null;
+  const deps = {
+    db, copies: _cardCopies, decks: fcListDecks, allCards: fcListAllCards, card: fcGetCard, truncate: fcTruncate, dueSummary: fcDueSummary, stats: fcLoadStats,
+    sweepPairs: fcSweepDeckPairs, clusterPairs: fcClusterPairs, embeddingsReady: fcEmbeddingsAvailable, embeddings: fcEmbeddingService, createCard: fcCreateCard,
+    updateCard: fcUpdateCard, deleteCards: fcDeleteCards, restoreCards: fcRestoreCards, moveCards: fcMoveCards, deckFor: fcGetOrCreateDeckByName, wholeNotes: fcExpandNoteGroups, parseRubric: fcParseRubricLines, batch: fcBatchWrites,
   };
-  const tagsOf = (c) => String(c.tags || '').split(',').map((t) => t.trim()).filter(Boolean);
-  const parseIds = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map(fcParseCardId).filter(Boolean);
-  const parseFlag = (v) => {
-    if (v == null || v === '') return undefined;
-    const s = String(v).trim().toLowerCase();
-    if (s === 'none' || s === '0' || s === 'off') return 0;
-    const byName = FC_FLAGS.find((f) => f.name.toLowerCase() === s || f.cls === s);
-    return byName ? byName.value : fcNormalizeFlag(v);
-  };
-  const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime(); };
-  // A search answers "is this covered?", so its words and its excerpts have
-  // to carry the meaning. Three faults made the chat report a gap that did
-  // not exist (2026-09-28): a search for every word of a sentence found
-  // nothing and said so as if nothing were there; a line showed the first 80
-  // characters of an answer whose point came later; a suspended card said
-  // only "suspended", so the chat proposed resuming one retired on purpose.
-  const QUERY_FILLER = new Set(['the', 'a', 'an', 'of', 'to', 'in', 'on', 'at', 'as', 'by', 'and', 'or', 'for', 'from', 'with', 'is', 'are', 'be', 'do', 'does', 'did', 'can', 'we', 'i', 'my', 'me', 'have', 'has', 'what', 'which', 'how', 'why', 'that', 'this', 'it', 'any', 'card', 'cards', 'flashcard', 'flashcards']);
-  /** The words of a query that carry meaning, punctuation stripped, no repeats. */
-  const meaningWords = (query) => {
-    const words = [...new Set(String(query || '').toLowerCase().split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean))];
-    const kept = words.filter((w) => w.length > 2 && !QUERY_FILLER.has(w));
-    return kept.length ? kept : words;
-  };
-  const cardHaystack = (c, names) => [c.front, c.back, c.notes, c.tags, names.get(c.deckId)].map((t) => String(t || '').toLowerCase()).join('\n');
-  /** The stretch of a text holding the most query words: a line then shows WHY the card matched. */
-  const excerptAround = (text, words, max) => {
-    const flat = String(text || '').replace(/\s+/g, ' ').trim();
-    if (flat.length <= max) return flat;
-    const low = flat.toLowerCase();
-    const hits = words.map((w) => low.indexOf(w)).filter((i) => i >= 0);
-    if (hits.length === 0) return fcTruncate(flat, max);
-    let best = 0;
-    let bestScore = -1;
-    for (const hit of hits) {
-      const start = Math.max(0, Math.min(hit - Math.floor(max / 5), flat.length - max));
-      const win = low.slice(start, start + max);
-      const score = words.reduce((n, w) => n + (win.includes(w) ? 1 : 0), 0);
-      if (score > bestScore) { bestScore = score; best = start; }
-    }
-    return `${best > 0 ? '…' : ''}${flat.slice(best, best + max).trim()}${best + max < flat.length ? '…' : ''}`;
-  };
-  /** Cards holding some of the words, the most words first. Reading only: a write never widens its own selector. */
-  const rankByWords = (cards, words, names) => {
-    const floor = words.length >= 4 ? 2 : 1;
-    return cards
-      .map((c) => { const hay = cardHaystack(c, names); return { card: c, hits: words.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0) }; })
-      .filter((r) => r.hits >= floor)
-      .sort((x, y) => y.hits - x.hits || (y.card.importance || 0) - (x.card.importance || 0) || y.card.createdAt - x.card.createdAt);
-  };
-  const SUSPENDED_MEANS = 'Suspended: the user took this card out of study on purpose. Leave it suspended, and do not write a new card for what it says, unless the user asks.';
-  const READ_BEFORE_JUDGING = 'Each line is an excerpt. Read a card in full (action card) before saying what it covers or does not cover.';
-  const cardLine = (c, names, words) => [
-    `#${c.id}`, names.get(c.deckId) || `deck ${c.deckId}`,
-    `Q: ${fcTruncate(c.front, 140)}`, `A: ${words && words.length ? excerptAround(c.back, words, 220) : fcTruncate(c.back, 160)}`,
-    c.state, c.reps ? `reps ${c.reps}` : '', c.suspended ? 'suspended by the user' : '', c.tags ? `tags: ${c.tags}` : '',
-    c.importance ? `importance ${c.importance}` : '', c.flag ? `flag ${fcFlagDef(c.flag)?.name || c.flag}` : '',
-    c.recallMode && c.recallMode !== 'recognition' ? `mode ${c.recallMode}` : '',
-  ].filter(Boolean).join(' · ');
-  const cardFull = (c, names) => [
-    `Card #${c.id} · deck: ${names.get(c.deckId) || c.deckId} · type: ${c.cardType}${c.suspended ? ' · suspended' : ''}`,
-    `Front:\n${c.front}`, `Back:\n${c.back}`,
-    c.notes ? `Notes:\n${c.notes}` : '', c.tags ? `Tags: ${c.tags}` : '',
-    c.importance ? `Importance: ${c.importance}${c.importanceReason ? ` (${c.importanceReason})` : ''}` : '',
-    c.flag ? `Flag: ${fcFlagDef(c.flag)?.name || c.flag}` : '',
-    `Recall mode: ${c.recallMode}${c.rubric?.length ? `\nRubric:\n${c.rubric.map((pt) => `- ${pt.text}${pt.required ? '' : ' (optional)'}`).join('\n')}` : ''}`,
-    `State: ${c.state} · reps ${c.reps || 0} · lapses ${c.lapses || 0}${c.dueAt ? ` · due ${new Date(c.dueAt).toLocaleDateString()}` : ''}`,
-    c.suspended ? SUSPENDED_MEANS : '',
-  ].filter(Boolean).join('\n');
-
-  /** The cards a selector names, over every deck. Filters combine with AND. */
-  const selectCards = async (where, decks) => {
-    const w = where && typeof where === 'object' ? where : {};
-    const deckNames = new Map(decks.map((d) => [d.id, String(d.name)]));
-    let cards = await fcListAllCards();
-    if (w.deckName) {
-      const d = deckByName(decks, w.deckName);
-      if (!d) return { cards: [], error: `No deck named "${w.deckName}". Decks: ${decks.map((x) => x.name).join(', ') || 'none'}.` };
-      cards = cards.filter((c) => c.deckId === d.id);
-    }
-    const ids = parseIds(w.ids);
-    if (ids.length) cards = cards.filter((c) => ids.includes(c.id));
-    if (w.tag) { const t = String(w.tag).replace(/^#/, '').trim().toLowerCase(); cards = cards.filter((c) => tagsOf(c).some((x) => x.toLowerCase() === t)); }
-    if (w.query) {
-      const terms = String(w.query).toLowerCase().split(/\s+/).filter(Boolean);
-      const any = w.matchAny === true;
-      cards = cards.filter((c) => { const hay = cardHaystack(c, deckNames); return any ? terms.some((term) => hay.includes(term)) : terms.every((term) => hay.includes(term)); });
-    }
-    if (w.state) cards = cards.filter((c) => c.state === String(w.state));
-    if (typeof w.suspended === 'boolean') cards = cards.filter((c) => c.suspended === w.suspended);
-    const flag = parseFlag(w.flag);
-    if (flag !== undefined) cards = cards.filter((c) => (c.flag || 0) === flag);
-    if (w.minImportance !== undefined && w.minImportance !== null) cards = cards.filter((c) => (c.importance || 0) >= Number(w.minImportance));
-    if (w.recallMode) cards = cards.filter((c) => c.recallMode === fcNormalizeRecallMode(w.recallMode));
-    if (w.due) {
-      const now = Date.now();
-      if (w.due === 'new') cards = cards.filter((c) => !c.suspended && c.state === 'new');
-      else {
-        const end = w.due === 'today' ? endOfToday() : w.due === 'week' ? now + 7 * DAY : now;
-        cards = cards.filter((c) => !c.suspended && c.state !== 'new' && c.dueAt > 0 && c.dueAt <= end);
-      }
-    }
-    return { cards, ids };
-  };
-  const hasFilter = (w) => !!w && typeof w === 'object' && ['deckName', 'ids', 'tag', 'query', 'state', 'suspended', 'flag', 'minImportance', 'recallMode', 'due'].some((k) => w[k] !== undefined && w[k] !== null && w[k] !== '' && !(Array.isArray(w[k]) && w[k].length === 0));
-  const breakdown = (cards, names) => {
-    const by = (key) => { const m = new Map(); for (const c of cards) for (const k of key(c)) m.set(k, (m.get(k) || 0) + 1); return [...m.entries()].sort((x, y) => y[1] - x[1]); };
-    const decks = by((c) => [names.get(c.deckId) || `deck ${c.deckId}`]);
-    const tags = by((c) => tagsOf(c)).slice(0, 12);
-    const states = by((c) => [c.state]);
-    return [
-      `By deck: ${decks.map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`,
-      `By state: ${states.map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`,
-      tags.length ? `Top tags: ${tags.map(([k, n]) => `${k} ${n}`).join(', ')}` : '',
-      `Suspended: ${cards.filter((c) => c.suspended).length}`,
-    ].filter(Boolean).join('\n');
-  };
-  const whereSchema = {
-    type: 'object',
-    description: 'Which cards, all conditions combined. Omit everything to mean every card (query only).',
-    properties: {
-      deckName: { type: 'string' },
-      ids: { type: 'array', items: { type: 'string' }, description: 'Card ids like "#123".' },
-      tag: { type: 'string' },
-      query: { type: 'string', description: 'Two or three key words, not a sentence. All must appear in the front, back, notes, tags or deck name, case-insensitive; when no card has them all, find and count fall back to the cards holding the most of them. For meaning rather than words, use action similar.' },
-      matchAny: { type: 'boolean', description: 'query: match cards containing ANY of the words instead of all.' },
-      state: { type: 'string', enum: ['new', 'learning', 'review', 'relearning'] },
-      suspended: { type: 'boolean' },
-      flag: { type: 'string', description: 'none, red, amber, green or blue' },
-      minImportance: { type: 'number', description: '0 to 100' },
-      recallMode: { type: 'string', enum: FC_RECALL_MODES },
-      due: { type: 'string', enum: ['now', 'today', 'week', 'new'] },
-    },
-  };
-
-  context.subscriptions.push(_api.chat.registerTool('flashcards.query', {
-    description:
-      'Read the user\'s flashcards. Actions: find (list matching cards), count (how many, by deck/state/tag; use it for '
-      + '"do I have cards on X" and "how many cards about X"), due (what is due now/today/this week, with per-deck '
-      + 'totals), decks (list decks), stats (reviews, retention, counts), card (read cards in full by id; do this '
-      + 'before saying a topic is or is not covered, a search line is only an excerpt), '
-      + 'duplicates (scan a deck, or every deck, for near-duplicate pairs; you then judge which are true duplicates '
-      + 'and use flashcards.edit to delete or merge), similar (the cards closest in MEANING to a text, for coverage '
-      + 'questions and for thinning a chapter). Every card is identified by #id. Read-only.',
-    parameters: {
-      type: 'object',
-      properties: {
-        action: { type: 'string', enum: ['find', 'count', 'due', 'decks', 'stats', 'card', 'duplicates', 'similar'] },
-        text: { type: 'string', description: 'similar: the topic or question to compare against.' },
-        full: { type: 'boolean', description: 'find: return every card\'s complete front, back and notes instead of one line each (limit then defaults to 30, max 100).' },
-        sort: { type: 'string', enum: ['newest', 'oldest', 'importance', 'due', 'reps'], description: 'find: order of the list (default newest).' },
-        where: whereSchema,
-        ids: { type: 'array', items: { type: 'string' }, description: 'card: the ids to read in full.' },
-        deckName: { type: 'string', description: 'duplicates: the deck to scan (omit to scan every deck). Also accepted as a shortcut for where.deckName.' },
-        query: { type: 'string', description: 'Shortcut for where.query.' },
-        matchAny: { type: 'boolean', description: 'Shortcut for where.matchAny.' },
-        tag: { type: 'string', description: 'Shortcut for where.tag.' },
-        state: { type: 'string', enum: ['new', 'learning', 'review', 'relearning'], description: 'Shortcut for where.state.' },
-        suspended: { type: 'boolean', description: 'Shortcut for where.suspended.' },
-        flag: { type: 'string', description: 'Shortcut for where.flag.' },
-        minImportance: { type: 'number', description: 'Shortcut for where.minImportance.' },
-        recallMode: { type: 'string', enum: FC_RECALL_MODES, description: 'Shortcut for where.recallMode.' },
-        due: { type: 'string', enum: ['now', 'today', 'week', 'new'], description: 'due: the window (default now).' },
-        limit: { type: 'number', description: 'Cards or pairs to list (default 30, max 200).' },
-        minSimilarity: { type: 'number', description: 'duplicates: only pairs at least this similar, 0 to 1 (default the app threshold).' },
-      },
-      required: ['action'],
-    },
-    requiresConfirmation: false,
-    handler: async (args) => {
-      try {
-        const action = String(args?.action || 'find');
-        const decks = await fcListDecks();
-        const names = new Map(decks.map((d) => [d.id, d.name]));
-        const limit = Math.max(1, Math.min(200, Number(args?.limit) || 30));
-        const where = { ...(args?.where || {}) };
-        // A selector field written beside `where` means what it means inside
-        // it. Only `query` and `deckName` used to: the rest were dropped, and
-        // a dropped `matchAny` turns "any of these words" into "all of them".
-        for (const key of ['deckName', 'query', 'matchAny', 'tag', 'state', 'suspended', 'flag', 'minImportance', 'recallMode']) {
-          const given = args?.[key];
-          if (given !== undefined && given !== null && given !== '' && (where[key] === undefined || where[key] === null || where[key] === '')) where[key] = given;
-        }
-        if (action === 'decks') {
-          if (decks.length === 0) return { content: 'No decks yet.' };
-          return { content: decks.map((d) => `- ${d.name}: ${d.total} cards, ${d.dueCount} due, ${d.newCount} new`).join('\n') };
-        }
-        if (action === 'stats') {
-          const st = await fcLoadStats();
-          return { content: [
-            `Reviews today: ${st.today.reviews}${st.today.correctPct !== null ? ` (${st.today.correctPct}% correct)` : ''}`,
-            `30-day retention: ${st.retention30 !== null ? `${st.retention30}%` : 'n/a'}`,
-            `Cards: new ${st.counts.new}, learning ${st.counts.learning + st.counts.relearning}, reviewing ${st.counts.review}, suspended ${st.counts.suspended}, total ${st.counts.total}`,
-            st.streak != null ? `Study streak: ${st.streak} days` : '',
-          ].filter(Boolean).join('\n') };
-        }
-        if (action === 'card') {
-          const ids = parseIds(args?.ids?.length ? args.ids : where.ids);
-          if (ids.length === 0) return { content: 'Give the card ids to read, like ["#123"].', isError: true };
-          const found = [];
-          for (const id of ids.slice(0, 20)) { const c = await fcGetCard(id); if (c) found.push(cardFull(c, names)); }
-          return found.length ? { content: found.join('\n\n') } : { content: `No card ${ids.map((i) => `#${i}`).join(', ')}.`, isError: true };
-        }
-        if (action === 'similar') {
-          const text = String(args?.text || where.query || '').trim();
-          if (!text) return { content: 'similar needs text: the topic or question to compare against.', isError: true };
-          const deck = where.deckName ? deckByName(decks, where.deckName) : null;
-          if (where.deckName && !deck) return { content: `No deck named "${where.deckName}".`, isError: true };
-          const all = await fcListAllCards(deck ? deck.id : null);
-          const byId = new Map(all.map((c) => [c.id, c]));
-          let hits = [];
-          let method = 'trigram';
-          try {
-            if (await fcEmbeddingsAvailable()) {
-              const vec = await fcEmbeddingService().embedQuery(text);
-              if (Array.isArray(vec) && vec.length === FC_EMB_DIMS) {
-                const k = Math.max(limit * 3, 60);
-                const rows = await db.all(
-                  `SELECT v.card_id, v.distance FROM (SELECT card_id, distance FROM fc_card_embeddings WHERE embedding MATCH ? AND k = ${k} ORDER BY distance) v
-                   JOIN fc_cards c ON c.id = CAST(v.card_id AS INTEGER)${deck ? ' WHERE c.deck_id = ?' : ''} ORDER BY v.distance`,
-                  deck ? [fcVecBlob(vec), deck.id] : [fcVecBlob(vec)],
-                );
-                hits = rows.map((r) => ({ id: Number(r.card_id), similarity: 1 - Number(r.distance) })).filter((h) => byId.has(h.id));
-                method = 'meaning';
-              }
-            }
-          } catch (e) { console.warn('[Flashcards] similar: embedding search skipped:', e?.message); }
-          if (method === 'trigram') {
-            const probe = text.toLowerCase();
-            hits = all.map((c) => ({ id: c.id, similarity: fcTrigramSimilarity(probe, fcCardEmbedText(c.front, c.back).toLowerCase()) })).filter((h) => h.similarity > 0).sort((x, y) => y.similarity - x.similarity);
-          }
-          const probeWords = meaningWords(text);
-          const list = hits.slice(0, limit).map((h) => `${Math.round(h.similarity * 100)}% · ${cardLine(byId.get(h.id), names, probeWords)}`);
-          const top = hits[0]?.similarity ?? 0;
-          const verdict = method === 'meaning'
-            ? `Top match ${Math.round(top * 100)}%: above about 75% is usually the same topic, 60 to 75% a neighbouring one, below 60% usually not covered; read the cards to decide.`
-            : `Top match ${Math.round(top * 100)}% by word overlap (embeddings unavailable): above about 50% is usually the same topic.`;
-          return { content: `Closest cards to "${text}"${deck ? ` in "${deck.name}"` : ''} (by ${method}). ${verdict}\n${list.join('\n') || '(none)'}` };
-        }
-        if (action === 'duplicates') {
-          const targetDecks = where.deckName ? [deckByName(decks, where.deckName)].filter(Boolean) : decks;
-          if (where.deckName && targetDecks.length === 0) return { content: `No deck named "${where.deckName}". Decks: ${decks.map((d) => d.name).join(', ') || 'none'}.`, isError: true };
-          const minSim = Number(args?.minSimilarity);
-          const groups = [];
-          const methods = new Set();
-          for (const deck of targetDecks) {
-            const { pairs, method } = await fcSweepDeckPairs(deck.id);
-            methods.add(method);
-            const kept = Number.isFinite(minSim) ? pairs.filter((pr) => pr.similarity >= minSim) : pairs;
-            if (kept.length === 0) continue;
-            const cards = await fcListAllCards(deck.id);
-            const byId = new Map(cards.map((c) => [c.id, c]));
-            for (const cl of fcClusterPairs(kept)) groups.push({ deck, cl, byId, top: Math.max(...cl.pairs.map((pr) => pr.similarity)) });
-          }
-          if (groups.length === 0) return { content: `No likely duplicates${targetDecks.length === 1 ? ` in "${targetDecks[0].name}"` : ' in any deck'}.` };
-          groups.sort((x, y) => y.top - x.top);
-          const shown = groups.slice(0, limit);
-          const lines = shown.map((g, i) => {
-            const members = g.cl.cardIds.map((id) => {
-              const c = g.byId.get(id);
-              if (!c) return `  #${id}`;
-              const facts = [c.state, c.reps ? `${c.reps} reviews` : 'never reviewed', c.importance ? `importance ${c.importance}` : '', c.tags ? `tags: ${c.tags}` : '', c.suspended ? 'suspended' : ''].filter(Boolean).join(', ');
-              return `  #${c.id} Q: ${fcTruncate(c.front, 100)} · A: ${fcTruncate(c.back, 70)} [${facts}]`;
-            });
-            const sims = g.cl.pairs.map((pr) => `#${pr.a}~#${pr.b} ${Math.round(pr.similarity * 100)}%`).join(', ');
-            return `Group ${i + 1}${targetDecks.length > 1 ? ` · ${g.deck.name}` : ''} (${sims}):\n${members.join('\n')}`;
-          });
-          return { content: `${groups.length} candidate group${groups.length === 1 ? '' : 's'}${targetDecks.length === 1 ? ` in "${targetDecks[0].name}"` : ' across every deck'} (${[...methods].join('/')} scan)${groups.length > shown.length ? `, first ${shown.length}` : ''}. Judge each: keep the card with the review history, merge what the others add with flashcards.edit apply/merge, or delete; near-misses that test different things stay.\n\n${lines.join('\n\n')}` };
-        }
-        if (action === 'due' && !where.due) where.due = args?.due || 'now';
-        const sel = await selectCards(where, decks);
-        if (sel.error) return { content: sel.error, isError: true };
-        const cards = sel.cards;
-        const words = where.query ? meaningWords(where.query) : [];
-        // No card holds every word of the query: that is a fact about the
-        // words, not about coverage. Say which cards hold the most of them.
-        let closest = [];
-        if (cards.length === 0 && words.length > 1 && where.matchAny !== true && (action === 'find' || action === 'count')) {
-          const rest = await selectCards({ ...where, query: undefined }, decks);
-          if (!rest.error) closest = rankByWords(rest.cards, words, names);
-        }
-        const closestHead = closest.length
-          ? `No card holds all of: ${words.join(', ')}. ${closest.length} hold${closest.length === 1 ? 's' : ''} some of them, closest first`
-          : '';
-        if (action === 'count') {
-          const what = [where.query ? `about "${where.query}"` : '', where.deckName ? `in "${where.deckName}"` : '', where.tag ? `tagged ${where.tag}` : ''].filter(Boolean).join(' ');
-          if (closest.length) {
-            const near = closest.slice(0, Math.min(limit, 10)).map((r) => `  ${r.hits} of ${words.length} words · #${r.card.id} ${fcTruncate(r.card.front, 90)}${r.card.suspended ? ' · suspended by the user' : ''}`).join('\n');
-            return { content: `${closestHead}:\n${near}\n${READ_BEFORE_JUDGING}` };
-          }
-          if (cards.length === 0) return { content: `0 cards ${what}`.trim() + (where.query ? '. No card holds these words. That is not yet "not covered": action similar searches by meaning.' : '.') };
-          const sample = cards.slice(0, Math.min(limit, 10)).map((c) => `  #${c.id} ${fcTruncate(c.front, 90)}`).join('\n');
-          return { content: `${cards.length} card${cards.length === 1 ? '' : 's'} ${what}`.trim() + `.\n${breakdown(cards, names)}\nExamples:\n${sample}` };
-        }
-        if (action === 'due') {
-          const summary = await fcDueSummary();
-          const head = [
-            `Due now: ${summary.due} · New waiting: ${summary.fresh} · Total: ${summary.total}`,
-            ...decks.map((d) => `- ${d.name}: ${d.dueCount} due, ${d.newCount} new (${d.total} cards)`),
-          ];
-          const list = cards.slice(0, limit).map((c) => cardLine(c, names));
-          return { content: `${head.join('\n')}\n\n${cards.length} card${cards.length === 1 ? '' : 's'} due ${where.due}${cards.length > limit ? `, first ${limit}` : ''}:\n${list.join('\n') || '(none)'}` };
-        }
-        // find
-        if (closest.length) {
-          const cap = args?.full ? Math.min(limit, 100) : limit;
-          const shown = closest.slice(0, cap);
-          const body = args?.full
-            ? shown.map((r) => `${r.hits} of ${words.length} words\n${cardFull(r.card, names)}`).join('\n\n')
-            : shown.map((r) => `${r.hits} of ${words.length} words · ${cardLine(r.card, names, words)}`).join('\n');
-          return { content: `${closestHead}${closest.length > cap ? `, first ${cap}` : ''}:\n${body}${args?.full ? '' : `\n${READ_BEFORE_JUDGING}`}` };
-        }
-        if (cards.length === 0) return { content: `No cards match.${where.query ? ' No card holds these words. That is not yet "not covered": try fewer words, or action similar to search by meaning.' : ''}` };
-        const sort = String(args?.sort || 'newest');
-        const sorted = [...cards].sort((x, y) => sort === 'oldest' ? x.createdAt - y.createdAt
-          : sort === 'importance' ? (y.importance || 0) - (x.importance || 0) || y.createdAt - x.createdAt
-          : sort === 'due' ? (x.dueAt || Infinity) - (y.dueAt || Infinity)
-          : sort === 'reps' ? (y.reps || 0) - (x.reps || 0)
-          : y.createdAt - x.createdAt);
-        if (args?.full) {
-          const cap = Math.min(limit, 100);
-          const blocks = sorted.slice(0, cap).map((c) => cardFull(c, names));
-          return { content: `${cards.length} match${cards.length === 1 ? '' : 'es'}${cards.length > cap ? `, first ${cap} in full` : ', in full'}:\n\n${blocks.join('\n\n')}` };
-        }
-        return { content: `${cards.length} match${cards.length === 1 ? '' : 'es'}${cards.length > limit ? `, first ${limit}` : ''}:\n${sorted.slice(0, limit).map((c) => cardLine(c, names, words)).join('\n')}${words.length ? `\n${READ_BEFORE_JUDGING}` : ''}` };
-      } catch (err) {
-        return { content: `Failed: ${err.message}`, isError: true };
-      }
-    },
-  }));
-
-  const rubricPoints = (v) => Array.isArray(v) ? fcParseRubricLines(v.map(String).join('\n')) : typeof v === 'string' ? fcParseRubricLines(v) : undefined;
-  const setSchema = {
-    type: 'object',
-    description: 'update: the fields to change on every selected card. Omitted fields stay.',
-    properties: {
-      front: { type: 'string', description: 'Single card only.' },
-      back: { type: 'string', description: 'Single card only.' },
-      notes: { type: 'string' },
-      tags: { type: 'array', items: { type: 'string' }, description: 'Replaces the tags.' },
-      addTags: { type: 'array', items: { type: 'string' } },
-      removeTags: { type: 'array', items: { type: 'string' } },
-      deckName: { type: 'string', description: 'Moves the cards; the deck is created if missing.' },
-      suspended: { type: 'boolean' },
-      flag: { type: 'string', description: 'none, red, amber, green or blue' },
-      importance: { type: 'number', description: '0 to 100; 0 clears it' },
-      importanceReason: { type: 'string' },
-      recallMode: { type: 'string', enum: FC_RECALL_MODES, description: 'recognition (flip and self-grade) or a production mode: conceptual, list, formula (typed answer graded against the rubric)' },
-      rubric: { type: 'array', items: { type: 'string' }, description: 'One point per item; append " (optional)" for supporting detail. Empty array clears.' },
-    },
-  };
-  /** Ids with their cloze/reverse siblings, so a delete never orphans a note. */
-  const wholeNotes = async (ids) => { try { const x = await fcExpandNoteGroups(ids); return Array.isArray(x) && x.length ? x.map(Number) : ids; } catch { return ids; } };
-  const listing = (targets) => targets.slice(0, 15).map((c) => `  #${c.id} ${fcTruncate(c.front, 80)}`).join('\n') + (targets.length > 15 ? `\n  … and ${targets.length - 15} more` : '');
-  /** Apply `set` to the target cards. Returns the change words, or throws with a message. */
-  const runUpdate = async (targets, set, dryRun) => {
-    if ((typeof set.front === 'string' || typeof set.back === 'string') && targets.length > 1) throw new Error('front and back can only be set on a single card; select one id.');
-    const changed = [];
-    const patchBase = {};
-    if (typeof set.front === 'string' && set.front.trim()) { patchBase.front = set.front.trim(); changed.push('front'); }
-    if (typeof set.back === 'string' && set.back.trim()) { patchBase.back = set.back.trim(); changed.push('back'); }
-    if (typeof set.notes === 'string') { patchBase.notes = set.notes; changed.push('notes'); }
-    if (typeof set.suspended === 'boolean') { patchBase.suspended = set.suspended; changed.push(set.suspended ? 'suspended' : 'unsuspended'); }
-    const flag = parseFlag(set.flag);
-    if (flag !== undefined) { patchBase.flag = flag; changed.push(`flag ${fcFlagDef(flag)?.name || 'none'}`); }
-    if (set.importance !== undefined && set.importance !== null) { patchBase.importance = Number(set.importance); changed.push(`importance ${fcNormalizeImportance(set.importance)}`); }
-    if (typeof set.importanceReason === 'string') { patchBase.importanceReason = set.importanceReason; changed.push('importance reason'); }
-    if (set.recallMode) { patchBase.recallMode = fcNormalizeRecallMode(set.recallMode); changed.push(`recall mode ${patchBase.recallMode}`); }
-    const rubric = rubricPoints(set.rubric);
-    if (rubric !== undefined) { patchBase.rubric = rubric; changed.push(rubric.length ? `rubric (${rubric.length} points)` : 'rubric cleared'); }
-    const tagOps = Array.isArray(set.tags) || Array.isArray(set.addTags) || Array.isArray(set.removeTags);
-    if (tagOps) changed.push('tags');
-    let moveTo = null;
-    if (typeof set.deckName === 'string' && set.deckName.trim()) { moveTo = set.deckName.trim(); changed.push(`deck "${moveTo}"`); }
-    if (changed.length === 0) throw new Error('nothing in set: front, back, notes, tags, addTags, removeTags, deckName, suspended, flag, importance, importanceReason, recallMode, rubric.');
-    if (dryRun) return changed;
-    for (const c of targets) {
-      const patch = { ...patchBase };
-      if (tagOps) {
-        let tags = Array.isArray(set.tags) ? set.tags.map((t) => String(t).trim()).filter(Boolean) : tagsOf(c);
-        if (Array.isArray(set.addTags)) for (const t of set.addTags.map((x) => String(x).trim()).filter(Boolean)) if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
-        if (Array.isArray(set.removeTags)) { const drop = new Set(set.removeTags.map((x) => String(x).trim().toLowerCase())); tags = tags.filter((t) => !drop.has(t.toLowerCase())); }
-        patch.tags = tags.join(',');
-      }
-      if (Object.keys(patch).length) await fcUpdateCard(c.id, patch);
-    }
-    if (moveTo) await fcMoveCards(targets.map((c) => c.id), await fcGetOrCreateDeckByName(moveTo));
-    return changed;
-  };
-  const runDelete = async (targets, dryRun) => {
-    const ids = await wholeNotes(targets.map((c) => c.id));
-    if (dryRun) return ids;
-    await fcBatchWrites(async () => { for (const id of ids) await fcDeleteCard(id); });
-    return ids;
-  };
-  /** Keep one card, fold the others' tags into it, rewrite it if asked, delete the others. */
-  const runMerge = async (keepId, mergeIds, set, dryRun) => {
-    const keep = await fcGetCard(keepId);
-    if (!keep) throw new Error(`No card #${keepId} to keep.`);
-    const others = [];
-    for (const id of mergeIds) { if (id === keepId) continue; const c = await fcGetCard(id); if (c) others.push(c); }
-    if (others.length === 0) throw new Error(`merge: no other cards found (${mergeIds.map((i) => `#${i}`).join(', ')}).`);
-    const merged = { ...(set || {}) };
-    const union = tagsOf(keep);
-    for (const o of others) for (const t of tagsOf(o)) if (!union.some((x) => x.toLowerCase() === t.toLowerCase())) union.push(t);
-    if (!Array.isArray(merged.tags)) merged.tags = union;
-    if (dryRun) return { keep, others };
-    await runUpdate([keep], merged, false);
-    await runDelete(others, false);
-    return { keep, others };
-  };
-  const changeSchema = {
-    type: 'object',
-    description: 'One change in an apply batch.',
-    properties: {
-      op: { type: 'string', enum: ['update', 'delete', 'merge'] },
-      ids: { type: 'array', items: { type: 'string' }, description: 'update/delete: the cards.' },
-      set: setSchema,
-      keepId: { type: 'string', description: 'merge: the card that stays.' },
-      mergeIds: { type: 'array', items: { type: 'string' }, description: 'merge: the cards folded into it and deleted; their tags move to the kept card.' },
-    },
-    required: ['op'],
-  };
-  context.subscriptions.push(_api.chat.registerTool('flashcards.edit', {
-    description:
-      'Change the user\'s flashcards. Actions: create (cards into a deck, created if missing), update (one card or '
-      + 'many: every field the card editor has), delete, merge (keep one card, fold the others into it), apply (a batch '
-      + 'of update/delete/merge changes in ONE call and one confirmation: the way to thin a chapter after reviewing it). '
-      + 'Targets are ids or a where-selector; a where-selector '
-      + 'applies to EVERY card it matches, so run flashcards.query count/find first and mirror its selector. '
-      + 'Set dryRun to preview what would change. Card text is Markdown plus $LaTeX$ with real newlines, never HTML. '
-      + 'The user confirms every call.',
-    parameters: {
-      type: 'object',
-      properties: {
-        action: { type: 'string', enum: ['create', 'update', 'delete', 'merge', 'apply'] },
-        keepId: { type: 'string', description: 'merge: the card that stays.' },
-        mergeIds: { type: 'array', items: { type: 'string' }, description: 'merge: the cards folded into it and deleted.' },
-        changes: { type: 'array', items: changeSchema, description: 'apply: the changes, in order.' },
-        deckName: { type: 'string', description: 'create: the target deck.' },
-        cards: {
-          type: 'array',
-          description: 'create: the cards.',
-          items: {
-            type: 'object',
-            properties: {
-              front: { type: 'string' }, back: { type: 'string' }, notes: { type: 'string' },
-              tags: { type: 'array', items: { type: 'string' } },
-              importance: { type: 'number' }, importanceReason: { type: 'string' },
-              recallMode: { type: 'string', enum: FC_RECALL_MODES },
-              rubric: { type: 'array', items: { type: 'string' } },
-            },
-            required: ['front', 'back'],
-          },
-        },
-        ids: { type: 'array', items: { type: 'string' }, description: 'update/delete: the cards, like ["#12", "#13"].' },
-        where: whereSchema,
-        set: setSchema,
-        dryRun: { type: 'boolean', description: 'Report what would change, change nothing.' },
-      },
-      required: ['action'],
-    },
-    requiresConfirmation: true,
-    handler: async (args) => fcBatchWrites(async () => {
-      try {
-        const action = String(args?.action || '');
-        const decks = await fcListDecks();
-        const names = new Map(decks.map((d) => [d.id, d.name]));
-        if (action === 'create') {
-          const deckName = String(args?.deckName || '').trim();
-          const cards = Array.isArray(args?.cards) ? args.cards : [];
-          if (!deckName || cards.length === 0) return { content: 'create needs deckName and a non-empty cards array.', isError: true };
-          if (args?.dryRun) return { content: `Would create ${cards.length} cards in "${deckName}".` };
-          const deckId = await fcGetOrCreateDeckByName(deckName);
-          const createdIds = [];
-          let created = 0;
-          for (const c of cards.slice(0, 100)) {
-            const front = String(c?.front || '').trim();
-            const back = String(c?.back || '').trim();
-            if (!front || !back) continue;
-            const id = await fcCreateCard({
-              deckId, front, back, sourceLabel: 'Created from chat',
-              notes: typeof c.notes === 'string' ? c.notes : '',
-              tags: Array.isArray(c.tags) ? c.tags.map(String).join(',') : '',
-              importance: c.importance, importanceReason: c.importanceReason,
-              recallMode: c.recallMode, rubric: rubricPoints(c.rubric),
-            });
-            if (id != null) createdIds.push(id);
-            created++;
-          }
-          return { content: `Created ${created} cards in deck "${deckName}"${createdIds.length ? `: ${createdIds.map((i) => `#${i}`).join(', ')}` : ''}.` };
-        }
-        const dryRun = args?.dryRun === true;
-        if (action === 'merge') {
-          const keepId = fcParseCardId(args?.keepId);
-          const mergeIds = parseIds(args?.mergeIds);
-          if (!keepId || mergeIds.length === 0) return { content: 'merge needs keepId and mergeIds.', isError: true };
-          const { keep, others } = await runMerge(keepId, mergeIds, args?.set, dryRun);
-          return { content: `${dryRun ? 'Would merge' : 'Merged'} ${others.map((c) => `#${c.id}`).join(', ')} into #${keep.id} "${fcTruncate(keep.front, 70)}"${dryRun ? '' : ' and deleted them'}.` };
-        }
-        if (action === 'apply') {
-          const changes = Array.isArray(args?.changes) ? args.changes : [];
-          if (changes.length === 0) return { content: 'apply needs a changes array.', isError: true };
-          if (changes.length > 200) return { content: 'apply takes at most 200 changes per call.', isError: true };
-          const out = [];
-          let n = 0;
-          for (const ch of changes) {
-            n++;
-            try {
-              const op = String(ch?.op || '');
-              if (op === 'merge') {
-                const keepId = fcParseCardId(ch.keepId);
-                const mergeIds = parseIds(ch.mergeIds);
-                if (!keepId || mergeIds.length === 0) throw new Error('merge needs keepId and mergeIds');
-                const { keep, others } = await runMerge(keepId, mergeIds, ch.set, dryRun);
-                out.push(`${n}. merge ${others.map((c) => `#${c.id}`).join(', ')} into #${keep.id}`);
-                continue;
-              }
-              const ids = parseIds(ch?.ids);
-              if (ids.length === 0) throw new Error(`${op || 'change'} needs ids`);
-              const targets = [];
-              for (const id of ids) { const c = await fcGetCard(id); if (c) targets.push(c); }
-              if (targets.length === 0) throw new Error(`no such cards ${ids.map((i) => `#${i}`).join(', ')}`);
-              if (op === 'delete') { const done = await runDelete(targets, dryRun); out.push(`${n}. delete ${done.map((i) => `#${i}`).join(', ')}`); }
-              else if (op === 'update') { const changed = await runUpdate(targets, ch?.set || {}, dryRun); out.push(`${n}. update ${targets.map((c) => `#${c.id}`).join(', ')}: ${changed.join(', ')}`); }
-              else throw new Error(`unknown op "${op}"`);
-            } catch (e) {
-              out.push(`${n}. FAILED: ${e.message}`);
-              if (!dryRun) return { content: `Stopped at change ${n}; changes before it were applied.\n${out.join('\n')}`, isError: true };
-            }
-          }
-          return { content: `${dryRun ? 'Would apply' : 'Applied'} ${changes.length} change${changes.length === 1 ? '' : 's'}:\n${out.join('\n')}` };
-        }
-        if (action !== 'update' && action !== 'delete') return { content: 'action must be create, update, delete, merge or apply.', isError: true };
-        const ids = parseIds(args?.ids);
-        const where = args?.where && typeof args.where === 'object' ? { ...args.where } : null;
-        if (ids.length === 0 && !hasFilter(where)) return { content: `${action} needs ids or a where-selector; nothing was changed.`, isError: true };
-        const sel = await selectCards(ids.length ? { ...(where || {}), ids } : where, decks);
-        if (sel.error) return { content: sel.error, isError: true };
-        const targets = sel.cards;
-        if (targets.length === 0) return { content: 'No cards match; nothing changed.' };
-        if (targets.length > 500) return { content: `${targets.length} cards match; narrow the selector below 500.`, isError: true };
-        if (action === 'delete') {
-          const done = await runDelete(targets, dryRun);
-          const extra = done.length - targets.length;
-          return { content: `${dryRun ? 'Would delete' : 'Deleted'} ${done.length} card${done.length === 1 ? '' : 's'}${extra > 0 ? ` (${extra} cloze or reverse sibling${extra === 1 ? '' : 's'} included)` : ''}:\n${listing(targets)}` };
-        }
-        let changed;
-        try { changed = await runUpdate(targets, args?.set && typeof args.set === 'object' ? args.set : {}, dryRun); }
-        catch (e) { return { content: `update: ${e.message}`, isError: true }; }
-        return { content: `${dryRun ? 'Would change' : 'Updated'} ${targets.length} card${targets.length === 1 ? '' : 's'} (${changed.join(', ')}):\n${listing(targets)}` };
-      } catch (err) {
-        return { content: `Failed: ${err.message}`, isError: true };
-      }
-    }),
-  }));
+  fcRegisterQueryTool(_api, context, deps);
+  fcRegisterEditTool(_api, context, deps);
 }
 
 // ── SECTION 12: LINKS CONTRACT ─────────────────────────────────────────────
@@ -11853,6 +11322,7 @@ async function ensureDatabase(api) {
     console.error('[Flashcards] Migration failed:', res.error.message);
     return false;
   }
+  await _cardCopies.forgetOld().catch(() => { /* the next delete tries again */ });
   // derive FSRS state for cards scheduled under SM-2. Idempotent; runs
   // once per pre-existing card population, then the guard query is empty.
   try {
@@ -12072,6 +11542,8 @@ export const __testables = {
   fcCreateCustomDeck,
   fcRenameCustomDeck,
   fcDeleteCustomDeck,
+  fcDeleteDeck,
+  fcDeleteCards,
   fcCustomDeckCards,
   fcCustomDeckCramRoute,
   fcCustomStudyLabel,

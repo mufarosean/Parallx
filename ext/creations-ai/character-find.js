@@ -91,10 +91,11 @@ export function characterFullText(hit, chats = 0) {
 
 /**
  * The text a find returns. `full`: whole sheets for the first few (always
- * when names were asked for and few came back); the rest as list lines.
+ * when names were asked for and few came back); the rest as list lines, from
+ * `offset` on. A name nobody has, and what did not fit, are said.
  * `chatsOf(fileName)` counts the chats a character is in.
  */
-export function findResultText(hits, { query = '', names = [], full = false, chatsOf = () => 0, total = 0, fullMax = FIND_FULL_MAX } = {}) {
+export function findResultText(hits, { query = '', names = [], full = false, chatsOf = () => 0, total = 0, fullMax = FIND_FULL_MAX, offset = 0, listMax = FIND_LIST_MAX } = {}) {
   const q = String(query || '').trim();
   // A query with its own quotes is shown as typed; otherwise it is quoted.
   const asked = [q && `matching ${q.includes('"') ? q : `"${q}"`}`, names && names.length ? `named ${names.join(', ')}` : ''].filter(Boolean).join(', ');
@@ -104,18 +105,22 @@ export function findResultText(hits, { query = '', names = [], full = false, cha
     else if (query) lines.push(`The roster has ${total} character${total === 1 ? '' : 's'}; try fewer or other words.`);
     return lines.join('\n');
   }
+  const absent = (names || []).filter((n) => !hits.some((h) => norm(h.name) === norm(n)));
+  const page = hits.slice(offset);
   const showFull = full || ((names && names.length) && hits.length <= FIND_FULL_MAX);
   const head = `${hits.length} character${hits.length === 1 ? '' : 's'}${asked ? ` ${asked}` : ''}, of ${total} in the roster.`;
   const lines = [head];
-  const fullOnes = showFull ? hits.slice(0, fullMax) : [];
+  if (absent.length) lines.push(`No character is named ${absent.join(', ')} (names are matched exactly, in any case).`);
+  if (offset) lines.push(page.length ? `From number ${offset + 1} on:` : `The list ends at ${hits.length}: offset ${offset} is past it.`);
+  const fullOnes = showFull ? page.slice(0, fullMax) : [];
   for (const h of fullOnes) lines.push('', characterFullText(h, chatsOf(h.entry.fileName)));
-  const rest = hits.slice(fullOnes.length, fullOnes.length + FIND_LIST_MAX);
+  const rest = page.slice(fullOnes.length, fullOnes.length + listMax);
   if (rest.length) {
     lines.push('', fullOnes.length ? 'Also:' : 'Characters:');
     for (const h of rest) lines.push(characterListLine(h, chatsOf(h.entry.fileName)));
   }
-  const left = hits.length - fullOnes.length - rest.length;
-  if (left > 0) lines.push(`- and ${left} more: narrow the search.`);
+  const left = page.length - fullOnes.length - rest.length;
+  if (left > 0) lines.push(`- and ${left} more: read on with "offset": ${hits.length - left}, or narrow the search.`);
   if (!showFull) lines.push('', 'For whole sheets, call again with "names" (or "full": true).');
   else if (fullMax < Math.min(hits.length, FIND_FULL_MAX)) lines.push('', `Only ${fullMax === 1 ? 'one whole sheet fits' : fullMax === 0 ? 'no whole sheet fits' : `${fullMax} whole sheets fit`} in this reply: ask for the others by name, one at a time.`);
   lines.push('Give the user a character with its link exactly as written. To change one, creations_edit_character.');

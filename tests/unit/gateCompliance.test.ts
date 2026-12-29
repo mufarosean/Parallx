@@ -90,6 +90,12 @@ const EXEMPT_FILES = new Set([
   'ai/blockTools.ts',              // M84 — canvas block AI tools (moved from chat)
   'ai/blockApi.ts',                // M84 — block manipulation helpers for the AI tools
   'ai/pageWriter.ts',              // The one way the AI tools write pages (data service or bare DB)
+  'ai/editPageTool.ts',            // canvas_edit_page, beside the other page tools
+  'ai/toolArgs.ts',                // How the AI tools read a call's arguments: pure functions
+  'ai/pageFindTool.ts',            // canvas_find_pages (takes DB as a dependency)
+  'ai/pageMoveTool.ts',            // canvas_move_page (dep-injected)
+  'ai/pagePropertyTool.ts',        // canvas_set_page_property (dep-injected)
+  'ai/pageStyleTool.ts',           // canvas_set_page_style (dep-injected)
   'ai/pageEdit.ts',                // What an AI edit may do to a page's blocks: pure functions, imports only a type from blockApi
   'ai/blockStore.ts',              // api.canvas.blocks: a tool's blocks on pages, found and changed in place
   'canvasSidebarDragState.ts',     // M77 Phase 7 — pure DnD state machine (no canvas-internal imports)

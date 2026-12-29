@@ -2183,6 +2183,12 @@ export interface WidgetTypeRegistration<TConfig = Record<string, unknown>> {
   readonly defaultConfig: TConfig;
   readonly configSchema?: WidgetConfigSchema;
   readonly defaultRefreshPolicy?: WidgetRefreshPolicy;
+  /**
+   * The content `dashboard_render_widget` may put in place of all this widget
+   * shows. Without it the AI cannot write to the widget: what it delivers goes
+   * where the widget keeps its own state.
+   */
+  readonly acceptsContent?: 'markdown' | 'html';
   readonly chromeStyle?: WidgetChromeStyle;
   /**
    * Pure data fetch. Runs both headless (scheduler) and mounted (user click).
@@ -3140,6 +3146,21 @@ export interface ChatToolDefinition {
    * for; each one costs every request its size.
    */
   readonly alwaysLoad?: boolean;
+  /**
+   * How freely it may run: `'never-allowed'` keeps it from the AI,
+   * `'requires-approval'` asks. It can only be stricter than the default.
+   */
+  readonly permissionLevel?: 'always-allowed' | 'requires-approval' | 'never-allowed';
+  /** One line on what it does, for the list the AI searches when not every tool is loaded. */
+  readonly displaySummary?: string;
+  /** The group it is listed under. */
+  readonly category?: string;
+  /**
+   * Whether this call, made twice in a row, means "do it again" (undo, next).
+   * Left out, an immediate repeat of a call that changes something is not run
+   * a second time: a model that lost its place repeats itself.
+   */
+  readonly repeatable?: (args: Record<string, unknown>) => boolean;
 }
 
 /**

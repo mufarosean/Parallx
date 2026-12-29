@@ -94,9 +94,12 @@ describe('canvas_set_page_style — coverUrl resolution', () => {
     clearFakeElectron();
   });
 
-  it('empty string: stored as null (clear cover)', async () => {
+  it('empty string leaves the cover; naming it in `clear` takes it off', async () => {
+    const left = await tool.handler({ pageId: 'page-1', style: { coverUrl: '', icon: '🎨' } }, token());
+    expect(left.isError).toBeFalsy();
+    expect(updates.at(-1)!.sql).not.toContain('cover_url');
     installFakeElectron(vi.fn());
-    const r = await tool.handler({ pageId: 'page-1', style: { coverUrl: '' } }, token());
+    const r = await tool.handler({ pageId: 'page-1', clear: ['coverUrl'] }, token());
     expect(r.isError).toBeFalsy();
     expect(lastCoverParam(updates)).toBeNull();
     clearFakeElectron();

@@ -458,7 +458,7 @@ describe('OpenclawContextEngine', () => {
       const result = await engine.assemble({ sessionId: 's1', history, tokenBudget: 32768, prompt: 'next' });
       const tool = result.messages.find((m) => m.role === 'tool');
       expect(tool?.content.length).toBeLessThan(1600);
-      expect(tool?.content).toContain('[... truncated]');
+      expect(tool?.content).toContain('[cut by the app: truncated, 5000 chars total');
     });
 
     it('M85 — the compaction prompt is a continuation contract', () => {

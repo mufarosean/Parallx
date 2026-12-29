@@ -18,7 +18,7 @@
 import { BUDGET_SYNC_SKILL } from './skills/budget-sync.js';
 import { drawerField, keysBack } from './drawer.js';
 import { normalizeMerchant, loadPastChoices, pastChoicesFor, pastChoiceAtPrice, pastChoicesPrompt, PAST_CHOICE_MODEL } from './past-choices.js';
-import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterCompanion } from './companion.js';
+import { createBudgetTools } from './ai-tools.js'; import { registerBudgetTools } from './ai-tool-defs.js'; import { budgetStageSchema } from './ai-schemas.js'; import { budgetRegisterCompanion } from './companion.js';
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
@@ -1761,7 +1761,7 @@ async function reconcileAccountKindsFromSnapshots() {
 // One human-editing surface for the whole ledger: fix a misparsed merchant,
 // amount, date, type, account, or category; add notes; confirm a review row;
 // add a manual (cash) transaction; or move one to trash. Reuses the same DB
-// ops the AI tools use (learnExpenseRuleFromOverride, budgetToolDeleteTransaction)
+// ops the AI tools use (learnExpenseRuleFromOverride, budgetTools.deleteTransaction)
 // so the human and AI paths stay consistent.
 async function openTxEditor(api, opts = {}) {
   const giveBack = keysBack(); // a popover over the place: the keys go back when it closes
@@ -1917,7 +1917,7 @@ async function openTxEditor(api, opts = {}) {
       }
       if (armTimer) clearTimeout(armTimer);
       try {
-        await budgetToolDeleteTransaction({ id: opts.id, reason: 'deleted from editor' });
+        const gone = await budgetTools.deleteTransaction({ id: opts.id, reason: 'deleted from editor' }); if (gone.isError) throw new Error(gone.content);
         close(); opts.onSaved?.();
         notifyLedgerChanged();
       } catch (e) { await api.window?.showErrorMessage?.('Could not delete: ' + (e instanceof Error ? e.message : String(e))); }
@@ -7371,463 +7371,34 @@ async function _seedBudgetSyncSkill(api) {
   }
 }
 
-// ─── M80 chat-tool helpers (data primitives) ──────────────────────────────
-//
-// These are the dumb data-layer wrappers the budget-sync skill orchestrates.
-// Every helper returns a MCP-shaped `{ content: [{ type:'text', text }] }`
-// result so the chat agent can read it directly. Read tools never write;
-// write tools never read more than they need. The AI does all the
-// reasoning — these just persist its decisions.
-
-// Parallx tool results use `{ content: string, isError: boolean }`. MCP's
-// `{ content: [{ type, text }], isError }` shape is for outbound MCP servers,
-// NOT for tools registered via `api.chat.registerTool`. Returning the MCP
-// shape here previously caused Ollama HTTP 400 ("cannot unmarshal array into
-// Go struct field ChatRequest.messages.content of type string") when a tool
-// result reached the model's message history.
-function _toolOk(payload) {
-  return { content: JSON.stringify(payload), isError: false };
-}
-function _toolErr(message) {
-  return { content: String(message), isError: true };
-}
-// A chat tool changed the ledger: the open Budget views redraw.
-function afterLedgerWrite(result) {
-  if (result && !result.isError) notifyLedgerChanged();
-  return result;
-}
-
-async function budgetToolListCategories() {
-  const rows = await db.all(
-    `SELECT id, name, kind, sort_order, archived
-       FROM categories WHERE archived=0 ORDER BY kind, sort_order, name`,
-  );
-  return _toolOk({ categories: rows });
-}
-
-// The tool functions below read the argument names their schemas DECLARE
-// (from, to, merchant, category by name). Several used to read other names
-// only (startDate, merchantContains, categoryId), so a filter the model set
-// was dropped and the call ran unfiltered, or failed on a "missing" argument
-// it had been given (2026-09-28). The older names still work for callers that
-// use them.
-async function _categoryIdFromArgs(args, idKey, nameKey) {
-  if (args[idKey] && typeof args[idKey] === 'string') return { id: args[idKey] };
-  const name = args[nameKey];
-  if (typeof name !== 'string' || !name.trim()) return { id: null };
-  const found = await resolveCategoryByName(name);
-  return found ? { id: found.id } : { error: `Unknown category: "${name}". Call budget.listCategories first.` };
-}
-
-async function budgetToolQueryTransactions(args = {}) {
-  const where = [];
-  const params = [];
-  const merchant = args.merchant ?? args.merchantContains;
-  if (merchant) {
-    where.push('LOWER(merchant) LIKE LOWER(?)');
-    params.push('%' + String(merchant) + '%');
-  }
-  const from = args.from ?? args.startDate;
-  if (from && isYmd(from)) {
-    where.push('transaction_date >= ?'); params.push(from);
-  }
-  const to = args.to ?? args.endDate;
-  if (to && isYmd(to)) {
-    where.push('transaction_date <= ?'); params.push(to);
-  }
-  const category = await _categoryIdFromArgs(args, 'categoryId', 'category');
-  if (category.error) return _toolErr(category.error);
-  if (category.id) { where.push('category_id = ?'); params.push(category.id); }
-  if (args.accountId)  { where.push('(account_id = ? OR counter_account_id = ?)');  params.push(args.accountId, args.accountId); }
-  // 'all' is the schema's word for "no status filter", not a status.
-  if (args.status && args.status !== 'all') { where.push('status = ?'); params.push(args.status); }
-  if (args.txType)     { where.push('tx_type = ?');     params.push(args.txType); }
-  const limit = Math.max(1, Math.min(500, Number(args.limit) || 100));
-  const sql = `SELECT t.id, t.gmail_message_id, t.merchant, t.amount_cents, t.currency,
-                      t.card_last_four, t.transaction_date, t.category_id,
-                      c.name AS category_name, t.account_id, t.tx_type, t.status,
-                      t.ai_confidence, t.notes
-                 FROM transactions t
-                 LEFT JOIN categories c ON c.id = t.category_id
-                ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-                ORDER BY t.transaction_date DESC, t.id DESC
-                LIMIT ?`;
-  const rows = await db.all(sql, [...params, limit]);
-  return _toolOk({ transactions: rows, count: rows.length });
-}
-
-async function budgetToolGetTransaction(args = {}) {
-  const id = args.id;
-  if (!id || typeof id !== 'string') return _toolErr('id is required');
-  const row = await db.get(
-    `SELECT t.*, c.name AS category_name
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-      WHERE t.id = ? LIMIT 1`,
-    [id],
-  );
-  if (!row) return _toolErr('Transaction not found: ' + id);
-  return _toolOk({ transaction: row });
-}
-
-async function budgetToolListPendingReview(args = {}) {
-  const limit = Math.max(1, Math.min(200, Number(args.limit) || 50));
-  const includeResolved = Boolean(args.includeResolved);
-  const txRows = await db.all(
-    `SELECT t.id, t.gmail_message_id, t.merchant, t.amount_cents, t.currency,
-            t.card_last_four, t.transaction_date, t.category_id,
-            c.name AS category_name, t.account_id, t.tx_type, t.status,
-            t.ai_confidence, t.notes, e.raw_subject, e.raw_snippet
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-       LEFT JOIN email_imports e ON e.gmail_message_id = t.gmail_message_id
-      WHERE t.status = 'review'
-      ORDER BY t.transaction_date DESC, t.created_at DESC
-      LIMIT ?`,
-    [limit],
-  ).catch(() => []);
-
-  const remaining = Math.max(0, limit - txRows.length);
-  const sql = includeResolved
-    ? `SELECT * FROM pending_review ORDER BY created_at DESC LIMIT ?`
-    : `SELECT * FROM pending_review WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT ?`;
-  const rows = remaining > 0 ? await db.all(sql, [remaining]).catch(() => []) : [];
-  const pending = [
-    ...txRows.map(r => ({
-      kind: 'transaction_review',
-      id: r.id,
-      reason: r.notes || r.ai_confidence || 'needs review',
-      transaction: r,
-      email: {
-        id: r.gmail_message_id || null,
-        subject: r.raw_subject || null,
-        snippet: r.raw_snippet || null,
-      },
-    })),
-    ...rows.map(r => ({
-      kind: 'email_review',
-      id: r.id,
-      emailId: r.email_id,
-      reason: r.reason,
-      partialData: (() => { try { return r.partial_data_json ? JSON.parse(r.partial_data_json) : null; } catch { return null; } })(),
-      createdAt: r.created_at,
-      resolvedAt: r.resolved_at || null,
-      resolution: r.resolution || null,
-    })),
-  ];
-  return _toolOk({ pending, count: pending.length });
-}
-
-async function budgetToolListTrash(args = {}) {
-  const limit = Math.max(1, Math.min(200, Number(args.limit) || 50));
-  const rows = await db.all(
-    `SELECT id, deleted_at, delete_reason, row_json
-       FROM transactions_trash ORDER BY deleted_at DESC LIMIT ?`,
-    [limit],
-  );
-  return _toolOk({
-    trash: rows.map(r => {
-      let row = null; try { row = JSON.parse(r.row_json); } catch {}
-      return { id: r.id, deletedAt: r.deleted_at, reason: r.delete_reason, row };
-    }),
-    count: rows.length,
-  });
-}
-
-async function budgetToolSetSyncCursor(args = {}) {
-  const rawDate = args.date ?? args.cursorDate ?? args.lastSyncedDate ?? args.last_synced_at;
-  const nextCursor = normalizeSyncCursorDate(rawDate);
-  if (!nextCursor) return _toolErr('date must be YYYY-MM-DD or a valid ISO timestamp');
-
-  const previousCursor = await getSyncStateValue('last_synced_at');
-  const lastMessageId = args.lastMessageId ?? args.last_gmail_message_id ?? null;
-
-  await setSyncStateValue('last_synced_at', nextCursor);
-  await setSyncStateValue('last_gmail_message_id', lastMessageId || null);
-
-  const runId = (typeof crypto !== 'undefined' && crypto.randomUUID)
-    ? crypto.randomUUID()
-    : `cursor-${Date.now()}`;
-  const reason = typeof args.reason === 'string' && args.reason.trim()
-    ? ` Reason: ${args.reason.trim().slice(0, 500)}`
-    : '';
-  await syncLog(
-    runId,
-    'warn',
-    'cursor',
-    `Manual sync cursor set from ${previousCursor || 'unset'} to ${nextCursor}.${reason}`,
-  );
-
-  return _toolOk({
-    ok: true,
-    previousLastSyncedAt: typeof previousCursor === 'string' ? previousCursor : null,
-    lastSyncedAt: nextCursor,
-    lastMessageId: lastMessageId || null,
-  });
-}
-
-// The tool's schema speaks snake_case (category, tx_type, transaction_date),
-// the way the skill and the model write it; the handler used to read camelCase
-// only, so a category or a type the model sent was dropped while the reply
-// still said "updated" (found 2026-09-21: rows the user's local model had
-// "fixed" were still transfers). Every spelling is read, values are checked,
-// and the reply says exactly what changed and whether a rule was learned.
-async function budgetToolUpdateTransaction(args = {}) {
-  if (!args.id || typeof args.id !== 'string') return _toolErr('id is required');
-  const row = await db.get('SELECT id, merchant FROM transactions WHERE id=?', [args.id]);
-  if (!row) return _toolErr('Transaction not found: ' + args.id);
-  const sets = [];
-  const params = [];
-  const changed = {};
-  if (typeof args.merchant === 'string' && args.merchant.trim()) {
-    sets.push('merchant=?'); params.push(args.merchant.trim()); changed.merchant = args.merchant.trim();
-  }
-  if (args.amount !== undefined && Number.isFinite(Number(args.amount))) {
-    sets.push('amount_cents=?'); params.push(dollarsToCents(Number(args.amount))); changed.amount = Number(args.amount);
-  }
-  // Category by name (the schema's field) or by id (older callers).
-  let categoryId;
-  if (typeof args.category === 'string' && args.category.trim()) {
-    const cat = await resolveCategoryByName(args.category.trim());
-    if (!cat) return _toolErr(`Unknown category: "${args.category}". Call budget.listCategories first.`);
-    categoryId = cat.id;
-  } else if (args.categoryId !== undefined) {
-    categoryId = args.categoryId || null;
-  }
-  if (categoryId !== undefined) {
-    sets.push('category_id=?', "categorization_source='manual'", 'matched_rule_id=NULL');
-    params.push(categoryId);
-    changed.category = categoryId;
-  }
-  if (args.accountId !== undefined) { sets.push('account_id=?'); params.push(args.accountId || null); changed.account = args.accountId || null; }
-  const date = args.transaction_date ?? args.transactionDate;
-  if (typeof date === 'string') {
-    if (!isYmd(date)) return _toolErr('transaction_date must be YYYY-MM-DD');
-    sets.push('transaction_date=?'); params.push(date); changed.transaction_date = date;
-  }
-  if (typeof args.status === 'string') {
-    if (!['confirmed', 'review', 'hidden'].includes(args.status)) return _toolErr('status must be confirmed, review or hidden');
-    sets.push('status=?'); params.push(args.status); changed.status = args.status;
-  }
-  const txType = args.tx_type ?? args.txType;
-  if (typeof txType === 'string') {
-    const t = txType.trim().toLowerCase();
-    const allowed = [...TX_TYPE_VALUES, 'other'];
-    if (!allowed.includes(t)) return _toolErr(`tx_type must be one of ${allowed.join(', ')}`);
-    sets.push('tx_type=?', "tx_type_source='manual'"); params.push(t); changed.tx_type = t;
-  }
-  if (typeof args.notes === 'string') { sets.push('notes=?'); params.push(args.notes); changed.notes = true; }
-  if (sets.length === 0) return _toolErr('no fields to update (merchant, amount, category, status, notes, tx_type, transaction_date)');
-  sets.push('user_overridden=1', 'updated_at=?');
-  params.push(new Date().toISOString(), args.id);
-  await db.run(`UPDATE transactions SET ${sets.join(', ')} WHERE id=?`, params);
-  // A category set by hand teaches the same exact-merchant rule the editor
-  // drawer teaches, and the reply says so: nothing is learned in silence.
-  let ruleLearned = false;
-  const merchant = changed.merchant || row.merchant;
-  if (categoryId && merchant) {
-    try { await learnRuleFromOverride(merchant, categoryId); ruleLearned = true; } catch { /* best-effort */ }
-  }
-  return _toolOk({ id: args.id, changed, ruleLearned });
-}
-
-async function budgetToolDeleteTransaction(args = {}) {
-  if (!args.id || typeof args.id !== 'string') return _toolErr('id is required');
-  const row = await db.get('SELECT * FROM transactions WHERE id=?', [args.id]);
-  if (!row) return _toolErr('Transaction not found: ' + args.id);
-  await db.run(
-    `INSERT OR REPLACE INTO transactions_trash (id, row_json, deleted_at, delete_reason)
-     VALUES (?,?,?,?)`,
-    [args.id, JSON.stringify(row), new Date().toISOString(), args.reason || null],
-  );
-  await db.run(`DELETE FROM transactions WHERE id=?`, [args.id]);
-  return _toolOk({ id: args.id, trashed: true });
-}
-
-async function budgetToolRestoreTransaction(args = {}) {
-  if (!args.id || typeof args.id !== 'string') return _toolErr('id is required');
-  const t = await db.get('SELECT row_json FROM transactions_trash WHERE id=?', [args.id]);
-  if (!t) return _toolErr('Not in trash: ' + args.id);
-  let row; try { row = JSON.parse(t.row_json); } catch { return _toolErr('Trash row malformed'); }
-  const cols = Object.keys(row);
-  await db.run(
-    `INSERT OR REPLACE INTO transactions (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
-    cols.map(k => row[k]),
-  );
-  await db.run('DELETE FROM transactions_trash WHERE id=?', [args.id]);
-  return _toolOk({ id: args.id, restored: true });
-}
-
-async function budgetToolResolveReview(args = {}) {
-  if (!args.id) return _toolErr('id is required');
-  const id = String(args.id);
-  const tx = await db.get(`SELECT id FROM transactions WHERE id=? AND status='review'`, [id]).catch(() => null);
-  if (tx) {
-    const sets = [];
-    const params = [];
-    if (typeof args.merchant === 'string') { sets.push('merchant=?'); params.push(args.merchant); }
-    if (Number.isFinite(Number(args.amount))) { sets.push('amount_cents=?'); params.push(dollarsToCents(Number(args.amount))); }
-    if (typeof args.category === 'string' && args.category.trim()) {
-      const cat = await resolveCategoryByName(args.category.trim());
-      if (!cat) return _toolErr(`Unknown category: "${args.category}". Call budget.listCategories first.`);
-      sets.push('category_id=?'); params.push(cat.id);
-    } else if (typeof args.categoryId === 'string') {
-      sets.push('category_id=?'); params.push(args.categoryId || null);
-    }
-    const txType = args.txType ?? args.tx_type;
-    if (typeof txType === 'string') { sets.push('tx_type=?', "tx_type_source='manual'"); params.push(txType); }
-    if (typeof args.notes === 'string') { sets.push('notes=?'); params.push(args.notes); }
-    sets.push("status='confirmed'", 'user_overridden=1', 'updated_at=?');
-    params.push(new Date().toISOString(), id);
-    await db.run(`UPDATE transactions SET ${sets.join(', ')} WHERE id=?`, params);
-    return _toolOk({ id, resolved: true, kind: 'transaction_review' });
-  }
-  await db.run(
-    `UPDATE pending_review SET resolved_at=?, resolution=? WHERE id=?`,
-    [new Date().toISOString(), args.resolution || 'resolved', id],
-  );
-  return _toolOk({ id, resolved: true, kind: 'email_review' });
-}
-
-async function budgetToolCreateCategory(args = {}) {
-  const name = typeof args.name === 'string' ? args.name.trim() : '';
-  if (!name) return _toolErr('name is required');
-  const kind = args.kind === 'income' ? 'income' : 'expense';
-  const existing = await resolveCategoryByName(name);
-  if (existing) return _toolOk({ id: existing.id, name: existing.name, alreadyExisted: true });
-  const id = crypto.randomUUID();
-  const maxRow = await db.get(`SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories WHERE kind=?`, [kind]);
-  const sortOrder = (Number(maxRow?.m) || 0) + 1;
-  await db.run(
-    `INSERT INTO categories (id, name, kind, sort_order, archived) VALUES (?,?,?,?,0)`,
-    [id, name, kind, sortOrder],
-  );
-  return _toolOk({ id, name, kind });
-}
-
-async function budgetToolRenameCategory(args = {}) {
-  const category = await _categoryIdFromArgs(args, 'id', 'from');
-  if (category.error) return _toolErr(category.error);
-  if (!category.id) return _toolErr('from is required: the current name of the category');
-  const newName = typeof args.to === 'string' && args.to.trim() ? args.to : args.newName;
-  if (!newName || typeof newName !== 'string') return _toolErr('to is required: the new name');
-  await db.run(`UPDATE categories SET name=? WHERE id=?`, [newName.trim(), category.id]);
-  return _toolOk({ id: category.id, newName: newName.trim() });
-}
-
-async function budgetToolDeleteCategory(args = {}) {
-  const category = await _categoryIdFromArgs(args, 'id', 'name');
-  if (category.error) return _toolErr(category.error);
-  if (!category.id) return _toolErr('name is required: the category to archive');
-  // Soft-archive — transactions referencing this category still resolve.
-  await db.run(`UPDATE categories SET archived=1 WHERE id=?`, [category.id]);
-  return _toolOk({ id: category.id, archived: true });
-}
-
-async function budgetToolCreateCategorizationRule(input = {}) {
-  const pattern = typeof input.merchant === 'string' && input.merchant.trim() ? input.merchant : input.pattern;
-  if (!pattern || typeof pattern !== 'string') return _toolErr('merchant is required: the text the rule matches');
-  const category = await _categoryIdFromArgs(input, 'categoryId', 'category');
-  if (category.error) return _toolErr(category.error);
-  if (!category.id) return _toolErr('category is required: the name of the category');
-  const args = { ...input, pattern, categoryId: category.id };
-  const matchType = ['exact','contains','regex'].includes(args.matchType) ? args.matchType : 'contains';
-  const priority = Math.max(0, Math.min(1000, Number(args.priority) || 100));
-  const id = crypto.randomUUID();
-  await db.run(
-    `INSERT INTO categorization_rules
-       (id, pattern, match_type, category_id, priority, auto_created, active, created_at)
-     VALUES (?,?,?,?,?,?,1,?)`,
-    [id, args.pattern, matchType, args.categoryId, priority, args.autoCreated ? 1 : 0, new Date().toISOString()],
-  );
-  return _toolOk({ id, pattern: args.pattern, matchType, categoryId: args.categoryId, priority });
-}
-
-async function budgetToolDeleteCategorizationRule(args = {}) {
-  if (!args.id || typeof args.id !== 'string') return _toolErr('id is required');
-  await db.run(`UPDATE categorization_rules SET active=0 WHERE id=?`, [args.id]);
-  return _toolOk({ id: args.id, deactivated: true });
-}
+// What the AI's tools do to the ledger (ai-tools.js), over this file's
+// database and the same rules, zone and notes the views use.
+const budgetTools = createBudgetTools({
+  db,
+  txTypes: TX_TYPE_VALUES,
+  today: () => todayYmd(),
+  monthKey: () => monthRange().key,
+  splitNotes: splitTxNotes,
+  noFromTag: TX_TAG_NO_FROM,
+  loadRules: loadActiveRules,
+  matchRule: reviewRuleFor,
+  learnRule: learnRuleFromOverride,
+  cursor: {
+    read: () => getSyncStateValue('last_synced_at'),
+    normal: normalizeSyncCursorDate,
+    set: async (next, messageId, reason, before) => {
+      await setSyncStateValue('last_synced_at', next);
+      await setSyncStateValue('last_gmail_message_id', messageId);
+      await syncLog(`cursor-${Date.now()}`, 'warn', 'cursor',
+        `Manual sync cursor set from ${before || 'unset'} to ${next}.${reason ? ` Reason: ${reason.slice(0, 500)}` : ''}`);
+    },
+  },
+});
 
 // Held inside the module so the data-only tool helpers above can access
 // `api.lm.getActiveModel()` without threading `api` through every call site.
 // Set in activate(). Reads tolerate it being null until then.
 let api_ref = null;
-
-// ─── Read-only chat-tool helpers ───────────────────────────────────────────
-
-function isYmd(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s); }
-
-async function resolveCategoryByName(name) {
-  if (!name || typeof name !== 'string') return null;
-  const row = await db.get(
-    `SELECT id, name FROM categories WHERE LOWER(name) = LOWER(?) LIMIT 1`,
-    [name.trim()],
-  );
-  return row || null;
-}
-
-async function budgetToolSummary(args) {
-  const today = ctToday();
-  const monthStart = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const from = isYmd(args.from) ? args.from : monthStart;
-  const to = isYmd(args.to) ? args.to : todayStr;
-
-  let categoryId = null, categoryName = null;
-  if (args.category) {
-    const cat = await resolveCategoryByName(args.category);
-    if (!cat) return { ok: false, error: `Unknown category: ${args.category}`, from, to };
-    categoryId = cat.id; categoryName = cat.name;
-  }
-
-  const where = [`status='confirmed'`, `transaction_date >= ?`, `transaction_date <= ?`,
-                 `tx_type IN ('purchase','fee')`];
-  const params = [from, to];
-  if (categoryId) { where.push(`category_id = ?`); params.push(categoryId); }
-
-  // Net spend uses signed amount_cents — refunds are negative-amount purchases
-  // and naturally subtract. We also report spend (positive only) and refunds
-  // (positive magnitude) so callers can show "$120 spend, $15 refunded".
-  const totals = await db.get(
-    `SELECT COALESCE(SUM(amount_cents),0) AS net_cents,
-            COALESCE(SUM(CASE WHEN amount_cents > 0 THEN amount_cents ELSE 0 END),0) AS spend_cents,
-            COALESCE(SUM(CASE WHEN amount_cents < 0 THEN -amount_cents ELSE 0 END),0) AS refund_cents,
-            COUNT(*) AS count
-       FROM transactions WHERE ${where.join(' AND ')}`,
-    params,
-  ) || { net_cents: 0, spend_cents: 0, refund_cents: 0, count: 0 };
-
-  const breakdown = await db.all(
-    `SELECT COALESCE(c.name, 'Uncategorized') AS category,
-            COALESCE(SUM(t.amount_cents), 0) AS net_cents,
-            COUNT(*) AS count
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-      WHERE t.status='confirmed' AND t.transaction_date >= ? AND t.transaction_date <= ?
-        AND t.tx_type IN ('purchase','fee')
-        ${categoryId ? 'AND t.category_id = ?' : ''}
-      GROUP BY t.category_id
-      ORDER BY net_cents DESC`,
-    categoryId ? [from, to, categoryId] : [from, to],
-  );
-
-  const toDollars = (c) => Math.round(Number(c) || 0) / 100;
-  return {
-    ok: true,
-    from, to,
-    category: categoryName,
-    spend: toDollars(totals.spend_cents),
-    refunds: toDollars(totals.refund_cents),
-    net: toDollars(totals.net_cents),
-    transactionCount: Number(totals.count) || 0,
-    byCategory: breakdown.map(r => ({
-      category: r.category,
-      spend: toDollars(r.net_cents),
-      count: Number(r.count) || 0,
-    })),
-  };
-}
 
 // ─── M86: dashboard widget — Month-to-date spend ────────────────────────────
 //
@@ -7879,7 +7450,7 @@ function buildMtdSpendWidget(api) {
 
     async refresh() {
       if (!db) throw new Error('Budget database not ready. Open the Budget tool once, then refresh.');
-      const summary = await budgetToolSummary({});
+      const summary = await budgetTools.readSummary({});
       if (!summary.ok) throw new Error(summary.error || 'Budget summary failed.');
       return JSON.stringify(summary);
     },
@@ -7968,137 +7539,6 @@ function buildMtdSpendWidget(api) {
         dispose() { sub.dispose(); },
       };
     },
-  };
-}
-
-async function budgetToolSearch(args) {
-  const limit = Math.max(1, Math.min(200, Number(args.limit) || 50));
-  const where = [`t.status='confirmed'`];
-  const params = [];
-  if (typeof args.query === 'string' && args.query.trim()) {
-    where.push(`LOWER(t.merchant) LIKE ?`);
-    params.push(`%${args.query.trim().toLowerCase()}%`);
-  }
-  if (isYmd(args.from)) { where.push(`t.transaction_date >= ?`); params.push(args.from); }
-  if (isYmd(args.to))   { where.push(`t.transaction_date <= ?`); params.push(args.to); }
-  if (args.category) {
-    const cat = await resolveCategoryByName(args.category);
-    if (!cat) return { ok: false, error: `Unknown category: ${args.category}`, results: [] };
-    where.push(`t.category_id = ?`); params.push(cat.id);
-  }
-  const rows = await db.all(
-    `SELECT t.id, t.merchant, t.amount_cents, t.transaction_date, t.card_last_four, c.name AS category
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-      WHERE ${where.join(' AND ')}
-      ORDER BY t.transaction_date DESC, t.created_at DESC
-      LIMIT ?`,
-    [...params, limit],
-  );
-  return {
-    ok: true,
-    count: rows.length,
-    results: rows.map(r => ({
-      id: r.id,
-      merchant: r.merchant,
-      amount: Math.round(Number(r.amount_cents) || 0) / 100,
-      date: r.transaction_date,
-      cardLastFour: r.card_last_four,
-      category: r.category,
-    })),
-  };
-}
-
-// ─── Chat-tool: set or change a monthly budget ────────────────────────────
-//
-// "Set my groceries budget to $400" / "increase dining budget by $50".
-// The budgets table is keyed (category_id, month_key); we apply the change to
-// the current month and let the user copy it forward via the Budgets UI if
-// they want it to persist.
-async function budgetToolSetBudget(args) {
-  const categoryName = (args.category && String(args.category).trim()) || '';
-  if (!categoryName) return { ok: false, error: 'category is required' };
-  const cat = await resolveCategoryByName(categoryName);
-  if (!cat) return { ok: false, error: `Unknown category: ${categoryName}` };
-
-  const dollars = Number(args.amount);
-  if (!Number.isFinite(dollars) || dollars < 0) {
-    return { ok: false, error: 'amount must be a non-negative number (in dollars)' };
-  }
-  const cents = Math.round(dollars * 100);
-
-  const monthKey = (typeof args.month === 'string' && /^\d{4}-\d{2}$/.test(args.month))
-    ? args.month
-    : monthRange().key;
-
-  const now = new Date().toISOString();
-  await db.run(
-    `INSERT INTO budgets (id, category_id, month_key, limit_cents, rollover_cents, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 0, ?, ?)
-     ON CONFLICT(category_id, month_key) DO UPDATE SET
-       limit_cents = excluded.limit_cents,
-       updated_at  = excluded.updated_at`,
-    [crypto.randomUUID(), cat.id, monthKey, cents, now, now],
-  );  return {
-    ok: true,
-    category: cat.name,
-    month: monthKey,
-    limit: dollars,
-    message: `Set ${cat.name} budget to $${dollars.toFixed(2)} for ${monthKey}.`,
-  };
-}
-
-// ─── Chat-tool: create or update a merchant→category rule ─────────────────
-//
-// "Categorize anything from Spotify as Subscriptions". Rules apply BEFORE
-// the LLM categorizer on every future sync, so this is the right place to
-// teach the system permanent merchant preferences.
-async function budgetToolUpsertRule(args) {
-  const merchant = (args.merchant && String(args.merchant).trim()) || '';
-  if (!merchant) return { ok: false, error: 'merchant is required' };
-  const categoryName = (args.category && String(args.category).trim()) || '';
-  if (!categoryName) return { ok: false, error: 'category is required' };
-  const cat = await resolveCategoryByName(categoryName);
-  if (!cat) return { ok: false, error: `Unknown category: ${categoryName}` };
-
-  const matchType = (args.matchType === 'exact' || args.matchType === 'regex') ? args.matchType : 'contains';
-  const now = new Date().toISOString();
-
-  // Reuse the same idempotent upsert path the override-learner uses, except
-  // the user's intent is explicit so we mark it user-authored (auto_created=0).
-  const existing = await db.get(
-    `SELECT id FROM categorization_rules WHERE pattern = ? AND match_type = ? AND active = 1`,
-    [merchant, matchType],
-  );
-  if (existing) {
-    await db.run(
-      `UPDATE categorization_rules
-          SET category_id = ?, priority = 100, auto_created = 0, updated_at = ?
-        WHERE id = ?`,
-      [cat.id, now, existing.id],
-    );
-    return {
-      ok: true,
-      ruleId: existing.id,
-      action: 'updated',
-      merchant, matchType, category: cat.name,
-      message: `Updated rule: "${merchant}" (${matchType}) → ${cat.name}.`,
-    };
-  }
-
-  const id = crypto.randomUUID();
-  await db.run(
-    `INSERT INTO categorization_rules
-       (id, pattern, match_type, category_id, priority, auto_created, active, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 100, 0, 1, ?, ?)`,
-    [id, merchant, matchType, cat.id, now, now],
-  );
-  return {
-    ok: true,
-    ruleId: id,
-    action: 'created',
-    merchant, matchType, category: cat.name,
-    message: `Created rule: "${merchant}" (${matchType}) → ${cat.name}.`,
   };
 }
 
@@ -8345,7 +7785,7 @@ export async function activate(api, context) {
   if (api.chat && typeof api.chat.registerTool === 'function') {
     try {
       _disposables.push(api.chat.registerTool('budget.runSync', {
-        description: 'Run a full budget sync: pull recent bank/credit-card emails from Gmail (since the last cursor, or the last 90 days on first run), classify each one, extract and categorize transactions, record balance snapshots, flag ambiguous items for review, and advance the sync cursor. This is a single deterministic operation — do NOT try to orchestrate it with budget.pullEmails / budget.recordTransaction yourself; just call this tool once. Returns the run counts.',
+        description: 'Run a full budget sync: pull recent bank/credit-card emails from Gmail (since the last cursor, or the last 90 days on first run), classify each one, extract and categorize transactions, record balance snapshots, flag ambiguous items for review, and advance the sync cursor. This is a single deterministic operation — call it once. Returns the run counts.',
         parameters: { type: 'object', properties: {} },
         requiresConfirmation: false,
         handler: async () => {
@@ -8377,261 +7817,7 @@ export async function activate(api, context) {
         },
       }));
 
-      // Read-only query tools so the chat agent can answer
-      // "how much did I spend on dining last month?" style questions.
-      _disposables.push(api.chat.registerTool('budget.summary', {
-        description: 'Summarise budget totals over a date range, optionally narrowed to one category. Returns spend, refunds, net, and per-category breakdown.',
-        parameters: {
-          type: 'object',
-          properties: {
-            from:     { type: 'string', description: 'Start date YYYY-MM-DD (inclusive). Default: first of current month.' },
-            to:       { type: 'string', description: 'End date YYYY-MM-DD (inclusive). Default: today.' },
-            category: { type: 'string', description: 'Optional category name (case-insensitive).' },
-          },
-        },
-        requiresConfirmation: false,
-        handler: async (args) => {
-          try {
-            const out = await budgetToolSummary(args || {});
-            return { content: JSON.stringify(out) };
-          } catch (err) {
-            return { content: err instanceof Error ? err.message : String(err), isError: true };
-          }
-        },
-      }));
-
-      _disposables.push(api.chat.registerTool('budget.search', {
-        description: 'Search confirmed transactions by merchant substring, optional category, and date range. Returns up to 50 matching rows.',
-        parameters: {
-          type: 'object',
-          properties: {
-            query:    { type: 'string', description: 'Merchant substring (case-insensitive).' },
-            category: { type: 'string', description: 'Optional category name (case-insensitive).' },
-            from:     { type: 'string', description: 'Start date YYYY-MM-DD inclusive.' },
-            to:       { type: 'string', description: 'End date YYYY-MM-DD inclusive.' },
-            limit:    { type: 'integer', description: 'Max rows (default 50, max 200).' },
-          },
-        },
-        requiresConfirmation: false,
-        handler: async (args) => {
-          try {
-            const out = await budgetToolSearch(args || {});
-            return { content: JSON.stringify(out) };
-          } catch (err) {
-            return { content: err instanceof Error ? err.message : String(err), isError: true };
-          }
-        },
-      }));
-
-      // budget.setBudget — "Set my groceries budget to $400"
-      _disposables.push(api.chat.registerTool('budget.setBudget', {
-        description: 'Set the monthly spending limit (in dollars) for a category. Applies to the current month unless a specific YYYY-MM month is given.',
-        parameters: {
-          type: 'object',
-          required: ['category', 'amount'],
-          properties: {
-            category: { type: 'string', description: 'Category name (case-insensitive).' },
-            amount:   { type: 'number', description: 'Monthly limit in dollars (e.g. 400 for $400).' },
-            month:    { type: 'string', description: 'Optional month key YYYY-MM. Defaults to current month.' },
-          },
-        },
-        requiresConfirmation: true,
-        handler: async (args) => {
-          try {
-            const out = await budgetToolSetBudget(args || {});
-            notifyLedgerChanged();
-            return { content: JSON.stringify(out) };
-          } catch (err) {
-            return { content: err instanceof Error ? err.message : String(err), isError: true };
-          }
-        },
-      }));
-
-      // budget.addRule — "Always categorize Spotify as Subscriptions"
-      _disposables.push(api.chat.registerTool('budget.addRule', {
-        description: 'Create or update a rule that automatically assigns transactions matching a merchant pattern to a category. Rules apply on every future sync, before the LLM categorizer.',
-        parameters: {
-          type: 'object',
-          required: ['merchant', 'category'],
-          properties: {
-            merchant:  { type: 'string', description: 'Merchant text to match (case-insensitive).' },
-            category:  { type: 'string', description: 'Target category name.' },
-            matchType: { type: 'string', enum: ['contains', 'exact', 'regex'], description: 'Match strategy. Defaults to "contains".' },
-          },
-        },
-        requiresConfirmation: true,
-        handler: async (args) => {
-          try {
-            const out = await budgetToolUpsertRule(args || {});
-            notifyLedgerChanged();
-            return { content: JSON.stringify(out) };
-          } catch (err) {
-            return { content: err instanceof Error ? err.message : String(err), isError: true };
-          }
-        },
-      }));
-
-      // ─── M80 budget.* skill tools ────────────────────────────────────
-      // Thin data primitives orchestrated by the budget-sync skill. Each
-      // handler delegates to a `budgetToolXxx` helper that already returns
-      // an MCP-shaped result (`_toolOk` / `_toolErr`).
-
-      // Read tools — no confirmation, no writes.
-      _disposables.push(api.chat.registerTool('budget.queryTransactions', {
-        description: 'Query the transactions ledger with optional filters: from, to (YYYY-MM-DD), merchant substring, category name, status, tx_type, limit.',
-        parameters: {
-          type: 'object',
-          properties: {
-            from:     { type: 'string' },
-            to:       { type: 'string' },
-            merchant: { type: 'string' },
-            category: { type: 'string' },
-            status:   { type: 'string', enum: ['confirmed', 'review', 'all'] },
-            txType:   { type: 'string', enum: [...TX_TYPE_VALUES, 'other'] },
-            limit:    { type: 'integer' },
-          },
-        },
-        requiresConfirmation: false,
-        handler: async (args) => budgetToolQueryTransactions(args || {}),
-      }));
-      _disposables.push(api.chat.registerTool('budget.getTransaction', {
-        description: 'Fetch one transaction by id (full row including notes, account, gmail_message_id). Read-only.',
-        parameters: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
-        requiresConfirmation: false,
-        handler: async (args) => budgetToolGetTransaction(args || {}),
-      }));
-      _disposables.push(api.chat.registerTool('budget.listPendingReview', {
-        description: 'List transactions awaiting user review (low-confidence, missing merchant, ambiguous category). Read-only.',
-        parameters: { type: 'object', properties: { limit: { type: 'integer' } } },
-        requiresConfirmation: false,
-        handler: async (args) => budgetToolListPendingReview(args || {}),
-      }));
-      _disposables.push(api.chat.registerTool('budget.listTrash', {
-        description: 'List soft-deleted transactions (recoverable for 30 days). Read-only.',
-        parameters: { type: 'object', properties: { limit: { type: 'integer' } } },
-        requiresConfirmation: false,
-        handler: async (args) => budgetToolListTrash(args || {}),
-      }));
-      _disposables.push(api.chat.registerTool('budget.listCategories', {
-        description: 'List active expense + income categories (id, name, kind, sort_order). Read-only.',
-        parameters: { type: 'object', properties: {} },
-        requiresConfirmation: false,
-        handler: async () => budgetToolListCategories(),
-      }));
-      _disposables.push(api.chat.registerTool('budget.setSyncCursor', {
-        description: 'Set or rewind the Gmail budget sync cursor to a specific date/time so the next budget.runSync starts from that point. Use this when the user explicitly wants to go back and re-pull skipped emails. Date-only values start at 00:00:00 UTC for that day.',
-        parameters: {
-          type: 'object',
-          required: ['date'],
-          properties: {
-            date:                  { type: 'string', description: 'YYYY-MM-DD or ISO timestamp to store as last_synced_at.' },
-            reason:                { type: 'string', description: 'Optional short reason recorded in sync_log.' },
-            last_gmail_message_id: { type: 'string', description: 'Optional matching Gmail message id. Usually omit when rewinding by date.' },
-          },
-        },
-        requiresConfirmation: true,
-        handler: async (args) => budgetToolSetSyncCursor(args || {}),
-      }));
-      // Edit / delete (write) — soft-deletes to transactions_trash, recoverable.
-      _disposables.push(api.chat.registerTool('budget.updateTransaction', {
-        description: 'Edit fields on a transaction (merchant, amount, category, status, notes, tx_type, transaction_date).',
-        parameters: {
-          type: 'object',
-          required: ['id'],
-          properties: {
-            id:               { type: 'string' },
-            merchant:         { type: 'string' },
-            amount:           { type: 'number' },
-            category:         { type: 'string' },
-            status:           { type: 'string' },
-            notes:            { type: 'string' },
-            tx_type:          { type: 'string' },
-            transaction_date: { type: 'string' },
-          },
-        },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolUpdateTransaction(args || {})),
-      }));
-      _disposables.push(api.chat.registerTool('budget.deleteTransaction', {
-        description: 'Soft-delete a transaction (moves it to transactions_trash for 30 days, then auto-purges). Recoverable via budget.restoreTransaction.',
-        parameters: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolDeleteTransaction(args || {})),
-      }));
-      _disposables.push(api.chat.registerTool('budget.restoreTransaction', {
-        description: 'Restore a soft-deleted transaction from trash back to the ledger.',
-        parameters: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolRestoreTransaction(args || {})),
-      }));
-      _disposables.push(api.chat.registerTool('budget.resolveReview', {
-        description: 'Resolve a pending-review row: mark the original transaction confirmed (optionally with edits) and clear it from pending_review.',
-        parameters: {
-          type: 'object',
-          required: ['id'],
-          properties: {
-            id:       { type: 'string' },
-            merchant: { type: 'string' },
-            amount:   { type: 'number' },
-            category: { type: 'string' },
-            tx_type:  { type: 'string' },
-            notes:    { type: 'string' },
-          },
-        },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolResolveReview(args || {})),
-      }));
-
-      // Taxonomy management — categories and categorization rules.
-      _disposables.push(api.chat.registerTool('budget.createCategory', {
-        description: 'Create a new expense or income category.',
-        parameters: {
-          type: 'object',
-          required: ['name'],
-          properties: {
-            name: { type: 'string' },
-            kind: { type: 'string', enum: ['expense', 'income'] },
-          },
-        },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolCreateCategory(args || {})),
-      }));
-      _disposables.push(api.chat.registerTool('budget.renameCategory', {
-        description: 'Rename a category (existing transactions keep their category_id, just the display name changes).',
-        parameters: {
-          type: 'object',
-          required: ['from', 'to'],
-          properties: { from: { type: 'string' }, to: { type: 'string' } },
-        },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolRenameCategory(args || {})),
-      }));
-      _disposables.push(api.chat.registerTool('budget.deleteCategory', {
-        description: 'Archive a category. Transactions previously assigned to it keep their category_id (the category row remains, archived=1). No data is lost.',
-        parameters: { type: 'object', required: ['name'], properties: { name: { type: 'string' } } },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolDeleteCategory(args || {})),
-      }));
-      _disposables.push(api.chat.registerTool('budget.createCategorizationRule', {
-        description: 'Create a merchant→category rule. The agent should add a rule whenever it categorizes a recurring/obvious merchant, so the next sync skips the LLM call and the user does not have to confirm again.',
-        parameters: {
-          type: 'object',
-          required: ['merchant', 'category'],
-          properties: {
-            merchant:  { type: 'string' },
-            category:  { type: 'string' },
-            matchType: { type: 'string', enum: ['contains', 'exact', 'regex'] },
-          },
-        },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolCreateCategorizationRule(args || {})),
-      }));
-      _disposables.push(api.chat.registerTool('budget.deleteCategorizationRule', {
-        description: 'Delete a categorization rule by id.',
-        parameters: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
-        requiresConfirmation: true,
-        handler: async (args) => afterLedgerWrite(await budgetToolDeleteCategorizationRule(args || {})),
-      }));
+      _disposables.push(...registerBudgetTools(api, budgetTools, { txTypes: TX_TYPE_VALUES, onChanged: notifyLedgerChanged }));
     } catch (e) {
       console.warn('[Budget] chat tool registration failed:', e);
     }
@@ -8823,9 +8009,10 @@ export const __testables = {
   __setApi: (api) => { _api = api; },
   /** Test seam: the database bridge, so a tool function runs against a fake. */
   __setDbBridge: (bridge) => { _dbBridge = bridge; },
-  budgetToolQueryTransactions,
+  budgetToolQueryTransactions: budgetTools.queryTransactions,
+  budgetTools,
   openTxEditor,
-  budgetToolRenameCategory,
-  budgetToolDeleteCategory,
-  budgetToolCreateCategorizationRule,
+  budgetToolRenameCategory: budgetTools.renameCategory,
+  budgetToolDeleteCategory: budgetTools.deleteCategory,
+  budgetToolCreateCategorizationRule: budgetTools.saveRule,
 };

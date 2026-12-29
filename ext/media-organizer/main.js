@@ -61,7 +61,7 @@
 //
 
 import { moDeclare, moEl, moList, moSlug, moSurface, moTree, setSceneUi } from './dom.js';
-import { mapBounded, qMarks, sqlChunks } from './batches.js';
+import { mapBounded, qMarks, sqlChunks } from './batches.js'; import { readTagRequest } from './tag-tool.js';
 import { moBoxKeys, moReorderKeys, moSliderKeys, moViewKeys } from './keys.js';
 import { moEditGenerate, moEditGenerateActivate } from './edit-generate.js'; import { MO_PLACES_ID, MO_PLACE_TYPE, moOpenInstance, moOpenItem, moOpenPlace, moPlaceName, moPlaceOfInstance, moPlacesActivate, moRowOfPlace } from './atelier-places.js'; import { moGenerateActivate } from './generate-engine.js'; import { moEnhanceVideoActivate, moEnhanceVideoFromLibrary, moEnhanceVideoSweep } from './enhance-video.js'; import { MO_CSS_MORE } from './styles.js'; import { MO_ENGINE_BLUR_FS, MO_ENGINE_COPY_VS, MO_ENGINE_FS, MO_ENGINE_MASSES_FS, MO_PLAN_VS } from './engine-shaders.js'; import { MO_COMMON_PAINTS, moHexRgb, moOklab, moPalette } from './colour.js'; import { moCopyTags, moPasteTags, moTagClip } from './tag-clipboard.js'; import { moFindFolderAlbum, moMergeDuplicateFolderAlbums } from './folder-albums.js'; import { moPlansListActivate, moRenderPlansList } from './plans-list.js'; import { moColourHost, moColourPlanOpened } from './colour-study-host.js'; import { moPlanColours, moPlanColoursActivate, moPlanStages } from './plan-colours.js'; import { moBoardActivate, moRenderBoard } from './board.js'; import { moBoardContext, moBoardMenuItems } from './board-data.js'; import { moCoverSource } from './cover-source.js'; import { moEnhanceActivate, moEnhanceCard, moEnhanceReady, moEnhanceRun, moEnhanceRunMany, moEnhanceStop } from './enhance-engine.js'; import { moUpscaleBatch } from './upscale-batch.js'; import { moPlanVariations, moPlanVariationsActivate } from './plan-variations.js'; import { moPlanMassesPixels, moPlanStudy, moPlanStudyActivate } from './plan-study.js'; import { moPlanShell, moPlanShellActivate } from './plan-shell.js'; import { moPlanCompose, moPlanComposeActivate } from './plan-compose.js'; import { moPlanPhoto, moPlanPhotoActivate } from './plan-photo.js'; import { moDeepCrop, moDeepFromPpm, moDeepWithBoxes, moPpm16Begin, moPpm16Put } from './raw-deep.js'; import { moEditMasks, moEditMasksActivate, moMaskEnsure, moMaskImageLoader, moMaskImagesReady, moMaskOnImages, moMaskPasses, moMasksNormalize } from './edit-masks.js'; import { moPngField } from './edit-select.js'; import { moPlanIsolate, moPlanIsolateActivate, moPlanIsolateNormalize } from './plan-isolate.js'; import { moFolderMenu, moIsExcluded, moLoadExcluded, moPathWithin, moUnexclude } from './folder-rows.js'; import { moArrangeMenu, moItemKind, moKindsOf } from './item-menu.js'; import { moDuplicateCount, moDuplicatesActivate, moOpenDuplicates, moRenderDuplicates } from './duplicates.js';
 
@@ -30073,31 +30073,27 @@ function renderTagReview(container, api) {
 // ─── The chat tool ─────────────────────────────────────────────────────────
 
 async function moToolTagPhotos(args) {
-  const scope = args.scope === 'photos' ? 'photos' : (args.scope === 'tagged' ? 'tagged' : 'untagged');
-  const mode = args.mode === 'retag' ? 'retag' : 'add';
+  const { problem, scope, mode, ids, limit, countOnly } = readTagRequest(args);
+  if (problem) return { content: `${problem} Nothing was queued.`, isError: true };
   const c = await moTagCounts();
   const inReview = c.pending + c.nomatch + c.failed;
   const waiting = c.queued + c.running;
   const reviewLine = `Tag Review holds ${inReview} photo${inReview === 1 ? '' : 's'} to review and ${waiting} waiting to be tagged.`;
   let items;
   let untaggedTotal = 0;
-  let limit = 0;
   if (scope === 'untagged' || scope === 'tagged') {
     const from = scope === 'tagged' ? MO_TAG_TAGGED_FROM : MO_TAG_UNTAGGED_FROM;
     const row = await db.get(`SELECT COUNT(*) AS n ${from}`);
     untaggedTotal = row ? row.n || 0 : 0;
-    if (args.countOnly) {
+    if (countOnly) {
       return { content: `${untaggedTotal} ${scope} photo${untaggedTotal === 1 ? '' : 's'} (GIFs, videos and photos already in Tag Review are not counted). ${reviewLine}` };
     }
     if (untaggedTotal === 0) return { content: `There are no ${scope} photos to queue. ${reviewLine}` };
-    limit = Math.min(1000, Math.max(1, parseInt(args.limit, 10) || 50));
     const rows = await db.all(`SELECT p.id ${from} ORDER BY p.id LIMIT ?`, [limit]);
     items = rows.map((r) => ({ type: 'photo', id: r.id }));
   } else {
-    const ids = Array.isArray(args.photoIds) ? args.photoIds.map((v) => parseInt(v, 10)).filter(Number.isFinite) : [];
-    if (!ids.length) return { content: 'photoIds is required when scope is "photos".', isError: true };
     items = ids.map((id) => ({ type: 'photo', id }));
-    if (args.countOnly) {
+    if (countOnly) {
       const { ids: ok, skipped } = await moTagEligible(items);
       return { content: `${ok.length} of those can be tagged (${skipped.gif} GIF${skipped.gif === 1 ? '' : 's'} and ${skipped.missing} missing left out). ${reviewLine}` };
     }
@@ -30111,7 +30107,8 @@ async function moToolTagPhotos(args) {
   ];
   if (mode === 'retag') lines.push('Each photo\'s current tags are shown beside the new picks; Approve replaces them, Skip keeps them.');
   if (r.skipped.gif) lines.push(`${r.skipped.gif} GIF${r.skipped.gif === 1 ? ' was' : 's were'} left out (only photos are tagged).`);
-  if (more) lines.push(`${more} more ${scope} photo${more === 1 ? ' was' : 's were'} not queued (limit ${limit}).`);
+  if (r.skipped.missing) lines.push(`${r.skipped.missing} of the ids ${r.skipped.missing === 1 ? 'is' : 'are'} not in the library, so nothing was queued for ${r.skipped.missing === 1 ? 'it' : 'them'}.`);
+  if (more) lines.push(`${more} more ${scope} photo${more === 1 ? ' was' : 's were'} not queued (limit ${limit}). Once these are in Tag Review, call again to queue the next ones.`);
   return { content: lines.join(' ') };
 }
 
@@ -30131,7 +30128,7 @@ function moRegisterTagTool(api) {
         properties: {
           scope: { type: 'string', enum: ['untagged', 'tagged', 'photos'], description: '"untagged" (default): photos with no tags yet. "tagged": photos that have tags (for a retag). "photos": the ids in photoIds.' },
           mode: { type: 'string', enum: ['add', 'retag'], description: '"add" (default): suggest tags on top of what a photo has. "retag": look at the photo afresh and propose its whole tag set; the user sees the current tags beside the picks in Tag Review, and Approve replaces them. Nothing changes until they approve.' },
-          photoIds: { type: 'array', items: { type: 'integer' }, description: 'Photo ids, when scope is "photos".' },
+          photoIds: { type: 'array', items: { type: 'integer' }, description: 'Photo ids: only these are tagged (scope "photos", which may be left out).' },
           limit: { type: 'integer', description: 'Most photos to queue for the "untagged" and "tagged" scopes (default 50, max 1000).' },
           countOnly: { type: 'boolean', description: 'Only count; do not start tagging.' },
         },

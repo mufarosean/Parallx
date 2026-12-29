@@ -647,7 +647,7 @@ try {
     ['canvas_read_page', { pageId: planId }],
     ['canvas_edit_page', { pageId: planId, markdown: NEW_PLAN, mode: 'replace' }],
     ['fs_read_file', { path: 'notes/journal.md' }],
-    ['fs_write_file', { path: 'notes/journal.md', content: NEW_J }],
+    ['fs_write_file', { path: 'notes/journal.md', content: NEW_J, allow_shrink: true }],
     ['fs_write_file', { path: 'notes/new-by-ai.md', content: 'PROBE-NEW-FILE made by the run\n' }],
     ['fs_read_file', { path: 'notes/old-list.md' }],
     ['fs_delete_file', { path: 'notes/old-list.md' }],
@@ -657,7 +657,7 @@ try {
   ], 'PROBE-U2-FINAL all of it is done.');
   const u3 = script('PROBE-U3', [
     ['fs_read_file', { path: 'notes/diary.md' }],
-    ['fs_write_file', { path: 'notes/diary.md', content: NEW_D }],
+    ['fs_write_file', { path: 'notes/diary.md', content: NEW_D, allow_shrink: true }],
     ['canvas_add_database_row', { databaseId: db3, title: Q3, values: { Author: 'Socrates' } }],
     ['fs_write_file', { path: 'notes/third.md', content: 'PROBE-THIRD made by the run\n' }],
   ], 'PROBE-U3-FINAL done.');

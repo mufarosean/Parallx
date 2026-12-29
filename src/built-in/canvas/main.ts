@@ -20,7 +20,9 @@ import { IIndexingPipelineService, IVectorStoreService, IDatabaseService, IEdito
 import { ILanguageModelToolsService } from '../../services/chatTypes.js';
 import { IActivityJournalService } from '../../services/activityJournalService.js';
 import { registerCanvasAITools, canvasPageIdFromEditorId } from './ai/canvasAITools.js'; import { registerRowAddedCheck } from './ai/databaseTools.js'; import { ICompanionService } from '../../services/companion/companionService.js';
-import { CANVAS_AI_PAGE_FULL_WIDTH_KEY, CANVAS_AI_PAGE_SMALL_TEXT_KEY, createEditPageTool } from './ai/pageTools.js';
+import { CANVAS_AI_PAGE_FULL_WIDTH_KEY, CANVAS_AI_PAGE_SMALL_TEXT_KEY } from './ai/pageTools.js';
+import { createEditPageTool } from './ai/editPageTool.js';
+import { relatePagesOver } from './ai/relatePagesTool.js';
 import { dataServicePageWriter } from './ai/pageWriter.js';
 import { getGlobalSettingsRegistry } from '../../services/settingsRegistryService.js';
 import { CANVAS_DEFAULT_FONT_KEY, CANVAS_CUSTOM_FONTS_KEY, FALLBACK_FONT_ID, loadCustomFonts } from './config/fontRegistry.js';
@@ -424,32 +426,13 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       // canvas_relate_pages — nest related pages (by title) under a hub page via
       // the integrity-preserving movePageWithBlocks. Makes the agent's most common
       // useful review intent ("link these related pages") an actual, reversible op.
-      relatePages: async (hubTitle, relatedTitles) => {
-        const ds = _dataService;
-        if (!ds) return { linked: [], missing: [...relatedTitles] };
-        const flat: { id: string; title: string }[] = [];
-        const walk = (nodes: readonly IPageSummaryTreeNode[]) => {
-          for (const n of nodes) {
-            flat.push({ id: n.id, title: n.title });
-            if (n.children?.length) walk(n.children);
-          }
-        };
-        try { walk(await ds.getPageSummaryTree()); } catch { return { linked: [], missing: [...relatedTitles] }; }
-        const norm = (s: string) => s.trim().toLowerCase();
-        const find = (t: string) => flat.find((p) => norm(p.title) === norm(t));
-        const hub = find(hubTitle);
-        if (!hub) return { linked: [], missing: [...relatedTitles] };
-        const linked: string[] = [];
-        const missing: string[] = [];
-        for (const rt of relatedTitles) {
-          const r = find(rt);
-          if (!r) { missing.push(rt); continue; }
-          if (r.id === hub.id) continue; // never nest the hub under itself
-          try { await ds.movePageWithBlocks({ pageId: r.id, newParentId: hub.id }); linked.push(r.title); }
-          catch { missing.push(rt); }
-        }
-        return { hub: hub.title, linked, missing };
-      },
+      relatePages: relatePagesOver(
+        async () => (_dataService ? _dataService.getPageSummaryTree() : []),
+        async (pageId, newParentId) => {
+          if (!_dataService) throw new Error('Canvas data service unavailable.');
+          await _dataService.movePageWithBlocks({ pageId, newParentId });
+        },
+      ),
       // Database AI tools (create / add row / query).
       databaseService: _databaseService ?? undefined,
       // canvas_create_page parentId support — atomic sub-page creation (page

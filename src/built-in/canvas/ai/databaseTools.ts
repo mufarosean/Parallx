@@ -17,18 +17,80 @@ import type { IDisposable } from '../../../platform/lifecycle.js';
 import type { IDatabaseService } from '../../../services/serviceTypes.js';
 import type { CompanionService } from '../../../services/companion/companionService.js';
 import type { DatabaseDataService } from '../database/databaseDataService.js';
-import type { FilterOp, IFilterRule, ISortRule } from '../database/databaseTypes.js';
+import type { IDatabaseProperty, IFilterRule, ISortRule } from '../database/databaseTypes.js';
 import { TITLE_KEY } from '../database/databaseTypes.js';
 import { applyFilter, applySort } from '../database/databaseViewModel.js';
 import { isComputedType, type PropertyType } from '../properties/propertyTypes.js';
 import { PROPERTY_TYPE_META, defaultConfigFor } from '../properties/propertyTypeMeta.js';
 import { withDerivedValues } from '../database/rowCompute.js';
-import { loadRelatedDatabases, relationConfig } from '../database/relations.js';
+import { loadRelatedDatabases, relationConfig, setRelationValue } from '../database/relations.js';
+import { keptRefusal, mayWrite } from '../database/keptColumns.js';
 import { rollupValue } from '../database/rollups.js';
 import { FormulaError, formulaValue } from '../database/formula.js';
+import { FILTER_OPS, cellText, given, optionMeant, optionNames, readCount, readNames, readObject, readObjects, readRules, readSort, ruleProblem, unknownKeys, valueForColumn, type Read } from './toolArgs.js';
 
 const VALID_TYPES: PropertyType[] = PROPERTY_TYPE_META.filter((m) => !isComputedType(m.type) && m.type !== 'relation').map((m) => m.type);
-const VALID_OPS: FilterOp[] = ['equals', 'not_equals', 'contains', 'is_empty', 'is_not_empty', 'greater_than', 'less_than'];
+
+const COLUMN_COLORS = ['blue', 'green', 'orange', 'purple', 'pink', 'yellow', 'red', 'brown', 'gray'];
+const COLUMN_SHAPE = '{"name": "Stage", "type": "select", "options": ["To do", "Done"]}';
+/** How many rows one query shows, and at most. */
+const ROWS_SHOWN = 100;
+const ROWS_AT_MOST = 200;
+/** A cell longer than this is cut in the table; the row's own page has it whole. */
+const CELL_SHOWN = 300;
+
+const refuse = (content: string): IToolResult => ({ content, isError: true });
+
+interface NewColumn { readonly name: string; readonly type: PropertyType; readonly config: Record<string, unknown> }
+
+/** The columns a call asks for, all of them, or what is wrong with one. */
+function readColumns(raw: unknown): Read<NewColumn[]> {
+  const list = readObjects(raw, 'properties', COLUMN_SHAPE);
+  if ('error' in list) return list;
+  const out: NewColumn[] = [];
+  for (const p of list.value) {
+    const extra = unknownKeys(p, ['name', 'type', 'options']);
+    if (extra.length > 0) return { error: `A column has no key ${extra.map((k) => `"${k}"`).join(', ')}. Each is ${COLUMN_SHAPE}.` };
+    const name = String(p['name'] ?? '').trim();
+    const type = String(p['type'] ?? '').trim();
+    if (!name || !type) return { error: `Each column needs a name and a type, like ${COLUMN_SHAPE}.` };
+    // Every database has its title column already.
+    if (type === 'title') continue;
+    if (!VALID_TYPES.includes(type as PropertyType)) return { error: `"${type}" is not a column type (column "${name}"). Use one of: ${VALID_TYPES.join(', ')}. For several choices at once use tags.` };
+    if (out.some((c) => c.name.toLowerCase() === name.toLowerCase())) return { error: `Two columns are named "${name}". Give each its own name.` };
+    const config = defaultConfigFor(type as PropertyType);
+    if (given(p['options'])) {
+      if (type !== 'select' && type !== 'tags' && type !== 'status') return { error: `Column "${name}" is ${type} and takes no options. Only select, status and tags do.` };
+      const named = (Array.isArray(p['options']) ? p['options'] as unknown[] : [p['options']]).map((o) => (o && typeof o === 'object' ? (o as { name?: unknown; value?: unknown }).name ?? (o as { value?: unknown }).value : o));
+      const names = readNames(named, 'options');
+      if ('error' in names) return { error: `Column "${name}": ${names.error}` };
+      const last = names.value.length - 1;
+      config['options'] = names.value.map((value, i) => ({
+        value, color: COLUMN_COLORS[i % COLUMN_COLORS.length],
+        ...(type === 'status' ? { group: i === 0 ? 'todo' : i === last ? 'complete' : 'in_progress' } : {}),
+      }));
+    }
+    out.push({ name, type: type as PropertyType, config });
+  }
+  return { value: out };
+}
+
+/** A relation's value as page ids of rows the related database has; a row may be named by its title. */
+export async function relatedRowIds(db: DatabaseDataService, column: { readonly name: string; readonly config: Record<string, unknown> }, raw: unknown): Promise<Read<string[]>> {
+  const names = readNames(raw, column.name);
+  if ('error' in names) return names;
+  const rows = await db.listRows(relationConfig(column).databaseId);
+  const ids: string[] = [];
+  for (const n of names.value) {
+    const hits = rows.filter((r) => r.pageId === n);
+    const found = hits.length > 0 ? hits : rows.filter((r) => r.title.toLowerCase() === n.toLowerCase());
+    if (found.length !== 1) return { error: `"${column.name}" links to rows of another database, and ${found.length === 0 ? `none is "${n}"` : `${found.length} are titled "${n}": ${found.map((r) => r.pageId).join(', ')}`}. Give the row's page id.` };
+    if (!ids.includes(found[0]!.pageId)) ids.push(found[0]!.pageId);
+  }
+  return { value: ids };
+}
+
+const columnList = (props: readonly IDatabaseProperty[]): string => ['Title', ...props.map((p) => `${p.name} (${p.type})`)].join(', ');
 
 export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
   return [
@@ -36,7 +98,7 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
       name: 'canvas_create_database',
       displaySummary: 'Create a Notion-style database.',
       description:
-      'CREATE a database. Optionally nest via `parentId`; `properties` defines its columns (a database made without any starts with a Status select). Add rows with `canvas_add_database_row`.',
+      'CREATE a database. Optionally nest via `parentId`; `properties` defines its columns (a database made without any starts with a Status select). Every database has a title column already. Add rows with `canvas_add_database_row`.',
       parameters: {
         type: 'object',
         required: ['title'],
@@ -45,7 +107,7 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
           parentId: { type: 'string', description: 'Optional UUID of an existing page to nest the database under.' },
           properties: {
             type: 'array',
-            description: 'Additional columns. Each: {name, type, options?}. Types: text, number, checkbox, date, datetime, tags, select, status, url, email, phone, files, unique_id. options (for select/tags): array of option names.',
+            description: `Columns beside the title. Each: {name, type, options?}. Types: ${VALID_TYPES.join(', ')}. options (select, status, tags): the names to choose from; for status from the first step to the last.`,
             items: {
               type: 'object',
               required: ['name', 'type'],
@@ -63,25 +125,27 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
       category: 'canvas',
       async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
         const title = String(args['title'] ?? '').trim();
-        if (!title) return { content: 'title is required', isError: true };
-        const parentId = typeof args['parentId'] === 'string' && args['parentId'].trim() ? (args['parentId'] as string).trim() : undefined;
-        const extra = Array.isArray(args['properties']) ? (args['properties'] as { name?: unknown; type?: unknown; options?: unknown }[]) : [];
-        // A caller that names its columns gets exactly those; only a bare database starts with a Tags column.
-        const info = await db.createDatabase({ title, parentId, seedDefaults: extra.length === 0 });
-        const added: string[] = [];
-        for (const p of extra) {
-          const name = String(p?.name ?? '').trim();
-          const type = String(p?.type ?? '') as PropertyType;
-          if (!name || !VALID_TYPES.includes(type)) continue;
-          const colors = ['blue', 'green', 'orange', 'purple', 'pink', 'yellow', 'red', 'brown', 'gray'];
-          const config = (type === 'select' || type === 'tags') && Array.isArray(p.options)
-            ? { options: (p.options as unknown[]).map((o, i) => ({ value: String(o), color: colors[i % colors.length] })) }
-            : defaultConfigFor(type);
-          await db.addProperty(info.id, name, type, config);
-          added.push(name);
+        if (!title) return refuse('title is required');
+        const parentId = given(args['parentId']) ? String(args['parentId']).trim() : undefined;
+        const columns = readColumns(args['properties']);
+        if ('error' in columns) return refuse(`Nothing was created. ${columns.error}`);
+        // A caller that names its columns gets exactly those; only a bare database starts with a Status column.
+        let id: string;
+        try {
+          id = (await db.createDatabase({ title, parentId, seedDefaults: !given(args['properties']) })).id;
+        } catch (err) {
+          return refuse(`Nothing was created${parentId ? ` under ${parentId}` : ''}: ${err instanceof Error ? err.message : String(err)}`);
         }
+        let failed = '';
+        for (const c of columns.value) {
+          try { await db.addProperty(id, c.name, c.type, c.config); }
+          catch (err) { failed += ` Column "${c.name}" was NOT added: ${err instanceof Error ? err.message : String(err)}.`; }
+        }
+        const made = await db.listProperties(id);
+        const said = made.map((p) => `${p.name} (${p.type}${optionNames(p.config).length > 0 ? `: ${optionNames(p.config).join(', ')}` : ''})`);
         return {
-          content: `Created database "${title}" (id: ${info.id})${parentId ? ` under ${parentId}` : ''} with columns: ${added.length ? added.join(', ') : 'Status'}. Add rows with canvas_add_database_row.`,
+          content: `Created database "${title}" (id: ${id})${parentId ? ` under ${parentId}` : ''} with columns: ${['Title', ...said].join(', ')}. It has no rows yet: add them with canvas_add_database_row.${failed}`,
+          ...(failed ? { isError: true } : {}),
         };
       },
     },
@@ -89,7 +153,7 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
       name: 'canvas_add_database_row',
       displaySummary: 'Add a row to a database.',
       description:
-      'ADD a row to a database (by UUID). Pass `values` keyed by property NAME; select/tags values should match existing options (stored as-is otherwise).',
+      'ADD one new row to a database (by UUID). Pass `values` keyed by property NAME. A name the database has no column for, or a value a column cannot take, refuses the whole row. To change a row that exists use `canvas_set_page_property`.',
       parameters: {
         type: 'object',
         required: ['databaseId', 'title'],
@@ -105,28 +169,50 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
       async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
         const databaseId = String(args['databaseId'] ?? '').trim();
         const title = String(args['title'] ?? '').trim();
-        if (!databaseId || !title) return { content: 'databaseId and title are required', isError: true };
+        if (!databaseId || !title) return refuse('databaseId and title are required');
         const info = await db.getDatabase(databaseId);
-        if (!info) return { content: `Database not found: ${databaseId}`, isError: true };
+        if (!info) return refuse(`Database not found: ${databaseId}`);
+        const values = readObject(args['values'], 'values', '{"Status": "Done"}');
+        if ('error' in values) return refuse(`No row was added. ${values.error}`);
         const props = await db.listProperties(databaseId);
-        const row = await db.addRow(databaseId, title);
-        const set: string[] = [];
-        const unknown: string[] = [];
-        const refused: string[] = [];
-        const values = (args['values'] && typeof args['values'] === 'object') ? (args['values'] as Record<string, unknown>) : {};
-        for (const [name, value] of Object.entries(values)) {
-          const prop = props.find((p) => p.name.toLowerCase() === name.toLowerCase());
-          if (!prop) { unknown.push(name); continue; }
-          try {
-            await db.setCellValue(databaseId, row.pageId, prop.id, value);
-            set.push(prop.name);
-          } catch (err) {
-            refused.push(err instanceof Error ? err.message : String(err));
+
+        // Every value is read before anything is written.
+        const cells: Record<string, unknown> = {};
+        const links: { prop: IDatabaseProperty; ids: string[] }[] = [];
+        const kept: string[] = [];
+        const wrong: string[] = [];
+        const newOptions: string[] = [];
+        for (const [name, value] of Object.entries(values.value ?? {})) {
+          const prop = props.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+          if (!prop) {
+            if (/^(title|name)$/i.test(name.trim()) && (!given(value) || String(value).trim() === title)) continue;
+            wrong.push(`There is no column "${name}".`);
+            continue;
           }
+          if (!given(value)) continue;
+          if (!mayWrite(prop, undefined)) { kept.push(keptRefusal(prop)); continue; }
+          if (prop.type === 'relation') {
+            const ids = await relatedRowIds(db, prop, value);
+            if ('error' in ids) wrong.push(ids.error); else links.push({ prop, ids: ids.value });
+            continue;
+          }
+          const read = valueForColumn(prop, value);
+          if ('error' in read) { wrong.push(read.error); continue; }
+          cells[prop.id] = read.value.stored;
+          newOptions.push(...read.value.newOptions.map((o) => `"${o}" in ${prop.name}`));
         }
-        const parts = [`Added row "${title}" (page id: ${row.pageId}) to "${info.title}"${set.length ? ` with ${set.join(', ')}` : ''}.`];
-        if (unknown.length) parts.push(`Unknown properties skipped: ${unknown.join(', ')}.`);
-        if (refused.length) parts.push(`Values not set: ${refused.join(' ')}`);
+        if (wrong.length > 0) return refuse(`No row was added. ${wrong.join(' ')} The columns of "${info.title}": ${columnList(props)}.`);
+
+        const twins = (await db.listRows(databaseId)).filter((r) => r.title.toLowerCase() === title.toLowerCase());
+        const row = await db.addRow(databaseId, title, cells);
+        for (const l of links) await setRelationValue(db, databaseId, row.pageId, l.prop, l.ids);
+
+        const stored = await db.getRowValues(databaseId, row.pageId);
+        const has = props.filter((p) => given(stored[p.id])).map((p) => `${p.name} = ${cellText(stored[p.id])}`);
+        const parts = [`Added row "${title}" (page id: ${row.pageId}) to "${info.title}"${has.length ? ` with ${has.join(', ')}` : '; all its other cells are empty'}.`];
+        if (newOptions.length) parts.push(`New options were made: ${newOptions.join(', ')}.`);
+        if (kept.length) parts.push(`Values not set: ${kept.join(' ')}`);
+        if (twins.length) parts.push(`${twins.length === 1 ? 'Another row already has' : `${twins.length} other rows already have`} this title (${twins.map((t) => t.pageId).join(', ')}): if that was the same thing, tell the user there are now two.`);
         return { content: parts.join(' ') };
       },
     },
@@ -149,22 +235,25 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
       async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
         const databaseId = String(args['databaseId'] ?? '').trim();
         const pageId = String(args['pageId'] ?? '').trim();
-        if (!databaseId || !pageId) return { content: 'databaseId and pageId are required', isError: true };
+        if (!databaseId || !pageId) return refuse('databaseId and pageId are required');
         const info = await db.getDatabase(databaseId);
-        if (!info) return { content: `Database not found: ${databaseId}`, isError: true };
+        if (!info) return refuse(`Database not found: ${databaseId}`);
+        if (await db.getDatabase(pageId)) return refuse(`Nothing was changed. ${pageId} is itself a database, and a database cannot be a row.`);
+        if (await db.getHomeDatabaseForPage(pageId) === databaseId) return { content: `Page ${pageId} was already a row of "${info.title}". Nothing was changed.` };
         try {
           await db.addExistingPageAsRow(databaseId, pageId);
         } catch (err) {
-          return { content: err instanceof Error ? err.message : String(err), isError: true };
+          const why = err instanceof Error ? err.message : String(err);
+          return refuse(/FOREIGN KEY/i.test(why) ? `Page not found: ${pageId}. Pass an existing page UUID.` : why);
         }
-        return { content: `"${info.title}" is now the home database of page ${pageId} (its schema is the page's properties). Tree position unchanged.` };
+        return { content: `"${info.title}" is now the home database of page ${pageId} (its schema is the page's properties, all empty until set). Tree position unchanged.` };
       },
     },
     {
       name: 'canvas_query_database',
       displaySummary: 'Query a database (filter/sort rows).',
       description:
-      'READ database rows as a markdown table. Optional `filter` (property NAME or "title"; ops per the Canvas section) and `sort` {property, dir}.',
+      `READ database rows as a markdown table. Optional \`filter\` (property NAME or "title"; ops per the Canvas section) and \`sort\` {property, dir}. Shows ${ROWS_SHOWN} rows at a time and says when there are more: read on with \`offset\`.`,
       parameters: {
         type: 'object',
         required: ['databaseId'],
@@ -172,12 +261,13 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
           databaseId: { type: 'string', description: 'UUID of the database.' },
           filter: {
             type: 'array',
+            description: 'Rows must pass every filter.',
             items: {
               type: 'object',
               required: ['property', 'op'],
               properties: {
                 property: { type: 'string', description: 'Property NAME, or "title".' },
-                op: { type: 'string', enum: VALID_OPS },
+                op: { type: 'string', enum: [...FILTER_OPS] },
                 value: { description: 'Comparison value (omit for is_empty/is_not_empty).' },
               },
             },
@@ -189,6 +279,8 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
               dir: { type: 'string', enum: ['asc', 'desc'] },
             },
           },
+          limit: { type: 'number', description: `Rows to show (default ${ROWS_SHOWN}, at most ${ROWS_AT_MOST}).` },
+          offset: { type: 'number', description: 'Rows to skip, to read on after a result that stopped early.' },
         },
       },
       requiresConfirmation: false,
@@ -197,15 +289,45 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
       async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
         const databaseId = String(args['databaseId'] ?? '').trim();
         const info = await db.getDatabase(databaseId);
-        if (!info) return { content: `Database not found: ${databaseId}`, isError: true };
+        if (!info) return refuse(`Database not found: ${databaseId}`);
+        const asked = readRules(args['filter']);
+        if ('error' in asked) return refuse(`Not read. ${asked.error}`);
+        const sort = readSort(args['sort']);
+        if ('error' in sort) return refuse(`Not read. ${sort.error}`);
+        const limit = readCount(args['limit'], 'limit', 1, ROWS_SHOWN);
+        const offset = readCount(args['offset'], 'offset', 0, 0);
+        if ('error' in limit) return refuse(limit.error);
+        if ('error' in offset) return refuse(offset.error);
+
         const props = await db.listProperties(databaseId);
-        const byName = (name: string): string =>
-          name.toLowerCase() === 'title' || name.toLowerCase() === 'name'
-            ? TITLE_KEY
-            : (props.find((p) => p.name.toLowerCase() === name.toLowerCase())?.id ?? name);
+        const columnOf = (name: string): { id: string; type: PropertyType | 'title'; prop?: IDatabaseProperty } | null => {
+          const prop = props.find((p) => p.name.toLowerCase() === name.toLowerCase());
+          if (prop) return { id: prop.id, type: prop.type, prop };
+          return /^(title|name)$/i.test(name) ? { id: TITLE_KEY, type: 'title' } : null;
+        };
+        const noColumn = (name: string): string => `Not read. "${info.title}" has no column "${name}". Its columns: ${columnList(props)}.`;
+
+        const rules: IFilterRule[] = [];
+        const notes: string[] = [];
+        for (const r of asked.value) {
+          const column = columnOf(r.name);
+          if (!column) return refuse(noColumn(r.name));
+          const problem = ruleProblem(r, column.type);
+          if (problem) return refuse(`Not read. ${problem}`);
+          const options = column.prop ? optionNames(column.prop.config) : [];
+          const value = options.length > 0 && r.op !== 'contains' ? optionMeant(r.value, options) : r.value;
+          if (options.length > 0 && (r.op === 'equals' || r.op === 'not_equals') && !options.includes(String(value))) notes.push(`"${String(value)}" is not an option of ${r.name}. Its options: ${options.join(', ')}.`);
+          rules.push({ propertyId: column.id, op: r.op, value });
+        }
+        let order: ISortRule | null = null;
+        if (sort.value) {
+          const column = columnOf(sort.value.by);
+          if (!column) return refuse(noColumn(sort.value.by));
+          order = { propertyId: column.id, dir: sort.value.dir ?? 'asc' };
+        }
 
         const related = await loadRelatedDatabases(db, props);
-        let rows = withDerivedValues(await db.listRows(databaseId), props, {
+        const every = withDerivedValues(await db.listRows(databaseId), props, {
           relation: (prop, ids) => { const t = related.get(relationConfig(prop).databaseId); return ids.map((id) => ({ id, title: t?.rows.get(id)?.title ?? 'Untitled', icon: null })); },
           rollup: (prop, _row, values) => rollupValue(prop, values, props, related),
           formula: (prop, row, values) => formulaValue(String(prop.config['expression'] ?? ''), (name) => {
@@ -215,32 +337,31 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
             return values[p.id];
           }),
         });
-        if (Array.isArray(args['filter'])) {
-          const rules: IFilterRule[] = (args['filter'] as { property?: unknown; op?: unknown; value?: unknown }[])
-            .filter((f) => f && typeof f.property === 'string' && VALID_OPS.includes(f.op as FilterOp))
-            .map((f) => ({ propertyId: byName(f.property as string), op: f.op as FilterOp, value: f.value }));
-          rows = applyFilter(rows, { conjunction: 'and', rules }, (id) => props.find((p) => p.id === id)?.type);
-        }
-        const sortArg = args['sort'] as { property?: unknown; dir?: unknown } | undefined;
-        if (sortArg && typeof sortArg.property === 'string') {
-          const rule: ISortRule = { propertyId: byName(sortArg.property), dir: sortArg.dir === 'desc' ? 'desc' : 'asc' };
-          rows = applySort(rows, [rule]);
-        }
+        let rows = applyFilter(every, { conjunction: 'and', rules }, (id) => props.find((p) => p.id === id)?.type);
+        if (order) rows = applySort(rows, [order]);
 
+        const from = offset.value;
+        const shown = rows.slice(from, from + Math.min(limit.value, ROWS_AT_MOST));
+        if (rows.length > 0 && shown.length === 0) return refuse(`There are only ${rows.length} row(s): \`offset\` ${from} is past the last.`);
         const header = ['Title', ...props.map((p) => p.name), 'pageId'];
         const lines = [
-          `Database "${info.title}" (id: ${info.id}) — ${rows.length} row(s):`,
+          `Database "${info.title}" (id: ${info.id}) — ${rows.length} row(s)${rules.length > 0 ? ` match, of ${every.length} in the database` : ''}:`,
           `| ${header.join(' | ')} |`,
           `| ${header.map(() => '---').join(' | ')} |`,
         ];
-        for (const r of rows.slice(0, 100)) {
-          const cells = [r.title, ...props.map((p) => {
-            const v = r.values[p.id];
-            return v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v);
-          }), r.pageId];
-          lines.push(`| ${cells.map((c) => c.replace(/\|/g, '\\|')).join(' | ')} |`);
+        let cut = false;
+        for (const r of shown) {
+          const cells = [r.title, ...props.map((p) => cellText(r.values[p.id])), r.pageId].map((c) => {
+            if (c.length <= CELL_SHOWN) return c;
+            cut = true;
+            return `${c.slice(0, CELL_SHOWN)}… (${c.length} characters)`;
+          });
+          lines.push(`| ${cells.map((c) => c.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' / ')).join(' | ')} |`);
         }
-        if (rows.length > 100) lines.push(`… ${rows.length - 100} more rows truncated.`);
+        const end = from + shown.length;
+        if (shown.length < rows.length) lines.push(`Shown: rows ${from + 1} to ${end} of ${rows.length}.${end < rows.length ? ` Read on with \`offset\`: ${end}.` : ''}`);
+        if (cut) lines.push('A cell that ends in "… (N characters)" is cut: canvas_read_page with the row\'s pageId has it whole.');
+        if (notes.length > 0) lines.push(...notes);
         return { content: lines.join('\n') };
       },
     },

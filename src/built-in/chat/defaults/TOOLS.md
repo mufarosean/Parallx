@@ -20,11 +20,12 @@ Use the prefix to pick the right family before reading any description.
   any size. A large file comes back as its start; pass `query` to get the
   passages that answer it. For canvas pages, use `canvas_read_page` instead.
 - **fs_list_files** — List directory contents on disk
-- **fs_write_file** — Create or overwrite a workspace file. For canvas pages,
-  use `canvas_create_page` or `canvas_edit_page` instead.
+- **fs_write_file** — Create a workspace file, or replace ALL of an existing
+  one (to change part of it, use `fs_edit_file`). For canvas pages, use
+  `canvas_create_page` or `canvas_edit_page` instead.
 - **fs_edit_file** — Edit a workspace file by find-and-replace. For canvas
   pages, use `canvas_edit_block` or `canvas_edit_page` instead.
-- **fs_delete_file** — Delete a workspace file.
+- **fs_delete_file** — Delete one workspace file (never a folder).
 
 ## Canvas Skills
 - **canvas_find_pages** — Find or list canvas pages by text query (matches
@@ -101,5 +102,11 @@ Use the prefix to pick the right family before reading any description.
   a specific file.
 - File paths are always relative to the workspace root. Use forward
   slashes. No `./`, no `..`.
-- When editing files, make the smallest change necessary.
+- When editing files, make the smallest change necessary: `fs_edit_file` with
+  the exact text to replace. `fs_write_file` takes the whole file; what you
+  leave out is gone, so a write that would lose much is refused.
+- A tool that refuses says what was wrong and what it accepts. Nothing was
+  changed: correct the call. Do not tell the user it was done.
+- A result that says it stopped early says how to read on. Do that before you
+  say something is not there.
 - Explain what you're changing and why before proposing edits.

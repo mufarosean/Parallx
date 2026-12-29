@@ -22,6 +22,8 @@ import type {
 } from '../../../services/chatTypes.js';
 import type { ISurfaceRouterService } from '../../../services/surfaceRouterService.js';
 import { ORIGIN_AGENT } from '../../../services/surfaceRouterService.js';
+import { answering, objectArg, oneOfArg, wordsArg } from './toolArgs.js';
+import { SURFACE_FILESYSTEM } from '../../../openclaw/openclawSurfacePlugin.js';
 import type { SurfaceContentType } from '../../../openclaw/openclawSurfacePlugin.js';
 import { surfaceSendRequiresApproval } from '../../../openclaw/openclawToolPolicy.js';
 
@@ -38,6 +40,7 @@ const VALID_CONTENT_TYPES: readonly SurfaceContentType[] = [
 
 export function createSurfaceSendTool(
   router: ISurfaceRouterService | undefined,
+  writeFile?: IChatTool,
 ): IChatTool {
   return {
     name: 'surface_send',
@@ -71,15 +74,26 @@ export function createSurfaceSendTool(
     permissionLevel: 'requires-approval',
     category: 'surface',
     source: 'built-in',
-    handler: async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
+    handler: answering(async (args: Record<string, unknown>, token: ICancellationToken, invocation): Promise<IToolResult> => {
       if (!router) {
         return failure('Surface router service not available');
       }
-      const surfaceId = readString(args.surfaceId);
+      const surfaceId = wordsArg(args, 'surfaceId');
       if (!surfaceId) return failure('Missing required argument: surfaceId');
-      const contentType = readContentType(args.contentType) ?? 'text';
-      if (args.content === undefined) return failure('Missing required argument: content');
-      const metadata = readMetadata(args.metadata);
+      const contentType = oneOfArg(args, 'contentType', VALID_CONTENT_TYPES) ?? 'text';
+      if (args.content === undefined || args.content === null || args.content === '') return failure('Missing required argument: content');
+      const metadata = objectArg(args, 'metadata');
+
+      // A file is written by the one file writer, whose rules keep what it
+      // holds (read first, no silent loss, a checkpoint). This is not a way round them.
+      if (surfaceId.toLowerCase() === SURFACE_FILESYSTEM) {
+        if (!writeFile) return failure('Files are written with fs_write_file, not through this surface. Nothing was sent.');
+        const extra = Object.keys(metadata ?? {}).filter((k) => k !== 'path');
+        if (extra.length) return failure(`metadata for a file takes only path, not ${extra.join(', ')}. Nothing was written.`);
+        const content = typeof args.content === 'string' ? args.content : JSON.stringify(args.content, null, 2);
+        const written = await writeFile.handler({ path: metadata?.path, content }, token, invocation);
+        return written.isError ? failure(written.content) : { content: JSON.stringify({ ok: true, surfaceId, result: written.content }) };
+      }
 
       // Surface-specific approval marker (documentation-only in M58 — the
       // tool-level `requires-approval` already gates every call).
@@ -101,7 +115,7 @@ export function createSurfaceSendTool(
         };
       }
       return failure(result.error ?? 'Delivery failed');
-    },
+    }, failure),
   };
 }
 
@@ -145,24 +159,6 @@ export function createSurfaceListTool(
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function readString(v: unknown): string | undefined {
-  return typeof v === 'string' && v.length > 0 ? v : undefined;
-}
-
-function readContentType(v: unknown): SurfaceContentType | undefined {
-  if (typeof v !== 'string') return undefined;
-  return (VALID_CONTENT_TYPES as readonly string[]).includes(v)
-    ? (v as SurfaceContentType)
-    : undefined;
-}
-
-function readMetadata(v: unknown): Record<string, unknown> | undefined {
-  if (v && typeof v === 'object' && !Array.isArray(v)) {
-    return v as Record<string, unknown>;
-  }
-  return undefined;
-}
 
 function failure(message: string): IToolResult {
   return {

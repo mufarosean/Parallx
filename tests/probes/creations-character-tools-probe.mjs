@@ -61,7 +61,7 @@ const INES_FIX = { name: 'Ines Brask', appearance: APPEARANCE('Ines').replace(/h
 // ── A stand-in Ollama that calls the tools ─────────────────────────────────
 const requests = [];
 const toolCall = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ function: { name, arguments: args } }] });
-function replyFor(msgs) {
+function replyFor(msgs, toolNames) {
   // Only this turn's tool results count: what follows the last user message.
   let lastUser = -1;
   msgs.forEach((m, i) => { if (m.role === 'user') lastUser = i; });
@@ -86,7 +86,10 @@ function replyFor(msgs) {
     if (found.length === 1) return toolCall('creations_find_characters', { query: '"harrow court"' });
     return { role: 'assistant', content: 'Tom is tall and weathered. Near Harrow Court you have Nell and Lord Ashby.' };
   }
-  const tools = done;
+  // These tools are not among the always-loaded ones: a model finds them named in tool_search and loads them (029c6564).
+  const need = ['creations_character_brief', 'creations_save_characters'];
+  if (done.length === 0 && need.some((n) => !toolNames.includes(n))) return toolCall('tool_search', { names: need });
+  const tools = done.filter((m) => !/^Loaded \d+ tools?;/.test(String(m.content || '')));
   const last = tools.at(-1);
   const lastText = String(last?.content || '');
   if (tools.length === 0) return toolCall('creations_character_brief', { connectTo: ['Lord Ashby'] });
@@ -113,11 +116,11 @@ function startOllama() {
         try { parsed = JSON.parse(body || '{}'); } catch { /* keep empty */ }
         const msgs = Array.isArray(parsed.messages) ? parsed.messages : [];
         const toolNames = Array.isArray(parsed.tools) ? parsed.tools.map((t) => t?.function?.name).filter(Boolean) : [];
-        requests.push({ msgs, toolNames });
+        requests.push({ msgs, toolNames, catalog: String(parsed.tools?.find((t) => t?.function?.name === 'tool_search')?.function?.description || '') });
         const isTurn = toolNames.length > 0;
         // A Studio rewrite of one section: the stand-in rewrites every section, as models do.
         const isSection = !isTurn && /exactly one string key/.test(String(msgs[0]?.content || '')) && /ONE paragraph: the Clothes section/.test(String(msgs[1]?.content || ''));
-        const message = isTurn ? replyFor(msgs)
+        const message = isTurn ? replyFor(msgs, toolNames)
           : isSection ? { role: 'assistant', content: JSON.stringify({ appearance: ['Overview: NEW.', 'Height and build: NEW.', 'Face: NEW.', 'Clothes: A heavy oilskin coat over a moleskin waistcoat.', 'Physicality: NEW.'].join('\n\n') }) }
           : { role: 'assistant', content: 'Characters' };
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Access-Control-Allow-Origin': '*' });
@@ -228,7 +231,11 @@ async function main() {
     console.log(`[probe] turn: ${JSON.stringify({ res: turn.res, tools: turn.tools.map((t) => `${t.name}${t.isError ? '(error)' : ''}`), pending: turn.pending })}`);
     check(!turn.res, `the turn finishes on its own (${JSON.stringify(turn.res)})`);
     const turnReqs = requests.filter((r) => r.toolNames.length);
-    check(turnReqs.length >= 1 && ['creations_character_brief', 'creations_save_characters'].every((n) => turnReqs[0].toolNames.includes(n)), `the model is offered the tools, as a 3B model on the standard profile (${turnReqs[0]?.toolNames.filter((n) => n.startsWith('creations')).join(', ')})`);
+    const makers = ['creations_character_brief', 'creations_save_characters'];
+    check(makers.every((n) => turnReqs[0]?.catalog.includes(`\n${n}: `)), `the first call names the tools in tool_search, as a 3B model on the standard profile (${turnReqs[0]?.catalog.split('\n').filter((l) => l.startsWith('creations')).map((l) => l.split(':')[0]).join(', ')})`);
+    check(makers.every((n) => turnReqs[1]?.toolNames.includes(n)), `the model is offered the tools, as a 3B model on the standard profile (${turnReqs[1]?.toolNames.filter((n) => n.startsWith('creations')).join(', ')})`);
+    const search = turn.tools.shift();
+    check(search?.name === 'tool_search' && !search.isError && search.result.startsWith('Loaded 2 tools;'), `one tool_search loads both (${search?.name}: ${search?.result.split('\n')[0]})`);
     check(turn.tools.map((t) => t.name).join(',') === 'creations_character_brief,creations_save_characters,creations_save_characters', `the tools run in order: brief, save, save (${turn.tools.map((t) => t.name).join(',')})`);
     const brief = turn.tools[0]?.result || '';
     check(/"appearance" \(5 sections: Overview, Height and build, Face, Clothes, Physicality\)/.test(brief), 'the brief carries the shipped Sheet structure');
@@ -306,8 +313,9 @@ async function main() {
     check(!edit.res && edit.tools.map((t) => t.name).join(',') === 'creations_find_characters,creations_edit_character', `a change runs find, then edit (${edit.tools.map((t) => `${t.name}${t.isError ? '(error)' : ''}`).join(',')})`);
     check(requests.filter((r) => r.toolNames.length).at(-1)?.toolNames.includes('creations_edit_character'), 'the edit tool is offered to a 3B model');
     const edited = edit.tools[1]?.result || '';
-    check(edited.startsWith(`Changed Tom Hale: parallx://creations/character?file=${tom.f}\n- appearance: the Face section (the rest kept)\n- drives: the Fears line (the rest kept)`), `the edit says what it changed (${edited.split('\n').slice(0, 3).join(' | ')})`);
+    const sizes = (field, now) => `(${tomBefore[field].length} characters, now ${now.length})`;
     const tomAfter = (await read(tom.f)).studio;
+    check(edited.startsWith(`Changed Tom Hale: parallx://creations/character?file=${tom.f}\n- appearance: the Face section (the rest kept) ${sizes('appearance', tomAfter.sheet.appearance)}\n- drives: the Fears line (the rest kept) ${sizes('drives', tomAfter.sheet.drives)}`), `the edit says what it changed (${edited.split('\n').slice(0, 3).join(' | ')})`);
     const paras = tomAfter.sheet.appearance.split('\n\n');
     check(paras.length === 5 && paras[2].includes('grey at the temples') && paras[0] === tomBefore.appearance.split('\n\n')[0] && paras[4] === tomBefore.appearance.split('\n\n')[4], 'only the Face section changed; the other four are word for word');
     check(tomAfter.sheet.drives === 'Wants: the cottage to stay his.\nFears: the river he grew up on.\nIn the way: Lord Ashby\'s debts.', 'only the Fears line of Drives changed');
@@ -366,7 +374,8 @@ async function main() {
     check(tomSaved.reminder === saidOnPage && tomSaved.studio.sheet.reminder === saidOnPage && /Walks with a limp/.test(tomSaved.studio.sheet.appearance), 'Save Character on that page keeps the sheet in step, and the chat\'s change');
 
     // Back in the Studio: Rewrite one section of Appearance, and only it changes.
-    await page.locator('button:has-text("Back To Studio")').first().click();
+    // The way back is the name in the tab's trail (a2b9284c put it where the Back To Studio button was).
+    await page.locator('.parallx-breadcrumb-item:visible', { hasText: /^\s*Tom Hale\s*$/ }).click();
     await page.waitForTimeout(1_500);
     await page.locator('.cs-row[data-key="appearance"] [aria-label^="Rewrite"]').click();
     await page.waitForTimeout(800);

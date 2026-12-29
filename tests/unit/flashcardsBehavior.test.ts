@@ -86,7 +86,17 @@ function makeFakeApi() {
         return { error: { code: 'ALL', message: (err as Error).message } };
       }
     },
-    runTransaction: async () => ({ error: null, results: [] }),
+    runTransaction: async (ops: { sql: string; params?: unknown[] }[]) => {
+      sqlite.exec('BEGIN');
+      try {
+        const results = ops.map((op) => sqlite.prepare(op.sql).run(...(op.params ?? [])));
+        sqlite.exec('COMMIT');
+        return { error: null, results };
+      } catch (err) {
+        sqlite.exec('ROLLBACK');
+        return { error: { code: 'TXN', message: (err as Error).message } };
+      }
+    },
   };
 
   // ── command registry (with a fake canvas read surface) ──
@@ -177,12 +187,14 @@ function makeFakeApi() {
 
   // ── window: scripted prompts ──
   const scripted = {
+    /** The title of the message action the person presses, when a message offers it. */
+    press: '',
     inputBoxQueue: [] as (string | undefined)[],
     quickPickIndex: 0,
     messages: [] as string[],
   };
   const windowApi = {
-    showInformationMessage: async (msg: string) => { scripted.messages.push(msg); return undefined; },
+    showInformationMessage: async (msg: string, ...actions: { title: string }[]) => { scripted.messages.push(msg); return actions.find((x) => x.title === scripted.press); },
     showWarningMessage: async (msg: string, ...actions: { title: string }[]) => {
       scripted.messages.push(msg);
       return actions[0]; // always confirm the destructive first action
@@ -435,7 +447,7 @@ describe('activation', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'fc_%' ORDER BY name")
       .all()
       .map((r: { name: string }) => r.name);
-    expect(tables).toEqual(['fc_cards', 'fc_custom_decks', 'fc_decks', 'fc_reviews', 'fc_work_time']);
+    expect(tables).toEqual(['fc_card_copies', 'fc_cards', 'fc_custom_decks', 'fc_decks', 'fc_reviews', 'fc_work_time']);
   });
 
   it('registers chat tools, dashboard widget, and links contract', () => {
@@ -592,6 +604,18 @@ describe('editor pane', () => {
     clear.click();
     await settle();
     expect(pane.querySelector('.fc-bulkbar')?.textContent ?? '').toBe('');
+  });
+
+  it('Delete on a card offers Undo, which brings the same card back to the list', async () => {
+    const pane = document.querySelector('.fc-pane')!;
+    const rowIds = () => [...pane.querySelectorAll('.fc-cardrow__id')].map((x) => x.textContent);
+    const before = rowIds();
+    const press = async () => { ([...pane.querySelector('.fc-cardrow')!.querySelectorAll('button')].find((b) => b.textContent === 'Delete') as HTMLButtonElement).click(); await settle(12); };
+    fake.scripted.press = 'Undo';
+    await press();
+    expect(fake.scripted.messages.at(-1)).toBe(`Deleted card ${before[0]}.`);
+    expect(rowIds()).toEqual(before);
+    fake.scripted.press = '';
   });
 });
 
@@ -1270,7 +1294,17 @@ describe('deck deletion via sidebar context menu', () => {
     const del = [...document.querySelectorAll('.fake-context-menu__item')]
       .find((b) => b.textContent === 'Delete Deck') as HTMLButtonElement;
     expect(del).toBeTruthy();
+    // Undo brings the deck and every card of it back; without it the deck is gone.
+    const cards = () => fake.sqlite.prepare('SELECT * FROM fc_cards ORDER BY id').all();
+    const all = cards();
+    fake.scripted.press = 'Undo';
     del.click();
+    await settle(12);
+    expect(fake.scripted.messages.at(-1)).toMatch(/^Deleted ".+" and its \d+ cards?\.$/);
+    expect(cards()).toEqual(all);
+    fake.scripted.press = '';
+    (host.querySelector('.fc-deck-row__more') as HTMLButtonElement).click();
+    ([...document.querySelectorAll('.fake-context-menu__item')].filter((b) => b.textContent === 'Delete Deck').at(-1) as HTMLButtonElement).click();
     await settle();
 
     const decksAfter = fake.sqlite.prepare('SELECT COUNT(*) AS n FROM fc_decks').get() as { n: number };

@@ -13,6 +13,8 @@
 // This module is a pure-data helper — no DOM, no IPC, no DB. The chat
 // tool layer wires it to `IBuiltInToolDatabase`.
 
+import { normalizeDateValue } from '../database/cellValues.js';
+
 // ─── Property query types ────────────────────────────────────────────────
 
 /** Operators supported by `pages.query_by_property`. */
@@ -80,13 +82,14 @@ export function filterToSubquery(filter: IPropertyFilter): { subquery: string; p
       clause = "value IS NOT NULL AND value != 'null' AND value != '\"\"' AND value != '[]'";
       break;
     case 'greater_than':
-      clause = 'CAST(value AS REAL) > ?';
-      params.push(Number(filter.value));
+    case 'less_than': {
+      const sign = filter.op === 'greater_than' ? '>' : '<';
+      const date = normalizeDateValue(filter.value);
+      // A date is stored as text that sorts as it reads; a rule with only a day compares days.
+      clause = date ? `(value LIKE '"____-__-__%' AND substr(value, 2, ${date.length}) ${sign} ?)` : `CAST(value AS REAL) ${sign} ?`;
+      params.push(date ?? Number(filter.value));
       break;
-    case 'less_than':
-      clause = 'CAST(value AS REAL) < ?';
-      params.push(Number(filter.value));
-      break;
+    }
     default:
       throw new Error(`Unknown property filter op: ${(filter as { op: string }).op}`);
   }
@@ -94,7 +97,7 @@ export function filterToSubquery(filter: IPropertyFilter): { subquery: string; p
     subquery:
       `SELECT ppv.page_id FROM page_property_values ppv ` +
       `JOIN database_properties dp ON dp.id = ppv.property_id AND dp.database_id = ppv.database_id ` +
-      `WHERE dp.name = ? AND ${clause.replace(/\bvalue\b/g, 'ppv.value')}`,
+      `WHERE dp.name = ? COLLATE NOCASE AND ${clause.replace(/\bvalue\b/g, 'ppv.value')}`,
     params,
   };
 }

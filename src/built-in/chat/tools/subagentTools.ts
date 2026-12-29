@@ -27,29 +27,13 @@ import type {
 import type {
   SubagentSpawner,
 } from '../../../openclaw/openclawSubagentSpawn.js';
+import { answering, numberArg, oneOfArg, textListArg, wordsArg } from './toolArgs.js';
 import { currentSubagentDepth } from '../../../openclaw/openclawSubagentExecutor.js';
 import { subagentToolPermissionLevel } from '../../../openclaw/openclawToolPolicy.js';
 
 // ---------------------------------------------------------------------------
 // Arg readers
 // ---------------------------------------------------------------------------
-
-function readString(v: unknown): string | undefined {
-  return typeof v === 'string' && v.length > 0 ? v : undefined;
-}
-
-function readNumber(v: unknown): number | undefined {
-  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
-}
-
-function readStringArray(v: unknown): readonly string[] | undefined {
-  if (!Array.isArray(v)) return undefined;
-  const out: string[] = [];
-  for (const entry of v) {
-    if (typeof entry === 'string' && entry.length > 0) out.push(entry);
-  }
-  return out;
-}
 
 function failure(message: string): IToolResult {
   return { content: JSON.stringify({ ok: false, error: message }), isError: true };
@@ -104,7 +88,7 @@ export function createSessionsSpawnTool(
         },
         timeoutMs: {
           type: 'number',
-          description: 'Timeout in ms.',
+          description: 'Timeout in milliseconds (60000 = one minute).',
         },
       },
     },
@@ -112,11 +96,11 @@ export function createSessionsSpawnTool(
     permissionLevel: subagentToolPermissionLevel(name),
     category: 'subagent',
     source: 'built-in',
-    handler: async (args: Record<string, unknown>, token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> => {
+    handler: answering(async (args: Record<string, unknown>, token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> => {
       if (!spawner) {
         return failure('Subagent spawner not available');
       }
-      const task = readString(args.task);
+      const task = wordsArg(args, 'task');
       if (!task) return failure('Missing required argument: task');
 
       // Depth cap: M58 hard-caps at 1. If this tool call originates from
@@ -128,9 +112,9 @@ export function createSessionsSpawnTool(
         );
       }
 
-      const label = readString(args.label);
-      const model = readString(args.model);
-      const timeoutMs = readNumber(args.timeoutMs);
+      const label = wordsArg(args, 'label');
+      const model = wordsArg(args, 'model');
+      const timeoutMs = numberArg(args, 'timeoutMs', { min: 1_000 });
       const runTimeoutSeconds = timeoutMs !== undefined && timeoutMs > 0
         ? Math.ceil(timeoutMs / 1000)
         : undefined;
@@ -138,9 +122,9 @@ export function createSessionsSpawnTool(
       // HARNESS.md §4.1 — the M59 debt, paid: the allowlist and typed
       // profile flow through the spawner into the ephemeral session's tool
       // policy (enforced by the default participant's tool state).
-      const tools = readStringArray(args.tools);
-      const profileRaw = readString(args.profile);
-      const profile = profileRaw === 'reader' || profileRaw === 'worker' ? profileRaw : undefined;
+      const tools = textListArg(args, 'tools');
+      // A profile or list it cannot read is refused: dropped, the helper would run with every tool.
+      const profile = oneOfArg(args, 'profile', ['reader', 'worker']);
 
       // Stop on the parent turn stops the helper (and frees the model).
       const abort = new AbortController();
@@ -167,12 +151,16 @@ export function createSessionsSpawnTool(
         return failure(result.error ?? `Subagent ${result.status}`);
       }
 
+      if (!result.result?.trim()) {
+        return failure(`The subagent finished without an answer (run ${result.runId}, ${result.durationMs} ms). ${profile === 'reader' ? '' : 'It may have changed things before it stopped: check before running it again. '}Do the task yourself, or spawn it again with a narrower task.`);
+      }
+
       return success({
         runId: result.runId,
         status: result.status,
         durationMs: result.durationMs,
         result: result.result,
       });
-    },
+    }, failure),
   };
 }

@@ -7,6 +7,7 @@
 // calls them, through the real ChatBridge, LanguageModelToolsService, tool
 // policy and link resolver, against an in-memory workspace.
 
+import { checkToolArguments } from '../../src/services/toolArgumentCheck.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 // @ts-expect-error — JS module with no types
 import * as core from '../../ext/creations-ai/character-tool-core.js';
@@ -669,22 +670,24 @@ describe('editing a character', () => {
     expect(p.notes.join('\n')).toMatch(/the card already had gaps this edit does not touch \(offer to fix them if it fits\): secrets \(Secrets\) is missing; exampleDialogue has 1 exchange/);
   });
 
-  it('erases a field sent empty, keeps one already blank without complaint, and Undo brings the erased text back (2026-10-24)', () => {
+  it('erases a field named in erase, keeps one already blank without complaint, and Undo brings the erased text back', () => {
     const m = marit();
     const roster = [m, tom()];
     const before = sheetFromCharacter(m.rawData);
-    const p = planEdit(m, roster, { changes: { backstory: '', reminder: null, tagline: 'Keeps the light, and the peace' }, structure: ROSTER_STRUCTURE });
+    const p = planEdit(m, roster, { changes: { tagline: 'Keeps the light, and the peace' }, erase: ['Background', 'reminder'], structure: ROSTER_STRUCTURE });
     expect(p.problems).toEqual([]);
     expect(p.changed).toEqual([{ key: 'backstory', how: 'erased' }, { key: 'reminder', how: 'erased' }, { key: 'tagline', how: 'rewritten' }]);
     expect(p.sheet.backstory).toBe('');
     expect(p.sheet.reminder).toBe('');
-    expect(editResultText({ name: 'Marit Holm', link: 'x', plan: p })).toMatch(/- backstory: erased\n- reminder: erased\n- tagline: rewritten/);
+    expect(editResultText({ name: 'Marit Holm', link: 'x', plan: p })).toMatch(/- backstory: erased \(\d+ characters\)\n- reminder: erased \(\d+ characters\)\n- tagline: rewritten \(\d+ characters, now \d+\)/);
     // Locked: not erased either. The name: never.
-    expect(planEdit(m, roster, { changes: { secrets: '' }, structure: ROSTER_STRUCTURE }).problems.join('\n')).toMatch(/secrets \(Secrets\) is locked in the Studio, so nothing erases it/);
+    expect(planEdit(m, roster, { erase: ['secrets'], structure: ROSTER_STRUCTURE }).problems.join('\n')).toMatch(/secrets \(Secrets\) is locked in the Studio, so nothing erases it/);
     expect(planEdit(m, roster, { changes: { name: '' }, structure: ROSTER_STRUCTURE }).changed).toEqual([]);
+    expect(planEdit(m, roster, { erase: ['name'], structure: ROSTER_STRUCTURE }).problems.join()).toMatch(/a character keeps one/);
+    expect(planEdit(m, roster, { erase: ['age'], structure: ROSTER_STRUCTURE }).problems.join()).toMatch(/erase names "age", which is not a field/);
     // A field blank before the edit stays blank, and only a note says so.
     const gappy = card('character-gappy.json', goodSheet('Gappy', { backstory: '' }));
-    const q = planEdit(gappy, [gappy], { changes: { backstory: '', tagline: 'Keeps the light' }, structure: ROSTER_STRUCTURE });
+    const q = planEdit(gappy, [gappy], { changes: { tagline: 'Keeps the light' }, erase: ['backstory'], structure: ROSTER_STRUCTURE });
     expect(q.problems).toEqual([]);
     expect(q.changed).toEqual([{ key: 'tagline', how: 'rewritten' }]);
     expect(q.notes.join('\n')).toMatch(/already had gaps this edit does not touch.*backstory \(Backstory\) is missing/);
@@ -732,7 +735,7 @@ describe('editing a character', () => {
     const t = editResultText({ name: 'Marit Holm', link: 'parallx://creations/character?file=character-marit.json', plan, backLinked: ['Tom Hale'] });
     expect(t).toBe([
       'Changed Marit Holm: parallx://creations/character?file=character-marit.json',
-      '- appearance: the Face section (the rest kept)',
+      `- appearance: the Face section (the rest kept) (${plan.before.appearance.length} characters, now ${plan.sheet.appearance.length})`,
       '- a line added to Tom Hale\'s card',
       'note: appearance: the Face section is thin (at least 30 words each): add concrete detail the chat can describe or act on.',
       '',
@@ -740,6 +743,43 @@ describe('editing a character', () => {
     ].join('\n'));
     const bad = planEdit(m, [m], { changes: { secrets: 'x' }, structure: ROSTER_STRUCTURE });
     expect(editResultText({ name: 'Marit Holm', link: 'L', plan: bad, failed: true })).toMatch(/^Nothing was changed on Marit Holm\. Fix these and call creations_edit_character again with every change you meant \(nothing from this call was kept\):\n- secrets/);
+  });
+});
+
+describe('an edit changes only what it names', () => {
+  const marit = () => card('character-marit.json', goodSheet('Marit Holm'), { locks: ['secrets'] });
+  const plan = (more: any) => { const m = marit(); return planEdit(m, [m], { structure: ROSTER_STRUCTURE, ...more }); };
+
+  it('null and "" leave a field as it is, and the answer says how to empty one', () => {
+    const p = plan({ changes: { backstory: '', reminder: null, tagline: 'Keeps the light, and the peace' } });
+    expect(p.problems).toEqual([]);
+    expect(p.changed.map((c: any) => c.key)).toEqual(['tagline']);
+    expect(p.sheet.backstory).toBe(p.before.backstory);
+    expect(p.notes.join('\n')).toMatch(/backstory and reminder came empty and were left as they are; to empty a field, name it in "erase"/);
+  });
+
+  it('one line in place of a page is refused with what would go, unless it is said to be meant', () => {
+    const line = 'She was born on the island and never left.';
+    const p = plan({ changes: { backstory: line } });
+    expect(p.changed).toEqual([]);
+    expect(p.problems.join('\n')).toMatch(/backstory would go from [\d,]+ characters to 42[\s\S]*Born in Molde in 1971[\s\S]*name it in "shorten"/);
+    expect(plan({ changes: { backstory: line }, shorten: ['backstory'] })).toMatchObject({ problems: [], sheet: { backstory: line } });
+    // A line added, or the field written again at about its length, is an edit like any other.
+    expect(plan({ changes: { backstory: `${marit().rawData.studio.sheet.backstory} ${line}` } }).problems).toEqual([]);
+  });
+
+  it('a key that is no field, and a field sent twice, stop the edit and are named', () => {
+    expect(plan({ changes: { age: '50' } }).problems.join('\n')).toMatch(/^"age" is not a field\. The fields are name, tagline, description/);
+    expect(plan({ changes: { history: 'One.', backstory: 'Two.' } }).problems.join('\n')).toMatch(/backstory was sent twice/);
+    const [save] = planBatch([{ ...goodSheet('Tove Holm'), age: '50' }], [], { structure: ROSTER_STRUCTURE });
+    expect(save.problems.join('\n')).toMatch(/"age" is not a field/);
+  });
+
+  it('a line added to another card can be undone there', () => {
+    const other = card('character-tom.json', goodSheet('Tom Hale')).rawData;
+    const linked = backLinkedCard(other, 'Nell Hale', 'his sister', 7);
+    expect(sheetFromCharacter(linked).relationships).toMatch(/Nell Hale: his sister\.$/);
+    expect(sheetFromCharacter(undoLastChatEdit(linked).data)).toEqual(sheetFromCharacter(other));
   });
 });
 
@@ -781,7 +821,7 @@ describe('the edit tool, through the chat', () => {
     const before = sheetFromCharacter(dataOf('Marit Holm'));
     const r = await w.call('creations_edit_character', { character: core.characterLink(file), changes: { appearance: 'Face: Lined, grey eyes gone pale.', drives: 'Fears: the sea taking her.' }, request: 'make her older and more afraid' });
     expect(r.isError).toBeFalsy();
-    expect(r.content).toMatch(new RegExp(`^Changed Marit Holm: parallx://creations/character\\?file=${file}\\n- appearance: the Face section \\(the rest kept\\)\\n- drives: the Fears line \\(the rest kept\\)`));
+    expect(r.content).toMatch(new RegExp(`^Changed Marit Holm: parallx://creations/character\\?file=${file}\\n- appearance: the Face section \\(the rest kept\\) \\(\\d+ characters, now \\d+\\)\\n- drives: the Fears line \\(the rest kept\\)`));
     const after = dataOf('Marit Holm');
     const sheet = sheetFromCharacter(after);
     expect(sheet.appearance.split('\n\n')[2]).toBe('Face: Lined, grey eyes gone pale.');
@@ -854,6 +894,69 @@ describe('the edit tool, through the chat', () => {
     expect(sheetFromCharacter(dataOf('Marit Holm')).tagline).toBe('Keeps the light, and the peace');
   });
 
+  it('a call it cannot read, or that changes nothing, is an error and writes nothing', async () => {
+    await w.call('creations_save_characters', { characters: [goodSheet('Marit Holm')] });
+    const snapshot = JSON.stringify([...w.fs.saved()]);
+    for (const [args, says] of [
+      [{ changes: { age: '50' } }, /"age" is not a field/],
+      [{ changes: 'make her older' }, /changes must be an object of the fields that change/],
+      [{ changes: { reminder: '' } }, /an empty field is left as it is/],
+      [{ undo: 'true' }, /undo must be true or false/],
+      [{ undo: true, changes: { tagline: 'x' } }, /undo goes alone/],
+    ] as const) {
+      const r = await w.call('creations_edit_character', { character: 'Marit Holm', ...args });
+      expect(r.isError).toBe(true);
+      expect(r.content).toMatch(says);
+    }
+    expect(JSON.stringify([...w.fs.saved()])).toBe(snapshot);
+  });
+
+  it('a find names who is not there, reads on from an offset, and refuses a filter it cannot read', async () => {
+    for (let i = 0; i < 65; i++) await w.seed(`character-${i}.json`, { name: `Person ${i}`, updatedAt: 1000 - i });
+    expect((await w.call('creations_find_characters', { names: ['Person 3', 'Zed'] })).content).toContain('No character is named Zed');
+    const first = await w.call('creations_find_characters', {});
+    expect(first.content).toContain('- and 5 more: read on with "offset": 60');
+    const rest = await w.call('creations_find_characters', { offset: 60 });
+    expect(rest.content.match(/^- Person \d+: /gm)).toHaveLength(5);
+    expect(await w.call('creations_find_characters', { query: { name: 'Zed' } })).toMatchObject({ isError: true });
+  });
+
+  it('an item of a save that is no character is counted and named', async () => {
+    const r = await w.call('creations_save_characters', { characters: [goodSheet('Marit Holm'), 'Tom, a keeper'] });
+    expect(r.content).toMatch(/^Saved 1 of 2 characters\./);
+    expect(r.content).toContain('1 item of the list could not be read as a character and was not saved');
+  });
+
+  it('the check every model call passes lets through what the handlers read, and what neither reads is named', async () => {
+    const viaChat = async (name: string, args: Record<string, unknown>) => {
+      const read = checkToolArguments(name, w.tools.getToolDefinitions().find((d) => d.name === name)!.parameters, args);
+      return read.problem !== undefined ? { content: `CHECK ${read.problem}`, isError: true } : w.call(name, read.args);
+    };
+    const { drives, name, voice, relationships, ...rest } = goodSheet('Marit Holm');
+    const saved = await viaChat('creations_save_characters', { characters: [{ ...rest, full_name: name, voice: voice.split('\n'), motivations: { wants: 'company', fears: 'the sea', inTheWay: 'her mouth' }, relationships: `${relationships}\nTom Hale: her friend.`, connections: 'Tom Hale: her friend', secret: null }, { ...goodSheet('Tom Hale'), connections: null }] });
+    expect(saved.content).toMatch(/^Saved 2 of 2 characters\./);
+    expect(sheetFromCharacter(dataOf('Marit Holm')).drives).toBe('Wants: company\nFears: the sea\nIn the way: her mouth');
+    expect(dataOf('Marit Holm').studio.connections[0]).toMatchObject({ name: 'Tom Hale', how: 'her friend' });
+    expect(drives).toContain('Wants');
+    expect((await viaChat('creations_save_characters', goodSheet('Solo Brask'))).content).toMatch(/^Saved 1 of 1 character\./);
+    expect((await viaChat('creations_save_characters', { characters: JSON.stringify([{ ...goodSheet('Nell Hale'), age: 50 }]) })).content).toMatch(/"age" is not a field/);
+    expect((await viaChat('creations_save_characters', { characters: [goodSheet('Nell Hale')], concept: 'x' })).content).toMatch(/concept came beside characters/);
+
+    const edits: [Record<string, unknown>, RegExp][] = [
+      [{ character: 'Marit Holm', changes: '{"tagline": "Keeps the light alone"}', undo: null }, /^Changed Marit Holm/],
+      [{ character: 'Marit Holm', motto: 'x' }, /"motto" is not a field/],
+      [{ name: 'Marit Holm', goals: 'Fears: the dark.' }, /drives: the Fears line/],
+      [{ character: 'Marit Holm', erase: 'secrets' }, /secrets: erased/],
+      [{ character: 'Marit Holm', connect: { character: 'Solo Brask', relationship: 'a stranger' }, changes: { relationships: `${relationships}\nTom Hale: her friend.\nSolo Brask: a stranger.` } }, /connected to Solo Brask/],
+      [{ character: 'Marit Holm', connect: ['Solo Brask: a lodger'] }, /how they stand to Solo Brask: updated/],
+      [{ character: 'Marit Holm', connect: [{ name: 'Solo Brask', since: '2009' }] }, /a connection takes name, how and addToTheirCard, not since/],
+      [{ character: 'Marit Holm', disconnect: 'Solo Brask' }, /no longer connected to Solo Brask/],
+      [{ character: 'Marit Holm', undo: 'true' }, /^Undid the chat's last change/],
+    ];
+    for (const [args, says] of edits) expect((await viaChat('creations_edit_character', args)).content).toMatch(says);
+    expect((await viaChat('creations_find_characters', { names: 'Tom Hale', query: null, offset: '0' })).content).toContain('## Tom Hale');
+  });
+
   it('needs a workspace', async () => {
     expect((await world({ workspace: false }).call('creations_edit_character', { character: 'X' })).content).toMatch(/Open a workspace first/);
   });
@@ -901,7 +1004,7 @@ describe('results fit the room the chat gives them', () => {
     expect(two).toMatch(/whole sheets? fits? in this reply: ask for the others by name, one at a time\./);
     const tiny = fitFindResult(hits, { query: 'skerry', total: 40 }, 600);
     expect(tiny.length).toBeLessThanOrEqual(600);
-    expect(tiny).toMatch(/- and more that did not fit this reply: narrow the search\.$/);
+    expect(tiny).toMatch(/- and \d+ more: read on with "offset": \d+, or narrow the search\./);
   });
   it('through the chat, a find honours the budget the loop passes', async () => {
     const w = world();

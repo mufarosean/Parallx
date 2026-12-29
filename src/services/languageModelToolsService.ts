@@ -26,6 +26,7 @@ import type {
   ToolPermissionLevel,
 } from './chatTypes.js';
 import type { PermissionService } from './permissionService.js';
+import { changesData, repeatableOf, type IOfferedToolDefinition } from './toolWrites.js';
 import { PolicyDecisionPoint, type PolicyDecision } from './policyDecisionPoint.js';
 import { markToolUntrusted } from '../openclaw/openclawToolPolicy.js';
 import {
@@ -106,6 +107,41 @@ function getEffectivePermission(tool: IChatTool): ToolPermissionLevel {
   return tool.requiresConfirmation ? 'requires-approval' : 'always-allowed';
 }
 
+/** What a turn is given of a tool: the parts the model reads, and whether it changes data. */
+function offeredDefinition(tool: IChatTool): IOfferedToolDefinition {
+  return {
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.parameters,
+    displaySummary: tool.displaySummary,
+    profiles: tool.profiles,
+    category: tool.category,
+    alwaysLoad: tool.alwaysLoad,
+    ...(changesData(tool) ? { writes: true } : {}),
+    ...repeatableOf(tool),
+  };
+}
+
+/** How long a cancelled tool may take to end by itself (and say what it had done) before the turn goes on without it. */
+const CANCEL_GRACE_MS = 1_500;
+
+/** A tool's own answer, or undefined when the turn was cancelled and the tool did not end in time. */
+async function untilCancelled(running: Promise<IToolResult>, token: ICancellationToken): Promise<IToolResult | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let sub: { dispose(): void } | undefined;
+  const cancelled = new Promise<undefined>((resolve) => {
+    const start = (): void => { timer ??= setTimeout(() => resolve(undefined), CANCEL_GRACE_MS); };
+    sub = token.onCancellationRequested?.(start);
+    if (token.isCancellationRequested) start();
+  });
+  try {
+    return await Promise.race([running, cancelled]);
+  } finally {
+    clearTimeout(timer);
+    sub?.dispose();
+  }
+}
+
 // ── Service implementation ──
 
 /** Told of tool calls in the sessions it follows, before and after each. */
@@ -114,7 +150,8 @@ export interface IToolInvocationTap {
   toolWillRun(sessionId: string | undefined, tool: string, args: Readonly<Record<string, unknown>>, intent?: string): Promise<void>;
   /** The call was allowed and its tool runs next: what it changes is noted from here. */
   toolStarts?(sessionId: string | undefined): Promise<void>;
-  toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }): Promise<void>;
+  /** `stillWorking`: the turn went on without a cancelled tool; settles when the tool really ends. */
+  toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }, stillWorking?: Promise<unknown>): Promise<void>;
 }
 
 export class LanguageModelToolsService extends Disposable implements ILanguageModelToolsService, ILanguageModelToolsRuntimeControl {
@@ -323,15 +360,7 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
         const level = this._getEffectiveLevel(tool);
         return level !== 'never-allowed';
       })
-      .map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        parameters: tool.parameters,
-        displaySummary: tool.displaySummary,
-        profiles: tool.profiles,
-        category: tool.category,
-        alwaysLoad: tool.alwaysLoad,
-      }));
+      .map(offeredDefinition);
   }
 
   /**
@@ -346,15 +375,7 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
         const level = this._getEffectiveLevel(tool);
         return level === 'always-allowed';
       })
-      .map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        parameters: tool.parameters,
-        displaySummary: tool.displaySummary,
-        profiles: tool.profiles,
-        category: tool.category,
-        alwaysLoad: tool.alwaysLoad,
-      }));
+      .map(offeredDefinition);
   }
 
   // ── Invocation ──
@@ -401,8 +422,9 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
     }
     // Written, and on disk, before anything runs: a crash leaves the intent.
     await tap.toolWillRun(sessionId, name, args, readToolIntent(name, args));
-    const result = await this._invokeGated(name, args, token, observer, sessionId, callOptions);
-    await tap.toolDidRun(sessionId, name, result);
+    const call: { left?: Promise<unknown> } = {};
+    const result = await this._invokeGated(name, args, token, observer, sessionId, callOptions, call);
+    await tap.toolDidRun(sessionId, name, result, call.left);
     return result;
   }
 
@@ -413,6 +435,7 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
     observer?: ILanguageModelToolsRuntimeObserver,
     sessionId?: string,
     callOptions?: { readonly resultCharBudget?: number; readonly acceptsImages?: boolean },
+    call: { left?: Promise<unknown> } = {},
   ): Promise<IToolResult> {
     const tool = this._tools.get(name);
     if (!tool) {
@@ -527,11 +550,19 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
       // turn runs in via the invocation context — the ONLY place it's known.
       // The loop's size budget rides along for tools that fit their own output,
       // and so does whether the loop hands tool images to the model.
-      const result = await tool.handler(args, token, {
+      const running = tool.handler(args, token, {
         sessionId,
         ...(callOptions?.resultCharBudget !== undefined ? { resultCharBudget: callOptions.resultCharBudget } : {}),
         ...(callOptions?.acceptsImages ? { acceptsImages: true } : {}),
       });
+      const ended = await untilCancelled(running, token);
+      if (!ended && token.isCancellationRequested) {
+        call.left = Promise.resolve(running).catch(() => undefined);
+        const result = { content: `Tool "${name}" was cancelled before it finished. It may have done part of its work.`, isError: true };
+        observer?.onExecuted?.(metadata, result);
+        return result;
+      }
+      const result: IToolResult = ended ?? { content: `Tool "${name}" returned nothing, so it is not known what it did. Check before saying that it worked.`, isError: true };
       // Taint the session turn if a red tool succeeded.
       // Taint is set ONLY here, ONLY on success, ONLY when sessionId is in scope.
       if (!result.isError && sessionId && decision.willTaintOnSuccess) {

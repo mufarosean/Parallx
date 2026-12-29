@@ -12,6 +12,7 @@
 import type { IDisposable } from '../../../platform/lifecycle.js';
 import { Emitter } from '../../../platform/events.js';
 import { ILanguageModelToolsService, type ILanguageModelToolsService as ToolsService, type IChatTool } from '../../../services/chatTypes.js';
+import { checkToolArguments } from '../../../services/toolArgumentCheck.js';
 import { setAppToolCaller, type AppRef, type AppToolResult } from '../../../services/appConnections.js';
 import { settingsPanelRegistry } from '../../../services/settingsPanelRegistry.js';
 import { setMiniAppConnector } from '../../../ui/answerFormApp.js';
@@ -110,10 +111,15 @@ export function registerAppConnections(api: AppConnectionsApi, state: Memento): 
   };
 
   // ── The gate ─────────────────────────────────────────────────────────────
-  const call = async (app: AppRef, name: string, args: Record<string, unknown>): Promise<AppToolResult> => {
+  const call = async (app: AppRef, name: string, sent: Record<string, unknown>): Promise<AppToolResult> => {
+    let args = sent;
     const found = tools?.decideFor?.(name, args, { kind: 'app', id: `${app.kind}:${app.id}` });
     if (!found) throw new Error(`No tool named ${name} is available. It may be turned off.`);
     const { tool, decision } = found;
+    // Before he is asked: a call that would not do what it says is the app's mistake, not his question.
+    const checked = checkToolArguments(tool.name, tool.parameters, args);
+    if (checked.problem !== undefined) throw new Error(checked.problem);
+    args = checked.args;
     if (decision.outcome === 'deny') throw new Error(`${tool.name} cannot be used by apps.`);
     const all = read();
     const entry: AppGrants = all[app.id] ?? { title: app.title, kind: app.kind, tools: {}, used: 0 };

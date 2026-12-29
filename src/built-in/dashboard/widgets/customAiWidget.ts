@@ -44,6 +44,7 @@ export const CUSTOM_AI_WIDGET: WidgetTypeRegistration<CustomAiConfig> = {
   description: 'Give the AI a prompt and it fills this widget with the result, rendered as Markdown. Set a title in the appearance menu; add a refresh schedule to keep it current.',
   icon: ICON_SVG,
   category: 'ai',
+  acceptsContent: 'markdown',
   defaultSize: { colSpan: 6, rowSpan: 4 },
   defaultConfig: DEFAULT_CONFIG,
   configSchema: {
@@ -178,8 +179,8 @@ export function normalizeCustomAiConfig(raw: unknown): CustomAiConfig {
 
 // Remove a leading "_Refreshing…_" / "_Working…_" banner left by a prior
 // in-flight refresh, so banners never stack across repeated refreshes.
-function stripRefreshBanner(text: string): string {
-  return text.replace(/^_(?:Refreshing|Working)[^\n]*_\s*\n+/, '').trim();
+export function stripRefreshBanner(text: string): string {
+  return text.replace(/^_(?:Refreshing|Working on it)…[^\n]*_\s*(?:\n+|$)/, '').trim();
 }
 
 export function buildCustomAiPrompt(cfg: CustomAiConfig, instanceId: string): string {

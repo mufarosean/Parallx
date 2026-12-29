@@ -19,6 +19,7 @@ import {
   relatedPassages, SOURCE_LABEL_GUIDE, START_OF_LARGE_FILE_CHARS, type LiveBlock, type LiveDoc,
 } from './sourceReading.js';
 import { citeSource } from '../../../services/sourceHandles.js';
+import { answering, BadArgument, flagArg, numberArg, textArg, wordsArg, MAX_DOC_TEXT_CHARS, readRoom } from './toolArgs.js';
 
 // ── Constants ──
 
@@ -28,8 +29,6 @@ const MAX_GREP_MATCHES = 100;
 const GREP_CONTEXT_LINES = 2;
 /** Maximum file size (bytes) to search inside for fs_grep_search. */
 const MAX_GREP_FILE_SIZE = 512_000; // 512 KB
-/** Maximum characters returned by fs_read_file for extracted rich document text. */
-const MAX_DOC_TEXT_CHARS = 50_000;
 
 const SPREADSHEET_EXTS = new Set(['.xlsx', '.xls', '.xlsm', '.xlsb', '.ods', '.numbers']);
 
@@ -114,9 +113,9 @@ export function createListFilesTool(fs: IBuiltInToolFileSystem | undefined): ICh
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'file-system',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
+    handler: answering(async (args): Promise<IToolResult> => {
       requireFs(fs);
-      const relPath = String(args['path'] || '.').replace(/\\/g, '/');
+      const relPath = (wordsArg(args, 'path') ?? '.').replace(/\\/g, '/');
 
       try {
         const entries = await fs!.readdir(relPath);
@@ -135,7 +134,7 @@ export function createListFilesTool(fs: IBuiltInToolFileSystem | undefined): ICh
       } catch (err) {
         return { content: `Failed to list "${relPath}": ${err instanceof Error ? err.message : String(err)}`, isError: true };
       }
-    },
+    }),
   };
 }
 
@@ -167,21 +166,17 @@ export function createReadFileTool(fs: IBuiltInToolFileSystem | undefined, retri
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'file-system',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {
+    handler: answering(async (args, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> => {
       requireFs(fs);
-      const relPath = String(args['path'] || '').replace(/\\/g, '/');
-      const query = typeof args['query'] === 'string' ? args['query'].trim() : '';
-      const num = (k: string) => typeof args[k] === 'number' ? Math.max(1, Math.floor(args[k] as number)) : undefined;
+      const relPath = (wordsArg(args, 'path') ?? '').replace(/\\/g, '/');
+      const query = wordsArg(args, 'query') ?? '';
+      const num = (k: string) => { const n = numberArg(args, k); return !n ? undefined : Math.max(1, Math.floor(n)); }; // 0 is a filled-in blank: lines and pages count from 1
       const startLine = num('start_line');
       const endLine = num('end_line');
       const startPage = num('start_page');
       const endPage = num('end_page');
       const sessionId = invocation?.sessionId;
-      // What this result may use of the model's window, less room for the
-      // header and notes; never more than a document read ever returned.
-      const budget = invocation?.resultCharBudget
-        ? Math.max(4_000, Math.min(MAX_DOC_TEXT_CHARS, invocation.resultCharBudget - 3_000))
-        : MAX_DOC_TEXT_CHARS;
+      const budget = readRoom(invocation);
 
       if (!relPath) {
         return { content: 'path is required', isError: true };
@@ -208,14 +203,22 @@ export function createReadFileTool(fs: IBuiltInToolFileSystem | undefined, retri
         }
         if (!doc) return { content: `Failed to read "${relPath}"`, isError: true };
 
-        // M85 Slice C — a successful read (even a range) marks the file as
-        // seen for this session, unlocking fs_edit_file on it.
-        if (sessionId) markResourceSeen(sessionId, fileResourceKey(relPath));
+        // Every read lets the file be edited; only one that showed all of it
+        // lets it be written over whole (`whole` below).
+        const raw = doc.kind === 'line' ? doc.raw : undefined;
+        const seen = (whole: boolean): void => {
+          if (sessionId) markResourceSeen(sessionId, fileResourceKey(relPath), { partial: !whole, ...(raw === undefined ? {} : { content: raw }) });
+        };
+        seen(false);
 
         const dotIdx = relPath.lastIndexOf('.');
         const ext = dotIdx >= 0 ? relPath.slice(dotIdx).toLowerCase() : '';
         if (doc.kind === 'page' && doc.pages.every((p) => !p.trim())) {
           return { content: treePrefix + `**${relPath}** (.pdf file, ${doc.pages.length} page${doc.pages.length === 1 ? '' : 's'})\n\n[Document is empty or could not extract text — it may be a scan without a text layer]` };
+        }
+        if (doc.kind === 'line' && !doc.raw.trim()) {
+          seen(true);
+          return { content: treePrefix + `**${relPath}** is an empty file.` };
         }
         if (doc.kind === 'text' && !doc.text.trim()) {
           return { content: treePrefix + `**${relPath}** (${ext} file)\n\n[Document is empty or could not extract text]` };
@@ -236,6 +239,9 @@ export function createReadFileTool(fs: IBuiltInToolFileSystem | undefined, retri
         const out = (what: string, shown: readonly LiveBlock[], note = '') =>
           ({ content: `${treePrefix}**${relPath}** (${what})\n\n${guide}\`\`\`\n${renderBlocks(sessionId, relPath, shown)}\n\`\`\`${note ? `\n\n${note}` : ''}` });
 
+        // A range the file cannot be read by is refused, not answered with something else.
+        checkRange(doc, relPath, { startLine, endLine, startPage, endPage });
+
         // A range asked for by page.
         if (doc.kind === 'page' && (startPage !== undefined || endPage !== undefined)) {
           const total = doc.pages.length;
@@ -252,11 +258,22 @@ export function createReadFileTool(fs: IBuiltInToolFileSystem | undefined, retri
           const total = doc.lines.length;
           const s = Math.min(startLine ?? 1, total);
           const e = Math.min(Math.max(s, endLine ?? total), total);
-          return out(`lines ${s}-${e} of ${total}`, [lineRangeBlock(doc, s, e)]);
+          let last = s;
+          for (let size = doc.lines[s - 1].length; last < e; last++) {
+            size += doc.lines[last].length + 1;
+            if (size > budget) break;
+          }
+          seen(s === 1 && last === total);
+          return out(`lines ${s}-${last} of ${total}`, [lineRangeBlock(doc, s, last)], last < e
+            ? `*Stopped at line ${last} of ${total} (length limit). To read on, start_line=${last + 1}.*`
+            : '');
         }
 
         // It fits: the whole file.
-        if (blocksSize(blocks) <= budget) return out(kindLabel, blocks);
+        if (blocksSize(blocks) <= budget) {
+          seen(true);
+          return out(kindLabel, blocks);
+        }
 
         // Too large to show whole. With a question: the passages that answer it.
         if (query) {
@@ -272,15 +289,30 @@ export function createReadFileTool(fs: IBuiltInToolFileSystem | undefined, retri
         // No question: its start, and how to find the rest.
         const shown = blocksWithin(blocks, START_OF_LARGE_FILE_CHARS);
         const outline = outlineOf(doc);
+        const readOn = doc.kind === 'line' ? ` To read on in order, start_line=${(shown[shown.length - 1].lastLine ?? 0) + 1} (it has ${doc.lines.length} lines).`
+          : doc.kind === 'page' ? ` To read on in order, start_page=${(shown[shown.length - 1].page ?? 0) + 1} (it has ${doc.pages.length} pages).` : '';
         const outlineNote = outline.length > 0 ? `\n\nHeadings in this file:\n${outline.map((h) => `- ${h}`).join('\n')}` : '';
         return out(`${kindLabel}; the start of a large file`, shown,
-          `*This is only the start: the file is too large to show whole. To find something in it, call fs_read_file again with \`query\` set to what you are looking for; you get the passages that answer it, wherever they are.*${outlineNote}`);
+          `*This is only the start: the file is too large to show whole. To find something in it, call fs_read_file again with \`query\` set to what you are looking for; you get the passages that answer it, wherever they are.${readOn}*${outlineNote}`);
       } catch (err) {
+        if (err instanceof BadArgument) throw err;
         const msg = err instanceof Error ? err.message : String(err);
         return { content: `Failed to read "${relPath}": ${msg}`, isError: true };
       }
-    },
+    }),
   };
+}
+
+/** Refuses a page range on a file with no pages, a line range on one with no lines, and a range past the end. */
+function checkRange(doc: LiveDoc, path: string, r: { startLine?: number; endLine?: number; startPage?: number; endPage?: number }): void {
+  const byPage = r.startPage !== undefined || r.endPage !== undefined;
+  const byLine = r.startLine !== undefined || r.endLine !== undefined;
+  if (byPage && doc.kind !== 'page') throw new BadArgument(`"${path}" has no pages to read by: start_page and end_page are for PDF. Use ${doc.kind === 'line' ? `start_line/end_line (it has ${doc.lines.length} lines) or ` : ''}\`query\`.`);
+  if (byLine && doc.kind !== 'line') throw new BadArgument(`"${path}" has no lines to read by. Use ${doc.kind === 'page' ? `start_page/end_page (it has ${doc.pages.length} pages) or ` : ''}\`query\`.`);
+  const [unit, start, end, total] = doc.kind === 'page' ? ['page', r.startPage, r.endPage, doc.pages.length] as const
+    : doc.kind === 'line' ? ['line', r.startLine, r.endLine, doc.lines.length] as const : ['', undefined, undefined, 0] as const;
+  if (start !== undefined && start > total) throw new BadArgument(`"${path}" has only ${total} ${unit}s, so there is no ${unit} ${start}.`);
+  if (start !== undefined && end !== undefined && end < start) throw new BadArgument(`end_${unit} (${end}) is before start_${unit} (${start}).`);
 }
 
 /** A code or data file as one block. */
@@ -312,7 +344,7 @@ export function createSearchFilesTool(fs: IBuiltInToolFileSystem | undefined): I
     alwaysLoad: true,
     displaySummary: 'Find files on disk by name pattern.',
     description:
-      'Finds files on disk by NAME pattern (case-insensitive substring of the filename). ' +
+      'Finds files on disk by NAME: case-insensitive part of the filename, or a pattern with * and ? ("*.csv"). ' +
       'Use when locating a file by its name — e.g. "find the README", "any .csv files". ' +
       'For file CONTENT search use `fs_grep_search`. ' +
       'For canvas pages use `canvas_find_pages`.',
@@ -327,31 +359,36 @@ export function createSearchFilesTool(fs: IBuiltInToolFileSystem | undefined): I
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'file-system',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
+    handler: answering(async (args): Promise<IToolResult> => {
       requireFs(fs);
-      const pattern = String(args['pattern'] || '').toLowerCase();
-      const rootPath = String(args['path'] || '.').replace(/\\/g, '/');
+      const pattern = (wordsArg(args, 'pattern') ?? '').toLowerCase();
+      const rootPath = (wordsArg(args, 'path') ?? '.').replace(/\\/g, '/');
 
       if (!pattern) {
         return { content: 'pattern is required', isError: true };
       }
 
       try {
+        const matches = /[*?]/.test(pattern)
+          ? ((re: RegExp) => (name: string) => re.test(name))(new RegExp(`^${escapeRegExp(pattern).replace(/\\\*/g, '.*').replace(/\\\?/g, '.')}$`))
+          : (name: string) => name.includes(pattern);
         const results: string[] = [];
-        await searchRecursive(fs!, rootPath, pattern, results, 0);
+        const skipped = nothingSkipped();
+        const total = await searchRecursive(fs!, rootPath, matches, results, skipped, 0);
 
         if (results.length === 0) {
-          return { content: `No files found matching "${pattern}" in "${rootPath}".` };
+          return { content: `No files found matching "${pattern}" in "${rootPath}".${skippedNote(skipped)}` };
         }
 
         const lines = results.map((r) => `- ${r}`);
+        const head = total > results.length ? `Found ${total} files matching "${pattern}"; the first ${results.length} (narrow the pattern or give a folder in \`path\` for the rest)` : `Found ${total} file(s) matching "${pattern}"`;
         return {
-          content: `Found ${results.length} file(s) matching "${pattern}":\n\n${lines.join('\n')}`,
+          content: `${head}:\n\n${lines.join('\n')}${skippedNote(skipped)}`,
         };
       } catch (err) {
         return { content: `Search failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
       }
-    },
+    }),
   };
 }
 
@@ -382,13 +419,13 @@ export function createGrepSearchTool(fs: IBuiltInToolFileSystem | undefined, ret
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'file-system',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {
+    handler: answering(async (args, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> => {
       requireFs(fs);
       const sessionId = invocation?.sessionId;
-      const patternStr = String(args['pattern'] || '');
-      const rootPath = String(args['path'] || '.').replace(/\\/g, '/');
-      const isRegex = args['is_regex'] === true;
-      const caseSensitive = args['case_sensitive'] === true;
+      const patternStr = textArg(args, 'pattern') ?? '';
+      const rootPath = (wordsArg(args, 'path') ?? '.').replace(/\\/g, '/');
+      const isRegex = flagArg(args, 'is_regex') === true;
+      const caseSensitive = flagArg(args, 'case_sensitive') === true;
 
       if (!patternStr) {
         return { content: 'pattern is required', isError: true };
@@ -407,7 +444,8 @@ export function createGrepSearchTool(fs: IBuiltInToolFileSystem | undefined, ret
 
       try {
         const matches: GrepMatch[] = [];
-        await grepRecursive(fs!, rootPath, regex, matches, 0);
+        const skipped = nothingSkipped();
+        await grepRecursive(fs!, rootPath, regex, matches, skipped, 0);
         // Folder searches skip documents (too slow to extract line by line);
         // the index brings in what they say, placed on their live text.
         const related = isRegex ? '' : await relatedPassages(fs!, retrieval, patternStr, rootPath, sessionId);
@@ -417,8 +455,8 @@ export function createGrepSearchTool(fs: IBuiltInToolFileSystem | undefined, ret
 
         if (matches.length === 0) {
           return { content: relatedPart
-            ? `No exact matches for "${patternStr}" in "${rootPath}".\n\n${relatedPart}`
-            : `No matches found for "${patternStr}" in "${rootPath}".` };
+            ? `No exact matches for "${patternStr}" in "${rootPath}".${skippedNote(skipped)}\n\n${relatedPart}`
+            : `No matches found for "${patternStr}" in "${rootPath}".${skippedNote(skipped)}` };
         }
 
         const formatted = matches.map(m => {
@@ -445,13 +483,28 @@ export function createGrepSearchTool(fs: IBuiltInToolFileSystem | undefined, ret
           : '';
 
         return {
-          content: `Found ${matches.length} match(es) for "${patternStr}":\n\n${formatted}${truncNote}${relatedPart ? `\n\n${relatedPart}` : ''}`,
+          content: `Found ${matches.length} match(es) for "${patternStr}":\n\n${formatted}${truncNote}${skippedNote(skipped)}${relatedPart ? `\n\n${relatedPart}` : ''}`,
         };
       } catch (err) {
         return { content: `Grep search failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
       }
-    },
+    }),
   };
+}
+
+/** What a search left out, so "no match" is never said of a place it did not look in. */
+interface Skipped { large: string[]; documents: number; deep: string[]; unreadable: string[] }
+const nothingSkipped = (): Skipped => ({ large: [], documents: 0, deep: [], unreadable: [] });
+
+function skippedNote(s: Skipped): string {
+  const names = (list: readonly string[]): string => `${list.slice(0, 5).join(', ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''}`;
+  const parts = [
+    ...(s.large.length ? [`files over ${formatBytes(MAX_GREP_FILE_SIZE)}: ${names(s.large)} (give one as \`path\`, or read it with fs_read_file and \`query\`)`] : []),
+    ...(s.deep.length ? [`folders more than ${MAX_SEARCH_DEPTH} levels down: ${names(s.deep)} (give one as \`path\` to look inside)`] : []),
+    ...(s.documents ? [`the exact text of ${s.documents} document${s.documents === 1 ? '' : 's'} (PDF, Word, Excel, EPUB): read one with fs_read_file and \`query\``] : []),
+    ...(s.unreadable.length ? [`what could not be read: ${names(s.unreadable)}`] : []),
+  ];
+  return parts.length ? `\n\nNot searched: ${parts.join('; ')}.` : '';
 }
 
 /** Label a PDF page exactly as fs_read_file labels it, so both give it one handle. */
@@ -486,18 +539,21 @@ const BINARY_EXTS = new Set([
   '.exe', '.dll', '.so', '.dylib', '.bin', '.dat',
   '.woff', '.woff2', '.ttf', '.otf', '.eot',
   '.sqlite', '.db', '.sqlite3',
-  // Rich documents — extracting text is too slow for line-by-line grep
-  '.pdf', '.docx', '.epub', '.xlsx', '.xls', '.xlsm', '.xlsb', '.ods', '.numbers',
 ]);
+
+/** Rich documents: extracting text is too slow for line-by-line grep. */
+const DOCUMENT_EXTS = new Set(['.pdf', '.docx', '.epub', '.xlsx', '.xls', '.xlsm', '.xlsb', '.ods', '.numbers']);
 
 async function grepRecursive(
   fs: IBuiltInToolFileSystem,
   dirPath: string,
   regex: RegExp,
   results: GrepMatch[],
+  skipped: Skipped,
   depth: number,
 ): Promise<void> {
-  if (depth >= MAX_SEARCH_DEPTH || results.length >= MAX_GREP_MATCHES) { return; }
+  if (results.length >= MAX_GREP_MATCHES) { return; }
+  if (depth >= MAX_SEARCH_DEPTH) { skipped.deep.push(dirPath); return; }
 
   // If dirPath points to a file, search it directly
   let entries: readonly { name: string; type: 'file' | 'directory'; size: number }[];
@@ -505,9 +561,8 @@ async function grepRecursive(
     entries = await fs.readdir(dirPath);
   } catch {
     // dirPath might be a file — try reading it directly
-    try {
-      await grepFile(fs, dirPath, regex, results);
-    } catch { /* skip unreadable */ }
+    if (depth === 0 && !(await fs.exists(dirPath).catch(() => false))) throw new Error(`there is no file or folder "${dirPath}"`);
+    if (!(await grepFile(fs, dirPath, regex, results))) skipped.unreadable.push(dirPath);
     return;
   }
 
@@ -518,31 +573,34 @@ async function grepRecursive(
 
     if (entry.type === 'directory') {
       if (!isIgnoredDir(entry.name)) {
-        await grepRecursive(fs, entryPath, regex, results, depth + 1);
+        await grepRecursive(fs, entryPath, regex, results, skipped, depth + 1);
       }
     } else {
       // Skip large files and binary-looking files
-      if (entry.size > MAX_GREP_FILE_SIZE) { continue; }
       const dotIdx = entry.name.lastIndexOf('.');
-      if (dotIdx >= 0 && BINARY_EXTS.has(entry.name.slice(dotIdx).toLowerCase())) { continue; }
-      await grepFile(fs, entryPath, regex, results);
+      const ext = dotIdx >= 0 ? entry.name.slice(dotIdx).toLowerCase() : '';
+      if (BINARY_EXTS.has(ext)) { continue; }
+      if (DOCUMENT_EXTS.has(ext)) { skipped.documents++; continue; }
+      if (entry.size > MAX_GREP_FILE_SIZE) { skipped.large.push(entryPath); continue; }
+      if (!(await grepFile(fs, entryPath, regex, results))) skipped.unreadable.push(entryPath);
     }
   }
 }
 
+/** False when the file could not be read. */
 async function grepFile(
   fs: IBuiltInToolFileSystem,
   filePath: string,
   regex: RegExp,
   results: GrepMatch[],
-): Promise<void> {
+): Promise<boolean> {
   // A PDF is searched page by page, so each match carries its page.
   if (/\.pdf$/i.test(filePath) && fs.readPdfPages) {
     let pages: readonly string[] | undefined;
     try {
       pages = await fs.readPdfPages(filePath);
     } catch {
-      return; // Skip unreadable files
+      return false;
     }
     if (pages) {
       for (let p = 0; p < pages.length && results.length < MAX_GREP_MATCHES; p++) {
@@ -554,7 +612,7 @@ async function grepFile(
           results[i].pageText = pages[p];
         }
       }
-      return;
+      return true;
     }
   }
 
@@ -563,10 +621,11 @@ async function grepFile(
     const result = await fs.readFileContent(filePath);
     content = result.content;
   } catch {
-    return; // Skip unreadable files
+    return false;
   }
 
   grepLines(filePath, content.split('\n'), regex, results);
+  return true;
 }
 
 function grepLines(filePath: string, lines: readonly string[], regex: RegExp, results: GrepMatch[]): void {
@@ -586,38 +645,42 @@ function grepLines(filePath: string, lines: readonly string[], regex: RegExp, re
 }
 
 /**
- * Recursively search directories for files matching a pattern.
+ * Collect the files and folders whose name matches, up to the most that are
+ * shown, and count all of them. Throws when the folder asked for is not there.
  */
 async function searchRecursive(
   fs: IBuiltInToolFileSystem,
   dirPath: string,
-  pattern: string,
+  matches: (lowerName: string) => boolean,
   results: string[],
+  skipped: Skipped,
   depth: number,
-): Promise<void> {
-  if (depth >= MAX_SEARCH_DEPTH || results.length >= MAX_SEARCH_RESULTS) { return; }
+): Promise<number> {
+  if (depth >= MAX_SEARCH_DEPTH) { skipped.deep.push(dirPath); return 0; }
 
   let entries: readonly { name: string; type: 'file' | 'directory'; size: number }[];
   try {
     entries = await fs.readdir(dirPath);
   } catch {
-    return; // Skip directories we can't read
+    if (depth === 0) throw new Error(`there is no folder "${dirPath}"`);
+    skipped.unreadable.push(dirPath);
+    return 0;
   }
 
+  let total = 0;
   for (const entry of entries) {
-    if (results.length >= MAX_SEARCH_RESULTS) { break; }
-
     const entryPath = dirPath === '.' ? entry.name : `${dirPath}/${entry.name}`;
 
-    if (entry.name.toLowerCase().includes(pattern)) {
-      const suffix = entry.type === 'directory' ? '/' : '';
-      results.push(entryPath + suffix);
+    if (matches(entry.name.toLowerCase())) {
+      total++;
+      if (results.length < MAX_SEARCH_RESULTS) results.push(entryPath + (entry.type === 'directory' ? '/' : ''));
     }
 
     if (entry.type === 'directory' && !isIgnoredDir(entry.name)) {
-      await searchRecursive(fs, entryPath, pattern, results, depth + 1);
+      total += await searchRecursive(fs, entryPath, matches, results, skipped, depth + 1);
     }
   }
+  return total;
 }
 
 /** Skip common large/irrelevant directories during search. */

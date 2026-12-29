@@ -49,6 +49,7 @@ export const LIVE_WIDGET: WidgetTypeRegistration<LiveWidgetConfig> = {
   description: 'Describe what you want and the AI builds it as a live HTML panel: charts, gauges, diagrams, animations. Runs sandboxed. Add a refresh schedule to keep it current.',
   icon: ICON_SVG,
   category: 'ai',
+  acceptsContent: 'html',
   defaultSize: { colSpan: 6, rowSpan: 5 },
   defaultConfig: DEFAULT_CONFIG,
   configSchema: {
@@ -103,7 +104,7 @@ export const LIVE_WIDGET: WidgetTypeRegistration<LiveWidgetConfig> = {
     // (no prior content) shows a placeholder.
     const prior = (ctx.cachedOutput ?? '').trim();
     if (prior) return prior;
-    return placeholderHtml('Building your widget…', 'The AI is working on it. This panel will fill in when it’s ready.');
+    return buildingHtml();
   },
 
   createWidget(container: HTMLElement, ctx: WidgetContext<LiveWidgetConfig>): WidgetHandle {
@@ -189,6 +190,13 @@ export function normalizeLiveConfig(raw: unknown): LiveWidgetConfig {
 }
 
 /** A small self-contained HTML card, rendered through the same sandbox path. */
+/** What the panel shows until the AI delivers the first time. */
+const BUILDING = 'Building your widget…';
+const buildingHtml = (): string => placeholderHtml(BUILDING, 'The AI is working on it. This panel will fill in when it’s ready.');
+
+/** By its words, not whole: the placeholder also carries the colours of the theme it was made in. */
+export const isStillBuilding = (html: string): boolean => html.includes(`>${BUILDING}</strong>`);
+
 function placeholderHtml(title: string, body: string): string {
   return buildSandboxDocument(
     `<div style="height:100%;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:18px;">

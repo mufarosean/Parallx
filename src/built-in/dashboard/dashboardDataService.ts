@@ -444,6 +444,30 @@ export class DashboardDataService extends Disposable {
     this._onDidChange.fire({ kind: 'widget-updated', widgetId: id });
   }
 
+  /** New content from the AI, over what the widget showed (`before`), which is kept to be put back. */
+  async deliverWidgetOutput(id: string, output: string, before: string | null): Promise<void> {
+    if (before !== null && before !== output) {
+      const res = await this._db.run('UPDATE dashboard_widgets SET previous_output = ? WHERE id = ?', [before, id]);
+      if (res.error) throw new Error(`The earlier content could not be kept, so nothing was changed: ${res.error.message}`);
+    }
+    await this.setWidgetCachedOutput(id, output);
+  }
+
+  /** Swap what a widget shows with what it showed before the last delivery. False when nothing is kept. */
+  async restorePreviousOutput(id: string): Promise<boolean> {
+    const now = Date.now();
+    const res = await this._db.run(
+      `UPDATE dashboard_widgets
+          SET cached_output = previous_output, previous_output = cached_output, cached_at = ?, status = 'ok', error_message = NULL, updated_at = ?
+        WHERE id = ? AND previous_output IS NOT NULL`,
+      [now, now, id],
+    );
+    if (res.error) throw new Error(`restorePreviousOutput failed: ${res.error.message}`);
+    if ((res.changes ?? 0) === 0) return false;
+    this._onDidChange.fire({ kind: 'widget-cache', widgetId: id });
+    return true;
+  }
+
   async setWidgetCachedOutput(id: string, output: string): Promise<void> {
     // Hard limit — truncate larger outputs and prefix a marker.
     const truncated = output.length > DASHBOARD_LIMITS.MAX_CACHED_OUTPUT_BYTES

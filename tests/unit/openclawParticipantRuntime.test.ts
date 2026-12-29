@@ -69,7 +69,7 @@ describe('openclawParticipantRuntime bootstrap accounting', () => {
       totalMaxChars: 500,
     });
 
-    expect(result.sections[0]).toContain('[...truncated, read TOOLS.md for full content...]');
+    expect(result.sections[0]).toContain('[cut by the app: truncated, read TOOLS.md for full content]');
     expect(result.debug.files[0]).toMatchObject({
       name: 'TOOLS.md',
       truncated: true,

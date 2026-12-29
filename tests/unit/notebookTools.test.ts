@@ -312,7 +312,7 @@ describe('notebook_edit_cell', () => {
     doc.cells = [c];
     const t = tools({ files: { 'a.ipynb': serialiseNotebook(doc) } });
 
-    await call(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, source: 'new' });
+    await call(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, cell_begins: 'old', source: 'new' });
     const after = parseNotebook(t.files['a.ipynb']).cells[0];
     expect(after.source).toBe('new');
     expect(after.outputs).toHaveLength(0);
@@ -321,14 +321,14 @@ describe('notebook_edit_cell', () => {
 
   it('deletes a cell', async () => {
     const t = two();
-    await call(t.edit, { path: 'a.ipynb', operation: 'delete', index: 0 });
+    await call(t.edit, { path: 'a.ipynb', operation: 'delete', index: 0, cell_begins: 'first' });
     expect(parseNotebook(t.files['a.ipynb']).cells.map(c => c.source)).toEqual(['second']);
   });
 
   it('never leaves a notebook with zero cells', async () => {
     const t = tools({ files: { 'a.ipynb': nb([['code', 'only']]) } });
-    await call(t.edit, { path: 'a.ipynb', operation: 'delete', index: 0 });
-    expect(parseNotebook(t.files['a.ipynb']).cells).toHaveLength(1);
+    await call(t.edit, { path: 'a.ipynb', operation: 'delete', index: 0, cell_begins: 'only' });
+    expect(parseNotebook(t.files['a.ipynb']).cells.map(c => c.source)).toEqual(['']);
   });
 
   it('rejects an out-of-range index instead of silently doing nothing', async () => {
@@ -683,7 +683,7 @@ describe('read-before-edit', () => {
 
   it('refuses an edit with no prior read in this session', async () => {
     const t = tools({ files: { 'a.ipynb': nb([['code', 'x = 1']]) } });
-    const r = await withSession(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, source: 'y = 2' });
+    const r = await withSession(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, cell_begins: 'x = 1', source: 'y = 2' });
     expect(r.isError).toBe(true);
     expect(r.content).toContain('notebook_read');
   });
@@ -691,7 +691,7 @@ describe('read-before-edit', () => {
   it('allows the edit once the notebook has been read', async () => {
     const t = tools({ files: { 'a.ipynb': nb([['code', 'x = 1']]) } });
     await withSession(t.read, { path: 'a.ipynb' });
-    const r = await withSession(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, source: 'y = 2' });
+    const r = await withSession(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, cell_begins: 'x = 1', source: 'y = 2' });
     expect(r.isError).toBeFalsy();
     expect(parseNotebook(t.files['a.ipynb']).cells[0].source).toBe('y = 2');
   });
@@ -709,10 +709,10 @@ describe('read-before-edit', () => {
     expect(r.isError).toBeFalsy();
   });
 
-  it('a run counts as having read it — it reports every cell back', async () => {
+  it('a run counts as having read it for an edit that names its cell', async () => {
     const t = tools({ files: { 'a.ipynb': nb([['code', 'x = 1']]) } });
     await withSession(t.run, { path: 'a.ipynb' });
-    const r = await withSession(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, source: 'y = 2' });
+    const r = await withSession(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, cell_begins: 'x = 1', source: 'y = 2' });
     expect(r.isError).toBeFalsy();
   });
 });
@@ -759,7 +759,7 @@ describe('single writer: an open notebook is edited through its live document', 
     const { live, state } = makeLive(onDisk);
     const t = tools({ files: { 'a.ipynb': onDisk }, open: { 'a.ipynb': live } });
 
-    await call(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, source: 'edited' });
+    await call(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, cell_begins: 'original', source: 'edited' });
 
     expect(state.doc.cells[0].source, 'the pane\'s document should hold the edit').toBe('edited');
     expect(state.dirtied, 'the input must be marked dirty').toBeGreaterThan(0);
@@ -810,7 +810,7 @@ describe('single writer: an open notebook is edited through its live document', 
 
   it('writes the file normally when the notebook is NOT open', async () => {
     const t = tools({ files: { 'a.ipynb': nb([['code', 'original']]) } });
-    await call(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, source: 'edited' });
+    await call(t.edit, { path: 'a.ipynb', operation: 'replace', index: 0, cell_begins: 'original', source: 'edited' });
     expect(parseNotebook(t.files['a.ipynb']).cells[0].source).toBe('edited');
   });
 

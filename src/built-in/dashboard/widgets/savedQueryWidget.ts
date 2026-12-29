@@ -60,6 +60,7 @@ export const SAVED_QUERY_WIDGET: WidgetTypeRegistration<SavedQueryConfig> = {
   description: 'A standing question over your workspace, kept answered. "Who do I call for plumbing" over home documents; "what expires soon" over policies; "what do my notes say about X".',
   icon: ICON_SVG,
   category: 'ai',
+  acceptsContent: 'markdown',
   renderMode: 'markdown',
   defaultSize: { colSpan: 5, rowSpan: 4 },
   defaultConfig: DEFAULT_CONFIG,

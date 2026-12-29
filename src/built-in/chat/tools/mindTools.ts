@@ -16,6 +16,8 @@ import type {
   ToolPermissionLevel,
 } from '../../../services/chatTypes.js';
 
+import { answering, numberArg, oneOfArg, wordsArg } from './toolArgs.js';
+
 /** Narrow MIND surface the tool needs (satisfied by MindService). */
 export interface IMindWriter {
   remember(kind: 'belief' | 'thread', content: string, confidence: number, provenance: readonly string[]): Promise<boolean>;
@@ -49,13 +51,11 @@ export function createMindRememberTool(mind: IMindWriter): IChatTool {
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'memory',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
-      const content = typeof args['content'] === 'string' ? args['content'].trim() : '';
-      const reason = typeof args['reason'] === 'string' ? args['reason'].trim() : '';
-      const kind = args['kind'] === 'thread' ? 'thread' : 'belief';
-      let confidence = typeof args['confidence'] === 'number' ? args['confidence'] : 0.6;
-      if (!Number.isFinite(confidence)) confidence = 0.6;
-      confidence = Math.max(0, Math.min(1, confidence));
+    handler: answering(async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
+      const content = wordsArg(args, 'content');
+      const reason = wordsArg(args, 'reason');
+      const kind = oneOfArg(args, 'kind', ['belief', 'thread']) ?? 'belief';
+      const confidence = numberArg(args, 'confidence', { min: 0, max: 1 }) ?? 0.6;
 
       if (!content) return { content: '`content` is required.', isError: true };
       if (!reason) return { content: '`reason` (provenance) is required — a belief with no evidence is rejected by MIND governance.', isError: true };
@@ -64,6 +64,6 @@ export function createMindRememberTool(mind: IMindWriter): IChatTool {
       return ok
         ? { content: `Remembered (${kind}, confidence ${confidence.toFixed(2)}): "${content}".` }
         : { content: 'MIND governance rejected the write (empty content or provenance).', isError: true };
-    },
+    }),
   };
 }

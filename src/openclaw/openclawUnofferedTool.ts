@@ -29,6 +29,11 @@ export function refuseUnoffered(toolName: string, args: Readonly<Record<string, 
     content: why ?? `Tool "${toolName}" is not available in this session. Use only the tools offered to you.`,
     isError: true,
   };
-  try { hooks.report?.(sessionId, toolName, args, result); } catch { /* a record never breaks a turn */ }
+  reportRefused(toolName, args, sessionId, result);
   return result;
+}
+
+/** Tell whoever keeps a record of the run about a call that was answered without running. */
+export function reportRefused(toolName: string, args: Readonly<Record<string, unknown>>, sessionId: string, result: IToolResult): void {
+  try { hooks.report?.(sessionId, toolName, args, result); } catch { /* a record never breaks a turn */ }
 }

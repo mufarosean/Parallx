@@ -1,7 +1,8 @@
 // His report (2026-12-29): the AI edits the blocks it means to and clears out
 // the others, then says it has finished. Every test here is one way that happened.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createEditPageTool, createReadPageTool } from '../../src/built-in/canvas/ai/pageTools';
+import { createReadPageTool } from '../../src/built-in/canvas/ai/pageTools';
+import { createEditPageTool } from '../../src/built-in/canvas/ai/editPageTool';
 import { decodeCanvasContent, encodeCanvasContentFromDoc } from '../../src/built-in/canvas/contentSchema';
 import { _resetResourceRegistryForTest } from '../../src/services/toolResourceRegistry';
 
@@ -85,13 +86,13 @@ describe('canvas_edit_page keeps what it was not told to change', () => {
     expect(rows[0].revision).toBe(1);
   });
 
-  it.each(['...and then we slept, all the way home, past the last of the lights on the coast', 'The rest was easy', 'Existing plans changed twice', 'Remaining budget: 40'])('ordinary text is not taken for a stand-in: %s', async (words) => {
+  it.each(['...and then we slept, all the way home, past the last of the lights on the coast', 'The rest was easy', 'Existing plans changed twice', 'Remaining budget: 40', '...and then he left.', 'Other people were here.', 'The rest is history'])('ordinary text is not taken for a stand-in: %s', async (words) => {
     expect((await edit({ markdown: `<!-- block:b -->\n${words}` })).isError).toBeFalsy();
   });
 
-  it('new text lands after the block above it; a block already there is not doubled', async () => {
-    await edit({ markdown: '<!-- block:a -->\nFly on Friday\n\nTaxi at six\n\nHotel is booked' });
-    expect(blocks().map((b) => b.content?.[0]?.text ?? b.type)).toEqual(['Trip', 'Fly on Friday', 'Taxi at six', 'bulletList', 'Hotel is booked', 'Back on Monday']);
+  it('new text lands after the block above it; the next block sent as context is not doubled', async () => {
+    await edit({ markdown: '<!-- block:b -->\nHotel is booked\n\nBack on Monday\n\nTaxi at six' });
+    expect(blocks().map((b) => b.content?.[0]?.text ?? b.type)).toEqual(['Trip', 'Fly on Friday', 'bulletList', 'Hotel is booked', 'Back on Monday', 'Taxi at six']);
     expect(ids().every((i: unknown) => typeof i === 'string')).toBe(true);
   });
 
@@ -156,5 +157,38 @@ describe('canvas_edit_block keeps the rest of the block and of the page', () => 
     await call();
     expect((await call()).content).toContain('Already inserted');
     expect(blocks()).toHaveLength(6);
+  });
+});
+
+describe('a loss that a line count alone would miss', () => {
+  it('a long paragraph cut to one sentence is refused unless it is meant', async () => {
+    const long = Array.from({ length: 12 }, (_, i) => `Sentence number ${i} says something about the trip.`).join(' ');
+    rows[0].content = encodeCanvasContentFromDoc({ type: 'doc', content: [p('a', long), p('b', 'Next')] } as any).storedContent;
+    const short = await edit({ markdown: '<!-- block:a -->\nThe date is May 4.' });
+    expect(short.isError).toBe(true);
+    expect(short.content).toContain('most of its text would be lost');
+    expect((await edit({ markdown: '<!-- block:a -->\nThe date is May 4.', shortenBlockIds: ['a'] })).isError).toBeFalsy();
+  });
+  it('a list sent as one row and loose lines is refused', async () => {
+    const r = await edit({ markdown: '<!-- block:l -->\n- Passport\n\nOne\n\nTwo\n\nThree' });
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('3 lines fewer');
+  });
+});
+
+describe('where unmarked blocks go', () => {
+  const doc = (...content: any[]) => { rows[0].content = encodeCanvasContentFromDoc({ type: 'doc', content } as any).storedContent; };
+  const list = (id: string, ...items: string[]) => ({ type: 'bulletList', attrs: { id }, content: items.map(row) });
+  const lines = () => blocks().map((b) => (b.type === 'bulletList' ? b.content.map((x: any) => x.content[0].content[0].text).join('+') : b.type === 'horizontalRule' ? '---' : b.content?.[0]?.text ?? ''));
+  it('a heading that repeats one above starts a new part; what follows it stays with it', async () => {
+    doc(p('w1', 'Week 1'), p('t1', 'Tasks'), list('l1', 'Run', 'Swim'), p('z', 'Notes'));
+    const r = await edit({ markdown: '<!-- block:l1 -->\n- Run\n- Swim\n\nWeek 2\n\nTasks\n\n- Bike\n- Row' });
+    expect(lines()).toEqual(['Week 1', 'Tasks', 'Run+Swim', 'Week 2', 'Tasks', 'Bike+Row', 'Notes']);
+    expect(r.content).toContain('has this text twice');
+  });
+  it('a divider and a block without an id, sent as context, are not added again', async () => {
+    doc(p('a', 'A'), { type: 'horizontalRule', attrs: { id: 'hr' } }, p(null, 'Mid'), p('b', 'B'));
+    await edit({ markdown: '<!-- block:a -->\nA2\n\n---\n\nMid\n\n<!-- block:b -->\nB2' });
+    expect(lines()).toEqual(['A2', '---', 'Mid', 'B2']);
   });
 });

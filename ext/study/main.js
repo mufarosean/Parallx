@@ -25196,6 +25196,7 @@ function registerPlanChat(context) {
       required: ['action'],
     },
     requiresConfirmation: false,
+    repeatable: (args) => args?.action === 'undo', // each undo takes back one more
     handler: guard(stChatPlanChange, 'Could not open the change'),
   }));
 

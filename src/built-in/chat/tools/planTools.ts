@@ -20,6 +20,7 @@ import type {
   ICancellationToken,
   IToolResult,
 } from '../../../services/chatTypes.js';
+import { answering, flagArg, listArg, textListArg, wordsArg } from './toolArgs.js';
 
 // ── Caps (curation forcing function) ────────────────────────────────────────
 
@@ -71,27 +72,39 @@ function validationError(message: string): IToolResult {
   return { content: message, isError: true };
 }
 
-function parseSteps(raw: unknown): { steps?: IChatSessionPlanStep[]; error?: string } {
-  if (raw === undefined) return { steps: undefined };
-  if (!Array.isArray(raw)) return { error: 'steps must be an array of { text, status } objects' };
-  if (raw.length > PLAN_MAX_STEPS) {
-    return { error: `Too many steps (${raw.length}). The plan is capped at ${PLAN_MAX_STEPS} steps — merge or drop the least important ones. A plan is a mission outline, not a transcript.` };
-  }
+const sameStep = (a: string, b: string): boolean => {
+  const bare = (t: string): string => t.toLowerCase().replace(/[\s.]+$/, '').replace(/\s+/g, ' ');
+  return bare(a) === bare(b);
+};
+
+/** The steps sent, each readable or an error. A step with no status keeps the one it has. */
+function parseSteps(raw: readonly unknown[], existing: readonly IChatSessionPlanStep[]): { steps?: IChatSessionPlanStep[]; error?: string } {
   const steps: IChatSessionPlanStep[] = [];
   for (let i = 0; i < raw.length; i++) {
-    const entry = raw[i] as Record<string, unknown>;
+    const entry = raw[i] as Record<string, unknown> | null;
     const text = typeof entry?.text === 'string' ? entry.text.trim() : '';
-    const status = typeof entry?.status === 'string' ? entry.status : 'pending';
     if (!text) return { error: `steps[${i}].text is required` };
     if (text.length > PLAN_MAX_STEP_CHARS) {
       return { error: `steps[${i}].text is ${text.length} chars (max ${PLAN_MAX_STEP_CHARS}). Shorten it to the essential action.` };
     }
-    if (!VALID_STATUSES.has(status)) {
-      return { error: `steps[${i}].status "${status}" is invalid — use pending, active, or done` };
+    const status = entry?.status ?? existing.find((s) => sameStep(s.text, text))?.status ?? 'pending';
+    if (typeof status !== 'string' || !VALID_STATUSES.has(status)) {
+      return { error: `steps[${i}].status ${JSON.stringify(status)} is invalid — use pending, active, or done` };
     }
     steps.push({ text, status: status as IChatSessionPlanStep['status'] });
   }
   return { steps };
+}
+
+/** The plan's steps with these in them: a step it has takes its new status in place, a new one goes at the end. */
+function mergeSteps(existing: readonly IChatSessionPlanStep[], sent: readonly IChatSessionPlanStep[]): IChatSessionPlanStep[] {
+  const out = [...existing];
+  for (const step of sent) {
+    const at = out.findIndex((s) => sameStep(s.text, step.text));
+    if (at >= 0) out[at] = { ...out[at], status: step.status };
+    else out.push(step);
+  }
+  return out;
 }
 
 // ── Tool ─────────────────────────────────────────────────────────────────────
@@ -104,24 +117,27 @@ export function createPlanUpdateTool(host: IPlanToolHost | undefined): IChatTool
     description: 'Create or update your durable working plan for this session. '
       + 'The plan survives context compaction and session reloads, and is shown back to you every turn — it is your mission anchor for multi-step work. '
       + 'Set `goal` once, keep `steps` short (max 12, statuses: pending/active/done), and keep `note` = what is in flight right now + the immediate next action. '
-      + 'Update statuses AS YOU WORK, not at the end. Omitted fields keep their current value. Pass `clear: true` when the task is fully complete.',
+      + 'Update statuses AS YOU WORK, not at the end. Whatever you leave out keeps its current value: send only the steps that changed, with the text they have in the plan, and new ones. Pass `clear: true` when the task is fully complete.',
     parameters: {
       type: 'object',
       properties: {
         goal: { type: 'string', description: `One-line mission statement (max ${PLAN_MAX_GOAL_CHARS} chars). Required on first call.` },
         steps: {
           type: 'array',
-          description: `Ordered step list (max ${PLAN_MAX_STEPS}). Replaces the existing steps entirely.`,
+          description: `Steps to update or add (a plan holds at most ${PLAN_MAX_STEPS}). A step already in the plan is matched by its text and takes the new status; a new one goes at the end; steps you do not send stay.`,
           items: {
             type: 'object',
-            required: ['text', 'status'],
+            required: ['text'],
             properties: {
               text: { type: 'string', description: `Step description (max ${PLAN_MAX_STEP_CHARS} chars).` },
               status: { type: 'string', enum: ['pending', 'active', 'done'] },
             },
           },
         },
-        note: { type: 'string', description: `Current state + immediate next action (max ${PLAN_MAX_NOTE_CHARS} chars). Empty string clears it.` },
+        remove_steps: { type: 'array', items: { type: 'string' }, description: 'Texts of steps to take out of the plan.' },
+        replace_steps: { type: 'boolean', description: 'true: `steps` is the whole new list, and any step not in it is dropped. For planning again from the start.' },
+        note: { type: 'string', description: `Current state + immediate next action (max ${PLAN_MAX_NOTE_CHARS} chars).` },
+        clear_note: { type: 'boolean', description: 'true removes the note.' },
         clear: { type: 'boolean', description: 'Remove the plan entirely (task complete).' },
       },
     },
@@ -129,7 +145,7 @@ export function createPlanUpdateTool(host: IPlanToolHost | undefined): IChatTool
     permissionLevel: 'always-allowed',
     category: 'plan',
     source: 'built-in',
-    handler: async (
+    handler: answering(async (
       args: Record<string, unknown>,
       _token: ICancellationToken,
       invocation?: IChatToolInvocationCallContext,
@@ -138,14 +154,16 @@ export function createPlanUpdateTool(host: IPlanToolHost | undefined): IChatTool
       const sessionId = invocation?.sessionId;
       if (!sessionId) return validationError('plan_update requires a session context (none provided for this invocation)');
 
-      if (args.clear === true) {
-        host.writePlan(sessionId, undefined);
-        return { content: 'Plan cleared.' };
-      }
-
       const existing = host.readPlan(sessionId);
 
-      const rawGoal = typeof args.goal === 'string' ? args.goal.trim() : undefined;
+      if (flagArg(args, 'clear') === true) {
+        if (!existing) return { content: 'There is no plan to clear.' };
+        host.writePlan(sessionId, undefined);
+        const open = existing.steps.filter((s) => s.status !== 'done');
+        return { content: open.length ? `Plan cleared. ${open.length} of its steps were not done: ${open.map((s) => `"${s.text}"`).join(', ')}.` : 'Plan cleared.' };
+      }
+
+      const rawGoal = wordsArg(args, 'goal');
       if (rawGoal !== undefined && rawGoal.length > PLAN_MAX_GOAL_CHARS) {
         return validationError(`goal is ${rawGoal.length} chars (max ${PLAN_MAX_GOAL_CHARS}).`);
       }
@@ -154,29 +172,37 @@ export function createPlanUpdateTool(host: IPlanToolHost | undefined): IChatTool
         return validationError('goal is required on the first plan_update call — state the mission in one line.');
       }
 
-      const parsed = parseSteps(args.steps);
+      const had = existing?.steps ?? [];
+      const parsed = parseSteps(listArg(args, 'steps') ?? [], had);
       if (parsed.error) return validationError(parsed.error);
-      const steps = parsed.steps ?? existing?.steps ?? [];
-
-      let note = existing?.note;
-      if (typeof args.note === 'string') {
-        const trimmed = args.note.trim();
-        if (trimmed.length > PLAN_MAX_NOTE_CHARS) {
-          return validationError(`note is ${trimmed.length} chars (max ${PLAN_MAX_NOTE_CHARS}). Keep it to current state + next action.`);
-        }
-        note = trimmed.length > 0 ? trimmed : undefined;
+      const removing = textListArg(args, 'remove_steps') ?? [];
+      const unknown = removing.filter((t) => !had.some((s) => sameStep(s.text, t)));
+      if (unknown.length > 0) return validationError(`The plan has no step ${unknown.map((t) => `"${t}"`).join(', ')}. Nothing was changed. Its steps: ${had.map((s) => `"${s.text}"`).join(', ') || 'none'}.`);
+      const replacing = flagArg(args, 'replace_steps') === true;
+      if (replacing && args.steps === undefined) return validationError('replace_steps needs `steps`: the whole new list. Nothing was changed.');
+      const steps = (replacing ? parsed.steps! : mergeSteps(had, parsed.steps!)).filter((s) => !removing.some((t) => sameStep(s.text, t)));
+      if (steps.length > PLAN_MAX_STEPS) {
+        return validationError(`Too many steps (${steps.length}). The plan is capped at ${PLAN_MAX_STEPS} steps — merge or drop the least important ones (\`remove_steps\`), or send the whole new list with replace_steps: true. Nothing was changed.`);
       }
 
+      const sentNote = wordsArg(args, 'note');
+      if (sentNote !== undefined && sentNote.length > PLAN_MAX_NOTE_CHARS) {
+        return validationError(`note is ${sentNote.length} chars (max ${PLAN_MAX_NOTE_CHARS}). Keep it to current state + next action.`);
+      }
+      const note = flagArg(args, 'clear_note') === true ? undefined : sentNote ?? existing?.note;
+
+      const dropped = had.filter((s) => s.status !== 'done' && !steps.some((n) => sameStep(n.text, s.text)));
+      const droppedLine = dropped.length ? `\n\nTaken out of the plan, not done: ${dropped.map((s) => `"${s.text}"`).join(', ')}.` : '';
       const plan: IChatSessionPlan = { goal, steps, note, updatedAt: Date.now() };
       // Every step done is the plan finished: it closes, so no plan is left behind open.
       if (steps.length > 0 && steps.every((s) => s.status === 'done')) {
         host.writePlan(sessionId, undefined);
-        return { content: 'Every step is done, so the plan is closed.' };
+        return { content: `Every step is done, so the plan is closed.${droppedLine}` };
       }
       host.writePlan(sessionId, plan);
 
       // Echo the stored plan verbatim — verification material for the model.
-      return { content: `Plan updated.\n\n${formatSessionPlan(plan)}` };
-    },
+      return { content: `Plan updated.\n\n${formatSessionPlan(plan)}${droppedLine}` };
+    }),
   };
 }

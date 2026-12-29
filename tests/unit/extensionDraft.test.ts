@@ -145,10 +145,15 @@ describe('the review: nothing is installed until the person presses Install', ()
     await s.commands.get(EXTENSION_DRAFT_COMMAND)!(s.opened[0].instanceId, 'decline');
     expect(s.api.tools.installFromDraft).not.toHaveBeenCalled();
     await s.tool().handler(good() as unknown as Record<string, unknown>);
-    await s.commands.get(EXTENSION_DRAFT_COMMAND)!(s.opened[1].instanceId, 'install');
     await s.tool().handler(good() as unknown as Record<string, unknown>);
+    await s.commands.get(EXTENSION_DRAFT_COMMAND)!(s.opened[1].instanceId, 'install');
     await s.commands.get(EXTENSION_DRAFT_COMMAND)!(s.opened[2].instanceId, 'install');
     expect(s.api.tools.installFromDraft).toHaveBeenCalledOnce();
+    // Proposed again once installed: the assistant is told, and no review it could not finish is opened.
+    const again: { content: string; isError?: boolean } = await s.tool().handler(good() as unknown as Record<string, unknown>);
+    expect(again.isError).toBe(true);
+    expect(again.content).toMatch(/already installed/);
+    expect(s.opened).toHaveLength(3);
   });
 });
 

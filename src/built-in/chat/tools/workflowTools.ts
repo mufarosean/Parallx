@@ -17,6 +17,7 @@ import type {
   ICancellationToken,
   ToolPermissionLevel,
 } from '../../../services/chatTypes.js';
+import { answering, flagArg, numberArg, objectArg, oneOfArg } from './toolArgs.js';
 import type { WorkflowDoc } from '../../../services/workflows/workflowTypes.js';
 import { startOfAppDay } from '../../../services/localTime.js';
 import { validateWorkflow } from '../../../services/workflows/workflowGraph.js';
@@ -57,8 +58,10 @@ function str(v: unknown): string {
 
 /** Build the trigger node from the model's `trigger` argument, or explain what is wrong with it. */
 function buildTrigger(raw: unknown): { node: SuggestedNode; summary: string } | { error: string } {
-  const t = (raw && typeof raw === 'object' ? raw : { kind: 'manual' }) as Record<string, unknown>;
-  const kind = str(t['kind']) || 'manual';
+  const t = objectArg({ trigger: raw }, 'trigger', ['kind', 'time', 'day', 'every', 'actor', 'verb', 'source']) ?? {};
+  const named = oneOfArg(t, 'kind', ['manual', 'daily', 'weekly', 'interval', 'event']);
+  if (!named && Object.keys(t).length > 0) return { error: '`trigger.kind` is required with the rest of `trigger`: one of manual, daily, weekly, interval, event.' };
+  const kind = named ?? 'manual';
   switch (kind) {
     case 'manual':
       return { node: { id: 't', label: 'Run Manually', kind: 'trigger.manual', x: 40, y: 80 }, summary: 'from a button in the Workflows panel' };
@@ -69,9 +72,9 @@ function buildTrigger(raw: unknown): { node: SuggestedNode; summary: string } | 
     }
     case 'weekly': {
       const time = str(t['time']);
-      const day = typeof t['day'] === 'number' ? Math.round(t['day']) : NaN;
+      const day = numberArg(t, 'day') ?? NaN;
       if (!parseTimeOfDay(time)) return { error: '`trigger.time` must be "HH:MM" (24-hour) for a weekly trigger.' };
-      if (!(day >= 0 && day <= 6)) return { error: '`trigger.day` must be 0 (Sunday) to 6 (Saturday) for a weekly trigger.' };
+      if (!Number.isInteger(day) || day < 0 || day > 6) return { error: '`trigger.day` must be 0 (Sunday) to 6 (Saturday) for a weekly trigger.' };
       const label = WEEKDAY_LABELS[day] ?? String(day);
       return { node: { id: 't', label: `Weekly On ${label} At ${time}`, kind: 'trigger.schedule', spec: { kind: 'weekly', day, time }, x: 40, y: 80 }, summary: `every ${label} at ${time}` };
     }
@@ -141,11 +144,12 @@ export function createWorkflowSuggestTool(
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'cron',
-    async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
+    handler: answering(async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
       const rawKey = str(args['key']);
       const name = str(args['name']);
       const why = str(args['why']);
       const mission = str(args['mission']);
+      const attention = flagArg(args, 'attention') === true;
       if (!rawKey) return { content: '`key` is required: a short stable id for the idea.', isError: true };
       if (!name) return { content: '`name` is required.', isError: true };
       if (!why) return { content: '`why` is required: one sentence the user will read about what you noticed.', isError: true };
@@ -175,7 +179,7 @@ export function createWorkflowSuggestTool(
       const doc: Omit<WorkflowDoc, 'id' | 'createdAt' | 'updatedAt'> = {
         name,
         description: why,
-        class: args['attention'] === true ? 'attention' : 'quiet',
+        class: attention ? 'attention' : 'quiet',
         enabled: false,
         source: 'suggested',
         suggestedFrom: key,
@@ -198,6 +202,6 @@ export function createWorkflowSuggestTool(
       } catch (err) {
         return { content: `Could not file the suggestion: ${err instanceof Error ? err.message : String(err)}`, isError: true };
       }
-    },
+    }),
   };
 }

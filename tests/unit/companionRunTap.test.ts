@@ -186,5 +186,39 @@ describe('what a call changes, noted so it can be taken back', () => {
     await tap.toolDidRun('b', 'add_row', { content: 'ok' });
     expect(steps).toEqual(['begin cap-1', 'end cap-1', 'begin cap-2', 'end cap-2']);
   });
-});
 
+  it('of a cancelled tool that is still working never goes under the next call, nor the next call\'s under it', async () => {
+    const steps: string[] = [];
+    const results: IRecordDraft[] = [];
+    let open: string | undefined;
+    let n = 0;
+    const tap = new CompanionRunTap({
+      append: async (draft: IRecordDraft) => { if (draft.kind === 'result') results.push(draft); return { id: 1, ts: 1, ...draft } as IRecordEntry; },
+      rewrite: async () => undefined,
+      onChatProgress: () => undefined,
+      beginCapture: async () => { if (open) return undefined; open = `cap-${++n}`; steps.push(`begin ${open}`); return open; },
+      endCapture: async (id) => { if (open === id) open = undefined; steps.push(`end ${id}`); return 1; },
+    });
+    const call = async (name: string, stillWorking?: Promise<unknown>) => {
+      await tap.toolWillRun('s', name, {});
+      await tap.toolStarts('s');
+      return () => tap.toolDidRun('s', name, { content: name }, stillWorking);
+    };
+    tap.begin('s', { origin: 'companion', attemptId: 'a1' }, { quiet: true });
+    let end = (): void => {};
+    await (await call('slow', new Promise<void>((r) => { end = r; })))();
+    expect(steps).toEqual(['begin cap-1']);
+    const second = await call('add_row');
+    end();
+    await Promise.resolve();
+    await second();
+    expect(steps).toEqual(['begin cap-1', 'end cap-1', 'begin cap-2', 'end cap-2']);
+    expect(results.map((r) => [r.actor, r.data?.capture])).toEqual([['slow', 'cap-1'], ['add_row', 'cap-2']]);
+
+    // With no call after it, it is noted until the tool really ends.
+    await (await call('late', new Promise<void>((r) => { end = r; })))();
+    expect(steps.at(-1)).toBe('begin cap-3');
+    end();
+    await vi.waitFor(() => expect(steps.at(-1)).toBe('end cap-3'));
+  });
+});

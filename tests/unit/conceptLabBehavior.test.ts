@@ -520,6 +520,24 @@ describe('concept lab pane', () => {
     expect(paneHost!.querySelector('.cl-preset-chip.cl-active')?.textContent).toContain('Example 1');
   });
 
+  it('conceptLab_open says the values it set, and refuses one it cannot show instead of passing over it', async () => {
+    const tool = chatTools.get('conceptLab_open');
+    const slider = () => paneHost!.querySelector('.cl-slider-input[aria-label="Reported Losses"]') as HTMLInputElement;
+    const res = await tool.handler({ moduleId: 'brosius-line', preset: 'table1', params: { x: '30000' } });
+    expect(res.isError).toBeFalsy();
+    expect(res.content).toContain('with x = 30000');
+    expect(slider().value).toBe('30000');
+    // The same module again, already on screen: the example there holds x up to 60000.
+    expect((await tool.handler({ moduleId: 'brosius-line', params: { x: 20000 } })).content).toContain('with x = 20000');
+    expect(slider().value).toBe('20000');
+    expect(await tool.handler({ moduleId: 'brosius-line', params: { losses: 5 } })).toMatchObject({ isError: true, content: expect.stringContaining('no parameter "losses"') });
+    expect(await tool.handler({ moduleId: 'brosius-line', preset: 'tort', params: { x: 500 } })).toMatchObject({ isError: true, content: expect.stringContaining('from 0 to 20') });
+    // In range for another example, not for the one on screen.
+    await tool.handler({ moduleId: 'brosius-line', preset: 'tort' });
+    expect(await tool.handler({ moduleId: 'brosius-line', params: { x: 500 } })).toMatchObject({ isError: true, content: expect.stringContaining('x goes from 0 to 20 in the example on screen') });
+    await tool.handler({ moduleId: 'brosius-line', preset: 'table1' });
+  });
+
   it('returning to an explored module preserves the user’s state', async () => {
     await toAllModules();
     await settle();

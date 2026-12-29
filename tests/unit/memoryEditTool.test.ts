@@ -543,7 +543,8 @@ describe('memory_write tool (M81 Phase 2)', () => {
         noopToken,
       );
       expect(result.isError).toBeFalsy();
-      expect(result.content).toBe('Replaced lessons/foo-bar.md.');
+      expect(result.content).toContain('Replaced lessons/foo-bar.md.');
+      expect(result.content).toContain('- old body'); // what is no longer there
       const updated = memory.files.get('.parallx/memory/lessons/foo-bar.md')!;
       expect(updated).toContain('new body');
       expect(updated).not.toContain('old body');

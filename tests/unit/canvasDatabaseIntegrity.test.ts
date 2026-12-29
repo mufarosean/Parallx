@@ -69,8 +69,8 @@ describe('the AI property tool writes through the database service, in the colum
     const d = await dbs.createDatabase({ title: 'Projects' });
     const row = await dbs.addRow(d.id, 'My Page');
     const tool = createSetPagePropertyTool(env.toolDb as never, dbs);
-    const set = (propertyName: string, value: unknown) =>
-      tool.handler({ pageId: row.pageId, propertyName, value }, { isCancellationRequested: false } as never);
+    const set = (propertyName: string, value: unknown, more: Record<string, unknown> = {}) =>
+      tool.handler({ pageId: row.pageId, propertyName, value, ...more }, { isCancellationRequested: false } as never);
     const props = () => dbs.listProperties(d.id);
     const cell = async (name: string) => {
       const prop = (await props()).find((p) => p.name === name)!;
@@ -90,13 +90,18 @@ describe('the AI property tool writes through the database service, in the colum
     expect((status.config['options'] as { value: string }[]).map((o) => o.value)).toContain('Blocked');
   });
 
-  it('creates a missing column with the type the value implies', async () => {
+  it('creates a missing column with the type the value implies, only when asked to', async () => {
     const { set, props, cell } = await setup();
-    await set('priority', 5);
-    await set('done', true);
-    await set('labels', ['a', 'b']);
-    await set('tags', '["Journal","Daily"]'); // a stringified array (small models) is the array
-    await set('note', '[not json');
+    const misspelt = await set('Stauts', 'Done');
+    expect(misspelt.isError).toBe(true);
+    expect(misspelt.content).toContain('Status (select)');
+    expect((await props()).map((p) => p.name)).toEqual(['Status']);
+    const make = (name: string, value: unknown) => set(name, value, { createColumn: true });
+    expect((await make('priority', 5)).content).toContain('A new number column "priority" was added');
+    await make('done', true);
+    await make('labels', ['a', 'b']);
+    await make('tags', '["Journal","Daily"]'); // a stringified array (small models) is the array
+    await make('note', '[not json');
     const byName = Object.fromEntries((await props()).map((p) => [p.name, p.type]));
     expect(byName).toMatchObject({ priority: 'number', done: 'checkbox', labels: 'tags', tags: 'tags', note: 'text' });
     expect(await cell('tags')).toEqual(['Journal', 'Daily']);

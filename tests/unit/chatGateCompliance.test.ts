@@ -94,7 +94,7 @@ const FOLDER_RULES: Record<string, string[]> = {
   'rendering/miniAppData.ts':      [],  // the one database a mini-app on a page is given, and Choose Database…
   'rendering/miniAppMedia.ts':     [],  // the one folder of his files a mini-app on a page is given, and Choose Folder…
   'rendering/miniAppPython.ts':    [],  // a mini-app's own Python, run on his machine once he allows it (Allow Python…)
-  'rendering/miniAppEditTools.ts': ['rendering/'],  // the AI changes a mini-app where it is on a page (mini_app_list, _read, _update)
+  'rendering/miniAppEditTools.ts': ['rendering/', 'tools/toolArgs', 'tools/contentLoss'],  // the AI changes a mini-app where it is on a page (mini_app_list, _read, _update)
   'rendering/miniAppView.ts':      ['rendering/'],  // a mini-app as a view of a database
   'rendering/miniAppLibrary.ts':   ['rendering/'],  // one mini-app on many pages: the Mini-Apps database, Save To Library / Use Library App… / Use Own Copy
   'rendering/miniApps.ts':          [],  // a mini-app's tab, dashboard widget, Open In Tab / Pin To Dashboard
@@ -103,31 +103,34 @@ const FOLDER_RULES: Record<string, string[]> = {
 
   // ── tools/ — built-in tool implementations ──────────────────────────────
   'tools/builtInTools.ts':  ['tools/'],
+  'tools/toolArgs.ts':      [],                // reads a tool's arguments; what it cannot read is an error
+  'tools/contentLoss.ts':   [],                // what a rewrite would lose, before it is written
+  'tools/notebookCells.ts': ['tools/toolArgs', 'tools/contentLoss'],
   'tools/fileTools.ts':     ['tools/'],         // sourceReading: live text as labelled blocks
   'tools/sourceReading.ts': [],
   'tools/memoryCheckpoints.ts': [],   // memory_write leaves /rewind checkpoints
-  'tools/skillDraftTool.ts': [],  // the AI drafts a skill into .parallx/skills/_drafts for review
-  'tools/memoryTools.ts':   [],
-  'tools/mindTools.ts':     [],                // living-system — mind_remember (the agent curates its own MIND)
+  'tools/skillDraftTool.ts': ['tools/toolArgs', 'tools/writeTools'],  // the AI drafts a skill into .parallx/skills/_drafts for review
+  'tools/memoryTools.ts':   ['tools/toolArgs', 'tools/contentLoss'],
+  'tools/mindTools.ts':     ['tools/toolArgs'],                // living-system — mind_remember (the agent curates its own MIND)
   'tools/pageTools.ts':     ['tools/'],
-  'tools/planTools.ts':     [],                // M85 — plan_update (the planning organ)
-  'tools/terminalTools.ts': [],
-  'tools/transcriptTools.ts': [],
-  'tools/writeTools.ts':    [],
-  'tools/surfaceTools.ts':  [],                // M58 W6 — surface_send / surface_list
-  'tools/cronTools.ts':     [],                // M58 W4 — 8 cron_* scheduler actions
-  'tools/subagentTools.ts': [],                // M58 W5 — sessions_spawn
-  'tools/autonomyLogTool.ts': [],              // M58-real post-ship UX reshape — autonomy_log
-  'tools/activityLogTool.ts': [],              // activity journal — the read-only activity_log tool
-  'tools/heartbeatWatchTool.ts': [],           // M87 S2 — heartbeat_watch (standing watches in HEARTBEAT.md)
-  'tools/workflowTools.ts': [],                // workflows S2 — workflow_suggest (a disabled draft for the Workflows panel)
+  'tools/planTools.ts':     ['tools/toolArgs'],                // M85 — plan_update (the planning organ)
+  'tools/terminalTools.ts': ['tools/toolArgs'],
+  'tools/transcriptTools.ts': ['tools/toolArgs'],
+  'tools/writeTools.ts':    ['tools/toolArgs', 'tools/contentLoss'],
+  'tools/surfaceTools.ts':  ['tools/toolArgs'],                // M58 W6 — surface_send / surface_list
+  'tools/cronTools.ts':     ['tools/toolArgs'],                // M58 W4 — 8 cron_* scheduler actions
+  'tools/subagentTools.ts': ['tools/toolArgs'],                // M58 W5 — sessions_spawn
+  'tools/autonomyLogTool.ts': ['tools/toolArgs'],              // M58-real post-ship UX reshape — autonomy_log
+  'tools/activityLogTool.ts': ['tools/toolArgs'],              // activity journal — the read-only activity_log tool
+  'tools/heartbeatWatchTool.ts': ['tools/toolArgs', 'tools/writeTools'],           // M87 S2 — heartbeat_watch (standing watches in HEARTBEAT.md)
+  'tools/workflowTools.ts': ['tools/toolArgs'],                // workflows S2 — workflow_suggest (a disabled draft for the Workflows panel)
   'tools/blockApi.ts':      [],                // M60 Phase δ — pure helpers for property query + block walking
   'tools/blockTools.ts':    ['tools/'],        // M60 Phase δ — query_pages_by_property + read/edit/insert/link block
   'tools/parallxLinkTool.ts': [],              // M66 §4a — link_create URI minter
   'tools/notebookTools.ts': ['tools/'],        // notebook_create/read/edit_cell/run — reuses writeTools' path sanitiser
   'tools/appCommandTools.ts': [],              // M70 — app__find_commands + app__run_command
-  'tools/appDescribeTool.ts': [],              // Phase C — app__describe (the introspection join, read-only)
-  'tools/pythonTools.ts':   [],                // M94 — python_run_script / install / list packages
+  'tools/appDescribeTool.ts': ['tools/toolArgs'],              // Phase C — app__describe (the introspection join, read-only)
+  'tools/pythonTools.ts':   ['tools/toolArgs'],                // M94 — python_run_script / install / list packages
   'surfaces/chatSurface.ts': [],                // M58 W6 — ChatSurfacePlugin (trace logger)
 
   // ── widgets/ — chat widget components ───────────────────────────────────

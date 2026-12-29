@@ -12,8 +12,19 @@ import type {
   IChatTool,
   ICancellationToken,
   IToolResult,
+  ToolCategory,
+  ToolPermissionLevel,
 } from '../../services/chatTypes.js';
+import { repeatableOf, type IRepeatableTool } from '../../services/toolWrites.js';
 import { createBridgeParticipantRuntime } from '../../built-in/chat/utilities/chatBridgeParticipantRuntime.js';
+
+const LEVELS: readonly ToolPermissionLevel[] = ['always-allowed', 'requires-approval', 'never-allowed'];
+
+/** The level a tool asks for, kept only when it is stricter than its `requiresConfirmation` already means. */
+function stricterLevel(tool: { readonly requiresConfirmation: boolean; readonly permissionLevel?: ToolPermissionLevel }): { permissionLevel?: ToolPermissionLevel } {
+  const asked = LEVELS.indexOf(tool.permissionLevel as ToolPermissionLevel);
+  return asked > (tool.requiresConfirmation ? 1 : 0) ? { permissionLevel: LEVELS[asked] } : {};
+}
 
 /**
  * Bridge for the `parallx.chat` API namespace.
@@ -103,6 +114,14 @@ export class ChatBridge {
       parameters: Record<string, unknown>;
       handler: (args: Record<string, unknown>, token: ICancellationToken) => Promise<IToolResult>;
       requiresConfirmation: boolean;
+      /** Whether the same call right after itself means one more (undo, step on). Left out, a repeat is not run. */
+      repeatable?: IRepeatableTool['repeatable'];
+      /** Asks for more care than `requiresConfirmation` says; one that asks for less is ignored. */
+      permissionLevel?: ToolPermissionLevel;
+      /** One short line for the list of tools the model can load. */
+      displaySummary?: string;
+      /** The feature area its tool is grouped under. */
+      category?: ToolCategory;
       /** The tool reaches the internet (a sealed workspace hides it). */
       reachesNetwork?: boolean;
       /** What it returns comes from outside and may carry instructions (taints the turn). */
@@ -125,6 +144,10 @@ export class ChatBridge {
       parameters: tool.parameters,
       handler: tool.handler,
       requiresConfirmation: tool.requiresConfirmation,
+      ...stricterLevel(tool),
+      ...repeatableOf(tool),
+      ...(typeof tool.displaySummary === 'string' ? { displaySummary: tool.displaySummary } : {}),
+      ...(typeof tool.category === 'string' ? { category: tool.category } : {}),
       source: 'bridge',
       ownerToolId: this._toolId,
       reachesNetwork: tool.reachesNetwork === true,

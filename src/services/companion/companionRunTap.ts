@@ -39,6 +39,8 @@ interface Bound {
   readonly runId?: string;
   /** The capture open for the tool call under way, when its changes are being noted. */
   capture?: string;
+  /** Ends the record of a cancelled call whose tool is still working. */
+  endLate?: () => Promise<void>;
   /** How long the conversation was at the run's latest model call. */
   callLength: number;
   recheck?: ReturnType<typeof setTimeout>;
@@ -106,6 +108,7 @@ export class CompanionRunTap {
         if (bound.recheck) clearTimeout(bound.recheck);
         // A call still under way when the run stops being followed: its capture is closed, never left noting.
         if (bound.capture) { const open = bound.capture; bound.capture = undefined; void this._host.endCapture?.(open)?.catch(() => undefined); }
+        void bound.endLate?.().catch(() => undefined);
         this._bound.delete(sessionId);
         this._host.onRunsChanged?.();
       },
@@ -151,6 +154,8 @@ export class CompanionRunTap {
   async toolWillRun(sessionId: string | undefined, tool: string, args: Readonly<Record<string, unknown>>, intent?: string): Promise<void> {
     const bound = sessionId ? this._bound.get(sessionId) : undefined;
     if (!bound) return;
+    // One call is noted at a time: a cancelled one still working ends here, so nothing of this call is put under it.
+    await bound.endLate?.();
     this.onModelCallEnd(sessionId!);
     const kept = keepArgs(args);
     const data = { tool, args: kept, ...this._of(bound) };
@@ -202,13 +207,29 @@ export class CompanionRunTap {
     });
   }
 
-  /** After a tool ran, or was stopped before it could: what came back. */
-  async toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }): Promise<void> {
+  /**
+   * After a tool ran, or was stopped before it could: what came back. With
+   * `stillWorking`, the turn went on without a cancelled tool: what it changes
+   * is noted until it ends, or until the next call of the run begins.
+   */
+  async toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }, stillWorking?: Promise<unknown>): Promise<void> {
     const bound = sessionId ? this._bound.get(sessionId) : undefined;
     if (!bound) return;
-    // What the call changed, so it can be taken back later.
+    // The capture belongs to this call from here on, whenever it ends.
     const capture = bound.capture;
     bound.capture = undefined;
+    if (!stillWorking) { await this._ended(bound, tool, result, capture); return; }
+    let ending: Promise<void> | undefined;
+    const end = (): Promise<void> => {
+      if (bound.endLate === end) bound.endLate = undefined;
+      return ending ??= this._ended(bound, tool, result, capture);
+    };
+    bound.endLate = end;
+    void stillWorking.then(end, end).catch(() => { /* the record never breaks a turn */ });
+  }
+
+  /** What a call changed, so it can be taken back later, and what it answered. */
+  private async _ended(bound: Bound, tool: string, result: { content: string; isError?: boolean }, capture: string | undefined): Promise<void> {
     let changes = 0;
     if (capture) { try { changes = (await this._host.endCapture?.(capture)) ?? 0; } catch { changes = 0; } }
     await this._host.append({

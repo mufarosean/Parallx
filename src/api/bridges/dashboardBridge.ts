@@ -182,6 +182,12 @@ export interface WidgetTypeRegistration<TConfig = Record<string, unknown>> {
   readonly defaultConfig: TConfig;
   readonly configSchema?: WidgetConfigSchema;
   readonly defaultRefreshPolicy?: WidgetRefreshPolicy;
+  /**
+   * The content `dashboard_render_widget` may put in place of all this widget
+   * shows. Without it the AI cannot write to the widget: what it delivers goes
+   * where the widget keeps its own state.
+   */
+  readonly acceptsContent?: 'markdown' | 'html';
   /** Default chrome preset. User config may override per instance later. */
   readonly chromeStyle?: WidgetChromeStyle;
 

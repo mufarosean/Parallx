@@ -2042,6 +2042,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     context.subscriptions.push(languageModelToolsService.registerTool(createHeartbeatWatchTool({
       readFile: (p) => dataService.readFileRelative(p),
       writeFile: (p, c) => dataService.writeFileRelative(p, c),
+      exists: (p) => dataService.existsRelative(p),
     })));
 
     // Phase C (SYSTEM_INTEGRITY.md) — `app__describe`: the system diagnosing

@@ -65,7 +65,7 @@ export function fileLinkUri(path: string, anchor: { page?: number; line?: number
 
 export type LiveDoc =
   | { readonly kind: 'page'; readonly path: string; readonly pages: readonly string[] }
-  | { readonly kind: 'line'; readonly path: string; readonly lines: readonly string[] }
+  | { readonly kind: 'line'; readonly path: string; readonly lines: readonly string[]; /** The file as it is stored, line ends included. */ readonly raw: string }
   | { readonly kind: 'text'; readonly path: string; readonly text: string };
 
 /** One block of a file: what it says and where it is. */
@@ -89,7 +89,7 @@ export async function loadLiveDoc(fs: IBuiltInToolFileSystem, path: string): Pro
   }
   const result = await fs.readFileContent(path);
   if (result.type === 'rich-document') return { kind: 'text', path, text: result.content ?? '' };
-  return { kind: 'line', path, lines: result.content.split('\n').map((l) => l.replace(/\r$/, '')) };
+  return { kind: 'line', path, lines: result.content.split('\n').map((l) => l.replace(/\r$/, '')), raw: result.content };
 }
 
 /** The first words of a passage, long enough to find it again (a link's quote). */

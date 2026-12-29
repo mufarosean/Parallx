@@ -31,6 +31,7 @@
 
 import { clDeclare, clKeyBars, clSlug, setSceneUi, svgEl } from './dom.js';
 import { clNoteProgress, clProgress, clStanding, clStandingText, setProgressStore } from './progress.js';
+import { readToolParams } from './tool-params.js';
 import { HOME_TITLE, bindModuleLink, conceptLabPlacesActivate, onConceptLabMove, openConceptLab } from './places.js';
 
 /** Deterministic RNG — simulations must replay identically for tests. */
@@ -10368,17 +10369,16 @@ function renderModuleView(root, mod, place) {
     _pendingConfig = null;
     const preset = cfg.preset ? mod.presets.find((p) => p.id === cfg.preset) : null;
     if (preset) applyPreset(preset, false);
-    if (cfg.params) {
-      for (const [key, raw] of Object.entries(cfg.params)) {
-        const r = st.ranges[key];
-        const s = sliders.get(key);
-        if (!r || !s || typeof raw !== 'number' || !Number.isFinite(raw)) continue;
-        const val = Math.max(r.min, Math.min(r.max, raw));
-        st.values[key] = val;
-        s.set(val);
-      }
-      updateAll();
+    // The example on screen sets how far each slider goes; a value past that
+    // is not shown, and the answer says so.
+    const outside = Object.entries(cfg.params ?? {}).filter(([key, v]) => v < st.ranges[key].min || v > st.ranges[key].max);
+    for (const [key, val] of Object.entries(cfg.params ?? {})) {
+      if (outside.some(([k]) => k === key)) continue;
+      st.values[key] = val;
+      sliders.get(key).set(val);
     }
+    if (cfg.params) updateAll();
+    cfg.shown({ outside: outside.map(([key]) => ({ key, ...st.ranges[key] })) });
   }
 
   return () => {
@@ -10483,13 +10483,20 @@ export async function activate(api, context) {
         if (args.preset && !preset) {
           return { content: `Unknown preset "${args.preset}" for ${mod.id}. Available: ` + mod.presets.map((p) => p.id).join(', '), isError: true };
         }
-        _pendingConfig = {
-          moduleId: mod.id,
-          preset: preset ? preset.id : null,
-          params: args.params && typeof args.params === 'object' ? args.params : null,
-        };
-        await openConceptLab(mod.id);
-        return { content: `Opened "${mod.title}"${preset ? ` at the "${preset.label}" example` : ''}. The user is looking at it now.` };
+        const { values, problem } = readToolParams(mod, preset, args.params);
+        if (problem) return { content: `${problem} Nothing was opened.`, isError: true };
+        // What the module's own page did with it, once it has drawn.
+        const drawn = new Promise((done) => { _pendingConfig = { moduleId: mod.id, preset: preset ? preset.id : null, params: values, shown: done }; });
+        const opened = await openConceptLab(mod.id);
+        let timer;
+        const result = opened && await Promise.race([drawn, new Promise((done) => { timer = setTimeout(done, 5000); })]);
+        clearTimeout(timer);
+        if (!result) { _pendingConfig = null; return { content: 'Concept Lab could not show the module.', isError: true }; }
+        const set = Object.entries(values || {}).filter(([k]) => !result.outside.some((o) => o.key === k)).map(([k, v]) => `${k} = ${v}`).join(', ');
+        if (result.outside.length) {
+          return { content: `Opened "${mod.title}"${set ? ` with ${set}` : ''}, but not set: ${result.outside.map((o) => `${o.key} goes from ${o.min} to ${o.max} in the example on screen`).join('; ')}. Send a value in range, or a preset whose range holds it.`, isError: true };
+        }
+        return { content: `Opened "${mod.title}"${preset ? ` at the "${preset.label}" example` : ''}${set ? ` with ${set}` : ''}. The user is looking at it now.` };
       },
     }));
   }

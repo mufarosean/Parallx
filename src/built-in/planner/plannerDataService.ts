@@ -117,7 +117,7 @@ function rowToOverride(row: Record<string, unknown>): EventOverride {
 
 /** Merge a modified override onto its base occurrence → the shown instance.
  *  id stays keyed by the ORIGINAL slot so it remains stable + re-editable. */
-function applyOverrideToInstance(base: PlannerEvent, originalStart: number, ov: EventOverride): PlannerEvent {
+export function applyOverrideToInstance(base: PlannerEvent, originalStart: number, ov: EventOverride): PlannerEvent {
   const dur = Math.max(0, base.endAt - base.startAt);
   const startAt = ov.startAt ?? originalStart;
   const endAt = ov.endAt ?? startAt + dur;
@@ -158,14 +158,14 @@ export function generateId(prefix: string): string {
 
 /** Expanded recurring instances carry an id of `${baseId}::${startMs}`; edits
  *  and deletes resolve to the base series row. */
-function baseEventId(id: string): string {
+export function baseEventId(id: string): string {
   const i = id.indexOf('::');
   return i >= 0 ? id.slice(0, i) : id;
 }
 
 /** The ORIGINAL occurrence slot (ms) encoded in an instance id, or null if the
  *  id is a plain base-event id (not an expanded occurrence). */
-function instanceOriginalStart(id: string): number | null {
+export function instanceOriginalStart(id: string): number | null {
   const i = id.indexOf('::');
   if (i < 0) return null;
   const n = parseInt(id.slice(i + 2), 10);
@@ -231,7 +231,7 @@ export class PlannerDataService extends Disposable {
       params.push(query.dueFrom);
     }
     if (typeof query.dueTo === 'number') {
-      where.push(`due_at <= ?`);
+      where.push(query.includeUndated ? `(due_at IS NULL OR due_at <= ?)` : `due_at <= ?`);
       params.push(query.dueTo);
     }
     if (query.tags && query.tags.length > 0) {

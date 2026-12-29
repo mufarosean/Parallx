@@ -4,6 +4,7 @@
 // shape normalized to the string contract.
 
 import type { IToolResult } from '../services/chatTypes.js';
+import { cutNote } from '../services/cutMark.js';
 
 /**
  * Hard ceiling on characters per tool result before truncation.
@@ -43,9 +44,9 @@ const IN_TURN_ARG_VALUE_CHARS = 2_000;
 export function capToolResultContent(content: string, cap: number, isError: boolean): string {
   if (content.length <= cap) return content;
   if (isError) {
-    return `(truncated head, ${content.length - cap} chars omitted)\n\n${content.slice(content.length - cap)}`;
+    return `${cutNote(`truncated head, ${content.length - cap} chars omitted`)}\n\n${content.slice(content.length - cap)}`;
   }
-  return `${content.slice(0, cap)}\n\n... (truncated, ${content.length} chars total)`;
+  return `${content.slice(0, cap)}\n\n${cutNote(`truncated, ${content.length} chars total`)}`;
 }
 
 /**
@@ -85,7 +86,7 @@ export function elideLongToolCallArgs<T extends { readonly function: { readonly 
     const next: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(args)) {
       if (typeof value === 'string' && value.length > IN_TURN_ARG_VALUE_CHARS) {
-        next[key] = `${value.slice(0, IN_TURN_ARG_VALUE_CHARS)}…[+${value.length - IN_TURN_ARG_VALUE_CHARS} chars elided; the tool ran on the full value]`;
+        next[key] = `${value.slice(0, IN_TURN_ARG_VALUE_CHARS)}${cutNote(`+${value.length - IN_TURN_ARG_VALUE_CHARS} chars elided; the tool ran on the full value`)}`;
         callChanged = true;
       } else {
         next[key] = value;

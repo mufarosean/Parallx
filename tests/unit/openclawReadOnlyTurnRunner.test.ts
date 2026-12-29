@@ -67,6 +67,7 @@ const dummyTool: IToolDefinition = {
   name: 'readFile',
   description: 'Read a file',
   parameters: { type: 'object', properties: { path: { type: 'string' } } },
+  profiles: ['readonly'],
 };
 
 function baseOptions(overrides?: Partial<IReadOnlyTurnOptions>): IReadOnlyTurnOptions {

@@ -763,7 +763,7 @@ export function buildCanvasSection(hasFsTools = true): string {
     '## Canvas',
     `Canvas pages live in the workspace page DATABASE, not on disk — \`canvas_*\` tools never touch files${hasFsTools ? ' (use `fs_*` for files on disk: .md, .txt, code)' : ''}.`,
     '',
-    '**IDs**: `canvas_create_page` auto-generates the UUID and returns it — never pass one, and REUSE the returned id for every follow-up edit to that page (re-creating makes duplicates). If you only have a title, `canvas_read_page` accepts titles and the literal "current" directly — do NOT call `canvas_find_pages` first for a known title. Block ids come from `canvas_read_page` (each top-level block is prefixed `[blockId]`).',
+    '**IDs**: `canvas_create_page` auto-generates the UUID and returns it — never pass one, and REUSE the returned id for every follow-up edit to that page (re-creating makes duplicates). If you only have a title, `canvas_read_page` accepts titles and the literal "current" directly — do NOT call `canvas_find_pages` first for a known title. Block ids come from `canvas_read_page` (the line `<!-- block:ID -->` above each top-level block holds its id).',
     '',
     '**Block content is MARKDOWN**: `## X` → heading, `- [ ] X` → to-do, `- X` → bullet, `1. X` → numbered, `> [!note] …` → callout, `> X` → quote, fenced code → code block. Multi-line content may expand into several blocks.',
     '',
@@ -771,7 +771,7 @@ export function buildCanvasSection(hasFsTools = true): string {
     '',
     '**Databases** are special pages: rows are pages, columns are typed properties, `values` are keyed by PROPERTY NAME. A page has at most ONE home database. Inspect schema + rows with `canvas_query_database` before adding or editing; its filter ops are equals, not_equals, contains, is_empty, is_not_empty, greater_than, less_than.',
     '',
-    'Edits to a page open in the editor stream in live — no need to reopen. Before creating a blank page, check `canvas_list_templates` for a matching template.',
+    '**Editing**: `canvas_edit_page` changes only the blocks you send, each under its `<!-- block:ID -->` line; the ones you leave out stay, and a block is deleted only when you name it. The result says what changed and what was removed: read it before you say the work is done. Edits to an open page show at once, no need to reopen. Before creating a blank page, check `canvas_list_templates` for a matching template.',
   ].join('\n');
 }
 

@@ -124,6 +124,14 @@ function createRealisticDb(pages = FAKE_PAGES): IBuiltInToolDatabase {
           p.content.toLowerCase().includes(search),
         ) as T[];
       }
+      if (sql.includes('LOWER(title) = LOWER(?)')) {
+        const title = params?.[0] as string;
+        return pages.filter(p => p.title.toLowerCase() === title.toLowerCase()) as T[];
+      }
+      if (sql.includes('title LIKE ?')) {
+        const search = (params?.[0] as string).replace(/%/g, '').toLowerCase();
+        return pages.filter(p => p.title.toLowerCase().includes(search)) as T[];
+      }
       if (sql.includes('FROM pages')) {
         return pages.filter(p => !p.is_archived) as T[];
       }

@@ -206,15 +206,16 @@ export async function getItem(id: number): Promise<WorksheetItem | null> {
   return row ? rowToItem(row) : null;
 }
 
-/** Loose title lookup for the chat tools ("the Brosius item"). Most recent wins. */
-export async function findItemByTitle(query: string): Promise<WorksheetItem | null> {
+/** Items by title for the chat tools ("the Brosius item"): those with this whole title, else those that contain it. Newest first. */
+export async function findItemsByTitle(query: string): Promise<WorksheetItem[]> {
   const q = query.trim();
-  if (!q) return null;
-  const row = await getRow(
-    'SELECT * FROM ws_items WHERE title LIKE ? ORDER BY created_at DESC LIMIT 1',
-    [`%${q.replace(/[%_]/g, '')}%`],
+  if (!q) return [];
+  const whole = await allRows('SELECT * FROM ws_items WHERE LOWER(TRIM(title)) = LOWER(?) ORDER BY created_at DESC', [q]);
+  const rows = whole.length > 0 ? whole : await allRows(
+    `SELECT * FROM ws_items WHERE title LIKE ? ESCAPE '\\' ORDER BY created_at DESC`,
+    [`%${q.replace(/[\\%_]/g, '\\$&')}%`],
   );
-  return row ? rowToItem(row) : null;
+  return rows.map(rowToItem);
 }
 
 export interface CreateItemInput {

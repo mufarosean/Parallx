@@ -293,9 +293,12 @@ describe('set_page_style tool', () => {
     expect(params).toContain(1); // fullWidth true → 1
   });
 
-  it('clears icon and coverUrl when empty string is passed', async () => {
+  it('clears icon and coverUrl when they are named in clear, and not for an empty string', async () => {
     (db.get as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 'p1', title: 'Page' });
-    await tool.handler({ pageId: 'p1', style: { icon: '', coverUrl: '' } }, createToken());
+    const left = await tool.handler({ pageId: 'p1', style: { icon: '', coverUrl: '' } }, createToken());
+    expect(left.isError).toBe(true);
+    expect(db.run).not.toHaveBeenCalled();
+    await tool.handler({ pageId: 'p1', clear: ['icon', 'coverUrl'] }, createToken());
     const params = (db.run as ReturnType<typeof vi.fn>).mock.calls[0][1] as unknown[];
     // First two style params should be null (icon, coverUrl)
     expect(params[0]).toBeNull();
@@ -383,10 +386,17 @@ describe('find_pages tool', () => {
     expect(result.content).toContain('prop and op');
   });
 
-  it('runs property filters via INTERSECT subqueries', async () => {
-    (db.all as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
-      { id: '1', title: 'Draft', icon: null, content: '', updated_at: '2025-01-01' },
-    ]);
+  it('a page has to pass every property filter', async () => {
+    const prop = (page_id: string, name: string, type: string, value: string) => ({ page_id, name, type, config: '{}', value });
+    (db.all as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce([
+        { id: '1', title: 'Both', icon: null, updated_at: '2025-01-01' },
+        { id: '2', title: 'Only Draft', icon: null, updated_at: '2025-01-01' },
+      ])
+      .mockResolvedValueOnce([
+        prop('1', 'Status', 'select', '"Draft"'), prop('1', 'tag', 'tags', '["research"]'),
+        prop('2', 'Status', 'select', '"Draft"'), prop('2', 'tag', 'tags', '["other"]'),
+      ]);
     const result = await tool.handler({
       filter: [
         { prop: 'status', op: 'equals', value: 'Draft' },
@@ -394,8 +404,8 @@ describe('find_pages tool', () => {
       ],
     }, createToken());
     expect(result.content).toContain('Found 1 page(s)');
-    const sqlCall = (db.all as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(sqlCall[0]).toContain('INTERSECT');
+    expect(result.content).toContain('Both');
+    expect(result.content).not.toContain('Only Draft');
   });
 });
 

@@ -125,7 +125,7 @@ export function registerBuiltInTools(
     createMemoryGetTool(fs, workspaceMemory),
     createMemorySearchTool(canonicalMemorySearch),
     withMemoryCheckpoints(createMemoryEditTool(workspaceMemory), fs ? async (p) => ((await fs.exists(p)) ? (await fs.readFileContent(p)).content : null) : undefined), // /rewind undoes a memory write
-    createSkillDraftTool(writer),
+    createSkillDraftTool(writer, fs),
     createTranscriptGetTool(fs),
     createTranscriptSearchTool(transcriptSearch),
     // ── Write tools ──
@@ -136,7 +136,7 @@ export function registerBuiltInTools(
     // ── Terminal tool ──
     createRunCommandTool(terminal, workspaceRoot),
     // ── Surface routing tools ──
-    createSurfaceSendTool(surfaceRouter),
+    createSurfaceSendTool(surfaceRouter, createWriteFileTool(fs, writer)),
     createSurfaceListTool(surfaceRouter),
     // ── Cron scheduling tools ──
     ...createCronTools(cronHost),

@@ -7,7 +7,7 @@
 // do my notes keep flagging" with the real thing in front of it.
 
 import {
-  listItems, getItem, findItemByTitle, getLatestAttempt, getProblemNotes,
+  listItems, getItem, findItemsByTitle, getLatestAttempt, getProblemNotes,
   type WorksheetItem, type WorksheetItemSummary, type WorksheetAttempt,
 } from './worksheetData.js';
 import { serializeWorkbookCells } from './itemFormat.js';
@@ -110,8 +110,12 @@ export function buildNotesDigest(items: WorksheetItemSummary[]): string {
   return lines.join('\n');
 }
 
+const CELLS_SHOWN = 500;
+/** Says how to get the cells a long sheet left out. */
+const withReadOn = (cells: string, from: number): string => (cells.endsWith('; the rest are not shown.]') ? `${cells}\nCall worksheet.getUserWork again with cellsFrom: ${from + CELLS_SHOWN} for the next ones.` : cells);
+
 /** The user's real cells, the model solution, the user's own note, and grading context for one item. */
-export function buildUserWorkReport(item: WorksheetItem, attempt: WorksheetAttempt | null, note = ''): string {
+export function buildUserWorkReport(item: WorksheetItem, attempt: WorksheetAttempt | null, note = '', cellsFrom = 0): string {
   const lines: string[] = [];
   const src = item.sourceLabel
     ? ` (source: ${item.sourceLabel}${item.sourcePage > 0 ? ` p.${item.sourcePage}` : ''})`
@@ -129,11 +133,11 @@ export function buildUserWorkReport(item: WorksheetItem, attempt: WorksheetAttem
       ? `completed, self-graded "${gradeWord(attempt.selfGrade)}"`
       : 'in progress';
     lines.push(`USER'S WORK (${state}, cell format "REF: value (formula)"):`);
-    lines.push(serializeWorkbookCells(attempt.cellsJson) || '(sheet is empty)');
+    lines.push(withReadOn(serializeWorkbookCells(attempt.cellsJson, CELLS_SHOWN, cellsFrom), cellsFrom) || '(sheet is empty)');
   }
   lines.push('');
   lines.push('MODEL SOLUTION CELLS:');
-  lines.push(serializeWorkbookCells(item.solutionJson) || '(no solution cells)');
+  lines.push(withReadOn(serializeWorkbookCells(item.solutionJson, CELLS_SHOWN, cellsFrom), cellsFrom) || '(no solution cells)');
   if (item.solutionNotesMd) {
     lines.push('');
     lines.push('SOLUTION NOTES:');
@@ -178,15 +182,22 @@ export function registerWorksheetChatTools(
       type: 'object',
       properties: {
         itemId: { type: 'number', description: 'The item id, as listed by worksheet.getProgress.' },
-        title: { type: 'string', description: 'Full or partial item title, when the id is unknown.' },
+        title: { type: 'string', description: 'Item title, when the id is unknown. A part of it will do when only one item has it.' },
+        cellsFrom: { type: 'number', description: 'Filled cells to skip, to read on in a sheet too long for one answer.' },
       },
     },
     requiresConfirmation: false,
     handler: async (args) => {
       try {
-        const id = typeof args.itemId === 'number' && Number.isFinite(args.itemId) ? args.itemId : null;
-        const title = typeof args.title === 'string' ? args.title : '';
-        const item = id != null ? await getItem(id) : title ? await findItemByTitle(title) : null;
+        const whole = (v: unknown): number | null => { const n = typeof v === 'string' && v.trim() ? Number(v) : v; return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null; };
+        const id = whole(args.itemId);
+        const title = typeof args.title === 'string' ? args.title.trim() : '';
+        if (id === null && args.itemId !== undefined && args.itemId !== null && args.itemId !== '') return { content: `itemId must be the number worksheet.getProgress lists, not ${JSON.stringify(args.itemId)}.`, isError: true };
+        const cellsFrom = args.cellsFrom === undefined || args.cellsFrom === null || args.cellsFrom === '' ? 0 : whole(args.cellsFrom);
+        if (cellsFrom === null) return { content: `cellsFrom must be a whole number, not ${JSON.stringify(args.cellsFrom)}.`, isError: true };
+        const named = id === null && title ? await findItemsByTitle(title) : [];
+        if (named.length > 1) return { content: `${named.length} items match "${title}". Call again with the itemId of one:\n${named.slice(0, 20).map((i) => `- [id ${i.id}] "${i.title}"`).join('\n')}${named.length > 20 ? `\n- and ${named.length - 20} more` : ''}`, isError: true };
+        const item = id !== null ? await getItem(id) : named[0] ?? null;
         if (!item) {
           return {
             content: id != null || title
@@ -196,7 +207,7 @@ export function registerWorksheetChatTools(
           };
         }
         const [attempt, notes] = await Promise.all([getLatestAttempt(item.id), getProblemNotes([item.id]).catch(() => new Map<number, string>())]);
-        return { content: buildUserWorkReport(item, attempt, notes.get(item.id) ?? '') };
+        return { content: buildUserWorkReport(item, attempt, notes.get(item.id) ?? '', cellsFrom) };
       } catch (err) {
         return { content: `Could not read the item: ${(err as Error).message}`, isError: true };
       }

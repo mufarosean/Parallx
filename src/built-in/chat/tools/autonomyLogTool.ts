@@ -15,9 +15,9 @@ import type {
   ICancellationToken,
   IToolResult,
 } from '../../../services/chatTypes.js';
+import { answering, flagArg, numberArg, oneOfArg } from './toolArgs.js';
 import type {
   IAutonomyLogReader,
-  AutonomyOrigin,
   IAutonomyLogEntry,
 } from '../../../services/autonomyLogService.js';
 
@@ -29,17 +29,8 @@ function fail(message: string): IToolResult {
   return { content: JSON.stringify({ ok: false, error: message }), isError: true };
 }
 
-function readString(v: unknown): string | undefined {
-  return typeof v === 'string' && v.length > 0 ? v : undefined;
-}
-
-function readNumber(v: unknown): number | undefined {
-  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
-}
-
-function readBool(v: unknown): boolean | undefined {
-  return typeof v === 'boolean' ? v : undefined;
-}
+/** Who a background entry can come from. */
+const ORIGINS = ['heartbeat', 'cron', 'subagent', 'agent', 'user-task', 'workflow'];
 
 /**
  * Slim the entry before handing it to the model — raw metadata blobs can
@@ -74,7 +65,8 @@ export function createAutonomyLogTool(log: IAutonomyLogReader | undefined): ICha
       properties: {
         origin: {
           type: 'string',
-          description: 'Filter by origin: heartbeat, cron, subagent, or agent.',
+          enum: ORIGINS,
+          description: 'Filter by origin.',
         },
         limit: {
           type: 'number',
@@ -94,19 +86,16 @@ export function createAutonomyLogTool(log: IAutonomyLogReader | undefined): ICha
     permissionLevel: 'always-allowed',
     category: 'autonomy',
     source: 'built-in',
-    handler: async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
+    handler: answering(async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
       if (!log) return fail('autonomy log service unavailable');
 
-      const originArg = readString(args.origin) as AutonomyOrigin | undefined;
-      const limitArg = readNumber(args.limit);
-      const onlyUnread = readBool(args.onlyUnread) ?? false;
-      const markRead = readBool(args.markRead) ?? false;
+      const origin = oneOfArg(args, 'origin', ORIGINS);
+      const onlyUnread = flagArg(args, 'onlyUnread') ?? false;
+      const markRead = flagArg(args, 'markRead') ?? false;
+      const limit = Math.max(1, Math.min(200, Math.floor(numberArg(args, 'limit') ?? 50)));
 
-      const limit = limitArg !== undefined
-        ? Math.max(1, Math.min(200, Math.floor(limitArg)))
-        : 50;
-
-      const entries = log.getEntries({ limit, origin: originArg, onlyUnread });
+      const found = log.getEntries({ limit: limit + 1, origin, onlyUnread });
+      const entries = found.slice(0, limit);
       const summaries = entries.map(summarize);
       const unreadCount = log.getUnreadCount();
 
@@ -118,9 +107,10 @@ export function createAutonomyLogTool(log: IAutonomyLogReader | undefined): ICha
       return ok({
         entries: summaries,
         returned: summaries.length,
+        ...(found.length > limit ? { more: `There are older entries: ask with a limit above ${limit} (at most 200).` } : {}),
         unreadCount: markRead ? Math.max(0, unreadCount - marked) : unreadCount,
         markedRead: marked,
       });
-    },
+    }, fail),
   };
 }

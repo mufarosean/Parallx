@@ -53,10 +53,12 @@ describe('mind_remember tool', () => {
     expect(res.isError).toBe(true);
   });
 
-  it('clamps confidence to 0..1', async () => {
+  it('refuses a confidence outside 0..1, saying the range, instead of recording full certainty', async () => {
     const { mind, calls } = fakeMind();
-    await createMindRememberTool(mind).handler({ content: 'x', reason: 'r', confidence: 5 }, TOKEN);
-    expect(calls[0].confidence).toBe(1);
+    const res = await createMindRememberTool(mind).handler({ content: 'x', reason: 'r', confidence: 5 }, TOKEN);
+    expect(res.isError).toBe(true);
+    expect(res.content).toMatch(/from 0 to 1/);
+    expect(calls).toHaveLength(0);
   });
 
   it('is always-allowed (the agent curates its own model autonomously)', () => {

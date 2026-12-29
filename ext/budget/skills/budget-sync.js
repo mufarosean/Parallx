@@ -97,43 +97,47 @@ orchestrate. One \`budget.runSync\` call is the whole sync.
 6. For the **edit / inspect flow** (below), the read/write \`budget.*\`
    tools are the right primitives — use them as documented.
 
-## Transaction types
+## Amounts and types
+
+Every budget tool speaks **dollars**: \`45\` is $45.00. Positive is money
+out, negative is money in.
 
 - \`purchase\` — a real charge on a debit or credit card (gas,
-  restaurant, subscription). Positive amount.
-- \`refund\` — a return / credit on a card. Negative amount. Stored
-  as a purchase with negative sign in the DB; pass \`txType:
-  "refund"\` so the tool wraps the sign correctly.
-- \`deposit\` — money INTO a bank account from outside (paycheck,
-  direct deposit, external transfer-in). Negative amount.
-- \`transfer\` — INTERNAL movement between the user's own accounts.
-  Includes paying a credit card from checking. Positive or
-  negative depending on direction.
-- \`fee\` — bank fee, overdraft fee, ATM fee, late fee. Positive
-  amount.
+  restaurant, subscription). A refund is a purchase with a negative
+  amount; \`txType: "refund"\` lists them.
+- \`deposit\` — money INTO a bank account from outside (paycheck, direct
+  deposit). Stored negative, whichever sign you send.
+- \`transfer\` — INTERNAL movement between the user's own accounts,
+  including paying a credit card from checking. Not spending.
+- \`fee\` — bank fee, overdraft fee, ATM fee, late fee.
 
 ## Edit / delete patterns (user-driven, after a sync)
 
-When the user wants to change a transaction:
+Only the fields you send change. The answer gives each before and after:
+tell the user those, not what you meant to do. Lists say how many match in
+all; when they say there are more, read on with \`offset\`.
 
 - "Move my Amazon March 12th from Shopping to Groceries":
-  1. \`budget.queryTransactions({ merchantContains: 'Amazon', dateRange: {...} })\`
-  2. Confirm with the user which row.
-  3. \`budget.updateTransaction({ id, categoryId })\`.
+  1. \`budget.queryTransactions({ merchant: "Amazon", from: "2026-03-12", to: "2026-03-12" })\`
+  2. Confirm with the user which row, when more than one fits.
+  3. \`budget.updateTransaction({ id, category: "Groceries", remember: false })\`.
+     Without \`remember: false\`, every future Amazon import is filed under
+     Groceries too: leave it out only when the user wants that.
 
 - "That Netflix charge is a duplicate":
-  1. \`budget.queryTransactions({ merchantContains: 'Netflix', ... })\`
+  1. \`budget.queryTransactions({ merchant: "Netflix" })\`
   2. Show both rows to the user, confirm which to delete.
-  3. \`budget.deleteTransaction({ id, reason })\`. Tool requires
-     confirmation; the row goes to \`transactions_trash\` and can be
-     restored.
+  3. \`budget.deleteTransaction({ id, reason })\`. It can be restored for
+     30 days.
 
 - "Always tag Spotify as Subscriptions":
-  1. Resolve \`Subscriptions\` against \`listCategories\` (or propose
-     creating it).
-  2. \`budget.createCategorizationRule({ pattern: 'Spotify',
-     matchType: 'contains', categoryId })\`. Tool requires
-     confirmation.
+  1. Check the name with \`budget.listCategories\` (or propose creating it).
+  2. \`budget.createCategorizationRule({ merchant: "Spotify", category: "Subscriptions" })\`.
+     It files future imports; past rows keep their category.
+
+- "Stop filing X as Y":
+  1. \`budget.listRules({ merchant: "X" })\`
+  2. \`budget.deleteCategorizationRule({ id })\`.
 
 - "Undo the last delete":
   1. \`budget.listTrash({ limit: 5 })\`.

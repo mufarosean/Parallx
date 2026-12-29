@@ -16,6 +16,7 @@
 // the request goes out.
 
 import { Disposable, toDisposable } from '../../../platform/lifecycle.js';
+import { parseToolArguments } from '../../../services/toolArgumentCheck.js';
 import { Emitter } from '../../../platform/events.js';
 import type { Event } from '../../../platform/events.js';
 import type {
@@ -238,14 +239,6 @@ export interface IOpenAIStreamDecoder {
   readonly error: string | undefined;
 }
 
-function parseArguments(json: string): Record<string, unknown> {
-  if (!json.trim()) return {};
-  try {
-    const v = JSON.parse(json) as unknown;
-    return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
-  } catch { return {}; }
-}
-
 /**
  * Decode an OpenAI chat-completions SSE stream into Parallx chunks: content and
  * reasoning deltas, tool calls assembled across chunks by index (the name comes
@@ -264,7 +257,7 @@ export function createOpenAIStreamDecoder(): IOpenAIStreamDecoder {
     const calls: IToolCall[] = [...tools.entries()]
       .sort((a, b) => a[0] - b[0])
       .filter(([, t]) => t.name)
-      .map(([, t]) => ({ function: { name: t.name, arguments: parseArguments(t.args) } }));
+      .map(([, t]) => ({ function: { name: t.name, arguments: parseToolArguments(t.args) } }));
     tools.clear();
     return calls.length > 0 ? [{ content: '', toolCalls: calls, done: false }] : [];
   };

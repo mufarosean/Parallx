@@ -251,4 +251,11 @@ describe('serializeWorkbookCells', () => {
     expect(serializeWorkbookCells('not json')).toBe('');
     expect(serializeWorkbookCells('{}')).toBe('');
   });
+  it('says when it stopped early, and goes on from where it stopped', () => {
+    const row = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [i, { v: i }]));
+    const sheet = JSON.stringify({ sheets: { s: { cellData: { 0: row } } } });
+    expect(serializeWorkbookCells(sheet, 3)).toBe('A1: 0\nB1: 1\nC1: 2\n[Filled cells 1 to 3 of 5; the rest are not shown.]');
+    expect(serializeWorkbookCells(sheet, 3, 3)).toBe('D1: 3\nE1: 4\n[Filled cells 4 to 5 of 5.]');
+    expect(serializeWorkbookCells(sheet, 5)).not.toContain('Filled cells');
+  });
 });

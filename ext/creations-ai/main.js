@@ -18,7 +18,7 @@ import { roll as rollTable } from './tables-core.js';
 import { storyWords } from './story-core.js';
 import { sheetFromCharacter, DEFAULT_SHEET_STRUCTURE, parseSheetStructure, STUDIO_KEYS, keepSheetInStep } from './studio-core.js';
 import { DEFAULT_DIALOGUE_RULES, PREVIOUS_DIALOGUE_RULES, migrateDialogueRules } from './dialogue-rules.js';
-import { planBatch, characterFileFor, backLinkedCard, saveResultText, characterLink, fileFromCharacterLink, incomingList, mergeDraft, asDraft, draftKey, MAX_CHARACTERS_PER_CALL, SAVE_TRIES_BEFORE_STOP, searchCharacters, fitBrief, fitFindResult, resolveCharacterTarget, planEdit, applyEdit, undoLastChatEdit, editResultText, undoResultText, rosterName } from './character-tool-core.js';
+import { editArgsProblem, findArgsProblem, notStored } from './character-edit-guard.js'; import { planBatch, characterFileFor, backLinkedCard, saveResultText, characterLink, fileFromCharacterLink, readIncomingList, mergeDraft, asDraft, draftKey, MAX_CHARACTERS_PER_CALL, SAVE_TRIES_BEFORE_STOP, searchCharacters, fitBrief, fitFindResult, resolveCharacterTarget, planEdit, applyEdit, undoLastChatEdit, editResultText, undoResultText, rosterName } from './character-tool-core.js';
 import { takeCharacterDraft, keepCharacterDraft, dropCharacterDraft, clearCharacterDrafts } from './character-drafts.js';
 import { createPortrait, hueOf, CREATIONS_PARTS_CSS } from './portrait.js';
 import { parseLorebook, selectLore, renderLore, loreReport } from './lore.js';
@@ -9221,7 +9221,9 @@ async function characterToolBrief(args, budget = 0) {
 async function characterToolFind(args, budget = 0) {
   const w = characterToolWorkspace();
   if (!w) return { content: 'Open a workspace first: Creations keeps its characters in the workspace.', isError: true };
-  const query = typeof args?.query === 'string' ? args.query : '';
+  const wrong = findArgsProblem(args);
+  if (wrong) return { content: `Nothing was read. ${wrong}`, isError: true };
+  const query = args?.query || '';
   const names = Array.isArray(args?.names) ? args.names.map((x) => String(x || '')).filter(Boolean)
     : (typeof args?.names === 'string' && args.names.trim() ? [args.names] : []);
   const [roster, threads] = await Promise.all([
@@ -9234,7 +9236,7 @@ async function characterToolFind(args, budget = 0) {
     if (typeof f === 'string') chats.set(f, (chats.get(f) || 0) + 1);
   }
   const hits = searchCharacters(roster, { query, names });
-  return { content: fitFindResult(hits, { query, names, full: args?.full === true, chatsOf: (f) => chats.get(f) || 0, total: roster.length }, budget) };
+  return { content: fitFindResult(hits, { query, names, full: args?.full === true, chatsOf: (f) => chats.get(f) || 0, total: roster.length, offset: args?.offset || 0 }, budget) };
 }
 
 /** A file name no character has and no other character in this call was given. */
@@ -9252,18 +9254,21 @@ async function characterToolSave(args, token = null) {
   const w = characterToolWorkspace();
   if (!w) return { content: 'Open a workspace first: Creations keeps its characters in the workspace.', isError: true };
   // An array, a JSON string of one, or one character sent bare.
-  let list = incomingList(args);
+  const { list: read, unread } = readIncomingList(args);
+  const stray = args.characters ? Object.keys(args).filter((k) => k !== 'characters' && args[k] != null && args[k] !== '') : [];
+  if (stray.length) return { content: `Nothing was saved: ${stray.join(', ')} came beside characters. What belongs to a character goes inside its object in characters.`, isError: true };
+  let list = read;
   if (!list || list.length === 0) {
     return { content: 'Nothing to save: send {"characters": [ ...one object per character... ]}. Call creations_character_brief for the fields each needs.', isError: true };
   }
   const extra = Math.max(0, list.length - MAX_CHARACTERS_PER_CALL);
   list = list.slice(0, MAX_CHARACTERS_PER_CALL);
-  const run = _characterSaveChain.then(() => saveCharacterBatch(w.fs, w.workspaceUri, list, extra, token));
+  const run = _characterSaveChain.then(() => saveCharacterBatch(w.fs, w.workspaceUri, list, extra, token, unread));
   _characterSaveChain = run.then(() => undefined, () => undefined);
   return run;
 }
 
-async function saveCharacterBatch(fs, workspaceUri, list, extra, token = null) {
+async function saveCharacterBatch(fs, workspaceUri, list, extra, token = null, unread = 0) {
   const stoppedNow = () => !!token?.isCancellationRequested;
   const [structure, roster] = await Promise.all([
     characterSheetStructure(fs, workspaceUri),
@@ -9323,7 +9328,7 @@ async function saveCharacterBatch(fs, workspaceUri, list, extra, token = null) {
       try {
         let added = false;
         const busy = await writeCardAroundStudios(c.fileName, async () => {
-          const next = backLinkedCard(await readCharacterFile(fs, workspaceUri, c.fileName), s.name, c.how);
+          const next = backLinkedCard(await readCharacterFile(fs, workspaceUri, c.fileName), s.name, c.how, Date.now());
           if (next) { await saveCharacter(fs, workspaceUri, c.fileName, next); added = true; }
         });
         if (busy) s.notes.push(`could not add a line to ${c.name}'s card: ${busy}.`);
@@ -9338,7 +9343,7 @@ async function saveCharacterBatch(fs, workspaceUri, list, extra, token = null) {
     _refreshSidebar?.();
     try { _liveCharacters?.refresh?.(); } catch { /* the page is cosmetic */ }
   }
-  const content = saveResultText({ saved, failed, extra, total: list.length + extra, stopped });
+  const content = saveResultText({ saved, failed, extra, unread, total: list.length + extra + unread, stopped });
   return saved.length ? { content } : { content, isError: true };
 }
 
@@ -9387,14 +9392,17 @@ async function editCharacterOnce(fs, workspaceUri, args, token = null) {
   const fileName = target.entry.fileName;
   const link = characterLink(fileName);
   const name = rosterName(target.entry);
-  let changes = args.changes;
-  if (typeof changes === 'string') { try { changes = JSON.parse(changes); } catch { changes = null; } }
-  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) changes = {};
+  let changes = args.changes ?? '';
+  if (typeof changes === 'string' && changes.trim()) { try { changes = JSON.parse(changes); } catch { /* said below */ } }
+  const wrong = editArgsProblem({ ...args, changes });
+  if (wrong) return { content: `Nothing was changed on ${name}: ${wrong}`, isError: true };
+  if (!changes) changes = {};
   // Fields sent beside "character" instead of inside "changes" count the same.
-  const beside = {};
-  for (const k of STUDIO_KEYS) if (k !== 'name' && args[k] != null) beside[k] = args[k];
-  if (typeof args.newName === 'string') beside.name = args.newName;
-  changes = { ...beside, ...changes };
+  // So does any other key, which is then read, or named as no field, like the rest.
+  const beside = Object.fromEntries(Object.entries(args).filter(([k, v]) => !EDIT_ARGUMENTS.has(k) && v != null));
+  if (args.character != null && args.name) beside.name = args.name;
+  if (args.newName) beside.name = args.newName;
+  changes = { ...changes, ...Object.fromEntries(Object.entries(beside).filter(([k]) => changes[k] == null || changes[k] === '')) };
 
   let content = '';
   let isError = false;
@@ -9409,13 +9417,15 @@ async function editCharacterOnce(fs, workspaceUri, args, token = null) {
       return;
     }
     const plan = planEdit({ ...target.entry, rawData: data }, roster, {
-      changes, connect: listArg(args.connect), disconnect: listArg(args.disconnect), allowSameName: args.allowSameName === true, structure,
+      changes, connect: listArg(args.connect), disconnect: listArg(args.disconnect), allowSameName: args.allowSameName === true, structure, erase: listArg(args.erase), shorten: listArg(args.shorten),
     });
     if (plan.problems.length) { content = editResultText({ name, link, plan, failed: true }); isError = true; return; }
-    if (!plan.changed.length && !plan.connectionsChanged && !plan.backLinks.length) { content = editResultText({ name, link, plan, noChange: true }); return; }
+    if (!plan.changed.length && !plan.connectionsChanged && !plan.backLinks.length) { content = editResultText({ name, link, plan, noChange: true }); isError = true; return; }
     if (token?.isCancellationRequested) { content = 'Stopped by the user: nothing was changed.'; isError = true; return; }
     if (plan.changed.length || plan.connectionsChanged) {
       await saveCharacter(fs, workspaceUri, fileName, applyEdit(data, plan, { request: typeof args.request === 'string' ? args.request : '', at: Date.now() }));
+      const astray = notStored(plan, sheetFromCharacter(await readCharacterFile(fs, workspaceUri, fileName)));
+      if (astray.length) { content = `The change to ${name} was written, but ${astray.join(', ')} does not read back as sent. Read the character again before saying it is done. ${link}`; isError = true; return; }
     }
     const backLinked = [];
     const notes = [];
@@ -9424,7 +9434,7 @@ async function editCharacterOnce(fs, workspaceUri, args, token = null) {
       try {
         let added = false;
         const busy = await writeCardAroundStudios(b.fileName, async () => {
-          const next = backLinkedCard(await readCharacterFile(fs, workspaceUri, b.fileName), plan.sheet.name, b.how);
+          const next = backLinkedCard(await readCharacterFile(fs, workspaceUri, b.fileName), plan.sheet.name, b.how, Date.now());
           if (next) { await saveCharacter(fs, workspaceUri, b.fileName, next); added = true; }
         });
         if (busy) notes.push(`could not add a line to ${b.name}'s card: ${busy}.`);
@@ -9469,6 +9479,7 @@ const CHARACTER_FIND_TOOL = {
       query: { type: 'string' },
       names: { type: 'array', items: { type: 'string' } },
       full: { type: 'boolean', description: 'Whole sheets for a query\'s top matches.' },
+      offset: { type: 'number' },
     },
   },
   handler: async (args, _token, invocation) => {
@@ -9478,8 +9489,11 @@ const CHARACTER_FIND_TOOL = {
   profiles: ['readonly', 'standard'],
 };
 
-/** The connection objects save and edit take. */
-const CONNECTION_SCHEMA = { type: 'object', properties: { name: { type: 'string' }, how: { type: 'string' }, addToTheirCard: { type: 'boolean', description: 'Only when the user asks.' } }, required: ['name'] };
+// Both writes read more than one form (another name for a field, a list or an
+// object as its text, a connection as "Name: how"), so their schemas name what
+// to send without a type where any form is read; what cannot be read is named
+// by the handlers.
+const CONNECTIONS_SCHEMA = { description: '[{name, how, addToTheirCard: true only when the user asks}]' };
 
 const CHARACTER_SAVE_TOOL = {
   description:
@@ -9491,19 +9505,19 @@ const CHARACTER_SAVE_TOOL = {
     properties: {
       characters: {
         type: 'array',
-        description: 'One object per character; every field a string.',
+        description: 'One object per character, each with a name; every field a string.',
         items: {
           type: 'object',
+          additionalProperties: true,
           properties: {
-            ...Object.fromEntries([...STUDIO_KEYS, 'concept'].map((k) => [k, { type: 'string' }])),
-            connections: { type: 'array', items: CONNECTION_SCHEMA },
+            ...Object.fromEntries([...STUDIO_KEYS, 'concept'].map((k) => [k, {}])),
+            connections: CONNECTIONS_SCHEMA,
             allowSameName: { type: 'boolean' },
           },
-          required: ['name'],
         },
       },
     },
-    required: ['characters'],
+    additionalProperties: true,
   },
   handler: async (args, token) => {
     try { return await characterToolSave(args || {}, token); } catch (err) { return { content: `The characters could not be saved: ${err?.message || String(err)}`, isError: true }; }
@@ -9514,29 +9528,35 @@ const CHARACTER_SAVE_TOOL = {
   profiles: ['standard'],
 };
 
+/** What an edit call holds that is not a field of the card. */
+const EDIT_ARGUMENTS = new Set(['character', 'link', 'file', 'name', 'newName', 'changes', 'erase', 'shorten', 'connect', 'disconnect', 'request', 'undo', 'allowSameName']);
+
 const CHARACTER_EDIT_TOOL = {
   description:
-    'Creations AI: change an existing character as the user asks, or undo the chat\'s last change to one (undo: true). ' +
-    'Read it first (creations_find_characters, names). In changes, send only the fields that change, by field name; for Drives or a field in sections ' +
+    'Creations AI: change an existing character, or undo the chat\'s last change to one (undo: true). ' +
+    'Read it first (creations_find_characters, names). In changes, send only the fields that change; for Drives or a field in sections ' +
     '(e.g. Appearance), only the labelled lines or sections that change (when the user names one, only that one); the rest stays word for word. ' +
-    'Send a field as "" to erase it, when the user asks; one already blank stays blank unless they ask. Nothing is saved if a check fails. Give the user the link it returns.',
+    'Nothing is saved if a check fails. Tell the user what it says changed and its link.',
   parameters: {
     type: 'object',
     properties: {
       character: { type: 'string', description: 'Exact name or its link.' },
       changes: { type: 'object', description: 'e.g. {"appearance": "Face: ..."}; "name" renames.' },
-      connect: { type: 'array', items: CONNECTION_SCHEMA },
-      disconnect: { type: 'array', items: { type: 'string' } },
+      erase: { type: 'array', items: { type: 'string' }, description: 'Fields to empty, if asked.' },
+      shorten: { type: 'array', items: { type: 'string' } },
+      connect: CONNECTIONS_SCHEMA,
+      disconnect: { description: 'Names.' },
       request: { type: 'string', description: 'What the user asked, in short.' },
       undo: { type: 'boolean' },
       allowSameName: { type: 'boolean' },
     },
-    required: ['character'],
+    additionalProperties: true,
   },
   handler: async (args, token) => {
     try { return await characterToolEdit(args || {}, token); } catch (err) { return { content: `The character could not be changed: ${err?.message || String(err)}`, isError: true }; }
   },
   // A write, like the save: asks first in a scheduled or background turn and in Careful Mode.
+  repeatable: (args) => args?.undo === true, // each undo takes back one more change
   requiresConfirmation: true,
   profiles: ['standard'],
 };

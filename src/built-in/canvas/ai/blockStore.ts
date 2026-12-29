@@ -56,7 +56,7 @@ export function createCanvasBlockStore(db: IBuiltInToolDatabase, writer: ICanvas
         if (refusal) return refusal;
         if (!found) return `No block ${blockId} on this page. Find it again; it may have moved or been deleted.`;
         return next as unknown as PageDocJson;
-      });
+      }, { checkpointBefore: true });
       if (!res.ok) return res.reason;
       try { notify?.(pageId, 'updated'); } catch { /* the write landed; a missed refresh is not a failure */ }
       return null;

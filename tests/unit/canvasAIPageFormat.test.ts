@@ -2,7 +2,8 @@
 // page as plain text, so a `replace` edit (and Edit mode's Accept) rewrote bold,
 // links, nesting and callouts away and dropped sub-page cards.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createEditPageTool, createReadPageTool } from '../../src/built-in/canvas/ai/pageTools';
+import { createReadPageTool } from '../../src/built-in/canvas/ai/pageTools';
+import { createEditPageTool } from '../../src/built-in/canvas/ai/editPageTool';
 import { encodeCanvasContentFromDoc } from '../../src/built-in/canvas/contentSchema';
 
 /** Stored page content, as the canvas writes it. */

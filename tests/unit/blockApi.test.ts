@@ -85,6 +85,13 @@ describe('filterToSubquery', () => {
     expect(r.params[1]).toBe('%50\\%%');
   });
 
+  it('compares a date as a date, a day with days', () => {
+    const r = filterToSubquery({ prop: 'Due', op: 'less_than', value: '2026-12-31' });
+    expect(r.subquery).toContain('substr(ppv.value, 2, 10) < ?');
+    expect(r.params).toEqual(['Due', '2026-12-31']);
+    expect(filterToSubquery({ prop: 'N', op: 'greater_than', value: '5' }).params).toEqual(['N', 5]);
+  });
+
   it('throws on unknown op', () => {
     expect(() => filterToSubquery({ prop: 'x', op: 'bogus' as any })).toThrow();
   });

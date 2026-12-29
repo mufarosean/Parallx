@@ -24,6 +24,7 @@ import type {
 } from '../services/chatTypes.js';
 import type { IOpenclawTurnContext } from './openclawAttempt.js';
 import { sleep } from '../platform/timing.js';
+import { TurnProgress } from './openclawTurnProgress.js';
 import { executeOpenclawAttempt } from './openclawAttempt.js';
 import { isContextOverflow, isModelError, isTimeoutError, isTransientError } from './openclawErrorClassification.js';
 import { beginNewTurn as beginColorGateTurn } from './openclawToolPolicy.js';
@@ -152,6 +153,8 @@ export async function runOpenclawTurn(
   let totalQualityRetries = 0;
   let currentContext = context;
   const turnStartMs = Date.now();
+  // Shared by every attempt: a retry goes on after the tool calls that already ran.
+  const progress = new TurnProgress();
 
   while (!token.isCancellationRequested) {
     // 1. Assemble context
@@ -204,6 +207,7 @@ export async function runOpenclawTurn(
         assembled,
         response,
         token,
+        progress,
       );
 
       return {
@@ -238,6 +242,7 @@ export async function runOpenclawTurn(
           console.error('[OpenClaw] Overflow compact failed, re-throwing original error:', compactErr);
           throw error;
         }
+        progress.shrink();
         overflowAttempts++;
         continue;
       }
@@ -261,6 +266,7 @@ export async function runOpenclawTurn(
           console.error('[OpenClaw] Timeout compact failed, re-throwing original error:', compactErr);
           throw error;
         }
+        progress.shrink();
         timeoutAttempts++;
         continue;
       }
@@ -305,7 +311,7 @@ export async function runOpenclawTurn(
   return {
     markdown: '',
     thinking: '',
-    toolCallCount: 0,
+    toolCallCount: progress.toolCallCount,
     durationMs: Date.now() - turnStartMs,
     ragSources: [],
     retrievedContextText: '',

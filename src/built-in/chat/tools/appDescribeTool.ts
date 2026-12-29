@@ -19,6 +19,8 @@ import type {
 } from '../../../services/chatTypes.js';
 import type { IIntrospectionService } from '../../../services/introspectionService.js';
 
+import { answering, oneOfArg } from './toolArgs.js';
+
 const TOPICS = [
   'summary', 'tools', 'commands', 'keybindings', 'key-conflicts',
   'layout', 'editors', 'settings', 'context', 'services', 'scene',
@@ -46,12 +48,12 @@ export function createAppDescribeTool(
     permissionLevel: 'always-allowed',
     category: 'autonomy',
     source: 'built-in',
-    handler: async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
+    handler: answering(async (args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> => {
       const introspection = getIntrospection();
       if (!introspection) {
         return { content: JSON.stringify({ ok: false, error: 'introspection unavailable' }), isError: true };
       }
-      const topic: Topic = TOPICS.includes(args.topic as Topic) ? args.topic as Topic : 'summary';
+      const topic: Topic = oneOfArg(args, 'topic', TOPICS) ?? 'summary';
 
       // Only tools the user has enabled are described. A disabled tool is
       // invisible to the model everywhere: not in its callable schema, and not
@@ -96,6 +98,6 @@ export function createAppDescribeTool(
       })();
 
       return { content: JSON.stringify({ ok: true, topic, [topic]: body }) };
-    },
+    }),
   };
 }

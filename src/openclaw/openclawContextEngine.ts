@@ -14,6 +14,7 @@
  */
 
 import type { IChatMessage } from '../services/chatTypes.js';
+import { cutNote } from '../services/cutMark.js';
 import type { IDefaultParticipantServices } from './openclawTypes.js';
 import { computeElasticBudget, estimateTokens, estimateMessagesTokens, estimateMessageTokens } from './openclawTokenBudget.js';
 
@@ -854,13 +855,6 @@ export function auditCompactionQuality(
 // ---------------------------------------------------------------------------
 
 /**
- * Trim conversation history to fit within a token budget.
- *
- * Keeps the most recent messages. Drops oldest messages first.
- * This matches the upstream pattern where context overflow triggers
- * compaction of older turns.
- */
-/**
  * The pre-turn clean-up as a pure function (maintain() reports it; assemble()
  * applies it after substituting the saved summary):
  * 1. tool results over 2000 chars keep their first 1500 and a marker;
@@ -877,7 +871,7 @@ export function maintainHistory(input: readonly IChatMessage[]): { history: ICha
     const msg = history[i];
     const isToolResult = msg.role === 'tool' || msg.content.includes('```tool-result') || msg.content.includes('[tool-result]');
     if (isToolResult && msg.content.length > 2000) {
-      history[i] = { ...msg, content: msg.content.slice(0, 1500) + '\n[... truncated]' };
+      history[i] = { ...msg, content: msg.content.slice(0, 1500) + `\n${cutNote(`truncated, ${msg.content.length} chars total; read it again if you need it`)}` };
       rewrites++;
     }
   }
@@ -968,6 +962,7 @@ export function dropOrphanedToolHead(messages: readonly IChatMessage[]): IChatMe
   return start === 0 ? [...messages] : messages.slice(start);
 }
 
+/** Fit the history to a token budget: the most recent messages are kept, the oldest go first. */
 function trimHistoryToBudget(
   history: readonly IChatMessage[],
   budgetTokens: number,
@@ -1001,7 +996,7 @@ function trimHistoryToBudget(
       const keepChars = Math.max(200, Math.floor(budgetTokens * CHARS_PER_TOKEN * 0.9));
       const { toolCalls: _dropped, ...rest } = msg;
       const content = msg.content.length > keepChars
-        ? `${msg.content.slice(0, keepChars)}\n[… truncated to fit the context budget]`
+        ? `${msg.content.slice(0, keepChars)}\n${cutNote('truncated to fit the context budget')}`
         : msg.content;
       return [{ ...rest, content }];
     }
@@ -1051,7 +1046,7 @@ export function shrinkForRetention(msg: IChatMessage): IChatMessage {
   if (msg.role === 'tool' && msg.content.length > RETAINED_TOOL_RESULT_CHARS + 500) {
     out = {
       ...out,
-      content: `${msg.content.slice(0, RETAINED_TOOL_RESULT_CHARS)}\n[… result truncated at compaction — ${msg.content.length} chars total; re-run ${msg.toolName ?? 'the tool'} if the full output is needed]`,
+      content: `${msg.content.slice(0, RETAINED_TOOL_RESULT_CHARS)}\n${cutNote(`result truncated at compaction, ${msg.content.length} chars total; re-run ${msg.toolName ?? 'the tool'} if the full output is needed`)}`,
     };
   }
   if (msg.toolCalls && msg.toolCalls.length > 0) {
@@ -1063,7 +1058,7 @@ export function shrinkForRetention(msg: IChatMessage): IChatMessage {
       let callChanged = false;
       for (const [key, value] of Object.entries(args as Record<string, unknown>)) {
         if (typeof value === 'string' && value.length > RETAINED_ARG_VALUE_CHARS) {
-          next[key] = `${value.slice(0, RETAINED_ARG_VALUE_CHARS)}…[+${value.length - RETAINED_ARG_VALUE_CHARS} chars elided at compaction]`;
+          next[key] = `${value.slice(0, RETAINED_ARG_VALUE_CHARS)}${cutNote(`+${value.length - RETAINED_ARG_VALUE_CHARS} chars elided at compaction`)}`;
           callChanged = true;
         } else {
           next[key] = value;

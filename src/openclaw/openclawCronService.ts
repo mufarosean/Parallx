@@ -395,12 +395,10 @@ export class CronService implements IDisposable {
     return this._jobs.size;
   }
 
-  /** Recent run history. */
   get runHistory(): readonly ICronRunResult[] {
     return [...this._runHistory];
   }
 
-  /** Whether the cron timer is running. */
   /** Started: jobs fire on schedule. The minute check itself runs only while a job is enabled (status().timerActive). */
   get isRunning(): boolean {
     return this._started && !this._disposed;
@@ -491,31 +489,26 @@ export class CronService implements IDisposable {
 
     if (params.schedule) validateSchedule(params.schedule);
 
-    // Determine whether the schedule actually changed. Extensions that
-    // upsert the same job on every activation must NOT reset the firing
-    // window — without this guard, every app restart pushes nextRunAt
-    // forward by the full interval and a user who closes the app within
-    // the interval never sees the job fire.
+    // An extension that upserts the same job at every activation must not
+    // reset the firing window: each restart would push nextRunAt on by a full
+    // interval, and the job might never fire.
     const scheduleChanged = params.schedule !== undefined
       && !_schedulesEqual(params.schedule, existing.schedule);
 
-    // Anchor handling (openclaw parity):
-    //   - schedule unchanged → keep the original anchor → nextRunAt
-    //     stays where it was (no reset)
-    //   - schedule changed   → reset the anchor to now so the new
-    //     cadence starts from this moment
+    // An unchanged schedule keeps its anchor, so nextRunAt stays where it was;
+    // a changed one starts its cadence from now.
     const now = Date.now();
     const anchorMs = scheduleChanged
       ? now
       : (existing.anchorMs ?? existing.createdAt);
 
-    // nextRunAt recomputation:
-    //   - schedule changed: recompute from the new anchor (now)
-    //   - schedule unchanged but caller passed schedule anyway (the
-    //     upsert-on-restart case): KEEP existing nextRunAt
-    //   - schedule omitted entirely: keep existing nextRunAt
-    const nextRunAt = scheduleChanged
-      ? computeNextRun(params.schedule!, now, anchorMs)
+    // nextRunAt is worked out again when the schedule changed (from the new
+    // anchor) and when a job that was off is turned on: while off it has none,
+    // or one that has passed. Otherwise it stays (upsert-on-restart).
+    const turnedOn = params.enabled === true && !existing.enabled;
+    const stale = existing.nextRunAt === null || existing.nextRunAt <= now;
+    const nextRunAt = scheduleChanged || (turnedOn && stale)
+      ? computeNextRun(params.schedule ?? existing.schedule, now, anchorMs)
       : existing.nextRunAt;
 
     const updated: ICronJob = {
@@ -612,9 +605,8 @@ export class CronService implements IDisposable {
    * Manually run a specific job.
    * Upstream: cron-tool.ts "run" action.
    *
-   * M60 §3.7 note: manual runs bypass the `(jobId, scheduledAt)` idempotency
-   * key dedup — the dedup applies to **automatic** firings from the timer
-   * tick / missed-job catchup, not to explicit user-driven runs.
+   * Manual runs bypass the `(jobId, scheduledAt)` dedup: it is for firings from
+   * the timer and missed-job catch-up, not for runs somebody asked for.
    */
   async runJob(id: string): Promise<ICronRunResult> {
     if (this._disposed) throw new Error('CronService is disposed');
@@ -651,8 +643,10 @@ export class CronService implements IDisposable {
       }
     }
 
-    for (const job of dueJobs) {
-      await this._executeJob(job, { trackIdempotency: true });
+    for (const due of dueJobs) {
+      // Read again: an earlier job's turn takes minutes, and may remove, pause or move this one.
+      const job = this._jobs.get(due.id);
+      if (job?.enabled && job.nextRunAt !== null && job.nextRunAt <= Date.now()) await this._executeJob(job, { trackIdempotency: true });
     }
   }
 
@@ -799,14 +793,7 @@ export class CronService implements IDisposable {
       // Execute the turn
       await this._executor(job, contextLines);
 
-      // Update job state
-      const updated: ICronJob = {
-        ...job,
-        lastRunAt: now,
-        nextRunAt: computeNextRun(job.schedule, now, job.anchorMs),
-        runCount: job.runCount + 1,
-      };
-      this._jobs.set(job.id, updated);
+      const current = this._recordFired(job, now);
 
       const result: ICronRunResult = {
         jobId: job.id,
@@ -819,15 +806,14 @@ export class CronService implements IDisposable {
       this._trimRunHistory();
 
       // Upstream: deleteAfterRun — auto-remove after successful one-shot
-      const deleted = job.deleteAfterRun === true;
+      const deleted = current?.deleteAfterRun === true;
       if (deleted) {
         this._jobs.delete(job.id);
       }
-      void this._save();
-      this._onDidChangeJobs.fire({
-        kind: deleted ? 'removed' : 'ran',
-        jobId: job.id,
-      });
+      if (current) {
+        void this._save();
+        this._onDidChangeJobs.fire({ kind: deleted ? 'removed' : 'ran', jobId: job.id });
+      }
       this._emitFireEvent({
         outcome: 'completed',
         jobId: job.id,
@@ -847,22 +833,13 @@ export class CronService implements IDisposable {
         success: false,
         error: err instanceof Error ? err.message : String(err),
       };
-      // A throw from the executor doesn't unwind the firing — the job DID
-      // fire at `now`, even if the agent turn that followed errored out
-      // (e.g., the LLM threw mid-stream AFTER the underlying tool already
-      // ran and persisted data). lastRunAt/runCount track the firing, not
-      // the agent turn outcome; otherwise a successful budget.sync that
-      // fails to summarize in chat presents as "Never run" forever and
-      // the user has no signal that cron is actually working.
-      const updated: ICronJob = {
-        ...job,
-        lastRunAt: now,
-        nextRunAt: computeNextRun(job.schedule, now, job.anchorMs),
-        runCount: job.runCount + 1,
-      };
-      this._jobs.set(job.id, updated);
-      void this._save();
-      this._onDidChangeJobs.fire({ kind: 'ran', jobId: job.id });
+      // The job DID fire at `now`, even if its turn then failed (perhaps after
+      // it had done its work): lastRunAt and runCount count firings, so such a
+      // job never reads as "Never run".
+      if (this._recordFired(job, now)) {
+        void this._save();
+        this._onDidChangeJobs.fire({ kind: 'ran', jobId: job.id });
+      }
       this._runHistory.push(result);
       this._trimRunHistory();
       this._emitFireEvent({
@@ -875,6 +852,25 @@ export class CronService implements IDisposable {
       });
       return result;
     }
+  }
+
+  /**
+   * Record a firing on the job as it is NOW. The run took minutes, and the job
+   * may have been edited or removed in them (its own turn may do either): an
+   * edit stands, and a removed job stays removed (undefined).
+   */
+  private _recordFired(fired: ICronJob, now: number): ICronJob | undefined {
+    const current = this._jobs.get(fired.id);
+    if (!current) return undefined;
+    const moved = !_schedulesEqual(current.schedule, fired.schedule) || current.nextRunAt !== fired.nextRunAt;
+    const updated: ICronJob = {
+      ...current,
+      lastRunAt: now,
+      nextRunAt: moved ? current.nextRunAt : computeNextRun(current.schedule, now, current.anchorMs),
+      runCount: current.runCount + 1,
+    };
+    this._jobs.set(fired.id, updated);
+    return updated;
   }
 
   /** emit a per-firing autonomy event; never throws. */
@@ -971,9 +967,6 @@ function validateSchedule(schedule: ICronSchedule): void {
 }
 
 /**
- * Compute the next run time for a schedule.
- */
-/**
  * Structural equality on two schedules. Two schedules count as "equal"
  * iff they specify the same kind with the same literal value. Used by
  * `updateJob` to detect that an upsert is re-applying the same schedule
@@ -1060,6 +1053,12 @@ function clampContextMessages(n: number): number {
   return Math.max(0, Math.min(MAX_CONTEXT_MESSAGES, Math.floor(n)));
 }
 
+/** Whether [, year, month, day] is a day of the calendar: the 31st of February is not the 3rd of March. */
+function isRealDay(m: RegExpMatchArray): boolean {
+  const day = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return day.getUTCMonth() === +m[2] - 1 && day.getUTCDate() === +m[3];
+}
+
 /**
  * Parse a one-shot "at" datetime string to epoch ms, or null when invalid.
  *
@@ -1073,10 +1072,11 @@ export function parseAtTimestamp(at: string): number | null {
   if (!trimmed) return null;
   const dateOnly = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (dateOnly) {
-    return appTime(+dateOnly[1], +dateOnly[2] - 1, +dateOnly[3]);
+    return isRealDay(dateOnly) ? appTime(+dateOnly[1], +dateOnly[2] - 1, +dateOnly[3]) : null;
   }
   const wall = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/);
   if (wall) {
+    if (!isRealDay(wall) || +wall[4] > 23 || +wall[5] > 59) return null;
     return appTime(+wall[1], +wall[2] - 1, +wall[3], +wall[4], +wall[5], wall[6] ? +wall[6] : 0);
   }
   const ts = Date.parse(trimmed);

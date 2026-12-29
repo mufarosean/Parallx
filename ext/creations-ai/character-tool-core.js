@@ -29,7 +29,10 @@ import {
 } from './studio-core.js';
 import { characterLink, clip, norm, rosterName } from './character-names.js';
 export { characterLink, clip, norm, rosterName } from './character-names.js';
-import { FIND_FULL_MAX, findResultText, searchCharacters } from './character-find.js';
+import { andList, applyEdit, connectionsOf, label, sameText } from './character-edit-log.js';
+export { CHAT_EDITS_KEPT, applyEdit, fieldListText, pendingChatEdit, undoLastChatEdit, undoResultText } from './character-edit-log.js';
+import { eraseList, heldBack, lossOf, sizeText } from './character-edit-guard.js';
+import { FIND_FULL_MAX, FIND_LIST_MAX, findResultText, searchCharacters } from './character-find.js';
 import { cardNotes } from './card-rules.js';
 export { FIND_FULL_MAX, FIND_LIST_MAX, findTerms, searchCharacters, characterListLine, characterFullText, findResultText } from './character-find.js';
 
@@ -127,14 +130,35 @@ export function fieldText(key, value) {
   return '';
 }
 
+const CONNECTION_PARTS = { name: 'name', character: 'name', to: 'name', how: 'how', relationship: 'how', note: 'how', line: 'how', addtotheircard: 'back', addlinetotheircard: 'back', backlink: 'back' };
+
+/** A connection as text ("Tom Hale: his sister") or as an object: `{ connection, odd }`, `odd` the keys it cannot read. */
+export function readConnection(c) {
+  const connection = { name: '', how: '', addToTheirCard: false };
+  const odd = [];
+  if (!c || typeof c !== 'object') {
+    const text = String(c ?? ''); const i = text.indexOf(':');
+    connection.name = (i > 0 ? text.slice(0, i) : text).trim();
+    connection.how = i > 0 ? text.slice(i + 1).trim() : '';
+    return { connection, odd };
+  }
+  for (const [k, v] of Object.entries(c)) {
+    const part = CONNECTION_PARTS[keyOf(k)];
+    if (!part) odd.push(k);
+    else if (part === 'back') connection.addToTheirCard = connection.addToTheirCard || v === true || v === 'true';
+    else if (!connection[part] && v != null) connection[part] = String(v).trim();
+  }
+  return { connection, odd };
+}
+
 /**
  * One character as the model sent it, read into the Studio's sheet plus what
- * goes with it. Unknown keys are reported, never silently used.
+ * goes with it. Unknown keys, and two texts for one field, are reported, never silently used.
  * `{ sheet, connections: [{ name, how, addToTheirCard }], concept, allowSameName, unknownKeys }`.
  */
 export function readIncomingCharacter(raw) {
   const sheet = emptySheet();
-  const out = { sheet, connections: [], concept: '', allowSameName: false, unknownKeys: [], cleared: [] };
+  const out = { sheet, connections: [], concept: '', allowSameName: false, unknownKeys: [], cleared: [], twice: [], oddParts: [] };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   const src = raw.sheet && typeof raw.sheet === 'object' && !Array.isArray(raw.sheet) ? { ...raw.sheet, ...raw } : raw;
   for (const [k, v] of Object.entries(src)) {
@@ -143,14 +167,9 @@ export function readIncomingCharacter(raw) {
     if (kk === 'connections' || kk === 'connectedto' || kk === 'connectto') {
       for (const c of Array.isArray(v) ? v : [v]) {
         if (!c) continue;
-        if (typeof c === 'string') { const i = c.indexOf(':'); out.connections.push({ name: (i > 0 ? c.slice(0, i) : c).trim(), how: i > 0 ? c.slice(i + 1).trim() : '', addToTheirCard: false }); continue; }
-        if (typeof c === 'object') {
-          out.connections.push({
-            name: String(c.name || c.character || c.to || '').trim(),
-            how: String(c.how || c.relationship || c.note || c.line || '').trim(),
-            addToTheirCard: c.addToTheirCard === true || c.addLineToTheirCard === true || c.backLink === true,
-          });
-        }
+        const { connection, odd } = readConnection(c);
+        out.connections.push(connection);
+        out.oddParts.push(...odd);
       }
       continue;
     }
@@ -159,8 +178,9 @@ export function readIncomingCharacter(raw) {
     const field = FIELD_ALIASES.get(kk);
     if (!field) { out.unknownKeys.push(k); continue; }
     const text = fieldText(field, v);
+    if (text.trim() && sheet[field] && !sameText(text, sheet[field])) out.twice.push(field);
     if (text && !sheet[field]) sheet[field] = text;
-    // A field sent empty ("" or null) is a field to erase, in an edit.
+    // Sent empty ("" or null): nothing was said about it, so an edit leaves it as it is.
     else if (!text.trim() && field !== 'name' && !out.cleared.includes(field)) out.cleared.push(field);
   }
   out.cleared = out.cleared.filter((k) => !sheet[k]);
@@ -177,17 +197,23 @@ export function readIncomingCharacter(raw) {
  * `null` when there is nothing that could be a character.
  */
 export function incomingList(args) {
+  return readIncomingList(args).list;
+}
+
+/** The same, with how many items of the list could not be read as a character: `{ list, unread }`. */
+export function readIncomingList(args) {
   let list = args && args.characters;
   if (typeof list === 'string') { try { list = JSON.parse(list); } catch { list = null; } }
   if (list && !Array.isArray(list) && typeof list === 'object') list = [list];
   if (!Array.isArray(list)) {
     list = args && typeof args === 'object' && !Array.isArray(args) && (args.name || args.appearance || args.description) ? [args] : null;
   }
-  if (!list) return null;
-  return list.map((item) => {
+  if (!list) return { list: null, unread: 0 };
+  const read = list.map((item) => {
     if (typeof item !== 'string') return item;
     try { return JSON.parse(item); } catch { return null; }
   }).filter((x) => x && typeof x === 'object' && !Array.isArray(x));
+  return { list: read, unread: list.length - read.length };
 }
 
 /**
@@ -226,9 +252,6 @@ export function asDraft(raw) {
 export const draftKey = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 // ── Checks ─────────────────────────────────────────────────────────────────
-
-const LABEL = new Map(STUDIO_FIELDS.map((f) => [f.key, f.label]));
-const label = (k) => LABEL.get(k) || k;
 
 /** How many exchanges a dialogue has: a [USER] line followed, later, by an [AI] line. */
 export function dialogueExchanges(text) {
@@ -303,7 +326,16 @@ export function checkSheet(sheet, { structure = null, allowEmpty = [] } = {}) {
 
 // ── A call's characters, together ──────────────────────────────────────────
 
+const oddPartsText = (odd) => `a connection takes name, how and addToTheirCard, not ${andList(odd)}: put what it says in how.`;
 
+/** What was sent and could not be taken as a field: it is told, not dropped. */
+function unreadProblems(read) {
+  const out = [];
+  if (read.unknownKeys.length) out.push(`${andList(read.unknownKeys.map((k) => `"${k}"`))} ${read.unknownKeys.length === 1 ? 'is not a field' : 'are not fields'}. The fields are ${STUDIO_KEYS.join(', ')}. Put what it says into the field it belongs to (an age goes in description or appearance).`);
+  if (read.oddParts.length) out.push(oddPartsText(read.oddParts));
+  for (const k of read.twice) out.push(`${k} was sent twice, with two different texts (another name for it was used too): send one.`);
+  return out;
+}
 
 /**
  * Read, check and connect every character of one save call. `roster` is
@@ -317,7 +349,7 @@ export function planBatch(rawCharacters, roster = [], { structure = null } = {})
   const plans = list.map((raw, index) => {
     const read = readIncomingCharacter(raw);
     const { problems, notes } = checkSheet(read.sheet, { structure });
-    if (read.unknownKeys.length) notes.push(`ignored ${read.unknownKeys.length === 1 ? 'a key' : 'keys'} that ${read.unknownKeys.length === 1 ? 'is' : 'are'} not a field: ${read.unknownKeys.join(', ')}.`);
+    problems.push(...unreadProblems(read));
     return { index, sheet: read.sheet, concept: read.concept, allowSameName: read.allowSameName, connections: read.connections, problems, notes };
   });
   const rosterByName = new Map();
@@ -396,7 +428,7 @@ export function characterFileFor(sheet, { base = {}, concept = '', connections =
 }
 
 /** The other card, with one line about the new character in its Relationships; null when it already names them. */
-export function backLinkedCard(otherData, newName, how) {
+export function backLinkedCard(otherData, newName, how, at = 0) {
   const sheet = sheetFromCharacter(otherData);
   const n = String(newName || '').trim();
   if (!n) return null;
@@ -404,7 +436,7 @@ export function backLinkedCard(otherData, newName, how) {
   const h = stripDashes(String(how || '')).trim().replace(/\.$/, '');
   const line = h ? `${n}: ${h}.` : `${n}: connected to them.`;
   const next = { ...sheet, relationships: [String(sheet.relationships || '').trim(), line].filter(Boolean).join('\n') };
-  return characterFromSheet(next, otherData, otherData.studio || {});
+  return applyEdit(otherData, { sheet: next, before: sheet, changed: [{ key: 'relationships' }] }, { request: `a line about ${n}`, at });
 }
 
 // ── The brief ──────────────────────────────────────────────────────────────
@@ -457,13 +489,12 @@ export function buildCharacterBrief({ structure = null, roster = [], connectTo =
 // structure) or in Drives, only the sections or lines sent, by their labels.
 // The edited card must pass the checks a new one does, but a gap the card
 // already had in a field the edit leaves alone does not stop it, and a field
-// the user wants empty is erased by sending it empty (""): only a new card
-// has to be complete. Fields the user locked in the Studio are never changed. What each field said before
-// is kept on the card (`studio.chatEdits`, the last ten), so the Studio's
-// Undo, or the chat's, puts it back.
-
-/** Chat edits a card remembers, newest last. */
-export const CHAT_EDITS_KEPT = 10;
+// the user wants empty is erased by name (`erase`): only a new card has to be
+// complete. A field sent as null or "" is left alone, a key that is no field
+// stops the edit, and so does a text that would lose most of what a field
+// says (character-edit-guard.js). Fields the user locked in the Studio are never
+// changed. What each field said before is kept on the card
+// (character-edit-log.js), so the Studio's Undo, or the chat's, puts it back.
 
 /**
  * The roster entry a reference names: its link, its file name or its exact
@@ -488,7 +519,6 @@ export function resolveCharacterTarget(roster, ref) {
   return { problem: `no character is named "${r}".${close.length ? ` Close: ${close.join(', ')}.` : ''} Names are matched exactly; creations_find_characters finds one by what is in their sheet.` };
 }
 
-const andList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const DRIVE_LINES = [['Wants', /^\s*wants?\s*:/i], ['Fears', /^\s*fears?\s*:/i], ['In the way', /^\s*in the way\s*:/i]];
 const driveOf = (line) => (DRIVE_LINES.find(([, re]) => re.test(line)) || [''])[0];
 
@@ -512,33 +542,36 @@ export function mergeDrives(existing, incoming) {
   return { text: out.join('\n'), lines: sent };
 }
 
-const sameText = (a, b) => String(a || '').trim() === String(b || '').trim();
-const connectionsOf = (data) => (Array.isArray(data?.studio?.connections) ? data.studio.connections : [])
-  .filter((c) => c && c.fileName).map((c) => ({ fileName: String(c.fileName), name: String(c.name || ''), how: String(c.how || '') }));
-
 /**
  * One edit, checked: `{ problems, notes, sheet, before, changed: [{ key, how }],
  * connections, connectionsChanged, backLinks: [{ fileName, name, how }], renamedFrom }`.
  * `changes` holds only the fields that change (any of the names a save
- * takes; a field sent as "" is erased); `connect` `[{ name, how, addToTheirCard }]`
+ * takes; null and "" say nothing about a field); `erase` names the fields to
+ * empty, `shorten` those the user wants much shorter; `connect` `[{ name, how, addToTheirCard }]`
  * and `disconnect` `[name]` change who the card stands beside.
  */
-export function planEdit(entry, roster = [], { changes = {}, connect = [], disconnect = [], allowSameName = false, structure = null } = {}) {
+export function planEdit(entry, roster = [], { changes = {}, connect = [], disconnect = [], allowSameName = false, structure = null, erase = [], shorten = [] } = {}) {
   const data = entry.rawData || {};
   const before = sheetFromCharacter(data);
   const problems = [];
   const notes = [];
   const read = readIncomingCharacter(changes && typeof changes === 'object' && !Array.isArray(changes) ? changes : {});
-  if (read.unknownKeys.length) notes.push(`ignored ${read.unknownKeys.length === 1 ? 'a key' : 'keys'} that ${read.unknownKeys.length === 1 ? 'is' : 'are'} not a field: ${read.unknownKeys.join(', ')}.`);
+  problems.push(...unreadProblems(read));
+  const toErase = eraseList(erase, 'erase', (k) => FIELD_ALIASES.get(keyOf(k)));
+  const mayShrink = eraseList(shorten, 'shorten', (k) => FIELD_ALIASES.get(keyOf(k)));
+  problems.push(...toErase.problems, ...mayShrink.problems);
+  const both = toErase.keys.filter((k) => read.sheet[k]);
+  if (both.length) problems.push(`${andList(both)} ${both.length === 1 ? 'is' : 'are'} both rewritten in changes and named in erase: say one or the other.`);
   // Connections sent inside the changes are connections to add.
   connect = [...(Array.isArray(connect) ? connect : connect ? [connect] : []), ...read.connections];
   if (read.allowSameName) allowSameName = true;
   const locks = new Set(Array.isArray(data.studio?.locks) ? data.studio.locks : []);
   const sheet = { ...before };
   const changed = [];
-  // A field sent empty is erased: the user asked for it to be blank.
+  const left = read.cleared.filter((k) => String(before[k] || '').trim() && !toErase.keys.includes(k));
+  if (left.length) notes.push(`${andList(left)} came empty and ${left.length === 1 ? 'was' : 'were'} left as ${left.length === 1 ? 'it is' : 'they are'}; to empty a field, name it in "erase".`);
   const erased = [];
-  for (const key of read.cleared) {
+  for (const key of toErase.keys) {
     if (!String(before[key] || '').trim()) continue;
     if (locks.has(key)) { problems.push(`${key} (${label(key)}) is locked in the Studio, so nothing erases it: leave it out, or ask the user to unlock it there (the lock on its row).`); continue; }
     sheet[key] = '';
@@ -560,6 +593,10 @@ export function planEdit(entry, roster = [], { changes = {}, connect = [], disco
     }
     if (sameText(next, before[key])) continue;
     if (locks.has(key)) { problems.push(`${key} (${label(key)}) is locked in the Studio, so nothing rewrites it: leave it out, or ask the user to unlock it there (the lock on its row).`); continue; }
+    if (key !== 'name' && !mayShrink.keys.includes(key)) {
+      const lost = lossOf(key, before[key], next, sent);
+      if (lost) { problems.push(lost); continue; }
+    }
     sheet[key] = next;
     changed.push({ key, how });
   }
@@ -592,9 +629,9 @@ export function planEdit(entry, roster = [], { changes = {}, connect = [], disco
   const added = [];
   for (const raw of Array.isArray(connect) ? connect : [connect]) {
     if (!raw) continue;
-    const c = typeof raw === 'string'
-      ? (() => { const i = raw.indexOf(':'); return { name: (i > 0 ? raw.slice(0, i) : raw).trim(), how: i > 0 ? raw.slice(i + 1).trim() : '', addToTheirCard: false }; })()
-      : { name: String(raw.name || raw.character || '').trim(), how: stripDashes(String(raw.how || raw.relationship || '')).trim(), addToTheirCard: raw.addToTheirCard === true };
+    const { connection: c, odd } = readConnection(raw);
+    c.how = stripDashes(c.how).trim();
+    if (odd.length) problems.push(oddPartsText(odd));
     if (!c.name) { problems.push('a connection has no name: each is { "name": "<a character>", "how": "<how this one stands to them>" }.'); continue; }
     if (norm(c.name) === norm(sheet.name) || norm(c.name) === norm(before.name)) { problems.push(`connect names "${c.name}", the character itself.`); continue; }
     const hit = rosterByName.get(norm(c.name));
@@ -628,74 +665,15 @@ export function planEdit(entry, roster = [], { changes = {}, connect = [], disco
   return { problems, notes, sheet, before, changed, connections, connectionsChanged, wasConnections: was, backLinks, renamedFrom };
 }
 
-/** The card with an edit applied and what it replaced remembered, so it can be undone. */
-export function applyEdit(data, plan, { request = '', at = 0 } = {}) {
-  const fields = {};
-  for (const c of plan.changed) fields[c.key] = { before: plan.before[c.key] || '', after: plan.sheet[c.key] || '' };
-  const record = { at, by: 'chat', request: stripDashes(String(request || '')).trim().slice(0, 300), fields };
-  if (plan.connectionsChanged) record.connections = { before: plan.wasConnections, after: plan.connections };
-  const studio = { ...(data.studio || {}) };
-  if (plan.connectionsChanged) studio.connections = plan.connections;
-  const edits = Array.isArray(studio.chatEdits) ? studio.chatEdits : [];
-  studio.chatEdits = [...edits, record].slice(-CHAT_EDITS_KEPT);
-  return characterFromSheet(plan.sheet, data, studio);
-}
-
-/**
- * The last chat edit taken back: each field the chat changed that still says
- * what the chat wrote gets its old text again; a field changed since, or
- * locked, is kept and named. `null` when the card has no chat edit.
- * `{ data, restored: [keys], kept: [keys], entry }`.
- */
-export function undoLastChatEdit(data) {
-  const edits = Array.isArray(data?.studio?.chatEdits) ? data.studio.chatEdits : [];
-  if (!edits.length) return null;
-  const entry = edits[edits.length - 1];
-  const now = sheetFromCharacter(data);
-  const locks = new Set(Array.isArray(data.studio?.locks) ? data.studio.locks : []);
-  const next = { ...now };
-  const restored = [];
-  const kept = [];
-  for (const [k, v] of Object.entries(entry.fields || {})) {
-    if (!STUDIO_KEYS.includes(k) || !v) continue;
-    if (sameText(now[k], v.after) && !locks.has(k)) { next[k] = v.before || ''; restored.push(k); } else kept.push(k);
-  }
-  const studio = { ...data.studio, chatEdits: edits.slice(0, -1) };
-  if (entry.connections) {
-    if (JSON.stringify(connectionsOf(data)) === JSON.stringify(entry.connections.after)) { studio.connections = entry.connections.before; restored.push('connections'); } else kept.push('connections');
-  }
-  return { data: characterFromSheet(next, data, studio), restored, kept, entry };
-}
-
-/**
- * What the Studio offers to undo when it opens a card: the last chat edit,
- * unless the user kept it, with the fields that still say what the chat
- * wrote. `null` when there is nothing to offer.
- */
-export function pendingChatEdit(data) {
-  const edits = Array.isArray(data?.studio?.chatEdits) ? data.studio.chatEdits : [];
-  const entry = edits[edits.length - 1];
-  if (!entry || entry.kept) return null;
-  const now = sheetFromCharacter(data);
-  const keys = Object.entries(entry.fields || {}).filter(([k, v]) => STUDIO_KEYS.includes(k) && v && sameText(now[k], v.after)).map(([k]) => k);
-  const connections = !!entry.connections && JSON.stringify(connectionsOf(data)) === JSON.stringify(entry.connections.after);
-  return keys.length || connections ? { entry, keys, connections } : null;
-}
-
-/** The fields an edit or undo touched, by their Studio labels: "Appearance, Voice and connections". */
-export function fieldListText(keys) {
-  return andList(keys.map((k) => (k === 'connections' ? 'connections' : label(k))));
-}
-
 /** The text the model gets back from an edit. */
 export function editResultText({ name, link, plan, backLinked = [], notes = [], failed = false, noChange = false } = {}) {
   if (failed) {
     return [`Nothing was changed on ${name}. Fix these and call creations_edit_character again with every change you meant (nothing from this call was kept):`, ...plan.problems.map((p) => `- ${p}`)].join('\n');
   }
-  if (noChange) return `Nothing to change on ${name}: the card already says that. ${link}`;
+  if (noChange) return [`Nothing to change on ${name}: ${heldBack(plan) || 'the card already says that'}. ${link}`, ...plan.notes.map((n) => `note: ${n}`)].join('\n');
   const lines = [`Changed ${plan.sheet.name || name}: ${link}`];
   if (plan.renamedFrom) lines.push(`- name: was ${plan.renamedFrom}`);
-  for (const c of plan.changed) if (c.key !== 'name') lines.push(`- ${c.key}: ${c.how}`);
+  for (const c of plan.changed) if (c.key !== 'name') lines.push(`- ${c.key}: ${c.how}${sizeText(plan.before[c.key], plan.sheet[c.key])}`);
   if (plan.connectionsChanged) {
     const was = new Set(plan.wasConnections.map((c) => c.fileName));
     const now = new Set(plan.connections.map((c) => c.fileName));
@@ -709,17 +687,6 @@ export function editResultText({ name, link, plan, backLinked = [], notes = [], 
   if (backLinked.length) lines.push(`- a line added to ${backLinked.join(', ')}'s card`);
   for (const n of [...plan.notes, ...notes]) lines.push(`note: ${n}`);
   lines.push('', 'What it said before is kept: the user can undo it in the Studio, or you can, with "undo": true. Give the user the link exactly as written above.');
-  return lines.join('\n');
-}
-
-/** The text the model gets back from an undo. */
-export function undoResultText({ name, link, result }) {
-  if (!result) return `${name} has no change from the chat to undo. ${link}`;
-  const lines = [];
-  if (result.restored.length) lines.push(`Undid the chat's last change to ${name}: ${fieldListText(result.restored)} ${result.restored.length === 1 ? 'is' : 'are'} back as before. ${link}`);
-  else lines.push(`Nothing was put back on ${name}. ${link}`);
-  if (result.kept.length) lines.push(`Kept as they are now (changed since, or locked in the Studio): ${fieldListText(result.kept)}.`);
-  if (result.entry && result.entry.request) lines.push(`That change was: ${result.entry.request}`);
   return lines.join('\n');
 }
 
@@ -747,6 +714,10 @@ export function fitFindResult(hits, opts, budget) {
     text = findResultText(hits, { ...opts, fullMax });
     if (text.length <= budget) return text;
   }
+  for (let listMax = FIND_LIST_MAX - 1; listMax > 0; listMax--) {
+    text = findResultText(hits, { ...opts, fullMax: 0, listMax });
+    if (text.length <= budget) return text;
+  }
   const lines = text.split('\n');
   const tail = '- and more that did not fit this reply: narrow the search.';
   while (lines.length > 1 && lines.join('\n').length + tail.length + 1 > budget) lines.pop();
@@ -761,7 +732,7 @@ export function fitFindResult(hits, opts, budget) {
  * name, problems, tries }]` (`tries`: saves in a row it has failed); `extra`:
  * how many characters were over the per-call limit.
  */
-export function saveResultText({ saved = [], failed = [], extra = 0, total = 0, stopped = [] } = {}) {
+export function saveResultText({ saved = [], failed = [], extra = 0, total = 0, stopped = [], unread = 0 } = {}) {
   const stuck = failed.filter((f) => f.tries >= SAVE_TRIES_BEFORE_STOP);
   const retry = failed.filter((f) => !stuck.includes(f));
   const listFailed = (list) => {
@@ -788,6 +759,7 @@ export function saveResultText({ saved = [], failed = [], extra = 0, total = 0, 
     listFailed(stuck);
   }
   if (stopped.length) lines.push('', `Stopped by the user before ${stopped.join(', ')} ${stopped.length === 1 ? 'was' : 'were'} saved. Do not save ${stopped.length === 1 ? 'it' : 'them'} again unless the user asks.`);
+  if (unread > 0) lines.push('', `${unread} item${unread === 1 ? '' : 's'} of the list could not be read as a character and ${unread === 1 ? 'was' : 'were'} not saved: each must be an object like {"name": "...", ...}.`);
   if (extra > 0) lines.push('', `${extra} more character${extra === 1 ? ' was' : 's were'} sent than one call takes (${MAX_CHARACTERS_PER_CALL}); send ${extra === 1 ? 'it' : 'them'} in another call.`);
   if (saved.length) lines.push('', 'Give the user each saved character with its link exactly as written above; the link opens them in the Character Studio.');
   return lines.join('\n');

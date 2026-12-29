@@ -20,11 +20,16 @@ function stableStringify(value: unknown): string {
   return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`).join(',')}}`;
 }
 
+/** One tool call as text: equal for equal calls, whatever order the arguments came in. */
+export function toolCallSignature(toolName: string, args: Record<string, unknown>): string {
+  return `${toolName}:${stableStringify(args)}`;
+}
+
 export class ChatToolLoopSafety {
   private readonly _history: string[] = [];
 
   record(toolName: string, args: Record<string, unknown>): IChatToolLoopSafetyDecision {
-    const signature = `${toolName}:${stableStringify(args)}`;
+    const signature = toolCallSignature(toolName, args);
     this._history.push(signature);
     if (this._history.length > HISTORY_LIMIT) {
       this._history.shift();
@@ -41,7 +46,7 @@ export class ChatToolLoopSafety {
     if (repeatCount >= CRITICAL_REPEAT_THRESHOLD) {
       return {
         blocked: true,
-        note: `Blocked repeated ${toolName} calls after ${repeatCount} identical attempts with no visible progress.`,
+        note: `Stopped after ${repeatCount} repeated identical ${toolName} calls, so the work is not finished.`,
       };
     }
 

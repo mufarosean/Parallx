@@ -50,7 +50,8 @@ async function main() {
   const { appRoot } = await makeRoots();
   const app = await electron.launch({ args: ['.', '--mute-audio'], cwd: PROJECT_ROOT, env: launchEnv(appRoot) });
   const errors = [];
-  const shot = async (page, name) => { const f = path.join(outDir, name); await page.screenshot({ path: f }); console.log(`[probe] screenshot -> ${f}`); };
+  // The window is never shown, so Playwright's screenshot can wait forever on a paint: Electron's own capture works.
+  const shot = async (name) => { const f = path.join(outDir, name); const b64 = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64')); await fs.writeFile(f, Buffer.from(b64, 'base64')); console.log(`[probe] screenshot -> ${f}`); };
   let failures = 0;
   const check = (label, ok, detail) => { console.log(`[probe] ${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ' :: ' + String(detail).slice(0, 200) : ''}`); if (!ok) failures++; };
   try {
@@ -123,18 +124,19 @@ async function main() {
     // The chips: deck card list, then the study card.
     await runCommand(page, 'flashcards.open');
     await page.waitForSelector('.fc-deck-card__name', { timeout: 30_000 });
-    await page.click('.fc-deck-card:has(.fc-deck-card__name:has-text("Probe Deck"))');
+    // The name and counts open the deck; the row's middle is its bar of new, learning and review (d3cf6440).
+    await page.click('.fc-deck-card__info:has(.fc-deck-card__name:has-text("Probe Deck"))');
     const rowChips = await page.waitForSelector('.fc-cardrow__id', { timeout: 20_000 }).then(() => page.$$eval('.fc-cardrow__id', (els) => els.map((e) => e.textContent))).catch(() => null);
     check('card list rows show #id', Array.isArray(rowChips) && rowChips.includes(`#${id1}`), JSON.stringify(rowChips));
-    await shot(page, 'fc-list.png');
+    await shot('fc-list.png');
     console.log('[probe] flashcards.study ->', await runCommand(page, 'flashcards.study'));
     const studyChip = await page.waitForSelector('.fc-card__id', { timeout: 20_000 }).then((e) => e.textContent()).catch(() => null);
     check('study card shows #id', typeof studyChip === 'string' && /^#\d+$/.test(studyChip), studyChip);
-    await shot(page, 'fc-study.png');
+    await shot('fc-study.png');
 
     const del = await tool(page, 'flashcards.edit', { action: 'delete', ids: [`#${id2}`] });
     const gone = await tool(page, 'flashcards.query', { action: 'find', query: 'IBNR' });
-    check('edit delete removes by ids', !del.isError && String(gone.content) === 'No cards match.', `${del.content} / ${gone.content}`);
+    check('edit delete removes by ids', !del.isError && String(gone.content) === 'No cards match. No card holds these words. That is not yet "not covered": try fewer words, or action similar to search by meaning.', `${del.content} / ${gone.content}`);
   } finally {
     console.log(`[probe] renderer errors: ${errors.length}`);
     for (const e of errors.slice(0, 10)) console.log('  ' + e);

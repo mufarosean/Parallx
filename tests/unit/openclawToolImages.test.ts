@@ -178,7 +178,7 @@ describe('tool images in the read-only loop (@workspace, @canvas)', () => {
     const invokeToolWithRuntimeControl = vi.fn(async (..._args: unknown[]): Promise<IToolResult> => captured());
     const messages: IChatMessage[] = [{ role: 'system', content: 'sys' }, { role: 'user', content: 'What is on the page?' }];
     await runOpenclawReadOnlyTurn({
-      sendChatRequest, messages, requestOptions: {}, tools: [{ name: 'browserCapture', description: 'Capture', parameters: {} }],
+      sendChatRequest, messages, requestOptions: {}, tools: [{ name: 'browserCapture', description: 'Capture', parameters: {}, profiles: ['readonly'] }],
       response: createResponse(), token: token(), maxIterations: 3, invokeToolWithRuntimeControl, sessionId: 'ws-session',
     });
     expect(invokeToolWithRuntimeControl).toHaveBeenCalledTimes(1);

@@ -12,7 +12,7 @@ describe('skill drafts', () => {
   it('skill_draft writes a draft the loader can parse, marked as the agent\'s, into _drafts only', async () => {
     const writes = new Map<string, string>();
     const tool = createSkillDraftTool({ writeFile: async (p, c) => { writes.set(p, c); }, isPathAllowed: () => true });
-    const r = await tool.handler({ name: 'weekly-budget-review', description: 'When the user asks to review: the week\'s spending', steps: '1. Read {{account}}\n2. Flag anything over budget (changes things)', allowedTools: ['budget_summary', 'bad name!'] }, token, { sessionId: 'chat-9' });
+    const r = await tool.handler({ name: 'weekly-budget-review', description: 'When the user asks to review: the week\'s spending', steps: '1. Read {{account}}\n2. Flag anything over budget (changes things)', allowedTools: ['budget_summary'] }, token, { sessionId: 'chat-9' });
     expect(r.isError).toBeFalsy();
     const [path, text] = [...writes][0];
     expect(path).toBe('.parallx/skills/_drafts/weekly-budget-review/SKILL.md');
@@ -29,6 +29,9 @@ describe('skill drafts', () => {
     const tool = createSkillDraftTool({ writeFile: vi.fn(), isPathAllowed: () => true });
     expect((await tool.handler({ name: '../escape', description: 'd', steps: 's' }, token)).isError).toBe(true);
     expect((await tool.handler({ name: 'ok-name', description: '', steps: 's' }, token)).isError).toBe(true);
+    const badTool = await tool.handler({ name: 'ok-name', description: 'd', steps: 's', allowedTools: ['budget_summary', 'bad name!'] }, token);
+    expect(badTool.isError).toBe(true);
+    expect(badTool.content).toContain('"bad name!"');
   });
 
   it('the loader never loads a draft', async () => {

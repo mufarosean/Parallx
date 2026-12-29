@@ -69,10 +69,12 @@ describe('app__describe — the system diagnosing itself', () => {
     expect(result.content).not.toContain('community.budget');
   });
 
-  it('an unknown topic falls back to summary; a missing service degrades to an error result', async () => {
+  it('an unknown topic is refused with the ones there are; a missing service degrades to an error result', async () => {
     const tool = createAppDescribeTool(() => fakeIntrospection());
-    const fallback = JSON.parse((await tool.handler({ topic: 'nonsense' }, NO_TOKEN)).content);
-    expect(fallback.topic).toBe('summary');
+    const refused = await tool.handler({ topic: 'nonsense' }, NO_TOKEN);
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toMatch(/summary, tools, commands/);
+    expect(JSON.parse((await tool.handler({}, NO_TOKEN)).content).topic).toBe('summary');
 
     const absent = createAppDescribeTool(() => undefined);
     const errored = await absent.handler({}, NO_TOKEN);

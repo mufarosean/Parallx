@@ -21,7 +21,18 @@ const MAX_SESSIONS = 64;
 const MAX_KEYS_PER_SESSION = 512;
 
 /** What a session has seen of a resource: all of it or a part, and what it held then. */
-interface Seen { whole: boolean; hash: string | null }
+interface Seen {
+  whole: boolean;
+  hash: string | null;
+  /** The last read was of a part. */
+  lastPartial: boolean;
+  /** The results the model learned it from. It is in view in full only while all of them are. */
+  shown?: readonly ShownText[];
+}
+
+/** One tool result, as a mark to find it again among the messages sent. Undefined: it never went whole. */
+type ShownText = { readonly start: string; readonly length: number; readonly mark: string } | undefined;
+const START_CHARS = 48;
 
 const _seenBySession = new Map<string, Map<string, Seen>>();
 
@@ -67,7 +78,51 @@ export function markResourceSeen(sessionId: string, resourceKey: string, read: {
   const hash = read.content === undefined ? null : contentMark(read.content);
   const was = set.get(resourceKey);
   const whole = !read.partial || (was?.whole === true && hash !== null && was.hash === hash);
-  set.set(resourceKey, { whole, hash });
+  set.set(resourceKey, { whole, hash, lastPartial: read.partial === true, ...(was?.shown ? { shown: was.shown } : {}) });
+  for (const keys of _watchers.get(sessionId) ?? []) keys.add(resourceKey);
+}
+
+const _watchers = new Map<string, Set<Set<string>>>();
+
+/** Collect what a session marks as seen, from now until the returned function is called. It gives the keys. */
+export function watchReads(sessionId: string): () => readonly string[] {
+  const keys = new Set<string>();
+  const watching = _watchers.get(sessionId) ?? new Set();
+  watching.add(keys);
+  _watchers.set(sessionId, watching);
+  return () => {
+    watching.delete(keys);
+    if (watching.size === 0) _watchers.delete(sessionId);
+    return [...keys];
+  };
+}
+
+/**
+ * The result a tool call gave the model for these resources. `null`: the
+ * model does not keep all of it. A change (`adds`) or a read of a part builds
+ * on what was read before; a read of the whole stands alone.
+ */
+export function noteReadResult(sessionId: string, resourceKeys: readonly string[], result: string | null, adds: boolean): void {
+  const text: ShownText = result === null ? undefined : { start: result.slice(0, START_CHARS), length: result.length, mark: contentMark(result) };
+  for (const key of resourceKeys) {
+    const seen = _seenBySession.get(sessionId)?.get(key);
+    if (seen) seen.shown = adds || seen.lastPartial ? [...(seen.shown ?? []), text] : [text];
+  }
+}
+
+/**
+ * Called with the tool results a model call is about to carry. A resource
+ * whose result is no longer among them in full (cut to fit, or folded into a
+ * summary) is one the model has seen only a part of.
+ */
+export function cutReadsOutOfView(sessionId: string, results: readonly string[]): void {
+  for (const [key, seen] of _seenBySession.get(sessionId) ?? []) {
+    if (!seen.whole || !seen.shown) continue;
+    const inView = seen.shown.every((text) => text !== undefined && results.some((r) => (
+      r.length >= text.length && r.startsWith(text.start) && contentMark(r.slice(0, text.length)) === text.mark
+    )));
+    if (!inView) markReadCut(sessionId, key);
+  }
 }
 
 /** What the session has seen of it: null when nothing. `changed` when its content is known to differ from what was read. */
@@ -97,4 +152,5 @@ export function clearResourceRegistry(sessionId: string): void {
 /** Test-only: reset all registry state. */
 export function _resetResourceRegistryForTest(): void {
   _seenBySession.clear();
+  _watchers.clear();
 }

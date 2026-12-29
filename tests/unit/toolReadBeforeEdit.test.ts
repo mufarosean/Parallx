@@ -16,7 +16,7 @@ import {
 import { createReadFileTool } from '../../src/built-in/chat/tools/fileTools';
 import { createWriteFileTool, createEditFileTool } from '../../src/built-in/chat/tools/writeTools';
 import { createBlockTools } from '../../src/built-in/canvas/ai/blockTools';
-import { createEditPageTool } from '../../src/built-in/canvas/ai/pageTools';
+import { createEditPageTool } from '../../src/built-in/canvas/ai/editPageTool';
 import { encodeCanvasContentFromDoc } from '../../src/built-in/canvas/contentSchema';
 
 /** Stored page content, as the canvas writes it. */
