@@ -312,4 +312,6 @@ need mockups. Well-designed mocks."
   boxes, bands and dividers (his rejection of 2026-12-24).
 - Not solved: with all tools on and eight pages open, a tool gets about
   280 of the column's 948 px before it scrolls.
-- Nothing is built until he picks.
+- Shelved (2026-12-29): "let's shelf this sidebar rebuild for now
+  actually." No option was picked and nothing was built. The page and
+  drawings stay; start again from A, B or C when he brings it back.

@@ -59,7 +59,7 @@ His words: "Yes increase cap, but do not merge memories. Merging could create is
 ## UI improvements
 
 - [The Browser's look: mock-ups (2026-12-09)](master-list/ui-improvements.md)
-- [One look for all twelve sidebars: assessment and mock-ups (2026-12-27)](master-list/ui-improvements.md)
+- [One look for all twelve sidebars: assessment and mock-ups (2026-12-27, shelved 2026-12-29)](master-list/ui-improvements.md)
 - [Getting around: one way to move in every tool](master-list/getting-around.md)
 - [Parallx's own look: a studio, not an editor](master-list/parallx-s-own-look.md)
 - [Home: the page the app opens on](master-list/home.md)
