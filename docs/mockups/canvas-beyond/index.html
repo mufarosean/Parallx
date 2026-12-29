@@ -1,0 +1,85 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Canvas, beyond Notion</title>
+<meta name="claude:search" content="Findings and mock-ups for the page editor of the Parallx desktop app: false edits in the activity log, blocks that lose work, word count, grammar checking, word and sentence completion, an editable dictionary, a new formula editor, dictation, dropping photos on a page, and three new ideas. The reader compares lettered options drawn in the running app and picks.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f8f4,#1d222b);--band:light-dark(#eceee8,#161a21);--ink:light-dark(#1c2230,#ebe9e2);--soft:light-dark(#434a58,#b4b8c0);--line:light-dark(#d3d7cd,#2e3542);--acc:light-dark(#2f4ba8,#8fa5ec);--on:light-dark(#fff,#12151c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Hanken Grotesk','Segoe UI',system-ui,sans-serif;overflow-x:clip}
+section{padding:56px 24px}section>div,header>div{max-width:1080px;margin:auto}section:nth-of-type(odd){background:var(--band)}header{padding:64px 24px 40px}
+h1,h2,h3{font-family:Newsreader,Georgia,serif;font-weight:400;line-height:1.1;margin:0 0 14px;text-wrap:balance}h1{font-size:clamp(34px,5vw,52px)}h2{font-size:34px}h3{font-size:24px;margin:36px 0 8px}
+p,li{color:var(--soft)}p{max-width:68ch;margin:0 0 14px}b{color:var(--ink);font-weight:600}ul{padding-left:20px;max-width:70ch}li{margin-bottom:8px}a{color:var(--acc)}
+figure{margin:16px 0 0}img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+.pick{display:inline-block;background:var(--acc);color:var(--on);font:600 13px/1 'Hanken Grotesk',sans-serif;padding:6px 10px;border-radius:6px;margin-left:10px;vertical-align:4px}
+table{border-collapse:collapse;width:100%;margin-top:20px;font-size:15px}th,td{text-align:left;vertical-align:top;padding:11px 16px 11px 0;border-bottom:1px solid var(--line);color:var(--soft)}th,td:first-child{color:var(--ink);font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:24px}details{margin-top:24px;border-top:1px solid var(--line)}summary{cursor:pointer;padding:16px 0;font-weight:600;min-height:44px}summary:focus-visible{outline:2px solid var(--acc)}
+ol{padding-left:22px;max-width:70ch}
+@media(max-width:640px){section{padding:40px 16px}header{padding:40px 16px 24px}table,tbody,tr,td{display:block}thead{display:none}tr{border-bottom:1px solid var(--line);padding:10px 0}td{border:0;padding:2px 0}}
+</style></head><body>
+<header><div><h1>Canvas, beyond Notion</h1>
+<p>Everything you asked about is possible, and all of it can run on your computer without sending a word out. Nothing is built yet. The pictures are drawn inside the running app; the page, its numbers and the harbour picture are made up.</p>
+<nav><a href="#first">Fix first</a><a href="#count">Word count</a><a href="#grammar">Grammar</a><a href="#complete">Completion</a><a href="#dictionary">Dictionary</a><a href="#formula">Formula</a><a href="#hands">Dictation and photos</a><a href="#new">New ideas</a><a href="#need">What I need from you</a></nav></div></header>
+
+<section id="first"><div><h2>Fix first: the canvas is not telling the truth</h2>
+<h3>Why the AI says you edited a page</h3>
+<p>Your guess was right. Activity writes “user edited” each time an open page is saved, whoever changed it. I had the AI make five pages, and Activity recorded all five as your edits. It did the same when the AI added a line to an open page. Opening, scrolling and clicking recorded nothing.</p>
+<p>So the AI removed your blocks, read that <b>you</b> had edited the page, and blamed you.</p>
+<p><b>The fix.</b> Activity records what really happened, and by whom: “You opened Mack (1994)”, “You read it to the end”, “You edited it: 12 words added, 3 removed”, “The AI edited it: 1 block changed”. Only your own typing, pasting, dragging or menus count as your edit.</p>
+<h3>Four places where the canvas loses work</h3>
+<ul><li><b>Emptying a page is never saved.</b> Delete everything, reopen it, and the old text is back.</li><li><b>A formula or diagram is lost</b> if you close the tab while typing it.</li><li><b>Typing $a=$ stores only “a”.</b> The last sign is dropped.</li><li><b>Attached files cannot be opened.</b> They are also stored inside the page, so a page with a 22 MB file froze for about half a second at each edit.</li></ul>
+<p>These need no choice from you. I would do them before anything new.</p></div></section>
+
+<section id="count"><div><h2>Word count</h2><p>It sits beside the favorite corner, and one click shows the rest. The AI’s read page tool returns the same numbers, so your workaround can go.</p>
+<h3>1A. The number <span class="pick">Claude’s pick</span></h3><figure><img src="dark-count.jpg" alt="The ribbon says 105 words; its card lists characters, sentences and reading time" width="1808" height="780"></figure>
+<p style="margin-top:14px">Select some text and it counts only that.</p><figure><img src="dark-count-selection.jpg" alt="With a sentence selected the ribbon says 10 of 105 words" width="1808" height="440"></figure>
+<h3>1B. The number with a goal always shown</h3><figure><img loading="lazy" src="dark-count-goal.jpg" alt="The ribbon shows a small ring and 105 of 200 words" width="1808" height="440"></figure>
+<p style="margin-top:14px">In 1A the ring appears only on pages where you set a goal.</p></div></section>
+
+<section id="grammar"><div><h2>Grammar, like Grammarly but yours</h2>
+<p>Yes, we can build this. Two checkers would work together:</p>
+<ul><li><b>Red, as you type.</b> Harper, a free checker that runs inside the app. Checking a changed page of 1,000 words took 37 ms in my test. It catches “might of”, “its” and “it’s”, and doubled words.</li><li><b>Blue, when you ask.</b> Your own AI model reads the page for what rules miss: clumsy or unclear sentences.</li></ul>
+<p>Harper has limits. In the test it missed “The list of items are”, and it marked IBNR and Bornhuetter as misspelled. That is why it must share your dictionary. English only.</p>
+<h3>2A. A card at the word <span class="pick">Claude’s pick</span></h3><figure><img loading="lazy" src="dark-grammar.jpg" alt="A red underline under might of, with a card offering might have" width="1808" height="780"></figure>
+<h3>2B. A list in the margin</h3><figure><img loading="lazy" src="dark-grammar-margin.jpg" alt="The page is narrower and a list of two suggestions stands beside it" width="1808" height="780"></figure>
+<p style="margin-top:14px">2A leaves the page alone until you point at a word. 2B suits a final read-through, but it narrows the page. Nothing changes until you press Change.</p></div></section>
+
+<section id="complete"><div><h2>Completing words and sentences</h2>
+<h3>3A. Finishing your own words <span class="pick">Claude’s pick</span></h3><p>It knows the words, names and phrases in your pages and readings, so “Bornhu” becomes Bornhuetter-Ferguson. It needs no AI model, so it should feel instant. Easy to build.</p><figure><img loading="lazy" src="dark-complete-own.jpg" alt="Gray text finishes Bornhuetter-Ferguson method, with its source page named" width="1808" height="460"></figure>
+<h3>3B. Finishing the sentence</h3><p>A small AI model stays loaded and writes ahead in gray. Harder, because it has to be quick: Gmail set itself a limit of 60 ms. I would need to time it on your card.</p><figure><img loading="lazy" src="dark-complete-sentence.jpg" alt="Gray text proposes a whole next sentence" width="1808" height="460"></figure>
+<p style="margin-top:14px"><b>My thoughts.</b> Do 3A always on, and 3B only when you press a key. One study found captions written with suggestions were shorter and more predictable. In study notes, the sentence you write yourself is the one you remember.</p></div></section>
+
+<section id="dictionary"><div><h2>Your dictionary</h2><p>Yes: see every saved word, correct one, remove one. It would open from Settings and from the right-click menu on a word. It also points out saved words that look like slips, which is your accidental-save problem. After you save a word, an Undo shows for a few seconds.</p>
+<figure><img loading="lazy" src="dark-dictionary.jpg" alt="A dialog named Dictionary lists saved words; recieve is being corrected" width="1808" height="1320"></figure></div></section>
+
+<section id="formula"><div><h2>The formula block</h2><p>You were right to suspect it. It has barely changed since February, and you must type raw LaTeX. In a column it runs over the text beside it:</p>
+<figure><img loading="lazy" src="today-formula-columns.jpg" alt="Today: a wide formula covers the text of the next column and its editor hangs over the margin" width="1840" height="570"></figure>
+<h3>4A. Write it in words <span class="pick">Claude’s pick, first</span></h3><p>Type “sum of C i k”, say it, or give it a picture from a paper. LaTeX stays there if you want it. Symbols you have used on the page are one press away. A half-typed formula keeps the last good version on screen in place of red code.</p><figure><img loading="lazy" src="dark-formula-words.jpg" alt="The new editor takes words, with Say It, From a Picture and LaTeX" width="1808" height="568"></figure>
+<h3>4B. A formula that runs <span class="pick">Claude’s pick, second</span></h3><p>Give the symbols values from a worksheet or a slider and the answer appears under it. The app does the arithmetic; the AI only suggests which symbol is which. I have not seen a notes app do this with your own data.</p><figure><img loading="lazy" src="dark-formula-live.jpg" alt="The formula with sliders for n and k and its computed value" width="1808" height="408"></figure>
+<h3>The other blocks</h3>
+<table><thead><tr><th>Block</th><th>Wrong today</th><th>Better</th></tr></thead><tbody>
+<tr><td>Picture</td><td>No resizing, caption or full view</td><td>All three</td></tr><tr><td>Code</td><td>No language or copy button; Tab leaves the page</td><td>Both, and Tab indents</td></tr><tr><td>Bookmark</td><td>Shows only the site’s name</td><td>The page’s own title</td></tr><tr><td>Callout</td><td>One kind</td><td>Definition, warning, exam tip</td></tr><tr><td>Contents</td><td>Mouse only</td><td>Keyboard too</td></tr><tr><td>File, video, sound</td><td>Stored inside the page</td><td>Stored as files that open in the app</td></tr></tbody></table>
+<p style="margin-top:16px">Synced blocks and concept maps are the best made. The older blocks each have their own popup; giving them one shared design fixes about half of this at once.</p></div></section>
+
+<section id="hands"><div><h2>Dictation, and photos from Atelier</h2>
+<h3>5. Dictate into the page</h3><p>Yes. The voice tool already writes as you speak, but only into the chat. It needs a way to write where your cursor is.</p><figure><img loading="lazy" src="dark-dictate.jpg" alt="Listening shows in the ribbon while gray words appear at the cursor" width="1808" height="1560"></figure>
+<h3>6. Drop a photo on the page</h3><p>Yes. When I dropped one the way Atelier sends it, the page ignored it. It would become a picture block where the line shows; the same would work for files from Explorer and Windows.</p><figure><img loading="lazy" src="dark-photo.jpg" alt="A photo held over the page, with a line showing where it will go" width="1808" height="780"></figure></div></section>
+
+<section id="new"><div><h2>Three ideas past Notion</h2><p>Notion’s pages hold what you wrote. Yours could know where each part came from, whether it is right, and what changes if a number does.</p>
+<h3>7A. Every paragraph remembers <span class="pick">Claude’s pick</span></h3><p>Point at a paragraph and slide back through its versions: who changed it, you or the AI, and what went. Put back that one paragraph and leave the rest of the page alone. This answers the missing blocks for good, and the app already saves most of what it needs.</p><figure><img loading="lazy" src="light-history.jpg" alt="A paragraph with a slider over three versions; the sentence the AI removed is green" width="1808" height="780"></figure>
+<h3>7B. What if</h3><p>Drag a number and everything that depends on it follows, in the table and in your sentences. Keep it, or go back.</p><figure><img loading="lazy" src="dark-whatif.jpg" alt="A reserve is dragged from 470 to 610; the total in the sentence follows" width="1808" height="610"></figure>
+<h3>7C. Check it against my readings</h3><p>Select a claim and see where your own PDFs agree or disagree. It depends most on how well your model reads, so I would test that first.</p><figure><img loading="lazy" src="dark-proof.jpg" alt="A selected claim with one reading that agrees and one that disagrees" width="1808" height="1140"></figure></div></section>
+
+<section id="need"><div><h2>What I need from you</h2><p>A letter for each: <b>1</b> (A or B), <b>2</b> (A or B), <b>3</b> (A, B or both), <b>4</b> (A, B or both), <b>7</b> (A, B, C, or none). Say if you do not want the dictionary, <b>5</b> or <b>6</b>.</p>
+<p>If you say “your picks”, I would build in this order:</p>
+<ol><li>Honest Activity, and the four places that lose work</li><li>Word count, on the page and for the AI</li><li>Every paragraph remembers (7A)</li><li>Dictionary, then grammar (2A), then finishing your own words (3A)</li><li>Photos and dictation on the page</li><li>The formula editor (4A), then formulas that run (4B)</li><li>The older blocks, in one shared design</li></ol>
+<details><summary>The same in light</summary><figure><img loading="lazy" src="light-count.jpg" alt="Word count, light" width="1808" height="780"></figure><figure><img loading="lazy" src="light-grammar.jpg" alt="Grammar card, light" width="1808" height="780"></figure><figure><img loading="lazy" src="light-formula-live.jpg" alt="Live formula, light" width="1808" height="408"></figure><figure><img loading="lazy" src="light-dictionary.jpg" alt="Dictionary, light" width="1808" height="1320"></figure></details>
+<details><summary>What this rests on</summary><ul>
+<li>Grammar: <a href="https://github.com/Automattic/harper">Harper</a> 3.2, measured in the cloud, not on your computer. LanguageTool is stronger, but needs Java and about 8 GB for its best checks. Grammarly’s help pages could be read only through search results.</li>
+<li>Completion: Google’s <a href="https://arxiv.org/abs/1906.00080">Smart Compose paper</a> asks for “under 60ms”. The study of captions is by <a href="https://iis.seas.harvard.edu/papers/arnold20predictive.pdf">Arnold and others</a>, read as an extract.</li>
+<li>Dictionary: <a href="https://github.com/electron/electron/blob/main/docs/api/session.md">Electron’s documentation</a> lists the calls to read, add and remove words. On Windows they also change the Windows dictionary.</li>
+<li>Reading time uses 238 words a minute (Brysbaert, 2019, read as an extract).</li>
+<li>No evidence, my judgment: the three ideas in part 7, 1A over 1B, and 2A over 2B.</li>
+<li>Set aside: a writing score like Grammarly’s, which compares you with other people; suggestions on every keystroke by default.</li>
+<li>Not tried: anything needing your model or microphone, and a real drag from Atelier (I sent the page the same data a drag carries).</li></ul></details></div></section>
+</body></html>

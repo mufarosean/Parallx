@@ -27,6 +27,7 @@ https://claude.ai/artifact/P1fgG4yXAUe7k7eBcNDjdX (`docs/roadmap.html`).
 
 Changes to what is already there: a tool, a pane, a prompt, a pipeline.
 
+- [Canvas, beyond Notion: honest activity, word count, grammar, completion, formulas (asked 2026-12-29, drawn, his picks owed)](master-list/canvas-beyond-notion.md)
 - [Worksheets: a full redesign, generalized](master-list/worksheets.md)
 - [Study: rework it into what it was meant to be](master-list/study.md)
 - [Autopilot: Parallx runs itself by point and click (his go for all of it 2026-12-26, dictation included; being built)](master-list/autopilot.md)
