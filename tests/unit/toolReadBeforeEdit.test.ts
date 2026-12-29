@@ -249,14 +249,14 @@ describe('canvas read-before-edit', () => {
     const r1 = await editBlock.handler({ pageId: 'p1', blockId: 'a1', newContent: 'edited' }, token(), S1);
     expect(r1.isError).toBeFalsy();
 
-    const r2 = await editPage.handler({ pageId: 'p1', markdown: 'updated body' }, token(), S1);
+    const r2 = await editPage.handler({ pageId: 'p1', markdown: '<!-- block:a1 -->\nupdated body' }, token(), S1);
     expect(r2.isError).toBeFalsy();
     expect(pages[0].revision).toBeGreaterThan(1);
   });
 
   it('canvas mutations fail open without a session context', async () => {
     const edit = createEditPageTool(db);
-    const result = await edit.handler({ pageId: 'p1', markdown: 'no session' }, token());
+    const result = await edit.handler({ pageId: 'p1', markdown: 'no session', mode: 'append' }, token());
     expect(result.isError).toBeFalsy();
   });
 });

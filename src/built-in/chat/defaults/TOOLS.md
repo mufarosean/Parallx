@@ -35,7 +35,7 @@ Use the prefix to pick the right family before reading any description.
 - **canvas_create_page** — Create a NEW canvas page; UUID is auto-assigned
   (requires approval)
 - **canvas_edit_page** — EDIT an existing canvas page from markdown by UUID
-  (replace / append / prepend; requires approval)
+  (send only the blocks you change; requires approval)
 - **canvas_set_page_property** — Set a page property (tags, status, etc.)
 - **canvas_set_page_style** — Update a page's icon, cover image, font
   family, full-width, or small-text settings (requires approval)
@@ -80,9 +80,12 @@ Use the prefix to pick the right family before reading any description.
   edit to that page (`canvas_edit_page`, `canvas_set_page_property`). Do NOT
   call `canvas_create_page` again for the same page — that makes a duplicate.
   If you lost the id, resolve it with `canvas_find_pages` by title first.
-- `canvas_edit_page` mode `replace` (the default) **overwrites the entire page
-  body**. To ADD to an existing page use `append` or `prepend`, or you will
-  wipe the current content.
+- `canvas_edit_page` changes only the blocks you send, each under its
+  `<!-- block:ID -->` line from `canvas_read_page`. Blocks you leave out stay.
+  Use `append` or `prepend` to add at the end or start, and `removeBlockIds`
+  to delete. Mode `replace` takes your markdown as the whole page.
+- Every edit's result lists what changed, what was removed and how the page
+  stands. Read it before you tell the user the work is done.
 - When the page is open in the editor, `canvas_create_page` and
   `canvas_edit_page` stream the content in live, block-by-block — the edit
   applies in place, so you never need to re-open the page.

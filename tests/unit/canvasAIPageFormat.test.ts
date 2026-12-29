@@ -85,7 +85,7 @@ describe('the AI sees and keeps every block', () => {
   it('a replace that leaves out a sub-page card puts the card back', async () => {
     const rows = [{ id: 'P', title: 'T', content: encodeDocContent(page() as any), revision: 1 }];
     markResourceSeen('s1', pageResourceKey('P'));
-    await createEditPageTool(makeDb(rows)).handler({ pageId: 'P', markdown: '# New plan\n\nShort.', mode: 'replace' }, token(), S1);
+    await createEditPageTool(makeDb(rows)).handler({ pageId: 'P', markdown: '# New plan\n\nShort.', mode: 'replace', removeBlockIds: ['all'] }, token(), S1);
     const doc = docOf(rows[0]);
     expect(doc.content.at(-1).type).toBe('pageBlock');
     expect(doc.content.at(-1).attrs.pageId).toBe('child-1');

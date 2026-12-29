@@ -20,7 +20,17 @@ import { clearSourceHandles } from './sourceHandles.js';
 const MAX_SESSIONS = 64;
 const MAX_KEYS_PER_SESSION = 512;
 
-const _seenBySession = new Map<string, Set<string>>();
+/** What a session has seen of a resource: all of it or a part, and what it held then. */
+interface Seen { whole: boolean; hash: string | null }
+
+const _seenBySession = new Map<string, Map<string, Seen>>();
+
+/** A short mark of a content, to tell later whether it is still the same. */
+export function contentMark(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}:${(h >>> 0).toString(36)}`;
+}
 
 /** Registry key for a workspace file. Windows paths are case-insensitive and
  *  both slash styles appear in model output. */
@@ -33,8 +43,13 @@ export function pageResourceKey(pageId: string): string {
   return `page:${pageId.toLowerCase()}`;
 }
 
-/** Record that the session has seen this resource's current content. */
-export function markResourceSeen(sessionId: string, resourceKey: string): void {
+/**
+ * Record that the session has seen this resource's current content.
+ * `partial`: only some of it (a line range, one block). `content`: what it
+ * held, so a later write can tell that it changed since (`resourceReadState`).
+ * A partial read never takes away that the whole, unchanged, was read before.
+ */
+export function markResourceSeen(sessionId: string, resourceKey: string, read: { readonly partial?: boolean; readonly content?: string } = {}): void {
   let set = _seenBySession.get(sessionId);
   if (!set) {
     // FIFO-evict the oldest session when at capacity (Map preserves insertion order).
@@ -42,14 +57,30 @@ export function markResourceSeen(sessionId: string, resourceKey: string): void {
       const oldest = _seenBySession.keys().next().value;
       if (oldest !== undefined) { _seenBySession.delete(oldest); }
     }
-    set = new Set<string>();
+    set = new Map<string, Seen>();
     _seenBySession.set(sessionId, set);
   }
   if (set.size >= MAX_KEYS_PER_SESSION) {
-    const oldest = set.values().next().value;
+    const oldest = set.keys().next().value;
     if (oldest !== undefined) { set.delete(oldest); }
   }
-  set.add(resourceKey);
+  const hash = read.content === undefined ? null : contentMark(read.content);
+  const was = set.get(resourceKey);
+  const whole = !read.partial || (was?.whole === true && hash !== null && was.hash === hash);
+  set.set(resourceKey, { whole, hash });
+}
+
+/** What the session has seen of it: null when nothing. `changed` when its content is known to differ from what was read. */
+export function resourceReadState(sessionId: string, resourceKey: string, contentNow?: string): { readonly whole: boolean; readonly changed: boolean } | null {
+  const seen = _seenBySession.get(sessionId)?.get(resourceKey);
+  if (!seen) return null;
+  return { whole: seen.whole, changed: seen.hash !== null && contentNow !== undefined && seen.hash !== contentMark(contentNow) };
+}
+
+/** A read the model no longer has in full (its result was cut to fit): what was whole is now a part. */
+export function markReadCut(sessionId: string, resourceKey: string): void {
+  const seen = _seenBySession.get(sessionId)?.get(resourceKey);
+  if (seen) seen.whole = false;
 }
 
 /** Whether the session has seen this resource. */

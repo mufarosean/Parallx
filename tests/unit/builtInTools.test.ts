@@ -658,15 +658,14 @@ describe('edit_page tool (M81 Phase 9: renamed from compose_page)', () => {
     expect(result.content).toContain('Page not found');
   });
 
-  it('replaces page content from markdown (default mode)', async () => {
+  it('rewrites the whole page only when told the whole page goes', async () => {
     (db.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: 'p1',
       title: 'Target',
       content: JSON.stringify({ schemaVersion: 2, doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'old' }] }] } }),
     });
-    const result = await tool.handler({ pageId: 'p1', markdown: '# Hello\n\nWorld' }, createToken());
+    const result = await tool.handler({ pageId: 'p1', markdown: '# Hello\n\nWorld', mode: 'replace', removeBlockIds: ['all'] }, createToken());
     expect(result.isError).toBeUndefined();
-    expect(result.content).toContain('Replaced');
     expect(result.content).toContain('Target');
 
     const runCall = (db.run as ReturnType<typeof vi.fn>).mock.calls[0];
@@ -687,7 +686,7 @@ describe('edit_page tool (M81 Phase 9: renamed from compose_page)', () => {
       content: JSON.stringify({ schemaVersion: 2, doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'first' }] }] } }),
     });
     const result = await tool.handler({ pageId: 'p1', markdown: 'second', mode: 'append' }, createToken());
-    expect(result.content).toContain('Appended');
+    expect(result.isError).toBeUndefined();
     const runCall = (db.run as ReturnType<typeof vi.fn>).mock.calls[0];
     const parsed = JSON.parse(runCall[1][0] as string);
     expect(parsed.doc.content).toHaveLength(2);
@@ -708,17 +707,16 @@ describe('edit_page tool (M81 Phase 9: renamed from compose_page)', () => {
     expect(parsed.doc.content[1].content[0].text).toBe('second');
   });
 
-  it('falls back to empty paragraph when result would be empty', async () => {
+  it('an edit with nothing to write is refused and writes nothing', async () => {
     (db.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: 'p1',
       title: 'Target',
       content: JSON.stringify({ schemaVersion: 2, doc: { type: 'doc', content: [] } }),
     });
-    await tool.handler({ pageId: 'p1', markdown: '', mode: 'append' }, createToken());
-    const runCall = (db.run as ReturnType<typeof vi.fn>).mock.calls[0];
-    const parsed = JSON.parse(runCall[1][0] as string);
-    expect(parsed.doc.content).toHaveLength(1);
-    expect(parsed.doc.content[0].type).toBe('paragraph');
+    const result = await tool.handler({ pageId: 'p1', markdown: '', mode: 'append' }, createToken());
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('`markdown` is empty');
+    expect(db.run).not.toHaveBeenCalled();
   });
 });
 

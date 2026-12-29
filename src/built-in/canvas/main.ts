@@ -509,7 +509,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     // Edit mode's Accept: apply an accepted page proposal through the same
     // path canvas_edit_page takes (checkpoint first, then the write, then the
     // live reload), so an accepted edit lands and can be undone from history.
-    const applyEditTool = createEditPageTool(db, pageMutationNotifier, (pageId) => _dataService?.checkpointPageNow(pageId, 'ai'), pageWriter);
+    const applyEditTool = createEditPageTool(db, pageMutationNotifier, (pageId) => _dataService?.checkpointPageNow(pageId, 'ai'), pageWriter, { acceptedWhole: true });
     context.subscriptions.push(api.commands.registerCommand('canvas.applyEditProposal', async (...args: unknown[]) => {
       const pageId = String(args[0] ?? '');
       const markdown = String(args[1] ?? '');

@@ -13,10 +13,9 @@
 // in the app that is the data service, which saves the user's pending typing
 // first and reads, changes and writes the page with nothing in between.
 //
-// Idempotency: edit_block + insert_block_after carry an
-// optional `idempotencyKey`. The handler stamps the key into the result
-// for autonomy-log capture; deduplication itself is owned by the chat
-// runner / autonomy event log, not the tool.
+// Idempotency: insert_block_after keeps the keys of this run's inserts, so a
+// repeated call adds nothing; both tools stamp the key into the result for the
+// autonomy log. What an edit may lose, and when it is refused: pageEdit.ts.
 
 import type {
   IChatTool,
@@ -31,7 +30,6 @@ import {
   decodeDocContent,
   findBlockById,
   nodeToPlainText,
-  insertAfter,
   generateBlockId,
   fitBlocksAtTarget,
   validateBlockDoc,
@@ -42,6 +40,7 @@ import { keepPrivateConfig, withoutPrivateConfig } from '../../../api/bridges/to
 import { readableToolBlock } from '../extensions/toolBlockNode.js';
 import { pageLinkHref } from '../pageLinks.js';
 import { rawDbPageWriter, type ICanvasPageWriter, type PageDocJson } from './pageWriter.js';
+import { blockId as idOf, linesGone, partsGone, shrinkRefusal, standInIn } from './pageEdit.js';
 
 /** Parse markdown into canvas block nodes (each stamped with a stable id). */
 function markdownToBlocks(markdown: string): DocNode[] {
@@ -80,7 +79,7 @@ async function writeBlockChange(
   change: (doc: DocNode) => DocNode | string,
   notifyPageMutated?: PageMutationNotifier,
 ): Promise<string | null> {
-  const res = await writer.rewriteContent(pageId, (doc) => change(doc as unknown as DocNode) as unknown as PageDocJson | string);
+  const res = await writer.rewriteContent(pageId, (doc) => change(doc as unknown as DocNode) as unknown as PageDocJson | string, { checkpointBefore: true });
   if (!res.ok) return res.reason;
   // Notify the canvas data service so the sidebar refreshes and any open
   // editor reloads its content. Never block the write on notifier errors.
@@ -171,7 +170,7 @@ export function createEditBlockTool(
     name: 'canvas_edit_block',
     displaySummary: 'Replace a block on a canvas page (approval).',
     description:
-      'Replace a single block by blockId. `newContent` is parsed as markdown (block takes the right type; may expand into several blocks — the primary keeps its blockId).',
+      'Replace a single block by blockId. `newContent` is parsed as markdown (block takes the right type; may expand into several blocks — the primary keeps its blockId). A list or table is ONE block: include the rows that stay. To delete a block, use canvas_edit_page with `removeBlockIds`.',
     parameters: {
       type: 'object',
       required: ['pageId', 'blockId', 'newContent'],
@@ -179,7 +178,8 @@ export function createEditBlockTool(
         pageId: { type: 'string', description: 'Page UUID (not a title). Resolve titles with canvas_find_pages first.' },
         blockId: { type: 'string', description: 'Block ID to replace (from canvas_read_page).' },
         newContent: { type: 'string', description: 'Markdown for the replacement block(s). Parsed to the correct block type(s) — heading / list / to-do / callout / quote / code. The first block keeps the original blockId.' },
-        idempotencyKey: { type: 'string', description: 'Optional dedup key so retried calls don\'t double-edit on transient failures.' },
+        shorten: { type: 'boolean', description: 'True only when the block is meant to lose lines or parts it has now.' },
+        idempotencyKey: { type: 'string', description: 'A note for the log. An edit made twice gives the same block.' },
       },
     },
     requiresConfirmation: true,
@@ -189,7 +189,7 @@ export function createEditBlockTool(
       requireDb(db);
       const pageId = String(args['pageId'] || '');
       const blockId = String(args['blockId'] || '');
-      const newContent = String(args['newContent'] ?? '');
+      const newContent = typeof args['newContent'] === 'string' ? args['newContent'] : '';
       const idempotencyKey = args['idempotencyKey'] ? String(args['idempotencyKey']) : null;
       if (!pageId || !blockId) return { content: 'pageId and blockId are required', isError: true };
 
@@ -211,6 +211,9 @@ export function createEditBlockTool(
       if (!hit) return { content: `Block "${blockId}" not found in page "${page.title}".`, isError: true };
 
       const before = nodeToPlainText(hit.node);
+      if (!newContent.trim()) return { content: 'Nothing was changed: `newContent` is empty. To delete the block, use canvas_edit_page with its id in `removeBlockIds`.', isError: true };
+      const otherIds = markdownToTiptapJson(newContent, { assignBlockIds: false }).content!.map((b) => idOf(b as unknown as DocNode)).filter((id) => id && id !== blockId);
+      if (otherIds.length > 0) return { content: `Nothing was changed. \`newContent\` holds other blocks of the page too (${otherIds.join(', ')}), which would double them. Send only the text of block ${blockId}, or use canvas_edit_page to change several blocks.`, isError: true };
       // Parse markdown so the block adopts the correct type(s). Keep the
       // original blockId on the first block so anchors/links to it stay stable.
       const blocks = markdownToBlocks(newContent);
@@ -223,6 +226,11 @@ export function createEditBlockTool(
         const now = findBlockById(doc, blockId);
         if (!now) return `Block "${blockId}" is no longer in page "${page.title}". Read the page again and retry.`;
         const replacing = structuredClone(blocks);
+        const standIn = standInIn(replacing, [now.node]);
+        if (standIn) return `Nothing was changed. The text "${standIn}" stands in for content instead of being it. Send the block in full.`;
+        if (partsGone(now.node, replacing).includes('pageBlock')) return 'Nothing was changed. This block holds the card of a sub-page: the card is that page\'s place in the sidebar. Move the page with canvas_move_page instead.';
+        const short = args['shorten'] === true ? null : shrinkRefusal(now.node, replacing, 'If the user wants them gone, call again with `shorten: true`.');
+        if (short) return short;
         keepPrivateConfig(replacing, [now.node]);
         freshIds(replacing, new Set([...pageIds(doc, now.node), blockId]), replacing[0]);
         const newDoc = fitBlocksAtTarget(doc, now.path, replacing, 'replace');
@@ -232,18 +240,24 @@ export function createEditBlockTool(
       }, notifyPageMutated);
       if (refused) return { content: refused, isError: true };
 
+      const gone = linesGone(hit.node, blocks);
       const expanded = blocks.length > 1 ? ` (expanded into ${blocks.length} blocks)` : '';
       const keyNote = idempotencyKey ? `\n\n_idempotencyKey: ${idempotencyKey}_` : '';
       return {
         content:
           `Edited block ${blockId} in **${page.title}**${expanded}.\n\n` +
           `**Before:** ${before || '(empty)'}\n` +
-          `**After:**  ${newContent || '(empty)'}` +
+          `**After:**  ${newContent || '(empty)'}\n` +
+          (gone.length > 0 ? `**Text no longer in it:** ${gone.slice(0, 6).map((g) => `"${g}"`).join(', ')}${gone.length > 6 ? ` and ${gone.length - 6} more lines` : ''}\n` : '') +
+          'Every other block of the page is as it was.' +
           keyNote,
       };
     },
   };
 }
+
+/** Inserts made in this run of the app, by page, anchor and the model's key: a retried call adds nothing. */
+const insertsDone = new Map<string, string>();
 
 // ─── C3.c: pages.insert_block_after ─────────────────────────────────────
 
@@ -264,7 +278,7 @@ export function createInsertBlockAfterTool(
         pageId: { type: 'string', description: 'Page UUID (not a title). Resolve titles with canvas_find_pages first.' },
         anchorBlockId: { type: 'string', description: 'Block ID after which the new block(s) are inserted (from canvas_read_page).' },
         content: { type: 'string', description: 'Markdown for the new block(s) — parsed to the correct block type(s): heading / list / to-do / callout / quote / code.' },
-        idempotencyKey: { type: 'string', description: 'Optional dedup key so retried calls don\'t double-insert.' },
+        idempotencyKey: { type: 'string', description: 'A key of your own for this insert: a second call with the same key inserts nothing.' },
       },
     },
     requiresConfirmation: true,
@@ -297,6 +311,9 @@ export function createInsertBlockAfterTool(
         return { content: 'Cannot insert after the document root.', isError: true };
       }
 
+      if (!content.trim()) return { content: 'Nothing was inserted: `content` is empty.', isError: true };
+      const doneKey = idempotencyKey ? `${pageId}:${anchorId}:${idempotencyKey}` : null;
+      if (doneKey && insertsDone.has(doneKey)) return { content: `Already inserted by an earlier call with this idempotencyKey. Nothing was added. Its blocks: ${insertsDone.get(doneKey)}.` };
       // Parse markdown so inserted blocks get the correct type(s).
       const blocks = markdownToBlocks(content);
       let written = blocks;
@@ -314,6 +331,7 @@ export function createInsertBlockAfterTool(
       if (refused) return { content: refused, isError: true };
 
       const newBlockIds = written.map((b) => (b.attrs?.['id'] as string) || '').filter(Boolean);
+      if (doneKey) { if (insertsDone.size >= 200) insertsDone.delete(insertsDone.keys().next().value!); insertsDone.set(doneKey, newBlockIds.join(', ')); }
       const keyNote = idempotencyKey ? `\n\n_idempotencyKey: ${idempotencyKey}_` : '';
       return {
         content:
@@ -401,7 +419,9 @@ export function createLinkBlockTool(
       const refused = await writeBlockChange(writer ?? rawDbPageWriter(db!), fromPageId, (doc) => {
         const now = findBlockById(doc, fromBlockId);
         if (!now) return `Source block "${fromBlockId}" is no longer in the source page. Read the page again and retry.`;
-        return insertAfter(doc, now.path, linkNode);
+        const linked = fitBlocksAtTarget(doc, now.path, [linkNode], 'insertAfter');
+        const invalid = validateBlockDoc(linked);
+        return invalid ? `A link cannot stand there, so nothing was changed (${invalid}). Use the enclosing block as \`fromBlockId\`.` : linked;
       }, notifyPageMutated);
       if (refused) return { content: refused, isError: true };
 
