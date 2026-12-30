@@ -177,3 +177,13 @@ His words: "why are the graphs not interactible?", "Open its transactions", and 
 - A time frame under the chart: Days or Weeks of the month shown (Sunday to Saturday, cut at the month's ends), or Months, every one from the first in the ledger to the month shown. What it was left on is kept.
 - The six months were hard-coded; that limit is gone. A balance shows what was held as each day, week or month ended.
 - Checked: `budgetOverviewData` and `budgetOverviewView` tests, the Overview's acceptance probe (C1 to C8).
+
+## Review (asked 2026-12-30: "do the Review page next, mock it up first"; drawn the same day, his word owed)
+
+Mock-up: https://claude.ai/artifact/SdKsm7ePb2SA1SjMiuC5dj
+
+- The same table as Transactions, with one question a row: what is it? The Category cell holds the app's guess (a category, Transfer, Duplicate) or Choose…. The check accepts the guess; choosing anything settles the row at once. The row leaves, with Undo.
+- The list a cell opens: his categories, then Income and Transfer, then Don't Count It. No separate type.
+- Pressing the merchant opens the transaction as in Transactions, for the email and the rest.
+- Gone: the list beside a card, Why it is here, the type switch with its explanation, the category dropdown under it, Confirm and Skip, "1 of 5".
+- Owed: whether a category chosen here is remembered for that merchant without asking (today a ticked box says so each time).
