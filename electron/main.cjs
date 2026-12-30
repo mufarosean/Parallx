@@ -746,8 +746,6 @@ ipcMain.handle('editableMenu:replaceMisspelling', (event, suggestion) => {
   return true;
 });
 setupSpelling(ipcMain);
-const languageTool = require('./languageTool.cjs').setupLanguageTool(ipcMain, { appRoot: APP_ROOT, getMainWindow: () => mainWindow, isSealed: isWorkspaceSealed });
-registerTeardown('grammar', 'appQuit', () => languageTool.stop());
 
 // Web pages in browser tabs get Chromium's overlay scrollbars: no gutter, no
 // arrows, a thin bar that fades (Windows 11 style), instead of the classic

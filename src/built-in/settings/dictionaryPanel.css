@@ -28,7 +28,6 @@
 .dictionary__act { cursor: pointer; border-radius: var(--px-radius-sm); }
 .dictionary__word { color: var(--px-text); overflow-wrap: anywhere; cursor: text; }
 .dictionary__word--add { color: var(--px-accent-text); cursor: pointer; }
-.dictionary__rule { color: var(--px-text); }
 .dictionary__meant { color: var(--px-text-muted); }
 .dictionary__meant:hover { color: var(--px-accent-text); }
 
@@ -44,5 +43,3 @@
 .dictionary__note { padding: var(--px-space-1) 0; color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .dictionary__row:has(.dictionary__edit) { height: var(--px-control-h); background: none; }
 
-/* The fuller checker's line is there to be pressed: its word does not wait to be pointed at. */
-.dictionary__row--set-up .dictionary__act { flex-shrink: 0; color: var(--px-accent-text); opacity: 1; }

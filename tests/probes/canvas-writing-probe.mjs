@@ -1,5 +1,5 @@
-// canvas-writing-probe.mjs — help with writing on a page: grammar marks and
-// their card, the endings of a person's own words, and the dictionary.
+// canvas-writing-probe.mjs — help with writing on a page: the endings of a
+// person's own words, and the dictionary.
 //
 // Boots the built app hidden, types as a person does, and reads the page back.
 //
@@ -40,8 +40,6 @@ const see = (fn, arg) => page.evaluate(({ fn, arg }) => {
   const editor = Array.from(document.querySelectorAll('.canvas-tiptap-editor')).find((e) => e.getClientRects().length);
   return new Function('editor', 'arg', `return (${fn})(editor, arg)`)(editor, arg);
 }, { fn: String(fn), arg });
-const marks = () => see((e) => Array.from(e.querySelectorAll('.canvas-grammar-mark')).map((m) => m.textContent));
-const card = () => page.evaluate(() => { const c = document.querySelector('.canvas-grammar-card'); return c ? { text: c.innerText.replace(/\s+/g, ' ').trim(), filled: c.querySelectorAll('.px-btn--primary').length, focus: document.activeElement?.textContent } : null; });
 const until = async (what, ms = 8000) => { const end = Date.now() + ms; let got; do { got = await what(); if (got) return got; await wait(100); } while (Date.now() < end); return got; };
 const boxOf = (selector, index = 0) => see((e, a) => { const n = document.querySelectorAll(a.selector)[a.index]; if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, { selector, index });
 const press = async (selector, index = 0, options = {}) => { const b = await boxOf(selector, index); if (!b) throw new Error(`nothing at ${selector}`); await page.mouse.click(b.x, b.y, options); };
@@ -66,95 +64,10 @@ const spelling = (call, ...args) => page.evaluate(({ call, args }) => window.par
 try {
   if (flags.includes('--light')) { await run('settings.openAppearance'); await wait(1200); await press('[data-px-id="appearance.mode.light"]'); await wait(700); await page.keyboard.press('Escape'); await wait(400); }
 
-  // ── Grammar ──────────────────────────────────────────────────────────────
-  check('nothing of the checker is loaded before a page opens', !(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /grammar-worker|harper/.test(r.name)))));
-  await newPage('Mack (1994)', [
-    'The chain ladder gives a best estimate of the reserve. It says nothing about how wrong that estimate might of been.',
-    '',
-    '## What he assumes',
-    '',
-    'Losses 📈 grow 👩‍🏫 by a factor, and the the factor is known.',
-    '',
-    'In code `might of been` is left alone, and so is https://example.org/might-of/the-the and the formula $a of the the b$.',
-    '',
-    '```',
-    'the the might of',
-    '```',
-    '',
-    '| Year | What it says |',
-    '|---|---|',
-    '| 2022 | This is a example |',
-    '',
-    'Mack shows how to measure it for the Bornhuetter-Ferguson method. The Bornhuetter-Ferguson method is close. We use the Bornhuetter-Ferguson method for the tail.',
-  ].join('\n'));
-  const first = await until(async () => { const m = await marks(); return m.length >= 3 ? m : null; }, 15000);
-  check('three mistakes are marked: a sentence, after two emoji, in a table; code, a link and a formula are not', JSON.stringify(first) === JSON.stringify(['might of', 'the the', 'a']), first ?? await marks());
-  await wait(500);
-  await shot('page');
-
-  const undoText = await see((e) => e.textContent);
-  await press('.canvas-grammar-mark', 0);
-  const c1 = await until(card, 2000);
-  check('a press opens the card, with one filled button', c1?.filled === 1 && c1.text.startsWith('might of → might have'), c1);
-  check('the caret is where the press was', await see(() => getSelection().anchorNode?.parentElement?.closest('.canvas-grammar-mark')?.textContent === 'might of'), await see(() => getSelection().anchorNode?.textContent));
-  check('the caret stays in the page', await see((e) => e.contains(document.activeElement) || e === document.activeElement));
-  await shot('card');
-  await page.mouse.move(5, 500);
-  await page.keyboard.press('Enter');
-  check('Enter makes the change', (await see((e) => e.textContent)).includes('estimate might have been.') && !(await card()), await marks());
-  await page.keyboard.press('Control+z');
-  await wait(200);
-  check('one undo takes back exactly the change', (await see((e) => e.textContent)) === undoText);
-  await until(async () => (await marks()).includes('might of'));
-  check('the mark is back', (await marks())[0] === 'might of', await marks());
-
-  // By keyboard alone.
-  await see((e) => { e.focus(); });
-  await page.keyboard.press('Control+Home');
-  await page.keyboard.press('Alt+Enter');
-  const c2 = await until(card, 2000);
-  check('Alt+Enter goes to the next mark and puts the keyboard on Change', c2?.focus === 'Change', c2);
-  await page.keyboard.press('Escape');
-  check('Escape closes it and gives the page the keyboard back', !(await card()) && await see((e) => e.contains(document.activeElement) || e === document.activeElement), await card());
-  await page.keyboard.press('Alt+Enter');
-  await until(card, 2000);
-  await page.keyboard.press('Enter');
-  await wait(200);
-  check('Enter on Change makes it', (await see((e) => e.textContent)).includes('might have been.'));
-  await page.keyboard.press('Alt+Enter');
-  await until(card, 2000);
-  await page.keyboard.press('Enter');
-  await wait(200);
-  const emoji = await see((e) => Array.from(e.children).find((n) => n.textContent.startsWith('Losses')).textContent);
-  check('the change after the emoji lands on the right words', emoji === 'Losses 📈 grow 👩‍🏫 by a factor, and the factor is known.', emoji);
-
-  // Ignore, and the rule.
-  await press('.canvas-grammar-mark', 0);
-  await until(card, 2000);
-  await press('.canvas-grammar-card [data-px-id="canvas.grammar.ignore"]');
-  await until(async () => (await marks()).length === 0, 3000);
-  check('Ignore takes the mark away', (await marks()).length === 0 && !(await card()), await marks());
-
-  // Typed.
-  await caretAtEnd(-1);
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('We should of refit the model. This is a', { delay: 25 });
-  await wait(1500);
-  check('a mistake just typed is marked', JSON.stringify(await marks()) === JSON.stringify(['should of']), await marks());
-  await page.keyboard.type(' old one.', { delay: 25 });
-  await until(async () => (await marks()).length === 2, 4000);
-  check('and the next, once its words are there', JSON.stringify(await marks()) === JSON.stringify(['should of', 'a']), await marks());
-  await press('.canvas-grammar-mark', 1);
-  await until(card, 2000);
-  await page.mouse.move(...Object.values(await boxOf('.canvas-grammar-card')));
-  await wait(250);
-  await shot('card-pointed-at');
-  await press('.canvas-grammar-card [data-px-id="canvas.grammar.more"]');
-  await wait(300);
-  await shot('card-more');
-  await press('.context-menu [role="menuitem"], .context-menu .context-menu-item');
-  await until(async () => (await marks()).length === 1, 3000);
-  check('Turn Off This Rule takes its marks away, with a way back', JSON.stringify(await marks()) === JSON.stringify(['should of']) && await page.evaluate(() => /Rule turned off/.test(document.querySelector('.px-toast')?.textContent ?? '')), await marks());
+  await newPage('Mack (1994)', ['The chain ladder gives a best estimate of the reserve.', '', '```', 'let a = 1', '```', '', '| Year | What it says |', '|---|---|', '| 2022 | This is an example |', '',
+    'Mack shows how to measure it for the Bornhuetter-Ferguson method. The Bornhuetter-Ferguson method is close. We use the Bornhuetter-Ferguson method for the tail.'].join('\n'));
+  await wait(800);
+  check('nothing on the page is marked', (await see((e) => e.querySelectorAll('[aria-invalid], [class*="grammar"]').length)) === 0);
 
   // ── Own words ────────────────────────────────────────────────────────────
   const ending = () => see((e) => e.querySelector('.canvas-ending')?.textContent.replace('\u200b', '') ?? '');
@@ -229,7 +142,7 @@ try {
   await page.keyboard.press('Enter');
   await until(async () => (await words()).includes('Weibull'), 3000);
   check('the field that finds also adds', (await spelling('listWords')).includes('Weibull'), await words());
-  check('the rule turned off is listed, with its example', await page.evaluate(() => /a → an/.test(document.querySelector('.dictionary__rules')?.textContent ?? '')), await page.evaluate(() => document.querySelector('.dictionary__rules')?.textContent));
+  check('Settings says nothing of grammar', !/grammar/i.test(await page.evaluate(() => document.querySelector('.dictionary')?.textContent ?? '')));
   await page.keyboard.press('Escape');
   await wait(400);
 
@@ -238,7 +151,6 @@ try {
   await wait(1200);
   await caretAtEnd(-1);
   await page.keyboard.type(' loglogistic here, and alot of it.', { delay: 30 });
-  await until(async () => (await marks()).includes('alot'));
   const items = () => page.evaluate(() => Array.from(document.querySelectorAll('.context-menu .context-menu-item')).map((i) => i.textContent));
   const placeOf = (word) => see((e, w) => { const t = Array.from(e.children).find((n) => n.textContent.includes(w)); const walk = document.createTreeWalker(t, NodeFilter.SHOW_TEXT); let n; while ((n = walk.nextNode())) { const i = n.data.indexOf(w); if (i < 0) continue; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + w.length); const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } return null; }, word);
   /** The menu on a word; `unknown` is what the spelling checker would say of it. */
@@ -264,13 +176,6 @@ try {
   await page.keyboard.press('Escape');
   await press('.px-toast__undo'); await wait(600);
   check('Undo takes it out', !(await spelling('listWords')).includes('loglogistic'));
-  await menuOn('alot', true);
-  await pick('Add to Dictionary');
-  await until(async () => (await marks()).length === 0, 4000);
-  check('a word added loses its underline', (await marks()).length === 0, await marks());
-  await press('.px-toast__undo');
-  await until(async () => (await marks()).length === 1, 4000);
-  check('and has it again when the adding is undone', (await marks())[0] === 'alot', await marks());
   menu = await menuOn('loglogistic');
   await pick('Dictionary…');
   check('Dictionary… opens the list', !!(await until(() => page.evaluate(() => !!document.querySelector('.dictionary')), 3000)));
@@ -297,18 +202,11 @@ try {
     note(`${what}: the work of a key, ${r.p50} ms half the time, ${r.p95} ms at the 95th, ${r.max} ms at most (${r.n} keys)`);
     return r;
   };
-  await speed('the page being checked for the first time');
-  await wait(9000);
-  const on = await speed('checked');
+  const on = await speed('word endings on');
   const set = (key, value) => page.evaluate(({ key, value }) => window.__parallx_workbench__._services.get({ id: 'ISettingsRegistryService' }).setValue(key, value), { key, value });
-  await set('writing.checkGrammar', false); await set('writing.completeWords', false); await wait(500);
-  const off = await speed('both turned off');
+  await set('writing.completeWords', false); await wait(500);
+  const off = await speed('turned off');
   check('the help costs a key next to nothing on a long page', on.p50 <= off.p50 + 8, { on, off });
-  await page.keyboard.type(' It might of been.', { delay: 20 }); await wait(1500);
-  check('turned off, nothing is marked', (await marks()).length === 0, await marks());
-  await set('writing.checkGrammar', true);
-  const back = await until(async () => { const m = await marks(); return m.length ? m : null; }, 6000);
-  check('turned on again, it is', back?.[0] === 'might of', back);
   note(`long page opened and exercised in ${Date.now() - t0} ms`);
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);

@@ -132,3 +132,5 @@ older blocks in one shared design.
 - Still missed: agreement across a phrase ("The results of the test shows"), a missing word ("He is going the store"), wrong tense for the day. Not compared with Grammarly itself.
 - Not checked: Windows (fetching Java, unpacking with its tar). Checked: `canvas-full-grammar-probe`, `fullGrammarChecker.test`.
 
+**Grammar checking taken out (2026-12-30).** His words: "this was a stupid feature. if it is so faulty, then I do not want it." Harper, LanguageTool, the marks, the card, the setting and its line in Settings are gone; `harper.js` is no longer a package of the app. Not to be proposed again: any checker that misses a third of plain mistakes. What was measured is above, for whoever asks. Staying: the dictionary (its "receive?" hint now reads a short list of often misspelled words), word endings, the rest of a sentence on Ctrl+Space, and the browser's own red spelling marks.
+

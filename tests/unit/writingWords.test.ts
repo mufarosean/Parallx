@@ -1,11 +1,9 @@
 // writingWords.test.ts — the endings offered from a person's own pages, the
 // words left out of checking, and the saved words.
 import { describe, expect, it } from 'vitest';
-import { Schema } from '@tiptap/pm/model';
 import { WordIndex, countTerms } from '../../src/built-in/canvas/writing/wordIndex.js';
 import { proseOf } from '../../src/built-in/canvas/writing/wordSource.js';
-import { besideFilled, blockText } from '../../src/built-in/canvas/writing/blockText.js';
-import { likelyMeant, slips } from '../../src/services/writing/likelyMeant.js';
+import { commonWordMeant, likelyMeant, slips } from '../../src/services/writing/likelyMeant.js';
 import { SpellingWords } from '../../src/services/writing/spellingWords.js';
 import { findWords } from '../../src/built-in/settings/dictionaryPanel.js';
 
@@ -70,19 +68,11 @@ describe('the ending of a word', () => {
   });
 });
 
-describe('what is checked in a block', () => {
-  const schema = new Schema({ nodes: { doc: { content: 'p+' }, p: { content: 'inline*' }, text: { group: 'inline' }, math: { group: 'inline', inline: true, atom: true } }, marks: { code: {} } });
-  it('fills in code, formulas and addresses, every offset kept', () => {
-    const p = schema.node('p', null, [schema.text('Run '), schema.text('the the', [schema.mark('code')]), schema.text(' or '), schema.node('math'), schema.text(' at https://a.org/the/the now 📈.')]);
-    const b = blockText(p);
-    expect(b.text.length).toBe(p.content.size);
-    expect(b.text).toBe('Run xxxxxxx or x at xxxxxxxxxxxxxxxxxxxxx now 📈.');
-    expect(besideFilled(b, 0, 3)).toBe(true);
-    expect(besideFilled(b, b.text.indexOf('now') + 2, b.text.length)).toBe(false);
-  });
-});
-
 describe('the dictionary', () => {
+  it('a saved slip of a common word is pointed out; names, terms and right words are not', () => {
+    expect(['recieve', 'seperate', 'definately', 'tommorow', 'adress'].map(commonWordMeant)).toEqual(['receive', 'separate', 'definitely', null, 'address']);
+    expect(['receive', 'Shapland', 'IBNR', 'loglogistic', 'Benktander', 'claimed', 'covariates', 'Weibull', 'quote', 'claim'].map(commonWordMeant).filter(Boolean)).toEqual([]);
+  });
   it('knows a slip from a word of its own', () => {
     expect(slips('recieve', 'receive')).toBe(1);
     expect(likelyMeant('recieve', ['receive', 'relieve'])).toBe('receive');

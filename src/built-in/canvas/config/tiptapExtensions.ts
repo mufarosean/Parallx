@@ -463,7 +463,7 @@ export function createEditorExtensions(lowlight: any, context?: EditorExtensionC
     // Registry-fed: blockRegistry.BLOCK_BG_TYPES is the single source for
     // which types carry the backgroundColor attribute.
     BlockBackgroundColor.configure({ types: [...BLOCK_BG_TYPES] }),
-    // Grammar marks and word endings (writing/): decorations, never the page.
+    // Word and sentence endings (writing/): decorations, never the page.
     WritingHelp.configure({ dataService: context?.dataService, pageId: context?.pageId, say: context?.say }),
   ];
 }

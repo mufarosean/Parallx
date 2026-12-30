@@ -210,9 +210,7 @@ const GATE_RULES: Record<string, string[]> = {
   'plugins/columnResizePlugin.ts':         [],  // zero canvas imports
   'plugins/structuralRepair.ts':           [],  // M85 — zero canvas imports (PM only)
   'plugins/aiEditMarks.ts':                [],  // PM only
-  'writing/writingHelp.ts':                ['canvasTypes', 'writing/'],  // grammar marks and word endings, one extension
-  'writing/grammarPlugin.ts':              ['writing/'],
-  'writing/grammarCard.ts':                ['writing/'],
+  'writing/writingHelp.ts':                ['canvasTypes', 'writing/'],  // the endings of words and sentences, one extension
   'writing/completionPlugin.ts':           ['writing/'],
   'writing/sentence.ts':                  ['menus/inlineAIChat'],  // the model's way in, a type
   'writing/blockText.ts':                  [],  // PM only

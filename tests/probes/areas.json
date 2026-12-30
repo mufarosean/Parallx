@@ -29,7 +29,6 @@
     "^voice-talk-probe": "needs the listener's and the voice's models and a recording (LISTENER, SPEECH)",
     "^voice-dictate-probe": "needs the listener's models and a recording (LISTENER, SPEECH)",
     "^voice-page-probe": "needs the listener's models and a recording (LISTENER, SPEECH)",
-    "^canvas-full-grammar-": "fetches LanguageTool, 252 MB (ZIP names the file already here)",
     "-model-": "needs his language model",
     "^worksheet-quiz-flow-probe": "needs his own workspace: it copies the Exam 7 database from his machine",
     "^worksheet-import-probe": "needs his own workbook, given as a path on his machine",

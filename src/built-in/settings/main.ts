@@ -252,8 +252,7 @@ export function activate(api: ParallxApi, context: ToolContext): void {
     );
   }
 
-  // The words a person saved, and the grammar rules they turned off. Nothing
-  // is read until the page is shown.
+  // The words a person saved. Nothing is read until the page is shown.
   context.subscriptions.push(settingsPanelRegistry.register(createDictionaryPanel()));
 
   // ── Document Reader panel inside the Settings hub ──────────────

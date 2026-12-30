@@ -61,7 +61,7 @@ export function bootstrapSettingsRegistry(services: ServiceCollection): IDisposa
 
   // The idle time of the clock that counts time worked: one setting, whatever tools are on.
   registerWorkClockSetting(registry);
-  // Grammar and word completion: on or off, whichever page is written on.
+  // Word completion: on or off, whichever page is written on.
   registerWritingSettings(registry);
 
   services.registerInstance(ISettingsRegistryService, registry);

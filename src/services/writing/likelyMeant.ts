@@ -34,3 +34,26 @@ export function likelyMeant(word: string, offered: readonly string[]): string | 
   }
   return null;
 }
+
+/** Words often saved with a slip in them. A short list on purpose: a hint beside a saved word, not a spelling checker. */
+const OFTEN_MISSPELLED = `accept accident accommodate achieve acquire across actually address adjacent advice aggressive alone amateur among analysis annual another answer
+apparent appearance argument assessment assumption atheist audience available average awful balance basically because beginning behavior being believe beneath between bizarre
+boundary business calendar category ceiling cemetery certain changeable character chief choice claims coefficient colleague column coming commission committee common comparison
+completely concede conceive confident conscience conscious consensus consider consistent continue controversy convenience correct correlation could country courage criticism
+curiosity current decision definite definitely dependent describe despite develop development difference difficult disappear disappoint discipline distribution during efficient
+eight embarrass emergency enough entirely environment equipment equivalent especially estimate everything exactly exaggerate excellent except existence expect expense experience
+experiment explanation exposure familiar favorite finally financial foreign formula forward friend frequency frequently further generally government grammar grateful guarantee
+guard guidance happened harass height hierarchy history humorous hypothesis identical immediately important incidentally increase independent indicate influence information
+insurance intelligence interest interpret interrupt judgment jewelry knowledge language length lesson library license likelihood literature maintenance management manager maneuver
+material measure medicine millennium minimum minute mischievous missing model necessary neighbor nineteen noticeable occasion occasionally occur occurred occurrence official
+opinion opportunity ordinary original parallel parameter particular people perform perhaps permanent persuade physical piece planning possession possible practical practice
+precede preferred premium prepare principal principle privilege probability probably problem procedure proceed process professor program promise pronunciation propose protein
+psychology purpose pursue quality quantity quarter question questionnaire really reason receive recent recipe recognize recommend reference referred regression regular relevant
+religious remember repetition research reserve residual restaurant result rhythm safety scale schedule science secretary seize separate sergeant several severity significant
+similar sincerely society special specific standard statement statistics straight strategy strength strict subtle succeed success sufficient summary supersede suppose surprise
+system technique temperature tendency their themselves therefore thorough though thought threshold through together tomorrow tonight tongue toward tragedy triangle truly twelfth
+typical unfortunately unknown until unusual upper usual usually vacuum validate value variable variance variety vehicle village visible volume weather weight weird welcome where
+whether which whole women worth would writing written year yesterday`.split(/\s+/);
+
+/** The common word a saved one is a slip of, or null. */
+export const commonWordMeant = (word: string): string | null => (OFTEN_MISSPELLED.includes(word.toLowerCase()) ? null : likelyMeant(word, OFTEN_MISSPELLED));

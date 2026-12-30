@@ -1,11 +1,10 @@
-// writingHelp.ts — help with writing, as one editor extension: marks for
-// grammar and the endings of words. Both are decorations over the page.
+// writingHelp.ts — help with writing, as one editor extension: the endings
+// of words and, when asked, of sentences. Decorations over the page.
 
 import { Extension } from '@tiptap/core';
 import type { ICanvasDataService } from '../canvasTypes.js';
 import { completionOn } from '../../../services/writing/writingSettings.js';
 import { completionPlugin } from './completionPlugin.js';
-import { grammarPlugin } from './grammarPlugin.js';
 import { finishSentence } from './sentence.js';
 import { wordSourceFor } from './wordSource.js';
 import './writing.css';
@@ -32,7 +31,6 @@ export const WritingHelp = Extension.create<{ dataService?: ICanvasDataService; 
         sentence: async (before, signal) => finishSentence(before, (await dataService.getPage(pageId))?.title ?? '', signal),
         say: this.options.say,
       }),
-      grammarPlugin(),
     ];
   },
 });

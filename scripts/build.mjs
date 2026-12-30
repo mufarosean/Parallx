@@ -150,29 +150,6 @@ if (hasMermaid) {
   console.warn('\n⚠ The "mermaid" package is not installed: Mermaid diagram blocks will not draw.\n  Run `npm install` to add it. The rest of the app is built.\n');
 }
 
-// ── Grammar checker (src/services/writing/grammarWorker.ts) ─────────────────
-// A worker of its own with its 20 MB program beside it, both read the first
-// time a page is written on. Optional for starting the app, as Mermaid is:
-// without the package, pages are simply not checked.
-const harperWasm = 'node_modules/harper.js/dist/harper_wasm_bg.wasm';
-if (existsSync(harperWasm)) {
-  await build({
-    entryPoints: ['src/services/writing/grammarWorker.ts'],
-    bundle: true,
-    outfile: 'dist/renderer/grammar-worker.js',
-    external: ['fs'], // read only when it runs in Node, which it does not here
-    format: 'esm',
-    platform: 'browser',
-    target: 'es2022',
-    sourcemap: isProduction ? 'external' : false,
-    minify: true,
-    logLevel: 'info',
-  });
-  await copyFile(harperWasm, 'dist/renderer/harper_wasm_bg.wasm');
-} else {
-  console.warn('\n⚠ The "harper.js" package is not installed: grammar is not checked.\n  Run `npm install` to add it. The rest of the app is built.\n');
-}
-
 // ── Copy PDF.js runtime assets to dist ─────────────────────────────────────
 const workerSrc = 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs';
 const workerDst = 'dist/renderer/pdf.worker.min.mjs';
