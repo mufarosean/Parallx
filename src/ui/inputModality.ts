@@ -14,7 +14,15 @@ import type { IDisposable } from '../platform/lifecycle.js';
 export function installInputModality(doc: Document = document): IDisposable {
   const root = doc.documentElement;
   const set = (m: 'keyboard' | 'pointer' | 'touch'): void => { if (root.dataset.inputModality !== m) root.dataset.inputModality = m; };
-  const onKey = (e: KeyboardEvent): void => { if (!e.ctrlKey && !e.metaKey && (e.key === 'Tab' || e.key === 'F6' || e.key.startsWith('Arrow') || e.key === 'Escape' || e.key === 'Home' || e.key === 'End')) set('keyboard'); };
+  const MOVES = new Set(['Tab', 'F6', 'Escape', 'Home', 'End']);
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || !(MOVES.has(e.key) || e.key.startsWith('Arrow'))) return;
+    // Inside a rich text field these keys write or move the caret. The person is moving
+    // through the app only when the focus goes somewhere else.
+    const from = e.target instanceof HTMLElement && e.target.closest('[contenteditable="true"]') ? doc.activeElement : null;
+    if (!from) return set('keyboard');
+    setTimeout(() => { if (doc.activeElement !== from) set('keyboard'); }, 0);
+  };
   const onPointer = (e: PointerEvent): void => set(e.pointerType === 'mouse' ? 'pointer' : 'touch');
   doc.addEventListener('keydown', onKey, true);
   doc.addEventListener('pointerdown', onPointer, true);

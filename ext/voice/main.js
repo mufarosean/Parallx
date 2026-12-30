@@ -58,24 +58,24 @@ export function activate(api, context) {
   async function startDictating(box) {
     if (!(await setUp([...STREAMING, ...LISTENING]))) return;
     const wasTalking = talk.on(); talk.stop();
-    const before = box.getText(), lead = before && !/\s$/.test(before) ? `${before} ` : before;
+    const before = box.getText(), lead = box.spaceFirst ? ' ' : before && !/\s$/.test(before) ? `${before} ` : before;
     const pressed = performance.now(), times = [], job = now = { box, before, lead, put: before, mic: null, wasTalking, hears: null };
     const put = (text) => { if (box.getText() !== job.put) return false; job.put = text; box.setText(text); return true; }; job.putText = put;
     void listen(new Float32Array(8_000)).catch(() => {}); // loaded while the first words are said
     // Lit at once: the sound is kept from the first moment, whether or not the listener is loaded yet.
-    dictateButton.update(ON); job.hears = writer.begin((text) => { if (now === job && text) { times.push(performance.now()); put(lead + text); } }); lastTime = { times, pressed };
-    try { job.mic = await openMicrophone((level) => { const l = Math.round(level * 10) / 10, look = live.pace() === null ? GETTING_READY : ON; if (now === job && (l !== job.level || look !== job.look)) { job.level = l; job.look = look; dictateButton.update({ ...look, level: l }); } }, (block) => job.hears.hear(block), { forget: true }); lastTime.open = performance.now(); } catch (err) { if (now === job) now = null; dictateButton.update(IDLE); trouble(err); return; }
+    dictateButton.update(ON); job.hears = writer.begin((text) => { if (now === job && text) { times.push(performance.now()); if (!put(lead + text) && box.end) void stopDictating(); } }); lastTime = { times, pressed };
+    try { job.mic = await openMicrophone((level) => { const l = Math.round(level * 10) / 10, look = live.pace() === null ? GETTING_READY : ON; if (now === job && (l !== job.level || look !== job.look)) { box.level?.(l); job.level = l; job.look = look; dictateButton.update({ ...look, level: l }); } }, (block) => job.hears.hear(block), { forget: true }); lastTime.open = performance.now(); } catch (err) { if (now === job) now = null; box.end?.(); dictateButton.update(IDLE); trouble(err); return; }
     if (now !== job) job.mic.stop(); // stopped before it had opened
   }
   async function stopDictating(keepWords = true) {
     const job = now; if (!job) return; now = null; dictateButton.update(IDLE);
     const spoken = job.mic?.spoken(); job.mic?.stop();
-    if (!keepWords) { job.hears.drop(); job.box.setText(job.before); return; }
+    if (!keepWords) { job.hears.drop(); job.box.setText(job.before); job.box.end?.(); return; }
     if (job.wasTalking) void handsFree();
     try {
       const text = await job.hears.end({ within: 1_500 }); if (text) job.putText(job.lead + text);
       if (!text && !spoken) { void api.window.showInformationMessage('Nothing was heard. Check that the right microphone is on.'); return; }
-    } catch (err) { trouble(`What you said could not be written: ${err?.message ?? err}`); }
+    } catch (err) { trouble(`What you said could not be written: ${err?.message ?? err}`); } finally { job.box.end?.(); }
   }
 
   // ── Talk: a conversation ──
@@ -113,7 +113,7 @@ export function activate(api, context) {
   void api.commands.executeCommand('speech.setSpeaker', (text) => talk.say(text)).then((d) => { if (d) keep(d); });
   keep(api.workspace.onDidChangeConfiguration(async () => { if (setting('handsFree')) { if (!talk.on() && await setUp(TALKING())) void handsFree(); } }));
 
-  keep(api.commands.registerCommand('voice.dictate', async () => { if (now) await stopDictating(); else await startDictating(await boxNow()); }));
+  keep(api.commands.registerCommand('voice.dictate', async () => { if (now) await stopDictating(); else await startDictating(api.window.currentTextPlace?.() ?? await boxNow()); }));
   keep(api.commands.registerCommand('voice.talk', toggleTalk));
   keep(api.commands.registerCommand('voice.quiet', () => mouthQuiet()));
   const mouthQuiet = () => (talk.state() === 'speaking' ? (talk.hush(), true) : talk.justHushed());

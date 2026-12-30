@@ -1439,7 +1439,28 @@ export interface StatusBarItem extends IDisposable {
 /**
  * The `parallx.window` API namespace.
  */
+/** A place to write in for the person. What stood there before is never touched. */
+export interface TextPlace {
+  /** What the tool has written here, as it stands now; something else means the person took over. */
+  getText(): string;
+  /** Replace what the tool has written here. */
+  setText(text: string): void;
+  /** A space has to come before the first word. */
+  readonly spaceFirst: boolean;
+  /** Show how loud the person speaks, 0 to 1. */
+  level?(level: number): void;
+  /** Done; the words stay. */
+  end(): void;
+}
+
 export namespace window {
+  /**
+   * Where the person is writing now, for a tool that writes for them: a page
+   * at its cursor, or any text field. Undefined when nobody is writing, and
+   * for the chat box, which has `chat.currentInput()`.
+   */
+  export function currentTextPlace(): TextPlace | undefined;
+
   /**
    * Show an information message with optional action buttons.
    */

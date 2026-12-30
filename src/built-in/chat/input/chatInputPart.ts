@@ -128,7 +128,7 @@ export class ChatInputPart extends Disposable {
 
     // Textarea
     this._textarea = document.createElement('textarea');
-    this._textarea.className = 'parallx-chat-input-textarea';
+    this._textarea.className = 'parallx-chat-input-textarea'; this._textarea.setAttribute('data-px-writes-itself', ''); // spoken words come through chat.currentInput
     this._textarea.placeholder = 'Ask a question\u2026';
     this._textarea.rows = 1;
     declareControl(this._textarea, { id: 'chat.input', label: 'Message', kind: 'input', state: () => ({ kind: 'value', value: this._textarea.value }) });

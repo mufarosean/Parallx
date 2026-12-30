@@ -24,6 +24,7 @@ import { structuralRepairPlugin } from '../plugins/structuralRepair.js';
 import { aiEditMarksPlugin } from '../plugins/aiEditMarks.js';
 import { uniqueIdRepairPlugin } from '../plugins/uniqueIdRepair.js';
 import { imageDropPlugin } from '../plugins/imageDrop.js';
+import { textPlacePlugin } from '../plugins/textPlacePlugin.js';
 import { linkedPageCardGuardPlugin } from '../plugins/linkedPageCardGuard.js';
 import {
   getNodePlaceholder,
@@ -340,6 +341,9 @@ export function createEditorExtensions(lowlight: any, context?: EditorExtensionC
     addProseMirrorPlugins() { return [imageDropPlugin(this.editor, context?.say)]; },
   });
 
+  // A tool that writes for the person writes at the page's cursor.
+  const textPlace = Extension.create({ name: 'textPlace', addProseMirrorPlugins: () => [textPlacePlugin()] });
+
   return [
     // ── 1. StarterKit (bundled blocks) ──
     StarterKit.configure({
@@ -414,6 +418,7 @@ export function createEditorExtensions(lowlight: any, context?: EditorExtensionC
     clipboardImagePaste,
     MarkdownPaste, // plain-text Markdown pastes as blocks (extensions/markdownPaste.ts)
     imageFileDrop,
+    textPlace,
     UniqueID.configure({
       types: UNIQUE_ID_BLOCK_TYPES,
       // attributeName defaults to 'id', rendered as data-id in HTML.

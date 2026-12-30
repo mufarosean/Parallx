@@ -1,0 +1,14 @@
+/* The page is listening: a small mark after the words, fuller as the voice is louder. */
+.canvas-listening {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px;
+  border-radius: var(--px-radius-full);
+  background: var(--px-accent);
+  opacity: calc(0.45 + 0.55 * var(--level, 0));
+  transform: scale(calc(0.8 + 0.6 * var(--level, 0)));
+  vertical-align: middle;
+  pointer-events: none;
+  transition: transform var(--px-dur-instant) var(--px-ease), opacity var(--px-dur-instant) var(--px-ease);
+}

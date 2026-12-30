@@ -17,7 +17,7 @@
     "voice": { "paths": ["ext/voice/"], "probes": ["^voice-"] },
     "home": { "paths": ["src/built-in/home/"], "probes": ["^home-"] },
     "dashboard": { "paths": ["src/built-in/dashboard/"], "probes": ["^dashboard-"] },
-    "canvas": { "paths": ["src/built-in/canvas/"], "probes": ["^column-lists-", "^markdown-page-", "^open-as-page-", "^database-title-", "^canvas-"] },
+    "canvas": { "paths": ["src/built-in/canvas/", "src/services/writing/", "electron/spelling.cjs"], "probes": ["^column-lists-", "^markdown-page-", "^open-as-page-", "^database-title-", "^canvas-"] },
     "pdf": { "paths": ["src/editor/panes/pdf/"], "probes": ["^pdf-viewer-", "^document-reader-"] },
     "frame": {
       "paths": ["src/workbench/", "src/parts/", "src/layout/", "src/ui/", "src/theme/", "src/views/", "src/overlay/", "src/dnd/", "src/commands/", "src/contributions/", "src/editor/", "src/tools/", "src/built-in/settings/", "src/built-in/tool-gallery/", "src/built-in/explorer/", "src/built-in/theme-editor/", "src/workbench.css", "electron/main.cjs"],
@@ -28,6 +28,7 @@
   "hisMachine": {
     "^voice-talk-probe": "needs the listener's and the voice's models and a recording (LISTENER, SPEECH)",
     "^voice-dictate-probe": "needs the listener's models and a recording (LISTENER, SPEECH)",
+    "^voice-page-probe": "needs the listener's models and a recording (LISTENER, SPEECH)",
     "-model-": "needs his language model",
     "^worksheet-quiz-flow-probe": "needs his own workspace: it copies the Exam 7 database from his machine",
     "^worksheet-import-probe": "needs his own workbook, given as a path on his machine",

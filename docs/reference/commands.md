@@ -419,7 +419,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `theme-editor.open` | Parallx: Appearance | theme-editor |  |  |  |
 | `tools.showInstalled` | Tools: Show Tools and Extensions | tool-gallery |  |  |  |
 | `voice.check` | Voice: Check How Fast It Is Here | voice |  |  |  |
-| `voice.dictate` | Voice: Speak to the Chat | voice |  |  |  |
+| `voice.dictate` | Voice: Speak Where the Cursor Is | voice |  |  |  |
 | `voice.quiet` | Voice: Stop Speaking | voice |  |  |  |
 | `voice.setUp` | Voice: Set Up… | voice |  |  |  |
 | `voice.talk` | Voice: Talk with the Chat | voice |  |  |  |

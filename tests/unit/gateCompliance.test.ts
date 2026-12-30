@@ -196,6 +196,7 @@ const GATE_RULES: Record<string, string[]> = {
   // Plugins are BlockStateRegistry children (imported through its barrel)
   'plugins/columnAutoDissolve.ts':         ['config/blockStateRegistry/blockStateRegistry'],
   'plugins/imageDrop.ts':                 ['config/blockStateRegistry/blockStateRegistry', 'imageStore', 'menus/imagePathResolver', 'menus/insertTarget'],  // pictures dropped on a page
+  'plugins/textPlacePlugin.ts':           [],  // the page as a place to write for the person (src/ui/textPlace)
   'plugins/columnDropPlugin.ts':           ['config/blockStateRegistry/blockStateRegistry'],
   'plugins/columnResizePlugin.ts':         [],  // zero canvas imports
   'plugins/structuralRepair.ts':           [],  // M85 — zero canvas imports (PM only)

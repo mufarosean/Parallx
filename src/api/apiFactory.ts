@@ -80,7 +80,7 @@ import {
   ILanguageModelToolsService,
 } from '../services/chatTypes.js';
 import { ICanvasPageQueryService } from '../services/serviceTypes.js';
-import { createToolEnv, type ToolEnv } from './envApi.js';
+import { createToolEnv, type ToolEnv } from './envApi.js'; import { currentTextPlace, type ITextPlace } from '../ui/textPlace.js';
 
 // ─── API Dependencies ────────────────────────────────────────────────────────
 
@@ -153,7 +153,7 @@ export interface ParallxApiObject {
   readonly activity: {
     note(verb: string, object: string, detail?: string): boolean;
   };
-  readonly window: {
+  readonly window: { currentTextPlace(): ITextPlace | undefined;
     showInformationMessage(message: string, ...actions: { title: string; isCloseAffordance?: boolean }[]): Promise<{ title: string } | undefined>;
     showWarningMessage(message: string, ...actions: { title: string; isCloseAffordance?: boolean }[]): Promise<{ title: string } | undefined>;
     showErrorMessage(message: string, ...actions: { title: string; isCloseAffordance?: boolean }[]): Promise<{ title: string } | undefined>;
@@ -638,7 +638,7 @@ export function createToolApi(
       showWarningMessage: (msg, ...actions) => windowBridge.showWarningMessage(msg, ...actions),
       showErrorMessage: (msg, ...actions) => windowBridge.showErrorMessage(msg, ...actions),
       showInputBox: (options) => windowBridge.showInputBox(options),
-      showQuickPick: (items, options) => windowBridge.showQuickPick(items, options),
+      showQuickPick: (items, options) => windowBridge.showQuickPick(items, options), currentTextPlace: () => currentTextPlace() ?? undefined,
       showConfirmModal: (options) => windowBridge.showConfirmModal(options),
       createOutputChannel: (name) => windowBridge.createOutputChannel(name),
       createStatusBarItem: (alignment?: number, priority?: number) => {

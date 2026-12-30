@@ -102,3 +102,5 @@ older blocks in one shared design.
 
 **Pictures dropped on a page (2026-12-30).** From Atelier (the whole selection), the file tree or Windows. It lands between two blocks on the line shown, no longer inside a word; the 5 MB limit is gone (the file is copied, so the page keeps it if the original moves); one that cannot be read says so. Resting a drag on a tab opens it, so a photo can go from Atelier to a page behind it. Checked: `canvas-picture-drop-probe` (9 checks).
 
+
+**Speaking into a page (2026-12-30).** Ctrl+Shift+Space writes what is said at the cursor: in a page, or in any text field; from the chat box it works as before. No new button: a small dot after the words says the page is listening. Escape takes back only what was just said. In the code: a tool asks the core for the place someone is writing in (`api.window.currentTextPlace`), so the page does not know the Voice tool. Also gone: the frame drawn round the whole page after an arrow key. Checked: `voice-page-probe` with a recording and the real listener (6 checks).

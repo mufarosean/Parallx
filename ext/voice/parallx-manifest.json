@@ -16,7 +16,7 @@
     "commands": [
       {
         "id": "voice.dictate",
-        "title": "Voice: Speak to the Chat"
+        "title": "Voice: Speak Where the Cursor Is"
       },
       {
         "id": "voice.talk",
