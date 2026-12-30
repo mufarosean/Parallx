@@ -575,7 +575,7 @@ function extractTextFromBlock(node: TipTapNode): string {
 
   // Math blocks — extract LaTeX
   if ((node.type === 'mathBlock' || node.type === 'inlineMath') && node.attrs?.['latex']) {
-    return String(node.attrs['latex']);
+    return `${String(node.attrs['latex'])}${node.attrs['values'] ? ` where ${String(node.attrs['values'])}` : ''}`;
   }
 
   // Code blocks — prepend language tag

@@ -87,3 +87,19 @@
 .canvas-formula__offer { display: flex; align-items: center; gap: var(--px-space-2); min-height: var(--px-control-h); padding: 0 var(--px-space-2); border-radius: var(--px-radius-sm); cursor: pointer; }
 .canvas-formula__offer:hover, .canvas-formula__offer[aria-selected="true"] { background: var(--px-surface-hover); color: var(--px-text); }
 .canvas-formula__symbol { flex: 0 0 var(--px-control-h-lg); color: var(--px-text); text-align: center; }
+
+/* ── The values under a formula, and its answer (valueLine.ts) ── */
+.canvas-formula-values { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: var(--px-space-4); margin-top: var(--px-space-1); padding: 0 var(--px-space-2); font-family: var(--px-font-ui); color: var(--px-text-muted); font-size: var(--px-text-sm); line-height: var(--px-leading-base); cursor: default; }
+.canvas-formula-values[hidden] { display: none; }
+.canvas-formula-values__items { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: var(--px-space-3); }
+.canvas-formula-values__item { display: inline-flex; align-items: baseline; gap: var(--px-space-1); white-space: nowrap; }
+.canvas-math-block .canvas-formula-values__name .katex { font-size: 1.1em; }
+.canvas-formula-values .ui-input-box { display: inline-block; width: auto; }
+/* A number reads as text; pointed at or focused, the line under it says it can be changed. */
+.canvas-formula-values input.ui-input-box-input.px-input-bare[type] { width: auto; min-width: 1ch; height: auto; field-sizing: content; padding: 0 1px; text-decoration: underline dotted var(--px-text-faint); text-underline-offset: 3px; color: var(--px-text); font: inherit; font-variant-numeric: tabular-nums; line-height: inherit; cursor: ew-resize; }
+.canvas-formula-values input.ui-input-box-input.px-input-bare[type]:is(:hover, :focus), .canvas-formula-values--dragging input.ui-input-box-input.px-input-bare[type] { text-decoration: underline solid var(--px-accent); }
+.canvas-formula-values input.ui-input-box-input.px-input-bare[type]:focus { cursor: text; }
+.canvas-formula-values input.ui-input-box-input.px-input-bare[type]:read-only { text-decoration: none; cursor: default; }
+.canvas-formula-values__answer { color: var(--px-text); font-size: var(--px-text-md); font-variant-numeric: tabular-nums; }
+.canvas-formula-values__answer--problem { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
+.canvas-formula-values__note { margin-left: var(--px-space-2); color: var(--px-text-muted); font-size: var(--px-text-sm); }

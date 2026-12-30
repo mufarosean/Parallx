@@ -17,6 +17,18 @@ import { $, layoutPopup, attachPopupDismiss } from '../../../ui/dom.js';
  *  a text field open keeps what is typed, at once. */
 export const COMMIT_OPEN_EDITORS = 'canvas:commit-open-editors';
 
+/** Run `keep` then; returns what stops it. A page made with the block already
+ *  in it draws the block before the page has its element, so it waits for it. */
+export function onCommitOpenEditors(editor: any, keep: () => void): () => void {
+  let on: HTMLElement | null = null; let stopped = false;
+  queueMicrotask(() => {
+    if (stopped || editor.isDestroyed) return;
+    on = editor.view.dom as HTMLElement;
+    on.addEventListener(COMMIT_OPEN_EDITORS, keep);
+  });
+  return () => { stopped = true; on?.removeEventListener(COMMIT_OPEN_EDITORS, keep); };
+}
+
 export interface LiveBlockServices {
   /** Fires (debounced) after pages, database rows or other workspace data changed. */
   onDidChangeWorkspace(listener: () => void): { dispose(): void };

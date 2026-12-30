@@ -379,6 +379,11 @@ export const PRINT_CSS = `
   /* Math */
   .canvas-math-block { text-align: center; margin: 0.7em 0; break-inside: avoid; }
   .canvas-math-block-render { display: inline-block; }
+  .canvas-formula-values { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 14px; font-size: 0.8em; }
+  .canvas-formula-values[hidden] { display: none; }
+  .canvas-formula-values__items { display: flex; flex-wrap: wrap; gap: 0 10px; }
+  .canvas-formula-values__item { display: inline-flex; align-items: baseline; gap: 4px; }
+  .canvas-formula-values input { border: 0; padding: 0; background: none; color: inherit; font: inherit; field-sizing: content; }
 
   /* Page links (sub-page chips) */
   .canvas-page-block {

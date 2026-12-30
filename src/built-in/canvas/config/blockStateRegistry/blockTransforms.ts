@@ -240,7 +240,8 @@ function decomposeBlock(node: any, shape: TransformShape): BlockParts {
       return { inline: node.content?.toJSON() ?? [], plainText, children: [], backgroundColor: bg };
 
     case 'atom-text': {
-      const text = String(node.attrs?.[shape.textAttr] ?? '');
+      // A formula's values are part of what it says.
+      const text = String(node.attrs?.[shape.textAttr] ?? '') + (node.attrs?.values ? ` where ${node.attrs.values}` : '');
       return {
         inline: text ? [{ type: 'text', text }] : [],
         plainText: text,

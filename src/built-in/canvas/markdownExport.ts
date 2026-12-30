@@ -139,9 +139,12 @@ function readableInline(node: TipTapNode): string {
   return plainText(node);
 }
 
+/** What a reader sees of a formula's values. */
+const valuesRead = (node: TipTapNode): string => (node.attrs?.values ? `\nwhere ${String(node.attrs.values)}` : '');
+
 /** What a reader sees of a carried block. */
 function readableAtom(node: TipTapNode): string {
-  if (node.type === 'mathBlock') return `$$\n${String(node.attrs?.latex ?? '')}\n$$`;
+  if (node.type === 'mathBlock') return `$$\n${String(node.attrs?.latex ?? '')}\n$$${valuesRead(node)}`;
   if (node.type === 'image') return `![${String(node.attrs?.alt ?? '')}](${String(node.attrs?.src ?? '')})`;
   if (node.type === 'conceptMap') return String(node.attrs?.src ?? '');
   if (node.type === 'mermaidDiagram') return '```mermaid\n' + String(node.attrs?.code ?? '') + '\n```';
@@ -293,7 +296,7 @@ function renderBlock(node: TipTapNode, alt: boolean): string {
     case 'mathBlock': {
       const latex = String(node.attrs?.latex ?? '');
       if (latex.split('\n').some((l) => l.trim() === '$$')) return carry('atom', withoutIds(node));
-      return withAttrs(node, ['latex'], `$$\n${latex}\n$$`);
+      return withAttrs(node, ['latex'], `$$\n${latex}\n$$${_reading ? valuesRead(node) : ''}`);
     }
 
     case 'image': {

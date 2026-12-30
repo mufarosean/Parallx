@@ -9,7 +9,7 @@
 // draws in the app's light or dark look, redrawing when the mode changes.
 
 import { Node, mergeAttributes } from '@tiptap/core';
-import { blockEditButton, setBlockAttrs, focusBlock, COMMIT_OPEN_EDITORS } from './liveBlock.js';
+import { blockEditButton, setBlockAttrs, focusBlock, onCommitOpenEditors } from './liveBlock.js';
 import './mermaid.css';
 
 export const MERMAID_SAMPLE = 'flowchart LR\n  A[Idea] --> B[Draft]\n  B --> C[Done]';
@@ -221,8 +221,7 @@ export const MermaidDiagram = Node.create({
       edit.addEventListener('click', open);
       preview.addEventListener('dblclick', open);
 
-      const keepTyped = (): void => { if (typed) close(true, typed()); };
-      editor.view.dom.addEventListener(COMMIT_OPEN_EDITORS, keepTyped);
+      const stopKeeping = onCommitOpenEditors(editor, () => { if (typed) close(true, typed()); });
 
       // Redraw in the other look when the app switches light and dark.
       const stopThemeWatch = onMermaidThemeChange(() => redraw(String(current.attrs.code ?? '')));
@@ -243,7 +242,7 @@ export const MermaidDiagram = Node.create({
           return !!t && (!!t.closest?.('.canvas-mermaid__editor') || !!t.closest?.('button') || (e.type === 'dblclick'));
         },
         ignoreMutation: () => true,
-        destroy() { stopThemeWatch(); if (!editor.isDestroyed) editor.view.dom.removeEventListener(COMMIT_OPEN_EDITORS, keepTyped); },
+        destroy() { stopThemeWatch(); stopKeeping(); },
       };
     };
   },

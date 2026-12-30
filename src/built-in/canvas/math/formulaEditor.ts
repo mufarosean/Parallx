@@ -3,7 +3,8 @@
 // A field under the formula, and nothing else: the formula itself is on the
 // page and is drawn as he types. The field takes plain math and LaTeX
 // (mathWords.ts), offers symbols under the caret (mathCompletions.ts), and
-// says in one line what it could not read. Block and inline formulas both
+// says in one line what it could not read. After a block formula it takes its
+// values too: "where n = 5" (mathValues.ts). Block and inline formulas both
 // open it here; their node views only draw (registerFormulaView).
 //
 // It follows its formula by position through every change of the page, and
@@ -22,6 +23,7 @@ import { COMMIT_OPEN_EDITORS } from '../extensions/liveBlock.js';
 import { latexToWords, readMath, usedSymbols } from './mathWords.js';
 import { emptyPlace, halfTyped, offersAt, type MathOffer } from './mathCompletions.js';
 import { drawMath, mathProblem } from './mathRender.js';
+import { joinWhere, readValues, splitWhere, type WhereParts } from './mathValues.js';
 import './formula.css';
 
 export const FORMULA_NODES: ReadonlySet<string> = new Set(['mathBlock', 'inlineMath']);
@@ -33,8 +35,8 @@ export function setFormulaModel(ask: AskModel | null): void { askModel = ask; }
 
 /** What a formula's node view lets the editor do: draw what is being typed. */
 export interface FormulaView {
-  /** Draw this instead of the stored formula; null goes back to the stored one. */
-  preview(latex: string | null): void;
+  /** Draw this, with these values, instead of what is stored; null goes back to that. */
+  preview(latex: string | null, values?: string): void;
 }
 const views = new WeakMap<Node, FormulaView>();
 export function registerFormulaView(dom: HTMLElement, view: FormulaView): void { views.set(dom, view); }
@@ -92,6 +94,9 @@ export class FormulaEditor {
   private readonly _declared: IDisposable[] = [];
   private readonly _symbols: ReturnType<typeof usedSymbols>;
   private readonly _was: string;
+  private readonly _wasValues: string;
+  /** Only a block takes values: a line of text has no room for an answer. */
+  private readonly _takesValues: boolean;
   private readonly _openedWith: string;
   private readonly _sizes: ResizeObserver | null;
   private _offers: readonly MathOffer[] = [];
@@ -107,6 +112,8 @@ export class FormulaEditor {
   constructor(private readonly _editor: Editor, private _pos: number, private readonly _isNew: boolean) {
     const node = _editor.state.doc.nodeAt(_pos)!;
     this._was = storedLatex(node.attrs);
+    this._takesValues = node.type.name === 'mathBlock';
+    this._wasValues = this._takesValues ? String(node.attrs.values ?? '') : '';
     this._drawn = this._was;
     const formulas: string[] = [];
     _editor.state.doc.descendants((n, at) => { if (FORMULA_NODES.has(n.type.name) && at !== _pos) formulas.push(String(n.attrs.latex ?? '')); });
@@ -119,7 +126,7 @@ export class FormulaEditor {
 
     const listId = `canvas-formula-list-${++ids}`; const noteId = `canvas-formula-note-${ids}`;
     this._root = createBlock(page, 'div', { className: 'canvas-formula' });
-    this._field = createTextArea(this._root, { className: 'canvas-formula__text canvas-formula__field', label: 'Formula', placeholder: 'Write a formula, like sum C_ik / n' });
+    this._field = createTextArea(this._root, { className: 'canvas-formula__text canvas-formula__field', label: 'Formula', placeholder: node.type.name === 'mathBlock' ? 'Write a formula, like a/n where a = 12, n = 5' : 'Write a formula, like sum C_ik / n' });
     this._mirror = createBlock(this._root, 'div', { className: 'canvas-formula__text canvas-formula__mirror', attrs: { 'aria-hidden': 'true' } });
     this._note = createBlock(this._root, 'div', { className: 'canvas-formula__note', attrs: { role: 'status', id: noteId } });
     this._list = createBlock(this._root, 'div', { className: 'canvas-formula__list', attrs: { id: listId } });
@@ -129,7 +136,7 @@ export class FormulaEditor {
       createList(this._list, { id: 'canvas.formula.symbols', label: 'Symbols', rows: () => [...this._list.children] as HTMLElement[], selected: () => (this._active < 0 ? [] : [String(this._active)]) }),
     );
 
-    this._openedWith = latexToWords(this._was) ?? this._was;
+    this._openedWith = joinWhere(latexToWords(this._was) ?? this._was, this._wasValues);
     this._field.value = this._openedWith;
     this._field.addEventListener('input', this._onInput);
     this._field.addEventListener('keydown', this._onKey);
@@ -169,8 +176,19 @@ export class FormulaEditor {
   private _draw(latex: string): void {
     this._drawn = latex;
     const dom = this.anchor;
-    if (dom) views.get(dom)?.preview(latex);
+    if (dom) views.get(dom)?.preview(latex, this._parts().values);
     this._place();
+  }
+
+  /** The field's text as the formula and its values. */
+  private _parts(text = this._field.value): WhereParts {
+    return this._takesValues ? splitWhere(text) : { formula: text, values: '', half: false };
+  }
+
+  /** The formula's words that are no math and are given no value either. */
+  private _unread(parts: WhereParts): readonly string[] {
+    const named = new Set(readValues(parts.values).map((v) => v.name));
+    return readMath(parts.formula).unread.filter((w) => !named.has(w));
   }
 
   /** LaTeX is source and is set as source; plain math is text. */
@@ -210,12 +228,13 @@ export class FormulaEditor {
 
   /** Draw what is typed as soon as it is a formula; until then the last one stays. */
   private _drawTyped(): void {
-    const text = this._field.value;
+    const parts = this._parts(); const text = parts.formula;
     if (!text.trim()) { this._draw(''); return; }
-    if (halfTyped(text, this._field.selectionStart)) return;
-    const read = text === this._openedWith ? null : readMath(text);
-    if (read?.unread.length) return;
-    const latex = read ? read.preview : this._was;
+    const inValues = this._field.selectionStart > text.length;
+    if (!inValues && halfTyped(text, this._field.selectionStart)) return;
+    if (text === this._parts(this._openedWith).formula) { this._draw(this._was); return; }
+    if (this._unread(parts).length) return;
+    const latex = readMath(text).preview;
     if (mathProblem(latex) === null) this._draw(latex);
   }
 
@@ -256,7 +275,9 @@ export class FormulaEditor {
   // ── What it offers ─────────────────────────────────────────────────────
 
   private _offer(): void {
-    const { offers, complete } = offersAt(this._field.value, this._field.selectionStart, this._symbols);
+    // After "where" come names and numbers of his own.
+    const inValues = this._takesValues && /\bwhere\s/i.test(this._field.value.slice(0, this._field.selectionStart));
+    const { offers, complete } = inValues ? { offers: [], complete: true } : offersAt(this._field.value, this._field.selectionStart, this._symbols);
     this._offers = offers;
     this._active = offers.length && !complete ? 0 : -1;
     this._list.replaceChildren();
@@ -365,16 +386,19 @@ export class FormulaEditor {
     const text = this._field.value;
     if (this._asking) return;
     if (!text.trim() || text === this._openedWith || text === this._told || this._proposal) { countHint(); this.close('after'); return; }
-    const read = readMath(text);
-    if (read.holes && !read.unread.length) {
+    const parts = this._parts();
+    const read = readMath(parts.formula); const unread = this._unread(parts);
+    const wrong = readValues(parts.values).find((v) => v.problem && v.kind !== 'table');
+    if (wrong && !unread.length) { this._tell(`${wrong.problem}.`); return; }
+    if (read.holes && !unread.length) {
       const place = emptyPlace(text, 0, false);
       if (place >= 0) this._field.setSelectionRange(place, place);
       this._tell('One place is still empty.');
       return;
     }
-    const problem = read.unread.length ? '' : mathProblem(read.latex);
+    const problem = unread.length ? '' : mathProblem(read.latex);
     if (problem === null) { countHint(); this.close('after'); return; }
-    void this._ask(text, problem || `Could not read ${quoted(read.unread)}. Enter keeps ${read.unread.length > 1 ? 'them as words' : 'it as a word'}.`);
+    void this._ask(text, problem || `Could not read ${quoted(unread)}. Enter keeps ${unread.length > 1 ? 'them as words' : 'it as a word'}.`);
   }
 
   private _tell(sentence: string): void { this._told = this._field.value; this._say(sentence, true); }
@@ -384,7 +408,7 @@ export class FormulaEditor {
   private async _ask(text: string, otherwise: string): Promise<void> {
     const tell = (): void => {
       // Drawn as Enter would keep it.
-      const kept = readMath(text).latex;
+      const kept = readMath(this._parts().formula).latex;
       if (mathProblem(kept) === null) this._draw(kept);
       this._tell(otherwise);
     };
@@ -396,7 +420,7 @@ export class FormulaEditor {
     try {
       for await (const chunk of askModel([
         { role: 'system', content: `Write the formula the person describes as LaTeX that KaTeX can draw. Answer with the LaTeX only: no dollar signs, no words around it.${this._symbols.length ? ` Symbols already on the page, to be written the same way: ${this._symbols.slice(0, 12).map((s) => s.latex).join(', ')}.` : ''}` },
-        { role: 'user', content: text },
+        { role: 'user', content: this._parts().formula },
       ], {}, asking.signal)) {
         if (asking.signal.aborted) return;
         answer += chunk.content ?? '';
@@ -434,17 +458,20 @@ export class FormulaEditor {
   private readonly _onPageLeaves = (): void => { this.close('stay'); };
 
   /** The formula to keep for what is in the field now. */
-  private _result(leave: Leave): string {
-    const text = this._field.value;
-    if (leave === 'cancel' || text === this._openedWith) return this._was;
+  private _result(leave: Leave): { readonly latex: string; readonly values: string } {
+    const text = this._field.value; const parts = this._parts();
+    if (leave === 'cancel' || text === this._openedWith) return { latex: this._was, values: this._wasValues };
     // A model's reading is kept only when he says so with Enter.
-    if (leave === 'after' && this._proposal?.for === text) return this._proposal.latex;
-    return text.trim() ? readMath(text).latex : '';
+    if (leave === 'after' && this._proposal?.for === text) return { latex: this._proposal.latex, values: parts.values };
+    // Words after "where" that give no value yet stay as words; a bare "where" is nothing.
+    const formula = parts.half && !/where\s*$/i.test(text) ? text : parts.formula;
+    if (!formula.trim()) return { latex: '', values: '' };
+    return { latex: formula === this._parts(this._openedWith).formula ? this._was : readMath(formula).latex, values: parts.values };
   }
 
   close(leave: Leave): void {
     if (this._closed) return;
-    const latex = this._result(leave);
+    const { latex, values } = this._result(leave);
     const { _editor: editor, _pos: pos } = this;
     this._drop();
     if (editor.isDestroyed) return;
@@ -458,8 +485,8 @@ export class FormulaEditor {
       const line = editor.schema.nodes.paragraph.create();
       tr.replaceWith(pos, end, line); end = pos + 1;
       if (leave !== 'stay') tr.setSelection(TextSelection.create(tr.doc, end));
-    } else if (latex !== this._was) {
-      tr.setNodeMarkup(pos, undefined, { ...node.attrs, latex, ...('evaluate' in node.attrs ? { evaluate: 'no' } : {}) });
+    } else if (latex !== this._was || values !== this._wasValues) {
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, latex, ...(this._takesValues ? { values: values || null } : {}), ...('evaluate' in node.attrs ? { evaluate: 'no' } : {}) });
     }
     if (leave !== 'stay' && !(remove && node.isBlock)) this._caret(tr, node.isInline, pos, end, leave);
     if (tr.docChanged) {

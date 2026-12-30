@@ -167,11 +167,15 @@ const GATE_RULES: Record<string, string[]> = {
   'menus/inlineAIChat.ts':                 ['menus/canvasMenuRegistry', 'menus/inlineAIReplace'],   // M48 Phase 5
   'menus/inlineAIReplace.ts':              [],  // Replace action: markdown in and out, tracked range
   'math/inlineMathEditor.ts':              ['menus/canvasMenuRegistry', 'math/formulaEditor', 'math/mathWords'],
-  'math/formulaEditor.ts':                 ['extensions/liveBlock', 'math/mathWords', 'math/mathCompletions', 'math/mathRender'],  // the one editor of block and inline formulas
+  'math/formulaEditor.ts':                 ['extensions/liveBlock', 'math/mathWords', 'math/mathCompletions', 'math/mathRender', 'math/mathValues'],  // the one editor of block and inline formulas
   'math/inlineMathNode.ts':                ['math/formulaEditor', 'math/mathWords', 'math/mathRender'],
   'math/mathRender.ts':                    [],  // drawing a formula and saying why one cannot be drawn
   'math/mathWords.ts':                     ['math/mathVocabulary'],  // plain math to LaTeX and back (pure)
   'math/mathCompletions.ts':               ['math/mathVocabulary'],  // what the formula field offers (pure)
+  'math/mathCompute.ts':                   ['math/mathWords', 'math/mathVocabulary'],  // the arithmetic of a formula (pure)
+  'math/mathValues.ts':                    ['math/mathWords', 'math/mathCompute'],  // "where n = 5" after a formula (pure)
+  'math/valueTables.ts':                   ['math/mathCompute', 'math/mathValues'],  // a table of the page as numbers
+  'math/valueLine.ts':                     ['math/mathCompute', 'math/mathValues', 'math/mathRender'],  // the values and the answer under a formula
   'math/mathVocabulary.ts':                [],  // the words of the formula editor (pure data)
   'menus/slashMenuItems.ts':               [],  // pure data — zero imports
   'menus/slashMenuQuery.ts':               [],  // the "/" trigger rule and search ranking: pure
@@ -241,7 +245,7 @@ const GATE_RULES: Record<string, string[]> = {
   // the whole table; structural edits come from tableOps via the gate.
   'extensions/tableKeyboardPolicy.ts':     ['config/blockStateRegistry/blockStateRegistry'],
   'extensions/detailsEnterHandler.ts':     [],
-  'extensions/mathBlockNode.ts':           ['math/formulaEditor', 'math/inlineMathNode', 'math/mathRender'],
+  'extensions/mathBlockNode.ts':           ['math/formulaEditor', 'math/inlineMathNode', 'math/mathRender', 'math/valueLine', 'math/valueTables', 'extensions/liveBlock'],
   'extensions/tableOfContentsNode.ts':     [],
   'extensions/toggleHeadingNode.ts':       [],
   'extensions/databaseInlineNode.ts':      ['config/blockRegistry'],

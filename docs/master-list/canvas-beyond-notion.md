@@ -115,3 +115,5 @@ older blocks in one shared design.
 
 **7C, the test first (2026-12-30).** `npm run probes -- claim-check-model` on his machine: 24 claims against passages written for the test (made-up author, some against the textbook). To build: 9 of 10 verdicts right, never "agrees" where the page disagrees, 19 of 20 lines copied exactly. Not run: no model here.
 
+**A formula that computes, 4B (2026-12-30).** End a block formula with its values: "where n = 4, k = 1, C = the table Paid". One line under it shows them and the answer; a number there changes by a drag, the arrow keys or typing. The app does the arithmetic, never the model. A table on the page is followed as it changes. What it cannot do is said in words ("k has no value", "x has 5 numbers, and number 6 is asked for"), never a wrong number. Not in: integrals, limits, matrices, numbers from Worksheets. Checked: `canvas-formula-values-probe`, Mack's variance against a separate calculation.
+
