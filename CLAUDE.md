@@ -158,6 +158,15 @@ for pages and PDFs gets exactly that. So:
   kit's `createSegmented` does it for a switch; the answers go in a
   `px-btn-row` (`src/theme/px-controls.css`). `equalPartsCompliance` and
   `frame-equal-parts-probe` hold it.
+- A page shows where things stand; it does not analyse (his rule, 2026-12-30,
+  of Budget and "a lot" of the other extensions: "You are mixing insights with
+  UI, which is the issue"). A number stands alone: no line under it, no
+  comparison, average, pace or advice he did not ask for. One fact is shown
+  once: never two sides of the same coin (spent and left), nor what the
+  sidebar already says. Insight comes from a chart he can switch and read
+  himself. Each part is its own block, and the blocks stack when the page is
+  narrow. Before anything is shown: what would he lose without it? Nothing:
+  it goes.
 - Accessibility is part of done, for every person: someone who cannot see
   (a screen reader), who uses only a keyboard, or only a finger or pen.
   Every control is reachable by keyboard, has a name, shows when focused;

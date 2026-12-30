@@ -129,3 +129,15 @@ His words: "The transactions view, do not group by date, have date be a column, 
 - Usual: his average over the last three full months, day by day.
 - Transactions: **2A** (pick) a table with Date, Merchant, Category, Account, Amount, the date on every row, any heading sorts, one line a row. **2B** the date shown once a day. The six filter chips become one list; cents stay.
 - Rests on search extracts of the help pages of Copilot Money (left to spend, a solid line against a dotted pace), Monarch (choose and arrange the dashboard) and Lunch Money (a sortable table). The pages themselves could not be opened from the cloud.
+
+### Second drawing of the Overview, the same day (his verdict owed)
+
+Of the first (1A, 1B; both dropped): "You are trying to force insights into UI and that makes it feel busy. The comparison to usual is not needed. The little lines under each account total are not necessary, that is insight the user should be able to get from our charts. ... That first row should be the Checking balance, Savings balance and the overall progress for the month, you do not need left to spend and spent, they are two sides of the same coin. ... The charts should be able to be switched, user should be able to see Checking changes, Savings, spending, net income. It should feel modular, responsive."
+
+- First row: Checking, Savings, Monthly Budget (spent of planned, with its bar). Nothing under a number.
+- One chart, switched: Checking, Savings (lines of the bank's balances), Spending, Net Income (a bar a month; net income is money in less spending, transfers left out), the last six months.
+- Categories beside it: the ones he chose, spent of planned with a bar, red when over. Edit shows on hover, focus and touch: tick what is shown and set each plan in one list.
+- Every part is a block on one grid of three; in a narrow page they stack.
+- The sidebar's Left to Spend card goes: the page says it.
+- Transactions: the table with the date on every row, as first drawn (2A). He said nothing against it.
+- The rule for every tool is in CLAUDE.md (A page shows where things stand).
