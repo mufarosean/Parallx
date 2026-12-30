@@ -5,6 +5,7 @@
 // what the call names, and answers with what changed (before and after) and
 // the row as the database now holds it. A call that changes nothing says so.
 
+import { budgetOfMonth, setBudgetFrom } from './budgets.js';
 import {
   ToolInputError, checkNames, checkRulePattern, checkSpan, dollars, needText, pageText, readCents, readChoice,
   readClear, readCount, readDay, readFlag, readMonth, readText, storedCents, txForModel,
@@ -394,17 +395,12 @@ export function createBudgetTools(deps) {
     const cents = readCents(args.amount);
     if (cents === undefined || cents < 0) throw new ToolInputError('amount is required: the monthly limit in dollars, 0 or more, such as 400.');
     const month = readMonth(args.month, 'month') ?? deps.monthKey();
-    const was = await db.get('SELECT limit_cents FROM budgets WHERE category_id = ? AND month_key = ?', [cat.id, month]);
-    const usual = await db.get('SELECT monthly_limit_cents AS cents FROM categories WHERE id = ?', [cat.id]);
-    const before = was ? dollars(was.limit_cents) : usual?.cents ? dollars(usual.cents) : null;
+    const had = await budgetOfMonth(db, cat.id, month);
+    const before = had === null ? null : dollars(had);
     const answer = { category: cat.name, month, limit: dollars(cents), before };
-    if (was && Number(was.limit_cents) === cents) return ok({ ...answer, message: `Nothing changed: the ${cat.name} limit for ${month} already is $${dollars(cents).toFixed(2)}.` });
-    const at = now();
-    await db.run(
-      `INSERT INTO budgets (id, category_id, month_key, limit_cents, rollover_cents, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)
-       ON CONFLICT(category_id, month_key) DO UPDATE SET limit_cents = excluded.limit_cents, updated_at = excluded.updated_at`,
-      [crypto.randomUUID(), cat.id, month, cents, at, at]);
-    return ok({ ...answer, message: `Set ${cat.name} budget to $${dollars(cents).toFixed(2)} for ${month}${before === null ? ' (it had none)' : ` (it was $${before.toFixed(2)})`}. Other months and categories are as they were.` });
+    if (had === cents) return ok({ ...answer, message: `Nothing changed: the ${cat.name} budget for ${month} already is $${dollars(cents).toFixed(2)}.` });
+    await setBudgetFrom(db, cat.id, cents, month);
+    return ok({ ...answer, message: `Set ${cat.name} budget to $${dollars(cents).toFixed(2)} from ${month} on${before === null ? ' (it had none)' : ` (it was $${before.toFixed(2)})`}. Earlier months and other categories are as they were.` });
   }
 
   async function createCategory(args) {

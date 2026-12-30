@@ -74,7 +74,7 @@ describe('Budget places', () => {
     const r = f.reg();
     expect(r.titleOf({ place: 'worth' })).toBe('Net Worth and Goals');
     expect(r.titleOf({ place: 'sync-log' })).toBe('Sync Log');
-    expect(r.titleOf({ place: 'plan' })).toBe('Limits');
+    expect(r.titleOf({ place: 'plan' })).toBe('Budgets');
     expect(r.titleOf({ place: 'plan', params: { view: 'bills' } })).toBe('Bills');
     expect(r.trailOf({ place: 'plan', params: { view: 'bills' } })).toEqual([
       { label: 'Plan', location: { place: 'plan' } },
@@ -83,7 +83,7 @@ describe('Budget places', () => {
     expect(r.trailOf({ place: 'rules' })).toEqual([{ label: 'Merchants and Rules', location: { place: 'rules' } }]);
   });
 
-  it('puts a Plan view in the address, Limits (the default) left out', () => {
+  it('puts a Plan view in the address, Budgets (the default) left out', () => {
     expect(placeOf('plan', 'bills')).toEqual({ place: 'plan', params: { view: 'bills' } });
     expect(placeOf('plan', 'budgets')).toEqual({ place: 'plan' });
     expect(placeOf('plan', 'nonsense')).toEqual({ place: 'plan' });

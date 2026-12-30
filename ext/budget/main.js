@@ -22,9 +22,9 @@ import { createBudgetTools } from './ai-tools.js'; import { registerBudgetTools 
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { readPlanProgress, seedPlanCents } from './overview-data.js'; import { drawOverview, CHART_MONTHS } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js';
+import { readPlanProgress } from './overview-data.js'; import { drawOverview, CHART_MONTHS } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
 import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
-import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
+import { rebuildBankLedger, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, txViewFor, txParamsOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
 // ─── Module-level state ────────────────────────────────────────────────────
@@ -425,17 +425,7 @@ function injectStyles() {
   min-width: 0;
 }
 .budget-plan-switch { display: flex; }
-.budget-plan-view, .budget-plan-view > div:not([class]) { display: flex; flex-direction: column; gap: var(--px-space-4); min-width: 0; }
-.budget-chart-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--px-space-4); }
-@container (max-width: 820px) {
-.budget-chart-pair { grid-template-columns: minmax(0, 1fr); }
-}
-.budget-chart-card {
-  padding: var(--px-space-4); border: 1px solid var(--px-border); border-radius: var(--px-radius-lg);
-  background: var(--px-bg-elevated); min-width: 0;
-}
-.budget-chart-card svg { width: 100%; height: auto; }
-.budget-chart-card .budget-chart-legend { margin-top: 0; }
+.budget-plan-view { display: flex; flex-direction: column; gap: var(--px-space-4); min-width: 0; }
 .budget-worth { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--px-space-8); align-items: start; }
 @container (max-width: 820px) {
 .budget-worth { grid-template-columns: minmax(0, 1fr); gap: var(--px-space-6); }
@@ -565,40 +555,40 @@ function injectStyles() {
 
 /* ═══ Plan › Budgets ═══ */
 .budget-pl { display: flex; flex-direction: column; gap: var(--px-space-4); }
-.budget-pl-bar { display: flex; align-items: center; gap: var(--px-space-2); flex-wrap: wrap; }
-.budget-pl-acts { margin-left: auto; display: flex; gap: var(--px-space-2); }
-.budget-pl-card { gap: var(--px-space-3); }
-.budget-pl-stack { display: flex; height: 10px; border-radius: var(--px-radius-full); overflow: hidden; background: var(--px-divider); }
-.budget-pl-seg { display: block; height: 100%; }
 .budget-pl-seg.is-bills, .budget-pl-key.is-bills { background: var(--px-text-muted); }
 .budget-pl-seg.is-everyday, .budget-pl-key.is-everyday { background: var(--px-accent); }
 .budget-pl-seg.is-goals, .budget-pl-key.is-goals { background: var(--px-success); }
-.budget-pl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-4); font-size: var(--px-text-sm); }
-.budget-pl-legend > span { display: inline-flex; align-items: center; gap: var(--px-space-1); }
-.budget-pl-key { width: 8px; height: 8px; border-radius: var(--px-radius-full); display: inline-block; }
-.budget-pl-group { display: flex; flex-direction: column; border-top: 1px solid var(--px-divider); padding-top: var(--px-space-3); }
 .budget-pl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--px-space-3); margin-bottom: var(--px-space-1); }
 .budget-pl-title { font-weight: 600; }
-.budget-pl-amt { font-weight: 600; white-space: nowrap; }
-.budget-pl-line { display: flex; align-items: center; gap: var(--px-space-3); min-height: 30px; }
-.budget-pl-cat {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto 120px 150px; align-items: center; gap: var(--px-space-3);
-  min-height: 44px; border-top: 1px solid var(--px-divider);
-}
-.budget-pl-cat:first-of-type { border-top: 0; }
 @container (max-width: 680px) {
-.budget-pl-cat { grid-template-columns: minmax(0, 1fr) 110px; }
 .budget-pl-use, .budget-pl-spent { grid-column: 1 / -1; }
 }
-.budget-pl-catname { display: flex; flex-direction: column; min-width: 0; }
-.budget-pl-cattop { display: flex; align-items: center; gap: var(--px-space-2); min-width: 0; }
-.budget-pl-input { width: 100%; box-sizing: border-box; height: 28px; text-align: right; font-size: var(--px-text-sm); }
-.budget-pl-spent { display: flex; flex-direction: column; gap: 4px; text-align: right; font-size: var(--px-text-sm); }
-.budget-pl-left {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--px-space-3);
-  padding: var(--px-space-3); border: 1px solid var(--px-border); border-radius: var(--px-radius-md);
+/* ═══ Plan ═══ */
+.budget-pl-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--px-space-3); }
+.budget-pl-top:empty { display: none; }
+.budget-pl-rows { list-style: none; margin: 0; padding: 0; }
+.budget-pl-row { display: grid; align-items: center; column-gap: var(--px-space-5); min-height: 40px; white-space: nowrap; }
+.budget-pl-row[hidden] { display: none; }
+.budget-pl-rows > .budget-pl-row, .budget-pl-total { border-top: 1px solid color-mix(in srgb, var(--px-divider) 60%, transparent); }
+.budget-pl-first > .budget-pl-row:first-child { border-top: 0; }
+.budget-pl-budget { grid-template-columns: minmax(0, 1fr) 140px; }
+.budget-pl-bill { grid-template-columns: 84px minmax(0, 1fr) 190px 140px 120px; }
+.budget-pl-trend { grid-template-columns: 190px minmax(0, 1fr) 100px; }
+.budget-pl-day { grid-template-columns: minmax(84px, 1fr) repeat(3, 140px); }
+.budget-pl-head { min-height: 32px; font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.budget-pl-total { font-weight: 600; }
+.budget-pl-end { text-align: right; justify-self: end; }
+.budget-pl-amount.px-record { width: auto; padding: var(--px-space-1) var(--px-space-2); margin-right: calc(-1 * var(--px-space-2)); border-radius: var(--px-radius-sm); }
+.budget-pl-edit { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 64px; border-bottom: 2px solid var(--px-accent); }
+.budget-pl-edit .ui-input-box-input, .budget-pl-edit .ui-input-box-input:hover, .budget-pl-edit .ui-input-box-input:focus-visible { padding: 0; border: 0; outline: none; background: none; font-size: var(--px-text-base); width: auto; min-width: 1ch; field-sizing: content; }
+.budget-pl-edit .px-number-field .ui-input-box { width: auto; border: 0; outline: none; background: none; box-shadow: none; }
+@container (max-width: 760px) {
+.budget-pl-row { column-gap: var(--px-space-3); }
+.budget-pl-bill { grid-template-columns: 56px minmax(0, 1fr) 110px 90px; }
+.budget-pl-bill > :nth-child(4) { display: none; }
+.budget-pl-trend { grid-template-columns: 130px minmax(0, 1fr) 72px; }
+.budget-pl-day { grid-template-columns: minmax(56px, 1fr) repeat(3, 92px); }
 }
-.budget-pl-left.is-over { border-color: var(--px-danger); }
 /* ═══ Transactions ═══ */
 .budget-tx { display: flex; flex-direction: column; gap: var(--px-space-3); }
 .budget-tx-top { display: flex; align-items: center; gap: var(--px-space-3); flex-wrap: wrap; min-height: var(--px-control-h); }
@@ -831,11 +821,6 @@ function injectStyles() {
   vertical-align: middle;
 }
 /* Summary cards: the Overview's card, three across. */
-.budget-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--px-space-4);
-}
 .budget-card {
   padding: var(--px-space-4);
   border: 1px solid var(--px-border);
@@ -856,29 +841,6 @@ function injectStyles() {
   color: var(--px-text);
 }
 .budget-card-sub { font-size: var(--px-text-sm); color: var(--px-text-muted); }
-.budget-cat-bar {
-  display: grid;
-  grid-template-columns: 110px 1fr 70px;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 0;
-  font-size: var(--px-text-xs, 11px);
-}
-.budget-cat-bar .bar-track {
-  height: 6px;
-  background: var(--vscode-input-background, rgba(255,255,255,0.06));
-  border-radius: 3px;
-  overflow: hidden;
-}
-.budget-cat-bar .bar-fill {
-  height: 100%;
-  border-radius: 3px;
-}
-.budget-cat-bar .amt {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--vscode-descriptionForeground, #aaa);
-}
 .budget-section {
   display: flex;
   flex-direction: column;
@@ -955,31 +917,6 @@ function injectStyles() {
 }
 /* Discrete intensity buckets — five steps look more honest than a smooth gradient. */
 /* ═══ SVG chart accents ═══ */
-.budget-chart-bar { cursor: pointer; transition: opacity 0.12s; }
-.budget-chart-bar:hover { opacity: .82; }
-.budget-chart-grid { stroke: var(--vscode-panel-border, #2a2a2a); stroke-width: 1; opacity: .4; }
-.budget-chart-axis {
-  fill: var(--vscode-descriptionForeground, #888);
-  font-size: 11px;
-  font-family: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.budget-chart-legend {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  font-size: 11px;
-  color: var(--vscode-descriptionForeground, #aaa);
-  margin-top: 10px;
-  flex-wrap: wrap;
-  font-family: inherit;
-}
-.budget-chart-legend .swatch {
-  display: inline-block;
-  width: 12px; height: 2px;
-  border-radius: 1px;
-  vertical-align: middle;
-}
 /* ═══ Transaction editor drawer ═══ */
 .budget-drawer-overlay {
   position: fixed; inset: 0; z-index: 1000;
@@ -1100,23 +1037,6 @@ function injectStyles() {
 /* With nothing to chart, the empty message spans the row like every other empty state. */
 .budget-donut-wrap > .budget-empty { flex: 1 1 100%; }
 /* ═══ Recurring / subscriptions list ═══ */
-.budget-recur { display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-lg); background: var(--px-bg-elevated); overflow: hidden; }
-.budget-recur:empty { display: none; }
-.budget-recur-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--px-chrome-line, rgba(255, 255, 255, 0.04)); }
-.budget-recur-row:last-child { border-bottom: none; }
-.budget-recur-row:hover { background: var(--px-surface-hover, var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.04))); }
-.budget-recur-row.is-cancelled { opacity: 0.5; }
-.budget-recur-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-.budget-recur-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
-.budget-recur-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.budget-recur-name { font-size: var(--px-text-base, 13px); font-weight: 500; color: var(--px-text, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.budget-recur-sub { font-size: var(--px-text-xs, 11px); color: var(--px-text-muted, var(--vscode-descriptionForeground, #888)); }
-.budget-recur-low { color: var(--px-warning, #dcaa5a); }
-.budget-recur-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 0 0 auto; min-width: 92px; }
-.budget-recur-amt { font-size: var(--px-text-base, 13px); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--px-text, inherit); }
-.budget-recur-due { font-size: var(--px-text-xs, 11px); color: var(--px-text-muted, var(--vscode-descriptionForeground, #888)); }
-.budget-recur-acts { display: flex; gap: 6px; flex: 0 0 auto; opacity: 0; transition: opacity 120ms ease; }
-.budget-recur-row:hover .budget-recur-acts, .budget-recur-row:focus-within .budget-recur-acts, [data-input-modality="touch"] .budget-recur-row .budget-recur-acts { opacity: 1; }
 /* ═══ Category budget bars (actual vs target vs prior) ═══ */
 .budget-catrow-left .budget-cat-swatch { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; display: inline-block; }
 .budget-catrow-fill.is-over { background: var(--px-danger, #e06c66); }
@@ -1383,10 +1303,6 @@ function fmtMoney(cents) {
   return `${sign}$${dollars.toLocaleString('en-US')}.${c}`;
 }
 
-function fmtDate(d) {
-  if (!d) return '';
-  return String(d).slice(0, 10);
-}
 
 function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, ch => (
@@ -2730,10 +2646,10 @@ function renderCategoriesSection(body, api) {
     let rows;
     try {
       rows = await db.all(`
-        SELECT c.id, c.name, c.color, c.icon, c.kind, c.monthly_limit_cents, c.archived, c.sort_order,
+        SELECT c.id, c.name, c.color, c.icon, c.kind, ${BUDGET_OF_MONTH} AS monthly_limit_cents, c.archived, c.sort_order,
                (SELECT COUNT(*) FROM transactions t WHERE t.category_id = c.id AND t.status='confirmed') AS tx_count
           FROM categories c
-         ORDER BY c.archived ASC, c.sort_order ASC, c.name ASC`);
+         ORDER BY c.archived ASC, c.sort_order ASC, c.name ASC`, [monthRange().key, monthRange().key]);
     } catch (e) {
       tableWrap.appendChild(emptyState('Query error: ' + (e instanceof Error ? e.message : String(e))));
       return;
@@ -2744,7 +2660,7 @@ function renderCategoriesSection(body, api) {
     table.innerHTML = `
       <thead><tr>
         <th>Name</th><th style="width:64px">Color</th><th style="width:170px">Kind</th>
-        <th style="text-align:right;width:130px" title="Used in any month that has no limit of its own in Plan">Default limit</th>
+        <th style="text-align:right;width:130px">Budget</th>
         <th style="text-align:right;width:110px">Transactions</th><th style="width:48px"><span class="budget-sr">Actions</span></th>
       </tr></thead>`;
     const tbody = document.createElement('tbody');
@@ -2787,13 +2703,13 @@ function renderCategoriesSection(body, api) {
       const limitInput = document.createElement('input');
       limitInput.type = 'number'; limitInput.step = '1'; limitInput.min = '0';
       limitInput.className = 'budget-input budget-cat-limit';
-      limitInput.placeholder = 'No limit'; api.ui.declareControl(limitInput, { id: 'budget.category.limit', label: 'Default limit', kind: 'input', state: () => ({ kind: 'value', value: limitInput.value }) });
+      limitInput.placeholder = 'No budget'; api.ui.declareControl(limitInput, { id: 'budget.category.limit', label: 'Budget', kind: 'input', state: () => ({ kind: 'value', value: limitInput.value }) });
       limitInput.value = r.monthly_limit_cents != null ? (Number(r.monthly_limit_cents) / 100).toFixed(2) : '';
       limitInput.addEventListener('change', async () => {
         const v = limitInput.value.trim();
         const cents = v === '' ? null : Math.round(Number(v) * 100);
         if (cents !== null && !Number.isFinite(cents)) { limitInput.value = r.monthly_limit_cents != null ? (Number(r.monthly_limit_cents) / 100).toFixed(2) : ''; return; }
-        try { await db.run(`UPDATE categories SET monthly_limit_cents=? WHERE id=?`, [cents, r.id]); notifyLedgerChanged(); }
+        try { if (cents !== null) await setBudgetFrom(db, r.id, cents, monthRange().key); else limitInput.value = r.monthly_limit_cents != null ? (Number(r.monthly_limit_cents) / 100).toFixed(2) : ''; notifyLedgerChanged(); }
         catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
       });
       tdLimit.appendChild(limitInput);
@@ -2924,99 +2840,6 @@ function describeWhen(iso) {
   return same ? `Today at ${time}, from Gmail` : `${d.toLocaleDateString('en-US', inTz({ month: 'short', day: 'numeric' }))} at ${time}, from Gmail`;
 }
 
-// Monthly-ized cost of a recurring series, in cents.
-function recurringMonthlyCents(cadence, avgCents) {
-  const a = Math.max(0, Number(avgCents) || 0);
-  switch (cadence) {
-    case 'weekly':    return Math.round(a * 52 / 12);
-    case 'biweekly':  return Math.round(a * 26 / 12);
-    case 'quarterly': return Math.round(a / 3);
-    case 'yearly':    return Math.round(a / 12);
-    default:          return a; // monthly
-  }
-}
-
-// Suggested limit for one category: the same rule the Overview plans by
-// (seedPlanCents: the last three completed months' average, rounded to $10).
-function suggestLimitCents(m1, m2, m3) {
-  return seedPlanCents([m1, m2, m3].reduce((a, x) => a + Math.max(0, Number(x) || 0), 0));
-}
-
-// Per-category history + recurring commitments + expected income for planning
-// a FUTURE month. History window = the last three completed months (the
-// current, still-running month would bias every average low).
-async function computePlanSuggestions() {
-  const curKey = monthRange().key;
-  const k1 = monthShift(curKey, -1), k2 = monthShift(curKey, -2), k3 = monthShift(curKey, -3);
-  const r1 = monthRange(k1), r3 = monthRange(k3);
-
-  let spendRows = [];
-  try {
-    spendRows = await db.all(
-      `SELECT category_id, strftime('%Y-%m', transaction_date) AS m,
-              COALESCE(SUM(amount_cents),0) AS net
-         FROM transactions
-        WHERE status='confirmed' AND tx_type IN ('purchase','fee')
-          AND transaction_date >= ? AND transaction_date <= ?
-        GROUP BY category_id, m`,
-      [r3.start, r1.end]);
-  } catch { spendRows = []; }
-  const hist = new Map(); // category_id → {m1,m2,m3}
-  for (const r of spendRows) {
-    const id = r.category_id || '';
-    if (!hist.has(id)) hist.set(id, { m1: 0, m2: 0, m3: 0 });
-    const h = hist.get(id);
-    if (r.m === k1) h.m1 = Math.max(0, Number(r.net) || 0);
-    else if (r.m === k2) h.m2 = Math.max(0, Number(r.net) || 0);
-    else if (r.m === k3) h.m3 = Math.max(0, Number(r.net) || 0);
-  }
-
-  let recRows = [];
-  try {
-    recRows = await db.all(
-      `SELECT category_id, cadence, avg_amount_cents
-         FROM recurring_series
-        WHERE cancelled=0 AND (user_confirmed=1 OR detection_confidence='high')`);
-  } catch { recRows = []; }
-  const recurring = new Map(); // category_id → monthly-ized cents
-  for (const r of recRows) {
-    const id = r.category_id || '';
-    recurring.set(id, (recurring.get(id) || 0) + recurringMonthlyCents(r.cadence, r.avg_amount_cents));
-  }
-
-  let expectedIncomeCents = 0;
-  try {
-    const inc = await db.get(
-      `SELECT COALESCE(SUM(ABS(amount_cents)),0) AS total
-         FROM transactions
-        WHERE status='confirmed' AND tx_type='deposit'
-          AND transaction_date >= ? AND transaction_date <= ?`,
-      [r3.start, r1.end]);
-    expectedIncomeCents = Math.round((Number(inc?.total) || 0) / 3);
-  } catch { /* keep 0 */ }
-
-  return { hist, recurring, expectedIncomeCents, windowKeys: [k1, k2, k3] };
-}
-
-function makeCard(label, value, sub, opts) {
-  const c = document.createElement('div'); c.className = 'budget-card';
-  const l = document.createElement('div'); l.className = 'budget-card-label'; l.textContent = label;
-  const v = document.createElement('div'); v.className = 'budget-card-value'; v.textContent = value;
-  c.appendChild(l); c.appendChild(v);
-  if (sub) { const s = document.createElement('div'); s.className = 'budget-card-sub'; s.textContent = sub; c.appendChild(s); }
-  if (opts && typeof opts.onClick === 'function') {
-    c.style.cursor = 'pointer';
-    c.classList.add('budget-card-clickable');
-    if (opts.title) c.title = opts.title;
-    c.addEventListener('click', opts.onClick);
-    c.setAttribute('role', 'button');
-    c.setAttribute('tabindex', '0');
-    c.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opts.onClick(e); }
-    });
-  }
-  return c;
-}
 
 // ─── Net Worth: manual assets & liabilities ────────────────────────────────
 
@@ -3501,222 +3324,9 @@ function renderGoalsSection(body, api, opts = {}) {
 
 // ─── Spending donut (category breakdown ring for the Overview) ──────────────
 
-function renderCashFlowSection(body, api) {
-  let monthsBackN = 6;
-
-  const toolbar = document.createElement('div'); toolbar.className = 'budget-toolbar';
-  const rangeSel = makeDropdown(
-    [[3, 'Last 3 months'], [6, 'Last 6 months'], [12, 'Last 12 months']].map(([v, label]) => ({ value: String(v), label })),
-    String(monthsBackN),
-    (val) => { monthsBackN = Number(val) || 6; void refresh(); }, { ariaLabel: 'Range', id: 'budget.cashFlow.range' });
-  toolbar.appendChild(rangeSel);
-  const spacer = document.createElement('div'); spacer.className = 'spacer'; toolbar.appendChild(spacer);
-  body.appendChild(toolbar);
-
-  const cards = document.createElement('div'); cards.className = 'budget-cards'; body.appendChild(cards);
-  // The two charts side by side, each a card that scales its chart to fit.
-  const charts = document.createElement('div'); charts.className = 'budget-chart-pair'; body.appendChild(charts);
-  const chartWrap = document.createElement('div'); chartWrap.className = 'budget-section budget-chart-card'; charts.appendChild(chartWrap);
-  const savingsWrap = document.createElement('div'); savingsWrap.className = 'budget-section budget-chart-card'; charts.appendChild(savingsWrap);
-  const tableWrap = document.createElement('div'); body.appendChild(tableWrap);
-
-  let alive = true;
-  async function refresh() {
-    if (!alive) return;
-    cards.innerHTML = ''; chartWrap.innerHTML = ''; savingsWrap.innerHTML = ''; tableWrap.innerHTML = '';
-
-    const months = monthsBack(monthsBackN);
-    const groups = [];
-    const savingsPoints = [];
-    let totalIn = 0, totalOut = 0;
-
-    for (const m of months) {
-      const r = await db.get(
-        `SELECT COALESCE(SUM(CASE WHEN tx_type IN ('purchase','fee') THEN amount_cents ELSE 0 END),0) AS spend,
-                COALESCE(SUM(CASE WHEN tx_type='deposit' THEN ABS(amount_cents) ELSE 0 END),0) AS income
-           FROM transactions
-          WHERE status='confirmed' AND transaction_date >= ? AND transaction_date <= ?`,
-        [m.start, m.end],
-      ) || { spend: 0, income: 0 };
-      const spend = Number(r.spend) || 0;
-      const income = Number(r.income) || 0;
-      totalIn += income; totalOut += spend;
-      groups.push({
-        label: m.label.split(' ')[0].slice(0, 3) + ' ' + String(m.year).slice(2),
-        values: [
-          { name: 'Income', value: income / 100, color: 'var(--vscode-charts-green, #5da56e)' },
-          { name: 'Expenses',  value: spend / 100, color: 'var(--vscode-charts-red, #a43b38)' },
-        ],
-        meta: { monthKey: m.key, income, spend },
-      });
-      savingsPoints.push({ label: m.label.split(' ')[0].slice(0, 3), value: (income - spend) / 100 });
-    }
-
-    cards.appendChild(makeCard(`Total income (${monthsBackN} months)`, fmtMoney(totalIn), ''));
-    cards.appendChild(makeCard(`Total spending (${monthsBackN} months)`, fmtMoney(totalOut), ''));
-    cards.appendChild(makeCard('Average savings rate', totalIn > 0 ? `${Math.round(((totalIn - totalOut) / totalIn) * 100)}%` : '—',
-      totalIn > 0 ? `Net ${fmtMoney(totalIn - totalOut)}` : ''));
-
-    const h1 = document.createElement('h3'); h1.textContent = 'Income and spending'; chartWrap.appendChild(h1);
-    const chart = buildBar(groups, {
-      width: 720, height: 220,
-      onClick: (g) => {
-        if (g && g.meta) {
-          openBudgetSection(api, 'transactions', null, txParamsOf({ monthKey: g.meta.monthKey, type: 'all' })).catch(() => {});
-        }
-      },
-    });
-    chartWrap.appendChild(chart);
-    const legend = document.createElement('div'); legend.className = 'budget-chart-legend';
-    legend.innerHTML = `<span><span class="swatch" style="background:var(--vscode-charts-green,#5da56e)"></span>Income</span><span><span class="swatch" style="background:var(--vscode-charts-red,#a43b38)"></span>Expenses</span>`;
-    chartWrap.appendChild(legend);
-
-    const h2 = document.createElement('h3'); h2.textContent = 'Net savings'; savingsWrap.appendChild(h2);
-    savingsWrap.appendChild(buildLine(savingsPoints, { width: 720, height: 220 }));
-
-    // Table
-    const table = document.createElement('table'); table.className = 'budget-table';
-    table.innerHTML = `<thead><tr><th>Month</th><th style="text-align:right">Income</th><th style="text-align:right">Expenses</th><th style="text-align:right">Savings</th><th style="text-align:right">Rate</th></tr></thead>`;
-    const tb = document.createElement('tbody');
-    months.forEach((m, i) => {
-      const inc = groups[i].meta.income, sp = groups[i].meta.spend, save = inc - sp;
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td>${escHtml(m.label)}</td>
-        <td class="budget-amount positive">${escHtml(fmtMoney(inc))}</td>
-        <td class="budget-amount negative">${escHtml(fmtMoney(sp))}</td>
-        <td class="budget-amount ${save >= 0 ? 'positive' : 'negative'}">${escHtml(fmtMoney(save))}</td>
-        <td class="budget-amount">${inc > 0 ? Math.round((save / inc) * 100) + '%' : '—'}</td>`;
-      tb.appendChild(tr);
-    });
-    table.appendChild(tb);
-    tableWrap.appendChild(table);
-  }
-  refresh = serialRefresh(refresh);
-  void refresh();
-  const offLedger = onLedgerChanged(() => void refresh());
-  return () => { alive = false; offLedger(); };
-}
 
 // ─── Section: Reports ──────────────────────────────────────────────────────
 
-function renderReportsSection(body, api) {
-  let monthsBackN = 3;
-
-  const toolbar = document.createElement('div'); toolbar.className = 'budget-toolbar';
-  const rangeSel = makeDropdown(
-    [[1, 'This month'], [3, 'Last 3 months'], [6, 'Last 6 months'], [12, 'Last 12 months']].map(([v, label]) => ({ value: String(v), label })),
-    String(monthsBackN),
-    (val) => { monthsBackN = Number(val) || 3; void refresh(); }, { ariaLabel: 'Range', id: 'budget.reports.range' });
-  toolbar.appendChild(rangeSel);
-  const spacer = document.createElement('div'); spacer.className = 'spacer'; toolbar.appendChild(spacer);
-  body.appendChild(toolbar);
-
-  const merchSection = document.createElement('div'); merchSection.className = 'budget-section'; body.appendChild(merchSection);
-  const catSection = document.createElement('div'); catSection.className = 'budget-section'; body.appendChild(catSection);
-  const trendSection = document.createElement('div'); trendSection.className = 'budget-section'; body.appendChild(trendSection);
-
-  let alive = true;
-  async function refresh() {
-    if (!alive) return;
-    merchSection.innerHTML = ''; catSection.innerHTML = ''; trendSection.innerHTML = '';
-
-    const months = monthsBack(monthsBackN);
-    const fromDate = months[0].start;
-    const toDate = months[months.length - 1].end;
-
-    // Top merchants
-    const h1 = document.createElement('h3'); h1.textContent = `Top merchants (${monthsBackN} months)`; merchSection.appendChild(h1);
-    let merchants = [];
-    try {
-      merchants = await db.all(`
-        SELECT COALESCE(merchant, 'Unknown') AS merchant,
-               SUM(amount_cents) AS spend,
-               COUNT(*) AS n
-          FROM transactions
-         WHERE status='confirmed' AND tx_type IN ('purchase','fee')
-           AND transaction_date >= ? AND transaction_date <= ?
-         GROUP BY merchant
-         ORDER BY spend DESC
-         LIMIT 15`, [fromDate, toDate]);
-    } catch { merchants = []; }
-
-    if (merchants.length === 0) {
-      merchSection.appendChild(emptyState('No merchant data in this window.'));
-    } else {
-      const max = Math.max(1, ...merchants.map(r => Number(r.spend) || 0));
-      for (const r of merchants) {
-        const row = document.createElement('div'); row.className = 'budget-cat-bar';
-        const pct = Math.round((Number(r.spend) / max) * 100);
-        row.innerHTML = `
-          <div>${escHtml(r.merchant)} <span style="color:var(--vscode-descriptionForeground,#888);font-size:10px">(${r.n})</span></div>
-          <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:var(--vscode-charts-blue,#5a8bca)"></div></div>
-          <div class="amt">${escHtml(fmtMoney(r.spend))}</div>`;
-        merchSection.appendChild(row);
-      }
-    }
-
-    // Category breakdown over window
-    const h2 = document.createElement('h3'); h2.textContent = `Spending by category (${monthsBackN} months)`; catSection.appendChild(h2);
-    let cats = [];
-    try {
-      cats = await db.all(`
-        SELECT COALESCE(c.name, 'Uncategorized') AS name,
-               COALESCE(c.color, '#94a3b8') AS color,
-               COALESCE(c.id, '') AS id,
-               SUM(t.amount_cents) AS spend
-          FROM transactions t
-          LEFT JOIN categories c ON c.id = t.category_id
-         WHERE t.status='confirmed' AND t.tx_type IN ('purchase','fee')
-           AND t.transaction_date >= ? AND t.transaction_date <= ?
-         GROUP BY c.id
-         ORDER BY spend DESC`, [fromDate, toDate]);
-    } catch { cats = []; }
-
-    if (cats.length > 0) {
-      const totalCat = cats.reduce((acc, r) => acc + (Number(r.spend) || 0), 0);
-      const layout = document.createElement('div');
-      layout.style.display = 'flex'; layout.style.gap = '20px'; layout.style.flexWrap = 'wrap';
-      if (totalCat > 0) {
-        const slices = cats.filter(r => (Number(r.spend) || 0) > 0).map(r => ({ id: r.id, name: r.name, color: r.color, spend: Number(r.spend) }));
-        layout.appendChild(buildDonut(slices, totalCat));
-      }
-      const list = document.createElement('div'); list.style.flex = '1 1 280px';
-      const max = Math.max(1, ...cats.map(r => Number(r.spend) || 0));
-      for (const r of cats) {
-        const pct = Math.round((Number(r.spend) / max) * 100);
-        const row = document.createElement('div'); row.className = 'budget-cat-bar';
-        row.innerHTML = `
-          <div><span class="budget-cat-swatch" style="background:${escHtml(r.color)}"></span>${escHtml(r.name)}</div>
-          <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${escHtml(r.color)}"></div></div>
-          <div class="amt">${escHtml(fmtMoney(r.spend))}</div>`;
-        list.appendChild(row);
-      }
-      layout.appendChild(list);
-      catSection.appendChild(layout);
-    } else {
-      catSection.appendChild(emptyState('No category data in this window.'));
-    }
-
-    // Expense trend over months
-    const h3 = document.createElement('h3'); h3.textContent = 'Spending by month'; trendSection.appendChild(h3);
-    const points = [];
-    for (const m of months) {
-      const r = await db.get(
-        `SELECT COALESCE(SUM(amount_cents), 0) AS spend
-           FROM transactions
-          WHERE status='confirmed' AND tx_type IN ('purchase','fee')
-            AND transaction_date >= ? AND transaction_date <= ?`,
-        [m.start, m.end]);
-      points.push({ label: m.label.split(' ')[0].slice(0, 3), value: (Number(r?.spend) || 0) / 100 });
-    }
-    trendSection.appendChild(buildLine(points, { width: 720, height: 160, color: 'var(--vscode-charts-red, #a43b38)' }));
-  }
-  refresh = serialRefresh(refresh);
-  void refresh();
-  const offLedger = onLedgerChanged(() => void refresh());
-  return () => { alive = false; offLedger(); };
-}
 
 // ─── Section: Budgets ──────────────────────────────────────────────────────
 
@@ -3734,44 +3344,6 @@ function goalMonthlyNeed(goal, now = Date.now()) {
   return Math.ceil(remaining / Math.max(1, days / 30.4));
 }
 
-// One month as an allocation of expected income. Limits already hold the
-// bills (rent sits inside Housing's limit), so everyday is limits less the
-// bills. Bills are committed even before limits are set, so what is
-// committed is the larger of the two, and what has no job yet is income
-// less that and less the goal needs: bills + everyday + goals + the rest
-// always add up to the income.
-// `billsInLimitsCents` is the part of the bills that sits in a category with a
-// limit (default: all of them); a bill in a category without a limit is
-// committed but takes nothing from the limits.
-function computeAllocation({ incomeCents, limitCents, billsCents, goalsCents, billsInLimitsCents }) {
-  const income = Math.max(0, Number(incomeCents) || 0);
-  const limits = Math.max(0, Number(limitCents) || 0);
-  const bills = Math.max(0, Number(billsCents) || 0);
-  const goals = Math.max(0, Number(goalsCents) || 0);
-  const inLimits = billsInLimitsCents == null ? bills : Math.max(0, Math.min(bills, Number(billsInLimitsCents) || 0));
-  const everyday = Math.max(0, limits - inLimits);
-  return {
-    incomeCents: income,
-    billsCents: bills,
-    everydayCents: everyday,
-    goalsCents: goals,
-    unassignedCents: income - bills - everyday - goals,
-  };
-}
-
-// Expected income for a month: the average of the three completed months
-// before it (never counting a month still running). Overview and Plan share it.
-async function readExpectedIncome(monthKey) {
-  const nowKey = monthRange().key;
-  const anchor = monthKey && monthKey < nowKey ? monthKey : nowKey;
-  const from = monthRange(monthShift(anchor, -3)).start;
-  const to = monthRange(anchor).start;
-  const row = await db.get(
-    `SELECT COALESCE(SUM(ABS(amount_cents)),0) AS cents FROM transactions
-      WHERE status='confirmed' AND tx_type='deposit' AND transaction_date >= ? AND transaction_date < ?`,
-    [from, to]).catch(() => null);
-  return Math.round((Number(row?.cents) || 0) / 3);
-}
 
 // The month arrows Overview, Transactions and Plan share.
 function drawMonthNav(host, api, monthKey, go) {
@@ -3802,416 +3374,9 @@ function keepKeysOn(scope, id, pressed = document.activeElement, tries = 60) {
   requestAnimationFrame(() => keepKeysOn(scope, id, pressed, tries - 1));
 }
 
-function monthName(key) {
-  const r = monthRange(key);
-  return new Date(r.year, r.month0, 1).toLocaleString('en-US', { month: 'long' });
-}
-
-// Plan › Budgets: the month as one allocation. Income expected, the bills
-// already committed, the everyday limits, what the goals need, and what has
-// no job yet. "Left to spend" is the same number the sidebar shows.
-// `params.month`: the month the address names (none: this month); `keep` hears each month chosen (Plan keeps it across its views).
-// `report`: Plan's own (it mounts this view again later, when another tab may have drawn since).
-function renderBudgetsSection(body, api, params, keep, report = placeReporter()) {
-  let monthKey = monthOfParams(params) || monthRange().key;
-  _planMonth = monthKey;
-  const root = document.createElement('div');
-  root.className = 'budget-pl';
-  body.appendChild(root);
-  let alive = true;
-  let seq = 0;
-
-  // A month's own limit. Cleared: when the category has a default limit
-  // (Categories), a 0 is stored so this month really has none; otherwise the
-  // month's row goes and nothing applies.
-  async function writeLimit(categoryId, cents, key = monthKey) {
-    const now = new Date().toISOString();
-    let value = cents > 0 ? cents : null;
-    if (value === null) {
-      const cat = await db.get('SELECT monthly_limit_cents AS d FROM categories WHERE id=?', [categoryId]);
-      if ((Number(cat?.d) || 0) > 0) value = 0;
-    }
-    if (value === null) {
-      await db.run('DELETE FROM budgets WHERE category_id=? AND month_key=?', [categoryId, key]);
-      return;
-    }
-    const existing = await db.get('SELECT id FROM budgets WHERE category_id=? AND month_key=?', [categoryId, key]);
-    if (existing) await db.run('UPDATE budgets SET limit_cents=?, updated_at=? WHERE id=?', [value, now, existing.id]);
-    else await db.run(`INSERT INTO budgets (id, category_id, month_key, limit_cents, created_at, updated_at) VALUES (?,?,?,?,?,?)`,
-      [crypto.randomUUID(), categoryId, key, value, now, now]);
-  }
-
-  // The limits the month before actually used, its own or the defaults.
-  async function copyPrevious() {
-    const prev = monthShift(monthKey, -1);
-    const prevLimits = await evalBudgetStatus(prev);
-    if (!prevLimits.some(r => (Number(r.limit_cents) || 0) > 0)) {
-      await api.window?.showInformationMessage?.(`${monthName(prev)} has no limits to copy.`);
-      return;
-    }
-    for (const r of prevLimits) await writeLimit(r.id, Number(r.limit_cents) || 0);
-    notifyLedgerChanged();
-  }
-
-  function go(k) { monthKey = k; _planMonth = k; keep?.(k); void draw(); }
-
-  async function draw() {
-    if (!alive) return;
-    const mySeq = ++seq;
-    report({ month: monthParam(monthKey) });
-    let plan, income, goals, sugg, ovPlan;
-    try {
-      plan = await readMonthPlan(monthKey);
-      ovPlan = await readPlanProgress(db, { start: plan.range.start, end: plan.range.end });
-      income = await readExpectedIncome(monthKey);
-      goals = await db.all(`SELECT id, name, kind, target_cents, current_cents, target_date FROM goals WHERE archived = 0 ORDER BY sort_order, name`).catch(() => []);
-      sugg = await computePlanSuggestions();
-    } catch (err) {
-      if (mySeq === seq) root.replaceChildren(emptyState('The plan could not be read: ' + (err instanceof Error ? err.message : String(err))));
-      return;
-    }
-    if (!alive || mySeq !== seq) return;
-    // A limit typed then Tab: the redraw keeps focus on the field it moved to.
-    const focusables = () => [...root.querySelectorAll('input, button')];
-    const focusAt = root.contains(document.activeElement) ? focusables().indexOf(document.activeElement) : -1;
-    const nowKey = monthRange().key;
-    const isFuture = monthKey > nowKey;
-    const isCurrent = monthKey === nowKey;
-    const billsCents = plan.bills.reduce((a, b) => a + (b.paid ? b.paidCents : b.toComeCents), 0);
-    const needs = goals.map(g => ({ g, need: goalMonthlyNeed(g) }));
-    const goalsCents = needs.reduce((a, x) => a + (x.need || 0), 0);
-    const limited = new Set(plan.categories.filter(r => (Number(r.effective_limit_cents) || 0) > 0).map(r => r.id));
-    const billsInLimitsCents = plan.bills.filter(b => limited.has(b.categoryId)).reduce((a, b) => a + (b.paid ? b.paidCents : b.toComeCents), 0);
-    const alloc = computeAllocation({ incomeCents: income, limitCents: plan.limitCents, billsCents, goalsCents, billsInLimitsCents });
-
-    root.replaceChildren();
-
-    // Month and actions.
-    const bar = document.createElement('div');
-    bar.className = 'budget-pl-bar';
-    const nav = document.createElement('div');
-    drawMonthNav(nav, api, monthKey, go);
-    bar.appendChild(nav);
-    const acts = document.createElement('div');
-    acts.className = 'budget-pl-acts';
-    api.ui.createButton(acts, { id: 'budget.plan.copyPrevious', label: `Copy ${monthName(monthShift(monthKey, -1))}`, title: `Use ${monthName(monthShift(monthKey, -1))}'s limits for ${monthName(monthKey)}`, onClick: () => void copyPrevious() });
-    if (isCurrent) api.ui.createButton(acts, { id: 'budget.plan.next', label: `Plan ${monthName(monthShift(monthKey, 1))}`, onClick: () => go(monthShift(monthKey, 1)) });
-    bar.appendChild(acts);
-    root.appendChild(bar);
-
-    // Where the month stands: the sidebar's number, explained.
-    if (!isFuture && plan.limitCents > 0) {
-      const now = document.createElement('div');
-      now.className = 'budget-ov-card budget-pl-now';
-      const big = document.createElement('div');
-      big.className = 'budget-ov-left';
-      const v = document.createElement('span');
-      v.className = 'budget-ov-big budget-num' + (plan.leftCents < 0 ? ' budget-ov-bad' : '');
-      v.textContent = fmtMoney(plan.leftCents);
-      const l = document.createElement('span');
-      l.className = 'budget-ov-muted';
-      l.textContent = isCurrent ? 'left to spend' : 'left at the end of the month';
-      big.append(v, l);
-      const how = document.createElement('div');
-      how.className = 'budget-ov-note';
-      how.textContent = `${fmtMoney(plan.limitCents)} in limits, less ${fmtMoney(plan.spentCents)} spent`
-        + (plan.billsToComeCents > 0 ? ` and ${fmtMoney(plan.billsToComeCents)} of bills still to come.` : '.')
-        + (plan.unplannedSpentCents > 0 ? ` ${fmtMoney(plan.unplannedSpentCents)} went to categories without a limit.` : '');
-      now.append(big, how);
-      root.appendChild(now);
-    }
-
-    // The allocation.
-    const card = document.createElement('div');
-    card.className = 'budget-ov-card budget-pl-card';
-    root.appendChild(card);
-    const total = Math.max(alloc.incomeCents, alloc.billsCents + alloc.everydayCents + alloc.goalsCents, 1);
-    const stack = document.createElement('div');
-    stack.className = 'budget-pl-stack';
-    stack.setAttribute('role', 'img');
-    stack.setAttribute('aria-label', `Bills ${fmtMoney(alloc.billsCents)}, everyday ${fmtMoney(alloc.everydayCents)}, goals ${fmtMoney(alloc.goalsCents)} of ${fmtMoney(alloc.incomeCents)} expected income`);
-    for (const [cls, cents] of [['is-bills', alloc.billsCents], ['is-everyday', alloc.everydayCents], ['is-goals', alloc.goalsCents]]) {
-      const seg = document.createElement('span');
-      seg.className = 'budget-pl-seg ' + cls;
-      seg.style.width = `${(cents / total) * 100}%`;
-      stack.appendChild(seg);
-    }
-    card.appendChild(stack);
-    const legend = document.createElement('div');
-    legend.className = 'budget-pl-legend';
-    for (const [cls, name, cents] of [['is-bills', 'Bills', alloc.billsCents], ['is-everyday', 'Everyday', alloc.everydayCents], ['is-goals', 'Goals', alloc.goalsCents]]) {
-      const item = document.createElement('span');
-      const sw = document.createElement('span'); sw.className = 'budget-pl-key ' + cls;
-      const t = document.createElement('span'); t.textContent = `${name} `;
-      const n = document.createElement('span'); n.className = 'budget-num'; n.textContent = fmtMoney(cents);
-      item.append(sw, t, n);
-      legend.appendChild(item);
-    }
-    const of = document.createElement('span');
-    of.className = 'budget-ov-faint';
-    of.textContent = alloc.incomeCents > 0 ? `of ${fmtMoney(alloc.incomeCents)} expected income` : 'No income recorded in the last three months';
-    legend.appendChild(of);
-    card.appendChild(legend);
-
-    const group = (title, hint, cents) => {
-      const g = document.createElement('div');
-      g.className = 'budget-pl-group';
-      const h = document.createElement('div');
-      h.className = 'budget-pl-head';
-      const left = document.createElement('div');
-      const t = document.createElement('div'); t.className = 'budget-pl-title'; t.textContent = title;
-      const s = document.createElement('div'); s.className = 'budget-ov-faint'; s.textContent = hint;
-      left.append(t, s);
-      const amt = document.createElement('div'); amt.className = 'budget-num budget-pl-amt'; amt.textContent = fmtMoney(cents);
-      h.append(left, amt);
-      g.appendChild(h);
-      card.appendChild(g);
-      return g;
-    };
-
-    group('Income expected', 'The average of the last three completed months', alloc.incomeCents);
-
-    const bills = group('Bills', 'From Bills, counted as already spent', alloc.billsCents);
-    const dueBills = plan.bills.filter(b => b.paid || b.toComeCents > 0);
-    const billLine = document.createElement('div');
-    billLine.className = 'budget-pl-line';
-    const names = document.createElement('span');
-    names.className = 'budget-ov-grow budget-ov-muted';
-    names.textContent = dueBills.length ? dueBills.map(b => b.name).join(', ') : 'No bills due this month.';
-    billLine.appendChild(names);
-    linkButton(billLine, 'See Bills', () => openBudgetSection(api, 'plan', 'bills'));
-    bills.appendChild(billLine);
-
-    const cats = group('Everyday', 'Your limits, less the bills inside them. Suggestions come from the last three months.', alloc.everydayCents);
-    const billsByCat = new Map();
-    for (const b of dueBills) billsByCat.set(b.categoryId, (billsByCat.get(b.categoryId) || 0) + (b.paid ? b.paidCents : b.toComeCents));
-    for (const r of plan.categories) {
-      const row = document.createElement('div');
-      row.className = 'budget-pl-cat'; api.ui.createSurface(row, { id: 'budget.limit', owner: 'budget', label: r.name, instance: String(r.id) });
-      const nameCol = document.createElement('div');
-      nameCol.className = 'budget-pl-catname';
-      const top = document.createElement('span');
-      top.className = 'budget-pl-cattop';
-      const dot = document.createElement('span'); dot.className = 'budget-dot'; dot.style.background = r.color || 'var(--px-text-faint)';
-      const nm = document.createElement('span'); nm.className = 'budget-ov-grow'; nm.textContent = r.name;
-      top.append(dot, nm);
-      nameCol.appendChild(top);
-      const sub = document.createElement('span');
-      sub.className = 'budget-ov-faint';
-      const parts = [];
-      const inBills = billsByCat.get(r.id) || 0;
-      if (inBills) parts.push(`includes ${fmtMoney(inBills)} of bills`);
-      const h = sugg.hist.get(r.id) || { m1: 0, m2: 0, m3: 0 };
-      const suggested = suggestLimitCents(h.m1, h.m2, h.m3);
-      sub.textContent = parts.join(' · ');
-      if (parts.length) nameCol.appendChild(sub);
-
-      const input = document.createElement('input');
-      input.type = 'number'; input.step = '1'; input.min = '0';
-      input.className = 'budget-input budget-pl-input';
-      input.setAttribute('aria-label', `${r.name} limit for ${monthName(monthKey)}`); api.ui.declareControl(input, { id: 'budget.limit.amount', label: input.getAttribute('aria-label'), kind: 'input', state: () => ({ kind: 'value', value: input.value }) });
-      // With no limit the Overview plans the average (its own number, for this month); say so here.
-      const seeded = ovPlan.byCategory.get(r.id);
-      input.placeholder = seeded && seeded.seeded && seeded.planCents > 0 ? `Average ${fmtMoney(seeded.planCents)}` : 'No limit';
-      input.value = r.effective_limit_cents > 0 ? (r.effective_limit_cents / 100).toFixed(2) : '';
-      input.addEventListener('change', async () => {
-        const cents = Math.round(parseFloat(input.value || '0') * 100) || 0;
-        try { await writeLimit(r.id, cents); notifyLedgerChanged(); }
-        catch (e) { await api.window?.showErrorMessage?.('Could not save the limit: ' + (e instanceof Error ? e.message : String(e))); }
-      });
-
-      const useCol = document.createElement('div');
-      useCol.className = 'budget-pl-use';
-      if (suggested > 0 && suggested !== r.effective_limit_cents) {
-        api.ui.createButton(useCol, { id: 'budget.limit.useSuggested', label: `Use ${fmtMoney(suggested)}`, kind: 'ghost', size: 'sm', title: `Set the limit to ${fmtMoney(suggested)}, from the last three months`, onClick: async () => {
-          try { await writeLimit(r.id, suggested); notifyLedgerChanged(); }
-          catch (e) { await api.window?.showErrorMessage?.('Could not save the limit: ' + (e instanceof Error ? e.message : String(e))); }
-        } });
-      }
-
-      const spentCol = document.createElement('div');
-      spentCol.className = 'budget-pl-spent';
-      if (!isFuture) {
-        const eff = Number(r.effective_limit_cents) || 0;
-        const st = document.createElement('span');
-        st.className = 'budget-num' + (eff > 0 && r.spent_cents > eff ? ' budget-ov-bad' : ' budget-ov-muted');
-        st.textContent = `${fmtMoney(r.spent_cents)} spent`;
-        spentCol.appendChild(st);
-        if (eff > 0) {
-          const barEl = document.createElement('span'); barEl.className = 'budget-ov-bar';
-          const fill = document.createElement('span'); fill.className = 'budget-ov-fill' + (r.spent_cents > eff ? ' is-over' : '');
-          fill.style.width = `${Math.min(100, (r.spent_cents / eff) * 100)}%`;
-          barEl.appendChild(fill);
-          spentCol.appendChild(barEl);
-        }
-      }
-      row.append(nameCol, useCol, input, spentCol);
-      cats.appendChild(row);
-    }
-
-    const goalsGroup = group('Goals', 'What each goal needs a month to make its date', alloc.goalsCents);
-    if (!goals.length) {
-      const none = document.createElement('div');
-      none.className = 'budget-pl-line';
-      const t = document.createElement('span'); t.className = 'budget-ov-grow budget-ov-muted'; t.textContent = 'No goals yet.';
-      none.appendChild(t);
-      linkButton(none, 'Net Worth and Goals', () => openBudgetSection(api, 'worth'));
-      goalsGroup.appendChild(none);
-    }
-    for (const { g, need } of needs) {
-      const line = document.createElement('div');
-      line.className = 'budget-pl-line';
-      const n = document.createElement('span'); n.className = 'budget-ov-grow'; n.textContent = g.name;
-      const d = document.createElement('span'); d.className = 'budget-ov-faint';
-      const remaining = Math.max(0, (Number(g.target_cents) || 0) - Math.max(0, Number(g.current_cents) || 0));
-      d.textContent = remaining <= 0 ? 'Complete'
-        : need != null ? `${fmtMoney(need)} a month to make ${shortDate(g.target_date)}`
-        : g.target_date ? 'Past its date' : 'No date set';
-      line.append(n, d);
-      goalsGroup.appendChild(line);
-    }
-
-    // What has no job yet.
-    const left = document.createElement('div');
-    left.className = 'budget-pl-left' + (alloc.unassignedCents < 0 ? ' is-over' : '');
-    const lt = document.createElement('div');
-    const ln = document.createElement('div'); ln.className = 'budget-pl-title';
-    ln.textContent = alloc.unassignedCents >= 0 ? 'Not yet given a job' : 'Planned past your income';
-    const lh = document.createElement('div'); lh.className = 'budget-ov-faint';
-    lh.textContent = alloc.unassignedCents >= 0 ? 'Leave it as a cushion, or put it toward a goal.' : 'Lower a limit until this is zero or more.';
-    lt.append(ln, lh);
-    const la = document.createElement('div'); la.className = 'budget-num budget-pl-amt' + (alloc.unassignedCents < 0 ? ' budget-ov-bad' : '');
-    la.textContent = fmtMoney(alloc.unassignedCents);
-    left.append(lt, la);
-    card.appendChild(left);
-    if (focusAt >= 0) focusables()[focusAt]?.focus();
-  }
-
-  const offLedger = onLedgerChanged(() => void draw());
-  const offSync = onSyncEvent((e) => { if (e.kind === 'complete') void draw(); });
-  void draw();
-  return () => { alive = false; offLedger(); offSync(); };
-}
 
 // ─── Section: Recurring ────────────────────────────────────────────────────
 
-function renderRecurringSection(body, api) {
-  let showCancelled = false;
-
-  const toolbar = document.createElement('div'); toolbar.className = 'budget-toolbar';
-  api.ui.createFilterChip(toolbar, { id: 'budget.bills.showCancelled', label: 'Show Cancelled', pressed: false, onToggle: (on) => { showCancelled = on; void refresh(); } });
-  const spacer = document.createElement('div'); spacer.className = 'spacer'; toolbar.appendChild(spacer);
-  toolbar.appendChild(makeButton('Detect Bills', {
-    id: 'budget.bills.detect', icon: 'refresh-cw',
-    title: 'Look through the ledger for charges that repeat',
-    onClick: async () => {
-      try {
-        const n = await detectRecurring(api);
-        await api.window?.showInformationMessage?.(n ? `Found ${n} new bill${n === 1 ? '' : 's'}.` : 'No new bills found.');
-        notifyLedgerChanged(); // bills feed what is left to spend
-      } catch (e) {
-        await api.window?.showErrorMessage?.('Could not look for bills: ' + (e instanceof Error ? e.message : String(e)));
-      }
-    },
-  }));
-  body.appendChild(toolbar);
-
-  const summary = document.createElement('div'); summary.className = 'budget-cards'; body.appendChild(summary);
-  const listWrap = document.createElement('div'); listWrap.className = 'budget-recur'; body.appendChild(listWrap);
-
-  // Relative due label: "Today" / "In 4 days" / "Overdue since Sep 30" / a date.
-  function dueLabel(ymd, today) {
-    if (!ymd) return '—';
-    const d = Math.round((new Date(ymd + 'T00:00:00').getTime() - new Date(today + 'T00:00:00').getTime()) / 86400000);
-    if (d < 0) return `Overdue since ${shortDate(ymd)}`;
-    if (d === 0) return 'Today';
-    if (d === 1) return 'Tomorrow';
-    if (d <= 30) return `In ${d} days`;
-    return fmtDate(ymd);
-  }
-
-  let alive = true;
-  async function refresh() {
-    if (!alive) return;
-    summary.innerHTML = ''; listWrap.innerHTML = '';
-
-    const all = await db.all(`
-      SELECT r.*, c.name AS category_name, c.color AS category_color
-        FROM recurring_series r
-        LEFT JOIN categories c ON c.id = r.category_id
-       ${showCancelled ? '' : 'WHERE r.cancelled = 0'}
-       ORDER BY r.cancelled ASC, (r.next_due_date IS NULL), r.next_due_date ASC, r.merchant_pattern ASC`);
-
-    const active = all.filter(r => !r.cancelled);
-    const totalMonthly = active.reduce((acc, r) => {
-      const cents = Number(r.avg_amount_cents) || 0;
-      switch (r.cadence) {
-        case 'weekly':    return acc + cents * 4.33;
-        case 'biweekly':  return acc + cents * 2.17;
-        case 'monthly':   return acc + cents;
-        case 'quarterly': return acc + cents / 3;
-        case 'yearly':    return acc + cents / 12;
-        default: return acc;
-      }
-    }, 0);
-
-    const today = todayYmd();
-    const next30 = active.filter(r => r.next_due_date && r.next_due_date <= addDays(today, 30));
-    const next30Total = next30.reduce((s, r) => s + (Number(r.avg_amount_cents) || 0), 0);
-
-    summary.appendChild(makeCard('Active bills', String(active.length), 'Found from repeating charges'));
-    summary.appendChild(makeCard('Bills a month', fmtMoney(Math.round(totalMonthly)), 'Each usual amount, spread over a month'));
-    summary.appendChild(makeCard('Due in 30 days', String(next30.length), next30.length ? `About ${fmtMoney(Math.round(next30Total))} due` : 'Nothing due soon'));
-
-    if (all.length === 0) {
-      listWrap.appendChild(emptyState('No bills found yet. Sync more transactions, then choose Detect Bills.'));
-      return;
-    }
-
-    // One clean list, soonest due first. Actions reveal on hover.
-    for (const r of all) {
-      const row = document.createElement('div');
-      row.className = 'budget-recur-row' + (r.cancelled ? ' is-cancelled' : ''); api.ui.createSurface(row, { id: 'budget.bill', owner: 'budget', label: r.display_name || r.merchant_pattern, instance: String(r.id) });
-
-      const main = document.createElement('div'); main.className = 'budget-recur-main';
-      const lowHint = (!r.cancelled && r.detection_confidence === 'low') ? ' · <span class="budget-recur-low">unsure</span>' : '';
-      main.innerHTML =
-        `<span class="budget-recur-dot" style="background:${escHtml(r.category_color || '#98a2b3')}"></span>` +
-        `<span class="budget-recur-text"><span class="budget-recur-name">${escHtml(r.display_name || r.merchant_pattern)}</span>` +
-        `<span class="budget-recur-sub">${escHtml(titleCaseToken(r.cadence))}${r.category_name ? ' · ' + escHtml(r.category_name) : ''}${lowHint}</span></span>`;
-
-      const right = document.createElement('div'); right.className = 'budget-recur-right';
-      right.innerHTML =
-        `<span class="budget-recur-amt">${escHtml(fmtMoney(r.avg_amount_cents))}</span>` +
-        `<span class="budget-recur-due">${escHtml(r.cancelled ? 'Cancelled' : dueLabel(r.next_due_date, today))}</span>`;
-
-      const acts = document.createElement('div'); acts.className = 'budget-recur-acts';
-      acts.appendChild(makeButton(r.cancelled ? 'Reactivate' : 'Mark Cancelled', { id: 'budget.bill.cancelled',
-        onClick: async () => {
-          // Reactivating says the bill is real: it is then his, never swept by detection.
-          await db.run('UPDATE recurring_series SET cancelled=?, user_confirmed=CASE WHEN ? THEN 1 ELSE user_confirmed END, updated_at=? WHERE id=?', [r.cancelled ? 0 : 1, r.cancelled ? 1 : 0, new Date().toISOString(), r.id]);
-          notifyLedgerChanged(); // bills feed what is left to spend
-        },
-      }));
-      if (!r.cancelled && !r.user_confirmed) {
-        acts.appendChild(makeButton('Confirm', {
-          id: 'budget.bill.confirm', primary: true,
-          onClick: async () => {
-            await db.run('UPDATE recurring_series SET user_confirmed=1, updated_at=? WHERE id=?', [new Date().toISOString(), r.id]);
-            notifyLedgerChanged(); // bills feed what is left to spend
-          },
-        }));
-      }
-
-      row.appendChild(main); row.appendChild(right); row.appendChild(acts);
-      listWrap.appendChild(row);
-    }
-  }
-  refresh = serialRefresh(refresh);
-  void refresh();
-  const offLedger = onLedgerChanged(() => void refresh());
-  return () => { alive = false; offLedger(); };
-}
 
 // ─── Section: Rules ────────────────────────────────────────────────────────
 
@@ -4550,168 +3715,6 @@ function renderRulesSection(body, api) {
 
 // ─── Section: Reconcile ────────────────────────────────────────────────────
 
-/**
- * The bank's day check: on each day a daily summary covers, does this
- * account's ledger move by what the bank says moved? Each day that does not
- * is named with the amount it is off, newest first.
- */
-function drawBankDays(api, wrap, days) {
-  if (days.length === 0) return;
-  api.ui.createSectionLabel(wrap, "The bank's daily summaries");
-  const off = days.filter((d) => !d.matches);
-  api.ui.createBlock(wrap, 'p', { className: 'budget-editor-blurb', text: `${days.length - off.length} of ${days.length} days match the bank.` + (off.length ? ' Each day below is off by the amount shown.' : '') });
-  if (off.length === 0) return;
-  const list = api.ui.createBlock(wrap, 'ul', {});
-  for (const d of off.slice().reverse()) {
-    api.ui.createBlock(list, 'li', { text: `${shortDate(d.date)}: off ${fmtMoney(Math.abs(d.bankCents - d.ledgerCents))} (the bank: ${fmtMoney(d.bankCents)}, the ledger: ${fmtMoney(d.ledgerCents)})` });
-  }
-}
-
-// `params.account`: the account the address names (none: the first); `keep` hears each one chosen.
-function renderReconcileSection(body, api, params, keep, report = placeReporter()) {
-  let selectedAccountId = (params && params.account) || null;
-
-  const toolbar = document.createElement('div'); toolbar.className = 'budget-toolbar';
-  const acctSlot = document.createElement('span'); acctSlot.className = 'budget-dd-slot';
-  toolbar.appendChild(acctSlot);
-  const spacer = document.createElement('div'); spacer.className = 'spacer'; toolbar.appendChild(spacer);
-  body.appendChild(toolbar);
-
-  const summary = document.createElement('div'); summary.className = 'budget-cards'; body.appendChild(summary);
-  const daysWrap = api.ui.createBlock(body, 'div', { className: 'budget-section' });
-  const formWrap = document.createElement('div'); formWrap.className = 'budget-section'; body.appendChild(formWrap);
-  const historyWrap = document.createElement('div'); historyWrap.className = 'budget-section'; body.appendChild(historyWrap);
-
-  let alive = true;
-
-  async function loadAccounts() {
-    const accounts = await db.all('SELECT id, last_four, kind, display_name FROM accounts WHERE archived=0 ORDER BY kind, last_four');
-    acctSlot.innerHTML = '';
-    if (accounts.length === 0) {
-      acctSlot.appendChild(makeDropdown([{ value: '', label: 'No accounts' }], ''));
-      return [];
-    }
-    selectedAccountId = selectedAccountId && accounts.find(a => a.id === selectedAccountId) ? selectedAccountId : accounts[0].id;
-    acctSlot.appendChild(makeDropdown(
-      accounts.map(a => ({ value: a.id, label: a.display_name || defaultAccountName(a.kind, a.last_four) })),
-      selectedAccountId,
-      (v) => { selectedAccountId = v; keep?.(v); report({ account: v }); void refresh(); }));
-    return accounts;
-  }
-
-  async function refresh() {
-    if (!alive) return;
-    summary.innerHTML = ''; daysWrap.replaceChildren(); formWrap.innerHTML = ''; historyWrap.innerHTML = '';
-
-    const accounts = await loadAccounts();
-    if (accounts.length === 0) {
-      formWrap.appendChild(emptyState('No accounts to reconcile yet. Sync first.'));
-      return;
-    }
-
-    const acct = accounts.find(a => a.id === selectedAccountId);
-    if (!acct) return;
-
-    // Latest snapshot for this account
-    const latestSnap = await db.get(
-      `SELECT balance_cents, snapshot_date FROM balance_snapshots WHERE account_id=? ORDER BY snapshot_date DESC, created_at DESC LIMIT 1`,
-      [selectedAccountId],
-    );
-    // Last reconciliation
-    const lastRecon = await db.get(
-      `SELECT reconciled_at, statement_balance_cents, derived_balance_cents, diff_cents FROM reconciliations WHERE account_id=? ORDER BY reconciled_at DESC LIMIT 1`,
-      [selectedAccountId],
-    );
-
-    // Derived balance = sum of transactions on this account since last reconciliation (or all time)
-    // Convention: amount_cents > 0 = money out. So derived = base - SUM(amount).
-    const baseDate = lastRecon ? lastRecon.reconciled_at : '1970-01-01';
-    const baseBalance = lastRecon ? Number(lastRecon.statement_balance_cents) || 0 : 0;
-    // A transfer into this account (its counter leg) is money in: the other sign.
-    const flow = await db.get(
-      `SELECT COALESCE(SUM(CASE WHEN account_id=? THEN amount_cents ELSE -amount_cents END), 0) AS net_out
-         FROM transactions
-        WHERE (account_id=? OR counter_account_id=?) AND status='confirmed' AND transaction_date > ?`,
-      [selectedAccountId, selectedAccountId, selectedAccountId, baseDate],
-    ) || { net_out: 0 };
-    const derived = baseBalance - (Number(flow.net_out) || 0);
-
-    summary.appendChild(makeCard('Latest snapshot', latestSnap ? fmtMoney(latestSnap.balance_cents) : '—', latestSnap ? `As of ${shortDate(latestSnap.snapshot_date)}` : 'No snapshots yet'));
-    summary.appendChild(makeCard('Derived balance', fmtMoney(derived), lastRecon ? `Since ${shortDate(lastRecon.reconciled_at)}` : 'All time'));
-    if (latestSnap) {
-      const off = Number(latestSnap.balance_cents) - derived;
-      summary.appendChild(makeCard('Snapshot vs derived', fmtMoney(off), Math.abs(off) < 100 ? 'Within $1' : 'Worth a look'));
-    }
-    drawBankDays(api, daysWrap, await bankDaysForAccount(db, selectedAccountId));
-
-    // Form
-    const h = document.createElement('h3'); h.textContent = 'Mark reconciled'; formWrap.appendChild(h);
-    const form = document.createElement('div'); form.style.display = 'flex'; form.style.gap = '8px'; form.style.alignItems = 'center'; form.style.flexWrap = 'wrap';
-    const dateInp = document.createElement('input'); dateInp.type = 'date'; dateInp.className = 'budget-input'; dateInp.value = todayYmd(); api.ui.declareControl(dateInp, { id: 'budget.reconcile.date', label: 'Statement date', kind: 'input', state: () => ({ kind: 'value', value: dateInp.value }) });
-    const balInp = document.createElement('input'); balInp.type = 'number'; balInp.step = '0.01'; balInp.placeholder = 'Statement balance ($)'; balInp.className = 'budget-input'; balInp.style.width = '180px'; api.ui.declareControl(balInp, { id: 'budget.reconcile.balance', label: 'Statement balance', kind: 'input', state: () => ({ kind: 'value', value: balInp.value }) });
-    if (latestSnap) balInp.value = (Number(latestSnap.balance_cents) / 100).toFixed(2);
-    const noteInp = document.createElement('input'); noteInp.type = 'text'; noteInp.placeholder = 'Note (optional)'; noteInp.className = 'budget-input'; noteInp.style.flex = '1'; noteInp.style.minWidth = '160px'; api.ui.declareControl(noteInp, { id: 'budget.reconcile.note', label: 'Note', kind: 'input', state: () => ({ kind: 'value', value: noteInp.value }) });
-    const saveBtn = makeButton('Reconcile', {
-      id: 'budget.reconcile.save', primary: true,
-      onClick: async () => {
-        if (balInp.value.trim() === '') { await api.window?.showWarningMessage?.('Enter the statement balance.'); balInp.focus(); return; }
-        const stmtCents = Math.round(parseFloat(balInp.value) * 100);
-        if (!Number.isFinite(stmtCents)) { await api.window?.showWarningMessage?.('Enter a valid balance.'); return; }
-        const stmtDate = dateInp.value || todayYmd();
-        if (stmtDate < baseDate) { await api.window?.showWarningMessage?.(`Choose a date on or after the last reconciliation (${shortDate(baseDate)}).`); return; }
-        // The ledger as of the statement's date, not today: rows after it are
-        // not on the statement and are not a difference.
-        const asOf = await db.get(
-          `SELECT COALESCE(SUM(CASE WHEN account_id=? THEN amount_cents ELSE -amount_cents END), 0) AS net_out FROM transactions
-            WHERE (account_id=? OR counter_account_id=?) AND status='confirmed' AND transaction_date > ? AND transaction_date <= ?`,
-          [selectedAccountId, selectedAccountId, selectedAccountId, baseDate, stmtDate]);
-        const derivedAt = baseBalance - (Number(asOf?.net_out) || 0);
-        const diff = stmtCents - derivedAt;
-        try {
-          await db.run(
-            `INSERT INTO reconciliations (id, account_id, reconciled_at, statement_balance_cents, derived_balance_cents, diff_cents, note)
-             VALUES (?,?,?,?,?,?,?)`,
-            [crypto.randomUUID(), selectedAccountId, stmtDate, stmtCents, derivedAt, diff, noteInp.value || null],
-          );
-          await refresh();
-        } catch (e) {
-          await api.window?.showErrorMessage?.('Could not reconcile: ' + (e instanceof Error ? e.message : String(e)));
-        }
-      },
-    });
-    form.appendChild(dateInp); form.appendChild(balInp); form.appendChild(noteInp); form.appendChild(saveBtn);
-    formWrap.appendChild(form);
-
-    // History
-    const h2 = document.createElement('h3'); h2.textContent = 'History'; historyWrap.appendChild(h2);
-    const history = await db.all('SELECT * FROM reconciliations WHERE account_id=? ORDER BY reconciled_at DESC LIMIT 25', [selectedAccountId]);
-    if (history.length === 0) {
-      historyWrap.appendChild(emptyState('No reconciliations yet.'));
-    } else {
-      const table = document.createElement('table'); table.className = 'budget-table';
-      table.innerHTML = `<thead><tr><th>Date</th><th style="text-align:right">Statement</th><th style="text-align:right">Derived</th><th style="text-align:right">Diff</th><th>Note</th></tr></thead>`;
-      const tb = document.createElement('tbody');
-      for (const h of history) {
-        const tr = document.createElement('tr');
-        const off = Number(h.diff_cents) || 0;
-        tr.innerHTML = `
-          <td>${escHtml(shortDate(h.reconciled_at))}</td>
-          <td class="budget-amount">${escHtml(fmtMoney(h.statement_balance_cents))}</td>
-          <td class="budget-amount">${escHtml(fmtMoney(h.derived_balance_cents))}</td>
-          <td class="budget-amount ${Math.abs(off) > 100 ? 'negative' : ''}">${escHtml(fmtMoney(off))}</td>
-          <td>${escHtml(h.note || '')}</td>`;
-        tb.appendChild(tr);
-      }
-      table.appendChild(tb);
-      historyWrap.appendChild(table);
-    }
-  }
-
-  refresh = serialRefresh(refresh);
-  void refresh();
-  const offLedger = onLedgerChanged(() => void refresh());
-  return () => { alive = false; offLedger(); };
-}
 
 // ─── Section: Import / Export ──────────────────────────────────────────────
 //
@@ -4921,287 +3924,6 @@ async function runCsvExport(api) {
   throw new Error('No workspace folder open and clipboard unavailable.');
 }
 
-// Inline SVG donut. No external libs. `slices` is [{name,color,spend}] with
-// spend > 0; total is the sum of those spends.
-function buildDonut(slices, total) {
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-  const size = 180;
-  const cx = size / 2, cy = size / 2;
-  const rOuter = 78, rInner = 50;
-
-  const wrap = document.createElement('div');
-  wrap.style.position = 'relative';
-  wrap.style.flex = '0 0 auto';
-  wrap.style.width = size + 'px';
-  wrap.style.height = size + 'px';
-
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('width', String(size));
-  svg.setAttribute('height', String(size));
-  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-
-  // Edge case: only one slice -> draw a full ring.
-  if (slices.length === 1) {
-    const ring = document.createElementNS(SVG_NS, 'path');
-    const d = `M ${cx - rOuter} ${cy} A ${rOuter} ${rOuter} 0 1 0 ${cx + rOuter} ${cy} A ${rOuter} ${rOuter} 0 1 0 ${cx - rOuter} ${cy} Z ` +
-              `M ${cx - rInner} ${cy} A ${rInner} ${rInner} 0 1 1 ${cx + rInner} ${cy} A ${rInner} ${rInner} 0 1 1 ${cx - rInner} ${cy} Z`;
-    ring.setAttribute('d', d);
-    ring.setAttribute('fill-rule', 'evenodd');
-    ring.setAttribute('fill', slices[0].color || '#888');
-    const t = document.createElementNS(SVG_NS, 'title');
-    t.textContent = `${slices[0].name}: ${fmtMoney(slices[0].spend)}`;
-    ring.appendChild(t);
-    svg.appendChild(ring);
-  } else {
-    let acc = 0;
-    for (const s of slices) {
-      const value = Number(s.spend) || 0;
-      if (value <= 0) continue;
-      const startAngle = (acc / total) * Math.PI * 2 - Math.PI / 2;
-      acc += value;
-      const endAngle = (acc / total) * Math.PI * 2 - Math.PI / 2;
-      const largeArc = endAngle - startAngle > Math.PI ? 1 : 0;
-      const x1 = cx + rOuter * Math.cos(startAngle);
-      const y1 = cy + rOuter * Math.sin(startAngle);
-      const x2 = cx + rOuter * Math.cos(endAngle);
-      const y2 = cy + rOuter * Math.sin(endAngle);
-      const x3 = cx + rInner * Math.cos(endAngle);
-      const y3 = cy + rInner * Math.sin(endAngle);
-      const x4 = cx + rInner * Math.cos(startAngle);
-      const y4 = cy + rInner * Math.sin(startAngle);
-      const d = [
-        `M ${x1} ${y1}`,
-        `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${x2} ${y2}`,
-        `L ${x3} ${y3}`,
-        `A ${rInner} ${rInner} 0 ${largeArc} 0 ${x4} ${y4}`,
-        'Z',
-      ].join(' ');
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.setAttribute('d', d);
-      path.setAttribute('fill', s.color || '#888');
-      const t = document.createElementNS(SVG_NS, 'title');
-      const pct = Math.round((value / total) * 100);
-      t.textContent = `${s.name}: ${fmtMoney(value)} (${pct}%)`;
-      path.appendChild(t);
-      svg.appendChild(path);
-    }
-  }
-
-  wrap.appendChild(svg);
-
-  // Center label
-  const center = document.createElement('div');
-  center.style.position = 'absolute';
-  center.style.inset = '0';
-  center.style.display = 'flex';
-  center.style.flexDirection = 'column';
-  center.style.alignItems = 'center';
-  center.style.justifyContent = 'center';
-  center.style.pointerEvents = 'none';
-  const label = document.createElement('div');
-  label.className = 'budget-card-label';
-  label.textContent = 'Total';
-  const value = document.createElement('div');
-  value.style.fontSize = '15px';
-  value.style.fontWeight = '600';
-  value.style.fontVariantNumeric = 'tabular-nums';
-  value.textContent = fmtMoney(total);
-  center.appendChild(label);
-  center.appendChild(value);
-  wrap.appendChild(center);
-
-  return wrap;
-}
-
-// Vertical bar chart. `series` is [{label, values:[{name,value,color}]}],
-// where each entry is one X position rendering one or more grouped bars.
-// Use single bar per group by passing `[{name,value,color}]` of length 1.
-function buildBar(groups, opts) {
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-  const width = (opts && opts.width) || 540;
-  const height = (opts && opts.height) || 200;
-  const padL = 40, padR = 10, padT = 10, padB = 24;
-  const innerW = width - padL - padR;
-  const innerH = height - padT - padB;
-
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('width', String(width));
-  svg.setAttribute('height', String(height));
-  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.style.maxWidth = '100%';
-
-  let maxV = 0;
-  for (const g of groups) for (const v of (g.values || [])) maxV = Math.max(maxV, Number(v.value) || 0);
-  if (maxV <= 0) maxV = 1;
-  // Round up axis to a "nice" number for readability.
-  const niceMax = niceCeil(maxV);
-
-  // Y gridlines + labels (4 horizontal lines).
-  for (let i = 0; i <= 4; i++) {
-    const y = padT + (innerH * (1 - i / 4));
-    const line = document.createElementNS(SVG_NS, 'line');
-    line.setAttribute('x1', String(padL));
-    line.setAttribute('x2', String(padL + innerW));
-    line.setAttribute('y1', String(y));
-    line.setAttribute('y2', String(y));
-    line.setAttribute('class', 'budget-chart-grid');
-    svg.appendChild(line);
-    const label = document.createElementNS(SVG_NS, 'text');
-    label.setAttribute('x', String(padL - 4));
-    label.setAttribute('y', String(y + 3));
-    label.setAttribute('text-anchor', 'end');
-    label.setAttribute('class', 'budget-chart-axis');
-    label.textContent = fmtMoneyShort((niceMax * i) / 4 * 100);
-    svg.appendChild(label);
-  }
-
-  if (groups.length === 0) return svg;
-
-  const valuesPerGroup = Math.max(1, ...groups.map(g => (g.values || []).length));
-  const groupW = innerW / groups.length;
-  const barW = Math.max(2, (groupW * 0.7) / valuesPerGroup);
-  const groupGap = (groupW - barW * valuesPerGroup) / 2;
-
-  groups.forEach((g, gi) => {
-    const xBase = padL + gi * groupW + groupGap;
-    (g.values || []).forEach((v, vi) => {
-      const value = Number(v.value) || 0;
-      const h = (value / niceMax) * innerH;
-      const x = xBase + vi * barW;
-      const y = padT + innerH - h;
-      const rect = document.createElementNS(SVG_NS, 'rect');
-      rect.setAttribute('x', String(x));
-      rect.setAttribute('y', String(y));
-      rect.setAttribute('width', String(Math.max(1, barW - 1)));
-      rect.setAttribute('height', String(Math.max(0, h)));
-      rect.setAttribute('fill', v.color || '#94a3b8');
-      rect.setAttribute('rx', '2');
-      rect.setAttribute('class', 'budget-chart-bar');
-      const t = document.createElementNS(SVG_NS, 'title');
-      t.textContent = `${g.label} • ${v.name}: ${fmtMoney(value)}`;
-      rect.appendChild(t);
-      if (opts && typeof opts.onClick === 'function') {
-        rect.addEventListener('click', () => opts.onClick(g, v));
-        rect.setAttribute('role', 'button'); rect.setAttribute('tabindex', '0'); rect.setAttribute('aria-label', t.textContent);
-        rect.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opts.onClick(g, v); } });
-      }
-      svg.appendChild(rect);
-    });
-    const xLabel = document.createElementNS(SVG_NS, 'text');
-    xLabel.setAttribute('x', String(padL + gi * groupW + groupW / 2));
-    xLabel.setAttribute('y', String(padT + innerH + 14));
-    xLabel.setAttribute('text-anchor', 'middle');
-    xLabel.setAttribute('class', 'budget-chart-axis');
-    xLabel.textContent = g.label;
-    svg.appendChild(xLabel);
-  });
-
-  return svg;
-}
-
-// Line chart over a series of {label, value} points.
-function buildLine(points, opts) {
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-  const width = (opts && opts.width) || 540;
-  const height = (opts && opts.height) || 140;
-  const padL = 40, padR = 10, padT = 10, padB = 22;
-  const innerW = width - padL - padR;
-  const innerH = height - padT - padB;
-  const stroke = (opts && opts.color) || 'var(--px-accent)';
-
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('width', String(width));
-  svg.setAttribute('height', String(height));
-  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.style.maxWidth = '100%';
-
-  if (points.length === 0) return svg;
-
-  const values = points.map(p => Number(p.value) || 0);
-  const maxV = Math.max(...values, 0);
-  const minV = Math.min(...values, 0);
-  const span = (maxV - minV) || 1;
-  const niceMaxC = niceCeil(maxV);
-  const niceMinC = minV < 0 ? -niceCeil(-minV) : 0;
-  const niceSpan = (niceMaxC - niceMinC) || 1;
-
-  // Zero baseline if data crosses zero.
-  if (niceMinC < 0) {
-    const y0 = padT + innerH * (1 - (-niceMinC) / niceSpan);
-    const base = document.createElementNS(SVG_NS, 'line');
-    base.setAttribute('x1', String(padL));
-    base.setAttribute('x2', String(padL + innerW));
-    base.setAttribute('y1', String(y0));
-    base.setAttribute('y2', String(y0));
-    base.setAttribute('class', 'budget-chart-grid');
-    svg.appendChild(base);
-  }
-
-  const xStep = points.length > 1 ? innerW / (points.length - 1) : 0;
-  const path = document.createElementNS(SVG_NS, 'path');
-  let d = '';
-  points.forEach((p, i) => {
-    const v = Number(p.value) || 0;
-    const x = padL + i * xStep;
-    const y = padT + innerH * (1 - (v - niceMinC) / niceSpan);
-    d += (i === 0 ? 'M ' : ' L ') + x.toFixed(1) + ' ' + y.toFixed(1);
-  });
-  path.setAttribute('d', d);
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', stroke);
-  path.setAttribute('stroke-width', '2');
-  svg.appendChild(path);
-
-  // Dots + tooltips.
-  points.forEach((p, i) => {
-    const v = Number(p.value) || 0;
-    const x = padL + i * xStep;
-    const y = padT + innerH * (1 - (v - niceMinC) / niceSpan);
-    const dot = document.createElementNS(SVG_NS, 'circle');
-    dot.setAttribute('cx', String(x));
-    dot.setAttribute('cy', String(y));
-    dot.setAttribute('r', '3');
-    dot.setAttribute('fill', stroke);
-    const t = document.createElementNS(SVG_NS, 'title');
-    t.textContent = `${p.label}: ${fmtMoney(v)}`;
-    dot.appendChild(t);
-    svg.appendChild(dot);
-
-    if (i === 0 || i === points.length - 1 || i === Math.floor(points.length / 2)) {
-      const xLabel = document.createElementNS(SVG_NS, 'text');
-      xLabel.setAttribute('x', String(x));
-      xLabel.setAttribute('y', String(padT + innerH + 14));
-      xLabel.setAttribute('text-anchor', 'middle');
-      xLabel.setAttribute('class', 'budget-chart-axis');
-      xLabel.textContent = p.label;
-      svg.appendChild(xLabel);
-    }
-  });
-
-  return svg;
-}
-
-// "Nice" axis ceiling for a value (in dollars). Rounds up to 1/2/5/10 × 10^k.
-function niceCeil(v) {
-  if (v <= 0) return 1;
-  const cents = Math.ceil(Number(v));
-  const exp = Math.floor(Math.log10(cents));
-  const base = Math.pow(10, exp);
-  const m = cents / base;
-  let nice;
-  if (m <= 1) nice = 1;
-  else if (m <= 2) nice = 2;
-  else if (m <= 5) nice = 5;
-  else nice = 10;
-  return nice * base;
-}
-
-function fmtMoneyShort(cents) {
-  const n = Math.abs(Number(cents) || 0);
-  if (n >= 100000000) return '$' + Math.round(n / 100000000) + 'M';
-  if (n >= 100000) return '$' + Math.round(n / 100000) + 'K';
-  return fmtMoney(cents);
-}
 
 async function loadActiveRules() {
   try {
@@ -5834,239 +4556,6 @@ async function importCsvText(text) {
   return { inserted, skipped, errors };
 }
 
-// ─── The month: what is left, with bills counted as committed ──────────────
-//
-// One model for the sidebar and Overview. Bills (active recurring series) are
-// money already promised: a bill paid on the 1st is not "pace", and a bill not
-// yet paid is not "left". So:
-//   left            = limits − spent so far − bills still to come
-//   everyday budget = limits − all of this month's bills (paid + to come)
-//   everyday spent  = spent − bills paid
-// Pace compares everyday spent with an even share of the everyday budget, and
-// only says "projected" once a week of the month has passed.
-function computeMonthPlan(m) {
-  const limit = Math.max(0, m.limitCents | 0);
-  const spent = Math.max(0, m.spentCents | 0);
-  const billsPaid = Math.max(0, Math.min(spent, m.billsPaidCents | 0));
-  const billsToCome = Math.max(0, m.billsToComeCents | 0);
-  const days = Math.max(1, m.daysInMonth | 0);
-  const day = Math.max(0, Math.min(days, m.dayOfMonth | 0));
-  const everydayBudget = Math.max(0, limit - billsPaid - billsToCome);
-  const everydaySpent = spent - billsPaid;
-  const left = limit - spent - billsToCome;
-  const evenByNow = Math.round(everydayBudget * (day / days));
-  const projected = day >= 7 ? Math.round((everydaySpent / day) * days) : null;
-  let pace = 'none';
-  if (limit > 0 && day > 0) {
-    if (everydaySpent > everydayBudget) pace = 'over';
-    else if (projected !== null && projected > everydayBudget) pace = 'ahead';
-    else if (everydaySpent <= evenByNow) pace = 'under';
-    else pace = 'ahead';
-  }
-  return {
-    limitCents: limit, spentCents: spent, billsPaidCents: billsPaid, billsToComeCents: billsToCome,
-    everydayBudgetCents: everydayBudget, everydaySpentCents: everydaySpent, leftCents: left,
-    evenByNowCents: evenByNow, projectedCents: projected, pace,
-    // Today counts as a day left: on the 31st there is one, not none.
-    daysLeft: m.isCurrent ? days - day + 1 : day === 0 ? days : 0, dayOfMonth: day, daysInMonth: days,
-    usedPct: limit > 0 ? Math.round(((limit - left) / limit) * 100) : 0,
-  };
-}
-
-// Active bills for a month: each with whether it was paid this month and its
-// amount (what was paid, else its usual amount when it falls due this month).
-// How many times a bill falls due inside a range, stepping from its next due
-// date by its cadence. A month ahead of the current one is planned from this.
-function billDueDates(nextDue, cadence, range) {
-  if (!nextDue || !/^\d{4}-\d{2}-\d{2}$/.test(nextDue)) return [];
-  const step = { weekly: [0, 7], biweekly: [0, 14], monthly: [1, 0], quarterly: [3, 0], yearly: [12, 0] }[cadence];
-  if (!step) return nextDue >= range.start && nextDue <= range.end ? [nextDue] : [];
-  const [y, m, d] = nextDue.split('-').map(Number);
-  const out = [];
-  for (let i = 0; i < 400; i++) {
-    const dt = new Date(y, m - 1 + step[0] * i, d + step[1] * i);
-    // A month that has no such day (the 31st) falls on its last day.
-    if (step[0] && dt.getDate() !== d) dt.setDate(0);
-    const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-    if (iso > range.end) break;
-    if (iso >= range.start) out.push(iso);
-  }
-  return out;
-}
-function billDueCount(nextDue, cadence, range) { return billDueDates(nextDue, cadence, range).length; }
-
-// A bill's usual amount, always money out (a refund can be the last row seen).
-function billUsualCents(series) {
-  return Math.abs(Number(series.last_amount_cents) || Number(series.avg_amount_cents) || 0);
-}
-
-// Which of the month's purchases and fees paid which bill. A row linked to a
-// bill by detection is that bill's. Otherwise a row pays a bill when its
-// merchant contains the bill's name AND its amount is near the bill's usual
-// amount (within half, or $5), so a $999 Apple Store purchase does not pay
-// a $2.99 iCloud bill. Each row pays one bill at most; longer names claim
-// first, so "netflix.com" and "netflix" do not both count one charge.
-function matchBillPayments(seriesList, rows, linked) {
-  const claimed = new Set();
-  const out = new Map(seriesList.map(x => [x.id, []]));
-  const take = (sid, t) => { claimed.add(t.id); out.get(sid).push({ id: t.id, cents: Number(t.amount_cents) || 0, date: t.transaction_date }); };
-  for (const x of seriesList) {
-    const ids = linked && linked.get(x.id);
-    if (!ids) continue;
-    for (const t of rows) if (ids.has(t.id) && !claimed.has(t.id)) take(x.id, t);
-  }
-  const byName = seriesList.filter(x => String(x.merchant_pattern || '').trim())
-    .sort((a, b) => String(b.merchant_pattern).length - String(a.merchant_pattern).length);
-  for (const x of byName) {
-    const pat = String(x.merchant_pattern).toLowerCase();
-    const usual = billUsualCents(x);
-    for (const t of rows) {
-      if (claimed.has(t.id)) continue;
-      if (!String(t.merchant || '').toLowerCase().includes(pat)) continue;
-      const amt = Number(t.amount_cents) || 0;
-      if (usual > 0 && Math.abs(amt - usual) > Math.max(usual / 2, 500)) continue;
-      take(x.id, t);
-    }
-  }
-  return out;
-}
-
-// One bill in one month. A month over: nothing is still to come. A month
-// ahead: every time it falls due. The current month: every due date from its
-// next due date on (one already past and unpaid is still owed), less the
-// payments seen from a few days before that date, since detection's dates
-// run a day or two early and autopay a day or two late.
-function billMonthView(series, payments, range, todayIso, nowIso) {
-  const usual = billUsualCents(series);
-  const due = series.next_due_date || null;
-  // Payments read from five days before the month settle an early due date;
-  // only the month's own count as paid in it.
-  const inMonth = payments.filter(p => p.date >= range.start);
-  const paidCents = inMonth.reduce((a, p) => a + p.cents, 0);
-  const paidOn = inMonth.reduce((a, p) => (!a || p.date > a ? p.date : a), null);
-  let dueCount = 0;
-  if (range.start > nowIso) {
-    dueCount = billDueCount(due, series.cadence, range);
-  } else if (todayIso) {
-    const dates = billDueDates(due, series.cadence, range);
-    if (dates.length) {
-      const from = addDays(dates[0], -5);
-      const settled = payments.filter(p => p.date >= from).length;
-      dueCount = Math.max(0, dates.length - settled);
-    }
-  }
-  return {
-    id: series.id,
-    name: series.display_name || series.merchant_pattern,
-    categoryId: series.category_id,
-    paid: paidCents > 0,
-    paidCents,
-    paidOn,
-    payments: inMonth,
-    dueDate: due,
-    overdue: !!(todayIso && due && due < todayIso && dueCount > 0),
-    toComeCents: usual * dueCount,
-    usualCents: usual,
-    unsure: series.detection_confidence === 'low',
-  };
-}
-
-async function readMonthBills(range, todayIso) {
-  const series = await db.all(
-    `SELECT id, merchant_pattern, display_name, category_id, cadence, avg_amount_cents, last_amount_cents, next_due_date, detection_confidence
-       FROM recurring_series WHERE cancelled = 0`);
-  // Two reads for every bill, not one per bill: the month's purchases and
-  // fees, and which of them were linked to which bill.
-  const rows = series.length ? await db.all(
-    `SELECT id, merchant, amount_cents, transaction_date FROM transactions
-      WHERE status='confirmed' AND tx_type IN ('purchase','fee')
-        AND transaction_date >= ? AND transaction_date <= ?`, [addDays(range.start, -5), range.end]) : [];
-  const links = series.length ? await db.all(
-    `SELECT o.series_id, o.transaction_id FROM recurring_occurrences o
-       JOIN transactions t ON t.id = o.transaction_id
-      WHERE t.transaction_date >= ? AND t.transaction_date <= ?`, [addDays(range.start, -5), range.end]).catch(() => []) : [];
-  const linked = new Map();
-  for (const l of links) {
-    if (!linked.has(l.series_id)) linked.set(l.series_id, new Set());
-    linked.get(l.series_id).add(l.transaction_id);
-  }
-  const paidBy = matchBillPayments(series, rows, linked);
-  const nowIso = localYmd(new Date());
-  return series.map(x => billMonthView(x, paidBy.get(x.id) || [], range, todayIso, nowIso));
-}
-
-// What the month's plan is measured on. Only categories with a limit are
-// planned: spending and bills in a category without one are not counted
-// against the limits (a mortgage in an unlimited Housing must not put the
-// month "over plan"). Totals across every category are kept beside them for
-// what the pages report as spent and paid.
-function planScope(statuses, bills, allSpentCents) {
-  const limited = new Set(statuses.filter(r => (Number(r.effective_limit_cents) || 0) > 0).map(r => r.id));
-  const inPlan = bills.filter(b => limited.has(b.categoryId));
-  const sum = (xs, f) => xs.reduce((a, x) => a + (Number(f(x)) || 0), 0);
-  const limitCents = sum(statuses.filter(r => limited.has(r.id)), r => r.effective_limit_cents);
-  const spentCents = sum(statuses.filter(r => limited.has(r.id)), r => r.spent_cents);
-  return {
-    limitCents,
-    spentCents,
-    billsPaidCents: sum(inPlan, b => b.paidCents),
-    billsToComeCents: sum(inPlan, b => b.toComeCents),
-    allSpentCents: Math.max(0, Number(allSpentCents) || 0),
-    unplannedSpentCents: Math.max(0, (Number(allSpentCents) || 0) - spentCents),
-    allBillsPaidCents: sum(bills, b => b.paidCents),
-    allBillsToComeCents: sum(bills, b => b.toComeCents),
-  };
-}
-
-async function readMonthPlan(monthKey) {
-  const range = monthRange(monthKey);
-  const now = ctParts(new Date());
-  const nowKey = `${now.y}-${String(now.m).padStart(2, '0')}`;
-  const daysInMonth = Number(range.end.slice(8, 10));
-  const day = range.key === nowKey ? now.d : range.key < nowKey ? daysInMonth : 0;
-  const todayIso = range.key === nowKey ? `${nowKey}-${String(now.d).padStart(2, '0')}` : null;
-  const statuses = await evalBudgetStatus(range.key);
-  const spentRow = await db.get(
-    `SELECT COALESCE(SUM(amount_cents),0) AS cents FROM transactions
-      WHERE status='confirmed' AND tx_type IN ('purchase','fee') AND transaction_date >= ? AND transaction_date <= ?`,
-    [range.start, range.end]);
-  const bills = await readMonthBills(range, todayIso);
-  const scope = planScope(statuses, bills, Number(spentRow?.cents) || 0);
-  const plan = computeMonthPlan({ ...scope, daysInMonth, dayOfMonth: day, isCurrent: range.key === nowKey });
-  return { ...plan, ...scope, range, categories: statuses, bills };
-}
-
-// ─── Budget alert helper ────────────────────────────────────────────────────
-//
-// Returns per-category status for a given month.
-//   status: 'ok' | 'near' (≥80%) | 'over' (>100%)
-async function evalBudgetStatus(monthKey) {
-  const range = monthRange(monthKey);
-  const rows = await db.all(`
-    SELECT c.id, c.name, c.color,
-           COALESCE(b.limit_cents, c.monthly_limit_cents, 0) AS limit_cents,
-           COALESCE(b.rollover_cents, 0) AS rollover_cents,
-           COALESCE(SUM(t.amount_cents), 0) AS spend_cents
-      FROM categories c
-      LEFT JOIN budgets b ON b.category_id = c.id AND b.month_key = ?
-      LEFT JOIN transactions t ON t.category_id = c.id AND t.status='confirmed'
-        AND t.tx_type IN ('purchase','fee')
-        AND t.transaction_date >= ? AND t.transaction_date <= ?
-     WHERE c.archived = 0 AND c.kind = 'expense'
-     GROUP BY c.id, b.limit_cents, b.rollover_cents
-     ORDER BY c.sort_order ASC, c.name ASC`,
-    [monthKey, range.start, range.end],
-  );
-  return rows.map(r => {
-    const eff = (Number(r.limit_cents) || 0) + (Number(r.rollover_cents) || 0);
-    const spent = Number(r.spend_cents) || 0;
-    const pct = eff > 0 ? (spent / eff) : 0;
-    let status = 'ok';
-    if (eff > 0 && pct > 1.0) status = 'over';
-    else if (eff > 0 && pct >= 0.8) status = 'near';
-    return { ...r, effective_limit_cents: eff, spent_cents: spent, pct, status };
-  });
-}
 
 // ─── M82: deterministic AI pipeline (restored) ───────────────────────────
 //
@@ -7174,15 +5663,22 @@ function renderPlanSection(body, api, view, params = {}) {
     cleanup = null;
     content.innerHTML = '';
     if (!first) report({ view: v === 'budgets' ? undefined : v, month: v === 'budgets' ? monthParam(kept.month) : undefined, account: v === 'reconcile' ? kept.account : undefined });
-    const parts = [];
-    if (v === 'budgets') parts.push(renderBudgetsSection(content, api, { month: kept.month }, (k) => { kept.month = k; }, report));
-    else if (v === 'bills') parts.push(renderRecurringSection(content, api));
-    else if (v === 'trends') {
-      const a = document.createElement('div'); const b = document.createElement('div');
-      content.append(a, b);
-      parts.push(renderCashFlowSection(a, api), renderReportsSection(b, api));
-    } else if (v === 'reconcile') parts.push(renderReconcileSection(content, api, { account: kept.account }, (id) => { kept.account = id; }, report));
-    cleanup = () => { for (const p of parts) if (typeof p === 'function') p(); };
+    let alive = true;
+    const month = () => monthRange(monthOfParams({ month: kept.month }) || monthRange().key);
+    const drawMonth = (host) => drawMonthNav(host, api, month().key, (k) => { kept.month = k; _planMonth = k; report({ month: monthParam(k) }); drawMonth(host); refresh(); });
+    const draw = {
+      budgets: () => renderBudgets(content, api, { db, month, drawMonth, changed: notifyLedgerChanged }),
+      bills: () => renderBills(content, api, { db, today: todayYmd, day: shortDate, money: fmtMoney }),
+      trends: () => renderTrends(content, api, { db, monthsBack }),
+      reconcile: () => renderReconcile(content, api, { db, day: shortDate, money: fmtMoney, account: kept.account, chosen: (id) => { kept.account = id; report({ account: id }); }, nameOf: (a) => a.display_name || defaultAccountName(a.kind, a.last_four) }),
+    }[v]();
+    const refresh = serialRefresh(async () => {
+      if (!alive) return;
+      try { await draw(); } catch (err) { if (alive) content.replaceChildren(emptyState('This could not be read: ' + (err instanceof Error ? err.message : String(err)))); }
+    });
+    void refresh();
+    const off = onLedgerChanged(() => void refresh());
+    cleanup = () => { alive = false; off(); };
   }
   api.ui.createSegmented(bar, { id: 'budget.plan.view', ariaLabel: 'Plan view', items: PLAN_VIEWS, value: active, onChange: (v) => mount(v) });
   mount(active, true);
@@ -7571,8 +6067,6 @@ export async function deactivate() {
 // imported by vitest. The blob-URL loader ignores extra named exports.
 export const __testables = {
   rereadBankEmails: budgetRereadBankEmails,
-  computeMonthPlan,
-  planScope,
   reviewReason,
   reviewDefaultVerdict,
   reviewRuleFor,
@@ -7581,14 +6075,9 @@ export const __testables = {
   txAmountView,
   splitTxNotes,
   txOrigin,
-  billDueCount,
-  billDueDates,
-  matchBillPayments,
-  billMonthView,
   serialRefresh,
   ruleDryRun,
   goalMonthlyNeed,
-  computeAllocation,
   budgetStreamWithStall,
   BudgetLmStallError,
   median,

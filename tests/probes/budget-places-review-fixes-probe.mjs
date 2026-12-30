@@ -6,7 +6,7 @@
 //       step of Back, not one per pause (?q=P, ?q=Pr, ...); the list still
 //       follows the keys before the address does.
 //   C2  two Budget tabs (Ctrl+click a column row: a tab of its own). In the
-//       first, on Plan: a view switch, then Limits' Previous Month, then
+//       first, on Plan: a view switch, then Budgets' Previous Month, then
 //       Reconcile's account: each lands in the first tab's address; the
 //       other tab's address, name and trail stay as they were.
 //   A2  a transaction opened from its row (Filter: Needs Review, All) and then
@@ -26,6 +26,8 @@
 // One line per check, exit code 1 on any FAIL.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright';
 import { PROJECT_ROOT, launchEnv, cmd, screenshot, toolList, setToolEnabled } from './scene.mjs';
 
@@ -36,6 +38,14 @@ const appRoot = path.join(root, 'app'); const ws = path.join(root, 'workspace');
 for (const d of [path.join(appRoot, 'data'), path.join(ws, '.parallx'), shots]) await fs.mkdir(d, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: ws }));
 await fs.writeFile(path.join(ws, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: false } } }));
+// Reconcile shows checking and savings accounts; a CSV does not say which an account is, so the two are told apart here.
+function setAccountKinds() {
+  for (const n of ['budget', 'parallx.budget']) {
+    const file = path.join(ws, '.parallx/extensions', n, 'data.db');
+    if (!existsSync(file)) continue;
+    const db = new DatabaseSync(file); db.exec("UPDATE accounts SET kind = CASE last_four WHEN '5151' THEN 'savings' ELSE 'checking' END"); db.close();
+  }
+}
 /** Chooses `label` in Transactions' Filter list, then closes it with Escape (the keys go back to Filter). */
 async function chooseFilter(label) {
   const mid = (sel, text) => page.evaluate(({ sel, text }) => { const e = [...document.querySelectorAll(sel)].find((x) => x.getClientRects().length && (!text || (x.textContent ?? '').trim() === text)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, { sel, text });
@@ -155,6 +165,7 @@ try {
     await page.keyboard.type(csv, { delay: 2 }); await wait(500);
     seeded = await click('.editor-pane-container [data-px-id="budget.import.run"]', null, 3_000);
   }
+  setAccountKinds();
   await closeAll();
   await runCmd('budget.openTransactions'); await wait(2_500);
   const seedRows = (await read()).groups[0]?.rows ?? [];
@@ -214,25 +225,24 @@ try {
   check('C2a set-up: two Budget tabs, the second (Ctrl+click Categories) on Categories', !!tabA && !!tabB && tabA !== tabB && b0.label === 'Categories' && parseAddr(b0.address)?.place === 'categories', { tabA, tabB, b0 });
   await pressTab(tabA);
   const pv = async (label) => { const at = await page.evaluate((label) => { const b = [...document.querySelectorAll('.editor-pane-container [data-px-id="budget.plan.view"] [role="radio"]')].find((x) => x.getClientRects().length && (x.textContent ?? '').trim() === label); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, label); if (!at) return false; await page.mouse.click(at.x, at.y); await wait(2_000); return true; };
-  const sw = (await pv('Bills')) && (await pv('Limits'));
+  const sw = (await pv('Bills')) && (await pv('Budgets'));
   s = await read();
   const monthNow = keyOfLabel(await page.evaluate(() => [...document.querySelectorAll('.editor-pane-container .budget-ov-month-label')].find((e) => e.getClientRects().length)?.textContent ?? ''));
   const prev = await click('.editor-pane-container [data-px-id="budget.month.prev"]', null, 2_200);
   s = await read();
   const aAddr = activeGroup(s)?.address;
   const want = monthNow ? shiftKey(monthNow, -1) : null;
-  check(`C2b in the first tab, Bills then Limits (a view switch), then Previous Month: the FIRST tab's address takes month=${want}`, sw && prev && !!want && parseAddr(aAddr)?.place === 'plan' && parseAddr(aAddr)?.params.month === want, { sw, prev, aAddr, monthNow });
+  check(`C2b in the first tab, Bills then Budgets (a view switch), then Previous Month: the FIRST tab's address takes month=${want}`, sw && prev && !!want && parseAddr(aAddr)?.place === 'plan' && parseAddr(aAddr)?.params.month === want, { sw, prev, aAddr, monthNow });
   let b1 = await tabState(tabB);
   check('C2c the second tab is untouched: still "Categories", trail Budget › Categories, its address with no month', b1.label === 'Categories' && JSON.stringify(b1.crumbs) === JSON.stringify(['Budget', 'Categories']) && b1.address === b0.address, { b0, b1 });
   // Reconcile's account.
   await pressTab(tabA);
   const rec = await pv('Reconcile');
-  const ddOpened = await click('.editor-pane-container .budget-plan-view .budget-dd .ui-dropdown__button, .editor-pane-container .budget-toolbar .budget-dd .ui-dropdown__button', null, 700);
-  const picked = ddOpened ? await page.evaluate(() => { const o = [...document.querySelectorAll('[role="listbox"] [role="option"]')].find((x) => x.getClientRects().length && /Probe Card/.test(x.textContent ?? '')); if (!o) return null; const r = o.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }) : null;
+  const picked = await page.evaluate(() => { const o = [...document.querySelectorAll('.editor-pane-container [data-px-id="budget.reconcile.account"] button')].find((x) => x.getClientRects().length && /Probe Card/.test(x.textContent ?? '')); if (!o) return null; const r = o.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   if (picked) { await page.mouse.click(picked.x, picked.y); await wait(2_000); }
   s = await read();
   const aRec = activeGroup(s)?.address;
-  check('C2d in the first tab, Reconcile, then the account dropdown set to Probe Card: the FIRST tab\'s address is plan?view=reconcile with an account', rec && !!picked && parseAddr(aRec)?.params.view === 'reconcile' && !!parseAddr(aRec)?.params.account, { rec, ddOpened, picked: !!picked, aRec });
+  check('C2d in the first tab, Reconcile, then the account switched to Probe Card: the FIRST tab\'s address is plan?view=reconcile with an account', rec && !!picked && parseAddr(aRec)?.params.view === 'reconcile' && !!parseAddr(aRec)?.params.account, { rec, picked: !!picked, aRec });
   b1 = await tabState(tabB);
   check('C2e the second tab still untouched: "Categories", its address with no account, no month', b1.label === 'Categories' && b1.address === b0.address, { b0, b1 });
   await pressTab(tabA);

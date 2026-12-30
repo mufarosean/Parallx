@@ -161,3 +161,10 @@ Mock-up: https://claude.ai/artifact/ENFd6eNAa9YBPa5ZLfVikJ
 - **Bills**: a table by due date: Due, Merchant, Category, How Often, Amount. Subscriptions stay on their own page. Gone: the three cards, Detect Bills (every sync does it). Owed: whether marking a bill cancelled stays.
 - **Trends**: where the money went, by category or by merchant, 3, 6 or 12 months. Gone: what the Overview's chart shows already (income, spending, net), the savings rate, the month table.
 - **Reconcile**: only the days that do not match the bank, for an account. Owed: whether typing in a statement balance by hand (and its history) stays.
+
+### Plan, built (his word "build Plan as drawn", 2026-12-30)
+
+- A budget holds from the month it is set in until it is changed, and the months before stay (`budgets.js`: the last one set for that month or an earlier one, else the category's own, else none). One rule for Plan, the Overview, Categories and the AI's `budget.setBudget`, which each had their own. A category never set shows its three-month average, the same amount the Overview uses.
+- Gone with his word, and out of the code: marking a bill cancelled or confirming it (bills he cancelled before stay out), the statement form and its history (what was saved stays in the database), left to spend, expected income, the suggestions, the cards and the old charts (`main.js` 1,500 lines shorter).
+- The views are `plan-view.js`. Bills leaves out every payee Subscriptions shows.
+- Checked: `budget-plan-probe` (16 checks, real app), `budgetPlanView.test`, the places, ledger and Overview probes, the keyboard audit (0).

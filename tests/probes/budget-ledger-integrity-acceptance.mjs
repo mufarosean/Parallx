@@ -420,17 +420,7 @@ async function typeIn(label, text) {
   await page.keyboard.press('Control+A'); await page.keyboard.type(text, { delay: 10 }); await wait(200);
   return true;
 }
-const paneDropdown = () => centre('.editor-pane-container .budget-dd-slot .ui-dropdown__button');
 const cents = (t) => { const m = /(-?)\$([\d,]+)\.(\d{2})/.exec(t ?? ''); return m ? (m[1] ? -1 : 1) * (Number(m[2].replace(/,/g, '')) * 100 + Number(m[3])) : null; };
-/** Reconcile: the Derived balance card for an account picked by the mouse, in cents. */
-async function derivedFor(accountName) {
-  await runCmd('budget.openReconcile'); await wait(2_200);
-  await pickOption(await paneDropdown(), accountName); await wait(1_200);
-  return page.evaluate(() => {
-    const c = [...document.querySelectorAll('.editor-pane-container .budget-card')].find((x) => x.getClientRects().length && (x.querySelector('.budget-card-label')?.textContent ?? '').trim() === 'Derived balance');
-    return c ? (c.querySelector('.budget-card-value')?.textContent ?? '').trim() : null;
-  }).then((t) => ({ text: t, cents: cents(t) }));
-}
 
 let partThree = true;
 try {
@@ -445,9 +435,6 @@ try {
     await page.keyboard.type(csv, { delay: 2 }); await wait(400);
     await clickAt(await centre('.editor-pane-container [data-px-id="budget.import.run"]'), 3_000);
   }
-  const savBefore = await derivedFor('Probe Savings');
-  const chkBefore = await derivedFor('Probe Checking');
-  console.log(`[part3] derived before: savings ${savBefore.text}, checking ${chkBefore.text}`);
 
   // The editor: Add Transaction…, Expense first, then Transfer.
   await runCmd('budget.openTransactions'); await wait(2_200);
@@ -486,12 +473,8 @@ try {
     reopened && again.from === 'Probe Checking' && again.to === 'Probe Savings', { reopened, ...again });
   await page.keyboard.press('Escape'); await wait(600);
 
-  // Reconcile counts the counter leg with the opposite sign.
-  const savAfter = await derivedFor('Probe Savings');
-  const chkAfter = await derivedFor('Probe Checking');
-  check('E4 Reconcile\'s derived balance: Probe Savings up $25.00 and Probe Checking down $25.00 after the $25 transfer between them',
-    savBefore.cents !== null && savAfter.cents !== null && savAfter.cents - savBefore.cents === 2500 && chkAfter.cents - chkBefore.cents === -2500,
-    { savings: [savBefore.text, savAfter.text], checking: [chkBefore.text, chkAfter.text] });
+  // E4 (Reconcile's derived balance) went with that figure, 2026-12-30: Plan was drawn again to show only the days that
+  // differ from the bank. That both sides of a transfer count there is held by budgetBankRules.test (the day check).
 
   await app.close(); app = null;
   const dbPath = await budgetDb();

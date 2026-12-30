@@ -260,7 +260,7 @@ describe('review', () => {
 });
 
 describe('limits', () => {
-  it('says the limit it replaced and touches no other month', async () => {
+  it('says the limit it replaced and writes no other month', async () => {
     expect(await run('setBudget', { category: 'Dining', amount: 400, month: '2027-01' })).toMatchObject({ before: null, limit: 400 });
     expect(await run('setBudget', { category: 'Dining', amount: 450, month: '2027-01' })).toMatchObject({ before: 400, limit: 450 });
     expect((await run('setBudget', { category: 'Dining', amount: 450, month: '2027-01' })).message).toContain('Nothing changed');

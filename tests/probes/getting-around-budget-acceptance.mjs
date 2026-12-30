@@ -15,11 +15,11 @@
 //   "Transactions", plan (named for its view), worth "Net Worth and Goals",
 //   rules "Merchants and Rules", categories "Categories", sync-log "Sync Log",
 //   import-export "Import / Export" (the last two have no column row: none is
-//   marked on them). Plan's views are a parameter: /plan (Limits, no view
+//   marked on them). Plan's views are a parameter: /plan (Budgets, no view
 //   param), /plan?view=bills|trends|reconcile; the trail always names the view
-//   (Budget › Plan › Limits) and the tab is named for it ("Limits", "Bills").
+//   (Budget › Plan › Budgets) and the tab is named for it ("Budgets", "Bills").
 //   Transactions' filters ride in its address (view, month, category, account,
-//   day, q, only, ai); Overview's and Plan Limits' month, Reconcile's account.
+//   day, q, only, ai); Overview's and Plan Budgets' month, Reconcile's account.
 //   A way in that names none (column row, command) opens Transactions with no
 //   filters. Forms (Add Transaction…, Add Asset or Debt…, Add Goal…, a row
 //   opened for editing) are popovers over the place, not tabs, not in the
@@ -37,7 +37,7 @@
 //   W. Each column row (Overview, Review, Transactions, Plan, Net Worth and
 //      Goals, Merchants and Rules, Categories) pressed: one Budget tab, named for
 //      the place, with Budget's icon (px-budget); the trail "Budget › <place>"
-//      (Plan: "Budget › Plan › Limits"); its own address; the column's shared
+//      (Plan: "Budget › Plan › Budgets"); its own address; the column's shared
 //      mark on that row only; the kit's title [guard] and its header actions
 //      [guard]; by Enter, the keys on the title.
 //   C. Every way in by command (the manifest's open commands, the palette-only
@@ -49,7 +49,7 @@
 //      Settings as a dialog [guard].
 //   P. Plan's views: the segmented control records the address and trail
 //      without moving the keys, each choice a step of Back; the Plan crumb goes
-//      to Limits; the column marks Plan on every view; Limits' month and
+//      to Budgets; the column marks Plan on every view; Budgets' month and
 //      Reconcile's account in the address.
 //   T. Transactions' filters in the address, both ways: changed on the page
 //      (chip, month, search; the keys stay), and an address with them opening
@@ -78,6 +78,8 @@
 //   PARALLX_PROBE_BUILD=/path/to/built/tree xvfb-run -a node tests/probes/getting-around-budget-acceptance.mjs [outDir]
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { PROJECT_ROOT, launchEnv, cmd, screenshot, toolList, setToolEnabled } from './scene.mjs';
@@ -89,6 +91,14 @@ const appRoot = path.join(root, 'app'); const ws = path.join(root, 'workspace');
 for (const d of [path.join(appRoot, 'data'), path.join(ws, '.parallx'), shots]) await fs.mkdir(d, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: ws }));
 await fs.writeFile(path.join(ws, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: false } } }));
+// Reconcile shows checking and savings accounts; a CSV does not say which an account is, so the two are told apart here.
+function setAccountKinds() {
+  for (const n of ['budget', 'parallx.budget']) {
+    const file = path.join(ws, '.parallx/extensions', n, 'data.db');
+    if (!existsSync(file)) continue;
+    const db = new DatabaseSync(file); db.exec("UPDATE accounts SET kind = CASE last_four WHEN '5151' THEN 'savings' ELSE 'checking' END"); db.close();
+  }
+}
 /** Chooses `label` in Transactions' Filter list, then closes it with Escape (the keys go back to Filter). */
 async function chooseFilter(label) {
   const mid = (sel, text) => page.evaluate(({ sel, text }) => { const e = [...document.querySelectorAll(sel)].find((x) => x.getClientRects().length && (!text || (x.textContent ?? '').trim() === text)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, { sel, text });
@@ -120,7 +130,7 @@ const P = {
   overview: { place: 'overview', tab: 'Overview', trail: ['Overview'], row: 'Overview' },
   review: { place: 'review', tab: 'Review', trail: ['Review'], row: 'Review' },
   transactions: { place: 'transactions', tab: 'Transactions', trail: ['Transactions'], row: 'Transactions' },
-  limits: { place: 'plan', view: null, tab: 'Limits', trail: ['Plan', 'Limits'], row: 'Plan' },
+  limits: { place: 'plan', view: null, tab: 'Budgets', trail: ['Plan', 'Budgets'], row: 'Plan' },
   bills: { place: 'plan', view: 'bills', tab: 'Bills', trail: ['Plan', 'Bills'], row: 'Plan' },
   trends: { place: 'plan', view: 'trends', tab: 'Trends', trail: ['Plan', 'Trends'], row: 'Plan' },
   reconcile: { place: 'plan', view: 'reconcile', tab: 'Reconcile', trail: ['Plan', 'Reconcile'], row: 'Plan' },
@@ -211,7 +221,7 @@ const read = () => page.evaluate(({ TOOL, COLUMN, BUDGET_ICON_MARK }) => {
   const search = inPane('[data-px-id="budget.tx.searchField"] input')[0];
   const txAccount = filterSays;
   const planView = inPane('[data-px-id="budget.plan.view"] [role="radio"][aria-checked="true"]').map((b) => (b.textContent ?? '').trim())[0] ?? null;
-  const planDd = inPane('.budget-plan-view .budget-dd').map((d) => (d.textContent ?? '').trim());
+  const planDd = inPane('[data-px-id="budget.reconcile.account"] [aria-checked="true"]').map((d) => (d.textContent ?? '').trim());
   const ae = document.activeElement;
   const bud = tabs.filter((t) => t.id.startsWith(`${TOOL}:`));
   return {
@@ -596,7 +606,7 @@ try {
   await closeAllEditors();
   await runCmd('budget.openBudgets'); await wait(2_400);
   const p0 = await read();
-  check('P1 Plan (budget.openBudgets): "Limits", trail "Budget › Plan › Limits", address parallx://place/budget/plan with no view', atPlace(p0, P.limits), short(p0));
+  check('P1 Plan (budget.openBudgets): "Budgets", trail "Budget › Plan › Budgets", address parallx://place/budget/plan with no view', atPlace(p0, P.limits), short(p0));
   const pv1 = await pressPlanView('Bills');
   s = await read();
   let pm = await markIs('Plan');
@@ -613,35 +623,36 @@ try {
   check('P4 Alt+Left: back to Bills in the same tab (a view chosen is a step of Back)', atPlace(s, P.bills) && s.activeId === p0.activeId, short(s));
   await key('Alt+ArrowLeft');
   s = await read();
-  check('P5 Alt+Left again: Limits in the same tab', atPlace(s, P.limits) && s.activeId === p0.activeId, short(s));
+  check('P5 Alt+Left again: Budgets in the same tab', atPlace(s, P.limits) && s.activeId === p0.activeId, short(s));
   await key('Alt+ArrowRight');
   s = await read();
   check('P6 Alt+Right: Bills again, in the same tab, the segmented control showing Bills', atPlace(s, P.bills) && s.activeId === p0.activeId && s.planView === 'Bills', { ...short(s), planView: s.planView });
   const planCrumbAt = s.crumbs.findIndex((c) => c.label === 'Plan');
   const crumbed = planCrumbAt > 0 ? await pressCrumb(planCrumbAt) : false;
   s = await read();
-  check('P7 on Bills, the "Plan" crumb pressed: Plan › Limits in the same tab, the keys on its title', crumbed && atPlace(s, P.limits) && s.activeId === p0.activeId && titleFocused(s) && s.planView === 'Limits', { crumbed, ...short(s), focus: s.focus, planView: s.planView });
+  check('P7 on Bills, the "Plan" crumb pressed: Plan › Budgets in the same tab, the keys on its title', crumbed && atPlace(s, P.limits) && s.activeId === p0.activeId && titleFocused(s) && s.planView === 'Budgets', { crumbed, ...short(s), focus: s.focus, planView: s.planView });
   await runCmd('budget.openRecurring'); await wait(2_400);
   const pc = await crumbsGoThere();
   check('P8 on Bills, each crumb before the last pressed: that crumb\'s address in the same tab (then Alt+Left back)', pc.ok, pc.out);
-  // Limits' month.
+  // Budgets' month.
   await runCmd('budget.openBudgets'); await wait(2_400);
   s = await read();
   const planMonthNow = keyOfLabel(s.monthLabel);
   const prevPressed = await pressInPage({ id: 'budget.month.prev' }, { ms: 2_200 });
   s = await read();
   const planPrev = planMonthNow ? shiftKey(planMonthNow, -1) : null;
-  check(`P9 on Limits, Previous Month pressed: address plan?month=${planPrev} (no view), the page on ${labelOfKey(planPrev)}`, !!planPrev && prevPressed && atPlace(s, P.limits, { params: { month: planPrev } }) && s.monthLabel.includes(labelOfKey(planPrev)), { planMonthNow, prevPressed, ...short(s), month: s.monthLabel });
+  check(`P9 on Budgets, Previous Month pressed: address plan?month=${planPrev} (no view), the page on ${labelOfKey(planPrev)}`, !!planPrev && prevPressed && atPlace(s, P.limits, { params: { month: planPrev } }) && s.monthLabel.includes(labelOfKey(planPrev)), { planMonthNow, prevPressed, ...short(s), month: s.monthLabel });
   await pressInPage({ id: 'budget.month.current' }, { ms: 1_800 });
   const limitsAddr = planMonthNow ? `parallx://place/budget/plan?month=${shiftKey(planMonthNow, -2)}` : '';
   // Reconcile's account; both addresses as links in a page.
+  setAccountKinds();
   const reconAddr = `parallx://place/budget/plan?view=reconcile&account=${encodeURIComponent(ids.acctB)}`;
   const pPage = await makeLinkPage('Probe Plan Addresses', [limitsAddr || 'parallx://place/budget/plan', reconAddr]);
   await runCmd('budget.openDashboard'); await wait(2_000);
   const pl0 = await read();
   let clicked = limitsAddr ? await clickLink(pPage, limitsAddr) : false;
   s = await read();
-  check(`P10 ${limitsAddr || '(no month read)'} clicked in a page: Limits on ${labelOfKey(planMonthNow ? shiftKey(planMonthNow, -2) : null)}, in the one Budget tab (the tab that was on Overview)`, clicked && atPlace(s, P.limits) && s.activeId === pl0.activeId && s.monthLabel.includes(labelOfKey(shiftKey(planMonthNow, -2))), { clicked, ...short(s), month: s.monthLabel });
+  check(`P10 ${limitsAddr || '(no month read)'} clicked in a page: Budgets on ${labelOfKey(planMonthNow ? shiftKey(planMonthNow, -2) : null)}, in the one Budget tab (the tab that was on Overview)`, clicked && atPlace(s, P.limits) && s.activeId === pl0.activeId && s.monthLabel.includes(labelOfKey(shiftKey(planMonthNow, -2))), { clicked, ...short(s), month: s.monthLabel });
   clicked = seeded ? await clickLink(pPage, reconAddr) : false;
   s = await read();
   check(`P11 ${reconAddr} clicked in a page: Plan › Reconcile in the one tab, on ${ACCT_B.name} (the account in the address)`, clicked && atPlace(s, P.reconcile, { params: { account: ids.acctB } }) && s.activeId === pl0.activeId && s.planDd.some((t) => t.includes(ACCT_B.name)), { clicked, ...short(s), planDd: s.planDd });
@@ -810,7 +821,7 @@ try {
   const rowMenu = await menuItems();
   const pickedRow = await pickMenuItem('Open in Its Own Tab', 2_600);
   o1 = await read();
-  check('O2 the Plan row\'s menu (right-click) has "Open in Its Own Tab": one more Budget tab, on Plan › Limits; the Review tab stays', rowMenu.includes('Open in Its Own Tab') && pickedRow && o1.budget.length === o2.budget.length + 1 && o1.budget.includes('Review') && o1.budget.includes('Limits'), { rowMenu, after: short(o1) });
+  check('O2 the Plan row\'s menu (right-click) has "Open in Its Own Tab": one more Budget tab, on Plan › Budgets; the Review tab stays', rowMenu.includes('Open in Its Own Tab') && pickedRow && o1.budget.length === o2.budget.length + 1 && o1.budget.includes('Review') && o1.budget.includes('Budgets'), { rowMenu, after: short(o1) });
   await closeAllEditors();
   await pressRow('Merchants and Rules', { ms: 2_200 });
   const o3 = await read();

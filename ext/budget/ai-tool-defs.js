@@ -83,8 +83,8 @@ export function budgetToolDefs(txTypes) {
     { name: 'budget.restoreTransaction', writes: true, run: 'restoreTransaction', description: 'Put a deleted transaction back in the ledger.', parameters: schema({ id: text('The id budget.listTrash gives.') }, ['id']) },
     {
       name: 'budget.setBudget', writes: true, run: 'setBudget',
-      description: 'Set one category\'s spending limit for one month. The answer gives the limit it had.',
-      parameters: schema({ category: CATEGORY, amount: { type: 'number', description: 'The month\'s limit in dollars, 0 or more: 400 is $400.' }, month: text('The month, YYYY-MM. Default: this month.') }, ['category', 'amount']),
+      description: 'Set one category\'s monthly budget from a month on, until it is changed. The answer gives the budget it had.',
+      parameters: schema({ category: CATEGORY, amount: { type: 'number', description: 'The budget a month in dollars, 0 or more: 400 is $400.' }, month: text('The first month it holds for, YYYY-MM. Default: this month.') }, ['category', 'amount']),
     },
     { name: 'budget.createCategory', writes: true, run: 'createCategory', description: 'Make a category. One that is archived under this name comes back instead.', parameters: schema({ name: text('Its name.'), kind: { type: 'string', enum: ['expense', 'income'], description: 'Default expense.' } }, ['name']) },
     { name: 'budget.renameCategory', writes: true, run: 'renameCategory', description: 'Rename a category; its transactions, limits and rules follow.', parameters: schema({ from: text('Its name now.'), to: text('Its new name.') }, ['from', 'to']) },

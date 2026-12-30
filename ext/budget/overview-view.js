@@ -40,7 +40,7 @@ export function chartSpec(which, { balances, months, from, asOf }, day) {
   };
 }
 
-function bar(api, host, spent, plan) {
+export function bar(api, host, spent, plan) {
   const track = api.ui.createBlock(host, 'span', { className: 'budget-ov-bar', attrs: { 'aria-hidden': 'true' } });
   const fill = api.ui.createBlock(track, 'span', { className: 'budget-ov-fill' + (spent > plan ? ' is-over' : '') });
   fill.style.width = `${plan > 0 ? Math.min(100, Math.max(0, (spent / plan) * 100)) : spent > 0 ? 100 : 0}%`;

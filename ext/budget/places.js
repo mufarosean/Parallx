@@ -31,9 +31,9 @@ export const SECTIONS = [
   { id: 'importExport', place: 'import-export', title: 'Import / Export',     icon: 'arrow-up-down',    nav: false },
 ];
 
-/** Plan's views: a parameter of the Plan place (`view`; Limits, the first, is the default). */
+/** Plan's views: a parameter of the Plan place (`view`; Budgets, the first, is the default). */
 export const PLAN_VIEWS = [
-  { value: 'budgets',   label: 'Limits' },
+  { value: 'budgets',   label: 'Budgets' },
   { value: 'bills',     label: 'Bills' },
   { value: 'trends',    label: 'Trends' },
   { value: 'reconcile', label: 'Reconcile' },
