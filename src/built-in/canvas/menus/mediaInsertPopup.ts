@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { $, layoutPopup, attachPopupDismiss } from '../../../ui/dom.js';
+import { blockOfFile } from '../attachments.js';
 import { trackInsertTarget } from './insertTarget.js';
 import {
   attachInputPasteContextMenu,
@@ -16,21 +17,15 @@ const MEDIA_LABEL: Record<MediaKind, string> = {
 };
 
 const MEDIA_ACCEPT_HINT: Record<MediaKind, string> = {
-  video: 'MP4, WebM, OGG, MOV. Max 50 MB.',
-  audio: 'MP3, WAV, OGG, M4A. Max 20 MB.',
-  fileAttachment: 'PDF, DOCX, PPTX, XLSX, TXT, ZIP, and more. Max 50 MB.',
-};
-
-const MEDIA_MAX_BYTES: Record<MediaKind, number> = {
-  video: 50 * 1024 * 1024,
-  audio: 20 * 1024 * 1024,
-  fileAttachment: 50 * 1024 * 1024,
+  video: 'MP4, WebM, OGG, MOV',
+  audio: 'MP3, WAV, OGG, M4A',
+  fileAttachment: 'Any file. It is kept with this workspace.',
 };
 
 const MEDIA_FILTERS: Record<MediaKind, { name: string; extensions: string[] }[]> = {
   video: [{ name: 'Video', extensions: ['mp4', 'webm', 'ogg', 'mov'] }],
   audio: [{ name: 'Audio', extensions: ['mp3', 'wav', 'ogg', 'm4a'] }],
-  fileAttachment: [{ name: 'Files', extensions: ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'zip'] }],
+  fileAttachment: [{ name: 'All Files', extensions: ['*'] }],
 };
 
 export function showMediaInsertPopup(
@@ -108,41 +103,7 @@ export function showMediaInsertPopup(
     errEl.textContent = msg;
   };
 
-  const extFromPath = (path: string): string => {
-    const name = path.split(/[\\/]/).pop() || '';
-    const idx = name.lastIndexOf('.');
-    return idx >= 0 ? name.slice(idx + 1).toLowerCase() : '';
-  };
-
   const fileNameFromPath = (path: string): string => path.split(/[\\/]/).pop() || 'Untitled file';
-
-  const mimeFromExt = (ext: string): string => {
-    const map: Record<string, string> = {
-      mp4: 'video/mp4',
-      webm: 'video/webm',
-      ogg: 'video/ogg',
-      mov: 'video/quicktime',
-      mp3: 'audio/mpeg',
-      wav: 'audio/wav',
-      m4a: 'audio/mp4',
-      pdf: 'application/pdf',
-      doc: 'application/msword',
-      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      ppt: 'application/vnd.ms-powerpoint',
-      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      xls: 'application/vnd.ms-excel',
-      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      txt: 'text/plain',
-      zip: 'application/zip',
-    };
-    return map[ext] || 'application/octet-stream';
-  };
-
-  const humanSize = (bytes: number): string => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${Math.round(bytes / 102.4) / 10} KB`;
-    return `${Math.round(bytes / (1024 * 102.4)) / 10} MB`;
-  };
 
   const insertFromAttrs = (attrs: Record<string, string>) => {
     if (closed) return;
@@ -159,30 +120,6 @@ export function showMediaInsertPopup(
     insertFromAttrs({ src: link, title: '' });
   };
 
-  const insertFromUploadedFile = (filePath: string, base64: string) => {
-    const ext = extFromPath(filePath);
-    const mime = mimeFromExt(ext);
-    const bytes = Math.floor((base64.length * 3) / 4);
-
-    if (bytes > MEDIA_MAX_BYTES[kind]) {
-      renderError(`${MEDIA_LABEL[kind]} is too large.`);
-      return;
-    }
-
-    const dataUrl = `data:${mime};base64,${base64}`;
-
-    if (kind === 'fileAttachment') {
-      insertFromAttrs({
-        src: dataUrl,
-        filename: fileNameFromPath(filePath),
-        size: humanSize(bytes),
-      });
-      return;
-    }
-
-    insertFromAttrs({ src: dataUrl, title: fileNameFromPath(filePath) });
-  };
-
   const renderUpload = () => {
     content.innerHTML = '';
     const uploadBtn = $('button.canvas-media-insert-upload-btn');
@@ -190,7 +127,7 @@ export function showMediaInsertPopup(
     uploadBtn.addEventListener('click', async () => {
       try {
         const electron = (window as any).parallxElectron;
-        if (!electron?.dialog?.openFile || !electron?.fs?.readFile) {
+        if (!electron?.dialog?.openFile) {
           renderError('File dialog is not available.');
           return;
         }
@@ -205,17 +142,13 @@ export function showMediaInsertPopup(
           pickFinished();
         }
         if (closed || !filePaths?.[0]) return;
-        const filePath = filePaths[0];
-        const result = await electron.fs.readFile(filePath);
-        if (result?.error) {
-          renderError(`Could not read file: ${result.error.message || result.error.code || 'unknown error'}.`);
-          return;
-        }
-        if (!result?.content || result.encoding !== 'base64') {
-          renderError('Could not read selected file.');
-          return;
-        }
-        insertFromUploadedFile(filePath, result.content);
+        const block = await blockOfFile(filePaths[0]);
+        if (closed) return;
+        if (!block) { renderError('The file could not be read.'); return; }
+        // What was asked for, even if the file could be another kind of block.
+        insertFromAttrs(kind === 'fileAttachment'
+          ? { filename: fileNameFromPath(filePaths[0]), size: '', ...block.attrs } as Record<string, string>
+          : { src: String(block.attrs.src), title: fileNameFromPath(filePaths[0]) });
       } catch (err) {
         console.error('[mediaInsertPopup] Upload failed:', err);
         renderError('Upload failed. See the console.');

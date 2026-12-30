@@ -3,6 +3,7 @@
 
 /** Elements that are never controls: layout, text, pictures. A button, link or field comes from its own kit function. */
 const BLOCK_TAGS = new Set(['div', 'span', 'p', 'section', 'header', 'footer', 'figure', 'figcaption', 'ul', 'ol', 'li', 'img', 'canvas', 'strong', 'em', 'small',
+  'pre', 'code',
   // A table's structure is layout too: its cells hold the controls, they are not controls.
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col', 'caption']);
 

@@ -38,7 +38,7 @@ const GATE_FILES = new Set([
 const GATE_IMPORT_RULES: Record<string, string[]> = {
   'config/iconRegistry.ts':                         [],  // leaf — no gate deps
   'config/blockRegistry.ts':                         ['config/iconRegistry', 'config/blockStateRegistry/blockStateRegistry', 'database/databaseTypes', 'database/databaseRegistry'],
-  'menus/canvasMenuRegistry.ts':                     ['config/blockRegistry', 'config/iconRegistry', 'config/blockStateRegistry/blockStateRegistry'],
+  'menus/canvasMenuRegistry.ts':                     ['config/blockRegistry', 'writing/sentence', 'config/iconRegistry', 'config/blockStateRegistry/blockStateRegistry'],
   'config/blockStateRegistry/blockStateRegistry.ts': ['config/blockRegistry'],
   'handles/handleRegistry.ts':                       ['config/blockRegistry', 'config/iconRegistry', 'config/blockStateRegistry/blockStateRegistry', 'menus/canvasMenuRegistry'],
   'database/databaseRegistry.ts':                    ['config/iconRegistry', 'canvasTypes', 'header/pageChrome'],
@@ -93,6 +93,8 @@ const EXEMPT_FILES = new Set([
   'pageEditChange.ts',             // is a save an edit, and how much: pure, over contentSchema and the version diff
   'blankGuard.ts',                 // a save never blanks a page nobody emptied: pure, over contentSchema
   'openPageState.ts',              // small helpers over an open editor, over unknownContent
+  'externalReveal.ts',             // what the AI wrote, shown block by block over an open editor (PM only)
+  'attachments.ts',                // files on a page: kept and opened, over imageStore
   'pageCounts.ts',                 // how long a page is: pure, for the ribbon and the read tool
   'pageReading.ts',                // a page looked at is read: watches its scroller, no canvas imports
   'ai/editPageTool.ts',            // canvas_edit_page, beside the other page tools
@@ -129,7 +131,10 @@ const GATE_RULES: Record<string, string[]> = {
   'extensions/columnNodes.ts':             ['config/blockRegistry'],
   'extensions/mediaNodes.ts':              ['config/blockRegistry'],
   'extensions/unsupportedContentNodes.ts': [],
-  'extensions/bookmarkNode.ts':            ['config/blockRegistry'],
+  'extensions/bookmarkNode.ts':            ['extensions/liveBlock'],
+  'extensions/pictureNode.ts':             [],
+  'extensions/codeBlockNode.ts':           ['extensions/shownBlocks'],
+  'extensions/shownBlocks.ts':             [],  // which block a command was pressed in
   'extensions/pageBlockNode.ts':           ['config/blockRegistry'],
   'extensions/conceptMapNode.ts':          ['config/blockRegistry'],
   // M93 — the ⋯ menu / Ctrl+P lazy-load the PDF export dialog.
@@ -149,7 +154,7 @@ const GATE_RULES: Record<string, string[]> = {
 
   // tiptapExtensions.ts — assembler role: imports from blockRegistry +
   // infrastructure extensions that have zero canvas-internal imports.
-  'config/tiptapExtensions.ts':            ['config/blockRegistry', 'extensions/', 'plugins/', 'pageLinks', 'imageStore'],
+  'config/tiptapExtensions.ts':            ['config/blockRegistry', 'extensions/', 'plugins/', 'pageLinks', 'imageStore', 'writing/writingHelp'],
 
   // ── CanvasMenuRegistry children ─────────────────────────────────────────
   'menus/slashMenu.ts':                    ['menus/canvasMenuRegistry', 'menus/slashMenuInsert'],
@@ -176,7 +181,7 @@ const GATE_RULES: Record<string, string[]> = {
   'menus/insertTarget.ts':                 [],  // tracks an insert popup's target through edits (C11)
   'menus/imageInsertPopup.ts':             ['menus/inputIsolation', 'menus/imagePathResolver', 'menus/insertTarget', 'imageStore'],  // pure UI
   'menus/imagePathResolver.ts':            [],  // pure utility — zero canvas imports
-  'menus/mediaInsertPopup.ts':             ['menus/inputPasteContextMenu', 'menus/inputIsolation', 'menus/insertTarget'],  // pure UI
+  'menus/mediaInsertPopup.ts':             ['attachments', 'menus/inputPasteContextMenu', 'menus/inputIsolation', 'menus/insertTarget'],  // pure UI
   'menus/bookmarkInsertPopup.ts':          ['menus/inputPasteContextMenu', 'menus/inputIsolation', 'menus/insertTarget'],  // pure UI
 
   // ── BlockStateRegistry children ─────────────────────────────────────────
@@ -195,12 +200,20 @@ const GATE_RULES: Record<string, string[]> = {
 
   // Plugins are BlockStateRegistry children (imported through its barrel)
   'plugins/columnAutoDissolve.ts':         ['config/blockStateRegistry/blockStateRegistry'],
-  'plugins/imageDrop.ts':                 ['config/blockStateRegistry/blockStateRegistry', 'imageStore', 'menus/imagePathResolver', 'menus/insertTarget'],  // pictures dropped on a page
+  'plugins/imageDrop.ts':                 ['attachments', 'config/blockStateRegistry/blockStateRegistry', 'imageStore', 'menus/imagePathResolver', 'menus/insertTarget'],  // pictures dropped on a page
   'plugins/textPlacePlugin.ts':           [],  // the page as a place to write for the person (src/ui/textPlace)
   'plugins/columnDropPlugin.ts':           ['config/blockStateRegistry/blockStateRegistry'],
   'plugins/columnResizePlugin.ts':         [],  // zero canvas imports
   'plugins/structuralRepair.ts':           [],  // M85 — zero canvas imports (PM only)
   'plugins/aiEditMarks.ts':                [],  // PM only
+  'writing/writingHelp.ts':                ['canvasTypes', 'writing/'],  // grammar marks and word endings, one extension
+  'writing/grammarPlugin.ts':              ['writing/'],
+  'writing/grammarCard.ts':                ['writing/'],
+  'writing/completionPlugin.ts':           ['writing/'],
+  'writing/sentence.ts':                  ['menus/inlineAIChat'],  // the model's way in, a type
+  'writing/blockText.ts':                  [],  // PM only
+  'writing/wordIndex.ts':                  [],  // plain data
+  'writing/wordSource.ts':                 ['canvasTypes', 'contentSchema', 'writing/'],  // the pages' words, read as they are saved
   'plugins/uniqueIdRepair.ts':             [],  // PM only
   'plugins/linkedPageCardGuard.ts':        ['config/blockStateRegistry/blockStateRegistry'],
 

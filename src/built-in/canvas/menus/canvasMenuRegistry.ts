@@ -24,7 +24,7 @@ import { TableActionMenuController, type TableMenuTarget } from './tableActionMe
 import { IconMenuController, type IconMenuHost, type IconMenuOptions } from './iconMenu.js';
 import { CoverMenuController, type CoverMenuHost, type CoverMenuOptions } from './coverMenu.js';
 import { InlineMathEditorController, setFormulaModel, type InlineMathEditorHost } from '../math/inlineMathEditor.js';
-export { textToMath } from '../math/inlineMathEditor.js';
+import { setSentenceModel } from '../writing/sentence.js'; export { textToMath } from '../math/inlineMathEditor.js';
 import { InlineAIChatController, type InlineAIChatHost, type SendChatRequestFn, type RetrieveContextFn } from './inlineAIChat.js';
 import { showImageInsertPopup as _showImageInsertPopup } from './imageInsertPopup.js';
 import { showMediaInsertPopup as _showMediaInsertPopup } from './mediaInsertPopup.js';
@@ -649,7 +649,7 @@ export class CanvasMenuRegistry {
     retrieveContext?: RetrieveContextFn,
   ): void {
     if (this._aiChat) return;
-    setFormulaModel(sendChatRequest);
+    setFormulaModel(sendChatRequest); setSentenceModel(sendChatRequest);
     const chat = new InlineAIChatController(host, this, sendChatRequest, retrieveContext);
     chat.create();
     this._aiChat = chat;

@@ -1,0 +1,45 @@
+/* dictionaryPanel.css — the dictionary in Settings (dictionaryPanel.ts).
+   Words, not boxes: no lines between rows, and what a row can do shows on the
+   row pointed at or focused. */
+.dictionary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--px-space-3);
+  max-width: 52ch;
+}
+
+.dictionary__list { margin: 0; padding: 0; list-style: none; font-size: var(--px-text-base); }
+
+.dictionary__row {
+  display: flex;
+  align-items: center;
+  gap: var(--px-space-3);
+  min-height: var(--px-control-h);
+  /* The words line up with the field's own edge; the row's shade reaches past them. */
+  margin: 0 calc(-1 * var(--px-space-2));
+  padding: 0 var(--px-space-2);
+  border-radius: var(--px-radius-sm);
+}
+.dictionary__row:hover,
+.dictionary__row:focus-within { background: var(--px-surface-hover); }
+
+.dictionary__word,
+.dictionary__meant,
+.dictionary__act { cursor: pointer; border-radius: var(--px-radius-sm); }
+.dictionary__word { color: var(--px-text); overflow-wrap: anywhere; cursor: text; }
+.dictionary__word--add { color: var(--px-accent-text); cursor: pointer; }
+.dictionary__rule { color: var(--px-text); }
+.dictionary__meant { color: var(--px-text-muted); }
+.dictionary__meant:hover { color: var(--px-accent-text); }
+
+.dictionary__act { margin-left: auto; color: var(--px-text-secondary); font-size: var(--px-text-sm); opacity: 0; }
+.dictionary__act:hover { color: var(--px-text); }
+.dictionary__row:hover .dictionary__act,
+.dictionary__row:focus-within .dictionary__act,
+[data-input-modality="touch"] .dictionary__act { opacity: 1; }
+
+/* The field takes the row's own place: nothing under it moves. */
+.dictionary__edit { flex: 1; height: var(--px-control-h); min-height: 0; margin: 0 calc(-1 * var(--px-space-2)); box-sizing: border-box; }
+.dictionary__edit .ui-input-box-input { height: 100%; min-height: 0; padding-block: 0; box-sizing: border-box; }
+.dictionary__note { padding: var(--px-space-1) 0; color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.dictionary__row:has(.dictionary__edit) { height: var(--px-control-h); background: none; }

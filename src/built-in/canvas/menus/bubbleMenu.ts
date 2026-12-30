@@ -402,10 +402,9 @@ export class BubbleMenuController implements ICanvasMenu {
       return;
     }
 
-    // Don't show for blocks that suppress the bubble menu: text in a code block, or a selected formula
+    // It styles text: not for a block taken whole (a picture, a file, a formula), nor in a block that wants none (code)
     const { selection } = editor.state;
-    if (this._registry.shouldSuppressBubbleMenu((selection instanceof NodeSelection ? selection.node : selection.$from.parent).type.name)
-      || this._registry.shouldSuppressBubbleMenu(selection.$from.parent.type.name)) {
+    if (selection instanceof NodeSelection || this._registry.shouldSuppressBubbleMenu(selection.$from.parent.type.name)) {
       this.hide();
       return;
     }

@@ -48,6 +48,8 @@ export interface IImageStoreHost {
   writeBase64(absPath: string, base64: string): Promise<boolean>;
   /** A fingerprint of a file's bytes; null when it may not or cannot be read. */
   fingerprint?(absPath: string): Promise<string | null>;
+  /** A file's size in bytes. */
+  size?(absPath: string): Promise<number | null>;
   /** Copies a file, whatever its size; false when it could not. */
   copy?(from: string, to: string): Promise<boolean>;
 }
@@ -66,6 +68,7 @@ export function electronImageStoreHost(root: () => string | undefined): IImageSt
     writeFile?(p: string, c: string, e: string): Promise<{ error?: unknown } | undefined>;
     hashFile?(p: string): Promise<{ md5?: string; error?: unknown }>;
     mkdir?(p: string): Promise<unknown>;
+    stat?(p: string): Promise<{ size?: number; error?: unknown }>;
     copy?(from: string, to: string): Promise<{ error?: unknown }>;
   } } }).parallxElectron?.fs;
   if (!fs?.exists || !fs.writeFile) return null;
@@ -74,6 +77,7 @@ export function electronImageStoreHost(root: () => string | undefined): IImageSt
     exists: (p) => fs.exists!(p).catch(() => false),
     writeBase64: async (p, b64) => !(await fs.writeFile!(p, b64, 'base64').catch((e) => ({ error: e })))?.error,
     fingerprint: async (p) => { const r = await fs.hashFile?.(p).catch(() => null); return r && !r.error && r.md5 ? r.md5 : null; },
+    size: async (p) => { const r = await fs.stat?.(p).catch(() => null); return r && !r.error ? r.size ?? null : null; },
     copy: async (from, to) => {
       if (!fs.copy || !fs.mkdir) return false;
       await fs.mkdir(to.slice(0, to.lastIndexOf('/')));
@@ -97,20 +101,44 @@ export async function storeImageSrc(src: string, host: IImageStoreHost | null = 
   }
 }
 
-/** Copy a picture file into the workspace, at any size, and return its link; null when it cannot be read. */
-export async function storeImageFile(path: string, host: IImageStoreHost | null = _host): Promise<string | null> {
+/** The path within the workspace of a file that is in it; null for one that is not. */
+export function fileInWorkspace(path: string, root: string): string | null {
+  const norm = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '');
+  const [p, r] = [norm(path), norm(root)];
+  const same = /^[a-zA-Z]:/.test(r) ? p.toLowerCase().startsWith(`${r.toLowerCase()}/`) : p.startsWith(`${r}/`);
+  return same && !p.includes('/../') ? p.slice(r.length + 1) : null;
+}
+
+/** Larger than this, a file from outside the workspace is linked where it is instead of copied. */
+const LARGE = 200e6;
+
+/**
+ * Give a file on disk a link a page can keep. One in the workspace is linked
+ * where it is; one from elsewhere is copied in. `always`: a copy of its own
+ * either way (a picture stays when the original goes). Null when it cannot be read.
+ */
+export async function storeFile(path: string, opts: { always?: boolean } = {}, host: IImageStoreHost | null = _host): Promise<{ src: string; size: number } | null> {
   const root = host?.workspaceRoot()?.replace(/[\\/]+$/, '');
-  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
-  if (!host?.fingerprint || !host.copy || !root || !ext) return null;
+  if (!host?.fingerprint || !host.copy || !root) return null;
   try {
+    const size = (await host.size?.(path)) ?? 0;
+    const inside = opts.always ? null : fileInWorkspace(path, root);
+    if (inside !== null) return (await host.exists(path)) ? { src: workspaceMediaSrc(inside), size } : null;
+    if (!opts.always && size > LARGE) return { src: `parallx-media://file/${encodeURIComponent(path)}`, size };
     const print = await host.fingerprint(path);
     if (!print) return null;
-    const rel = `${MEDIA_DIR}/${print}.${ext}`;
+    const name = (path.split(/[\\/]/).pop() ?? '').replace(/[:*?"<>|]+/g, '_');
+    const rel = `${MEDIA_DIR}/${opts.always ? `${print}.${name.split('.').pop()!.toLowerCase()}` : `${print.slice(0, 8)}-${name}`}`;
     if (!(await host.exists(`${root}/${rel}`)) && !(await host.copy(path, `${root}/${rel}`))) return null;
-    return workspaceMediaSrc(rel);
+    return { src: workspaceMediaSrc(rel), size };
   } catch {
     return null;
   }
+}
+
+/** Copy a picture file into the workspace, at any size, and return its link; null when it cannot be read. */
+export async function storeImageFile(path: string, host: IImageStoreHost | null = _host): Promise<string | null> {
+  return /\.[a-z0-9]+$/i.test(path) ? (await storeFile(path, { always: true }, host))?.src ?? null : null;
 }
 
 /**

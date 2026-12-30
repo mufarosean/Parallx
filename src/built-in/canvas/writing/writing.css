@@ -1,0 +1,53 @@
+/* writing.css — help with writing on a page: the line under a mistake, its
+   card, and the gray ending of a word. Tokens only. */
+
+/* Thin and one colour, so a page with a few does not look corrected. */
+.canvas-grammar-mark {
+  text-decoration: underline 1.5px color-mix(in srgb, var(--px-accent) 75%, transparent);
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+  cursor: pointer;
+}
+.canvas-grammar-mark--open { background: var(--px-accent-faint); border-radius: 2px; }
+
+.canvas-grammar-card {
+  position: fixed;
+  z-index: calc(var(--px-canvas-z-menu) + 1);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 220px;
+  max-width: 340px;
+  padding: var(--px-space-3);
+  border: 1px solid var(--px-border);
+  border-radius: var(--px-radius-md);
+  background: var(--px-bg-elevated);
+  box-shadow: var(--px-shadow-md);
+  color: var(--px-text);
+  font-size: var(--px-text-base);
+  line-height: 1.45;
+}
+.canvas-grammar-card__change { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--px-space-2); overflow-wrap: anywhere; }
+.canvas-grammar-card__old { color: var(--px-text-muted); text-decoration: line-through; }
+.canvas-grammar-card__to,
+.canvas-grammar-card__or { color: var(--px-text-muted); }
+.canvas-grammar-card__new { font-weight: 600; }
+.canvas-grammar-card__why { margin-top: var(--px-space-1); color: var(--px-text-secondary); font-size: var(--px-text-sm); }
+
+.canvas-grammar-card__foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--px-space-3); }
+.canvas-grammar-card__word { border-radius: var(--px-radius-sm); color: var(--px-text-secondary); cursor: pointer; }
+.canvas-grammar-card__word:hover { color: var(--px-text); }
+.canvas-grammar-card__foot .canvas-grammar-card__word { display: grid; place-items: center; font-size: var(--px-text-sm); }
+
+/* Once in a while: it shows when the card is pointed at or the keys are in it. */
+.canvas-grammar-card__more { opacity: 0; }
+.canvas-grammar-card:hover .canvas-grammar-card__more,
+.canvas-grammar-card:focus-within .canvas-grammar-card__more,
+[data-input-modality="touch"] .canvas-grammar-card__more { opacity: 1; }
+
+/* The ending of a word, not yet on the page. */
+.canvas-ending { color: var(--px-text-faint); pointer-events: none; user-select: none; }
+
+@media print {
+  .canvas-grammar-mark { text-decoration: none; }
+  .canvas-ending { display: none; }
+}

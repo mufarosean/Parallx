@@ -4,6 +4,8 @@
 // element or a file card with download affordance.
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { createBlock, declareControl } from '../../../ui/kit.js';
+import { runKitCommand } from '../../../ui/kitCommands.js';
 import { svgIcon } from '../config/blockRegistry.js';
 
 function toUrl(input: string): URL | null {
@@ -24,6 +26,7 @@ function isDirectVideoFile(url: URL): boolean {
 }
 
 function resolveVideoEmbedSource(rawSrc: string): { mode: 'file' | 'iframe'; src: string } | null {
+  if (/^(parallx-media:\/\/|data:video\/)/.test(rawSrc)) return { mode: 'file', src: rawSrc }; // kept with the page
   const url = toUrl(rawSrc);
   if (!url) return null;
 
@@ -346,49 +349,22 @@ export const FileAttachment = Node.create({
       dom.setAttribute('data-type', 'fileAttachment');
       dom.contentEditable = 'false';
       dom.draggable = false;
+      let open: readonly unknown[] | null = null;
+      dom.addEventListener('click', () => { if (open) runKitCommand('canvas.openAttachment', ...open); });
 
       const render = (attrs: any) => {
-        dom.innerHTML = '';
-
-        // File icon
-        const iconEl = document.createElement('span');
-        iconEl.classList.add('canvas-file-icon');
-        iconEl.innerHTML = svgIcon('file-attachment');
-        const svg = iconEl.querySelector('svg');
-        if (svg) {
-          svg.setAttribute('width', '32');
-          svg.setAttribute('height', '32');
-        }
-        dom.appendChild(iconEl);
-
-        // File info
-        const info = document.createElement('div');
-        info.classList.add('canvas-file-info');
-
-        const name = document.createElement('div');
-        name.classList.add('canvas-file-name');
-        name.textContent = attrs.filename || 'Untitled file';
-        info.appendChild(name);
-
-        if (attrs.size) {
-          const size = document.createElement('div');
-          size.classList.add('canvas-file-size');
-          size.textContent = attrs.size;
-          info.appendChild(size);
-        }
-
-        dom.appendChild(info);
-
-        // Click to open/download
-        // Only what an attachment can be: a web link or an uploaded file
-        // (data: URL). Any other scheme (javascript:, file:, …) is not opened.
-        if (attrs.src && /^(https?:|data:)/i.test(String(attrs.src).trim())) {
-          dom.style.cursor = 'pointer';
-          dom.onclick = () => window.open(String(attrs.src).trim(), '_blank', 'noopener,noreferrer');
-        }
+        dom.replaceChildren();
+        dom.title = attrs.src ? 'Open' : '';
+        const mark = createBlock(dom, 'span', { className: 'canvas-file-icon' });
+        mark.innerHTML = svgIcon('file-attachment');
+        createBlock(dom, 'span', { className: 'canvas-file-name', text: attrs.filename || 'Untitled file' });
+        if (attrs.size) createBlock(dom, 'span', { className: 'canvas-file-size', text: attrs.size });
+        open = attrs.src ? [{ src: String(attrs.src), filename: attrs.filename }] : null;
+        dom.setAttribute('aria-label', `Open ${attrs.filename || 'file'}`);
       };
 
       render(node.attrs);
+      declareControl(dom, { id: 'canvas.file', label: 'Open File', command: 'canvas.openAttachment' });
 
       dom.addEventListener('dragstart', (event) => {
         event.preventDefault();

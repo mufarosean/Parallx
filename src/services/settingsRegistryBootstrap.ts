@@ -19,6 +19,7 @@ import { SettingsRegistryService, setGlobalSettingsRegistry } from './settingsRe
 import { createSecretStorageService } from './secretStorageService.js';
 import { registerManifestConfiguration } from './manifestSettings.js';
 import { registerWorkClockSetting } from './workClock.js';
+import { registerWritingSettings } from './writing/writingSettings.js';
 import { ToolState } from '../tools/toolRegistry.js';
 import type { ServiceCollection } from './serviceCollection.js';
 import {
@@ -60,6 +61,8 @@ export function bootstrapSettingsRegistry(services: ServiceCollection): IDisposa
 
   // The idle time of the clock that counts time worked: one setting, whatever tools are on.
   registerWorkClockSetting(registry);
+  // Grammar and word completion: on or off, whichever page is written on.
+  registerWritingSettings(registry);
 
   services.registerInstance(ISettingsRegistryService, registry);
   setGlobalSettingsRegistry(registry);

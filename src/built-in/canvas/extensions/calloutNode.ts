@@ -4,6 +4,7 @@
 // Rendered as <div data-type="callout"> with a non-editable icon and editable content area.
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { declareControl } from '../../../ui/kit.js';
 import { resolvePageIcon, svgIcon } from '../config/blockRegistry.js';
 
 // ─── Options ────────────────────────────────────────────────────────────────
@@ -29,6 +30,10 @@ declare module '@tiptap/core' {
     };
   }
 }
+
+/** What a callout says before it is read, by its icon: its color comes with it. */
+const KINDS: Record<string, string> = { warning: 'careful', alert: 'careful', 'triangle-alert': 'careful', 'octagon-alert': 'wrong', 'x-circle': 'wrong', 'circle-x': 'wrong', ban: 'wrong', bug: 'wrong', check: 'good', 'circle-check': 'good', info: 'know', note: 'know', help: 'know', question: 'know' };
+export const calloutKind = (icon: string): string => KINDS[icon] ?? '';
 
 export const Callout = Node.create<CalloutOptions>({
   name: 'callout',
@@ -84,10 +89,9 @@ export const Callout = Node.create<CalloutOptions>({
 
       const iconSpan = document.createElement('span');
 
-      iconSpan.title = 'Change icon';
       iconSpan.classList.add('canvas-callout-emoji');
       iconSpan.contentEditable = 'false';
-      iconSpan.title = 'Change icon';
+      iconSpan.title = 'Change Icon';
 
       // Redraw only when the icon changes: redrawing on every update fed a
       // loop (the new SVG is a DOM mutation, which re-rendered the node),
@@ -99,6 +103,7 @@ export const Callout = Node.create<CalloutOptions>({
         renderedEmoji = emoji;
         const iconId = resolvePageIcon(emoji);
         iconSpan.innerHTML = svgIcon(iconId);
+        dom.dataset.kind = calloutKind(iconId);
         const svg = iconSpan.querySelector('svg');
         if (svg) { svg.setAttribute('width', '20'); svg.setAttribute('height', '20'); }
       };
@@ -124,6 +129,7 @@ export const Callout = Node.create<CalloutOptions>({
 
       renderIcon(node.attrs.emoji);
       dom.appendChild(iconSpan);
+      declareControl(iconSpan, { id: 'canvas.callout.icon', label: 'Change Icon' });
 
       iconSpan.addEventListener('mousedown', (event) => {
         event.preventDefault();

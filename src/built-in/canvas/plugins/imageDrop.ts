@@ -1,4 +1,4 @@
-// imageDrop.ts — a picture dropped on a page becomes an image block
+// imageDrop.ts — a picture, a video, a sound or any file dropped on a page becomes its block
 //
 // From a tool that shows pictures or the file tree (text/uri-list with
 // file: links, or a path as text), or from the desktop (files). It lands
@@ -11,8 +11,9 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { createBlock } from '../../../ui/block.js';
 import { getActiveCanvasDragSession } from '../config/blockStateRegistry/blockStateRegistry.js';
-import { storeImageFile, storeImageSrc } from '../imageStore.js';
-import { fileUrlToPath, hasImageExtension } from '../menus/imagePathResolver.js';
+import { blockFor, blockOfFile, extensionOf, sizeText } from '../attachments.js';
+import { storeImageSrc, storeWorkspaceFile } from '../imageStore.js';
+import { fileUrlToPath } from '../menus/imagePathResolver.js';
 import { trackInsertTarget } from '../menus/insertTarget.js';
 
 /** The files a drag names: its file: links, else the one path it carries as text. */
@@ -50,7 +51,7 @@ export function imageBoundary(view: EditorView, x: number, y: number): { pos: nu
 function mayCarryPicture(dt: DataTransfer | null): boolean {
   if (!dt || getActiveCanvasDragSession()) return false;
   const types = Array.from(dt.types);
-  if (types.includes('Files')) return Array.from(dt.items).some((i) => i.kind === 'file' && (!i.type || i.type.startsWith('image/')));
+  if (types.includes('Files')) return Array.from(dt.items).some((i) => i.kind === 'file');
   return types.includes('text/uri-list') && !types.includes('text/html');
 }
 
@@ -60,6 +61,20 @@ const read = (file: File): Promise<string> => new Promise((done) => {
   reader.onerror = () => done('');
   reader.readAsDataURL(file);
 });
+
+/** A file from the desktop: read where it lies when the app may, else from the bytes it was dropped with. */
+async function blockOfDesktopFile(file: File): Promise<{ type: string; attrs: Record<string, unknown> } | null> {
+  const path = (window as { parallxElectron?: { getPathForFile?(f: File): string } }).parallxElectron?.getPathForFile?.(file);
+  const block = path ? await blockOfFile(path) : null;
+  if (block) return block;
+  const data = await read(file);
+  if (!data) return null;
+  const type = file.type.startsWith('image/') ? 'image' : blockFor(file.name);
+  if (type === 'image') return { type, attrs: { src: await storeImageSrc(data) } };
+  const src = await storeWorkspaceFile(file.name, data.slice(data.indexOf(',') + 1));
+  if (!src) return null;
+  return { type, attrs: type === 'fileAttachment' ? { src, filename: file.name, size: sizeText(file.size) } : { src, title: file.name } };
+}
 
 const nameOf = (path: string): string => path.split(/[\\/]/).pop() || path;
 
@@ -96,24 +111,24 @@ export function imageDropPlugin(editor: Editor, say?: (message: string) => void)
       handleDrop(view, event, _slice, moved) {
         const dt = event.dataTransfer;
         if (moved || !dt || !view.editable) return false;
-        const files = Array.from(dt.files).filter((f) => f.type.startsWith('image/') || hasImageExtension(f.name));
+        const files = Array.from(dt.files).filter((f) => f.size > 0 || f.type);
         // Files from the desktop also come as links; the files are the ones that can always be read.
-        const paths = files.length ? [] : draggedPaths(dt.getData('text/uri-list'), dt.getData('text/plain')).filter(hasImageExtension);
+        const paths = files.length ? [] : draggedPaths(dt.getData('text/uri-list'), dt.getData('text/plain')).filter((p) => extensionOf(p));
         if (!files.length && !paths.length) return false;
         event.preventDefault();
         const pos = imageBoundary(view, event.clientX, event.clientY)?.pos ?? view.state.selection.$to.after(1);
         const target = trackInsertTarget(editor, { from: pos, to: pos });
         void (async () => {
           const stored = await Promise.all([
-            ...paths.map(async (p) => ({ name: nameOf(p), src: await storeImageFile(p) })),
-            ...files.map(async (f) => { const data = await read(f); return { name: f.name, src: data ? await storeImageSrc(data) : null }; }),
+            ...paths.map(async (p) => ({ name: nameOf(p), block: await blockOfFile(p) })),
+            ...files.map(async (f) => ({ name: f.name, block: await blockOfDesktopFile(f) })),
           ]);
           if (editor.isDestroyed) return;
-          const images = stored.filter((s) => s.src).map((s) => ({ type: 'image', attrs: { src: s.src } }));
-          const missed = stored.filter((s) => !s.src).map((s) => s.name);
-          if (images.length) target.insertAll(images);
+          const blocks = stored.flatMap((s) => (s.block ? [s.block] : []));
+          const missed = stored.filter((s) => !s.block).map((s) => s.name);
+          if (blocks.length) target.insertAll(blocks);
           if (missed.length) say?.(`${missed.join(', ')} could not be read, so ${missed.length === 1 ? 'it is' : 'they are'} not on the page.`);
-        })().catch((err) => { console.error('[imageDrop] insert failed:', err); say?.('The picture could not be added to the page.'); })
+        })().catch((err) => { console.error('[imageDrop] insert failed:', err); say?.('The file could not be added to the page.'); })
           .finally(() => target.dispose());
         return true;
       },

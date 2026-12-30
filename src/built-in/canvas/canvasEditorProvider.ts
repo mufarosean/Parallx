@@ -33,7 +33,7 @@ import { parsePageLink } from './pageLinks.js';
 import type { IEditorInput } from '../../editor/editorInput.js';
 import type { ICanvasDataService } from './canvasTypes.js';
 import { diffTopLevel, classifySpan, type ISpanClassification } from './canvasDocDiff.js';
-import { applyExternalDoc } from './externalDocApply.js';
+import { applyExternalDoc } from './externalDocApply.js'; import { revealBlocks, type IReveal } from './externalReveal.js';
 import { setAiEditMarks, getAiEditSpan, type IAiEditMark } from './plugins/aiEditMarks.js';
 import { createButton } from '../../ui/kit.js';
 import { Editor, getSchema } from '@tiptap/core';
@@ -367,6 +367,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
   private _disposed = false;
   private _initComplete = false;
   private _suppressUpdate = false;
+  private _reveal: IReveal | null = null; // what the AI wrote, being shown block by block
 
   /**
    * Snapshot of pageBlock pageIds present in the editor doc, kept in sync
@@ -1220,6 +1221,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
           // Blocks and marks this build doesn't know load as placeholders and
           // save back as they were (C1) — instead of an empty page.
           const storedDoc = wrapUnknownContent(decoded.doc, this._editor!.schema);
+          this._reveal?.finish(); // blocks not shown yet are not blocks the user took out
           // A reload while edits still wait to save: keep the blocks the user
           // changed since the doc this editor last matched, take the rest
           // from storage, and save the merge (C16).
@@ -1249,8 +1251,9 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
           if (!surgical) {
             this._editor!.commands.setContent(docForEditor);
           }
-          this._shown = mergedLocalEdits ? asEditorWouldStore(storedDoc, this._editor!.schema) : editorContentForStorage(this._editor!);
-          if (mergedLocalEdits) {
+          const typed = !!this._reveal?.typed; this._reveal = null; // typed while it was shown: not saved yet
+          this._shown = mergedLocalEdits || typed ? asEditorWouldStore(storedDoc, this._editor!.schema) : editorContentForStorage(this._editor!);
+          if (mergedLocalEdits || typed) {
             this._dataService.scheduleContentSave(this._pageId, editorContentForStorage(this._editor!), this._shown);
           }
           if (decoded.recovered) {
@@ -1431,26 +1434,14 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
         // elsewhere stays put.
         const first = view.state.tr.replaceWith(from, to, items[0].node);
         first.setMeta('addToHistory', false).setMeta('canvasExternalApply', true);
-        let insertPos = from + items[0].node.nodeSize;
+        const insertPos = from + items[0].node.nodeSize;
         if (marks) setAiEditMarks(first, { add: markOf(items[0]), span: { from, to: insertPos } });
         view.dispatch(first);
         const per = Math.max(18, Math.min(80, Math.floor(1900 / Math.max(1, items.length))));
-        for (let i = 1; i < items.length; i++) {
-          await new Promise((r) => setTimeout(r, per));
-          if (this._disposed || !isCurrent()) return false;
-          const it = items[i];
-          const tr = view.state.tr.insert(insertPos, it.node);
-          tr.setMeta('addToHistory', false).setMeta('canvasExternalApply', true);
-          if (marks) setAiEditMarks(tr, { add: markOf(it), span: { from, to: insertPos + it.node.nodeSize } });
-          view.dispatch(tr);
-          insertPos += it.node.nodeSize;
-          // Keep the growing edit in view without disturbing the user's selection.
-          try {
-            const at = view.domAtPos(Math.min(insertPos, view.state.doc.content.size));
-            const el = (at.node.nodeType === 1 ? at.node : at.node.parentElement) as HTMLElement | null;
-            el?.scrollIntoView({ block: 'nearest' });
-          } catch { /* best effort */ }
-        }
+        const rest = items.slice(1);
+        this._reveal = revealBlocks(editor, { from, to: insertPos }, rest.map((it) => it.node), per, (tr, shown, a, b) => { if (marks) setAiEditMarks(tr, { add: shown.flatMap((n) => markOf(rest[n])), span: { from: a, to: b } }); });
+        const whole = await this._reveal.done;
+        if (!whole || this._disposed || !isCurrent()) return false;
         if (marks) this._openAiReview(oldSpan, marks);
         return true;
       } finally {
@@ -1600,7 +1591,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
    *  pane from wiping a populated page. */
   private async _commitNow(): Promise<void> {
     if (!this._pageId) return;
-    commitOpenEditors(this._editor);
+    this._reveal?.finish(); commitOpenEditors(this._editor);
     const finalJson = (this._editor && this._initialContentLoaded)
       ? editorContentForStorage(this._editor)
       : undefined;
@@ -1652,7 +1643,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
     // a populated page), and checkpoints it. _initialContentLoaded gates the
     // doc so a pane that never loaded content hands over nothing to persist.
     if (this._pageId) {
-      commitOpenEditors(this._editor);
+      this._reveal?.finish(); commitOpenEditors(this._editor);
       const finalJson = (this._editor && this._initialContentLoaded)
         ? editorContentForStorage(this._editor)
         : undefined;

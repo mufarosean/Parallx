@@ -7,3 +7,5 @@
 .px-size-edge:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
 .px-size-edge:focus-visible::after { background: var(--px-accent); opacity: 1; }
 .px-size-edge-dragging { user-select: none; }
+.px-size-edge--side { top: var(--px-space-4); bottom: var(--px-space-4); left: auto; right: -4px; width: 8px; height: auto; cursor: ew-resize; }
+.px-size-edge--side::after { left: 2px; top: 50%; width: 4px; height: 40px; margin: -20px 0 0; }

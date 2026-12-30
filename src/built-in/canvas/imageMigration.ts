@@ -2,15 +2,31 @@
 //
 // Since pictures put on a page are stored as workspace files (imageStore.ts),
 // only the pages written before still carry base64 data URLs: in their image
-// blocks and in their covers. "Canvas: Store Pictures as Files" moves them,
+// blocks and in their covers; so do its attached files, videos and sounds. "Canvas: Store Pictures as Files" moves them,
 // page by page through the data service's own rewrite door (the open editor
 // reloads; a page that cannot be read is left alone). The pictures look the
 // same; the pages get smaller. Their version history keeps the old copies.
 
-import { storeImageSrc, parseImageDataUrl } from './imageStore.js';
+import { storeImageSrc, storeWorkspaceFile, parseImageDataUrl } from './imageStore.js';
 import type { IPage } from './canvasTypes.js';
 
 interface INode { type?: string; attrs?: Record<string, unknown>; content?: INode[] }
+
+/** The blocks that hold a file, and what a file without a name is called. */
+const HOLDS: Record<string, string> = { fileAttachment: 'file', video: 'video.mp4', audio: 'sound.mp3' };
+
+/** The files kept inside the page itself (attachments, videos, sounds), each once, with their names. */
+export function dataFiles(doc: unknown): { src: string; name: string }[] {
+  const out = new Map<string, string>();
+  const walk = (n: INode | undefined) => {
+    if (!n || typeof n !== 'object') return;
+    const src = n.type && HOLDS[n.type] ? n.attrs?.src : undefined;
+    if (typeof src === 'string' && /^data:[^,]*;base64,/.test(src)) out.set(src, String(n.attrs?.filename || n.attrs?.title || HOLDS[n.type!]));
+    n.content?.forEach(walk);
+  };
+  walk(doc as INode);
+  return [...out].map(([src, name]) => ({ src, name }));
+}
 
 /** Every image block's data-URL src the store keeps, each once. */
 export function dataImageSrcs(doc: unknown): string[] {
@@ -30,7 +46,7 @@ export function replaceImageSrcs(doc: unknown, map: ReadonlyMap<string, string>)
   let n = 0;
   const walk = (node: INode | undefined) => {
     if (!node || typeof node !== 'object') return;
-    const src = node.type === 'image' ? node.attrs?.src : undefined;
+    const src = node.type === 'image' || HOLDS[node.type ?? ''] ? node.attrs?.src : undefined;
     const to = typeof src === 'string' ? map.get(src) : undefined;
     if (to && to !== src) { node.attrs = { ...node.attrs, src: to }; n++; }
     node.content?.forEach(walk);
@@ -65,6 +81,10 @@ export async function storePicturesAsFiles(ds: IImageMigrationSource, store: (sr
     for (const src of dataImageSrcs(ds.decode(page.content))) {
       const to = await store(src);
       if (to !== src) map.set(src, to);
+    }
+    for (const { src, name } of dataFiles(ds.decode(page.content))) {
+      const to = await storeWorkspaceFile(name, src.slice(src.indexOf(',') + 1));
+      if (to) map.set(src, to);
     }
     if (map.size) {
       let swapped = 0;

@@ -19,6 +19,8 @@ export interface IKitSizeEdgeOptions extends IKitControlDeclaration {
   /** The least and the most it can be set to (px). */
   readonly min: number;
   readonly max: number;
+  /** The right edge, for something whose width is set: Left and Right step it. */
+  readonly side?: boolean;
   /** One arrow key's step (px). Default 16. */
   readonly step?: number;
   /** The height now (px): where a drag or a step starts from. */
@@ -43,9 +45,9 @@ export interface IKitSizeEdge extends IDisposable {
 
 export function createSizeEdge(container: HTMLElement | null | undefined, options: IKitSizeEdgeOptions): IKitSizeEdge {
   const el = document.createElement('div');
-  el.className = 'px-size-edge';
+  el.className = `px-size-edge${options.side ? ' px-size-edge--side' : ''}`;
   el.setAttribute('role', 'separator');
-  el.setAttribute('aria-orientation', 'horizontal');
+  el.setAttribute('aria-orientation', options.side ? 'vertical' : 'horizontal');
   el.setAttribute('aria-label', options.label);
   el.setAttribute('aria-valuemin', String(options.min));
   el.setAttribute('aria-valuemax', String(options.max));
@@ -61,7 +63,7 @@ export function createSizeEdge(container: HTMLElement | null | undefined, option
   const onFocus = (): void => refresh();
   const onKey = (e: KeyboardEvent): void => {
     const now = options.value();
-    const next = e.key === 'ArrowDown' ? now + step : e.key === 'ArrowUp' ? now - step : e.key === 'Home' ? options.min : e.key === 'End' ? options.max : null;
+    const next = e.key === (options.side ? 'ArrowRight' : 'ArrowDown') ? now + step : e.key === (options.side ? 'ArrowLeft' : 'ArrowUp') ? now - step : e.key === 'Home' ? options.min : e.key === 'End' ? options.max : null;
     if (next === null) return;
     e.preventDefault(); e.stopPropagation();
     if (!enabled()) return;
@@ -78,11 +80,12 @@ export function createSizeEdge(container: HTMLElement | null | undefined, option
     if (!enabled()) return;
     e.preventDefault(); e.stopPropagation();
     const surface = options.surface ?? el.parentElement;
-    const startY = e.clientY, start = options.value();
+    const along = (ev: MouseEvent): number => (options.side ? ev.clientX : ev.clientY);
+    const from = along(e), start = options.value();
     // Where the last move left it: a finger's lift does not always say where it was.
     let last: number | null = null;
     surface?.classList.add('px-size-edge-dragging');
-    const onMove = (ev: MouseEvent): void => { last = clamp(start + (ev.clientY - startY)); options.onPreview?.(last); };
+    const onMove = (ev: MouseEvent): void => { last = clamp(start + (along(ev) - from)); options.onPreview?.(last); };
     const onUp = (): void => {
       document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp);
       surface?.classList.remove('px-size-edge-dragging');

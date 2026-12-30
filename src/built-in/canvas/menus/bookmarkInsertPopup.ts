@@ -68,19 +68,11 @@ export function showBookmarkInsertPopup(
       return;
     }
 
-    const hostname = (() => {
-      try {
-        return new URL(url).hostname;
-      } catch {
-        return '';
-      }
-    })();
-
     target.insert({
       type: 'bookmark',
       attrs: {
         url,
-        title: hostname || url,
+        title: null, // the block finds its name
         description: '',
         favicon: '',
         image: '',

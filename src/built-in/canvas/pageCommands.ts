@@ -1,6 +1,8 @@
 // pageCommands.ts — the commands of one page its bar and its menus run:
 // Favorite, and Move To….
 
+import { actOnBlock } from './extensions/shownBlocks.js';
+import { openAttachment, type IAttachment, type IAttachmentHost } from './attachments.js';
 import { toggleWordCount } from './header/wordCount.js';
 import type { CanvasDataService } from './canvasDataService.js';
 import { pageMoveTargets } from './pageMoveTargets.js';
@@ -16,7 +18,7 @@ interface IPageCommandsApi {
 }
 
 /** `pages` is asked each time: the data service comes and goes with the workspace. */
-export function registerPageCommands(api: IPageCommandsApi, pages: () => CanvasDataService | null, isDatabase: (id: string) => boolean): IDisposable[] {
+export function registerPageCommands(api: IPageCommandsApi, pages: () => CanvasDataService | null, isDatabase: (id: string) => boolean, host: IAttachmentHost): IDisposable[] {
   return [
     // Fold or unfold a page's corner (the button in its bar).
     api.commands.registerCommand('canvas.toggleFavorite', async (...args) => {
@@ -25,6 +27,11 @@ export function registerPageCommands(api: IPageCommandsApi, pages: () => CanvasD
 
     // How long a page is (the number in its bar).
     api.commands.registerCommand('canvas.wordCount', async (...args) => { if (typeof args[0] === 'string') toggleWordCount(args[0]); }),
+
+    // The controls of a block, pressed in it (extensions/shownBlocks.ts).
+    api.commands.registerCommand('canvas.code.copy', (...args) => actOnBlock(args[0], 'copy')),
+    api.commands.registerCommand('canvas.code.language', (...args) => actOnBlock(args[0], 'language')),
+    api.commands.registerCommand('canvas.openAttachment', (...args) => openAttachment(args[0] as IAttachment, host)),
 
     // Pick a new parent (or the top level) for a page: the page's menu and the sidebar's.
     api.commands.registerCommand('canvas.movePageTo', async (...args) => {

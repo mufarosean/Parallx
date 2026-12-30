@@ -26,6 +26,7 @@ import { uniqueIdRepairPlugin } from '../plugins/uniqueIdRepair.js';
 import { imageDropPlugin } from '../plugins/imageDrop.js';
 import { textPlacePlugin } from '../plugins/textPlacePlugin.js';
 import { linkedPageCardGuardPlugin } from '../plugins/linkedPageCardGuard.js';
+import { WritingHelp } from '../writing/writingHelp.js';
 import {
   getNodePlaceholder,
   getBlockExtensions,
@@ -462,5 +463,7 @@ export function createEditorExtensions(lowlight: any, context?: EditorExtensionC
     // Registry-fed: blockRegistry.BLOCK_BG_TYPES is the single source for
     // which types carry the backgroundColor attribute.
     BlockBackgroundColor.configure({ types: [...BLOCK_BG_TYPES] }),
+    // Grammar marks and word endings (writing/): decorations, never the page.
+    WritingHelp.configure({ dataService: context?.dataService, pageId: context?.pageId, say: context?.say }),
   ];
 }

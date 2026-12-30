@@ -20,6 +20,8 @@
 
 import { Disposable, toDisposable } from '../platform/lifecycle.js';
 import { ContextMenu, type IContextMenuItem } from '../ui/contextMenu.js';
+import { runKitCommand, showUndoToast } from '../ui/kit.js';
+import { spellingWords } from '../services/writing/spellingWords.js';
 
 // ── Platform detection ──────────────────────────────────────────────────────
 
@@ -136,14 +138,31 @@ async function replaceMisspelling(suggestion: string): Promise<boolean> {
   }
 }
 
-async function addWordToDictionary(word: string): Promise<boolean> {
-  try {
-    const api = (window as any).parallxElectron?.editableMenu;
-    if (!api?.addToDictionary) return false;
-    return await api.addToDictionary(word);
-  } catch {
-    return false;
+/** Save a word, and say so with a way back: it is easy to press by accident. */
+async function addWordToDictionary(word: string): Promise<void> {
+  if (await spellingWords.add(word)) showUndoToast({ message: `“${word}” added to the dictionary`, undo: async () => { await spellingWords.remove(word); } });
+}
+
+async function removeWordFromDictionary(word: string): Promise<void> {
+  if (await spellingWords.remove(word)) showUndoToast({ message: `“${word}” removed from the dictionary`, undo: async () => { await spellingWords.add(word); } });
+}
+
+/** The word under the pointer, or at a field's caret (a right press puts it there); '' when there is none. */
+export function wordAt(target: HTMLElement, x: number, y: number): string {
+  let text = '';
+  let at = 0;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+    text = target.value;
+    at = target.selectionStart ?? 0;
+  } else {
+    const range = document.caretRangeFromPoint?.(x, y);
+    if (!range || range.startContainer.nodeType !== Node.TEXT_NODE || !target.contains(range.startContainer)) return '';
+    text = range.startContainer.textContent ?? '';
+    at = range.startOffset;
   }
+  const before = /[\p{L}\p{M}'’-]*$/u.exec(text.slice(0, at))?.[0] ?? '';
+  const after = /^[\p{L}\p{M}'’-]*/u.exec(text.slice(at))?.[0] ?? '';
+  return (before + after).replace(/^['’-]+|['’-]+$/g, '');
 }
 
 // ── Command execution ───────────────────────────────────────────────────────
@@ -277,6 +296,7 @@ export class EditableContextMenu extends Disposable {
 
       const editable = findEditableAncestor(target);
       if (!editable) return;
+      void spellingWords.load(); // read by the time the menu asks whether the word is saved
 
       this._pendingContextTarget = {
         target: editable,
@@ -461,6 +481,13 @@ export class EditableContextMenu extends Disposable {
       });
     }
 
+    // A saved word can be taken back where it stands; the whole list is one press away.
+    const word = menuState.misspelledWord || (target.spellcheck ? wordAt(target, x, y) : '');
+    if (word) {
+      if (spellingWords.has(word)) spellcheckItems.push({ id: 'remove-from-dictionary', label: 'Remove from Dictionary', group: '0_spellcheck' });
+      spellcheckItems.push({ id: 'dictionary', label: 'Dictionary…', group: '0_spellcheck' });
+    }
+
     const items: IContextMenuItem[] = [
       ...spellcheckItems,
       { id: 'undo',        label: 'Undo',                keybinding: `${mod}+Z`,        group: '1_history',   disabled: !menuState.editFlags.canUndo },
@@ -493,6 +520,8 @@ export class EditableContextMenu extends Disposable {
 
       switch (item.id) {
         case 'add-to-dictionary': void addWordToDictionary(menuState.misspelledWord); break;
+        case 'remove-from-dictionary': void removeWordFromDictionary(word); break;
+        case 'dictionary': runKitCommand('settings.open', 'dictionary'); break;
         case 'undo': execUndo(); break;
         case 'redo': execRedo(); break;
         case 'cut': execCut(); break;

@@ -95,8 +95,8 @@ declare global {
           misspelledWord: string;
         }) => void) => void;
         replaceMisspelling: (suggestion: string) => Promise<boolean>;
-        addToDictionary: (word?: string) => Promise<boolean>;
       };
+      spelling?: { listWords(): Promise<string[]>; addWord(word: string): Promise<boolean>; removeWord(word: string): Promise<boolean> };
       prepareWorkspaceSwitch?: () => Promise<void>;
     };
   }

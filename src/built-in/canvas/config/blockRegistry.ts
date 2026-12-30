@@ -16,10 +16,10 @@
 // Tiptap packages (non-StarterKit blocks)
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
-import Image from '@tiptap/extension-image';
+import { Picture } from '../extensions/pictureNode.js';
 import { Details, DetailsSummary, DetailsContent } from '@tiptap/extension-details';
 import { TableKit } from '@tiptap/extension-table';
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { CodeBlock } from '../extensions/codeBlockNode.js';
 // Custom extensions
 import { Callout } from '../extensions/calloutNode.js';
 import { Column, ColumnList } from '../extensions/columnNodes.js';
@@ -448,7 +448,8 @@ const definitions: BlockDefinition[] = [
     slashMenu: { description: 'Code with syntax highlighting', order: 21, category: 'rich', aliases: ['codeblock', 'snippet', 'pre', '```'] },
     turnInto: { order: 11 },
     defaultContent: { type: 'codeBlock' },
-    extension: (ctx) => CodeBlockLowlight.configure({
+    extension: (ctx) => CodeBlock.configure({
+      enableTabIndentation: true, tabSize: 2,
       lowlight: ctx.lowlight,
       defaultLanguage: 'plaintext',
       HTMLAttributes: { class: 'canvas-code-block' },
@@ -466,7 +467,7 @@ const definitions: BlockDefinition[] = [
     turnInto: undefined,
     defaultContent: undefined,
     insertAction: (_editor, range, context) => context.showImageInsertPopup(_editor, range),
-    extension: () => Image.configure({ inline: false, allowBase64: true }),
+    extension: () => Picture.configure({ inline: false, allowBase64: true }),
   },
   {
     id: 'details',
@@ -753,7 +754,7 @@ const definitions: BlockDefinition[] = [
     turnInto: undefined,
     defaultContent: undefined,
     insertAction: (_editor, range, context) => context.showBookmarkInsertPopup(_editor, range),
-    extension: () => Bookmark,
+    extension: (ctx) => Bookmark.configure({ live: ctx.live }),
   },
   {
     id: 'conceptMap',

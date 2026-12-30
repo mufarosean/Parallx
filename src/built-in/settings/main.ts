@@ -13,6 +13,7 @@ import { KeyboardShortcutsPanel } from './keyboardShortcutsPanel.js';
 import { IPythonEnvService } from '../../services/pythonEnvService.js';
 import { createPythonSettingsPanel } from './pythonSettingsPanel.js';
 import { createDocumentReaderPanel, registerDocumentReaderCommands } from './documentReaderPanel.js';
+import { createDictionaryPanel } from './dictionaryPanel.js';
 import { registerSettingsQuickOpen, revealSettingRow } from './settingsQuickOpen.js';
 // ─── Local API type ──────────────────────────────────────────────────────────
 
@@ -250,6 +251,10 @@ export function activate(api: ParallxApi, context: ToolContext): void {
       settingsPanelRegistry.register(createPythonSettingsPanel(pythonService)),
     );
   }
+
+  // The words a person saved, and the grammar rules they turned off. Nothing
+  // is read until the page is shown.
+  context.subscriptions.push(settingsPanelRegistry.register(createDictionaryPanel()));
 
   // ── Document Reader panel inside the Settings hub ──────────────
   // The reader as a thing on this computer: whether it is set up, what it

@@ -29,6 +29,7 @@ const { extractText, extractEpubReadingData, extractDocxReadingData, extractSpre
 const doclingBridge = require('./doclingBridge.cjs');
 const { setupMcpBridge, killAllMcpProcesses } = require('./mcpBridge.cjs');
 const { setupStorageHandlers } = require('./storageHandlers.cjs');
+const { setupSpelling, configureSpellCheckerForWindow, buildEditableMenuState } = require('./spelling.cjs');
 // The sealed-workspace flag (core); every bridge that reaches the network asks it.
 const { setupWorkspaceSeal, isSealed: isWorkspaceSealed } = require('./workspaceSeal.cjs');
 // Bridges for one optional tool each (Web Research, Planner, Worksheets,
@@ -151,7 +152,6 @@ let rendererServerPort = null;
 /** @type {Set<import('net').Socket>} Track open sockets so we can force-destroy them at quit */
 const _rendererSockets = new Set();
 let isAppQuitting = false;
-let lastEditableContextMenu = null;
 
 registerTeardown('renderer-server', 'appQuit', () => {
   if (rendererServer) {
@@ -319,6 +319,7 @@ function contentTypeFor(filePath) {
     case '.eot': return 'application/vnd.ms-fontobject';
     case '.pfb': return 'application/x-font-type1';
     case '.map': return 'application/json; charset=utf-8';
+    case '.wasm': return 'application/wasm';
     default: return 'application/octet-stream';
   }
 }
@@ -503,114 +504,6 @@ function boundsOnScreen(bounds) {
   });
 }
 
-function normalizeLocaleTag(locale) {
-  return typeof locale === 'string'
-    ? locale.trim().replace(/_/g, '-').toLowerCase()
-    : '';
-}
-
-function selectSpellCheckerLanguages(availableLanguages, preferredLanguages) {
-  const available = Array.isArray(availableLanguages) ? availableLanguages : [];
-  const preferred = Array.isArray(preferredLanguages) ? preferredLanguages : [];
-  const availableByNormalized = new Map(
-    available.map((language) => [normalizeLocaleTag(language), language]),
-  );
-  const selected = [];
-
-  for (const locale of preferred) {
-    const normalized = normalizeLocaleTag(locale);
-    if (!normalized) {
-      continue;
-    }
-
-    const exactMatch = availableByNormalized.get(normalized);
-    if (exactMatch && !selected.includes(exactMatch)) {
-      selected.push(exactMatch);
-      continue;
-    }
-
-    const baseLanguage = normalized.split('-')[0];
-    if (!baseLanguage) {
-      continue;
-    }
-
-    const baseMatch = available.find((language) => {
-      const candidate = normalizeLocaleTag(language);
-      return candidate === baseLanguage || candidate.startsWith(`${baseLanguage}-`);
-    });
-
-    if (baseMatch && !selected.includes(baseMatch)) {
-      selected.push(baseMatch);
-    }
-  }
-
-  if (selected.length === 0) {
-    const fallback = availableByNormalized.get('en-us') || available[0];
-    if (fallback) {
-      selected.push(fallback);
-    }
-  }
-
-  return selected;
-}
-
-function configureSpellCheckerForWindow(window) {
-  const session = window?.webContents?.session;
-  if (!session) {
-    return;
-  }
-
-  session.setSpellCheckerEnabled(true);
-
-  const availableLanguages = Array.isArray(session.availableSpellCheckerLanguages)
-    ? session.availableSpellCheckerLanguages
-    : [];
-  if (availableLanguages.length === 0) {
-    return;
-  }
-
-  const currentLanguages = typeof session.getSpellCheckerLanguages === 'function'
-    ? session.getSpellCheckerLanguages()
-    : [];
-  const preferredSystemLanguages = typeof app.getPreferredSystemLanguages === 'function'
-    ? app.getPreferredSystemLanguages()
-    : [];
-  const locale = typeof app.getLocale === 'function' ? app.getLocale() : '';
-  const selectedLanguages = selectSpellCheckerLanguages(availableLanguages, [
-    ...currentLanguages,
-    ...preferredSystemLanguages,
-    locale,
-    'en-US',
-  ]);
-
-  if (selectedLanguages.length > 0) {
-    session.setSpellCheckerLanguages(selectedLanguages);
-  }
-}
-
-function buildEditableMenuState(params) {
-  const editFlags = params?.editFlags || {};
-  const dictionarySuggestions = Array.isArray(params?.dictionarySuggestions)
-    ? params.dictionarySuggestions.filter((value) => typeof value === 'string' && value.trim().length > 0)
-    : [];
-  const misspelledWord = typeof params?.misspelledWord === 'string' ? params.misspelledWord : '';
-
-  return {
-    x: typeof params?.x === 'number' ? params.x : 0,
-    y: typeof params?.y === 'number' ? params.y : 0,
-    editFlags: {
-      canUndo: !!editFlags.canUndo,
-      canRedo: !!editFlags.canRedo,
-      canCut: !!editFlags.canCut,
-      canCopy: !!editFlags.canCopy,
-      canPaste: !!editFlags.canPaste,
-      canSelectAll: !!editFlags.canSelectAll,
-    },
-    dictionarySuggestions,
-    misspelledWord,
-  };
-}
-
 /**
  * The saved text size (Settings › Appearance), read before the window exists
  * so it opens at that size instead of opening at 100% and jumping once the
@@ -729,15 +622,8 @@ async function createWindow() {
   mainWindow.webContents.on('context-menu', (event, params) => {
     if (params?.isEditable) {
       event.preventDefault();
-      lastEditableContextMenu = {
-        webContentsId: mainWindow.webContents.id,
-        timestamp: Date.now(),
-        params,
-      };
       mainWindow.webContents.send('editableMenu:open', buildEditableMenuState(params));
-      return;
     }
-    lastEditableContextMenu = null;
   });
 
   // Block renderer-initiated window.open() calls. Extensions
@@ -859,15 +745,7 @@ ipcMain.handle('editableMenu:replaceMisspelling', (event, suggestion) => {
   event.sender.replaceMisspelling(suggestion);
   return true;
 });
-ipcMain.handle('editableMenu:addToDictionary', (event, word) => {
-  const value = typeof word === 'string' && word.trim().length > 0
-    ? word.trim()
-    : (typeof lastEditableContextMenu?.params?.misspelledWord === 'string' ? lastEditableContextMenu.params.misspelledWord : '');
-  if (!value) {
-    return false;
-  }
-  return event.sender.session.addWordToSpellCheckerDictionary(value);
-});
+setupSpelling(ipcMain);
 
 // Web pages in browser tabs get Chromium's overlay scrollbars: no gutter, no
 // arrows, a thin bar that fades (Windows 11 style), instead of the classic

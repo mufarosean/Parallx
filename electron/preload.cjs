@@ -352,8 +352,8 @@ contextBridge.exposeInMainWorld('parallxElectron', {
       ipcRenderer.on('editableMenu:open', (_event, payload) => callback(payload));
     },
     replaceMisspelling: (suggestion) => ipcRenderer.invoke('editableMenu:replaceMisspelling', suggestion),
-    addToDictionary: (word) => ipcRenderer.invoke('editableMenu:addToDictionary', word),
   },
+  spelling: require('./spelling.cjs').spellingPreloadApi(ipcRenderer), // the saved words
 
   // ── Sealed workspace (core; electron/workspaceSeal.cjs) ──
   // The renderer pushes the flag; every bridge that reaches the network asks

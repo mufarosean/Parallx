@@ -1216,7 +1216,7 @@ export async function activate(api, _context) {
   _registerTools(api);
   _registerLinkContract(api);
   if (api.commands && typeof api.commands.registerCommand === 'function') {
-    _commandDisposables.push(api.commands.registerCommand('webResearch.fetchReadable', (url) => fetchReadableForExtension(url)));
+    _commandDisposables.push(api.commands.registerCommand('webResearch.fetchReadable', (url) => fetchReadableForExtension(url))); _commandDisposables.push(api.commands.registerCommand('links.readTitle', async (url) => { const r = await fetchReadableForExtension(url); return r && !r.isError && r.title ? String(r.title) : ''; }));
   }
   _registerNewsBriefWidget(api);
   _registerWeatherAndMarketWidgets(api);

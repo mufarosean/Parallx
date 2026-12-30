@@ -4,6 +4,7 @@
 // and renders a clickable TOC list. Updates live as the document changes.
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { declareControl } from '../../../ui/kit.js';
 
 export const TableOfContents = Node.create({
   name: 'tableOfContents',
@@ -39,7 +40,7 @@ export const TableOfContents = Node.create({
         // Title
         const title = document.createElement('div');
         title.classList.add('canvas-toc-title');
-        title.textContent = 'Table of Contents';
+        title.textContent = 'Contents';
         dom.appendChild(title);
 
         // Scan headings from the document
@@ -65,10 +66,8 @@ export const TableOfContents = Node.create({
 
           if (level > 0 && text) {
             const item = document.createElement('div');
-            item.classList.add(
-              'canvas-toc-item',
-              `canvas-toc-level-${level}`,
-            );
+            item.classList.add('canvas-toc-item');
+            item.dataset.level = String(level);
             item.textContent = text;
             item.addEventListener('click', () => {
               // Move selection to the heading first so the editor records intent.
@@ -107,6 +106,7 @@ export const TableOfContents = Node.create({
                 /* best-effort scroll; selection move already happened */
               }
             });
+            declareControl(item, { id: `canvas.toc.${pos}`, label: text });
             list.appendChild(item);
           }
 
@@ -117,9 +117,14 @@ export const TableOfContents = Node.create({
           const empty = document.createElement('div');
           empty.classList.add('canvas-toc-empty');
           empty.textContent =
-            'Add headings to create a table of contents.';
+            'Headings on this page are listed here.';
           list.appendChild(empty);
         }
+
+        // The highest heading on the page starts at the edge, whatever its level.
+        const items = Array.from(list.querySelectorAll<HTMLElement>('.canvas-toc-item'));
+        const top = Math.min(...items.map((i) => Number(i.dataset.level)));
+        for (const i of items) i.classList.add(`canvas-toc-level-${Number(i.dataset.level) - top + 1}`);
 
         dom.appendChild(list);
       };

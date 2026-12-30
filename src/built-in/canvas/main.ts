@@ -11,6 +11,7 @@
 import { isDevMode } from '../../platform/devMode.js';
 
 import './canvas.css';
+import './extensions/plainBlocks.css';
 import './database/database.css';
 import 'katex/dist/katex.min.css';
 import type { ToolContext } from '../../tools/toolModuleLoader.js';
@@ -1301,7 +1302,14 @@ function _registerCommands(api: ParallxApi, context: ToolContext): void {
   );
 
   context.subscriptions.push(...registerPageBundleCommands(api, () => _dataService, () => { const u = api.workspace.workspaceFolders?.[0]?.uri; return u ? URI.parse(u).fsPath : undefined; }), api.commands.registerCommand('canvas.storePicturesAsFiles', async () => { if (!_dataService) return; if (!api.workspace.workspaceFolders?.length) { await api.window.showErrorMessage('Pictures are stored in the workspace folder, and none is open.'); return; } const ds = _dataService; const r = await storePicturesAsFiles({ getPageTree: () => ds.getPageTree(), getArchivedPages: () => ds.getArchivedPages(), getPage: (id) => ds.getPage(id), rewritePageContent: (id, b, o) => ds.rewritePageContent(id, b, o), updatePage: (id, u) => ds.updatePage(id, u), notifyExternalPageMutation: (id, k) => ds.notifyExternalPageMutation(id, k), decode: (c) => decodeCanvasContent(c).doc }); await api.window.showInformationMessage(r.pictures ? `Moved ${r.pictures} ${r.pictures === 1 ? 'picture' : 'pictures'} from ${r.pages} ${r.pages === 1 ? 'page' : 'pages'} into .parallx/media.` : 'No page holds a picture inside it.'); })); // Export With Sub-Pages, Export All Pages; old pictures out of the pages (imageMigration.ts)
-  context.subscriptions.push(...registerPageCommands(api, () => _dataService, (id) => _databaseService?.isDatabase(id) ?? false)); // Favorite, Move To…
+  context.subscriptions.push(...registerPageCommands(api, () => _dataService, (id) => _databaseService?.isDatabase(id) ?? false, {
+    workspaceRoot: () => { const u = api.workspace.workspaceFolders?.[0]?.uri; return u ? URI.parse(u).fsPath : undefined; },
+    reveal: (path) => (globalThis as any).parallxElectron?.shell?.showItemInFolder?.(path),
+    openHere: (path) => (api.editors as any).openFileEditor(URI.file(path).toString(), { pinned: true }),
+    openOutside: (path) => (globalThis as any).parallxElectron?.shell?.openPath?.(path),
+    openLink: (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },
+    say: (message) => { void api.window.showErrorMessage(message); },
+  })); // Favorite, Move To…, a block's own controls
 
   // canvas.pickPageLink — open a quick pick of all pages and return a
   // `parallx://canvas/page/<id>` link for the chosen one. Used by other

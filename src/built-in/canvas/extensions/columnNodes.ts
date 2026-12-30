@@ -348,6 +348,7 @@ export const ColumnList = Node.create({
       // columns — Tab inside a callout used to grab the WHOLE callout instead
       // of the paragraph under the cursor.
       'Tab': ({ editor }) => {
+        if (editor.state.selection.$from.parent.type.spec.code) return false; // in code, Tab is the code's own
         const unit = resolveBlockUnit(editor.state.selection.$from);
         if (!unit) return false;
         if (unit.isListItem) return false; // Tiptap owns list row indentation
@@ -357,6 +358,7 @@ export const ColumnList = Node.create({
       // Shift+Tab — outdent block from its current container.
       // Passes through when inside a list (Tiptap handles list outdent).
       'Shift-Tab': ({ editor }) => {
+        if (editor.state.selection.$from.parent.type.spec.code) return false; // in code, Tab is the code's own
         const unit = resolveBlockUnit(editor.state.selection.$from);
         if (!unit) return false;
         if (unit.isListItem) return false; // Tiptap owns list row outdentation

@@ -1,0 +1,107 @@
+/* plainBlocks.css — the blocks that are not text: picture, code, callout, link, contents, file
+ *
+ * One rule for all of them: at rest a block is only its content. What acts on
+ * it shows while it is pointed at, written in or selected. A frame is drawn only
+ * where the content has no edge of its own (code, a callout). */
+
+/* Pictures: their own size, never wider than the page. */
+.canvas-picture { width: fit-content; max-width: 100%; margin: var(--px-space-3) 0; }
+.canvas-picture__frame { position: relative; }
+.canvas-picture__image { display: block; max-width: 100%; height: auto; border-radius: var(--px-radius-md); cursor: default; }
+.canvas-picture.is-sized .canvas-picture__image { width: 100%; }
+.canvas-picture.ProseMirror-selectednode .canvas-picture__image { box-shadow: var(--px-ring-accent); }
+.canvas-picture__caption {
+  display: none;
+  width: 100%;
+  margin-top: var(--px-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--px-text-muted);
+  font: inherit;
+  font-size: var(--px-text-base);
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+  field-sizing: content;
+}
+.canvas-picture__caption::placeholder { color: var(--px-text-faint); }
+.canvas-picture.has-caption .canvas-picture__caption,
+.canvas-picture.ProseMirror-selectednode .canvas-picture__caption,
+.canvas-picture:focus-within .canvas-picture__caption { display: block; }
+.canvas-picture__caption:focus { color: var(--px-text); }
+
+/* Code: the language and Copy, in the corner. */
+.canvas-tiptap-editor pre.canvas-code-block { position: relative; }
+.canvas-tiptap-editor pre.canvas-code-block > code { display: block; }
+.canvas-code-block__bar {
+  position: absolute;
+  top: var(--px-space-1);
+  right: var(--px-space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--px-space-1);
+  border-radius: var(--px-radius-sm);
+  background: var(--px-bg-inset);
+  font-family: var(--px-font-ui, inherit);
+  opacity: 0;
+  transition: opacity var(--px-dur-fast) var(--px-ease);
+}
+.canvas-code-block:hover > .canvas-code-block__bar,
+.canvas-code-block:focus-within > .canvas-code-block__bar,
+.canvas-code-block.is-written > .canvas-code-block__bar,
+[data-input-modality="touch"] .canvas-code-block__bar { opacity: 1; }
+.canvas-code-block__language { padding: 2px var(--px-space-2); border-radius: var(--px-radius-sm); font-size: var(--px-text-sm); color: var(--px-text-muted); cursor: pointer; }
+.canvas-code-block__language:hover { color: var(--px-text); }
+.canvas-code-block__bar .is-done { color: var(--px-success); }
+
+/* A callout: a tint, and its icon in the color of what it says. */
+.canvas-callout {
+  --callout: var(--px-text-muted);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--px-space-3);
+  margin: var(--px-space-2) 0;
+  padding: var(--px-space-4);
+  border-radius: var(--px-radius-md);
+  background-color: color-mix(in srgb, var(--callout) 9%, transparent);
+}
+.canvas-callout[data-kind="know"] { --callout: var(--px-accent); }
+.canvas-callout[data-kind="good"] { --callout: var(--px-success); }
+.canvas-callout[data-kind="careful"] { --callout: var(--px-warning); }
+.canvas-callout[data-kind="wrong"] { --callout: var(--px-danger); }
+.canvas-callout-emoji { display: flex; flex-shrink: 0; margin-top: 2px; border-radius: var(--px-radius-sm); color: var(--callout); cursor: pointer; user-select: none; }
+
+/* Contents: the headings, nothing around them. */
+.canvas-tiptap-editor .canvas-toc { margin: var(--px-space-3) 0; }
+.canvas-toc-title { margin-bottom: var(--px-space-1); font-size: var(--px-text-sm); color: var(--px-text-faint); }
+.canvas-toc-item { width: fit-content; max-width: 100%; padding: 3px 0; border-radius: var(--px-radius-sm); font-size: var(--px-text-md); color: var(--px-text-muted); cursor: pointer; }
+.canvas-toc-item:hover { color: var(--px-text); }
+.canvas-toc-level-2 { margin-left: var(--px-space-4); }
+.canvas-toc-level-3 { margin-left: calc(2 * var(--px-space-4)); }
+.canvas-toc-empty { font-size: var(--px-text-base); color: var(--px-text-faint); }
+
+/* A link and a file: one line each. */
+.canvas-tiptap-editor .canvas-bookmark,
+.canvas-tiptap-editor .canvas-file-attachment {
+  display: flex;
+  align-items: baseline;
+  gap: var(--px-space-3);
+  margin: var(--px-space-1) calc(-1 * var(--px-space-2));
+  padding: var(--px-space-2);
+  border-radius: var(--px-radius-md);
+  cursor: pointer;
+}
+.canvas-tiptap-editor .canvas-bookmark:hover,
+.canvas-tiptap-editor .canvas-file-attachment:hover { background: var(--px-surface-hover); }
+.canvas-bookmark-title,
+.canvas-file-name { min-width: 0; overflow: hidden; color: var(--px-text); font-size: var(--px-text-md); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-bookmark-url,
+.canvas-file-size { flex-shrink: 0; color: var(--px-text-faint); font-size: var(--px-text-sm); }
+.canvas-tiptap-editor .canvas-bookmark { flex-wrap: wrap; row-gap: 0; }
+.canvas-bookmark-description { flex-basis: 100%; overflow: hidden; color: var(--px-text-muted); font-size: var(--px-text-base); text-overflow: ellipsis; white-space: nowrap; }
+.canvas-bookmark-description:empty,
+.canvas-bookmark-url:empty { display: none; }
+.canvas-tiptap-editor .canvas-file-attachment { align-items: center; }
+.canvas-file-icon { display: flex; flex-shrink: 0; color: var(--px-text-muted); }
+.canvas-file-icon svg { width: 18px; height: 18px; }
