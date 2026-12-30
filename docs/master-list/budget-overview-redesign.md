@@ -194,3 +194,13 @@ Mock-up: https://claude.ai/artifact/SdKsm7ePb2SA1SjMiuC5dj
 - A category given to a merchant is always remembered, whether chosen or accepted; never for a bank's own label ("Withdrawal"). Merchants and Rules still changes or stops one.
 - Why a row is here is the tooltip on its category, as in Transactions. A charge the bank named no amount for says Enter… and opens the transaction.
 - Checked: `budget-review-probe` (16 checks, real app), `budgetReviewView.test`, the places probe, the keyboard audit (0).
+
+## Subscriptions (asked 2026-12-30: "Draw Subscriptions"; drawn the same day, his word owed)
+
+Mock-up: https://claude.ai/artifact/Ujqct5HqUyKsi1DLpTpHUi
+
+- The same table as Plan's Bills: Next, Merchant, How Often, Amount, soonest first, each heading sorts; Per Month as the last row (a yearly one counts a twelfth).
+- One switch: Active, Stopped, Hidden. Less often is not a list of its own: How Often says it.
+- The crossed-out eye says it is not a subscription (Undo, or the eye under Hidden, brings it back).
+- Gone: the total's card with the year and the count, counts on the switch, "Varies", "Up from", "Also charged as", the paragraph at the foot.
+- Owed: whether pressing a merchant opens its transactions.
