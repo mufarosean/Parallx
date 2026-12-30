@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { draggedPaths } from '../../src/built-in/canvas/plugins/imageDrop';
 import { storeImageFile } from '../../src/built-in/canvas/imageStore';
+// @ts-expect-error — JS module with no types
 import { carryItems, fileUrlOf } from '../../ext/media-organizer/drag-items.js';
 
 describe('a dragged picture', () => {
