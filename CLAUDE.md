@@ -167,6 +167,11 @@ for pages and PDFs gets exactly that. So:
   himself. Each part is its own block, and the blocks stack when the page is
   narrow. Before anything is shown: what would he lose without it? Nothing:
   it goes.
+- One control does one job (his rule, 2026-12-30, of a menu for choosing which
+  categories show that also set their budgets: "you build things with twenty
+  different uses in one"). Never fold a second job into a menu, a button or a
+  panel because it is near or saves a click. What he did not ask for is not
+  added while building; if it seems missing, ask him first.
 - Accessibility is part of done, for every person: someone who cannot see
   (a screen reader), who uses only a keyboard, or only a finger or pen.
   Every control is reachable by keyboard, has a name, shows when focused;
