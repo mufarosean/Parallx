@@ -187,3 +187,10 @@ Mock-up: https://claude.ai/artifact/SdKsm7ePb2SA1SjMiuC5dj
 - Pressing the merchant opens the transaction as in Transactions, for the email and the rest.
 - Gone: the list beside a card, Why it is here, the type switch with its explanation, the category dropdown under it, Confirm and Skip, "1 of 5".
 - Owed: whether a category chosen here is remembered for that merchant without asking (today a ticked box says so each time).
+
+### Review, built (his words "Build and remember", 2026-12-30)
+
+- `review-view.js`. The check accepts the guess, a choice settles the row, both with the app's own Undo toast. Undo puts the row back whole and forgets the rule it made.
+- A category given to a merchant is always remembered, whether chosen or accepted; never for a bank's own label ("Withdrawal"). Merchants and Rules still changes or stops one.
+- Why a row is here is the tooltip on its category, as in Transactions. A charge the bank named no amount for says Enter… and opens the transaction.
+- Checked: `budget-review-probe` (16 checks, real app), `budgetReviewView.test`, the places probe, the keyboard audit (0).

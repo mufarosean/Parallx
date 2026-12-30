@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables } from '../../ext/budget/main.js';
 
-const { reviewReason, reviewDefaultVerdict, reviewRuleFor, reviewTypeSource } = __testables;
+const { reviewReason, reviewRuleFor } = __testables;
 
 const zelle = {
   merchant: 'ZELLE TO MARIA LOPEZ', amount_cents: 12000, tx_type: 'transfer', tx_type_source: 'ai', ai_confidence: 'high',
@@ -29,18 +29,6 @@ describe('budget review', () => {
 
   it('a duplicate wins over a cross-check when both are noted', () => {
     expect(reviewReason({ ...zelle, notes: zelle.notes + ' ' + dupe.notes }).tag).toBe('Possible duplicate');
-  });
-
-  it('opens on Duplicate only when flagged; otherwise on the type it has', () => {
-    expect(reviewDefaultVerdict(dupe)).toBe('duplicate');
-    expect(reviewDefaultVerdict(zelle)).toBe('transfer');
-    expect(reviewDefaultVerdict({ ...unsure, tx_type: 'cc_payment' })).toBe('purchase');
-  });
-
-  it('says who typed it', () => {
-    expect(reviewTypeSource(zelle)).toBe('The AI typed it as Transfer.');
-    expect(reviewTypeSource(unsure)).toBe('The AI typed it as Expense, and was not sure.');
-    expect(reviewTypeSource({ ...unsure, tx_type_source: 'subject', ai_confidence: 'high' })).toBe('The email subject typed it as Expense.');
   });
 
   it('finds the rule that would win, in the sync order', () => {

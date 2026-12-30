@@ -22,7 +22,7 @@ import { createBudgetTools } from './ai-tools.js'; import { registerBudgetTools 
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { readPlanProgress } from './overview-data.js'; import { drawOverview } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
+import { readPlanProgress } from './overview-data.js'; import { drawOverview } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderReview, registerReviewCommands } from './review-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
 import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
 import { rebuildBankLedger, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, txViewFor, txParamsOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
@@ -566,6 +566,17 @@ function injectStyles() {
 @container (max-width: 680px) {
 .budget-pl-use, .budget-pl-spent { grid-column: 1 / -1; }
 }
+/* ═══ Review ═══ */
+.budget-tx-row.budget-rv-row { grid-template-columns: 84px minmax(0, 1fr) 190px 140px 120px 32px; }
+.budget-rv-row > .px-record { height: 28px; margin-left: calc(-1 * var(--px-space-2)); padding: 0 var(--px-space-2); border-radius: var(--px-radius-sm); }
+.budget-rv-who { width: fit-content; max-width: 100%; }
+.budget-rv-row > .budget-rv-cat { width: calc(100% + var(--px-space-2)); }
+.budget-rv-cat { display: flex; align-items: center; gap: var(--px-space-2); }
+.budget-rv-cat::after { content: ""; flex: none; width: 5px; height: 5px; margin: -3px 2px 0 0; border: solid var(--px-text-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.budget-rv-row > .budget-rv-amount { width: auto; justify-self: end; margin-right: calc(-1 * var(--px-space-2)); }
+@container (max-width: 760px) {
+.budget-tx-row.budget-rv-row { grid-template-columns: 60px minmax(0, 1fr) 130px 84px 32px; }
+}
 /* ═══ Plan ═══ */
 .budget-pl-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--px-space-3); }
 .budget-pl-top:empty { display: none; }
@@ -629,46 +640,9 @@ function injectStyles() {
 }
 .budget-how-text { display: flex; flex-direction: column; min-width: 0; font-size: var(--px-text-sm); }
 /* ═══ Review ═══ */
-.budget-rv-undo {
-  box-sizing: border-box;
-  display: flex; align-items: center; gap: var(--px-space-2);
-  padding: var(--px-space-1) var(--px-space-2) var(--px-space-1) var(--px-space-4);
-  border: 1px solid var(--px-border); border-radius: var(--px-radius-md);
-  background: var(--px-bg-elevated); font-size: var(--px-text-sm);
-}
-.budget-rv-undo[hidden] { display: none; }
-.budget-rv-grid { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--px-space-4); align-items: start; }
-@container (max-width: 720px) {
-.budget-rv-grid { grid-template-columns: minmax(0, 1fr); }
-}
-.budget-rv-side { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
-.budget-rv-list { display: flex; flex-direction: column; gap: 2px; }
-.budget-rv-item {
-  display: flex; flex-direction: column; gap: 2px; width: 100%; box-sizing: border-box;
-  padding: var(--px-space-2) var(--px-space-3);
-  border: 1px solid transparent; border-radius: var(--px-radius-md);
-  background: none; color: var(--px-text); font: inherit; text-align: left; cursor: pointer;
-}
-.budget-rv-item:hover { background: var(--px-surface-hover); }
-.budget-rv-item[aria-current="true"] { background: var(--px-bg-elevated); border-color: var(--px-border-strong); }
-.budget-rv-item:focus-visible { outline: 1px solid var(--px-accent); outline-offset: -1px; }
-.budget-rv-item-top { display: flex; gap: var(--px-space-2); min-width: 0; }
-.budget-rv-tag { font-size: var(--px-text-sm); color: var(--px-warning); }
-.budget-rv-card { gap: var(--px-space-4); padding: var(--px-space-5); }
-.budget-rv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--px-space-3); }
-.budget-rv-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.budget-rv-name { font-size: var(--px-text-lg); font-weight: 600; overflow-wrap: anywhere; }
-.budget-rv-block { display: flex; flex-direction: column; gap: var(--px-space-1); }
-.budget-rv-compare { display: flex; flex-direction: column; gap: var(--px-space-1); padding: var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-surface-hover); }
-.budget-rv-compare-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--px-space-2); }
-.budget-rv-verdict { overflow-x: auto; }
-.budget-rv-cat { max-width: 280px; }
-.budget-rv-remember { display: flex; flex-direction: column; gap: 2px; margin-top: var(--px-space-1); }
 .budget-rv-check { display: inline-flex; align-items: center; gap: var(--px-space-2); cursor: pointer; }
 .budget-rv-check input { accent-color: var(--px-accent); margin: 0; }
 .budget-rv-check[hidden] { display: none; }
-.budget-rv-actions { display: flex; align-items: center; gap: var(--px-space-2); padding-top: var(--px-space-3); border-top: 1px solid var(--px-divider); }
-.budget-rv-pos { margin-left: auto; }
 .budget-editor-blurb {
   margin: 0;
   font-size: var(--px-text-base, 13px);
@@ -1997,21 +1971,12 @@ function renderTransactionsSection(body, api, params) {
   return renderTransactions(body, api, {
     db, params, report: placeReporter(), setActions: setPageActions, monthRange, day: shortDate, amount: txAmountView, emptyState,
     drawMonth: (host, key, go) => drawMonthNav(host, api, key, go), accountName: defaultAccountName,
-    reviewTag: (r) => reviewReason(r).tag, openEditor: (opts) => openTxEditor(api, opts), onChange: onLedgerChanged,
+    reviewTag: (r) => reviewReason(r).why, openEditor: (opts) => openTxEditor(api, opts), onChange: onLedgerChanged,
   });
 }
 
-// ─── Section: Review ───────────────────────────────────────────────────────
-//
-// One row at a time: why it is here, what it is (the verdict), its category,
-// and whether to remember the choice as a rule. The list on the left is the
-// queue; Confirm moves to the next row and offers Undo.
+// ─── Section: Review (./review-view.js) ─────────────────────────────────────
 
-const REVIEW_VERDICTS = [
-  ...TX_TYPES.map(t => ({ value: t.value, label: t.label })),
-  { value: 'duplicate', label: 'Duplicate' },
-  { value: 'ignore', label: 'Ignore' },
-];
 
 function shortDate(iso) {
   if (!iso) return '';
@@ -2019,11 +1984,6 @@ function shortDate(iso) {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-function reviewAccountLabel(r) {
-  if (r.account_name) return r.account_name + (r.account_last_four ? ` ••${r.account_last_four}` : '');
-  if (r.account_last_four || r.card_last_four) return `••${r.account_last_four || r.card_last_four}`;
-  return '';
-}
 
 function reviewDuplicateOf(notes) {
   const m = /\[possible duplicate of ([^\]]+)\]/.exec(notes || '');
@@ -2067,24 +2027,6 @@ function reviewReason(r) {
   return { tag: 'To check', why: 'The sync set this aside for you to check before it is counted.' };
 }
 
-function reviewTypeSource(r) {
-  const label = txTypeLabel(r.tx_type, r.amount_cents);
-  const unsure = r.ai_confidence === 'low' ? ', and was not sure' : '';
-  switch (r.tx_type_source) {
-    case 'ai':      return `The AI typed it as ${label}${unsure}.`;
-    case 'subject': return `The email subject typed it as ${label}.`;
-    case 'csv':     return `It came from a CSV as ${label}.`;
-    case 'manual':  return `You typed it as ${label}.`;
-    default:        return `It is typed as ${label}${unsure}.`;
-  }
-}
-
-// The verdict a row opens with: Duplicate when it was flagged as one,
-// otherwise the type it already has.
-function reviewDefaultVerdict(r, originalCounts = true) {
-  if (reviewDuplicateOf(r.notes) && originalCounts) return 'duplicate';
-  return TX_TYPE_VALUES.includes(r.tx_type) ? r.tx_type : 'purchase';
-}
 
 // What a rule would do for this merchant today: the first active rule that
 // matches wins (highest priority first), the same order the sync uses.
@@ -2094,448 +2036,29 @@ function reviewRuleFor(rules, merchant) {
 }
 
 function renderReviewQueueSection(body, api) {
-  // What the last Confirm did, with Undo. In the page, not a modal prompt:
-  // the next row is already up and the user keeps going.
-  const undoBar = document.createElement('div');
-  undoBar.className = 'budget-rv-undo';
-  undoBar.setAttribute('role', 'status');
-  undoBar.hidden = true;
-  const root = document.createElement('div');
-  root.className = 'budget-rv';
-  body.append(undoBar, root);
-  let undoTimer = null;
-  function hideUndo() {
-    if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
-    undoBar.hidden = true;
-    undoBar.replaceChildren();
-  }
-  function showUndo(message, onUndo) {
-    hideUndo();
-    const text = document.createElement('span');
-    text.className = 'budget-ov-grow';
-    text.textContent = message;
-    undoBar.appendChild(text);
-    api.ui.createButton(undoBar, { id: 'budget.review.undo', label: 'Undo', kind: 'ghost', size: 'sm', onClick: () => { hideUndo(); void onUndo(); } });
-    api.ui.createIconButton(undoBar, { id: 'budget.review.dismissUndo', icon: 'x', title: 'Dismiss' }).addEventListener('click', hideUndo);
-    undoBar.hidden = false;
-    undoTimer = setTimeout(hideUndo, 12000);
-  }
+  return renderReview(body, api, {
+    db, day: shortDate, money: fmtMoney, reason: (r) => reviewReason(r).why, duplicateOf: reviewDuplicateOf, noAmount: (notes) => (notes || '').includes(TAG_NO_AMOUNT),
+    settle: settleReview, openEditor: (opts) => openTxEditor(api, opts), error: (text) => void api.window?.showErrorMessage?.(text), onChange: onLedgerChanged,
+  });
+}
 
-  let disposed = false;
-  let rows = [];
-  let categories = [];
-  let rules = [];
-  let currentId = null;
-  let taught = 0;
-  let origs = new Map(); // duplicate's original id → its row, or absent if gone
-  let drawSeq = 0; // a newer draw wins; an older one stops at its next await
-  const doneIds = new Set(); // rows saved and not undone: a second click saves nothing
-  const drafts = new Map(); // row id → { verdict, categoryId, remember }
-
-  // A flagged duplicate can be hidden only while its original still counts.
-  function dupLive(r) {
-    const o = origs.get(reviewDuplicateOf(r.notes));
-    return !!o && (o.status === 'confirmed' || o.status === 'review');
-  }
-
-  function draftFor(r) {
-    let d = drafts.get(r.id);
-    if (!d) {
-      const verdict = reviewDefaultVerdict(r, dupLive(r));
-      d = { verdict, categoryId: categoryFor(r, verdict, r.category_id), remember: true };
-      drafts.set(r.id, d);
-    }
-    return d;
-  }
-
-  // Keep a category that fits the type; otherwise the only one of that kind.
-  function categoryFor(r, verdict, current) {
-    if (!TX_TYPE_VALUES.includes(verdict)) return null;
-    const kind = categoryKindForTxType(verdict);
-    const fits = categories.filter(c => c.kind === kind);
-    if (current && fits.some(c => c.id === current)) return current;
-    return fits.length === 1 ? fits[0].id : null;
-  }
-
-  // Reads everything a draw needs; the caller keeps it only if it is still
-  // the newest draw, so a slower, older read never replaces newer data.
-  async function load() {
-    const categories = await db.all(`SELECT id, name, color, kind FROM categories WHERE archived=0 ORDER BY kind, sort_order, name`).catch(() => []);
-    const rules = await db.all(
-      `SELECT id, pattern, match_type, category_id, priority, auto_created FROM categorization_rules
-        WHERE active = 1 ORDER BY priority DESC, length(pattern) DESC, created_at ASC`).catch(() => []);
-    const rows = await db.all(`
-      SELECT t.id, t.merchant, t.amount_cents, t.transaction_date, t.ai_confidence, t.category_id,
-             t.tx_type, t.tx_type_source, t.notes, t.card_last_four,
-             a.display_name AS account_name, a.last_four AS account_last_four, e.raw_subject
-        FROM transactions t
-        LEFT JOIN accounts a ON a.id = t.account_id
-        LEFT JOIN email_imports e ON e.gmail_message_id = t.gmail_message_id
-       WHERE t.status = 'review'
-       ORDER BY t.transaction_date DESC, t.created_at DESC
-       LIMIT 200`);
-    const origs = new Map();
-    for (const id of new Set(rows.map(r => reviewDuplicateOf(r.notes)).filter(Boolean))) {
-      const o = await db.get(
-        `SELECT t.merchant, t.amount_cents, t.transaction_date, t.status, e.raw_subject
-           FROM transactions t LEFT JOIN email_imports e ON e.gmail_message_id = t.gmail_message_id
-          WHERE t.id = ?`, [id]).catch(() => null);
-      if (o) origs.set(id, o);
-    }
-    return { categories, rules, rows, origs };
-  }
-
-  async function draw() {
-    if (disposed) return;
-    const seq = ++drawSeq;
-    let data;
-    try { data = await load(); }
-    catch (err) {
-      if (!disposed && seq === drawSeq) root.replaceChildren(emptyState('The review queue could not be read: ' + (err instanceof Error ? err.message : String(err))));
-      return;
-    }
-    if (disposed || seq !== drawSeq) return;
-    ({ categories, rules, rows, origs } = data);
-    for (const id of [...doneIds]) if (!rows.some(r => r.id === id)) doneIds.delete(id);
-    root.replaceChildren();
-    for (const id of [...drafts.keys()]) if (!rows.some(r => r.id === id)) drafts.delete(id);
-    if (rows.length === 0) {
-      currentId = null;
-      api.ui.createEmptyState(root, {
-        icon: 'inbox',
-        headline: 'Nothing to review.',
-        hint: taught
-          ? `You taught it ${taught} rule${taught === 1 ? '. It applies' : 's. They apply'} from the next sync.`
-          : 'Everything the sync brought in is counted.',
-        action: { label: 'Back to Overview', onClick: () => openBudgetSection(api, 'overview') },
-      });
-      return;
-    }
-    if (!rows.some(r => r.id === currentId)) currentId = rows[0].id;
-    const grid = document.createElement('div');
-    grid.className = 'budget-rv-grid';
-    drawList(grid);
-    drawItem(grid, rows.find(r => r.id === currentId));
-    root.appendChild(grid);
-  }
-
-  function select(id) {
-    currentId = id;
-    void draw();
-  }
-
-  function drawList(grid) {
-    const side = document.createElement('div');
-    side.className = 'budget-rv-side';
-    const hint = document.createElement('div');
-    hint.className = 'budget-ov-faint';
-    hint.textContent = `${rows.length} to look at`;
-    side.appendChild(hint);
-    const list = document.createElement('div');
-    list.className = 'budget-rv-list';
-    list.setAttribute('role', 'list');
-    for (const r of rows) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'budget-rv-item';
-      b.setAttribute('role', 'listitem');
-      if (r.id === currentId) b.setAttribute('aria-current', 'true');
-      const top = document.createElement('span');
-      top.className = 'budget-rv-item-top';
-      const name = document.createElement('span');
-      name.className = 'budget-ov-grow';
-      name.textContent = r.merchant || 'No payee';
-      const amt = document.createElement('span');
-      amt.className = 'budget-num';
-      amt.textContent = fmtMoney(r.amount_cents);
-      top.append(name, amt);
-      const tag = document.createElement('span');
-      tag.className = 'budget-rv-tag';
-      tag.textContent = reviewReason(r).tag;
-      b.append(top, tag);
-      b.addEventListener('click', () => select(r.id));
-      b.addEventListener('keydown', (e) => {
-        const i = rows.findIndex(x => x.id === r.id);
-        const j = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : -1;
-        if (j < 0 || j >= rows.length) return;
-        e.preventDefault();
-        select(rows[j].id);
-        requestAnimationFrame(() => root.querySelector('.budget-rv-item[aria-current="true"]')?.focus());
-      });
-      list.appendChild(b);
-    }
-    side.appendChild(list);
-    grid.appendChild(side);
-  }
-
-  function drawItem(grid, r) {
-    const d = draftFor(r);
-    const card = document.createElement('div');
-    card.className = 'budget-ov-card budget-rv-card';
-    grid.appendChild(card);
-
-    // Who and how much.
-    const head = document.createElement('div');
-    head.className = 'budget-rv-head';
-    const who = document.createElement('div');
-    who.className = 'budget-rv-who';
-    const name = document.createElement('div');
-    name.className = 'budget-rv-name';
-    name.textContent = r.merchant || 'No payee';
-    const meta = document.createElement('div');
-    meta.className = 'budget-ov-faint';
-    meta.textContent = [shortDate(r.transaction_date), reviewAccountLabel(r)].filter(Boolean).join(' · ');
-    who.append(name, meta);
-    const amount = document.createElement('div');
-    amount.className = 'budget-ov-big budget-num';
-    amount.textContent = fmtMoney(r.amount_cents);
-    head.append(who, amount);
-    card.appendChild(head);
-
-    // Why it is here.
-    const why = document.createElement('div');
-    why.className = 'budget-rv-block';
-    const whyLabel = document.createElement('div');
-    whyLabel.className = 'budget-ov-label';
-    whyLabel.textContent = 'Why it is here';
-    const whyText = document.createElement('div');
-    whyText.textContent = reviewReason(r).why;
-    why.append(whyLabel, whyText);
-    if (r.raw_subject) {
-      const subj = document.createElement('div');
-      subj.className = 'budget-ov-faint';
-      subj.textContent = `From the email: “${r.raw_subject}”`;
-      why.appendChild(subj);
-    }
-    card.appendChild(why);
-
-    const dupId = reviewDuplicateOf(r.notes);
-    if (dupId) {
-      const orig = origs.get(dupId) || null;
-      const cmp = document.createElement('div');
-      cmp.className = 'budget-rv-compare';
-      const line = (label, x) => {
-        const row = document.createElement('div');
-        row.className = 'budget-rv-compare-row';
-        const l = document.createElement('span');
-        l.className = 'budget-ov-label';
-        l.textContent = label;
-        const v = document.createElement('span');
-        v.textContent = x
-          ? `${x.merchant || 'No payee'} · ${fmtMoney(x.amount_cents)} · ${shortDate(x.transaction_date)}${x.raw_subject ? ` · email “${x.raw_subject}”` : ''}`
-          : 'That row is no longer in the ledger.';
-        row.append(l, v);
-        cmp.appendChild(row);
-      };
-      line('This one', r);
-      const origLabel = !orig || orig.status === 'deleted' ? 'The earlier one'
-        : orig.status === 'review' ? 'Also waiting for review'
-        : orig.status === 'hidden' ? 'Hidden in the ledger' : 'Already in the ledger';
-      line(origLabel, orig && orig.status !== 'deleted' ? orig : null);
-      if (!dupLive(r)) {
-        const note = document.createElement('div');
-        note.className = 'budget-ov-faint';
-        note.textContent = 'The earlier one no longer counts, so this one is not offered as a duplicate.';
-        cmp.appendChild(note);
-      }
-      card.appendChild(cmp);
-    }
-
-    // What it is.
-    const what = document.createElement('div');
-    what.className = 'budget-rv-block';
-    const whatLabel = document.createElement('div');
-    whatLabel.className = 'budget-ov-label';
-    whatLabel.textContent = 'What it is';
-    what.appendChild(whatLabel);
-    const seg = document.createElement('div');
-    seg.className = 'budget-rv-verdict';
-    what.appendChild(seg);
-    api.ui.createSegmented(seg, {
-      id: 'budget.review.verdict', ariaLabel: 'What it is',
-      items: REVIEW_VERDICTS.filter(v => v.value !== 'duplicate' || dupLive(r)),
-      value: d.verdict,
-      onChange: (v) => {
-        d.verdict = v;
-        d.categoryId = categoryFor(r, v, d.categoryId);
-        drawChoice();
-      },
-    });
-    const said = document.createElement('div');
-    said.className = 'budget-ov-faint';
-    said.textContent = reviewTypeSource(r);
-    what.appendChild(said);
-    card.appendChild(what);
-
-    // Category, the rule, and the explanation that change with the verdict.
-    const choice = document.createElement('div');
-    choice.className = 'budget-rv-block';
-    card.appendChild(choice);
-
-    function drawChoice() { drawChoiceBody(); syncConfirm(); }
-    function drawChoiceBody() {
-      choice.replaceChildren();
-      const v = d.verdict;
-      if (v === 'duplicate' || v === 'ignore') {
-        const note = document.createElement('div');
-        note.className = 'budget-ov-note';
-        note.textContent = v === 'duplicate'
-          ? 'Duplicate hides this row and keeps the other one. The reason is noted on it.'
-          : 'Ignore hides this row. It is not counted anywhere, and you can find it under Hidden in Transactions.';
-        choice.appendChild(note);
-        return;
-      }
-      const catLabel = document.createElement('div');
-      catLabel.className = 'budget-ov-label';
-      catLabel.textContent = 'Category';
-      const dd = makeDropdown(
-        scopedCategoryOptions(categories, v, d.categoryId, 'Choose a category…'),
-        d.categoryId || '',
-        (val) => { d.categoryId = val || null; drawRemember(); syncConfirm(); },
-        { ariaLabel: 'Category', className: 'budget-rv-cat', id: 'budget.review.category' },
-      );
-      choice.append(catLabel, dd);
-      const remember = document.createElement('div');
-      remember.className = 'budget-rv-remember';
-      choice.appendChild(remember);
-
-      function drawRemember() {
-        remember.replaceChildren();
-        // Rules sort expenses only (the sync applies them to purchases), so
-        // only an Expense with a category can be remembered.
-        if (v !== 'purchase' || !d.categoryId || !r.merchant || String(r.merchant).trim().length < 2) return;
-        const cat = categories.find(c => c.id === d.categoryId);
-        if (!cat || cat.kind !== 'expense') return;
-        if (String(r.id).startsWith('line:')) { remember.className = 'budget-rv-remember budget-ov-faint'; remember.textContent = `${r.merchant} is the bank's label, not who was paid, so this choice is for this row only.`; return; }
-        const rule = reviewRuleFor(rules, r.merchant);
-        const ruleCat = rule && categories.find(c => c.id === rule.category_id);
-        if (rule && rule.category_id === d.categoryId) {
-          remember.className = 'budget-rv-remember budget-ov-faint';
-          remember.textContent = `A rule already puts ${r.merchant} in ${cat.name}.`;
-          return;
-        }
-        if (rule && !rule.auto_created) {
-          remember.className = 'budget-rv-remember budget-ov-faint';
-          remember.textContent = `Your rule “${rule.pattern}” puts ${r.merchant} in ${ruleCat ? ruleCat.name : 'another category'}. Change it in Merchants and Rules.`;
-          return;
-        }
-        remember.className = 'budget-rv-remember';
-        const label = document.createElement('label');
-        label.className = 'budget-rv-check';
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = d.remember;
-        box.addEventListener('change', () => { d.remember = box.checked; });
-        const text = document.createElement('span');
-        text.textContent = `Remember: ${r.merchant} goes in ${cat.name}`;
-        label.append(box, text); api.ui.declareControl(box, { id: 'budget.review.remember', label: text.textContent, kind: 'toggle', state: () => ({ kind: 'pressed', value: box.checked }) });
-        const sub = document.createElement('div');
-        sub.className = 'budget-ov-faint';
-        sub.textContent = rule
-          ? `Changes the learned rule from ${ruleCat ? ruleCat.name : 'its category'}. It applies from the next sync.`
-          : 'Adds a rule. It applies from the next sync.';
-        remember.append(label, sub);
-      }
-      drawRemember();
-    }
-
-    // Confirm, Skip, where we are.
-    const acts = document.createElement('div');
-    acts.className = 'budget-rv-actions';
-    const confirmBtn = api.ui.createButton(acts, { id: 'budget.review.confirm', label: 'Confirm', kind: 'primary', onClick: () => void confirmRow(r, d) });
-    function syncConfirm() {
-      const missing = needsCategory(d) && !d.categoryId;
-      confirmBtn.disabled = missing;
-      confirmBtn.title = missing ? 'Choose a category first.' : '';
-    }
-    drawChoice();
-    if (rows.length > 1) {
-      api.ui.createButton(acts, { id: 'budget.review.skip', label: 'Skip', onClick: () => select(nextId(r.id)) });
-    }
-    const pos = document.createElement('span');
-    pos.className = 'budget-ov-faint budget-rv-pos';
-    pos.textContent = `${rows.findIndex(x => x.id === r.id) + 1} of ${rows.length}`;
-    acts.appendChild(pos);
-    card.appendChild(acts);
-  }
-
-  // Transfers may stay uncategorized; everything counted needs a category.
-  function needsCategory(d) {
-    return d.verdict === 'purchase' || d.verdict === 'fee' || d.verdict === 'deposit';
-  }
-
-  function nextId(id) {
-    const i = rows.findIndex(x => x.id === id);
-    return rows.length > 1 ? rows[(i + 1) % rows.length].id : null;
-  }
-
-  let saving = false;
-  async function confirmRow(r, d) {
-    // A double click, or a click on the old card before the redraw lands,
-    // saves once: the second would snapshot the saved state and break Undo.
-    if (saving || doneIds.has(r.id)) return;
-    saving = true;
-    doneIds.add(r.id);
-    let ok = false;
-    try { ok = await saveRow(r, d); } finally { saving = false; if (!ok) doneIds.delete(r.id); }
-  }
-
-  async function saveRow(r, d) {
-    const v = d.verdict;
-    if (needsCategory(d) && !d.categoryId) return;
-    const before = await db.get(
-      `SELECT status, category_id, tx_type, tx_type_source, categorization_source, matched_rule_id, user_overridden, notes, updated_at, amount_cents
-         FROM transactions WHERE id = ?`, [r.id]).catch(() => null);
-    let ruleChange = null;
-    let what;
-    try {
-      if (v === 'duplicate') {
-        await hideReviewedTransaction(r.id, 'duplicate');
-        what = 'hidden as a duplicate';
-      } else if (v === 'ignore') {
-        await hideReviewedTransaction(r.id, 'ignored');
-        what = 'hidden';
-      } else {
-        ruleChange = await confirmReviewedTransaction(r.id, d.categoryId, r.merchant, v, { learn: v === 'purchase' && d.remember });
-        const cat = categories.find(c => c.id === d.categoryId);
-        const label = TX_TYPES.find(t => t.value === v)?.label || v;
-        what = `saved as ${label}${cat ? ` in ${cat.name}` : ''}`;
-      }
-    } catch (e) {
-      await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e)));
-      return;
-    }
-    if (ruleChange) taught++;
-    currentId = nextId(r.id);
-    drafts.delete(r.id);
-    notifyLedgerChanged(); // this page redraws too, on the next row
-    const ruleNote = !ruleChange ? '' : ruleChange.created ? ' A rule was added.' : ' The learned rule was changed.';
-    showUndo(`${r.merchant || 'The row'} ${what}.${ruleNote}`, async () => {
-      if (!before) return;
-      try {
-        await db.run(
-          `UPDATE transactions SET status=?, category_id=?, tx_type=?, tx_type_source=?, categorization_source=?,
-                  matched_rule_id=?, user_overridden=?, notes=?, updated_at=?, amount_cents=? WHERE id=?`,
-          [before.status, before.category_id, before.tx_type, before.tx_type_source, before.categorization_source,
-           before.matched_rule_id, before.user_overridden, before.notes, before.updated_at, before.amount_cents, r.id]);
-        await undoLearnedRule(ruleChange);
-        if (ruleChange) taught = Math.max(0, taught - 1);
-      } catch (e) {
-        await api.window?.showErrorMessage?.('Could not undo: ' + (e instanceof Error ? e.message : String(e)));
-        return;
-      }
-      currentId = r.id;
-      drafts.set(r.id, d);
-      doneIds.delete(r.id);
-      notifyLedgerChanged();
-    });
-    return true;
-  }
-
-  const offSync = onSyncEvent((e) => { if (e.kind === 'complete' || e.kind === 'error') void draw(); });
-  const offLedger = onLedgerChanged(() => void draw());
-  void draw();
-  return () => { disposed = true; hideUndo(); offSync(); offLedger(); };
+// Saves what a row was said to be; resolves the way back. A purchase's
+// category is remembered for its merchant, not for a bank's own label.
+async function settleReview(r, { verdict, categoryId }) {
+  const before = await db.get(
+    `SELECT status, category_id, tx_type, tx_type_source, categorization_source, matched_rule_id, user_overridden, notes, updated_at, amount_cents
+       FROM transactions WHERE id = ?`, [r.id]);
+  let ruleChange = null;
+  if (verdict === 'duplicate' || verdict === 'ignore') await hideReviewedTransaction(r.id, verdict === 'ignore' ? 'ignored' : 'duplicate');
+  else ruleChange = await confirmReviewedTransaction(r.id, categoryId, r.merchant, verdict, { learn: verdict === 'purchase' && !String(r.id).startsWith('line:') });
+  notifyLedgerChanged();
+  return async () => {
+    if (!before) return;
+    const cols = Object.keys(before);
+    await db.run(`UPDATE transactions SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...cols.map((c) => before[c]), r.id]);
+    await undoLearnedRule(ruleChange);
+    notifyLedgerChanged();
+  };
 }
 
 // ─── Section: Sync Log ─────────────────────────────────────────────────────
@@ -5777,6 +5300,7 @@ export async function activate(api, context) {
   }
 
   _disposables.push(...registerTransactionCommands(api, () => openBudgetSection(api, 'transactions')));
+  _disposables.push(...registerReviewCommands(api));
   _disposables.push(...registerSubscriptionCommands(api, { db, changed: notifyLedgerChanged }));
   // Budget's own settings live in the app's Settings.
   _disposables.push(api.commands.registerCommand('budget.openSettings', () => api.commands.executeCommand('settings.open', 'schema:Budget')));
@@ -6070,9 +5594,7 @@ export async function deactivate() {
 export const __testables = {
   rereadBankEmails: budgetRereadBankEmails,
   reviewReason,
-  reviewDefaultVerdict,
   reviewRuleFor,
-  reviewTypeSource,
   txViewFor,
   txAmountView,
   splitTxNotes,
