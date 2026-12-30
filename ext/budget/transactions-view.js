@@ -41,7 +41,7 @@ export function renderTransactions(body, api, deps) {
   let search = incoming.merchant || '';
   // A link for fees only, or purchases only, narrows Spending further.
   let typeOnly = incoming.type === 'purchase' || incoming.type === 'fee' ? incoming.type : null;
-  let aiTyped = !!incoming.aiTyped;
+  let aiTyped = !!incoming.aiTyped, every = !!incoming.everyMonth;
   let sort = txSortOf(incoming.sort);
   let accounts = [];
   let categoryNames = new Map();
@@ -110,6 +110,7 @@ export function renderTransactions(body, api, deps) {
     if (categoryId) chip('category', categoryNames.get(categoryId) || 'One Category', () => { categoryId = null; });
     if (dayYmd) chip('day', toYmd ? `${day(dayYmd)} to ${day(toYmd)}` : day(dayYmd), () => { dayYmd = toYmd = null; });
     if (typeOnly) chip('type', typeOnly === 'fee' ? 'Fees Only' : 'Purchases Only', () => { typeOnly = null; });
+    if (every && view !== 'review') chip('everyMonth', 'Every Month', () => { every = false; });
     if (aiTyped) chip('aiTyped', 'Typed by the AI', () => { aiTyped = false; });
   }
 
@@ -122,13 +123,13 @@ export function renderTransactions(body, api, deps) {
     const mine = ++seq;
     const v = TX_VIEWS.find((x) => x.id === view) || TX_VIEWS[0];
     const sortText = `${sort.by}-${sort.way}`;
-    report({ view: undefined, month: undefined, category: undefined, account: undefined, day: undefined, to: undefined, q: undefined, only: undefined, ai: undefined, sort: undefined,
-      ...txParamsOf({ view, monthKey, categoryId, accountId, dayYmd, toYmd, merchant: searchShown, only: typeOnly, aiTyped, sort: sortText }) });
+    report({ view: undefined, month: undefined, category: undefined, account: undefined, day: undefined, to: undefined, q: undefined, only: undefined, every: undefined, ai: undefined, sort: undefined,
+      ...txParamsOf({ view, monthKey, categoryId, accountId, dayYmd, toYmd, merchant: searchShown, only: typeOnly, everyMonth: every, aiTyped, sort: sortText }) });
     const range = monthRange(monthKey);
     // Needs Review spans every month, the same rows the sidebar counts.
-    const allMonths = v.id === 'review';
+    const allMonths = every || v.id === 'review';
     monthHost.hidden = allMonths;
-    everyMonth.hidden = !allMonths;
+    everyMonth.hidden = v.id !== 'review';
     const where = [], params = [];
     const on = (sql, ...values) => { where.push(sql); params.push(...values); };
     if (!allMonths) on('t.transaction_date >= ? AND t.transaction_date <= ?', range.start, range.end);
@@ -183,7 +184,7 @@ export function renderTransactions(body, api, deps) {
     list.replaceChildren();
     if (!rows.length) {
       const narrow = search.trim() || categoryId || accountId || dayYmd;
-      list.appendChild(deps.emptyState(allMonths ? 'Nothing is waiting for review.' : `Nothing in ${range.label} ${narrow ? 'matches these filters' : 'here'}.`));
+      list.appendChild(deps.emptyState(view === 'review' ? 'Nothing is waiting for review.' : `Nothing in ${allMonths ? 'any month' : range.label} ${narrow ? 'matches these filters' : 'here'}.`));
       return;
     }
     for (const r of rows) drawRow(r);

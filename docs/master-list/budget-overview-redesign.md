@@ -204,4 +204,13 @@ Mock-up: https://claude.ai/artifact/Ujqct5HqUyKsi1DLpTpHUi
 - No button on a row (his words, of a crossed-out eye on each: "what is this?", then "Why not add as aright click menu or soemnthing, we can simplify things"). Right-click: See Transactions, Edit…, Not a Subscription (with Undo); under Hidden, Show Again. The same menu by keyboard and by press and hold.
 - Added by hand (his words: "isx stehre way to manually add subscriptions? and how often they get charged?"; there was none): + in the header opens Merchant, Amount, How often (Weekly, Monthly, Every 3 Months, Every 6 Months, Yearly), Next charge. Edit… is the same form on any row, found or added.
 - Gone: the total's card with the year and the count, counts on the switch, "Varies", "Up from", "Also charged as", the paragraph at the foot.
-- Drawn, his word owed: when an added one's charge arrives, that charge moves Next on; what he typed for how often holds over what the app finds.
+- When an added one's charge arrives, that charge moves Next on; what he typed for how often holds over what the app finds.
+
+### Subscriptions, built (his word "Build Subscriptions", 2026-12-30)
+
+- `subscriptions-view.js`, `subscriptions-form.js`, and `subscriptions-set.js`: what he adds or edits is kept in `subscriptions_set` and laid over what the charges say; the ledger is never changed. Plan's Bills reads the same list, so nothing shows on both.
+- A charge is the added one's when the payee's name holds what he typed ("Netflix" in "NETFLIX.COM") and the price is within a quarter. From then on it gives the price and the next date, and one whose charges stop goes to Stopped. One whose charges never reach the ledger goes on by the calendar.
+- Edit… stands for the payee, or for one of its plans when it has several. Adding one that was hidden brings it back.
+- See Transactions opens every month (`every=1`, a chip to take off).
+- `drawer.js` has `openDrawer`; the transaction, asset and goal forms still build their own shell.
+- Checked: `budgetSubscriptionsSet.test`, `budget-subscriptions-probe` (22 checks, real app), the Overview's and Plan's probes, the keyboard audit.

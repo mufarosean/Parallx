@@ -50,6 +50,7 @@
       { "id": "budget.addTransaction",    "title": "Add Transaction…",         "category": "Budget" },
       { "id": "budget.openPlan",          "title": "Open Plan",                "category": "Budget",
         "aiInvocable": true, "aiDescription": "Open the Budget plan view." },
+      { "id": "budget.addSubscription", "title": "Add Subscription…",       "category": "Budget" },
       { "id": "budget.openSubscriptions", "title": "Open Subscriptions",       "category": "Budget",
         "aiInvocable": true, "aiDescription": "Open Budget's Subscriptions: what charges a steady price on a steady schedule, with monthly and yearly totals." },
       { "id": "budget.openSettings",      "title": "Open Budget Settings",     "category": "Budget",

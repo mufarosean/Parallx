@@ -9,7 +9,7 @@
 
 const CADENCES = [
   { id: 'monthly', label: 'Monthly', days: 30.4, months: 1, slack: 6, perMonth: 1 },
-  { id: 'quarterly', label: 'Every 3 months', days: 91, months: 3, slack: 12, perMonth: 1 / 3 },
+  { id: 'quarterly', label: 'Every 3 Months', days: 91, months: 3, slack: 12, perMonth: 1 / 3 },
   { id: 'yearly', label: 'Yearly', days: 365, months: 12, slack: 20, perMonth: 1 / 12 },
 ];
 // At the start of a word, so "Rent" is a bill and "Current" or "Parentsquare" is not.
@@ -27,13 +27,19 @@ const BILL_CADENCES = [
 /** The key a payee is grouped and dismissed by: its normalised name without spaces. */
 export function payeeKey(merchant) {
   // Letters and short numbers only: a store number (3+ digits) or punctuation never splits a payee.
-  return String(merchant || '').toLowerCase().replace(/\d{3,}/g, '').replace(/[^a-z0-9]+/g, '');
+  const name = String(merchant || '').toLowerCase();
+  return name.replace(/\d{3,}/g, '').replace(/[^a-z0-9]+/g, '') || name.trim();
+}
+/** Whether two keys are one payee: the same, or one the end of the other ("protonprotonag", "protonag"). */
+export function samePayee(a, b) {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return a === b || (short.length >= 5 && long.endsWith(short));
 }
 
-function dayNum(iso) { return Math.round(Date.parse(iso + 'T00:00:00Z') / 86400000); }
-function isoOf(n) { return new Date(n * 86400000).toISOString().slice(0, 10); }
+export function dayNum(iso) { return Math.round(Date.parse(iso + 'T00:00:00Z') / 86400000); }
+export function isoOf(n) { return new Date(n * 86400000).toISOString().slice(0, 10); }
 // `day` (default: the date's own) `n` months on, or the month's last day when it is shorter: a plan charged on the 1st next charges on the 1st.
-function addMonthsIso(iso, n, day) {
+export function addMonthsIso(iso, n, day) {
   const y = Number(iso.slice(0, 4)); const m = Number(iso.slice(5, 7)) - 1 + n; const d = day || Number(iso.slice(8, 10));
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
@@ -99,7 +105,8 @@ function steadyPrice(charges) {
  * `rows`: confirmed purchases [{ merchant, date, cents, category }], any
  * order. `dismissed`: payee keys the user said are not subscriptions.
  * `today`: ISO date. Returns { active, lessOften, stopped }, each a list of
- * { key, name, spellings, cents, cadence, next, last, rise, varies, perMonthCents }.
+ * { key, name, spellings, plan, cents, cadence, next, last, rise, varies, perMonthCents }.
+ * `plan`: the price of this one when the payee has several, else null.
  */
 export function findSubscriptions(rows, { dismissed = new Set(), today }) {
   const byPayee = new Map();
@@ -119,7 +126,7 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
     if (short && byPayee.has(long)) { byPayee.set(short, [...byPayee.get(short), ...byPayee.get(long)]); byPayee.delete(long); }
   }
   // A dismissed payee stays hidden under any of its spellings, also once the spelling it was dismissed by has aged out.
-  const isDismissed = (key) => [...dismissed].some((d) => d === key || (d.length >= 5 && key.endsWith(d)) || (key.length >= 5 && d.endsWith(key)));
+  const isDismissed = (key) => [...dismissed].some((d) => samePayee(d, key));
   const found = [];
   for (const [key, charges] of byPayee) {
     if (isDismissed(key)) continue;
@@ -146,7 +153,7 @@ export function findSubscriptions(rows, { dismissed = new Set(), today }) {
       const next = nextCharge(lastDate, p.at.cadence, usualDay(p.charges));
       const overdue = dayNum(today) - dayNum(next);
       found.push({
-        key, name, spellings, cents: story.last, cadence: p.at.cadence.label, cadenceId: p.at.cadence.id,
+        key, name, spellings, plan: p.price, cents: story.last, cadence: p.at.cadence.label, cadenceId: p.at.cadence.id,
         next, last: lastDate, rise: story.rise, varies: story.varies,
         perMonthCents: Math.round(story.last * p.at.cadence.perMonth),
         stopped: overdue > Math.max(p.at.cadence.slack * 2, p.at.cadence.days * 0.5),
@@ -212,7 +219,7 @@ export function subscriptionTotals({ active, lessOften }) {
 
 // Three years, so a yearly plan keeps the two charges it is found by until long after it renews.
 const LOOKBACK_DAYS = 1100;
-const STOPPED_SHOWN_DAYS = 400;
+export const STOPPED_SHOWN_DAYS = 400;
 
 /** The confirmed purchases and fees of the last three years, as findSubscriptions reads them. Bank summary lines are left out. */
 export async function readSubscriptionRows(db, today) {

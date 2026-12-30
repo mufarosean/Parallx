@@ -6,9 +6,9 @@
 
 export function drawerField(api, scope, labelText, control, hint) {
   const f = document.createElement('label'); f.className = 'budget-field';
-  const l = document.createElement('span'); l.className = 'budget-field-label'; l.textContent = labelText;
-  f.appendChild(l); f.appendChild(control);
-  if (hint) { const h = document.createElement('span'); h.className = 'budget-field-hint'; h.textContent = hint; f.appendChild(h); }
+  api.ui.createBlock(f, 'span', { className: 'budget-field-label', text: labelText });
+  f.appendChild(control);
+  if (hint) api.ui.createBlock(f, 'span', { className: 'budget-field-hint', text: hint });
   const typed = control.tagName === 'INPUT' || control.tagName === 'TEXTAREA';
   api.ui.declareControl(control, {
     id: `${scope}.${api.ui.sceneSlug(labelText)}`,
@@ -49,4 +49,46 @@ export function keysBack(opener = document.activeElement) {
     const title = page.querySelector('.px-page-header__title');
     if (title) { if (!title.hasAttribute('tabindex')) title.tabIndex = -1; title.focus({ preventScroll: true }); }
   });
+}
+
+/**
+ * An empty drawer over the page, open: its title, Close, Escape and a press
+ * beside it to leave, Tab kept inside, and the keys given back when it closes.
+ * `answers` puts Cancel and the one that saves at its foot; Enter in a field saves too.
+ */
+export function openDrawer(api, { id, title }) {
+  const giveBack = keysBack();
+  const make = (host, tag, className, text) => api.ui.createBlock(host, tag, { className, text });
+  const press = (button, run) => button.addEventListener('click', run);
+  const overlay = make(document.body, 'div', 'budget-drawer-overlay');
+  const drawer = make(overlay, 'div', 'budget-drawer');
+  drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-modal', 'true'); drawer.setAttribute('aria-label', title);
+  api.ui.createSurface(drawer, { id, owner: 'budget', label: title });
+  const tabs = api.ui.keepTabInside(drawer);
+  const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) close(); };
+  function close() { tabs.dispose(); overlay.remove(); document.removeEventListener('keydown', onKey); giveBack(); }
+  overlay.addEventListener('pointerdown', (e) => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', onKey);
+  const head = make(drawer, 'div', 'budget-drawer-head');
+  const name = make(head, 'div', 'budget-drawer-title', title);
+  name.setAttribute('role', 'heading'); name.setAttribute('aria-level', '3');
+  press(api.ui.createIconButton(head, { id: `${id}.close`, icon: 'x', title: 'Close' }), close);
+  const form = make(drawer, 'div', 'budget-drawer-body');
+  const field = (label, control, host = form) => { host.appendChild(drawerField(api, id, label, control)); return control; };
+  return {
+    close, field,
+    row: () => make(form, 'div', 'budget-field-row'),
+    input(label, attrs, host) {
+      const input = document.createElement('input');
+      input.className = 'budget-input';
+      for (const [k, v] of Object.entries(attrs)) if (k === 'value') input.value = v; else input.setAttribute(k, v);
+      return field(label, input, host);
+    },
+    answers(label, icon, save) {
+      const foot = make(drawer, 'div', 'budget-drawer-foot px-btn-row px-btn-row--fill');
+      press(api.ui.createButton(foot, { id: `${id}.cancel`, label: 'Cancel' }), close);
+      press(api.ui.createButton(foot, { id: `${id}.save`, label, icon, kind: 'primary' }), save);
+      form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } });
+    },
+  };
 }

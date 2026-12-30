@@ -140,6 +140,7 @@ export function txParamsOf(f = {}) {
     to: f.dayYmd && f.toYmd && DAY.test(f.toYmd) ? f.toYmd : undefined,
     q: (f.merchant || '').trim() || undefined,
     only: only === 'purchase' || only === 'fee' ? only : undefined,
+    every: f.everyMonth ? '1' : undefined,
     ai: f.aiTyped ? '1' : undefined,
     sort: f.sort && f.sort !== 'date-desc' ? f.sort : undefined,
   });
@@ -161,6 +162,7 @@ export function txFilterOf(p = {}) {
   if (p.day && DAY.test(p.day)) f.dayYmd = p.day;
   if (f.dayYmd && p.to && DAY.test(p.to)) f.toYmd = p.to; // from the day to this one
   if (p.q) f.merchant = String(p.q);
+  if (p.every === '1') f.everyMonth = true;
   if (p.ai === '1') f.aiTyped = true;
   if (p.sort) { const s = txSortOf(p.sort); f.sort = `${s.by}-${s.way}`; }
   return f;

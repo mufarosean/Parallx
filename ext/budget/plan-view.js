@@ -6,7 +6,8 @@ import { readPlanProgress } from './overview-data.js';
 import { bar, wholeDollars } from './overview-view.js';
 import { setBudgetFrom } from './budgets.js';
 import { bankDaysForAccount } from './bank-ledger.js';
-import { findSubscriptions, readSubscriptionRows, readDismissed, payeeKey } from './subscriptions-find.js';
+import { payeeKey } from './subscriptions-find.js';
+import { readSubscriptions } from './subscriptions-set.js';
 
 const rowsIn = (api, host, label, cls) => api.ui.createBlock(host, 'ul', { className: `budget-pl-rows ${cls}`, attrs: { 'aria-label': label } });
 const cell = (api, row, text, cls = '') => api.ui.createBlock(row, 'span', { className: cls, text });
@@ -113,11 +114,10 @@ const BILL_SORTS = [
 
 /** The bills Budget found, without the payees Subscriptions shows. */
 export async function readBills(db, today) {
-  const [rows, charges, dismissed] = await Promise.all([
+  const [rows, subs] = await Promise.all([
     db.all(`SELECT r.id, COALESCE(NULLIF(r.display_name, ''), r.merchant_pattern) AS merchant, r.cadence, r.avg_amount_cents AS cents, r.next_due_date AS due, c.name AS category, c.color
               FROM recurring_series r LEFT JOIN categories c ON c.id = r.category_id WHERE r.cancelled = 0`),
-    readSubscriptionRows(db, today), readDismissed(db)]);
-  const subs = findSubscriptions(charges, { dismissed, today });
+    readSubscriptions(db, today)]);
   const shown = new Set([...subs.active, ...subs.lessOften].flatMap((s) => [s.key, ...s.spellings.map(payeeKey)]));
   return rows.filter((r) => !shown.has(payeeKey(r.merchant)));
 }

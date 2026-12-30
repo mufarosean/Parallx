@@ -18,6 +18,7 @@ import { __testables } from '../../ext/budget/main.js';
 // @ts-expect-error JS module with no types
 import { findImportDuplicate } from '../../ext/budget/ledger-import.js';
 import { createDropdownHandle } from '../../src/ui/dropdown.js';
+import { createBlock } from '../../src/ui/block.js';
 
 type Row = Record<string, unknown>;
 const { reviewReason, openTxEditor, __setApi, __setDbBridge } = __testables as {
@@ -79,6 +80,7 @@ describe('the editor and a transfer\'s accounts', () => {
     ui: {
       createDropdown: createDropdownHandle,
       createSurface: () => {},
+      createBlock,
       createButton: (_parent: unknown, o: { label: string; onClick?: () => void }) => {
         const b = document.createElement('button'); const s = document.createElement('span'); s.textContent = o.label; b.appendChild(s);
         if (o.onClick) b.addEventListener('click', o.onClick);

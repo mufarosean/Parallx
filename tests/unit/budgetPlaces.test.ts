@@ -110,6 +110,7 @@ describe('Budget places', () => {
     expect(txViewFor(txFilterOf({ view: 'review' }))).toBe('review');
     expect(txViewFor(txFilterOf({}))).toBe('all');
     expect(txFilterOf({ month: 'October', day: 'x' })).toEqual({ type: 'all' });
+    expect(txFilterOf(txParamsOf({ merchant: 'Netflix', everyMonth: true, type: 'all' }))).toMatchObject({ merchant: 'Netflix', everyMonth: true });
     expect(monthParam(MONTH_NOW)).toBeUndefined();
     expect(monthParam('2026-09')).toBe('2026-09');
   });

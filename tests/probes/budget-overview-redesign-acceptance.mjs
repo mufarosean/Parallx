@@ -359,14 +359,11 @@ async function confirmIfAsked() {
   const dlg = await page.evaluate(() => !![...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].find((d) => d.getClientRects().length));
   if (dlg) await pressControl('^(not a subscription|confirm|yes|ok)$', { scope: '[role="dialog"], [role="alertdialog"]' });
 }
-/** The tab control whose text is `label` then a count: returns the count, or null. */
-const tabCount = (label) => page.evaluate((label) => {
-  const rx = new RegExp(`^${label}\\W*(\\d+)\\W*$`, 'i');
-  const e = [...document.querySelectorAll('.editor-pane-container button, .editor-pane-container [role="tab"], .editor-pane-container [role="button"]')]
-    .find((x) => x.getClientRects().length && rx.test((x.innerText ?? x.textContent ?? '').replace(/\s+/g, ' ').trim()));
-  return e ? Number((e.innerText ?? e.textContent).replace(/\s+/g, ' ').trim().match(rx)[1]) : null;
-}, label);
-const pressTab = (label) => pressControl(`^${label}\\W*\\d+\\W*$`);
+// Subscriptions' checks were written again 2026-12-30, when he had it redrawn ("Draw Subscriptions", "Why not add as aright
+// click menu or soemnthing, we can simplify things"): one table, Less often in it, no counts, no yearly total, no "Up from" or "Varies".
+/** The rows of the list shown: its table's lines. */
+const subRows = () => page.evaluate(() => [...document.querySelectorAll('.editor-pane-container li.budget-sub-row')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+const pressTab = (label) => pressControl(`^${label}$`);
 
 let ranAll = true;
 try {
@@ -453,32 +450,27 @@ try {
   console.log(`[subscriptions] ${JSON.stringify(sub.slice(0, 1600))}`);
   if (subOpened) await screenshot(app, page, path.join(shots, 'subscriptions-active.png'));
   check('U1 the Budget column has a "Subscriptions" row that opens the Subscriptions page', subOpened && /subscription/i.test(sub), { subOpened, text: sub.slice(0, 160) });
-  const nActive = await tabCount('Active'); const nLess = await tabCount('Less often'); const nStopped = await tabCount('Stopped');
-  check('U2 tabs "Active 3", "Less often 1", "Stopped 1"', nActive === 3 && nLess === 1 && nStopped === 1, { nActive, nLess, nStopped });
-  const monthBlocks = subOpened ? await blocks(['month', '\\$\\d']) : []; const yearBlocks = subOpened ? await blocks(['year', '\\$\\d']) : [];
-  const Ms = monthBlocks.flatMap((b) => amountsIn(b.t)).filter((c) => c >= 3621 && c <= 7042);
-  const Ys = yearBlocks.flatMap((b) => amountsIn(b.t));
-  check('U3 the monthly total (active and less-often only: $36.21 to $70.42, never the gym or the power bill) and the yearly total, twelve times it',
-    Ms.some((m) => Ys.some((y) => Math.abs(y - 12 * m) <= 100)), { month: monthBlocks.map((b) => b.t).slice(0, 4), year: yearBlocks.map((b) => b.t).slice(0, 4) });
+  const activeRows = await subRows();
+  check('U2 Active has the three monthly ones and the one every three months', activeRows.length === 4 && activeRows.filter((t) => / Monthly /.test(t)).length === 3 && activeRows.some((t) => /PROBE QUARTERLY Every 3 Months/.test(t)), activeRows);
+  const perMonth = await page.evaluate(() => document.querySelector('.editor-pane-container .budget-sub-row.budget-pl-total')?.innerText.replace(/\s+/g, ' ').trim());
+  const want = activeRows.reduce((a, t) => a + amountsIn(t)[0] / (/Every 3 Months/.test(t) ? 3 : 1), 0);
+  check('U3 Per Month is their sum, a third of the one every three months; no yearly total', /^Per Month \$/.test(perMonth ?? '') && Math.abs(amountsIn(perMonth)[0] - want) <= 1 && !/year/i.test(sub), { perMonth, want });
   const netflixRows = subOpened ? await blocks(['netflix', '\\$\\d']) : [];
   check('U4 Netflix.com and NETFLIX.COM are ONE row', netflixRows.length === 1, netflixRows.map((b) => b.t));
   const nf = netflixRows[0]?.t ?? '';
   check(`U5 its row: ${fmt(1549)}, a monthly cadence, next charge ${ymd(1, 1)}`,
     nf.includes(fmt(1549)) && /month|\/mo\b/i.test(nf) && new RegExp(dateRe(ymd(1, 1)), 'i').test(nf), nf);
-  const music = subOpened ? await blocks(['PROBE MUSIC', '\\$\\d']) : [];
-  check(`U6 PROBE MUSIC is flagged "Up from $8.64 in ${LONG[mon(-2).m0]}"`, music.some((b) => new RegExp(`up from \\$8\\.64 in ${monthNameRe(-2)}`, 'i').test(b.t)), music.map((b) => b.t));
-  const cloud = subOpened ? await blocks(['PROBE CLOUD', '\\$\\d']) : [];
-  check('U7 PROBE CLOUD is flagged "Varies $9.73 to $33.94"', cloud.some((b) => /varies \$9\.73 to \$33\.94/i.test(b.t)), cloud.map((b) => b.t));
+  check('U6 no notes under a name: a rise or a varying price is only its amount', !/up from|varies|also charged/i.test(sub), sub.slice(0, 400));
 
   // Not subscriptions, on any tab.
   const seenOn = {};
-  for (const tab of ['Less often', 'Stopped', 'Active']) {
+  for (const tab of ['Hidden', 'Stopped', 'Active']) {
     const p = await pressTab(tab);
     seenOn[tab] = p ? await paneText() : null;
     if (p) await screenshot(app, page, path.join(shots, `subscriptions-${tab.toLowerCase().replace(/\s+/g, '-')}.png`));
   }
-  check('U8 the Less often tab lists PROBE QUARTERLY, the Stopped tab PROBE GYM, the Active tab neither',
-    /PROBE QUARTERLY/.test(seenOn['Less often'] ?? '') && /PROBE GYM/.test(seenOn.Stopped ?? '') && !/PROBE GYM|PROBE QUARTERLY/.test(seenOn.Active ?? '-'),
+  check('U8 Stopped lists PROBE GYM, Active does not',
+    /PROBE GYM/.test(seenOn.Stopped ?? '') && !/PROBE GYM/.test(seenOn.Active ?? 'PROBE GYM'),
     Object.fromEntries(Object.entries(seenOn).map(([k, v]) => [k, v === null ? 'no tab' : v.slice(0, 300)])));
   const anyTab = Object.values(seenOn).filter(Boolean).join('\n') + '\n' + sub;
   check('U9 the grocery store (weekly, $3.98 to $153.00) is on no tab', subOpened && !/PROBE GROCER/i.test(anyTab), anyTab.match(/.{0,60}PROBE GROCER.{0,60}/gi) ?? (subOpened ? [] : 'no page'));
@@ -486,18 +478,19 @@ try {
   check('U11 the coffee places (one charge each) are on no tab', subOpened && !/PROBE (CAFE|BAKERY)/i.test(anyTab), anyTab.match(/PROBE (CAFE|BAKERY)[^\n]{0,40}/gi) ?? (subOpened ? [] : 'no page'));
 
   // Not a Subscription.
+  const byKeys2 = await page.evaluate(() => { const b = [...document.querySelectorAll('.editor-pane-container .budget-sub-who')].find((e) => /PROBE MUSIC/.test(e.innerText)); return b && { tag: b.tagName, tabIndex: b.tabIndex, opens: b.getAttribute('aria-haspopup') }; });
   const nas = subOpened ? await notASubscription('PROBE MUSIC') : null;
   await wait(1_500);
   const afterNas = subOpened ? await paneText() : '';
   if (subOpened) await screenshot(app, page, path.join(shots, 'subscriptions-after-not-a-subscription.png'));
-  check('N1 PROBE MUSIC\'s row has a "Not a Subscription" action, a named control the keys can reach', !!nas && nas.focusable === true, nas);
-  const activeAfter = await tabCount('Active'); const stoppedAfter = await tabCount('Stopped');
-  check('N2 once used, PROBE MUSIC leaves the Active list (Active 2)', !!nas && !/PROBE MUSIC/.test(afterNas) && activeAfter === 2, { activeAfter, music: afterNas.match(/.{0,40}PROBE MUSIC.{0,40}/g) });
+  check('N1 PROBE MUSIC\'s row has "Not a Subscription" in its menu, which the keys reach at the merchant', !!nas && byKeys2?.tag === 'BUTTON' && byKeys2.tabIndex === 0 && byKeys2.opens === 'menu', { nas, byKeys2 });
+  const activeAfter = (await subRows()).length;
+  check('N2 once used, PROBE MUSIC leaves the Active list (three left)', !!nas && !(await subRows()).some((t) => /PROBE MUSIC/.test(t)) && activeAfter === 3, { activeAfter, music: afterNas.match(/.{0,40}PROBE MUSIC.{0,40}/g) });
   const stoppedTab = await pressTab('Stopped');
   const stoppedText = stoppedTab ? await paneText() : '';
-  const lessTab = await pressTab('Less often');
-  const lessText = lessTab ? await paneText() : '';
-  check('N3 it is not "Stopped" (Stopped still 1, PROBE MUSIC on no tab)', !!nas && stoppedAfter === 1 && !!stoppedTab && !/PROBE MUSIC/.test(stoppedText) && !/PROBE MUSIC/.test(lessText), { stoppedAfter, stopped: stoppedText.slice(0, 200) });
+  const stoppedAfter = (await subRows()).length;
+  await pressTab('Hidden'); const hiddenText = await paneText();
+  check('N3 it is not "Stopped" (Stopped still 1); it is under Hidden', !!nas && stoppedAfter === 1 && !!stoppedTab && !/PROBE MUSIC/.test(stoppedText) && /PROBE MUSIC/.test(hiddenText), { stoppedAfter, stopped: stoppedText.slice(0, 200) });
   check('G3 no page errors in launch 1', errors.length === 0, errors.slice(0, 5), { guard: true });
   await close();
 
@@ -534,11 +527,11 @@ try {
   console.log(`[launch2] detect pressed: subscriptions ${det1?.name ?? 'none'}, bills ${det2?.name ?? 'none'}`);
   await pressSection('Subscriptions', 3_500);
   const subs2 = [await paneText()];
-  for (const tab of ['Active', 'Less often', 'Stopped']) if (await pressTab(tab)) subs2.push(await paneText());
+  for (const tab of ['Stopped', 'Active']) if (await pressTab(tab)) subs2.push(await paneText());
   await screenshot(app, page, path.join(shots, 'subscriptions-after-reopen.png'));
-  const active2 = await tabCount('Active');
-  check('N4 after closing, opening and detecting again, PROBE MUSIC is still on no tab (Active 2) and Netflix is still there',
-    !!nas && !subs2.join('\n').includes('PROBE MUSIC') && /netflix/i.test(subs2.join('\n')) && active2 === 2, { active2, music: subs2.join('\n').match(/.{0,40}PROBE MUSIC.{0,40}/g), detect: [det1?.name ?? null, det2?.name ?? null] });
+  const active2 = (await subRows()).length;
+  check('N4 after closing, opening and detecting again, PROBE MUSIC is still on no tab but Hidden (Active 3) and Netflix is still there',
+    !!nas && !subs2.join('\n').includes('PROBE MUSIC') && /netflix/i.test(subs2.join('\n')) && active2 === 3, { active2, music: subs2.join('\n').match(/.{0,40}PROBE MUSIC.{0,40}/g), detect: [det1?.name ?? null, det2?.name ?? null] });
   check('G4 no page errors in launch 2', errors.length === errorsBefore, errors.slice(errorsBefore, errorsBefore + 5), { guard: true });
 } catch (e) {
   ranAll = false;

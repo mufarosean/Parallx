@@ -1,130 +1,117 @@
-// Subscriptions: what charges a steady price on a steady schedule, found
-// from the charges (subscriptions-find.js). The totals first, then Active,
-// Less often and Stopped. "Not a Subscription" hides a payee for good (with
-// Undo, and a list to bring it back); it is not the same as Stopped, which
-// is a subscription that ended.
+// Subscriptions: one table, found from the charges (subscriptions-find.js)
+// with what the user set laid over it (subscriptions-set.js). A row has no
+// buttons: its menu (right-click, press and hold, or Enter on the merchant)
+// opens its transactions, edits it, or says it is not a subscription.
 
-import { findSubscriptions, subscriptionTotals, readSubscriptionRows, readDismissed, dismissPayee, undismissPayee } from './subscriptions-find.js';
+import { subscriptionTotals, dismissPayee, undismissPayee } from './subscriptions-find.js';
+import { readSubscriptions, HOW_OFTEN } from './subscriptions-set.js';
+import { sortRows } from './plan-view.js';
 
-const TABS = [
-  { value: 'active', label: 'Active' },
-  { value: 'lessOften', label: 'Less often' },
-  { value: 'stopped', label: 'Stopped' },
-  { value: 'hidden', label: 'Not subscriptions' },
-];
+const LISTS = [{ value: 'active', label: 'Active' }, { value: 'stopped', label: 'Stopped' }, { value: 'hidden', label: 'Hidden' }];
+const EMPTY = { active: 'No subscriptions yet.', stopped: 'Nothing has stopped.', hidden: 'Nothing is hidden.' };
+const NEXT = { id: 'next', label: 'Next', says: ['soonest first', 'latest first'] };
+const LAST = { id: 'last', label: 'Last', first: 'desc', says: ['oldest first', 'newest first'] };
+const MERCHANT = { id: 'merchant', label: 'Merchant' };
+const REST = [MERCHANT, { id: 'often', label: 'How Often', says: ['most often first', 'least often first'] }, { id: 'amount', label: 'Amount', first: 'desc', says: ['smallest first', 'largest first'], end: true }];
+const COLUMNS = { active: [NEXT, ...REST], stopped: [LAST, ...REST], hidden: [MERCHANT] };
 
 /**
- * `deps`: { db, fmt (money), day (short date), today () => ISO date,
- * onChange (fn) => unsubscribe, serial (fn) => fn }. Returns the cleanup.
+ * `deps`: { db, money, day (short date), today () => ISO date, setActions (the
+ * header's), openTransactions (filter), form (row), onChange (fn) =>
+ * unsubscribe, serial (fn) => fn }. Returns the cleanup.
  */
 export function renderSubscriptionsSection(body, api, deps) {
-  const { db, fmt, day, today, onChange, serial } = deps;
+  const { db, money, day, today, onChange, serial } = deps;
+  deps.setActions({ tools: [{ id: 'budget.addSubscription', label: 'Add Subscription…', icon: 'plus', command: 'budget.addSubscription' }] });
   const root = api.ui.createBlock(body, 'div', { className: 'budget-sub' });
-  let tab = 'active';
-  let alive = true;
-  let found = null;
-  let listHost = null;
-  let redraw = () => {};
+  let which = 'active', alive = true, found = { active: [], stopped: [], hidden: [] };
+  const sorts = { active: { by: 'next', way: 'asc' }, stopped: { by: 'last', way: 'desc' }, hidden: { by: 'merchant', way: 'asc' } };
+  let keysAt = null; // the row an answer took away: the keys go to the one in its place
+  api.ui.createSegmented(root, { id: 'budget.subscriptions.view', ariaLabel: 'Subscriptions shown', items: LISTS, value: which, onChange: (v) => { which = v; paint(); } });
+  const table = api.ui.createBlock(root, 'div');
+  const value = (s, by) => ({ next: s.next, last: s.last, merchant: s.name.toLowerCase(), often: HOW_OFTEN.findIndex((o) => o.id === s.cadenceId), amount: s.cents })[by];
 
-  function drawRow(list, s, stopped) {
-    const row = api.ui.createBlock(list, 'li', { className: 'budget-sub-row' });
-    api.ui.createSurface(row, { id: 'budget.subscription', owner: 'budget', label: s.name, instance: `${s.key}:${s.cents}` });
-    const who = api.ui.createBlock(row, 'div', { className: 'budget-sub-who' });
-    api.ui.createBlock(who, 'span', { className: 'budget-sub-name', text: s.name });
-    const notes = [];
-    if (s.spellings.length > 1) notes.push({ text: `Also charged as ${s.spellings.filter((x) => x !== s.name).join(', ')}` });
-    if (s.rise) notes.push({ text: `Up from ${fmt(s.rise.fromCents)} in ${s.rise.month}`, cls: 'budget-sub-rise' });
-    if (s.varies) notes.push({ text: `Varies ${fmt(s.varies.loCents)} to ${fmt(s.varies.hiCents)}` });
-    for (const n of notes) api.ui.createBlock(who, 'span', { className: 'budget-ov-faint' + (n.cls ? ' ' + n.cls : ''), text: n.text });
-    api.ui.createBlock(row, 'span', { className: 'budget-num budget-sub-price', text: fmt(s.cents) });
-    api.ui.createBlock(row, 'span', { className: 'budget-ov-muted', text: s.cadence });
-    api.ui.createBlock(row, 'span', { className: 'budget-ov-muted budget-num', text: stopped ? `Last ${day(s.last)}` : `Next ${day(s.next)}` });
-    const not = api.ui.createButton(row, { id: 'budget.subscription.notSubscription', label: 'Not a Subscription', icon: 'eye-off', kind: 'ghost', size: 'sm', title: `Never show ${s.name} here again`, command: 'budget.notSubscription', args: [s.key, s.name] });
-    not.setAttribute('aria-label', `Not a Subscription: ${s.name}`);
+  function paint() {
+    const list0 = table.querySelector('ul');
+    const now = list0?.contains(document.activeElement) ? document.activeElement : null;
+    const held = now?.getAttribute('data-px-id'), at = now ? [...list0.children].findIndex((li) => li.contains(now)) : keysAt;
+    keysAt = null;
+    table.replaceChildren();
+    const items = sortRows(found[which], sorts[which], value);
+    if (!items.length) { api.ui.createBlock(table, 'p', { className: 'budget-ov-muted', text: EMPTY[which] }); if (at != null) root.querySelector('.ui-segmented-control [aria-checked="true"]')?.focus(); return; }
+    const cls = `budget-pl-row budget-sub-row${which === 'hidden' ? ' is-hidden' : ''}`;
+    api.ui.createSortHeadings(table, { id: 'budget.subscriptions.sort', className: cls, columns: COLUMNS[which], value: sorts[which], onChange: (to) => { sorts[which] = to; rows(); } });
+    const list = api.ui.createBlock(table, 'ul', { className: 'budget-pl-rows', attrs: { 'aria-label': LISTS.find((l) => l.value === which).label } });
+    const rows = () => { list.replaceChildren(); for (const s of sortRows(found[which], sorts[which], value)) drawRow(list, cls, s); };
+    rows();
+    if (which === 'active') {
+      const total = api.ui.createBlock(table, 'div', { className: `${cls} budget-pl-total` });
+      api.ui.createBlock(total, 'span');
+      api.ui.createBlock(total, 'span', { text: 'Per Month' });
+      api.ui.createBlock(total, 'span');
+      api.ui.createBlock(total, 'span', { className: 'budget-pl-end budget-num', text: money(subscriptionTotals({ active: found.active, lessOften: [] }).monthCents) });
+    }
+    if (at == null) return;
+    ((held && list.querySelector(`[data-px-id="${CSS.escape(held)}"]`)) || list.children[Math.min(at, list.children.length - 1)]?.querySelector('.px-record'))?.focus();
   }
 
-  // The chosen tab's rows; switching tabs redraws only these, so focus stays on the tabs.
-  function drawList() {
-    if (!listHost || !found) return;
-    listHost.replaceChildren();
-    const items = found[tab];
-    if (tab === 'hidden') {
-      if (!items.length) { api.ui.createBlock(listHost, 'p', { className: 'budget-ov-faint', text: 'Nothing hidden. Not a Subscription on a row puts it here.' }); return; }
-      const list = api.ui.createBlock(listHost, 'ul', { className: 'budget-sub-list', attrs: { 'aria-label': 'Not subscriptions' } });
-      for (const h of items) {
-        const row = api.ui.createBlock(list, 'li', { className: 'budget-sub-row is-hidden' });
-        api.ui.createSurface(row, { id: 'budget.subscriptionHidden', owner: 'budget', label: h.name, instance: h.payee_key });
-        api.ui.createBlock(row, 'span', { className: 'budget-sub-name', text: h.name });
-        const back = api.ui.createButton(row, { id: 'budget.subscription.showAgain', label: 'Show Again', icon: 'eye', kind: 'ghost', size: 'sm', title: `Show ${h.name} on Subscriptions again`, command: 'budget.showSubscriptionAgain', args: [h.payee_key] });
-        back.setAttribute('aria-label', `Show Again: ${h.name}`);
-      }
-      return;
-    }
-    if (!items.length) {
-      api.ui.createBlock(listHost, 'p', {
-        className: 'budget-ov-faint',
-        text: tab === 'active' ? 'No monthly charge at a steady price yet. One shows after three months of it.'
-          : tab === 'lessOften' ? 'Nothing charged every three months or yearly at a steady price.'
-            : 'No subscription has stopped in the last year.',
-      });
-      return;
-    }
-    const list = api.ui.createBlock(listHost, 'ul', { className: 'budget-sub-list', attrs: { 'aria-label': TABS.find((t) => t.value === tab).label } });
-    for (const s of items) drawRow(list, s, tab === 'stopped');
+  function drawRow(list, cls, s) {
+    const li = api.ui.createBlock(list, 'li', { className: cls });
+    const cell = (className, text) => api.ui.createBlock(li, 'span', { className, text });
+    if (which !== 'hidden') cell('budget-ov-muted budget-num', day(which === 'stopped' ? s.last : s.next));
+    const open = (anchor) => menu(li, s, anchor);
+    const who = api.ui.createRecord(li, { id: `budget.subscription.${s.key}.${s.setId || s.plan || 'all'}`, label: s.name, className: 'budget-sub-who budget-ov-grow', onOpen: () => open(who) });
+    who.setAttribute('aria-haspopup', 'menu');
+    api.ui.createBlock(who, 'span', { text: s.name });
+    if (which !== 'hidden') { cell('budget-ov-muted', s.cadence); cell('budget-pl-end budget-num', money(s.cents)); }
+    li.addEventListener('contextmenu', (e) => { e.preventDefault(); open(e.button === 2 ? { x: e.clientX, y: e.clientY } : who); });
+  }
+
+  function menu(li, s, anchor) {
+    li.classList.add('is-open');
+    // The answer's own row is drawn again: the keys are remembered by place.
+    const answer = (run) => () => { keysAt = [...li.parentElement.children].indexOf(li); void run(); };
+    const command = (id, ...args) => answer(() => api.commands.executeCommand(id, ...args));
+    api.ui.showContextMenu(anchor, which === 'hidden' ? [{ label: 'Show Again', onSelect: command('budget.showSubscriptionAgain', s.key) }] : [
+      { label: 'See Transactions', onSelect: () => deps.openTransactions({ merchant: [...s.spellings].sort((a, b) => a.length - b.length)[0] || s.name, everyMonth: true, type: 'all' }) },
+      { label: 'Edit…', onSelect: () => { li.querySelector('.px-record')?.focus(); deps.form(s); } },
+      { label: 'Not a Subscription', onSelect: command('budget.notSubscription', s.key, s.name) },
+    ], { onClose: () => li.classList.remove('is-open') });
   }
 
   async function draw() {
     if (!alive) return;
-    let hidden;
-    try {
-      const [rows, dismissed] = await Promise.all([readSubscriptionRows(db, today()), readDismissed(db)]);
-      found = findSubscriptions(rows, { dismissed, today: today() });
-      hidden = await db.all(`SELECT payee_key, name FROM subscription_dismissals ORDER BY name`);
-      found.hidden = hidden;
-    } catch (err) {
-      root.replaceChildren();
-      api.ui.createEmptyState(root, { icon: 'repeat', headline: 'Subscriptions could not be read.', hint: err instanceof Error ? err.message : String(err) });
+    let subs, hidden;
+    try { [subs, hidden] = await Promise.all([readSubscriptions(db, today()), db.all('SELECT payee_key AS key, name FROM subscription_dismissals')]); }
+    catch (err) {
+      if (alive) table.replaceChildren(api.ui.createBlock(null, 'p', { className: 'budget-ov-muted', text: `Subscriptions could not be read: ${err instanceof Error ? err.message : String(err)}` }));
       return;
     }
     if (!alive) return;
-    root.replaceChildren();
-    const totals = subscriptionTotals(found);
-    const count = found.active.length + found.lessOften.length;
-    const head = api.ui.createBlock(root, 'div', { className: 'budget-ov-card budget-sub-totals' });
-    const top = api.ui.createBlock(head, 'div', { className: 'budget-ov-left' });
-    api.ui.createBlock(top, 'span', { className: 'budget-ov-big budget-num', text: fmt(totals.monthCents) });
-    api.ui.createBlock(top, 'span', { className: 'budget-ov-muted', text: 'a month' });
-    api.ui.createBlock(top, 'span', { className: 'budget-ov-faint budget-num', text: `${fmt(totals.yearCents)} a year, ${count} subscription${count === 1 ? '' : 's'}` });
-
-    api.ui.createSegmented(root, {
-      id: 'budget.subscriptions.view', ariaLabel: 'Subscriptions shown',
-      items: TABS.map((t) => ({ value: t.value, label: `${t.label} ${found[t.value].length}` })),
-      value: tab, onChange: (v) => { tab = v; drawList(); },
-    });
-    listHost = api.ui.createBlock(root, 'div', { className: 'budget-sub-body' });
-    drawList();
-    api.ui.createBlock(root, 'p', { className: 'budget-ov-faint', text: 'Found from your charges: the same price on a steady schedule. Bills such as utilities, the mortgage and insurance are in Plan.' });
+    found = { active: [...subs.active, ...subs.lessOften], stopped: subs.stopped, hidden };
+    paint();
   }
 
-  redraw = serial(draw);
+  const redraw = serial(draw);
   const off = onChange(() => void redraw());
   void redraw();
   return () => { alive = false; off(); };
 }
 
 /**
- * The row actions, as commands (so they are in the scene and the model's
- * reach, not only on the row): "Not a Subscription" with Undo, and "Show
+ * What a row's menu and the header do, as commands (so they are in the scene
+ * and the model's reach): add one, "Not a Subscription" with Undo, and "Show
  * Again". `changed` tells the open views to read again.
  */
-export function registerSubscriptionCommands(api, { db, changed }) {
+export function registerSubscriptionCommands(api, { db, changed, form }) {
   return [
+    api.commands.registerCommand('budget.addSubscription', () => form()),
     api.commands.registerCommand('budget.notSubscription', async (key, name) => {
       if (typeof key !== 'string' || !key) return;
       const label = typeof name === 'string' && name ? name : key;
       await dismissPayee(db, key, label);
       changed();
-      api.ui.showUndoToast({ message: `${label} is not shown as a subscription`, undo: async () => { await undismissPayee(db, key); changed(); } });
+      api.ui.showUndoToast({ message: `${label}: Hidden`, undo: async () => { await undismissPayee(db, key); changed(); } });
     }),
     api.commands.registerCommand('budget.showSubscriptionAgain', async (key) => {
       if (typeof key !== 'string' || !key) return;

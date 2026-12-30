@@ -23,7 +23,7 @@ import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
 import { readPlanProgress } from './overview-data.js'; import { drawOverview } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderReview, registerReviewCommands } from './review-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
-import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
+import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js'; import { openSubscriptionForm } from './subscriptions-form.js';
 import { rebuildBankLedger, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, txViewFor, txParamsOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
@@ -508,19 +508,14 @@ function injectStyles() {
 .budget-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .budget-ov-monthly, .budget-ov-chart, .budget-ov-cats { grid-column: 1 / -1; }
 }
-.budget-sub { display: flex; flex-direction: column; gap: var(--px-space-4); }
-.budget-sub-list { list-style: none; margin: 0; padding: 0; }
-.budget-sub-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 120px 110px auto; align-items: center; gap: var(--px-space-3); min-height: 44px; padding: var(--px-space-1) 0; border-top: 1px solid var(--px-divider); }
-.budget-sub-row.is-hidden { grid-template-columns: minmax(0, 1fr) auto; }
-.budget-sub-who { display: flex; flex-direction: column; min-width: 0; }
-.budget-sub-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.budget-sub-price { text-align: right; font-weight: 600; }
-.budget-sub-rise { color: var(--px-text-secondary); font-weight: 600; }
+.budget-sub { display: flex; flex-direction: column; align-items: stretch; gap: var(--px-space-4); }
+.budget-sub > .ui-segmented-control { align-self: flex-start; }
+.budget-sub-row { grid-template-columns: 84px minmax(0, 1fr) 190px 120px; }
+.budget-sub-row.is-hidden { grid-template-columns: minmax(0, 1fr); }
+.budget-sub-row.is-open { background: color-mix(in srgb, var(--px-surface-hover) 60%, transparent); }
+.budget-sub-who { width: fit-content; max-width: 100%; border-radius: var(--px-radius-sm); }
 @container (max-width: 700px) {
-  .budget-sub-row { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 0; }
-  .budget-sub-row > :nth-child(3) { grid-row: 2; grid-column: 1; font-size: var(--px-text-sm); }
-  .budget-sub-row > :nth-child(4) { grid-row: 2; grid-column: 2 / -1; font-size: var(--px-text-sm); text-align: right; }
-  .budget-sub-row > :nth-child(5) { grid-row: 1; grid-column: 3; }
+.budget-sub-row { grid-template-columns: 60px minmax(0, 1fr) 110px 84px; column-gap: var(--px-space-3); }
 }
 .budget-ov-fill { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-accent); }
 .budget-ov-fill.is-over { background: var(--px-danger); }
@@ -1240,7 +1235,7 @@ function renderSection(id, body, api, view, params) {
     case 'categories':   return renderCategoriesSection(body, api);
     case 'syncLog':      return renderSyncLogSection(body, api);
     case 'importExport': return renderImportExportSection(body, api);
-    case 'subscriptions': return renderSubscriptionsSection(body, api, { db, fmt: fmtMoney, day: shortDate, today: todayYmd, onChange: onLedgerChanged, serial: serialRefresh });
+    case 'subscriptions': return renderSubscriptionsSection(body, api, { db, money: fmtMoney, day: shortDate, today: todayYmd, setActions: setPageActions, form: (s) => subscriptionForm(api, s), openTransactions: (f) => void openBudgetSection(api, 'transactions', null, txParamsOf(f)), onChange: onLedgerChanged, serial: serialRefresh });
     default:             return renderOverviewSection(body, api);
   }
 }
@@ -1966,6 +1961,8 @@ function txAmountView(r) {
   if (cents < 0) return { text: '+' + fmtMoney(-cents), tone: 'in' };
   return { text: fmtMoney(cents), tone: 'out' };
 }
+
+function subscriptionForm(api, s) { openSubscriptionForm(api, { db, dropdown: makeDropdown, today: todayYmd, changed: notifyLedgerChanged }, s); }
 
 function renderTransactionsSection(body, api, params) {
   return renderTransactions(body, api, {
@@ -5301,7 +5298,7 @@ export async function activate(api, context) {
 
   _disposables.push(...registerTransactionCommands(api, () => openBudgetSection(api, 'transactions')));
   _disposables.push(...registerReviewCommands(api));
-  _disposables.push(...registerSubscriptionCommands(api, { db, changed: notifyLedgerChanged }));
+  _disposables.push(...registerSubscriptionCommands(api, { db, changed: notifyLedgerChanged, form: () => subscriptionForm(api) }));
   // Budget's own settings live in the app's Settings.
   _disposables.push(api.commands.registerCommand('budget.openSettings', () => api.commands.executeCommand('settings.open', 'schema:Budget')));
 
