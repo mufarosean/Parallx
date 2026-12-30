@@ -141,3 +141,5 @@ Of the first (1A, 1B; both dropped): "You are trying to force insights into UI a
 - The sidebar's Left to Spend card goes: the page says it.
 - Transactions: the table with the date on every row, as first drawn (2A). He said nothing against it.
 - The rule for every tool is in CLAUDE.md (A page shows where things stand).
+- Transactions' top, of the first drawing: "this looks busy, boxes different sizes, we should do better" (2026-12-30). Now four equal icons at the right of the title: Search (opens a field in its place), Filter (type and account in one list; the icon stays lit while a filter is on), Add, More. No boxes, no filled button.
+- "Can a user sort by amount, category, or account?" Every heading sorts: Date, Merchant, Category, Account, Amount (by size). A second click turns the order round; ties keep the newest first; the arrow marks the one in use.
