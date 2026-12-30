@@ -135,7 +135,10 @@ async function inRow(tag, key, sel, n, theme) {
   const inside = b.y >= row.y - 0.5 && b.bottom <= row.bottom + 0.5 && b.right <= row.right + 0.5 && b.x >= row.x - 0.5;
   check(`${theme} ${tag}: the dots lie inside the hovered row`, d.shownCount >= 1 && inside, { dots: rnd(b), row: rnd(row) });
   check(`${theme} ${tag}: the dots are centred on the row (within 2px)`, d.shownCount >= 1 && Math.abs(b.cy - row.cy) <= 2, { dotsCy: Math.round(b.cy), rowCy: Math.round(row.cy) });
-  check(`${theme} ${tag}: the dots sit at the row's right end (within 12px)`, d.shownCount >= 1 && row.right - b.right <= 12 && b.right <= row.right + 0.5, { dotsRight: Math.round(b.right), rowRight: Math.round(row.right) });
+  // Open's row ends in its fold arrow: the dots stand beside it and never on it (they covered it until 2026-12-30).
+  const arrow = /^Open/.test(tag) ? await page.evaluate(() => document.querySelector('[data-part-id="workbench.parts.sidebar"] .column-open-label svg')?.getBoundingClientRect().left ?? null) : null;
+  const end = arrow ?? row.right;
+  check(`${theme} ${tag}: the dots sit at the row's right end (within 12px)${arrow === null ? '' : ', beside its arrow'}`, d.shownCount >= 1 && end - b.right <= 12 && b.right <= end + 0.5, { dotsRight: Math.round(b.right), end: Math.round(end) });
   check(`${theme} ${tag}: the dots have no background of their own`, d.bgAlpha === 0, d.bg);
   check(`${theme} ${tag}: the dots have no border or ring of their own`, !d.borderOn && (d.shadow === 'none' || !d.shadow) && d.outline === 'none', { border: d.border, shadow: d.shadow, outline: d.outline });
   check(`${theme} ${tag}: the hovered row is the highlighted one`, !blank(row.bg) && (row.bg !== restBg || row.lit), { hovered: row.bg, atRest: restBg, lit: row.lit });

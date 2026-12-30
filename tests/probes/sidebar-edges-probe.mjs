@@ -72,6 +72,26 @@ try {
   });
   const ids = await page.evaluate(() => Array.from(document.querySelectorAll('.sidebar-tools [data-px-id^="activitybar."]')).map((n) => [n.getAttribute('data-px-id'), (n.querySelector('.activity-bar-item-name')?.textContent || '').trim()]));
   check('every tool with a sidebar is here (twelve)', ids.length === 12, ids.map((x) => x[1]));
+  /** The pointer down the whole sidebar: what shows only under it may not lie on another mark, or on words. */
+  const sweep = async (whole) => {
+    await page.addStyleTag({ content: '[data-part-id="workbench.parts.sidebar"] * { transition: none !important; }' });
+    const box = await page.evaluate(() => { const r = document.querySelector('[data-part-id="workbench.parts.sidebar"]').getBoundingClientRect(); const own = document.querySelector('[data-part-id="workbench.parts.sidebar"] .sidebar-header')?.getBoundingClientRect(); return { x: r.x + r.width / 2, top: r.top, own: own?.top ?? r.top, bottom: Math.min(r.bottom, (own?.top ?? r.top) + 420) }; });
+    const found = new Set();
+    for (let y = (whole ? box.top : box.own) + 8; y < box.bottom; y += 22) { // a row is 26 px
+      await page.mouse.move(box.x, y); await wait(8);
+      for (const f of await page.evaluate(() => {
+        const side = document.querySelector('[data-part-id="workbench.parts.sidebar"]');
+        const seen = (e) => { for (let n = e; n && n !== side.parentElement; n = n.parentElement) { const c = getComputedStyle(n); if (c.display === 'none' || c.visibility === 'hidden' || Number(c.opacity) < 0.3) return false; } return true; };
+        const name = (e) => e.closest('[aria-label], [title]')?.getAttribute('aria-label') || e.closest('[title]')?.title || e.closest('[class]')?.parentElement?.className || '?';
+        const marks = [...side.querySelectorAll('svg')].filter((e) => !e.parentElement.closest('svg') && e.getClientRects().length && seen(e)).map((e) => ({ e, r: e.getBoundingClientRect() })).filter((m) => m.r.width >= 6 && document.elementsFromPoint(m.r.x + m.r.width / 2, m.r.y + m.r.height / 2).some((x) => x === m.e || m.e.contains(x) || x.contains(m.e) && x !== side && side.contains(x)));
+        const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+        const out = [];
+        marks.forEach((a, i) => marks.slice(i + 1).forEach((b) => { if (!a.e.closest('.px-icon-stack') && over(a.r, b.r)) out.push(`${name(a.e)} on ${name(b.e)}`); }));
+        return out;
+      })) found.add(f);
+    }
+    return [...found];
+  };
   for (const [id, name] of ids) {
     const p = await page.evaluate((id) => { const n = document.querySelector(`[data-px-id="${id}"]`); n?.scrollIntoView({ block: 'nearest' }); const r = n?.getBoundingClientRect(); return r && r.height ? { x: r.x + 60, y: r.y + r.height / 2 } : null; }, id);
     if (!p) { check(`${name}: its row is in the tool list`, false, id); continue; }
@@ -81,7 +101,10 @@ try {
     const m = await page.evaluate(() => window.__sidebarEdges());
     check(`${name}: every label at 16 px, every row at 40 px (20 a level), every name 22 px after its icon, every mark at the right on its line (${m.lines} lines)`, m.lines > 0 && m.off.length === 0, m.off);
     await shot(name.toLowerCase().replace(/[^a-z]+/g, '-'));
+    const lies = await sweep(id === ids[0][0]); // the tools, Open and the foot are the same in every tool
+    check(`${name}: with the pointer on any row, no mark lies on another`, lies.length === 0, lies);
   }
+  const open = await page.locator('.sidebar-open .column-open-label').boundingBox(); await page.mouse.move(open.x + 60, open.y + open.height / 2); await wait(500); await shot('open-pointed-at');
   // Open again with the editor split: a label for each group, and the same two edges.
   for (const id of ['parallx.planner', 'parallx.worksheet']) { await run('canvas.openAppLink', `parallx://place/tools/tool?id=${id}`); await wait(1200); }
   await run('workbench.action.splitEditor'); await wait(1500);

@@ -267,6 +267,8 @@ function seatSectionMoves(sidebar: SidebarPart, services: ServiceCollection, req
 }
 
 /** The rows of a section the three dots can sit on. */
+/** From the centre of the mark at a row's end to the centre of the one beside it (the sidebar's two mark places, 20 and 46 px in). */
+const MARK_STEP = 26;
 const DOT_ROWS = '.column-row, .activity-bar-item, .column-open-label';
 
 /**
@@ -291,7 +293,10 @@ function seatDotsOnRow(host: HTMLElement, more: HTMLElement, headerOnly: boolean
     const size = more.getBoundingClientRect().height || r.height;
     // An absolute child of a scrolling box is placed from its padding edge, in its scrolled content.
     const top = r.top - (h.top + host.clientTop) + host.scrollTop + (r.height - size) / 2;
-    const right = h.left + host.clientLeft + host.clientWidth - r.right;
+    // A row with a mark of its own at its end (Open's fold arrow) keeps it there: the dots stand beside it, one mark's step in.
+    const mark = to.matches('.column-open-label') ? to.querySelector<SVGElement | HTMLElement>('svg')?.getBoundingClientRect() : undefined;
+    const end = mark?.width ? mark.left + mark.width / 2 - MARK_STEP + size / 2 : r.right;
+    const right = h.left + host.clientLeft + host.clientWidth - end;
     more.style.setProperty('--column-dots-top', `${Math.round(top)}px`);
     more.style.setProperty('--column-dots-right', `${Math.round(right)}px`);
   };
