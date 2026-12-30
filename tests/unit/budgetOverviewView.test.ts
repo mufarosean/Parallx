@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 // @ts-expect-error plain JS module
-import { wholeDollars, chartSpec } from '../../ext/budget/overview-view.js';
+import { wholeDollars, chartSpec, filterOf } from '../../ext/budget/overview-view.js';
 // @ts-expect-error plain JS module
 import { scaleMarks } from '../../ext/budget/overview-chart.js';
 // @ts-expect-error plain JS module
@@ -22,13 +22,27 @@ describe('the Overview', () => {
     expect(net).toContain(0); expect(net[0]).toBeLessThanOrEqual(-8700); expect(net.at(-1)).toBeGreaterThanOrEqual(81300);
     expect(scaleMarks([5000, 5000], false).length).toBeGreaterThan(1);
   });
-  it('a balance is a line of days, spending and net income a bar a month; nothing to draw says so', () => {
-    const data = { from: '2026-07-01', asOf: '2026-12-30', balances: { checking: { cents: 1, line: [{ date: '2026-07-01', cents: 5 }, { date: '2026-12-30', cents: 9 }] } }, months: [{ key: '2026-11', start: '2026-11-01', spentCents: 10, netCents: -4 }, { key: '2026-12', start: '2026-12-01', spentCents: 20, netCents: 6 }] };
-    const line = chartSpec('checking', data, (d: string) => d);
-    expect(line).toMatchObject({ name: 'Checking', kind: 'line' });
-    expect(line.points.map((p: any) => p.at)).toEqual([0, 1]);
-    expect(chartSpec('net', data, String).points).toEqual([{ label: 'Nov', tick: 'Nov', cents: -4 }, { label: 'Dec', tick: 'Dec', cents: 6 }]);
-    expect(chartSpec('savings', data, String).points).toEqual([]);
+  it('a balance is a line of what was held, spending and net income bars; nothing to draw is no points', () => {
+    const spans = [{ tick: 'Nov', start: '2026-11-01', end: '2026-11-30', spentCents: 10, netCents: -4 }, { tick: 'Dec', start: '2026-12-01', end: '2026-12-31', spentCents: 20, netCents: 6 }];
+    const balances = { checking: { line: [{ date: '2026-07-01', cents: 5 }, { date: '2026-12-30', cents: 9 }] } };
+    expect(chartSpec('checking', spans, balances)).toMatchObject({ name: 'Checking', kind: 'line', points: [{ tick: 'Nov', cents: 5 }, { tick: 'Dec', cents: 9 }] });
+    expect(chartSpec('net', spans, balances)).toMatchObject({ kind: 'bars', points: [{ cents: -4 }, { cents: 6 }] });
+    expect(chartSpec('savings', spans, balances).points).toEqual([]);
+    const empty = { tick: 'Oct', key: '2026-10', spentCents: 0, netCents: 0 };
+    expect(chartSpec('spending', [empty, { ...spans[0], key: '2026-11' }, { ...empty, tick: 'Dec', key: '2026-12' }], balances).points.map((p: any) => p.tick)).toEqual(['Nov', 'Dec']);
+  });
+});
+
+describe('pressing the chart', () => {
+  it('opens what is behind it: a month\u2019s spending, all of a month, the account\u2019s day', () => {
+    const b = { checking: { accounts: ['c'] }, savings: { accounts: ['s1', 's2'] } };
+    const day = { start: '2026-10-05', end: '2026-10-05' }, week = { start: '2026-10-04', end: '2026-10-10' };
+    expect(filterOf('spending', { key: '2026-07' }, b)).toEqual({ monthKey: '2026-07', type: 'spend' });
+    expect(filterOf('net', { key: '2026-07' }, b)).toEqual({ monthKey: '2026-07', type: 'all' });
+    expect(filterOf('checking', day, b)).toEqual({ monthKey: '2026-10', dayYmd: '2026-10-05', type: 'all', accountId: 'c' });
+    expect(filterOf('spending', week, b)).toEqual({ monthKey: '2026-10', dayYmd: '2026-10-04', toYmd: '2026-10-10', type: 'spend' });
+    expect(txFilterOf(txParamsOf(filterOf('spending', week, b)))).toMatchObject({ dayYmd: '2026-10-04', toYmd: '2026-10-10' });
+    expect(filterOf('savings', day, b)).not.toHaveProperty('accountId');
   });
 });
 

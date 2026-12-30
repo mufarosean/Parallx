@@ -168,3 +168,12 @@ Mock-up: https://claude.ai/artifact/ENFd6eNAa9YBPa5ZLfVikJ
 - Gone with his word, and out of the code: marking a bill cancelled or confirming it (bills he cancelled before stay out), the statement form and its history (what was saved stays in the database), left to spend, expected income, the suggestions, the cards and the old charts (`main.js` 1,500 lines shorter).
 - The views are `plan-view.js`. Bills leaves out every payee Subscriptions shows.
 - Checked: `budget-plan-probe` (16 checks, real app), `budgetPlanView.test`, the places, ledger and Overview probes, the keyboard audit (0).
+
+### The Overview's chart can be used (2026-12-30)
+
+His words: "why are the graphs not interactible?", "Open its transactions", and "user should be able to choose the time frame at the bottom. what if they just want to see weeks in a month or days within a single month, vs seeing those months, why are the months shown limited??"
+
+- The amount shows above the bar or point pointed at. Pressing it (or Enter) opens its transactions: spending only from Spending, everything from Net Income, the account's own from a balance. Transactions can now be on a run of days (`day` and `to` in its address).
+- A time frame under the chart: Days or Weeks of the month shown (Sunday to Saturday, cut at the month's ends), or Months, every one from the first in the ledger to the month shown. What it was left on is kept.
+- The six months were hard-coded; that limit is gone. A balance shows what was held as each day, week or month ended.
+- Checked: `budgetOverviewData` and `budgetOverviewView` tests, the Overview's acceptance probe (C1 to C8).

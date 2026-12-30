@@ -37,7 +37,7 @@ export function renderTransactions(body, api, deps) {
   let monthKey = incoming.monthKey || monthRange().key;
   let categoryId = incoming.categoryId || null;
   let accountId = incoming.accountId || null;
-  let dayYmd = incoming.dayYmd || null;
+  let dayYmd = incoming.dayYmd || null, toYmd = incoming.toYmd || null;
   let search = incoming.merchant || '';
   // A link for fees only, or purchases only, narrows Spending further.
   let typeOnly = incoming.type === 'purchase' || incoming.type === 'fee' ? incoming.type : null;
@@ -103,12 +103,12 @@ export function renderTransactions(body, api, deps) {
   const monthHost = api.ui.createBlock(top, 'div', { className: 'budget-ov-month' });
   const everyMonth = api.ui.createBlock(top, 'span', { className: 'budget-ov-month-label budget-tx-allmonths', text: 'Every Month' });
   const narrowed = api.ui.createBlock(top, 'span', { className: 'budget-tx-narrow' });
-  const drawMonth = () => deps.drawMonth(monthHost, monthKey, (k) => { monthKey = k; dayYmd = null; drawMonth(); void refresh(); });
+  const drawMonth = () => deps.drawMonth(monthHost, monthKey, (k) => { monthKey = k; dayYmd = toYmd = null; drawMonth(); void refresh(); });
   function drawNarrowed() {
     narrowed.replaceChildren();
     const chip = (key, label, clear) => api.ui.createFilterChip(narrowed, { id: `budget.tx.narrow.${key}`, label, pressed: true, title: 'Remove This Filter', onToggle: () => { clear(); void refresh(); } });
     if (categoryId) chip('category', categoryNames.get(categoryId) || 'One Category', () => { categoryId = null; });
-    if (dayYmd) chip('day', day(dayYmd), () => { dayYmd = null; });
+    if (dayYmd) chip('day', toYmd ? `${day(dayYmd)} to ${day(toYmd)}` : day(dayYmd), () => { dayYmd = toYmd = null; });
     if (typeOnly) chip('type', typeOnly === 'fee' ? 'Fees Only' : 'Purchases Only', () => { typeOnly = null; });
     if (aiTyped) chip('aiTyped', 'Typed by the AI', () => { aiTyped = false; });
   }
@@ -122,8 +122,8 @@ export function renderTransactions(body, api, deps) {
     const mine = ++seq;
     const v = TX_VIEWS.find((x) => x.id === view) || TX_VIEWS[0];
     const sortText = `${sort.by}-${sort.way}`;
-    report({ view: undefined, month: undefined, category: undefined, account: undefined, day: undefined, q: undefined, only: undefined, ai: undefined, sort: undefined,
-      ...txParamsOf({ view, monthKey, categoryId, accountId, dayYmd, merchant: searchShown, only: typeOnly, aiTyped, sort: sortText }) });
+    report({ view: undefined, month: undefined, category: undefined, account: undefined, day: undefined, to: undefined, q: undefined, only: undefined, ai: undefined, sort: undefined,
+      ...txParamsOf({ view, monthKey, categoryId, accountId, dayYmd, toYmd, merchant: searchShown, only: typeOnly, aiTyped, sort: sortText }) });
     const range = monthRange(monthKey);
     // Needs Review spans every month, the same rows the sidebar counts.
     const allMonths = v.id === 'review';
@@ -132,7 +132,7 @@ export function renderTransactions(body, api, deps) {
     const where = [], params = [];
     const on = (sql, ...values) => { where.push(sql); params.push(...values); };
     if (!allMonths) on('t.transaction_date >= ? AND t.transaction_date <= ?', range.start, range.end);
-    if (dayYmd && !allMonths) on('t.transaction_date = ?', dayYmd);
+    if (dayYmd && !allMonths) on('t.transaction_date >= ? AND t.transaction_date <= ?', dayYmd, toYmd || dayYmd);
     if (v.status === 'live') on("t.status IN ('confirmed','review')"); else on('t.status = ?', v.status);
     if (typeOnly) on('t.tx_type = ?', typeOnly);
     if (aiTyped) on("t.tx_type_source = 'ai'");

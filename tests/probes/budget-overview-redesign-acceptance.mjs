@@ -394,12 +394,37 @@ try {
   const chartNow = () => page.evaluate(() => { const e = document.querySelector('.editor-pane-container .budget-ch-plot'); return e && { name: e.getAttribute('aria-label'), says: e.getAttribute('aria-valuetext'), last: Number(e.getAttribute('aria-valuemax')), bars: e.querySelectorAll('rect').length, lines: e.querySelectorAll('polyline').length, months: [...e.querySelectorAll('.budget-ch-tick')].map((t) => t.textContent) }; });
   const chartsSeen = {};
   for (const n of ['Savings', 'Spending', 'Net Income', 'Checking']) { await pressControl(`^${n}$`); chartsSeen[n] = await chartNow(); }
-  check('C1 the chart switches between Checking, Savings (lines), Spending and Net Income (a bar for each of six months)',
-    ['Checking', 'Savings', 'Spending', 'Net Income'].every((n) => chartsSeen[n]?.name === `${n} chart`) && chartsSeen.Checking.lines === 1 && chartsSeen.Savings.lines === 1 && chartsSeen.Spending.bars === 6 && chartsSeen['Net Income'].bars === 6 && chartsSeen.Spending.months.length === 6, chartsSeen);
+  check('C1 the chart switches between Checking, Savings (lines), Spending and Net Income (a bar a month, back to the first in the ledger)',
+    ['Checking', 'Savings', 'Spending', 'Net Income'].every((n) => chartsSeen[n]?.name === `${n} chart`) && chartsSeen.Checking.lines === 1 && chartsSeen.Savings.lines === 1 && chartsSeen.Spending.bars === 12 && chartsSeen['Net Income'].bars === 12, chartsSeen);
   check(`C2 each ends on the amount the page shows: Checking ${usd(927152)}, Spending ${usd(SPENT_ALL)}`, chartsSeen.Checking.says?.endsWith(usd(927152)) && chartsSeen.Spending.says?.endsWith(usd(SPENT_ALL)), chartsSeen);
   await page.focus('.editor-pane-container .budget-ch-plot'); await page.keyboard.press('Home'); await wait(200);
-  const byKeys = await chartNow(); const readOut = await page.evaluate(() => document.querySelector('.editor-pane-container .budget-ch-read')?.textContent);
-  check('C3 by the arrow keys it reads out another day', byKeys.says === readOut && byKeys.says !== chartsSeen.Checking.says, { byKeys, readOut });
+  const byKeys = await chartNow(); const readOut = await page.evaluate(() => document.querySelector('.editor-pane-container .budget-ch-tip:not([hidden])')?.textContent);
+  check('C3 by the arrow keys it reads out another day', !!readOut && byKeys.says?.endsWith(readOut) && byKeys.says !== chartsSeen.Checking.says, { byKeys, readOut });
+  // Pressing it opens what is behind it (his word, 2026-12-30: "whya r ethe rgaphs not inetractible?", then "Open its transactions").
+  const barAt = (n) => page.evaluate((n) => { const b = document.querySelector('.editor-pane-container .budget-ch-plot').getBoundingClientRect(), r = document.querySelectorAll('.editor-pane-container .budget-ch-bar')[n].getBoundingClientRect(); return { x: r.x + r.width / 2, y: b.y + b.height * 0.7, top: r.y }; }, n);
+  await pressControl('^Spending$'); await wait(400);
+  const second = await barAt(10); await page.mouse.move(second.x - 6, second.y); await page.mouse.move(second.x, second.y); await wait(400);
+  const tip = await page.evaluate(() => { const t = document.querySelector('.editor-pane-container .budget-ch-tip:not([hidden])'); if (!t) return null; const r = t.getBoundingClientRect(); return { text: t.textContent, x: r.x + r.width / 2, bottom: r.bottom, marked: [...document.querySelectorAll('[data-px-id="budget.overview.chart"] [aria-checked="true"]')].map((b) => b.textContent).join(), bright: document.querySelectorAll('.budget-ch-bar.is-now, .budget-ch-bar.is-at').length }; });
+  await screenshot(app, page, path.join(shots, 'overview-chart-hover.png'));
+  check('C4 pointed at, a bar says its amount right above itself, and it alone is lit', !!tip && /^\$[\d,]+$/.test(tip.text) && Math.abs(tip.x - second.x) < 3 && tip.bottom <= second.top && second.top - tip.bottom < 14 && tip.bright === 1 && tip.marked === 'Spending', { tip, second });
+  const inTx = () => page.evaluate(() => ({ title: document.querySelector('.editor-pane-container .px-page-header__title')?.textContent, month: document.querySelector('.editor-pane-container .budget-ov-month-label')?.textContent, filter: document.querySelector('[data-px-id="budget.tx.filter"]')?.getAttribute('aria-label'), chips: [...document.querySelectorAll('.budget-tx-narrow button')].map((b) => b.innerText.trim()) }));
+  await page.mouse.click(second.x, second.y); await wait(1_800);
+  const lastMonth = `${LONG[mon(-1).m0]} ${mon(-1).y}`;
+  const t1 = await inTx();
+  check(`C5 pressed: Transactions on ${lastMonth}, spending only`, t1.month === lastMonth && t1.filter === 'Filter: Spending', t1);
+  await pressSection('Overview'); await wait(800);
+  await pressControl('^Weeks$'); const weeks = await chartNow(); await pressControl('^Days$'); const days = await chartNow();
+  check('C7 the time frame under it: the weeks of the month shown, or its days', weeks.bars >= Math.ceil(TD / 7) && weeks.bars <= 6 && days.bars === TD, { weeks, days });
+  await screenshot(app, page, path.join(shots, 'overview-days.png'));
+  await pressControl('^Weeks$'); const wk = await barAt(0); await page.mouse.move(wk.x, wk.y); await page.mouse.click(wk.x, wk.y); await wait(1_800);
+  const t3 = await inTx();
+  check('C8 a week pressed: Transactions from its first day to its last', t3.chips.length === 1 && t3.filter === 'Filter: Spending' && t3.chips[0].startsWith(`${SHORT[TM0]} 1`), t3);
+  await pressSection('Overview'); await wait(600); await pressControl('^Days$');
+  await pressControl('^Checking$'); await wait(400);
+  await page.focus('.editor-pane-container .budget-ch-plot'); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await wait(1_800);
+  const t2 = await inTx();
+  check('C6 a day of Checking, by Enter: Transactions on that day and that account', t2.chips.length === 1 && t2.filter === 'Filter: Probe Checking', t2);
+  await pressSection('Overview'); await wait(800); await pressControl('^Months$');
   const catsNow = () => page.evaluate(() => [...document.querySelectorAll('.editor-pane-container .budget-ov-cat')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
   const cats0 = await catsNow();
   check('S1 each category is what was spent of its budget; Coffee, with no limit, of its three-month average ($50)', CATS.every(([id, n]) => cats0.includes(`${n} ${usd(SPENT[id] ?? 0)} of ${usd(PLAN[id])}`)), cats0);

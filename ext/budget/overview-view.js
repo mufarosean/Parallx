@@ -5,9 +5,9 @@
 // overview-data.js; main.js places them.
 
 import { drawChart } from './overview-chart.js';
-import { readBalances, readMonths, readPlanProgress, readCategories, shownCategories } from './overview-data.js';
+import { FRAMES, firstDay, heldAt, readSpans, spansOf } from './overview-time.js';
+import { readBalances, readPlanProgress, readCategories, shownCategories } from './overview-data.js';
 
-export const CHART_MONTHS = 6;
 const CHARTS = [
   { value: 'checking', label: 'Checking' },
   { value: 'savings', label: 'Savings' },
@@ -21,23 +21,19 @@ export function wholeDollars(cents) {
   return `${cents < 0 && d ? '-' : ''}$${d.toLocaleString('en-US')}`;
 }
 
-const dayMs = (iso) => Date.parse(`${iso}T00:00:00Z`);
-const monthShort = (key) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
-
-/** What the chosen chart draws, from the Overview's numbers. */
-export function chartSpec(which, { balances, months, from, asOf }, day) {
+/** What the chosen chart draws over a frame's spans (readSpans): a balance as each ended, or its amount. */
+export function chartSpec(which, spans, balances) {
   const name = CHARTS.find((c) => c.value === which).label;
-  if (which === 'spending' || which === 'net') {
-    const some = months.some((m) => m.spentCents || m.netCents);
-    return { name, kind: 'bars', ticks: [], points: some ? months.map((m) => ({ label: monthShort(m.key), tick: monthShort(m.key), cents: which === 'net' ? m.netCents : m.spentCents })) : [] };
-  }
-  const whole = Math.max(1, dayMs(asOf) - dayMs(from));
-  const at = (iso) => (dayMs(iso) - dayMs(from)) / whole;
-  return {
-    name, kind: 'line',
-    points: (balances[which]?.line || []).map((p) => ({ label: day(p.date), cents: p.cents, at: at(p.date) })),
-    ticks: months.map((m) => ({ label: monthShort(m.key), at: at(m.start) })).filter((t) => t.at < 0.97),
-  };
+  if (which === 'checking' || which === 'savings') return { name, kind: 'line', points: heldAt(balances[which]?.line || [], spans) };
+  const first = spans.findIndex((s) => s.spentCents || s.netCents); // months before the ledger's first are not months of nothing
+  return { name, kind: 'bars', points: first >= 0 ? spans.slice(spans[0].key ? first : 0).map((s) => ({ ...s, cents: which === 'net' ? s.netCents : s.spentCents })) : [] };
+}
+
+/** The transactions behind a point of the chart: that month, week or day; its spending only on Spending; the account's own on a balance (every account's when a kind has several). */
+export function filterOf(which, point, balances) {
+  const time = point.key ? { monthKey: point.key } : { monthKey: point.start.slice(0, 7), dayYmd: point.start, toYmd: point.end === point.start ? undefined : point.end };
+  const ids = balances[which]?.accounts || [];
+  return { ...time, type: which === 'spending' ? 'spend' : 'all', ...(ids.length === 1 ? { accountId: ids[0] } : {}) };
 }
 
 export function bar(api, host, spent, plan) {
@@ -48,18 +44,17 @@ export function bar(api, host, spent, plan) {
 
 /**
  * Draws the Overview for a month into `root` and returns its cleanup.
- * `deps`: { db, day (short date), months ([{ key, start, end }], the shown one
- * last), asOf, spendingOf (id) => Transactions' filter, get/set (what the
- * Overview was left on), changed () draw again, link (host, text, onClick) => a text button }.
+ * `deps`: { db, month ({ key, start, end }), asOf, spendingOf (id) => Transactions' filter, get/set (what the
+ * Overview was left on), changed () draw again, link (host, text, onClick) => a text button,
+ * openTransactions (filter) }.
  */
 export async function drawOverview(api, root, deps) {
-  const { db, day, months, asOf, spendingOf, get, set, changed, link } = deps;
-  const month = months[months.length - 1];
-  const from = months[0].start;
-  const plan = await readPlanProgress(db, { start: month.start, end: month.end });
-  const [balances, monthly, categories, chosen, left] = await Promise.all([
-    readBalances(db, { from, asOf }), readMonths(db, months), readCategories(db, plan), get('overview_categories'), get('overview_chart')]);
-  const data = { balances, months: monthly.map((m, i) => ({ ...m, start: months[i].start })), from, asOf };
+  const { db, month, asOf, spendingOf, get, set, changed, link, openTransactions } = deps;
+  const [plan, first] = await Promise.all([readPlanProgress(db, { start: month.start, end: month.end }), firstDay(db)]);
+  const months = spansOf('months', { month, first, asOf });
+  const spans = Object.fromEntries(await Promise.all(FRAMES.map(async ({ value }) => [value, await readSpans(db, value === 'months' ? months : spansOf(value, { month, first, asOf }))])));
+  const [balances, categories, chosen, left, leftFrame] = await Promise.all([
+    readBalances(db, { from: months[0].start, asOf }), readCategories(db, plan), get('overview_categories'), get('overview_chart'), get('overview_chart_frame')]);
 
   return () => {
     root.replaceChildren();
@@ -73,22 +68,24 @@ export async function drawOverview(api, root, deps) {
     for (const [kind, label] of [['checking', 'Checking'], ['savings', 'Savings']]) if (balances[kind]) figure('budget-ov-balance', label, balances[kind].cents);
 
     // The month: all that was spent, the same amount its bar in the chart shows.
-    const spent = monthly[monthly.length - 1].spentCents;
+    const spent = spans.months[spans.months.length - 1].spentCents;
     const [monthBlock, amount] = figure('budget-ov-monthly', 'Monthly Budget', spent);
     if (plan.planCents > 0) {
       api.ui.createBlock(amount, 'small', { text: ` of ${wholeDollars(plan.planCents)}` });
       bar(api, monthBlock, spent, plan.planCents);
     }
 
-    // One chart, switched; it opens on the one it was left on.
+    // One chart, switched, and its time frame under it; it opens as it was left.
     const chart = block('budget-ov-chart', 'Chart');
     const top = api.ui.createBlock(chart, 'div', { className: 'budget-ov-head' });
     const plot = api.ui.createBlock(chart, 'div', { className: 'budget-ch' });
+    const foot = api.ui.createBlock(chart, 'div', { className: 'budget-ov-head' });
     let which = CHARTS.some((c) => c.value === left) ? left : 'checking';
+    let frame = FRAMES.some((f) => f.value === leftFrame) ? leftFrame : 'months';
     let clear = () => {};
-    const show = () => { clear(); plot.replaceChildren(); clear = drawChart(api, plot, chartSpec(which, data, day), { money: wholeDollars, read }); };
+    const show = () => { clear(); plot.replaceChildren(); clear = drawChart(api, plot, chartSpec(which, spans[frame], balances), { money: wholeDollars, open: (p) => openTransactions(filterOf(which, p, balances)) }); };
     api.ui.createSegmented(top, { id: 'budget.overview.chart', items: CHARTS, value: which, ariaLabel: 'Chart', onChange: (v) => { which = v; void set('overview_chart', v); show(); } });
-    const read = api.ui.createBlock(top, 'span', { className: 'budget-ch-read budget-num', attrs: { 'aria-hidden': 'true' } });
+    api.ui.createSegmented(foot, { id: 'budget.overview.frame', items: FRAMES, value: frame, ariaLabel: 'Time Frame', onChange: (v) => { frame = v; void set('overview_chart_frame', v); show(); } });
     show();
 
     // The chosen categories, spent of planned.

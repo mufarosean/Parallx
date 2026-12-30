@@ -137,6 +137,7 @@ export function txParamsOf(f = {}) {
     category: f.categoryId || undefined,
     account: f.accountId || undefined,
     day: f.dayYmd && DAY.test(f.dayYmd) ? f.dayYmd : undefined,
+    to: f.dayYmd && f.toYmd && DAY.test(f.toYmd) ? f.toYmd : undefined,
     q: (f.merchant || '').trim() || undefined,
     only: only === 'purchase' || only === 'fee' ? only : undefined,
     ai: f.aiTyped ? '1' : undefined,
@@ -158,6 +159,7 @@ export function txFilterOf(p = {}) {
   if (p.category) f.categoryId = String(p.category);
   if (p.account) f.accountId = String(p.account);
   if (p.day && DAY.test(p.day)) f.dayYmd = p.day;
+  if (f.dayYmd && p.to && DAY.test(p.to)) f.toYmd = p.to; // from the day to this one
   if (p.q) f.merchant = String(p.q);
   if (p.ai === '1') f.aiTyped = true;
   if (p.sort) { const s = txSortOf(p.sort); f.sort = `${s.by}-${s.way}`; }

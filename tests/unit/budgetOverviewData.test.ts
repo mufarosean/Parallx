@@ -7,7 +7,9 @@ import { createRequire } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error plain JS module
-import { readBalances, readMonths, readCategories, shownCategories, readPlanProgress, seedPlanCents } from '../../ext/budget/overview-data.js';
+import { spansOf, readSpans, heldAt, firstDay } from '../../ext/budget/overview-time.js';
+// @ts-expect-error plain JS module
+import { readBalances, readCategories, shownCategories, readPlanProgress, seedPlanCents } from '../../ext/budget/overview-data.js';
 
 function ledgerDb() {
   const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
@@ -40,7 +42,7 @@ describe('Overview balances', () => {
       { date: '2026-07-01', cents: 100000 }, { date: '2026-10-31', cents: 120000 }, { date: '2026-11-15', cents: 125000 },
       { date: '2026-11-30', cents: 95000 }, { date: '2026-12-05', cents: 100000 },
     ]);
-    expect(b.savings).toEqual({ cents: 500000, line: [{ date: '2026-11-30', cents: 500000 }] });
+    expect(b.savings).toEqual({ cents: 500000, accounts: ['sav'], line: [{ date: '2026-11-30', cents: 500000 }] });
     sdb.exec(`UPDATE accounts SET archived = 1 WHERE kind = 'savings'`);
     expect((await readBalances(db, { from: '2026-07-01', asOf: '2026-12-08' })).savings).toBeUndefined();
   });
@@ -53,9 +55,22 @@ describe('Overview months', () => {
     add('a', '2026-11-03', 'purchase', 5000); add('b', '2026-11-30', 'fee', 300); add('c', '2026-11-12', 'purchase', -1000);
     add('d', '2026-11-15', 'deposit', -200000); add('e', '2026-11-16', 'transfer', 90000); add('f', '2026-11-17', 'purchase', 7777, 'review');
     add('g', '2026-12-01', 'purchase', 2500);
-    const months = [{ key: '2026-10', start: '2026-10-01', end: '2026-10-31' }, { key: '2026-11', start: '2026-11-01', end: '2026-11-30' }, { key: '2026-12', start: '2026-12-01', end: '2026-12-31' }];
-    expect(await readMonths(db, months)).toEqual([
-      { key: '2026-10', spentCents: 0, netCents: 0 }, { key: '2026-11', spentCents: 4300, netCents: 195700 }, { key: '2026-12', spentCents: 2500, netCents: -2500 }]);
+    add('z', '2026-10-31', 'transfer', 100);
+    expect(await firstDay(db)).toBe('2026-10-31');
+    const spans = async (frame: string, asOf = '2026-12-31') => (await readSpans(db, spansOf(frame, { month: { start: '2026-11-01', end: '2026-11-30' }, first: '2026-10-31', asOf }))).map((s: any) => [s.tick, s.spentCents, s.netCents]);
+    expect(await spans('months')).toEqual([['Oct', 0, 0], ['Nov', 4300, 195700]]);
+    expect(await spans('weeks')).toEqual([['Nov 1–7', 5000, -5000], ['Nov 8–14', -1000, 1000], ['Nov 15–21', 0, 200000], ['Nov 22–28', 0, 0], ['Nov 29–30', 300, -300]]);
+    const days = await spans('days', '2026-11-12');
+    expect([days.length, days[2], days[11]]).toEqual([12, ['Nov 3', 5000, -5000], ['Nov 12', -1000, 1000]]);
+  });
+  it('months go back to the first day anything is known, each with its year when they cross one', () => {
+    const m = spansOf('months', { month: { start: '2027-01-01', end: '2027-01-31' }, first: '2025-11-20', asOf: '2027-01-09' });
+    expect(m).toHaveLength(15);
+    expect([m[0].tick, m[0].start, m[14].tick, m[14].end]).toEqual(['Nov ’25', '2025-11-01', 'Jan ’27', '2027-01-31']);
+  });
+  it('a balance is what was held as each span ended; before the first there is none', () => {
+    const spans = spansOf('weeks', { month: { start: '2026-11-01', end: '2026-11-30' }, asOf: '2026-11-30' });
+    expect(heldAt([{ date: '2026-11-09', cents: 5 }, { date: '2026-11-12', cents: 7 }, { date: '2026-11-25', cents: 9 }], spans).map((s: any) => [s.tick, s.cents])).toEqual([['Nov 8–14', 7], ['Nov 15–21', 7], ['Nov 22–28', 9], ['Nov 29–30', 9]]);
   });
 });
 

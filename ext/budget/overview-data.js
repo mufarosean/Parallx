@@ -42,26 +42,9 @@ export async function readBalances(db, { from, asOf }) {
       held.set(r.id, Number(r.cents));
       days.set(r.date < from ? from : r.date, total());
     }
-    if (held.size) out[kind] = { cents: total(), line: [...days].map(([date, cents]) => ({ date, cents })) };
+    if (held.size) out[kind] = { cents: total(), accounts: [...held.keys()], line: [...days].map(([date, cents]) => ({ date, cents })) };
   }
   return out;
-}
-
-/** What was spent and what was kept (money in less spending; a transfer is neither), month by month. `months`: [{ key, start, end }]. */
-export async function readMonths(db, months) {
-  if (!months.length) return [];
-  const rows = await db.all(
-    `SELECT substr(transaction_date, 1, 7) AS k,
-            SUM(CASE WHEN tx_type IN ('purchase', 'fee') THEN amount_cents ELSE 0 END) AS spent,
-            SUM(CASE WHEN tx_type = 'deposit' THEN ABS(amount_cents) ELSE 0 END) AS came
-       FROM transactions WHERE status = 'confirmed' AND transaction_date >= ? AND transaction_date <= ? GROUP BY k`,
-    [months[0].start, months[months.length - 1].end]);
-  const by = new Map(rows.map((r) => [r.k, r]));
-  return months.map((m) => {
-    const r = by.get(m.key);
-    const spentCents = Number(r?.spent) || 0;
-    return { key: m.key, spentCents, netCents: (Number(r?.came) || 0) - spentCents };
-  });
 }
 
 /** The categories the Overview shows, always in the Categories page's order: the ones chosen (`chosen`, ids), or until any are, the eight with the largest budget. */

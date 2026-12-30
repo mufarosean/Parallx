@@ -22,7 +22,7 @@ import { createBudgetTools } from './ai-tools.js'; import { registerBudgetTools 
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { readPlanProgress } from './overview-data.js'; import { drawOverview, CHART_MONTHS } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
+import { readPlanProgress } from './overview-data.js'; import { drawOverview } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
 import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
 import { rebuildBankLedger, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, txViewFor, txParamsOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
@@ -481,11 +481,14 @@ function injectStyles() {
 .budget-ov-cat-line { display: flex; justify-content: space-between; gap: var(--px-space-3); white-space: nowrap; line-height: 24px; }
 .budget-ov-block .budget-ov-bar { display: block; }
 .budget-ch { flex: 1; min-height: 300px; display: flex; flex-direction: column; }
-.budget-ch-plot { flex: 1; min-height: 0; position: relative; touch-action: pan-y; border-radius: var(--px-radius-sm); }
+.budget-ch-plot, .budget-ch-plot:hover { flex: 1; min-height: 0; position: relative; touch-action: pan-y; border-radius: var(--px-radius-sm); background: none; }
+.budget-ch-draw { position: absolute; inset: 0; }
 .budget-ch-plot:focus { outline: none; }
 .budget-ch-plot:focus-visible { outline: 1px solid var(--px-accent); outline-offset: 4px; }
 .budget-ch-plot svg { position: absolute; inset: 0; display: block; font-size: var(--px-text-sm); }
-.budget-ch-read { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
+.budget-ch-tip { position: absolute; transform: translate(-50%, calc(-100% - 6px)); font-size: var(--px-text-base); font-weight: 600; line-height: 1.3; color: var(--px-text); white-space: nowrap; pointer-events: none; padding: 1px var(--px-space-1); border-radius: var(--px-radius-sm); background: var(--px-bg-elevated); }
+.budget-ch-tip.is-below { transform: translate(-50%, 8px); }
+.budget-ch-tip[hidden] { display: none; }
 .budget-ch-line { stroke: var(--px-divider); stroke-opacity: 0.6; }
 .budget-ch-zero { stroke: var(--px-border-strong); }
 .budget-ch-scale { fill: var(--px-text-muted); font-variant-numeric: tabular-nums; }
@@ -2784,8 +2787,7 @@ function renderOverviewSection(body, api, params) {
       last = await getSyncStateValue('last_run_status');
       const some = (await db.get('SELECT EXISTS(SELECT 1 FROM transactions) AS n'))?.n || (await getSyncStateValue('last_run_at'));
       paint = some ? await drawOverview(api, shown, {
-        db, day: shortDate, asOf: today < r.end ? today : r.end, get: getSyncStateValue, set: setSyncStateValue, changed: () => void draw(), link: linkButton,
-        months: Array.from({ length: CHART_MONTHS }, (_, k) => monthRange(monthShift(monthKey, k + 1 - CHART_MONTHS))),
+        db, month: r, asOf: today < r.end ? today : r.end, get: getSyncStateValue, set: setSyncStateValue, changed: () => void draw(), link: linkButton, openTransactions: (f) => void openBudgetSection(api, 'transactions', null, txParamsOf(f)),
         spendingOf: (id) => txParamsOf({ categoryId: id, monthKey, type: 'spend' }),
       }) : null;
     } catch (err) {
