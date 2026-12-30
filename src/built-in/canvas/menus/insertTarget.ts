@@ -18,6 +18,8 @@ import type { Editor } from '@tiptap/core';
 export interface InsertTarget {
   /** Put `content` where the placeholder is (replacing it while it is intact). */
   insert(content: Record<string, unknown>): void;
+  /** Put several blocks there, one after the other. */
+  insertAll(content: readonly Record<string, unknown>[]): void;
   /** Turn an intact placeholder back into an empty paragraph (cancel). */
   clear(): void;
   /** Stop following the doc. */
@@ -48,12 +50,15 @@ export function trackInsertTarget(editor: Editor, range: { from: number; to: num
     return !!node && node.type.name === placeholderType && from + node.nodeSize === to;
   };
 
+  const put = (content: any): void => {
+    const at = Math.min(from, editor.state.doc.content.size);
+    if (intact()) editor.chain().insertContentAt({ from, to }, content).focus().run();
+    else editor.chain().insertContentAt(at, content).focus().run();
+  };
+
   return {
-    insert(content) {
-      const at = Math.min(from, editor.state.doc.content.size);
-      if (intact()) editor.chain().insertContentAt({ from, to }, content).focus().run();
-      else editor.chain().insertContentAt(at, content).focus().run();
-    },
+    insert: put,
+    insertAll: put,
     clear() {
       if (intact()) editor.chain().insertContentAt({ from, to }, { type: 'paragraph' }).focus().run();
     },

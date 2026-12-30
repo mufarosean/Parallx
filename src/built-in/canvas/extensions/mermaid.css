@@ -1,0 +1,28 @@
+/* ── Mermaid diagram block (mermaidNode.ts) ── */
+.canvas-mermaid { margin: var(--px-space-3) 0; padding: var(--px-space-2); border: 1px solid transparent; border-radius: var(--px-radius-md); }
+.canvas-mermaid:hover, .canvas-mermaid--editing { border-color: var(--px-border); }
+.canvas-mermaid__bar { display: flex; min-height: var(--px-control-h-xs); }
+.canvas-mermaid--editing .canvas-mermaid__bar { display: none; }
+.canvas-tiptap-editor:not(.dragging) .canvas-mermaid--editing.ProseMirror-selectednode:not(.tableWrapper) { background: none; }
+.canvas-mermaid:hover .canvas-live-edit, .canvas-mermaid:focus-within .canvas-live-edit, [data-input-modality="touch"] .canvas-mermaid .canvas-live-edit { opacity: 1; }
+.canvas-mermaid__preview { display: flex; justify-content: center; overflow-x: auto; min-height: var(--px-control-h-lg); }
+.canvas-mermaid__preview svg { max-width: 100%; height: auto; }
+.canvas-mermaid__message { padding: var(--px-space-2); color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.canvas-mermaid__editor { display: flex; flex-direction: column; gap: var(--px-space-1); margin-bottom: var(--px-space-2); }
+.canvas-mermaid__code {
+  padding: var(--px-space-2);
+  resize: none; field-sizing: content; max-height: var(--px-textarea-max-h);
+  background: var(--px-bg-inset);
+  border: 1px solid var(--px-border);
+  border-radius: var(--px-radius-sm);
+  color: var(--px-text);
+  font-family: var(--px-font-mono);
+  font-size: var(--px-text-sm);
+  line-height: var(--px-leading-base);
+}
+.canvas-mermaid__code:focus { outline: none; border-color: var(--px-accent); }
+.canvas-mermaid__actions { display: flex; align-items: center; justify-content: space-between; }
+.canvas-mermaid__hint { color: var(--px-text-muted); font-size: var(--px-text-xs); }
+.canvas-mermaid__done { height: var(--px-control-h-xs); padding: 0 var(--px-space-2); border: none; border-radius: var(--px-radius-sm); background: none; color: var(--px-accent-text); font: inherit; font-size: var(--px-text-sm); cursor: pointer; }
+.canvas-mermaid__done:hover { background: var(--px-surface-hover); }
+.canvas-mermaid__done:focus-visible { outline: none; box-shadow: 0 0 0 var(--px-focus-width) var(--px-accent); }

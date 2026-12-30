@@ -63,6 +63,7 @@
 import { moDeclare, moEl, moList, moSlug, moSurface, moTree, setSceneUi } from './dom.js';
 import { mapBounded, qMarks, sqlChunks } from './batches.js'; import { readTagRequest } from './tag-tool.js';
 import { moBoxKeys, moReorderKeys, moSliderKeys, moViewKeys } from './keys.js';
+import { carryItems } from './drag-items.js';
 import { moEditGenerate, moEditGenerateActivate } from './edit-generate.js'; import { MO_PLACES_ID, MO_PLACE_TYPE, moOpenInstance, moOpenItem, moOpenPlace, moPlaceName, moPlaceOfInstance, moPlacesActivate, moRowOfPlace } from './atelier-places.js'; import { moGenerateActivate } from './generate-engine.js'; import { moEnhanceVideoActivate, moEnhanceVideoFromLibrary, moEnhanceVideoSweep } from './enhance-video.js'; import { MO_CSS_MORE } from './styles.js'; import { MO_ENGINE_BLUR_FS, MO_ENGINE_COPY_VS, MO_ENGINE_FS, MO_ENGINE_MASSES_FS, MO_PLAN_VS } from './engine-shaders.js'; import { MO_COMMON_PAINTS, moHexRgb, moOklab, moPalette } from './colour.js'; import { moCopyTags, moPasteTags, moTagClip } from './tag-clipboard.js'; import { moFindFolderAlbum, moMergeDuplicateFolderAlbums } from './folder-albums.js'; import { moPlansListActivate, moRenderPlansList } from './plans-list.js'; import { moColourHost, moColourPlanOpened } from './colour-study-host.js'; import { moPlanColours, moPlanColoursActivate, moPlanStages } from './plan-colours.js'; import { moBoardActivate, moRenderBoard } from './board.js'; import { moBoardContext, moBoardMenuItems } from './board-data.js'; import { moCoverSource } from './cover-source.js'; import { moEnhanceActivate, moEnhanceCard, moEnhanceReady, moEnhanceRun, moEnhanceRunMany, moEnhanceStop } from './enhance-engine.js'; import { moUpscaleBatch } from './upscale-batch.js'; import { moPlanVariations, moPlanVariationsActivate } from './plan-variations.js'; import { moPlanMassesPixels, moPlanStudy, moPlanStudyActivate } from './plan-study.js'; import { moPlanShell, moPlanShellActivate } from './plan-shell.js'; import { moPlanCompose, moPlanComposeActivate } from './plan-compose.js'; import { moPlanPhoto, moPlanPhotoActivate } from './plan-photo.js'; import { moDeepCrop, moDeepFromPpm, moDeepWithBoxes, moPpm16Begin, moPpm16Put } from './raw-deep.js'; import { moEditMasks, moEditMasksActivate, moMaskEnsure, moMaskImageLoader, moMaskImagesReady, moMaskOnImages, moMaskPasses, moMasksNormalize } from './edit-masks.js'; import { moPngField } from './edit-select.js'; import { moPlanIsolate, moPlanIsolateActivate, moPlanIsolateNormalize } from './plan-isolate.js'; import { moFolderMenu, moIsExcluded, moLoadExcluded, moPathWithin, moUnexclude } from './folder-rows.js'; import { moArrangeMenu, moItemKind, moKindsOf } from './item-menu.js'; import { moDuplicateCount, moDuplicatesActivate, moOpenDuplicates, moRenderDuplicates } from './duplicates.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9106,21 +9107,7 @@ function renderMediaCard(item, options) {
       return;
     }
     // Standard HTML5 drag \u2014 used for in-app drops (albums, chat, canvas).
-    const key = `${item.type}:${item.id}`;
-    const liveSelectedKeys = Array.from(
-      document.querySelectorAll('.mo-card.mo-selected[data-key], .mo-list-row.mo-selected[data-key]'),
-      (el) => el.dataset.key
-    ).filter(Boolean);
-    const keys = (liveSelectedKeys.includes(key) && liveSelectedKeys.length > 1)
-      ? liveSelectedKeys
-      : [key];
-    e.dataTransfer.setData('application/x-mo-items', JSON.stringify(keys));
-    if (filePath) {
-      const fileUrl = `file:///${String(filePath).replace(/\\/g, '/').replace(/^\/+/, '')}`;
-      try { e.dataTransfer.setData('text/uri-list', fileUrl); } catch { /* ignore */ }
-      try { e.dataTransfer.setData('text/plain', filePath); } catch { /* ignore */ }
-    }
-    e.dataTransfer.effectAllowed = 'copy';
+    carryItems(e.dataTransfer, item, filePath);
   });
 
   // Drop target: tag dragged from sidebar (#6). Applies tag to this item, or
@@ -9297,21 +9284,7 @@ function renderMediaListRow(item, options) {
       return;
     }
     // Standard HTML5 drag \u2014 used for in-app drops (albums, chat, canvas).
-    const key = `${item.type}:${item.id}`;
-    const liveSelectedKeys = Array.from(
-      document.querySelectorAll('.mo-card.mo-selected[data-key], .mo-list-row.mo-selected[data-key]'),
-      (el) => el.dataset.key
-    ).filter(Boolean);
-    const keys = (liveSelectedKeys.includes(key) && liveSelectedKeys.length > 1)
-      ? liveSelectedKeys
-      : [key];
-    e.dataTransfer.setData('application/x-mo-items', JSON.stringify(keys));
-    if (filePath) {
-      const fileUrl = `file:///${String(filePath).replace(/\\/g, '/').replace(/^\/+/, '')}`;
-      try { e.dataTransfer.setData('text/uri-list', fileUrl); } catch { /* ignore */ }
-      try { e.dataTransfer.setData('text/plain', filePath); } catch { /* ignore */ }
-    }
-    e.dataTransfer.effectAllowed = 'copy';
+    carryItems(e.dataTransfer, item, filePath);
   });
 
   // Drop target: tag dragged from sidebar (#6).

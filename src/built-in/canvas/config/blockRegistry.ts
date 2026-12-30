@@ -20,11 +20,11 @@ import Image from '@tiptap/extension-image';
 import { Details, DetailsSummary, DetailsContent } from '@tiptap/extension-details';
 import { TableKit } from '@tiptap/extension-table';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import { InlineMathNode } from '@aarkue/tiptap-math-extension';
 // Custom extensions
 import { Callout } from '../extensions/calloutNode.js';
 import { Column, ColumnList } from '../extensions/columnNodes.js';
-import { MathBlock } from '../extensions/mathBlockNode.js';
+import { InlineMath } from '../math/inlineMathNode.js';
+import { MathBlock, insertMathBlock } from '../extensions/mathBlockNode.js';
 import { ToggleHeading, ToggleHeadingText } from '../extensions/toggleHeadingNode.js';
 import { Bookmark } from '../extensions/bookmarkNode.js';
 import { ConceptMap, DEFAULT_CONCEPT_MAP_SRC } from '../extensions/conceptMapNode.js';
@@ -77,6 +77,8 @@ export interface EditorExtensionContext {
   /** What blocks that show live workspace data need from the app (open a
    *  page, run a command, hear about changes). */
   readonly live?: LiveBlockServices;
+  /** Tell the user something in a line. */
+  readonly say?: (message: string) => void;
 }
 
 // ── InsertActionContext ─────────────────────────────────────────────────────
@@ -555,15 +557,11 @@ const definitions: BlockDefinition[] = [
     icon: 'math',
     source: 'tiptap-package',
     kind: 'inline',
-    capabilities: { ...STD_LEAF, allowInColumn: false },
+    capabilities: { ...STD_LEAF, allowInColumn: false, suppressBubbleMenu: true },
     slashMenu: { description: 'Inline math within text', order: 41, category: 'math', aliases: ['latex', 'math', 'formula', '$'] },
     turnInto: undefined,
-    defaultContent: { type: 'inlineMath', attrs: { latex: 'f(x)', display: 'no' } },
-    extension: () => InlineMathNode.configure({
-      evaluation: false,
-      katexOptions: { throwOnError: false },
-      delimiters: 'dollar',
-    }),
+    defaultContent: { type: 'inlineMath', attrs: { latex: '', display: 'no' } },
+    extension: () => InlineMath.configure({ evaluation: false, delimiters: 'dollar' }),
   },
 
   // ── Custom Extensions ──
@@ -602,10 +600,11 @@ const definitions: BlockDefinition[] = [
     icon: 'math-block',
     source: 'custom',
     kind: 'atom',
-    capabilities: CUSTOM_DRAG,
+    capabilities: { ...CUSTOM_DRAG, suppressBubbleMenu: true },
     slashMenu: { description: 'Full-width math equation', order: 40, category: 'math', aliases: ['latex', 'math', 'equation', 'eq', 'formula', '$$'] },
     turnInto: { order: 14 },
     defaultContent: { type: 'mathBlock', attrs: { latex: '' } },
+    insertAction: (editor, range) => insertMathBlock(editor, range),
     extension: () => MathBlock,
   },
   {

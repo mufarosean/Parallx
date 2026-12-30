@@ -13,6 +13,10 @@
 import { closeHistory } from '@tiptap/pm/history';
 import { $, layoutPopup, attachPopupDismiss } from '../../../ui/dom.js';
 
+/** Sent on the page's own element before it is saved and closed: a block with
+ *  a text field open keeps what is typed, at once. */
+export const COMMIT_OPEN_EDITORS = 'canvas:commit-open-editors';
+
 export interface LiveBlockServices {
   /** Fires (debounced) after pages, database rows or other workspace data changed. */
   onDidChangeWorkspace(listener: () => void): { dispose(): void };

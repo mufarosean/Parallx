@@ -145,3 +145,19 @@ export class InputBox extends Disposable {
     this.showValidation(message ?? '');
   }
 }
+
+// ─── Text area ───────────────────────────────────────────────────────────────
+
+/** A field that grows with its text, for writing that may take several lines.
+ *  The caller styles it and listens to it; it has its name from the start. */
+export function createTextArea(container: HTMLElement, options: { readonly className: string; readonly label: string; readonly placeholder?: string }): HTMLTextAreaElement {
+  const area = document.createElement('textarea');
+  area.className = options.className;
+  area.rows = 1;
+  area.spellcheck = false;
+  area.autocomplete = 'off';
+  area.setAttribute('aria-label', options.label);
+  if (options.placeholder) area.placeholder = options.placeholder;
+  container.appendChild(area);
+  return area;
+}

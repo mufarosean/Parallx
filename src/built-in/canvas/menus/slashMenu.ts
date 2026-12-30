@@ -345,27 +345,10 @@ export class SlashMenuController implements ICanvasMenu {
 
     this.hide();
 
-    // Auto-open inline math editor if an inline equation was just inserted
-    if (item.blockId === 'inlineMath') {
-      setTimeout(() => {
-        const ed = this._host.editor;
-        if (!ed || ed.isDestroyed) return;
-        const placed = insertedMathAt >= 0 ? ed.state.doc.nodeAt(insertedMathAt) : null;
-        const placedDom = placed?.type.name === 'inlineMath' ? ed.view.nodeDOM(insertedMathAt) : null;
-        if (placed && placedDom instanceof HTMLElement) {
-          this._registry.showInlineMathEditor(insertedMathAt, placed.attrs.latex || '', placedDom);
-          return;
-        }
-        const allMath = this._host.editorContainer?.querySelectorAll('.tiptap-math.latex');
-        if (allMath && allMath.length > 0) {
-          const lastMath = allMath[allMath.length - 1] as HTMLElement;
-          const pos = ed.view.posAtDOM(lastMath, 0);
-          const node = ed.state.doc.nodeAt(pos);
-          if (node && node.type.name === 'inlineMath') {
-            this._registry.showInlineMathEditor(pos, node.attrs.latex || '', lastMath);
-          }
-        }
-      }, 80);
+    // Straight away, so what is typed next goes into the formula and not into the line.
+    if (item.blockId === 'inlineMath' && insertedMathAt >= 0 && !editor.isDestroyed) {
+      const placed = editor.state.doc.nodeAt(insertedMathAt);
+      if (placed?.type.name === 'inlineMath') this._registry.showInlineMathEditor(insertedMathAt, placed.attrs.latex || '');
     }
   }
 

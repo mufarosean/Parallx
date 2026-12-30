@@ -149,7 +149,7 @@ const GATE_RULES: Record<string, string[]> = {
 
   // tiptapExtensions.ts — assembler role: imports from blockRegistry +
   // infrastructure extensions that have zero canvas-internal imports.
-  'config/tiptapExtensions.ts':            ['config/blockRegistry', 'extensions/', 'plugins/', 'menus/imagePathResolver', 'pageLinks', 'imageStore', 'writing/writingHelp'],
+  'config/tiptapExtensions.ts':            ['config/blockRegistry', 'extensions/', 'plugins/', 'pageLinks', 'imageStore'],
 
   // ── CanvasMenuRegistry children ─────────────────────────────────────────
   'menus/slashMenu.ts':                    ['menus/canvasMenuRegistry', 'menus/slashMenuInsert'],
@@ -162,6 +162,12 @@ const GATE_RULES: Record<string, string[]> = {
   'menus/inlineAIChat.ts':                 ['menus/canvasMenuRegistry', 'menus/inlineAIReplace'],   // M48 Phase 5
   'menus/inlineAIReplace.ts':              [],  // Replace action: markdown in and out, tracked range
   'math/inlineMathEditor.ts':              ['menus/canvasMenuRegistry', 'math/formulaEditor', 'math/mathWords'],
+  'math/formulaEditor.ts':                 ['extensions/liveBlock', 'math/mathWords', 'math/mathCompletions', 'math/mathRender'],  // the one editor of block and inline formulas
+  'math/inlineMathNode.ts':                ['math/formulaEditor', 'math/mathWords', 'math/mathRender'],
+  'math/mathRender.ts':                    [],  // drawing a formula and saying why one cannot be drawn
+  'math/mathWords.ts':                     ['math/mathVocabulary'],  // plain math to LaTeX and back (pure)
+  'math/mathCompletions.ts':               ['math/mathVocabulary'],  // what the formula field offers (pure)
+  'math/mathVocabulary.ts':                [],  // the words of the formula editor (pure data)
   'menus/slashMenuItems.ts':               [],  // pure data — zero imports
   'menus/slashMenuQuery.ts':               [],  // the "/" trigger rule and search ranking: pure
   'menus/slashMenuInsert.ts':              ['menus/slashMenuQuery'],  // where the "/" is, where a pick goes
@@ -189,6 +195,7 @@ const GATE_RULES: Record<string, string[]> = {
 
   // Plugins are BlockStateRegistry children (imported through its barrel)
   'plugins/columnAutoDissolve.ts':         ['config/blockStateRegistry/blockStateRegistry'],
+  'plugins/imageDrop.ts':                 ['config/blockStateRegistry/blockStateRegistry', 'imageStore', 'menus/imagePathResolver', 'menus/insertTarget'],  // pictures dropped on a page
   'plugins/columnDropPlugin.ts':           ['config/blockStateRegistry/blockStateRegistry'],
   'plugins/columnResizePlugin.ts':         [],  // zero canvas imports
   'plugins/structuralRepair.ts':           [],  // M85 — zero canvas imports (PM only)

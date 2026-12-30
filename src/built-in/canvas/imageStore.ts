@@ -46,6 +46,10 @@ export interface IImageStoreHost {
   exists(absPath: string): Promise<boolean>;
   /** Writes the bytes; false when it could not. */
   writeBase64(absPath: string, base64: string): Promise<boolean>;
+  /** A fingerprint of a file's bytes; null when it may not or cannot be read. */
+  fingerprint?(absPath: string): Promise<string | null>;
+  /** Copies a file, whatever its size; false when it could not. */
+  copy?(from: string, to: string): Promise<boolean>;
 }
 
 let _host: IImageStoreHost | null = null;
@@ -60,12 +64,21 @@ export function electronImageStoreHost(root: () => string | undefined): IImageSt
   const fs = (globalThis as { parallxElectron?: { fs?: {
     exists?(p: string): Promise<boolean>;
     writeFile?(p: string, c: string, e: string): Promise<{ error?: unknown } | undefined>;
+    hashFile?(p: string): Promise<{ md5?: string; error?: unknown }>;
+    mkdir?(p: string): Promise<unknown>;
+    copy?(from: string, to: string): Promise<{ error?: unknown }>;
   } } }).parallxElectron?.fs;
   if (!fs?.exists || !fs.writeFile) return null;
   return {
     workspaceRoot: root,
     exists: (p) => fs.exists!(p).catch(() => false),
     writeBase64: async (p, b64) => !(await fs.writeFile!(p, b64, 'base64').catch((e) => ({ error: e })))?.error,
+    fingerprint: async (p) => { const r = await fs.hashFile?.(p).catch(() => null); return r && !r.error && r.md5 ? r.md5 : null; },
+    copy: async (from, to) => {
+      if (!fs.copy || !fs.mkdir) return false;
+      await fs.mkdir(to.slice(0, to.lastIndexOf('/')));
+      return !(await fs.copy(from, to).catch((e) => ({ error: e }))).error;
+    },
   };
 }
 
@@ -81,6 +94,22 @@ export async function storeImageSrc(src: string, host: IImageStoreHost | null = 
     return workspaceMediaSrc(rel);
   } catch {
     return src; // kept in the page, as before
+  }
+}
+
+/** Copy a picture file into the workspace, at any size, and return its link; null when it cannot be read. */
+export async function storeImageFile(path: string, host: IImageStoreHost | null = _host): Promise<string | null> {
+  const root = host?.workspaceRoot()?.replace(/[\\/]+$/, '');
+  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+  if (!host?.fingerprint || !host.copy || !root || !ext) return null;
+  try {
+    const print = await host.fingerprint(path);
+    if (!print) return null;
+    const rel = `${MEDIA_DIR}/${print}.${ext}`;
+    if (!(await host.exists(`${root}/${rel}`)) && !(await host.copy(path, `${root}/${rel}`))) return null;
+    return workspaceMediaSrc(rel);
+  } catch {
+    return null;
   }
 }
 

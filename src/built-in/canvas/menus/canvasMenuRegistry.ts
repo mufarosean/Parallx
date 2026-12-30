@@ -23,7 +23,8 @@ import { BlockActionMenuController, type BlockActionMenuHost } from './blockActi
 import { TableActionMenuController, type TableMenuTarget } from './tableActionMenu.js';
 import { IconMenuController, type IconMenuHost, type IconMenuOptions } from './iconMenu.js';
 import { CoverMenuController, type CoverMenuHost, type CoverMenuOptions } from './coverMenu.js';
-import { InlineMathEditorController, type InlineMathEditorHost } from '../math/inlineMathEditor.js';
+import { InlineMathEditorController, setFormulaModel, type InlineMathEditorHost } from '../math/inlineMathEditor.js';
+export { textToMath } from '../math/inlineMathEditor.js';
 import { InlineAIChatController, type InlineAIChatHost, type SendChatRequestFn, type RetrieveContextFn } from './inlineAIChat.js';
 import { showImageInsertPopup as _showImageInsertPopup } from './imageInsertPopup.js';
 import { showMediaInsertPopup as _showMediaInsertPopup } from './mediaInsertPopup.js';
@@ -629,13 +630,11 @@ export class CanvasMenuRegistry {
   }
 
   /**
-   * Show the inline math editor popup for a specific node.
-   *
-   * This is the single entry point for all inline-math editing usage —
-   * the click handler, slash menu, and bubble menu all call through here.
+   * Open the formula editor on the inline formula at `pos`: the click
+   * handler, slash menu and bubble menu all call through here.
    */
-  showInlineMathEditor(pos: number, latex: string, anchorEl: HTMLElement): void {
-    this._inlineMathEditor?.show(pos, latex, anchorEl);
+  showInlineMathEditor(pos: number, latex: string, _anchorEl?: HTMLElement): void {
+    this._inlineMathEditor?.show(pos, latex);
   }
 
   // ── Inline AI Chat ──────────────────────────────────────────────────────
@@ -650,6 +649,7 @@ export class CanvasMenuRegistry {
     retrieveContext?: RetrieveContextFn,
   ): void {
     if (this._aiChat) return;
+    setFormulaModel(sendChatRequest);
     const chat = new InlineAIChatController(host, this, sendChatRequest, retrieveContext);
     chat.create();
     this._aiChat = chat;

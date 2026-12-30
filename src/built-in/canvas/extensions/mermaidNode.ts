@@ -1,15 +1,16 @@
 // mermaidNode.ts — Mermaid diagram: diagram code, drawn as a picture
 //
 // Shows the drawn diagram. Double-click it (or Edit Diagram…) to edit the code with
-// the drawing updating beside it; Done or a click outside keeps the change,
-// Escape drops it. A mistake in the code shows Mermaid's message instead of
-// the drawing, and the code is kept as typed.
+// the drawing updating under it; Done, a click outside or the page closing keeps
+// the change, Escape drops it. While the code is half typed the last drawing
+// stays and one plain sentence says what is missing; the code is kept as typed.
 //
 // Mermaid is loaded on first use from its own bundle (mermaidHost.ts), and
 // draws in the app's light or dark look, redrawing when the mode changes.
 
 import { Node, mergeAttributes } from '@tiptap/core';
-import { blockEditButton, setBlockAttrs, focusBlock } from './liveBlock.js';
+import { blockEditButton, setBlockAttrs, focusBlock, COMMIT_OPEN_EDITORS } from './liveBlock.js';
+import './mermaid.css';
 
 export const MERMAID_SAMPLE = 'flowchart LR\n  A[Idea] --> B[Draft]\n  B --> C[Done]';
 
@@ -70,14 +71,24 @@ export function mermaidTheme(background: string = getComputedStyle(document.body
   return luminance > 0.5 ? 'default' : 'dark';
 }
 
-async function draw(target: HTMLElement, code: string): Promise<void> {
+/** Mermaid's message about its grammar, as one sentence a person can act on. */
+export function mermaidProblem(error: string, code = ''): string {
+  if (/No diagram type detected|UnknownDiagramError/i.test(error)) return 'Start with the kind of diagram, such as “flowchart LR”.';
+  const said = Number(/(?:Parse|Lexical) error on line (\d+)/i.exec(error)?.[1] ?? 0);
+  // Mermaid counts the line after the last when the code just stops.
+  const line = code ? Math.min(said, code.trimEnd().split('\n').length) : said;
+  return line ? `Line ${line} is not finished, or has a sign that does not belong there.` : 'This diagram is not finished yet.';
+}
+
+/** Draws `code` in `target`; returns what is wrong when it cannot be drawn. */
+async function draw(target: HTMLElement, code: string): Promise<string | null> {
   if (!code.trim()) {
     target.innerHTML = '';
     const empty = document.createElement('div');
     empty.className = 'canvas-mermaid__message';
     empty.textContent = 'Empty diagram. Click to write one.';
     target.appendChild(empty);
-    return;
+    return null;
   }
   try {
     const mod = await loadMermaid();
@@ -86,18 +97,11 @@ async function draw(target: HTMLElement, code: string): Promise<void> {
     if ('svg' in result) {
       // Mermaid ran with securityLevel "strict" (sanitized SVG).
       target.innerHTML = result.svg;
-    } else {
-      const msg = document.createElement('pre');
-      msg.className = 'canvas-mermaid__message canvas-mermaid__message--error';
-      msg.textContent = result.error;
-      target.appendChild(msg);
+      return null;
     }
+    return mermaidProblem(result.error, code);
   } catch {
-    target.innerHTML = '';
-    const msg = document.createElement('div');
-    msg.className = 'canvas-mermaid__message canvas-mermaid__message--error';
-    msg.textContent = 'Diagrams cannot be drawn here.';
-    target.appendChild(msg);
+    return 'Diagrams cannot be drawn here.';
   }
 }
 
@@ -136,24 +140,39 @@ export const MermaidDiagram = Node.create({
       bar.appendChild(edit);
       dom.append(bar, preview);
 
+      const HINT = 'Mermaid syntax. Escape to go back.';
+      const hint = document.createElement('span');
+      hint.className = 'canvas-mermaid__hint';
+      hint.setAttribute('role', 'status');
       let drawSeq = 0;
       const redraw = (code: string): void => {
         const mine = ++drawSeq;
         const target = document.createElement('div');
-        void draw(target, code).then(() => {
+        void draw(target, code).then((problem) => {
           if (mine !== drawSeq) return;
+          hint.textContent = problem ?? HINT;
+          // Half typed: the last drawing stays, the sentence is under the code.
+          if (problem && editing && preview.childNodes.length) return;
+          if (problem) {
+            const msg = document.createElement('div');
+            msg.className = 'canvas-mermaid__message';
+            msg.textContent = problem;
+            target.replaceChildren(msg);
+          }
           preview.replaceChildren(...target.childNodes);
           preview.setAttribute('aria-label', `Diagram: ${code.split('\n')[0] ?? ''}`);
         });
       };
 
       let editor$: HTMLElement | null = null;
+      let typed: (() => string) | null = null;
       const close = (keep: boolean, text?: string): void => {
         if (!editing) return;
         editing = false;
         dom.classList.remove('canvas-mermaid--editing');
         editor$?.remove();
         editor$ = null;
+        typed = null;
         if (keep && text !== undefined && text !== current.attrs.code) setBlockAttrs(editor, getPos, { code: text });
         else redraw(String(current.attrs.code ?? ''));
         // Done or Escape left focus nowhere: back to the block. A click elsewhere keeps its place.
@@ -172,12 +191,10 @@ export const MermaidDiagram = Node.create({
         area.setAttribute('aria-label', 'Diagram code');
         const actions = document.createElement('div');
         actions.className = 'canvas-mermaid__actions';
-        const hint = document.createElement('span');
-        hint.className = 'canvas-mermaid__hint';
-        hint.textContent = 'Mermaid syntax. Escape to cancel.';
+        hint.textContent = HINT;
         const done = document.createElement('button');
         done.type = 'button';
-        done.className = 'canvas-live-popover__primary';
+        done.className = 'canvas-mermaid__done';
         done.textContent = 'Done';
         done.addEventListener('mousedown', (e) => e.preventDefault());
         done.addEventListener('click', () => close(true, area.value));
@@ -185,6 +202,7 @@ export const MermaidDiagram = Node.create({
         pane.append(area, actions);
         dom.insertBefore(pane, preview);
         editor$ = pane;
+        typed = () => area.value;
         let t: ReturnType<typeof setTimeout> | null = null;
         area.addEventListener('input', () => {
           if (t) clearTimeout(t);
@@ -202,6 +220,9 @@ export const MermaidDiagram = Node.create({
       };
       edit.addEventListener('click', open);
       preview.addEventListener('dblclick', open);
+
+      const keepTyped = (): void => { if (typed) close(true, typed()); };
+      editor.view.dom.addEventListener(COMMIT_OPEN_EDITORS, keepTyped);
 
       // Redraw in the other look when the app switches light and dark.
       const stopThemeWatch = onMermaidThemeChange(() => redraw(String(current.attrs.code ?? '')));
@@ -222,7 +243,7 @@ export const MermaidDiagram = Node.create({
           return !!t && (!!t.closest?.('.canvas-mermaid__editor') || !!t.closest?.('button') || (e.type === 'dblclick'));
         },
         ignoreMutation: () => true,
-        destroy() { stopThemeWatch(); },
+        destroy() { stopThemeWatch(); if (!editor.isDestroyed) editor.view.dom.removeEventListener(COMMIT_OPEN_EDITORS, keepTyped); },
       };
     };
   },

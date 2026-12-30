@@ -23,6 +23,7 @@ import { structuralInvariantPlugin } from '../plugins/structuralInvariantPlugin.
 import { structuralRepairPlugin } from '../plugins/structuralRepair.js';
 import { aiEditMarksPlugin } from '../plugins/aiEditMarks.js';
 import { uniqueIdRepairPlugin } from '../plugins/uniqueIdRepair.js';
+import { imageDropPlugin } from '../plugins/imageDrop.js';
 import { linkedPageCardGuardPlugin } from '../plugins/linkedPageCardGuard.js';
 import {
   getNodePlaceholder,
@@ -37,11 +38,6 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { MarkdownPaste } from '../extensions/markdownPaste.js';
 import { storeImageSrc } from '../imageStore.js';
-import {
-  hasImageExtension,
-  fileUrlToPath,
-  readLocalImageAsDataUrl,
-} from '../menus/imagePathResolver.js';
 
 /**
  * Every block-level node type that receives a persistent unique ID via
@@ -338,117 +334,10 @@ export function createEditorExtensions(lowlight: any, context?: EditorExtensionC
     },
   });
 
-  // ── Drop image files / local paths into the editor ─────────────────────
-  //
-  // Accepts three drag sources:
-  //   • OS Explorer files          (event.dataTransfer.files with image MIME)
-  //   • Parallx file explorer rows (text/uri-list with `file:///…` URLs)
-  //   • Plain text absolute paths  (text/plain with Windows or POSIX path)
-  //
-  // Local paths are read and stored as files in the workspace (imageStore.ts),
-  // shown over parallx-media:// because canvas's CSP forbids `file://` in
-  // `img-src`. Internal moves (`moved === true`) pass through so the
-  // column-drop plugin can handle block reordering.
+  // Pictures dropped on the page (plugins/imageDrop.ts).
   const imageFileDrop = Extension.create({
     name: 'imageFileDrop',
-    addProseMirrorPlugins() {
-      const editor = this.editor;
-      return [
-        new Plugin({
-          key: new PluginKey('canvasImageFileDrop'),
-          props: {
-            handleDrop(view, event, _slice, moved) {
-              if (moved) return false;
-              const dt = (event as DragEvent).dataTransfer;
-              if (!dt) return false;
-
-              // ── Collect candidate paths from uri-list / plain text ──
-              const paths: string[] = [];
-              const uriList = dt.getData('text/uri-list');
-              if (uriList) {
-                for (const line of uriList.split(/\r?\n/)) {
-                  const trimmed = line.trim();
-                  if (!trimmed || trimmed.startsWith('#')) continue;
-                  if (trimmed.startsWith('file://')) {
-                    paths.push(fileUrlToPath(trimmed));
-                  }
-                }
-              }
-              if (paths.length === 0) {
-                const plain = dt.getData('text/plain').trim();
-                if (plain && (/^[a-zA-Z]:[\\/]/.test(plain) || plain.startsWith('/'))) {
-                  paths.push(plain);
-                }
-              }
-
-              // ── Native OS files ──
-              const files = Array.from(dt.files || []).filter(
-                (f) => f.type.startsWith('image/') || hasImageExtension(f.name),
-              );
-
-              const imagePaths = paths.filter(hasImageExtension);
-              if (imagePaths.length === 0 && files.length === 0) return false;
-
-              event.preventDefault();
-
-              if (!view.state.schema.nodes.image) return true;
-
-              // Capture drop coords now; resolve to a position post-await so
-              // we use a fresh view.state (doc may have changed during reads).
-              const clientX = (event as DragEvent).clientX;
-              const clientY = (event as DragEvent).clientY;
-
-              (async () => {
-                const sources: string[] = [];
-                for (const p of imagePaths) {
-                  const r = await readLocalImageAsDataUrl(p);
-                  if (r.dataUrl) sources.push(await storeImageSrc(r.dataUrl));
-                  else if (r.error) console.warn('[imageFileDrop]', p, r.error);
-                }
-                for (const f of files) {
-                  // Prefer Electron's `.path` (avoids re-reading via FileReader)
-                  const fullPath = (f as File & { path?: string }).path;
-                  if (fullPath) {
-                    const r = await readLocalImageAsDataUrl(fullPath);
-                    if (r.dataUrl) sources.push(await storeImageSrc(r.dataUrl));
-                    else if (r.error) console.warn('[imageFileDrop]', fullPath, r.error);
-                    continue;
-                  }
-                  const dataUrl = await new Promise<string>((res) => {
-                    const reader = new FileReader();
-                    reader.onload = () => res(typeof reader.result === 'string' ? reader.result : '');
-                    reader.onerror = () => res('');
-                    reader.readAsDataURL(f);
-                  });
-                  if (dataUrl) sources.push(await storeImageSrc(dataUrl));
-                }
-                if (sources.length === 0) return;
-                if (!editor || editor.isDestroyed) return;
-
-                // Re-resolve drop position against the CURRENT view state.
-                const dropPos = view.posAtCoords({ left: clientX, top: clientY });
-                const insertAt = dropPos
-                  ? dropPos.pos
-                  : view.state.selection.from;
-
-                // Use TipTap's chain — handles block-vs-inline schema fit
-                // (splits paragraphs, etc.) the same way the slash-menu's
-                // Upload tab and Embed link path do.
-                const content = sources.map((src) => ({
-                  type: 'image' as const,
-                  attrs: { src },
-                }));
-                editor.chain().insertContentAt(insertAt, content).focus().run();
-              })().catch((err) => {
-                console.error('[imageFileDrop] insert failed:', err);
-              });
-
-              return true;
-            },
-          },
-        }),
-      ];
-    },
+    addProseMirrorPlugins() { return [imageDropPlugin(this.editor, context?.say)]; },
   });
 
   return [

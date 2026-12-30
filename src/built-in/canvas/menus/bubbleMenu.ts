@@ -9,9 +9,10 @@
 
 import { getToolSelectionActions } from '../../../services/selectionActionDispatcher.js';
 import type { Editor } from '@tiptap/core';
+import { NodeSelection } from '@tiptap/pm/state';
 import { $, layoutPopup } from '../../../ui/dom.js';
 import { createSurface, declareControl, sceneSlug } from '../../../ui/kit.js';
-import { svgIcon, recordRecentColor, renderColorPalette } from './canvasMenuRegistry.js';
+import { svgIcon, recordRecentColor, renderColorPalette, textToMath } from './canvasMenuRegistry.js';
 import type { ICanvasMenu } from './canvasMenuRegistry.js';
 import type { CanvasMenuRegistry } from './canvasMenuRegistry.js';
 import type { IDisposable } from '../../../platform/lifecycle.js';
@@ -137,7 +138,7 @@ export class BubbleMenuController implements ICanvasMenu {
         command: (e) => {
           const { from, to } = e.state.selection;
           const selectedText = e.state.doc.textBetween(from, to);
-          const latex = selectedText || 'x';
+          const latex = textToMath(selectedText);
           e.chain()
             .focus()
             .command(({ tr }) => {
@@ -146,27 +147,8 @@ export class BubbleMenuController implements ICanvasMenu {
               return true;
             })
             .run();
-          // Open inline math editor for the newly created node
           this.hide();
-          setTimeout(() => {
-            const editor = this._host.editor;
-            if (!editor) return;
-            const mathEl = editor.view.nodeDOM(from) as HTMLElement | null;
-            if (mathEl) {
-              this._registry.showInlineMathEditor(from, latex, mathEl);
-            } else {
-              // Fallback: find via DOM query
-              const allMath = this._host.editorContainer?.querySelectorAll('.tiptap-math.latex');
-              if (allMath && allMath.length > 0) {
-                const lastMath = allMath[allMath.length - 1] as HTMLElement;
-                const pos = editor.view.posAtDOM(lastMath, 0);
-                const node = editor.state.doc.nodeAt(pos);
-                if (node && node.type.name === 'inlineMath') {
-                  this._registry.showInlineMathEditor(pos, node.attrs.latex || '', lastMath);
-                }
-              }
-            }
-          }, 50);
+          this._registry.showInlineMathEditor(from, latex);
         },
         active: (_e) => false,  // inline math is a node, not a mark — never "active"
       },
@@ -420,9 +402,10 @@ export class BubbleMenuController implements ICanvasMenu {
       return;
     }
 
-    // Don't show for blocks that suppress the bubble menu (e.g. code blocks)
-    const { $from } = editor.state.selection;
-    if (this._registry.shouldSuppressBubbleMenu($from.parent.type.name)) {
+    // Don't show for blocks that suppress the bubble menu: text in a code block, or a selected formula
+    const { selection } = editor.state;
+    if (this._registry.shouldSuppressBubbleMenu((selection instanceof NodeSelection ? selection.node : selection.$from.parent).type.name)
+      || this._registry.shouldSuppressBubbleMenu(selection.$from.parent.type.name)) {
       this.hide();
       return;
     }

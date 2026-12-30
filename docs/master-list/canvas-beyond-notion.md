@@ -97,3 +97,8 @@ older blocks in one shared design.
 - The ribbon says how many words the page has; a selection is counted alone. A press opens five plain lines. The goal from the drawing was left out (his look rule). The AI gets the same numbers in `canvas_read_page`.
 - The kit gained `createReading`: a quiet text that opens something.
 - Checked: `canvas-honest-activity-probe` in the real app (12 checks), every unit test.
+
+**The formula editor, 4A (2026-12-30).** One field under the formula, no buttons; the formula on the page is the preview. Plain math ("hat f_k = sum C_ik/n") and LaTeX both work, symbols already used on the page are offered first, and a sentence it cannot read goes to his model on Enter. Closing a tab keeps an open formula's or diagram's text; `$a=$` keeps its equals sign. Not in: a formula from a picture (needs his vision model to test), and the model step ran against a stand-in. Checked: `canvas-formula-probe` (33 checks).
+
+**Pictures dropped on a page (2026-12-30).** From Atelier (the whole selection), the file tree or Windows. It lands between two blocks on the line shown, no longer inside a word; the 5 MB limit is gone (the file is copied, so the page keeps it if the original moves); one that cannot be read says so. Resting a drag on a tab opens it, so a photo can go from Atelier to a page behind it. Checked: `canvas-picture-drop-probe` (9 checks).
+

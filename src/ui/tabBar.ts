@@ -318,6 +318,19 @@ export class TabBar extends Disposable {
     }));
   }
 
+  // ─── Internal: Open a tab by resting a drag on it ──────────────────────
+
+  private _opening: { id: string; timer: ReturnType<typeof setTimeout> } | undefined;
+
+  /** Something carried from elsewhere (a photo, a file) rests on a tab: that tab comes forward, to drop into. */
+  private _openWhileDragging(tab: HTMLElement, id: string): void {
+    if (this._opening?.id === id || tab.getAttribute('aria-selected') === 'true') return;
+    this._stopOpening();
+    this._opening = { id, timer: setTimeout(() => { this._opening = undefined; this._onDidSelect.fire(id); }, 600) };
+  }
+
+  private _stopOpening(): void { clearTimeout(this._opening?.timer); this._opening = undefined; }
+
   // ─── Internal: Scroll buttons ──────────────────────────────────────────
 
   private _updateScrollButtons(): void {
@@ -570,7 +583,7 @@ export class TabBar extends Disposable {
 
     // Drag over (with left/right half detection)
     this._tabListeners.add(addDisposableListener(tab, 'dragover', (e) => {
-      if (!e.dataTransfer?.types.includes(this._dragType)) return;
+      if (!e.dataTransfer?.types.includes(this._dragType)) { this._openWhileDragging(tab, item.id); return; }
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
 
@@ -598,6 +611,7 @@ export class TabBar extends Disposable {
     // Drag leave
     this._tabListeners.add(addDisposableListener(tab, 'dragleave', () => {
       tab.classList.remove('ui-tab--drop-before', 'ui-tab--drop-after');
+      this._stopOpening();
     }));
 
     // Drop

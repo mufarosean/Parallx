@@ -1,0 +1,89 @@
+/* formula.css — formulas on a page, and the field that edits them
+   (formulaEditor.ts, inlineMathNode.ts, extensions/mathBlockNode.ts) */
+
+/* ── On the page ── */
+.canvas-tiptap-editor .tiptap-math.latex { padding: 0 var(--px-space-1); border-radius: var(--px-radius-sm); cursor: pointer; }
+.canvas-tiptap-editor .tiptap-math.latex:hover, .canvas-math-block:hover { background: color-mix(in srgb, var(--px-text) 4%, transparent); }
+.canvas-tiptap-editor .tiptap-math.latex.canvas-formula-open, .canvas-math-block.canvas-formula-open { background: none; }
+/* The part of the text's size a formula takes; --canvas-math-fit makes a wide one smaller (mathRender.ts). */
+.canvas-tiptap-editor .tiptap-math.latex .katex, .canvas-math-block .katex { font-size: calc(1.15em * var(--canvas-math-fit, 1)); }
+.canvas-tiptap-editor .tiptap-math.canvas-math-wide { display: inline-block; max-width: 100%; vertical-align: middle; overflow: hidden; }
+.canvas-tiptap-editor .tiptap-math.canvas-math-scrolls { overflow-x: auto; }
+
+.canvas-math-block { margin: var(--px-space-1) 0; padding: var(--px-space-2) 0; border-radius: var(--px-radius-md); cursor: pointer; }
+/* While its field is open the field is what is selected; the formula is only read. */
+.canvas-tiptap-editor:not(.dragging) .canvas-formula-open.ProseMirror-selectednode:not(.tableWrapper) { background: none; transition: none; }
+.canvas-math-block-render { min-height: var(--px-control-h-lg); text-align: center; overflow: hidden; }
+.canvas-math-block-render.canvas-math-scrolls { overflow-x: auto; }
+.canvas-math-block-render .katex-display { margin: 0; padding: var(--px-space-1) 0; }
+/* Scrolling, a formula starts at its first sign and not at its middle. */
+.canvas-math-block-render.canvas-math-scrolls .katex-display > .katex { width: max-content; }
+
+/* One nobody has written yet, and one that cannot be drawn: its text, quietly. */
+.canvas-math-blank, .canvas-math-source { color: var(--px-text-muted); font-size: var(--px-text-md); }
+.canvas-math-blank .canvas-math-block-render, .canvas-math-source .canvas-math-block-render { line-height: var(--px-control-h-lg); }
+.canvas-math-source { font-family: var(--px-font-mono); overflow-wrap: anywhere; }
+
+/* ── The field ── */
+.canvas-formula {
+  position: absolute;
+  z-index: var(--px-canvas-z-menu);
+  width: calc(var(--px-menu-w-md) + var(--px-menu-w-lg));
+  margin-top: var(--px-space-1);
+  box-sizing: border-box;
+  background: var(--px-bg-elevated);
+  border: 1px solid var(--px-border);
+  border-radius: var(--px-radius-lg);
+  box-shadow: var(--px-shadow-md);
+  font-family: var(--px-font-ui);
+}
+.canvas-formula:focus-within { border-color: var(--px-accent); }
+/* The field and its hidden twin, which finds where the caret is, are set alike. */
+.canvas-formula__text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--px-space-2) var(--px-space-3);
+  border: 0;
+  font-family: var(--px-font-ui);
+  font-size: var(--px-text-md);
+  line-height: var(--px-leading-base);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.canvas-formula--latex .canvas-formula__text { font-family: var(--px-font-mono); font-size: var(--px-text-base); }
+.canvas-formula textarea.canvas-formula__field, .canvas-formula textarea.canvas-formula__field:is(:hover, :focus, :focus-visible) {
+  resize: none;
+  field-sizing: content;
+  min-height: 0;
+  max-height: var(--px-textarea-max-h);
+  background: none;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  color: var(--px-text);
+}
+.canvas-formula__mirror { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; }
+.canvas-formula__note { padding: 0 var(--px-space-3) var(--px-space-2); color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.canvas-formula__note:empty { display: none; }
+.canvas-formula__note--problem { color: var(--px-text); }
+
+.canvas-formula__list {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  min-width: var(--px-menu-w-sm);
+  padding: var(--px-space-1);
+  background: var(--px-bg-elevated);
+  border: 1px solid var(--px-border);
+  border-radius: var(--px-radius-md);
+  box-shadow: var(--px-shadow-md);
+  color: var(--px-text-secondary);
+  font-size: var(--px-text-base);
+}
+.canvas-formula--offers .canvas-formula__list { display: block; }
+/* Enter takes an offer then: the line about it steps aside. */
+.canvas-formula--offers .canvas-formula__note { visibility: hidden; }
+.canvas-formula__offer { display: flex; align-items: center; gap: var(--px-space-2); min-height: var(--px-control-h); padding: 0 var(--px-space-2); border-radius: var(--px-radius-sm); cursor: pointer; }
+.canvas-formula__offer:hover, .canvas-formula__offer[aria-selected="true"] { background: var(--px-surface-hover); color: var(--px-text); }
+.canvas-formula__symbol { flex: 0 0 var(--px-control-h-lg); color: var(--px-text); text-align: center; }

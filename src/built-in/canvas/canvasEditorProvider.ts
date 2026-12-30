@@ -826,7 +826,7 @@ class CanvasEditorPane implements IDisposable, PaneMirrorTarget {
         showIconPicker: (opts) => this._menuRegistry?.showIconMenu(opts),
         resolveEditorTypeId: (id) =>
           this._provider.databaseService?.isDatabase(id) ? 'database' : 'canvas',
-        live: this._liveBlockServices(),
+        live: this._liveBlockServices(), say: (m) => { void this._provider.window?.showErrorMessage(m); },
       }),
       content: '',
       editorProps: {
