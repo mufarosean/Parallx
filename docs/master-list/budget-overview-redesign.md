@@ -117,3 +117,15 @@ c6c1e421 and the fix after the claim check):
 - **Only his machine can show:** the cards and plan on his real accounts,
   whether the averages read right as a plan, and whether anything still
   shows as a subscription that is not.
+
+## Overview and Transactions again (asked 2026-12-30, mock-up shown the same day, his picks owed)
+
+Mock-up: https://claude.ai/artifact/1GvE4Zpvn1puY5RSwxbuos
+
+His words: "The transactions view, do not group by date, have date be a column, mock it up for me. This way the transactions show in a clear order with no random spaces. And in overview. Why can't user choose what categories they want shown? The overview is underwhelming, has busy wording, things not aligned, things not capitalized, things that do not make sense. Like 'Spending this month': we know this is a monthly view ... We should not show cents here, we should round. Why is the edit plan button just permanently there, it should show on hover. The charts are useless and don't show anything. 'Synced today, 64 new', that looks awful. It should be minimalistic, but actually insightful." He goes through Budget view by view until each is right.
+
+- Overview: **1A** (pick) four figures (Checking, Savings, Left to Spend, Spent against usual), one line of the month's spending against the plan and against usual, then the categories as an aligned table with Left and vs. Usual. **1B** no line: category bars in dollars on one scale with the plan marked.
+- Either way: Choose Categories… (tick, drag to order) and Edit Plan show on hover, keyboard focus and touch; what is left out adds up in Everything Else; whole dollars; no sync box (the sidebar has the sync time and the review count; a failed sync still gets a line); Title Case.
+- Usual: his average over the last three full months, day by day.
+- Transactions: **2A** (pick) a table with Date, Merchant, Category, Account, Amount, the date on every row, any heading sorts, one line a row. **2B** the date shown once a day. The six filter chips become one list; cents stay.
+- Rests on search extracts of the help pages of Copilot Money (left to spend, a solid line against a dotted pace), Monarch (choose and arrange the dashboard) and Lunch Money (a sortable table). The pages themselves could not be opened from the cloud.
