@@ -152,3 +152,12 @@ Of the first (1A, 1B; both dropped): "You are trying to force insights into UI a
 - Transactions (`transactions-view.js`): sorted in the ledger, so the first 500 are the right ones; the sort rides in the address. Search, Filter and Add are commands too.
 - In the kit, for every tool: `createRecord` and `createSortHeadings` (`src/ui/records.ts`), and `tools` in a page header (equal icons before ⋯).
 - Checked: the Overview's acceptance probe written again to his words (33 checks), the places, ledger and account probes, the keyboard audit on every Budget screen (0), dark, light and narrow.
+
+## Plan (asked 2026-12-30: "do the Plan view next, mock it up first"; drawn the same day, his word owed)
+
+Mock-up: https://claude.ai/artifact/ENFd6eNAa9YBPa5ZLfVikJ
+
+- **Budgets** (was Limits): each category and its budget, a total. Press an amount to type over it; it holds from that month on until changed. Gone: left to spend, expected income, bills and goals shares, the "Use $600" suggestions, Copy November, Plan January.
+- **Bills**: a table by due date: Due, Merchant, Category, How Often, Amount. Subscriptions stay on their own page. Gone: the three cards, Detect Bills (every sync does it). Owed: whether marking a bill cancelled stays.
+- **Trends**: where the money went, by category or by merchant, 3, 6 or 12 months. Gone: what the Overview's chart shows already (income, spending, net), the savings rate, the month table.
+- **Reconcile**: only the days that do not match the bank, for an account. Owed: whether typing in a statement balance by hand (and its history) stays.

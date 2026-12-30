@@ -100,8 +100,8 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card" style="margin-bottom:12px">
-        <div class="row"><h3>Budget, view by view</h3><span class="chip now">done: 2 views</span></div>
-        <p class="note">Built, 30 Dec: the Overview (Checking, Savings, Monthly Budget, one chart you switch, the categories you choose) and Transactions (a table with a date column, every heading sorts). Tell me which view is next. <a href="https://claude.ai/artifact/1GvE4Zpvn1puY5RSwxbuos">See the drawings</a></p>
+        <div class="row"><h3>Budget, view by view</h3><span class="chip now">Plan is drawn</span></div>
+        <p class="note">Built, 30 Dec: the Overview (Checking, Savings, Monthly Budget, one chart you switch, the categories you choose) and Transactions (a table with a date column, every heading sorts). Plan is next: <a href="https://claude.ai/artifact/ENFd6eNAa9YBPa5ZLfVikJ">see the drawing</a>. <a href="https://claude.ai/artifact/1GvE4Zpvn1puY5RSwxbuos">See the drawings</a></p>
       </div>
       <div class="now-card" style="margin-bottom:12px">
         <div class="row"><h3>Canvas, beyond Notion</h3><span class="chip now">done</span></div>
@@ -118,7 +118,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Two questions only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Three questions only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -232,12 +232,13 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'budget-next-view', t: 'Budget: the next view', time: '1 to 2 h', note: 'You name which one. Drawn for you first.' },
+  { id: 'budget-plan', t: 'Budget: the new Plan', time: '1.5 to 2 h', note: 'Drawn. Waits on your word.' },
   { id: 'canvas-claim', t: 'Canvas 7C: check a claim against your readings', time: '1 h to test, 2 to 3 h to build', note: 'The test needs your computer and your model. Built only if it reads well enough.' },
   { id: 'handover-xp', t: 'Handover, step 2: Worksheets\u2019 level and Cash Out without a campaign', time: '1 to 1.5 h', note: 'Waits on your answer about the full day XP.' },
   { id: 'handover-letgo', t: 'Handover, step 4: Worksheets lets go of the campaign', time: '2 to 3 h', note: 'After about a week with both, when you say so. Drawn for you first.' },
 ];
 const DECISIONS = [
+  { id: 'budget-plan-build', t: 'Budget: build the new Plan?', why: 'Budgets, Bills, Trends and Reconcile, each cut to one job. The drawing leaves out marking a bill cancelled and typing in a statement balance by hand.', opts: [['build', 'Build it as drawn'], ['change', 'Change something first (say what)']] },
   { id: 'worksheet-xp-full-day', t: 'The 50 XP for a full day, once the campaign is gone', why: 'A full day means meeting the campaign\u2019s daily number, and without a campaign there is none. This is XP that Cash Out pays on, so it is yours to say. What you have earned stays either way, and a problem keeps paying 10, plus 5 for an Easy.', opts: [['stop', 'It stops; problems and rewards still pay', true], ['number', 'Keep it: I set a number of problems that makes a full day']] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];
