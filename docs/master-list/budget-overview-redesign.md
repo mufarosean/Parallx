@@ -214,3 +214,14 @@ Mock-up: https://claude.ai/artifact/Ujqct5HqUyKsi1DLpTpHUi
 - See Transactions opens every month (`every=1`, a chip to take off).
 - `drawer.js` has `openDrawer`; the transaction, asset and goal forms still build their own shell.
 - Checked: `budgetSubscriptionsSet.test`, `budget-subscriptions-probe` (22 checks, real app), the Overview's and Plan's probes, the keyboard audit.
+
+## Net Worth and Goals (asked 2026-12-30: "Draw Net Worth & Goals"; drawn the same day, his word owed)
+
+Mock-up: https://claude.ai/artifact/WxbXREF4m8GKYf2k5qURFa
+
+- One switch: Net Worth, Goals, Hidden. + adds to the list shown (an asset or debt, or a goal).
+- Net Worth is one table: Name, Kind, As Of, Amount, largest first, a debt below zero; Net Worth as the last row. A bank account is one row, not one in the list and another in a table under it. One with no balance in its emails says No Balance.
+- Goals: name, a bar, By, "$1,200 of $4,500".
+- Right-click: a bank account has See Transactions, Edit… (name and kind), Hide; one added by hand, or a goal, has Edit… and Delete, with Undo; under Hidden, Show Again.
+- The forms: Name, Kind (one list, assets then debts, in place of Type and Class), Amount, As of; and Name, Saved so far, Target, By. Notes leave both forms; what is saved in them stays.
+- Gone: Assets, Liabilities and the 30-day change, percent of assets, "from balance emails", group subtotals, transaction counts, the last four digits (kept in a name when two are alike), the goals' estimates (what is left over a month, on pace, when you would get there).
