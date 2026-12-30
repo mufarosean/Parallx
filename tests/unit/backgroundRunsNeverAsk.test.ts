@@ -54,12 +54,16 @@ describe.each(Object.keys(RUNS))('%s never asks', (kind) => {
 
 describe('his own chat', () => {
   it('still asks before the shell on Ask, and so does its helper by not running it', async () => {
-    const { tools, permissions, asked, handler } = rig('terminal_run_command');
+    const { tools, permissions, asked, logged, handler } = rig('terminal_run_command');
     await tools.invokeToolWithRuntimeControl('terminal_run_command', { command: 'npm install left-pad' }, token, undefined, 'chat');
     expect(asked).toHaveBeenCalledTimes(1);
     permissions.markSubagentSession(`${EPHEMERAL_SESSION_ID_PREFIX}helper`, 'chat');
     await tools.invokeToolWithRuntimeControl('terminal_run_command', { command: 'npm install left-pad' }, token, undefined, `${EPHEMERAL_SESSION_ID_PREFIX}helper`);
     expect(handler).not.toHaveBeenCalled();
+    // What the helper was held back from is written down, under its own name, with what it wanted; he is not asked twice.
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]).toMatchObject([{ origin: 'subagent', metadata: { kind: 'queued-approval', tool: 'terminal_run_command', args: { command: 'npm install left-pad' } } }]);
   });
 });
 
