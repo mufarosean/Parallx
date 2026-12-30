@@ -248,16 +248,25 @@ describe('memory_write tool (M81 Phase 2)', () => {
     });
   });
 
-  describe('bounded curation (USER.md cap = 1500, MEMORY.md cap = the user\'s setting, here 2500)', () => {
-    it('rejects USER add when it would exceed 1,500 chars and returns current contents', async () => {
-      memory.files.set('.parallx/USER.md', 'x'.repeat(1490));
+  describe('bounded curation (USER.md and MEMORY.md caps = the user\'s settings)', () => {
+    it('USER.md holds what the user set: past the default when raised, refused when lowered', async () => {
+      memory.files.set('.parallx/USER.md', 'x'.repeat(5990));
+      const raised = createMemoryEditTool(Object.assign(createMemoryMock(), memory, { getUserCapChars: () => 8000 }));
+      expect((await raised.handler({ file: 'USER', action: 'add', entry: 'yyyyyyyyyyyyyyyy' }, noopToken)).isError).toBeFalsy();
+      memory.files.set('.parallx/USER.md', 'x'.repeat(1990));
+      const lowered = createMemoryEditTool(Object.assign(createMemoryMock(), memory, { getUserCapChars: () => 2000 }));
+      expect((await lowered.handler({ file: 'USER', action: 'add', entry: 'yyyyyyyyyyyyyyyy' }, noopToken)).isError).toBe(true);
+    });
+
+    it('with no setting, rejects USER add when it would exceed 6,000 chars and returns current contents', async () => {
+      memory.files.set('.parallx/USER.md', 'x'.repeat(5990));
       const t = createMemoryEditTool(memory);
       const result = await t.handler({ file: 'USER', action: 'add', entry: 'yyyyyyyyyyyyyyyy' }, noopToken);
       expect(result.isError).toBe(true);
       expect(result.content).toContain('Cannot add');
       expect(result.content).toContain('Current contents');
       // file should not have been mutated
-      expect(memory.files.get('.parallx/USER.md')).toBe('x'.repeat(1490));
+      expect(memory.files.get('.parallx/USER.md')).toBe('x'.repeat(5990));
     });
 
     it('rejects MEMORY add when it would exceed the set cap (2,500 chars)', async () => {

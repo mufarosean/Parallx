@@ -18,7 +18,7 @@ this brief is small. The bad news is that nobody can see it.
 - The agent curates `.parallx/memory/MEMORY.md`, a bounded index (2,500
   chars) of one-line pointers to per-topic lesson files at
   `.parallx/memory/lessons/<slug>.md` (M81 Phase 8). Daily files are
-  append-only logs. `USER.md` is the identity file (1,500 chars).
+  append-only logs. `USER.md` is the identity file (6,000 chars by default, the setting `memory.userCapChars`).
 - Three tools own it: `memory_read`, `memory_search`, `memory_write`
   (src/built-in/chat/tools/memoryTools.ts). Caps are enforced before the
   write; an over-cap write returns the file so the agent must consolidate.

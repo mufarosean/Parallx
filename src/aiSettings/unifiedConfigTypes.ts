@@ -136,6 +136,8 @@ export interface IUnifiedMemoryConfig {
   readonly memoryEnabled: boolean;
   /** Whether canonical session transcripts are indexed for explicit transcript recall. */
   readonly transcriptIndexingEnabled: boolean;
+  /** Most characters USER.md may hold; it is in context every turn. */
+  readonly userCapChars: number;
   /** Most characters the memory index (MEMORY.md) may hold; it is in context every turn. */
   readonly indexCapChars: number;
   /** Before each answer, hand the chat up to three passages of memory found by meaning for the question. */
@@ -381,6 +383,7 @@ export const DEFAULT_UNIFIED_CONFIG: IUnifiedAIConfig = {
   memory: {
     memoryEnabled: true,
     transcriptIndexingEnabled: false,
+    userCapChars: 6_000,
     indexCapChars: 20_000,
     autoRecall: true,
   },

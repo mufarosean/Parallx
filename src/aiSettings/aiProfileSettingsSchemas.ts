@@ -202,6 +202,20 @@ const SCHEMAS: readonly IBoundSchema[] = ([
   // ── Memory ──
   {
     schema: {
+      key: 'memory.userCapChars',
+      type: 'number',
+      default: 6_000,
+      scope: 'workspace',
+      description: 'Most characters the AI may fill in USER.md, the file about you. The whole file is read on every turn, so a bigger one uses more of the model\'s context.',
+      category: 'Agent',
+      min: 1_500,
+      max: 20_000, // the prompt cuts a longer identity file (OPENCLAW_DEFAULT_BOOTSTRAP_MAX_CHARS)
+    },
+    read: (c) => c.memory.userCapChars,
+    write: (v) => ({ memory: { userCapChars: v as number } }),
+  } as IBoundSchema<number>,
+  {
+    schema: {
       key: 'memory.indexCapChars',
       type: 'number',
       default: 20_000,

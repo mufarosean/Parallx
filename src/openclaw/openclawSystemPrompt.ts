@@ -702,7 +702,7 @@ export function buildMemorySection(tools?: readonly IToolSummary[]): string {
     '',
     '**Identity files** — already in your context, no tool call needed:',
     '- `.parallx/SOUL.md` — your personality and constraints.',
-    '- `.parallx/USER.md` — facts about the user (identity, preferences, current focus). Bounded ~1,500 chars.',
+    '- `.parallx/USER.md` — facts about the user (identity, preferences, current focus). It has a size limit the user sets.',
     '- `.parallx/AGENTS.md` — project context and conventions.',
     '',
     '**Curated memory store** — at `.parallx/memory/`:',

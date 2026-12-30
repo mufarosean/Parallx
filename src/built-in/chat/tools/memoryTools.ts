@@ -22,20 +22,23 @@ const DURABLE_MEMORY_PATH = `${MEMORY_ROOT}/MEMORY.md`;
 /**
  * bounded curation caps for agent-writable memory files.
  *
- * Mirrors the Hermes pattern (~2,200 chars for MEMORY, ~1,375 for USER) but
- * uses round numbers (2,500 / 1,500) that survive minor edits without triggering
- * thrash. Bounds are enforced *before* the write — a write that would exceed
+ * Both files are in the prompt on every turn, so both are bounded, each by the
+ * user's setting (memory.userCapChars, memory.indexCapChars). Bounds are enforced *before* the write — a write that would exceed
  * the cap returns an error with the current file contents so the agent must
  * choose what to consolidate or remove. Daily files are unbounded because they
  * are append-only logs, not a curated surface.
  */
-const USER_MEMORY_CAP_CHARS = 1500;
+/** The USER.md cap when the user's setting is not available. */
+export const DEFAULT_USER_CAP_CHARS = 6_000;
 /** The MEMORY.md index cap when the user's setting is not available. */
 export const DEFAULT_INDEX_CAP_CHARS = 20_000;
 
 function indexCap(workspaceMemory: IBuiltInToolWorkspaceMemory | undefined): number {
-  const v = workspaceMemory?.getIndexCapChars?.();
-  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : DEFAULT_INDEX_CAP_CHARS;
+  return setCap(workspaceMemory?.getIndexCapChars?.(), DEFAULT_INDEX_CAP_CHARS);
+}
+
+function setCap(v: number | undefined, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
 }
 
 /** The user's day (the app's Time Zone): daily memory files are named by it. */
@@ -339,7 +342,7 @@ function isMemoryEditAction(value: unknown): value is MemoryEditAction {
 type MemoryEditBodyFile = 'USER' | 'MEMORY' | 'daily';
 
 function fileCap(file: MemoryEditBodyFile, workspaceMemory: IBuiltInToolWorkspaceMemory | undefined): number | null {
-  if (file === 'USER') { return USER_MEMORY_CAP_CHARS; }
+  if (file === 'USER') { return setCap(workspaceMemory?.getUserCapChars?.(), DEFAULT_USER_CAP_CHARS); }
   if (file === 'MEMORY') { return indexCap(workspaceMemory); }
   return null; // daily is unbounded — it's an append-only log
 }

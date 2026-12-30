@@ -139,7 +139,7 @@ import { createBuiltInActionHandlers } from '../../services/selectionActionHandl
 import { ChatProgrammaticAccess } from './chatProgrammaticAccess.js';
 import type { IChatSelectionAttachment } from '../../services/selectionActionTypes.js';
 import type { IHabitReading } from '../../openclaw/mind/habitDetector.js';
-import { DEFAULT_INDEX_CAP_CHARS } from './tools/memoryTools.js';
+import { DEFAULT_INDEX_CAP_CHARS, DEFAULT_USER_CAP_CHARS } from './tools/memoryTools.js';
 import { memorySideFiles } from '../../services/memoryIndexArchive.js';
 import { habitToWorkflow } from '../../services/workflows/workflowSuggestions.js';
 import { isWorkspaceSealed, SEALED_WORKSPACE_SETTING } from '../../services/sealedWorkspace.js';
@@ -1500,6 +1500,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     // tool stay decoupled from the full service interface.
     const workspaceMemoryAccessor = workspaceMemoryService
       ? {
+          getUserCapChars: () => unifiedConfigService?.getEffectiveConfig().memory.userCapChars ?? DEFAULT_USER_CAP_CHARS,
           getIndexCapChars: () => unifiedConfigService?.getEffectiveConfig().memory.indexCapChars ?? DEFAULT_INDEX_CAP_CHARS,
           sideFiles: fileService ? memorySideFiles(fileService, () => workspaceMemoryService.memoryRoot) : undefined,
           getUserFileRelativePath: () => workspaceMemoryService.getUserFileRelativePath(),
