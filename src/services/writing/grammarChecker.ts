@@ -6,7 +6,9 @@
 // opened again) costs nothing.
 
 import type { GrammarAnswer, GrammarRequest } from './grammarWorker.js';
+import { fullChecker, joinIssues, type FullChecker } from './fullChecker.js';
 import type { GrammarIssue } from './grammarRules.js';
+import { mixedUp } from './mixedUpWords.js';
 
 /** Quiet this long, and the worker is let go. It takes about a second to come back. */
 const IDLE_MS = 10 * 60_000;
@@ -27,7 +29,10 @@ export class GrammarChecker {
   private _answers = new Map<string, GrammarIssue[]>();
   private _rulesKey = '';
 
-  constructor(private readonly _start: () => Worker = () => new Worker('./dist/renderer/grammar-worker.js', { type: 'module' })) {}
+  constructor(private readonly _start: () => Worker = () => new Worker('./dist/renderer/grammar-worker.js', { type: 'module' }), private readonly _full?: FullChecker) {}
+
+  /** Forget what was found: there is more to find it with. */
+  forget(): void { this._answers.clear(); }
 
   /** Whether the worker is running now (for tests and probes). */
   get running(): boolean { return this._worker !== undefined; }
@@ -38,14 +43,15 @@ export class GrammarChecker {
     if (key !== this._rulesKey) { this._rulesKey = key; this._answers.clear(); }
     const ask = [...new Set(texts.filter((t) => !this._answers.has(t)))];
     if (ask.length > 0) {
-      const answer = await this._ask({ kind: 'check', texts: ask, rulesOff });
-      if (!answer || !('issues' in answer)) {
+      const [answer, full] = await Promise.all([this._ask({ kind: 'check', texts: ask, rulesOff }), this._full?.check(ask, rulesOff) ?? null]);
+      if (!full && (!answer || !('issues' in answer))) {
         // A text it failed on is not asked again: it would fail the same way.
         ask.forEach((t) => this._keep(t, []));
         return texts.map((t) => this._answers.get(t) ?? []);
       }
-      if (key === this._rulesKey) ask.forEach((t, i) => this._keep(t, answer.issues[i] ?? []));
-      else { const now = new Map(ask.map((t, i) => [t, answer.issues[i] ?? []])); return texts.map((t) => now.get(t) ?? []); }
+      const found = ask.map((t, i) => joinIssues(full?.[i] ?? [], [...(answer && 'issues' in answer ? answer.issues[i] ?? [] : []), ...mixedUp(t, new Set(rulesOff))]));
+      if (key === this._rulesKey) ask.forEach((t, i) => this._keep(t, found[i]));
+      else { const now = new Map(ask.map((t, i) => [t, found[i]])); return texts.map((t) => now.get(t) ?? []); }
     }
     return texts.map((t) => this._answers.get(t) ?? []);
   }
@@ -117,4 +123,5 @@ export class GrammarChecker {
 }
 
 /** The window's one checker. */
-export const grammarChecker = new GrammarChecker();
+export const grammarChecker = new GrammarChecker(undefined, fullChecker);
+fullChecker.onDidSetUp(() => grammarChecker.forget());

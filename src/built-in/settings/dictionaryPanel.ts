@@ -15,6 +15,7 @@ import { addDisposableListener } from '../../ui/dom.js';
 import { Disposable, DisposableStore, type IDisposable } from '../../platform/lifecycle.js';
 import type { ISettingsPanel } from '../../services/settingsPanelRegistry.js';
 import { spellingWords, type SpellingWords } from '../../services/writing/spellingWords.js';
+import { fullChecker, type FullProgress } from '../../services/writing/fullChecker.js';
 import { grammarChecker } from '../../services/writing/grammarChecker.js';
 import { onDidChangeWritingSettings, rulesTurnedOff, turnRuleOn } from '../../services/writing/writingSettings.js';
 import './dictionaryPanel.css';
@@ -38,10 +39,12 @@ class DictionaryPanel extends Disposable {
   private readonly _root: HTMLElement;
   private readonly _field: InputBox;
   private readonly _list: HTMLElement;
+  private readonly _fuller: HTMLElement;
   private readonly _rules: HTMLElement;
   /** The controls of the rows now drawn. */
   private readonly _rows = this._register(new DisposableStore());
   private readonly _ruleRows = this._register(new DisposableStore());
+  private readonly _fullRow = this._register(new DisposableStore());
   /** Word → the common word it is one slip from; null once looked up and none. */
   private readonly _meant = new Map<string, string | null>();
   private _editing = false;
@@ -54,11 +57,14 @@ class DictionaryPanel extends Disposable {
     this._register(this._field.onDidChange(() => void this._draw()));
     this._register(this._field.onDidSubmit((v) => void this._add(v)));
     this._list = createBlock(this._root, 'ul', { className: 'dictionary__list', attrs: { 'aria-label': 'Saved words' } });
+    this._fuller = createBlock(this._root, 'div', { className: 'dictionary__fuller' });
     this._rules = createBlock(this._root, 'div', { className: 'dictionary__rules' });
     this._register(_words.onDidChange(() => { if (!this._editing) void this._draw(); }));
     this._register(onDidChangeWritingSettings(() => this._drawRules()));
     void this._draw().then(() => this._lookForSlips());
     this._drawRules();
+    this._register({ dispose: fullChecker.onProgress((p) => { if (!p.done) this._drawFuller(p); }) });
+    void this._drawFuller();
   }
 
   /** Words of the kit's look that act: plain text, a button to the keyboard and to a screen reader. */
@@ -155,6 +161,25 @@ class DictionaryPanel extends Disposable {
     const answers = await this._meantOf(ask);
     ask.forEach((w, i) => this._meant.set(w, answers[i] ?? null));
     if (!this._isGone() && !this._editing && answers.some(Boolean)) await this._draw((document.activeElement?.closest('.dictionary__row') as HTMLElement | null)?.dataset['word']);
+  }
+
+  /** The fuller grammar checker, until it is here: one line, and what to press. */
+  private async _drawFuller(now?: FullProgress, trouble?: string): Promise<void> {
+    const status = now ? { ready: false, bytes: now.total, settingUp: true } : await fullChecker.status();
+    if (this._isGone()) return;
+    this._fullRow.clear();
+    this._fuller.replaceChildren();
+    if (!status || status.ready) return;
+    const mb = (n: number): number => Math.round(n / 1e6);
+    const section = createSection(this._fuller, 'Grammar');
+    const row = createBlock(section, 'div', { className: 'dictionary__row dictionary__row--set-up' });
+    createBlock(row, 'span', { className: 'dictionary__rule', text: now ? `Fetching the fuller checker, ${mb(now.received)} of ${mb(now.total)} MB` : 'A fuller checker catches about twice as many mistakes.' });
+    if (status.settingUp) this._word(row, this._fullRow, { id: 'settings.dictionary.fullerStop', className: 'dictionary__act', text: 'Stop', label: 'Stop fetching', run: () => fullChecker.cancel() });
+    else this._word(row, this._fullRow, { id: 'settings.dictionary.fullerSetUp', className: 'dictionary__act', text: `Set Up, ${mb(status.bytes)} MB`, label: `Set up the fuller grammar checker, ${mb(status.bytes)} MB`, run: () => {
+      void this._drawFuller({ received: 0, total: status.bytes });
+      void fullChecker.setUp().then((r) => this._drawFuller(undefined, r.ok || r.error === 'Stopped.' ? undefined : r.error));
+    } });
+    createBlock(section, 'div', { className: 'dictionary__note', attrs: trouble ? { role: 'alert' } : {}, text: trouble ? `It was not set up. ${trouble}` : 'LanguageTool, with a Java of its own. Fetched once; what you write stays on this computer.' });
   }
 
   private _drawRules(): void {

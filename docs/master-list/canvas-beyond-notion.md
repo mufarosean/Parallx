@@ -117,3 +117,18 @@ older blocks in one shared design.
 
 **A formula that computes, 4B (2026-12-30).** End a block formula with its values: "where n = 4, k = 1, C = the table Paid". One line under it shows them and the answer; a number there changes by a drag, the arrow keys or typing. The app does the arithmetic, never the model. A table on the page is followed as it changes. What it cannot do is said in words ("k has no value", "x has 5 numbers, and number 6 is asked for"), never a wrong number. Not in: integrals, limits, matrices, numbers from Worksheets. Checked: `canvas-formula-values-probe`, Mack's variance against a separate calculation.
 
+**A fuller grammar checker (2026-12-30).** His words: "why would we build something subpar?" and, on using his model, "No, how do other apps do this, without model". Measured before switching: 91 common mistakes with their corrections, 1,501 learner sentences corrected by four people (JFLEG), 36,557 words of the project's documents.
+
+| | Caught of 91 | Marks on the corrected | Marks in the documents |
+|---|---|---|---|
+| Harper, as shipped before | 32 | 1 | 4 |
+| LanguageTool | 58 | 1 | 76 |
+| LanguageTool and its 15 GB of word counts | 62 | 1 | 104, all 28 added ones wrong |
+| Both, as shipped now | 62 | 1 | 23 |
+
+- LanguageTool 6.6 with a Java of its own, fetched once from Settings, Dictionary (301 MB on Windows), kept by SHA-256, run on this computer only, stopped after ten idle minutes. About 7 ms a paragraph, 3.5 s to start, about 500 MB while it runs. Harper works beside it and alone until then.
+- Eight rules of our own for words both let through (`mixedUpWords.ts`): written after seeing what was missed, so they are not in the numbers above; no wrong mark in any of the sets. The rules turned off were chosen on the same documents, so expect a little more noise elsewhere.
+- Set aside: his model (his word); the word counts (space, wrong marks).
+- Still missed: agreement across a phrase ("The results of the test shows"), a missing word ("He is going the store"), wrong tense for the day. Not compared with Grammarly itself.
+- Not checked: Windows (fetching Java, unpacking with its tar). Checked: `canvas-full-grammar-probe`, `fullGrammarChecker.test`.
+

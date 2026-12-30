@@ -43,3 +43,6 @@
 .dictionary__edit .ui-input-box-input { height: 100%; min-height: 0; padding-block: 0; box-sizing: border-box; }
 .dictionary__note { padding: var(--px-space-1) 0; color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .dictionary__row:has(.dictionary__edit) { height: var(--px-control-h); background: none; }
+
+/* The fuller checker's line is there to be pressed: its word does not wait to be pointed at. */
+.dictionary__row--set-up .dictionary__act { flex-shrink: 0; color: var(--px-accent-text); opacity: 1; }

@@ -353,7 +353,7 @@ contextBridge.exposeInMainWorld('parallxElectron', {
     },
     replaceMisspelling: (suggestion) => ipcRenderer.invoke('editableMenu:replaceMisspelling', suggestion),
   },
-  spelling: require('./spelling.cjs').spellingPreloadApi(ipcRenderer), // the saved words
+  spelling: require('./spelling.cjs').spellingPreloadApi(ipcRenderer), grammar: require('./languageTool.cjs').grammarPreloadApi(ipcRenderer), // the saved words; the fuller grammar checker
 
   // ── Sealed workspace (core; electron/workspaceSeal.cjs) ──
   // The renderer pushes the flag; every bridge that reaches the network asks

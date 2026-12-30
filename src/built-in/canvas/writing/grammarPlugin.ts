@@ -14,6 +14,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { grammarChecker, type GrammarChecker } from '../../../services/writing/grammarChecker.js';
+import { fullChecker } from '../../../services/writing/fullChecker.js';
 import type { GrammarIssue } from '../../../services/writing/grammarRules.js';
 import { grammarOn, ignoredMarks, ignoreMark, onDidChangeWritingSettings, rulesTurnedOff, turnRuleOff, turnRuleOn } from '../../../services/writing/writingSettings.js';
 import { spellingWords } from '../../../services/writing/spellingWords.js';
@@ -129,7 +130,7 @@ class GrammarView {
       turnOff: (mark) => { void this._turnOff(mark); this._view.focus(); },
       close: (refocus) => { this._close(); if (refocus) this._view.focus(); },
     });
-    this._hears = [onDidChangeWritingSettings(() => this._again()), spellingWords.onDidChange(() => this._again())];
+    this._hears = [onDidChangeWritingSettings(() => this._again()), spellingWords.onDidChange(() => this._again()), fullChecker.onDidSetUp(() => this._again())];
     this._schedule(OPEN_MS);
   }
 
