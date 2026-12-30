@@ -2,8 +2,6 @@
 // checking and savings accounts first, then the month's spending against the
 // plan. Pure reads; the drawing is overview-view.js.
 
-import { bankDaysForAccount } from './bank-ledger.js';
-
 const PLAN_ROUND_CENTS = 1000; // a seeded plan line is rounded to $10
 const PLAN_SEED_MONTHS = 3;
 
@@ -19,62 +17,62 @@ function addMonths(monthStart, n) {
   return d.toISOString().slice(0, 10);
 }
 
-async function snapshotOnOrBefore(db, acc, iso, strict = false) {
-  return db.get(
-    `SELECT balance_cents, snapshot_date FROM balance_snapshots
-      WHERE (account_id = ? OR (account_id IS NULL AND account_last_four = ?)) AND snapshot_date ${strict ? '<' : '<='} ?
-      ORDER BY snapshot_date DESC, created_at DESC LIMIT 1`,
-    [acc.id, acc.last_four, iso],
-  );
-}
-
 /**
- * One card per checking or savings account: the balance the bank last
- * stated on or before `asOf`, the date it stated it, the change since the
- * last balance before the month began, and the month-end balances of the
- * three months before, for a small line. Credit cards are left out.
+ * The balances of the checking accounts together, and of the savings accounts,
+ * as the bank last stated them: `cents` on `asOf`, and `line`, each day in
+ * [from, asOf] a balance was stated ({ date, cents }), opening with what was
+ * held as `from` began. A kind with no account, or no balance yet, is left
+ * out. Credit cards are not balances.
  */
-export async function readBalanceCards(db, { monthStart, asOf }) {
-  const accounts = await db.all(
-    `SELECT id, last_four, display_name, kind FROM accounts
-      WHERE COALESCE(archived, 0) = 0 AND kind IN ('checking', 'savings')
-      ORDER BY CASE kind WHEN 'checking' THEN 0 ELSE 1 END, last_four`,
-  );
-  const cards = [];
-  for (const acc of accounts) {
-    const now = await snapshotOnOrBefore(db, acc, asOf);
-    if (!now) continue;
-    const before = await snapshotOnOrBefore(db, acc, monthStart, true);
-    const line = [];
-    for (let k = PLAN_SEED_MONTHS; k >= 1; k--) {
-      const s = await snapshotOnOrBefore(db, acc, addMonths(monthStart, 1 - k), true);
-      if (s) line.push(Number(s.balance_cents));
+export async function readBalances(db, { from, asOf }) {
+  const rows = await db.all(
+    `SELECT a.id, a.kind, s.balance_cents AS cents, s.snapshot_date AS date FROM accounts a
+       JOIN balance_snapshots s ON s.account_id = a.id OR (s.account_id IS NULL AND s.account_last_four = a.last_four)
+      WHERE COALESCE(a.archived, 0) = 0 AND a.kind IN ('checking', 'savings') AND s.snapshot_date <= ?
+      ORDER BY s.snapshot_date, s.created_at`, [asOf]);
+  const out = {};
+  for (const kind of ['checking', 'savings']) {
+    const held = new Map(); // account → its last stated balance
+    const days = new Map();
+    const total = () => [...held.values()].reduce((a, c) => a + c, 0);
+    for (const r of rows) {
+      if (r.kind !== kind) continue;
+      held.set(r.id, Number(r.cents));
+      days.set(r.date < from ? from : r.date, total());
     }
-    line.push(Number(now.balance_cents));
-    cards.push({
-      accountId: acc.id, name: acc.display_name || acc.last_four, lastFour: acc.last_four, kind: acc.kind,
-      balanceCents: Number(now.balance_cents), asOf: now.snapshot_date,
-      changeCents: before ? Number(now.balance_cents) - Number(before.balance_cents) : null,
-      sinceDate: before ? before.snapshot_date : null,
-      line,
-    });
+    if (held.size) out[kind] = { cents: total(), line: [...days].map(([date, cents]) => ({ date, cents })) };
   }
-  return cards;
+  return out;
 }
 
-/** The days in [start, end] whose ledger does not match the bank's summary, over the cards' accounts (`offBy`: per account). */
-export async function readBankDaysOff(db, cards, { start, end }) {
-  let checked = 0;
-  const off = [];
-  const offBy = {};
-  for (const c of cards) {
-    for (const d of await bankDaysForAccount(db, c.accountId)) {
-      if (d.date < start || d.date > end) continue;
-      checked++;
-      if (!d.matches) { off.push(d.date); (offBy[c.accountId] ||= []).push(d.date); }
-    }
-  }
-  return { checked, off: [...new Set(off)].sort(), offBy };
+/** What was spent and what was kept (money in less spending; a transfer is neither), month by month. `months`: [{ key, start, end }]. */
+export async function readMonths(db, months) {
+  if (!months.length) return [];
+  const rows = await db.all(
+    `SELECT substr(transaction_date, 1, 7) AS k,
+            SUM(CASE WHEN tx_type IN ('purchase', 'fee') THEN amount_cents ELSE 0 END) AS spent,
+            SUM(CASE WHEN tx_type = 'deposit' THEN ABS(amount_cents) ELSE 0 END) AS came
+       FROM transactions WHERE status = 'confirmed' AND transaction_date >= ? AND transaction_date <= ? GROUP BY k`,
+    [months[0].start, months[months.length - 1].end]);
+  const by = new Map(rows.map((r) => [r.k, r]));
+  return months.map((m) => {
+    const r = by.get(m.key);
+    const spentCents = Number(r?.spent) || 0;
+    return { key: m.key, spentCents, netCents: (Number(r?.came) || 0) - spentCents };
+  });
+}
+
+/** The categories the Overview shows, always in the Categories page's order: the ones chosen (`chosen`, ids), or until any are, the eight with the largest budget. */
+export function shownCategories(categories, chosen, most = 8) {
+  const ids = new Set(Array.isArray(chosen) ? chosen : [...categories].filter((c) => c.planCents > 0 || c.spentCents > 0)
+    .sort((a, b) => b.planCents - a.planCents || b.spentCents - a.spentCents).slice(0, most).map((c) => c.id));
+  return categories.filter((c) => ids.has(c.id));
+}
+
+/** Every spending category, in the Categories page's order, with its budget and spending this month (`plan` from readPlanProgress). */
+export async function readCategories(db, plan) {
+  const rows = await db.all(`SELECT id, name FROM categories WHERE COALESCE(archived, 0) = 0 AND kind = 'expense' ORDER BY sort_order, name`);
+  return rows.map((c) => ({ id: c.id, name: c.name, planCents: plan.byCategory.get(c.id)?.planCents ?? 0, spentCents: plan.byCategory.get(c.id)?.spentCents ?? 0 }));
 }
 
 /**
@@ -116,13 +114,4 @@ export async function readPlanProgress(db, { start, end }) {
     busy, quiet: rows.length - busy.length,
     byCategory: new Map(rows.map((r) => [r.categoryId, r])),
   };
-}
-
-/** The share of the month gone by `today` (1 on or after its last day, 0 before it starts). */
-export function monthShare({ start, end }, today) {
-  if (today < start) return 0;
-  if (today >= end) return 1;
-  const day = Number(today.slice(8, 10));
-  const days = Number(end.slice(8, 10));
-  return day / days;
 }

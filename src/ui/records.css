@@ -1,0 +1,18 @@
+/* The kit's record and sort headings (records.ts). */
+.px-record {
+  box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none;
+  color: var(--px-text); font: inherit; text-align: left; cursor: pointer;
+}
+.px-record:hover { background: var(--px-surface-hover); }
+.px-record:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: -1px; }
+.px-sort-heading {
+  display: inline-flex; align-items: center; gap: var(--px-space-1); justify-self: start; min-width: 0;
+  height: var(--px-control-h); margin: 0; padding: 0; border: 0; background: none;
+  color: var(--px-text-muted); font: inherit; font-size: var(--px-text-sm); white-space: nowrap; cursor: pointer;
+}
+.px-sort-heading--end { justify-self: end; flex-direction: row-reverse; }
+.px-sort-heading:hover { color: var(--px-text); }
+.px-sort-heading:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 2px; border-radius: var(--px-radius-xs); }
+.px-sort-heading[aria-pressed="true"] { color: var(--px-text); font-weight: 600; }
+.px-sort-heading[data-way="desc"]::after { content: "↓"; }
+.px-sort-heading[data-way="asc"]::after { content: "↑"; }

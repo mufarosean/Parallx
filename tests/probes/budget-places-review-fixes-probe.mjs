@@ -9,7 +9,7 @@
 //       first, on Plan: a view switch, then Limits' Previous Month, then
 //       Reconcile's account: each lands in the first tab's address; the
 //       other tab's address, name and trail stay as they were.
-//   A2  a transaction opened from its row (Needs review chip, All) and then
+//   A2  a transaction opened from its row (Filter: Needs Review, All) and then
 //       Confirmed or Deleted in its drawer: the row leaves the list and the
 //       keys go to its neighbour row (the last one: the row before), the
 //       only one: the page title; never to the page (document.body).
@@ -36,6 +36,16 @@ const appRoot = path.join(root, 'app'); const ws = path.join(root, 'workspace');
 for (const d of [path.join(appRoot, 'data'), path.join(ws, '.parallx'), shots]) await fs.mkdir(d, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: ws }));
 await fs.writeFile(path.join(ws, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: false } } }));
+/** Chooses `label` in Transactions' Filter list, then closes it with Escape (the keys go back to Filter). */
+async function chooseFilter(label) {
+  const mid = (sel, text) => page.evaluate(({ sel, text }) => { const e = [...document.querySelectorAll(sel)].find((x) => x.getClientRects().length && (!text || (x.textContent ?? '').trim() === text)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, { sel, text });
+  const open = await mid('.editor-pane-container [data-px-id="budget.tx.filter"]'); if (!open) return false;
+  await page.mouse.click(open.x, open.y); await wait(500);
+  const at = await mid('.context-menu [role^="menuitem"]', label); if (at) { await page.mouse.click(at.x, at.y); await wait(500); }
+  await page.keyboard.press('Escape'); await wait(1_500);
+  return !!at;
+}
+
 try { await fs.symlink(path.join(BUILD, 'ext'), path.join(appRoot, 'ext'), 'junction'); } catch { /* there */ }
 console.log(`[probe] build: ${BUILD}`);
 
@@ -163,7 +173,7 @@ try {
   let s = await read();
   const c1Tab = activeGroup(s)?.tabs.find((x) => x.active)?.id;
   const c1Before = activeGroup(s)?.address;
-  await click('.editor-pane-container [data-px-id="budget.tx.search"]', null, 300);
+  await click('.editor-pane-container [data-px-id="budget.tx.searchField"] input, .editor-pane-container [data-px-id="budget.tx.search"]', null, 300);
   await page.keyboard.type('Probe C', { delay: 260 }); // each pause > the list's 150 ms
   await wait(400); // past the list's 150 ms, before the address's 0.7 s
   const early = await read();
@@ -172,7 +182,7 @@ try {
   s = await read();
   const c1Typed = activeGroup(s)?.address;
   check('C1a the list follows the keys: soon after "Probe C" is typed, only Probe Charlie and Probe Cafe are listed', earlyRows.length > 0 && earlyRows.every((r) => /Probe C(harlie|afe)/.test(r.text)), earlyRows);
-  check('C1b once typing settles, the address holds q=Probe C (the keys still in the search box)', parseAddr(c1Typed)?.params.q === 'Probe C' && s.focus?.pxid === 'budget.tx.search', { c1Typed, focus: s.focus });
+  check('C1b once typing settles, the address holds q=Probe C (the keys still in the search box)', parseAddr(c1Typed)?.params.q === 'Probe C' && s.focus?.tag === 'INPUT', { c1Typed, focus: s.focus });
   await page.keyboard.press('Alt+ArrowLeft'); await wait(2_200);
   s = await read();
   const back1 = activeGroup(s)?.address;
@@ -185,7 +195,7 @@ try {
   s = await read();
   check('C1e Alt+Right twice: the search again (q=Probe C), the box showing it', parseAddr(activeGroup(s)?.address)?.params.q === 'Probe C', { address: activeGroup(s)?.address });
   // Twice in a row: a second search typed is one more step, not more.
-  await click('.editor-pane-container [data-px-id="budget.tx.search"]', null, 300);
+  await click('.editor-pane-container [data-px-id="budget.tx.searchField"] input, .editor-pane-container [data-px-id="budget.tx.search"]', null, 300);
   await page.keyboard.press('Control+a'); await page.keyboard.type('Probe E', { delay: 260 }); await wait(1_800);
   await page.keyboard.press('Alt+ArrowLeft'); await wait(2_200);
   s = await read();
@@ -232,14 +242,14 @@ try {
   // ── A2: a row confirmed or deleted gives the keys to its neighbour ──
   await closeAll();
   await runCmd('budget.openTransactions'); await wait(2_500);
-  const chip = await click('.editor-pane-container [data-px-id="budget.tx.view.review"]', null, 2_000);
+  const chip = await chooseFilter('Needs Review');
   s = await read();
   let rows = s.groups[0]?.rows ?? [];
   console.log(`[A2] Needs review rows: ${rows.map((r) => r.text).join(' | ')}`);
   const focusOnRow = (st, notId) => !!st.focus?.txId && st.focus.txId !== notId && (st.groups[0]?.rows ?? []).some((r) => r.id === st.focus.txId);
   if (chip && rows.length >= 3) {
     const mid = rows[1];
-    const id = await openRow(mid.text.slice(0, 12));
+    const id = await openRow(mid.text.slice(0, 16));
     // Diagnosis only (not a check): when the list is drawn again and when the drawer's frame comes, after Confirm.
     await page.evaluate(() => {
       const t0 = { at: 0 }; window.__rfDiag = { events: [], t0 };
@@ -256,24 +266,24 @@ try {
     await screenshot(app, page, path.join(shots, 'a2-after-confirm.png'));
     rows = after;
     const last = rows[rows.length - 1];
-    const lid = await openRow(last.text.slice(0, 12));
+    const lid = await openRow(last.text.slice(0, 16));
     await click('[data-px-id="budget.txEditor.confirm"]', null, 2_400);
     s = await read();
     check(`A2b the LAST row (${last.text.slice(0, 14)}) Confirmed: the keys on the row before it (${rows[rows.length - 2]?.text.slice(0, 14)})`, !!lid && focusOnRow(s, lid) && s.focus.txId === rows[rows.length - 2]?.id, { focus: s.focus });
     // Down to one, then the last one: the title.
     rows = s.groups[0]?.rows ?? [];
-    for (let i = 0; i < 6 && rows.length > 1; i++) { await openRow(rows[0].text.slice(0, 12)); await click('[data-px-id="budget.txEditor.confirm"]', null, 2_200); rows = (await read()).groups[0]?.rows ?? []; }
+    for (let i = 0; i < 6 && rows.length > 1; i++) { await openRow(rows[0].text.slice(0, 16)); await click('[data-px-id="budget.txEditor.confirm"]', null, 2_200); rows = (await read()).groups[0]?.rows ?? []; }
     const only = rows[0];
-    if (only) { await openRow(only.text.slice(0, 12)); await click('[data-px-id="budget.txEditor.confirm"]', null, 2_400); }
+    if (only) { await openRow(only.text.slice(0, 16)); await click('[data-px-id="budget.txEditor.confirm"]', null, 2_400); }
     s = await read();
     check('A2c the only row left Confirmed: the list is empty, the keys on the page title (in its editor), not the page', !!only && (s.groups[0]?.rows ?? []).length === 0 && !!s.focus?.title && !!s.focus.group, { only: only?.text, focus: s.focus });
   } else check('A2a-c set-up: Needs review lists at least three rows', false, { chip, rows });
   // Delete on All.
-  await click('.editor-pane-container [data-px-id="budget.tx.view.all"]', null, 2_000);
+  await chooseFilter('All Types');
   rows = (await read()).groups[0]?.rows ?? [];
   if (rows.length >= 3) {
     const victim = rows[1];
-    const vid = await openRow(victim.text.slice(0, 12));
+    const vid = await openRow(victim.text.slice(0, 16));
     await click('[data-px-id="budget.txEditor.delete"]', null, 400);
     await click('[data-px-id="budget.txEditor.delete"]', null, 2_400);
     s = await read();
@@ -293,7 +303,7 @@ try {
   if (both) {
     const rightGroup = s.groups[1].id;
     const target = s.groups[1].rows.find((r) => s.groups[0].rows.some((l) => l.id === r.id)) ?? s.groups[1].rows[0];
-    const oid = await openRow(target.text.slice(0, 12), 1);
+    const oid = await openRow(target.text.slice(0, 16), 1);
     // The opener is marked so the probe can tell it was drawn again; not read as a result.
     await page.evaluate((id) => { const g = [...document.querySelectorAll('.editor-group')].filter((x) => x.getClientRects().length).sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x)[1]; const r = g?.querySelector(`[data-tx-id="${CSS.escape(id)}"]`); if (r) r.__probeOpener = true; }, oid);
     const cats = await runToolText('budget.listCategories', {});
@@ -307,7 +317,7 @@ try {
     // Delete in the right page: the keys stay in the right page.
     const rr = s.groups[1].rows;
     const del = rr[1] ?? rr[0];
-    const did = await openRow(del.text.slice(0, 12), 1);
+    const did = await openRow(del.text.slice(0, 16), 1);
     await click('[data-px-id="budget.txEditor.delete"]', null, 400);
     await click('[data-px-id="budget.txEditor.delete"]', null, 2_600);
     s = await read();

@@ -736,6 +736,8 @@ export namespace ui {
     readonly primary?: Action;
     /** Shown up to two; the rest move into the ⋯ menu automatically. */
     readonly secondary?: readonly Action[];
+    /** Quiet icon buttons of one size, just before ⋯: each needs its `icon`; the label is its name. */
+    readonly tools?: readonly Action[];
     /** Everything else, behind ⋯. */
     readonly more?: ReadonlyArray<ContextMenuItem>;
   }
@@ -1082,6 +1084,18 @@ export namespace ui {
     readonly value?: string;
     readonly onChange?: (value: string) => void;
   }): DayStrip;
+
+  /** A line or card that opens when chosen: a button whose content is your own cells (createBlock 'span's). Rows of a long list leave `id` out. */
+  export function createRecord(container: HTMLElement | null, options: {
+    readonly id?: string | null; readonly label: string; readonly title?: string; readonly className?: string;
+    readonly command?: string; readonly args?: readonly unknown[]; readonly onOpen?: () => void;
+  }): HTMLButtonElement;
+  export interface Sort { readonly by: string; readonly way: 'asc' | 'desc' }
+  /** A table's column names, each of which sorts; a second press turns it round. `first`: the way it starts; `says`: a rising and a falling sort in words; `end`: set to the right. */
+  export function createSortHeadings(container: HTMLElement | null, options: {
+    readonly id: string; readonly value: Sort; readonly className?: string; readonly onChange: (sort: Sort) => void;
+    readonly columns: readonly { readonly id: string; readonly label: string; readonly first?: 'asc' | 'desc'; readonly says?: readonly [string, string]; readonly end?: boolean }[];
+  }): { readonly element: HTMLElement; value: Sort; dispose(): void };
 
   export interface SizeEdge { readonly element: HTMLElement; refresh(): void; dispose(): void; }
   /**

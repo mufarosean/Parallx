@@ -105,7 +105,7 @@ try {
     await wait(4_000);
     const ov = await paneText();
     await screenshot(app, page, path.join(shots, `overview-reopen-${n - 1}.png`));
-    check(`after reopen ${n - 1}: the Overview card is named "Savings ••5555" once (no second ••5555)`, /Savings ••5555/.test(ov) && (ov.match(/••5555/g) ?? []).length === 1 && !/Checking ••5555/.test(ov), ov.slice(0, 400));
+    check(`after reopen ${n - 1}: the Overview counts it with Savings ($6,500), and the other account alone as Checking ($1,200)`, /Savings\s+\$6,500\b/.test(ov) && /Checking\s+\$1,200\b/.test(ov), ov.slice(0, 400));
     await close();
   }
   console.log(`[disk after launch 3] ${diskKinds().join(' | ')}`);

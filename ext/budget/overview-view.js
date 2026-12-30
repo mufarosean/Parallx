@@ -1,127 +1,145 @@
-// The Overview's two parts, drawn with the kit: the checking and savings
-// balances first (each with its change this month, a three-month line and
-// whether the ledger matches the bank), then the month's spending against
-// the plan. The numbers come from overview-data.js; main.js places them.
+// The Overview: checking, savings and the month's budget; one chart, switched;
+// the categories chosen. Each is a block on one grid, and they stack in a
+// narrow page. A page shows where things stand (CLAUDE.md): an amount stands
+// alone, each fact is here once, in whole dollars. The numbers come from
+// overview-data.js; main.js places them.
 
-const SVG = 'http://www.w3.org/2000/svg';
-const BUSY_SHOWN = 6;
+import { drawChart } from './overview-chart.js';
+import { readBalances, readMonths, readPlanProgress, readCategories, shownCategories } from './overview-data.js';
 
-function svgEl(tag, attrs) {
-  const el = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  return el;
+export const CHART_MONTHS = 6;
+const CHARTS = [
+  { value: 'checking', label: 'Checking' },
+  { value: 'savings', label: 'Savings' },
+  { value: 'spending', label: 'Spending' },
+  { value: 'net', label: 'Net Income' },
+];
+
+/** Whole dollars: "$2,147", "-$87". */
+export function wholeDollars(cents) {
+  const d = Math.round(Math.abs(Number(cents) || 0) / 100);
+  return `${cents < 0 && d ? '-' : ''}$${d.toLocaleString('en-US')}`;
 }
 
-// A small line of month-end balances ending at the balance now.
-function drawLine(api, host, points, label) {
-  if (points.length < 2) return;
-  const W = 120, H = 32, pad = 3;
-  const lo = Math.min(...points), hi = Math.max(...points);
-  const span = hi - lo || 1;
-  const xy = points.map((p, i) => `${(i / (points.length - 1)) * W},${H - pad - ((p - lo) / span) * (H - pad * 2)}`);
-  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', class: 'budget-bal-line', role: 'img', 'aria-label': label });
-  svg.appendChild(svgEl('polyline', { points: xy.join(' '), class: 'budget-bal-path' }));
-  host.appendChild(svg);
-}
+const dayMs = (iso) => Date.parse(`${iso}T00:00:00Z`);
+const monthShort = (key) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
 
-/**
- * The balance cards. `cards` from readBalanceCards, `days` from
- * readBankDaysOff; `fmt` money, `day` a short date.
- */
-export function drawBalances(api, root, cards, days, { fmt, day }) {
-  if (!cards.length) return;
-  const sec = api.ui.createBlock(root, 'section', { className: 'budget-bal', attrs: { 'aria-label': 'Balances' } });
-  api.ui.createSectionLabel(sec, 'Balances');
-  const grid = api.ui.createBlock(sec, 'div', { className: 'budget-bal-grid' });
-  for (const c of cards) {
-    const card = api.ui.createBlock(grid, 'div', { className: 'budget-ov-card budget-bal-card' });
-    const head = api.ui.createBlock(card, 'div', { className: 'budget-bal-head' });
-    api.ui.createBlock(head, 'span', { className: 'budget-bal-name', text: c.name });
-    if (c.lastFour && c.lastFour !== c.name && !String(c.name).includes(c.lastFour)) api.ui.createBlock(head, 'span', { className: 'budget-ov-faint', text: `••${c.lastFour}` });
-    api.ui.createBlock(card, 'div', { className: 'budget-bal-amount budget-num', text: fmt(c.balanceCents), attrs: c.asOf ? { title: `As of ${day(c.asOf)}` } : {} });
-    const foot = api.ui.createBlock(card, 'div', { className: 'budget-bal-foot' });
-    const words = api.ui.createBlock(foot, 'div', { className: 'budget-bal-words' });
-    if (c.changeCents) {
-      const up = c.changeCents > 0;
-      api.ui.createBlock(words, 'span', { className: 'budget-num ' + (up ? 'budget-bal-up' : 'budget-bal-down'), text: `${up ? '+' : '-'}${fmt(Math.abs(c.changeCents))} since ${day(c.sinceDate)}` });
-    }
-    drawLine(api, foot, c.line, `${c.name}, as of ${day(c.asOf)}: ${c.line.map((p) => fmt(p)).join(', then ')}, over the last ${c.line.length - 1} month ends and now`);
+/** What the chosen chart draws, from the Overview's numbers. */
+export function chartSpec(which, { balances, months, from, asOf }, day) {
+  const name = CHARTS.find((c) => c.value === which).label;
+  if (which === 'spending' || which === 'net') {
+    const some = months.some((m) => m.spentCents || m.netCents);
+    return { name, kind: 'bars', ticks: [], points: some ? months.map((m) => ({ label: monthShort(m.key), tick: monthShort(m.key), cents: which === 'net' ? m.netCents : m.spentCents })) : [] };
   }
-  if (days.checked > 0 && days.off.length) {
-    const row = api.ui.createBlock(sec, 'div', { className: 'budget-bal-check' });
-    if (days.off.length) {
-      const named = days.off.slice(0, 3).map((d) => day(d)).join(', ') + (days.off.length > 3 ? ` and ${days.off.length - 3} more` : '');
-      api.ui.createBlock(row, 'span', { className: 'budget-bal-down', text: `Off from the bank on ${named}` });
-      const offAcc = cards.find((c) => days.offBy?.[c.accountId]?.length) || cards[0];
-      api.ui.createButton(row, { id: 'budget.overview.reconcile', label: 'Reconcile', icon: 'scale', kind: 'ghost', size: 'sm', command: 'budget.openReconcile', args: [{ account: offAcc.accountId }] });
-    }
-  }
+  const whole = Math.max(1, dayMs(asOf) - dayMs(from));
+  const at = (iso) => (dayMs(iso) - dayMs(from)) / whole;
+  return {
+    name, kind: 'line',
+    points: (balances[which]?.line || []).map((p) => ({ label: day(p.date), cents: p.cents, at: at(p.date) })),
+    ticks: months.map((m) => ({ label: monthShort(m.key), at: at(m.start) })).filter((t) => t.at < 0.97),
+  };
 }
 
-function pct(x) { return `${Math.round(x * 100)}%`; }
-
-// The sentence under the bar: spending against today's share of the plan.
-function paceWords(p, share, ended, fmt) {
-  if (p.planCents <= 0) return 'Set a plan to see what is left.';
-  if (ended) return p.leftCents >= 0 ? `The month ended ${fmt(p.leftCents)} under plan.` : `The month ended ${fmt(-p.leftCents)} over plan.`;
-  const due = Math.round(p.planCents * share);
-  const diff = p.spentCents - due;
-  const gone = `${pct(share)} of the month gone`;
-  if (Math.abs(diff) < 100) return `${gone}, spending is right on today's share of the plan.`;
-  return diff > 0 ? `${gone}, spending is ${fmt(diff)} ahead of today's share of the plan.` : `${gone}, spending is ${fmt(-diff)} under today's share of the plan.`;
+function bar(api, host, spent, plan) {
+  const track = api.ui.createBlock(host, 'span', { className: 'budget-ov-bar', attrs: { 'aria-hidden': 'true' } });
+  const fill = api.ui.createBlock(track, 'span', { className: 'budget-ov-fill' + (spent > plan ? ' is-over' : '') });
+  fill.style.width = `${plan > 0 ? Math.min(100, Math.max(0, (spent / plan) * 100)) : spent > 0 ? 100 : 0}%`;
 }
 
 /**
- * Spending this month against the plan. `plan` from readPlanProgress,
- * `share` from monthShare; `ended` once the month is over (its last day
- * still runs); `spendingOf(id)` the Transactions filter of a category's
- * spending this month.
+ * Draws the Overview for a month into `root` and returns its cleanup.
+ * `deps`: { db, day (short date), months ([{ key, start, end }], the shown one
+ * last), asOf, spendingOf (id) => Transactions' filter, get/set (what the
+ * Overview was left on), changed () draw again, link (host, text, onClick) => a text button }.
  */
-export function drawSpendingPlan(api, root, plan, share, { fmt, spendingOf, ended = share >= 1 }) {
-  const sec = api.ui.createBlock(root, 'section', { className: 'budget-ov-card budget-sp', attrs: { 'aria-label': 'Spending this month' } });
-  const head = api.ui.createBlock(sec, 'div', { className: 'budget-ov-head' });
-  api.ui.createSectionLabel(head, 'Spending this month');
-  api.ui.createButton(head, { id: 'budget.overview.editPlan', label: 'Edit Plan', icon: 'pencil', kind: 'ghost', size: 'sm', command: 'budget.openBudgets' });
+export async function drawOverview(api, root, deps) {
+  const { db, day, months, asOf, spendingOf, get, set, changed, link } = deps;
+  const month = months[months.length - 1];
+  const from = months[0].start;
+  const plan = await readPlanProgress(db, { start: month.start, end: month.end });
+  const [balances, monthly, categories, chosen, left] = await Promise.all([
+    readBalances(db, { from, asOf }), readMonths(db, months), readCategories(db, plan), get('overview_categories'), get('overview_chart')]);
+  const data = { balances, months: monthly.map((m, i) => ({ ...m, start: months[i].start })), from, asOf };
 
-  const top = api.ui.createBlock(sec, 'div', { className: 'budget-ov-left' });
-  const over = plan.leftCents < 0;
-  api.ui.createBlock(top, 'span', { className: 'budget-ov-big budget-num' + (over ? ' budget-bal-down' : ''), text: fmt(Math.abs(plan.leftCents)) });
-  api.ui.createBlock(top, 'span', { className: 'budget-ov-muted', text: over ? `over the ${fmt(plan.planCents)} planned` : `left of ${fmt(plan.planCents)} planned` });
+  return () => {
+    root.replaceChildren();
+    const grid = api.ui.createBlock(root, 'div', { className: 'budget-ov-grid' });
+    const block = (cls, label) => api.ui.createBlock(grid, 'section', { className: `budget-ov-block ${cls}`, attrs: { 'aria-label': label } });
+    const figure = (cls, label, cents) => {
+      const b = block(cls, label);
+      api.ui.createBlock(b, 'div', { className: 'budget-ov-name', text: label });
+      return [b, api.ui.createBlock(b, 'div', { className: 'budget-ov-amount budget-num', text: wholeDollars(cents) })];
+    };
+    for (const [kind, label] of [['checking', 'Checking'], ['savings', 'Savings']]) if (balances[kind]) figure('budget-ov-balance', label, balances[kind].cents);
 
-  if (plan.planCents > 0) {
-    const used = plan.spentCents / plan.planCents;
-    const ahead = !ended && used > share + 0.02;
-    const bar = api.ui.createBlock(sec, 'div', {
-      className: 'budget-sp-bar',
-      attrs: { role: 'img', 'aria-label': `${fmt(plan.spentCents)} spent. ${paceWords(plan, share, ended, fmt)}`, title: `${fmt(plan.spentCents)} spent. ${paceWords(plan, share, ended, fmt)}` },
-    });
-    const fill = api.ui.createBlock(bar, 'span', { className: 'budget-sp-fill' + (used > 1 ? ' is-over' : ahead ? ' is-ahead' : '') });
-    fill.style.width = pct(Math.min(1, used));
-    if (!ended && share > 0) {
-      const mark = api.ui.createBlock(bar, 'span', { className: 'budget-sp-today', attrs: { title: 'Today' } });
-      mark.style.left = pct(share);
+    // The month: all that was spent, the same amount its bar in the chart shows.
+    const spent = monthly[monthly.length - 1].spentCents;
+    const [monthBlock, amount] = figure('budget-ov-monthly', 'Monthly Budget', spent);
+    if (plan.planCents > 0) {
+      api.ui.createBlock(amount, 'small', { text: ` of ${wholeDollars(plan.planCents)}` });
+      bar(api, monthBlock, spent, plan.planCents);
     }
-  }
-  if (plan.planCents <= 0) api.ui.createBlock(sec, 'div', { className: 'budget-ov-note', text: paceWords(plan, share, ended, fmt) });
 
-  const rows = api.ui.createBlock(sec, 'div', { className: 'budget-sp-rows' });
-  for (const r of plan.busy.slice(0, BUSY_SHOWN)) {
-    const row = api.ui.createBlock(rows, 'div', { className: 'budget-sp-row' });
-    api.ui.createSurface(row, { id: 'budget.overview.category', owner: 'budget', label: r.name, instance: String(r.categoryId) });
-    api.ui.createButton(row, { id: 'budget.overview.category.open', label: r.name, icon: 'list', kind: 'ghost', size: 'sm', title: `Open ${r.name} spending this month` + (r.seeded ? '. Planned from your average of the last three months' : ''), command: 'budget.openTransactions', args: [spendingOf(r.categoryId)] });
-    const track = api.ui.createBlock(row, 'span', { className: 'budget-ov-bar', attrs: { 'aria-hidden': 'true' } });
-    const usedR = r.planCents > 0 ? r.spentCents / r.planCents : 1;
-    const f = api.ui.createBlock(track, 'span', { className: 'budget-ov-fill' + (usedR > 1 ? ' is-over' : '') });
-    f.style.width = pct(Math.min(1, usedR));
-    const amt = api.ui.createBlock(row, 'span', { className: 'budget-ov-cat-amt budget-num' });
-    api.ui.createBlock(amt, 'strong', { text: fmt(r.spentCents) });
-    api.ui.createBlock(amt, 'span', {
-      className: 'budget-ov-faint',
-      text: r.planCents > 0 ? ` of ${fmt(r.planCents)}` : ' · not planned',
-      attrs: r.seeded ? { title: 'Planned from your average of the last three months' } : {},
+    // One chart, switched; it opens on the one it was left on.
+    const chart = block('budget-ov-chart', 'Chart');
+    const top = api.ui.createBlock(chart, 'div', { className: 'budget-ov-head' });
+    const plot = api.ui.createBlock(chart, 'div', { className: 'budget-ch' });
+    let which = CHARTS.some((c) => c.value === left) ? left : 'checking';
+    let clear = () => {};
+    const show = () => { clear(); plot.replaceChildren(); clear = drawChart(api, plot, chartSpec(which, data, day), { money: wholeDollars, read }); };
+    api.ui.createSegmented(top, { id: 'budget.overview.chart', items: CHARTS, value: which, ariaLabel: 'Chart', onChange: (v) => { which = v; void set('overview_chart', v); show(); } });
+    const read = api.ui.createBlock(top, 'span', { className: 'budget-ch-read budget-num', attrs: { 'aria-hidden': 'true' } });
+    show();
+
+    // The chosen categories, spent of planned.
+    const cats = block('budget-ov-cats', 'Categories');
+    const head = api.ui.createBlock(cats, 'div', { className: 'budget-ov-head' });
+    api.ui.createBlock(head, 'span', { className: 'budget-ov-title', text: 'Categories' });
+    const edit = link(head, 'Edit', () => chooseShown(api, root, edit, { categories, shown, set, changed }));
+    edit.classList.add('budget-ov-edit');
+    edit.setAttribute('aria-label', 'Choose Categories');
+    api.ui.declareControl(edit, { id: 'budget.overview.categories', label: 'Choose Categories' });
+    const shown = shownCategories(categories, chosen);
+    for (const c of shown) {
+      const row = api.ui.createRecord(cats, { id: `budget.overview.category.${c.id}`, label: c.name, className: 'budget-ov-cat', command: 'budget.openTransactions', args: [spendingOf(c.id)] });
+      const line = api.ui.createBlock(row, 'span', { className: 'budget-ov-cat-line' });
+      api.ui.createBlock(line, 'span', { className: 'budget-ov-grow', text: c.name });
+      const amt = api.ui.createBlock(line, 'span', { className: 'budget-num', text: wholeDollars(c.spentCents) });
+      if (c.planCents > 0) api.ui.createBlock(amt, 'small', { text: ` of ${wholeDollars(c.planCents)}` });
+      bar(api, row, c.spentCents, c.planCents);
+    }
+    if (!shown.length) api.ui.createBlock(cats, 'p', { className: 'budget-ov-faint', text: 'No categories shown.' });
+    return () => clear();
+  };
+}
+
+// Which categories show, and only that: a box and a name each. It stays open
+// while the page behind follows; Escape or a press outside closes it.
+function chooseShown(api, root, opener, { categories, shown, set, changed }) {
+  const page = root.closest('.budget-editor'); // not in what is drawn again behind it
+  page.querySelector('.budget-ov-pop')?.remove();
+  const pop = api.ui.createBlock(page, 'div', { className: 'budget-ov-pop', attrs: { popover: 'auto', role: 'dialog', 'aria-label': 'Choose Categories' } });
+  api.ui.createSurface(pop, { id: 'budget.overview.choose', owner: 'budget', label: 'Choose Categories' });
+  const ids = new Set(shown.map((c) => c.id));
+  for (const c of [...shown, ...categories.filter((x) => !ids.has(x.id))]) {
+    const tick = api.ui.createFilterChip(pop, {
+      id: `budget.overview.show.${c.id}`, label: c.name, pressed: ids.has(c.id),
+      onToggle: (on) => { if (on) ids.add(c.id); else ids.delete(c.id); void set('overview_categories', [...ids]).then(changed); },
     });
+    tick.element.classList.add('budget-ov-tick'); // drawn as a box, so every name lines up
+    tick.element.querySelector('.px-chip__tick')?.remove();
   }
-  const more = plan.busy.length - BUSY_SHOWN;
-  if (more > 0) api.ui.createBlock(sec, 'div', { className: 'budget-ov-faint', text: `${more} more with spending` });
-  if (!plan.busy.length && plan.planCents <= 0) api.ui.createBlock(sec, 'div', { className: 'budget-ov-faint', text: 'Nothing spent yet this month.' });
+  const r = opener.getBoundingClientRect();
+  pop.style.top = `${Math.round(r.bottom + 6)}px`;
+  pop.style.right = `${Math.round(Math.max(8, window.innerWidth - r.right))}px`;
+  pop.style.maxHeight = `${Math.round(Math.max(200, window.innerHeight - r.bottom - 16))}px`;
+  pop.addEventListener('toggle', (e) => {
+    if (e.newState !== 'closed') return;
+    pop.remove();
+    // The page behind was drawn again: the keys go to the Edit there now.
+    const now = document.activeElement;
+    if (!now || now === document.body) root.querySelector('.budget-ov-edit')?.focus();
+  });
+  pop.showPopover();
+  pop.querySelector('button')?.focus();
 }

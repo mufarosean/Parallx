@@ -335,6 +335,16 @@ const appRoot = path.join(root, 'app'); const ws = path.join(root, 'workspace');
 for (const d of [path.join(appRoot, 'data'), path.join(ws, '.parallx')]) await fs.mkdir(d, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: ws }));
 await fs.writeFile(path.join(ws, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: false } } }));
+/** Chooses `label` in Transactions' Filter list, then closes it with Escape (the keys go back to Filter). */
+async function chooseFilter(label) {
+  const mid = (sel, text) => page.evaluate(({ sel, text }) => { const e = [...document.querySelectorAll(sel)].find((x) => x.getClientRects().length && (!text || (x.textContent ?? '').trim() === text)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, { sel, text });
+  const open = await mid('.editor-pane-container [data-px-id="budget.tx.filter"]'); if (!open) return false;
+  await page.mouse.click(open.x, open.y); await wait(500);
+  const at = await mid('.context-menu [role^="menuitem"]', label); if (at) { await page.mouse.click(at.x, at.y); await wait(500); }
+  await page.keyboard.press('Escape'); await wait(1_500);
+  return !!at;
+}
+
 try { await fs.symlink(path.join(BUILD, 'ext'), path.join(appRoot, 'ext'), 'junction'); } catch { /* there */ }
 const TOOL = 'parallx.budget';
 const ELECTRON = path.join(PROJECT_ROOT, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
@@ -460,7 +470,7 @@ try {
 
   // The Transactions account filter on Probe Savings lists the transfer.
   await runCmd('budget.openTransactions'); await wait(2_200);
-  const filterPicked = await pickOption(await centre('.editor-pane-container [data-px-id="budget.tx.account"] .ui-dropdown__button, .editor-pane-container [data-px-id="budget.tx.account"]'), 'Probe Savings');
+  const filterPicked = await chooseFilter('Probe Savings');
   await wait(1_000);
   const listed = await page.evaluate(() => [...document.querySelectorAll('.editor-pane-container .budget-tx-row')].filter((x) => x.getClientRects().length).map((x) => (x.textContent ?? '').replace(/\s+/g, ' ').trim()));
   check('E2 the Transactions account filter set to Probe Savings (by the mouse) lists the Probe Checking → Probe Savings transfer, and Probe Cafe',
@@ -468,7 +478,7 @@ try {
 
   // The row opened again keeps both accounts.
   const rowAt = await page.evaluate(() => { const r = [...document.querySelectorAll('.editor-pane-container .budget-tx-row')].find((x) => x.getClientRects().length && (x.textContent ?? '').includes('Probe Move')); if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
-  if (!rowAt) { await pickOption(await centre('.editor-pane-container [data-px-id="budget.tx.account"] .ui-dropdown__button, .editor-pane-container [data-px-id="budget.tx.account"]'), 'All accounts').catch(() => false); }
+  if (!rowAt) { await chooseFilter('All Accounts'); }
   const reopenAt = rowAt ?? await page.evaluate(() => { const r = [...document.querySelectorAll('.editor-pane-container .budget-tx-row')].find((x) => x.getClientRects().length && (x.textContent ?? '').includes('Probe Move')); if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
   const reopened = await clickAt(reopenAt, 1_500);
   const again = { from: await drawerValue('From account'), to: await drawerValue('To account') };

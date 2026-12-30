@@ -379,89 +379,48 @@ try {
   const ov = await paneText();
   console.log(`[overview] ${JSON.stringify(ov.slice(0, 1600))}`);
   await screenshot(app, page, path.join(shots, 'overview.png'));
-  check('G1 the Budget column\'s Overview row opens the Overview on the seeded ledger', opened && /Probe Checking/.test(ov), { opened, text: ov.slice(0, 200) }, { guard: true });
-
-  // ── 1A. Balances ──
-  // Changed 2026-12-15, owner's request: "why does every little piece have hardcoded notes in the surface???"
-  // B1, B3, B5: "as of" and "No change since" left the card's face; the date is in the amount's tooltip and the line's name.
-  const chk = await cardOf(['Probe Checking', '9821', esc(fmt(927152))]);
-  const N1 = await named();
-  const asOfRe = new RegExp(`as of (?:${dateRe(DL)}${DL === ymd(0, TD) ? '|today' : ''})`, 'i');
-  const asOfIn = (name, cents) => ({ amountTitle: N1.some((n) => n.t === fmt(cents) && asOfRe.test(n.title)), lineName: N1.some((n) => new RegExp(`^${name}`).test(n.label) && asOfRe.test(n.label)) });
-  const chkAsOf = asOfIn('Probe Checking', 927152);
-  check(`B1 a card for Probe Checking with its last four and ${fmt(927152)}; "as of ${DL}" in the amount's tooltip and the line's name, not on the card's face`,
-    chk.length > 0 && chk.every((b) => !/as of/i.test(b.t)) && chkAsOf.amountTitle && chkAsOf.lineName, { cards: chk.map((b) => b.t), ...chkAsOf });
-  const chkDelta = await blocks(['Probe Checking', esc(fmt(927152)), `\\+\\s?${esc(fmt(427152))} since ${dateRe(lastOf(-1))}`]);
-  check(`B2 the checking card says "+${fmt(427152)} since" the last day of last month`, chkDelta.length > 0, (await blocks(['Probe Checking'])).map((b) => b.t).slice(0, 4));
-  // Changed 2026-12-15, owner's request: "why does every little piece have hardcoded notes in the surface???"
-  const sav = await blocks(['Probe Savings', '6307', esc(fmt(1200000))]);
-  const savAsOf = asOfIn('Probe Savings', 1200000);
-  check(`B3 a card for Probe Savings with ${fmt(1200000)}; "as of" in its tooltip and line name; no "No change since" or "as of" on its face`,
-    sav.length > 0 && sav.every((b) => !/as of|no change/i.test(b.t)) && savAsOf.amountTitle && savAsOf.lineName, { cards: sav.map((b) => b.t), ...savAsOf });
-  const chkCard = await blocks(['Probe Checking', esc(fmt(927152)), 'since']);
-  check('B4 the checking card has a small line (a graphic) that a screen reader can name',
-    chkCard.some((b) => b.graphic && b.graphicName), chkCard.map((b) => ({ t: b.t.slice(0, 80), graphic: b.graphic, name: b.graphicName })));
-  // Changed 2026-12-15, owner's request: "why does every little piece have hardcoded notes in the surface???" (the unchanged card no longer says "since")
-  const savCard = await blocks(['Probe Savings', esc(fmt(1200000))]);
-  check('B5 the savings card has its line too', savCard.some((b) => b.graphic), savCard.map((b) => ({ t: b.t.slice(0, 80), graphic: b.graphic })));
-  const flexCards = await blocks(['Probe Flex|4945', 'as of|since']);
-  check('B6 [the credit card] Probe Flex gets no balance card (nothing names it with "as of" or "since")', flexCards.length === 0, flexCards.map((b) => b.t), { guard: true });
-  const flexBal = await blocks([esc(fmt(123456)), 'as of|since']);
-  check('B7 the card\'s balance $1,234.56 is not shown as a balance card either', flexBal.length === 0, flexBal.map((b) => b.t), { guard: true });
-
-  // The bank day line: day 1 is off; last month's off day is not this month's business.
-  const offLine = await blocks(['bank', dateRe(D1)]);
-  check(`B8 under the cards, a line on the bank day check names this month's day that is off (${D1})`, offLine.length > 0, (await blocks(['bank'])).map((b) => b.t).slice(0, 5));
-  const notEvery = !/every day this month matches the bank/i.test(ov);
-  // The bank line itself (the smallest block with 'bank' and an off/match word), never a container that also
-  // holds the cards' "since <last day of last month>": that date on a card is B2/B3's business, not the bank line's.
-  const bankLines = (await blocks(['bank', 'off|differ|mismatch|does not|doesn|match'])).filter((b) => b.t.length < 300);
-  const prevNamed = bankLines.filter((b) => new RegExp(dateRe(lastOf(-1)), 'i').test(b.t));
-  check('B9 the line does not say every day matches, and does not name last month\'s off day', offLine.length > 0 && notEvery && prevNamed.length === 0, { notEvery, prevNamed: prevNamed.map((b) => b.t) });
-
-  // ── 2A. Spending this month ──
-  const head = await blocks(['^spending this month$']);
-  const cardY = chkCard[0]?.y ?? chk[0]?.y ?? null;
-  check('S1 below the balances, a "Spending this month" heading', head.length > 0 && cardY !== null && head[0].y > cardY, { head, cardY });
-  const headline = await blocks([`${moneyRe(LEFT)} left of ${moneyRe(PLANNED)} planned`]);
-  check(`S2 the headline: "${fmt(LEFT)} left of ${fmt(PLANNED)} planned" (the plan includes Coffee's seeded $50.00)`, headline.length > 0, (await blocks(['left'])).map((b) => b.t).slice(0, 4));
-  // Changed 2026-12-15, owner's request: "why does every little piece have hardcoded notes in the surface???"
-  // S3, S4: the spent figure and the pace sentence left the face; both are the bar's name and tooltip.
-  const spentLine = await blocks([`${moneyRe(SPENT_ALL)} spent`]);
-  const N2 = await named();
-  const bar = N2.find((n) => new RegExp(`${moneyRe(SPENT_ALL)} spent`).test(n.label)) ?? null;
-  check(`S3 "${fmt(SPENT_ALL)} spent" is the plan bar's name and tooltip, not a line on the face`,
-    spentLine.length === 0 && !!bar && bar.title === bar.label, { visible: spentLine.map((b) => b.t), bar });
-  const pct = Math.round((TD / DAYS) * 100);
-  const even = Math.round((PLANNED * TD) / DAYS);
-  // Changed 2026-12-15, owner's request: "why does every little piece have hardcoded notes in the surface???"
-  const today = (await blocks(['today'])).filter((b) => b.t.length < 300);
-  const pace = bar ? bar.label : '';
-  check(`S4 the bar's name compares with today's share of the plan (it names today and ${pct}% or about ${fmt(even)}); no pace sentence on the face`,
-    today.length === 0 && /today/i.test(pace) && (new RegExp(`\\b${pct}\\s?%`).test(pace) || amountsIn(pace).some((a) => Math.abs(a - even) <= 100)), { visible: today.map((b) => b.t).slice(0, 4), pace });
-  const rowsY = [];
-  for (const c of ORDER) {
-    const r = await blocks([esc(NAME[c]), `${moneyRe(SPENT[c])} of ${moneyRe(PLAN[c])}`]);
-    rowsY.push({ name: NAME[c], y: r[0]?.y ?? null });
-  }
-  const inOrder = rowsY.every((r) => r.y !== null) && rowsY.every((r, i) => i === 0 || r.y > rowsY[i - 1].y);
-  check(`S5 the categories with spending, each "$spent of $planned", ordered by share of plan used: ${ORDER.map((c) => NAME[c]).join(', ')}`, inOrder, rowsY);
-  const coffee = await blocks([esc(NAME['cat-coffee']), `${moneyRe(2000)} of ${moneyRe(5000)}`]);
-  check('S6 Probe Coffee, which has no limit, shows "$20.00 of $50.00": the average of the last three full months of confirmed purchases ($52) rounded to $10',
-    coffee.length > 0, (await blocks([esc(NAME['cat-coffee'])])).map((b) => b.t).slice(0, 4));
-  // Changed 2026-12-15, owner's request: "why does every little piece have hardcoded notes in the surface???"
-  // The "average" explainer and the "· average" mark left the face; the seeded category's button tooltip says it.
-  const threeRe = /(last|past) (three|3) (full )?months/i;
-  const coffeeBtn = (await named()).find((n) => n.t === NAME['cat-coffee'] && threeRe.test(n.title)) ?? null;
-  check('S7 the seeded category\'s button tooltip says its plan comes from the last three months; no explainer or "average" mark on the face',
-    !!coffeeBtn && !threeRe.test(ov) && !/·\s*average/i.test(ov), { coffeeBtn, onFace: ov.match(/.{0,80}(months|average).{0,80}/gi)?.slice(0, 4) ?? [] });
-  const noSpendRows = [...await blocks(['Probe Travel', '\\$']), ...await blocks(['Probe Gifts', '\\$'])];
-  check('S8 categories with nothing spent get no row (Probe Travel, Probe Gifts)', noSpendRows.length === 0, noSpendRows.map((b) => b.t));
-  // Changed 2026-12-15, owner's request: "why does every little piece have hardcoded notes in the surface???" (the count of empty categories was removed)
-  check('S9 no "N more categories with nothing spent yet" line', !/more categor(y|ies) with nothing spent/i.test(ov), ov.match(/.{0,40}nothing spent.{0,40}/gi) ?? []);
-  const editPlan = await pressControl('^edit plan$');
-  const planText = editPlan ? await paneText() : '';
-  check('G2 "Edit Plan" is a named control that opens Plan', !!editPlan && editPlan.focusable && /Limits/.test(planText) && !/Spending this month/i.test(planText), { editPlan, plan: planText.slice(0, 160) }, { guard: true });
+  // The Overview's checks were written again 2026-12-30, when he had it redrawn: "That first row should be the
+  // Checking Balance, Savings Balance and the overall progress for the month ... The charts should be able to be
+  // switched ... You are mixing insights with UI". Whole dollars, nothing under a balance, one chart, his categories.
+  check('G1 the Budget column\'s Overview row opens the Overview on the seeded ledger', opened && /Monthly Budget/.test(ov), { opened, text: ov.slice(0, 200) }, { guard: true });
+  const usd = (c) => `$${Math.round(c / 100).toLocaleString('en-US')}`;
+  const blocksOf = () => page.evaluate(() => [...document.querySelectorAll('.editor-pane-container .budget-ov-block')].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label'), text: e.innerText.replace(/\s+/g, ' ').trim(), x: Math.round(r.x), y: Math.round(r.y), right: Math.round(r.right) }; }));
+  const bl = await blocksOf(); const B = Object.fromEntries(bl.map((b) => [b.name, b]));
+  check('B1 the first row is Checking, Savings and Monthly Budget, in that order, on one line', ['Checking', 'Savings', 'Monthly Budget'].every((n) => B[n]?.y === B.Checking.y) && B.Checking.x < B.Savings.x && B.Savings.x < B['Monthly Budget'].x, bl);
+  check(`B2 a balance is its name and its amount in whole dollars, nothing else: ${usd(927152)} and ${usd(1200000)}; no credit card`, B.Checking?.text === `Checking ${usd(927152)}` && B.Savings?.text === `Savings ${usd(1200000)}` && !/Probe Flex|1,234/.test(ov), bl.slice(0, 3));
+  check(`B3 Monthly Budget is what was spent of what is planned: ${usd(SPENT_ALL)} of ${usd(PLANNED)}`, B['Monthly Budget']?.text === `Monthly Budget ${usd(SPENT_ALL)} of ${usd(PLANNED)}`, B['Monthly Budget']);
+  check('B4 no cents, no "since", "usual", "left", "today" or sync line on the page', !/\$[\d,]+\.\d\d/.test(ov) && !/since|usual|\bleft\b|today|synced|new\b/i.test(ov), ov.slice(0, 600));
+  check('B5 the blocks\' edges line up: the chart under the first two, Categories under the third', B.Chart?.x === B.Checking?.x && B.Chart?.right === B.Savings?.right && B.Categories?.x === B['Monthly Budget']?.x && B.Categories?.right === B['Monthly Budget']?.right && B.Chart?.y === B.Categories?.y, bl);
+  const chartNow = () => page.evaluate(() => { const e = document.querySelector('.editor-pane-container .budget-ch-plot'); return e && { name: e.getAttribute('aria-label'), says: e.getAttribute('aria-valuetext'), last: Number(e.getAttribute('aria-valuemax')), bars: e.querySelectorAll('rect').length, lines: e.querySelectorAll('polyline').length, months: [...e.querySelectorAll('.budget-ch-tick')].map((t) => t.textContent) }; });
+  const chartsSeen = {};
+  for (const n of ['Savings', 'Spending', 'Net Income', 'Checking']) { await pressControl(`^${n}$`); chartsSeen[n] = await chartNow(); }
+  check('C1 the chart switches between Checking, Savings (lines), Spending and Net Income (a bar for each of six months)',
+    ['Checking', 'Savings', 'Spending', 'Net Income'].every((n) => chartsSeen[n]?.name === `${n} chart`) && chartsSeen.Checking.lines === 1 && chartsSeen.Savings.lines === 1 && chartsSeen.Spending.bars === 6 && chartsSeen['Net Income'].bars === 6 && chartsSeen.Spending.months.length === 6, chartsSeen);
+  check(`C2 each ends on the amount the page shows: Checking ${usd(927152)}, Spending ${usd(SPENT_ALL)}`, chartsSeen.Checking.says?.endsWith(usd(927152)) && chartsSeen.Spending.says?.endsWith(usd(SPENT_ALL)), chartsSeen);
+  await page.focus('.editor-pane-container .budget-ch-plot'); await page.keyboard.press('Home'); await wait(200);
+  const byKeys = await chartNow(); const readOut = await page.evaluate(() => document.querySelector('.editor-pane-container .budget-ch-read')?.textContent);
+  check('C3 by the arrow keys it reads out another day', byKeys.says === readOut && byKeys.says !== chartsSeen.Checking.says, { byKeys, readOut });
+  const catsNow = () => page.evaluate(() => [...document.querySelectorAll('.editor-pane-container .budget-ov-cat')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+  const cats0 = await catsNow();
+  check('S1 each category is what was spent of its budget; Coffee, with no limit, of its three-month average ($50)', CATS.every(([id, n]) => cats0.includes(`${n} ${usd(SPENT[id] ?? 0)} of ${usd(PLAN[id])}`)), cats0);
+  const editSeen = () => page.evaluate(() => getComputedStyle(document.querySelector('.editor-pane-container .budget-ov-edit')).opacity);
+  await page.mouse.move(700, 130); await page.evaluate(() => document.activeElement?.blur()); await wait(400);
+  const away = await editSeen(); const spot = await page.evaluate(() => { const r = document.querySelector('.editor-pane-container .budget-ov-cats').getBoundingClientRect(); return { x: r.x + 60, y: r.y + 24 }; });
+  for (let i = 0; i < 6; i++) { await page.mouse.move(spot.x + i * 4, spot.y + i); await wait(150); }
+  const over = await editSeen();
+  check('S2 Edit shows only when Categories is pointed at', away === '0' && over === '1', { away, over });
+  await page.click('.editor-pane-container .budget-ov-edit'); await wait(600);
+  await screenshot(app, page, path.join(shots, 'overview-edit.png'));
+  await page.click('.budget-ov-pop [data-px-id="budget.overview.show.cat-fun"]'); await wait(900);
+  const less = await catsNow(); const stillOpen = await page.evaluate(() => !!document.querySelector('.budget-ov-pop'));
+  const menu = await page.evaluate(() => { const p = document.querySelector('.budget-ov-pop'); return p && { fields: p.querySelectorAll('input').length, words: [...p.querySelectorAll('button')].map((b) => b.innerText.trim()), text: p.innerText.replace(/\s+/g, ' ').trim(), lefts: new Set([...p.querySelectorAll('button')].map((b) => { const r = document.createRange(); r.selectNodeContents(b); return Math.round(r.getBoundingClientRect().x); })).size }; });
+  check('S3 in the menu, Fun unticked: it leaves the page behind at once, the menu stays open', less.length === cats0.length - 1 && !less.some((t) => t.startsWith('Probe Fun')) && stillOpen, { less, stillOpen });
+  check('S4 the menu only chooses what shows: every category\'s name, lined up, no amount and no field', !!menu && menu.fields === 0 && !/[$\d]/.test(menu.text) && CATS.every(([, n]) => menu.words.includes(n)) && menu.lefts === 1, menu);
+  await page.keyboard.press('Escape'); await wait(500);
+  check('S5 Escape closes it, the keys on Edit', await page.evaluate(() => !document.querySelector('.budget-ov-pop') && document.activeElement?.classList.contains('budget-ov-edit')), null);
+  await page.click('.editor-pane-container .budget-ov-cat >> nth=0'); await wait(1_800);
+  const txText = await paneText();
+  check('S6 a category pressed: Transactions, on that category', /Transactions/.test(txText) && txText.includes(less[0].split(' $')[0]), txText.slice(0, 200));
 
   // ── 3A. Subscriptions ──
   const subOpened = await pressSection('Subscriptions', 3_500);
@@ -536,7 +495,9 @@ try {
   const ov2 = await paneText();
   await screenshot(app, page, path.join(shots, 'overview-every-day.png'));
   // Changed 2026-12-15, owner's request: "why does every little piece have hardcoded notes in the surface???" (only a mismatch is said)
-  check('B10 with day 1 fixed, no bank line at all: not "Every day this month matches", not "Off from the bank" (last month\'s off day does not count)', /Probe Checking/.test(ov2) && !/bank/i.test(ov2), ov2.match(/.{0,80}bank.{0,80}/gi)?.slice(0, 4) ?? []);
+  const kept = await page.evaluate(() => [...document.querySelectorAll('.editor-pane-container .budget-ov-cat')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+  check('B10 after closing and opening: the categories chosen and the chart left on are kept; no bank line', !kept.some((t) => t.startsWith('Probe Fun')) && kept.some((t) => t.startsWith('Probe Groceries')) && !/bank/i.test(ov2)
+    && await page.evaluate(() => document.querySelector('.budget-ch-plot')?.getAttribute('aria-label') === 'Checking chart'), kept);
   // Detection again: any "Detect" control the app offers, on Subscriptions and in Plan's Bills.
   await pressSection('Subscriptions', 3_500);
   const det1 = await pressControl('^(detect|find|look for|scan|refresh)');

@@ -89,6 +89,16 @@ const appRoot = path.join(root, 'app'); const ws = path.join(root, 'workspace');
 for (const d of [path.join(appRoot, 'data'), path.join(ws, '.parallx'), shots]) await fs.mkdir(d, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: ws }));
 await fs.writeFile(path.join(ws, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: false } } }));
+/** Chooses `label` in Transactions' Filter list, then closes it with Escape (the keys go back to Filter). */
+async function chooseFilter(label) {
+  const mid = (sel, text) => page.evaluate(({ sel, text }) => { const e = [...document.querySelectorAll(sel)].find((x) => x.getClientRects().length && (!text || (x.textContent ?? '').trim() === text)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, { sel, text });
+  const open = await mid('.editor-pane-container [data-px-id="budget.tx.filter"]'); if (!open) return false;
+  await page.mouse.click(open.x, open.y); await wait(500);
+  const at = await mid('.context-menu [role^="menuitem"]', label); if (at) { await page.mouse.click(at.x, at.y); await wait(500); }
+  await page.keyboard.press('Escape'); await wait(1_500);
+  return !!at;
+}
+
 try { await fs.symlink(path.join(BUILD, 'ext'), path.join(appRoot, 'ext'), 'junction'); } catch { /* there */ }
 console.log(`[probe] build: ${BUILD}`);
 
@@ -193,10 +203,13 @@ const read = () => page.evaluate(({ TOOL, COLUMN, BUDGET_ICON_MARK }) => {
   const formEls = [...document.querySelectorAll(formSel), ...[...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')].filter((d) => [...d.querySelectorAll('h1, h2, h3, [class*="title"]')].some((h) => formTitles.test((h.textContent ?? '').trim())))].filter(vis);
   const forms = formEls.filter((f, i) => !formEls.some((g, j) => j !== i && g !== f && g.contains(f))).filter((f, i, a) => a.indexOf(f) === i).map((f) => ([...f.querySelectorAll('h1, h2, h3, [class*="title"]')].map((h) => (h.textContent ?? '').trim()).find((t) => formTitles.test(t)) ?? ''));
   const dialog = [...document.querySelectorAll('[aria-modal="true"], [role="dialog"]')].filter(vis).map((d) => (d.getAttribute('aria-label') || d.textContent || '').trim().slice(0, 40));
-  const pressedChips = inPane('[data-px-id^="budget.tx.view."]').filter((c) => c.getAttribute('aria-pressed') === 'true').map((c) => c.getAttribute('data-px-id').slice('budget.tx.view.'.length));
+  // What Filter is set to, as its name says ("Filter: Spending, Checking"): the type shown, or all.
+  const filterSays = (inPane('[data-px-id="budget.tx.filter"]')[0]?.getAttribute('aria-label') ?? '').replace(/^Filter:?\s*/, '');
+  const pressedChips = [['Spending', 'spend'], ['Income', 'income'], ['Transfers', 'transfer'], ['Needs Review', 'review'], ['Hidden', 'hidden']].filter(([w]) => filterSays.split(', ').includes(w)).map(([, id]) => id);
+  if (!pressedChips.length) pressedChips.push('all');
   const monthLabel = (inPane('.budget-ov-month-label')[0]?.textContent ?? '').trim();
-  const search = inPane('[data-px-id="budget.tx.search"]')[0];
-  const txAccount = (inPane('[data-px-id="budget.tx.account"]')[0]?.textContent ?? '').trim();
+  const search = inPane('[data-px-id="budget.tx.searchField"] input')[0];
+  const txAccount = filterSays;
   const planView = inPane('[data-px-id="budget.plan.view"] [role="radio"][aria-checked="true"]').map((b) => (b.textContent ?? '').trim())[0] ?? null;
   const planDd = inPane('.budget-plan-view .budget-dd').map((d) => (d.textContent ?? '').trim());
   const ae = document.activeElement;
@@ -638,9 +651,9 @@ try {
   await pressRow('Transactions', { ms: 2_600 });
   const t0 = await read();
   const txNow = keyOfLabel(t0.monthLabel);
-  const chip = await pressInPage({ id: 'budget.tx.view.spend' }, { ms: 2_000 });
+  const chip = await chooseFilter('Spending');
   s = await read();
-  check('T1 Transactions, the Spending chip pressed: address transactions?view=spend, the chip pressed, the keys still on it, same tab', chip && atPlace(s, P.transactions, { params: { view: 'spend' } }) && s.activeId === t0.activeId && s.pressedChips.includes('spend') && s.focus?.pxid === 'budget.tx.view.spend', { chip, ...short(s), chips: s.pressedChips, focus: s.focus });
+  check('T1 Transactions, Spending chosen in Filter, Escape: address transactions?view=spend, Filter says so, the keys on it, same tab', chip && atPlace(s, P.transactions, { params: { view: 'spend' } }) && s.activeId === t0.activeId && s.pressedChips.includes('spend') && s.focus?.pxid === 'budget.tx.filter', { chip, ...short(s), chips: s.pressedChips, focus: s.focus });
   const txPrev = txNow ? shiftKey(txNow, -1) : null;
   const prevTx = await pressInPage({ id: 'budget.month.prev' }, { ms: 2_200 });
   s = await read();
@@ -648,12 +661,12 @@ try {
   const searchAt = await centre('.editor-pane-container [data-px-id="budget.tx.search"]');
   if (searchAt) { await page.mouse.click(searchAt.x, searchAt.y); await page.keyboard.type('Probe', { delay: 30 }); await wait(1_800); }
   s = await read();
-  check('T3 then "Probe" typed in Search merchants: address q=Probe (with view and month kept), the keys still in the search box', !!searchAt && atPlace(s, P.transactions, { params: { view: 'spend', month: txPrev, q: 'Probe' } }) && s.focus?.pxid === 'budget.tx.search' && s.search === 'Probe', { ...short(s), focus: s.focus, search: s.search });
+  check('T3 then "Probe" typed in Search merchants: address q=Probe (with view and month kept), the keys still in the search box', !!searchAt && atPlace(s, P.transactions, { params: { view: 'spend', month: txPrev, q: 'Probe' } }) && s.focus?.pxid === 'budget.tx.searchField' && s.search === 'Probe', { ...short(s), focus: s.focus, search: s.search });
   await pressRow('Review', { ms: 2_000 });
   await pressRow('Transactions', { ms: 2_600 });
   s = await read();
   check('T4 then Review, then the Transactions row: Transactions with no filters (address with no query; All pressed, this month, empty search)', atPlace(s, P.transactions, { noParams: ['view', 'month', 'q', 'account', 'category', 'day', 'only', 'ai'] }) && parseAddr(s.address) && !String(s.address).includes('?') && s.pressedChips.join() === 'all' && s.monthLabel.includes(labelOfKey(txNow)) && !s.search, { ...short(s), chips: s.pressedChips, month: s.monthLabel, search: s.search });
-  await pressInPage({ id: 'budget.tx.view.income' }, { ms: 1_600 });
+  await chooseFilter('Income');
   await runCmd('budget.openTransactions'); await wait(2_400);
   s = await read();
   check('T5 Income chosen, then budget.openTransactions: Transactions with no filters', atPlace(s, P.transactions) && !String(s.address).includes('?') && s.pressedChips.join() === 'all', { ...short(s), chips: s.pressedChips });

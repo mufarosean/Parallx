@@ -121,7 +121,7 @@ async function main() {
     // Extensions (design step 7): turned on here, since the seeded workspace has none on; one id each once its surface opens.
     const EXTENSION_IDS = {
       'parallx.workspace-graph': ['workspaceGraph.open', ['workspaceGraph.search', 'workspaceGraph.refresh', 'workspaceGraph.viewMode']],
-      'parallx.budget': ['budget.openTransactions', ['budget.tx.search', 'budget.tx.list', 'budget.tx.view.all', 'budget.month.prev', 'budget.addTransaction']],
+      'parallx.budget': ['budget.openTransactions', ['budget.tx.search', 'budget.tx.list', 'budget.tx.filter', 'budget.tx.sort.amount', 'budget.month.prev', 'budget.addTransaction']],
       'parallx-community.flashcards': ['flashcards.open', ['flashcards.decks.stats', 'flashcards.decks.import', 'flashcards.decks.generate', 'flashcards.newDeck']],
       'parallx.concept-lab': ['conceptLab.open', ['conceptLab.home.mcmc-watch', 'conceptLab.home.mack-machinery', 'conceptLab.side.home']],
       'parallx-community.media-organizer': ['media-organizer.openGrid', ['media-organizer.search', 'media-organizer.scan', 'media-organizer.layout.grid', 'media-organizer.grid']],

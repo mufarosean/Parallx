@@ -45,6 +45,9 @@
     "commands": [
       { "id": "budget.openDashboard",     "title": "Open Overview",            "category": "Budget",
         "aiInvocable": true, "aiDescription": "Open the Budget overview / dashboard view." },
+      { "id": "budget.searchTransactions", "title": "Search Transactions",     "category": "Budget" },
+      { "id": "budget.filterTransactions", "title": "Filter Transactions…",    "category": "Budget" },
+      { "id": "budget.addTransaction",    "title": "Add Transaction…",         "category": "Budget" },
       { "id": "budget.openPlan",          "title": "Open Plan",                "category": "Budget",
         "aiInvocable": true, "aiDescription": "Open the Budget plan view." },
       { "id": "budget.openSubscriptions", "title": "Open Subscriptions",       "category": "Budget",

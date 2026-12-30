@@ -181,6 +181,8 @@ export interface IKitPageHeaderOptions {
   readonly primary?: IKitAction;
   /** Up to two; anything beyond moves into the ⋯ menu. */
   readonly secondary?: readonly IKitAction[];
+  /** Quiet icon buttons of one size, just before ⋯ (each needs its `icon`; the label is its name and tooltip). */
+  readonly tools?: readonly IKitAction[];
   /** Everything else, behind ⋯. */
   readonly more?: readonly IExtensionMenuItem[];
 }
@@ -460,6 +462,7 @@ export function createPageHeader(container: HTMLElement | null | undefined, opti
     const a = options.primary;
     createButton(actions, { id: a.id ?? null, command: a.command, args: a.args, label: a.label, icon: a.icon, title: a.title, disabled: a.disabled, kind: 'primary', onClick: () => runAction(a) });
   }
+  for (const t of options.tools ?? []) createIconButton(actions, { id: t.id ?? null, icon: t.icon ?? 'ellipsis', title: t.title ?? t.label, disabled: t.disabled, command: t.command, args: t.args, onClick: t.onClick });
   if (more.length) {
     const btn = createIconButton(actions, { id: 'pageHeader.more', icon: 'ellipsis', title: 'More Actions' });
     btn.addEventListener('click', () => {

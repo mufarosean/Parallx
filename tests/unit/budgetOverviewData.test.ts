@@ -1,14 +1,13 @@
-// budgetOverviewData.test.ts: the Overview's numbers. Balances first, one
-// card per checking or savings account (never a credit card), with the
-// change since the month began and the month-end line; then the month's
-// spending against the plan, where a category with no limit is planned at
-// its three-month average rounded to $10.
+// budgetOverviewData.test.ts: the Overview's numbers. The checking and savings
+// balances (never a credit card) with the line of each over the months shown;
+// what was spent and kept a month; the categories chosen, and their budgets,
+// where a category with no limit is planned at its three-month average.
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error plain JS module
-import { readBalanceCards, readPlanProgress, monthShare, seedPlanCents } from '../../ext/budget/overview-data.js';
+import { readBalances, readMonths, readCategories, shownCategories, readPlanProgress, seedPlanCents } from '../../ext/budget/overview-data.js';
 
 function ledgerDb() {
   const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
@@ -20,22 +19,59 @@ function ledgerDb() {
 }
 
 describe('Overview balances', () => {
-  it('one card per checking and savings account, latest balance, change since the month began, month-end line', async () => {
+  it('checking and savings, each its accounts together, on the day asked for, with the line from the first month', async () => {
     const { sdb, db } = ledgerDb();
     const acc = sdb.prepare(`INSERT INTO accounts (id, last_four, kind, display_name) VALUES (?,?,?,?)`);
     acc.run('chk', '1111', 'checking', 'Checking');
+    acc.run('chk2', '4444', 'checking', 'Second');
     acc.run('sav', '2222', 'savings', 'Savings');
     acc.run('cc', '3333', 'credit_card', 'Card');
     const snap = sdb.prepare(`INSERT INTO balance_snapshots (id, account_id, account_last_four, balance_cents, snapshot_date) VALUES (?,?,?,?,?)`);
     let n = 0;
-    for (const [d, c] of [['2026-09-30', 100000], ['2026-10-31', 120000], ['2026-11-30', 90000], ['2026-12-05', 95000]] as const) snap.run('c' + n++, 'chk', '1111', c, d);
+    for (const [d, c] of [['2026-06-30', 100000], ['2026-10-31', 120000], ['2026-11-30', 90000], ['2026-12-05', 95000], ['2026-12-20', 1]] as const) snap.run('c' + n++, 'chk', '1111', c, d);
+    snap.run('k1', 'chk2', '4444', 5000, '2026-11-15');
     snap.run('s1', 'sav', '2222', 500000, '2026-11-30');
-    snap.run('s2', 'sav', '2222', 500300, '2026-12-01');
     snap.run('x1', 'cc', '3333', -40000, '2026-12-05');
-    const cards = await readBalanceCards(db, { monthStart: '2026-12-01', asOf: '2026-12-08' });
-    expect(cards.map((c: any) => c.accountId)).toEqual(['chk', 'sav']);
-    expect(cards[0]).toMatchObject({ balanceCents: 95000, asOf: '2026-12-05', changeCents: 5000, sinceDate: '2026-11-30', line: [100000, 120000, 90000, 95000] });
-    expect(cards[1]).toMatchObject({ balanceCents: 500300, changeCents: 300 });
+    const b = await readBalances(db, { from: '2026-07-01', asOf: '2026-12-08' });
+    expect(Object.keys(b)).toEqual(['checking', 'savings']);
+    expect(b.checking.cents).toBe(100000);
+    // What was held as the line begins stands on its first day; the second account joins when it is first stated.
+    expect(b.checking.line).toEqual([
+      { date: '2026-07-01', cents: 100000 }, { date: '2026-10-31', cents: 120000 }, { date: '2026-11-15', cents: 125000 },
+      { date: '2026-11-30', cents: 95000 }, { date: '2026-12-05', cents: 100000 },
+    ]);
+    expect(b.savings).toEqual({ cents: 500000, line: [{ date: '2026-11-30', cents: 500000 }] });
+    sdb.exec(`UPDATE accounts SET archived = 1 WHERE kind = 'savings'`);
+    expect((await readBalances(db, { from: '2026-07-01', asOf: '2026-12-08' })).savings).toBeUndefined();
+  });
+});
+
+describe('Overview months', () => {
+  it('spending is confirmed purchases and fees less refunds; net income is money in less that; transfers are neither', async () => {
+    const { sdb, db } = ledgerDb();
+    const add = (id: string, d: string, type: string, cents: number, status = 'confirmed') => sdb.prepare(`INSERT INTO transactions (id, merchant, amount_cents, transaction_date, status, tx_type, source, created_at, updated_at) VALUES (?,?,?,?,?,?,'manual',?,?)`).run(id, id, cents, d, status, type, d, d);
+    add('a', '2026-11-03', 'purchase', 5000); add('b', '2026-11-30', 'fee', 300); add('c', '2026-11-12', 'purchase', -1000);
+    add('d', '2026-11-15', 'deposit', -200000); add('e', '2026-11-16', 'transfer', 90000); add('f', '2026-11-17', 'purchase', 7777, 'review');
+    add('g', '2026-12-01', 'purchase', 2500);
+    const months = [{ key: '2026-10', start: '2026-10-01', end: '2026-10-31' }, { key: '2026-11', start: '2026-11-01', end: '2026-11-30' }, { key: '2026-12', start: '2026-12-01', end: '2026-12-31' }];
+    expect(await readMonths(db, months)).toEqual([
+      { key: '2026-10', spentCents: 0, netCents: 0 }, { key: '2026-11', spentCents: 4300, netCents: 195700 }, { key: '2026-12', spentCents: 2500, netCents: -2500 }]);
+  });
+});
+
+describe('Overview categories', () => {
+  const cats = [{ id: 'a', planCents: 100, spentCents: 5 }, { id: 'b', planCents: 900, spentCents: 0 }, { id: 'c', planCents: 0, spentCents: 0 }];
+  it('shows the chosen ones, none when none; before any choice, the largest budgets; always in the Categories page\u2019s order', () => {
+    expect(shownCategories(cats, ['c', 'a', 'gone']).map((c: any) => c.id)).toEqual(['a', 'c']);
+    expect(shownCategories(cats, [])).toEqual([]);
+    expect(shownCategories(cats, undefined, 1).map((c: any) => c.id)).toEqual(['b']);
+    expect(shownCategories(cats, undefined).map((c: any) => c.id)).toEqual(['a', 'b']);
+  });
+  it('reads each with its budget and what was spent, in that order', async () => {
+    const { sdb, db } = ledgerDb();
+    sdb.exec(`DELETE FROM categories; INSERT INTO categories (id, name, kind, monthly_limit_cents, sort_order) VALUES ('g', 'Groceries', 'expense', 65000, 2), ('d', 'Dining', 'expense', NULL, 1), ('i', 'Pay', 'income', NULL, 0)`);
+    const plan = await readPlanProgress(db, { start: '2026-12-01', end: '2026-12-31' });
+    expect(await readCategories(db, plan)).toEqual([{ id: 'd', name: 'Dining', planCents: 0, spentCents: 0 }, { id: 'g', name: 'Groceries', planCents: 65000, spentCents: 0 }]);
   });
 });
 
@@ -84,10 +120,4 @@ describe('Overview spending plan', () => {
     expect(seedPlanCents(-500)).toBe(0);
   });
 
-  it('the share of the month gone', () => {
-    const m = { start: '2026-12-01', end: '2026-12-31' };
-    expect(monthShare(m, '2026-11-30')).toBe(0);
-    expect(monthShare(m, '2026-12-08')).toBeCloseTo(8 / 31);
-    expect(monthShare(m, '2026-12-31')).toBe(1);
-  });
 });

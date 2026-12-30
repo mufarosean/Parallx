@@ -83,7 +83,7 @@ export const TX_VIEWS = [
   { id: 'spend',    label: 'Spending',     status: 'live',      type: 'spend' },
   { id: 'income',   label: 'Income',       status: 'live',      type: 'deposit' },
   { id: 'transfer', label: 'Transfers',    status: 'live',      type: 'transfer' },
-  { id: 'review',   label: 'Needs review', status: 'review',    type: 'all' },
+  { id: 'review',   label: 'Needs Review', status: 'review',    type: 'all' },
   { id: 'hidden',   label: 'Hidden',       status: 'hidden',    type: 'all' },
 ];
 
@@ -95,6 +95,21 @@ export function txViewFor(incoming) {
   if (incoming.type === 'deposit') return 'income';
   if (incoming.type === 'transfer') return 'transfer';
   return 'all';
+}
+
+/** What Transactions can be sorted by, and the way round each starts. */
+export const TX_SORTS = [
+  { id: 'date',     label: 'Date',     first: 'desc', says: ['oldest first', 'newest first'] },
+  { id: 'merchant', label: 'Merchant', first: 'asc' },
+  { id: 'category', label: 'Category', first: 'asc' },
+  { id: 'account',  label: 'Account',  first: 'asc' },
+  { id: 'amount',   label: 'Amount',   first: 'desc', says: ['smallest first', 'largest first'], end: true },
+];
+
+/** The sort an address names ("amount-desc"), or newest first. */
+export function txSortOf(text) {
+  const [by, way] = String(text || '').split('-');
+  return TX_SORTS.some(s => s.id === by) && (way === 'asc' || way === 'desc') ? { by, way } : { by: 'date', way: 'desc' };
 }
 
 const MONTH = /^\d{4}-\d{2}$/;
@@ -125,6 +140,7 @@ export function txParamsOf(f = {}) {
     q: (f.merchant || '').trim() || undefined,
     only: only === 'purchase' || only === 'fee' ? only : undefined,
     ai: f.aiTyped ? '1' : undefined,
+    sort: f.sort && f.sort !== 'date-desc' ? f.sort : undefined,
   });
 }
 
@@ -144,6 +160,7 @@ export function txFilterOf(p = {}) {
   if (p.day && DAY.test(p.day)) f.dayYmd = p.day;
   if (p.q) f.merchant = String(p.q);
   if (p.ai === '1') f.aiTyped = true;
+  if (p.sort) { const s = txSortOf(p.sort); f.sort = `${s.by}-${s.way}`; }
   return f;
 }
 

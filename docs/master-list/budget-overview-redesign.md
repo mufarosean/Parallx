@@ -143,3 +143,12 @@ Of the first (1A, 1B; both dropped): "You are trying to force insights into UI a
 - The rule for every tool is in CLAUDE.md (A page shows where things stand).
 - Transactions' top, of the first drawing: "this looks busy, boxes different sizes, we should do better" (2026-12-30). Now four equal icons at the right of the title: Search (opens a field in its place), Filter (type and account in one list; the icon stays lit while a filter is on), Add, More. No boxes, no filled button.
 - "Can a user sort by amount, category, or account?" Every heading sorts: Date, Merchant, Category, Account, Amount (by size). A second click turns the order round; ties keep the newest first; the arrow marks the one in use.
+
+### Built (his word "Build both", 2026-12-30)
+
+- **The category menu chooses what shows, and only that.** I had put the budgets' amounts into it as fields. His words: "That menu is for only choosing what categories get shown. That's it. This is your problem, you build things with twenty different uses in one." It is a box and a name a line, as in the picture he sent back. Budgets are set on Plan; the Overview has no way to edit them. The categories show in the Categories page's order.
+- Overview (`overview-view.js`, `overview-chart.js`, `overview-data.js`): Checking and Savings are each their accounts together. Monthly Budget is all confirmed spending of the month, filed or not, the same amount its bar in the chart shows. The chart opens on the one it was left on; pointing at it, a finger or the arrow keys read out an amount. A category opens its transactions.
+- Gone from the Overview: the sync box (a failed sync still gets a line), the day the bank and the ledger differ (Plan › Reconcile has it), possible duplicates (Review has them), the count of transfers the AI typed.
+- Transactions (`transactions-view.js`): sorted in the ledger, so the first 500 are the right ones; the sort rides in the address. Search, Filter and Add are commands too.
+- In the kit, for every tool: `createRecord` and `createSortHeadings` (`src/ui/records.ts`), and `tools` in a page header (equal icons before ⋯).
+- Checked: the Overview's acceptance probe written again to his words (33 checks), the places, ledger and account probes, the keyboard audit on every Budget screen (0), dark, light and narrow.

@@ -5,8 +5,8 @@
 //   • Money is INTEGER cents (D3). Dates are 'YYYY-MM-DD' local (D4).
 //
 // UX shape:
-//   • The sidebar ('budget.nav') shows the month at a glance (what is left to
-//     spend), the sections, the review count, and the sync status.
+//   • The sidebar ('budget.nav') shows the sections, the review count, and the
+//     sync status.
 //   • Budget's screens are places (./places.js, the core's api.places) in ONE
 //     tab named for the screen: Overview, Review, Transactions, Plan, Net Worth
 //     and Goals, Merchants and Rules, Categories, and (from ⋯) Sync Log and
@@ -22,10 +22,10 @@ import { createBudgetTools } from './ai-tools.js'; import { registerBudgetTools 
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { readOpenItems } from './overview-open.js'; import { readBalanceCards, readBankDaysOff, readPlanProgress, monthShare, seedPlanCents } from './overview-data.js';
-import { drawBalances, drawSpendingPlan } from './overview-view.js'; import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
+import { readPlanProgress, seedPlanCents } from './overview-data.js'; import { drawOverview, CHART_MONTHS } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js';
+import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js';
 import { rebuildBankLedger, bankDaysForAccount, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
-import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, TX_VIEWS, txViewFor, txParamsOf, txFilterOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
+import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, txViewFor, txParamsOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
 // ─── Module-level state ────────────────────────────────────────────────────
 let _activated = false;
@@ -268,7 +268,7 @@ async function hideReviewedTransaction(txId, reason = '') {
 // tab is drawing. Pages call them while they render.
 let _setPageActions = null;
 let _reportPlace = null;
-function setPageActions(actions) { if (_setPageActions) _setPageActions(actions || {}); }
+function setPageActions(actions) { return _setPageActions?.(actions || {}); }
 /** The drawing page's way to record what it shows in its address, taken while it renders (each tab keeps its own). */
 function placeReporter() { const report = _reportPlace; return (params) => { if (report) report(params); }; }
 
@@ -344,7 +344,7 @@ function injectStyles() {
   --vscode-charts-purple: #784d96;
   /* Ledger typography: amounts render in the editor's mono face. */
 }
-/* ═══ Sidebar: the month at a glance, the sections, the sync line ═══ */
+/* ═══ Sidebar: the sections, the sync line ═══ */
 .budget-nav {
   display: flex;
   flex-direction: column;
@@ -356,23 +356,6 @@ function injectStyles() {
   font-size: var(--px-text-base);
   overflow: hidden;
 }
-.budget-glance {
-  display: flex;
-  flex-direction: column;
-  gap: var(--px-space-1);
-  margin-left: calc(var(--px-side-label) - var(--px-side-row));
-  padding: var(--px-space-3);
-  border: 1px solid var(--px-border);
-  border-radius: var(--px-radius-md);
-  background: var(--px-bg-elevated);
-}
-.budget-glance-label { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
-.budget-glance-big { color: var(--px-text-muted); font-size: var(--px-text-sm); }
-.budget-glance-big .budget-num { font-size: var(--px-text-lg); font-weight: 600; color: var(--px-text); margin-right: 2px; }
-.budget-glance-bar { height: 6px; border-radius: var(--px-radius-full); background: var(--px-divider); overflow: hidden; }
-.budget-glance-fill { height: 100%; background: var(--px-accent); border-radius: var(--px-radius-full); transition: width var(--px-dur-base, 200ms) var(--px-ease, ease); }
-.budget-glance-fill.is-over { background: var(--px-danger); }
-.budget-glance-hint { font-size: var(--px-text-xs); color: var(--px-text-faint); }
 .budget-nav-list { margin-right: calc(-1 * var(--px-space-2)); flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .budget-nav-row {
   display: flex;
@@ -471,7 +454,7 @@ function injectStyles() {
 .budget-dot { width: 8px; height: 8px; border-radius: var(--px-radius-full); flex: 0 0 8px; display: inline-block; }
 /* ═══ Overview ═══ */
 .budget-ov { display: flex; flex-direction: column; gap: var(--px-space-4); }
-.budget-ov-month { display: flex; align-items: center; gap: var(--px-space-1); }
+.budget-ov-month { display: flex; align-items: center; gap: var(--px-space-1); margin-left: -7px; }
 .budget-ov-month-label { font-weight: 600; padding: 0 var(--px-space-2); min-width: 130px; text-align: center; }
 .budget-ov-card {
   background: var(--px-bg-elevated);
@@ -481,10 +464,6 @@ function injectStyles() {
   display: flex; flex-direction: column; gap: var(--px-space-2);
   min-width: 0;
 }
-.budget-ov-sync { flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--px-space-4); padding: var(--px-space-3) var(--px-space-4); }
-.budget-ov-sync-head { display: flex; flex-direction: column; min-width: 180px; }
-.budget-ov-sync-items { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-4); flex: 1; min-width: 0; }
-.budget-ov-sync-act { margin-left: auto; }
 .budget-editor { container-type: inline-size; }
 .budget-ov-label { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
 .budget-ov-muted { color: var(--px-text-muted); }
@@ -495,28 +474,47 @@ function injectStyles() {
 .budget-ov-note { font-size: var(--px-text-sm); color: var(--px-text-secondary); }
 .budget-ov-head { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-2); }
 .budget-ov-bar { height: 6px; border-radius: var(--px-radius-full); background: var(--px-divider); overflow: hidden; }
-.budget-bal { display: flex; flex-direction: column; gap: var(--px-space-2); }
-.budget-bal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--px-space-4); }
-.budget-bal-head { display: flex; align-items: baseline; gap: var(--px-space-2); }
-.budget-bal-name { font-weight: 600; }
-.budget-bal-amount { font-size: var(--px-text-xl); font-weight: 600; }
-.budget-bal-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--px-space-3); }
-.budget-bal-words { display: flex; flex-direction: column; gap: 2px; font-size: var(--px-text-sm); }
-.budget-bal-line { width: 120px; height: 32px; flex: 0 0 120px; }
-.budget-bal-path { fill: none; stroke: var(--px-accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.budget-bal-up { color: var(--px-success); }
-.budget-bal-down { color: var(--px-danger); }
-.budget-bal-check { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-3); font-size: var(--px-text-sm); }
-.budget-sp { gap: var(--px-space-3); }
-.budget-sp-bar { position: relative; height: 10px; border-radius: var(--px-radius-full); background: var(--px-divider); }
-.budget-sp-fill { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-accent); }
-.budget-sp-fill.is-ahead { background: var(--px-warning); }
-.budget-sp-fill.is-over { background: var(--px-danger); }
-.budget-sp-today { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--px-text); border-radius: var(--px-radius-full); }
-.budget-sp-rows { display: flex; flex-direction: column; }
-.budget-sp-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 170px; align-items: center; gap: var(--px-space-3); min-height: 32px; border-top: 1px solid var(--px-divider); }
-.budget-sp-row > button { justify-content: flex-start; min-width: 0; max-width: 100%; }
-.budget-sp-row > button .px-btn__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-ov-failed { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-3); font-size: var(--px-text-sm); }
+.budget-ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--px-space-4); }
+.budget-ov-block { background: var(--px-bg-elevated); border-radius: var(--px-radius-lg); padding: var(--px-space-5); min-width: 0; box-sizing: border-box; }
+.budget-ov-name { color: var(--px-text-muted); }
+.budget-ov-amount { font-size: calc(var(--px-text-xl) + 6px); line-height: 1.3; font-weight: 600; margin-top: var(--px-space-1); }
+.budget-ov-block small { font-size: var(--px-text-base); font-weight: 400; color: var(--px-text-muted); }
+.budget-ov-amount small { font-size: var(--px-text-md); }
+.budget-ov-monthly .budget-ov-bar { margin-top: var(--px-space-3); }
+.budget-ov-chart { grid-column: span 2; display: flex; flex-direction: column; gap: var(--px-space-5); }
+.budget-ov-chart > .budget-ov-head { flex-wrap: wrap; }
+.budget-ov-title { font-weight: 600; font-size: var(--px-text-md); }
+.budget-ov-edit { opacity: 0; color: var(--px-text-secondary); font-size: var(--px-text-base); }
+.budget-ov-cats:hover .budget-ov-edit, .budget-ov-cats:focus-within .budget-ov-edit, [data-input-modality="touch"] .budget-ov-edit, .budget-editor:has(.budget-ov-pop) .budget-ov-edit { opacity: 1; }
+.budget-ov-cat { display: block; margin: var(--px-space-2) calc(-1 * var(--px-space-2)) 0; width: calc(100% + 2 * var(--px-space-2)); padding: var(--px-space-1) var(--px-space-2) var(--px-space-2); border-radius: var(--px-radius-md); }
+.budget-ov-cat-line { display: flex; justify-content: space-between; gap: var(--px-space-3); white-space: nowrap; line-height: 24px; }
+.budget-ov-block .budget-ov-bar { display: block; }
+.budget-ch { flex: 1; min-height: 300px; display: flex; flex-direction: column; }
+.budget-ch-plot { flex: 1; min-height: 0; position: relative; touch-action: pan-y; border-radius: var(--px-radius-sm); }
+.budget-ch-plot:focus { outline: none; }
+.budget-ch-plot:focus-visible { outline: 1px solid var(--px-accent); outline-offset: 4px; }
+.budget-ch-plot svg { position: absolute; inset: 0; display: block; font-size: var(--px-text-sm); }
+.budget-ch-read { color: var(--px-text-secondary); font-size: var(--px-text-sm); }
+.budget-ch-line { stroke: var(--px-divider); stroke-opacity: 0.6; }
+.budget-ch-zero { stroke: var(--px-border-strong); }
+.budget-ch-scale { fill: var(--px-text-muted); font-variant-numeric: tabular-nums; }
+.budget-ch-tick { fill: var(--px-text-muted); }
+.budget-ch-path { fill: none; stroke: var(--px-accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.budget-ch-dot { fill: var(--px-accent); }
+.budget-ch-bar { fill: var(--px-accent); fill-opacity: 0.55; }
+.budget-ch-bar.is-under { fill: var(--px-danger); }
+.budget-ch-bar.is-now, .budget-ch-bar.is-at { fill-opacity: 1; }
+.budget-ov-pop { position: fixed; inset: auto; margin: 0; width: 240px; max-width: calc(100vw - 16px); box-sizing: border-box; overflow-y: auto; padding: var(--px-space-2); color: var(--px-text); background: var(--px-bg-elevated); border: 1px solid var(--px-border); border-radius: var(--px-radius-lg); box-shadow: var(--px-shadow-lg); }
+.budget-ov-tick.px-chip { position: relative; display: flex; width: 100%; height: 34px; padding: 0 var(--px-space-2); gap: 10px; background: none; border: 0; border-radius: var(--px-radius-md); color: var(--px-text); font-size: var(--px-text-base); }
+.budget-ov-tick.px-chip:hover { background: var(--px-surface-hover); }
+.budget-ov-tick.px-chip::before { content: ""; box-sizing: border-box; flex: 0 0 16px; height: 16px; border: 1px solid var(--px-border-strong); border-radius: var(--px-radius-sm); }
+.budget-ov-tick.px-chip[aria-pressed="true"]::before { border-color: var(--px-accent); background: var(--px-accent); }
+.budget-ov-tick.px-chip[aria-pressed="true"]::after { content: ""; position: absolute; box-sizing: border-box; left: 13px; top: 11px; width: 6px; height: 10px; border: solid var(--px-bg); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+@container (max-width: 700px) {
+.budget-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.budget-ov-monthly, .budget-ov-chart, .budget-ov-cats { grid-column: 1 / -1; }
+}
 .budget-sub { display: flex; flex-direction: column; gap: var(--px-space-4); }
 .budget-sub-list { list-style: none; margin: 0; padding: 0; }
 .budget-sub-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 120px 110px auto; align-items: center; gap: var(--px-space-3); min-height: 44px; padding: var(--px-space-1) 0; border-top: 1px solid var(--px-divider); }
@@ -530,7 +528,6 @@ function injectStyles() {
   .budget-sub-row > :nth-child(3) { grid-row: 2; grid-column: 1; font-size: var(--px-text-sm); }
   .budget-sub-row > :nth-child(4) { grid-row: 2; grid-column: 2 / -1; font-size: var(--px-text-sm); text-align: right; }
   .budget-sub-row > :nth-child(5) { grid-row: 1; grid-column: 3; }
-  .budget-sp-row { grid-template-columns: 110px minmax(0, 1fr) 130px; }
 }
 .budget-ov-fill { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-accent); }
 .budget-ov-fill.is-over { background: var(--px-danger); }
@@ -604,36 +601,24 @@ function injectStyles() {
 .budget-pl-left.is-over { border-color: var(--px-danger); }
 /* ═══ Transactions ═══ */
 .budget-tx { display: flex; flex-direction: column; gap: var(--px-space-3); }
-.budget-tx-bar { display: flex; align-items: center; gap: var(--px-space-2); flex-wrap: wrap; }
-.budget-tx-search { min-width: 200px; height: 28px; font-size: var(--px-text-sm); }
+.budget-tx-top { display: flex; align-items: center; gap: var(--px-space-3); flex-wrap: wrap; min-height: var(--px-control-h); }
+.budget-tx-search { width: 240px; min-width: 0; height: var(--px-control-h); }
+.budget-tx-search .ui-input-box-input { height: var(--px-control-h); }
+.budget-editor .px-page-header__actions { margin-right: -7px; }
 .budget-ov-month[hidden], .budget-tx-allmonths[hidden] { display: none; }
-.budget-tx-allmonths { text-align: left; min-width: 0; padding: 0 var(--px-space-1); }
-.budget-tx-chips { display: flex; align-items: center; gap: var(--px-space-2); flex-wrap: wrap; }
+.budget-tx-allmonths { text-align: left; min-width: 0; padding: 0; }
 .budget-tx-narrow { display: inline-flex; gap: var(--px-space-2); flex-wrap: wrap; }
-.budget-tx-narrow:not(:empty) { padding-left: var(--px-space-2); border-left: 1px solid var(--px-divider); }
+.px-page-header__actions .is-on { background: var(--px-surface-active); color: var(--px-text); }
 .budget-tx-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 170px 170px 110px; align-items: center; gap: var(--px-space-3);
-  padding: 0 var(--px-space-3); box-sizing: border-box; width: 100%;
+  display: grid; grid-template-columns: 84px minmax(0, 1fr) 190px 140px 120px; align-items: center; gap: var(--px-space-5);
+  padding: 0; box-sizing: border-box; width: 100%;
 }
 @container (max-width: 760px) {
-.budget-tx-row { grid-template-columns: minmax(0, 1fr) 130px 96px; }
-.budget-tx-row > :nth-child(3) { display: none; }
+.budget-tx-row { grid-template-columns: 60px minmax(0, 1fr) 120px 96px; gap: var(--px-space-3); }
+.budget-tx-row > :nth-child(4) { display: none; }
 }
-.budget-tx-cols { font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); margin-top: var(--px-space-2); }
 .budget-tx-list { display: flex; flex-direction: column; }
-.budget-tx-day {
-  display: flex; justify-content: space-between; gap: var(--px-space-3);
-  padding: var(--px-space-3) var(--px-space-3) var(--px-space-1);
-  font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-muted);
-}
-.budget-tx-item {
-  min-height: 44px; border: 0; border-radius: var(--px-radius-md); background: none;
-  color: var(--px-text); font: inherit; text-align: left; cursor: pointer;
-}
-.budget-tx-item:hover { background: var(--px-surface-hover); }
-.budget-tx-item:focus-visible { outline: 1px solid var(--px-accent); outline-offset: -1px; }
-.budget-tx-who { display: flex; flex-direction: column; min-width: 0; }
-.budget-tx-who > :first-child { font-weight: 500; }
+.budget-tx-item { height: 40px; border-top: 1px solid color-mix(in srgb, var(--px-divider) 60%, transparent); white-space: nowrap; }
 .budget-tx-cat { display: flex; align-items: center; gap: var(--px-space-2); min-width: 0; }
 .budget-tx-warn { color: var(--px-warning); }
 .budget-dot-empty { box-shadow: inset 0 0 0 1px var(--px-border-strong); }
@@ -1173,10 +1158,6 @@ function renderSidebarNav(container, api) {
   const root = document.createElement('div');
   root.className = 'budget-nav';
 
-  const glance = document.createElement('div');
-  glance.className = 'budget-glance';
-  root.appendChild(glance);
-
   const list = document.createElement('nav');
   list.className = 'budget-nav-list px-side-scroll';
   list.setAttribute('aria-label', 'Budget'); api.ui.createList(list, { id: 'budget.sections', label: 'Budget sections', rows: () => [...list.children], selected: () => [...rows].filter(([, r]) => r.row.hasAttribute('aria-current')).map(([sid]) => sid) });
@@ -1228,9 +1209,8 @@ function renderSidebarNav(container, api) {
   async function refresh() {
     if (disposed || !_dbBridge) return;
     try {
-      const [g, review, sync] = await Promise.all([readMonthGlance(), countReview(), readSyncStatus()]);
+      const [review, sync] = await Promise.all([countReview(), readSyncStatus()]);
       if (disposed) return;
-      renderGlance(glance, g);
       const rc = rows.get('review');
       if (rc) { rc.count.hidden = !review; rc.count.textContent = String(review); }
       status.textContent = sync;
@@ -1257,40 +1237,6 @@ function renderSidebarNav(container, api) {
       try { container.removeChild(root); } catch { /* container already gone */ }
     },
   };
-}
-
-function renderGlance(host, g) {
-  host.innerHTML = '';
-  const label = document.createElement('div');
-  label.className = 'budget-glance-label';
-  label.textContent = g.monthName;
-  host.appendChild(label);
-  const big = document.createElement('div');
-  big.className = 'budget-glance-big';
-  if (g.limitCents > 0) {
-    const n = document.createElement('span');
-    n.className = 'budget-num';
-    n.textContent = fmtMoney(Math.abs(g.leftCents));
-    big.appendChild(n);
-    big.appendChild(document.createTextNode(g.leftCents >= 0 ? ' left to spend' : ' over plan'));
-    host.appendChild(big);
-    const bar = document.createElement('div');
-    bar.className = 'budget-glance-bar';
-    const fill = document.createElement('div');
-    fill.className = 'budget-glance-fill' + (g.leftCents < 0 ? ' is-over' : '');
-    fill.style.width = `${Math.max(0, Math.min(100, g.usedPct))}%`;
-    bar.appendChild(fill);
-    host.appendChild(bar);
-    const hint = document.createElement('div');
-    hint.className = 'budget-glance-hint';
-    hint.textContent = g.daysLeft > 0 && g.leftCents > 0
-      ? `${g.daysLeft} day${g.daysLeft === 1 ? '' : 's'} left · about ${fmtMoney(Math.floor(g.leftCents / g.daysLeft / 100) * 100).replace(/\.00$/, '')} a day`
-      : `${g.daysLeft} day${g.daysLeft === 1 ? '' : 's'} left`;
-    host.appendChild(hint);
-  } else {
-    big.textContent = 'No plan for this month yet.';
-    host.appendChild(big);
-  }
 }
 
 async function countReview() {
@@ -1359,7 +1305,7 @@ function createBudgetPage(container, api, nav) {
     // every Parallx page does, instead of a stray button in its body.
     const drawHeader = (actions = {}) => {
       head.replaceChildren();
-      api.ui.createPageHeader(head, { title: section.title, primary: actions.primary, secondary: actions.secondary, more: moreItems() });
+      return api.ui.createPageHeader(head, { title: section.title, primary: actions.primary, secondary: actions.secondary, tools: actions.tools, more: moreItems() });
     };
     _setPageActions = drawHeader;
     ownHeader = drawHeader;
@@ -2119,12 +2065,6 @@ function drawTxHistory(api, host, steps) {
   host.appendChild(wrap);
 }
 
-function dayHeading(iso) {
-  const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
-  if (Number.isNaN(d.getTime())) return String(iso || '');
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-}
-
 // How a row reads in the ledger: money in is marked + and green, a transfer
 // is muted (it moves money between your accounts), spending is plain text.
 function txAmountView(r) {
@@ -2135,265 +2075,11 @@ function txAmountView(r) {
 }
 
 function renderTransactionsSection(body, api, params) {
-  // A link's filter (an Overview category, a chart slice, a Review link)
-  // rides in the place's address; what the page shows then goes back there.
-  const incoming = txFilterOf(params);
-  const report = placeReporter();
-
-  let view       = txViewFor(incoming);
-  let monthKey   = (incoming && incoming.monthKey) || monthRange().key;
-  let categoryId = (incoming && incoming.categoryId) || null;
-  let accountId  = (incoming && incoming.accountId)  || null;
-  let dayYmd     = (incoming && incoming.dayYmd)     || null;
-  let search     = (incoming && incoming.merchant)   || '';
-  // A link for fees only, or purchases only, narrows Spending further.
-  let typeOnly   = incoming && (incoming.type === 'purchase' || incoming.type === 'fee') ? incoming.type : null;
-  let aiTypedOnly = !!(incoming && incoming.aiTyped);
-
-  const root = document.createElement('div');
-  root.className = 'budget-tx';
-  body.appendChild(root);
-
-  // Month, search, account, Add.
-  const bar = document.createElement('div');
-  bar.className = 'budget-tx-bar';
-  const monthHost = document.createElement('div');
-  monthHost.className = 'budget-ov-month';
-  bar.appendChild(monthHost);
-  const allMonthsNote = document.createElement('span');
-  allMonthsNote.className = 'budget-ov-month-label budget-tx-allmonths';
-  allMonthsNote.textContent = 'Every month';
-  allMonthsNote.hidden = true;
-  bar.appendChild(allMonthsNote);
-  const searchInput = document.createElement('input');
-  searchInput.type = 'search';
-  searchInput.className = 'budget-input budget-tx-search';
-  searchInput.placeholder = 'Search merchants';
-  searchInput.setAttribute('aria-label', 'Search merchants'); api.ui.declareControl(searchInput, { id: 'budget.tx.search', label: 'Search merchants', kind: 'input', state: () => ({ kind: 'value', value: searchInput.value }) });
-  searchInput.value = search;
-  let searchTimer = null;
-  // The list follows each keystroke; the address takes the search once typing settles, so a search is one step of Back, not one per pause.
-  let searchShown = search;
-  let addressTimer = null;
-  searchInput.addEventListener('input', () => {
-    search = searchInput.value;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void refresh(), 150);
-    clearTimeout(addressTimer);
-    addressTimer = setTimeout(() => { searchShown = search; report({ q: search.trim() || undefined }); }, 700);
+  return renderTransactions(body, api, {
+    db, params, report: placeReporter(), setActions: setPageActions, monthRange, day: shortDate, amount: txAmountView, emptyState,
+    drawMonth: (host, key, go) => drawMonthNav(host, api, key, go), accountName: defaultAccountName,
+    reviewTag: (r) => reviewReason(r).tag, openEditor: (opts) => openTxEditor(api, opts), onChange: onLedgerChanged,
   });
-  bar.appendChild(searchInput);
-  const acctSlot = document.createElement('span');
-  acctSlot.className = 'budget-dd-slot';
-  bar.appendChild(acctSlot);
-  setPageActions({ primary: { id: 'budget.addTransaction', label: 'Add Transaction…', icon: 'plus', onClick: () => void openTxEditor(api, { onSaved: refresh }) } });
-  root.appendChild(bar);
-
-  // Quick filters, and the narrowing a link brought (category, day, type).
-  const chipsBar = document.createElement('div');
-  chipsBar.className = 'budget-tx-chips';
-  root.appendChild(chipsBar);
-  const chips = new Map();
-  for (const v of TX_VIEWS) {
-    const chip = api.ui.createFilterChip(chipsBar, {
-      id: `budget.tx.view.${v.id}`, label: v.label,
-      pressed: v.id === view,
-      onToggle: () => { view = v.id; if (v.id !== 'spend') typeOnly = null; if (v.id !== 'transfer') aiTypedOnly = false; syncChips(); void refresh(); },
-    });
-    chips.set(v.id, chip);
-  }
-  function syncChips() { for (const [id, chip] of chips) chip.pressed = id === view; }
-  const narrowHost = document.createElement('span');
-  narrowHost.className = 'budget-tx-narrow';
-  chipsBar.appendChild(narrowHost);
-
-  const head = document.createElement('div');
-  head.className = 'budget-tx-row budget-tx-cols';
-  for (const [t, cls] of [['Merchant', ''], ['Category', ''], ['Account', ''], ['Amount', 'budget-tx-amt']]) {
-    const s = document.createElement('span'); s.textContent = t; if (cls) s.className = cls; head.appendChild(s);
-  }
-  root.appendChild(head);
-  const list = document.createElement('div');
-  list.className = 'budget-tx-list'; api.ui.createList(list, { id: 'budget.tx.list', label: 'Transactions', rows: () => [...list.children], selected: () => [] });
-  root.appendChild(list);
-
-  let alive = true;
-  let categoriesList = [];
-  let accountsList = [];
-  let seq = 0;
-
-  function drawMonth() {
-    drawMonthNav(monthHost, api, monthKey, (k) => { monthKey = k; dayYmd = null; drawMonth(); void refresh(); });
-  }
-
-  async function populateAccountSelect() {
-    accountsList = await db.all('SELECT id, last_four, kind, display_name FROM accounts WHERE archived=0 ORDER BY kind, last_four').catch(() => []);
-    const opts = [{ value: '', label: 'All accounts' }].concat(
-      accountsList.map(a => ({ value: a.id, label: a.display_name || defaultAccountName(a.kind, a.last_four) })));
-    acctSlot.replaceChildren(makeDropdown(opts, accountId || '', (v) => { accountId = v || null; void refresh(); }, { ariaLabel: 'Account', id: 'budget.tx.account' }));
-  }
-
-  // A link's narrowing shows as pressed chips; clicking one lets it go.
-  function drawNarrowing() {
-    narrowHost.replaceChildren();
-    const add = (key, label, clear) => api.ui.createFilterChip(narrowHost, {
-      id: `budget.tx.narrow.${key}`, label, pressed: true, title: 'Remove this filter',
-      onToggle: () => { clear(); drawNarrowing(); void refresh(); },
-    });
-    if (categoryId) {
-      const cat = categoriesList.find(c => c.id === categoryId);
-      add('category', cat ? cat.name : 'One category', () => { categoryId = null; });
-    }
-    if (dayYmd) add('day', shortDate(dayYmd), () => { dayYmd = null; });
-    if (typeOnly) add('type', typeOnly === 'fee' ? 'Fees only' : 'Purchases only', () => { typeOnly = null; });
-    if (aiTypedOnly) add('aiTyped', 'Typed by the AI', () => { aiTypedOnly = false; });
-  }
-
-  async function refresh() {
-    if (!alive) return;
-    const mySeq = ++seq;
-    const v = TX_VIEWS.find(x => x.id === view) || TX_VIEWS[0];
-    report({ view: undefined, month: undefined, category: undefined, account: undefined, day: undefined, q: undefined, only: undefined, ai: undefined,
-      ...txParamsOf({ view, monthKey, categoryId, accountId, dayYmd, merchant: searchShown, only: typeOnly, aiTyped: aiTypedOnly }) });
-    const range = monthRange(monthKey);
-    // Needs Review spans every month, the same rows the sidebar counts.
-    const allMonths = v.id === 'review';
-    monthHost.hidden = allMonths;
-    allMonthsNote.hidden = !allMonths;
-    const where = allMonths ? ['1=1'] : ['t.transaction_date >= ?', 't.transaction_date <= ?'];
-    const params = allMonths ? [] : [range.start, range.end];
-    if (dayYmd && !allMonths) { where.push('t.transaction_date = ?'); params.push(dayYmd); }
-    if (v.status === 'live') where.push("t.status IN ('confirmed','review')");
-    else { where.push('t.status = ?'); params.push(v.status); }
-    if (typeOnly) { where.push('t.tx_type = ?'); params.push(typeOnly); }
-    if (aiTypedOnly) where.push("t.tx_type_source = 'ai'");
-    else if (v.type === 'spend') where.push("t.tx_type IN ('purchase','fee')");
-    else if (v.type !== 'all') { where.push('t.tx_type = ?'); params.push(v.type); }
-    if (categoryId) { where.push('t.category_id = ?'); params.push(categoryId); }
-    // A transfer belongs to both its accounts: the one it left and the one it went into.
-    if (accountId)  { where.push('(t.account_id = ? OR t.counter_account_id = ?)'); params.push(accountId, accountId); }
-    // What is typed is matched literally: % and _ are not wildcards.
-    if (search.trim()) { where.push("LOWER(t.merchant) LIKE ? ESCAPE '\\'"); params.push(`%${search.trim().toLowerCase().replace(/[\\%_]/g, c => '\\' + c)}%`); }
-
-    let rows;
-    let reviewCount = 0;
-    try {
-      categoriesList = await db.all(`SELECT id, name, color, kind FROM categories WHERE archived=0 ORDER BY kind, sort_order, name`).catch(() => []);
-      rows = await db.all(`
-        SELECT t.id, t.merchant, t.amount_cents, t.transaction_date, t.status, t.tx_type, t.notes,
-               t.ai_confidence, t.card_last_four,
-               c.name AS category_name, c.color AS category_color,
-               a.kind AS account_kind, a.display_name AS account_name, a.last_four AS account_last_four
-          FROM transactions t
-          LEFT JOIN categories c ON c.id = t.category_id
-          LEFT JOIN accounts   a ON a.id = t.account_id
-         WHERE ${where.join(' AND ')}
-         ORDER BY t.transaction_date DESC, t.created_at DESC
-         LIMIT 500`, params);
-      reviewCount = await countReview();
-    } catch (e) {
-      if (mySeq === seq) list.replaceChildren(emptyState('The ledger could not be read: ' + (e instanceof Error ? e.message : String(e))));
-      return;
-    }
-    if (!alive || mySeq !== seq) return;
-    chips.get('review')?.setCount(reviewCount || undefined);
-    drawNarrowing();
-    // A row with the keys keeps them; one gone from the list (confirmed, deleted) gives them to its neighbour, else to the title.
-    const items = () => [...list.querySelectorAll('[data-tx-id]')];
-    const held = list.contains(document.activeElement) ? document.activeElement.dataset.txId : null;
-    const heldAt = held ? items().findIndex(b => b.dataset.txId === held) : -1;
-    list.replaceChildren();
-    if (rows.length === 0) {
-      list.appendChild(emptyState(allMonths ? 'Nothing is waiting for review.'
-        : search.trim() || categoryId || accountId || dayYmd ? `Nothing in ${range.label} matches these filters.`
-        : `Nothing in ${range.label} here.`));
-      return;
-    }
-    let lastDay = null;
-    for (const r of rows) {
-      if (r.transaction_date !== lastDay) {
-        lastDay = r.transaction_date;
-        const spent = rows
-          .filter(x => x.transaction_date === lastDay && x.status === 'confirmed' && (x.tx_type === 'purchase' || x.tx_type === 'fee'))
-          .reduce((a, x) => a + (Number(x.amount_cents) || 0), 0);
-        const dh = document.createElement('div');
-        dh.className = 'budget-tx-day';
-        const dl = document.createElement('span'); dl.textContent = dayHeading(lastDay);
-        const dt = document.createElement('span'); dt.className = 'budget-num';
-        dt.textContent = spent > 0 ? `${fmtMoney(spent)} spent` : '';
-        dh.append(dl, dt);
-        list.appendChild(dh);
-      }
-      list.appendChild(drawRow(r));
-    }
-    if (held) (list.querySelector(`[data-tx-id="${CSS.escape(held)}"]`) || items()[Math.min(heldAt, items().length - 1)])?.focus();
-    if (rows.length === 500) {
-      const more = document.createElement('div');
-      more.className = 'budget-ov-faint budget-tx-more';
-      more.textContent = 'Showing the latest 500. Search or filter to find older ones.';
-      list.appendChild(more);
-    }
-  }
-
-  function drawRow(r) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'budget-tx-row budget-tx-item';
-    b.dataset.txId = r.id;
-    b.addEventListener('click', () => void openTxEditor(api, { id: r.id, onSaved: refresh }));
-
-    const who = document.createElement('span');
-    who.className = 'budget-tx-who';
-    const name = document.createElement('span');
-    name.className = 'budget-ov-grow';
-    name.textContent = r.merchant || 'No payee';
-    who.appendChild(name);
-    const subText = r.status === 'review' ? reviewReason(r).tag
-      : r.status === 'hidden' ? 'Hidden'
-      : (r.tx_type === 'purchase' && Number(r.amount_cents) >= 0) ? ''
-      : txTypeLabel(r.tx_type, r.amount_cents) === r.category_name ? '' : txTypeLabel(r.tx_type, r.amount_cents);
-    if (subText) {
-      const sub = document.createElement('span');
-      sub.className = 'budget-ov-faint' + (r.status === 'review' ? ' budget-tx-warn' : '');
-      sub.textContent = subText;
-      who.appendChild(sub);
-    }
-
-    const cat = document.createElement('span');
-    cat.className = 'budget-tx-cat';
-    if (r.status === 'review') {
-      cat.classList.add('budget-tx-warn');
-      cat.textContent = 'Needs review';
-    } else {
-      const dot = document.createElement('span');
-      dot.className = 'budget-dot';
-      dot.style.background = r.category_name ? (r.category_color || 'var(--px-text-faint)') : 'transparent';
-      if (!r.category_name) dot.classList.add('budget-dot-empty');
-      const n = document.createElement('span');
-      n.className = 'budget-ov-grow' + (r.category_name ? '' : ' budget-ov-faint');
-      n.textContent = r.category_name || 'No category';
-      cat.append(dot, n);
-    }
-
-    const acct = document.createElement('span');
-    acct.className = 'budget-ov-faint budget-ov-grow';
-    acct.textContent = r.account_name ? r.account_name + (r.account_last_four ? ` ••${r.account_last_four}` : '')
-      : (r.account_last_four || r.card_last_four) ? `••${r.account_last_four || r.card_last_four}` : '';
-
-    const amt = document.createElement('span');
-    const a = txAmountView(r);
-    amt.className = `budget-num budget-tx-amt is-${a.tone}`;
-    amt.textContent = a.text;
-
-    b.append(who, cat, acct, amt);
-    return b;
-  }
-
-  drawMonth();
-  void populateAccountSelect().then(refresh);
-  const offBus = onSyncEvent((evt) => { if (evt.kind === 'complete') void refresh(); });
-  const offLedger = onLedgerChanged(() => void refresh());
-  return () => { alive = false; clearTimeout(searchTimer); clearTimeout(addressTimer); offBus(); offLedger(); };
 }
 
 // ─── Section: Review ───────────────────────────────────────────────────────
@@ -3168,21 +2854,32 @@ function renderOverviewSection(body, api, params) {
   const root = document.createElement('div');
   root.className = 'budget-ov';
   body.appendChild(root);
+  const shown = api.ui.createBlock(null, 'div', { className: 'budget-ov-shown' });
   let disposed = false;
+  let clear = () => {};
 
   async function draw() {
     if (disposed) return;
     const monthKey = month || monthRange().key;
     report({ month: monthParam(monthKey) });
-    let data;
-    try { data = await readOverview(monthKey); }
-    catch (err) {
+    let paint, last;
+    try {
+      const r = monthRange(monthKey), today = todayYmd();
+      last = await getSyncStateValue('last_run_status');
+      const some = (await db.get('SELECT EXISTS(SELECT 1 FROM transactions) AS n'))?.n || (await getSyncStateValue('last_run_at'));
+      paint = some ? await drawOverview(api, shown, {
+        db, day: shortDate, asOf: today < r.end ? today : r.end, get: getSyncStateValue, set: setSyncStateValue, changed: () => void draw(), link: linkButton,
+        months: Array.from({ length: CHART_MONTHS }, (_, k) => monthRange(monthShift(monthKey, k + 1 - CHART_MONTHS))),
+        spendingOf: (id) => txParamsOf({ categoryId: id, monthKey, type: 'spend' }),
+      }) : null;
+    } catch (err) {
       root.replaceChildren(emptyState('The overview could not be read: ' + (err instanceof Error ? err.message : String(err))));
       return;
     }
     if (disposed) return;
+    clear(); clear = () => {};
     root.replaceChildren();
-    if (!data.hasAny) {
+    if (!paint) {
       api.ui.createEmptyState(root, {
         icon: 'wallet',
         headline: 'Nothing in the ledger yet.',
@@ -3191,48 +2888,22 @@ function renderOverviewSection(body, api, params) {
       });
       return;
     }
-    drawMonthBar(root, data, api, (k) => { month = k; _overviewMonth = k; void draw(); });
-    drawSyncStrip(root, data, api);
-    drawBalances(api, root, data.cards, data.daysOff, { fmt: fmtMoney, day: shortDate });
-    drawSpendingPlan(api, root, data.plan, monthShare(data.range, todayYmd()), { fmt: fmtMoney, ended: todayYmd() > data.range.end, spendingOf: (id) => txParamsOf({ categoryId: id, monthKey: data.range.key, type: 'spend' }) });
+    drawMonthNav(api.ui.createBlock(root, 'div'), api, monthKey, (k) => { month = k; _overviewMonth = k; void draw(); });
+    // Said only when it failed: when it went well, the sidebar has the time.
+    if (last && last.ok === false) {
+      const failed = api.ui.createBlock(root, 'div', { className: 'budget-ov-failed' });
+      api.ui.createBlock(failed, 'span', { className: 'budget-ov-bad', text: `The last sync failed: ${last.error || 'unknown error'}.` });
+      linkButton(failed, 'Open Sync Log', () => openBudgetSection(api, 'syncLog'));
+    }
+    root.appendChild(shown);
+    clear = paint();
   }
 
   draw = serialRefresh(draw);
   const offSync = onSyncEvent((e) => { if (e.kind === 'complete' || e.kind === 'error') draw(); });
   const offLedger = onLedgerChanged(draw);
   draw();
-  return () => { disposed = true; offSync(); offLedger(); };
-}
-
-async function readOverview(monthKey) {
-  const r = monthRange(monthKey);
-  const today = todayYmd();
-  const asOf = today < r.end ? today : r.end;
-  const anyRow = await db.get(`SELECT COUNT(*) AS n FROM transactions`);
-  const open = await readOpenItems(db, r);
-  const review = await countReview();
-  let last = null;
-  try { last = await getSyncStateValue('last_run_status'); } catch { last = null; }
-  const lastAt = (await getSyncStateValue('last_run_at')) || null;
-  const cards = await readBalanceCards(db, { monthStart: r.start, asOf });
-  return {
-    range: r,
-    hasAny: (Number(anyRow?.n) || 0) > 0 || !!lastAt,
-    cards,
-    daysOff: await readBankDaysOff(db, cards, { start: r.start, end: asOf }),
-    plan: await readPlanProgress(db, { start: r.start, end: r.end }),
-    transfersAi: open.transfersAi,
-    duplicatesOpen: open.duplicates,
-    review,
-    last: last && typeof last === 'object' ? last : null,
-    lastAt,
-  };
-}
-
-function drawMonthBar(root, data, api, go) {
-  const bar = document.createElement('div');
-  drawMonthNav(bar, api, data.range.key, go);
-  root.appendChild(bar);
+  return () => { disposed = true; clear(); offSync(); offLedger(); };
 }
 
 function linkButton(host, text, onClick) {
@@ -3243,61 +2914,6 @@ function linkButton(host, text, onClick) {
   b.addEventListener('click', onClick);
   host.appendChild(b);
   return b;
-}
-
-function drawSyncStrip(root, data, api) {
-  if (!data.lastAt && !data.review) return;
-  // A sync that went well and left nothing to do is one quiet line, not a card.
-  const quiet = !data.review && !data.transfersAi && !(data.duplicatesOpen > 0) && !(data.last && data.last.ok === false);
-  if (quiet) {
-    const line = document.createElement('div');
-    line.className = 'budget-ov-faint';
-    const n = data.last ? Number(data.last.confirmed) || 0 : 0;
-    line.textContent = `Synced ${describeWhen(data.lastAt).replace(/^Today/, 'today').replace(/, from Gmail$/, '')}` + (n ? ` · ${n} new` : '');
-    root.appendChild(line);
-    return;
-  }
-  const strip = document.createElement('div');
-  strip.className = 'budget-ov-card budget-ov-sync';
-  const head = document.createElement('div');
-  head.className = 'budget-ov-sync-head';
-  const t = document.createElement('div');
-  t.className = 'budget-ov-label';
-  t.textContent = 'The last sync';
-  const when = document.createElement('div');
-  when.className = 'budget-ov-faint';
-  when.textContent = data.lastAt ? describeWhen(data.lastAt) : 'Not synced yet';
-  head.append(t, when);
-  strip.appendChild(head);
-  const items = document.createElement('div');
-  items.className = 'budget-ov-sync-items';
-  const last = data.last;
-  if (last && last.ok === false) {
-    const err = document.createElement('span');
-    err.className = 'budget-ov-bad';
-    err.textContent = `It failed: ${last.error || 'unknown error'}.`;
-    items.appendChild(err);
-    linkButton(items, 'Open Sync Log', () => openBudgetSection(api, 'syncLog'));
-  } else if (last) {
-    const n = document.createElement('span');
-    n.textContent = `${Number(last.confirmed) || 0} new`;
-    items.appendChild(n);
-  }
-  if (data.transfersAi) {
-    linkButton(items, `${data.transfersAi} transfer${data.transfersAi === 1 ? '' : 's'} the AI typed this month`, () => {
-      openBudgetSection(api, 'transactions', null, txParamsOf({ monthKey: data.range.key, type: 'transfer', aiTyped: true }));
-    }).title = 'Kept out of spending. A wrong one hides an expense.';
-  }
-  // Only what is still open: a settled duplicate or an edited transfer drops out.
-  if (data.duplicatesOpen > 0) linkButton(items, `${data.duplicatesOpen} possible duplicate${data.duplicatesOpen === 1 ? '' : 's'}`, () => openBudgetSection(api, 'review'));
-  strip.appendChild(items);
-  if (data.review) {
-    const act = document.createElement('div');
-    act.className = 'budget-ov-sync-act';
-    api.ui.createButton(act, { id: 'budget.overview.review', label: `Review ${data.review}`, kind: 'primary', onClick: () => openBudgetSection(api, 'review') });
-    strip.appendChild(act);
-  }
-  root.appendChild(strip);
 }
 
 function describeWhen(iso) {
@@ -6420,14 +6036,6 @@ async function readMonthPlan(monthKey) {
   return { ...plan, ...scope, range, categories: statuses, bills };
 }
 
-// The sidebar's glance says what the Overview's headline says: planned (limits, or the three-month average) less spent.
-async function readMonthGlance() {
-  const p = await readMonthPlan();
-  const sp = await readPlanProgress(db, { start: p.range.start, end: p.range.end });
-  const usedPct = sp.planCents > 0 ? Math.round((sp.spentCents / sp.planCents) * 100) : 0;
-  return { ...p, limitCents: sp.planCents, leftCents: sp.leftCents, usedPct, monthName: new Date(p.range.year, p.range.month0, 1).toLocaleString('en-US', { month: 'long' }) };
-}
-
 // ─── Budget alert helper ────────────────────────────────────────────────────
 //
 // Returns per-category status for a given month.
@@ -7670,6 +7278,7 @@ export async function activate(api, context) {
     _disposables.push(api.commands.registerCommand(commandId, (args) => openBudgetSection(api, route[0], route[1], args && typeof args === 'object' && !Array.isArray(args) ? args : undefined)));
   }
 
+  _disposables.push(...registerTransactionCommands(api, () => openBudgetSection(api, 'transactions')));
   _disposables.push(...registerSubscriptionCommands(api, { db, changed: notifyLedgerChanged }));
   // Budget's own settings live in the app's Settings.
   _disposables.push(api.commands.registerCommand('budget.openSettings', () => api.commands.executeCommand('settings.open', 'schema:Budget')));

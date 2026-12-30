@@ -366,8 +366,9 @@ check('[setup] the real sync ran through to the end (ok, no error shown)', res1?
   check('P2 card 3528: scheduled (family 7) and received (family 8) + the Sep 17 summary line = ONE row: transfer 9821 → 3528, +12209, 2026-09-17, confirmed',
     unl.length === 1 && unl[0].acct === A[9821] && unl[0].counter === A[3528] && unl[0].cents === 12209 && unl[0].type === 'transfer' && unl[0].status === 'confirmed' && unl[0].date === '2026-09-17', unl.map(brief));
   const mtg = live(newRows1).filter((r) => r.cents === 90476 || r.cents === -90476 || r.acct === A[8233] || r.counter === A[8233]);
-  check('M1 the mortgage: "You sent $904.76 to JPMORGAN CHASE" + "We received your mortgage payment" + the Sep 15 line = ONE row: transfer 9821 → 8233, +90476, 2026-09-15, confirmed',
-    mtg.length === 1 && mtg[0].acct === A[9821] && mtg[0].counter === A[8233] && mtg[0].cents === 90476 && mtg[0].type === 'transfer' && mtg[0].status === 'confirmed' && mtg[0].date === '2026-09-15', mtg.map(brief));
+  // Changed 2026-12-30: a mortgage payment is money spent from the bank account, not a move between his accounts (bank-ledger.js says so since 2026-12).
+  check('M1 the mortgage: "You sent $904.76 to JPMORGAN CHASE" + "We received your mortgage payment" + the Sep 15 line = ONE row: a purchase from 9821, +90476, 2026-09-15, confirmed',
+    mtg.length === 1 && mtg[0].acct === A[9821] && !mtg[0].counter && mtg[0].cents === 90476 && mtg[0].type === 'purchase' && mtg[0].status === 'confirmed' && mtg[0].date === '2026-09-15', mtg.map(brief));
   const toSav = live(newRows1).filter((r) => Math.abs(r.cents) === 200000);
   check('T1 Sep 15: checking\'s "Withdrawal $2,000.00" and savings\' "Deposit $2,000.00", no alert = ONE row: transfer 9821 → 6307, +200000, confirmed',
     toSav.length === 1 && toSav[0].acct === A[9821] && toSav[0].counter === A[6307] && toSav[0].cents === 200000 && toSav[0].type === 'transfer' && toSav[0].status === 'confirmed' && toSav[0].date === '2026-09-15', toSav.map(brief));
