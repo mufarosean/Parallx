@@ -113,3 +113,5 @@ older blocks in one shared design.
 
 **The rest of a sentence, 3B (2026-12-30).** Ctrl+Space at the end of a line asks his model for the rest of the sentence, in grey; Tab takes it, typing on or Escape lets it go. Never by itself. Tested against a stand-in, not his model.
 
+**7C, the test first (2026-12-30).** `npm run probes -- claim-check-model` on his machine: 24 claims against passages written for the test (made-up author, some against the textbook). To build: 9 of 10 verdicts right, never "agrees" where the page disagrees, 19 of 20 lines copied exactly. Not run: no model here.
+
