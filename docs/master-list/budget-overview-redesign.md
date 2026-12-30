@@ -201,6 +201,7 @@ Mock-up: https://claude.ai/artifact/Ujqct5HqUyKsi1DLpTpHUi
 
 - The same table as Plan's Bills: Next, Merchant, How Often, Amount, soonest first, each heading sorts; Per Month as the last row (a yearly one counts a twelfth).
 - One switch: Active, Stopped, Hidden. Less often is not a list of its own: How Often says it.
-- The crossed-out eye says it is not a subscription (Undo, or the eye under Hidden, brings it back).
+- No button on a row (his words, of a crossed-out eye on each: "what is this?", then "Why not add as aright click menu or soemnthing, we can simplify things"). Right-click: See Transactions, Edit…, Not a Subscription (with Undo); under Hidden, Show Again. The same menu by keyboard and by press and hold.
+- Added by hand (his words: "isx stehre way to manually add subscriptions? and how often they get charged?"; there was none): + in the header opens Merchant, Amount, How often (Weekly, Monthly, Every 3 Months, Every 6 Months, Yearly), Next charge. Edit… is the same form on any row, found or added.
 - Gone: the total's card with the year and the count, counts on the switch, "Varies", "Up from", "Also charged as", the paragraph at the foot.
-- Owed: whether pressing a merchant opens its transactions.
+- Drawn, his word owed: when an added one's charge arrives, that charge moves Next on; what he typed for how often holds over what the app finds.
