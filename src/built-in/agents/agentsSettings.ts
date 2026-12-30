@@ -15,20 +15,10 @@
 import { Emitter } from '../../platform/events.js';
 import type { ISettingsRegistryService } from '../../services/settingsRegistryService.js';
 import type { IUnifiedAIConfig, IUnifiedAIConfigService } from '../../aiSettings/unifiedConfigTypes.js';
-import type { AgentAutonomyLevel } from '../../agent/agentTypes.js';
 import { FLAG_PAUSED_GLOBAL, type AutonomyFeatureFlagsService } from '../../services/autonomyFeatureFlags.js';
 import { registerAutonomyFlagSettings } from '../../services/autonomySettingsSchemas.js';
 
 export const AGENTS_SETTINGS_GROUP = 'schema:Agents';
-
-/** The autonomy level in words: what the settings row shows. Test seam. */
-export const LEVEL_WORDS: Readonly<Record<AgentAutonomyLevel, string>> = {
-  'manual': 'Ask before anything',
-  'allow-readonly': 'Read on its own, ask before changes',
-  'allow-safe-actions': 'Make safe changes, ask before risky ones',
-  'allow-policy-actions': 'Do what its policy allows without asking',
-};
-const WORDS_TO_LEVEL = new Map(Object.entries(LEVEL_WORDS).map(([k, v]) => [v, k as AgentAutonomyLevel]));
 
 interface IConfigRow {
   readonly key: string;
@@ -49,20 +39,13 @@ const HEARTBEAT = 'Agents / Heartbeat';
 const CONFIG_ROWS: readonly IConfigRow[] = [
   {
     key: 'agents.heartbeat.enabled', label: 'Heartbeat', category: HEARTBEAT, type: 'boolean', default: false,
-    description: 'Let the agent look over your workspace now and then and suggest things. Its findings show up in Agents under Needs you.',
+    description: 'Let the agent look over your workspace now and then and do what helps. It never stops to ask; what it did is in Agents.',
     read: (c) => c.heartbeat.enabled, write: (v) => ({ heartbeat: { enabled: v === true } }),
   },
   {
     key: 'agents.heartbeat.intervalMinutes', label: 'How Often (Minutes)', category: HEARTBEAT, type: 'number', default: 30, min: 5, max: 1440,
     description: 'Minutes between reviews. It also reacts sooner when files change.',
     read: (c) => Math.round(c.heartbeat.intervalMs / 60_000), write: (v) => ({ heartbeat: { intervalMs: Math.max(5, Number(v)) * 60_000 } }),
-  },
-  {
-    key: 'agents.heartbeat.autonomy', label: 'What It May Do Alone', category: HEARTBEAT, type: 'enum',
-    default: LEVEL_WORDS['allow-safe-actions'], enumValues: Object.values(LEVEL_WORDS),
-    description: 'How far the heartbeat may act without asking you first.',
-    read: (c) => LEVEL_WORDS[c.heartbeat.autonomy] ?? LEVEL_WORDS['allow-safe-actions'],
-    write: (v) => ({ heartbeat: { autonomy: WORDS_TO_LEVEL.get(String(v)) ?? 'allow-safe-actions' } }),
   },
   {
     key: 'autonomy.heartbeat.senseExtensionSignals', label: 'Listen To Extensions', category: HEARTBEAT, type: 'boolean', default: true,

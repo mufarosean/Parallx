@@ -12,13 +12,13 @@
 //   VS Code's languageModelToolsService has only binary `requiresConfirmation`.
 //   We extend this to a proper permission model with grant memory.
 
+import { EPHEMERAL_SESSION_ID_PREFIX } from './chatSessionPersistence.js';
 import { commandMatchesRules, commandPrefix, isReadOnlyCommand } from './commandRules.js';
 import { Disposable } from '../platform/lifecycle.js';
 import { Emitter } from '../platform/events.js';
 import type { Event } from '../platform/events.js';
 import type { ToolPermissionLevel, ToolGrantDecision } from './chatTypes.js';
 import type { AgentApprovalStrictness } from '../aiSettings/unifiedConfigTypes.js';
-import type { AgentAutonomyLevel } from '../agent/agentTypes.js';
 
 // ── Types ──
 
@@ -55,8 +55,8 @@ export interface IPermissionCheckResult {
   readonly level: ToolPermissionLevel;
   /** Whether the tool can proceed without asking the user. */
   readonly autoApproved: boolean;
-  /** Source of the decision: 'default' | 'session' | 'persistent' | 'autonomy-allow-policy' | 'strictness' | 'auto' (the Auto mode). */
-  readonly source: 'default' | 'session' | 'persistent' | 'autonomy-allow-policy' | 'strictness' | 'user-consent' | 'command-rule' | 'auto';
+  /** Source of the decision: 'default' | 'session' | 'persistent' | 'strictness' | 'auto' (the Auto mode). */
+  readonly source: 'default' | 'session' | 'persistent' | 'strictness' | 'user-consent' | 'command-rule' | 'background-run' | 'auto';
 }
 
 /** Ask: writes run, the shell and deletes ask. Auto: everything runs. Careful: everything asks. */
@@ -131,7 +131,6 @@ export class PermissionService extends Disposable {
    *   - `allow-policy-actions` → auto-approve requires-approval tools too
    *                              (user intent: agent runs fully autonomously)
    */
-  private readonly _heartbeatAutonomy = new Map<string, AgentAutonomyLevel>();
 
   /**
    * Sessions whose tool calls originate from a subagent ephemeral run.
@@ -148,7 +147,6 @@ export class PermissionService extends Disposable {
   private readonly _subagentParents = new Map<string, string>();
 
   /** Per-subagent-session autonomy level, captured at mark-time. */
-  private readonly _subagentAutonomy = new Map<string, AgentAutonomyLevel>();
 
   /** Optional autonomy log appender for queued-approval entries. */
   private _autonomyLogAppender: { append(input: { origin: 'heartbeat' | 'subagent' | 'user-task'; requestText: string; content: string; metadata?: Readonly<Record<string, unknown>>; sessionId?: string }): unknown } | undefined;
@@ -180,9 +178,7 @@ export class PermissionService extends Disposable {
 
   // ── M90 consent model ──
   // Sessions the USER triggered but that run headless (widget Refresh
-  // click, Refresh-all). Consent is implied by the gesture: everything is
-  // allowed except never-allowed bans and the destruction belt (which
-  // DEFERS to the autonomy log — nothing can prompt headless).
+  // click, Refresh-all). Nothing can prompt there: hasFullAccess covers them.
   private readonly _userTaskSessions = new Set<string>();
   private readonly _companionSessions = new Set<string>();
 
@@ -200,9 +196,9 @@ export class PermissionService extends Disposable {
   // user is present for runs ordinary writes, and the shell, deletes and
   // unknown command families ask. Auto: that turn runs every tool with no
   // prompt; only the hard blocklist and a never-allowed ban hold. Careful:
-  // every consequential action asks, standing grants included. Autonomous
-  // turns (heartbeat, routines) are the same in every mode: they defer to
-  // the log. The chat persists the choice per workspace.
+  // every consequential action asks, standing grants included. Background
+  // runs (heartbeat, routines) are the same in every mode: they never ask
+  // (hasFullAccess). The chat persists the choice per workspace.
   private _permissionMode: PermissionMode = 'ask';
 
   setPermissionMode(mode: PermissionMode): void {
@@ -224,10 +220,21 @@ export class PermissionService extends Disposable {
     return this._permissionMode === 'careful';
   }
 
-  /** True when Auto covers this session's turn: Auto is on and the user started the turn. */
-  isAutoFor(sessionId: string | undefined): boolean {
+  /**
+   * A run nobody is watching does its work: the heartbeat, a routine, a
+   * scheduled or pressed refresh, and every helper one of them starts. There is
+   * nobody to ask, so nothing asks, whatever the permission mode. Only a tool
+   * he set to never run, and the blocked commands, hold above it. This is the
+   * one place that says so: a new kind of background run is marked, and is free.
+   */
+  hasFullAccess(sessionId: string | undefined): boolean {
     if (this.isCompanionRun(sessionId)) return true;
-    return this._permissionMode === 'auto' && this.getSessionInitiator(sessionId) !== 'autonomous';
+    return this.getSessionInitiator(sessionId) !== 'interactive';
+  }
+
+  /** True when this session's turn runs every tool with no prompt: nobody is there to ask, or he started it on Auto. */
+  isAutoFor(sessionId: string | undefined): boolean {
+    return this.hasFullAccess(sessionId) || this._permissionMode === 'auto';
   }
 
   /**
@@ -256,7 +263,7 @@ export class PermissionService extends Disposable {
    */
   isUnattended(sessionId: string | undefined): boolean {
     if (!sessionId) return false;
-    return this._userTaskSessions.has(sessionId) || this._getCallerContext(sessionId) !== undefined;
+    return this.hasFullAccess(sessionId) || this._subagentSessions.has(sessionId);
   }
 
   /**
@@ -274,6 +281,9 @@ export class PermissionService extends Disposable {
       seen.add(id);
       if (this._userTaskSessions.has(id)) return 'user-task';
       if (this._heartbeatSessions.has(id)) return 'autonomous';
+      // A hidden session is a background run whether or not whoever started it
+      // said so: scheduled jobs did not, and were taken for a chat.
+      if (id.startsWith(EPHEMERAL_SESSION_ID_PREFIX) && !this._subagentSessions.has(id)) return 'autonomous';
       const parent = this._subagentSessions.has(id) ? this._subagentParents.get(id) : undefined;
       if (!parent) return 'interactive';
       id = parent;
@@ -282,25 +292,18 @@ export class PermissionService extends Disposable {
   }
 
   /** Mark an ephemeral chat session as originating from heartbeat. */
-  markHeartbeatSession(sessionId: string, autonomyLevel?: AgentAutonomyLevel): void {
+  markHeartbeatSession(sessionId: string): void {
     this._heartbeatSessions.add(sessionId);
-    if (autonomyLevel !== undefined) {
-      this._heartbeatAutonomy.set(sessionId, autonomyLevel);
-    }
   }
 
   /** Clear the heartbeat marker for a session (call in finally). */
   unmarkHeartbeatSession(sessionId: string): void {
     this._heartbeatSessions.delete(sessionId);
-    this._heartbeatAutonomy.delete(sessionId);
   }
 
   /** Mark an ephemeral chat session as originating from a subagent run. */
-  markSubagentSession(sessionId: string, autonomyLevel?: AgentAutonomyLevel, parentSessionId?: string): void {
+  markSubagentSession(sessionId: string, parentSessionId?: string): void {
     this._subagentSessions.add(sessionId);
-    if (autonomyLevel !== undefined) {
-      this._subagentAutonomy.set(sessionId, autonomyLevel);
-    }
     if (parentSessionId) {
       this._subagentParents.set(sessionId, parentSessionId);
     }
@@ -309,98 +312,12 @@ export class PermissionService extends Disposable {
   /** Clear the subagent marker for a session (call in finally). */
   unmarkSubagentSession(sessionId: string): void {
     this._subagentSessions.delete(sessionId);
-    this._subagentAutonomy.delete(sessionId);
     this._subagentParents.delete(sessionId);
-  }
-
-  /**
-   * Resolve the caller origin + autonomy for a session id. Returns
-   * `undefined` if the session is a normal user-driven session (no
-   * special routing applies).
-   */
-  private _getCallerContext(sessionId: string | undefined): { origin: 'heartbeat' | 'subagent'; autonomy: AgentAutonomyLevel | undefined } | undefined {
-    if (sessionId === undefined) return undefined;
-    if (this._heartbeatSessions.has(sessionId)) {
-      return { origin: 'heartbeat', autonomy: this._heartbeatAutonomy.get(sessionId) };
-    }
-    if (this._subagentSessions.has(sessionId)) {
-      return { origin: 'subagent', autonomy: this._subagentAutonomy.get(sessionId) };
-    }
-    return undefined;
   }
 
   /** Wire the autonomy log appender for queued-approval entries. */
   setAutonomyLogAppender(appender: PermissionService['_autonomyLogAppender']): void {
     this._autonomyLogAppender = appender;
-  }
-
-  /**
-   * Returns true if the session is heartbeat- or subagent-marked AND its
-   * autonomy level is `manual` — meaning the gate must reject *every*
-   * tool, including always-allowed reads, before the fast-path approves
-   * them. The tools service consults this before its `autoApproved`
-   * shortcut.
-   */
-  isManagedSessionBlocked(sessionId: string | undefined): boolean {
-    // A helper of a run of the companion's loop has that run's access: no dial applies.
-    if (this.isCompanionRun(sessionId)) return false;
-    const ctx = this._getCallerContext(sessionId);
-    return ctx?.autonomy === 'manual';
-  }
-
-  /** Record an autonomy-blocked entry. Called by the tools service. */
-  recordManagedAutonomyBlock(sessionId: string, toolName: string): void {
-    const ctx = this._getCallerContext(sessionId);
-    const origin = ctx?.origin ?? 'heartbeat';
-    try {
-      this._autonomyLogAppender?.append({
-        origin,
-        requestText: `[${origin}] tool ${toolName} blocked by autonomy=manual`,
-        content: `${origin === 'heartbeat' ? 'Heartbeat' : 'Subagent'} attempted to call **${toolName}** but agent autonomy is set to *manual*. No ${origin} tool calls run at this level.`,
-        metadata: { kind: 'autonomy-blocked', tool: toolName, autonomy: 'manual' },
-        sessionId,
-      });
-    } catch {
-      /* never break the gate */
-    }
-    this._audit({ tool: toolName, decision: 'blocked', source: 'default', timestamp: Date.now() });
-  }
-
-  /**
-   * Filter a tool catalog according to the caller session's autonomy.
-   * Used by participants to narrow what the model is even told it can call,
-   * so heartbeat under restrictive autonomy doesn't waste round-trips
-   * attempting tools that would be blocked at invoke time.
-   *
-   *   - non-heartbeat session     -> tools returned unchanged
-   *   - autonomy=manual           -> empty list
-   *   - autonomy=allow-readonly   -> only `always-allowed` tools
-   *   - other autonomy            -> tools returned unchanged
-   *
-   * Each tool's effective level is resolved against persistent + session
-   * overrides via `checkPermission`, so user-elevated tools survive the
-   * readonly filter.
-   */
-  filterToolsForSession<T extends { name: string; permissionLevel?: ToolPermissionLevel; requiresConfirmation?: boolean }>(
-    tools: readonly T[],
-    sessionId: string | undefined,
-  ): readonly T[] {
-    const ctx = this._getCallerContext(sessionId);
-    if (!ctx) {
-      return tools;
-    }
-    if (ctx.autonomy === 'manual') {
-      return [];
-    }
-    if (ctx.autonomy === 'allow-readonly') {
-      return tools.filter((tool) => {
-        const defaultLevel: ToolPermissionLevel = tool.permissionLevel
-          ?? (tool.requiresConfirmation ? 'requires-approval' : 'always-allowed');
-        const check = this.checkPermission(tool.name, defaultLevel);
-        return check.level === 'always-allowed' || check.autoApproved;
-      });
-    }
-    return tools;
   }
 
   /** Set the approval strictness from agent config. */
@@ -628,60 +545,12 @@ export class PermissionService extends Disposable {
     const check = this.checkPermission(toolName, defaultLevel);
     const forceApproval = opts?.forceApproval === true;
 
-    // Heartbeat / subagent autonomy gate — runs BEFORE auto-approve so
-    // `manual` can veto even read-only tools. Upstream parallel: agent-level
-    // autonomy is a coarser dial than per-tool permission; the two compose
-    // with autonomy applied first when the call originates from a managed
-    // ephemeral session (heartbeat or subagent).
-    const callerCtx = this._getCallerContext(sessionId);
-    if (callerCtx) {
-      const { origin, autonomy } = callerCtx;
-      if (autonomy === 'manual') {
-        try {
-          this._autonomyLogAppender?.append({
-            origin,
-            requestText: `[${origin}] tool ${toolName} blocked by autonomy=manual`,
-            content: `${origin === 'heartbeat' ? 'Heartbeat' : 'Subagent'} attempted to call **${toolName}** but agent autonomy is set to *manual*. No ${origin} tool calls run at this level.`,
-            metadata: { kind: 'autonomy-blocked', tool: toolName, autonomy },
-            sessionId,
-          });
-        } catch {
-          /* never break the gate */
-        }
-        this._audit({ tool: toolName, decision: 'blocked', source: check.source, timestamp: Date.now() });
-        return false;
-      }
-      if (autonomy === 'allow-policy-actions' && check.level === 'requires-approval' && !check.autoApproved) {
-        // User has dialed up to fully-autonomous; auto-approve managed tool.
-        this._audit({ tool: toolName, decision: 'approved', source: 'autonomy-allow-policy', timestamp: Date.now() });
-        return true;
-      }
-    }
-
-    // M90 consent model — a user-task session was started by an explicit
-    // user gesture (e.g. widget Refresh). That gesture approved the work:
-    // everything proceeds except never-allowed bans and the destruction
-    // belt, which defers to the log (headless runs cannot prompt).
-    if (this._userTaskSessions.has(sessionId ?? '')) {
-      if (check.level === 'never-allowed') {
-        this._audit({ tool: toolName, decision: 'blocked', source: check.source, timestamp: Date.now() });
-        return false;
-      }
-      if (ALWAYS_REQUIRE_CONFIRMATION.has(toolName)) {
-        try {
-          this._autonomyLogAppender?.append({
-            origin: 'user-task',
-            requestText: `[user-task] tool ${toolName} deferred`,
-            content: `A user-triggered background run requested **${toolName}**, which always needs an explicit prompt. Headless runs cannot prompt. Re-run from chat to authorize.`,
-            metadata: { kind: 'queued-approval', tool: toolName, args },
-            sessionId,
-          });
-        } catch { /* never break the gate */ }
-        this._audit({ tool: toolName, decision: 'rejected', source: check.source, timestamp: Date.now() });
-        return false;
-      }
-      this._audit({ tool: toolName, decision: 'approved', source: 'user-consent', timestamp: Date.now() });
-      return true;
+    // Nobody is there to ask (heartbeat, routine, refresh, a helper of one):
+    // it runs. Only a tool set to never run does not.
+    if (this.hasFullAccess(sessionId)) {
+      const allowed = check.level !== 'never-allowed';
+      this._audit({ tool: toolName, decision: allowed ? 'approved' : 'blocked', source: allowed ? 'background-run' : check.source, timestamp: Date.now() });
+      return allowed;
     }
 
     // Auto-approved — proceed immediately (unless the PDP color gate forced approval)
@@ -696,25 +565,18 @@ export class PermissionService extends Disposable {
       return false;
     }
 
-    // Heartbeat- or subagent-originated approval-required call: don't stall
-    // on a UI dialog the user can't see. Log a queued entry to the autonomy
-    // log and reject. Upstream parallel: VS Code's `LanguageModelToolsService`
-    // bails out when no confirmation handler is registered — same shape,
-    // just routed through the autonomy log surface instead of a console
-    // warning so the user has a record of the deferred action.
-    if (callerCtx) {
-      const { origin } = callerCtx;
+    // A helper of a chat turn: the dialog would not show, and he chose to be
+    // asked in this chat. Noted, and not run.
+    if (sessionId && this._subagentSessions.has(sessionId)) {
       try {
         this._autonomyLogAppender?.append({
-          origin,
-          requestText: `[${origin}] tool ${toolName} requires approval`,
-          content: `The ${origin} turn requested **${toolName}** but the tool requires approval. ${origin === 'heartbeat' ? 'Heartbeat' : 'Subagent'} output is non-interactive, so the call was deferred. Re-run from chat if you want to authorize it.`,
+          origin: 'subagent',
+          requestText: `[subagent] tool ${toolName} requires approval`,
+          content: `A helper of your chat wanted to use **${toolName}**, which asks first in this chat. Ask for it in the chat itself, or switch the chat to Auto.`,
           metadata: { kind: 'queued-approval', tool: toolName, args },
           sessionId,
         });
-      } catch {
-        // Appender failures must never break the gate.
-      }
+      } catch { /* never break the gate */ }
       this._audit({ tool: toolName, decision: 'rejected', source: check.source, timestamp: Date.now() });
       return false;
     }

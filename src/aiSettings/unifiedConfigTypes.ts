@@ -216,18 +216,6 @@ export interface IUnifiedHeartbeatConfig {
    */
   readonly outputDedupWindowMs: number;
   /**
-   * Autonomy level applied to heartbeat-originated tool calls. Mirrors the
-   * `AgentAutonomyLevel` enum from `src/agent/agentTypes.ts`.
-   *
-   *   - `manual`               -> heartbeat tool calls blocked outright
-   *   - `allow-readonly`       -> only always-allowed tools run; others queue in autonomy log
-   *   - `allow-safe-actions`   -> requires-approval tools queue in autonomy log (default)
-   *   - `allow-policy-actions` -> requires-approval tools auto-approve
-   *
-   * Heartbeat never opens a UI approval modal regardless of level.
-   */
-  readonly autonomy: import('../agent/agentTypes.js').AgentAutonomyLevel;
-  /**
    * Sense toggles — which app-wide signals the heartbeat reviews. Default on.
    *   - `senseExtensionSignals`: forward `api.autonomy.signal(...)` events from
    *     extensions onto the heartbeat queue.
@@ -434,7 +422,6 @@ export const DEFAULT_UNIFIED_CONFIG: IUnifiedAIConfig = {
     ],
     coalesceWindowMs: 2000,           // 2s burst window
     outputDedupWindowMs: 24 * 60 * 60 * 1000, // 24h (OpenClaw parity)
-    autonomy: 'allow-safe-actions',
     senseExtensionSignals: true,
     // M87 deterministic-trigger thresholds (approved defaults).
     triggerReviewQueueSize: 5,

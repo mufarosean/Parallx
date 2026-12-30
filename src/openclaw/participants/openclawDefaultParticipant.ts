@@ -631,14 +631,9 @@ async function buildOpenclawTurnContext(
 
   const skillCatalog = services.getSkillCatalog?.() ?? [];
   const skillState = buildOpenclawRuntimeSkillState(skillCatalog);
-  const rawPlatformTools = request.mode === ChatMode.Edit
+  const platformTools = request.mode === ChatMode.Edit
     ? services.getReadOnlyToolDefinitions()
     : services.getToolDefinitions();
-  // Filter the catalog by caller autonomy so heartbeat under restrictive
-  // autonomy never sees write tools it cannot run.
-  const platformTools = services.filterToolsForSession
-    ? services.filterToolsForSession(rawPlatformTools, context.sessionId)
-    : rawPlatformTools;
 
   // Context engine
   const engine = new OpenclawContextEngine(services);

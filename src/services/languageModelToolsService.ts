@@ -68,7 +68,7 @@ export interface ILanguageModelToolsRuntimeMetadata {
   readonly enabled: boolean;
   readonly requiresApproval: boolean;
   readonly autoApproved: boolean;
-  readonly approvalSource: 'default' | 'session' | 'persistent' | 'autonomy-allow-policy' | 'strictness' | 'missing-permission-service' | 'user-consent' | 'command-rule' | 'auto';
+  readonly approvalSource: 'default' | 'session' | 'persistent' | 'background-run' | 'strictness' | 'missing-permission-service' | 'user-consent' | 'command-rule' | 'auto';
   readonly source?: 'built-in' | 'bridge' | 'mcp';
   readonly ownerToolId?: string;
   readonly description?: string;
@@ -482,16 +482,9 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
     // ── Handle deny outcomes ─────────────────────────────────────────────────
 
     if (decision.outcome === 'deny') {
-      // autonomy-manual: side-effect — emit to autonomy log
-      if (decision.reasons.includes('autonomy-manual') && sessionId && this._permissionService) {
-        this._permissionService.recordManagedAutonomyBlock(sessionId, name);
-      }
       observer?.onApprovalResolved?.(metadata, false);
       if (decision.reasons.includes('command-blocklist')) {
         return { content: `Tool "${name}": command is blocked`, isError: true };
-      }
-      if (decision.reasons.includes('autonomy-manual')) {
-        return { content: `Tool "${name}" blocked: agent autonomy is manual`, isError: true };
       }
       if (decision.reasons.includes('never-allowed')) {
         return { content: `Tool "${name}" is not allowed: you have set it to never run.`, isError: true };

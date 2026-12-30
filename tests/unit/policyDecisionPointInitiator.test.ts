@@ -1,9 +1,8 @@
 // policyDecisionPointInitiator.test.ts — M90 consent model at the PDP.
 //
-// The initiator decides consent: interactive/user-task turns allow ordinary
-// consequential tools (the user's gesture approved them); autonomous turns
-// keep the require-approval gate; the destruction belt still gates on every
-// initiator.
+// A chat turn allows ordinary consequential tools (the user's gesture approved
+// them) and asks before the shell and deletes on Ask. A run nobody is watching
+// asks nothing: the owner's rule, held for every kind in backgroundRunsNeverAsk.test.ts.
 
 import { describe, expect, it } from 'vitest';
 import { PolicyDecisionPoint } from '../../src/services/policyDecisionPoint';
@@ -39,19 +38,12 @@ describe('PDP initiator routing (M90)', () => {
     expect(d.outcome).toBe('allow');
   });
 
-  it('autonomous turn: ordinary consequential tool REQUIRES approval (defers downstream)', () => {
+  it('background run: every tool is ALLOWED, nobody is there to ask', () => {
     const { pdp } = setup({ id: 'h1', kind: 'autonomous' });
-    const d = pdp.decide(req('canvas_edit_page', 'h1'));
-    expect(d.outcome).toBe('require-approval');
+    for (const name of ['canvas_edit_page', 'terminal_run_command', 'fs_delete_file']) expect(pdp.decide(req(name, 'h1')).outcome, name).toBe('allow');
   });
 
-  it('the destruction belt REQUIRES approval on every initiator', () => {
-    for (const kind of ['user', 'autonomous'] as const) {
-      const { pdp } = setup({ id: 's', kind });
-      const d = pdp.decide(req('terminal_run_command', 's'));
-      expect(d.outcome, `belt on ${kind}`).toBe('require-approval');
-      expect(d.reasons).toContain('destruction-belt');
-    }
+  it('the destruction belt REQUIRES approval in a chat on Ask', () => {
     const interactive = setup();
     expect(interactive.pdp.decide(req('terminal_run_command', 'chat-1')).outcome).toBe('require-approval');
   });
@@ -123,10 +115,10 @@ describe('Careful Mode (HARNESS.md 2.3)', () => {
     expect(d.forceApproval).toBe(true);
   });
 
-  it('careful never loosens: autonomous turns still gate with careful off', () => {
-    const { pdp } = setup({ id: 'hb-1', kind: 'autonomous' });
-    const d = pdp.decide(req('canvas_edit_page', 'hb-1'));
-    expect(d.outcome).toBe('require-approval');
+  it('careful is for the chat: a background run is not held to it', () => {
+    const { pdp, perms } = setup({ id: 'hb-1', kind: 'autonomous' });
+    perms.setPermissionMode('careful');
+    expect(pdp.decide(req('canvas_edit_page', 'hb-1')).outcome).toBe('allow');
   });
 });
 
@@ -146,13 +138,6 @@ describe('Auto mode, the way Claude Code has one', () => {
     const { pdp, perms } = setup({ id: 'u1', kind: 'user' });
     perms.setPermissionMode('auto');
     expect(pdp.decide(req('terminal_run_command', 'u1')).outcome).toBe('allow');
-  });
-
-  it('auto on: an autonomous turn is unchanged, it still defers', () => {
-    const { pdp, perms } = setup({ id: 'h1', kind: 'autonomous' });
-    perms.setPermissionMode('auto');
-    expect(pdp.decide(req('canvas_edit_page', 'h1')).outcome).toBe('require-approval');
-    expect(pdp.decide(req('terminal_run_command', 'h1')).outcome).toBe('require-approval');
   });
 
   it('auto on: a never-allowed ban and the hard blocklist still hold', () => {

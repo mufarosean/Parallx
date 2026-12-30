@@ -69,7 +69,7 @@ export interface IBackgroundPromptDeps {
    * instead, exactly like heartbeat/subagent turns.
    */
   readonly permissionService?: {
-    markHeartbeatSession(sessionId: string, autonomyLevel?: unknown): void;
+    markHeartbeatSession(sessionId: string): void;
     unmarkHeartbeatSession(sessionId: string): void;
     markUserTaskSession(sessionId: string): void;
     unmarkUserTaskSession(sessionId: string): void;
@@ -81,8 +81,6 @@ export interface IBackgroundPromptDeps {
    * given to it before it ends.
    */
   readonly companion?: IBackgroundPromptCompanion;
-  /** Autonomy dial for autonomous-initiator sessions (heartbeat parity). */
-  readonly getAutonomyLevel?: () => unknown;
   /**
    * The model that will serve this turn (the global active model — the turn
    * engine resolves it at send time). Recorded on every log entry so "which
@@ -275,12 +273,8 @@ export function createBackgroundPromptRunner(
     }
 
 
-    // the initiator sets the session's consent policy. 'user' runs
-    // (a Refresh click) are consented: gated tools proceed, the belt
-    // defers. 'autonomous' runs follow the autonomy dial. Either way the
-    // session is headless, so nothing can prompt — marking guarantees it.
-    // A run of the companion's loop has full access: it is marked as such,
-    // and no dial applies to it.
+    // Whoever started it, nobody is watching it: once marked it has full
+    // access (PermissionService.hasFullAccess). The mark says who to name.
     // Every run nobody started by hand is the companion's: a routine's turn
     // the loop fired, and a scheduled refresh alike. Without the companion
     // (it is not built in this window) the older marking stands.
@@ -290,7 +284,7 @@ export function createBackgroundPromptRunner(
     try {
       if (initiator === 'user') deps.permissionService?.markUserTaskSession(handle.sessionId);
       else if (initiator === 'companion') deps.companion?.mark(handle.sessionId);
-      else deps.permissionService?.markHeartbeatSession(handle.sessionId, deps.getAutonomyLevel?.());
+      else deps.permissionService?.markHeartbeatSession(handle.sessionId);
     } catch { /* marking is best-effort */ }
     let recording: { dispose(): void } | undefined;
     try {

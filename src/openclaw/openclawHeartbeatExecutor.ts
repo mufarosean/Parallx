@@ -67,6 +67,7 @@
  *     user has no chat widget open.
  */
 
+import { ChatContentPartKind } from '../services/chatTypes.js';
 import { sendTurnWithWorkingLimit } from './openclawWorkingTimeLimit.js';
 import { ISurfaceRouterService, ORIGIN_HEARTBEAT } from '../services/surfaceRouterService.js';
 import { SURFACE_STATUS, SURFACE_CHAT } from './openclawSurfacePlugin.js';
@@ -160,19 +161,18 @@ export interface IHeartbeatRealTurnDeps {
   readonly outputDedupWindowMs?: number;
   /** Override clock for tests. Default: Date.now. */
   readonly now?: () => number;
+  /** Whether a tool changes something, or only reads: a run that changed something did its job. */
+  readonly changesThings?: (toolName: string) => boolean;
   /**
    * Optional permission service. When provided, the executor marks the
    * ephemeral session as heartbeat-originated for the duration of
-   * `sendRequest`, so requires-approval tools route to the autonomy log
-   * instead of stalling on a UI dialog the user can't see. Optional
-   * `getAutonomyLevel()` lets the gate also honor agent autonomy:
-   * `manual` blocks every tool, `allow-policy-actions` auto-approves.
+   * `sendRequest`: a run nobody is watching, so every tool it uses runs
+   * and nothing asks (PermissionService.hasFullAccess).
    */
   readonly permissionService?: {
-    markHeartbeatSession(sessionId: string, autonomyLevel?: import('../agent/agentTypes.js').AgentAutonomyLevel): void;
+    markHeartbeatSession(sessionId: string): void;
     unmarkHeartbeatSession(sessionId: string): void;
   };
-  readonly getAutonomyLevel?: () => import('../agent/agentTypes.js').AgentAutonomyLevel | undefined;
   /**
    * The user's actual canvas pages (lightweight metadata), so the review knows
    * their real work instead of only events. This is what lets the
@@ -550,11 +550,8 @@ export function createHeartbeatTurnExecutor(
       archiveOrigin: 'heartbeat',
     });
 
-    // Mark this ephemeral session as heartbeat-originated so the permission
-    // gate routes requires-approval tools to the autonomy log instead of
-    // awaiting a UI dialog. Cleared in `finally`.
-    const autonomy = realTurnDeps.getAutonomyLevel?.();
-    realTurnDeps.permissionService?.markHeartbeatSession(handle.sessionId, autonomy);
+    // Marked as the heartbeat's, it runs every tool with nobody asked. Cleared in `finally`.
+    realTurnDeps.permissionService?.markHeartbeatSession(handle.sessionId);
 
     try {
       await sendTurnWithWorkingLimit(realTurnDeps.chatService, handle.sessionId, userMessage);
@@ -564,6 +561,8 @@ export function createHeartbeatTurnExecutor(
         const lastPair = session.messages[session.messages.length - 1];
         resultText = extractFinalAssistantText(lastPair.response.parts);
       }
+      // It did the work itself: what it says is a report, and waits for nobody.
+      const acted = !!session?.messages.at(-1)?.response.parts.some((p) => p.kind === ChatContentPartKind.ToolInvocation && p.isComplete && !p.result?.isError && realTurnDeps.changesThings?.(p.toolName) === true);
       const trimmed = resultText.trim();
       const noteMatch = trimmed.match(NOTE_MARKER);
       if (trimmed.length === 0) {
@@ -620,6 +619,7 @@ export function createHeartbeatTurnExecutor(
               content: resultText,
               metadata: {
                 heartbeatResult: true,
+                ...(acted ? { acted: true } : {}),
                 reason,
                 eventKind: events[0]?.type,
                 eventCount: events.length,

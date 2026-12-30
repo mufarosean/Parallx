@@ -1,7 +1,7 @@
 // commandRules.test.ts — shell-command permission rules: read-only
 // commands never prompt, an allowed command FAMILY runs without a prompt,
 // compound commands need every segment allowed, redirections disqualify,
-// the blocklist and Careful still win, autonomous turns still defer.
+// the blocklist and Careful still win in a chat; a background run asks nothing.
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -111,11 +111,10 @@ describe('PDP shell rules (Rule 5b)', () => {
     expect(pdp.decide(shell('git status')).outcome).toBe('require-approval');
   });
 
-  it('autonomous turns still defer: rules are for turns the user started', () => {
+  it('a background run needs no rule: it asks nothing, and the blocklist holds', () => {
     const { pdp, perms } = setup();
     perms.markHeartbeatSession('hb-1');
-    perms.addCommandRule('npm', 'persistent');
-    expect(pdp.decide(shell('npm test', 'hb-1')).outcome).toBe('require-approval');
-    expect(pdp.decide(shell('git status', 'hb-1')).outcome).toBe('require-approval');
+    expect(pdp.decide(shell('npm install left-pad', 'hb-1')).outcome).toBe('allow');
+    expect(pdp.decide(shell('rm -rf /', 'hb-1')).outcome).toBe('deny');
   });
 });

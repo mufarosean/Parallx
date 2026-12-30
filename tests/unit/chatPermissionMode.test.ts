@@ -17,19 +17,20 @@ describe('a skill through the mode', () => {
     expect(resolveSkillPermission(undefined, 'x', 'requires-approval').autoApproved).toBe(false);
   });
 
-  it('Ask: a turn the user started runs a requires-approval skill on their consent; an autonomous turn asks', () => {
+  it('Ask: a turn the user started runs a requires-approval skill on their consent; a background run needs nobody', () => {
     const perms = setup();
     expect(resolveSkillPermission(perms, 'x', 'requires-approval', 'chat-1')).toMatchObject({ autoApproved: true, source: 'user-consent' });
-    expect(resolveSkillPermission(perms, 'x', 'requires-approval', 'h1')).toMatchObject({ autoApproved: false });
-    expect(resolveSkillPermission(perms, 'x', 'always-allowed', 'h1')).toMatchObject({ autoApproved: true, source: 'default' });
+    expect(resolveSkillPermission(perms, 'x', 'requires-approval', 'h1')).toMatchObject({ autoApproved: true });
+    expect(resolveSkillPermission(perms, 'x', 'always-allowed', 'h1')).toMatchObject({ autoApproved: true });
   });
 
   it('Auto runs it, Careful asks, a ban holds in every mode', () => {
     const perms = setup();
     perms.setPermissionMode('auto');
     expect(resolveSkillPermission(perms, 'x', 'requires-approval', 'chat-1')).toMatchObject({ autoApproved: true, source: 'auto' });
-    expect(resolveSkillPermission(perms, 'x', 'requires-approval', 'h1')).toMatchObject({ autoApproved: false });
+    expect(resolveSkillPermission(perms, 'x', 'requires-approval', 'h1')).toMatchObject({ autoApproved: true });
     perms.setPermissionMode('careful');
+    expect(resolveSkillPermission(perms, 'x', 'requires-approval', 'h1')).toMatchObject({ autoApproved: true });
     perms.grantForSession('x');
     expect(resolveSkillPermission(perms, 'x', 'requires-approval', 'chat-1')).toMatchObject({ autoApproved: false });
     perms.setPermissionMode('auto');

@@ -31,7 +31,7 @@ export function resolveSkillPermission(
   if (check.level === 'never-allowed') return check;
   if (perms.isAutoFor(sessionId)) return { level: check.level, autoApproved: true, source: 'auto' };
   if (perms.isCarefulMode()) return { level: check.level, autoApproved: false, source: check.source };
-  if (check.autoApproved || perms.getSessionInitiator(sessionId) === 'autonomous') return check;
+  if (check.autoApproved) return check;
   return { level: check.level, autoApproved: true, source: 'user-consent' };
 }
 

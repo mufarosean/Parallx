@@ -460,3 +460,14 @@ article in the news brief, could not find the brief and searched the web.
 Chat had no tool to read a widget (only to write one) and none to read
 the Record. Added `dashboard_read_widgets` and `companion_runs`.
 Unit-tested; not tried on his model.
+
+## The heartbeat asked again (2026-12-30)
+
+His words: "In heartbeat or routines, the AI has 100% autonomy, no need for my approval. ... we fixed this before".
+
+- Why it came back: the 2026-11-30 fix gave full access to runs of the companion's loop (routines, refreshes). The heartbeat's own turn went through another path that still read "What It May Do Alone", whose default was to hold a write back. Scheduled jobs were never marked at all and were taken for a chat. Tests held the old rule for both, so nothing said it was wrong.
+- Now: one rule, `PermissionService.hasFullAccess`. The heartbeat, routines, workflow steps, scheduled jobs, refreshes and every helper of one run every tool, the shell and deletes included (a delete still goes to the trash), on Ask, Auto and Careful. A hidden session that nobody marked counts as a background run, so a new path cannot be forgotten. A tool he set to never run and the blocked commands still hold.
+- The setting "What It May Do Alone" is gone. Cards held back from before no longer show, and a job the heartbeat finished is a report in History, not something under Needs you.
+- Staying: a routine he marks Asks First asks; his own chat on Ask still asks before the shell and deletes.
+- Checked: `backgroundRunsNeverAsk.test` (seven kinds of run, three modes, every tool that asks in a chat); `heartbeat-never-asks-probe` in the real app, seen failing on the build before with his two cards.
+

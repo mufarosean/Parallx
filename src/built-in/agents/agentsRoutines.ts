@@ -110,10 +110,7 @@ export function renderRoutines(host: HTMLElement, api: ParallxApi, openNewRoutin
     statusCard(top, 'off', 'Heartbeat', 'Off. It can look over your workspace now and then and suggest things.', undefined, setHeartbeat);
   }
   const cronOn = svc.flags?.isEnabled(FLAG_CRON_ENABLED) ?? false;
-  const level = svc.config?.getEffectiveConfig().heartbeat.autonomy;
   const foot = $('div.agents-rt__level');
-  const lv = $('span'); lv.textContent = level ? `How much it may do alone: ${level.replace(/-/g, ' ')}` : '';
-  foot.appendChild(lv);
   createButton(foot, { id: 'agents.heartbeatSettings', command: 'agents.openSettings', label: 'Heartbeat Settings…', icon: 'settings', kind: 'ghost', size: 'sm', onClick: () => run('agents.openSettings', 'schema:Agents / Heartbeat') });
   top.appendChild(foot);
   host.appendChild(top);

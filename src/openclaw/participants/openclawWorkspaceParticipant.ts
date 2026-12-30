@@ -328,10 +328,7 @@ async function runWorkspacePromptTurn(
       sendChatRequest: services.sendChatRequest,
       messages,
       requestOptions,
-      tools: (() => {
-        const raw = services.getReadOnlyToolDefinitions?.() ?? [];
-        return services.filterToolsForSession ? services.filterToolsForSession(raw, context.sessionId) : raw;
-      })(),
+      tools: services.getReadOnlyToolDefinitions?.() ?? [],
       response,
       token,
       maxIterations: OPENCLAW_MAX_READONLY_ITERATIONS,

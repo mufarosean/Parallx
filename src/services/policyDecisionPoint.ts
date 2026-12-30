@@ -11,9 +11,8 @@
 //
 // Decision rule order (first match wins — see decide()):
 //   Rule 1 — terminal_run_command with a hard-blocked pattern → deny
-//   Rule 2 — managed session (heartbeat/subagent) with autonomy=manual → deny
 //   Rule 3 — permission service says never-allowed → deny
-//   Rule 3b — Auto mode on a turn the user started → allow (everything)
+//   Rule 3b — a background run, or Auto on a turn the user started → allow (everything)
 //   Rule 4 — ALWAYS_REQUIRE_CONFIRMATION safety belt → require-approval
 //             (fires when checkPermission returned autoApproved=true via YOLO/
 //             streamlined, ensuring force-confirmation tools are never silently
@@ -115,7 +114,6 @@ export class PolicyDecisionPoint {
    * Rules evaluated in order — first match wins:
    *
    *   1. terminal_run_command with a hard-blocked string → deny (no override)
-   *   2. Heartbeat/subagent session with autonomy=manual → deny
    *   3. Permission service: never-allowed → deny
    *   4. ALWAYS_REQUIRE_CONFIRMATION safety belt → require-approval
    *      (fires only when checkPermission returned autoApproved, which
@@ -141,15 +139,6 @@ export class PolicyDecisionPoint {
       }
     }
 
-    // Rule 2 — managed session with autonomy=manual
-    if (sessionId && this._permissionService?.isManagedSessionBlocked(sessionId)) {
-      reasons.push('autonomy-manual');
-      return this._emit(caller, name, {
-        outcome: 'deny', reasons, autoApproved: false,
-        permSource: 'default', willTaintOnSuccess: false,
-      });
-    }
-
     // Permission check (basis for rules 3, 4, 6)
     const permCheck: IPermissionCheckResult = this._permissionService
       ? this._permissionService.checkPermission(name, defaultLevel)
@@ -167,12 +156,12 @@ export class PolicyDecisionPoint {
     const willTaint = getToolColor(name) === 'red';
     const forceConfirm = ALWAYS_REQUIRE_CONFIRMATION.has(name);
 
-    // Rule 3b — Auto, the way Claude Code's auto mode works: on a turn the
-    // user is present for, every tool runs with no prompt. Only the hard
+    // Rule 3b — a run nobody is watching (heartbeat, routine, refresh and
+    // their helpers), and Auto the way Claude Code's auto mode works on a turn
+    // the user is present for: every tool runs with no prompt. Only the hard
     // blocklist (Rule 1) and a never-allowed ban (Rule 3) hold above it; the
     // belt, Careful and the command rules do not apply. A delete still goes
     // to the trash and a write is still checkpointed, so /rewind holds.
-    // Autonomous turns never qualify (isAutoFor checks the initiator).
     if (this._permissionService?.isAutoFor(sessionId)) {
       reasons.push('auto');
       return this._emit(caller, name, {
@@ -219,13 +208,11 @@ export class PolicyDecisionPoint {
     // Rule 5b — shell command rules (commandRules.ts, 2026-09-02). The belt
     // keeps terminal_run_command on requires-approval, but a READ-ONLY
     // command, or one whose every segment is in a family the user allowed,
-    // runs without a prompt on turns the user started. Autonomous turns
-    // still defer to the log; the blocklist (Rule 1) and Careful (Rule 5)
+    // runs without a prompt; the blocklist (Rule 1) and Careful (Rule 5)
     // fired before this. Without it, Agent mode prompted for every command.
     if (name === 'terminal_run_command' && this._permissionService) {
       const cmd = typeof args['command'] === 'string' ? args['command'] : '';
-      const initiator = this._permissionService.getSessionInitiator(sessionId);
-      if (initiator !== 'autonomous' && (isReadOnlyCommand(cmd) || this._permissionService.isCommandAllowed(cmd))) {
+      if (isReadOnlyCommand(cmd) || this._permissionService.isCommandAllowed(cmd)) {
         reasons.push(isReadOnlyCommand(cmd) ? 'command-readonly' : 'command-rule');
         return this._emit(caller, name, {
           outcome: 'allow', reasons, autoApproved: true,
@@ -234,29 +221,21 @@ export class PolicyDecisionPoint {
       }
     }
 
-    // Rule 6 — requires-approval gates ONLY autonomous sessions.
-    // Interactive turns and user-task runs (a widget Refresh click) were
-    // started by an explicit user gesture — the gesture IS the approval, so
-    // ordinary consequential tools proceed. Autonomous sessions
-    // (heartbeat/cron/scheduled refresh) keep the gate; downstream they
-    // defer to the autonomy log per the dial.
+    // Rule 6 — an interactive turn was started by an explicit user gesture:
+    // the gesture IS the approval, so ordinary consequential tools proceed.
+    // Background runs never get here (Rule 3b).
     if (permCheck.level === 'requires-approval' && !permCheck.autoApproved) {
-      const initiator = this._permissionService?.getSessionInitiator(sessionId) ?? 'interactive';
-      // The destruction belt (shell, file-delete) still routes to
-      // require-approval on EVERY initiator — irreversible, low-frequency,
-      // and NOT part of the M90 relaxation (Mufaro kept it). Downstream:
-      // interactive prompts, user-task/autonomous defer to the log.
-      //
+      // The destruction belt (shell, file-delete) still asks in a chat on Ask.
       // (Careful Mode is Rule 5 above — it fires before overrides can.)
-      if (initiator === 'autonomous' || forceConfirm) {
-        reasons.push(forceConfirm ? 'destruction-belt' : `requires-approval:${permCheck.source}`);
+      if (forceConfirm) {
+        reasons.push('destruction-belt');
         return this._emit(caller, name, {
           outcome: 'require-approval', reasons, autoApproved: false,
           permSource: permCheck.source, willTaintOnSuccess: willTaint,
-          forceApproval: forceConfirm,
+          forceApproval: true,
         });
       }
-      // Interactive or user-task turn, ordinary write — the user's gesture
+      // Interactive turn, ordinary write — the user's gesture
       // approved it. Proceed without a prompt.
       reasons.push('user-consent');
       return this._emit(caller, name, {

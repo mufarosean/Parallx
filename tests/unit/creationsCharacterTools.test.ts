@@ -7,6 +7,7 @@
 // calls them, through the real ChatBridge, LanguageModelToolsService, tool
 // policy and link resolver, against an in-memory workspace.
 
+import { PermissionService } from '../../src/services/permissionService';
 import { checkToolArguments } from '../../src/services/toolArgumentCheck.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 // @ts-expect-error — JS module with no types
@@ -790,29 +791,18 @@ describe('the edit tool, through the chat', () => {
   const fileOf = (name: string) => [...w.fs.saved()].find(([, d]) => d.name === name)![0];
   const dataOf = (name: string) => [...w.fs.saved()].find(([, d]) => d.name === name)![1];
 
-  it('the writes ask first in a scheduled or background turn and in Careful Mode, and run at once in a turn the user started', () => {
-    const pdp = w.tools.policyDecisionPoint;
-    let initiator = 'interactive';
-    let mode = 'ask';
-    pdp.setPermissionService({
-      isManagedSessionBlocked: () => false,
-      checkPermission: (_n: string, level: string) => ({ level, autoApproved: level === 'always-allowed', source: 'default' }),
-      isCarefulMode: () => mode === 'careful',
-      isAutoFor: () => mode === 'auto' && initiator !== 'autonomous',
-      getSessionInitiator: () => initiator,
-      isCommandAllowed: () => false,
-    } as any);
-    const decide = (name: string) => pdp.decide({ caller: { kind: 'built-in', id: 'chat' }, tool: { name, defaultLevel: w.tools.getTool(name)!.requiresConfirmation ? 'requires-approval' : 'always-allowed' }, args: {}, sessionId: 's' }).outcome;
-    for (const n of ['creations_save_characters', 'creations_edit_character']) expect(decide(n)).toBe('allow');
-    initiator = 'autonomous';
-    for (const n of ['creations_save_characters', 'creations_edit_character']) expect(decide(n)).toBe('require-approval');
-    for (const n of ['creations_character_brief', 'creations_find_characters']) expect(decide(n)).toBe('allow');
-    initiator = 'interactive'; mode = 'careful';
-    for (const n of ['creations_save_characters', 'creations_edit_character']) expect(decide(n)).toBe('require-approval');
-    mode = 'auto';
-    for (const n of ['creations_save_characters', 'creations_edit_character']) expect(decide(n)).toBe('allow');
-    initiator = 'autonomous';
-    for (const n of ['creations_save_characters', 'creations_edit_character']) expect(decide(n)).toBe('require-approval');
+  it('the writes ask first in Careful Mode, and run at once in a turn the user started and in a background run', () => {
+    const pdp = w.tools.policyDecisionPoint, perms = new PermissionService();
+    pdp.setPermissionService(perms);
+    perms.markHeartbeatSession('background');
+    let sessionId = 'chat';
+    const decide = (name: string) => pdp.decide({ caller: { kind: 'built-in', id: 'chat' }, tool: { name, defaultLevel: w.tools.getTool(name)!.requiresConfirmation ? 'requires-approval' : 'always-allowed' }, args: {}, sessionId }).outcome;
+    const writes = ['creations_save_characters', 'creations_edit_character'];
+    for (const n of writes) expect(decide(n)).toBe('allow');
+    perms.setPermissionMode('careful');
+    for (const n of writes) expect(decide(n)).toBe('require-approval');
+    sessionId = 'background';
+    for (const n of [...writes, 'creations_character_brief', 'creations_find_characters']) expect(decide(n)).toBe('allow');
   });
 
   it('changes a card the chat made, by its link, only where asked; then undoes it', async () => {

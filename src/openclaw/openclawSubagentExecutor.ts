@@ -171,11 +171,10 @@ export interface ICreateSubagentTurnExecutorOpts {
    * dialog the user can't see.
    */
   readonly permissionService?: {
-    markSubagentSession(sessionId: string, autonomyLevel?: import('../agent/agentTypes.js').AgentAutonomyLevel, parentSessionId?: string): void;
+    markSubagentSession(sessionId: string, parentSessionId?: string): void;
     unmarkSubagentSession(sessionId: string): void;
   };
   /** Resolves the autonomy level applied to subagent tool calls. */
-  readonly getAutonomyLevel?: () => import('../agent/agentTypes.js').AgentAutonomyLevel | undefined;
 }
 
 /**
@@ -229,14 +228,9 @@ export function createSubagentTurnExecutor(
     const onAbort = () => { try { opts.chatService.cancelRequest?.(handle.sessionId); } catch { /* best-effort */ } };
     control?.signal.addEventListener('abort', onAbort, { once: true });
     _subagentDepth += 1;
-    // Tag this ephemeral session as subagent-originated so the permission
-    // gate routes requires-approval tool calls to the autonomy log under
-    // `origin: 'subagent'` instead of awaiting a UI dialog. Cleared in
-    // `finally`.
-    const subagentAutonomy = opts.getAutonomyLevel?.();
-    // The parent rides along so the child inherits its initiator (an
-    // autonomous parent's spawn stays autonomous at the gate).
-    opts.permissionService?.markSubagentSession(handle.sessionId, subagentAutonomy, parentId);
+    // The parent rides along: a helper has the access of the run that started
+    // it, so one of the heartbeat's or a routine's asks nothing. Cleared in `finally`.
+    opts.permissionService?.markSubagentSession(handle.sessionId, parentId);
     // HARNESS.md §4 — register the spawn's typed profile / tool allowlist for
     // the ephemeral session; the default participant consults it when
     // resolving the turn's tool policy. Cleared in `finally`.

@@ -9,14 +9,9 @@
 import type { Event } from '../../platform/events.js';
 import type { IDisposable } from '../../platform/lifecycle.js';
 import type {
-  IChatMessage,
   IChatSession,
   IChatSendRequestOptions,
-  IChatRequestOptions,
-  IChatResponseChunk,
   IToolDefinition,
-  ICancellationToken,
-  IToolResult,
   IContextPill,
   ILanguageModelInfo,
   IChatPendingRequest,
@@ -66,10 +61,6 @@ import type {
   ChatRuntimeKind,
   ChatRuntimeRunState,
   ChatRuntimeApprovalState,
-  IChatRuntimeToolInvocationObserver,
-  IOpenclawBootstrapDebugReport,
-  IPageSummary,
-  IPageStructure,
   IChatAgentTaskViewModel,
 } from '../../services/chatRuntimeTypes.js';
 
@@ -82,90 +73,6 @@ export interface ISummarizationRequestOptions {
   readonly engine?: import('../../services/modelEngineBroker.js').IEngineCallTag;
   /** Let the model reason before it writes the summary. */
   readonly think?: boolean;
-}
-
-/** Services injected into the @workspace participant. */
-export interface IWorkspaceParticipantServices {
-  sendChatRequest(
-    messages: readonly IChatMessage[],
-    options?: IChatRequestOptions,
-    signal?: AbortSignal,
-  ): AsyncIterable<IChatResponseChunk>;
-  getActiveModel(): string | undefined;
-  listPages(): Promise<readonly IPageSummary[]>;
-  searchPages(query: string): Promise<readonly IPageSummary[]>;
-  getPageContent(pageId: string): Promise<string | null>;
-  getPageTitle(pageId: string): Promise<string | null>;
-  getWorkspaceName(): string;
-  getReadOnlyToolDefinitions?(): readonly IToolDefinition[];
-  invokeToolWithRuntimeControl?(
-    name: string,
-    args: Record<string, unknown>,
-    token: ICancellationToken,
-    observer?: IChatRuntimeToolInvocationObserver,
-    sessionId?: string,
-    callOptions?: { readonly resultCharBudget?: number; readonly acceptsImages?: boolean },
-  ): Promise<IToolResult>;
-  listFiles?(relativePath: string): Promise<readonly { name: string; type: 'file' | 'directory'; size: number }[]>;
-  readFileContent?(relativePath: string): Promise<string>;
-  reportParticipantDebug?(debug: {
-    surface: 'workspace' | 'canvas';
-    usedSharedTurnState: boolean;
-    attachmentCount: number;
-    fileAttachmentCount: number;
-    imageAttachmentCount: number;
-    queryScopeLevel?: string;
-  }): void;
-  reportRetrievalDebug?(debug: {
-    hasActiveSlashCommand: boolean;
-    isRagReady: boolean;
-    needsRetrieval: boolean;
-    attempted: boolean;
-    returnedSources?: number;
-  }): void;
-  reportRuntimeTrace?(trace: IChatRuntimeTrace): void;
-  reportBootstrapDebug?(debug: IOpenclawBootstrapDebugReport): void;
-}
-
-/** Services injected into the @canvas participant. */
-export interface ICanvasParticipantServices {
-  sendChatRequest(
-    messages: readonly IChatMessage[],
-    options?: IChatRequestOptions,
-    signal?: AbortSignal,
-  ): AsyncIterable<IChatResponseChunk>;
-  getActiveModel(): string | undefined;
-  getCurrentPageId(): string | undefined;
-  getCurrentPageTitle(): string | undefined;
-  getPageStructure(pageId: string): Promise<IPageStructure | null>;
-  getWorkspaceName(): string;
-  getReadOnlyToolDefinitions?(): readonly IToolDefinition[];
-  invokeToolWithRuntimeControl?(
-    name: string,
-    args: Record<string, unknown>,
-    token: ICancellationToken,
-    observer?: IChatRuntimeToolInvocationObserver,
-    sessionId?: string,
-    callOptions?: { readonly resultCharBudget?: number; readonly acceptsImages?: boolean },
-  ): Promise<IToolResult>;
-  readFileContent?(relativePath: string): Promise<string>;
-  reportParticipantDebug?(debug: {
-    surface: 'workspace' | 'canvas';
-    usedSharedTurnState: boolean;
-    attachmentCount: number;
-    fileAttachmentCount: number;
-    imageAttachmentCount: number;
-    queryScopeLevel?: string;
-  }): void;
-  reportRetrievalDebug?(debug: {
-    hasActiveSlashCommand: boolean;
-    isRagReady: boolean;
-    needsRetrieval: boolean;
-    attempted: boolean;
-    returnedSources?: number;
-  }): void;
-  reportRuntimeTrace?(trace: IChatRuntimeTrace): void;
-  reportBootstrapDebug?(debug: IOpenclawBootstrapDebugReport): void;
 }
 
 // ── Participant data types ──

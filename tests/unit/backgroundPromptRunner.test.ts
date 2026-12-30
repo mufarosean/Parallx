@@ -124,12 +124,11 @@ describe('background session permission marking', () => {
     const run = createBackgroundPromptRunner({
       ...deps,
       permissionService,
-      getAutonomyLevel: () => 'allow-safe',
     });
     const res = await run({ text: 'refresh the news widget' });
     expect(res.ok).toBe(true);
     expect(calls).toEqual(['mark:eph-1', 'unmark:eph-1']);
-    expect(permissionService.markHeartbeatSession).toHaveBeenCalledWith('eph-1', 'allow-safe');
+    expect(permissionService.markHeartbeatSession).toHaveBeenCalledWith('eph-1');
   });
 
   it('unmarks even when the turn THROWS (no session leaks into managed state)', async () => {
@@ -140,7 +139,7 @@ describe('background session permission marking', () => {
       markUserTaskSession: vi.fn(),
       unmarkUserTaskSession: vi.fn(),
     };
-    const run = createBackgroundPromptRunner({ ...deps, permissionService, getAutonomyLevel: () => undefined });
+    const run = createBackgroundPromptRunner({ ...deps, permissionService });
     const res = await run({ text: 'x' });
     expect(res.ok).toBe(false);
     expect(permissionService.unmarkHeartbeatSession).toHaveBeenCalledWith('eph-1');
@@ -290,7 +289,7 @@ describe('backgroundPromptRunner and the companion', () => {
     const r = companionDeps();
     const run = createBackgroundPromptRunner({ ...r.deps, permissionService: r.permissionService });
     await run({ text: 'refresh', origin: 'dashboard' });
-    expect(r.permissionService.markHeartbeatSession).toHaveBeenCalledWith('eph-1', undefined);
+    expect(r.permissionService.markHeartbeatSession).toHaveBeenCalledWith('eph-1');
   });
 
   it('a round that stops at its step limit goes on by itself, says so in the run, and ends done', async () => {

@@ -1108,9 +1108,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     getCurrentPageTitle: () => dataService.getCurrentPageTitle(),
     getToolDefinitions: () => dataService.getToolDefinitions(),
     getReadOnlyToolDefinitions: () => dataService.getReadOnlyToolDefinitions(),
-    filterToolsForSession: _permissionService
-      ? (tools, sid) => _permissionService!.filterToolsForSession(tools, sid)
-      : undefined,
     invokeToolWithRuntimeControl: (n, a, t, o, s, c) => invokeRuntimeToolWithSkillSupport(n, a, t, o, s, c),
     maxIterations: unifiedConfigService?.getEffectiveConfig().agent.maxIterations ?? 25,
     networkTimeout: 120_000,
@@ -1360,9 +1357,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     getPageContent: (p) => dataService.getPageContent(p),
     getPageTitle: (p) => dataService.getPageTitle(p),
     getReadOnlyToolDefinitions: () => mergeRuntimeToolDefinitions(dataService.getReadOnlyToolDefinitions(), true),
-    filterToolsForSession: _permissionService
-      ? (tools, sid) => _permissionService!.filterToolsForSession(tools, sid)
-      : undefined,
     invokeToolWithRuntimeControl: (n, a, t, o, s, c) => invokeRuntimeToolWithSkillSupport(n, a, t, o, s, c),
     listFiles: fsAccessor ? (r) => fsAccessor.readdir(r) : undefined,
     readFileContent: fsAccessor ? async (r) => { const res = await fsAccessor.readFileContent(r); return res.content; } : undefined,
@@ -1385,9 +1379,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     getCurrentPageTitle: () => dataService.getCurrentPageTitle(),
     getPageStructure: (p) => dataService.getPageStructure(p),
     getReadOnlyToolDefinitions: () => mergeRuntimeToolDefinitions(dataService.getReadOnlyToolDefinitions(), true),
-    filterToolsForSession: _permissionService
-      ? (tools, sid) => _permissionService!.filterToolsForSession(tools, sid)
-      : undefined,
     invokeToolWithRuntimeControl: (n, a, t, o, s, c) => invokeRuntimeToolWithSkillSupport(n, a, t, o, s, c),
     readFileContent: fsAccessor ? async (r) => { const res = await fsAccessor.readFileContent(r); return res.content; } : undefined,
     reportParticipantDebug: (debug) => dataService.reportParticipantDebug(debug),
@@ -1804,12 +1795,12 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
             // tool step never does. It belongs in an Agent Turn step.
             if (languageModelToolsService?.getTool(toolName)?.needsChatTurn) return { content: TOOL_NEEDS_A_CHAT_TURN, isError: true };
             const sessionId = `${origin}:${Date.now()}`;
-            _permissionService?.markSubagentSession(sessionId);
+            _permissionService?.markHeartbeatSession(sessionId); // a routine's own step: nobody to ask
             try {
               const result = await invokeRuntimeToolWithSkillSupport(toolName, { ...args }, NEVER_CANCELLED, undefined, sessionId);
               return { content: result.content, isError: result.isError };
             } finally {
-              _permissionService?.unmarkSubagentSession(sessionId);
+              _permissionService?.unmarkHeartbeatSession(sessionId);
             }
           },
           notify: (message, wf) => {
@@ -1870,13 +1861,10 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
         getParentSessionId,
         permissionService: _permissionService
           ? {
-              markSubagentSession: (sid, level, parent) => _permissionService!.markSubagentSession(sid, level, parent),
+              markSubagentSession: (sid, parent) => _permissionService!.markSubagentSession(sid, parent),
               unmarkSubagentSession: (sid) => _permissionService!.unmarkSubagentSession(sid),
             }
           : undefined,
-        // Subagents inherit the heartbeat autonomy dial — same
-        // "non-interactive ephemeral run" semantics, same default policy.
-        getAutonomyLevel: () => unifiedConfigService?.getEffectiveConfig().heartbeat.autonomy,
       });
       const subagentAnnouncer = createSubagentAnnouncer({
         surfaceRouter,
@@ -2357,11 +2345,11 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
         outputDedupWindowMs: unifiedConfigService.getEffectiveConfig().heartbeat.outputDedupWindowMs,
         permissionService: _permissionService
           ? {
-              markHeartbeatSession: (sid, level) => { _permissionService!.markHeartbeatSession(sid, level); recordRun(api.services, sid, 'heartbeat'); },
+              markHeartbeatSession: (sid) => { _permissionService!.markHeartbeatSession(sid); recordRun(api.services, sid, 'heartbeat'); },
               unmarkHeartbeatSession: (sid) => { _permissionService!.unmarkHeartbeatSession(sid); endRecordedRun(sid); },
             }
           : undefined,
-        getAutonomyLevel: () => unifiedConfigService.getEffectiveConfig().heartbeat.autonomy,
+        changesThings: (name) => { const t = languageModelToolsService?.getTool(name); return !!t && (t.permissionLevel === 'requires-approval' || t.requiresConfirmation); },
         // The user's ACTUAL canvas pages — real workspace awareness, so the review
         // knows their work and can give substantive help, not just report status.
         getWorkspacePages: async () => {
@@ -3225,13 +3213,12 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     },
     permissionService: _permissionService
       ? {
-          markHeartbeatSession: (sid, level) => _permissionService!.markHeartbeatSession(sid, level as never),
+          markHeartbeatSession: (sid) => _permissionService!.markHeartbeatSession(sid),
           unmarkHeartbeatSession: (sid) => _permissionService!.unmarkHeartbeatSession(sid),
           markUserTaskSession: (sid) => _permissionService!.markUserTaskSession(sid),
           unmarkUserTaskSession: (sid) => _permissionService!.unmarkUserTaskSession(sid),
         }
       : undefined,
-    getAutonomyLevel: () => unifiedConfigService?.getEffectiveConfig().heartbeat.autonomy,
     // A parent session must exist, but the chat VIEW must not be required:
     // "open the chat panel once, then retry" made every background refresh
     // in a fresh window fail consistently. Fallback chain: mounted widget's

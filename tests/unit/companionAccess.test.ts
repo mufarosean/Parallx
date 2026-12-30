@@ -51,36 +51,27 @@ describe('a run of the companion\'s loop', () => {
     expect(permissions.isAutoFor('run-1')).toBe(false);
   });
 
-  it('gives a helper of the run the same access, whatever the old dial says', async () => {
+  it('gives a helper of the run the same access', async () => {
     const { tools, permissions, tool, asked } = rig();
     permissions.markCompanionSession('run-1');
-    permissions.markSubagentSession('child-1', 'manual' as never, 'run-1');
+    permissions.markSubagentSession('child-1', 'run-1');
     expect(permissions.isCompanionRun('child-1')).toBe(true);
-    expect(permissions.isManagedSessionBlocked('child-1')).toBe(false);
     const result = await tools.invokeToolWithRuntimeControl('add_row', {}, token, undefined, 'child-1');
     expect(result).toEqual({ content: 'Added row.' });
     expect(tool.handler).toHaveBeenCalledTimes(1);
     expect(asked).not.toHaveBeenCalled();
   });
-
-  it('still holds a helper of some other background run to the dial', () => {
-    const { permissions } = rig();
-    permissions.markHeartbeatSession('bg-1');
-    permissions.markSubagentSession('child-2', 'manual' as never, 'bg-1');
-    expect(permissions.isCompanionRun('child-2')).toBe(false);
-    expect(permissions.isManagedSessionBlocked('child-2')).toBe(true);
-  });
 });
 
 describe('what a refusal says', () => {
-  it('says nobody was there to ask, for a background run that is not the loop\'s', async () => {
-    const { tools, permissions, tool } = rig();
-    permissions.markHeartbeatSession('bg-1');
-    const result = await tools.invokeToolWithRuntimeControl('add_row', {}, token, undefined, 'bg-1');
-    expect(result.isError).toBe(true);
+  it('says nobody was there to ask, for a helper of a chat that asks', async () => {
+    const shell = { ...gatedTool(), name: 'terminal_run_command' } as IChatTool;
+    const { tools, permissions, asked } = rig(shell);
+    permissions.markSubagentSession('helper-1', 'chat-1');
+    const result = await tools.invokeToolWithRuntimeControl('terminal_run_command', { command: 'npm install left-pad' }, token, undefined, 'helper-1');
     expect(result.content).toContain('nobody to ask');
     expect(result.content).not.toMatch(/rejected by user/i);
-    expect(tool.handler).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it('still says he rejected it when he was asked and said no', async () => {
@@ -136,14 +127,14 @@ describe('the record of a tool call', () => {
 
   it('records a refusal as the result, in its real words', async () => {
     const seen: string[] = [];
-    const { tools, permissions } = rig();
-    permissions.markHeartbeatSession('bg-1');
+    const { tools, permissions } = rig({ ...gatedTool(), name: 'terminal_run_command' } as IChatTool);
+    permissions.markSubagentSession('helper-1', 'chat-1');
     tools.setInvocationTap({
       isBound: () => true,
       toolWillRun: async () => undefined,
       toolDidRun: async (_id, _name, result) => { seen.push(result.content); },
     });
-    await tools.invokeToolWithRuntimeControl('add_row', {}, token, undefined, 'bg-1');
+    await tools.invokeToolWithRuntimeControl('terminal_run_command', { command: 'npm install left-pad' }, token, undefined, 'helper-1');
     expect(seen).toHaveLength(1);
     expect(seen[0]).toContain('nobody to ask');
   });

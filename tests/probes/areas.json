@@ -5,6 +5,7 @@
     "budget": { "paths": ["ext/budget/"], "probes": ["^budget-", "^getting-around-budget-"] },
     "chat": { "paths": ["src/built-in/chat/", "src/openclaw/", "src/aiSettings/", "src/built-in/ai-settings/"], "probes": ["^chat-", "^answer-forms-"] },
     "mini-apps": { "paths": ["src/built-in/chat/rendering/miniApp"], "probes": ["^mini-app-"] },
+    "background-runs": { "paths": ["src/services/permissionService.ts", "src/services/policyDecisionPoint.ts", "src/openclaw/openclawHeartbeatExecutor.ts", "src/openclaw/openclawCronExecutor.ts", "src/openclaw/openclawSubagentExecutor.ts"], "probes": ["^heartbeat-"] },
     "companion": { "paths": ["src/services/companion/", "src/built-in/agents/"], "probes": ["^companion-", "^bell-companion-"] },
     "creations": { "paths": ["ext/creations-ai/"], "probes": ["^creations-", "^getting-around-creations-"] },
     "flashcards": { "paths": ["ext/flashcards/"], "probes": ["^flashcards-", "^getting-around-flashcards-"] },

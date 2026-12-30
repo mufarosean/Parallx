@@ -42,6 +42,10 @@ export function isActionableHeartbeat(
     entry.origin === 'heartbeat'
     && entry.content.trim().length > 0
     && entry.metadata?.error !== true
+    // From before background runs had full access: a tool it was not let use, not a finding.
+    && entry.metadata?.kind !== 'queued-approval'
+    && entry.metadata?.kind !== 'autonomy-blocked'
+    && entry.metadata?.acted !== true // it did the job: a report, kept in History
     && !handled.has(entry.id)
   );
 }

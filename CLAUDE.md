@@ -171,6 +171,14 @@ for pages and PDFs gets exactly that. So:
   screen-reader names, contrast, dialogs, touch) and
   `tests/probes/touch-drag-probe.mjs`: both must report 0.
   `docs/ACCESSIBILITY.md` has the rules and the record.
+- The heartbeat and routines never ask (his rule, said again 2026-12-30: "In
+  heartbeat or routines, the AI has 100% autonomy"). Every run nobody is
+  watching, and every helper it starts, has full access in every permission
+  mode; only a tool he set to never run and the blocked commands hold.
+  `PermissionService.hasFullAccess` is the one place that says so: no other
+  gate, setting or queue for them. `backgroundRunsNeverAsk.test.ts` holds
+  every kind of run to it; a new kind is added there. "Needs you" shows only
+  what truly needs him: never a finished job, never a held-back tool.
 - One route to the model. Inside one extension (or the core), every AI call
   goes through one function: Creations through `ext/creations-ai/model-route.js`,
   the core through the language-models service. A part of a tool never keeps

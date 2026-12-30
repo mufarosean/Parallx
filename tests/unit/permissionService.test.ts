@@ -49,8 +49,8 @@ describe('M90 user-task consent', () => {
     // A subagent runs on its parent's consent: an autonomous parent's spawn
     // is autonomous at the gate; a user-task parent's is user-task; an
     // orphan (no parent known) stays interactive.
-    svc.markSubagentSession('sub-h', undefined, 'h1');
-    svc.markSubagentSession('sub-u', undefined, 'u1');
+    svc.markSubagentSession('sub-h', 'h1');
+    svc.markSubagentSession('sub-u', 'u1');
     svc.markSubagentSession('sub-orphan');
     expect(svc.getSessionInitiator('sub-h')).toBe('autonomous');
     expect(svc.getSessionInitiator('sub-u')).toBe('user-task');
@@ -67,17 +67,6 @@ describe('M90 user-task consent', () => {
     const ok = await svc.confirmToolInvocation('canvas_edit_page', 'Edit', {}, 'requires-approval', 'u1');
     expect(ok).toBe(true);
     expect(handlerCalled).toBe(false); // gesture = consent, no prompt
-  });
-
-  it('a user-task session DEFERS the destruction belt (headless cannot prompt)', async () => {
-    const logged: string[] = [];
-    const svc = new PermissionService();
-    svc.setAutonomyLogAppender({ append: (e) => { logged.push(String(e.metadata?.tool)); return e; } });
-    svc.markUserTaskSession('u1');
-    svc.setConfirmationHandler(async () => 'always-allow');
-    const ok = await svc.confirmToolInvocation('terminal_run_command', 'Shell', { command: 'ls' }, 'requires-approval', 'u1');
-    expect(ok).toBe(false);              // deferred, not run
-    expect(logged).toContain('terminal_run_command');
   });
 
   it('a user-task session still respects never-allowed bans', async () => {
@@ -113,18 +102,17 @@ describe('the permission mode: Ask, Auto, Careful', () => {
     expect(svc.isCarefulMode()).toBe(false);
   });
 
-  it('Auto covers the turns the user started, never an autonomous one or its subagent', () => {
+  it('a chat runs without asking on Auto only; a background run and its helper always do', () => {
     const svc = new PermissionService();
     svc.markUserTaskSession('u1');
     svc.markHeartbeatSession('h1');
-    svc.markSubagentSession('sub-h', undefined, 'h1');
+    svc.markSubagentSession('sub-h', 'h1');
     expect(svc.isAutoFor('chat-1')).toBe(false);
+    for (const id of ['u1', 'h1', 'sub-h']) expect(svc.isAutoFor(id)).toBe(true);
     svc.setPermissionMode('auto');
     expect(svc.isAutoFor('chat-1')).toBe(true);
     expect(svc.isAutoFor(undefined)).toBe(true);
     expect(svc.isAutoFor('u1')).toBe(true);
-    expect(svc.isAutoFor('h1')).toBe(false);
-    expect(svc.isAutoFor('sub-h')).toBe(false);
   });
 
   it('a stored value reads back as a mode; anything else is Ask', () => {
