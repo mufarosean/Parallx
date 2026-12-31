@@ -143,7 +143,7 @@ export async function deactivate() {
   stBarReset();
   stWorkReset();
   stUnitsReset();
-  _stSubjectSheet = null;
+  stSetupClose();
   _stSubjectOpener = null;
   _dbBridge = null;
   _api = null;
@@ -311,9 +311,9 @@ export const __testables = {
   stWeekLine, stWeekLineWords, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeeks, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
-  stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanMaterial, stNewPlanMake, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
+  stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)
   ST_VIEWS, stSay, stPageParts, stViewNav, stStudyHead, stPageEmpty, stHomeNoneWords, stNewPlanPreview, stNewPlanOrdered, stNewPlanFormOf, stPlanWeekRows, stPlanWeekFill, stPlanSpareWords, stPlanSetting, stPlanUndo, stPlanRemoveBreak, stPlanBreakPreview, stHomeMoveTask, registerCompanion,
   stRecDayOffToggle, stRecPlanCreate, stRecBreakAdd, stRecBreakRemove, stRecBreakKeep, stRecBreakRestore, stRecPlanSet, stPlanSettingsProblem, stProgressReady, stRecPinPaper, stRecReplanPreview, stRecReplanApply, stRecUndoOf, stRecReplanUndo,

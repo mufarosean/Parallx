@@ -598,6 +598,6 @@ function injectStyles() {
 @media (forced-colors: active) {
   .st-home__week--now { background: Highlight; }
 }
-` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN;
+` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP;
   document.head.appendChild(style);
 }

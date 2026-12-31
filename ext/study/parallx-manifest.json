@@ -47,9 +47,6 @@
       { "id": "study.paper.open", "title": "Open a Paper's Guide, Source, Notes or Work", "category": "Study" },
       { "id": "study.record.importAgain", "title": "Read the Plans and Papers Again", "category": "Study" },
       { "id": "study.subject.fileAction", "title": "Bring a Subject's File into a Tool…", "category": "Study" },
-      { "id": "study.subject.readSyllabusAgain", "title": "Read the Syllabus Again", "category": "Study" },
-      { "id": "study.subject.removeFolder", "title": "Remove a Materials Folder from New Subject", "category": "Study" },
-      { "id": "study.subject.placeFile", "title": "Place a File in New Subject…", "category": "Study" },
       { "id": "study.studyDocument", "title": "Study This Document…", "category": "Study" },
       { "id": "study.quizSelection", "title": "Quiz This Selection", "category": "Study" },
       { "id": "study.studyTogether", "title": "Study Materials Together…", "category": "Study" },
@@ -118,8 +115,6 @@
         { "command": "study.home.taskMenu", "when": "false" },
         { "command": "study.paper.open", "when": "false" },
         { "command": "study.home.start", "when": "false" },
-        { "command": "study.subject.placeFile", "when": "false" },
-        { "command": "study.subject.removeFolder", "when": "false" },
         { "command": "study.subject.readSyllabusAgain", "when": "false" }
       ],
       "editor/title": [

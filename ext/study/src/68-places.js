@@ -274,7 +274,7 @@ function registerPlaces(context) {
 /** The drawing of a route's view (the pane's render), or null for none. */
 function stViewRenderer(view) {
   const views = {
-    home: renderHome, papers: renderPapers, setup: renderSetup, newSubject: renderNewSubject,
+    home: renderHome, papers: renderPapers, setup: renderSetup,
     plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
     review: renderReview, learn: renderLearn, weak: renderWeakSpots, marked: renderMarked,
     questions: renderQuestions, progress: renderProgress,

@@ -2090,6 +2090,78 @@ function stBankConceptTitle(q) {
   return cut || 'Question';
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 11b: WHAT A FOLDER HOLDS — the papers its files name, without a
+// syllabus, and which folder to begin with (pure)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Words of a file's name that say what it is, not which paper it is of. */
+const ST_SETUP_NOISE = new Set(['the', 'of', 'on', 'for', 'and', 'et', 'al', 'pdf', 'guide', 'study', 'summary', 'outline', 'notes', 'manual', 'recipe', 'recipes', 'source', 'paper', 'reading', 'text', 'rf', 'rising', 'fellow', 'cas', 'exam', 'final', 'copy', 'ch', 'chapter', 'section', 'part', 'v1', 'v2']);
+
+/** The paper a file's name names, as a paper is written: "Mack 1994 study guide.pdf" is "Mack (1994)", "teng_perkins_1996" is "Teng and Perkins (1996)"; '' when it has no name with a year. */
+function stSetupPaperOf(fileName) {
+  const words = stUnitStem(fileName).split(/[^\p{L}\p{N}'’&]+/u).filter(Boolean);
+  const at = words.findIndex((w) => /^(?:19|20)\d\d[a-z]?$/i.test(w));
+  if (at < 0) return '';
+  const etAl = words.slice(0, at).some((w, i, all) => /^al$/i.test(w) && /^et$/i.test(all[i - 1] || ''));
+  const names = words.slice(0, at).filter((w) => /\p{L}/u.test(w) && !ST_SETUP_NOISE.has(w.toLowerCase()) && !/^\d+$/.test(w));
+  // Names written before the year: three at most, the nearest to it.
+  const near = names.slice(-3).map((w) => (w === w.toLowerCase() || w === w.toUpperCase() ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w)).filter((w) => w !== '&');
+  if (!near.length) return '';
+  return `${near.length === 1 ? near[0] : `${near.slice(0, -1).join(', ')} and ${near[near.length - 1]}`}${etAl ? ' et al.' : ''} (${words[at]})`;
+}
+
+/** The names in the name of a guide that says no year: "Clark Summary.pdf" is "Clark"; '' when nothing is left. */
+function stSetupNamesOf(fileName) {
+  const words = stUnitStem(fileName).split(/[^\p{L}'’]+/u).filter((w) => w.length > 1 && !ST_SETUP_NOISE.has(w.toLowerCase()));
+  return words.length && words.length <= 3 ? words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : '';
+}
+
+/** What to call a subject by its folder's path: the part that names an exam, else the last. */
+function stSetupNameOf(folder) {
+  const parts = String(folder || '').split('/').filter(Boolean);
+  return parts.find((p) => /exam|\d/i.test(p)) || parts[parts.length - 1] || '';
+}
+
+/**
+ * The papers a folder's files name, in the order he had them before (`known`:
+ * [{ name, section }], another subject's or this one's), then in the files'
+ * order: [{ name, section }]. Files of the whole exam name none; two ways of
+ * writing one paper are one.
+ */
+function stSetupPapers(files, known = []) {
+  const out = []; const have = new Set();
+  const names = (files || []).filter((f) => ['pdf', 'md', 'markdown', 'docx', 'txt'].includes(stMaterialExt(f.name)) && !stMaterialWholeKind(f.name)).map((f) => f.name);
+  for (const p of known) {
+    const key = stProgressFold(p.name);
+    if (!have.has(key) && names.some((n) => stMaterialPaperOf(n, [p]))) { have.add(key); out.push({ name: p.name, section: p.section || '' }); }
+  }
+  // The files that say a year first; then a guide with none ("Clark Summary.pdf") is a paper unless one of its name is there.
+  for (const n of [...names.filter(stSetupPaperOf), ...names.filter((x) => !stSetupPaperOf(x) && stMaterialPaperKind(x) === 'guide')]) {
+    if (stMaterialPaperOf(n, out)) continue;
+    const name = stSetupPaperOf(n) || stSetupNamesOf(n);
+    const key = stProgressFold(name);
+    if (name && !have.has(key)) { have.add(key); out.push({ name, section: '' }); }
+  }
+  return out;
+}
+
+/** The folder of a subject's materials among all files of the workspace ([{ name, rel }]): the deepest one that holds nearly every file that names a paper or is of a whole exam; '' when fewer than three do. */
+function stSetupFolderOf(files) {
+  const mine = (files || []).filter((f) => f.rel.includes('/') && (stMaterialWholeKind(f.name) || stSetupPaperOf(f.name) || stMaterialPaperKind(f.name) === 'guide'));
+  if (mine.length < 3) return '';
+  const count = new Map();
+  for (const f of mine) { const parts = f.rel.split('/').slice(0, -1); for (let i = 1; i <= parts.length; i++) { const d = parts.slice(0, i).join('/'); count.set(d, (count.get(d) || 0) + 1); } }
+  return [...count].filter(([, n]) => n >= mine.length * 0.8).sort((a, b) => b[0].split('/').length - a[0].split('/').length || b[1] - a[1])[0]?.[0] || '';
+}
+
+/** Which of his databases holds his questions ([{ id, title, mapping }]): the one with an answer column, by its name when several have one; '' when that does not settle it. */
+function stSetupQuestionsOf(databases) {
+  const able = (databases || []).filter((d) => d.mapping && d.mapping.answer);
+  const named = able.filter((d) => /question|concept|quiz/i.test(d.title || ''));
+  return named.length === 1 ? named[0].id : !named.length && able.length === 1 ? able[0].id : '';
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 11: A SYLLABUS AND ITS MATERIALS — the pure part
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -10567,6 +10639,145 @@ async function stNoticeEditedNotes(scope) {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 24c: A WORKBOOK OF PROBLEMS — read into the bank
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// The tool that shows sheets reads the file (api.sheets.readFile); each of
+// its sheets is a problem here, on the paper its group names. A problem is
+// known again by the file's name and the sheet's: read a second time, a sheet
+// that changed takes the place of the old one and everything he did on the
+// problem stays. The file itself is only read.
+
+const ST_WORKBOOK_EXTS = ['.xlsx', '.xlsm', '.xls'];
+/** Problems written at a time: a sheet is large. */
+const ST_WORKBOOK_PAGE = 20;
+
+const stWorkbookKey = (file, sheet) => `${stFileNameOf(stFsPathOf(String(file || ''))).toLowerCase()}|${sheet}`;
+
+/** The papers of a subject each group of a file belongs to: Map(group -> paper id). A group tied by hand to a paper decides. */
+async function stWorkbookPapers(subjectId, sheets) {
+  const groups = [...new Map(sheets.filter((s) => s.group).map((s) => [s.group, { group: s.group, label: s.groupLabel || s.group }])).values()];
+  const papers = await stRecPapers(Number(subjectId) || 0);
+  const out = new Map();
+  const { matched } = stProgressMatch(papers.map((p) => ({ name: p.name, also: p.alsoCalled })), groups);
+  matched.forEach((list, i) => { for (const g of list) out.set(g.group, papers[i].id); });
+  for (const t of await stRecTies()) if (papers.some((p) => p.id === Number(t.paperId)) && groups.some((g) => g.group === t.groupKey)) out.set(t.groupKey, Number(t.paperId));
+  return out;
+}
+
+/** A sheet of a file as stAddProblems takes a problem. A solution of its own workbook leaves the sheet as the givens. */
+function stWorkbookProblem(path, s, paperId) {
+  const apart = !!s.solutionWorkbook;
+  return {
+    title: s.title || s.name, question: s.question, workbook: apart ? '' : s.workbook, givens: apart ? s.workbook : '', solution: s.solutionWorkbook || '',
+    solutionCol: s.solution ? s.solution.column : -1, solutionRow: s.solution ? s.solution.row : -1, kind: s.kind, source: s.source, sourceLabel: s.sourceLabel, quadrant: s.quadrant,
+    points: s.points, recipe: s.recipe, recipeGroup: s.recipeGroup, group: s.group, groupLabel: s.groupLabel, sheetName: s.name, tags: s.tags, paperId, sourceUri: path,
+    // An essay and a practice exam's questions earn nothing by themselves.
+    earns: s.kind !== 'essay' && s.source !== 'exam',
+  };
+}
+
+/** The statements that bring a problem already here up to its sheet in the file; none when nothing changed. */
+function stWorkbookUpdateOps(have, s, paperId, now) {
+  const p = stWorkbookProblem('', s, 0);
+  const ops = [];
+  if (have.workbook !== p.workbook || have.givens !== p.givens || have.solution !== p.solution) {
+    ops.push({ sql: 'UPDATE st_sheets SET question = ?, workbook = ?, givens = ?, solution = ?, solution_col = ?, solution_row = ?, sheet_at = ? WHERE question_id = ?', params: [p.question || '', p.workbook, p.givens, p.solution, p.solutionCol, p.solutionRow, now, have.id] });
+  }
+  if (p.points != null && have.points == null) ops.push({ sql: 'UPDATE st_sheets SET points = ? WHERE question_id = ?', params: [p.points, have.id] });
+  if (p.recipe && !have.recipe) ops.push({ sql: 'UPDATE st_sheets SET recipe = ?, recipe_grp = ? WHERE question_id = ?', params: [p.recipe, p.recipeGroup || '', have.id] });
+  if (paperId && !Number(have.paper_id)) ops.push({ sql: 'UPDATE st_questions SET paper_id = ? WHERE id = ?', params: [paperId, have.id] });
+  return ops;
+}
+
+/**
+ * Read a workbook's problems into a subject: { added, updated, byPaper
+ * (Map: paper id -> how many of the file's problems are on it), unplaced (how
+ * many are on no paper and of no practice exam) }. A rating the file carries
+ * counts for a problem he has not rated; the days of progress it recorded are
+ * kept. Throws in words when the file cannot be read.
+ */
+async function stImportWorkbook(path, { subjectId = 0, onProgress } = {}) {
+  if (!_api.sheets || !_api.sheets.available) throw new Error('A workbook needs a tool that shows sheets, and none is on.');
+  const file = await _api.sheets.readFile(stFsPathOf(path), onProgress);
+  const sheets = (file && file.sheets) || [];
+  if (!sheets.length) throw new Error('No problems were found in that workbook.');
+  const papers = await stWorkbookPapers(subjectId, sheets);
+  const here = new Map();
+  for (const r of await db.all('SELECT q.id, q.paper_id, q.source_uri, s.sheet_name, s.points, s.recipe FROM st_questions q JOIN st_sheets s ON s.question_id = q.id')) here.set(stWorkbookKey(r.source_uri, r.sheet_name), r);
+  const rated = new Set((await db.all('SELECT DISTINCT question_id FROM st_sheet_work WHERE completed = 1')).map((r) => r.question_id));
+  const byPaper = new Map();
+  let added = 0; let updated = 0; let unplaced = 0;
+  const count = (paperId, s) => { if (paperId) byPaper.set(paperId, (byPaper.get(paperId) || 0) + 1); else if (s.source !== 'exam') unplaced += 1; };
+  for (let at = 0; at < sheets.length; at += ST_WORKBOOK_PAGE) {
+    const now = stNow();
+    const ops = [];
+    for (const s of sheets.slice(at, at + ST_WORKBOOK_PAGE)) {
+      const known = here.get(stWorkbookKey(path, s.name));
+      const paperId = papers.get(s.group) || 0;
+      if (known) {
+        const full = { ...known, ...(await db.get('SELECT workbook, givens, solution FROM st_sheets WHERE question_id = ?', [known.id])) };
+        const changes = stWorkbookUpdateOps(full, s, paperId, now);
+        if (changes.length) { updated += 1; ops.push(...changes); }
+        if (s.rating && !rated.has(known.id)) ops.push(stWorkbookRating('?', [known.id], s.rating, now));
+        count(Number(known.paper_id) || paperId, s);
+      } else {
+        added += 1;
+        ops.push(...stProblemInsertOps(stWorkbookProblem(path, s, paperId), now));
+        if (s.rating) ops.push(stWorkbookRating('(SELECT MAX(question_id) FROM st_sheets)', [], s.rating, now));
+        count(paperId, s);
+      }
+    }
+    if (ops.length) await db.runAll(ops);
+  }
+  const days = (file.history || []).map((d) => ({ sql: "INSERT OR IGNORE INTO st_progress_days (day, attempted, score, source) VALUES (?, ?, ?, 'workbook')", params: [d.day, d.attempted, d.score] }));
+  if (days.length) await db.runAll(days);
+  _emitDataChanged();
+  return { added, updated, byPaper, unplaced };
+}
+
+/** The statement that keeps a rating the file came with, on the problem `which` names. */
+function stWorkbookRating(which, params, rating, now) {
+  return { sql: `INSERT INTO st_sheet_work (question_id, started_at, updated_at, rating, completed, imported) VALUES (${which}, ?, ?, ?, 1, 1)`, params: [...params, now, now, rating] };
+}
+
+/** Import Workbook…: a file of the workspace picked, read into the subject, and what came in said. */
+async function stCmdImportWorkbook(arg) {
+  const a = arg && typeof arg === 'object' ? arg : {};
+  const subject = await stPickSubject(a.subjectId || null, 'Import into which subject?');
+  if (!subject) return null;
+  const path = a.path || await stPickWorkspaceFile(ST_WORKBOOK_EXTS, 'Import problems from which workbook?');
+  if (!path) return null;
+  try {
+    const r = await stImportWorkbook(path, { subjectId: subject.id });
+    const n = (k, word) => `${k} ${word}`;
+    void _api.window.showInformationMessage([`${stFileNameOf(path)}:`, [n(r.added, 'new'), r.updated ? n(r.updated, 'changed') : '', r.unplaced ? n(r.unplaced, 'on no paper') : ''].filter(Boolean).join(', ') + '.'].join(' '));
+    return r;
+  } catch (err) {
+    await _api.window.showInformationMessage(stErrText(err));
+    return null;
+  }
+}
+
+/** Put a bank's questions on the papers their file names. Returns how many were put. */
+async function stPlaceBankQuestions(bankId, subjectId) {
+  const rows = (await db.all('SELECT id, provider_ref, paper_id FROM st_questions WHERE bank_id = ? AND paper_id = 0', [Number(bankId) || 0]))
+    .map((r) => ({ id: r.id, label: String(stQuestionMeta({ providerRef: r.provider_ref }).paper || '') })).filter((r) => r.label);
+  const papers = await stRecPapers(Number(subjectId) || 0);
+  const { matched } = stProgressMatch(papers.map((p) => ({ name: p.name, also: p.alsoCalled })), rows);
+  let n = 0;
+  for (let i = 0; i < papers.length; i++) if (matched[i].length) { await stBankSetPaper(matched[i].map((r) => r.id), papers[i].id); n += matched[i].length; }
+  return n;
+}
+
+/** Import Questions… into a subject: the file's questions, on the papers it names. */
+async function stCmdImportQuestionsInto(subjectId) {
+  const r = await stCmdImportQuestions();
+  if (r && r.bank) await stPlaceBankQuestions(r.bank.id, subjectId);
+  return r;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 25: WHAT HE KEEPS — marks, drafts, his own verdict, the Marked set
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -15653,7 +15864,7 @@ function injectStyles() {
 @media (forced-colors: active) {
   .st-home__week--now { background: Highlight; }
 }
-` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN;
+` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP;
   document.head.appendChild(style);
 }
 
@@ -15771,6 +15982,30 @@ const ST_CSS_CAMPAIGN = `
 .st-camp__cell > .ui-dropdown, .st-camp__cell > .px-input, .st-camp__cell > .ui-input { flex: 1; min-width: 0; }
 .st-camp__cover { font-size: var(--px-text-sm); color: var(--px-text-muted); }
 @container (max-width: 420px) { .st-camp__row { grid-template-columns: 1fr; gap: var(--px-space-1); } }
+`;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 45: STYLES — setting up a subject
+// ═══════════════════════════════════════════════════════════════════════════
+
+const ST_CSS_SETUP = `
+.st-setup__table { margin-top: var(--px-space-4); container-type: inline-size; }
+.st-setup__row { display: grid; grid-template-columns: minmax(0, 2.4fr) repeat(5, minmax(0, 1fr)); align-items: center; gap: var(--px-space-3); min-height: var(--px-control-h); border-top: 1px solid var(--px-divider); }
+.st-setup__head { border-top: 0; color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.st-setup__name { display: flex; align-items: center; gap: var(--px-space-2); min-width: 0; cursor: grab; }
+.st-setup__head .st-setup__cell:first-child, .st-setup__whole .st-setup__cell:first-child { padding-left: calc(9px + var(--px-space-2)); }
+.st-setup__pname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-setup__cell { display: inline-flex; align-items: center; }
+.st-setup__yes { display: inline-flex; color: var(--px-success); }
+.st-setup__no { color: var(--px-text-muted); }
+.st-setup__whole .st-setup__wide { grid-column: span 5; }
+.st-setup__offs:empty { display: none; }
+.st-setup__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-2); flex: 1; }
+.st-setup__doing { font-size: var(--px-text-sm); color: var(--px-text-muted); margin-top: var(--px-space-3); }
+.st-setup__doing:empty { display: none; }
+.st-setup__file { display: flex; align-items: center; gap: var(--px-space-3); margin-top: var(--px-space-3); }
+.st-setup__fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 480px) { .st-setup__row { gap: var(--px-space-1); font-size: var(--px-text-sm); } }
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -17074,7 +17309,6 @@ function stRouteInstanceId(route) {
   if (!route) return 'setup';
   if (route.view === 'setup') return 'setup';
   if (route.view === 'home') return 'home';
-  if (route.view === 'newSubject') return 'new-subject';
   if (route.view === 'papers') return `papers-${Number(route.subjectId) || 0}-${Number(route.paperId) || 0}`;
   if (route.view === 'weak' || route.view === 'marked') return route.view;
   if (route.view === 'questions' || route.view === 'progress') return `${route.view}-${Number(route.subjectId) || 0}`;
@@ -17093,7 +17327,6 @@ function stRouteFromInstanceId(instanceId) {
   m = /^learn-(\d+)-(\d+)$/.exec(id);
   if (m) return { view: 'learn', materialId: Number(m[1]), sectionId: Number(m[2]) };
   if (id === 'home') return { view: 'home' };
-  if (id === 'new-subject') return { view: 'newSubject' };
   m = /^(questions|progress)-(\d+)$/.exec(id);
   if (m) return { view: m[1], ...(Number(m[2]) ? { subjectId: Number(m[2]) } : {}) };
   m = /^papers-(\d+)-(\d+)$/.exec(id);
@@ -17110,7 +17343,6 @@ async function stRouteTitle(route) {
   try {
     if (route.view === 'home') return 'Study';
     if (route.view === 'setup') return 'New Session';
-    if (route.view === 'newSubject') return 'New Subject';
     if (route.view === 'papers') return 'Papers';
     if (route.view === 'questions') return 'Questions';
     if (route.view === 'progress') return 'Progress';
@@ -20609,18 +20841,11 @@ function stTaskRows(ctx, o) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 62n: NEW SUBJECT — the sheet that makes a subject on Study's record,
-// and a subject's actions
+// SECTION 62n: A SUBJECT'S COMMANDS — New Subject…, its actions, its removal
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// One sheet, the setup sheet's frame: Name (the only thing it needs), the
-// syllabus (read by the model into its readings, by section) and the
-// materials folders (each file placed against a reading, his own placings on
-// top). Create writes the subject, its papers in order with their sections
-// and their files to Study's record (stCreateSubjectRecord, 27-subject-record.js)
-// and opens Papers on it: no canvas page and no database is made. His notes
-// are a page he makes or attaches from Papers; a canvas table of the papers
-// is Export to a Database…, when he asks.
+// The form itself is 62-setup.js; here are the commands on a subject, and where
+// the focus goes back to when a session's sheet closes.
 //
 // The old subject page, its unit tabs and its Progress went with the canvas
 // databases they read: study.openSubject, study.openProgress and
@@ -20695,8 +20920,6 @@ async function stCmdOpenOldView(subject, unit) {
   return stOpenPapers({ subjectId: s.id, ...(paper ? { paperId: paper.id } : {}) });
 }
 
-/** The New Subject sheet on screen: its form, and what its Create does. */
-let _stSubjectSheet = null;
 /** What had the focus when a sheet was asked for (New Subject…, a subject's or a unit's row, any Study… button). */
 let _stSubjectOpener = null;
 /** Counts sheets asked for: a focus return still trying for a closed sheet stops when another is asked for. */
@@ -20740,18 +20963,10 @@ function stRefocusSubjectOpener() {
   setTimeout(attempt, 60);
 }
 
-/**
- * New Subject…: the sheet. Given what the sheet would ask ({ name, folder }:
- * the chat, a script, or the sheet's own Create handing over its form), the
- * subject is made without it, on the record.
- */
+/** New Subject…: the form (62-setup.js); 'confirm' is its own Create. Given what it would ask ({ name, folder, questions }: the chat, a script), the subject is made without it. */
 async function stCmdNewSubject(arg) {
-  if (!arg || typeof arg !== 'object') {
-    // Where he was (the button that opened it): the focus goes back there when the sheet closes with nothing made.
-    stNoteSheetOpener();
-    return stOpenPane({ view: 'newSubject' });
-  }
-  if (_stSubjectSheet && arg === _stSubjectSheet.form) return _stSubjectSheet.create();
+  if (arg === 'confirm') return stSetupCreate();
+  if (!arg || typeof arg !== 'object' || arg.ask) return stSetupAsk(arg && typeof arg === 'object' ? arg : {});
   return stCreateSubjectRecord({ name: arg.name, folder: arg.folder, questionsDb: arg.questions || '', mapping: arg.mapping || null });
 }
 
@@ -20759,9 +20974,6 @@ function registerSubjectCommands(context) {
   const cmds = [
     ['study.newSubject', (arg) => stCmdNewSubject(arg)],
     ['study.subject.fileAction', (providerId, file) => (typeof providerId === 'string' && file && typeof file === 'object' ? stRunWholeFileAction(providerId, file) : undefined)],
-    ['study.subject.readSyllabusAgain', () => (_stSubjectSheet ? _stSubjectSheet.readAgain() : undefined)],
-    ['study.subject.removeFolder', (f) => (_stSubjectSheet && typeof f === 'string' ? _stSubjectSheet.removeFolder(f) : undefined)],
-    ['study.subject.placeFile', (rel) => (_stSubjectSheet && typeof rel === 'string' ? _stSubjectSheet.placeFile(rel) : undefined)],
     ['study.studySubject', (subject, unit, result) => stCmdStudySubject(subject, unit, result)],
     ['study.subjectActions', (subject) => stCmdSubjectActions(subject)],
     // The subject's page and a unit's tab are gone: what still calls them lands on Papers.
@@ -20773,354 +20985,6 @@ function registerSubjectCommands(context) {
     ['study.newPlan', (arg) => stCmdNewPlan(arg)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
-}
-
-/** The command that closes the tab in front: the sheet's Cancel. */
-const ST_CLOSE_TAB = 'workbench.action.closeActiveEditor';
-
-/** The folders of the workspace, three levels down, as paths from its root (a few hundred at most), in name order. */
-async function stWorkspaceFolders() {
-  const folders = (_api.workspace && _api.workspace.workspaceFolders) || [];
-  const fs = _api.workspace && _api.workspace.fs;
-  if (!folders.length || !fs || typeof fs.readdir !== 'function') return [];
-  const found = [];
-  let level = [{ uri: String(folders[0].uri).replace(/\/$/, ''), rel: '' }];
-  for (let depth = 0; depth < 3 && level.length && found.length < 300; depth++) {
-    const next = [];
-    const listings = await Promise.all(level.map((d) => fs.readdir(d.uri).catch(() => [])));
-    listings.forEach((entries, i) => {
-      for (const ent of entries || []) {
-        const name = String((ent && ent.name) || '');
-        if (!ent || ent.type !== ST_FS_DIRECTORY || !name || name.startsWith('.') || name === 'node_modules') continue;
-        const rel = level[i].rel ? `${level[i].rel}/${name}` : name;
-        found.push(rel);
-        next.push({ uri: `${level[i].uri}/${name}`, rel });
-      }
-    });
-    level = next;
-  }
-  return found.slice(0, 300).sort((x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }));
-}
-
-async function renderNewSubject(host, route, ctx) {
-  const workspaceFolders = await stWorkspaceFolders();
-  const documents = await stWorkspaceDocuments();
-  const door = stSubjectDoor();
-  const databases = door ? ((await Promise.resolve(door.list()).catch(() => [])) || []).filter((d) => d && d.id && !d.trashed) : [];
-  if (ctx.disposed()) return;
-  // The form: what Create hands to the command (stCmdNewSubject).
-  const st = { name: '', folders: [], questions: '', mapping: null, busy: false, syllabusPath: '', syllabus: null, reading: false, readError: '', placed: null, moves: [], placing: false, placeSeq: 0, nameRead: '' };
-  const sheetActions = { form: st, create: () => create(), readAgain: () => readSyllabus(st.syllabusPath),
-    removeFolder: async (f) => {
-      const i = st.folders.indexOf(f);
-      st.folders = st.folders.filter((x) => x !== f);
-      tell(`${f} removed.`);
-      await place();
-      // The focus goes to the chip that took its place, else to the folder list.
-      const next = chips.querySelectorAll('button')[Math.min(Math.max(i, 0), st.folders.length - 1)];
-      (next || folderButton()).focus();
-    },
-    placeFile: (rel) => { const all = st.placed ? stMaterialsAll(st.placed) : []; const f = all.find((x) => x.rel === rel); const btn = chips.ownerDocument.querySelector(`[data-st-place="${CSS.escape(rel)}"]`); if (f && btn) placeMenu(btn, f); } };
-  _stSubjectSheet = sheetActions;
-  ctx.add({ dispose: () => { if (_stSubjectSheet === sheetActions) _stSubjectSheet = null; if (st.made) _stSubjectOpener = null; } });
-
-  const { sheet, bd } = stSheetFrame(host, ctx, 'Its papers, in the syllabus\'s order, with their files. Kept in Study; no page is made.', { title: 'New Subject' });
-  bd.classList.add('st-subj');
-  let seq = 0;
-  const field = (label, { hint = '' } = {}) => {
-    const row = _api.ui.createBlock(bd, 'div', { className: 'st-subj__row' });
-    const lab = _api.ui.createBlock(row, 'span', { className: 'st-row__lab', text: label });
-    lab.id = `st-subj-lab-${++seq}`;
-    const cell = _api.ui.createBlock(row, 'div', { className: 'st-subj__cell' });
-    if (hint) _api.ui.createBlock(row, 'div', { className: 'st-subj__hint', text: hint });
-    return cell;
-  };
-
-  // Name.
-  const name = _api.ui.createInput(field('Name'), { id: 'study.subject.name', label: 'Name', placeholder: 'For example, Exam 7' });
-  ctx.add(name);
-  const nameInput = name.element.querySelector('input');
-
-  // The syllabus: a file of the workspace, read by the model into the readings it lists, by section.
-  // The list offers the files named like a syllabus; any other document is one Choose Another File… away.
-  const ST_OTHER = '\u0000other';
-  const sylCell = field('Syllabus', { hint: 'Optional. The exam\'s own syllabus, a PDF or a notes file: Study reads the readings it lists.' });
-  const sylOffered = documents.filter((f) => /syllabus|outline|curriculum|readings/i.test(f.split('/').pop()));
-  let syllabusSel = null;
-  const makeSyllabusSel = (value) => {
-    if (syllabusSel) syllabusSel.dispose();
-    const items = [{ value: '', label: 'None' }, ...sylOffered.map((f) => ({ value: f, label: f })), { value: ST_OTHER, label: 'Choose Another File…' }];
-    syllabusSel = _api.ui.createSelect(sylCell, { id: 'study.subject.syllabus', label: 'Syllabus', items, value, onChange: (v) => void chooseSyllabus(v) });
-    sylCell.prepend(syllabusSel.element);
-  };
-  makeSyllabusSel('');
-  ctx.add({ dispose: () => { if (syllabusSel) syllabusSel.dispose(); } });
-  async function chooseSyllabus(v) {
-    if (v !== ST_OTHER) { void readSyllabus(v); return; }
-    const pick = documents.length ? await _api.window.showQuickPick(documents.map((f) => ({ label: f.split('/').pop(), description: f })), { placeholder: 'Which file is the syllabus?', matchOnDescription: true }) : null;
-    if (ctx.disposed()) return;
-    const rel = pick ? pick.description : '';
-    if (rel && !sylOffered.includes(rel)) sylOffered.push(rel);
-    makeSyllabusSel(rel || st.syllabusPath);
-    const focus = syllabusSel.element.querySelector('button');
-    if (focus) focus.focus();
-    if (rel) void readSyllabus(rel);
-  }
-
-  // Materials: folders, added one at a time. With a syllabus every file in them is placed by reading; without one, the
-  // first folder gives the units as before (each subfolder, or each PDF, Markdown or text file).
-  const matCell = field('Materials', { hint: 'Optional. The folders that hold your guides, workbooks and papers. Add as many as you need.' });
-  const folderSel = _api.ui.createSelect(matCell, {
-    id: 'study.subject.folder', label: 'Add a materials folder', items: [{ value: '', label: 'Choose a Folder' }, ...workspaceFolders.map((f) => ({ value: f, label: f }))], value: '', onChange: (v) => void addFolder(v) });
-  ctx.add(folderSel);
-  const chips = _api.ui.createBlock(bd, 'div', { className: 'st-subj__folders' });
-  // What a screen reader hears is one short line of what changed, never the list redrawn.
-  const status = _api.ui.createBlock(bd, 'div', { className: 'st-subj__status', attrs: { 'aria-live': 'polite', role: 'status' } });
-  const tell = (text) => { status.textContent = text; };
-  const out = _api.ui.createBlock(bd, 'div', { className: 'st-subj__read' });
-
-  let readToken = null;
-  ctx.add({ dispose: () => { if (readToken) readToken.cancelled = true; } });
-
-  async function readSyllabus(rel) {
-    if (readToken) readToken.cancelled = true;
-    st.syllabusPath = rel;
-    st.syllabus = null;
-    st.readError = '';
-    say('');
-    if (!rel) { st.reading = false; await place(); return; }
-    const token = { cancelled: false };
-    readToken = token;
-    st.reading = true;
-    paint();
-    try {
-      const syllabus = await stReadSyllabus(rel, token);
-      if (ctx.disposed() || token.cancelled) return;
-      st.syllabus = syllabus;
-      // His own name stays: the syllabus's fills the field only while it is empty or holds the last one read.
-      const typed = String(name.value || '').trim();
-      if (syllabus.name && (!typed || typed === st.nameRead)) { name.value = syllabus.name; st.nameRead = syllabus.name; }
-      const n = stSyllabusPapers(syllabus).length;
-      tell(`${n} ${n === 1 ? 'reading' : 'readings'} in ${syllabus.sections.length} ${syllabus.sections.length === 1 ? 'section' : 'sections'}.`);
-    } catch (err) {
-      if (ctx.disposed() || token.cancelled || stIsStopped(err)) return;
-      st.readError = stSentence(stErrText(err));
-      say(st.readError);
-    }
-    st.reading = false;
-    await place();
-  }
-
-  async function addFolder(rel) {
-    if (!rel) return;
-    folderSel.value = '';
-    if (!st.folders.includes(rel)) st.folders.push(rel);
-    await place();
-  }
-
-  /** Every file of the folders placed against the readings, his own placings put back on top. */
-  async function place() {
-    const seq = ++st.placeSeq;
-    st.placing = true;
-    let placed = null;
-    if (st.syllabus && st.folders.length) {
-      const files = await stWorkspaceFilesUnder(st.folders);
-      // A newer call (a folder added or removed meanwhile) has the last word.
-      if (ctx.disposed() || seq !== st.placeSeq) return;
-      placed = stMaterialsPlace(files, stSyllabusPapers(st.syllabus));
-      for (const m of st.moves) {
-        const file = stMaterialsAll(placed).find((f) => f.rel === m.rel);
-        if (file) stMaterialsMove(placed, file, m.paper, m.kind);
-      }
-    }
-    st.placed = placed;
-    st.placing = false;
-    paint();
-    if (placed) { const all = stMaterialsAll(placed).length; tell(`${all - placed.loose.length - placed.left.length} of ${all} files placed${placed.loose.length ? `, ${placed.loose.length} for you to place` : ''}.`); }
-  }
-
-  /** After a redraw took away the control that had the focus: the same file's control, else `fallback`. Run after the menu has closed. */
-  const refocus = (rel, fallback) => setTimeout(() => {
-    if (ctx.disposed() || sheet.contains(document.activeElement) && document.activeElement !== sheet) return;
-    const again = rel ? sheet.querySelector(`[data-st-place="${CSS.escape(rel)}"]`) : null;
-    const to = again || (fallback && fallback());
-    if (to) to.focus();
-  }, 0);
-  const folderButton = () => folderSel.element.querySelector('button');
-
-  function placeMenu(btn, file) {
-    const papers = stSyllabusPapers(st.syllabus);
-    const kind = stMaterialPaperKind(file.name);
-    const put = (paper, k) => {
-      st.moves = st.moves.filter((m) => m.rel !== file.rel);
-      st.moves.push({ rel: file.rel, paper, kind: k });
-      stMaterialsMove(st.placed, file, paper, k);
-      paint();
-      tell(k ? `${file.name}: ${paper ? `${paper}, ` : ''}${ST_MATERIAL_LABELS[k]}.` : `${file.name} left out.`);
-      refocus(file.rel, folderButton);
-    };
-    // Where it is now: its reading, when it has one, so its kind can be changed there.
-    const here = st.placed ? Object.keys(st.placed.papers).find((n) => ST_MATERIAL_PAPER_KINDS.some((k) => st.placed.papers[n][k].some((f) => f.rel === file.rel))) : '';
-    const kinds = here ? ST_MATERIAL_PAPER_KINDS.map((k) => ({ label: `As ${ST_MATERIAL_TITLES[k]}`, checked: st.placed.papers[here][k].some((f) => f.rel === file.rel), onSelect: () => put(here, k) })) : [];
-    _api.ui.showContextMenu(btn, [
-      ...kinds, ...(kinds.length ? [{ separator: true }] : []),
-      ...papers.map((p) => ({ label: p.name, onSelect: () => put(p.name, kind) })),
-      { separator: true },
-      ...ST_MATERIAL_WHOLE_KINDS.map((k) => ({ label: ST_MATERIAL_TITLES[k], onSelect: () => put('', k) })),
-      { separator: true },
-      { label: 'Leave Out', onSelect: () => put('', '') },
-    ], { anchorPosition: 'below' });
-  }
-
-  /** A file where it was placed, with the control that moves it elsewhere or leaves it out. */
-  const fileLine = (host, kind, file) => {
-    const line = _api.ui.createBlock(host, 'div', { className: 'st-subj__file' });
-    _api.ui.createBlock(line, 'span', { className: 'st-subj__kind', text: ST_MATERIAL_LABELS[kind] });
-    _api.ui.createBlock(line, 'span', { className: 'st-subj__fname', text: file.name, attrs: { title: file.rel } });
-    const btn = _api.ui.createIconButton(line, { icon: 'folder-input', title: `Place ${file.name}…`, size: 'sm', command: 'study.subject.placeFile', args: [file.rel] });
-    btn.setAttribute('aria-haspopup', 'menu');
-    btn.dataset.stPlace = file.rel;
-  };
-
-  function paint() {
-    chips.replaceChildren();
-    for (const f of st.folders) {
-      const chip = _api.ui.createBlock(chips, 'span', { className: 'st-subj__chip' });
-      _api.ui.createBlock(chip, 'span', { text: f });
-      _api.ui.createIconButton(chip, { icon: 'x', title: `Remove ${f}`, size: 'sm', command: 'study.subject.removeFolder', args: [f] });
-    }
-    chips.hidden = !st.folders.length;
-    out.replaceChildren();
-    if (st.reading) { _api.ui.createBlock(out, 'div', { className: 'st-subj__hint', text: 'Reading the syllabus…' }); return; }
-    if (st.readError) {
-      _api.ui.createButton(out, { id: 'study.subject.retry', label: 'Try Again', icon: 'refresh-cw', kind: 'ghost', size: 'sm', command: 'study.subject.readSyllabusAgain' });
-      return;
-    }
-    if (!st.syllabus) return;
-    const placed = st.placed;
-    if (placed) {
-      const whole = ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k].map((f) => ({ f, k })));
-      if (whole.length) {
-        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': 'For the whole exam' } });
-        _api.ui.createSectionLabel(box, 'For the whole exam');
-        for (const { f, k } of whole) fileLine(box, k, f);
-      }
-      const looseGroup = (files, label, hint) => {
-        if (!files.length) return;
-        const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': label } });
-        _api.ui.createSectionLabel(box, label);
-        _api.ui.createBlock(box, 'div', { className: 'st-subj__hint', text: hint });
-        for (const f of files) {
-          const row = _api.ui.createBlock(box, 'div', { className: 'st-subj__loose' });
-          _api.ui.createBlock(row, 'span', { className: 'st-subj__fname', text: f.name, attrs: { title: f.rel } });
-          const btn = _api.ui.createButton(row, { label: 'Place…', icon: 'folder-input', kind: 'ghost', size: 'sm', command: 'study.subject.placeFile', args: [f.rel] });
-          btn.setAttribute('aria-label', `Place ${f.name}`);
-          btn.dataset.stPlace = f.rel;
-          btn.setAttribute('aria-haspopup', 'menu');
-        }
-      };
-      looseGroup(placed.loose, 'Not placed', 'Place each one, or leave it out.');
-      looseGroup(placed.left, 'Left out', 'Not part of the subject. Place one to bring it back.');
-    }
-    for (const sec of st.syllabus.sections) {
-      const box = _api.ui.createBlock(out, 'section', { className: 'st-subj__group', attrs: { 'aria-label': sec.title || 'Readings' } });
-      if (sec.title) _api.ui.createSectionLabel(box, sec.title);
-      for (const p of sec.papers) {
-        const item = _api.ui.createBlock(box, 'div', { className: 'st-subj__paper' });
-        const head = _api.ui.createBlock(item, 'div', { className: 'st-subj__ph' });
-        _api.ui.createBlock(head, 'span', { className: 'st-subj__pname', text: p.name });
-        if (p.title) _api.ui.createBlock(head, 'span', { className: 'st-subj__ptitle', text: p.title });
-        if (p.source) {
-          _api.ui.createBlock(item, 'div', { className: 'st-subj__link', text: p.source });
-        }
-        const mine = placed && placed.papers[p.name];
-        if (mine) for (const k of ST_MATERIAL_PAPER_KINDS) for (const f of mine[k]) fileLine(item, k, f);
-      }
-    }
-  }
-
-  // Questions: one of his databases, read one way in (never written to); which of its columns stands for what, each a choice.
-  const mapHost = _api.ui.createBlock(bd, 'div', { className: 'st-subj__map' });
-  mapHost.hidden = true;
-  let mapSelects = [];
-  const clearMap = () => { for (const s of mapSelects) s.dispose(); mapSelects = []; mapHost.replaceChildren(); mapHost.hidden = true; };
-  ctx.add({ dispose: () => { for (const s of mapSelects) s.dispose(); } });
-  if (databases.length) {
-    const qCell = field('Questions', { hint: 'Optional. A database of yours, a row a question. Study reads it and brings in rows you add later; nothing is written to it.' });
-    bd.appendChild(mapHost);
-    const qSel = _api.ui.createSelect(qCell, { id: 'study.subject.questions', label: 'Questions', items: [{ value: '', label: 'None' }, ...databases.map((d) => ({ value: String(d.id), label: String(d.title || 'Untitled') }))], value: '', onChange: (v) => void chooseQuestions(v) });
-    ctx.add(qSel);
-  }
-  async function chooseQuestions(id) {
-    st.questions = id;
-    st.mapping = null;
-    clearMap();
-    say('');
-    if (!id) return;
-    const info = await Promise.resolve(door.get(id)).catch(() => null);
-    if (ctx.disposed() || st.questions !== id) return;
-    if (!info || info.trashed) { say('That database cannot be read: it is gone or in the Trash.'); return; }
-    const columns = (info.columns || []).filter((c) => c.type !== 'title');
-    st.mapping = stSubjectGuessMapping(info.columns || []);
-    const head = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__maphd' });
-    _api.ui.createBlock(head, 'span', { className: 'st-subj__mapt', text: 'Its columns' });
-    _api.ui.createBlock(head, 'span', { className: 'st-subj__hint', text: 'Each row\'s title is the question. Choose what each column stands for.' });
-    const grid = _api.ui.createBlock(mapHost, 'div', { className: 'st-subj__grid' });
-    const items = [{ value: '', label: 'Not used' }, ...columns.map((c) => ({ value: c.name, label: c.name }))];
-    for (const role of ST_SUBJECT_ROLES) {
-      const pair = _api.ui.createBlock(grid, 'div', { className: 'st-subj__pair' });
-      _api.ui.createBlock(pair, 'span', { className: 'st-row__lab', text: ST_SUBJECT_ROLE_LABELS[role] });
-      mapSelects.push(_api.ui.createSelect(pair, { id: `study.subject.map.${role}`, label: ST_SUBJECT_ROLE_LABELS[role], items, value: st.mapping[role] || '',
-        onChange: (v) => { st.mapping[role] = v; say(''); } }));
-    }
-    mapHost.hidden = false;
-  }
-
-  // Footer: what is wrong (when something is), Cancel, Create.
-  const ft = _api.ui.createBlock(sheet, 'div', { className: 'st-sheet__ft' });
-  const problem = _api.ui.createBlock(ft, 'div', { className: 'st-subj__problem', attrs: { role: 'alert' } });
-  const say = (text) => { problem.textContent = text; };
-  const acts = _api.ui.createBlock(ft, 'span', { className: 'st-sheet__acts' });
-  _api.ui.createButton(acts, { id: 'study.subject.cancel', label: 'Cancel', kind: 'ghost', command: ST_CLOSE_TAB });
-  const createBtn = _api.ui.createButton(acts, { id: 'study.subject.create', label: 'Create', icon: 'plus', kind: 'primary', title: 'Make the subject in Study, with its papers and their files.', command: 'study.newSubject', args: [st] });
-
-  async function create() {
-    if (st.busy) return;
-    const title = String(name.value || '').trim() || String((st.syllabus && st.syllabus.name) || '').trim();
-    if (!title) { say('Give the subject a name.'); if (nameInput) nameInput.focus(); return; }
-    if (st.reading) { say('The syllabus is still being read. Try again in a moment.'); return; }
-    if (st.placing) { say('The folders are still being read. Try again in a moment.'); return; }
-    if (st.questions && !st.mapping) { say('Its columns are still being read. Try again in a moment.'); return; }
-    if (st.mapping) {
-      const picked = ST_SUBJECT_ROLES.map((r) => st.mapping[r]).filter(Boolean);
-      const twice = picked.find((c, i) => picked.indexOf(c) !== i);
-      if (twice) { say(`${twice} is chosen twice. A column can stand for one thing.`); return; }
-    }
-    st.busy = true;
-    createBtn.disabled = true;
-    say('');
-    try {
-      const subject = await stCreateSubjectRecord({ name: title, folder: st.folders[0] || '',
-        syllabus: st.syllabus, syllabusPath: st.syllabus ? st.syllabusPath : '', placed: st.syllabus ? st.placed : null,
-        questionsDb: st.questions, mapping: st.questions ? st.mapping : null });
-      st.made = true;
-      await ctx.closeTab();
-      // What was made, on screen: the subject's papers.
-      await stOpenPapers({ subjectId: subject.id });
-    } catch (err) {
-      st.busy = false;
-      createBtn.disabled = false;
-      if (!stIsStopped(err) && !ctx.disposed()) say(stSentence(stErrText(err)));
-    }
-  }
-
-  // In the Name field, Enter creates and Escape closes the sheet (the field itself takes both keys, so the sheet's own Escape never hears it).
-  sheet.addEventListener('keydown', (e) => {
-    if (e.isComposing || !e.target || e.target.tagName !== 'INPUT') return;
-    if (e.key === 'Enter') { e.preventDefault(); void create(); }
-    else if (e.key === 'Escape') { e.stopPropagation(); void ctx.closeTab(); }
-  });
-  setTimeout(() => { if (!ctx.disposed() && nameInput && nameInput.isConnected) nameInput.focus(); }, 0);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -21826,6 +21690,305 @@ async function renderPapers(host, route, ctx) {
     draw();
   });
   await pageOf.load();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 62s: SETTING UP A SUBJECT — one form: its folder, its dates and
+// hours, what was found for each paper, and Create
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// New Subject… asks what only he knows (the folder, the days, the hours) and
+// finds the rest: the papers the files name (or the syllabus lists, once his
+// model has read it), each paper's guide, source and notes page, the
+// workbooks of problems, the practice exams, his database of questions. Only a
+// file it cannot place is asked about. Create makes the subject, brings the
+// problems and questions in, and lays the plan; with no exam date there is no
+// plan yet. Nothing he has is written to.
+
+/** Everything a folder holds for a subject, read now: { folder, files, papers, placed, notes: Map(paper name -> page id), exams, workbooks }. */
+async function stSetupRead(folder, known, moves = [], syllabus = null) {
+  const files = folder ? await stWorkspaceFilesUnder([folder]) : [];
+  const papers = syllabus ? stSyllabusPapers(syllabus) : stSetupPapers(files, known);
+  const placed = stMaterialsPlace(files, papers);
+  for (const m of moves) { const f = stMaterialsAll(placed).find((x) => x.rel === m.rel); if (f) stMaterialsMove(placed, f, m.paper, m.kind); }
+  // Only a document he could read is asked about; a stray sheet or note is left where it is.
+  placed.loose = placed.loose.filter((f) => ['pdf', 'docx', 'xlsx', 'xlsm', 'xls'].includes(stMaterialExt(f.name)));
+  const notes = new Map();
+  const pages = (await stUnitCandidates().catch(() => [])).filter((c) => c.item.kind === 'page');
+  for (const p of papers) {
+    const was = known.find((k) => k.notesPageId && stProgressFold(k.name) === stProgressFold(p.name));
+    const hits = was ? [] : pages.filter((c) => stMaterialPaperOf(c.label, papers) === p.name);
+    const id = was ? was.notesPageId : hits.length ? String((hits.find((c) => stProgressFold(c.label) === stProgressFold(p.name)) || (hits.length === 1 ? hits[0] : { item: { id: '' } })).item.id) : '';
+    if (id) notes.set(p.name, id);
+  }
+  return { folder, files, papers, placed, notes };
+}
+
+/** The questions and problems there are for these papers before anything is made: Map(paper name -> { questions, problems }), and those of no paper. */
+async function stSetupCounts(papers, databaseId, mapping) {
+  const out = new Map(papers.map((p) => [p.name, { questions: 0, problems: 0 }]));
+  const units = papers.map((p) => ({ name: p.name, also: '' }));
+  const add = (label, key, n) => { const at = stProgressMatch(units, [{ label }]).matched.findIndex((m) => m.length); if (at >= 0) out.get(papers[at].name)[key] += n; };
+  for (const r of await db.all("SELECT s.grp_label AS label, COUNT(*) AS n FROM st_sheets s JOIN st_questions q ON q.id = s.question_id WHERE q.hidden = 0 AND s.source <> 'exam' GROUP BY s.grp_label")) add(String(r.label || ''), 'problems', Number(r.n) || 0);
+  const door = databaseId ? stSubjectDoor() : null;
+  const column = mapping && mapping.unit;
+  if (door && column) for (const row of (await Promise.resolve(door.listRows(databaseId)).catch(() => [])) || []) for (const name of stSubjectUnitNames((row.values || {})[column], null)) add(name, 'questions', 1);
+  return out;
+}
+
+/** The folders of the workspace, three levels down, as paths from its root (a few hundred at most), in name order. */
+async function stWorkspaceFolders() {
+  const folders = (_api.workspace && _api.workspace.workspaceFolders) || [];
+  const fs = _api.workspace && _api.workspace.fs;
+  if (!folders.length || !fs || typeof fs.readdir !== 'function') return [];
+  const found = [];
+  let level = [{ uri: String(folders[0].uri).replace(/\/$/, ''), rel: '' }];
+  for (let depth = 0; depth < 3 && level.length && found.length < 300; depth++) {
+    const next = [];
+    const listings = await Promise.all(level.map((d) => fs.readdir(d.uri).catch(() => [])));
+    listings.forEach((entries, i) => {
+      for (const ent of entries || []) {
+        const name = String((ent && ent.name) || '');
+        if (!ent || ent.type !== ST_FS_DIRECTORY || !name || name.startsWith('.') || name === 'node_modules') continue;
+        const rel = level[i].rel ? `${level[i].rel}/${name}` : name;
+        found.push(rel);
+        next.push({ uri: `${level[i].uri}/${name}`, rel });
+      }
+    });
+    level = next;
+  }
+  return found.slice(0, 300).sort((x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }));
+}
+
+/** The New Subject dialog on screen, or null. */
+let _stSetup = null;
+const stSetupClose = () => { const s = _stSetup; _stSetup = null; if (s) s.dialog.close(); };
+
+async function stSetupAsk(filled = {}) {
+  stSetupClose();
+  const ui = _api.ui;
+  const ask = { subjectId: 0, dialog: null, fields: {}, inputs: {}, days: {}, off: [], offSeq: 0, order: [], reorder: null, why: null, busy: false, update: () => {}, say: () => {}, moves: [], syllabus: null, found: null, seq: 0, questions: '', mapping: null, named: false };
+  const own = [];
+  ask.dialog = ui.showDialog({
+    id: 'study.subject', title: 'New Subject', form: true, wide: true,
+    primary: { label: 'Create', command: 'study.newSubject', args: ['confirm'] },
+    onClose: () => { if (_stSetup === ask) _stSetup = null; if (ask.token) ask.token.cancelled = true; if (ask.reorder) ask.reorder.dispose(); for (const r of ask.off) r.dispose(); for (const d of own) { try { d.dispose(); } catch { /* gone */ } } },
+  });
+  _stSetup = ask;
+  const body = ask.dialog.body;
+  const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
+  const said = block(body, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
+  ask.say = (w) => { said.textContent = ''; setTimeout(() => { said.textContent = w; }, 30); };
+  const form = block(body, 'st-ask__form');
+  const row = (label) => { const r = block(form, 'st-camp__row'); block(r, 'st-ask__label', { tag: 'span', text: label, attrs: { 'aria-hidden': 'true' } }); return block(r, 'st-camp__cell'); };
+
+  const [folders, everything, known, databases, last] = await Promise.all([stWorkspaceFolders(), stWorkspaceFilesUnder([''], 6, 4000), stSetupKnown(), stSetupDatabases(), db.get("SELECT study_days_json FROM st_plans WHERE study_days_json <> '{}' ORDER BY created_at DESC, id DESC LIMIT 1")]);
+  if (_stSetup !== ask) return false;
+  const first = String(filled.folder || '') || stSetupFolderOf(everything);
+  if (first && !folders.includes(first)) folders.push(first);
+  ask.folder = first;
+  const folderSel = ui.createDropdown(row('Folder'), { id: 'study.subject.folder', ariaLabel: 'Folder', selected: first, items: [{ value: '', label: folders.length ? 'Choose a folder' : 'No folders yet' }, ...folders.map((f) => ({ value: f, label: f }))], onChange: (v) => { ask.folder = v; ask.moves = []; ask.syllabus = null; void read(); } });
+  own.push(folderSel);
+  const name = ui.createInput(row('Name'), { id: 'study.subject.name', label: 'Name', placeholder: 'Exam 7', value: String(filled.name || '') });
+  own.push(name);
+  ask.fields.name = name;
+  ask.inputs.name = name.element.matches('input') ? name.element : name.element.querySelector('input');
+  ask.inputs.name.addEventListener('input', () => { ask.named = true; });
+  ask.named = !!filled.name;
+  // His week as he last had it, until he changes it.
+  stPlanFields(ask, form, block, row, { studyDays: last ? stParseJson(last.study_days_json, {}) : {}, ...filled });
+  if (databases.length) {
+    ask.questions = stSetupQuestionsOf(databases);
+    const pick = () => { ask.mapping = (databases.find((d) => d.id === ask.questions) || {}).mapping || null; };
+    pick();
+    own.push(ui.createDropdown(row('Questions'), { id: 'study.subject.questions', ariaLabel: 'Questions', selected: ask.questions, items: [{ value: '', label: 'None' }, ...databases.map((d) => ({ value: d.id, label: d.title }))], onChange: (v) => { ask.questions = v; pick(); void paint(); } }));
+  }
+  const table = block(body, 'st-setup__table');
+  const loose = block(body, 'st-setup__loose');
+  const doing = block(body, 'st-setup__doing', { attrs: { role: 'status' } });
+  /** What Create is doing, in words, its button held meanwhile. */
+  ask.progress = (words) => { doing.textContent = words; const go = ask.dialog.element.querySelector('.px-btn--primary'); if (go) go.disabled = !!words; };
+  ask.why = block(body, 'st-ask__why', { attrs: { role: 'alert' } });
+
+  /** The folder read again; then the table. */
+  async function read() {
+    const seq = ++ask.seq;
+    ask.reading = true;
+    if (ask.token) ask.token.cancelled = true;
+    if (!ask.named) name.value = stSetupNameOf(ask.folder);
+    const found = await stSetupRead(ask.folder, known, ask.moves, ask.syllabus);
+    if (_stSetup !== ask || seq !== ask.seq) return;
+    ask.found = found; ask.reading = false;
+    await paint();
+    // The syllabus among the files gives the order and the sections, once his model has read it; until then, and without it, the files do.
+    const syllabus = ask.syllabus ? null : found.files.find((f) => /syllabus|outline|curriculum/i.test(f.name) && ['pdf', 'md', 'txt'].includes(stMaterialExt(f.name)));
+    if (syllabus) void readSyllabus(syllabus.rel, seq);
+  }
+  async function readSyllabus(rel, seq) {
+    const token = { cancelled: false };
+    ask.token = token;
+    let read = null;
+    try { read = await stReadSyllabus(rel, token); } catch { read = null; }
+    // What he has begun to place or order himself stands.
+    if (_stSetup !== ask || token.cancelled || seq !== ask.seq || ask.moves.length || ask.ordered || !read || !stSyllabusPapers(read).length) return;
+    ask.syllabus = read; ask.syllabusPath = rel;
+    if (!ask.named && read.name) name.value = read.name;
+    const found = await stSetupRead(ask.folder, known, ask.moves, read);
+    if (_stSetup !== ask || seq !== ask.seq) return;
+    ask.found = found;
+    await paint();
+    ask.say(`${found.papers.length} papers from the syllabus.`);
+  }
+  async function paint() {
+    const f = ask.found;
+    if (!f) return;
+    const seq = ask.seq;
+    const counts = await stSetupCounts(f.papers, ask.questions, ask.mapping);
+    if (_stSetup !== ask || seq !== ask.seq) return;
+    stSetupTable(ask, table, block, f, counts);
+    loose.replaceChildren();
+    for (const x of f.placed.loose) {
+      const line = block(loose, 'st-setup__file');
+      block(line, 'st-setup__fname', { tag: 'span', text: x.name, attrs: { title: x.rel } });
+      const d = ui.createDropdown(line, { id: `study.subject.place.${x.rel}`, ariaLabel: `Which paper is ${x.name}?`, selected: '', items: [{ value: '', label: 'Which paper?' }, ...f.papers.map((p) => ({ value: `p:${p.name}`, label: p.name })), { value: 'exam', label: 'Practice exam' }, { value: 'workbook', label: 'Problems' }, { value: 'out', label: 'Leave out' }],
+        onChange: (v) => { ask.moves.push(v.startsWith('p:') ? { rel: x.rel, paper: v.slice(2), kind: stMaterialPaperKind(x.name) } : { rel: x.rel, paper: '', kind: v === 'out' ? '' : v }); void read(); } });
+      own.push(d);
+    }
+  }
+  stAskEnter(ask, 'study.newSubject');
+  (first ? ask.inputs.exam : folderSel.element.querySelector('button') || folderSel.element).focus();
+  await read();
+  return true;
+}
+
+/** The dates, hours and time off of a plan, as rows of the form (what stNewPlanFormOf reads). */
+function stPlanFields(ask, form, block, row, had) {
+  const ui = _api.ui;
+  const today = stPlanToday();
+  const dates = row('Dates');
+  const next = stPlanAddDays(today, (8 - (new Date(`${today}T12:00:00Z`).getUTCDay() || 7)) % 7);
+  for (const [key, label, value, placeholder, prefill] of [['start', 'First day', stPlanDateOf(had.start) || next, 'First day', next], ['exam', 'Exam date', stPlanDateOf(had.exam), 'Exam date', stPlanAddDays(today, 120)]]) {
+    if (key === 'exam') block(dates, 'st-ask__to', { tag: 'span', text: 'to', attrs: { 'aria-hidden': 'true' } });
+    ask.fields[key] = ui.createDateField(dates, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => { ask.why.textContent = ''; } });
+    ask.inputs[key] = ask.fields[key].element;
+  }
+  ask.addOff = ui.createButton(dates, { id: 'study.newPlan.addOff', label: 'Time Off', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A first and a last day with no study.', onClick: () => stNewPlanOffRow(ask, { start: '', end: '' }, true) });
+  ask.offList = block(form, 'st-ask__offs st-setup__offs');
+  ask.offNone = block(form, 'st-ask__none'); ask.offNone.hidden = true;
+  const hours = block(row('Hours'), 'st-setup__days', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
+  const week = stNewPlanWeekOf(had);
+  ST_PLAN_WEEKDAYS.forEach((d, i) => {
+    const cell = block(hours, 'st-ask__dayfield');
+    block(cell, 'st-ask__label', { tag: 'span', text: d, attrs: { 'aria-hidden': 'true' } });
+    ask.days[d] = ui.createNumberField(cell, { id: `study.newPlan.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, ...(week[d] ? { value: week[d] } : {}), onChange: () => {} });
+  });
+  ask.inputs.week = ask.days.Mon.input;
+  for (const b of stNewPlanTimeOff(had.timeOff)) stNewPlanOffRow(ask, b);
+}
+
+/** The papers he already has in Study, the newest subject's first: their names, sections, order and notes pages are used again. */
+async function stSetupKnown() {
+  const out = [];
+  for (const s of await db.all('SELECT id FROM st_subjects ORDER BY created_at DESC, id DESC')) out.push(...(await stRecPapers(s.id)).map((p) => ({ name: p.name, section: p.section, notesPageId: p.notesPageId })));
+  return out;
+}
+
+/** His databases, each with what its columns would stand for: [{ id, title, mapping }]. */
+async function stSetupDatabases() {
+  const door = stSubjectDoor();
+  const list = door ? ((await Promise.resolve(door.list()).catch(() => [])) || []).filter((d) => d && d.id && !d.trashed) : [];
+  return Promise.all(list.map(async (d) => {
+    const info = await Promise.resolve(door.get(d.id)).catch(() => null);
+    return { id: String(d.id), title: String(d.title || 'Untitled'), mapping: info ? stSubjectGuessMapping(info.columns || []) : null };
+  }));
+}
+
+/** What was found, a row a paper in the plan's order (dragged, or moved by keys): its guide, source and notes, its questions and problems. */
+function stSetupTable(ask, host, block, f, counts) {
+  const ui = _api.ui;
+  host.replaceChildren();
+  if (ask.reorder) { ask.reorder.dispose(); ask.reorder = null; }
+  host.hidden = !f.papers.length;
+  ask.order = f.papers.map((p) => p.name);
+  if (!f.papers.length) return;
+  const heads = ['Paper', 'Guide', 'Source', 'Notes', 'Questions', 'Problems'];
+  const t = block(host, 'st-setup__rows', { attrs: { role: 'table', 'aria-label': 'What was found' } });
+  const hr = block(t, 'st-setup__row st-setup__head', { attrs: { role: 'row' } });
+  heads.forEach((h) => block(hr, 'st-setup__cell', { tag: 'span', text: h, attrs: { role: 'columnheader' } }));
+  const list = block(t, 'st-setup__list', { attrs: { role: 'rowgroup' } });
+  for (const p of f.papers) {
+    const mine = f.placed.papers[p.name] || { guide: [], source: [] }; const c = counts.get(p.name) || { questions: 0, problems: 0 };
+    const r = block(list, 'st-setup__row', { attrs: { role: 'row', 'data-name': p.name } });
+    const nameCell = block(r, 'st-setup__cell st-setup__name', { tag: 'span', attrs: { role: 'cell' } });
+    block(nameCell, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true' } });
+    block(nameCell, 'st-setup__pname', { tag: 'span', text: p.name });
+    for (const [what, has] of [['guide', mine.guide.length], ['source', mine.source.length], ['notes', f.notes.has(p.name)]]) {
+      const cell = block(r, 'st-setup__cell', { tag: 'span', attrs: { role: 'cell' } });
+      if (has) { stIconEl(cell, 'svg-icon st-setup__yes', 'check', 14); block(cell, 'st-sr', { tag: 'span', text: 'Found' }); } else block(cell, 'st-setup__no', { tag: 'span', text: '–', attrs: { 'aria-label': `No ${what}` } });
+    }
+    for (const n of [c.questions, c.problems]) block(r, `st-setup__cell${n ? '' : ' st-setup__no'}`, { tag: 'span', text: n ? String(n) : '–', attrs: { role: 'cell' } });
+  }
+  const whole = [[f.placed.whole.exam, 'practice exam'], [[...f.placed.whole.workbook, ...f.placed.whole.cookbook], 'workbook of problems', 'workbooks of problems'], [f.placed.whole.cards, 'set of flashcards', 'sets of flashcards']].filter(([l]) => l.length).map(([l, one, many]) => stLayN(l.length, one, many || `${one}s`));
+  if (whole.length) { const r = block(t, 'st-setup__row st-setup__whole', { attrs: { role: 'row' } }); block(r, 'st-setup__cell', { tag: 'span', text: 'Whole exam', attrs: { role: 'cell' } }); block(r, 'st-setup__cell st-setup__wide', { tag: 'span', text: whole.join(', '), attrs: { role: 'cell' } }); }
+  const rowsOf = () => [...list.querySelectorAll('.st-setup__row')];
+  ask.reorder = ui.makeReorderable(list, {
+    rows: rowsOf, handle: (r) => r.querySelector('.st-setup__name'), nameOf: (r) => r.getAttribute('data-name') || 'Paper',
+    onMove: (from, to) => {
+      const rows = rowsOf(); const r = rows[from]; const at = rows[to];
+      if (!r || !at) return;
+      if (to > from) at.after(r); else at.before(r);
+      ask.order = rowsOf().map((x) => x.getAttribute('data-name'));
+      ask.ordered = true;
+      ask.reorder.refresh();
+    },
+  });
+}
+
+/** Create: the subject with its papers, files, notes, problems and questions; then its plan, when it has an exam date. */
+async function stSetupCreate() {
+  const ask = _stSetup;
+  if (!ask || ask.busy) return null;
+  const refuse = (words, field) => { ask.why.textContent = words; const at = ask.inputs[field]; if (at) at.focus(); return null; };
+  if (ask.reading || !ask.found) return refuse('The folder is still being read.', '');
+  const title = String(ask.fields.name.value || '').replace(/\s+/g, ' ').trim();
+  if (!title) return refuse('Give it a name.', 'name');
+  const form = stNewPlanFormOf({ ...ask, order: [] });
+  if (form.exam) { const p = stNewPlanProblem({ ...form, name: title }); if (p.words) { stAskRefuse(ask, p); return null; } }
+  ask.busy = true;
+  const step = (words) => { if (_stSetup === ask) { ask.why.textContent = ''; ask.progress(words); } };
+  try {
+    const id = await stSetupMake({ title, folder: ask.folder, found: ask.found, order: ask.order, syllabusPath: ask.syllabusPath || '', questions: ask.questions, mapping: ask.mapping, plan: form.exam ? form : null }, step);
+    stSetupClose();
+    await stOpenHome();
+    return id;
+  } catch (err) {
+    ask.busy = false;
+    ask.progress('');
+    if (_stSetup === ask && !stIsStopped(err)) ask.why.textContent = stSentence(stErrText(err));
+    return null;
+  }
+}
+
+/** Make a subject from what was found, and its plan. Returns the subject's id. */
+async function stSetupMake({ title, folder, found, order, syllabusPath, questions, mapping, plan }, step = () => {}) {
+  const at = (p) => { const i = (order || []).indexOf(p.name); return i < 0 ? 1e6 : i; };
+  const papers = found.papers.map((p, i) => ({ p, i })).sort((a, b) => at(a.p) - at(b.p) || a.i - b.i).map((x) => x.p);
+  const sections = papers.map((p) => ({ title: p.section || '', papers: [p] }));
+  step('Making the subject…');
+  const subject = await stCreateSubjectRecord({ name: title, folder, syllabus: papers.length ? { name: title, sections } : null, syllabusPath, placed: found.placed, questionsDb: questions, mapping });
+  const made = await stRecPapers(subject.id);
+  for (const p of made) { const page = found.notes.get(p.name); if (page) await stPapersSetNotes(p, page); }
+  const books = [...found.placed.whole.workbook, ...found.placed.whole.cookbook, ...found.placed.whole.exam].filter((f) => ['xlsx', 'xlsm', 'xls'].includes(stMaterialExt(f.name)));
+  for (const f of books) {
+    step(`Reading ${f.name}…`);
+    await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) });
+  }
+  // A guide's pages are what its reading is measured by: they are read before the plan is laid.
+  const files = await stRecFilesOfSubject(subject.id);
+  step('Laying the plan…');
+  await stSubjectGuidePages(subject.id, made.flatMap((p) => (files.get(p.id) || []).filter((f) => f.kind === 'guide' && stMaterialExt(f.path) === 'pdf' && !f.pages).map((f) => ({ paperId: p.id, path: f.path }))));
+  if (plan) await stNewPlanMake({ ...plan, subjectId: subject.id, name: title });
+  return subject.id;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -23952,7 +24115,7 @@ function registerPlaces(context) {
 /** The drawing of a route's view (the pane's render), or null for none. */
 function stViewRenderer(view) {
   const views = {
-    home: renderHome, papers: renderPapers, setup: renderSetup, newSubject: renderNewSubject,
+    home: renderHome, papers: renderPapers, setup: renderSetup,
     plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
     review: renderReview, learn: renderLearn, weak: renderWeakSpots, marked: renderMarked,
     questions: renderQuestions, progress: renderProgress,
@@ -26574,7 +26737,7 @@ export async function deactivate() {
   stBarReset();
   stWorkReset();
   stUnitsReset();
-  _stSubjectSheet = null;
+  stSetupClose();
   _stSubjectOpener = null;
   _dbBridge = null;
   _api = null;
@@ -26742,9 +26905,9 @@ export const __testables = {
   stWeekLine, stWeekLineWords, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeeks, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
-  stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanMaterial, stNewPlanMake, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
+  stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)
   ST_VIEWS, stSay, stPageParts, stViewNav, stStudyHead, stPageEmpty, stHomeNoneWords, stNewPlanPreview, stNewPlanOrdered, stNewPlanFormOf, stPlanWeekRows, stPlanWeekFill, stPlanSpareWords, stPlanSetting, stPlanUndo, stPlanRemoveBreak, stPlanBreakPreview, stHomeMoveTask, registerCompanion,
   stRecDayOffToggle, stRecPlanCreate, stRecBreakAdd, stRecBreakRemove, stRecBreakKeep, stRecBreakRestore, stRecPlanSet, stPlanSettingsProblem, stProgressReady, stRecPinPaper, stRecReplanPreview, stRecReplanApply, stRecUndoOf, stRecReplanUndo,

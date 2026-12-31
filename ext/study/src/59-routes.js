@@ -7,7 +7,6 @@ function stRouteInstanceId(route) {
   if (!route) return 'setup';
   if (route.view === 'setup') return 'setup';
   if (route.view === 'home') return 'home';
-  if (route.view === 'newSubject') return 'new-subject';
   if (route.view === 'papers') return `papers-${Number(route.subjectId) || 0}-${Number(route.paperId) || 0}`;
   if (route.view === 'weak' || route.view === 'marked') return route.view;
   if (route.view === 'questions' || route.view === 'progress') return `${route.view}-${Number(route.subjectId) || 0}`;
@@ -26,7 +25,6 @@ function stRouteFromInstanceId(instanceId) {
   m = /^learn-(\d+)-(\d+)$/.exec(id);
   if (m) return { view: 'learn', materialId: Number(m[1]), sectionId: Number(m[2]) };
   if (id === 'home') return { view: 'home' };
-  if (id === 'new-subject') return { view: 'newSubject' };
   m = /^(questions|progress)-(\d+)$/.exec(id);
   if (m) return { view: m[1], ...(Number(m[2]) ? { subjectId: Number(m[2]) } : {}) };
   m = /^papers-(\d+)-(\d+)$/.exec(id);
@@ -43,7 +41,6 @@ async function stRouteTitle(route) {
   try {
     if (route.view === 'home') return 'Study';
     if (route.view === 'setup') return 'New Session';
-    if (route.view === 'newSubject') return 'New Subject';
     if (route.view === 'papers') return 'Papers';
     if (route.view === 'questions') return 'Questions';
     if (route.view === 'progress') return 'Progress';

@@ -1,0 +1,71 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 11b: WHAT A FOLDER HOLDS — the papers its files name, without a
+// syllabus, and which folder to begin with (pure)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Words of a file's name that say what it is, not which paper it is of. */
+const ST_SETUP_NOISE = new Set(['the', 'of', 'on', 'for', 'and', 'et', 'al', 'pdf', 'guide', 'study', 'summary', 'outline', 'notes', 'manual', 'recipe', 'recipes', 'source', 'paper', 'reading', 'text', 'rf', 'rising', 'fellow', 'cas', 'exam', 'final', 'copy', 'ch', 'chapter', 'section', 'part', 'v1', 'v2']);
+
+/** The paper a file's name names, as a paper is written: "Mack 1994 study guide.pdf" is "Mack (1994)", "teng_perkins_1996" is "Teng and Perkins (1996)"; '' when it has no name with a year. */
+function stSetupPaperOf(fileName) {
+  const words = stUnitStem(fileName).split(/[^\p{L}\p{N}'’&]+/u).filter(Boolean);
+  const at = words.findIndex((w) => /^(?:19|20)\d\d[a-z]?$/i.test(w));
+  if (at < 0) return '';
+  const etAl = words.slice(0, at).some((w, i, all) => /^al$/i.test(w) && /^et$/i.test(all[i - 1] || ''));
+  const names = words.slice(0, at).filter((w) => /\p{L}/u.test(w) && !ST_SETUP_NOISE.has(w.toLowerCase()) && !/^\d+$/.test(w));
+  // Names written before the year: three at most, the nearest to it.
+  const near = names.slice(-3).map((w) => (w === w.toLowerCase() || w === w.toUpperCase() ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w)).filter((w) => w !== '&');
+  if (!near.length) return '';
+  return `${near.length === 1 ? near[0] : `${near.slice(0, -1).join(', ')} and ${near[near.length - 1]}`}${etAl ? ' et al.' : ''} (${words[at]})`;
+}
+
+/** The names in the name of a guide that says no year: "Clark Summary.pdf" is "Clark"; '' when nothing is left. */
+function stSetupNamesOf(fileName) {
+  const words = stUnitStem(fileName).split(/[^\p{L}'’]+/u).filter((w) => w.length > 1 && !ST_SETUP_NOISE.has(w.toLowerCase()));
+  return words.length && words.length <= 3 ? words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : '';
+}
+
+/** What to call a subject by its folder's path: the part that names an exam, else the last. */
+function stSetupNameOf(folder) {
+  const parts = String(folder || '').split('/').filter(Boolean);
+  return parts.find((p) => /exam|\d/i.test(p)) || parts[parts.length - 1] || '';
+}
+
+/**
+ * The papers a folder's files name, in the order he had them before (`known`:
+ * [{ name, section }], another subject's or this one's), then in the files'
+ * order: [{ name, section }]. Files of the whole exam name none; two ways of
+ * writing one paper are one.
+ */
+function stSetupPapers(files, known = []) {
+  const out = []; const have = new Set();
+  const names = (files || []).filter((f) => ['pdf', 'md', 'markdown', 'docx', 'txt'].includes(stMaterialExt(f.name)) && !stMaterialWholeKind(f.name)).map((f) => f.name);
+  for (const p of known) {
+    const key = stProgressFold(p.name);
+    if (!have.has(key) && names.some((n) => stMaterialPaperOf(n, [p]))) { have.add(key); out.push({ name: p.name, section: p.section || '' }); }
+  }
+  // The files that say a year first; then a guide with none ("Clark Summary.pdf") is a paper unless one of its name is there.
+  for (const n of [...names.filter(stSetupPaperOf), ...names.filter((x) => !stSetupPaperOf(x) && stMaterialPaperKind(x) === 'guide')]) {
+    if (stMaterialPaperOf(n, out)) continue;
+    const name = stSetupPaperOf(n) || stSetupNamesOf(n);
+    const key = stProgressFold(name);
+    if (name && !have.has(key)) { have.add(key); out.push({ name, section: '' }); }
+  }
+  return out;
+}
+
+/** The folder of a subject's materials among all files of the workspace ([{ name, rel }]): the deepest one that holds nearly every file that names a paper or is of a whole exam; '' when fewer than three do. */
+function stSetupFolderOf(files) {
+  const mine = (files || []).filter((f) => f.rel.includes('/') && (stMaterialWholeKind(f.name) || stSetupPaperOf(f.name) || stMaterialPaperKind(f.name) === 'guide'));
+  if (mine.length < 3) return '';
+  const count = new Map();
+  for (const f of mine) { const parts = f.rel.split('/').slice(0, -1); for (let i = 1; i <= parts.length; i++) { const d = parts.slice(0, i).join('/'); count.set(d, (count.get(d) || 0) + 1); } }
+  return [...count].filter(([, n]) => n >= mine.length * 0.8).sort((a, b) => b[0].split('/').length - a[0].split('/').length || b[1] - a[1])[0]?.[0] || '';
+}
+
+/** Which of his databases holds his questions ([{ id, title, mapping }]): the one with an answer column, by its name when several have one; '' when that does not settle it. */
+function stSetupQuestionsOf(databases) {
+  const able = (databases || []).filter((d) => d.mapping && d.mapping.answer);
+  const named = able.filter((d) => /question|concept|quiz/i.test(d.title || ''));
+  return named.length === 1 ? named[0].id : !named.length && able.length === 1 ? able[0].id : '';
+}

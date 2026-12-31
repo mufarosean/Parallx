@@ -428,9 +428,6 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.studySubject` | Study a Subject… | study | Study |  |  |
 | `study.studyTogether` | Study Materials Together… | study | Study |  |  |
 | `study.subject.fileAction` | Bring a Subject's File into a Tool… | study | Study |  |  |
-| `study.subject.placeFile` | Place a File in New Subject… | study | Study |  |  |
-| `study.subject.readSyllabusAgain` | Read the Syllabus Again | study | Study |  |  |
-| `study.subject.removeFolder` | Remove a Materials Folder from New Subject | study | Study |  |  |
 | `study.subjectActions` | Subject Actions… | study | Study |  |  |
 | `study.weakSpots` | Study Weak Spots | study | Study |  |  |
 | `terminal.clear` | Terminal: Clear | terminal |  |  |  |
