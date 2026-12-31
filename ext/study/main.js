@@ -3921,9 +3921,9 @@ const ST_PROGRESS_ALSO = 'Also Called';
 /** The id of Study's own kind beside the providers' ids. */
 const ST_PROGRESS_QUESTIONS = 'questions';
 
-/** A name as matching reads it: case, spaces, punctuation and accents aside. */
+/** A name as matching reads it: case, spaces, punctuation and accents aside, and "et al." and "and", which a short label leaves out ("Brehm2007"). */
 function stProgressFold(s) {
-  return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/(?<![\p{L}\p{N}])(et\s+al|and)(?![\p{L}\p{N}])/gu, ' ').replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
 /** The names an Also Called cell lists: separated by commas (a semicolon or a new line does as well). */

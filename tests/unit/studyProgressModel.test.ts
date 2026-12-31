@@ -20,6 +20,14 @@ const group = (label: string, total: number, good = 0, middling = 0, poor = 0, k
 const unit = (name: string, also = '', rowId = `row-${name}`) => ({ name, also, rowId });
 
 describe('the four states', () => {
+  it('matches a paper by its short label: "et al." and "and" are how a name is written, not the name', () => {
+    const units = [{ name: 'Brehm et al. (2007)' }, { name: 'Teng and Perkins (1996)' }, { name: 'Brehm (2009)' }];
+    const groups = [{ label: 'Brehm2007' }, { label: 'Teng & Perkins 1996' }, { label: 'Brehm2008' }];
+    const r = stProgressMatch(units, groups);
+    expect(r.matched.map((g: { label: string }[]) => g.map((x) => x.label))).toEqual([['Brehm2007'], ['Teng & Perkins 1996'], []]);
+    expect(r.unmatched.map((x: { label: string }) => x.label)).toEqual(['Brehm2008']);
+  });
+
   it('are good, middling, poor and the rest, in Study\'s words Right, Partly, Wrong, Not yet', () => {
     expect(ST_PROGRESS_STATES).toEqual(['good', 'middling', 'poor', 'rest']);
     expect(ST_PROGRESS_WORDS).toEqual({ good: 'Right', middling: 'Partly', poor: 'Wrong', rest: 'Not yet' });
