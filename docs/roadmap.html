@@ -85,7 +85,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 31 Dec 2026: Habits is drawn as a whole tool, with four views and settings, and waits for your word</p>
+    <p class="stamp">Updated 31 Dec 2026: Parallx clears up after itself; Habits is drawn as a whole tool and waits for your word</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
@@ -118,7 +118,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         
       </div>
       <h2 style="margin-top:22px">Needs your decision</h2>
-      <p class="note" style="margin-bottom:10px">Four questions only you can answer. Everything else is decided below.</p>
+      <p class="note" style="margin-bottom:10px">Five questions only you can answer. Everything else is decided below.</p>
       <p class="banner" id="offline" hidden>Your picks cannot be saved in this view. Open the board on claude.ai while signed in.</p>
       <ul class="you-list" id="decisions"></ul>
     </section>
@@ -169,6 +169,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Waits for your computer</h2>
       <ul class="wait-list">
+        <li class="item"><h3>Ollama’s logs to D:</h3><p class="note">Quit Ollama from the tray and tell Claude. It takes a few minutes.</p></li>
         <li class="item"><h3>Budget ledger on your real emails</h3></li>
         <li class="item"><h3>The YouTube ad crash, once more</h3></li>
         <li class="item"><h3>Your verdicts on Gemma: writing styles, Style Text, a generated sheet</h3></li>
@@ -184,6 +185,7 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Done this session</h2>
       <ul class="done-list">
+        <li class="item"><h3>Parallx keeps its files in its own folder and clears up after itself</h3><p class="note">Temporary files are in the app’s folder and go when it closes, or at the next start after a crash. The PDF reader’s crashes were a fault in a package it uses; the fixed one is in. Windows’ copies of a crash are erased by themselves. Atelier has its own ffmpeg. The list of everything kept is docs/DATA_ON_DISK.md. 10 checks in the hidden app.</p></li>
         <li class="item"><h3>The AI's tools: no room for silent damage</h3><p class="note">Every tool the AI can call was reviewed: about 90 faults fixed. An edit changes only what it names, a loss is refused with what would go, and each answer says what changed. To see on your computer: how your own model gets on with it.</p></li>
         <li class="item"><h3>Study does the campaign's jobs</h3><p class="note">Add Task on Study's Home: New problems, Starred problems, Problems due again, with how many, a tag, and Repeat up to the exam. Start opens the quiz, and opens the same one again. A practice exam opens whole with its clock. 11 checks in the hidden app with both tools; a reviewer's four bugs fixed. To do on your computer: use it beside the campaign for about a week.</p></li>
         <li class="item"><h3>A new way of checking</h3><p class="note">Quiet reports, a failed test run again alone, a flaky list, a probe map, a token report.</p></li>
@@ -238,6 +240,7 @@ const QUEUE = [
   { id: 'handover-letgo', t: 'Handover, step 4: Worksheets lets go of the campaign', time: '2 to 3 h', note: 'After about a week with both, when you say so. Drawn for you first.' },
 ];
 const DECISIONS = [
+  { id: 'old-test-folders', t: 'Two old test folders in the app\u2019s data: 59 GB', why: 'From building Generate and Enhance in November: downloaded models, sample photos and the pictures and clips the tests made. The app does not use them.', opts: [['delete', 'Delete both', true], ['keep', 'Keep them']] },
   { id: 'study-home-build', t: 'Study: build the new Home?', why: 'The same facts, each shown once. See the drawing: claude.ai/artifact/HDY5rLtqi2turMKNhZUzUz', opts: [['drawn', 'Build it as drawn', true], ['change', 'Change something first (say what)']] },
   { id: 'habits-build', t: 'Habits: build it as drawn?', why: 'The page \u201cHabits in Parallx\u201d is now the whole tool, working: Day, Week, Month, Year, adding and editing habits, settings, Cash Out.', opts: [['drawn', 'Build it as drawn', true], ['change', 'Change something first (say what)']] },
   { id: 'worksheet-xp-full-day', t: 'The 50 XP for a full day, once the campaign is gone', why: 'A full day means meeting the campaign\u2019s daily number, and without a campaign there is none. This is XP that Cash Out pays on, so it is yours to say. What you have earned stays either way, and a problem keeps paying 10, plus 5 for an Easy.', opts: [['stop', 'It stops; problems and rewards still pay', true], ['number', 'Keep it: I set a number of problems that makes a full day']] },
