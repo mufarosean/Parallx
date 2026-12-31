@@ -10,6 +10,7 @@
 // and the block can be pointed at another one.
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { createSurface } from '../../../ui/kit.js';
 import {
   type LiveBlockOptions, type LivePageSummary, openBlockPopover, popoverRow, selectControl,
   blockEditButton, setBlockAttrs, focusBlock, watchWorkspace,
@@ -142,10 +143,13 @@ export const LinkedDatabase = Node.create<LiveBlockOptions>({
         body.innerHTML = '';
         shownView = viewId;
         mountedFor = id;
-        mounted = live.mountDatabaseView(body, id, {
+        // A surface of its own: a page may show several databases, and their controls have the same ids.
+        const surface = createSurface(body, { id: 'canvas.linkedDatabase', owner: 'canvas', label: found.title || 'Untitled', instance: id });
+        const pane = live.mountDatabaseView(body, id, {
           viewId: viewId || undefined,
           onViewChange: (v) => { shownView = v; setBlockAttrs(editor, getPos, { viewId: v }); },
         });
+        mounted = { dispose: () => { pane.dispose(); surface.dispose(); } };
       };
       void render();
       // A database deleted or trashed meanwhile shows the note at once.
