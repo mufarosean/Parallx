@@ -3492,8 +3492,10 @@ planned above.
 Looked at in the real app, sample exam. The same fact shown two or three times, analysis, and instructions on the page. His December words for Home stay: the exam, week X of X, the phase, days to go, progress so far, today's work.
 
 - **Home**, drawn the same day ("Draw Study Home"), his word owed: https://claude.ai/artifact/HDY5rLtqi2turMKNhZUzUz
-  - Gone: "h to spare", the day and hours beside Today, "Open <paper>", the drag instructions, the phase names under the weeks, the counts in the sidebar, the sentence under the level, the "Done for today" box (Today's own title says it), "Yours", the grip and the menu button on each task.
-  - A task's menu by right-click, press and hold, or its keys. Unfinished tasks are rows like the others under Not Finished, with Today and Tomorrow the same width.
+  - Gone: "h to spare", the day and hours beside Today, "Open <paper>", the drag instructions, the phase names under the weeks, the counts in the sidebar, the sentence under the level, the "Done for today" box (Today's own title says it), "Yours", the clock beside a task's minutes.
+  - A task's row is as it was, grip, circle, words, minutes and its menu button (his words, of a picture of two rows: "I kind aliked this, without the yours thing or the little clock"). Right-click opens the same menu.
+  - A task still moves to another day, dragged onto it or by its menu, with Undo (his words: "and the ability to move a task to a different day, w ejust don't need a sentecne explaining it").
+  - Unfinished tasks are rows like the others under Not Finished, with Today and Tomorrow the same width.
   - An unfinished quiz is a door beside the others; New Quiz moves to a right-click on Problems.
   - The hours are "3.8 of 18 h": "3 h 50 min of 18 h" breaks the exam's name onto two lines.
 - **Plan**, not drawn: the header's figures again, "h to spare" of the plan and of each week, the papers of a week whose days name them, the words beside the day, the drag instructions.

@@ -283,7 +283,7 @@ Run on his card on his word (2026-11-12, about 10 minutes of card time):
   unloaded gemma4:31b and the card went from 9.7 GB in use to 2.1 GB.
   The button that makes the call is checked with the stand-in engine.
 - Pictures for his eyes: `data/generate-test/out/` (before above, after
-  below, for every try) and `data/generate-test/out/in-the-app/`.
+  below, for every try) and `data/generate-test/out/in-the-app/`. (Deleted on his word, 31 Dec 2026.)
 
 Built on the way: a set-up whose last step, the test edit, finds the
 card in use no longer ends in an error. The tab says "One step left",

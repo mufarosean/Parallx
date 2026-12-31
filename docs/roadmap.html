@@ -173,7 +173,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Waits for your computer</h2>
       <ul class="wait-list">
-        <li class="item"><h3>Ollama’s logs to D:</h3><p class="note">Quit Ollama from the tray and tell Claude. It takes a few minutes.</p></li>
         <li class="item"><h3>Budget ledger on your real emails</h3></li>
         <li class="item"><h3>The YouTube ad crash, once more</h3></li>
         <li class="item"><h3>Your verdicts on Gemma: writing styles, Style Text, a generated sheet</h3></li>
@@ -244,7 +243,6 @@ const QUEUE = [
   { id: 'handover-letgo', t: 'Handover, step 4: Worksheets lets go of the campaign', time: '2 to 3 h', note: 'After about a week with both, when you say so. Drawn for you first.' },
 ];
 const DECISIONS = [
-  { id: 'old-test-folders', t: 'Two old test folders in the app\u2019s data: 59 GB', why: 'From building Generate and Enhance in November: downloaded models, sample photos and the pictures and clips the tests made. The app does not use them.', opts: [['delete', 'Delete both', true], ['keep', 'Keep them']] },
   { id: 'study-home-build', t: 'Study: build the new Home?', why: 'The same facts, each shown once. See the drawing: claude.ai/artifact/HDY5rLtqi2turMKNhZUzUz', opts: [['drawn', 'Build it as drawn', true], ['change', 'Change something first (say what)']] },
   { id: 'worksheet-xp-full-day', t: 'The 50 XP for a full day, once the campaign is gone', why: 'A full day means meeting the campaign\u2019s daily number, and without a campaign there is none. This is XP that Cash Out pays on, so it is yours to say. What you have earned stays either way, and a problem keeps paying 10, plus 5 for an Easy.', opts: [['stop', 'It stops; problems and rewards still pay', true], ['number', 'Keep it: I set a number of problems that makes a full day']] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
