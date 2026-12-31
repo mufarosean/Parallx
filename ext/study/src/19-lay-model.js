@@ -88,7 +88,7 @@ const ST_LAY_STRETCH = 1.25;
 function stLayExamsFrom(plan, exams) {
   const days = stPlanDaysBetween(plan.start, plan.exam);
   const weeks = Math.min(exams, Math.max(1, Math.floor(days / 21)));
-  const from = stPlanAddDays(plan.exam, -7 * weeks);
+  const from = stPlanAddDays(plan.exam, -Math.min(7 * weeks, Math.max(1, Math.floor(days / 3))));
   return from <= plan.start ? stPlanAddDays(plan.start, Math.floor(days / 2)) : from;
 }
 

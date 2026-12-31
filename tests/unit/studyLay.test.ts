@@ -106,6 +106,14 @@ describe('a new plan', () => {
     expect(laid(plan(), { units: [], exams: [] }).phases.map((p: Any) => p.name)).toEqual(['Study']);
   });
 
+  it('an exam a week off still leaves days to learn on before the practice exams', () => {
+    for (const exam of ['2027-01-10', '2027-01-12']) {
+      const p = plan({ exam }); const { phases } = laid(p);
+      const learn = phases.filter((x: Any) => x.work === 'Learn');
+      expect(T.stNewPlanStudyDays(p).filter((d: Any) => d.date >= learn[0].start && d.date <= learn[0].end).length, exam).toBeGreaterThan(1);
+    }
+  });
+
   it('with fewer days than papers, lets papers share a day and leaves none out', () => {
     const { tasks } = laid(plan({ exam: '2027-01-06' }));
     expect(new Set(tasks.filter((t: Any) => t.kind === 'read').map((t: Any) => t.paperId)).size).toBeGreaterThanOrEqual(2);

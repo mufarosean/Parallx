@@ -50,6 +50,10 @@ async function stRenameQuiz(sessionId, given) {
   const name = String(given ?? (await _api.window.showInputBox({ title: 'Rename', prompt: 'Name', value: s.name })) ?? '').replace(/\s+/g, ' ').trim();
   if (!name || name === s.name) return '';
   await db.run('UPDATE st_sessions SET name = ? WHERE id = ?', [name, s.id]);
+  // An open tab of it says the new name at once, its work left alone.
+  if (typeof document !== 'undefined') for (const e of document.querySelectorAll(`[data-session-name="${s.id}"]`)) if (e.firstChild) e.firstChild.textContent = `${name} `;
+  const tab = ((_api.editors && _api.editors.openEditors) || []).find((e) => typeof e.id === 'string' && e.id.endsWith(`:study:session-${s.id}`));
+  if (tab && typeof _api.editors.setEditorTitle === 'function') _api.editors.setEditorTitle(tab.id, await stRouteTitle({ view: 'session', sessionId: s.id }));
   _emitDataChanged();
   return name;
 }
@@ -89,7 +93,7 @@ async function renderQuizResults(host, session, ctx) {
   if (ctx.disposed()) return;
 
   const sess = stBlock(host, 'div', 'st-sess');
-  stToolbar(sess, { name: session.name, meta: '', strand: false, closeTitle: 'Close', onClose: () => ctx.closeTab() });
+  stToolbar(sess, { name: session.name, sessionId: session.id, meta: '', strand: false, closeTitle: 'Close', onClose: () => ctx.closeTab() });
   const res = stBlock(stBlock(sess, 'div', 'st-sess-main'), 'div', 'st-res');
   const top = stBlock(res, 'div', 'st-res__top');
   const left = stBlock(top, 'div', '');
@@ -166,7 +170,7 @@ async function renderProblemReview(host, session, itemId, ctx) {
   const go = (k) => ctx.setRoute({ view: 'review', sessionId: session.id, itemId: items[k].id });
 
   const sess = stBlock(host, 'div', 'st-sess');
-  const { tb } = stToolbar(sess, { name: session.name, meta: `${at + 1} of ${items.length}`, strand: false, closeTitle: 'Back to Results', onClose: back });
+  const { tb } = stToolbar(sess, { name: session.name, sessionId: session.id, meta: `${at + 1} of ${items.length}`, strand: false, closeTitle: 'Back to Results', onClose: back });
   tb.classList.add('st-sess-tb--quiz');
   const row = stBlock(null, 'div', 'st-sess-tb__acts');
   tb.insertBefore(row, tb.lastElementChild);

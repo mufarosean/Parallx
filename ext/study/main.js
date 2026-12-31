@@ -6497,7 +6497,7 @@ const ST_LAY_STRETCH = 1.25;
 function stLayExamsFrom(plan, exams) {
   const days = stPlanDaysBetween(plan.start, plan.exam);
   const weeks = Math.min(exams, Math.max(1, Math.floor(days / 21)));
-  const from = stPlanAddDays(plan.exam, -7 * weeks);
+  const from = stPlanAddDays(plan.exam, -Math.min(7 * weeks, Math.max(1, Math.floor(days / 3))));
   return from <= plan.start ? stPlanAddDays(plan.start, Math.floor(days / 2)) : from;
 }
 
@@ -18383,9 +18383,10 @@ function stAppendQuote(parent, q, quote, page, onOpen) {
 }
 
 /** The session toolbar: scope line, optional strand host, the close button. */
-function stToolbar(host, { name, meta, strand, closeTitle, onClose }) {
+function stToolbar(host, { name, sessionId = 0, meta, strand, closeTitle, onClose }) {
   const tb = el('div', 'st-sess-tb');
   const scope = el('span', 'st-sess-tb__scope', `${name} `);
+  if (sessionId) scope.dataset.sessionName = String(sessionId);
   const metaEl = meta ? stBlock(null, 'span', 'm', String(meta)) : null;
   if (metaEl) { scope.append('· ', metaEl); }
   tb.appendChild(scope);
@@ -19099,7 +19100,7 @@ async function renderSession(host, route, ctx) {
   const sess = el('div', 'st-sess');
   host.appendChild(sess);
   const { tb, strand, metaEl } = stToolbar(sess, {
-    name: session.name,
+    name: session.name, sessionId: session.id,
     meta: quiz ? `1 of ${drawItems.length}` : `${ST_MODE_LABELS[session.mode] || session.mode} · ${ST_ANSWER_LABELS[answerFormat] || answerFormat}`,
     strand: true, closeTitle: 'End Session', onClose: () => endSession(),
   });
@@ -20107,7 +20108,7 @@ async function renderResults(host, route, ctx) {
   const sess = el('div', 'st-sess');
   host.appendChild(sess);
   stToolbar(sess, {
-    name: session.name,
+    name: session.name, sessionId: session.id,
     meta: `${ST_MODE_LABELS[session.mode] || session.mode} · ${ST_ANSWER_LABELS[answerFormat] || answerFormat}`,
     strand: false, closeTitle: 'Close', onClose: () => ctx.closeTab(),
   });
@@ -24415,7 +24416,7 @@ async function renderReview(host, route, ctx) {
 
   const sess = stBlock(null, 'div', 'st-sess');
   host.appendChild(sess);
-  stToolbar(sess, { name: session.name, meta: 'Review', strand: false, closeTitle: 'Back to Results', onClose: () => ctx.setRoute({ view: 'results', sessionId: session.id }) });
+  stToolbar(sess, { name: session.name, sessionId: session.id, meta: 'Review', strand: false, closeTitle: 'Back to Results', onClose: () => ctx.setRoute({ view: 'results', sessionId: session.id }) });
   const main = stBlock(null, 'div', 'st-sess-main');
   sess.appendChild(main);
   const list = stBlock(null, 'div', 'st-review');
@@ -25899,6 +25900,10 @@ async function stRenameQuiz(sessionId, given) {
   const name = String(given ?? (await _api.window.showInputBox({ title: 'Rename', prompt: 'Name', value: s.name })) ?? '').replace(/\s+/g, ' ').trim();
   if (!name || name === s.name) return '';
   await db.run('UPDATE st_sessions SET name = ? WHERE id = ?', [name, s.id]);
+  // An open tab of it says the new name at once, its work left alone.
+  if (typeof document !== 'undefined') for (const e of document.querySelectorAll(`[data-session-name="${s.id}"]`)) if (e.firstChild) e.firstChild.textContent = `${name} `;
+  const tab = ((_api.editors && _api.editors.openEditors) || []).find((e) => typeof e.id === 'string' && e.id.endsWith(`:study:session-${s.id}`));
+  if (tab && typeof _api.editors.setEditorTitle === 'function') _api.editors.setEditorTitle(tab.id, await stRouteTitle({ view: 'session', sessionId: s.id }));
   _emitDataChanged();
   return name;
 }
@@ -25938,7 +25943,7 @@ async function renderQuizResults(host, session, ctx) {
   if (ctx.disposed()) return;
 
   const sess = stBlock(host, 'div', 'st-sess');
-  stToolbar(sess, { name: session.name, meta: '', strand: false, closeTitle: 'Close', onClose: () => ctx.closeTab() });
+  stToolbar(sess, { name: session.name, sessionId: session.id, meta: '', strand: false, closeTitle: 'Close', onClose: () => ctx.closeTab() });
   const res = stBlock(stBlock(sess, 'div', 'st-sess-main'), 'div', 'st-res');
   const top = stBlock(res, 'div', 'st-res__top');
   const left = stBlock(top, 'div', '');
@@ -26015,7 +26020,7 @@ async function renderProblemReview(host, session, itemId, ctx) {
   const go = (k) => ctx.setRoute({ view: 'review', sessionId: session.id, itemId: items[k].id });
 
   const sess = stBlock(host, 'div', 'st-sess');
-  const { tb } = stToolbar(sess, { name: session.name, meta: `${at + 1} of ${items.length}`, strand: false, closeTitle: 'Back to Results', onClose: back });
+  const { tb } = stToolbar(sess, { name: session.name, sessionId: session.id, meta: `${at + 1} of ${items.length}`, strand: false, closeTitle: 'Back to Results', onClose: back });
   tb.classList.add('st-sess-tb--quiz');
   const row = stBlock(null, 'div', 'st-sess-tb__acts');
   tb.insertBefore(row, tb.lastElementChild);

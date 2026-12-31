@@ -39,7 +39,7 @@ async function renderReview(host, route, ctx) {
 
   const sess = stBlock(null, 'div', 'st-sess');
   host.appendChild(sess);
-  stToolbar(sess, { name: session.name, meta: 'Review', strand: false, closeTitle: 'Back to Results', onClose: () => ctx.setRoute({ view: 'results', sessionId: session.id }) });
+  stToolbar(sess, { name: session.name, sessionId: session.id, meta: 'Review', strand: false, closeTitle: 'Back to Results', onClose: () => ctx.setRoute({ view: 'results', sessionId: session.id }) });
   const main = stBlock(null, 'div', 'st-sess-main');
   sess.appendChild(main);
   const list = stBlock(null, 'div', 'st-review');

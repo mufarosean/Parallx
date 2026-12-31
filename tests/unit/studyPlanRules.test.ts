@@ -167,7 +167,7 @@ describe('New Plan', () => {
   });
 
   it('says which kinds of work a short plan gives no days', () => {
-    const short = plan({ exam: '2027-01-07' });
+    const short = plan({ exam: '2027-01-06' });
     const counts = { pages: 100, questions: 10, problems: 20, hard: 5, exams: 2, bare: 0 };
     const phases = T.stLayPhases(short, counts);
     const dropped = T.stNewPlanDropped(counts, phases);

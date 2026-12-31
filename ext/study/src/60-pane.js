@@ -106,9 +106,10 @@ function stAppendQuote(parent, q, quote, page, onOpen) {
 }
 
 /** The session toolbar: scope line, optional strand host, the close button. */
-function stToolbar(host, { name, meta, strand, closeTitle, onClose }) {
+function stToolbar(host, { name, sessionId = 0, meta, strand, closeTitle, onClose }) {
   const tb = el('div', 'st-sess-tb');
   const scope = el('span', 'st-sess-tb__scope', `${name} `);
+  if (sessionId) scope.dataset.sessionName = String(sessionId);
   const metaEl = meta ? stBlock(null, 'span', 'm', String(meta)) : null;
   if (metaEl) { scope.append('· ', metaEl); }
   tb.appendChild(scope);
@@ -822,7 +823,7 @@ async function renderSession(host, route, ctx) {
   const sess = el('div', 'st-sess');
   host.appendChild(sess);
   const { tb, strand, metaEl } = stToolbar(sess, {
-    name: session.name,
+    name: session.name, sessionId: session.id,
     meta: quiz ? `1 of ${drawItems.length}` : `${ST_MODE_LABELS[session.mode] || session.mode} · ${ST_ANSWER_LABELS[answerFormat] || answerFormat}`,
     strand: true, closeTitle: 'End Session', onClose: () => endSession(),
   });
@@ -1830,7 +1831,7 @@ async function renderResults(host, route, ctx) {
   const sess = el('div', 'st-sess');
   host.appendChild(sess);
   stToolbar(sess, {
-    name: session.name,
+    name: session.name, sessionId: session.id,
     meta: `${ST_MODE_LABELS[session.mode] || session.mode} · ${ST_ANSWER_LABELS[answerFormat] || answerFormat}`,
     strand: false, closeTitle: 'Close', onClose: () => ctx.closeTab(),
   });
