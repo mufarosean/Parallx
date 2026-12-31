@@ -103,6 +103,8 @@ export type DoclingBridgeStatus = 'unavailable' | 'starting' | 'available' | 'do
 export interface IDocumentExtractionService extends IDisposable {
   /** Whether Docling is available on this system. */
   readonly isDoclingAvailable: boolean;
+  /** When the document reader's engine last became ready (ISO), or null when that is not known. */
+  readonly readerSince?: string | null;
 
   /** Current bridge status. */
   readonly bridgeStatus: DoclingBridgeStatus;

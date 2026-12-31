@@ -8,6 +8,7 @@
 //   runtimes:cancel   stop an install or a run
 //   runtimes:remove   delete it (it is the tool's data: kept when the tool is off)
 //   runtimes:run      run a script of the tool's in the runtime's Python
+//   programs:ensure   a ready-made program, fetched once (programs.cjs)
 //
 // A runtime lives in <app data>/runtimes/<id>/, outside every workspace, so
 // one copy serves them all. Nothing is written anywhere else: uv runs with
@@ -31,6 +32,7 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const fsp = fs.promises;
+const os = require('os');
 const path = require('path');
 
 const UV_VERSION = '0.13.1';
@@ -287,6 +289,14 @@ function setupRuntimeBridge(ipcMain, opts) {
     return !!(st.selftest && st.packages === packagesKey(spec, lockText) && filesOk && fs.existsSync(envPython(d)));
   }
 
+  /** Was it set up and working once, and is now on another package list, or in an update that was cut short? */
+  async function isOutdated(spec) {
+    const st = await readState(dirs(spec.id));
+    if (!st.readyAt) return false;
+    if (!st.selftest) return true;
+    try { return st.packages !== packagesKey(spec, await fsp.readFile(spec.lock, 'utf8')); } catch { return false; }
+  }
+
   /** withSize: also measure it on disk (it walks every file, so only when asked). */
   async function status(spec, withSize) {
     const d = dirs(spec.id);
@@ -412,17 +422,17 @@ function setupRuntimeBridge(ipcMain, opts) {
   /** What a process in the runtime sees: a rebuilt environment, every cache inside the runtime, nothing fetched. */
   function processEnv(d) {
     const env = {};
+    const tmp = os.tmpdir(); // this run of the app's own, cleared when it closes (sessionTemp.cjs)
     for (const k of ['SystemRoot', 'SYSTEMROOT', 'windir', 'ComSpec', 'PATHEXT', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'LOCALAPPDATA', 'APPDATA', 'HOME', 'LANG', 'CUDA_VISIBLE_DEVICES']) if (process.env[k] !== undefined) env[k] = process.env[k];
     env.PATH = [path.dirname(envPython(d)), process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32') : '/usr/bin:/bin'].join(path.delimiter);
     Object.assign(env, {
       PYTHONNOUSERSITE: '1', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1',
-      PYTHONPYCACHEPREFIX: path.join(d.root, 'pycache'), TEMP: d.tmp, TMP: d.tmp, TMPDIR: d.tmp,
+      PYTHONPYCACHEPREFIX: path.join(d.root, 'pycache'), TEMP: tmp, TMP: tmp, TMPDIR: tmp,
       HF_HOME: path.join(d.home, 'hf'), HF_HUB_OFFLINE: '1', TORCH_HOME: path.join(d.home, 'torch'), XDG_CACHE_HOME: path.join(d.home, 'cache'),
       MPLCONFIGDIR: path.join(d.home, 'mpl'), PARALLX_RUNTIME_FILES: d.files,
       // Number the cards as nvidia-smi does, so the card a tool checks is the card that runs.
       CUDA_DEVICE_ORDER: 'PCI_BUS_ID',
     });
-    fs.mkdirSync(d.tmp, { recursive: true });
     return env;
   }
 
@@ -456,6 +466,14 @@ function setupRuntimeBridge(ipcMain, opts) {
     if (r) { r.cancelled = true; killTree(r.child); return { ok: true }; }
     return { ok: false };
   });
+  // Ready-made programs (ffmpeg). A test run uses the ones this checkout has and fetches none.
+  const testing = process.env.PARALLX_TEST_MODE === '1';
+  const ensureProgram = require('./programs.cjs').createPrograms({
+    base: path.join(testing ? path.join(__dirname, '..') : opts.appRoot, 'data', 'programs'),
+    hosts: ALLOWED_FILE_HOSTS, download, run, isSealed: opts.isSealed, mayFetch: !testing,
+  });
+  ipcMain.handle('programs:ensure', (_e, raw) => ensureProgram(raw));
+
   ipcMain.handle('runtimes:remove', async (_e, raw) => {
     const c = specOf(raw); if (c.error) return { ok: false, error: c.error };
     if (installs.has(c.spec.id) || [...runs.values()].some((r) => r.id === c.spec.id)) return { ok: false, error: 'It is in use. Stop it first.' };
@@ -485,6 +503,8 @@ function setupRuntimeBridge(ipcMain, opts) {
     check: async (raw) => { const c = specOf(raw); return c.error ? { ok: false, problems: [c.error] } : check(c.spec); },
     status: async (raw, withSize) => { const c = specOf(raw); return c.error ? { state: 'absent', error: c.error } : status(c.spec, withSize === true); },
     install: async (raw) => { const c = specOf(raw); return c.error ? { ok: false, error: c.error } : install(c.spec); },
+    isOutdated: async (raw) => { const c = specOf(raw); return !c.error && isOutdated(c.spec); },
+    readyAt: async (raw) => { const c = specOf(raw); return c.error ? null : (await readState(dirs(c.spec.id))).readyAt ?? null; },
     cancel: (id) => { const job = installs.get(String(id)); if (!job) return false; job.cancelled = true; job.controller.abort(); killTree(job.child); return true; },
     remove: async (raw) => {
       const c = specOf(raw); if (c.error) return { ok: false, error: c.error };
@@ -493,8 +513,10 @@ function setupRuntimeBridge(ipcMain, opts) {
       return { ok: true };
     },
     /** Where a ready runtime's Python and files are, and the environment its processes get; null when it is not ready. */
-    launch: async (raw) => {
-      const c = specOf(raw); if (c.error || !(await isReady(c.spec))) return null;
+    launch: async (raw, { orOlder = false } = {}) => {
+      const c = specOf(raw); if (c.error) return null;
+      // orOlder: an update that could not start leaves the engine as it was, and that still runs.
+      if (!(await isReady(c.spec)) && !(orOlder && (await readState(dirs(c.spec.id))).selftest)) return null;
       const d = dirs(c.spec.id);
       return { python: envPython(d), files: d.files, home: d.home, env: processEnv(d) };
     },

@@ -192,6 +192,21 @@ describe('a whole setup on a fake machine', () => {
     expect(good.calls.some((c) => c.args[0] === 'pip')).toBe(true);
   });
 
+  it('carries on with an update that was cut short, instead of leaving the engine off', async () => {
+    placeUv();
+    const m = fakeMachine();
+    await connect(m.run, fakeFetch(FILE)).call('runtimes:install', spec());
+    const { api } = bridge.setupRuntimeBridge({ handle: () => {} }, { appRoot, run: m.run, fetch: fakeFetch(FILE), getMainWindow: () => null });
+    expect(await api.isOutdated(spec())).toBe(false);
+    const file = join(runtimes, 'engine', 'state.json');
+    // The packages are in, the app was closed before the engine was tried.
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), selftest: false }));
+    expect(await api.launch(spec(), { orOlder: true })).toBeNull();
+    expect(await api.isOutdated(spec())).toBe(true);
+    expect(await api.install(spec())).toEqual({ ok: true });
+    expect(await api.launch(spec())).not.toBeNull();
+  });
+
   it('says what the machine lacks instead of installing', async () => {
     const m = fakeMachine();
     const { call } = connect(m.run, fakeFetch(FILE));

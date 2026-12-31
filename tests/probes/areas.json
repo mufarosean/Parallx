@@ -2,6 +2,7 @@
   "about": "Which probes cover which part of the app, read by scripts/probes.mjs. A change under an area's paths runs that area's probes (a probe is matched by its file name). Every file in tests/probes belongs to an area, to helpers or to hisMachine: tests/unit/checkScript.test.ts holds that. A probe found to need his machine is moved to hisMachine with the reason.",
   "areas": {
     "browser": { "paths": ["ext/browser/", "electron/browser"], "probes": ["^browser-", "^save-image-type-"] },
+    "data-on-disk": { "paths": ["electron/sessionTemp.cjs", "electron/crashDumps.cjs", "electron/main.cjs"], "probes": ["^leaves-nothing-behind-"] },
     "budget": { "paths": ["ext/budget/"], "probes": ["^budget-", "^getting-around-budget-"] },
     "chat": { "paths": ["src/built-in/chat/", "src/openclaw/", "src/aiSettings/", "src/built-in/ai-settings/"], "probes": ["^chat-", "^answer-forms-"] },
     "mini-apps": { "paths": ["src/built-in/chat/rendering/miniApp"], "probes": ["^mini-app-"] },

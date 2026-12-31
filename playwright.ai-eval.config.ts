@@ -20,6 +20,8 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/ai-eval/scenarios',
+  // Playwright empties its output folder at every start: never the shared test-results itself.
+  outputDir: './test-results/ai-eval-runs',
   timeout: 5 * 60_000,
   retries: 0,
   workers: 1,

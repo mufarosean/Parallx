@@ -60,4 +60,4 @@ function setupCrashRecording({ app, crashReporter, logsDir, proc = process }) {
   return file;
 }
 
-module.exports = { setupCrashRecording, formatCrashLine, LOG_NAME };
+module.exports = { setupCrashRecording, formatCrashLine, appendLine, LOG_NAME };

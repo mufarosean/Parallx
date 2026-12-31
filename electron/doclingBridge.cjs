@@ -19,7 +19,7 @@ const { promisify } = require('util');
 
 /** A shell command's stdout, off the main thread; rejects when it fails or times out. */
 const run = promisify(exec);
-const http = require('http');
+const { localRequest } = require('./localRequest.cjs');
 const net = require('net');
 const path = require('path');
 const fs = require('fs');
@@ -83,7 +83,7 @@ let _doclingInstalled = false;
 /** @type {boolean} */
 let _shutdownRequested = false;
 
-/** @type {string | null} App root passed from main.cjs; used to pin TMPDIR. */
+/** @type {string | null} App root passed from main.cjs. */
 let _appRoot = null;
 
 /**
@@ -109,8 +109,39 @@ async function managedLaunch() {
   try { return await _runtimeApi().launch(engineSpec()); } catch { return null; }
 }
 
+/**
+ * The same, for starting it. An engine set up from an older package list is
+ * brought to this one first: the user set the reader up once and is not asked
+ * again because a package was fixed. When that cannot be done now (no
+ * network, a sealed workspace), the engine runs as it was.
+ */
+async function managedLaunchUpdated() {
+  let ready = await managedLaunch();
+  if (!_runtimeApi) return ready;
+  try {
+    const api = _runtimeApi();
+    const spec = engineSpec();
+    if (!ready && !(await api.isOutdated(spec))) return null;
+    if (ready) { _engineSince = await api.readyAt(spec); return ready; }
+    console.log('[DoclingBridge] Updating the document reader');
+    await api.install(spec);
+    ready = await api.launch(spec, { orOlder: true });
+    _engineSince = await api.readyAt(spec);
+    return ready;
+  } catch { return ready; }
+}
+
 /** @type {number} */
 let _restartCount = 0;
+
+/** How many times the reader has died by itself: a document in hand then is read again (convertDocument). */
+let _crashCount = 0;
+
+/** @type {string | null} When the managed engine last became ready: what an older one could not read is worth another try. */
+let _engineSince = null;
+
+/** @type {(event: string, details: object) => void} */
+let _crashLog = () => {};
 
 /** Maximum automatic restarts. */
 const MAX_RESTARTS = 1;
@@ -217,55 +248,6 @@ function findAvailablePort(startPort) {
   });
 }
 
-// ─── HTTP Helpers ───────────────────────────────────────────────────────────
-
-/**
- * Make an HTTP request to the Docling bridge.
- * @param {'GET' | 'POST'} method
- * @param {string} endpoint — e.g. '/health'
- * @param {object} [body]
- * @param {number} [timeout]
- * @returns {Promise<any>}
- */
-function httpRequest(method, endpoint, body, timeout = 10000) {
-  return new Promise((resolve, reject) => {
-    const data = body ? JSON.stringify(body) : null;
-
-    const options = {
-      hostname: '127.0.0.1',
-      port: _port,
-      path: endpoint,
-      method,
-      timeout,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {}),
-      },
-    };
-
-    const req = http.request(options, (res) => {
-      let responseData = '';
-      res.on('data', (chunk) => { responseData += chunk; });
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(responseData));
-        } catch {
-          resolve(responseData);
-        }
-      });
-    });
-
-    req.on('error', reject);
-    req.on('timeout', () => {
-      req.destroy();
-      reject(new Error(`Request to ${endpoint} timed out after ${timeout}ms`));
-    });
-
-    if (data) req.write(data);
-    req.end();
-  });
-}
-
 // ─── Service Lifecycle ──────────────────────────────────────────────────────
 
 /**
@@ -277,16 +259,25 @@ function _setStatus(status) {
   _status = status;
 }
 
+/** @type {Promise<boolean> | null} */
+let _startInHand = null;
+
 /**
- * Start the Docling bridge service.
+ * Start the Docling bridge service. Asked twice, it starts once: bringing the
+ * engine up to date first can take a minute.
  * @returns {Promise<boolean>} true if service started successfully.
  */
-async function startService() {
+function startService() {
+  return (_startInHand ??= startNow().finally(() => { _startInHand = null; }));
+}
+
+async function startNow() {
   if (_process) return true; // Already running
 
   // The engine Parallx set up comes first; a Docling in the system's own
   // Python is used only when there is none.
-  const managed = await managedLaunch();
+  _setStatus('starting');
+  const managed = await managedLaunchUpdated();
   let python = managed ? managed.python : null;
   if (!managed) {
     python = await detectPython();
@@ -320,16 +311,10 @@ async function startService() {
 
     _shutdownRequested = false;
 
-    // Pin TMPDIR to APP_ROOT/data/tmp so Python's tempfile writes stay inside
-    // the app tree and never touch a world-readable system temp dir.
-    const appTmpDir = _appRoot ? path.join(_appRoot, 'data', 'tmp') : undefined;
     // The managed engine gets the runtime's own rebuilt environment: its
-    // caches and temp files stay inside the runtime, and nothing is fetched.
-    const spawnEnv = managed
-      ? managed.env
-      : appTmpDir
-        ? { ...process.env, TMPDIR: appTmpDir, TEMP: appTmpDir, TMP: appTmpDir }
-        : process.env;
+    // caches stay inside the runtime, and nothing is fetched. Either way its
+    // temp files go to this run's temp folder (sessionTemp.cjs).
+    const spawnEnv = managed ? managed.env : process.env;
     _process = spawn(python, [serverModule, '--port', String(_port)], {
       cwd: bridgePath,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -364,12 +349,16 @@ async function startService() {
     _process.on('exit', (code, signal) => {
       console.log('[DoclingBridge] Python process exited (code=%s, signal=%s)', code, signal);
       _process = null;
+      if (!_shutdownRequested) {
+        _crashCount++;
+        _crashLog('document-reader-gone', { code, signal, restarting: _restartCount < MAX_RESTARTS });
+      }
 
       if (!_shutdownRequested && _restartCount < MAX_RESTARTS) {
         _restartCount++;
         console.log('[DoclingBridge] Attempting restart (%d/%d)', _restartCount, MAX_RESTARTS);
         _setStatus('starting');
-        startService().catch((err) => {
+        startNow().catch((err) => {
           console.error('[DoclingBridge] Restart failed:', err);
           _setStatus('error');
         });
@@ -412,7 +401,7 @@ async function _waitForHealth() {
 
   while (Date.now() - start < HEALTH_TIMEOUT) {
     try {
-      const health = await httpRequest('GET', '/health', null, 3000);
+      const health = await localRequest(_port, 'GET', '/health', null, 3000);
       if (health && health.status === 'ok') {
         if (health.models_loading) {
           _setStatus('downloading-models');
@@ -490,7 +479,30 @@ async function stopService() {
  * @returns {Promise<DoclingConvertResult>}
  */
 async function convertDocument(filePath, options = {}) {
-  if (_status !== 'available') {
+  const before = _crashCount;
+  try {
+    return await convertOnce(filePath, options);
+  } catch (err) {
+    // The reader died with this document in hand. Without a second try the
+    // basic reader takes it, and its tables and layout are lost for good.
+    await new Promise((r) => setTimeout(r, 500)); // the lost connection is seen before the exit
+    if (_crashCount === before || !(await waitUntilBack())) throw err;
+    return convertOnce(filePath, options);
+  }
+}
+
+/** Wait for a restart in progress. False when the reader is not coming back. */
+async function waitUntilBack(timeout = HEALTH_TIMEOUT) {
+  const end = Date.now() + timeout;
+  while (_status === 'starting' || _status === 'downloading-models') {
+    if (Date.now() > end) return false;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return _status === 'available';
+}
+
+async function convertOnce(filePath, options) {
+  if (!(await waitUntilBack())) {
     throw new Error(`Docling bridge not available (status: ${_status})`);
   }
 
@@ -503,7 +515,7 @@ async function convertDocument(filePath, options = {}) {
     formulas: options.formulas === true,
   };
 
-  const result = await httpRequest('POST', '/convert', body, CONVERT_TIMEOUT);
+  const result = await localRequest(_port, 'POST', '/convert', body, CONVERT_TIMEOUT);
 
   if (result?.detail) {
     throw new Error(`Docling conversion failed: ${result.detail}`);
@@ -559,6 +571,7 @@ function getStatus() {
     pythonPath: _pythonPath,
     doclingInstalled: _doclingInstalled,
     engine: _engine,
+    engineSince: _engineSince,
   };
 }
 
@@ -652,7 +665,10 @@ function stopServiceSync() {
   _setStatus('unavailable');
 }
 
-/** Set the app root so docling's temp files land in APP_ROOT/data/tmp. */
+/** Where the reader's own exits are written down: (event, details). */
+function setCrashLog(log) { _crashLog = log; }
+
+/** Set the app root: the engine and the readings are kept under it. */
 function setAppRoot(appRoot) {
   _appRoot = appRoot;
 }
@@ -757,6 +773,7 @@ module.exports = {
   cancelInstall,
   removeEngine,
   setRuntimeApi,
+  setCrashLog,
   registerIpc,
   setAppRoot,
 };

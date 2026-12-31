@@ -33,6 +33,18 @@ export const areasOfProbe = (name) => Object.entries(map.areas).filter(([, a]) =
 export const areasOfFile = (file) => Object.entries(map.areas).filter(([, a]) => a.paths.some((p) => file.startsWith(p))).map(([k]) => k);
 export const allProbes = every;
 
+// Every folder a run makes carries this mark; only a marked one is ever cleared.
+const RUN_MARK = '.probe-run';
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Results older than a week go: each run leaves an app's whole data folder. */
+export function clearOldRuns(results, now = Date.now()) {
+  for (const name of fs.readdirSync(results)) {
+    const mark = path.join(results, name, RUN_MARK);
+    try { if (now - fs.statSync(mark).mtimeMs > KEEP_MS) fs.rmSync(path.join(results, name), { recursive: true, force: true }); } catch { /* not a run's */ }
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) await main();
 
 async function main() {
@@ -76,20 +88,27 @@ async function main() {
 
   const out = resultsDir(root);
   fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
+  clearOldRuns(path.join(root, 'test-results'));
   const one = (name, tag = '') => new Promise((resolve) => {
     const dir = path.join(root, 'test-results', `${name.replace(/\.(mjs|cjs)$/, '')}${tag}`);
     const file = path.join(root, 'tests/probes', name);
     // A probe starts from nothing: what an earlier run left in its folder is not this run's.
     fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, RUN_MARK), '');
+    // Its temporary files, and its app's: gone when it ends, however it ends.
+    const temp = path.join(root, 'test-results', 'probe-temp', path.basename(dir));
+    fs.mkdirSync(temp, { recursive: true });
     const cmd = process.platform === 'linux' ? ['xvfb-run', '-a', process.execPath, file, dir] : [process.execPath, file, dir];
     const started = Date.now();
-    const child = spawn(cmd[0], cmd.slice(1), { cwd: root, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' } });
+    const child = spawn(cmd[0], cmd.slice(1), { cwd: root, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', TEMP: temp, TMP: temp, TMPDIR: temp } });
     let text = '';
     child.stdout.on('data', (d) => { text += d; });
     child.stderr.on('data', (d) => { text += d; });
     const timer = setTimeout(() => { text += '\nFAIL the probe did not finish in 20 minutes'; child.kill('SIGKILL'); }, TIMEOUT);
     child.on('close', (status) => {
       clearTimeout(timer);
+      try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 }); } catch { /* held open: the next run of it starts by clearing */ }
       text = text.replace(/\x1b\[[0-9;]*m/g, '');
       fs.writeFileSync(path.join(out, `probe-${name}${tag}.log`), text);
       const all = text.split('\n');

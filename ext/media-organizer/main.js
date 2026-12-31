@@ -2314,7 +2314,33 @@ async function detectAllTools() {
   })();
   return _toolsInflight;
 }
+// Atelier's own ffmpeg and ffprobe, one pinned release for every feature. The first copy on the system's path
+// belonged to HP's display software (2024), and an update of that could have broken every video feature. Fetched
+// once, in the background; until it is here the system's copy is used, as before.
+const MO_FFMPEG = {
+  id: 'ffmpeg',
+  url: 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip',
+  bytes: 119467219,
+  sha256: 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd',
+  files: { 'ffmpeg.exe': 'ffmpeg-9.1-essentials_build/bin/ffmpeg.exe', 'ffprobe.exe': 'ffmpeg-9.1-essentials_build/bin/ffprobe.exe' },
+};
+let _ownFfmpeg = null;
+let _ownFfmpegAsked = false;
+function moAskForOwnFfmpeg() {
+  const bridge = window.parallxElectron.optionalBridges;
+  if (_ownFfmpegAsked || !_isWindows || !bridge) return Promise.resolve();
+  _ownFfmpegAsked = true;
+  return bridge.invoke('programs:ensure', MO_FFMPEG).then((r) => {
+    if (!r || !r.ok) { console.warn('[MediaOrganizer] its own ffmpeg is not here:', r && r.error); return; }
+    _ownFfmpeg = { ffmpeg: r.dir + '\\ffmpeg.exe', ffprobe: r.dir + '\\ffprobe.exe' };
+    _toolPaths = { ..._toolPaths, ..._ownFfmpeg };
+    if (!_toolsInflight) _toolsDetected = true; // a run still looking for the others settles it itself
+  }).catch((err) => { console.warn('[MediaOrganizer] its own ffmpeg is not here:', err); });
+}
+
 async function moDetectAllToolsNow() {
+  // Here already: a moment. Being fetched: the first scan does not wait for it.
+  await Promise.race([moAskForOwnFfmpeg(), new Promise((r) => setTimeout(r, 1500))]);
   const prev = _toolPaths || {};
   const fresh = await Promise.all([
     detectTool('ffprobe'),
@@ -2323,10 +2349,10 @@ async function moDetectAllToolsNow() {
     detectTool('ffmpeg'),
     detectTool('vips'),
   ]);
-  const ffprobe = fresh[0] || prev.ffprobe || null;
+  const ffprobe = _ownFfmpeg?.ffprobe || fresh[0] || prev.ffprobe || null;
   const exiftool = fresh[1] || prev.exiftool || null;
   const node = fresh[2] || prev.node || null;
-  const ffmpeg = fresh[3] || prev.ffmpeg || null;
+  const ffmpeg = _ownFfmpeg?.ffmpeg || fresh[3] || prev.ffmpeg || null;
   const vips = fresh[4] || prev.vips || null;
 
   // Bundled magick.exe — shipped inside the extension at <toolPath>/bin/magick.exe.
