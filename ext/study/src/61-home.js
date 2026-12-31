@@ -31,6 +31,9 @@ function stHomeTools(papers, bank) {
   })];
 }
 
+/** The day Home is about: today, or the plan's first day while it has not begun. */
+const stHomeFrom = (plan, today) => (today < plan.start ? plan.start : today);
+
 /**
  * Everything Home draws, read now. { state: 'noSubject' | 'noPlan' |
  * 'waiting' | 'plan', partial: [what could not be carried over], … } and,
@@ -54,7 +57,7 @@ async function stHomeLoad(today, wantPlanId = 0) {
   const subject = subjects.find((s) => s.id === Number(plan.subjectId)) || { id: plan.subjectId, name: plan.name, bank_id: 0 };
   plan.studied = await stRecStudied(plan);
   const papers = await stRecPapers(plan.subjectId, { removed: true });
-  const week = stDayWeek(plan, today);
+  const week = stDayWeek(plan, stHomeFrom(plan, today));
   const tomorrow = stPlanAddDays(today, 1);
   const upTo = [week[6].date, tomorrow, stDayNextStudyDay(plan, tomorrow)].sort().pop();
   const tasksByDate = new Map();
@@ -66,7 +69,7 @@ async function stHomeLoad(today, wantPlanId = 0) {
     bank: await stBankRows(plan.subjectId),
     tasksByDate,
     carried: await stRecCarried(plan.id, today),
-    hoursWeek: await stRecHoursThisWeek(plan.id, today),
+    hoursWeek: await stRecHoursThisWeek(plan.id, stHomeFrom(plan, today)),
     soFar: await stRecSoFar(plan.id),
     partial: notes.filter((n) => n.key === `plan:${plan.id}` || n.key === `subject:${plan.subjectId}`).map((n) => ({ ...n, name: n.key.startsWith('plan:') ? plan.name : subject.name })),
   };
@@ -426,14 +429,15 @@ async function renderHome(host, route, ctx) {
       return;
     }
     const plan = data.plan;
-    const week = stDayWeek(plan, today);
-    if (!week.some((d) => d.date === shown)) shown = today;
+    const from = stHomeFrom(plan, today);
+    const week = stDayWeek(plan, from);
+    if (!week.some((d) => d.date === shown) || shown < plan.start) shown = from;
     const tasks = data.tasksByDate.get(shown) || [];
     const eff = stDayEffective(plan, shown);
     part('head', [data.subject.name, plan.name, plan.exam, plan.start, plan.phases, today, data.others.map((o) => [o.id, o.name])], drawHead);
     const w = stHomeWeeks(plan, today);
     part('weeks', w, () => drawWeeks(w));
-    const days = stHomeStrip(plan, today, data.tasksByDate, paperName);
+    const days = stHomeStrip(plan, today, data.tasksByDate, paperName, from === today ? undefined : { of: week[0].date });
     part('strip', [days, shown], () => {
       if (strip) { strip.update(days, shown); return; }
       strip = ui.createDayStrip(stripHost, { id: 'study.home.days', label: 'Days, Monday to Sunday', days, value: shown, onChange: (date) => { shown = date; closeForm(false); draw(); } });

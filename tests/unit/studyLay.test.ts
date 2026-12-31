@@ -36,6 +36,8 @@ describe('a new plan', () => {
       expect(sum(mine.filter((t: Any) => t.kind === 'problems'), (t) => t.count)).toBe(u.problems);
       expect(mine.filter((t: Any) => t.kind === 'cards').length).toBe(u.cards ? 1 : 0);
     }
+    // Never a quiz of one or two questions.
+    expect(Math.min(...learn.filter((t: Any) => t.kind === 'questions').map((t: Any) => t.count))).toBeGreaterThanOrEqual(3);
     // No paper's work falls among another's, and the first day of a paper has more pages than its last.
     const order = learn.map((t: Any) => t.paperId);
     expect(order).toEqual([...order].sort((a, b) => a - b));

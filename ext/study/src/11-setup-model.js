@@ -31,6 +31,20 @@ function stSetupNameOf(folder) {
   return parts.find((p) => /exam|\d/i.test(p)) || parts[parts.length - 1] || '';
 }
 
+/** Is this page the notes of this paper, by its title: nothing in it but the paper's name and words like "notes". A question about the paper is not. */
+function stSetupIsNotes(title, paperName) {
+  const left = stUnitStem(title).split(/[^\p{L}\p{N}'’&]+/u).filter((w) => w && !ST_SETUP_NOISE.has(w.toLowerCase())).join(' ');
+  const key = stProgressFold(left);
+  return !!key && (key === stProgressFold(paperName) || key === stProgressBare(paperName));
+}
+
+/** Papers put in the order a workbook takes them (`groups`: its groups' labels in order); those it does not name keep their place after. */
+function stSetupOrder(papers, groups) {
+  const at = new Map();
+  groups.forEach((label, i) => { const k = stProgressMatch(papers, [{ label }]).matched.findIndex((m) => m.length); if (k >= 0 && !at.has(k)) at.set(k, i); });
+  return papers.map((p, i) => ({ p, i })).sort((a, b) => (at.has(a.i) ? at.get(a.i) : 1e6) - (at.has(b.i) ? at.get(b.i) : 1e6) || a.i - b.i).map((x) => x.p);
+}
+
 /**
  * The papers a folder's files name, in the order he had them before (`known`:
  * [{ name, section }], another subject's or this one's), then in the files'

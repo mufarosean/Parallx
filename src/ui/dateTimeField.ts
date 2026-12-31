@@ -258,6 +258,14 @@ export class DateField extends PickerField {
       if (d) this._pick(d);
       else input.setAttribute('aria-invalid', 'true');
     });
+    // A digit typed over the month begins a date in the field: Enter then picks what was typed, not the day under the keys.
+    month.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || !/^[0-9]$/.test(e.key)) return;
+      e.preventDefault();
+      input.value = e.key;
+      input.focus();
+      input.setSelectionRange(1, 1);
+    });
     popup.append(input, month);
     const day = this._paint(month);
     // Opened by typing: the keys stay in the typed field, after what was typed.

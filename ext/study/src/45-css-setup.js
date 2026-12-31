@@ -17,6 +17,7 @@ const ST_CSS_SETUP = `
 .st-setup__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-2); flex: 1; }
 .st-setup__doing { font-size: var(--px-text-sm); color: var(--px-text-muted); margin-top: var(--px-space-3); }
 .st-setup__doing:empty { display: none; }
+.st-setup__loose { margin-top: var(--px-space-3); }
 .st-setup__file { display: flex; align-items: center; gap: var(--px-space-3); margin-top: var(--px-space-3); }
 .st-setup__fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 480px) { .st-setup__row { gap: var(--px-space-1); font-size: var(--px-text-sm); } }

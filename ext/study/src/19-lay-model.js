@@ -100,7 +100,15 @@ function stLayPaper(unit, days) {
   const read = days.map((d, i) => d.hours * (n - i));
   const work = days.map((d, i) => d.hours * (i + 1));
   const cut = (count, weights) => stPlanSpread([Math.max(0, Math.floor(Number(count) || 0))], weights).map((x) => x[0] || null);
-  const pages = cut(unit.pages, read); const questions = cut(unit.questions, work); const problems = cut(unit.problems, work);
+  // One or two questions are no quiz: they wait for the next of the paper's days.
+  const least = (pieces, n) => {
+    let from = 0; let at = -1;
+    pieces.forEach((p, i) => { if (!p) return; if (!from) from = p.from; if (p.to - from + 1 >= n) { pieces[i] = { ...p, from }; from = 0; at = i; } else pieces[i] = null; });
+    // What is left at the end goes with the last quiz there was.
+    if (from) { const to = Math.max(0, Math.floor(Number(unit.questions) || 0)); if (at >= 0) pieces[at] = { ...pieces[at], to }; else pieces[pieces.length - 1] = { item: 0, from, to }; }
+    return pieces;
+  };
+  const pages = cut(unit.pages, read); const questions = least(cut(unit.questions, work), 3); const problems = cut(unit.problems, work);
   return days.flatMap((d, i) => {
     const out = [];
     const put = (t) => out.push({ date: d.date, paperId: Number(unit.id) || 0, from: 0, to: 0, count: 0, ...t });

@@ -30,6 +30,17 @@ describe('what the files name', () => {
     expect(T.stSetupNameOf('Exam 7/Rising Fellow')).toBe('Exam 7');
   });
 
+  it('keeps two papers of one name apart by their years, and takes for notes only a page named for the paper', () => {
+    const papers = T.stSetupPapers(['Mack 1994.pdf', 'Mack 2000.pdf', 'Clark 2003.pdf'].map(f));
+    expect(papers.map((p: Any) => p.name)).toEqual(['Mack (1994)', 'Mack (2000)', 'Clark (2003)']);
+    const placed = T.stMaterialsPlace(['Mack 1994.pdf', 'Mack 2000 Study Guide.pdf'].map(f), papers);
+    expect(placed.papers['Mack (2000)'].guide).toHaveLength(1);
+    expect(placed.papers['Mack (1994)'].guide).toHaveLength(0);
+    expect(['Clark Notes', 'Clark (2003)', 'clark 2003 summary'].every((t) => T.stSetupIsNotes(t, 'Clark (2003)'))).toBe(true);
+    expect(T.stSetupIsNotes('Clark 4: why a growth curve?', 'Clark (2003)')).toBe(false);
+    expect(T.stSetupOrder(papers, ['Clark', 'Mack (2000)']).map((p: Any) => p.name)).toEqual(['Clark (2003)', 'Mack (2000)', 'Mack (1994)']);
+  });
+
   it('begins with the folder that holds them, and with none when nothing says so', () => {
     const files = ['Exam 7/Guides/Mack 1994 guide.pdf', 'Exam 7/Guides/Clark 2003 guide.pdf', 'Exam 7/Papers/mack_1994.pdf', 'Exam 7/Cookbook.xlsx', 'Taxes/2025.pdf', 'Home/plan.pdf'].map(f);
     expect(T.stSetupFolderOf(files)).toBe('Exam 7');

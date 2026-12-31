@@ -159,7 +159,7 @@ async function stRecPapersFromQuestionNames(subject) {
   const names = [];
   for (const q of await db.all('SELECT provider_ref FROM st_questions WHERE provider_id = ? ORDER BY id', [stSubjectProviderId(subject.id)])) {
     const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '').trim();
-    if (!name || names.some((n) => stSubjectSameName(n, name)) || have.some((p) => stSubjectSameName(p.name, name))) continue;
+    if (!name || names.some((n) => stSubjectSameName(n, name)) || stProgressMatch(have.map((p) => ({ name: p.name, also: p.alsoCalled })), [{ label: name }]).matched.some((m) => m.length)) continue;
     names.push(name);
   }
   if (!names.length) return false;

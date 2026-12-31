@@ -50,6 +50,26 @@ function stWorkbookUpdateOps(have, s, paperId, now) {
   return ops;
 }
 
+/** Workbooks read a moment ago, by path: what New Subject counts is what Create then keeps, read once. */
+const _stWorkbooksRead = new Map();
+function stWorkbookRead(path, onProgress) {
+  const key = stFsPathOf(path);
+  if (!_stWorkbooksRead.has(key)) {
+    const read = _api.sheets.readFile(key, onProgress);
+    _stWorkbooksRead.set(key, read);
+    // A file can change: it is read again after a while, and at once when reading failed.
+    const drop = () => { if (_stWorkbooksRead.get(key) === read) _stWorkbooksRead.delete(key); };
+    Promise.resolve(read).then(() => setTimeout(drop, 120000), drop);
+  }
+  return _stWorkbooksRead.get(key);
+}
+
+/** The sheets of a workbook of problems, or none when no tool that shows sheets is on. */
+async function stWorkbookSheets(path) {
+  if (!_api.sheets || !_api.sheets.available) return [];
+  return ((await stWorkbookRead(path)) || {}).sheets || [];
+}
+
 /**
  * Read a workbook's problems into a subject: { added, updated, byPaper
  * (Map: paper id -> how many of the file's problems are on it), unplaced (how
@@ -59,7 +79,7 @@ function stWorkbookUpdateOps(have, s, paperId, now) {
  */
 async function stImportWorkbook(path, { subjectId = 0, onProgress } = {}) {
   if (!_api.sheets || !_api.sheets.available) throw new Error('A workbook needs a tool that shows sheets, and none is on.');
-  const file = await _api.sheets.readFile(stFsPathOf(path), onProgress);
+  const file = await stWorkbookRead(path, onProgress);
   const sheets = (file && file.sheets) || [];
   if (!sheets.length) throw new Error('No problems were found in that workbook.');
   const papers = await stWorkbookPapers(subjectId, sheets);

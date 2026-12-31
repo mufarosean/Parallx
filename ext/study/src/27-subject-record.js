@@ -261,7 +261,7 @@ async function stQuestionsTiePapers() {
     if (!sid) continue;
     if (!papers.has(sid)) papers.set(sid, await stRecPapers(sid, { removed: true }));
     const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '');
-    const p = name ? papers.get(sid).find((x) => stSubjectSameName(x.name, name)) : null;
+    const p = name ? papers.get(sid)[stProgressMatch(papers.get(sid).map((x) => ({ name: x.name, also: x.alsoCalled })), [{ label: name }]).matched.findIndex((m) => m.length)] : null;
     if (p) ops.push({ sql: 'UPDATE st_questions SET paper_id = ? WHERE id = ?', params: [p.id, q.id] });
   }
   if (ops.length) await db.runAll(ops);

@@ -120,7 +120,9 @@ function stMaterialPaperOf(fileName, papers) {
   const hits = [];
   for (const p of papers || []) {
     const key = stMaterialPaperKey(p.name);
-    if (key.names.length && key.names.every((w) => words.includes(w))) hits.push({ p, key });
+    // A year right after the name that is another year is another paper: "Mack 2000" is not Mack (1994).
+    const other = !!key.year && !words.includes(key.year) && words.some((w, i) => i > 0 && /^(?:19|20)\d\d$/.test(w) && key.names.includes(words[i - 1]));
+    if (key.names.length && !other && key.names.every((w) => words.includes(w))) hits.push({ p, key });
   }
   if (hits.length === 1) return hits[0].p.name;
   const dated = hits.filter((h) => h.key.year && words.includes(h.key.year));

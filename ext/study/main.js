@@ -2123,6 +2123,20 @@ function stSetupNameOf(folder) {
   return parts.find((p) => /exam|\d/i.test(p)) || parts[parts.length - 1] || '';
 }
 
+/** Is this page the notes of this paper, by its title: nothing in it but the paper's name and words like "notes". A question about the paper is not. */
+function stSetupIsNotes(title, paperName) {
+  const left = stUnitStem(title).split(/[^\p{L}\p{N}'’&]+/u).filter((w) => w && !ST_SETUP_NOISE.has(w.toLowerCase())).join(' ');
+  const key = stProgressFold(left);
+  return !!key && (key === stProgressFold(paperName) || key === stProgressBare(paperName));
+}
+
+/** Papers put in the order a workbook takes them (`groups`: its groups' labels in order); those it does not name keep their place after. */
+function stSetupOrder(papers, groups) {
+  const at = new Map();
+  groups.forEach((label, i) => { const k = stProgressMatch(papers, [{ label }]).matched.findIndex((m) => m.length); if (k >= 0 && !at.has(k)) at.set(k, i); });
+  return papers.map((p, i) => ({ p, i })).sort((a, b) => (at.has(a.i) ? at.get(a.i) : 1e6) - (at.has(b.i) ? at.get(b.i) : 1e6) || a.i - b.i).map((x) => x.p);
+}
+
 /**
  * The papers a folder's files name, in the order he had them before (`known`:
  * [{ name, section }], another subject's or this one's), then in the files'
@@ -2284,7 +2298,9 @@ function stMaterialPaperOf(fileName, papers) {
   const hits = [];
   for (const p of papers || []) {
     const key = stMaterialPaperKey(p.name);
-    if (key.names.length && key.names.every((w) => words.includes(w))) hits.push({ p, key });
+    // A year right after the name that is another year is another paper: "Mack 2000" is not Mack (1994).
+    const other = !!key.year && !words.includes(key.year) && words.some((w, i) => i > 0 && /^(?:19|20)\d\d$/.test(w) && key.names.includes(words[i - 1]));
+    if (key.names.length && !other && key.names.every((w) => words.includes(w))) hits.push({ p, key });
   }
   if (hits.length === 1) return hits[0].p.name;
   const dated = hits.filter((h) => h.key.year && words.includes(h.key.year));
@@ -6491,7 +6507,15 @@ function stLayPaper(unit, days) {
   const read = days.map((d, i) => d.hours * (n - i));
   const work = days.map((d, i) => d.hours * (i + 1));
   const cut = (count, weights) => stPlanSpread([Math.max(0, Math.floor(Number(count) || 0))], weights).map((x) => x[0] || null);
-  const pages = cut(unit.pages, read); const questions = cut(unit.questions, work); const problems = cut(unit.problems, work);
+  // One or two questions are no quiz: they wait for the next of the paper's days.
+  const least = (pieces, n) => {
+    let from = 0; let at = -1;
+    pieces.forEach((p, i) => { if (!p) return; if (!from) from = p.from; if (p.to - from + 1 >= n) { pieces[i] = { ...p, from }; from = 0; at = i; } else pieces[i] = null; });
+    // What is left at the end goes with the last quiz there was.
+    if (from) { const to = Math.max(0, Math.floor(Number(unit.questions) || 0)); if (at >= 0) pieces[at] = { ...pieces[at], to }; else pieces[pieces.length - 1] = { item: 0, from, to }; }
+    return pieces;
+  };
+  const pages = cut(unit.pages, read); const questions = least(cut(unit.questions, work), 3); const problems = cut(unit.problems, work);
   return days.flatMap((d, i) => {
     const out = [];
     const put = (t) => out.push({ date: d.date, paperId: Number(unit.id) || 0, from: 0, to: 0, count: 0, ...t });
@@ -9208,7 +9232,7 @@ async function stRecPapersFromQuestionNames(subject) {
   const names = [];
   for (const q of await db.all('SELECT provider_ref FROM st_questions WHERE provider_id = ? ORDER BY id', [stSubjectProviderId(subject.id)])) {
     const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '').trim();
-    if (!name || names.some((n) => stSubjectSameName(n, name)) || have.some((p) => stSubjectSameName(p.name, name))) continue;
+    if (!name || names.some((n) => stSubjectSameName(n, name)) || stProgressMatch(have.map((p) => ({ name: p.name, also: p.alsoCalled })), [{ label: name }]).matched.some((m) => m.length)) continue;
     names.push(name);
   }
   if (!names.length) return false;
@@ -11018,6 +11042,26 @@ function stWorkbookUpdateOps(have, s, paperId, now) {
   return ops;
 }
 
+/** Workbooks read a moment ago, by path: what New Subject counts is what Create then keeps, read once. */
+const _stWorkbooksRead = new Map();
+function stWorkbookRead(path, onProgress) {
+  const key = stFsPathOf(path);
+  if (!_stWorkbooksRead.has(key)) {
+    const read = _api.sheets.readFile(key, onProgress);
+    _stWorkbooksRead.set(key, read);
+    // A file can change: it is read again after a while, and at once when reading failed.
+    const drop = () => { if (_stWorkbooksRead.get(key) === read) _stWorkbooksRead.delete(key); };
+    Promise.resolve(read).then(() => setTimeout(drop, 120000), drop);
+  }
+  return _stWorkbooksRead.get(key);
+}
+
+/** The sheets of a workbook of problems, or none when no tool that shows sheets is on. */
+async function stWorkbookSheets(path) {
+  if (!_api.sheets || !_api.sheets.available) return [];
+  return ((await stWorkbookRead(path)) || {}).sheets || [];
+}
+
 /**
  * Read a workbook's problems into a subject: { added, updated, byPaper
  * (Map: paper id -> how many of the file's problems are on it), unplaced (how
@@ -11027,7 +11071,7 @@ function stWorkbookUpdateOps(have, s, paperId, now) {
  */
 async function stImportWorkbook(path, { subjectId = 0, onProgress } = {}) {
   if (!_api.sheets || !_api.sheets.available) throw new Error('A workbook needs a tool that shows sheets, and none is on.');
-  const file = await _api.sheets.readFile(stFsPathOf(path), onProgress);
+  const file = await stWorkbookRead(path, onProgress);
   const sheets = (file && file.sheets) || [];
   if (!sheets.length) throw new Error('No problems were found in that workbook.');
   const papers = await stWorkbookPapers(subjectId, sheets);
@@ -11710,7 +11754,7 @@ async function stQuestionsTiePapers() {
     if (!sid) continue;
     if (!papers.has(sid)) papers.set(sid, await stRecPapers(sid, { removed: true }));
     const name = String(stQuestionMeta({ providerRef: q.provider_ref }).paper || '');
-    const p = name ? papers.get(sid).find((x) => stSubjectSameName(x.name, name)) : null;
+    const p = name ? papers.get(sid)[stProgressMatch(papers.get(sid).map((x) => ({ name: x.name, also: x.alsoCalled })), [{ label: name }]).matched.findIndex((m) => m.length)] : null;
     if (p) ops.push({ sql: 'UPDATE st_questions SET paper_id = ? WHERE id = ?', params: [p.id, q.id] });
   }
   if (ops.length) await db.runAll(ops);
@@ -16373,6 +16417,7 @@ const ST_CSS_SETUP = `
 .st-setup__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-2); flex: 1; }
 .st-setup__doing { font-size: var(--px-text-sm); color: var(--px-text-muted); margin-top: var(--px-space-3); }
 .st-setup__doing:empty { display: none; }
+.st-setup__loose { margin-top: var(--px-space-3); }
 .st-setup__file { display: flex; align-items: center; gap: var(--px-space-3); margin-top: var(--px-space-3); }
 .st-setup__fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 480px) { .st-setup__row { gap: var(--px-space-1); font-size: var(--px-text-sm); } }
@@ -19740,6 +19785,9 @@ function stHomeTools(papers, bank) {
   })];
 }
 
+/** The day Home is about: today, or the plan's first day while it has not begun. */
+const stHomeFrom = (plan, today) => (today < plan.start ? plan.start : today);
+
 /**
  * Everything Home draws, read now. { state: 'noSubject' | 'noPlan' |
  * 'waiting' | 'plan', partial: [what could not be carried over], … } and,
@@ -19763,7 +19811,7 @@ async function stHomeLoad(today, wantPlanId = 0) {
   const subject = subjects.find((s) => s.id === Number(plan.subjectId)) || { id: plan.subjectId, name: plan.name, bank_id: 0 };
   plan.studied = await stRecStudied(plan);
   const papers = await stRecPapers(plan.subjectId, { removed: true });
-  const week = stDayWeek(plan, today);
+  const week = stDayWeek(plan, stHomeFrom(plan, today));
   const tomorrow = stPlanAddDays(today, 1);
   const upTo = [week[6].date, tomorrow, stDayNextStudyDay(plan, tomorrow)].sort().pop();
   const tasksByDate = new Map();
@@ -19775,7 +19823,7 @@ async function stHomeLoad(today, wantPlanId = 0) {
     bank: await stBankRows(plan.subjectId),
     tasksByDate,
     carried: await stRecCarried(plan.id, today),
-    hoursWeek: await stRecHoursThisWeek(plan.id, today),
+    hoursWeek: await stRecHoursThisWeek(plan.id, stHomeFrom(plan, today)),
     soFar: await stRecSoFar(plan.id),
     partial: notes.filter((n) => n.key === `plan:${plan.id}` || n.key === `subject:${plan.subjectId}`).map((n) => ({ ...n, name: n.key.startsWith('plan:') ? plan.name : subject.name })),
   };
@@ -20135,14 +20183,15 @@ async function renderHome(host, route, ctx) {
       return;
     }
     const plan = data.plan;
-    const week = stDayWeek(plan, today);
-    if (!week.some((d) => d.date === shown)) shown = today;
+    const from = stHomeFrom(plan, today);
+    const week = stDayWeek(plan, from);
+    if (!week.some((d) => d.date === shown) || shown < plan.start) shown = from;
     const tasks = data.tasksByDate.get(shown) || [];
     const eff = stDayEffective(plan, shown);
     part('head', [data.subject.name, plan.name, plan.exam, plan.start, plan.phases, today, data.others.map((o) => [o.id, o.name])], drawHead);
     const w = stHomeWeeks(plan, today);
     part('weeks', w, () => drawWeeks(w));
-    const days = stHomeStrip(plan, today, data.tasksByDate, paperName);
+    const days = stHomeStrip(plan, today, data.tasksByDate, paperName, from === today ? undefined : { of: week[0].date });
     part('strip', [days, shown], () => {
       if (strip) { strip.update(days, shown); return; }
       strip = ui.createDayStrip(stripHost, { id: 'study.home.days', label: 'Days, Monday to Sunday', days, value: shown, onChange: (date) => { shown = date; closeForm(false); draw(); } });
@@ -22044,19 +22093,23 @@ async function stSetupRead(folder, known, moves = [], syllabus = null) {
   const pages = (await stUnitCandidates().catch(() => [])).filter((c) => c.item.kind === 'page');
   for (const p of papers) {
     const was = known.find((k) => k.notesPageId && stProgressFold(k.name) === stProgressFold(p.name));
-    const hits = was ? [] : pages.filter((c) => stMaterialPaperOf(c.label, papers) === p.name);
-    const id = was ? was.notesPageId : hits.length ? String((hits.find((c) => stProgressFold(c.label) === stProgressFold(p.name)) || (hits.length === 1 ? hits[0] : { item: { id: '' } })).item.id) : '';
+    const hits = was ? [] : pages.filter((c) => stSetupIsNotes(c.label, p.name));
+    const id = was ? was.notesPageId : hits.length ? String((hits.find((c) => stProgressFold(c.label) === stProgressFold(p.name)) || hits[0]).item.id) : '';
     if (id) notes.set(p.name, id);
   }
   return { folder, files, papers, placed, notes };
 }
 
 /** The questions and problems there are for these papers before anything is made: Map(paper name -> { questions, problems }), and those of no paper. */
-async function stSetupCounts(papers, databaseId, mapping) {
+async function stSetupCounts(papers, databaseId, mapping, books = []) {
   const out = new Map(papers.map((p) => [p.name, { questions: 0, problems: 0 }]));
   const units = papers.map((p) => ({ name: p.name, also: '' }));
   const add = (label, key, n) => { const at = stProgressMatch(units, [{ label }]).matched.findIndex((m) => m.length); if (at >= 0) out.get(papers[at].name)[key] += n; };
   for (const r of await db.all("SELECT s.grp_label AS label, COUNT(*) AS n FROM st_sheets s JOIN st_questions q ON q.id = s.question_id WHERE q.hidden = 0 AND s.source <> 'exam' GROUP BY s.grp_label")) add(String(r.label || ''), 'problems', Number(r.n) || 0);
+  // A workbook read in again replaces its own problems: the larger of the two is what there will be.
+  const fromBooks = new Map();
+  for (const g of books) { const at = stProgressMatch(units, [{ label: g.label }]).matched.findIndex((m) => m.length); if (at >= 0) fromBooks.set(papers[at].name, (fromBooks.get(papers[at].name) || 0) + g.n); }
+  for (const [name, n] of fromBooks) out.get(name).problems = Math.max(out.get(name).problems, n);
   const door = databaseId ? stSubjectDoor() : null;
   const column = mapping && mapping.unit;
   if (door && column) for (const row of (await Promise.resolve(door.listRows(databaseId)).catch(() => [])) || []) for (const name of stSubjectUnitNames((row.values || {})[column], null)) add(name, 'questions', 1);
@@ -22086,6 +22139,9 @@ async function stWorkspaceFolders() {
   }
   return found.slice(0, 300).sort((x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }));
 }
+
+/** The workbooks of a folder: problems, a cookbook, practice exams on sheets. */
+const stSetupBooks = (found) => [...found.placed.whole.workbook, ...found.placed.whole.cookbook, ...found.placed.whole.exam].filter((f) => ['xlsx', 'xlsm', 'xls'].includes(stMaterialExt(f.name)));
 
 /** The New Subject dialog on screen, or null. */
 let _stSetup = null;
@@ -22130,8 +22186,8 @@ async function stSetupAsk(filled = {}) {
     pick();
     own.push(ui.createDropdown(row('Questions'), { id: 'study.subject.questions', ariaLabel: 'Questions', selected: ask.questions, items: [{ value: '', label: 'None' }, ...databases.map((d) => ({ value: d.id, label: d.title }))], onChange: (v) => { ask.questions = v; pick(); void paint(); } }));
   }
-  const table = block(body, 'st-setup__table');
   const loose = block(body, 'st-setup__loose');
+  const table = block(body, 'st-setup__table');
   const doing = block(body, 'st-setup__doing', { attrs: { role: 'status' } });
   /** What Create is doing, in words, its button held meanwhile. */
   ask.progress = (words) => { doing.textContent = words; const go = ask.dialog.element.querySelector('.px-btn--primary'); if (go) go.disabled = !!words; };
@@ -22147,9 +22203,24 @@ async function stSetupAsk(filled = {}) {
     if (_stSetup !== ask || seq !== ask.seq) return;
     ask.found = found; ask.reading = false;
     await paint();
+    void readBooks(found, seq);
     // The syllabus among the files gives the order and the sections, once his model has read it; until then, and without it, the files do.
     const syllabus = ask.syllabus ? null : found.files.find((f) => /syllabus|outline|curriculum/i.test(f.name) && ['pdf', 'md', 'txt'].includes(stMaterialExt(f.name)));
     if (syllabus) void readSyllabus(syllabus.rel, seq);
+  }
+  /** The workbooks of problems read ahead of Create, so the table says what they hold and, with nothing else to go by, takes their order. */
+  async function readBooks(found, seq) {
+    if (ask.books && ask.books.folder === found.folder) return;
+    const groups = [];
+    for (const f of stSetupBooks(found)) {
+      const sheets = await stWorkbookSheets(stSubjectFolderPath(f.rel)).catch(() => []);
+      if (_stSetup !== ask || seq !== ask.seq) return;
+      for (const s of sheets) { if (s.source === 'exam') continue; const g = groups.find((x) => x.label === s.groupLabel); if (g) g.n += 1; else groups.push({ label: s.groupLabel, n: 1 }); }
+    }
+    if (!groups.length) return;
+    ask.books = { folder: found.folder, groups };
+    if (!ask.syllabus && !ask.ordered && !known.length) ask.found = { ...ask.found, papers: stSetupOrder(ask.found.papers, groups.map((g) => g.label)) };
+    await paint();
   }
   async function readSyllabus(rel, seq) {
     const token = { cancelled: false };
@@ -22170,7 +22241,7 @@ async function stSetupAsk(filled = {}) {
     const f = ask.found;
     if (!f) return;
     const seq = ask.seq;
-    const counts = await stSetupCounts(f.papers, ask.questions, ask.mapping);
+    const counts = await stSetupCounts(f.papers, ask.questions, ask.mapping, (ask.books && ask.books.folder === f.folder && ask.books.groups) || []);
     if (_stSetup !== ask || seq !== ask.seq) return;
     stSetupTable(ask, table, block, f, counts);
     loose.replaceChildren();
@@ -22305,7 +22376,7 @@ async function stSetupMake({ title, folder, found, order, syllabusPath, question
   const subject = await stCreateSubjectRecord({ name: title, folder, syllabus: papers.length ? { name: title, sections } : null, syllabusPath, placed: found.placed, questionsDb: questions, mapping });
   const made = await stRecPapers(subject.id);
   for (const p of made) { const page = found.notes.get(p.name); if (page) await stPapersSetNotes(p, page); }
-  const books = [...found.placed.whole.workbook, ...found.placed.whole.cookbook, ...found.placed.whole.exam].filter((f) => ['xlsx', 'xlsm', 'xls'].includes(stMaterialExt(f.name)));
+  const books = stSetupBooks(found);
   for (const f of books) {
     step(`Reading ${f.name}…`);
     await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) });
@@ -27967,7 +28038,7 @@ export const __testables = {
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
   stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
   stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)

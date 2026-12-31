@@ -23,19 +23,23 @@ async function stSetupRead(folder, known, moves = [], syllabus = null) {
   const pages = (await stUnitCandidates().catch(() => [])).filter((c) => c.item.kind === 'page');
   for (const p of papers) {
     const was = known.find((k) => k.notesPageId && stProgressFold(k.name) === stProgressFold(p.name));
-    const hits = was ? [] : pages.filter((c) => stMaterialPaperOf(c.label, papers) === p.name);
-    const id = was ? was.notesPageId : hits.length ? String((hits.find((c) => stProgressFold(c.label) === stProgressFold(p.name)) || (hits.length === 1 ? hits[0] : { item: { id: '' } })).item.id) : '';
+    const hits = was ? [] : pages.filter((c) => stSetupIsNotes(c.label, p.name));
+    const id = was ? was.notesPageId : hits.length ? String((hits.find((c) => stProgressFold(c.label) === stProgressFold(p.name)) || hits[0]).item.id) : '';
     if (id) notes.set(p.name, id);
   }
   return { folder, files, papers, placed, notes };
 }
 
 /** The questions and problems there are for these papers before anything is made: Map(paper name -> { questions, problems }), and those of no paper. */
-async function stSetupCounts(papers, databaseId, mapping) {
+async function stSetupCounts(papers, databaseId, mapping, books = []) {
   const out = new Map(papers.map((p) => [p.name, { questions: 0, problems: 0 }]));
   const units = papers.map((p) => ({ name: p.name, also: '' }));
   const add = (label, key, n) => { const at = stProgressMatch(units, [{ label }]).matched.findIndex((m) => m.length); if (at >= 0) out.get(papers[at].name)[key] += n; };
   for (const r of await db.all("SELECT s.grp_label AS label, COUNT(*) AS n FROM st_sheets s JOIN st_questions q ON q.id = s.question_id WHERE q.hidden = 0 AND s.source <> 'exam' GROUP BY s.grp_label")) add(String(r.label || ''), 'problems', Number(r.n) || 0);
+  // A workbook read in again replaces its own problems: the larger of the two is what there will be.
+  const fromBooks = new Map();
+  for (const g of books) { const at = stProgressMatch(units, [{ label: g.label }]).matched.findIndex((m) => m.length); if (at >= 0) fromBooks.set(papers[at].name, (fromBooks.get(papers[at].name) || 0) + g.n); }
+  for (const [name, n] of fromBooks) out.get(name).problems = Math.max(out.get(name).problems, n);
   const door = databaseId ? stSubjectDoor() : null;
   const column = mapping && mapping.unit;
   if (door && column) for (const row of (await Promise.resolve(door.listRows(databaseId)).catch(() => [])) || []) for (const name of stSubjectUnitNames((row.values || {})[column], null)) add(name, 'questions', 1);
@@ -65,6 +69,9 @@ async function stWorkspaceFolders() {
   }
   return found.slice(0, 300).sort((x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }));
 }
+
+/** The workbooks of a folder: problems, a cookbook, practice exams on sheets. */
+const stSetupBooks = (found) => [...found.placed.whole.workbook, ...found.placed.whole.cookbook, ...found.placed.whole.exam].filter((f) => ['xlsx', 'xlsm', 'xls'].includes(stMaterialExt(f.name)));
 
 /** The New Subject dialog on screen, or null. */
 let _stSetup = null;
@@ -109,8 +116,8 @@ async function stSetupAsk(filled = {}) {
     pick();
     own.push(ui.createDropdown(row('Questions'), { id: 'study.subject.questions', ariaLabel: 'Questions', selected: ask.questions, items: [{ value: '', label: 'None' }, ...databases.map((d) => ({ value: d.id, label: d.title }))], onChange: (v) => { ask.questions = v; pick(); void paint(); } }));
   }
-  const table = block(body, 'st-setup__table');
   const loose = block(body, 'st-setup__loose');
+  const table = block(body, 'st-setup__table');
   const doing = block(body, 'st-setup__doing', { attrs: { role: 'status' } });
   /** What Create is doing, in words, its button held meanwhile. */
   ask.progress = (words) => { doing.textContent = words; const go = ask.dialog.element.querySelector('.px-btn--primary'); if (go) go.disabled = !!words; };
@@ -126,9 +133,24 @@ async function stSetupAsk(filled = {}) {
     if (_stSetup !== ask || seq !== ask.seq) return;
     ask.found = found; ask.reading = false;
     await paint();
+    void readBooks(found, seq);
     // The syllabus among the files gives the order and the sections, once his model has read it; until then, and without it, the files do.
     const syllabus = ask.syllabus ? null : found.files.find((f) => /syllabus|outline|curriculum/i.test(f.name) && ['pdf', 'md', 'txt'].includes(stMaterialExt(f.name)));
     if (syllabus) void readSyllabus(syllabus.rel, seq);
+  }
+  /** The workbooks of problems read ahead of Create, so the table says what they hold and, with nothing else to go by, takes their order. */
+  async function readBooks(found, seq) {
+    if (ask.books && ask.books.folder === found.folder) return;
+    const groups = [];
+    for (const f of stSetupBooks(found)) {
+      const sheets = await stWorkbookSheets(stSubjectFolderPath(f.rel)).catch(() => []);
+      if (_stSetup !== ask || seq !== ask.seq) return;
+      for (const s of sheets) { if (s.source === 'exam') continue; const g = groups.find((x) => x.label === s.groupLabel); if (g) g.n += 1; else groups.push({ label: s.groupLabel, n: 1 }); }
+    }
+    if (!groups.length) return;
+    ask.books = { folder: found.folder, groups };
+    if (!ask.syllabus && !ask.ordered && !known.length) ask.found = { ...ask.found, papers: stSetupOrder(ask.found.papers, groups.map((g) => g.label)) };
+    await paint();
   }
   async function readSyllabus(rel, seq) {
     const token = { cancelled: false };
@@ -149,7 +171,7 @@ async function stSetupAsk(filled = {}) {
     const f = ask.found;
     if (!f) return;
     const seq = ask.seq;
-    const counts = await stSetupCounts(f.papers, ask.questions, ask.mapping);
+    const counts = await stSetupCounts(f.papers, ask.questions, ask.mapping, (ask.books && ask.books.folder === f.folder && ask.books.groups) || []);
     if (_stSetup !== ask || seq !== ask.seq) return;
     stSetupTable(ask, table, block, f, counts);
     loose.replaceChildren();
@@ -284,7 +306,7 @@ async function stSetupMake({ title, folder, found, order, syllabusPath, question
   const subject = await stCreateSubjectRecord({ name: title, folder, syllabus: papers.length ? { name: title, sections } : null, syllabusPath, placed: found.placed, questionsDb: questions, mapping });
   const made = await stRecPapers(subject.id);
   for (const p of made) { const page = found.notes.get(p.name); if (page) await stPapersSetNotes(p, page); }
-  const books = [...found.placed.whole.workbook, ...found.placed.whole.cookbook, ...found.placed.whole.exam].filter((f) => ['xlsx', 'xlsm', 'xls'].includes(stMaterialExt(f.name)));
+  const books = stSetupBooks(found);
   for (const f of books) {
     step(`Reading ${f.name}…`);
     await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) });
