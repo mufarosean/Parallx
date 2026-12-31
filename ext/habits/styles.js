@@ -1,5 +1,5 @@
 // styles.js — Habits' stylesheet. Colors and sizes are the app's tokens; the
-// habit colors and the sky are its Tier 3 block in src/theme/px-tokens.css.
+// habit colors are its Tier 3 block in src/theme/px-tokens.css.
 
 const CSS = `
 .hb-page { position: relative; height: 100%; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); container: habits / size; background: var(--px-bg); color: var(--px-text); }
@@ -15,38 +15,23 @@ const CSS = `
 .hb-when { font-size: var(--px-text-lg); font-weight: 600; min-width: 15rem; text-align: center; outline-offset: 4px; }
 .hb-body { position: relative; z-index: 1; overflow: auto; padding: var(--px-space-5) var(--px-space-6) var(--px-space-6); }
 
-.hb-sky, .hb-sky-layer { position: absolute; inset: 0; }
-.hb-sky { overflow: hidden; }
-.hb-sky-layer { transition: opacity 1.4s; }
-.hb-sky-night { background: var(--px-habits-night); }
-.hb-sky-dusk { background: var(--px-habits-dusk); }
-.hb-sky-day { background: var(--px-habits-day); }
-.hb-sun { position: absolute; left: 50%; width: 32cqh; height: 32cqh; margin-left: -16cqh; border-radius: 50%; background: var(--px-habits-sun); box-shadow: 0 0 150px 60px var(--px-habits-glow); transition: top 1.4s cubic-bezier(.3, .9, .3, 1); }
-.hb-hill { position: absolute; left: -10%; width: 120%; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
-.hb-hill-far { bottom: 0; height: 26%; transform: rotate(-3deg) translate(-14%, 14%); background: var(--px-habits-hill-far); }
-.hb-hill-near { bottom: 0; height: 17%; transform: rotate(2deg) translate(6%, 18%); background: var(--px-habits-hill-near); }
-.hb-page.is-day, .hb-page.is-day .hb-when { color: var(--px-habits-sky-ink); }
-.hb-page.is-day .hb-bar .px-btn, .hb-page.is-day .hb-bar .ui-segmented-control { background: var(--px-habits-glass); border-color: transparent; color: var(--px-habits-sky-ink); }
-.hb-page.is-day .hb-bar .px-btn:hover:not(:disabled) { background: var(--px-habits-hill-near); }
-.hb-page.is-day .hb-bar .ui-segmented-control__segment { color: var(--px-habits-sky-ink); }
-.hb-page.is-day .hb-bar .ui-segmented-control__segment--active { background: var(--px-habits-sky-ink); color: var(--px-habits-ink); }
-.hb-page.is-day :focus-visible { outline-color: var(--px-habits-sky-ink); }
-
 .hb-rings { min-height: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-content: space-evenly; row-gap: var(--px-space-3); }
-.hb-ring-button { width: calc(100% / var(--hb-across)); display: grid; justify-items: center; align-content: start; gap: var(--px-space-2); font-size: var(--px-text-md); font-weight: 600; text-align: center; color: var(--px-habits-sky-ink); border-radius: var(--px-radius-lg); }
+.hb-ring-button { width: calc(100% / var(--hb-across)); display: grid; justify-items: center; align-content: start; gap: var(--px-space-2); font-size: var(--px-text-md); font-weight: 600; text-align: center; border-radius: var(--px-radius-lg); }
 .hb-ring-button:hover { background: none; }
-.hb-ring-name { text-shadow: 0 1px 6px var(--px-habits-hill-near); overflow-wrap: anywhere; }
-.hb-ring { position: relative; width: var(--hb-ring); height: var(--hb-ring); border-radius: 50%; display: grid; place-items: center; background: var(--px-habits-glass); transition: transform var(--px-dur-base) var(--px-ease-spring), background var(--px-dur-slow), color var(--px-dur-slow); }
+.hb-ring-name { overflow-wrap: anywhere; }
+.hb-ring { position: relative; width: var(--hb-ring); height: var(--hb-ring); border-radius: 50%; display: grid; place-items: center; background: var(--px-bg-elevated); transition: transform var(--px-dur-base) var(--px-ease-spring), background var(--px-dur-slow), color var(--px-dur-slow); }
 .hb-ring-button:hover .hb-ring { transform: scale(1.05); }
 .hb-ring-button:active .hb-ring { transform: scale(.92); }
-.hb-ring-button[aria-pressed="true"] .hb-ring { background: var(--px-habits-sky-ink); color: rgb(var(--hb-c)); box-shadow: 0 0 42px rgb(var(--hb-c)); }
+.hb-ring-button[aria-pressed="true"] .hb-ring { color: var(--px-habits-ink); }
+.hb-ring::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; background: rgb(var(--hb-c)); transform: scale(0); transition: transform var(--px-dur-slow) var(--px-ease-spring); }
+.hb-ring-button[aria-pressed="true"] .hb-ring::before { transform: none; }
+.hb-ring .hb-icon { position: relative; }
 .hb-ring-button.is-done-now .hb-ring { animation: hb-pop .5s; }
 @keyframes hb-pop { 30% { transform: scale(1.2); } 60% { transform: scale(.95); } }
 .hb-ring .hb-icon svg { width: calc(var(--hb-ring) * .4); height: calc(var(--hb-ring) * .4); }
 .hb-arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 5; stroke-linecap: round; }
-.hb-arc circle { stroke: var(--px-habits-sky-line); }
+.hb-arc circle { stroke: var(--px-border-strong); }
 .hb-arc circle + circle { stroke: rgb(var(--hb-c)); transition: stroke-dashoffset .7s; }
-.hb-ring-button[aria-pressed="true"] .hb-arc circle:first-child { stroke: rgba(var(--hb-c), .25); }
 
 .hb-icon { display: inline-grid; place-items: center; flex: none; }
 .hb-icon svg { display: block; }
@@ -80,7 +65,7 @@ const CSS = `
 .hb-wall .is-done { background: rgb(var(--hb-c)); }
 .hb-wall .is-out { visibility: hidden; }
 
-.hb-float { position: absolute; z-index: 3; pointer-events: none; font-size: var(--px-text-xl); font-weight: 700; white-space: nowrap; color: var(--px-habits-sky-ink); text-shadow: 0 1px 3px var(--px-habits-ink), 0 2px 12px var(--px-habits-ink); }
+.hb-float { position: absolute; z-index: 3; pointer-events: none; font-size: var(--px-text-xl); font-weight: 700; white-space: nowrap; color: var(--px-text); }
 .hb-bit { position: absolute; z-index: 3; pointer-events: none; width: 11px; height: 11px; border-radius: 2px; }
 
 .hb-settings { height: 100%; overflow: auto; background: var(--px-bg); }

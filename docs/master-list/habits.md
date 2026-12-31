@@ -122,6 +122,11 @@ Extensions. What each file holds is at the head of `main.js`.
   back. Days before a habit was added pay its ticks and no full day.
 - Not built, not asked: a dashboard widget and a page block for Today.
 
+**His word on Day (2026-12-31, spelling corrected):** "I am thinking that we
+added too much color. The backgrounds should be plain, on Day view." The sky,
+the sun and the hills are gone: Day has the app's own background, a ring is
+quiet until its habit is done, and then filled with the habit's color.
+
 **Where it stood before.** Researched and drawn twice. Page of
 choices: https://claude.ai/artifact/KoX2R8caQH6aBytgyMju7X (artifact
 `98433666-95d2-4a55-b1f6-cb721541cada`, kept in `docs/mockups/habits/`;

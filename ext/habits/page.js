@@ -1,11 +1,11 @@
 // page.js — the Habits page: the balance, the period and the switch above,
-// and one of four views below. Day: rings on a sky that brightens. Week: a
+// and one of four views below. Day: a ring a habit. Week: a
 // square a day. Month: the colors done each day. Year: a wall a habit.
 //
-// The Day view is changed in place, so its rings and its sun glide; the other
+// The Day view is changed in place, so its rings glide; the other
 // views are drawn again. The keys stay on the control they were on.
 
-import { VIEWS, dayOf, doneInWeek, doneShare, hasLater, isDay, isoOf, longDay, monthSpan, moveBy, partsOf, periodName, say, weekDays, weekOf, worth, yearSpan } from './model.js';
+import { VIEWS, dayOf, doneInWeek, hasLater, isDay, isoOf, longDay, monthSpan, moveBy, partsOf, periodName, say, weekDays, weekOf, worth, yearSpan } from './model.js';
 import { burst, colorOf, flyTo, icon, nameButton, paint, tickButton, withMenu } from './parts.js';
 
 const RADIUS = 47.5, ROUND = 2 * Math.PI * RADIUS;
@@ -19,7 +19,7 @@ export function createPage(api, container, host, deps) {
   const make = (parent, tag, className, text) => api.ui.createBlock(parent, tag, { className, text });
   const me = ++count;
   let view = 'day', chosen = null, built = '', off = null; // chosen: the day shown, null for today
-  let page, body, money, when, cash, next, now, views, dusk, daylight, sun;
+  let page, body, money, when, cash, next, now, views;
   // Today as the page shows it: it turns when the page is drawn for the new day, never under a press.
   let day = deps.today();
   const today = () => day;
@@ -41,17 +41,6 @@ export function createPage(api, container, host, deps) {
     now = api.ui.createButton(row, { id: 'habits.today', label: 'Today', icon: 'calendar-check', command: 'habits.page', args: [me, 'today'] });
     make(row, 'span', 'hb-space');
     views = api.ui.createSegmented(row, { id: 'habits.view', ariaLabel: 'View', items: VIEWS, value: view, onChange: (to) => { if (!hasLater(view, at(), today(), settings().start)) chosen = null; view = to; moved(); } });
-  }
-
-  function sky() {
-    const s = make(page, 'div', 'hb-sky');
-    s.setAttribute('aria-hidden', 'true');
-    make(s, 'div', 'hb-sky-layer hb-sky-night');
-    dusk = make(s, 'div', 'hb-sky-layer hb-sky-dusk');
-    daylight = make(s, 'div', 'hb-sky-layer hb-sky-day');
-    sun = make(s, 'div', 'hb-sun');
-    make(s, 'div', 'hb-hill hb-hill-far');
-    make(s, 'div', 'hb-hill hb-hill-near');
   }
 
   // ── The views ────────────────────────────────────────────────────────────
@@ -133,7 +122,7 @@ export function createPage(api, container, host, deps) {
     },
   };
 
-  /** Words and marks that change without a drawing: the balance, the period, and the Day view's rings and sun. */
+  /** Words and marks that change without a drawing: the balance, the period, and the Day view's rings. */
   function sync() {
     const { rate, start } = settings(), n = at(), later = hasLater(view, n, today(), start);
     money.textContent = worth(store.balance, rate);
@@ -143,9 +132,6 @@ export function createPage(api, container, host, deps) {
     next.disabled = !later; now.disabled = !later;
     views.value = view;
     if (view !== 'day' || !store.habits.length) return;
-    const share = doneShare(store.habits, n, start);
-    dusk.style.opacity = Math.min(1, share * 2); daylight.style.opacity = Math.max(0, share * 2 - 1);
-    sun.style.top = `${94 - share * 78}%`;
     for (const btn of body.querySelectorAll('.hb-ring-button')) {
       const habit = store.habits.find((h) => h.id === Number(btn.dataset.habit));
       btn.setAttribute('aria-pressed', String(habit.days.has(n)));
@@ -160,8 +146,7 @@ export function createPage(api, container, host, deps) {
     const held = container.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : null, sameView = built.startsWith(`["${view}"`), scroll = sameView && body ? body.scrollTop : 0;
     built = shape;
     page?.remove();
-    page = make(container, 'div', `hb-page${view === 'day' && store.habits.length ? ' is-day' : ''}`);
-    if (view === 'day' && store.habits.length) sky();
+    page = make(container, 'div', 'hb-page');
     header();
     body = make(page, 'div', 'hb-body');
     if (store.habits.length) draws[view]();

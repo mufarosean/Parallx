@@ -48,14 +48,14 @@ export function withMenu(api, el, habit, deps, before = () => []) {
 const still = () => document.documentElement.dataset.pxMotion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const centre = (page, el) => { const p = page.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.x - p.x + r.width / 2, y: r.y - p.y + r.height / 2 }; };
 
-/** Confetti out of `el`: `count` pieces in the habit's color, white and gold. */
+/** Confetti out of `el`: `count` pieces in the habit's color and the text's. */
 export function burst(api, page, el, color, count) {
   if (still()) return;
   const { x, y } = centre(page, el), far = count > 40 ? 420 : 130;
   for (let i = 0; i < count; i++) {
     const bit = api.ui.createBlock(page, 'span', { className: 'hb-bit', attrs: { 'aria-hidden': 'true' } });
     bit.style.left = `${x}px`; bit.style.top = `${y}px`;
-    bit.style.background = [color, 'var(--px-habits-sky-ink)', 'var(--px-habits-gold)'][i % 3];
+    bit.style.background = i % 3 ? color : 'var(--px-text)';
     const angle = Math.random() * 2 * Math.PI, out = 70 + Math.random() * far;
     bit.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(angle) * out}px, ${Math.sin(angle) * out + 80}px) rotate(${Math.random() * 900}deg)`, opacity: 0 }],
       { duration: 800 + Math.random() * 600, easing: 'cubic-bezier(.1,.7,.4,1)' }).onfinish = () => bit.remove();
