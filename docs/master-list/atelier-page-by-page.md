@@ -73,3 +73,38 @@ to find smarter ways to condense those kinds of buttons."
   the photo in its title, and its buttons are Cancel and Replace. The same for
   several photos at once and for Remove From Other Photos ("Remove And Save
   Over 4 Originals"). Proposed, not agreed.
+
+## Image editor (drawn 2026-12-31, "Draw Image Editor"; his word owed)
+
+Mock-up: https://claude.ai/artifact/M9LCHxUEA5rtd7avDaofRW
+
+- **Save** is one button. The arrow beside it picks Copy or Original (and
+  16-Bit TIFF for a photo that has the depth) and is remembered; Ctrl+S saves
+  that way. Original asks "Replace <name>?": Cancel, Replace. Several photos:
+  "Save 3 photos", a Copies / Originals switch, Cancel, Save. Remove From Other
+  Photos gets the same switch and the button Remove (not drawn).
+- **The photo is larger:** Presets starts closed and opens from its button.
+- **Each fact once:** the zoom is on the photo only; a section's eye and reset
+  show only once it has a change; the clipping marks only when something clips.
+- **The histogram** is in Edit and Masks, and Show Histogram is in the menu.
+- **Crop:** the shapes are eight equal buttons; straightening is the dial under
+  the photo only; Swap Orientation joins the turns.
+- **Masks:** What The Mask Covers is Covers, Edit Inside Mask 1 is Edit.
+- **Remove:** a mark is its picture and place; hide and undo on the row in use;
+  Other Photos… appears once a mark is removed.
+- **Enhance:** size, result, time, Preview. Removing the engine goes to the
+  editor's menu (while in Enhance).
+- **Generate:** the three numbered steps go: Brush, Subject or Whole, what
+  should change, Generate, the results, More and Keep. The four starting
+  phrases are in a small menu. A full graphics card gets one button, Make Room
+  (not drawn).
+- **Goes:** the photo's size and dimensions beside its name (Crop shows them),
+  the camera line under the histogram, "Edited", "No clipping", "8 of 10", every
+  explaining sentence, the words Hold and Split (icons with tooltips), what a
+  Generate instruction was turned into for the model.
+- Rests on his rules and on search extracts of Adobe's and Apple's help:
+  Lightroom shows and hides the histogram from the Edit panel's menu; Photos
+  on the Mac ends an edit with one word. The pages were not opened. Presets
+  starting closed, and the Copy / Original choice, are judgement.
+- Found: with two marks removed, their hide and undo buttons are declared
+  under one id, which is an error in the console. To mend with the build.
