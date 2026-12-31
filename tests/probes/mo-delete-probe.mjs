@@ -1,4 +1,4 @@
-// mo-delete-probe.mjs: Delete in Atelier's library, in the real app, hidden: the
+// mo-delete-probe.mjs: Delete in Atelier's library (and Save Over in its editor), in the real app, hidden: the
 // photo's file is erased from disk and its row goes; the photo beside it stays.
 //
 // Usage: node tests/probes/mo-delete-probe.mjs   (after `npm run build`)
@@ -33,6 +33,12 @@ let ids = {};
 for (const db of dbs) ids = JSON.parse(asNode([path.join(PROJECT_ROOT, 'tests/probes/tag-review-seed.cjs'), 'seed', db, photos, spec])).photo;
 const rows = () => dbs.map((db) => JSON.parse(asNode(['-e', `const d=new(require('better-sqlite3'))(${JSON.stringify(db)},{readonly:true});console.log(JSON.stringify(d.prepare('SELECT id FROM mo_photos').all().map(r=>r.id)))`])));
 
+// Pieces of edits, as Remove leaves them: of the photo to delete, of one that keeps its edit, of one whose edit was saved over, and of a photo long gone.
+const edits = path.join(workspace, '.parallx/extensions/media-organizer/edits');
+const piece = (id) => path.join(edits, String(id), 'r1.png');
+for (const id of [ids['card.jpg'], ids['boxing.jpg'], ids['bars.jpg'], 9999]) { await fs.mkdir(path.dirname(piece(id)), { recursive: true }); await fs.writeFile(piece(id), 'a piece of the picture'); }
+for (const db of dbs) asNode(['-e', `const d=new(require('better-sqlite3'))(${JSON.stringify(db)});for(const id of [${ids['card.jpg']},${ids['boxing.jpg']},${ids['fractal.jpg']}])d.prepare('INSERT OR REPLACE INTO mo_photo_edits (photo_id, recipe_json) VALUES (?, ?)').run(id,'{"light":{"exposure":40},"exposure":0.6}');console.log('ok')`]);
+
 const results = [];
 const check = (name, ok, got = '') => { results.push(!!ok); console.log(`[probe] ${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `  (${JSON.stringify(got)})`}`); };
 const until = async (test, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await test()) return true; await new Promise((r) => setTimeout(r, 250)); } return !!(await test()); };
@@ -40,6 +46,8 @@ const { app, page } = await launchApp(appRoot);
 try {
   await setToolEnabled(page, 'parallx-community.media-organizer', true);
   await page.waitForTimeout(2_000);
+  check('at start, pieces no edit needs are erased', await until(() => !existsSync(piece(9999)) && !existsSync(piece(ids['bars.jpg'])), 15_000));
+  check('and the pieces of kept edits stay', existsSync(piece(ids['card.jpg'])) && existsSync(piece(ids['boxing.jpg'])));
   await cmd(page, 'media-organizer.openGrid');
   const card = page.locator('.mo-feed-card', { has: page.locator('[aria-label*="card"], [title*="card"], img[alt*="card"]') }).or(page.locator('.mo-feed-card').filter({ hasText: 'card' })).first();
   await card.waitFor({ timeout: 8_000 }).catch(async (e) => { console.log('[probe] on screen:', JSON.stringify(await page.evaluate(() => ({ keys: [...document.querySelectorAll('[data-key]')].map((x) => x.dataset.key + (x.getClientRects().length ? '' : ' hidden')), text: document.body.innerText.slice(0, 900) })))); throw e; });
@@ -64,8 +72,23 @@ try {
   check('its photo leaves the library view', await until(async () => await card.count() === 0, 10_000));
   check('its row goes once the file has', await until(() => rows().some((r) => r.length === 3 && !r.includes(ids['card.jpg'])), 20_000), rows());
   check('its preview is erased too, not just deleted', await until(() => mine().length === 0 && erased.length > 0, 10_000), { mine: mine(), erased });
+  check('the pieces of its edit go with it, another photo\'s stay', await until(() => !existsSync(piece(ids['card.jpg'])), 10_000) && existsSync(piece(ids['boxing.jpg'])));
   check('and nothing half erased is left', await until(() => !readdirSync(store, { recursive: true }).some((n) => /\.erasing$/.test(String(n))), 15_000));
   watcher.close();
+
+  // Save Over Original: the file holds the edit now, so its pieces go.
+  await cmd(page, 'media-organizer.editImage', ids['fractal.jpg']);
+  await page.waitForSelector('.mo-edit-stage', { timeout: 20_000 });
+  await page.waitForTimeout(2_500);
+  await fs.mkdir(path.dirname(piece(ids['fractal.jpg'])), { recursive: true });
+  await fs.writeFile(piece(ids['fractal.jpg']), 'a piece of the picture');
+  const before = await fs.readFile(path.join(photos, 'fractal.jpg'));
+  void cmd(page, 'media-organizer.editor.save');
+  const over = page.getByRole('button', { name: 'Save Over Original', exact: true }).last();
+  await over.waitFor({ timeout: 10_000 });
+  await over.click();
+  check('Save Over writes the edit into the photo', await until(async () => !before.equals(await fs.readFile(path.join(photos, 'fractal.jpg')).catch(() => before)), 20_000));
+  check('and the pieces of the edit are erased', await until(() => !existsSync(piece(ids['fractal.jpg'])), 10_000));
   check('the photos beside it stay', names.filter((n) => n !== 'card.jpg').every((n) => existsSync(path.join(photos, n))));
 } catch (err) { check('the run', false, String(err).slice(0, 600)); } finally {
   await app.close().catch(() => {});

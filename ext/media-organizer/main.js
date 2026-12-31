@@ -28420,6 +28420,7 @@ async function _commitMediaPurge(api, photoIds, videoIds, fileRows) {
     if (fr.checksum && !survivors.has(fr.fileId)) orphanChecksums.add(fr.checksum);
   }
   await _sweepOrphanThumbs(api, orphanChecksums);
+  await moEditErasePieces(photoIds);
   // Drop resolved-thumb cache entries for the deleted entities to prevent
   // a stale `_moResolvedThumbs[type:id].thumbnailPath` surviving past the
   // delete. SQLite autoincrement ids are normally not reused, but the
@@ -33659,7 +33660,7 @@ async function moMaskSweep() {
     const res = await window.parallxElectron.fs.readdir(dir);
     const names = ((res && (res.entries || res.files || res)) || []).map((e) => (typeof e === 'string' ? e : e && e.name)).filter(Boolean);
     const sep = dir.includes('\\') ? '\\' : '/';
-    for (const n of names) if (/^[0-9a-f]{24}\.png$/.test(n) && !keep.has(n)) { try { await window.parallxElectron.fs.delete(dir + sep + n, { useTrash: false }); } catch { /* in use */ } }
+    await moEraseFiles(names.filter((n) => /^[0-9a-f]{24}\.png$/.test(n) && !keep.has(n)).map((n) => dir + sep + n));
   } catch (err) { console.warn('[MediaOrganizer] could not sweep mask images:', err && err.message); }
 }
 function moEditPatchPath(photoId, file) {
@@ -33691,7 +33692,23 @@ async function moEditWorkSource(photoId, bitmap, removals) {
   return cv;
 }
 
-// Patches no recipe or undo step names any more are deleted.
+/** The pieces of these photos' edits (what Remove and Generate painted) go with the photos. */
+const moEditErasePieces = (photoIds) => moEraseFiles((photoIds || []).map((id) => moEditDir(Number(id))).filter(Boolean));
+// Pieces left by photos that are gone or have no edit any more. At start only: no editor has an undo step that needs one.
+async function moEditSweepLeft() {
+  const any = moEditDir('x');
+  if (!any) return;
+  const base = any.slice(0, -2);
+  try {
+    if (!(await window.parallxElectron.fs.exists(base))) return;
+    const res = await window.parallxElectron.fs.readdir(base);
+    const ids = ((res && res.entries) || []).filter((e) => e && e.type === 'directory' && /^\d+$/.test(e.name)).map((e) => Number(e.name));
+    if (!ids.length || !(await db.get('SELECT 1 AS n FROM mo_photos LIMIT 1'))) return; // an empty library says nothing about whose they are
+    const kept = new Set((await db.all('SELECT photo_id FROM mo_photo_edits')).map((r) => Number(r.photo_id)));
+    await moEditErasePieces(ids.filter((id) => !kept.has(id)));
+  } catch (err) { console.warn('[MediaOrganizer] could not sweep the pieces of old edits:', err && err.message); }
+}
+// Patches no recipe or undo step names any more are erased.
 async function moEditSweepPatches(photoId, keep) {
   const dir = moEditDir(photoId);
   if (!dir) return;
@@ -33700,7 +33717,7 @@ async function moEditSweepPatches(photoId, keep) {
     const list = await window.parallxElectron.fs.readdir(dir);
     const names = ((list && (list.entries || list.files || list)) || []).map((e) => (typeof e === 'string' ? e : e && e.name)).filter(Boolean);
     const sep = dir.includes('\\') ? '\\' : '/';
-    for (const n of names) if (/\.png$/i.test(n) && !keep.has(n)) { try { await window.parallxElectron.fs.delete(dir + sep + n, { useTrash: false }); } catch { /* in use */ } }
+    await moEraseFiles(names.filter((n) => /\.png$/i.test(n) && !keep.has(n)).map((n) => dir + sep + n));
   } catch { /* no folder */ }
 }
 
@@ -37372,6 +37389,7 @@ export async function activate(api, context) {
   // AI tagging: a photo left mid-run by a closed app goes back in the queue.
   db.run(`UPDATE mo_ai_tag_reviews SET status = 'queued' WHERE status = 'running'`).catch(() => {});
   void moMaskSweep(); // before any editor can make a new mask
+  void moEditSweepLeft();
   // Clip projects: the list the library's Add to Clip Project menu offers.
   {
     const onProjects = () => void moRefreshClipProjectList();
