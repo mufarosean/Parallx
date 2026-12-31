@@ -4906,13 +4906,14 @@ const ST_BANK_DUE_DAYS = { poor: 3, middling: 7 };
 const ST_BANK_DAY_MS = 86400000;
 function stBankDue(row, now) {
   const days = ST_BANK_DUE_DAYS[row.state];
-  return !!days && row.at > 0 && now - row.at >= days * ST_BANK_DAY_MS;
+  // One with no day on record (a result he brought with him) was long enough ago.
+  return !!days && (row.at > 0 ? now - row.at >= days * ST_BANK_DAY_MS : row.started);
 }
 
-/** The rows a filter keeps: { search, paperId, kind, result, tag, starred, source, exam }. A practice exam's questions stay out unless its exam is asked for: they are kept unseen. */
+/** The rows a filter keeps: { search, paperId ('none': of no paper), kind, result, tag, starred, source, exam }. A practice exam's questions stay out unless its exam is asked for: they are kept unseen. */
 function stBankFilter(rows, f = {}, now = 0) {
   const words = stSubjectFold(f.search || '').split(/\s+/).filter(Boolean);
-  const papers = Array.isArray(f.paperIds) && f.paperIds.length ? new Set(f.paperIds.map(Number)) : Number(f.paperId) ? new Set([Number(f.paperId)]) : null;
+  const papers = Array.isArray(f.paperIds) && f.paperIds.length ? new Set(f.paperIds.map(Number)) : f.paperId === 'none' ? new Set([0]) : Number(f.paperId) ? new Set([Number(f.paperId)]) : null;
   return (rows || []).filter((r) => (f.exam ? r.exam === f.exam : !r.exam)
     && (!papers || papers.has(r.paperId))
     && (!f.kind || r.kind === f.kind)
@@ -4953,7 +4954,7 @@ function stBankPick(rows, { count = 0, order = 'mixed', seed = '', held = new Se
   for (const r of list) { const k = `${r.paperId}:${r.kind}`; if (!queues.has(k)) queues.set(k, []); queues.get(k).push(r); }
   const seen = (r) => (r.state === 'rest' && !r.started ? 0 : 1);
   const lines = [...queues.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-    .map(([, q]) => q.sort((a, b) => later(a) - later(b) || seen(a) - seen(b) || stBankHash(`${seed}:${a.id}`) - stBankHash(`${seed}:${b.id}`)));
+    .map(([, q]) => q.sort((a, b) => later(a) - later(b) || seen(a) - seen(b) || a.at - b.at || stBankHash(`${seed}:${a.id}`) - stBankHash(`${seed}:${b.id}`)));
   const out = [];
   while (out.length < n) for (const q of lines) { const next = out.length < n ? q.shift() : null; if (next) out.push(next); }
   // What another quiz holds goes to the end, whatever its paper.
@@ -4977,6 +4978,59 @@ function stQuizName({ paperName = '', rows = [] } = {}) {
   const kinds = new Set(rows.map((r) => r.kind));
   const what = kinds.size > 1 ? 'mixed' : kinds.has('problem') ? 'problems' : 'questions';
   return paperName ? `${paperName}, ${what}` : what === 'mixed' ? 'Mixed quiz' : what === 'problems' ? 'Mixed problems' : 'Mixed questions';
+}
+
+/** Steady order of a paper's rows for a seed. */
+const stBankShuffle = (rows, seed) => [...rows].sort((a, b) => stBankHash(`${seed}:${a.id}`) - stBankHash(`${seed}:${b.id}`) || a.id - b.id);
+
+/**
+ * Deal rows over `quizzes` quizzes of `size` each, so that together they hold
+ * every row once before any comes again, and each holds the papers in the
+ * share they have of the whole. Lists of ids; one quiz never holds a row twice.
+ */
+function stBankDeal(rows, quizzes, size, seed = '') {
+  const list = rows || [];
+  const each = Math.max(1, Math.min(Math.floor(size) || 1, list.length || 1));
+  const papers = new Map();
+  for (const r of list) { if (!papers.has(r.paperId)) papers.set(r.paperId, []); papers.get(r.paperId).push(r); }
+  // One pass over the whole: the k-th of a paper's n rows stands (k + a half) / n along it.
+  const pass = (n) => [...papers.values()].flatMap((of) => stBankShuffle(of, `${seed}:${n}`).map((r, k) => ({ id: r.id, at: (k + 0.5) / of.length, tie: stBankHash(`${seed}:${n}:${r.paperId}`) })))
+    .sort((a, b) => a.at - b.at || a.tie - b.tie).map((x) => x.id);
+  let queue = [];
+  let passes = 0;
+  const out = [];
+  for (let q = 0; list.length && q < quizzes; q++) {
+    if (queue.length < each) queue = [...queue, ...pass(passes++)];
+    const mine = [];
+    const left = [];
+    for (const id of queue) (mine.length < each && !mine.includes(id) ? mine : left).push(id);
+    queue = left;
+    out.push(mine);
+  }
+  return out;
+}
+
+/** A practice exam's rows in the exam's own order: by the question number in the title, else as they stand in the file. */
+function stBankExamOrder(rows) {
+  const number = (r) => { const m = /Q\s*#?\s*(\d+)/i.exec(r.title); return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER; };
+  return [...(rows || [])].sort((a, b) => number(a) - number(b) || a.id - b.id);
+}
+
+/** The Kind filter's choices: all, conceptual, problems, and each place problems came from when there are several. */
+function stBankKindChoices(rows) {
+  const from = new Map();
+  for (const r of rows || []) if (r.kind === 'problem' && !r.exam && r.source) from.set(r.source, r.sourceLabel || r.source);
+  return [...ST_BANK_KINDS, ...(from.size > 1 ? [...from].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value: `source:${value}`, label: `Problems: ${label}` })) : [])];
+}
+
+/** What a filter keeps, in words after its count: "on Mack (1994), hard or wrong". '' when it keeps everything. */
+function stBankFilterWords(f = {}, { paperName = '', sourceLabel = '' } = {}) {
+  const result = f.result ? (ST_BANK_RESULTS.find((r) => r.value === f.result) || { label: '' }).label.toLowerCase() : '';
+  return [
+    f.exam ? `of ${f.exam}` : f.paperId === 'none' ? 'on no paper' : paperName ? `on ${paperName}` : '',
+    f.source ? `from ${sourceLabel || f.source}` : f.kind === 'problem' ? 'problems' : f.kind === 'question' ? 'conceptual' : '',
+    result, f.starred ? 'starred' : '', f.tag ? `tagged ${f.tag}` : '', f.search ? `with "${f.search}"` : '',
+  ].filter(Boolean).join(', ');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -10617,10 +10671,18 @@ function stTakeOverReset() {
 async function stBankRows(subjectId) {
   const subject = await db.get('SELECT id, bank_id FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
   if (!subject) return [];
-  const papers = new Set((await stRecPapers(subject.id)).map((p) => p.id));
-  const others = new Set((await db.all('SELECT id FROM st_papers WHERE subject_id <> ? AND removed = 0', [subject.id])).map((r) => Number(r.id)));
+  const live = await stRecPapers(subject.id);
+  const papers = new Set(live.map((p) => p.id));
+  // A question not put on a paper is on the one its own row names, the name or an Also Called.
+  const named = new Map(live.flatMap((p) => stProgressAliases(p.alsoCalled).map((a) => [stProgressFold(a), p.id])).concat(live.map((p) => [stProgressFold(p.name), p.id])));
+  // A problem is one thing whatever the sitting: on another subject's paper of the same name, it is on this one's too. On any other paper of theirs it is not here.
+  const others = new Map((await db.all('SELECT id, name FROM st_papers WHERE subject_id <> ? AND removed = 0', [subject.id])).map((r) => [Number(r.id), named.get(stProgressFold(r.name)) || 0]));
   const [questions, problems, work, tags] = await Promise.all([
-    db.all("SELECT id, stem, paper_id, attempts, last_result, last_answered_at, marked FROM st_questions WHERE bank_id = ? AND bank_id > 0 AND format <> 'sheet' AND hidden = 0 AND answer <> '' ORDER BY id", [Number(subject.bank_id) || 0]),
+    // The subject's own, and those of a file he imported (their bank belongs to no subject), with how the last answer went when the question keeps no count itself.
+    db.all(`SELECT q.id, q.stem, q.paper_id, q.attempts, q.last_result, q.last_answered_at, q.marked, q.provider_ref,
+        (SELECT a.correct FROM st_answers a WHERE a.question_id = q.id ORDER BY a.at DESC, a.id DESC LIMIT 1) AS said, (SELECT MAX(a.at) FROM st_answers a WHERE a.question_id = q.id) AS said_at
+      FROM st_questions q LEFT JOIN st_banks b ON b.id = q.bank_id
+      WHERE q.bank_id > 0 AND (q.bank_id = ? OR b.kind IN ('file', 'report')) AND q.format <> 'sheet' AND q.hidden = 0 AND q.answer <> '' ORDER BY q.id`, [Number(subject.bank_id) || 0]),
     db.all("SELECT q.id, q.stem, q.paper_id, q.marked, s.source, s.source_label, s.recipe, s.grp, s.grp_label, s.points, s.sheet_name, s.kind FROM st_questions q JOIN st_sheets s ON s.question_id = q.id WHERE q.format = 'sheet' AND q.hidden = 0 ORDER BY s.grp, q.id"),
     db.all('SELECT question_id, rating, completed, updated_at, worked_at, set_aside_at FROM st_sheet_work ORDER BY updated_at'),
     db.all('SELECT question_id, tag FROM st_question_tags ORDER BY tag'),
@@ -10634,13 +10696,17 @@ async function stBankRows(subjectId) {
   }
   const RATED = { easy: 'good', medium: 'middling', hard: 'poor' };
   const paperOf = (id) => (papers.has(Number(id)) ? Number(id) : 0);
-  const base = (r) => ({ id: r.id, title: r.stem, paperId: paperOf(r.paper_id), starred: !!r.marked, tags: tagsOf.get(r.id) || [] });
+  const saysPaper = (r) => (r.provider_ref && !Number(r.paper_id) ? named.get(stProgressFold(stQuestionMeta({ providerRef: r.provider_ref }).paper)) || 0 : 0);
+  const base = (r) => ({ id: r.id, title: r.stem, paperId: paperOf(r.paper_id) || saysPaper(r), starred: !!r.marked, tags: tagsOf.get(r.id) || [] });
   return [
-    ...questions.map((r) => ({ ...base(r), kind: 'question', state: stProgressQuestionState(r.last_result || '', Number(r.attempts) > 0), at: Number(r.last_answered_at) || 0,
-      started: Number(r.attempts) > 0, source: 'conceptual', sourceLabel: '', recipe: '', exam: '', points: null, order: '' })),
-    ...problems.filter((r) => !others.has(Number(r.paper_id))).map((r) => {
+    ...questions.filter((r) => !others.has(Number(r.paper_id))).map((r) => ({ ...base(r), kind: 'question',
+      state: Number(r.attempts) > 0 || r.said == null ? stProgressQuestionState(r.last_result || '', Number(r.attempts) > 0) : r.said ? 'good' : 'poor',
+      at: Number(r.last_answered_at) || Number(r.said_at) || 0, started: Number(r.attempts) > 0 || r.said != null, source: 'conceptual', sourceLabel: '', recipe: '', exam: '', points: null, order: '' })),
+    ...problems.filter((r) => others.get(Number(r.paper_id)) !== 0).map((r) => {
       const w = last.get(r.id);
-      return { ...base(r), kind: 'problem', state: w ? RATED[w.rating] || 'rest' : 'rest', at: w ? Number(w.updated_at) || 0 : 0,
+      // Its own paper, the same paper of another subject, else the paper its workbook's group names.
+      const paperId = paperOf(r.paper_id) || others.get(Number(r.paper_id)) || (r.source === 'exam' ? 0 : named.get(stProgressFold(r.grp_label)) || 0);
+      return { ...base(r), paperId, kind: 'problem', state: w ? RATED[w.rating] || 'rest' : 'rest', at: w ? Number(w.updated_at) || 0 : 0,
         started: started.has(r.id), source: r.source || '', sourceLabel: r.source_label || '', recipe: r.recipe || '', exam: r.source === 'exam' ? r.grp_label || r.grp || 'Practice Exam' : '', points: r.points, order: r.sheet_name || '' };
     }),
   ];
@@ -10662,10 +10728,12 @@ async function stHeldByQuizzes() {
  * Start a quiz of these questions, in this order, and open it: { subjectId,
  * questionIds, name, exam (true: no solution, rating or verdict until the
  * end), minutes (the time limit, 0 none), paperId, key }. With a key whose
- * quiz exists, that one opens. Returns the session, or null with nothing to ask.
+ * quiz exists, that one opens (`fresh`: only while it is unfinished, else a
+ * new one). Returns the session, or null with nothing to ask.
  */
-async function stStartQuiz({ subjectId = 0, questionIds = [], name = '', exam = false, minutes = 0, paperId = 0, key = '' } = {}, { open = true } = {}) {
+async function stStartQuiz({ subjectId = 0, questionIds = [], name = '', exam = false, minutes = 0, paperId = 0, key = '' } = {}, { open = true, fresh = false } = {}) {
   let session = await stQuizOfKey(key);
+  if (fresh && session && session.finishedAt) session = null;
   if (!session) {
     const ids = stIdList(questionIds);
     if (!ids.length) return null;
@@ -10695,6 +10763,45 @@ async function stQuizOnDay({ planId, date, rows = [], ...o }) {
   const id = Number(task && typeof task === 'object' ? task.id : task);
   await stStartQuiz({ ...o, questionIds: rows.map((r) => r.id), key: `task:${id}` }, { open: false });
   return id;
+}
+
+/** The quizzes made for a day, or a question opened, that hold no answer yet: they are waiting, not going on. */
+async function stWaitingQuizzes() {
+  const rows = await db.all("SELECT s.id FROM st_sessions s WHERE s.finished_at = 0 AND s.work_key <> '' AND NOT EXISTS (SELECT 1 FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0)");
+  return new Set(rows.map((r) => Number(r.id)));
+}
+
+// ── What he does to questions ───────────────────────────────────────────────
+
+/** Move questions to a paper (0: to none). Returns { id: the paper each was on }, to put back. */
+async function stBankSetPaper(ids, paperId) {
+  const list = stIdList(ids);
+  if (!list.length) return {};
+  const was = Object.fromEntries((await db.all(`SELECT id, paper_id FROM st_questions WHERE id IN (${stPlaceholders(list)})`, list)).map((r) => [r.id, Number(r.paper_id) || 0]));
+  await db.run(`UPDATE st_questions SET paper_id = ? WHERE id IN (${stPlaceholders(list)})`, [Number(paperId) || 0, ...list]);
+  _emitDataChanged();
+  return was;
+}
+
+/** Put on and take off tags, over several questions in one write. */
+async function stBankSetTags(ids, add = [], remove = []) {
+  const now = stNow();
+  const on = [...new Set(add.map(stTagName).filter(Boolean))];
+  const off = [...new Set(remove.map(stTagName).filter(Boolean))].filter((t) => !on.includes(t));
+  const ops = stIdList(ids).flatMap((id) => [
+    ...on.map((t) => ({ sql: 'INSERT OR IGNORE INTO st_question_tags (question_id, tag, his, at) VALUES (?, ?, 1, ?)', params: [id, t, now] })),
+    ...off.map((t) => ({ sql: 'DELETE FROM st_question_tags WHERE question_id = ? AND tag = ?', params: [id, t] })),
+  ]);
+  if (ops.length) await db.runAll(ops);
+  _emitDataChanged();
+}
+
+/** Take questions out of the lists, or put them back; what was answered stays. */
+async function stBankHide(ids, hidden = true) {
+  const list = stIdList(ids);
+  if (!list.length) return;
+  await db.run(`UPDATE st_questions SET hidden = ? WHERE id IN (${stPlaceholders(list)})`, [hidden ? 1 : 0, ...list]);
+  _emitDataChanged();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -11044,8 +11151,8 @@ async function stFixedScopeQuestions(scope) {
 
 /** Study the marked questions as a set: one Practice session over exactly those. */
 async function stStudyMarked(arg) {
-  // Its place (what is marked, with Start Session); with { start: true }, the session at once.
-  if (!(arg && arg.start) && stPlacesOn()) return stOpenPane({ view: 'marked' });
+  // The starred questions of a subject, in Questions; with { start: true }, or no subject, one session over every marked question.
+  if (!(arg && arg.start) && stPlacesOn() && stSubjectsShown().length) return stOpenPane({ view: 'questions', starred: '1' });
   const marked = await stListMarkedQuestions();
   if (!marked.length) {
     await _api.window.showInformationMessage('Nothing is marked yet: mark a question on its card to come back to it.');
@@ -15881,11 +15988,6 @@ function injectStyles() {
 
 /* ── Weak Spots and Marked (68-place-pages.js): the header, then their groups as quiet lists. Each group's name with
    its count, its actions at the end of that line; under it one line per item. ── */
-.st-place { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
-.st-place__in { max-width: 52rem; margin: 0 auto; }
-.st-place__line { padding: var(--px-space-1) var(--px-space-2); min-height: var(--px-control-h); }
-.st-place__line:hover { background: transparent; }
-.st-place__text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text); }
 .st-unit__body { display: flex; flex-direction: column; gap: var(--px-space-6); padding: 0 var(--px-space-6) var(--px-space-8); }
 .st-unit__sec { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
 .st-unit__hd { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-1) var(--px-space-2); min-height: var(--px-control-h); border-bottom: 1px solid var(--px-divider); padding-bottom: var(--px-space-1); }
@@ -16009,6 +16111,8 @@ function injectStyles() {
 .st-home__head .px-page-header__title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
 .st-home__head .px-page-header__subtitle { color: var(--px-text-muted); }
 .st-home__side { display: flex; align-items: center; gap: var(--px-space-1); height: calc(var(--px-text-2xl) * 1.1); margin-inline-end: calc(-1 * var(--px-space-1)); } /* as tall as the title's line */
+/* A page with no menu keeps its views where every other page has them. */
+.st-home__side:not(:has(.px-page-header__actions button)) { padding-inline-end: calc(var(--px-control-h) + var(--px-space-1)); }
 @container st-home (max-width: 36rem) { .st-home__head { grid-template-columns: minmax(0, 1fr); } .st-home__side { margin: var(--px-space-2) 0 0; } }
 .st-home__weekgrid { display: grid; grid-template-columns: repeat(var(--st-weeks, 1), minmax(0, 1fr)); column-gap: 2px; }
 .st-home__weeks { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
@@ -16066,7 +16170,7 @@ function injectStyles() {
 @media (forced-colors: active) {
   .st-home__week--now { background: Highlight; }
 }
-` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP + ST_CSS_PROGRESS;
+` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP + ST_CSS_PROGRESS + ST_CSS_QUESTIONS;
   document.head.appendChild(style);
 }
 
@@ -16187,6 +16291,51 @@ const ST_CSS_CAMPAIGN = `
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════
+// SECTION 44: CSS OF QUESTIONS — the filters, the list, New Quiz
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Written into the same <style id="study-styles"> as 40-css.js. Questions
+// (63-questions.js) sits in Home's frame and keeps its measure.
+
+const ST_CSS_QUESTIONS = `
+.st-qs__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); }
+.st-qs__search { display: flex; flex: 1 1 9rem; min-width: 8rem; max-width: 16rem; }
+.st-qs__search input { width: 100%; height: var(--px-control-h); }
+.st-qs__n { font-size: var(--px-text-sm); color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
+.st-qs__filters, .st-qs__picked { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); min-height: var(--px-control-h); }
+.st-qs__filters[hidden], .st-qs__picked[hidden], .st-qs__main[hidden], .st-quiz__row[hidden] { display: none; }
+.st-qs__main { display: grid; gap: var(--px-space-4); }
+.st-qs__list { list-style: none; margin: 0; padding: var(--px-space-1) var(--px-space-3); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); box-shadow: inset 0 0 0 1px var(--px-border); }
+.st-qs__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--px-space-1); border-radius: var(--px-radius-md); }
+.st-qs__row + .st-qs__row { border-top: 1px solid var(--px-divider); }
+.st-qs__row--on { background: var(--px-surface-selected); }
+.st-qs__open { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem 9rem 4.5rem 3.5rem; column-gap: var(--px-space-3); align-items: center; width: 100%; min-height: 40px; padding: 0 var(--px-space-2); border-radius: var(--px-radius-md); text-align: left; }
+.st-qs__open:hover { background: var(--px-surface-hover); }
+.st-qs__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-qs__cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-qs__cell--day { text-align: right; }
+.st-qs__cell--good { color: var(--px-success); }
+.st-qs__cell--middling { color: var(--px-warning); }
+.st-qs__cell--poor { color: var(--px-danger); }
+.st-qs__star--on { color: var(--px-warning); }
+.st-qs__star--on svg { fill: currentColor; }
+.st-qs__more { opacity: 0; }
+.st-qs__row:hover .st-qs__more, .st-qs__row:focus-within .st-qs__more, [data-input-modality="touch"] .st-qs__more { opacity: 1; }
+@container st-home (max-width: 44rem) {
+  .st-qs__open { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-block: var(--px-space-1); }
+  .st-qs__title { grid-column: 1 / -1; white-space: normal; }
+  .st-qs__cell--kind, .st-qs__cell--day { display: none; }
+  .st-qs__cell--result { text-align: right; }
+}
+.st-quiz { display: grid; gap: var(--px-space-3); padding: var(--px-space-1); }
+.st-quiz__row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: var(--px-space-3); min-height: var(--px-control-h); }
+.st-quiz__label { font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-quiz__row .ui-dropdown { width: 100%; }
+.st-quiz__area { display: grid; gap: var(--px-space-1); }
+.st-quiz__area textarea { width: 100%; min-height: 6rem; resize: vertical; box-sizing: border-box; padding: var(--px-space-2); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-inset); color: var(--px-text); font: inherit; }
+`;
+
+// ═══════════════════════════════════════════════════════════════════════════
 // SECTION 45: STYLES — setting up a subject
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -16262,10 +16411,10 @@ const ST_CSS_PROGRESS = `
 // SECTION 50: SIDEBAR VIEW
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// The desk (mockup section 10): every material with its coverage and, for the
-// expanded PDF, its chapters; the sessions open now and the finished ones
-// under them; the question banks folded, each one studiable (a row opens the
-// setup sheet on that bank). Select Materials turns the icon
+// Home, the subjects, the sessions going on, and the materials kept outside a
+// subject, each with its coverage and, for the expanded PDF, its chapters.
+// What is weak, starred or finished is a page's to show (Questions,
+// Progress). Select Materials turns the icon
 // column into checks and Study Together starts one session over the pick.
 // Chrome is the kit's (icon buttons, section labels, the empty state, the
 // context menu, the confirm modal); the rows are Study's own rules on tokens.
@@ -16370,7 +16519,6 @@ function createSidebarView(container) {
     selecting: false,
     picked: new Set(),
     expandedId: null,
-    banksOpen: false,
   };
 
   // No header row of its own: the workbench's container header already
@@ -16410,21 +16558,9 @@ function createSidebarView(container) {
   root.appendChild(body);
 
   // ── Rows ──
-  const sectionLabel = (host, text, count, { fold = null, actions = null } = {}) => {
-    const row = el('div', 'st-sb__secl' + (fold ? ' st-sb__secl--fold' : ''));
+  const sectionLabel = (host, text, count, { actions = null } = {}) => {
+    const row = el('div', 'st-sb__secl');
     const label = _api.ui.createSectionLabel(null, text);
-    if (fold) {
-      const chev = el('span', '');
-      chev.innerHTML = icon(fold.open ? 'chevron-down' : 'chevron-right', 12);
-      label.prepend(chev);
-      label.addEventListener('click', () => fold.onToggle());
-      label.setAttribute('role', 'button');
-      label.setAttribute('aria-expanded', fold.open ? 'true' : 'false');
-      // Reachable and worked by keys, as a button is; the focus is on it again after the fold repaints.
-      label.tabIndex = 0;
-      stDeclare(label, `study.side.fold.${text.toLowerCase().replace(/\s+/g, '-')}`, text);
-      label.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fold.onToggle(); } });
-    }
     if (count != null) label.appendChild(el('span', 'st-sb__n', String(count)));
     row.appendChild(label);
     if (actions) actions(row);
@@ -16527,33 +16663,9 @@ function createSidebarView(container) {
     return row;
   };
 
-  const bankRow = (b) => {
-    const row = el('div', 'st-sb__it st-sb__it--bank');
-    row.dataset.bankId = String(b.id);
-    const ic = el('span', '');
-    ic.innerHTML = icon('database', 14);
-    row.appendChild(ic);
-    const nm = el('span', 'st-sb__nm', b.name);
-    nm.title = b.name;
-    row.appendChild(nm);
-    row.title = b.name;
-    row.appendChild(el('span', 'st-sb__r', String(b.count || 0)));
-    // A bank is studiable: the row opens the setup sheet on it.
-    row.addEventListener('click', () => void stOpenSetup({ bankIds: [b.id] }));
-    row.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [
-        { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [b.id] }) },
-        { separator: true },
-        { label: 'Delete Bank…', icon: 'trash', danger: true, onSelect: () => void deleteBank(b) },
-      ]);
-    });
-    return row;
-  };
-
   // A subject: its name opens Papers on it (62-papers.js), its actions are
-  // behind More Actions and the context menu (62-new-subject.js), and its
-  // plan is the row under it. Its papers done are in its tooltip: the page says them.
+  // behind More Actions and the context menu (62-new-subject.js). Its papers
+  // done are in its tooltip: the page says them.
   const subjectRows = (host, s, count) => {
     const row = _api.ui.createBlock(host, 'div', { className: 'st-sb__subj' });
     row.dataset.subjectId = String(s.id);
@@ -16568,22 +16680,6 @@ function createSidebarView(container) {
       const own = stPlaceMenuItem({ view: 'papers', subjectId: s.id });
       _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [...own, ...(own.length ? [{ separator: true }] : []), ...stSubjectMenuItems(s)]);
     });
-    planRow(host, s);
-  };
-
-  // The subject's plan, under its name: the one whose exam has not passed and is soonest
-  // (29-plan-carry.js), its name (the days left are on the page, and in its tooltip); pressing it opens Plan (66-plan.js).
-  const planRow = (host, s) => {
-    const { shown } = stPlansOfSubject(s.id);
-    if (!shown) return;
-    const left = shown.rules && shown.rules.exam ? stPlanDaysBetween(stPlanToday(), shown.rules.exam) : null;
-    const words = left === null ? '' : left === 0 ? 'exam today' : `${left} ${left === 1 ? 'day' : 'days'} left`;
-    const line = _api.ui.createBlock(host, 'div', { className: 'st-sb__plan' });
-    const exam = shown.rules && shown.rules.exam ? `, exam ${stPlanDateWords(shown.rules.exam, { year: true, long: true })}` : '';
-    const btn = _api.ui.createButton(line, { id: `study.side.plan.${s.id}`, label: shown.plan.name, icon: 'calendar', kind: 'ghost', size: 'sm',
-      title: `Open the plan ${shown.plan.name}${exam}${words ? `: ${words}` : ''}.`, command: 'study.openPlan', args: [{ planId: shown.plan.id }] });
-    btn.classList.add('st-sb__nav', 'st-sb__nav--plan');
-    stPlaceLink(btn, { view: 'plan', planId: shown.plan.id });
   };
 
   // ── Destructive flows, each behind the app's confirm modal ──
@@ -16611,18 +16707,6 @@ function createSidebarView(container) {
     _emitDataChanged();
     await stCloseGoneSessionTabs();
   }
-  async function deleteBank(b) {
-    const ok = await _api.window.showConfirmModal({
-      message: `Delete the bank ${b.name}?`,
-      detail: `Its ${b.count || 0} questions and every session over it go too.`,
-      confirmLabel: 'Delete', danger: true,
-    });
-    if (!ok) return;
-    await stDeleteBank(b.id);
-    _emitDataChanged();
-    await stCloseGoneSessionTabs();
-  }
-
   // ── Paint ──
   let painting = false, paintQueued = false;
   async function paint() {
@@ -16661,12 +16745,11 @@ function createSidebarView(container) {
       const sections = stHasSections(m) && state.expandedId === m.id ? ((await stListSections(m.id)) || []) : [];
       perMaterial.push({ m, concepts, cov: stCoverageOf(concepts, now), sections });
     }
-    const open = (await stListSessions({ open: true })) || [];
-    const done = (await stListSessions({ open: false })) || [];
+    // A quiz of a day to come, or a question opened and left, is not going on: its task or its list holds it.
+    const waiting = await stWaitingQuizzes();
+    const open = ((await stListSessions({ open: true })) || []).filter((s) => !waiting.has(s.id));
     const itemsBySession = new Map();
-    for (const s of [...open, ...done]) itemsBySession.set(s.id, (await stListSessionItems(s.id)) || []);
-    // A subject's bank is the subject's: it is not listed among the banks.
-    const banks = ((await stListBanks()) || []).filter((b) => !stIsSubjectBank(b));
+    for (const s of open) itemsBySession.set(s.id, (await stListSessionItems(s.id)) || []);
     const subjects = stSubjectsShown();
     const today = stPlanToday();
     const counts = new Map();
@@ -16676,14 +16759,13 @@ function createSidebarView(container) {
       const tasks = plan ? await stRecTasksBetween(plan.id) : [];
       counts.set(s.id, { n: papers.length, done: papers.filter((x) => stPaperStanding(x.id, tasks).state === 'done').length });
     }
-    const marked = (await stListMarkedQuestions()) || [];
     if (state.disposed) return;
 
     const focused = body.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
     if (focused) state.refocus = focused;
     body.innerHTML = '';
 
-    if (!materials.length && !banks.length && !open.length && !done.length && !subjects.length) {
+    if (!materials.length && !open.length && !subjects.length) {
       const empty = _api.ui.createEmptyState(body, {
         icon: 'px-study',
         headline: 'Nothing to study yet.',
@@ -16737,48 +16819,23 @@ function createSidebarView(container) {
       for (const s of subjects) subjectRows(subSec, s, counts.get(s.id));
     }
 
-    // Materials.
-    const matSec = el('div', 'st-sb__sec st-sb__sec--materials');
-    sectionLabel(matSec, 'Materials', materials.length, { actions: (row) => materialActions(row, { withSelect: materials.length > 0 }) });
-    if (!materials.length) matSec.appendChild(el('div', 'st-sb__none', 'No materials yet.'));
-    for (const p of perMaterial) {
-      matSec.appendChild(materialRow(p.m, p.cov, p.concepts));
-      if (!state.selecting) for (const s of p.sections) matSec.appendChild(chapterRow(p.m, s, p.concepts, now));
+    // Materials, when he keeps any outside a subject.
+    if (materials.length) {
+      const matSec = el('div', 'st-sb__sec st-sb__sec--materials');
+      sectionLabel(matSec, 'Materials', materials.length, { actions: (row) => materialActions(row, { withSelect: true }) });
+      for (const p of perMaterial) {
+        matSec.appendChild(materialRow(p.m, p.cov, p.concepts));
+        if (!state.selecting) for (const s of p.sections) matSec.appendChild(chapterRow(p.m, s, p.concepts, now));
+      }
+      body.appendChild(matSec);
     }
-    body.appendChild(matSec);
 
-    // Review: what to come back to, across every material.
-    const revSec = _api.ui.createBlock(body, 'div', { className: 'st-sb__sec st-sb__sec--review' });
-    sectionLabel(revSec, 'Review', null);
-    // Places: what is weak and what is marked, each with Start Session at its head.
-    const weakBtn = _api.ui.createButton(revSec, { id: 'study.side.weakSpots', label: 'Weak Spots', icon: 'target', kind: 'ghost', size: 'sm',
-      title: 'Weak Spots: the weakest concepts across every material, and a session over them.', command: 'study.weakSpots' });
-    weakBtn.classList.add('st-sb__nav');
-    stPlaceLink(weakBtn, { view: 'weak' });
-    const markedBtn = _api.ui.createButton(revSec, { id: 'study.side.marked', label: 'Marked', icon: 'bookmark', kind: 'ghost', size: 'sm',
-      title: 'Marked: the questions you marked to come back to, and a session over them.', command: 'study.studyMarked' });
-    markedBtn.classList.add('st-sb__nav');
-    stPlaceLink(markedBtn, { view: 'marked' });
-    markedBtn.setAttribute('aria-label', `Marked, ${marked.length} ${marked.length === 1 ? 'question' : 'questions'}`);
-    _api.ui.createBlock(markedBtn, 'span', { className: 'st-sb__r', text: String(marked.length) });
-
-    // Sessions.
-    if (open.length || done.length) {
+    // The sessions going on; the finished ones are in Progress.
+    if (open.length) {
       const sesSec = el('div', 'st-sb__sec st-sb__sec--sessions');
-      sectionLabel(sesSec, 'Sessions', open.length ? `${open.length} open` : null);
+      sectionLabel(sesSec, 'Sessions', open.length);
       for (const s of open) sesSec.appendChild(sessionRow(s, itemsBySession.get(s.id), now));
-      for (const s of done) sesSec.appendChild(sessionRow(s, itemsBySession.get(s.id), now));
       body.appendChild(sesSec);
-    }
-
-    // Question banks, folded.
-    if (banks.length) {
-      const bankSec = el('div', 'st-sb__sec st-sb__sec--banks');
-      sectionLabel(bankSec, 'Question banks', banks.length, {
-        fold: { open: state.banksOpen, onToggle: () => { state.banksOpen = !state.banksOpen; void paint(); } },
-      });
-      if (state.banksOpen) for (const b of banks) bankSec.appendChild(bankRow(b));
-      body.appendChild(bankSec);
     }
   }
 
@@ -17560,7 +17617,6 @@ function stRouteInstanceId(route) {
   if (route.view === 'setup') return 'setup';
   if (route.view === 'home') return 'home';
   if (route.view === 'papers') return `papers-${Number(route.subjectId) || 0}-${Number(route.paperId) || 0}`;
-  if (route.view === 'weak' || route.view === 'marked') return route.view;
   if (route.view === 'questions' || route.view === 'progress') return `${route.view}-${Number(route.subjectId) || 0}`;
   if (route.view === 'plan') return `plan-${Number(route.planId) || 0}`;
   if (route.view === 'learn') return `learn-${route.materialId}-${route.sectionId || 0}`;
@@ -21107,7 +21163,7 @@ function stSubjectMenuItems(s) {
   return [
     { label: 'Open Papers', icon: 'files', onSelect: () => void stOpenPapers({ subjectId: s.id }) },
     ...(stPlansOfSubject(s.id).all.length ? [{ label: 'Open Plan', icon: 'calendar', onSelect: () => void stCmdOpenPlan(s.id) }] : []),
-    { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [s.subject.bankId] }) },
+    { label: 'New Quiz…', icon: 'px-study', onSelect: () => void stNewQuizAsk({ subjectId: s.id }) },
     { separator: true },
     { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => void stCmdNewPlan(s.id) },
     { label: 'Export to a Database…', icon: 'database', onSelect: () => void stCmdExportToDatabase(s.id) },
@@ -21139,13 +21195,13 @@ async function stPickSubject(arg, placeholder) {
   return pick ? all.find((s) => s.id === pick.id) || null : null;
 }
 
-/** Study a Subject…: the setup sheet on the subject, or on one of its papers (its id or its name), and on one state of their last result (a progress state). */
+/** Study a Subject…: New Quiz on the subject, or on one of its papers (its id or its name), and on one state of their last result (a progress state). */
 async function stCmdStudySubject(arg, unit, result) {
   const s = await stPickSubject(arg, 'Study which subject?');
   if (!s) return null;
   const papers = unit != null && unit !== '' ? await stRecPapers(s.id) : [];
   const named = papers.find((p) => String(p.id) === String(unit)) || papers.find((p) => stSubjectSameName(p.name, unit)) || null;
-  return stOpenSetup({ bankIds: [s.subject.bankId], ...(named ? { unit: named.name, paperId: named.id } : {}), ...(named && ST_PROGRESS_STATES.includes(result) ? { result } : {}) });
+  return stNewQuizAsk({ subjectId: s.id, filter: { ...(named ? { paperId: named.id } : {}), ...(ST_PROGRESS_STATES.includes(result) ? { result } : {}) } });
 }
 
 /** Subject Actions…: the menu at the subject's row when it is on screen, else a pick. */
@@ -21651,7 +21707,7 @@ async function stPapersFileMenu(fileId, at = null) {
 function stPaperMenuItems(paper, place, hasNotes = !!(paper && paper.notesPageId)) {
   const run = (what) => () => void _api.commands.executeCommand('study.papers.action', paper.id, what);
   return [
-    { label: 'Study…', icon: 'px-study', onSelect: run('study') },
+    { label: 'New Quiz…', icon: 'px-study', onSelect: run('study') },
     { label: 'Discuss in Chat', icon: 'message-square', onSelect: run('discuss') },
     { separator: true },
     { label: 'Attach Guide…', icon: 'book-open', onSelect: run('attachGuide') },
@@ -21725,8 +21781,7 @@ async function stPapersAction(paperId, what, value) {
     case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
     case 'study': {
       const p = await stRecPaper(id);
-      const s = p ? await db.get('SELECT bank_id FROM st_subjects WHERE id = ?', [p.subjectId]) : null;
-      return s && s.bank_id ? stOpenSetup({ bankIds: [s.bank_id], unit: p.name, paperId: p.id }) : false;
+      return p ? stNewQuizAsk({ subjectId: p.subjectId, filter: { paperId: p.id } }) : false;
     }
     default: return undefined;
   }
@@ -22245,19 +22300,472 @@ async function stSetupMake({ title, folder, found, order, syllabusPath, question
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// SECTION 63: QUESTIONS — a place of a subject
+// SECTION 63a: WHAT HE DOES TO QUESTIONS — open, star, tag, note, move, edit, hide
 // ═══════════════════════════════════════════════════════════════════════════
+//
+// The Questions place's rows and their menus as one command
+// (study.questions.action), over one question or every ticked one, so the
+// keys, the mouse and the assistant reach the same things.
+
+/** The dialog open on a question (its note, its words): { kind, id, dialog, fields, why }; null when none. */
+let _stQuestionAsk = null;
+const stQuestionAskClose = () => { const ask = _stQuestionAsk; _stQuestionAsk = null; if (ask) ask.dialog.close(); };
+
+const stQuestionsN = (n) => `${n} ${n === 1 ? 'question' : 'questions'}`;
+
+/** Open one question by itself: a quiz of one, the same one again while it is unfinished. */
+async function stQuestionOpen(id) {
+  const q = await stGetQuestion(id);
+  if (!q) return false;
+  const subject = await db.get('SELECT subject_id AS id FROM st_papers WHERE id = ?', [q.paperId]);
+  return stStartQuiz({ subjectId: subject ? subject.id : 0, questionIds: [q.id], name: stTruncate(q.stem.replace(/\s+/g, ' ').trim(), 60), paperId: q.paperId, key: `question:${q.id}` }, { fresh: true });
+}
+
+/** Tags…: the ones every question has are there to change; one added goes on all, one taken out comes off all. */
+async function stQuestionsTags(ids, given) {
+  const rows = await db.all(`SELECT tag, COUNT(*) AS n FROM st_question_tags WHERE question_id IN (${stPlaceholders(ids)}) GROUP BY tag ORDER BY tag`, ids);
+  const common = rows.filter((r) => Number(r.n) === ids.length).map((r) => r.tag);
+  const typed = given ?? await _api.window.showInputBox({ prompt: ids.length === 1 ? 'Tags, with commas between them' : `Tags of ${stQuestionsN(ids.length)}, with commas between them`, value: common.join(', '), placeholder: 'For example, tail factor, final' });
+  if (typed == null) return false;
+  const now = [...new Set(String(typed).split(',').map(stTagName).filter(Boolean))];
+  await stBankSetTags(ids, now.filter((t) => !common.includes(t)), common.filter((t) => !now.includes(t)));
+  stSay(now.length ? `Tagged ${now.join(', ')}.` : 'No tags.');
+  return true;
+}
+
+/** Move…: to a paper of the subject, with Undo. */
+async function stQuestionsMove(ids, given) {
+  let paperId = Number(given) || 0;
+  if (!paperId) {
+    const here = await db.get(`SELECT p.subject_id AS s FROM st_questions q JOIN st_papers p ON p.id = q.paper_id WHERE q.id IN (${stPlaceholders(ids)}) LIMIT 1`, ids);
+    const at = stPlacesOn() ? _api.places.current(ST_PLACES_ID) : null;
+    const subject = here ? here.s : Number(at && at.params && at.params.subject) || ((await stPickSubject(null, 'To a paper of which subject?')) || {}).id;
+    const papers = subject ? await stRecPapers(subject) : [];
+    if (!papers.length) return false;
+    const pick = await _api.window.showQuickPick(papers.map((x) => ({ id: String(x.id), label: x.name })), { placeholder: ids.length === 1 ? 'To which paper?' : `${stQuestionsN(ids.length)} to which paper?` });
+    if (!pick || Array.isArray(pick)) return false;
+    paperId = Number(pick.id);
+  }
+  const paper = await stRecPaper(paperId);
+  if (!paper) return false;
+  const was = await stBankSetPaper(ids, paper.id);
+  _api.ui.showUndoToast({ message: `${ids.length === 1 ? 'Moved' : `${stQuestionsN(ids.length)} moved`} to ${paper.name}`, undo: async () => {
+    const back = new Map();
+    for (const [id, from] of Object.entries(was)) { if (!back.has(from)) back.set(from, []); back.get(from).push(Number(id)); }
+    for (const [from, list] of back) await stBankSetPaper(list, from);
+  } });
+  return true;
+}
+
+/** A dialog with text areas: `areas` [{ key, label, value }], saved by the command's 'confirm'. */
+function stQuestionDialog(kind, id, title, areas) {
+  stQuestionAskClose();
+  const ui = _api.ui;
+  const ask = { kind, id, dialog: null, fields: {}, why: null };
+  ask.dialog = ui.showDialog({
+    id: `study.question.${kind}`, title, form: true, primary: { label: 'Save', icon: 'check', command: 'study.questions.action', args: [[id], 'confirm'] },
+    onClose: () => { if (_stQuestionAsk === ask) _stQuestionAsk = null; },
+  });
+  _stQuestionAsk = ask;
+  const form = ui.createBlock(ask.dialog.body, 'div', { className: 'st-quiz' });
+  for (const a of areas) {
+    const box = ui.createBlock(form, 'div', { className: 'st-quiz__area' });
+    if (areas.length > 1) ui.createBlock(box, 'span', { className: 'st-quiz__label', text: a.label, attrs: { 'aria-hidden': 'true' } });
+    ask.fields[a.key] = stTextArea(box, 'st-quiz__text', a.value, `study.question.${kind}.${a.key}`, a.label);
+  }
+  ask.why = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void stQuestionConfirm(); } });
+  ask.fields[areas[0].key].focus();
+  return true;
+}
+
+async function stQuestionConfirm() {
+  const ask = _stQuestionAsk;
+  if (!ask) return false;
+  const text = (key) => ask.fields[key].value.trim();
+  if (ask.kind === 'note') await stSetQuestionNote(ask.id, text('note'));
+  else {
+    const q = await stGetQuestion(ask.id);
+    const empty = !text('stem') ? 'stem' : !text('answer') ? 'answer' : '';
+    if (empty) { ask.why.textContent = empty === 'stem' ? 'The question is empty.' : 'The answer is empty.'; ask.fields[empty].focus(); return false; }
+    if (q) await stSaveQuestionEdit(q, { stem: text('stem'), answer: text('answer') });
+    _emitDataChanged();
+  }
+  stQuestionAskClose();
+  return true;
+}
+
+/** A question's actions, or those of several. */
+async function stQuestionsMenu(ids, at) {
+  const act = (what, value) => () => void stQuestionsAction(ids, what, value);
+  const one = ids.length === 1 ? await stGetQuestion(ids[0]) : null;
+  const starred = one ? one.marked : false;
+  const anchor = at && (at instanceof Element || typeof at.x === 'number') ? at : (() => { const n = document.activeElement; return n && n !== document.body ? n : { x: 0, y: 0 }; })();
+  _api.ui.showContextMenu(anchor, [
+    ...(one ? [{ label: 'Open', icon: 'external-link', onSelect: act('open') }, { separator: true }] : []),
+    { label: starred ? 'Unstar' : 'Star', icon: 'star', onSelect: act('star', !starred) },
+    { label: 'Tags…', icon: 'tag', onSelect: act('tags') },
+    ...(one ? [{ label: 'Note…', icon: 'notebook-pen', onSelect: act('note') }] : []),
+    { label: 'Move…', icon: 'files', onSelect: act('paper') },
+    ...(one && one.format !== 'sheet' ? [{ label: 'Edit…', icon: 'pencil', onSelect: act('edit') }] : []),
+    { separator: true },
+    { label: 'Hide', icon: 'eye-off', onSelect: act('hide') },
+  ]);
+  return true;
+}
+
+/**
+ * Do `what` to questions: 'open' | 'star' | 'tags' | 'note' | 'paper' | 'edit' | 'hide' |
+ * 'menu' | 'confirm' (a dialog's Save). `value` is what it would ask for. With no
+ * question named: the ticked ones of the page in front, or what its own
+ * buttons do ('starred' | 'clear' | 'untick' | 'quiz' | 'rowMenu' | 'press').
+ */
+async function stQuestionsAction(idsGiven, what, value) {
+  if (what === 'confirm') return stQuestionConfirm();
+  const page = [..._stQuestionsPages].find((x) => x.shown());
+  const ids = idsGiven == null ? (page ? page.ids() : []) : stIdList(Array.isArray(idsGiven) ? idsGiven : [idsGiven]);
+  if (['starred', 'clear', 'untick', 'quiz', 'rowMenu', 'press'].includes(what)) return page ? page[what](ids) : false;
+  if (!ids.length) return false;
+  switch (what) {
+    case 'open': return stQuestionOpen(ids[0]);
+    case 'menu': return stQuestionsMenu(ids, value);
+    case 'star': for (const id of ids) await stSetMarked(id, value !== false); return true;
+    case 'tags': return stQuestionsTags(ids, value);
+    case 'paper': return stQuestionsMove(ids, value);
+    case 'note': {
+      if (typeof value === 'string') { await stSetQuestionNote(ids[0], value); return true; }
+      const n = await db.get('SELECT note FROM st_question_notes WHERE question_id = ?', [ids[0]]);
+      return stQuestionDialog('note', ids[0], 'Note', [{ key: 'note', label: 'Note', value: n ? n.note : '' }]);
+    }
+    case 'edit': {
+      const q = await stGetQuestion(ids[0]);
+      if (!q || q.format === 'sheet') return false;
+      const answer = q.format === 'mc' ? String((q.options || [])[Number(q.answer)] || '') : q.answer;
+      return stQuestionDialog('edit', ids[0], 'Edit Question', [{ key: 'stem', label: 'Question', value: q.stem }, { key: 'answer', label: q.format === 'mc' ? 'Right option' : 'Answer', value: answer }]);
+    }
+    case 'hide':
+      await stBankHide(ids);
+      _api.ui.showUndoToast({ message: ids.length === 1 ? 'Hidden' : `${stQuestionsN(ids.length)} hidden`, undo: () => stBankHide(ids, false) });
+      return true;
+    default: return undefined;
+  }
+}
+
+function registerQuestions(context) {
+  for (const [name, handler] of [
+    ['study.questions.action', (ids, what, value) => stQuestionsAction(ids, String(what || ''), value)],
+    ['study.importWorkbook', (arg) => stCmdImportWorkbook(arg)],
+    ['study.newQuiz', (arg) => stNewQuizAsk(arg)],
+  ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 63: QUESTIONS — every question of a subject, narrowed, ticked, opened
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// The list a quiz is made from (64-new-quiz.js): problems and conceptual
+// questions together (stBankRows), narrowed by the filters over it. The
+// address follows the filters, so Back, a link and a restart find the page as
+// it was. A press opens a question; Ctrl, Shift and Space tick rows, and then
+// a quiz, a move and a tag are of the ticked ones. A long list is drawn as
+// far as he has scrolled.
+
+/** The Questions pages on screen, for the commands their buttons run. */
+const _stQuestionsPages = new Set();
+
+/** Rows drawn at a time. */
+const ST_QS_PIECE = 100;
+
+/** The filter an address names, as stBankFilter takes it. */
+function stQuestionsFilterOf(route) {
+  const r = route || {};
+  return {
+    ...(r.exam ? { exam: String(r.exam) } : r.paper === 'none' ? { paperId: 'none' } : Number(r.paper) ? { paperId: Number(r.paper) } : {}),
+    ...(r.source ? { source: String(r.source), kind: 'problem' } : ['problem', 'question'].includes(r.kind) ? { kind: r.kind } : {}),
+    ...(ST_BANK_RESULTS.some((x) => x.value && x.value === r.result) ? { result: r.result } : {}),
+    ...(r.tag ? { tag: String(r.tag) } : {}), ...(r.starred ? { starred: true } : {}), ...(r.search ? { search: String(r.search) } : {}),
+  };
+}
+
+/** The address of a filter. */
+function stQuestionsRouteOf(subjectId, f) {
+  return {
+    view: 'questions', ...(subjectId ? { subjectId } : {}),
+    ...(f.exam ? { exam: f.exam } : f.paperId ? { paper: String(f.paperId) } : {}), ...(f.source ? { source: f.source } : f.kind ? { kind: f.kind } : {}),
+    ...(f.result ? { result: f.result } : {}), ...(f.tag ? { tag: f.tag } : {}), ...(f.starred ? { starred: '1' } : {}), ...(f.search ? { search: f.search } : {}),
+  };
+}
+
+/** The Paper filter's choices: the papers, none, and the practice exams (kept unseen until one is chosen). */
+function stQuestionsPaperChoices(papers, rows) {
+  const exams = [...new Set(rows.map((r) => r.exam).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return [{ value: '', label: 'All papers' }, ...papers.map((x) => ({ value: String(x.id), label: x.name })),
+    ...(rows.some((r) => !r.paperId && !r.exam) ? [{ value: 'none', label: 'No paper' }] : []), ...exams.map((e) => ({ value: `exam:${e}`, label: e }))];
+}
+
+/** A day as a row says it: "16 Feb". */
+const stQuestionsDay = (at) => { const iso = at ? stPlanLocalDate(at) : ''; return iso ? `${Number(iso.slice(8, 10))} ${ST_HOME_MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)}` : ''; };
+
+/** Everything the page shows, read now. */
+async function stQuestionsLoad(subjectId, today) {
+  const data = await stPapersLoad(subjectId, today);
+  if (data.state !== 'papers') return data;
+  return { ...data, rows: await stBankRows(data.subject.id) };
+}
 
 /** The Questions place of a subject. */
 async function renderQuestions(host, route, ctx) {
-  const data = await stPapersLoad(route.subjectId, stPlanToday());
-  if (ctx.disposed()) return;
-  const pane = stBlock(host, 'div', 'st-home');
-  const inner = stBlock(pane, 'div', 'st-home__in');
-  const p = stPageParts(ctx, pane, inner, () => data);
-  const head = p.block(inner, 'st-home__head');
-  if (data.state !== 'papers') { stStudyHead(head, p, { view: 'questions' }); stPageEmpty(p.block(inner, 'st-home__empty'), p, data.state, 'study.questions'); return; }
-  stStudyHead(head, p, { view: 'questions', plan: data.plan, subject: data.subject, today: stPlanToday(), title: data.subject.name });
+  let data = null;
+  let today = stPlanToday();
+  let filter = stQuestionsFilterOf(route);
+  let shown = [];
+  let limit = ST_QS_PIECE;
+  const ticked = new Set();
+  /** The row Shift ticks from, and the one the keys are on. */
+  let anchor = 0;
+  let onRow = 0;
+
+  const page = stBlock(host, 'div', 'st-home st-qs');
+  const inner = stBlock(page, 'div', 'st-home__in');
+  const p = stPageParts(ctx, page, inner, () => data);
+  const { ui, block, part, run } = p;
+  const head = block(inner, 'st-home__head');
+  ui.createPageHeader(head, { title: 'Questions', front: true });
+  const empty = block(inner, 'st-home__empty');
+  const main = block(inner, 'st-qs__main');
+  empty.hidden = true; main.hidden = true;
+  const bar = block(main, 'st-qs__bar', { attrs: { role: 'group', 'aria-label': 'Which questions' } });
+  const listHost = block(main, 'st-qs__host');
+
+  // ── The filters; with rows ticked, what is done to them stands in their place ──
+  const filters = block(bar, 'st-qs__filters');
+  const picked = block(bar, 'st-qs__picked', { attrs: { role: 'group', 'aria-label': 'The ticked questions' } });
+  picked.hidden = true;
+  const search = ui.createInput(filters, { id: 'study.questions.search', label: 'Search', placeholder: 'Search', value: filter.search || '' });
+  search.element.classList.add('st-qs__search');
+  const drop = (id, label) => ui.createDropdown(filters, { id: `study.questions.${id}`, ariaLabel: label, items: [], selected: '' });
+  const paperD = drop('paper', 'Paper');
+  const kindD = drop('kind', 'Kind');
+  const resultD = drop('result', 'Last result');
+  const tagD = drop('tag', 'Tag');
+  const starBtn = ui.createIconButton(filters, { id: 'study.questions.starred', icon: 'star', title: 'Starred', size: 'sm', command: 'study.questions.action', args: [null, 'starred'] });
+  const n = block(bar, 'st-qs__n', { tag: 'span', attrs: { role: 'status' } });
+  const quizBtn = ui.createButton(bar, { id: 'study.questions.newQuiz', label: 'New Quiz…', kind: 'primary', title: 'A quiz of these questions.', command: 'study.questions.action', args: [null, 'quiz'] });
+
+  let typing = 0;
+  const narrow = (change) => {
+    filter = Object.fromEntries(Object.entries({ ...filter, ...change }).filter(([, v]) => v));
+    limit = ST_QS_PIECE; anchor = 0; onRow = 0; ticked.clear();
+    const at = stQuestionsRouteOf(data ? data.subject.id : route.subjectId, filter);
+    if (ctx.input && ctx.input.replaceRoute) ctx.input.replaceRoute(at);
+    draw();
+  };
+  search.element.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => narrow({ search: search.value.trim() }), 180); });
+  const subs = [
+    paperD.onDidChange((v) => narrow(v.startsWith('exam:') ? { exam: v.slice(5), paperId: '' } : { exam: '', paperId: v === 'none' ? v : Number(v) || '' })),
+    kindD.onDidChange((v) => narrow(v.startsWith('source:') ? { source: v.slice(7), kind: 'problem' } : { source: '', kind: v })),
+    resultD.onDidChange((v) => narrow({ result: v })), tagD.onDidChange((v) => narrow({ tag: v })),
+  ];
+  ctx.add({ dispose: () => { clearTimeout(typing); for (const s of subs) s.dispose(); for (const d of [paperD, kindD, resultD, tagD, search]) d.dispose(); if (sentry) sentry.disconnect(); } });
+  const drawFilters = () => {
+    const papers = stQuestionsPaperChoices(data.papers, data.rows);
+    const kinds = stBankKindChoices(data.rows);
+    const tags = [...new Set(data.rows.filter((r) => !r.exam || r.exam === filter.exam).flatMap((r) => r.tags))].sort();
+    part('papers', [papers, filter.exam, filter.paperId], () => paperD.setItems(papers, filter.exam ? `exam:${filter.exam}` : String(filter.paperId || '')));
+    part('kinds', [kinds, filter.kind, filter.source], () => kindD.setItems(kinds, filter.source ? `source:${filter.source}` : filter.kind || ''));
+    part('results', [filter.result], () => resultD.setItems(ST_BANK_RESULTS, filter.result || ''));
+    part('tags', [tags, filter.tag], () => { tagD.setItems([{ value: '', label: 'Any tag' }, ...tags.map((t) => ({ value: t, label: t }))], filter.tag || ''); tagD.element.hidden = !tags.length; });
+    starBtn.setAttribute('aria-pressed', String(!!filter.starred));
+    starBtn.classList.toggle('st-qs__star--on', !!filter.starred);
+  };
+
+  // ── The list ──
+  let list = null;
+  /** What is on screen, in order: { id, key, li }. */
+  let drawn = [];
+  let sentry = null;
+  const rowKey = (r) => JSON.stringify([r.title, r.kind, p.paperName(r.paperId), r.state, r.at, r.starred, r.id === onRow, ticked.has(r.id)]);
+  const drawRow = (r) => {
+    const on = r.id === onRow;
+    const li = block(null, `st-qs__row${ticked.has(r.id) ? ' st-qs__row--on' : ''}`, { tag: 'li', attrs: { 'data-question-id': String(r.id) } });
+    const star = ui.createIconButton(li, { id: `study.questions.star.${r.id}`, icon: 'star', title: r.starred ? 'Unstar' : 'Star', size: 'sm', command: 'study.questions.action', args: [[r.id], 'star', !r.starred] });
+    star.setAttribute('aria-label', `${r.starred ? 'Unstar' : 'Star'}: ${stTruncate(r.title, 80)}`);
+    star.classList.toggle('st-qs__star--on', r.starred);
+    const word = stBankWord(r);
+    const paper = r.exam || p.paperName(r.paperId) || 'No paper';
+    const open = ui.createRecord(li, { title: r.title, command: 'study.questions.action', args: [[r.id], 'press'],
+      label: [r.title, r.kind === 'problem' ? 'problem' : 'conceptual', paper, word, r.starred ? 'starred' : '', ticked.has(r.id) ? 'ticked' : ''].filter(Boolean).join(', ') });
+    open.classList.add('st-qs__open');
+    block(open, 'st-qs__title', { tag: 'span', text: r.title });
+    block(open, 'st-qs__cell st-qs__cell--kind', { tag: 'span', text: r.kind === 'problem' ? 'Problem' : 'Conceptual' });
+    block(open, 'st-qs__cell', { tag: 'span', text: paper });
+    block(open, `st-qs__cell st-qs__cell--result st-qs__cell--${r.state}`, { tag: 'span', text: word });
+    block(open, 'st-qs__cell st-qs__cell--day', { tag: 'span', text: stQuestionsDay(r.at) });
+    const more = ui.createIconButton(li, { id: `study.questions.more.${r.id}`, icon: 'ellipsis', title: 'More Actions', size: 'sm', command: 'study.questions.action', args: [[r.id], 'rowMenu'] });
+    more.classList.add('st-qs__more');
+    more.setAttribute('aria-label', `More Actions: ${stTruncate(r.title, 80)}`);
+    for (const b of [star, open, more]) b.tabIndex = on ? 0 : -1;
+    return li;
+  };
+  const idOf = (e) => { const li = e.target && e.target.closest ? e.target.closest('.st-qs__row') : null; return li ? Number(li.getAttribute('data-question-id')) : 0; };
+  const rowOf = (id) => (list ? list.querySelector(`[data-question-id="${id}"]`) : null);
+  const focusRow = (id) => { const li = rowOf(id); const b = li && li.querySelector('.st-qs__open'); if (b) { b.focus(); li.scrollIntoView({ block: 'nearest' }); } };
+  /** The next piece, when the end of what is drawn comes near. */
+  const watch = () => {
+    if (sentry) sentry.disconnect();
+    sentry = null;
+    if (!list || drawn.length >= shown.length || typeof IntersectionObserver !== 'function') return;
+    sentry = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { limit += ST_QS_PIECE; drawList(); } }, { root: page, rootMargin: '600px' });
+    sentry.observe(list.lastElementChild);
+  };
+  const drawList = () => {
+    const rows = shown.slice(0, limit);
+    if (!rows.length) {
+      drawn = []; list = null; listHost.replaceChildren();
+      if (sentry) sentry.disconnect();
+      if (data.rows.length) ui.createEmptyState(listHost, { icon: 'circle-help', headline: 'Nothing matches.', action: { id: 'study.questions.clear', label: 'Clear', command: 'study.questions.action', args: [null, 'clear'] } });
+      else ui.createEmptyState(listHost, { icon: 'circle-help', headline: 'No questions yet.', action: { id: 'study.questions.import', label: 'Import Workbook…', command: 'study.importWorkbook', args: [{ subjectId: data.subject.id }] } });
+      return;
+    }
+    if (!rows.some((r) => r.id === onRow)) onRow = rows[0].id;
+    const held = list && list.contains(document.activeElement) ? { id: idOf({ target: document.activeElement }), which: [...document.activeElement.parentElement.children].indexOf(document.activeElement) } : null;
+    if (!list) { listHost.replaceChildren(); list = block(listHost, 'st-qs__list', { tag: 'ul', attrs: { 'aria-label': 'Questions' } }); drawn = []; }
+    // The rows that stand are kept: only those that changed, came or went are drawn.
+    const was = new Map(drawn.map((d) => [d.id, d]));
+    const next = rows.map((r) => { const key = rowKey(r); const d = was.get(r.id); return d && d.key === key ? d : { id: r.id, key, li: drawRow(r) }; });
+    if (next.length !== drawn.length || next.some((d, i) => d !== drawn[i])) {
+      const keep = new Set(next.map((d) => d.li));
+      for (const d of drawn) if (!keep.has(d.li)) d.li.remove();
+      next.forEach((d, i) => { if (list.children[i] !== d.li) list.insertBefore(d.li, list.children[i] || null); });
+      drawn = next;
+    }
+    if (held && !list.contains(document.activeElement)) { const li = rowOf(held.id) || rowOf(onRow); const b = li && (li.children[held.which] || li.querySelector('.st-qs__open')); if (b) b.focus(); }
+    watch();
+  };
+  const drawCount = () => {
+    const words = ticked.size ? `${ticked.size} of ${shown.length}` : String(shown.length);
+    if (n.textContent !== words) n.textContent = words;
+    n.setAttribute('aria-label', ticked.size ? `${ticked.size} ticked of ${shown.length}` : `${shown.length} ${shown.length === 1 ? 'question' : 'questions'}`);
+    quizBtn.disabled = !shown.length;
+    const had = picked.contains(document.activeElement);
+    picked.hidden = !ticked.size;
+    filters.hidden = !!ticked.size;
+    part('picked', [ticked.size > 0], () => {
+      picked.replaceChildren();
+      if (!ticked.size) return;
+      ui.createButton(picked, { id: 'study.questions.move', label: 'Move…', size: 'sm', title: 'Move the ticked questions to a paper.', command: 'study.questions.action', args: [null, 'paper'] });
+      ui.createButton(picked, { id: 'study.questions.tagThem', label: 'Tag…', size: 'sm', title: 'The tags of the ticked questions.', command: 'study.questions.action', args: [null, 'tags'] });
+      ui.createButton(picked, { id: 'study.questions.untick', label: 'Clear', kind: 'ghost', size: 'sm', title: 'Untick every question (Esc).', command: 'study.questions.action', args: [null, 'untick'] });
+    });
+    if (had && !ticked.size) focusRow(onRow);
+  };
+
+  // ── Ticking ──
+  const tick = (ids, keep = true) => {
+    if (!keep) ticked.clear();
+    for (const id of ids) if (ticked.has(id) && keep) ticked.delete(id); else ticked.add(id);
+    drawList(); drawCount();
+  };
+  const range = (from, to) => {
+    const a = shown.findIndex((r) => r.id === from); const b = shown.findIndex((r) => r.id === to);
+    if (a < 0 || b < 0) return;
+    ticked.clear();
+    for (const r of shown.slice(Math.min(a, b), Math.max(a, b) + 1)) ticked.add(r.id);
+    drawList(); drawCount();
+  };
+  /** The keys held as the pointer went down on a row: Ctrl ticks one more, Shift all from the last one ticked. */
+  let held = null;
+  listHost.addEventListener('pointerdown', (e) => { held = e.ctrlKey || e.metaKey || e.shiftKey ? { shift: e.shiftKey } : null; });
+  const press = (id) => {
+    const h = held;
+    held = null;
+    onRow = id;
+    if (!h) { anchor = id; return stQuestionOpen(id); }
+    if (h.shift) range(anchor || id, id); else { anchor = id; tick([id]); }
+    focusRow(id);
+    return true;
+  };
+  listHost.addEventListener('contextmenu', (e) => {
+    const id = idOf(e);
+    if (!id) return;
+    e.preventDefault();
+    onRow = id;
+    run('study.questions.action', ticked.has(id) ? [...ticked] : [id], 'menu', e.button === 2 ? { x: e.clientX, y: e.clientY } : rowOf(id).querySelector('.st-qs__more'));
+  });
+  listHost.addEventListener('keydown', (e) => {
+    const id = idOf(e);
+    held = null;
+    if (!id || e.altKey) return;
+    const i = shown.findIndex((r) => r.id === id);
+    const go = (j) => {
+      const to = shown[Math.max(0, Math.min(shown.length - 1, j))];
+      e.preventDefault();
+      while (shown.indexOf(to) >= limit) limit += ST_QS_PIECE;
+      onRow = to.id;
+      if (e.shiftKey) range(anchor || id, to.id); else drawList();
+      if (!e.shiftKey) anchor = to.id;
+      focusRow(to.id);
+    };
+    const onOpen = !!e.target.closest('.st-qs__open');
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (!ctrl && e.key === 'ArrowDown') go(i + 1);
+    else if (!ctrl && e.key === 'ArrowUp') go(i - 1);
+    else if (!ctrl && e.key === 'PageDown') go(i + 10);
+    else if (!ctrl && e.key === 'PageUp') go(i - 10);
+    else if (!ctrl && e.key === 'Home') go(0);
+    else if (!ctrl && e.key === 'End') go(shown.length - 1);
+    else if (e.key === ' ' && onOpen) { e.preventDefault(); anchor = id; onRow = id; tick([id]); focusRow(id); }
+    else if (ctrl && e.key.toLowerCase() === 'a') { e.preventDefault(); tick(shown.map((r) => r.id), false); focusRow(id); }
+    else if (e.key === 'Escape' && ticked.size) { e.preventDefault(); e.stopPropagation(); tick([], false); focusRow(id); }
+    else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); run('study.questions.action', ticked.has(id) ? [...ticked] : [id], 'menu', rowOf(id).querySelector('.st-qs__open')); }
+    else if (e.key === 'Delete' && onOpen) { e.preventDefault(); run('study.questions.action', ticked.has(id) ? [...ticked] : [id], 'hide'); }
+  });
+  // The space key's press comes with its release: a tick is not a press too.
+  listHost.addEventListener('keyup', (e) => { if (e.key === ' ' && e.target.closest && e.target.closest('.st-qs__open')) e.preventDefault(); });
+
+  // ── What its buttons run (study.questions.action with no question named) ──
+  const here = {
+    shown: () => page.isConnected && page.getClientRects().length > 0,
+    /** The questions an action with none named is of: the ticked ones, else the row the keys are on. */
+    ids: () => (ticked.size ? shown.filter((r) => ticked.has(r.id)).map((r) => r.id) : onRow ? [onRow] : []),
+    starred: () => narrow({ starred: !filter.starred }),
+    clear: () => { search.value = ''; narrow(Object.fromEntries(Object.keys(filter).map((k) => [k, '']))); },
+    untick: () => tick([], false),
+    press: (ids) => press(ids[0]),
+    quiz: () => stNewQuizAsk({ subjectId: data.subject.id, filter, ids: ticked.size ? here.ids() : null }),
+    rowMenu: (ids) => { onRow = ids[0]; const li = rowOf(ids[0]); return stQuestionsMenu(ticked.has(ids[0]) ? here.ids() : ids, li ? li.querySelector('.st-qs__more') : null); },
+  };
+  _stQuestionsPages.add(here);
+  ctx.add({ dispose: () => { _stQuestionsPages.delete(here); } });
+
+  // ── Drawing ──
+  const draw = () => {
+    if (!data) return;
+    const has = data.state === 'papers';
+    main.hidden = !has;
+    empty.hidden = has;
+    if (!has) {
+      part('head', ['empty'], () => { stStudyHead(head, p, { view: 'questions', title: 'Questions' }); });
+      part('empty', [data.state], () => stPageEmpty(empty, p, data.state, 'study.questions'));
+      return;
+    }
+    const s = data.subject;
+    part('head', [s.name, data.plan ? [data.plan.id, data.plan.name, data.plan.exam, data.plan.start, data.plan.phases] : null, today, data.others.map((o) => [o.id, o.name])], () => stStudyHead(head, p, {
+      view: 'questions', plan: data.plan, subject: s, today, title: s.name, more: [
+        { label: 'Import Workbook…', icon: 'table', onSelect: () => run('study.importWorkbook', { subjectId: s.id }) },
+        { label: 'Import Questions…', icon: 'file-text', onSelect: () => void stCmdImportQuestionsInto(s.id) },
+        { label: 'Attach Questions Database…', icon: 'list-checks', onSelect: () => run('study.attachQuestions', s.id) },
+        ...(data.others.length ? [{ separator: true }] : []),
+        ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'circle-help', onSelect: () => run('study.openQuestions', { subjectId: o.id }) })),
+      ],
+    }));
+    const rows = stBankFilter(data.rows, filter, stNow());
+    shown = filter.exam ? stBankExamOrder(rows) : rows;
+    for (const id of [...ticked]) if (!shown.some((r) => r.id === id)) ticked.delete(id);
+    drawFilters(); drawList(); drawCount();
+  };
+  const pageOf = stRecordPage(ctx, () => { today = stPlanToday(); return stQuestionsLoad(route && route.subjectId, today); }, (next) => { data = next; draw(); });
+  await pageOf.load();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22592,6 +23100,144 @@ async function stNewPlanConfirm() {
     if (!stIsStopped(err) && _stNewPlanAsk === ask) ask.why.textContent = stSentence(stErrText(err));
     return null;
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 64a: NEW QUIZ — a quiz of what a filter keeps, now or on a day
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// The one place a quiz is made: from Questions (what it shows, or what is
+// ticked), a paper, a subject or a chart. Several quizzes are dealt so that
+// together they cover the questions, one a study day. A practice exam is
+// taken whole, in its own order, under exam conditions and its time.
+
+/** The New Quiz dialog open: null when none. */
+let _stQuizAsk = null;
+const stQuizAskClose = () => { const ask = _stQuizAsk; _stQuizAsk = null; if (ask) ask.dialog.close(); };
+
+/** A time limit's choices, in minutes. */
+const ST_QUIZ_LIMITS = [0, 15, 30, 45, 60, 90, 120, 180, 240];
+const stQuizLimitWords = (m) => (!m ? 'None' : m < 60 ? `${m} min` : `${stHomeNum(m / 60)} h`);
+/** The minutes of a practice exam, as the plan counts a sitting. */
+const stQuizExamMinutes = () => (ST_NEW_PLAN_WORKS.find((w) => w.of === 'exams') || { minutes: 240 }).minutes;
+
+/** The days a quiz can be put on: now, then each study day to the exam. */
+function stQuizDays(plan, today) {
+  const days = plan && plan.exam ? stRepeatDays(plan, today, 'exam') : [];
+  return { days, choices: [{ value: '', label: 'Now' }, ...days.map((d) => ({ value: d, label: Math.abs(stPlanDaysBetween(today, d)) < 2 ? stHomeDayName(d, today) : stHomeDate(d, { weekday: true }) }))] };
+}
+
+/**
+ * What New Quiz would make of a form: { quizzes: [ids], dates ('' for now),
+ * problem }. `form`: { rows, count, quizzes, order, date, exam, seed, held }.
+ */
+function stQuizPlanOf(form, days, today) {
+  const { rows, count, quizzes = 1, order = 'mixed', date = '', exam = '', seed = '', held } = form;
+  if (!rows.length) return { problem: 'No question matches.' };
+  if (!(count >= 1)) return { problem: 'Give how many questions.' };
+  if (quizzes <= 1) return { quizzes: [exam ? rows.slice(0, count).map((r) => r.id) : stBankPick(rows, { count, order, seed, held })], dates: [date] };
+  const from = days.filter((d) => d >= (date || today)).slice(0, quizzes);
+  if (from.length < quizzes) return { problem: from.length ? `Only ${from.length} study ${from.length === 1 ? 'day is' : 'days are'} left before the exam.` : 'No study day is left before the exam.' };
+  return { quizzes: stBankDeal(rows, quizzes, count, seed), dates: from };
+}
+
+/** Make what the form asks: tasks on their days, and the one of now opened. */
+async function stQuizMake(ask) {
+  const f = ask.form();
+  const made = stQuizPlanOf(f, ask.days, ask.today);
+  if (made.problem) { ask.why.textContent = made.problem; return false; }
+  if (ask.busy) return false;
+  ask.busy = true;
+  try {
+    const rowOf = new Map(f.rows.map((r) => [r.id, r]));
+    const several = made.quizzes.length > 1;
+    let first = 0;
+    for (let i = 0; i < made.quizzes.length; i++) {
+      const rows = made.quizzes[i].map((id) => rowOf.get(id));
+      const on = new Set(rows.map((r) => r.paperId));
+      const paperId = on.size === 1 ? rows[0].paperId : 0;
+      const name = `${f.exam || stQuizName({ paperName: ask.names.get(paperId) || '', rows })}${several ? `, ${i + 1} of ${made.quizzes.length}` : ''}`;
+      const quiz = { subjectId: ask.subjectId, name, exam: f.conditions === 'exam', minutes: f.minutes, paperId };
+      if (!made.dates[i]) await stStartQuiz({ ...quiz, questionIds: made.quizzes[i] });
+      else { const id = await stQuizOnDay({ ...quiz, planId: ask.planId, date: made.dates[i], rows }); first = first || id; }
+    }
+    stQuizAskClose();
+    // Several from now on: the first is today's, and it opens.
+    if (several && !f.date && made.dates[0] === ask.today) await stStartQuiz({ key: `task:${first}` });
+    else if (made.dates[0]) stSay(several ? `${made.quizzes.length} quizzes on your study days, from ${stHomeDate(made.dates[0], { weekday: true })}.` : `The quiz is on ${stHomeDate(made.dates[0], { weekday: true })}.`);
+    return true;
+  } catch (err) {
+    ask.busy = false;
+    ask.why.textContent = stErrText(err);
+    return false;
+  }
+}
+
+/**
+ * New Quiz…: { subjectId, filter (as stBankFilter takes it), ids (only these,
+ * in this order) }. 'confirm' is its own button.
+ */
+async function stNewQuizAsk(arg) {
+  if (arg === 'confirm') return _stQuizAsk ? stQuizMake(_stQuizAsk) : false;
+  const a = arg && typeof arg === 'object' ? arg : { subjectId: arg };
+  const subject = await stPickSubject(a.subjectId || null, 'A quiz of which subject?');
+  if (!subject) return false;
+  const today = stPlanToday();
+  const [all, papers, plan, held] = await Promise.all([stBankRows(subject.id), stRecPapers(subject.id), stRecPlanOfSubject(subject.id, today), stHeldByQuizzes()]);
+  const filter = a.filter || {};
+  const only = Array.isArray(a.ids) ? new Map(all.map((r) => [r.id, r])) : null;
+  const kept = only ? a.ids.map((id) => only.get(Number(id))).filter(Boolean) : stBankFilter(all, filter, stNow());
+  const exam = !only && filter.exam ? String(filter.exam) : '';
+  const rows = exam ? stBankExamOrder(kept) : kept;
+  if (!rows.length) { await _api.window.showInformationMessage(all.length ? 'No question matches.' : 'No questions yet. Import Workbook… on Questions brings them in.'); return false; }
+  stQuizAskClose();
+  const ui = _api.ui;
+  const names = new Map(papers.map((x) => [x.id, x.name]));
+  const { days, choices } = stQuizDays(plan, today);
+  const ask = { subjectId: subject.id, planId: plan ? plan.id : 0, today, days, names, dialog: null, why: null, busy: false, form: null };
+  const owned = [];
+  ask.dialog = ui.showDialog({
+    id: 'study.newQuiz', title: 'New Quiz', form: true, primary: { label: 'Start', icon: 'play', command: 'study.newQuiz', args: ['confirm'] },
+    onClose: () => { if (_stQuizAsk === ask) _stQuizAsk = null; for (const d of owned) d.dispose(); },
+  });
+  _stQuizAsk = ask;
+  const form = ui.createBlock(ask.dialog.body, 'div', { className: 'st-quiz' });
+  const row = (label) => {
+    const box = ui.createBlock(form, 'div', { className: 'st-quiz__row' });
+    ui.createBlock(box, 'span', { className: 'st-quiz__label', text: label, attrs: { 'aria-hidden': 'true' } });
+    return { box, cell: ui.createBlock(box, 'div', { className: 'st-quiz__cell' }) };
+  };
+  const own = (x) => { owned.push(x); return x; };
+  const source = filter.source ? (all.find((r) => r.source === filter.source) || {}).sourceLabel : '';
+  const from = row('From');
+  ui.createBlock(from.cell, 'span', { text: `${rows.length} ${only ? 'ticked' : stBankFilterWords(filter, { paperName: names.get(Number(filter.paperId)) || '', sourceLabel: source }) || (rows.length === 1 ? 'question' : 'questions')}` });
+  const start = exam || only ? rows.length : Math.min(10, rows.length);
+  const count = own(ui.createNumberField(row('How many').cell, { id: 'study.newQuiz.count', label: 'How many questions', value: start, min: 1, max: rows.length, step: 1, onSubmit: () => void stQuizMake(ask) }));
+  const series = days.length > 1 && !exam && rows.length > 1 ? own(ui.createNumberField(row('Quizzes').cell, { id: 'study.newQuiz.quizzes', label: 'How many quizzes, one a study day', value: 1, min: 1, max: Math.min(60, days.length), step: 1, onChange: () => onSeries(), onSubmit: () => void stQuizMake(ask) })) : null;
+  const orderRow = row('Order');
+  const order = own(ui.createDropdown(orderRow.cell, { id: 'study.newQuiz.order', ariaLabel: 'Order', items: ST_BANK_ORDERS, selected: exam ? 'listed' : 'mixed' }));
+  const conditions = own(ui.createSegmented(row('Conditions').cell, { id: 'study.newQuiz.conditions', ariaLabel: 'Conditions', items: [{ value: 'practice', label: 'Practice' }, { value: 'exam', label: 'Exam' }], value: exam ? 'exam' : 'practice' }));
+  const limit = own(ui.createDropdown(row('Time limit').cell, { id: 'study.newQuiz.limit', ariaLabel: 'Time limit', items: ST_QUIZ_LIMITS.map((m) => ({ value: String(m), label: stQuizLimitWords(m) })), selected: String(exam ? stQuizExamMinutes() : 0) }));
+  const whenRow = row('When');
+  const when = own(ui.createDropdown(whenRow.cell, { id: 'study.newQuiz.when', ariaLabel: 'When', items: choices, selected: '' }));
+  whenRow.box.hidden = choices.length < 2;
+  ask.why = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  // What is typed counts, taken by the field or not.
+  const typed = (field) => { const t = field.input.value.trim(); return t === '' ? 0 : Math.floor(Number(t)) || 0; };
+  const quizzes = () => (series ? Math.max(1, typed(series)) : 1);
+  // Several quizzes: as many questions in each as covers them all, until he says another number.
+  let hisCount = false;
+  count.input.addEventListener('input', () => { hisCount = true; });
+  const onSeries = () => { orderRow.box.hidden = quizzes() > 1; if (!hisCount) count.value = quizzes() > 1 ? Math.ceil(rows.length / quizzes()) : start; };
+  if (series) series.input.addEventListener('input', onSeries);
+  const seed = String(stNow());
+  ask.form = () => ({ rows, exam, seed, held, count: Math.min(typed(count), rows.length), quizzes: quizzes(), order: order.value, conditions: conditions.value, minutes: Number(limit.value) || 0, date: when.value });
+  const go = ask.dialog.element.querySelector('[data-px-id="study.newQuiz.confirm"] .px-btn__label');
+  owned.push(when.onDidChange((v) => { if (go) go.textContent = v ? 'Add' : 'Start'; }));
+  form.addEventListener('input', () => { ask.why.textContent = ''; });
+  count.input.focus();
+  count.input.select();
+  return true;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -24029,7 +24675,7 @@ async function stProgressSessions(ids) {
   });
 }
 
-/** Everything Progress draws, read now: what Papers reads, with { weeks, rows, quizzes, due, xp, rewards }. */
+/** Everything Progress draws, read now: what Papers reads, with { weeks, rows, quizzes, due, xp }. */
 async function stProgressLoad(subjectId, today) {
   const data = await stPapersLoad(subjectId, today);
   if (data.state !== 'papers') return data;
@@ -24051,7 +24697,6 @@ async function stProgressLoad(subjectId, today) {
     weeks: stProgressWeeks({ plan, studied, problems: [...solved.values()], questions: marks.map((m) => day(m.answered_at)), today }),
     quizzes: stProgressQuizzes(sessions),
     papers, due: stBankFilter(rows, { result: 'due' }, stNow()),
-    rewards: await db.all('SELECT id, title, xp FROM st_rewards ORDER BY at, id'),
     rate: stXpRate(),
   };
 }
@@ -24070,7 +24715,7 @@ async function stCmdQuizDue(subjectId) {
 //
 // A place of a subject: what each week came to (hours, problems, questions),
 // what each paper came to (problems, questions, the cards of a tool that
-// reports them), what is due again, the level with Cash Out, the rewards and
+// reports them), what is due again, the level with Cash Out, and
 // the quizzes. Each is a block of its own that a chart's switch or a press
 // reads further. What they hold is worked out in 18-progress-model.js and
 // read in 67-progress-data.js.
@@ -24105,7 +24750,6 @@ async function renderProgress(host, route, ctx) {
   const due = section(side, 'Due Again');
   const level = section(side, 'Level');
   const quizzes = section(side, 'Past Quizzes');
-  const rewards = section(side, 'Rewards');
 
   ctx.add(ui.createSegmented(week.top, { id: 'study.progress.measure', ariaLabel: 'By week, show', items: ST_PROGRESS_MEASURES, value: measure, onChange: (v) => { measure = v; draw(); } }));
   let kinds = null;
@@ -24201,16 +24845,6 @@ async function renderProgress(host, route, ctx) {
     }
   };
 
-  const drawRewards = () => {
-    rewards.body.replaceChildren();
-    const ul = block(rewards.body, 'st-prog__list', { tag: 'ul' });
-    for (const r of data.rewards) {
-      const li = block(ul, 'st-prog__row', { tag: 'li' });
-      block(li, 'st-prog__rowname', { tag: 'span', text: r.title || r.id });
-      block(li, 'st-prog__figure', { tag: 'span', text: `${r.xp} XP` });
-    }
-  };
-
   const draw = () => {
     if (!data) return;
     const on = data.state === 'papers';
@@ -24228,8 +24862,6 @@ async function renderProgress(host, route, ctx) {
     part('level', [data.xp, data.rate], drawLevel);
     quizzes.card.hidden = !data.quizzes.length;
     part('quizzes', data.quizzes, drawQuizzes);
-    rewards.card.hidden = !data.rewards.length;
-    part('rewards', data.rewards, drawRewards);
   };
 
   ctx.add({ dispose: () => { if (kinds) kinds.dispose(); } });
@@ -24239,126 +24871,11 @@ async function renderProgress(host, route, ctx) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION 68: THE PLACES' OWN PAGES — Weak Spots, Marked
-// ═══════════════════════════════════════════════════════════════════════════════
-//
-// Two places that had no screen before (68-places.js): what they hold,
-// listed, with Start Session at the header (the commands Study Weak Spots
-// and Study Marked Questions, as before). They draw in the lists' quiet
-// style (40-css.js), and draw again only when what they show changed.
-
-/** A page of a place: the frame, its inner column, and the body under the header. */
-function stPlacePage(host, className) {
-  const ui = _api.ui;
-  const page = ui.createBlock(host, 'div', { className: `st-place ${className}` });
-  const inner = ui.createBlock(page, 'div', { className: 'st-place__in' });
-  return { page, inner };
-}
-
-/** A group: its heading with its count, then a list. */
-function stPlaceGroup(into, name, count) {
-  const ui = _api.ui;
-  const sec = ui.createBlock(into, 'section', { className: 'st-unit__sec' });
-  const hd = ui.createBlock(sec, 'div', { className: 'st-unit__hd' });
-  const h = ui.createBlock(hd, 'div', { className: 'st-unit__name', text: name, attrs: { role: 'heading', 'aria-level': '2' } });
-  h.id = `st-place-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-  sec.setAttribute('aria-labelledby', h.id);
-  if (count != null) { h.appendChild(document.createTextNode(' ')); ui.createBlock(h, 'span', { className: 'st-unit__n', text: String(count) }); }
-  const acts = ui.createBlock(hd, 'div', { className: 'st-unit__acts' });
-  return { sec, acts, list: () => ui.createBlock(sec, 'div', { className: 'st-unit__list', attrs: { role: 'list' } }) };
-}
-
-/** One line of a list: its text and, faint after it, where it is from. */
-function stPlaceLine(list, text, where) {
-  const ui = _api.ui;
-  const line = ui.createBlock(list, 'div', { className: 'st-unit__item st-place__line', attrs: { role: 'listitem' } });
-  ui.createBlock(line, 'span', { className: 'st-place__text', text });
-  if (where) ui.createBlock(line, 'span', { className: 'st-unit__where', text: where });
-  return line;
-}
-
-/** Draw the page again when what it shows changed: `read()` gives what it shows, `draw(data)` draws it. */
-async function stPlaceRedrawn(ctx, read, draw) {
-  let drawn = '';
-  const paint = async () => {
-    const data = await read();
-    if (ctx.disposed()) return;
-    const key = JSON.stringify(data);
-    if (key === drawn) return;
-    drawn = key;
-    draw(data);
-  };
-  ctx.add(onDataChanged(() => void paint().catch(() => {})));
-  await paint();
-}
-
-// ── Weak Spots ─────────────────────────────────────────────────────────────
-
-async function renderWeakSpots(host, route, ctx) {
-  const ui = _api.ui;
-  const { inner } = stPlacePage(host, 'st-weak');
-  const head = ui.createBlock(inner, 'div', { className: 'st-place__head' });
-  const body = ui.createBlock(inner, 'div', { className: 'st-unit__body' });
-  await stPlaceRedrawn(ctx, async () => {
-    const materials = (await stListMaterials()) || [];
-    const concepts = materials.length ? (await stScopeConcepts({ kind: 'weak', materialIds: materials.map((m) => m.id), label: 'All materials' })) || [] : [];
-    const labels = new Map(materials.map((m) => [Number(m.id), String(m.label || '')]));
-    return {
-      none: concepts.length ? '' : materials.length ? await stNoWeakSpotsText() : 'Add a material first: the concepts you miss in it show up here.',
-      rows: concepts.map((c) => [c.title, labels.get(Number(c.materialId)) || '', c.state, Number(c.misses) || 0, Number(c.answers) || 0]),
-    };
-  }, (d) => {
-    head.replaceChildren();
-    const n = d.rows.length;
-    ui.createPageHeader(head, {
-      title: 'Weak Spots',
-      subtitle: n ? `${n} ${n === 1 ? 'concept' : 'concepts'} weak or stale, across every material` : 'The concepts you miss, across every material',
-      ...(n ? { primary: { id: 'study.weak.start', label: 'Start Session', icon: 'play', title: 'Study Weak Spots: one session over these concepts.', command: 'study.weakSpots', args: [{ start: true }] } } : {}),
-    });
-    body.replaceChildren();
-    if (!n) { ui.createEmptyState(body, { icon: 'target', headline: 'No weak spots.', hint: d.none }); return; }
-    const group = stPlaceGroup(body, 'Concepts', n);
-    const list = group.list();
-    for (const [title, material, state, misses, answers] of d.rows) {
-      stPlaceLine(list, title, [material, state === 'stale' ? 'not answered lately' : `missed ${misses} of ${answers}`].filter(Boolean).join(' · '));
-    }
-  });
-}
-
-// ── Marked ─────────────────────────────────────────────────────────────────
-
-async function renderMarked(host, route, ctx) {
-  const ui = _api.ui;
-  const { inner } = stPlacePage(host, 'st-marked');
-  const head = ui.createBlock(inner, 'div', { className: 'st-place__head' });
-  const body = ui.createBlock(inner, 'div', { className: 'st-unit__body' });
-  await stPlaceRedrawn(ctx, async () => {
-    const marked = (await stListMarkedQuestions()) || [];
-    const materials = (await stListMaterials()) || [];
-    const labels = new Map(materials.map((m) => [Number(m.id), String(m.label || '')]));
-    return marked.map((q) => [stTruncate(String(q.stem || '').replace(/\s+/g, ' ').trim(), 160), labels.get(Number(q.materialId)) || q.originLabel || '', Number(q.sourcePage) || 0]);
-  }, (rows) => {
-    head.replaceChildren();
-    const n = rows.length;
-    ui.createPageHeader(head, {
-      title: 'Marked',
-      subtitle: n ? `${n} ${n === 1 ? 'question' : 'questions'} marked to come back to` : 'The questions you mark to come back to',
-      ...(n ? { primary: { id: 'study.marked.start', label: 'Start Session', icon: 'play', title: 'Study Marked Questions: one session over exactly these.', command: 'study.studyMarked', args: [{ start: true }] } } : {}),
-    });
-    body.replaceChildren();
-    if (!n) { ui.createEmptyState(body, { icon: 'bookmark', headline: 'Nothing is marked yet.', hint: 'Mark a question on its card to come back to it.' }); return; }
-    const group = stPlaceGroup(body, 'Questions', n);
-    const list = group.list();
-    for (const [stem, from, page] of rows) stPlaceLine(list, stem, [from, page ? `p. ${page}` : ''].filter(Boolean).join(' · '));
-  });
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 68: PLACES — Study's screens in ONE tab (the core's api.places)
 // ═══════════════════════════════════════════════════════════════════════════════
 //
 // A place is a screen of Study: Home, Papers (a subject's, with a paper
-// open), a Plan, Weak Spots, Marked. They share ONE tab, named for the place
+// open), a Plan, Questions, Progress. They share ONE tab, named for the place
 // with Study's icon; the core keeps the tab, the trail in the bar under the
 // tabs (`Study › Exam 7 › Papers`), the address
 // (parallx://place/study/papers?subject=3&paper=7), Back and Forward, and
@@ -24386,8 +24903,8 @@ const ST_PLACES = [
   { id: 'plan', title: 'Plan' },
   { id: 'questions', title: 'Questions' },
   { id: 'progress', title: 'Progress' },
-  { id: 'weak', title: 'Weak Spots' },
-  { id: 'marked', title: 'Marked' },
+  { id: 'weak', title: 'Questions' },
+  { id: 'marked', title: 'Questions' },
 ];
 
 /** The places are registered (Study runs on a host with the places point). */
@@ -24408,8 +24925,6 @@ function stPlaceOfRoute(route) {
   if (!route) return null;
   switch (route.view) {
     case 'home': return Number(route.planId) ? { place: 'home', params: { plan: stPlaceId(route.planId) } } : { place: 'home' };
-    case 'weak': return { place: 'weak' };
-    case 'marked': return { place: 'marked' };
     // What Questions is narrowed to rides in its address, so Back and a link keep it.
     case 'questions': case 'progress': {
       const params = Number(route.subjectId) ? { subject: stPlaceId(route.subjectId) } : {};
@@ -24433,8 +24948,9 @@ function stRouteOfPlace(location) {
   const p = (location && location.params) || {};
   const num = (v) => (ST_PLACE_NUM.test(String(v || '')) ? Number(v) : 0);
   switch (location && location.place) {
-    case 'weak': return { view: 'weak' };
-    case 'marked': return { view: 'marked' };
+    // What was hard or wrong and what is starred are Questions, narrowed: an older address opens it so.
+    case 'weak': return { view: 'questions', result: 'poor' };
+    case 'marked': return { view: 'questions', starred: '1' };
     case 'questions': return { view: 'questions', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...Object.fromEntries(ST_QUESTIONS_PARAMS.filter((k) => p[k]).map((k) => [k, String(p[k])])) };
     case 'papers': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...(num(p.paper) ? { paperId: num(p.paper) } : {}) };
     // The subject's page, its Progress and a unit's place are gone: an address of one opens Papers on the subject.
@@ -24586,9 +25102,19 @@ class StudyPlaceView {
     if (key !== this._shown || !this._pane) {
       this._close();
       this._shown = key;
-      this._pane = createEditorPane(this._container, { instanceId: stRouteInstanceId(route), route });
+      this._pane = createEditorPane(this._container, { instanceId: stRouteInstanceId(route), route, replaceRoute: (r) => this._replace(r) });
     }
     await stPlaceTitleDrawn(this._container, () => seq === this._seq);
+  }
+
+  /** The page on screen narrowed itself: its address follows, and it is not drawn again. */
+  _replace(route) {
+    const at = stPlaceOfRoute(route);
+    if (!at || !this._pane) return;
+    this._location = at;
+    this._shown = JSON.stringify(stRouteOfPlace(at));
+    this._words = stPlaceWords(at);
+    this._host.replace(at);
   }
 
   _close() {
@@ -24631,7 +25157,7 @@ function stViewRenderer(view) {
   const views = {
     home: renderHome, papers: renderPapers, setup: renderSetup,
     plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
-    review: renderReview, learn: renderLearn, weak: renderWeakSpots, marked: renderMarked,
+    review: renderReview, learn: renderLearn,
     questions: renderQuestions, progress: renderProgress,
   };
   return Object.prototype.hasOwnProperty.call(views, view) ? views[view] : null;
@@ -25378,9 +25904,9 @@ async function stCmdStudyTogether(ids0) {
   return stOpenSetup({ materialIds: ids });
 }
 
-/** Study Weak Spots: its place (what is weak, with Start Session); with { start: true }, the session at once. */
+/** Study Weak Spots: what was hard or wrong, in Questions; with { start: true }, or no subject, a session over the weak concepts of the materials. */
 async function stCmdWeakSpots(arg) {
-  if (!(arg && arg.start) && stPlacesOn()) return stOpenPane({ view: 'weak' });
+  if (!(arg && arg.start) && stPlacesOn() && stSubjectsShown().length) return stOpenPane({ view: 'questions', result: 'poor' });
   const materials = await stListMaterials();
   if (!materials.length) {
     await _api.window.showInformationMessage('Add a material first.');
@@ -27184,6 +27710,7 @@ export async function activate(api, context) {
   registerLanding(owned);
   registerCommands(owned);
   registerPapers(owned);
+  registerQuestions(owned);
   registerSessionCommands(owned);
   registerSelectionAction(owned, 0, token);
   registerQuestionProviders(owned, 0, token);
@@ -27279,6 +27806,8 @@ export const __testables = {
   stCountScopeQuestions,
   stSetupCountText,
   // 23-sheets, 23-takeover, 18-sheet-xp: problems, their work, and the record taken over
+  stDeleteBank, stCloseGoneSessionTabs, stBankDeal, stBankExamOrder, stBankKindChoices, stBankFilterWords, stBankSetPaper, stBankSetTags, stBankHide, stWaitingQuizzes, stQuizOnDay, stImportWorkbook, stPlaceBankQuestions,
+  stQuestionsFilterOf, stQuestionsRouteOf, stQuestionsPaperChoices, stQuizPlanOf,
   stBankWord, stBankDue, stBankFilter, stBankPick, stBankCounts, stQuizName, stBankRows, stStartQuiz, stQuizOfKey, stHeldByQuizzes,
   stListProblems, stProblemSheet, stAddProblems, stOpenSheetWork, stLatestSheetWork, stSaveSheetWork, stDiscardSheetWork, stSetSheetWorkAside, stAddSheetSeconds, stSheetSecondsByDay,
   stSetTag, stSetQuestionNote, stSheetXp, stSheetXpOf, stCashOut, stTakeOver, stListQuestions, stListSessions, stListMarkedQuestions, stSetMarked,

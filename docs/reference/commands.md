@@ -378,11 +378,13 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.home.tickTask` | Tick or Untick a Task | study | Study |  |  |
 | `study.importQuestions` | Import Questions… | study | Study |  |  |
 | `study.importReport` | Import Examiner's Report… | study | Study |  |  |
+| `study.importWorkbook` | Import Workbook of Problems… | study | Study |  |  |
 | `study.makeAgain` | Make Questions Again | study | Study |  |  |
 | `study.markAnswerRight` | Mark Answer as Right | study | Study |  |  |
 | `study.markAnswerWrong` | Mark Answer as Wrong | study | Study |  |  |
 | `study.markQuestion` | Mark Question to Come Back To | study | Study |  |  |
 | `study.newPlan` | New Plan… | study | Study |  |  |
+| `study.newQuiz` | New Quiz… | study | Study |  |  |
 | `study.newSubject` | New Subject… | study | Study |  |  |
 | `study.nextQuestion` | Next Question | study | Study |  |  |
 | `study.open` | Open Study | study | Study |  |  |
@@ -417,6 +419,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.plan.showWeek` | Show or Hide a Week of the Plan | study | Study |  |  |
 | `study.plan.undo` | Undo the Last Replan | study | Study |  |  |
 | `study.previousQuestion` | Previous Question | study | Study |  |  |
+| `study.questions.action` | Do Something to Questions | study | Study |  |  |
 | `study.quizDue` | Quiz What Is Due Again | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
 | `study.record.importAgain` | Read the Plans and Papers Again | study | Study |  |  |

@@ -413,11 +413,6 @@ function injectStyles() {
 
 /* ── Weak Spots and Marked (68-place-pages.js): the header, then their groups as quiet lists. Each group's name with
    its count, its actions at the end of that line; under it one line per item. ── */
-.st-place { flex: 1; min-height: 0; overflow: auto; background: var(--px-bg); }
-.st-place__in { max-width: 52rem; margin: 0 auto; }
-.st-place__line { padding: var(--px-space-1) var(--px-space-2); min-height: var(--px-control-h); }
-.st-place__line:hover { background: transparent; }
-.st-place__text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text); }
 .st-unit__body { display: flex; flex-direction: column; gap: var(--px-space-6); padding: 0 var(--px-space-6) var(--px-space-8); }
 .st-unit__sec { display: flex; flex-direction: column; gap: var(--px-space-2); min-width: 0; }
 .st-unit__hd { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-1) var(--px-space-2); min-height: var(--px-control-h); border-bottom: 1px solid var(--px-divider); padding-bottom: var(--px-space-1); }
@@ -541,6 +536,8 @@ function injectStyles() {
 .st-home__head .px-page-header__title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
 .st-home__head .px-page-header__subtitle { color: var(--px-text-muted); }
 .st-home__side { display: flex; align-items: center; gap: var(--px-space-1); height: calc(var(--px-text-2xl) * 1.1); margin-inline-end: calc(-1 * var(--px-space-1)); } /* as tall as the title's line */
+/* A page with no menu keeps its views where every other page has them. */
+.st-home__side:not(:has(.px-page-header__actions button)) { padding-inline-end: calc(var(--px-control-h) + var(--px-space-1)); }
 @container st-home (max-width: 36rem) { .st-home__head { grid-template-columns: minmax(0, 1fr); } .st-home__side { margin: var(--px-space-2) 0 0; } }
 .st-home__weekgrid { display: grid; grid-template-columns: repeat(var(--st-weeks, 1), minmax(0, 1fr)); column-gap: 2px; }
 .st-home__weeks { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
@@ -598,6 +595,6 @@ function injectStyles() {
 @media (forced-colors: active) {
   .st-home__week--now { background: Highlight; }
 }
-` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP + ST_CSS_PROGRESS;
+` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP + ST_CSS_PROGRESS + ST_CSS_QUESTIONS;
   document.head.appendChild(style);
 }

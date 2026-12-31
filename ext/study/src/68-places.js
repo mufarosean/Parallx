@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 //
 // A place is a screen of Study: Home, Papers (a subject's, with a paper
-// open), a Plan, Weak Spots, Marked. They share ONE tab, named for the place
+// open), a Plan, Questions, Progress. They share ONE tab, named for the place
 // with Study's icon; the core keeps the tab, the trail in the bar under the
 // tabs (`Study › Exam 7 › Papers`), the address
 // (parallx://place/study/papers?subject=3&paper=7), Back and Forward, and
@@ -31,8 +31,8 @@ const ST_PLACES = [
   { id: 'plan', title: 'Plan' },
   { id: 'questions', title: 'Questions' },
   { id: 'progress', title: 'Progress' },
-  { id: 'weak', title: 'Weak Spots' },
-  { id: 'marked', title: 'Marked' },
+  { id: 'weak', title: 'Questions' },
+  { id: 'marked', title: 'Questions' },
 ];
 
 /** The places are registered (Study runs on a host with the places point). */
@@ -53,8 +53,6 @@ function stPlaceOfRoute(route) {
   if (!route) return null;
   switch (route.view) {
     case 'home': return Number(route.planId) ? { place: 'home', params: { plan: stPlaceId(route.planId) } } : { place: 'home' };
-    case 'weak': return { place: 'weak' };
-    case 'marked': return { place: 'marked' };
     // What Questions is narrowed to rides in its address, so Back and a link keep it.
     case 'questions': case 'progress': {
       const params = Number(route.subjectId) ? { subject: stPlaceId(route.subjectId) } : {};
@@ -78,8 +76,9 @@ function stRouteOfPlace(location) {
   const p = (location && location.params) || {};
   const num = (v) => (ST_PLACE_NUM.test(String(v || '')) ? Number(v) : 0);
   switch (location && location.place) {
-    case 'weak': return { view: 'weak' };
-    case 'marked': return { view: 'marked' };
+    // What was hard or wrong and what is starred are Questions, narrowed: an older address opens it so.
+    case 'weak': return { view: 'questions', result: 'poor' };
+    case 'marked': return { view: 'questions', starred: '1' };
     case 'questions': return { view: 'questions', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...Object.fromEntries(ST_QUESTIONS_PARAMS.filter((k) => p[k]).map((k) => [k, String(p[k])])) };
     case 'papers': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...(num(p.paper) ? { paperId: num(p.paper) } : {}) };
     // The subject's page, its Progress and a unit's place are gone: an address of one opens Papers on the subject.
@@ -231,9 +230,19 @@ class StudyPlaceView {
     if (key !== this._shown || !this._pane) {
       this._close();
       this._shown = key;
-      this._pane = createEditorPane(this._container, { instanceId: stRouteInstanceId(route), route });
+      this._pane = createEditorPane(this._container, { instanceId: stRouteInstanceId(route), route, replaceRoute: (r) => this._replace(r) });
     }
     await stPlaceTitleDrawn(this._container, () => seq === this._seq);
+  }
+
+  /** The page on screen narrowed itself: its address follows, and it is not drawn again. */
+  _replace(route) {
+    const at = stPlaceOfRoute(route);
+    if (!at || !this._pane) return;
+    this._location = at;
+    this._shown = JSON.stringify(stRouteOfPlace(at));
+    this._words = stPlaceWords(at);
+    this._host.replace(at);
   }
 
   _close() {
@@ -276,7 +285,7 @@ function stViewRenderer(view) {
   const views = {
     home: renderHome, papers: renderPapers, setup: renderSetup,
     plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
-    review: renderReview, learn: renderLearn, weak: renderWeakSpots, marked: renderMarked,
+    review: renderReview, learn: renderLearn,
     questions: renderQuestions, progress: renderProgress,
   };
   return Object.prototype.hasOwnProperty.call(views, view) ? views[view] : null;

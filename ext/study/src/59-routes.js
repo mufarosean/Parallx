@@ -8,7 +8,6 @@ function stRouteInstanceId(route) {
   if (route.view === 'setup') return 'setup';
   if (route.view === 'home') return 'home';
   if (route.view === 'papers') return `papers-${Number(route.subjectId) || 0}-${Number(route.paperId) || 0}`;
-  if (route.view === 'weak' || route.view === 'marked') return route.view;
   if (route.view === 'questions' || route.view === 'progress') return `${route.view}-${Number(route.subjectId) || 0}`;
   if (route.view === 'plan') return `plan-${Number(route.planId) || 0}`;
   if (route.view === 'learn') return `learn-${route.materialId}-${route.sectionId || 0}`;

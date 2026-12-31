@@ -76,6 +76,7 @@ export async function activate(api, context) {
   registerLanding(owned);
   registerCommands(owned);
   registerPapers(owned);
+  registerQuestions(owned);
   registerSessionCommands(owned);
   registerSelectionAction(owned, 0, token);
   registerQuestionProviders(owned, 0, token);
@@ -171,6 +172,8 @@ export const __testables = {
   stCountScopeQuestions,
   stSetupCountText,
   // 23-sheets, 23-takeover, 18-sheet-xp: problems, their work, and the record taken over
+  stDeleteBank, stCloseGoneSessionTabs, stBankDeal, stBankExamOrder, stBankKindChoices, stBankFilterWords, stBankSetPaper, stBankSetTags, stBankHide, stWaitingQuizzes, stQuizOnDay, stImportWorkbook, stPlaceBankQuestions,
+  stQuestionsFilterOf, stQuestionsRouteOf, stQuestionsPaperChoices, stQuizPlanOf,
   stBankWord, stBankDue, stBankFilter, stBankPick, stBankCounts, stQuizName, stBankRows, stStartQuiz, stQuizOfKey, stHeldByQuizzes,
   stListProblems, stProblemSheet, stAddProblems, stOpenSheetWork, stLatestSheetWork, stSaveSheetWork, stDiscardSheetWork, stSetSheetWorkAside, stAddSheetSeconds, stSheetSecondsByDay,
   stSetTag, stSetQuestionNote, stSheetXp, stSheetXpOf, stCashOut, stTakeOver, stListQuestions, stListSessions, stListMarkedQuestions, stSetMarked,

@@ -94,7 +94,7 @@ describe('Progress from the record', () => {
     // Two problems, one Easy, the first step and a paper cleared (Mack's two are worked).
     expect(data.xp.xp).toBe(25 + 25 + 150);
     expect((await T.stRecXp()).xp).toBe(data.xp.xp);
-    expect(data.rewards.map((r: Any) => r.id).sort()).toEqual(['first-step', 'paper-1']);
+    expect(h.all('SELECT id FROM st_rewards').map((r: Any) => r.id).sort()).toEqual(['first-step', 'paper-1']);
     // Read again: a reward pays once.
     expect((await T.stProgressLoad(1, today)).xp.xp).toBe(data.xp.xp);
     h.sql.close();

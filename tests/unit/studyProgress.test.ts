@@ -401,16 +401,12 @@ describe('a session limited to one last result', () => {
     expect(await stems(scope('Mack', 'good'))).toHaveLength(3);
   });
 
-  it('Study a Subject… takes the state as its third argument and opens the setup on it', async () => {
+  it('Study a Subject… takes the state as its third argument and opens New Quiz on it', async () => {
     const h = await subject();
     await h.S.stCmdStudySubject(h.subject.id, 'mack', 'poor');
-    expect(h.calls.opened.at(-1)).toMatchObject({ instanceId: 'setup' });
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const pane = h.S.createEditorPane(host, { instanceId: 'setup' });
-    cleanup.push(() => pane.dispose());
-    await until(() => host.querySelector('.st-sheet__count'), 'the setup sheet');
-    expect(host.querySelector('.st-sheet')!.textContent).toContain('Exam 7 · Mack · Wrong');
-    expect(host.querySelector('.st-sheet__count')!.textContent).toMatch(/^1 question\b/);
+    const dialog = await until(() => document.querySelector('[role="dialog"]'), 'New Quiz');
+    expect(dialog.textContent).toContain('New Quiz');
+    expect(dialog.textContent).toContain('1 on Mack, hard or wrong');
+    dialog.querySelector<HTMLElement>('[data-px-id="study.newQuiz.cancel"]')!.click();
   });
 });

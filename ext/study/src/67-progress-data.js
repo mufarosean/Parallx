@@ -65,7 +65,7 @@ async function stProgressSessions(ids) {
   });
 }
 
-/** Everything Progress draws, read now: what Papers reads, with { weeks, rows, quizzes, due, xp, rewards }. */
+/** Everything Progress draws, read now: what Papers reads, with { weeks, rows, quizzes, due, xp }. */
 async function stProgressLoad(subjectId, today) {
   const data = await stPapersLoad(subjectId, today);
   if (data.state !== 'papers') return data;
@@ -87,7 +87,6 @@ async function stProgressLoad(subjectId, today) {
     weeks: stProgressWeeks({ plan, studied, problems: [...solved.values()], questions: marks.map((m) => day(m.answered_at)), today }),
     quizzes: stProgressQuizzes(sessions),
     papers, due: stBankFilter(rows, { result: 'due' }, stNow()),
-    rewards: await db.all('SELECT id, title, xp FROM st_rewards ORDER BY at, id'),
     rate: stXpRate(),
   };
 }

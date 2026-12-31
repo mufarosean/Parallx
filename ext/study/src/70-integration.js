@@ -739,9 +739,9 @@ async function stCmdStudyTogether(ids0) {
   return stOpenSetup({ materialIds: ids });
 }
 
-/** Study Weak Spots: its place (what is weak, with Start Session); with { start: true }, the session at once. */
+/** Study Weak Spots: what was hard or wrong, in Questions; with { start: true }, or no subject, a session over the weak concepts of the materials. */
 async function stCmdWeakSpots(arg) {
-  if (!(arg && arg.start) && stPlacesOn()) return stOpenPane({ view: 'weak' });
+  if (!(arg && arg.start) && stPlacesOn() && stSubjectsShown().length) return stOpenPane({ view: 'questions', result: 'poor' });
   const materials = await stListMaterials();
   if (!materials.length) {
     await _api.window.showInformationMessage('Add a material first.');

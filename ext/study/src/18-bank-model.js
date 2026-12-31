@@ -32,13 +32,14 @@ const ST_BANK_DUE_DAYS = { poor: 3, middling: 7 };
 const ST_BANK_DAY_MS = 86400000;
 function stBankDue(row, now) {
   const days = ST_BANK_DUE_DAYS[row.state];
-  return !!days && row.at > 0 && now - row.at >= days * ST_BANK_DAY_MS;
+  // One with no day on record (a result he brought with him) was long enough ago.
+  return !!days && (row.at > 0 ? now - row.at >= days * ST_BANK_DAY_MS : row.started);
 }
 
-/** The rows a filter keeps: { search, paperId, kind, result, tag, starred, source, exam }. A practice exam's questions stay out unless its exam is asked for: they are kept unseen. */
+/** The rows a filter keeps: { search, paperId ('none': of no paper), kind, result, tag, starred, source, exam }. A practice exam's questions stay out unless its exam is asked for: they are kept unseen. */
 function stBankFilter(rows, f = {}, now = 0) {
   const words = stSubjectFold(f.search || '').split(/\s+/).filter(Boolean);
-  const papers = Array.isArray(f.paperIds) && f.paperIds.length ? new Set(f.paperIds.map(Number)) : Number(f.paperId) ? new Set([Number(f.paperId)]) : null;
+  const papers = Array.isArray(f.paperIds) && f.paperIds.length ? new Set(f.paperIds.map(Number)) : f.paperId === 'none' ? new Set([0]) : Number(f.paperId) ? new Set([Number(f.paperId)]) : null;
   return (rows || []).filter((r) => (f.exam ? r.exam === f.exam : !r.exam)
     && (!papers || papers.has(r.paperId))
     && (!f.kind || r.kind === f.kind)
@@ -79,7 +80,7 @@ function stBankPick(rows, { count = 0, order = 'mixed', seed = '', held = new Se
   for (const r of list) { const k = `${r.paperId}:${r.kind}`; if (!queues.has(k)) queues.set(k, []); queues.get(k).push(r); }
   const seen = (r) => (r.state === 'rest' && !r.started ? 0 : 1);
   const lines = [...queues.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-    .map(([, q]) => q.sort((a, b) => later(a) - later(b) || seen(a) - seen(b) || stBankHash(`${seed}:${a.id}`) - stBankHash(`${seed}:${b.id}`)));
+    .map(([, q]) => q.sort((a, b) => later(a) - later(b) || seen(a) - seen(b) || a.at - b.at || stBankHash(`${seed}:${a.id}`) - stBankHash(`${seed}:${b.id}`)));
   const out = [];
   while (out.length < n) for (const q of lines) { const next = out.length < n ? q.shift() : null; if (next) out.push(next); }
   // What another quiz holds goes to the end, whatever its paper.
@@ -103,4 +104,57 @@ function stQuizName({ paperName = '', rows = [] } = {}) {
   const kinds = new Set(rows.map((r) => r.kind));
   const what = kinds.size > 1 ? 'mixed' : kinds.has('problem') ? 'problems' : 'questions';
   return paperName ? `${paperName}, ${what}` : what === 'mixed' ? 'Mixed quiz' : what === 'problems' ? 'Mixed problems' : 'Mixed questions';
+}
+
+/** Steady order of a paper's rows for a seed. */
+const stBankShuffle = (rows, seed) => [...rows].sort((a, b) => stBankHash(`${seed}:${a.id}`) - stBankHash(`${seed}:${b.id}`) || a.id - b.id);
+
+/**
+ * Deal rows over `quizzes` quizzes of `size` each, so that together they hold
+ * every row once before any comes again, and each holds the papers in the
+ * share they have of the whole. Lists of ids; one quiz never holds a row twice.
+ */
+function stBankDeal(rows, quizzes, size, seed = '') {
+  const list = rows || [];
+  const each = Math.max(1, Math.min(Math.floor(size) || 1, list.length || 1));
+  const papers = new Map();
+  for (const r of list) { if (!papers.has(r.paperId)) papers.set(r.paperId, []); papers.get(r.paperId).push(r); }
+  // One pass over the whole: the k-th of a paper's n rows stands (k + a half) / n along it.
+  const pass = (n) => [...papers.values()].flatMap((of) => stBankShuffle(of, `${seed}:${n}`).map((r, k) => ({ id: r.id, at: (k + 0.5) / of.length, tie: stBankHash(`${seed}:${n}:${r.paperId}`) })))
+    .sort((a, b) => a.at - b.at || a.tie - b.tie).map((x) => x.id);
+  let queue = [];
+  let passes = 0;
+  const out = [];
+  for (let q = 0; list.length && q < quizzes; q++) {
+    if (queue.length < each) queue = [...queue, ...pass(passes++)];
+    const mine = [];
+    const left = [];
+    for (const id of queue) (mine.length < each && !mine.includes(id) ? mine : left).push(id);
+    queue = left;
+    out.push(mine);
+  }
+  return out;
+}
+
+/** A practice exam's rows in the exam's own order: by the question number in the title, else as they stand in the file. */
+function stBankExamOrder(rows) {
+  const number = (r) => { const m = /Q\s*#?\s*(\d+)/i.exec(r.title); return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER; };
+  return [...(rows || [])].sort((a, b) => number(a) - number(b) || a.id - b.id);
+}
+
+/** The Kind filter's choices: all, conceptual, problems, and each place problems came from when there are several. */
+function stBankKindChoices(rows) {
+  const from = new Map();
+  for (const r of rows || []) if (r.kind === 'problem' && !r.exam && r.source) from.set(r.source, r.sourceLabel || r.source);
+  return [...ST_BANK_KINDS, ...(from.size > 1 ? [...from].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value: `source:${value}`, label: `Problems: ${label}` })) : [])];
+}
+
+/** What a filter keeps, in words after its count: "on Mack (1994), hard or wrong". '' when it keeps everything. */
+function stBankFilterWords(f = {}, { paperName = '', sourceLabel = '' } = {}) {
+  const result = f.result ? (ST_BANK_RESULTS.find((r) => r.value === f.result) || { label: '' }).label.toLowerCase() : '';
+  return [
+    f.exam ? `of ${f.exam}` : f.paperId === 'none' ? 'on no paper' : paperName ? `on ${paperName}` : '',
+    f.source ? `from ${sourceLabel || f.source}` : f.kind === 'problem' ? 'problems' : f.kind === 'question' ? 'conceptual' : '',
+    result, f.starred ? 'starred' : '', f.tag ? `tagged ${f.tag}` : '', f.search ? `with "${f.search}"` : '',
+  ].filter(Boolean).join(', ');
 }

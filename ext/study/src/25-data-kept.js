@@ -63,8 +63,8 @@ async function stFixedScopeQuestions(scope) {
 
 /** Study the marked questions as a set: one Practice session over exactly those. */
 async function stStudyMarked(arg) {
-  // Its place (what is marked, with Start Session); with { start: true }, the session at once.
-  if (!(arg && arg.start) && stPlacesOn()) return stOpenPane({ view: 'marked' });
+  // The starred questions of a subject, in Questions; with { start: true }, or no subject, one session over every marked question.
+  if (!(arg && arg.start) && stPlacesOn() && stSubjectsShown().length) return stOpenPane({ view: 'questions', starred: '1' });
   const marked = await stListMarkedQuestions();
   if (!marked.length) {
     await _api.window.showInformationMessage('Nothing is marked yet: mark a question on its card to come back to it.');

@@ -14,7 +14,7 @@ function stSubjectMenuItems(s) {
   return [
     { label: 'Open Papers', icon: 'files', onSelect: () => void stOpenPapers({ subjectId: s.id }) },
     ...(stPlansOfSubject(s.id).all.length ? [{ label: 'Open Plan', icon: 'calendar', onSelect: () => void stCmdOpenPlan(s.id) }] : []),
-    { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [s.subject.bankId] }) },
+    { label: 'New Quiz…', icon: 'px-study', onSelect: () => void stNewQuizAsk({ subjectId: s.id }) },
     { separator: true },
     { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => void stCmdNewPlan(s.id) },
     { label: 'Export to a Database…', icon: 'database', onSelect: () => void stCmdExportToDatabase(s.id) },
@@ -46,13 +46,13 @@ async function stPickSubject(arg, placeholder) {
   return pick ? all.find((s) => s.id === pick.id) || null : null;
 }
 
-/** Study a Subject…: the setup sheet on the subject, or on one of its papers (its id or its name), and on one state of their last result (a progress state). */
+/** Study a Subject…: New Quiz on the subject, or on one of its papers (its id or its name), and on one state of their last result (a progress state). */
 async function stCmdStudySubject(arg, unit, result) {
   const s = await stPickSubject(arg, 'Study which subject?');
   if (!s) return null;
   const papers = unit != null && unit !== '' ? await stRecPapers(s.id) : [];
   const named = papers.find((p) => String(p.id) === String(unit)) || papers.find((p) => stSubjectSameName(p.name, unit)) || null;
-  return stOpenSetup({ bankIds: [s.subject.bankId], ...(named ? { unit: named.name, paperId: named.id } : {}), ...(named && ST_PROGRESS_STATES.includes(result) ? { result } : {}) });
+  return stNewQuizAsk({ subjectId: s.id, filter: { ...(named ? { paperId: named.id } : {}), ...(ST_PROGRESS_STATES.includes(result) ? { result } : {}) } });
 }
 
 /** Subject Actions…: the menu at the subject's row when it is on screen, else a pick. */

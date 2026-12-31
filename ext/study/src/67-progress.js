@@ -4,7 +4,7 @@
 //
 // A place of a subject: what each week came to (hours, problems, questions),
 // what each paper came to (problems, questions, the cards of a tool that
-// reports them), what is due again, the level with Cash Out, the rewards and
+// reports them), what is due again, the level with Cash Out, and
 // the quizzes. Each is a block of its own that a chart's switch or a press
 // reads further. What they hold is worked out in 18-progress-model.js and
 // read in 67-progress-data.js.
@@ -39,7 +39,6 @@ async function renderProgress(host, route, ctx) {
   const due = section(side, 'Due Again');
   const level = section(side, 'Level');
   const quizzes = section(side, 'Past Quizzes');
-  const rewards = section(side, 'Rewards');
 
   ctx.add(ui.createSegmented(week.top, { id: 'study.progress.measure', ariaLabel: 'By week, show', items: ST_PROGRESS_MEASURES, value: measure, onChange: (v) => { measure = v; draw(); } }));
   let kinds = null;
@@ -135,16 +134,6 @@ async function renderProgress(host, route, ctx) {
     }
   };
 
-  const drawRewards = () => {
-    rewards.body.replaceChildren();
-    const ul = block(rewards.body, 'st-prog__list', { tag: 'ul' });
-    for (const r of data.rewards) {
-      const li = block(ul, 'st-prog__row', { tag: 'li' });
-      block(li, 'st-prog__rowname', { tag: 'span', text: r.title || r.id });
-      block(li, 'st-prog__figure', { tag: 'span', text: `${r.xp} XP` });
-    }
-  };
-
   const draw = () => {
     if (!data) return;
     const on = data.state === 'papers';
@@ -162,8 +151,6 @@ async function renderProgress(host, route, ctx) {
     part('level', [data.xp, data.rate], drawLevel);
     quizzes.card.hidden = !data.quizzes.length;
     part('quizzes', data.quizzes, drawQuizzes);
-    rewards.card.hidden = !data.rewards.length;
-    part('rewards', data.rewards, drawRewards);
   };
 
   ctx.add({ dispose: () => { if (kinds) kinds.dispose(); } });

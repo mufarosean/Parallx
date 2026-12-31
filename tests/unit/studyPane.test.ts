@@ -927,7 +927,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     expect([...env.views.keys()]).toEqual(['study.materials']);
     expect([...env.editors.providers.keys()]).toEqual(['study']);
     expect([...env.commandHandlers.keys()].sort()).toEqual([...MANIFEST_COMMANDS].sort());
-    expect(MANIFEST_COMMANDS.length).toBe(72); // Cash Out XP… and Quiz What Is Due Again; Open Questions; Add Campaign… and a phase's actions; Plan's day and break menus and Change the Hours of a Day… (2026-12-31); Change a Setting of the Plan… (what the assistant asks for, shown before it is saved); The Study bar's four (Pause the Study Timer, Resume the Study Timer, Stop the Study Session, Finish the Task of the Study Session); the calendar's two (Read Time Off from a Calendar, Move the Tasks of Days Off…); Show a Whole-Exam File's Actions (the tools' offers on a whole-exam file of Papers); Attach Questions Database… (a subject on the record given his Questions database); Plan's ten (Replan…, Undo the Last Replan, Add Break…, Remove a Break from the Plan, Set a Day's Hours or Take It Off, Put a Paper on a Day…, Show or Hide a Week of the Plan, and the plan's settings: Set the Exam Date of a Plan, Set the Hours of a Day of the Week, Plan Settings…; the New Plan sheet's five went with the sheet), Home's tasks, eight (Tick or Untick a Task, Open What a Task Works On, Move a Task to Another Day…, Change the Minutes of a Task, Start the Next Task of Today, Add Task, Move a Task Up or Down in Its Day, Show a Task's Actions), a paper's doors (Open a Paper's Guide, Source, Notes or Work), the record read again (Read the Plans and Papers Again), A subject's file into a tool (Bring a Subject's File into a Tool…), New Subject's three (Read the Syllabus Again, Remove a Materials Folder, Place a File…), Open Subject… (its place), Open Home, the eight, Stop Making Questions, Make Questions Again, Study Marked Questions, the session screen's eight (Previous, Next, Mark, Edit, Mark as Right, Mark as Wrong, Grade Again, Discuss in Chat), a subject's four (New Subject…, Study a Subject…, Subject Actions…, Open Progress…), a unit's seven (Open Unit…, Find Matches…, Unit Actions…, Add Notes or Files…, Open an Attached Item, Remove an Attached Item, Discuss a Unit in Chat), and a plan's two (New Plan…, Open Plan…)
+    expect(MANIFEST_COMMANDS.length).toBe(75); // New Quiz…, Import Workbook of Problems…, Do Something to Questions; Cash Out XP… and Quiz What Is Due Again; Open Questions; Add Campaign… and a phase's actions; Plan's day and break menus and Change the Hours of a Day… (2026-12-31); Change a Setting of the Plan… (what the assistant asks for, shown before it is saved); The Study bar's four (Pause the Study Timer, Resume the Study Timer, Stop the Study Session, Finish the Task of the Study Session); the calendar's two (Read Time Off from a Calendar, Move the Tasks of Days Off…); Show a Whole-Exam File's Actions (the tools' offers on a whole-exam file of Papers); Attach Questions Database… (a subject on the record given his Questions database); Plan's ten (Replan…, Undo the Last Replan, Add Break…, Remove a Break from the Plan, Set a Day's Hours or Take It Off, Put a Paper on a Day…, Show or Hide a Week of the Plan, and the plan's settings: Set the Exam Date of a Plan, Set the Hours of a Day of the Week, Plan Settings…; the New Plan sheet's five went with the sheet), Home's tasks, eight (Tick or Untick a Task, Open What a Task Works On, Move a Task to Another Day…, Change the Minutes of a Task, Start the Next Task of Today, Add Task, Move a Task Up or Down in Its Day, Show a Task's Actions), a paper's doors (Open a Paper's Guide, Source, Notes or Work), the record read again (Read the Plans and Papers Again), A subject's file into a tool (Bring a Subject's File into a Tool…), New Subject's three (Read the Syllabus Again, Remove a Materials Folder, Place a File…), Open Subject… (its place), Open Home, the eight, Stop Making Questions, Make Questions Again, Study Marked Questions, the session screen's eight (Previous, Next, Mark, Edit, Mark as Right, Mark as Wrong, Grade Again, Discuss in Chat), a subject's four (New Subject…, Study a Subject…, Subject Actions…, Open Progress…), a unit's seven (Open Unit…, Find Matches…, Unit Actions…, Add Notes or Files…, Open an Attached Item, Remove an Attached Item, Discuss a Unit in Chat), and a plan's two (New Plan…, Open Plan…)
     expect(env.selectionHandlers.map((h) => ({ actionId: h.actionId, label: h.label, icon: h.icon }))).toEqual([{ actionId: 'quiz-selection', label: 'Quiz This Selection', icon: 'px-study' }]);
 
     // Provider sync (bug 2): the core registry is { register, list, onDidChange }.
@@ -1977,7 +1977,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
 
     // Two open sessions, newest first.
     await waitFor(() => qa(sb, '.st-sb__it--session').length === 2, 'two session rows');
-    expect(text(q(sb, '.st-sb__sec--sessions .px-section-label'))).toContain('2 open');
+    expect(text(q(sb, '.st-sb__sec--sessions .px-section-label'))).toBe('Sessions2');
     expect(qa(sb, '.st-sb__it--session').every((r) => q(r, '.st-sb__live'))).toBe(true);
 
     // A session row focuses its tab.
@@ -2105,16 +2105,12 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     expect(rubricCalls[0]).toMatchObject({ format: 'json' });
   });
 
-  it('8b. a question bank is studiable: its sidebar row opens setup on the bank, and the session draws its questions', async () => {
+  it('8b. a question bank is studiable: setup opens on the bank, and the session draws its questions', async () => {
     await boot();
     env.pick = (items) => items.find((i) => i.label === 'questions.md');
     await exec('study.importQuestions');
     const bankId = one("SELECT id FROM st_banks WHERE kind = 'file'").id;
-    const sb = mountSidebar();
-    await waitFor(() => q(sb, '.st-sb__sec--banks .px-section-label'), 'the banks section');
-    q<HTMLElement>(sb, '.st-sb__sec--banks .px-section-label')!.click();
-    await waitFor(() => qa(sb, '.st-sb__it--bank').length === 2, 'bank rows');
-    qa(sb, '.st-sb__it--bank').find((r) => r.dataset.bankId === String(bankId))!.click();
+    void exec('study.open', { bankIds: [bankId] });
     const setup = await waitFor(() => paneHost('setup'), 'setup on the bank');
     await waitFor(() => text(q(setup, '.st-sheet__count')), 'the count');
     const { h, sessionId } = await startFromSetup(setup);
@@ -2650,11 +2646,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     const bank = one("SELECT * FROM st_banks WHERE kind = 'file'");
     const providerQuestions = one("SELECT COUNT(*) AS n FROM st_questions WHERE origin = 'provider'").n;
     expect(providerQuestions).toBe(2);
-    await waitFor(() => q(sb, '.st-sb__sec--banks .px-section-label'), 'the banks section');
-    q<HTMLElement>(sb, '.st-sb__sec--banks .px-section-label')!.click();
-    const bankRow = () => qa(sb, '.st-sb__it--bank').find((r) => r.dataset.bankId === String(bank.id)) || null;
-    await waitFor(() => qa(sb, '.st-sb__it--bank').length === 2, 'bank rows');
-    bankRow()!.click();
+    void exec('study.open', { bankIds: [bank.id] });
     const setup = await waitFor(() => paneHost('setup'), 'setup on the bank');
     await waitFor(() => text(q(setup, '.st-sheet__count')), 'the count');
     const bs = await startFromSetup(setup);
@@ -2662,12 +2654,9 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     expect(bankMaterial.uri).toBe(`bank:${bank.id}`);
     expect(one('SELECT COUNT(*) AS n FROM st_concepts WHERE material_id = ?', bankMaterial.id).n).toBe(2);
 
-    const bankMenu = menuOf(await waitFor(() => bankRow(), 'the bank row'));
-    expect(bankMenu.map((m) => m.label)).toEqual(['Study…', undefined, 'Delete Bank…']);
-    expect(bankMenu[2]).toMatchObject({ icon: 'trash', danger: true });
-    bankMenu[2].onSelect();
+    await T.stDeleteBank(bank.id);
+    await T.stCloseGoneSessionTabs();
     await waitFor(() => paneHost(`session-${bs.sessionId}`) === null, 'the bank session tab closed');
-    expect(env.calls.confirms.at(-1)).toMatchObject({ message: `Delete the bank ${bank.name}?`, detail: 'Its 2 questions and every session over it go too.', confirmLabel: 'Delete', danger: true });
     expect(one('SELECT COUNT(*) AS n FROM st_banks WHERE id = ?', bank.id).n).toBe(0);
     expect(one('SELECT COUNT(*) AS n FROM st_questions WHERE bank_id = ?', bank.id).n).toBe(0);
     expect(one("SELECT COUNT(*) AS n FROM st_questions WHERE origin = 'imported'").n).toBe(0);
@@ -2678,10 +2667,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     // The other bank and the reading are untouched.
     expect(one("SELECT COUNT(*) AS n FROM st_questions WHERE origin = 'provider'").n).toBe(providerQuestions);
     expect(one("SELECT COUNT(*) AS n FROM st_questions WHERE origin = 'generated'").n).toBeGreaterThan(0);
-    await waitFor(() => qa(sb, '.st-sb__it--bank').length === 1, 'one bank row');
-    expect(bankRow()).toBeNull();
-    expect(text(q(sb, '.st-sb__sec--banks .st-sb__n'))).toBe('1');
-    expect(q(sb, '.st-sb__sec--sessions')).toBeNull();
+    await waitFor(() => !q(sb, '.st-sb__sec--sessions'), 'the sessions section gone');
   });
 
   // ═════════════════════════════════════════════════════════════════════════

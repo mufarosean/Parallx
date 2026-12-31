@@ -33,6 +33,18 @@ describe('the bank', () => {
     h.sql.close();
   });
 
+  it('has a problem of the same paper in another subject, with its history, and puts one of no paper on the paper its workbook names', async () => {
+    const { h, T } = await world();
+    h.sql.exec("INSERT INTO st_papers (id, subject_id, name, created_at) VALUES (10, 2, 'Mack', 1)");
+    await T.stAddProblems([{ title: 'By label', workbook: '{}', paperId: 0, source: 'rf', group: 'elsewhere', groupLabel: 'Elsewhere' }]);
+    const reserve = (await T.stBankRows(1)).find((r: Any) => r.title === 'Reserve').id;
+    await T.stSaveSheetWork(reserve, { work: '{}', worked: true, rating: 'easy' });
+    const theirs = await T.stBankRows(2);
+    expect(theirs.find((r: Any) => r.title === 'Reserve')).toMatchObject({ paperId: 10, state: 'good' });
+    expect(theirs.find((r: Any) => r.title === 'By label')).toMatchObject({ paperId: 9 });
+    expect(theirs.some((r: Any) => r.title === 'Growth curve')).toBe(false);
+  });
+
   it('narrows by paper, kind, result, tag, star and words; a practice exam stays unseen until it is asked for', () => {
     const { S } = studyHarness(['__testables']);
     const T: Any = S.__testables;
@@ -63,7 +75,126 @@ describe('the bank', () => {
   });
 });
 
+describe('what he does to questions', () => {
+  it('moves them to a paper and says where each was; tags go on and off all of them; hidden ones leave the list and come back', async () => {
+    const { h, T } = await world();
+    const rows = await T.stBankRows(1);
+    const [a, b] = ['Reserve', 'No paper'].map((t) => rows.find((r: Any) => r.title === t).id);
+    const was = await T.stBankSetPaper([a, b], 2);
+    expect(was).toEqual({ [a]: 1, [b]: 0 });
+    expect((await T.stBankRows(1)).filter((r: Any) => r.paperId === 2).map((r: Any) => r.title).sort()).toEqual(['Growth curve', 'No paper', 'Reserve']);
+    await T.stBankSetTags([a, b], ['Tail Factor'], ['triangles']);
+    expect((await T.stBankRows(1)).filter((r: Any) => r.id === a || r.id === b).map((r: Any) => r.tags)).toEqual([['tail-factor'], ['tail-factor']]);
+    await T.stBankHide([a]);
+    expect((await T.stBankRows(1)).some((r: Any) => r.id === a)).toBe(false);
+    await T.stBankHide([a], false);
+    expect((await T.stBankRows(1)).some((r: Any) => r.id === a)).toBe(true);
+    h.sql.close();
+  });
+
+  it('a question from an imported file is in the list, on the paper the file names, with how its last answer went; another tool\'s bank is not', async () => {
+    const { h, T } = await world();
+    h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (6, 'essays', 'file', 1), (7, 'Cards', 'provider', 1)");
+    h.sql.exec(`INSERT INTO st_questions (id, format, stem, answer, bank_id, provider_ref, origin, created_at) VALUES (200, 'essay', 'From a file', 'a', 6, '{"paper":"CLARK"}', 'imported', 1), (201, 'short', 'A card', 'a', 7, '', 'provider', 1)`);
+    h.sql.exec("INSERT INTO st_answers (question_id, concept_id, session_id, format_used, correct, rating, at) VALUES (200, 0, 0, 'type', 1, 0, 50), (200, 0, 0, 'type', 0, 0, 90)");
+    // Before it is put there, its own row says which paper.
+    expect((await T.stBankRows(1)).find((r: Any) => r.id === 200).paperId).toBe(2);
+    expect(await T.stPlaceBankQuestions(6, 1)).toBe(1);
+    const rows = await T.stBankRows(1);
+    expect(rows.find((r: Any) => r.id === 200)).toMatchObject({ paperId: 2, state: 'poor', at: 90, started: true });
+    expect(rows.some((r: Any) => r.id === 201)).toBe(false);
+    expect((await T.stBankRows(2)).some((r: Any) => r.id === 200)).toBe(false);
+  });
+});
+
+describe('a workbook read in', () => {
+  const sheet = (name: string, more: Any = {}) => ({ name, title: `T ${name}`, question: 'q', group: 'mack1994', groupLabel: 'Mack', source: 'rf', sourceLabel: 'Rising Fellow', kind: 'quant', quadrant: 1, rating: '', recipe: '', recipeGroup: '', points: null, tags: [], workbook: `{"n":"${name}"}`, solution: { column: 5, row: -1 }, solutionWorkbook: '', ...more });
+  async function read(T: Any, h: Any, sheets: Any[], path = '/ws/Book.xlsx') {
+    T.__setApi({ ...h.api, sheets: { available: true, readFile: async () => ({ sheets, history: [{ day: '2026-11-02', attempted: 0.1, score: 0.5 }] }) } });
+    return T.stImportWorkbook(path, { subjectId: 1 });
+  }
+
+  it('puts each problem on its paper, keeps the file\'s ratings and days, and says what is on no paper; a practice exam is not', async () => {
+    const { h, T } = await world();
+    const r = await read(T, h, [sheet('M1', { rating: 'hard', points: 2, recipe: 'Chain ladder' }), sheet('M2'), sheet('C1', { group: 'clark', groupLabel: 'Clark' }), sheet('X1', { group: 'other', groupLabel: 'Other' }), sheet('Q1', { group: 'pe1', groupLabel: 'Practice Exam 1', source: 'exam' })]);
+    expect({ ...r, byPaper: [...r.byPaper] }).toEqual({ added: 5, updated: 0, byPaper: [[1, 2], [2, 1]], unplaced: 1 });
+    const rows = await T.stBankRows(1);
+    expect(rows.find((x: Any) => x.title === 'T M1')).toMatchObject({ paperId: 1, state: 'poor', points: 2, recipe: 'Chain ladder' });
+    expect(h.one("SELECT source FROM st_progress_days WHERE day = '2026-11-02'").source).toBe('workbook');
+  });
+
+  it('read again: nothing doubles, a changed sheet takes the old one\'s place, and his own rating stands', async () => {
+    const { h, T } = await world();
+    await read(T, h, [sheet('M1', { rating: 'hard' }), sheet('M2')]);
+    const id = (await T.stBankRows(1)).find((x: Any) => x.title === 'T M1').id;
+    await T.stSaveSheetWork(id, { work: 'mine', worked: true, rating: 'easy' });
+    const r = await read(T, h, [sheet('M1', { rating: 'hard', workbook: '{"n":"new"}' }), sheet('M2'), sheet('M3')], '/elsewhere/book.XLSX');
+    expect([r.added, r.updated]).toEqual([1, 1]);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_sheets WHERE sheet_name = ?', 'M1').n).toBe(1);
+    expect((await T.stProblemSheet(id)).workbook).toBe('{"n":"new"}');
+    expect((await T.stBankRows(1)).find((x: Any) => x.id === id).state).toBe('good');
+    expect((await T.stLatestSheetWork(id)).work).toBe('mine');
+  });
+
+  it('says so when no tool shows sheets', async () => {
+    const { h, T } = await world();
+    T.__setApi({ ...h.api, sheets: { available: false } });
+    await expect(T.stImportWorkbook('/ws/a.xlsx', { subjectId: 1 })).rejects.toThrow('none is on');
+  });
+});
+
+describe('what New Quiz makes', () => {
+  const rows = Array.from({ length: 23 }, (_, i) => row(i + 1, { paperId: i < 15 ? 1 : 2 }));
+  it('deals every question once over the quizzes before any comes twice, each with both papers', () => {
+    const { S } = studyHarness(['__testables']);
+    const T: Any = S.__testables;
+    const qs = T.stBankDeal(rows, 4, 6, 's');
+    expect(qs.map((q: number[]) => q.length)).toEqual([6, 6, 6, 6]);
+    expect(new Set(qs.flat()).size).toBe(23);
+    for (const q of qs) { expect(new Set(q).size).toBe(6); expect(q.some((id: number) => id > 15)).toBe(true); expect(q.some((id: number) => id <= 15)).toBe(true); }
+  });
+
+  it('one a study day from the day chosen; too few days left is said; an exam is whole and in its order', () => {
+    const { S } = studyHarness(['__testables']);
+    const T: Any = S.__testables;
+    const days = ['2027-01-04', '2027-01-05', '2027-01-07'];
+    const form = { rows, count: 8, quizzes: 3, seed: 's' };
+    expect(T.stQuizPlanOf(form, days, '2027-01-04').dates).toEqual(days);
+    expect(T.stQuizPlanOf({ ...form, date: '2027-01-05' }, days, '2027-01-04').problem).toBe('Only 2 study days are left before the exam.');
+    const exam = T.stBankExamOrder([row(1, { title: 'Q 10' }), row(2, { title: 'Q 2' }), row(3, { title: 'Q1' })]);
+    expect(T.stQuizPlanOf({ rows: exam, count: 3, exam: 'Practice Exam 1' }, days, '2027-01-04')).toEqual({ quizzes: [[3, 2, 1]], dates: [''] });
+    expect(T.stQuizPlanOf({ rows, count: 0 }, days, '2027-01-04').problem).toBeTruthy();
+  });
+
+  it('an address and a filter say the same; the words name what is kept', () => {
+    const { S } = studyHarness(['__testables']);
+    const T: Any = S.__testables;
+    for (const f of [{ paperId: 7, result: 'due', starred: true }, { paperId: 'none' }, { exam: 'Practice Exam 1' }, { source: 'rf', kind: 'problem', tag: 'tail', search: 'mean' }]) {
+      const { view: _v, subjectId: _s, ...params } = T.stQuestionsRouteOf(3, f);
+      expect(T.stQuestionsFilterOf(params)).toEqual(f);
+    }
+    expect(T.stBankFilterWords({ paperId: 7, result: 'poor', starred: true }, { paperName: 'Mack (1994)' })).toBe('on Mack (1994), hard or wrong, starred');
+    expect(T.stBankFilter([row(1, { paperId: 0 }), row(2)], { paperId: 'none' }).map((r: Any) => r.id)).toEqual([1]);
+    expect(T.stQuestionsPaperChoices([{ id: 1, name: 'Mack' }], [row(1, { paperId: 0 }), row(2, { exam: 'Practice Exam 2', paperId: 0 })]).map((c: Any) => c.value)).toEqual(['', '1', 'none', 'exam:Practice Exam 2']);
+  });
+});
+
 describe('a quiz', () => {
+  it('put on a day waits: it is a task\'s, and not among the sessions going on until something is answered', async () => {
+    const { h, T } = await world();
+    const rows = (await T.stBankRows(1)).filter((r: Any) => r.paperId === 1);
+    h.sql.exec("INSERT INTO st_plans (id, subject_id, name, page_id, created_at) VALUES (4, 1, 'Plan', '', 1)");
+    const task = await T.stQuizOnDay({ planId: 4, date: '2027-01-05', subjectId: 1, name: 'Mack, mixed', rows, paperId: 1 });
+    expect(h.one('SELECT kind, date, target_count, minutes_planned FROM st_tasks WHERE id = ?', task)).toEqual({ kind: 'quiz', date: '2027-01-05', target_count: rows.length, minutes_planned: rows.reduce((a: number, r: Any) => a + (r.kind === 'problem' ? 15 : 3), 0) });
+    const session = await T.stQuizOfKey(`task:${task}`);
+    expect([...(await T.stWaitingQuizzes())]).toEqual([session.id]);
+    h.sql.prepare('UPDATE st_session_items SET answered_at = 1 WHERE session_id = ? AND ord = 0').run(session.id);
+    expect((await T.stWaitingQuizzes()).size).toBe(0);
+    h.sql.prepare('UPDATE st_sessions SET finished_at = 9 WHERE id = ?').run(session.id);
+    expect((await T.stStartQuiz({ questionIds: [100], key: `task:${task}` }, { open: false })).id).toBe(session.id);
+    expect((await T.stStartQuiz({ questionIds: [100], key: `task:${task}` }, { open: false, fresh: true })).id).not.toBe(session.id);
+  });
+
   it('holds the chosen questions in their order, its limit and paper, and a key opens the same one again', async () => {
     const { h, T } = await world();
     const rows = await T.stBankRows(1);

@@ -67,6 +67,9 @@
       { "id": "study.openQuestions", "title": "Open Questions", "category": "Study" },
       { "id": "study.cashOut", "title": "Cash Out XP…", "category": "Study" },
       { "id": "study.quizDue", "title": "Quiz What Is Due Again", "category": "Study" },
+      { "id": "study.newQuiz", "title": "New Quiz…", "category": "Study" },
+      { "id": "study.importWorkbook", "title": "Import Workbook of Problems…", "category": "Study" },
+      { "id": "study.questions.action", "title": "Do Something to Questions", "category": "Study" },
       { "id": "study.openPapers", "title": "Open Papers", "category": "Study" },
       { "id": "study.exportToDatabase", "title": "Export to a Database…", "category": "Study" },
       { "id": "study.attachQuestions", "title": "Attach Questions Database…", "category": "Study" },
@@ -91,6 +94,7 @@
     "menus": {
       "commandPalette": [
         { "command": "study.plan.phase", "when": "false" },
+        { "command": "study.questions.action", "when": "false" },
         { "command": "study.papers.action", "when": "false" },
         { "command": "study.quizDue", "when": "false" },
         { "command": "study.papers.openFile", "when": "false" },

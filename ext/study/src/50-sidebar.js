@@ -2,10 +2,10 @@
 // SECTION 50: SIDEBAR VIEW
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// The desk (mockup section 10): every material with its coverage and, for the
-// expanded PDF, its chapters; the sessions open now and the finished ones
-// under them; the question banks folded, each one studiable (a row opens the
-// setup sheet on that bank). Select Materials turns the icon
+// Home, the subjects, the sessions going on, and the materials kept outside a
+// subject, each with its coverage and, for the expanded PDF, its chapters.
+// What is weak, starred or finished is a page's to show (Questions,
+// Progress). Select Materials turns the icon
 // column into checks and Study Together starts one session over the pick.
 // Chrome is the kit's (icon buttons, section labels, the empty state, the
 // context menu, the confirm modal); the rows are Study's own rules on tokens.
@@ -110,7 +110,6 @@ function createSidebarView(container) {
     selecting: false,
     picked: new Set(),
     expandedId: null,
-    banksOpen: false,
   };
 
   // No header row of its own: the workbench's container header already
@@ -150,21 +149,9 @@ function createSidebarView(container) {
   root.appendChild(body);
 
   // ── Rows ──
-  const sectionLabel = (host, text, count, { fold = null, actions = null } = {}) => {
-    const row = el('div', 'st-sb__secl' + (fold ? ' st-sb__secl--fold' : ''));
+  const sectionLabel = (host, text, count, { actions = null } = {}) => {
+    const row = el('div', 'st-sb__secl');
     const label = _api.ui.createSectionLabel(null, text);
-    if (fold) {
-      const chev = el('span', '');
-      chev.innerHTML = icon(fold.open ? 'chevron-down' : 'chevron-right', 12);
-      label.prepend(chev);
-      label.addEventListener('click', () => fold.onToggle());
-      label.setAttribute('role', 'button');
-      label.setAttribute('aria-expanded', fold.open ? 'true' : 'false');
-      // Reachable and worked by keys, as a button is; the focus is on it again after the fold repaints.
-      label.tabIndex = 0;
-      stDeclare(label, `study.side.fold.${text.toLowerCase().replace(/\s+/g, '-')}`, text);
-      label.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fold.onToggle(); } });
-    }
     if (count != null) label.appendChild(el('span', 'st-sb__n', String(count)));
     row.appendChild(label);
     if (actions) actions(row);
@@ -267,33 +254,9 @@ function createSidebarView(container) {
     return row;
   };
 
-  const bankRow = (b) => {
-    const row = el('div', 'st-sb__it st-sb__it--bank');
-    row.dataset.bankId = String(b.id);
-    const ic = el('span', '');
-    ic.innerHTML = icon('database', 14);
-    row.appendChild(ic);
-    const nm = el('span', 'st-sb__nm', b.name);
-    nm.title = b.name;
-    row.appendChild(nm);
-    row.title = b.name;
-    row.appendChild(el('span', 'st-sb__r', String(b.count || 0)));
-    // A bank is studiable: the row opens the setup sheet on it.
-    row.addEventListener('click', () => void stOpenSetup({ bankIds: [b.id] }));
-    row.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [
-        { label: 'Study…', icon: 'px-study', onSelect: () => void stOpenSetup({ bankIds: [b.id] }) },
-        { separator: true },
-        { label: 'Delete Bank…', icon: 'trash', danger: true, onSelect: () => void deleteBank(b) },
-      ]);
-    });
-    return row;
-  };
-
   // A subject: its name opens Papers on it (62-papers.js), its actions are
-  // behind More Actions and the context menu (62-new-subject.js), and its
-  // plan is the row under it. Its papers done are in its tooltip: the page says them.
+  // behind More Actions and the context menu (62-new-subject.js). Its papers
+  // done are in its tooltip: the page says them.
   const subjectRows = (host, s, count) => {
     const row = _api.ui.createBlock(host, 'div', { className: 'st-sb__subj' });
     row.dataset.subjectId = String(s.id);
@@ -308,22 +271,6 @@ function createSidebarView(container) {
       const own = stPlaceMenuItem({ view: 'papers', subjectId: s.id });
       _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [...own, ...(own.length ? [{ separator: true }] : []), ...stSubjectMenuItems(s)]);
     });
-    planRow(host, s);
-  };
-
-  // The subject's plan, under its name: the one whose exam has not passed and is soonest
-  // (29-plan-carry.js), its name (the days left are on the page, and in its tooltip); pressing it opens Plan (66-plan.js).
-  const planRow = (host, s) => {
-    const { shown } = stPlansOfSubject(s.id);
-    if (!shown) return;
-    const left = shown.rules && shown.rules.exam ? stPlanDaysBetween(stPlanToday(), shown.rules.exam) : null;
-    const words = left === null ? '' : left === 0 ? 'exam today' : `${left} ${left === 1 ? 'day' : 'days'} left`;
-    const line = _api.ui.createBlock(host, 'div', { className: 'st-sb__plan' });
-    const exam = shown.rules && shown.rules.exam ? `, exam ${stPlanDateWords(shown.rules.exam, { year: true, long: true })}` : '';
-    const btn = _api.ui.createButton(line, { id: `study.side.plan.${s.id}`, label: shown.plan.name, icon: 'calendar', kind: 'ghost', size: 'sm',
-      title: `Open the plan ${shown.plan.name}${exam}${words ? `: ${words}` : ''}.`, command: 'study.openPlan', args: [{ planId: shown.plan.id }] });
-    btn.classList.add('st-sb__nav', 'st-sb__nav--plan');
-    stPlaceLink(btn, { view: 'plan', planId: shown.plan.id });
   };
 
   // ── Destructive flows, each behind the app's confirm modal ──
@@ -351,18 +298,6 @@ function createSidebarView(container) {
     _emitDataChanged();
     await stCloseGoneSessionTabs();
   }
-  async function deleteBank(b) {
-    const ok = await _api.window.showConfirmModal({
-      message: `Delete the bank ${b.name}?`,
-      detail: `Its ${b.count || 0} questions and every session over it go too.`,
-      confirmLabel: 'Delete', danger: true,
-    });
-    if (!ok) return;
-    await stDeleteBank(b.id);
-    _emitDataChanged();
-    await stCloseGoneSessionTabs();
-  }
-
   // ── Paint ──
   let painting = false, paintQueued = false;
   async function paint() {
@@ -401,12 +336,11 @@ function createSidebarView(container) {
       const sections = stHasSections(m) && state.expandedId === m.id ? ((await stListSections(m.id)) || []) : [];
       perMaterial.push({ m, concepts, cov: stCoverageOf(concepts, now), sections });
     }
-    const open = (await stListSessions({ open: true })) || [];
-    const done = (await stListSessions({ open: false })) || [];
+    // A quiz of a day to come, or a question opened and left, is not going on: its task or its list holds it.
+    const waiting = await stWaitingQuizzes();
+    const open = ((await stListSessions({ open: true })) || []).filter((s) => !waiting.has(s.id));
     const itemsBySession = new Map();
-    for (const s of [...open, ...done]) itemsBySession.set(s.id, (await stListSessionItems(s.id)) || []);
-    // A subject's bank is the subject's: it is not listed among the banks.
-    const banks = ((await stListBanks()) || []).filter((b) => !stIsSubjectBank(b));
+    for (const s of open) itemsBySession.set(s.id, (await stListSessionItems(s.id)) || []);
     const subjects = stSubjectsShown();
     const today = stPlanToday();
     const counts = new Map();
@@ -416,14 +350,13 @@ function createSidebarView(container) {
       const tasks = plan ? await stRecTasksBetween(plan.id) : [];
       counts.set(s.id, { n: papers.length, done: papers.filter((x) => stPaperStanding(x.id, tasks).state === 'done').length });
     }
-    const marked = (await stListMarkedQuestions()) || [];
     if (state.disposed) return;
 
     const focused = body.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
     if (focused) state.refocus = focused;
     body.innerHTML = '';
 
-    if (!materials.length && !banks.length && !open.length && !done.length && !subjects.length) {
+    if (!materials.length && !open.length && !subjects.length) {
       const empty = _api.ui.createEmptyState(body, {
         icon: 'px-study',
         headline: 'Nothing to study yet.',
@@ -477,48 +410,23 @@ function createSidebarView(container) {
       for (const s of subjects) subjectRows(subSec, s, counts.get(s.id));
     }
 
-    // Materials.
-    const matSec = el('div', 'st-sb__sec st-sb__sec--materials');
-    sectionLabel(matSec, 'Materials', materials.length, { actions: (row) => materialActions(row, { withSelect: materials.length > 0 }) });
-    if (!materials.length) matSec.appendChild(el('div', 'st-sb__none', 'No materials yet.'));
-    for (const p of perMaterial) {
-      matSec.appendChild(materialRow(p.m, p.cov, p.concepts));
-      if (!state.selecting) for (const s of p.sections) matSec.appendChild(chapterRow(p.m, s, p.concepts, now));
+    // Materials, when he keeps any outside a subject.
+    if (materials.length) {
+      const matSec = el('div', 'st-sb__sec st-sb__sec--materials');
+      sectionLabel(matSec, 'Materials', materials.length, { actions: (row) => materialActions(row, { withSelect: true }) });
+      for (const p of perMaterial) {
+        matSec.appendChild(materialRow(p.m, p.cov, p.concepts));
+        if (!state.selecting) for (const s of p.sections) matSec.appendChild(chapterRow(p.m, s, p.concepts, now));
+      }
+      body.appendChild(matSec);
     }
-    body.appendChild(matSec);
 
-    // Review: what to come back to, across every material.
-    const revSec = _api.ui.createBlock(body, 'div', { className: 'st-sb__sec st-sb__sec--review' });
-    sectionLabel(revSec, 'Review', null);
-    // Places: what is weak and what is marked, each with Start Session at its head.
-    const weakBtn = _api.ui.createButton(revSec, { id: 'study.side.weakSpots', label: 'Weak Spots', icon: 'target', kind: 'ghost', size: 'sm',
-      title: 'Weak Spots: the weakest concepts across every material, and a session over them.', command: 'study.weakSpots' });
-    weakBtn.classList.add('st-sb__nav');
-    stPlaceLink(weakBtn, { view: 'weak' });
-    const markedBtn = _api.ui.createButton(revSec, { id: 'study.side.marked', label: 'Marked', icon: 'bookmark', kind: 'ghost', size: 'sm',
-      title: 'Marked: the questions you marked to come back to, and a session over them.', command: 'study.studyMarked' });
-    markedBtn.classList.add('st-sb__nav');
-    stPlaceLink(markedBtn, { view: 'marked' });
-    markedBtn.setAttribute('aria-label', `Marked, ${marked.length} ${marked.length === 1 ? 'question' : 'questions'}`);
-    _api.ui.createBlock(markedBtn, 'span', { className: 'st-sb__r', text: String(marked.length) });
-
-    // Sessions.
-    if (open.length || done.length) {
+    // The sessions going on; the finished ones are in Progress.
+    if (open.length) {
       const sesSec = el('div', 'st-sb__sec st-sb__sec--sessions');
-      sectionLabel(sesSec, 'Sessions', open.length ? `${open.length} open` : null);
+      sectionLabel(sesSec, 'Sessions', open.length);
       for (const s of open) sesSec.appendChild(sessionRow(s, itemsBySession.get(s.id), now));
-      for (const s of done) sesSec.appendChild(sessionRow(s, itemsBySession.get(s.id), now));
       body.appendChild(sesSec);
-    }
-
-    // Question banks, folded.
-    if (banks.length) {
-      const bankSec = el('div', 'st-sb__sec st-sb__sec--banks');
-      sectionLabel(bankSec, 'Question banks', banks.length, {
-        fold: { open: state.banksOpen, onToggle: () => { state.banksOpen = !state.banksOpen; void paint(); } },
-      });
-      if (state.banksOpen) for (const b of banks) bankSec.appendChild(bankRow(b));
-      body.appendChild(bankSec);
     }
   }
 

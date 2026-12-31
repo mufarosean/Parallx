@@ -411,7 +411,7 @@ async function stPapersFileMenu(fileId, at = null) {
 function stPaperMenuItems(paper, place, hasNotes = !!(paper && paper.notesPageId)) {
   const run = (what) => () => void _api.commands.executeCommand('study.papers.action', paper.id, what);
   return [
-    { label: 'Study…', icon: 'px-study', onSelect: run('study') },
+    { label: 'New Quiz…', icon: 'px-study', onSelect: run('study') },
     { label: 'Discuss in Chat', icon: 'message-square', onSelect: run('discuss') },
     { separator: true },
     { label: 'Attach Guide…', icon: 'book-open', onSelect: run('attachGuide') },
@@ -485,8 +485,7 @@ async function stPapersAction(paperId, what, value) {
     case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
     case 'study': {
       const p = await stRecPaper(id);
-      const s = p ? await db.get('SELECT bank_id FROM st_subjects WHERE id = ?', [p.subjectId]) : null;
-      return s && s.bank_id ? stOpenSetup({ bankIds: [s.bank_id], unit: p.name, paperId: p.id }) : false;
+      return p ? stNewQuizAsk({ subjectId: p.subjectId, filter: { paperId: p.id } }) : false;
     }
     default: return undefined;
   }

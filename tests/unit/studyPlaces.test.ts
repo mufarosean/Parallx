@@ -121,8 +121,10 @@ describe("Study's places", () => {
     expect(S.stPlaceOfRoute(S.stRouteOfPlace(narrowed))).toEqual(narrowed);
     expect(c.titleOf({ place: 'plan', params: { plan: '2' } })).toBe('Sitting in May');
     expect(c.trailOf({ place: 'plan', params: { plan: '2' } }).map((s: Any) => s.label)).toEqual(['Exam 7', 'Sitting in May']);
-    expect(c.titleOf({ place: 'weak' })).toBe('Weak Spots');
-    expect(c.trailOf({ place: 'marked' }).map((s: Any) => s.label)).toEqual(['Marked']);
+    // Weak Spots and Marked are Questions, narrowed: an older address opens it so.
+    expect(c.titleOf({ place: 'weak' })).toBe('Questions');
+    expect(S.stRouteOfPlace({ place: 'weak' })).toEqual({ view: 'questions', result: 'poor' });
+    expect(S.stRouteOfPlace({ place: 'marked' })).toEqual({ view: 'questions', starred: '1' });
     // A subject not read yet (a tab back with the app before Study read its subjects): Papers alone, the subject added once read.
     expect(c.trailOf({ place: 'papers', params: { subject: '9' } }).map((s: Any) => s.label)).toEqual(['Papers']);
   });
@@ -156,7 +158,7 @@ describe("Study's places", () => {
 
   it('every view a route names has its drawing', () => {
     const S = loadStudy();
-    for (const view of ['home', 'papers', 'plan', 'weak', 'marked', 'questions', 'progress', 'setup', 'generating', 'session', 'results', 'review', 'learn']) {
+    for (const view of ['home', 'papers', 'plan', 'questions', 'progress', 'setup', 'generating', 'session', 'results', 'review', 'learn']) {
       expect(typeof S.stViewRenderer(view), view).toBe('function');
     }
     expect(S.stViewRenderer('constructor')).toBeNull();
