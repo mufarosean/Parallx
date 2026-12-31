@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Habits in Parallx</title>
+<meta name="claude:search" content="Mock-ups for a habit tracker in Parallx: two built only from canvas databases, photographed in the app, and one drawn as its own tool that can be clicked. Compares where habits live and three ways to make finishing them fun: a picture uncovered tile by tile, levels, or weeks kept. Lists the research behind each choice.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--window:light-dark(#eceee8,#161a21);--bg:light-dark(#f7f8f4,#1d222b);--b10:light-dark(#fff,#222834);--b20:light-dark(#dde0d7,#2a303c);--b25:light-dark(#d3d7cd,#2e3542);--b30:light-dark(#b9beb2,#414a5a);
+--faint:light-dark(#636a77,#8f95a0);--sec:light-dark(#434a58,#b4b8c0);--text:light-dark(#1c2230,#ebe9e2);
+--accent:light-dark(#2f4ba8,#8fa5ec);--soft:light-dark(#2f4ba81f,#8fa5ec29);--on:light-dark(#f7f8f4,#12151c);--green:light-dark(#26705a,#6cc0a2);
+--display:'Newsreader',Georgia,serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--window);color:var(--text);font:16px/1.55 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:44px 16px 90px;display:grid;gap:60px}
+section{display:grid;gap:22px}
+h1,h2,.display{font-family:var(--display);font-weight:500;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,48px)}h2{font-size:30px}h3{margin:0;font-size:18px}
+p,ul{margin:0;max-width:68ch;color:var(--sec)}ul{padding-left:20px;display:grid;gap:6px}
+a{color:var(--accent)}b{color:var(--text)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+header{display:grid;gap:14px}
+.opt{display:grid;gap:12px}
+.oh{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tag{font-weight:700;font-size:14px;background:var(--b20);border-radius:6px;padding:2px 9px}
+.pick{font-size:13px;font-weight:600;color:var(--accent);background:var(--soft);border-radius:99px;padding:3px 11px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:10px 32px;font-size:15px}
+img{display:block;width:100%;height:auto;border:1px solid var(--b25);border-radius:10px}
+.scroll{overflow-x:auto}
+/* the app */
+.win{min-width:900px;border:1px solid var(--b25);border-radius:10px;overflow:hidden;background:var(--bg);font-size:14px;display:grid;grid-template-columns:176px 1fr;height:660px}
+.nav{background:var(--window);border-right:1px solid var(--b20);padding:12px 8px;display:flex;flex-direction:column;gap:2px;color:var(--sec)}
+.nav span{display:flex;gap:9px;align-items:center;padding:6px 10px;border-radius:6px}
+.nav .on{background:var(--text);color:var(--bg)}
+.pane{padding:34px 44px;overflow:auto;display:flex;flex-direction:column;gap:22px}
+.pane .display{font-size:32px}
+svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.habit{display:grid;grid-template-columns:44px minmax(190px,1fr) 224px 140px;gap:18px;align-items:center;padding:12px 0;border-bottom:1px solid var(--b20)}
+.habit:last-child{border:0}
+.tick{width:44px;height:44px;border-radius:50%;border:2px solid var(--b30);display:grid;place-items:center;color:transparent;transition:background .18s,border-color .18s,transform .18s}
+.tick:hover{border-color:var(--accent)}.tick:focus-visible{border-radius:50%}
+.tick[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.tick.pop{animation:pop .35s}.tick svg{width:20px;height:20px;stroke-width:2.6}
+@keyframes pop{40%{transform:scale(1.18)}}
+.name{text-align:left;display:grid;gap:1px}.name b{font-size:16px;font-weight:600}.name:hover b{color:var(--accent)}
+.name small{font-size:13px;color:var(--faint)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.day{height:44px;display:grid;justify-items:center;align-content:center;gap:5px;font-size:12px;color:var(--faint)}
+.day i{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--b30)}
+.day.d i{background:var(--accent);border-color:var(--accent)}.day:disabled{opacity:.4;cursor:default}
+.pic{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:5/3;width:100%;display:block}
+.pic>svg{width:100%;height:100%;display:block}
+.pic>div{position:absolute;inset:0;display:grid;grid-template-columns:repeat(10,1fr);grid-template-rows:repeat(6,1fr)}
+.pic>div i{background:var(--b20);box-shadow:inset 0 0 0 .5px var(--bg);transition:opacity .5s,transform .5s}
+.pic>div i.o{opacity:0;transform:scale(1.5) rotate(8deg)}
+.habit .pic{width:112px;justify-self:end}
+.rw{display:grid;gap:6px;justify-items:end;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.bar{width:112px;height:8px;border-radius:9px;background:var(--b20);overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.sp{display:flex;gap:5px}.sp i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--green)}.sp .f{background:var(--green)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--b20);border-radius:8px;padding:3px;width:fit-content;max-width:100%}
+.seg button{padding:9px 16px;border-radius:6px;font-size:14px;font-weight:500;color:var(--sec);min-height:38px}
+.seg [aria-pressed=true]{background:var(--b10);color:var(--text)}
+.back{display:flex;gap:6px;align-items:center;color:var(--sec);width:fit-content;min-height:32px}
+.two{display:grid;grid-template-columns:300px 1fr;gap:34px;align-items:start}
+.shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.yr{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px;height:140px;grid-auto-columns:minmax(0,1fr)}
+.yr i{border-radius:3px;background:var(--b20)}.yr .d{background:var(--accent)}.yr .x{visibility:hidden}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;height:170px;align-items:end;text-align:center;font-size:13px;color:var(--faint)}
+.wk i{display:block;background:var(--accent);border-radius:4px 4px 0 0;margin:4px auto 6px;width:70%}
+.ch{width:100%;height:180px;display:block}.ch text{font-size:12px;fill:var(--faint)}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:30px 34px}
+.demo{background:var(--bg);border:1px solid var(--b25);border-radius:10px;padding:22px;display:grid;gap:16px;height:270px;align-content:center;justify-items:center}
+.demo .rw{justify-items:center;font-size:20px}.demo .pic{width:190px}.demo .bar{width:190px}
+.demo .line{display:flex;gap:12px;align-items:center;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid var(--b25)}th{font-size:14px;color:var(--faint);font-weight:500}
+.need{background:var(--b10);border:1px solid var(--b25);border-radius:10px;padding:24px;display:grid;gap:10px}
+@media(max-width:600px){table,tbody,tr,td{display:block}thead{display:none}td{border:0;padding:3px 0}tr{border-bottom:1px solid var(--b25);padding:12px 0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main>
+
+<header>
+<h1>Habits in Parallx</h1>
+<p>The canvas can hold a habit tracker today, and its cards look good. It falls short on the two moments that matter: ticking a habit and enjoying it. The best answer I found is both of your options at once: the habits stay in a canvas database, and a small extension gives them a proper screen. That is 1C, and you can click it.</p>
+</header>
+
+<section>
+<header><h2>Where do habits live?</h2></header>
+
+<article class="opt"><div class="oh"><span class="tag">1A</span><h3>Canvas, one row a day</h3></div>
+<img src="1a.jpg" width="1770" alt="A canvas page called Habits. Today's row has a checkbox for each of five habits and a score of filled dots. Below, every day in a table.">
+<div class="notes"><p><b>You get</b> one click per habit, a dot score for each day, and Month and chart views. NotionSolutions recommends this shape for a short, fixed list.</p>
+<p><b>It costs</b> flexibility. A new habit means a new column and a formula edit, which also changes the score of every past day. There is no "three times a week". Each day's row has to be added, by you or by a routine.</p></div></article>
+
+<article class="opt"><div class="oh"><span class="tag">1B</span><h3>Canvas, one card a habit</h3></div>
+<img src="1b.jpg" width="1770" alt="A canvas page called Habits. Today's row lists the habits done. Below, a gallery card for each habit with four weeks of squares, progress this week and a level bar.">
+<div class="notes"><p><b>You get</b> a card per habit with four weeks of squares, a weekly target and a level. A new habit is one new row, and no formula changes.</p>
+<p><b>It costs</b> the tick. You open the day's cell, press Link…, then choose the habit from a list. The squares are text made by a formula, so they cannot be clicked, coloured or animated.</p></div></article>
+
+<article class="opt"><div class="oh"><span class="tag">1C</span><h3>A Habits extension over a canvas database</h3><span class="pick">Claude's pick</span></div>
+<p>Tick a habit, correct a past day, or open one by its name. Read is one tick from finishing its picture.</p>
+<div class="oh"><div class="seg" id="mode" role="group" aria-label="Reward shown"></div></div>
+<div class="scroll" tabindex="0" aria-label="The Habits tool, live"><div class="win"><div class="nav" id="nav"></div><div class="pane" id="pane"></div></div></div>
+<div class="notes"><p><b>You get</b> one click to tick, weekly targets, and a page for each habit. The habits and their history are ordinary canvas databases, so you can still filter, chart or edit them there. Turn the extension off and the data stays.</p>
+<p><b>What your app makes possible:</b> Flashcards and Worksheets already report each day's work to the app. Study can tick itself when you really studied, as the Streaks app does from Apple Health.</p>
+<p><b>It costs</b> a new extension to build. The app already has what it needs: extension databases, day-by-day work reports, page blocks and dashboard widgets.</p>
+<p><b>Not drawn yet:</b> the same Today list as a block on any page, and as a dashboard widget.</p></div></article>
+</section>
+
+<section>
+<header><h2>What makes finishing fun?</h2>
+<p>All three are in 1C above, on the switch. Try the tick on each.</p></header>
+<div class="three">
+<article class="opt"><div class="oh"><span class="tag">2A</span><h3>Uncover a picture</h3><span class="pick">Claude's pick</span></div><div class="demo" data-m="pic"></div>
+<p>Each habit has a picture you choose, under 60 tiles. Every tick lifts one. Finished pictures go on a shelf, and the next begins. A missed day covers nothing back up.</p></article>
+<article class="opt"><div class="oh"><span class="tag">2B</span><h3>Levels</h3></div><div class="demo" data-m="lvl"></div>
+<p>10 XP a tick and 300 a level, the same scale as Study. Familiar and quick to build. It is also what the gamified Notion templates I read about do, and the number means little by itself.</p></article>
+<article class="opt"><div class="oh"><span class="tag">2C</span><h3>Weeks kept</h3></div><div class="demo" data-m="wks"></div>
+<p>A streak counted in weeks that met their target, with two spare days to cover misses. The strongest pull, but it can still break, and you ruled streaks out of Study.</p></article>
+</div>
+</section>
+
+<section>
+<header><h2>What this rests on</h2></header>
+<table><thead><tr><th>What was read</th><th>What it changed here</th></tr></thead><tbody>
+<tr><td><a href="https://thomasjfrank.com/5-ways-to-build-a-habit-tracker-in-notion-free-template-included/">Thomas Frank</a> builds five levels of Notion tracker, then says a real one needs a Habits table and a log: "It'd be much easier to add new habits and delete old ones". He adds that Notion lacks the final pieces to make that work really well.</td><td>1B has that shape, and 1C supplies the missing screen.</td></tr>
+<tr><td><a href="https://notionsolutions.net/notion-habit-tracker/">NotionSolutions</a> compared 16 rated templates. One row a day is fastest to tick; a log suits habits that change or have weekly targets.</td><td>The trade between 1A and 1B.</td></tr>
+<tr><td><a href="https://apps.apple.com/us/app/id1593891243">Not Boring Habits</a>: "It doesn't matter if you miss a day or break a streak. It just matters that you do it 60 times."</td><td>60 tiles in 2A, and nothing lost on a missed day. The 60 is the app's claim; I did not verify the science behind it.</td></tr>
+<tr><td><a href="https://apps.apple.com/us/app/streaks/id963034692">Streaks</a> "completes habits for you from more than 80 types of Apple Health data".</td><td>Study ticking itself from your own work.</td></tr>
+<tr><td><a href="https://github.com/iSoron/uhabits/discussions/689">Loop Habit Tracker</a> keeps a strength score that rises with practice and dips after a miss: about 80% after one perfect month, 96% after two.</td><td>The Strength chart uses that curve.</td></tr>
+<tr><td><a href="https://apps.apple.com/app/id6443918070">HabitKit</a> is built around tile grids of each habit's history.</td><td>The History chart.</td></tr>
+<tr><td><a href="https://www.insead.edu/faculty-research/publications/journal-articles/or-track-how-broken-streaks-affect-consumer">Silverman and Barasch, 2023</a>, seven studies: an intact streak pulls people on, a broken one pushes them away, less so when it can be repaired.</td><td>Why 2C has spare days, and why it is not the pick.</td></tr>
+</tbody></table>
+<p><b>Limits.</b> The HabitKit and Silverman rows come from search summaries, not the pages themselves. Habitica's pages could not be read, and most of the habit studies were blocked, so no trial of gamified habit apps is behind these picks. Uncovering a picture is my own idea: I did not see it in anything I read, and there is no evidence that it works better than levels.</p>
+<p><b>Set aside.</b> A pet to look after (Finch), losing points for a miss (Habitica-style), leaderboards, and an AI coach that comments on your week.</p>
+</section>
+
+<section class="need">
+<h2>What I need from you</h2>
+<p><b>1A, 1B or 1C</b> for where habits live, and <b>2A, 2B or 2C</b> for the reward. The rewards can also be a setting on each habit, if you want more than one.</p>
+<p>1A and 1B need one app repair first: today the second database on a page comes up blank. I switched off the check that causes it to take these pictures.</p>
+<p>The habits, history and pictures here are samples.</p>
+</section>
+</main>
+<script>
+{
+const I={"book-open":"<path d=\"M12 7v14\" /> <path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\" />","book":"<path d=\"M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20\" />","brush":"<path d=\"m11 10 3 3\" /> <path d=\"M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z\" /> <path d=\"M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031\" />","footprints":"<path d=\"M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z\" /> <path d=\"M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z\" /> <path d=\"M16 17h4\" /> <path d=\"M4 13h4\" />","moon":"<path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","check-check":"<path d=\"M18 6 7 17l-5-5\" /> <path d=\"m22 10-7.5 7.5L13 16\" />","house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />","folder":"<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /> <path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />","layout-dashboard":"<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />","calendar":"<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" />","calculator":"<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\" /> <line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\" /> <path d=\"M16 10h.01\" /> <path d=\"M12 10h.01\" /> <path d=\"M8 10h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M8 18h.01\" />","chevron-left":"<path d=\"m15 18-6-6 6-6\" />"};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]||''}</svg>`;
+const DAY=864e5,W=['M','T','W','T','F','S','S'],WD=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+// Thursday, December 31, 2026 is the sample's today; 26 weeks end with it.
+const today=new Date(2026,11,31),N=25*7+4,dateOf=k=>new Date(2026,11,31-(N-1-k));
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const scenes={
+dusk:`<rect width="100" height="60" fill="#e8a06a"/><rect width="100" height="24" fill="#c9708a"/><rect width="100" height="12" fill="#6d5a93"/><circle cx="70" cy="30" r="7" fill="#fbe3a8"/><path d="M0 40 14 32h20l6 9h14l8-14h22l5 12 11 3v18H0z" fill="#8c4346"/><path d="M0 48q30-8 55 0t45-3v15H0z" fill="#54304a"/>`,
+harbour:`<rect width="100" height="60" fill="#bfd9dc"/><circle cx="24" cy="16" r="6" fill="#fff3cf"/><rect y="33" width="100" height="27" fill="#3f7f92"/><path d="M0 33 20 24l18 9z" fill="#7d9c8a"/><path d="M58 40h28l-5 8H63z" fill="#b3452f"/><path d="M71 12v27H56z" fill="#fdf8ec"/><path d="M73 17v22h11z" fill="#f0c25e"/><path d="M8 50h26M40 55h34M14 42h18" stroke="#a8d0d4" stroke-width="1"/>`,
+poppies:`<rect width="100" height="60" fill="#f3e3b8"/><path d="M0 26q26-10 52-1t48-4v39H0z" fill="#93a860"/><path d="M0 38q30-7 60 0t40-3v25H0z" fill="#55783f"/>${[[12,43],[24,50],[35,42],[47,52],[58,44],[70,51],[82,43],[92,50],[17,55],[64,56]].map(([x,y])=>`<path d="M${x} ${y}v8" stroke="#2f4a28"/><circle cx="${x}" cy="${y}" r="3.6" fill="#d8402b"/><circle cx="${x}" cy="${y}" r="1.1" fill="#2b1a1a"/>`).join('')}`,
+pines:`<rect width="100" height="60" fill="#d7e3e6"/><path d="M0 34 22 12l14 14 18-20 30 30 16-8v40H0z" fill="#8fa7b8"/><path d="M54 6l9 9-9 3-7-4z" fill="#fff"/>${[6,18,29,43,56,68,80,93].map((x,i)=>`<path d="M${x} ${26+i%3*4}l9 34h-18z" fill="${i%2?'#234a44':'#2f6256'}"/>`).join('')}`,
+moon:`<rect width="100" height="60" fill="#1d2b53"/><circle cx="66" cy="20" r="11" fill="#f6ebc4"/><circle cx="61" cy="17" r="2" fill="#e0d09c"/>${[[10,8],[24,18],[38,7],[48,24],[86,8],[92,26],[16,30]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r=".8" fill="#fff"/>`).join('')}<path d="M0 44q25-12 50-3t50-4v23H0z" fill="#101a38"/><rect x="22" y="36" width="12" height="10" fill="#070d20"/><path d="M20 37l8-7 8 7z" fill="#070d20"/><rect x="26" y="39" width="4" height="4" fill="#f5b94a"/>`};
+const tail={Study:'1101111011111101111110111111011111111111',Read:'0110110111011110111101111011110111111110',Paint:'0100100010010100001010010001010010010100',Walk:'1011010110111011011101101011101101110111','Lights Out by 11':'0010110011010011101001101110110011011010'};
+const H=[['Study','book-open',6,.8,34,'dusk',['harbour','pines']],['Read','book',7,.75,59,'poppies',['moon']],['Paint','brush',3,.35,22,'harbour',['poppies']],['Walk','footprints',5,.65,41,'pines',['dusk']],['Lights Out by 11','moon',5,.55,12,'moon',['pines']]]
+.map(([name,icon,per,rate,at,scene,shelf])=>{const h=Array.from({length:N-40},()=>rnd()<rate?1:0).concat([...tail[name]].map(Number));return{name,icon,per,h,scene,shelf,base:60+at-h.reduce((a,b)=>a+b,0)}});
+// The order tiles lift in: scattered, the same every time.
+const order=[...Array(60).keys()].map(i=>[(i*37+11)%60,i]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const lifted=x=>{const n=x.base+sum(x.h)-60;return Math.max(0,Math.min(60,n))};
+const pic=(x,n)=>`<span class="pic" role="img" aria-label="${n} of 60 tiles lifted"><svg viewBox="0 0 100 60" preserveAspectRatio="xMidYMid slice">${scenes[x.scene]}</svg>${n<60?`<div>${Array.from({length:60},(_,i)=>`<i data-t="${i}" class="${order.indexOf(i)<n?'o':''}"></i>`).join('')}</div>`:''}</span>`;
+const xp=x=>sum(x.h)*10;
+const weeks=x=>{let spare=2,c=0;for(let e=N-4;e>=7;e-=7){const miss=Math.max(0,x.per-sum(x.h.slice(e-7,e)));if(miss>spare)break;spare-=miss;c++}return{c,spare}};
+const reward=(x,m)=>{
+ if(m==='pic')return pic(x,lifted(x));
+ if(m==='lvl')return`<span class="rw">Level ${Math.floor(xp(x)/300)+1}<span class="bar"><i style="width:${xp(x)%300/3}%"></i></span></span>`;
+ const w=weeks(x);return`<span class="rw">${w.c} ${w.c===1?'week':'weeks'}<span class="sp" role="img" aria-label="${w.spare} spare days left">${[0,1].map(i=>`<i class="${i<w.spare?'f':''}"></i>`).join('')}</span></span>`};
+const MODES=[['pic','Picture'],['lvl','Levels'],['wks','Weeks Kept']],CH=['History','Strength','Weekdays'];
+let mode='pic',open=null,chart='History';
+const $=i=>document.getElementById(i),pane=$('pane');
+const tick=(x,i)=>`<button class="tick" data-tick="${i}" aria-pressed="${!!x.h[N-1]}" aria-label="${x.name}, today">${ic('check')}</button>`;
+$('nav').innerHTML=[['house','Home'],['folder','Explorer'],['file-text','Canvas'],['layout-dashboard','Dashboard'],['calendar','Planner'],['calculator','Worksheets'],['check-check','Habits']].map(([a,b])=>`<span class="${b==='Habits'?'on':''}">${ic(a)}${b}</span>`).join('');
+const seg=(list,cur,key)=>list.map(([v,l])=>`<button data-${key}="${v}" aria-pressed="${v===cur}">${l}</button>`).join('');
+const week=(x,i)=>W.map((l,d)=>{const k=N-4+d,f=k>=N;return`<button class="day ${x.h[k]?'d':''}" ${f?'disabled':''} data-day="${i},${k}" aria-pressed="${!!x.h[k]}" aria-label="${x.name}, ${WD[d]}">${l}<i></i></button>`}).join('');
+const row=(x,i)=>`<div class="habit" data-row="${i}">${tick(x,i)}<button class="name" data-open="${i}"><b>${x.name}</b><small>${x.per===7?'Every day':x.per+' a week'}${x.name==='Study'&&x.h[N-1]?', ticked by Flashcards':''}</small></button><div class="week">${week(x,i)}</div>${reward(x,mode)}</div>`;
+const strength=x=>{let s=0;const m=.5**(1/13);return x.h.map((_,k)=>{const v=Math.min(1,sum(x.h.slice(Math.max(0,k-6),k+1))/x.per);return s=s*m+v*(1-m)})};
+const drawChart=x=>{
+ if(chart==='History')return`<div class="yr" role="img" aria-label="${sum(x.h)} days done in 26 weeks">${x.h.map((v,k)=>`<i class="${v?'d':''}" title="${dateOf(k).toLocaleDateString('en-US',{month:'short',day:'numeric'})}"></i>`).join('')}${'<i class="x"></i>'.repeat(3)}</div>`;
+ if(chart==='Weekdays'){const c=W.map((_,d)=>sum(x.h.filter((_,k)=>k%7===d))),mx=Math.max(...c);return`<div class="wk">${c.map((n,d)=>`<div>${n}<i style="height:${n/mx*110}px"></i>${WD[d].slice(0,3)}</div>`).join('')}</div>`}
+ const s=strength(x),X=k=>38+k/(N-1)*402,Y=v=>12+(1-v)*140;
+ const months=[];x.h.forEach((_,k)=>{const d=dateOf(k);if(d.getDate()===1)months.push([k,d.toLocaleDateString('en-US',{month:'short'})])});
+ return`<svg class="ch" viewBox="0 0 450 180" role="img" aria-label="Strength ${Math.round(s[N-1]*100)}%">${[0,.5,1].map(v=>`<path d="M38 ${Y(v)}H440" stroke="var(--b25)"/><text x="30" y="${Y(v)+4}" text-anchor="end">${v*100}%</text>`).join('')}${months.map(([k,l])=>`<text x="${X(k)}" y="174" text-anchor="middle">${l}</text>`).join('')}<path d="${s.map((v,k)=>`${k?'L':'M'}${X(k).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/></svg>`};
+const draw=()=>{
+ if(open===null)pane.innerHTML=`<div class="display">Thursday, December 31</div><div>${H.map(row).join('')}</div>`;
+ else{const x=H[open];pane.innerHTML=`<button class="back" data-back>${ic('chevron-left')}Habits</button><div class="oh">${tick(x,open)}<div class="display">${x.name}</div></div>
+ <div class="two"><div style="display:grid;gap:18px">${reward(x,mode)}${mode==='pic'?`<div class="shelf" aria-label="Finished pictures">${(lifted(x)===60?[x.scene]:[]).concat(x.shelf).map(s=>pic({scene:s},60)).join('')}</div>`:''}</div>
+ <div style="display:grid;gap:20px"><div class="seg" role="group" aria-label="Chart">${seg(CH.map(c=>[c,c]),chart,'ch')}</div>${drawChart(x)}</div></div>`}
+ $('mode').innerHTML=seg(MODES,mode,'mode');
+ document.querySelectorAll('.demo').forEach((d,j)=>{const i=[2,1,0][j],x=H[i];d.innerHTML=`${reward(x,d.dataset.m)}<div class="line">${tick(x,i)}${x.name}</div>`})};
+const keep=(sel,box)=>{const e=box&&box.querySelector(sel);if(e)e.focus({preventScroll:true})};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,box=b.closest('.demo,.pane,#mode');let sel='';
+ const flip=(i,k)=>{const x=H[i],before=lifted(x);x.h[k]=x.h[k]?0:1;const after=lifted(x);draw();
+  // The tile that changed is drawn as it was, then moves.
+  const t=order[Math.min(before,after)];document.querySelectorAll(`[data-row="${i}"] [data-t="${t}"]`).forEach(n=>{const o=n.className;n.className=o?'':'o';n.getBoundingClientRect();n.className=o})};
+ if(d.tick!==undefined){flip(+d.tick,N-1);sel=`[data-tick="${d.tick}"]`}
+ else if(d.day){const[i,k]=d.day.split(',').map(Number);flip(i,k);sel=`[data-day="${d.day}"]`}
+ else if(d.open!==undefined){open=+d.open;draw();sel='[data-back]'}
+ else if('back'in d){sel=`[data-open="${open}"]`;open=null;draw()}
+ else if(d.mode){mode=d.mode;draw();sel=`[data-mode="${mode}"]`}
+ else if(d.ch){chart=d.ch;draw();sel=`[data-ch="${chart}"]`}
+ else return;
+ keep(sel,box);if(d.tick!==undefined){const n=box.querySelector(sel);if(n&&n.getAttribute('aria-pressed')==='true')n.classList.add('pop')}});
+draw();
+}
+</script></body></html>
