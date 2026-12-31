@@ -8,9 +8,9 @@
 // Cleaning up after each job is not enough: a program that is killed or
 // crashes never reaches its own clean-up. So the folder goes as a whole when
 // the app closes, and a run that never got to close is cleared by the next
-// start. Clearing goes through Eraser when the user has set one.
+// start. What is in it is overwritten first (secureErase.cjs).
 //
-// A folder per run, not one shared folder: Eraser works after the app has
+// A folder per run, not one shared folder: the erase goes on after the app has
 // closed, and must never be working in a folder a new run is writing to.
 'use strict';
 const fs = require('fs');
@@ -38,7 +38,7 @@ function processAlive(pid) {
 /**
  * @param {{ appRoot: string, env?: Record<string, string | undefined>, erase?: (p: string, isDir: boolean) => Promise<boolean>,
  *           alive?: (pid: number) => boolean, bootedAt?: number, now?: number, pid?: number }} opts
- *   erase: hands a path to Eraser and says whether it took it; without it the path is deleted.
+ *   erase: hands a path to secureErase.cjs and says whether it took it; without it the path is deleted.
  */
 function setupSessionTemp(opts) {
   const env = opts.env || process.env;
@@ -57,7 +57,7 @@ function setupSessionTemp(opts) {
   let outside = 0;
   return {
     dir,
-    /** The environment for something that is the user's own, not ours (their terminal, Eraser): the system's temp folder. */
+    /** The environment for something that is the user's own, not ours (their terminal): the system's temp folder. */
     systemEnv(from = env) {
       const out = { ...from };
       for (const k of KEYS) { if (system[k] === undefined) delete out[k]; else out[k] = system[k]; }

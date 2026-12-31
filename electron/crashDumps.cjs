@@ -79,7 +79,7 @@ const inside = (p, root) => path.resolve(p).toLowerCase().startsWith(path.resolv
  */
 function setupCrashDumps(opts) {
   const remove = async (file) => { if (!(await opts.erase(file, false))) await fs.promises.rm(file, { force: true }); };
-  const handed = new Set(); // given to Eraser, which removes it in its own time
+  const handed = new Set(); // waiting to be erased, which takes its own time
   let running = null;
   async function sweepOnce() {
     let names = [];

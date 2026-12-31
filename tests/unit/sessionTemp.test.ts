@@ -46,7 +46,7 @@ describe('the run\'s temp folder', () => {
     expect(fs.readdirSync(temp.dir)).toEqual(['busy.tmp']);
   });
 
-  it('is handed to Eraser at close, but an empty one is simply removed', () => {
+  it('is handed over to be erased at close, but an empty one is simply removed', () => {
     const handed: string[] = [];
     const eraseAtClose = (p: string) => { handed.push(p); return true; };
     const a = start({ eraseAtClose }).temp;
@@ -69,7 +69,7 @@ describe('the run\'s temp folder', () => {
     expect(fs.readdirSync(base).sort()).toEqual([path.basename(temp.dir), `session-77-${NOW - 1000}`].sort());
   });
 
-  it('hands leftovers to Eraser when there is one, and deletes them when it does not take them', async () => {
+  it('hands leftovers over to be erased, and simply removes what holds nothing', async () => {
     leave('session-5-1'); leave('session-6-1', '');
     const handed: string[] = [];
     await start({ erase: async (p: string) => { handed.push(path.basename(p)); return true; } }).temp.sweep();

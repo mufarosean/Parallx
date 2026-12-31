@@ -60,7 +60,7 @@ describe('memory copies of a crash', () => {
     expect(fs.readdirSync(dir)).toHaveLength(4);
   });
 
-  it('hands it to Eraser once', async () => {
+  it('hands it over to be erased once', async () => {
     put('electron.exe.18.dmp', dump(path.join(app, 'electron.exe')));
     const handed: string[] = [];
     const copies = setupCrashDumps({ dir, ownDir: app, roots: [app], erase: async (p: string) => { handed.push(path.basename(p)); return true; }, log: () => {} });

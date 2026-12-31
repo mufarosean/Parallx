@@ -38,7 +38,7 @@ encryption, not the app's job, and said so).
 | Page views hardened and durable | Each page is a main-process `WebContentsView`: no Node, context isolated, sandboxed, no preload of ours. It is positioned over the pane from bounds the renderer reports, so moving a tab, splitting, or evicting the pane never reloads the page; a view is destroyed only when its editor really closes | `electron/browserBridge.cjs` |
 | Page views yield to the workbench | A native view sits above the whole DOM, so each frame the pane hit-tests a grid inside the page area: a foreign element there (dialog, menu, palette, tab-drop indicator) makes the view yield to a snapshot of itself until the way is clear; every drag (tab, file, sash) freezes all pages the same way so the document sees the mouse; the view stops short of the half-sash strip on each boundary and paints it in the page's own colour | `ext/browser/main.js` |
 | No white flash between pages | Chromium paints a view's own background between two documents, white by default. The pane sets the app surface at creation and the page's own colour once read (the same read that paints the sash strips), so the gap matches what was on screen. |
-| Deleted means gone | History, bookmarks and the download list are rows in the extension database, a file that stays open, so the database overwrites them itself: secure_delete zeroes a deleted row at once, the write-ahead log is checkpointed and truncated after every deletion, and a bulk clear ends in VACUUM. Downloaded files deleted from the sidebar go to Eraser first (core secure delete, path in Settings under Security) and are deleted permanently when Eraser is missing. Clear Browsing Data uses Chromium's thorough clearData plus cache, code cache, shared dictionary, auth and DNS caches. Nothing the browser deletes touches the Recycle Bin | `ext/browser/main.js`, `electron/main.cjs` |
+| Deleted means gone | History, bookmarks and the download list are rows in the extension database, a file that stays open, so the database overwrites them itself: secure_delete zeroes a deleted row at once, the write-ahead log is checkpointed and truncated after every deletion, and a bulk clear ends in VACUUM. Downloaded files deleted from the sidebar are overwritten and then removed (core secure delete). Clear Browsing Data uses Chromium's thorough clearData plus cache, code cache, shared dictionary, auth and DNS caches. Nothing the browser deletes touches the Recycle Bin | `ext/browser/main.js`, `electron/main.cjs` |
 
 Not claimed: fingerprint defeat (Brave's farbling), script blocking per site,
 IP anonymity.
@@ -102,9 +102,9 @@ Deleting in the browser is a security act, not housekeeping.
   bytes), and Clear History and Clear Browsing Data end in `VACUUM`. Verified
   with a fixture: a deleted URL is no longer anywhere in the file.
 - **Files.** Delete File on a download asks the core delete for
-  `secure: true`. Main hands the path to Eraser (`addtask /quiet
-  /schedule=now file=...`), which overwrites and removes it; the file is on
-  disk until Eraser finishes. Without Eraser the delete is permanent. The
+  `secure: true`. Main puts it in the app's
+  one line of erasing (`electron/secureErase.cjs`), which overwrites and then
+  removes it; the file is on disk until its turn is done. The
   Recycle Bin is never used for a secure delete.
 - **Chromium's files.** Cookies, HTTP cache, site storage, code caches and
   the bounce-tracking and interest-group databases are Chromium's own; Clear
@@ -114,12 +114,11 @@ Deleting in the browser is a security act, not housekeeping.
 - **Recycle Bin policy.** `files.deleteToRecycleBin` (Settings, Security,
   per workspace) off makes every deletion Parallx performs in that workspace
   permanent, whatever the caller asked. Files on a different drive than the
-  user profile never reach the Recycle Bin either way. `files.eraserPath` is
-  where the secure delete looks for Eraser.
+  user profile never reach the Recycle Bin either way.
 
 What remains: the disk clusters a truncated log or a vacuumed file gave back
-still hold their old bytes until something overwrites them. Eraser's Erase
-Unused Space on the drive is the mop-up for that, run by hand now and then.
+still hold their old bytes until something overwrites them, and an SSD keeps
+old copies no program can reach. An encrypted drive is what covers both.
 
 ## Design rules
 

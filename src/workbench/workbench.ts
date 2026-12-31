@@ -1003,7 +1003,7 @@ export class Workbench extends Layout {
     {
       const reg = this._services.get(ISettingsRegistryService);
       registerSealedSetting(reg);
-      // Delete policy (Recycle Bin or not, Eraser path): same push, to fs:delete.
+      // Delete policy (Recycle Bin or not): same push, to fs:delete.
       registerDeletePolicySettings(reg);
       this._register(reg.onDidChange((c) => {
         if (c.key === SEALED_WORKSPACE_SETTING) this._pushWorkspaceSeal();

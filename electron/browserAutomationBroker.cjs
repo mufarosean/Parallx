@@ -411,7 +411,7 @@ function createAutomationBroker(opts) {
   const allowLocal = policy.parseHostList(opts.allowLocal !== undefined ? opts.allowLocal : process.env.PARALLX_BROWSER_AGENT_ALLOW_LOCAL);
   const privateRefused = (url) => isPrivateDestination(url, allowLocal, opts.resolvesPrivate);
   const artifactsRoot = path.join(userData, 'browser', 'artifacts');
-  // Hands a path to Eraser (main.cjs queueEraser); resolves false when Eraser is not set up.
+  // Hands a path to the app's own line of erasing (secureErase.cjs); resolves false when it is not taken.
   const eraseSecurely = typeof opts.eraseSecurely === 'function' ? opts.eraseSecurely : null;
   // Copies a finished download into the user's Downloads (the bridge's folder, listed like their own).
   const saveDownload = typeof opts.saveDownload === 'function' ? opts.saveDownload : null;
@@ -2242,14 +2242,14 @@ function createAutomationBroker(opts) {
     if (ids.length) send({ type: 'artifacts-cleared', chatSessionIds: [...chatIds], artifactIds: ids, partial: true });
   }
   /**
-   * Erase one kept file: out of reach first, then Eraser or an overwrite here.
-   * Whatever is still on disk afterwards (a lock, an Eraser task that has not
-   * run) is tried again here, locally (retryPendingErase).
+   * Erase one kept file: out of reach first, then secureErase.cjs, or an overwrite here.
+   * What the line did not take and is still on disk (a lock) is tried again here (retryPendingErase).
    */
   function eraseKept(p, local) {
     const target = path.basename(p).includes('.erase-') ? p : (retire(p) || p);
     const check = () => { if (fs.existsSync(target)) { pendingErase.add(target); schedulePendingErase(); } };
-    void eraseTree(target, local).then(check, check);
+    // Taken by the line, it is the line's to finish: overwriting it here too would cut its passes short.
+    void eraseTree(target, local).then((queued) => { if (!queued) check(); }, check);
   }
   function schedulePendingErase() {
     if (pendingEraseTimer) return;
@@ -2264,22 +2264,22 @@ function createAutomationBroker(opts) {
   }
   /**
    * Remove kept captures and downloads (a folder, or one file) for good, never to the Recycle Bin.
-   * Eraser (when the delete policy names it) overwrites and removes them;
-   * without it each file is overwritten here first, then deleted. An SSD can
-   * still hold old copies in cells it has remapped: that is what Eraser's
-   * Erase Unused Space is for (docs/BROWSER.md "Deleting data").
+   * secureErase.cjs overwrites and removes them;
+   * where it does not take them each file is overwritten here first, then deleted. An SSD can
+   * still hold old copies in cells it has remapped (docs/BROWSER.md "Deleting data").
    */
   async function eraseTree(target, local) {
     let isDir;
     try { isDir = fs.statSync(target).isDirectory(); } catch { return; }
-    // local: overwrite here (a retry: Eraser already had its chance).
+    // local: overwrite here (a retry: the line already had its chance).
     if (eraseSecurely && !local) {
       let queued = false;
       try { queued = await eraseSecurely(target, isDir); } catch { queued = false; }
-      if (queued) return;
+      if (queued) return true;
     }
     overwriteTree(target);
     await fs.promises.rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    return false;
   }
 
   /**
@@ -2399,7 +2399,7 @@ function createAutomationBroker(opts) {
     for (const key of [...indexed]) if (dirs.some((dir) => isInside(path.join(artifactsRoot, key), dir))) indexed.delete(key);
     let kept = 0;
     for (const dir of dirs) {
-      // Erased, never binned: out of reach first, then Eraser or an overwrite here.
+      // Erased, never binned: out of reach first.
       try { await eraseTree(retire(dir) || dir); } catch { kept++; }
     }
     // Thumbnails already on screen re-check (chatContentParts).

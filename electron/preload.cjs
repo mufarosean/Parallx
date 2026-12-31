@@ -120,10 +120,10 @@ contextBridge.exposeInMainWorld('parallxElectron', {
     /** Rename/move a file or directory. Returns { error: null } on success or { error }. */
     rename: (oldPath, newPath) => ipcRenderer.invoke('fs:rename', oldPath, newPath),
 
-    /** Delete a file or directory. Options: { useTrash?: boolean | 'auto', recursive?: boolean, secure?: boolean }. `secure` overwrites before removal (Eraser when installed, permanent delete otherwise); the result's `secure` field says which happened. */
+    /** Delete a file or directory. Options: { useTrash?: boolean | 'auto', recursive?: boolean, secure?: boolean }. `secure` overwrites before removal; the result's `secure` is 'erasing', and the file leaves the disk when that is done. */
     delete: (filePath, options) => ipcRenderer.invoke('fs:delete', filePath, options),
 
-    /** Push the workspace's delete policy: { recycleBin: boolean, eraserPath: string }. Off means every deletion is permanent. */
+    /** Push the workspace's delete policy: { recycleBin: boolean }. Off means every deletion is permanent. */
     setDeletePolicy: (policy) => ipcRenderer.invoke('fs:setDeletePolicy', policy),
 
     /** Create directory (recursive). Returns { error: null } on success or { error }. */

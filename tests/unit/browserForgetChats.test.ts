@@ -26,7 +26,7 @@ describe('forgetChatsOnDisk', () => {
     expect(existsSync(join(ws, 'runB', 'capture.png'))).toBe(true);
     expect(JSON.parse(readFileSync(join(ws, 'runs.json'), 'utf8')).runs).toEqual({ runB: { chatSessionId: 'chat-2' } });
   });
-  it('hands the folder to Eraser when it takes it', async () => {
+  it('hands the folder to the app\'s line of erasing when it takes it', async () => {
     const { userData } = fixture();
     const handed: string[] = [];
     await forgetChatsOnDisk(userData, ['chat-2'], async (p: string) => { handed.push(p); return true; });

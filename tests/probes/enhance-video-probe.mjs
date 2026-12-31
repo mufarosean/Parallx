@@ -250,7 +250,7 @@ async function main() {
     const rows = sql("SELECT f.basename AS name FROM mo_videos v JOIN mo_videos_files vf ON vf.video_id = v.id JOIN mo_files f ON f.id = vf.file_id ORDER BY f.basename");
     const names = rows.flatMap((r) => (Array.isArray(r) ? r.map((x) => x.name) : []));
     check(names.includes('harbour-2x.mp4') && names.includes('harbour.mp4'), `both are in the library (${[...new Set(names)].join(', ')})`);
-// Their files are erased the user's way (Eraser, where it is installed, works on after this); what marks a folder
+// Their files are erased (that goes on after this); what marks a folder
     // as finished at once is that its state file is gone, and the next start's sweep takes such a folder.
     const left = await workFolders();
     const marked = left.filter((f) => existsSync(path.join(workspace, '.parallx', f, 'state.json')));

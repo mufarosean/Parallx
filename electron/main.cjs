@@ -5,7 +5,7 @@
 // sized once, on first use, from this env var (default: 4 threads). EVERY
 // async fs.* call in this process shares the pool: thumbnail reads, the media
 // organizer's exists/stat polling, document extraction. With only 4 slots, a
-// handful of slow stats against a saturated disk (e.g. while Eraser runs a
+// handful of slow stats against a saturated disk (e.g. while an erase runs a
 // multi-pass secure overwrite) queues every other fs IPC behind them and the
 // whole app feels laggy. worker_threads and child processes spawned later
 // inherit the env var too.
@@ -181,6 +181,7 @@ const APP_ROOT = process.env.PARALLX_APP_ROOT
 
 // A test run never shows a window unless he said yes to it (probeWindow.cjs).
 const HIDDEN_PROBE = require('./probeWindow.cjs').hiddenRun(process.env);
+require('./probeWindow.cjs').keepHidden(app, process.env);
 // `PARALLX_PROBE_BACKGROUND=1` (with the above) leaves the unshown window as
 // Chromium treats the real one while it is minimised or wholly covered: not
 // painting, its timers slowed. For measuring what the app does out of sight.
@@ -192,12 +193,26 @@ fsSync.mkdirSync(path.join(APP_ROOT, 'data', 'extensions'), { recursive: true })
 // folder that goes when the app closes (sessionTemp.cjs).
 const sessionTemp = require('./sessionTemp.cjs').setupSessionTemp({
   appRoot: APP_ROOT,
-  erase: (p, isDir) => eraseOwn(p, isDir),
-  eraseAtClose: (p) => { if (IS_TEST_MODE || !eraserReady()) return false; void queueEraser(p, true); return true; },
+  erase: (p) => eraseOwn(p),
+  eraseAtClose: (p) => { secureErase.close(ERASE_OWN ? p : null); return ERASE_OWN; },
 });
+// Everything the app erases (secureErase.cjs), and the program that does it.
+const { createSecureErase, SDELETE } = require('./secureErase.cjs');
+const SDELETE_EXE = path.join(process.env.PARALLX_TEST_MODE === '1' ? path.join(__dirname, '..') : APP_ROOT, 'data', 'programs', SDELETE.id, 'sdelete64.exe');
+const secureErase = createSecureErase({
+  // A test run that names no folder of its own must not touch the real line.
+  journal: path.join(process.env.PARALLX_USER_DATA || (process.env.PARALLX_TEST_MODE === '1' && !process.env.PARALLX_APP_ROOT ? sessionTemp.dir : path.join(APP_ROOT, 'data')), 'erase-queue.json'),
+  program: () => (process.platform === 'win32' && fsSync.existsSync(SDELETE_EXE) ? SDELETE_EXE : null),
+});
+/** Fetched once, when it is not here. Until it is, secureErase overwrites by itself. */
+async function ensureSDelete() {
+  if (process.platform !== 'win32' || fsSync.existsSync(SDELETE_EXE)) return;
+  const r = await _optionalBridges.runtimes.load().api.ensureProgram(SDELETE).catch((err) => ({ error: String(err) }));
+  if (!r.ok) console.warn('[erase] SDelete is not here; Parallx overwrites by itself:', r.error);
+}
 app.setPath('temp', sessionTemp.dir);
 sessionTemp.wrapShell(shell);
-app.on('quit', () => sessionTemp.close());
+app.on('quit', () => { sessionTemp.close(); secureErase.close(); });
 
 // Redirect every Electron-managed write location into APP_ROOT/data so the
 // install folder is fully self-contained. `userData` is the big one (Chromium
@@ -791,7 +806,7 @@ function startBrowserBridge() {
   if (_browserBridge) { _browserBridge.setActive(true); return true; }
   try {
     const { setupBrowserBridge } = require('./browserBridge.cjs');
-    _browserBridge = setupBrowserBridge(ipcMain, { getMainWindow: () => mainWindow, userData: app.getPath('userData'), getWorkspaceRoot: () => _fsWorkspaceRoot, eraseSecurely: (p, isDir) => queueEraser(p, isDir), eraseLeftoversAtStart: !(IS_TEST_MODE && !process.env.PARALLX_USER_DATA) });
+    _browserBridge = setupBrowserBridge(ipcMain, { getMainWindow: () => mainWindow, userData: app.getPath('userData'), getWorkspaceRoot: () => _fsWorkspaceRoot, eraseSecurely: async (p) => secureErase.add(p), eraseLeftoversAtStart: !(IS_TEST_MODE && !process.env.PARALLX_USER_DATA) });
     return true;
   } catch (err) {
     console.error('[browser] bridge setup failed:', err && err.message);
@@ -804,7 +819,7 @@ ipcMain.handle('browser:forgetChats', async (event, chatSessionIds) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) return { ok: false };
   if (_browserBridge) return _browserBridge.forgetChats(chatSessionIds);
   const { forgetChatsOnDisk } = require('./browserAutomationBroker.cjs');
-  return forgetChatsOnDisk(app.getPath('userData'), Array.isArray(chatSessionIds) ? chatSessionIds : [], (p, isDir) => queueEraser(p, isDir));
+  return forgetChatsOnDisk(app.getPath('userData'), Array.isArray(chatSessionIds) ? chatSessionIds : [], async (p) => secureErase.add(p));
 });
 ipcMain.handle('browser:start', (event) => (mainWindow && event.sender === mainWindow.webContents ? startBrowserBridge() : false));
 ipcMain.handle('browser:stop', (event) => {
@@ -1709,38 +1724,29 @@ ipcMain.handle('fs:rename', async (_event, oldPath, newPath) => {
 //                      drives).
 //   false            — permanent delete (no recycle bin).
 // options.secure:
-//   true             — overwrite before removal. Eraser (Windows, path from the
-//                      delete policy) gets the path as one `addtask
-//                      /schedule=now` and owns the overwrite and the unlink,
-//                      so the file stays on disk until Eraser is done with it.
-//                      Without Eraser the delete is permanent. Never the
-//                      recycle bin. The result says which: `secure: 'eraser'`
-//                      or `secure: 'none'`.
+//   true             — overwritten, then removed (secureErase.cjs). It joins the
+//                      app's one line of erasing, so it leaves its place
+//                      at once and the disk when its turn is done. Never the
+//                      recycle bin. The
+//                      result says `secure: 'erasing'`.
 // The delete policy (src/services/deletePolicy.ts, pushed from the workspace's
 // settings): `recycleBin: false` makes every deletion permanent whatever the
 // caller asked, so an experimental or sensitive workspace never leaves its
-// leftovers in the system recycle bin; `eraserPath` is the Eraser executable.
-let _deletePolicy = { recycleBin: true, eraserPath: '' };
+// leftovers in the system recycle bin.
+let _deletePolicy = { recycleBin: true };
 ipcMain.handle('fs:setDeletePolicy', (_event, policy) => {
-  _deletePolicy = {
-    recycleBin: !policy || policy.recycleBin !== false,
-    eraserPath: policy && typeof policy.eraserPath === 'string' ? policy.eraserPath.trim() : '',
-  };
+  _deletePolicy = { recycleBin: !policy || policy.recycleBin !== false };
   clearLeftovers();
   return { ok: true, policy: { ..._deletePolicy } };
 });
-/** Is there an Eraser to hand things to? */
-function eraserReady() {
-  try { return process.platform === 'win32' && !!_deletePolicy.eraserPath && fsSync.statSync(_deletePolicy.eraserPath).isFile(); } catch { return false; }
-}
 // What an earlier run could not clear, and the memory copies Windows makes of
-// a crash (crashDumps.cjs). Once a run, when the delete policy is known: it
-// says whether Eraser takes them. A test run looks only where it is told to.
+// a crash (crashDumps.cjs). Once a run, when the first workspace is up. A test
+// run looks only where it is told to.
 let _leftoversCleared = false;
 function clearLeftovers() {
   if (_leftoversCleared) return;
   _leftoversCleared = true;
-  void sessionTemp.sweep();
+  void ensureSDelete().finally(() => { secureErase.resume(); void sessionTemp.sweep(); });
   const dir = process.env.PARALLX_CRASH_COPIES_DIR || (!IS_TEST_MODE && process.platform === 'win32' && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'CrashDumps') : '');
   if (!dir) return;
   const copies = require('./crashDumps.cjs').setupCrashDumps({
@@ -1750,23 +1756,9 @@ function clearLeftovers() {
   void copies.sweep();
   copies.watch();
 }
-/** What the app clears by itself. A test run deletes: it never puts work in the user's Eraser. */
-const eraseOwn = async (p, isDir) => !IS_TEST_MODE && queueEraser(p, isDir);
-/** Hand a path to Eraser. Resolves true once Eraser.exe has started; false when it is not there or would not start. */
-function queueEraser(targetPath, isDirectory) {
-  return new Promise((resolve) => {
-    const exe = _deletePolicy.eraserPath;
-    if (process.platform !== 'win32' || !exe) return resolve(false);
-    try { if (!fsSync.statSync(exe).isFile()) return resolve(false); } catch { return resolve(false); }
-    let child;
-    try {
-      child = require('child_process').spawn(exe, ['addtask', '/quiet', '/schedule=now', `${isDirectory ? 'dir' : 'file'}=${path.resolve(targetPath)}`], { windowsHide: true, detached: true, stdio: 'ignore', env: sessionTemp.systemEnv() });
-    } catch { return resolve(false); }
-    let settled = false;
-    child.once('spawn', () => { if (settled) return; settled = true; try { child.unref(); } catch { /* ignore */ } resolve(true); });
-    child.once('error', () => { if (settled) return; settled = true; resolve(false); });
-  });
-}
+/** What the app clears by itself. A test run only deletes, so it leaves nothing working after it. */
+const ERASE_OWN = !IS_TEST_MODE || process.env.PARALLX_ERASE_IN_TEST === '1';
+const eraseOwn = async (p) => ERASE_OWN && secureErase.add(p);
 ipcMain.handle('fs:delete', async (_event, filePath, options) => {
   if (!_isAllowedWritePath(filePath)) {
     return { error: { code: 'EACCES', message: 'Delete path is outside the workspace root', path: filePath } };
@@ -1789,13 +1781,9 @@ ipcMain.handle('fs:delete', async (_event, filePath, options) => {
         crossVolume = true;
       }
     }
-    let secureVia = 'none';
     if (secure) {
-      const stat = await fs.stat(filePath);
-      if (await queueEraser(filePath, stat.isDirectory())) secureVia = 'eraser';
-    }
-    if (secureVia === 'eraser') {
-      // Eraser owns the overwrite and the removal from here.
+      await fs.lstat(filePath); // not there: says so
+      if (!secureErase.add(filePath)) return { error: { code: 'EPERM', message: 'It could not be erased', path: filePath } };
     } else if (useTrash) {
       // shell.trashItem uses Windows Shell COM APIs (IFileOperation) which
       // require native backslash paths. path.resolve normalises slashes.
@@ -1808,7 +1796,7 @@ ipcMain.handle('fs:delete', async (_event, filePath, options) => {
         await fs.unlink(filePath);
       }
     }
-    return { error: null, deletedPermanently: !useTrash, crossVolume, secure: secureVia, policyPermanent: !_deletePolicy.recycleBin };
+    return { error: null, deletedPermanently: !useTrash, crossVolume, secure: secure ? 'erasing' : 'none', policyPermanent: !_deletePolicy.recycleBin };
   } catch (err) {
     return { error: normalizeError(err, filePath) };
   }

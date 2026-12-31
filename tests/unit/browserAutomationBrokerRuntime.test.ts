@@ -1110,14 +1110,14 @@ describe('erasing what the assistant kept', () => {
     expect((await h.call('readArtifact', { id })).error).toBeTruthy();
   });
 
-  it('hands the folder to Eraser when it is set up, out of reach first', async () => {
+  it('hands the folder to the app\'s line of erasing, out of reach first', async () => {
     const userData = tempDir();
     const root = path.join(userData, 'browser', 'artifacts');
     const erase = vi.fn(async () => true);
     const h = await opened({ userData, eraseSecurely: erase });
     const cap = await h.run({ op: 'capture' });
     const id = cap.artifacts[0].id;
-    // Something on disk under the workspace (a download): the folder is Eraser's.
+    // Something on disk under the workspace (a download): the folder is for the line.
     fs.writeFileSync(h.broker.downloadPathFor(h.recOf('s1').wc, 'a.pdf').path, 'a');
     expect((await h.call('clearArtifacts', {})).ok).toBe(true);
     expect(erase).toHaveBeenCalledWith(expect.stringMatching(/ws1\.erase-/), true);
@@ -1158,7 +1158,7 @@ describe('erasing what the assistant kept', () => {
     expect(h.events.filter((e: Any) => e.type === 'artifacts-cleared')).toEqual([{ type: 'artifacts-cleared', chatSessionIds: ['s1'], artifactIds: [idA], partial: true }]);
   });
 
-  it('a closed tab\'s capture is gone at once, with no file for Eraser to take', async () => {
+  it('a closed tab\'s capture is gone at once, with no file to erase', async () => {
     const erase = vi.fn(async () => true);
     const h = await opened({ eraseSecurely: erase });
     const rec = h.recOf('s1');
@@ -1205,7 +1205,7 @@ describe('erasing what the assistant kept', () => {
 
   it('a closed tab\'s capture stays expired even when a lock kept its file on disk', async () => {
     const userData = tempDir();
-    // Eraser takes the file and has not run yet.
+    // The line takes the file and has not come to it yet.
     const h = await opened({ userData, eraseSecurely: vi.fn(async () => true) });
     const rec = h.recOf('s1');
     const id = (await h.run({ op: 'capture' })).artifacts[0].id;

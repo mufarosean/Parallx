@@ -2,7 +2,7 @@
 // it closes; after a kill the next start clears them, and a memory copy of its own crash with them.
 import fs from 'node:fs/promises';
 import { existsSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
 
@@ -16,7 +16,7 @@ const tmp = path.join(appRoot, 'data', 'tmp');
 for (const d of [path.join(appRoot, 'data/chromium-cache'), path.join(workspace, '.parallx'), copies]) await fs.mkdir(d, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data/last-workspace.json'), JSON.stringify({ path: workspace }));
 await fs.writeFile(path.join(workspace, '.parallx/ai-config.json'), JSON.stringify({ overrides: { indexing: { autoIndex: false, watchFiles: false }, suggestions: { suggestionsEnabled: false }, heartbeat: { enabled: false } } }));
-const env = { ...process.env, PARALLX_TEST_MODE: '1', PARALLX_RENDERER_PORT: '0', PARALLX_APP_ROOT: appRoot, PARALLX_USER_DATA: path.join(appRoot, 'data/chromium-cache'), PARALLX_CRASH_COPIES_DIR: copies };
+const env = { ...process.env, PARALLX_TEST_MODE: '1', PARALLX_RENDERER_PORT: '0', PARALLX_APP_ROOT: appRoot, PARALLX_USER_DATA: path.join(appRoot, 'data/chromium-cache'), PARALLX_CRASH_COPIES_DIR: copies, PARALLX_ERASE_IN_TEST: '1' };
 delete env.ELECTRON_RUN_AS_NODE;
 
 const problems = [];
@@ -63,13 +63,29 @@ try {
   const opener = await app.evaluate(({ shell }) => ['openPath', 'openExternal'].map((n) => !String(shell[n]).includes('[native code]')));
   check('what opens another program goes through the app\'s own opener', opener.every(Boolean), opener);
 
+  // A delete that must leave nothing: overwritten, then gone; one in use waits its turn.
+  const secret = path.join(workspace, 'secret.bin'); const busy = path.join(workspace, 'busy.bin'); const kept = path.join(workspace, 'kept.bin');
+  for (const f of [secret, busy, kept]) await fs.writeFile(f, Buffer.alloc(3_000_000, 'SECRET'));
+  const erase = (f) => page.evaluate((p) => window.parallxElectron.fs.delete(p, { useTrash: false, secure: true }), f);
+  const took = await erase(secret);
+  check('a secure delete takes the file and it leaves the disk', took.secure === 'erasing' && await until(() => !existsSync(secret)), took);
+  check('and nothing beside it', existsSync(kept));
+  check('a file that is not there says so', (await erase(secret)).error?.code === 'ENOENT');
+  const queue = path.join(appRoot, 'data/chromium-cache/erase-queue.json');
+  const holder = spawn('powershell', ['-NoProfile', '-Command', `$h=[IO.File]::Open('${busy}','Open','Read','None'); 'held'; [Console]::In.ReadLine() | Out-Null; $h.Close()`], { windowsHide: true });
+  await new Promise((r) => holder.stdout.once('data', r));
+  await erase(busy);
+  check('a file in use is written down to be erased later', await until(() => existsSync(queue)) && existsSync(busy));
+
   await fs.writeFile(path.join(own.temp, 'fragment.tmp'), 'x');
   await app.close();
   // The folder itself may stay, empty, until the next start: Chromium holds a file in it to the last.
   const files = () => sessions().flatMap((s) => readdirSync(path.join(tmp, s), { recursive: true, withFileTypes: true })).filter((e) => !e.isDirectory()).map((e) => e.name);
   check('closing the app leaves no file in the folder', await until(() => files().length === 0), files());
 
+  holder.stdin.write('\n'); await new Promise((r) => holder.once('exit', r));
   ({ app, page } = await launch());
+  check('and the next start erases it', await until(() => !existsSync(busy) && !existsSync(queue)), { busy: existsSync(busy), queue: existsSync(queue) });
   const killed = await app.evaluate(() => ({ pid: process.pid, temp: process.env.TEMP }));
   await fs.writeFile(path.join(killed.temp, 'fragment.tmp'), 'x');
   if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(killed.pid), '/T', '/F'], { stdio: 'ignore' }); else process.kill(killed.pid, 'SIGKILL');

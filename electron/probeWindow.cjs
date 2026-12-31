@@ -12,4 +12,38 @@ function hiddenRun(env) {
   return env.PARALLX_HIDDEN_PROBE === '1' || (env.PARALLX_TEST_MODE === '1' && env.PARALLX_SHOW_WINDOW !== '1');
 }
 
-module.exports = { hiddenRun };
+/**
+ * Keep every window of a hidden run off the screen, whatever asks for it. Not
+ * showing the main window is not enough: on Windows, making a hidden window
+ * full screen (a page can ask for that) or maximising it shows it.
+ * PARALLX_PROBE_FULLSCREEN=1, set only with his word, lets full screen through.
+ */
+function keepHidden(app, env) {
+  if (!hiddenRun(env)) return;
+  // Developer tools open in a window of their own that is no BrowserWindow: they are given a hidden one.
+  app.on('web-contents-created', (_event, wc) => {
+    const open = wc.openDevTools.bind(wc);
+    let home = null;
+    const close = () => { const h = home; home = null; if (h && !h.isDestroyed()) h.destroy(); };
+    wc.isDevToolsOpened = () => !!home; // Electron says no for tools kept in a window it was given
+    wc.openDevTools = () => {
+      if (home) return;
+      home = new (require('electron').BrowserWindow)({ show: false });
+      wc.setDevToolsWebContents(home.webContents);
+      open({ mode: 'detach', activate: false });
+    };
+    wc.closeDevTools = close;
+    wc.toggleDevTools = () => { if (home) close(); else wc.openDevTools(); };
+    wc.once('destroyed', close);
+  });
+  const fullScreen = env.PARALLX_PROBE_FULLSCREEN === '1';
+  app.on('browser-window-created', (_event, win) => {
+    const refused = ['show', 'showInactive', 'maximize', 'restore', 'moveTop', ...(fullScreen ? [] : ['setFullScreen', 'setSimpleFullScreen', 'setKiosk'])];
+    for (const name of refused) win[name] = () => {};
+    if (fullScreen) return;
+    win.setFullScreenable(false); // a page asking for full screen gets its own pane, not the screen
+    win.on('show', () => win.hide()); // should anything still get through
+  });
+}
+
+module.exports = { hiddenRun, keepHidden };

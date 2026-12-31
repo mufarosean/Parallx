@@ -95,7 +95,7 @@ const db = {
 // folds the write-ahead log back into the file and truncates the log to
 // nothing, and VACUUM after a bulk clear rebuilds the file from live rows
 // only. Downloaded files are real files: they go through the core secure
-// delete, Eraser first when it is installed, a permanent delete otherwise.
+// delete, which overwrites it before removing it.
 async function hardenDb() {
   try { await db.all('PRAGMA secure_delete = ON'); } catch (err) { console.warn('[browser] secure_delete:', err && err.message); }
 }
@@ -1480,22 +1480,20 @@ async function clearAgentData() {
   } catch (err) { _api.window.showErrorMessage('Could not clear the Assistant Browser\'s data: ' + (err && err.message || err)); }
 }
 
-/** Remove a downloaded file for good: Eraser overwrites it when installed, a permanent delete otherwise. Never the Recycle Bin. */
+/** Remove a downloaded file for good: it is overwritten, then removed. Never the Recycle Bin. */
 async function deleteDownload(d) {
   const pick = await _api.window.showWarningMessage(`Delete ${d.filename}? The file is erased from disk, not moved to the Recycle Bin.`, { title: 'Delete' }, { title: 'Cancel' });
   if (!pick || pick.title !== 'Delete') return;
   const fsb = typeof window !== 'undefined' && window.parallxElectron ? window.parallxElectron.fs : null;
-  let how = 'none';
   if (fsb && d.path) {
     try {
       const r = await fsb.delete(d.path, { useTrash: false, secure: true });
       if (r && r.error && r.error.code !== 'ENOENT') throw new Error(r.error.message || r.error.code);
-      how = r && r.secure === 'eraser' ? 'eraser' : 'permanent';
     } catch (err) { _api.window.showErrorMessage('Could not delete the file: ' + (err && err.message || err)); return; }
   }
   await Downloads.remove(d.id);
   notifySidebar();
-  _api.window.showInformationMessage(how === 'eraser' ? 'Eraser is overwriting the file; it disappears when Eraser finishes.' : 'File deleted.');
+  _api.window.showInformationMessage('Erasing the file. It leaves the disk when that is done.');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

@@ -179,7 +179,7 @@ export function moEnhanceVideoOpen(api, target, deps) {
 
   /**
    * A work folder that is finished with: its state file goes first, at once, which is what marks the folder as
-   * done; then its files are erased the user's way. Eraser, when that is the way, works after this returns, and
+   * done; then its files are erased. That goes on after this returns, and
    * the folder itself is taken by the next start's sweep (moEnhanceVideoSweep).
    */
   async function finished(dirs) {

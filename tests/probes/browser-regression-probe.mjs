@@ -398,11 +398,6 @@ async function main() {
     await installHelpers();
     S.documentHidden = await page.evaluate(() => document.hidden);
     ctx = await readCtx();
-    // The broker erases the probe's captures itself: the Eraser installed on this machine never gets them.
-    await page.evaluate(async () => {
-      try { await window.__parallx_workbench__._services.get({ id: 'ISettingsRegistryService' }).setValue('files.eraserPath', '', 'workspace'); } catch { /* the push below still holds */ }
-      await window.parallxElectron.fs.setDeletePolicy({ recycleBin: true, eraserPath: '' });
-    });
 
     // ── open, sized to the chat's budget ──
     const open = await run('openWithBudget', () => call('browserOpen', { url: baseUrl }, { budget: 3000 }));
@@ -1356,11 +1351,6 @@ async function main() {
       }
       await installHelpers();
       ctx = await readCtx();
-      // The broker erases the probe's captures itself: the Eraser installed on this machine never gets them.
-      await page.evaluate(async () => {
-        try { await window.__parallx_workbench__._services.get({ id: 'ISettingsRegistryService' }).setValue('files.eraserPath', '', 'workspace'); } catch { /* the push below still holds */ }
-        await window.parallxElectron.fs.setDeletePolicy({ recycleBin: true, eraserPath: '' });
-      });
       const fresh = await call('browserOpen', { url: baseUrl }, { turn: 'turn-9' });
       return { opened: status(o), pending: pendingResult, staleRunCode: staleRun && staleRun.error ? staleRun.error.code : staleRun, agentContents, toolsBackMs, fresh: status(fresh), freshCode: code(fresh) };
     }, 180_000);

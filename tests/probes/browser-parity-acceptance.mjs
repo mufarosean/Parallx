@@ -1704,7 +1704,7 @@ async function spellSample(wcId) {
 }
 async function spellControl() {
   if (_spellControl !== undefined) return _spellControl;
-  const id = await app.evaluate(async ({ BrowserWindow }, url) => { const w = new BrowserWindow({ show: true, x: 0, y: 0, width: 500, height: 500, webPreferences: { spellcheck: true, sandbox: true } }); globalThis.__probeControl = w; await w.loadURL(url); await w.webContents.executeJavaScript('document.querySelector("#ed").value = "Ths speling is wrng "; document.querySelector("#ed").focus(); true'); return w.webContents.id; }, `${A}/menu`);
+  const id = await app.evaluate(async ({ BrowserWindow }, url) => { const w = new BrowserWindow({ show: false, x: 0, y: 0, width: 500, height: 500, webPreferences: { spellcheck: true, sandbox: true } }); globalThis.__probeControl = w; await w.loadURL(url); await w.webContents.executeJavaScript('document.querySelector("#ed").value = "Ths speling is wrng "; document.querySelector("#ed").focus(); true'); return w.webContents.id; }, `${A}/menu`);
   await sleep(1500);
   try { _spellControl = await spellSample(id); } finally { await app.evaluate(() => { globalThis.__probeControl.destroy(); }).catch(() => {}); await sleep(500); }
   return _spellControl;

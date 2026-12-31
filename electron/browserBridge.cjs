@@ -840,7 +840,7 @@ function setupBrowserBridge(ipcMain, opts) {
     ipcMain,
     getMainWindow,
     userData: opts.userData || app.getPath('userData'),
-    // Kept captures and downloads are erased, never binned: Eraser when the delete policy names it.
+    // Kept captures and downloads are erased, never binned.
     eraseSecurely: typeof opts.eraseSecurely === 'function' ? opts.eraseSecurely : undefined,
     // A test launch sharing a running app's folder leaves that app's captures alone.
     eraseLeftoversAtStart: opts.eraseLeftoversAtStart !== false,

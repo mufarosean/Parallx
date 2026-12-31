@@ -13,14 +13,18 @@ changes this page.
 | `crash-dumps/`, `logs/` | Small records of the app's own crashes, and `crashes.log` | Records after 14 days |
 | `readings/` | Where everything on a read document's pages is | Kept |
 | `runtimes/` | The document reader and the picture engines, each with its own Python | Removed from their settings |
-| `programs/` | Atelier's own ffmpeg | Kept |
+| `programs/` | Atelier's own ffmpeg, and SDelete | Kept |
 | `models/` | Downloaded models | Kept |
 | `secrets/` | Keys and sign-ins, encrypted with the Windows account | Kept |
 | `gmail-mcp/` | The Gmail sign-in, **not encrypted** | Kept |
 
-Cleared through Eraser when one is set in the delete settings, in Eraser's own
-time: it takes one job after another, and a large file can take minutes. Deleted
-otherwise. A test run always deletes, and never puts a job in the user's Eraser.
+What is cleared is overwritten 35 times and then removed, by Microsoft's SDelete
+(`programs/sdelete`), or by Parallx itself while that is not here or cannot open
+the file (a path over 260 characters). It gets a throwaway name first (`….erasing`),
+so nothing saved later under the old name is touched. One thing after another,
+also after Parallx closes; what a shutdown cut off, or what is on a drive that is
+not connected (`erase-queue.json`), is finished at a later start. `electron/secureErase.cjs` does it, for deletes the user makes too.
+A test run only deletes.
 
 ## In the workspace (`.parallx/`)
 

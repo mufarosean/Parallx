@@ -195,7 +195,7 @@ try {
   const overSecs = Math.round((Date.now() - t5) / 1000);
   check('Save Over Original writes the enlarged picture over the original', overDone && sizeOf(path.join(photos, 'fractal.jpg')) === '2400,1800', `${sizeOf(path.join(photos, 'fractal.jpg'))}; ${overSecs} s`);
   check('after Preview, Save Over Original uses the preview: the engine does not run again', engineDuringOver === 0, `${engineDuringOver} engine process(es) seen; ${overSecs} s`);
-  // Afterwards: the work folders' files are gone (Eraser overwrites them within moments) and nothing is in the engine's folder.
+  // Afterwards: the work folders' files are gone (overwritten within moments) and nothing is in the engine's folder.
   await page.waitForTimeout(20_000);
   const leftFiles = workFolders().reduce((n, d) => n + countFiles(d), 0);
   check('afterwards no piece of the photo is left in the workspace', leftFiles === 0, `${leftFiles} file(s) in ${workFolders().join(', ') || 'no work folder'}`);

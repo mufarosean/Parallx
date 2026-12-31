@@ -42,6 +42,8 @@ const UV_BUILDS = {
 };
 // modelscope.cn is where RapidOCR publishes the scan reader's models; like every file, each is kept only if its SHA-256 matches.
 const ALLOWED_FILE_HOSTS = new Set(['huggingface.co', 'github.com', 'www.modelscope.cn']);
+/** Where ready-made programs come from: those, and Microsoft's Sysinternals (SDelete). */
+const PROGRAM_HOSTS = new Set([...ALLOWED_FILE_HOSTS, 'download.sysinternals.com']);
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/;
@@ -471,7 +473,7 @@ function setupRuntimeBridge(ipcMain, opts) {
   const testing = process.env.PARALLX_TEST_MODE === '1';
   const ensureProgram = require('./programs.cjs').createPrograms({
     base: path.join(testing ? path.join(__dirname, '..') : opts.appRoot, 'data', 'programs'),
-    hosts: ALLOWED_FILE_HOSTS, download, run, isSealed: opts.isSealed, mayFetch: !testing,
+    hosts: PROGRAM_HOSTS, download, run, isSealed: opts.isSealed, mayFetch: !testing,
   });
   ipcMain.handle('programs:ensure', (_e, raw) => ensureProgram(raw));
 
@@ -501,6 +503,7 @@ function setupRuntimeBridge(ipcMain, opts) {
    * same checks and the same install, called in the main process.
    */
   const api = {
+    ensureProgram,
     check: async (raw) => { const c = specOf(raw); return c.error ? { ok: false, problems: [c.error] } : check(c.spec); },
     status: async (raw, withSize) => { const c = specOf(raw); return c.error ? { state: 'absent', error: c.error } : status(c.spec, withSize === true); },
     install: async (raw) => { const c = specOf(raw); return c.error ? { ok: false, error: c.error } : install(c.spec); },

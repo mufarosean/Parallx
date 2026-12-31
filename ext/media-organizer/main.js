@@ -2748,9 +2748,9 @@ async function processFile(entry) {
 }
 
 async function processFileNow(entry) {
-  // 0. Files mid-secure-erase are off limits. Eraser's overwrite passes bump
+  // 0. Files mid-secure-erase are off limits. the erase's overwrite passes bump
   // mtime, so scans would otherwise re-hash multi-GB garbage bytes (and fight
-  // Eraser for disk bandwidth) for a file that's about to vanish.
+  // the erase for disk bandwidth) for a file that's about to vanish.
   if (_isPathPendingErase(entry.path)) return { action: 'skipped', fileId: null };
 
   // 1. Check if file exists in DB
@@ -3230,7 +3230,7 @@ async function processIncrementalDeleteBatch(filePaths) {
   const byDir = new Map();
   for (const filePath of filePaths || []) {
     if (!filePath || isInternalPath(filePath)) continue;
-    // Mid-erase paths belong to the Eraser commit scheduler — it owns their
+    // Mid-erase paths belong to the erase commit scheduler — it owns their
     // DB cleanup and runs it only after re-verifying the disk.
     if (_isPathPendingErase(filePath)) continue;
     const lastSep = filePath.lastIndexOf(sep);
@@ -3439,7 +3439,7 @@ async function drainWatcherQueue() {
     dedup.set(evt.path, evt);
   }
   // Drop events for paths that went mid-erase AFTER the event was queued
-  // (enqueueWatcherEvent intercepts anything arriving later). The Eraser
+  // (enqueueWatcherEvent intercepts anything arriving later). The the erase
   // commit scheduler owns those paths' lifecycle end-to-end.
   const batch = [...dedup.values()].filter((e) => !_isPathPendingErase(e.path));
   // Process deletes BEFORE creates. Deletes are ~milliseconds; creates
@@ -3531,11 +3531,11 @@ async function drainWatcherQueue() {
 }
 
 function enqueueWatcherEvent(evt) {
-  // Files mid-secure-erase: swallow the changed-event torrents Eraser's
+  // Files mid-secure-erase: swallow the changed-event torrents the erase's
   // overwrite passes generate (they'd otherwise settle-poll and even re-hash
   // the dying file), and convert the final stat-verified unlink into the
   // erase scheduler's completion signal instead of an incremental delete.
-  if (_eraserInterceptWatchEvent(evt)) return;
+  if (_eraseInterceptWatchEvent(evt)) return;
   if (!evt._seenAt) { evt._seenAt = Date.now(); evt._hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'; }
   // News of a file that was set aside: something changed, so look now
   // instead of at the end of its wait, and keep counting from when it was first seen.
@@ -3769,7 +3769,7 @@ async function resumeWatchersAndDeltaScan(api) {
   // NOTE: a focus-triggered + periodic delta-scan loop used to live here
   // ("auto-recovery"). It caused two regressions: (1) grid scroll reset
   // on window focus / lightbox close (the focus listener re-ran the scan,
-  // which refreshed the grid mid-interaction), and (2) Eraser delete
+  // which refreshed the grid mid-interaction), and (2) erase
   // races where the periodic scan re-INSERTed paths being removed. fs.watch
   // + the relaunch-time delta scan above are the source of truth. If
   // fs.watch drops events under burst load, fix that at the IPC layer —
@@ -5301,7 +5301,7 @@ const MO_CSS = `
 .mo-card:hover { border-color: var(--vscode-focusBorder, var(--px-accent, var(--mo-accent))); }
 .mo-card:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--px-accent, var(--mo-accent))); outline-offset: -1px; }
 .mo-card.mo-selected { border-color: var(--vscode-focusBorder, var(--px-accent, var(--mo-accent))); box-shadow: 0 0 0 1px var(--vscode-focusBorder, var(--px-accent, var(--mo-accent))); }
-/* Items currently being securely erased by Eraser — visible-but-pending. */
+/* Items currently being securely erased — visible-but-pending. */
 .mo-card.mo-card-erasing { opacity: 0.55; pointer-events: none; filter: grayscale(0.4); position: relative; }
 .mo-card.mo-card-erasing::after {
   content: 'erasing…';
@@ -8894,11 +8894,11 @@ function renderMediaCard(item, options) {
   if (isSelected) cls += ' mo-selected';
   if (isFocused) cls += ' mo-focused';
   // Decorate items currently being securely erased — they remain visible in
-  // the grid until Eraser finishes wiping the file from disk, so the user
+  // the grid until the erase has taken the file from disk, so the user
   // needs feedback that they're already in flight.
   const itemId = Number(item.id);
-  if (item.type === 'photo' && _pendingEraserCommits.pendingPhotoIds.has(itemId)) cls += ' mo-card-erasing';
-  else if (item.type === 'video' && _pendingEraserCommits.pendingVideoIds.has(itemId)) cls += ' mo-card-erasing';
+  if (item.type === 'photo' && _pendingEraseCommits.pendingPhotoIds.has(itemId)) cls += ' mo-card-erasing';
+  else if (item.type === 'video' && _pendingEraseCommits.pendingVideoIds.has(itemId)) cls += ' mo-card-erasing';
   const card = moEl('div', cls);
   card.dataset.key = `${item.type}:${item.id}`;
   card.setAttribute('draggable', 'true');
@@ -17915,7 +17915,7 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
   fileCheckbox.type = 'checkbox';
   fileCheckbox.checked = true;
   optsRow.appendChild(fileCheckbox);
-  optsRow.appendChild(moEl('span', null, { textContent: ' Also delete source files (home-drive files → recycle bin; external/removable-drive files are permanently deleted in place)' }));
+  optsRow.appendChild(moEl('span', null, { textContent: ' Also erase the source files from disk (not moved to the Recycle Bin)' }));
   dialog.appendChild(optsRow);
 
   const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
@@ -17933,11 +17933,11 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
     ];
     try {
       // If anything in this selection is already mid-erase (user clicked
-      // Delete twice while Eraser is still working), short-circuit before
-      // we spawn a second redundant Eraser task and a duplicate scheduler
+      // Delete twice while it is still being erased), short-circuit before
+      // we spawn a second redundant erase and a duplicate scheduler
       // batch on the same files.
       if (_isAnyIdPendingErase(items)) {
-        api.window.showInformationMessage('Some of the selected items are already being erased. Wait for Eraser to finish before deleting them again.');
+        api.window.showInformationMessage('Some of the selected items are already being erased. Wait for that to finish before deleting them again.');
         confirmBtn.disabled = false;
         cancelBtn.disabled = false;
         confirmBtn.textContent = 'Delete';
@@ -17946,18 +17946,18 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
       const result = await moPurgeMedia(api, items, { deleteFiles: !!fileCheckbox.checked });
       state.selectedIds.clear();
       state.selecting = false;
-      // Eraser path: result.purged is 0 (DB cleanup is deferred until disk
+      // Erasing: result.purged is 0 (DB cleanup is deferred until disk
       // catches up), result.filesErased reports how many files were queued.
-      // _scheduleEraserCommit already showed its own info toast — don't
+      // _scheduleEraseCommit already showed its own info toast — don't
       // double up; just close the dialog and refresh.
-      if (result.filesErased > 0) {
+      if (result.filesErased > 0 || result.filesFailed > 0) {
         overlay.remove();
         onComplete();
         return;
       }
       let fileMsg = '';
       if (fileCheckbox.checked) {
-        fileMsg = `. Recycle-bin fallback: ${result.filesTrashed} file${result.filesTrashed === 1 ? '' : 's'} removed${result.filesPermanent ? `, ${result.filesPermanent} on external drive permanently deleted` : ''}${result.filesFailed ? `, ${result.filesFailed} failed` : ''}${result.filesGone ? `, ${result.filesGone} already gone` : ''}`;
+        fileMsg = result.filesGone ? `, ${result.filesGone} file${result.filesGone === 1 ? '' : 's'} already gone` : '';
       }
       api.window.showInformationMessage(`${result.purged} item${result.purged === 1 ? '' : 's'} deleted${fileMsg}.`);
       overlay.remove();
@@ -18640,27 +18640,16 @@ async function moProbeDuration(path) {
   } catch { return 0; }
 }
 
-// Securely erase a temp recording. Eraser must run FIRST: when it accepts the
-// task it OVERWRITES the file and then removes it itself, so we must NOT unlink
-// the file ourselves while Eraser is queued — a plain delete would win the race
-// and leave Eraser nothing to wipe (defeating the secure erase). We only fall
-// back to a hard delete (never the recycle bin) when Eraser isn't available at
-// all (non-Windows or not installed), where _tryEraseWithEraser returns false.
-// Also drop any cached blob URL so the bytes aren't held in memory.
+// Securely erase a temp recording (moEraseFiles). Also drop any cached blob
+// URL so the bytes aren't held in memory.
 async function moSecureEraseRecording(api, filePath) {
   if (!filePath) return;
   try { _revokeCachedBlobUrlsFor([filePath]); } catch { /* ignore */ }
-  let queuedToEraser = false;
-  try { queuedToEraser = await _tryEraseWithEraser(api, [filePath]); } catch { queuedToEraser = false; }
-  if (queuedToEraser) return; // Eraser now owns the secure overwrite + removal
-  try { await window.parallxElectron.fs.delete(filePath, { useTrash: false }); } catch { /* may already be gone */ }
+  await moEraseFiles([filePath]);
 }
 
 // Crash-safe cleanup on activate: securely erase any leftover temp recordings
 // from a session that crashed/quit mid-record. Mirrors moPurgeMissingFiles.
-// All leftovers go to Eraser in ONE addtask spawn — Eraser.exe is a .NET app
-// whose CLR startup costs seconds, so one-spawn-per-file made activation
-// crawl whenever a crashed session left several temp files behind.
 async function moPurgeOrphanRecordings(api) {
   try {
     const dir = await moGetRecordingsDir(api);
@@ -18676,11 +18665,7 @@ async function moPurgeOrphanRecordings(api) {
     }
     if (paths.length === 0) return;
     try { _revokeCachedBlobUrlsFor(paths); } catch { /* ignore */ }
-    let queuedToEraser = false;
-    try { queuedToEraser = await _tryEraseWithEraser(api, paths); } catch { queuedToEraser = false; }
-    if (queuedToEraser) return; // Eraser owns the overwrite + removal
-    // Hard delete (never the recycle bin) when Eraser isn't available.
-    await mapBounded(paths, 8, (p) => window.parallxElectron.fs.delete(p, { useTrash: false }).catch(() => {}));
+    await moEraseFiles(paths);
   } catch { /* best effort */ }
 }
 
@@ -27037,7 +27022,7 @@ const MO_ENHANCE_READS = /\.(jpe?g|png|webp|tiff?|bmp)$/i;
 // converted HEIC: all are copies of the user's photo. They live in the
 // workspace (beside Clips' work folders), never in the engine's shared
 // folder. Temporary copies are erased, as recordings and Clips' work files
-// are: Eraser's overwrite when it is installed, otherwise a plain delete;
+// are: the app's overwrite, then removal;
 // never the Trash. A stopped or crashed run leaves its folder behind; the
 // next start sweeps it the same way.
 async function moTempFiles(paths) {
@@ -27055,13 +27040,8 @@ async function moTempFiles(paths) {
 }
 async function moDisposeTemp(api, paths) {
   const { files, dirs } = await moTempFiles(paths);
-  let queued = false;
-  if (files.length) {
-    try { queued = await _tryEraseWithEraser(api, files); } catch { queued = false; }
-    // Eraser overwrites and then removes them itself: deleting them here would win that race.
-    if (!queued) for (const p of files) await window.parallxElectron.fs.delete(p, { useTrash: false }).catch(() => {});
-  }
-  // The folders go once empty; while Eraser still works on the files, the next sweep takes them.
+  const { queued } = await moEraseFiles(files);
+  // The folders go once empty; while their files are still being erased, the next sweep takes them.
   if (!queued) for (const d of dirs.reverse()) await window.parallxElectron.fs.delete(d, { useTrash: false }).catch(() => {});
 }
 /** Run `work(dir)` with a fresh work folder in the workspace, removed afterwards however it ends. */
@@ -27907,201 +27887,35 @@ async function moComputeSimilarPhotoIds(photoId, threshold) {
 //   items: [{ type: 'photo'|'video', id: number }, ...]
 //   opts.deleteFiles (default true): also trash the on-disk source files.
 //
-// Returns { purged, filesTrashed, filesFailed }.
+// Returns { purged, filesFailed, filesErased, filesGone }: a file taken for erasing leaves the disk later.
 
-// Attempt to securely overwrite + delete files via Eraser (Heidi).
-// - Reads `mediaOrganizer.eraserPath` from configuration (default
-// Attempt to securely overwrite + delete files via Eraser (Heidi).
-// - Reads `mediaOrganizer.eraserPath` from configuration (default
-//   `C:\Program Files\Eraser\Eraser.exe`).
-// - If invocation fails (executable missing, denied, spawn error), returns
-//   false so the caller can fall back to the OS recycle bin, and surfaces a
-//   toast so the user knows why Eraser didn't run.
-// - `addtask /schedule=now` returns within milliseconds: it queues the work
-//   in Eraser's persistent service, which performs the multi-pass overwrite
-//   asynchronously over the following seconds-to-minutes. The CLI's exit
-//   does NOT mean the files are erased — only that the task has been queued.
-//
-// We deliberately do NOT pre-check existence via fs.exists: M67 (f0c982d)
-// restricts fs:* read IPC to workspace/APP_ROOT/~/.parallx/tmp, which
-// returns false for legitimate exe paths like C:\Program Files\Eraser. We
-// rely on the spawn itself to report ENOENT — which it does cleanly via
-// result.error / non-zero exit — and surface that as the toast instead.
-// `missingNotified` is kept to dedupe toasts across consecutive failures.
-// Two ways Eraser ends up reporting "The file … could not be found":
-//   1. It was handed a path that was already gone. Library rows outlive their
-//      files on purpose (offline drives keep their photos; a file removed in
-//      Explorer stays until the startup sweep), so a Delete can carry paths
-//      with nothing behind them.
-//   2. It was handed the same path twice while still working on it. Eraser's
-//      task list persists across app and OS restarts, so the orphan-recording
-//      sweep at the next startup (or a second Delete after the in-session
-//      guard let go) queued a second task that fails once the first finishes.
-// _eraserPathsToQueue drops both: a path must exist on disk, and a path handed
-// to Eraser in the last ERASER_REQUEUE_WINDOW_MS is left with Eraser. The
-// registry lives in mo_settings so it survives restarts with the task list.
-const ERASER_REQUEUE_WINDOW_MS = 24 * 60 * 60 * 1000;
-const ERASER_REGISTRY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const ERASER_REGISTRY_KEY = 'eraser_queued_paths';
-let _eraserQueued = null; // Map<normalised path, queuedAtMs>
-async function _loadEraserQueued() {
-  if (_eraserQueued) return _eraserQueued;
-  _eraserQueued = new Map();
-  try {
-    const row = await db.get(`SELECT value FROM mo_settings WHERE key = '${ERASER_REGISTRY_KEY}'`);
-    const obj = row && row.value ? JSON.parse(row.value) : {};
-    const cutoff = Date.now() - ERASER_REGISTRY_TTL_MS;
-    for (const [k, v] of Object.entries(obj)) if (Number.isFinite(v) && v > cutoff) _eraserQueued.set(k, v);
-  } catch { /* an unreadable registry only costs the dedupe */ }
-  return _eraserQueued;
-}
-async function _saveEraserQueued() {
-  if (!_eraserQueued) return;
-  try { await moSetSetting(ERASER_REGISTRY_KEY, JSON.stringify(Object.fromEntries(_eraserQueued))); } catch { /* best effort */ }
-}
-/** Split the paths into what Eraser should get now and what it must not. */
-async function _eraserPathsToQueue(filePaths) {
-  const reg = await _loadEraserQueued();
-  const exists = new Array(filePaths.length).fill(true);
-  for (let i = 0; i < filePaths.length; i += 8) {
-    const slice = filePaths.slice(i, i + 8);
-    const flags = await Promise.all(slice.map((p) => window.parallxElectron.fs.exists(p).catch(() => true)));
-    for (let j = 0; j < flags.length; j++) exists[i + j] = flags[j] !== false;
-  }
-  const now = Date.now();
-  const toQueue = [];
-  const skipped = { missing: 0, queued: 0 };
-  for (let i = 0; i < filePaths.length; i++) {
-    const p = filePaths[i];
-    const norm = _normErasePath(p);
-    if (!exists[i]) { skipped.missing++; reg.delete(norm); continue; }
-    const at = reg.get(norm);
-    if (at && now - at < ERASER_REQUEUE_WINDOW_MS) { skipped.queued++; continue; }
-    toQueue.push(p);
-  }
-  return { toQueue, skipped };
-}
-
-const _eraserAvail = { lastFailedPath: null, missingNotified: false };
-
-async function _tryEraseWithEraser(api, filePaths) {
-  if (!_isWindows) return false;
-  if (!filePaths || filePaths.length === 0) return false;
-  const cfgPath = api.workspace.getConfiguration('mediaOrganizer').get('eraserPath',
-    'C:\\Program Files\\Eraser\\Eraser.exe');
-  if (!cfgPath) return false;
-
-  // Reset dedupe gate when the user reconfigures the path.
-  if (_eraserAvail.lastFailedPath !== cfgPath) {
-    _eraserAvail.missingNotified = false;
-  }
-
-  const { toQueue, skipped } = await _eraserPathsToQueue(filePaths);
-  if (toQueue.length === 0) {
-    // Nothing for Eraser: every path is already gone, or already with Eraser.
-    _lastEraserSpawn = { paths: filePaths.slice(), promise: Promise.resolve(true), queued: 0, skipped };
-    return skipped.queued > 0;
-  }
-
-  // Eraser CLI: `Eraser.exe addtask /quiet /schedule=now file=<path1> ...`
-  // - addtask (vs. erase) ensures the operation is registered in Eraser's
-  //   persistent task list, so the user can confirm it ran by opening the
-  //   Eraser UI.
-  // - /quiet is required when spawned headlessly (windowsHide:true) — without
-  //   it Eraser tries to open a console window, fails, and exits with a CLR
-  //   exception code (0xE0434352) even though the erase still succeeds.
-  //
-  // Windows caps a process command line at 32,767 chars, so the file= args
-  // are packed into as many addtask invocations as needed — a few hundred
-  // long media paths used to blow the limit and fail the ENTIRE spawn.
-  const fixedLen = cfgPath.length + 'addtask /quiet /schedule=now'.length + 32;
-  const chunks = [];
-  let cur = [];
-  let curLen = fixedLen;
-  for (const p of toQueue) {
-    const argLen = p.length + 10; // 'file=' + quoting/separator slack
-    if (cur.length > 0 && curLen + argLen > ERASER_CMDLINE_BUDGET) {
-      chunks.push(cur);
-      cur = [];
-      curLen = fixedLen;
-    }
-    cur.push(p);
-    curLen += argLen;
-  }
-  if (cur.length > 0) chunks.push(cur);
-
-  // Fire-and-forget remains (Eraser.exe's exit can take seconds-to-minutes
-  // for the multi-pass overwrite, and we MUST NOT block the renderer that
-  // long — see c92440a). But we expose the combined spawn promise to the
-  // caller via _lastEraserSpawn so it can detect a failed enqueue and unwind
-  // the pending-commit batch instead of leaving the source IDs locked in
-  // _pendingEraserCommits for the 1-hour deadline. Without this, an Eraser
-  // CLI failure (wrong args, missing service, denied path, etc.) made every
-  // subsequent Delete on the same files hit the _isAnyIdPendingErase
-  // short-circuit and silently no-op.
-  const chunkPromises = chunks.map((chunk) => {
-    const args = ['addtask', '/quiet', '/schedule=now', ...chunk.map((p) => `file=${p}`)];
-    return window.parallxElectron.terminal.execStream({ command: cfgPath, args, timeout: 0 }, {})
-      .then((result) => _handleEraserSpawnResult(api, cfgPath, result))
-      .catch((err) => {
-        api.window.showErrorMessage(`Eraser spawn failed: ${err?.message || err}.`);
-        return false;
-      });
+/**
+ * Erase files for good: the app overwrites each one and then removes it
+ * (electron/secureErase.cjs), one after another, also after Parallx closes. A
+ * file taken leaves its place at once and the disk when its turn is done; one
+ * in use stays where it is until it is let go.
+ * Returns { queued, gone, failed }: how many were taken and not there, and the
+ * paths that were refused.
+ */
+async function moEraseFiles(filePaths) {
+  const out = { queued: 0, gone: 0, failed: [] };
+  const results = await mapBounded(filePaths || [], 8, (p) =>
+    window.parallxElectron.fs.delete(p, { useTrash: false, secure: true }).catch(() => ({ error: { code: 'FAILED' } })));
+  results.forEach((r, i) => {
+    if (r && !r.error) out.queued++;
+    else if (r && r.error && r.error.code === 'ENOENT') out.gone++;
+    else out.failed.push(filePaths[i]);
   });
-  const queuedAt = Date.now();
-  const registry = await _loadEraserQueued();
-  for (const p of toQueue) registry.set(_normErasePath(p), queuedAt);
-  _saveEraserQueued().catch(() => {});
-  const spawnPromise = Promise.all(chunkPromises).then((oks) => {
-    const ok = oks.every(Boolean);
-    if (!ok) {
-      // Eraser refused: forget these so the next attempt can hand them over again.
-      for (const p of toQueue) registry.delete(_normErasePath(p));
-      _saveEraserQueued().catch(() => {});
-    }
-    return ok;
-  });
-  _lastEraserSpawn = { paths: filePaths.slice(), promise: spawnPromise, queued: toQueue.length, skipped };
-  return true;
+  return out;
 }
 
-// Per-spawn result handling shared by every addtask chunk. Returns true when
-// the chunk queued successfully.
-function _handleEraserSpawnResult(api, cfgPath, result) {
-  if (result.error || (typeof result.exitCode === 'number' && result.exitCode !== 0)) {
-    const reason = result.error?.message || `exit ${result.exitCode}`;
-    const isMissing = result.error?.code === 'ENOENT' || /ENOENT|not found|cannot find/i.test(reason);
-    if (isMissing) {
-      _eraserAvail.lastFailedPath = cfgPath;
-      if (!_eraserAvail.missingNotified) {
-        _eraserAvail.missingNotified = true;
-        api.window.showInformationMessage(
-          `Eraser not found at ${cfgPath}. Falling back to the recycle bin. Set mediaOrganizer.eraserPath in settings to point at your install.`
-        );
-      }
-    } else {
-      api.window.showErrorMessage(`Eraser failed to queue task: ${reason}. Falling back to recycle bin will need a manual retry.`);
-    }
-    return false;
-  }
-  // Successful queue resets dedupe gate so a future install/uninstall
-  // cycle starts fresh.
-  _eraserAvail.lastFailedPath = null;
-  _eraserAvail.missingNotified = false;
-  return true;
-}
-
-// Tracks the most recent Eraser spawn so the caller can detect failure and
-// roll back the pending-commit batch. Reset on every _tryEraseWithEraser call.
-let _lastEraserSpawn = null;
-
-// ── Deferred DB commit for Eraser-backed deletions ──────────────────────────
+// ── Deferred DB commit for erased deletions ──────────────────────────
 //
 // User-observed bug: clicking Delete in the grid froze the workbench for the
-// duration of Eraser's secure overwrite (often minutes). Root cause is the
+// duration of the erase's secure overwrite (often minutes). Root cause is the
 // state mismatch between Parallx's DB and the disk:
 //
-//   - Old flow: DELETE from DB rows immediately, then queue Eraser. Result:
+//   - Old flow: DELETE from DB rows immediately, then queue the erase. Result:
 //     Parallx considers the file gone and refreshes the library, while the
 //     file is still physically present on disk being overwritten. Anything
 //     that scans / reconciles / rebuilds (FTS rebuild, sidebar refresh,
@@ -28109,12 +27923,12 @@ let _lastEraserSpawn = null;
 //     extension doesn't know about anymore) hits an inconsistent world and
 //     stalls until disk catches up to memory.
 //
-//   - New flow: queue Eraser first, leave the DB completely alone, then
+//   - New flow: queue the erase first, leave the DB completely alone, then
 //     poll until each file disappears from disk on its own. At that moment,
 //     the file genuinely IS gone — it's now safe to drop the DB rows and
 //     refresh the library. Disk and DB are always in agreement.
 //
-// `_pendingEraserCommits` is a single-flight scheduler: if the user fires
+// `_pendingEraseCommits` is a single-flight scheduler: if the user fires
 // off another delete while a previous batch is still being polled, we
 // merge it into the same tick loop instead of spawning competing intervals.
 // We also track every photo/video id currently mid-erase so the dialog
@@ -28125,10 +27939,9 @@ let _lastEraserSpawn = null;
 // long-running secure-overwrite jobs (which can run for tens of minutes on
 // large files / multi-pass profiles).
 const MAX_PENDING_BATCHES = 32;
-const ERASER_CMDLINE_BUDGET = 30000; // headroom under the 32,767-char Windows limit
 const ERASE_EXISTS_CHUNK = 16;       // parallel fs.exists per polling burst
 
-const _pendingEraserCommits = {
+const _pendingEraseCommits = {
   api: null,  // captured at schedule time so the module-level tick can toast/commit
   timer: null,
   batches: [], // { fileRows, photoIds, videoIds, deadlineMs, remaining: Set<sourcePath> }
@@ -28155,15 +27968,15 @@ function _isPathPendingErase(p) {
 /**
  * Watcher choke point. Returns true when the event belongs to a mid-erase
  * path and must NOT enter the normal watcher pipeline:
- *   - 'changed'/'created' → Eraser's overwrite passes; swallow (settle-polls
+ *   - 'changed'/'created' → the erase's overwrite passes; swallow (settle-polls
  *     and re-hashing a dying multi-GB file were the single biggest source of
- *     "app lags while Eraser runs").
+ *     "app lags while an erase runs").
  *   - 'deleted' → the main process stat-verified the unlink; that IS the
  *     "disk caught up" signal the poll loop was waiting for. Mark the path
  *     done and, when its batch drains, kick an immediate verify+commit tick
  *     instead of waiting up to 30s for the next poll.
  */
-function _eraserInterceptWatchEvent(evt) {
+function _eraseInterceptWatchEvent(evt) {
   if (_erasePathIndex.size === 0) return false;
   const norm = _normErasePath(evt.path);
   const entry = _erasePathIndex.get(norm);
@@ -28171,7 +27984,7 @@ function _eraserInterceptWatchEvent(evt) {
   if (evt.type === 'deleted') {
     entry.batch.remaining.delete(entry.original);
     _erasePathIndex.delete(norm);
-    if (entry.batch.remaining.size === 0) _kickEraserTick(250);
+    if (entry.batch.remaining.size === 0) _kickEraseTick(250);
   }
   return true;
 }
@@ -28188,13 +28001,13 @@ async function _persistPendingQueue(api) {
   const p = _pendingErasePath(api);
   if (!p) return;
   try {
-    if (_pendingEraserCommits.batches.length === 0) {
+    if (_pendingEraseCommits.batches.length === 0) {
       await window.parallxElectron.fs.delete(p, { useTrash: false }).catch(() => {});
       return;
     }
     const payload = JSON.stringify({
       version: 1,
-      batches: _pendingEraserCommits.batches.map((b) => ({
+      batches: _pendingEraseCommits.batches.map((b) => ({
         fileRows: b.fileRows,
         photoIds: b.photoIds,
         videoIds: b.videoIds,
@@ -28231,7 +28044,7 @@ async function _resumePendingErase(api) {
     if (!Array.isArray(b?.fileRows)) continue;
     const photoIds = Array.isArray(b.photoIds) ? b.photoIds.map(Number).filter(Number.isFinite) : [];
     const videoIds = Array.isArray(b.videoIds) ? b.videoIds.map(Number).filter(Number.isFinite) : [];
-    _scheduleEraserCommit(api, {
+    _scheduleEraseCommit(api, {
       fileRows: b.fileRows,
       photoIds,
       videoIds,
@@ -28245,33 +28058,10 @@ async function _resumePendingErase(api) {
 /** True iff any of these ids is already mid-erase. */
 function _isAnyIdPendingErase(items) {
   for (const it of items || []) {
-    if (it.type === 'photo' && _pendingEraserCommits.pendingPhotoIds.has(Number(it.id))) return true;
-    if (it.type === 'video' && _pendingEraserCommits.pendingVideoIds.has(Number(it.id))) return true;
+    if (it.type === 'photo' && _pendingEraseCommits.pendingPhotoIds.has(Number(it.id))) return true;
+    if (it.type === 'video' && _pendingEraseCommits.pendingVideoIds.has(Number(it.id))) return true;
   }
   return false;
-}
-
-/**
- * Drop a batch we just enqueued because the Eraser spawn reported failure.
- * Removes the in-flight batch from _pendingEraserCommits AND unsets the
- * pendingPhotoIds/pendingVideoIds entries, so the next Delete attempt on
- * the same items isn't short-circuited by _isAnyIdPendingErase. Matches the
- * batch by fileRows identity (same array reference we passed in).
- */
-function _unwindPendingEraseBatch(api, photoIds, videoIds, fileRows) {
-  const idx = _pendingEraserCommits.batches.findIndex((b) => b.fileRows === fileRows);
-  if (idx < 0) return; // already committed or expired
-  const [batch] = _pendingEraserCommits.batches.splice(idx, 1);
-  _releaseEraseBatch(batch);
-  if (_pendingEraserCommits.batches.length === 0 && _pendingEraserCommits.timer) {
-    clearTimeout(_pendingEraserCommits.timer);
-    _pendingEraserCommits.timer = null;
-    _pendingEraserCommits.tickCount = 0;
-  }
-  _refreshErasingDecoration();
-  _persistPendingQueue(api).catch(() => {});
-  // The files are still there, so the items are too: back into view.
-  void _unhideEraseBatch(batch).then(_refreshLibraryViews);
 }
 
 /**
@@ -28310,8 +28100,8 @@ function _refreshLibraryViews() {
 
 /** Drop a batch's ids from the pending sets and its paths from the index. */
 function _releaseEraseBatch(batch) {
-  for (const id of batch.photoIds) _pendingEraserCommits.pendingPhotoIds.delete(id);
-  for (const id of batch.videoIds) _pendingEraserCommits.pendingVideoIds.delete(id);
+  for (const id of batch.photoIds) _pendingEraseCommits.pendingPhotoIds.delete(id);
+  for (const id of batch.videoIds) _pendingEraseCommits.pendingVideoIds.delete(id);
   for (const p of batch.remaining) _erasePathIndex.delete(_normErasePath(p));
   batch.remaining.clear();
 }
@@ -28327,8 +28117,8 @@ function _refreshErasingDecoration() {
       const type = key.slice(0, idx);
       const id = parseInt(key.slice(idx + 1), 10);
       if (!Number.isFinite(id)) continue;
-      const erasing = (type === 'photo' && _pendingEraserCommits.pendingPhotoIds.has(id))
-        || (type === 'video' && _pendingEraserCommits.pendingVideoIds.has(id));
+      const erasing = (type === 'photo' && _pendingEraseCommits.pendingPhotoIds.has(id))
+        || (type === 'video' && _pendingEraseCommits.pendingVideoIds.has(id));
       card.classList.toggle('mo-card-erasing', erasing);
     }
   } catch { /* DOM not ready / non-renderer ctx */ }
@@ -28345,15 +28135,15 @@ function _nextPollDelay(tickCount) {
  * Returns true if the batch was scheduled, false if rejected (queue full).
  * `batch._resumedDeadlineMs` (optional) preserves the deadline across restart.
  */
-function _scheduleEraserCommit(api, batch) {
-  if (_pendingEraserCommits.batches.length >= MAX_PENDING_BATCHES) {
+function _scheduleEraseCommit(api, batch) {
+  if (_pendingEraseCommits.batches.length >= MAX_PENDING_BATCHES) {
     api.window?.showWarningMessage?.(
       `Too many secure-erase batches in flight (${MAX_PENDING_BATCHES}). Wait for the current ones to finish before deleting more.`
     );
     return false;
   }
-  for (const id of batch.photoIds) _pendingEraserCommits.pendingPhotoIds.add(id);
-  for (const id of batch.videoIds) _pendingEraserCommits.pendingVideoIds.add(id);
+  for (const id of batch.photoIds) _pendingEraseCommits.pendingPhotoIds.add(id);
+  for (const id of batch.videoIds) _pendingEraseCommits.pendingVideoIds.add(id);
   const entry = {
     fileRows: batch.fileRows,
     photoIds: batch.photoIds,
@@ -28373,45 +28163,45 @@ function _scheduleEraserCommit(api, batch) {
     _erasePathIndex.set(norm, { batch: entry, original: fr.sourcePath });
     entry.remaining.add(fr.sourcePath);
   }
-  _pendingEraserCommits.api = api;
-  _pendingEraserCommits.batches.push(entry);
+  _pendingEraseCommits.api = api;
+  _pendingEraseCommits.batches.push(entry);
   _refreshErasingDecoration();
   _persistPendingQueue(api).catch(() => {});
 
-  if (!_pendingEraserCommits.timer) {
-    _pendingEraserCommits.tickCount = 0;
-    _kickEraserTick(_nextPollDelay(0));
+  if (!_pendingEraseCommits.timer) {
+    _pendingEraseCommits.tickCount = 0;
+    _kickEraseTick(_nextPollDelay(0));
   }
   return true;
 }
 
 /** (Re)arm the poll timer. Watcher-driven completions pass a short delay. */
-function _kickEraserTick(delayMs) {
-  if (_pendingEraserCommits.timer) clearTimeout(_pendingEraserCommits.timer);
-  _pendingEraserCommits.timer = setTimeout(_eraserTick, delayMs);
+function _kickEraseTick(delayMs) {
+  if (_pendingEraseCommits.timer) clearTimeout(_pendingEraseCommits.timer);
+  _pendingEraseCommits.timer = setTimeout(_eraseTick, delayMs);
 }
 
-async function _eraserTick() {
-  _pendingEraserCommits.timer = null;
-  _pendingEraserCommits.tickCount++;
+async function _eraseTick() {
+  _pendingEraseCommits.timer = null;
+  _pendingEraseCommits.tickCount++;
   try {
-    await _eraserTickBody();
+    await _eraseTickBody();
   } catch (err) {
     // A failed tick must never kill the loop — batches would sit locked
     // until the next Delete. Log, then fall through to re-arm below.
-    console.warn('[MediaOrganizer] Eraser commit tick failed:', err?.message || err);
-    if (_pendingEraserCommits.batches.length > 0) {
-      _kickEraserTick(_nextPollDelay(_pendingEraserCommits.tickCount));
+    console.warn('[MediaOrganizer] erase commit tick failed:', err?.message || err);
+    if (_pendingEraseCommits.batches.length > 0) {
+      _kickEraseTick(_nextPollDelay(_pendingEraseCommits.tickCount));
     }
   }
 }
 
-async function _eraserTickBody() {
-  const api = _pendingEraserCommits.api;
+async function _eraseTickBody() {
+  const api = _pendingEraseCommits.api;
   const stillPending = [];
   let mutated = false;
   let committed = false;   // rows were dropped, or brought back: every view is told
-  for (const b of _pendingEraserCommits.batches) {
+  for (const b of _pendingEraseCommits.batches) {
     if (b.remaining.size > 0) await _checkBatchRemaining(b);
     if (b.remaining.size === 0) {
       // Belt-and-braces: re-verify EVERY path before touching the DB. The
@@ -28424,7 +28214,7 @@ async function _eraserTickBody() {
         try {
           await _commitMediaPurge(api, b.photoIds, b.videoIds, b.fileRows);
         } catch (err) {
-          api.window.showWarningMessage(`Library cleanup after Eraser failed: ${err?.message || err}`);
+          api.window.showWarningMessage(`Library cleanup after the erase failed: ${err?.message || err}`);
         }
         _releaseEraseBatch(b);
         mutated = true;
@@ -28438,7 +28228,7 @@ async function _eraserTickBody() {
     }
     if (Date.now() > b.deadlineMs) {
       api.window.showWarningMessage(
-        `Eraser timeout: ${b.fileRows.length} file(s) didn't disappear within an hour. They are back in your library; restart Parallx to reconcile if Eraser eventually finishes.`
+        `${b.fileRows.length} file(s) were still not erased after an hour. They are back in your library, and leave it if the erase finishes later.`
       );
       _releaseEraseBatch(b);
       await _unhideEraseBatch(b);
@@ -28448,7 +28238,7 @@ async function _eraserTickBody() {
       stillPending.push(b);
     }
   }
-  _pendingEraserCommits.batches = stillPending;
+  _pendingEraseCommits.batches = stillPending;
   if (mutated) {
     _refreshErasingDecoration();
     _persistPendingQueue(api).catch(() => {});
@@ -28457,9 +28247,9 @@ async function _eraserTickBody() {
   // photos whose files and rows were both gone until something else happened to refresh it.
   if (committed) _refreshLibraryViews();
   if (stillPending.length > 0) {
-    _kickEraserTick(_nextPollDelay(_pendingEraserCommits.tickCount));
+    _kickEraseTick(_nextPollDelay(_pendingEraseCommits.tickCount));
   } else {
-    _pendingEraserCommits.tickCount = 0;
+    _pendingEraseCommits.tickCount = 0;
   }
 }
 
@@ -28468,7 +28258,7 @@ async function _eraserTickBody() {
  * STOP at the first chunk that still has a live file. During an active
  * multi-pass overwrite most paths still exist, so the old
  * check-every-path-every-tick approach fired hundreds of fs:exists IPC stats
- * per tick against a disk Eraser was already saturating — this typically
+ * per tick against a disk the erase was already saturating — this typically
  * costs one chunk per tick instead. A path removed here (or by a watcher
  * 'deleted' event) is never re-checked: gone files stay gone.
  */
@@ -28485,7 +28275,7 @@ async function _checkBatchRemaining(batch) {
       batch.remaining.delete(chunk[j]);
       _erasePathIndex.delete(_normErasePath(chunk[j]));
     }
-    if (anyAlive) return; // Eraser works roughly in order — the rest is alive too
+    if (anyAlive) return; // the erase works roughly in order — the rest is alive too
   }
 }
 
@@ -28597,7 +28387,7 @@ async function _idsFullyBacked(joinTable, entityCol, candidateIds, goneFileIds) 
   return out;
 }
 
-// Run the original step 2-7 DB cleanup. Extracted so the deferred Eraser
+// Run the original step 2-7 DB cleanup. Extracted so the deferred the erase
 // path can call it after disk has caught up, and the synchronous (recycle
 // bin) path can call it immediately after the unlinks land.
 async function _commitMediaPurge(api, photoIds, videoIds, fileRows) {
@@ -28649,17 +28439,26 @@ async function _commitMediaPurge(api, photoIds, videoIds, fileRows) {
   _notifySidebarRefresh();
 }
 
+/** The photos and videos that have one of these files. */
+async function _idsWithFiles(kind, fileIds) {
+  const ids = new Set();
+  for (const chunk of sqlChunks(fileIds)) {
+    for (const r of await db.all(`SELECT ${kind}_id AS id FROM mo_${kind}s_files WHERE file_id IN (${qMarks(chunk)})`, chunk)) ids.add(Number(r.id));
+  }
+  return ids;
+}
+
 async function moPurgeMedia(api, items, opts = {}) {
-  if (!items || items.length === 0) return { purged: 0, filesTrashed: 0, filesFailed: 0, filesPermanent: 0, filesErased: 0, filesGone: 0 };
+  if (!items || items.length === 0) return { purged: 0, filesFailed: 0, filesErased: 0, filesGone: 0 };
   const deleteFiles = opts.deleteFiles !== false;
   const sep = _isWindows ? '\\' : '/';
 
-  const photoIds = items.filter((i) => i.type === 'photo').map((i) => Number(i.id)).filter((n) => Number.isFinite(n));
-  const videoIds = items.filter((i) => i.type === 'video').map((i) => Number(i.id)).filter((n) => Number.isFinite(n));
+  let photoIds = items.filter((i) => i.type === 'photo').map((i) => Number(i.id)).filter((n) => Number.isFinite(n));
+  let videoIds = items.filter((i) => i.type === 'video').map((i) => Number(i.id)).filter((n) => Number.isFinite(n));
 
   // 1. Capture every backing file row up-front; cascade will wipe the join
   //    tables before we get a chance to read them otherwise.
-  const fileRows = []; // { fileId, sourcePath, checksum }
+  let fileRows = []; // { fileId, sourcePath, checksum }
   if (photoIds.length > 0) {
     const ph = `(${photoIds.map(() => '?').join(',')})`;
     const rows = await db.all(
@@ -28700,86 +28499,48 @@ async function moPurgeMedia(api, items, opts = {}) {
     uniquePaths.push(fr.sourcePath);
   }
 
-  // 2-7. Two flows depending on delete strategy:
-  //
-  //   A. Eraser path (deferred):
-  //      Queue Eraser FIRST, do not touch the DB. Eraser overwrites the
-  //      files in the background; we poll until they're gone, then commit
-  //      the DB cleanup. This keeps Parallx's library state in sync with
-  //      disk throughout — no phantom-deleted entries while files still
-  //      exist on disk.
-  //
-  //   B. Recycle-bin path (synchronous):
-  //      Files are unlinked immediately by the OS; commit DB cleanup right
-  //      after.
-  let filesTrashed = 0;
+  // 2-7. The files are erased first and the DB is left alone; we poll until
+  // each file is gone from disk, then commit the DB cleanup. Library and disk
+  // agree throughout: no phantom-deleted entries while files still exist.
   let filesFailed = 0;
-  let filesPermanent = 0;
-  let filesErased = 0;
   let filesGone = 0;
 
   if (deleteFiles && uniquePaths.length > 0) {
-    let erasedHere = false;
-    try {
-      erasedHere = await _tryEraseWithEraser(api, uniquePaths);
-    } catch { /* fall through to recycle-bin path */ }
-
-    if (erasedHere) {
-      filesErased = uniquePaths.length;
-      // Defer the DB cleanup — _scheduleEraserCommit will run it once disk
-      // confirms each path is gone. The items leave every view now: a delete
-      // that leaves the photo on screen reads as a delete that did not happen.
-      const hid = await _hideForErase(photoIds, videoIds);
-      const scheduled = _scheduleEraserCommit(api, { fileRows, photoIds, videoIds, hidPhotoIds: hid.photoIds, hidVideoIds: hid.videoIds });
-      _refreshLibraryViews();
-      if (!scheduled) {
-        // Queue at capacity — the schedule call already showed a toast.
-        // Eraser is still working in the background; reconcile on next
-        // startup via moPurgeMissingFiles. Nothing else to do here.
-        return { purged: 0, filesTrashed: 0, filesFailed: 0, filesPermanent: 0, filesErased: 0, filesGone: 0 };
-      }
-      // Hook the late-firing spawn result: if Eraser actually refused the
-      // task, the polling loop in _scheduleEraserCommit would otherwise wait
-      // up to an hour for files-to-disappear that never will, locking the
-      // source IDs in _pendingEraserCommits and silently rejecting every
-      // subsequent Delete on the same items.
-      const spawn = _lastEraserSpawn;
-      if (spawn && spawn.promise) {
-        spawn.promise.then((ok) => {
-          if (!ok) _unwindPendingEraseBatch(api, photoIds, videoIds, fileRows);
-        }).catch(() => { /* unwind handled inline above */ });
-      }
-      const queuedN = spawn && Number.isFinite(spawn.queued) ? spawn.queued : uniquePaths.length;
-      const goneN = spawn && spawn.skipped ? spawn.skipped.missing : 0;
-      const heldN = spawn && spawn.skipped ? spawn.skipped.queued : 0;
-      api.window.showInformationMessage(
-        `Eraser is securely erasing ${queuedN} file(s)${heldN ? `, ${heldN} already with Eraser` : ''}${goneN ? `, ${goneN} already gone` : ''}. They have left your library; the files go when the erase completes.`
-      );
-      return { purged: 0, filesTrashed: 0, filesFailed: 0, filesPermanent: 0, filesErased, filesGone: goneN };
+    const r = await moEraseFiles(uniquePaths);
+    filesGone = r.gone;
+    filesFailed = r.failed.length;
+    // An item whose file would not be taken stays in the library; the rest go on.
+    if (filesFailed) {
+      const refused = new Set(r.failed);
+      const fileIds = fileRows.filter((fr) => refused.has(fr.sourcePath)).map((fr) => fr.fileId);
+      const keepPhotos = await _idsWithFiles('photo', fileIds);
+      const keepVideos = await _idsWithFiles('video', fileIds);
+      photoIds = photoIds.filter((id) => !keepPhotos.has(id));
+      videoIds = videoIds.filter((id) => !keepVideos.has(id));
+      fileRows = fileRows.filter((fr) => !refused.has(fr.sourcePath));
+      api.window.showErrorMessage(`${filesFailed} file(s) could not be erased. Their items stay in your library.`);
+      if (!photoIds.length && !videoIds.length) return { purged: 0, filesFailed, filesErased: 0, filesGone };
     }
-
-    // Recycle-bin fallback (Eraser unavailable or refused). The OS unlink
-    // happens synchronously, so DB cleanup right after is safe. Bounded
-    // parallelism — sequential round-trips made big deletes crawl.
-    const results = await mapBounded(uniquePaths, 8, (p) =>
-      window.parallxElectron.fs.delete(p, { useTrash: 'auto' }).catch(() => ({ error: 'fail' }))
-    );
-    for (const r of results) {
-      if (r && !r.error) {
-        filesTrashed++;
-        if (r.deletedPermanently) filesPermanent++;
-      }
-      else if (r && r.error && r.error.code === 'ENOENT') filesGone++; // nothing left to remove
-      else filesFailed++;
+    if (r.queued) {
+      // The items leave every view now: a delete that leaves the photo on
+      // screen reads as a delete that did not happen.
+      const hid = await _hideForErase(photoIds, videoIds);
+      const scheduled = _scheduleEraseCommit(api, { fileRows, photoIds, videoIds, hidPhotoIds: hid.photoIds, hidVideoIds: hid.videoIds });
+      _refreshLibraryViews();
+      // At capacity the schedule call showed a toast; the next start reconciles (moPurgeMissingFiles).
+      if (!scheduled) return { purged: 0, filesFailed: 0, filesErased: 0, filesGone: 0 };
+      api.window.showInformationMessage(
+        `Erasing ${r.queued} file(s)${r.gone ? `, ${r.gone} already gone` : ''}. They have left your library; the files go when the erase is done.`
+      );
+      return { purged: 0, filesFailed, filesErased: r.queued, filesGone };
     }
   }
 
   // Commit DB cleanup synchronously: either we didn't touch files at all
-  // (deleteFiles=false), or we used the recycle bin and the unlinks have
-  // landed. Either way, disk now matches the cleanup we're about to do.
+  // (deleteFiles=false), or none of them was there. Either way, disk now matches the cleanup we're about to do.
   await _commitMediaPurge(api, photoIds, videoIds, fileRows);
 
-  return { purged: photoIds.length + videoIds.length, filesTrashed, filesFailed, filesPermanent, filesErased, filesGone };
+  return { purged: photoIds.length + videoIds.length, filesFailed, filesErased: 0, filesGone };
 }
 
 // One-shot startup sweep: any mo_files row whose backing file is missing on
@@ -28864,7 +28625,7 @@ async function moPurgeMissingFiles() {
 // What Delete does is the user's choice (mediaOrganizer.deleteMode):
 // 'permanent' (the default) removes at once through moPurgeMedia, after
 // asking; 'trash' moves to Trash, and Trash is emptied through the same
-// moPurgeMedia after MO_TRASH_DAYS, so Eraser handles the files either way.
+// moPurgeMedia after MO_TRASH_DAYS, so the files are erased either way.
 const MO_TRASH_DAYS = 30;
 let _deleteMode = 'permanent';
 function moDeleteToTrash() { return _deleteMode === 'trash'; }
@@ -28921,10 +28682,10 @@ async function moRestoreFromTrash(api, items) {
 }
 
 // Empty Trash removes files the same way Delete does: through moPurgeMedia,
-// so Eraser gets every file first when it is configured and the library rows
+// so every file is overwritten first and the library rows
 // wait until it has finished. It used to unlink files itself, which deleted a
-// file Eraser had already been handed (Delete on a trashed item, then Empty
-// Trash) before Eraser got to it; Eraser then reported it could not be found.
+// file already waiting to be erased (Delete on a trashed item, then Empty
+// Trash) before its turn came.
 async function moEmptyTrash(api) {
   const photos = await db.all(`SELECT id FROM mo_photos WHERE deleted_at IS NOT NULL`);
   const videos = await db.all(`SELECT id FROM mo_videos WHERE deleted_at IS NOT NULL`);
@@ -28938,30 +28699,28 @@ async function moEmptyTrash(api) {
     return;
   }
   const ok = await api.window.showWarningMessage(
-    `Permanently delete ${total} trashed item${total === 1 ? '' : 's'}? Files go to Eraser for secure erasure when it is configured. Without Eraser, files on your home drive go to the OS recycle bin and files on external/removable drives are permanently deleted in place.`,
+    `Permanently delete ${total} trashed item${total === 1 ? '' : 's'}? The files are erased from disk, not moved to the Recycle Bin.`,
     { title: 'Empty Trash' }, { title: 'Cancel' }
   );
   if (!ok || ok.title !== 'Empty Trash') return;
-  // Anything already handed to Eraser is Eraser's to remove. Leaving it out is
-  // what keeps Empty Trash from deleting a file before Eraser gets to it.
+  // Anything already being erased is removed by that. Leaving it out is
+  // what keeps Empty Trash from deleting a file before its turn comes.
   const held = items.filter((it) => _isAnyIdPendingErase([it]));
   const ready = items.filter((it) => !_isAnyIdPendingErase([it]));
   if (ready.length === 0) {
-    api.window.showInformationMessage(`All ${total} trashed item${total === 1 ? ' is' : 's are'} already being erased by Eraser. They leave the library when it finishes.`);
+    api.window.showInformationMessage(`All ${total} trashed item${total === 1 ? ' is' : 's are'} already being erased. They leave the library when that is done.`);
     return;
   }
   const result = await moPurgeMedia(api, ready, { deleteFiles: true });
-  const heldNote = held.length ? ` ${held.length} more ${held.length === 1 ? 'is' : 'are'} still with Eraser.` : '';
-  if (result.filesErased > 0) {
-    // moPurgeMedia showed the Eraser toast; the rows go when the disk confirms.
+  const heldNote = held.length ? ` ${held.length} more ${held.length === 1 ? 'is' : 'are'} still being erased.` : '';
+  if (result.filesErased > 0 || result.filesFailed > 0) {
+    // moPurgeMedia showed its own toast; the rows go when the disk confirms.
     if (heldNote) api.window.showInformationMessage(heldNote.trim());
     _notifySidebarRefresh();
     return;
   }
   let emsg = `Trash emptied: ${result.purged} item${result.purged === 1 ? '' : 's'} removed`;
-  if (result.filesPermanent) emsg += ` (${result.filesPermanent} on external drive permanently deleted)`;
   if (result.filesGone) emsg += `, ${result.filesGone} already gone`;
-  if (result.filesFailed) emsg += `, ${result.filesFailed} failed`;
   api.window.showInformationMessage(emsg + '.' + heldNote);
   _notifySidebarRefresh();
   document.dispatchEvent(new CustomEvent('mo:refresh-grid'));
@@ -28969,7 +28728,7 @@ async function moEmptyTrash(api) {
 
 // Trash older than MO_TRASH_DAYS (setting key trash_auto_purge_days) is
 // removed the way Empty Trash removes it: through moPurgeMedia, so the files
-// go too (through Eraser when it is set up). It used to delete only the rows;
+// go too (overwritten first). It used to delete only the rows;
 // the files stayed, and the folder watcher re-imported them as new photos.
 async function moAutoEmptyTrashIfStale(api) {
   try {
@@ -31599,7 +31358,7 @@ function moPlanDir(planId) {
   const sep = ed.includes('\\') ? '\\' : '/';
   return ed.slice(0, ed.lastIndexOf(sep, ed.lastIndexOf(sep) - 1)) + sep + 'plans' + sep + String(planId);
 }
-/** Files in a plan's folder that no recipe names any more go the user's delete way (Eraser when set). */
+/** Files in a plan's folder that no recipe names any more are erased. */
 async function moPlanSweepFiles(api, planId, keep) {
   const dir = moPlanDir(planId);
   try {
@@ -37589,9 +37348,9 @@ export async function activate(api, context) {
     _moTagRun.stop = true;
     try { cancelScan(); } catch { /* ignore */ }
     try { stopAllWatchers(); } catch { /* ignore */ }
-    if (_pendingEraserCommits.timer) {
-      clearTimeout(_pendingEraserCommits.timer);
-      _pendingEraserCommits.timer = null;
+    if (_pendingEraseCommits.timer) {
+      clearTimeout(_pendingEraseCommits.timer);
+      _pendingEraseCommits.timer = null;
       // Pending batches persist in pending-erase.json; the next session's
       // _resumePendingErase picks them up.
     }
@@ -38207,11 +37966,11 @@ export async function activate(api, context) {
       await moSetSetting('favorites_from_ratings', '1');
     } catch (err) { console.warn('[MediaOrganizer] favorites migration failed:', err); }
   })();
-  // Resume any in-flight Eraser batches saved from a previous session FIRST —
+  // Resume any in-flight erase batches saved from a previous session FIRST —
   // that repopulates the pending-erase path index — THEN sweep orphan DB rows
   // whose backing file vanished. The other order let the sweep race resumed
   // erase batches and purge rows the commit scheduler still owned. The tick
-  // loop polls until disk catches up; if Eraser already finished while
+  // loop polls until disk catches up; if the erase already finished while
   // Parallx was closed, the very next tick commits the cleanup.
   _resumePendingErase(api)
     .catch(() => {})
