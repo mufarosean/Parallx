@@ -23,7 +23,8 @@ const repo = process.env.PARALLX_PROBE_REPO ? path.resolve(process.env.PARALLX_P
 const fixture = process.env.PARALLX_PROBE_FIXTURE || '';
 await fs.mkdir(path.join(here, 'test-results'), { recursive: true });
 const root = process.argv[2] ? path.resolve(process.argv[2]) : await fs.mkdtemp(path.join(here, 'test-results', 'sheet-verify-'));
-const appRoot = path.join(root, 'app');
+// Outside test mode the app takes its one-instance lock, on Linux a socket whose whole path must stay under 108 letters: a short folder there.
+const appRoot = process.platform === 'linux' ? await fs.mkdtemp('/tmp/pxv-') : path.join(root, 'app');
 const workspace = path.join(root, 'workspace');
 const shots = path.join(root, 'shots');
 const downloads = path.join(root, 'downloads');
