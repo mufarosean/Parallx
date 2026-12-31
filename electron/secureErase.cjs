@@ -264,8 +264,28 @@ function createSecureErase(opts) {
     return true;
   }
 
+  /**
+   * Put the file `from` where the file `to` is, and erase what `to` held. The
+   * old one is given a second name first, so there is a whole file under `to`
+   * at every moment. Throws, with `to` as it was, when it cannot be replaced.
+   */
+  function replace(from, to) {
+    const at = look(to);
+    if (closed || typeof at === 'string' || at.isLink || at.isDir) { fs.renameSync(from, to); return; }
+    const old = path.join(path.dirname(path.resolve(to)), crypto.randomBytes(6).toString('hex') + CLAIMED);
+    let moved = false;
+    // A camera card or a USB stick (FAT) has no second names: there the old one steps aside.
+    try { fs.linkSync(to, old); } catch { fs.renameSync(to, old); moved = true; }
+    try { fs.renameSync(from, to); } catch (err) {
+      if (moved) fs.renameSync(old, to); else fs.unlinkSync(old);
+      throw err;
+    }
+    add(old);
+  }
+
   return {
     add,
+    replace,
     /** Finish what an earlier run could not. */
     resume() { load(); if (line.size) go(); },
     /**

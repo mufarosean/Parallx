@@ -83,12 +83,15 @@ try {
   await fs.mkdir(path.dirname(piece(ids['fractal.jpg'])), { recursive: true });
   await fs.writeFile(piece(ids['fractal.jpg']), 'a piece of the picture');
   const before = await fs.readFile(path.join(photos, 'fractal.jpg'));
+  const oldOnes = new Set(); const beside = watch(photos, (_e, n) => { if (/\.erasing$/.test(String(n))) oldOnes.add(String(n)); });
   void cmd(page, 'media-organizer.editor.save');
   const over = page.getByRole('button', { name: 'Save Over Original', exact: true }).last();
   await over.waitFor({ timeout: 10_000 });
   await over.click();
   check('Save Over writes the edit into the photo', await until(async () => !before.equals(await fs.readFile(path.join(photos, 'fractal.jpg')).catch(() => before)), 20_000));
   check('and the pieces of the edit are erased', await until(() => !existsSync(piece(ids['fractal.jpg'])), 10_000));
+  check('and what the original held is overwritten and gone', await until(() => oldOnes.size === 1 && !readdirSync(photos).some((n) => /\.(erasing|saving-)/.test(n)), 20_000), [...oldOnes].join());
+  beside.close();
   check('the photos beside it stay', names.filter((n) => n !== 'card.jpg').every((n) => existsSync(path.join(photos, n))));
 } catch (err) { check('the run', false, String(err).slice(0, 600)); } finally {
   await app.close().catch(() => {});

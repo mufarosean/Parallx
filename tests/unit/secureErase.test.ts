@@ -167,6 +167,29 @@ describe('secureErase', () => {
     expect([e.waiting(), left(path.join(dir, 'Trip 2026'))]).toEqual([0, []]);
   });
 
+  it.each([['', false], [' on a drive without second names', true]])('replaces a file and erases what it held%s', async (_n, fat) => {
+    if (fat) vi.spyOn(cjsFs, 'linkSync').mockImplementation(() => { throw Object.assign(new Error('no links'), { code: 'EPERM' }); });
+    const old = file('photo.jpg', 'THE ORIGINAL'); const next = file('photo.saving-1.jpg', 'the edit');
+    const seen: string[] = [];
+    const real = cjsFs.promises.unlink;
+    vi.spyOn(cjsFs.promises, 'unlink').mockImplementation(async (q) => { seen.push(fs.readFileSync(q, 'latin1')); await real(q); });
+    const e = make(); e.replace(next, old);
+    expect(fs.readFileSync(old, 'utf8')).toBe('the edit');
+    await e.settled();
+    expect([seen.length, seen[0].length, seen[0].includes('ORIGINAL')]).toEqual([1, 12, false]);
+    expect([fs.readFileSync(old, 'utf8'), left()]).toEqual(['the edit', ['photo.jpg']]);
+  });
+
+  it.each([[false], [true]])('leaves the original whole when it cannot be replaced (no second names: %s)', async (fat) => {
+    if (fat) vi.spyOn(cjsFs, 'linkSync').mockImplementation(() => { throw new Error('no links'); });
+    const old = file('photo.jpg', 'THE ORIGINAL'); const next = file('photo.saving-1.jpg', 'the edit');
+    inUse(next);
+    const e = make();
+    expect(() => e.replace(next, old)).toThrow('busy');
+    await e.settled();
+    expect([fs.readFileSync(old, 'utf8'), left()]).toEqual(['THE ORIGINAL', ['photo.jpg', 'photo.saving-1.jpg']]);
+  });
+
   it('refuses a whole drive and a path with nothing there', () => {
     const e = make();
     expect(e.add(path.parse(dir).root)).toBe(false);

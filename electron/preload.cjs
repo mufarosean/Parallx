@@ -118,7 +118,7 @@ contextBridge.exposeInMainWorld('parallxElectron', {
     hashFile: (filePath, options) => ipcRenderer.invoke('fs:hashFile', filePath, options),
 
     /** Rename/move a file or directory. Returns { error: null } on success or { error }. */
-    rename: (oldPath, newPath) => ipcRenderer.invoke('fs:rename', oldPath, newPath),
+    rename: (oldPath, newPath, options) => ipcRenderer.invoke('fs:rename', oldPath, newPath, options),
 
     /** Delete a file or directory. Options: { useTrash?: boolean | 'auto', recursive?: boolean, secure?: boolean }. `secure` overwrites before removal; the result's `secure` is 'erasing', and the file leaves the disk when that is done. */
     delete: (filePath, options) => ipcRenderer.invoke('fs:delete', filePath, options),

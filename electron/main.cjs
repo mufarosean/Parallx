@@ -1696,12 +1696,14 @@ ipcMain.handle('fs:hashFile', async (_event, filePath, options) => {
 });
 
 // ── fs:rename ──
-ipcMain.handle('fs:rename', async (_event, oldPath, newPath) => {
+// options.eraseOld: a file already at newPath is overwritten, not just let go of.
+ipcMain.handle('fs:rename', async (_event, oldPath, newPath, options) => {
   if (!_isAllowedWritePath(oldPath) || !_isAllowedWritePath(newPath)) {
     return { error: { code: 'EACCES', message: 'Rename path is outside the workspace root', path: oldPath } };
   }
   try {
-    await fs.rename(oldPath, newPath);
+    if (options && options.eraseOld) secureErase.replace(oldPath, newPath);
+    else await fs.rename(oldPath, newPath);
     return { error: null };
   } catch (err) {
     return { error: normalizeError(err, oldPath) };

@@ -34027,7 +34027,8 @@ async function moEditRefreshRecord(photoId, filePath, oldMd5) {
  * Save: the recipe rendered over the original file, which it replaces
  * (enlarged when Enhance is on). The picture is written beside the original
  * under a name the library turns away and then takes the original's name in
- * one step, so a save that fails leaves the original as it was. The photo
+ * one step, so a save that fails leaves the original as it was. What the
+ * original held is then overwritten on disk, as Delete does. The photo
  * stays the same item in the library; its edit is cleared, since the file
  * holds it now. A JPEG stays a JPEG and a PNG a PNG; any other kind of file
  * can only be saved as a copy. opts.quiet: do not tell the library's views.
@@ -34047,7 +34048,7 @@ async function moEditSaveOver(photoId, srcPath, source, origBytes, recipe, onPro
   const saving = dir + sep + moEditSavingName(base, Math.random().toString(36).slice(2, 8));
   try {
     await moEditWritePicture(photoId, srcPath, saving, ext, source, origBytes, recipe, tell, opts && opts.enlarged);
-    const moved = await window.parallxElectron.fs.rename(saving, srcPath);
+    const moved = await window.parallxElectron.fs.rename(saving, srcPath, { eraseOld: true });
     if (moved && moved.error) throw new Error(`The original could not be replaced (${moved.error.message || moved.error.code || 'it may be open in another program'}).`);
   } catch (err) {
     await moDisposeTemp(_api, [saving]);   // a half-written copy of the picture: out the way Delete goes
