@@ -1,24 +1,24 @@
 // duplicates.js — the Duplicate Finder: one page, opened from the sidebar's
 // Duplicates row (MEDIA_ORGANIZER_AUDIT 3.1 and step 4).
 //
-// There used to be two things called Duplicates: a library view of
-// byte-identical files, and a dialog behind the page's ⋯ menu that showed the
-// same groups plus look-alikes, but only once a separate palette command had
-// built the hashes. Now there is one page with two tabs:
-//   Exact       files that are byte for byte the same (md5);
-//   Look-alike  photos whose pictures are nearly the same (a 64-bit
-//               difference hash, Hamming distance 8 or less). Opening the tab
-//               reads the photos not yet hashed, with progress and Stop.
-// In each group, Keep Only This removes the others through the library's own
-// Delete (to Trash, or for good after asking, as the Delete setting says).
-// Every action is a command (media-organizer.duplicates.*).
+// Exact       files that are byte for byte the same (md5): the picture once, and
+//             each place it lies in. An item of the library is one of them; the
+//             rest are mostly copies the scan passed over (mo_file_copies).
+// Look-alike  photos whose pictures are nearly the same (a 64-bit difference
+//             hash, Hamming distance 8 or less), side by side. Opening it reads
+//             the photos not yet hashed, with how far it is and Stop.
+// Keep, on the one in use, removes the others through the library's own Delete
+// (to Trash, or for good after asking, as the Delete setting says). The one
+// kept takes their tags, albums, favourite and paintings first. Every action is
+// a command (media-organizer.duplicates.*). The drawing and his words:
+// docs/master-list/atelier-page-by-page.md.
 
-import { moEl } from './dom.js';
+import { moEl, moSurface } from './dom.js';
 import { moOpenPlace } from './atelier-places.js';
 
 /** Bits two photos may differ by and still look alike. */
 export const MO_LOOKALIKE_MAX = 8;
-/** Groups drawn at most per tab; the rest are counted. */
+/** Groups drawn at most; as they are settled the rest take their place. */
 const MAX_GROUPS = 200;
 
 let deps = null;
@@ -84,6 +84,73 @@ export function moGroupLookAlikes(rows, max = MO_LOOKALIKE_MAX) {
   return groups.sort((a, b) => b.length - a.length);
 }
 
+/** Where a folder is, for a person: from the folder the library reads, whose own name leads when there are several. */
+export function moPlaceText(folder, roots) {
+  const clean = (p) => String(p || '').replace(/[\\/]+$/, '');
+  const f = clean(folder);
+  const root = (roots || []).map(clean).filter((r) => f === r || (f.startsWith(r) && /[\\/]/.test(f[r.length]))).sort((a, b) => b.length - a.length)[0];
+  if (root == null) return f;
+  const name = root.split(/[\\/]/).pop();
+  const rest = f.slice(root.length + 1).split(/[\\/]/).filter(Boolean);
+  return ((roots.length > 1 || !rest.length) ? [name, ...rest] : rest).join(' / ');
+}
+
+/** Of each one's facts (lists of the same length), only those not the same for all, as a line each. */
+export function moFactsThatDiffer(all) {
+  const differs = (all[0] || []).map((_, i) => all.some((f) => f[i] !== all[0][i]));
+  return all.map((f) => f.filter((v, i) => differs[i] && v).join(' \u00b7 '));
+}
+
+/** What the one kept (`keep`, an item's id) takes from the others of its kind before they go, as statements in one transaction. */
+export function moMergeOps(type, keep, others, same) {
+  const [table, link, col, albums, fields] = type === 'video'
+    ? ['mo_videos', 'mo_videos_tags', 'video_id', 'mo_albums_videos', 'mo_videos_custom_fields']
+    : ['mo_photos', 'mo_photos_tags', 'photo_id', 'mo_albums_photos', 'mo_photos_custom_fields'];
+  const ops = [];
+  const run = (sql, ...params) => ops.push({ type: 'run', sql, params });
+  for (const id of others) {
+    run(`INSERT OR IGNORE INTO ${link} (${col}, tag_id, via_parent_id) SELECT ?, tag_id, via_parent_id FROM ${link} WHERE ${col} = ?`, keep, id);
+    // Not a folder's own album: that one says where the file was.
+    run(`INSERT OR IGNORE INTO ${albums} (album_id, ${col}, position) SELECT x.album_id, ?, x.position FROM ${albums} x JOIN mo_albums a ON a.id = x.album_id AND a.folder_id IS NULL WHERE x.${col} = ?`, keep, id);
+    run(`INSERT OR IGNORE INTO ${fields} (entity_id, field_name, field_value) SELECT ?, field_name, field_value FROM ${fields} WHERE entity_id = ?`, keep, id);
+    run(`UPDATE ${table} SET rating = MAX(COALESCE(rating, 0), COALESCE((SELECT rating FROM ${table} WHERE id = ?), 0)),
+      color_label = COALESCE(NULLIF(color_label, ''), (SELECT color_label FROM ${table} WHERE id = ?)),
+      details = COALESCE(NULLIF(details, ''), (SELECT details FROM ${table} WHERE id = ?)) WHERE id = ?`, id, id, id, keep);
+    run('UPDATE mo_plan_media SET item_id = ? WHERE kind = ? AND item_id = ?', keep, type, id);
+    if (type === 'video') continue;
+    for (const t of ['mo_plans', 'mo_practice_draws', 'mo_practice_daily']) run(`UPDATE ${t} SET photo_id = ? WHERE photo_id = ?`, keep, id);
+    if (same) run('INSERT OR IGNORE INTO mo_photo_edits (photo_id, recipe_json) SELECT ?, recipe_json FROM mo_photo_edits WHERE photo_id = ?', keep, id); // the same picture: its edit fits
+  }
+  return ops;
+}
+
+/** The library's file changes places with a copy of it (both rows with folder_id, basename, size, mod_time): the copy is the item now, and where the item lay is a copy. */
+export function moSwapOps(file, copy) {
+  const put = (table, id, f) => ({ type: 'run', sql: `UPDATE ${table} SET folder_id = ?, basename = ?, size = ?, mod_time = ? WHERE id = ?`, params: [f.folder_id, f.basename, f.size, f.mod_time, id] });
+  return [put('mo_files', file.id, copy), put('mo_file_copies', copy.id, file)];
+}
+
+/** A copy goes to Trash as an item of its own, made from what the file it is a copy of says of itself. */
+export function moTrashCopyOps(copyId) {
+  const op = (sql, ...params) => ({ type: 'run', sql, params });
+  const made = '(SELECT f.id FROM mo_files f JOIN mo_file_copies c ON c.folder_id = f.folder_id AND c.basename = f.basename WHERE c.id = ?)';
+  const like = '(SELECT file_id FROM mo_file_copies WHERE id = ?)';
+  const item = (table, link, col, cols) => [
+    op(`INSERT INTO ${table} (title, deleted_at, ${cols}) SELECT c.basename, datetime('now'), ${cols.split(', ').map((c) => `x.${c}`).join(', ')}
+      FROM mo_file_copies c JOIN ${link} l ON l.file_id = c.file_id JOIN ${table} x ON x.id = l.${col} WHERE c.id = ? LIMIT 1`, copyId),
+    op(`INSERT INTO ${link} (${col}, file_id, is_primary) SELECT (SELECT MAX(id) FROM ${table}), ${made}, 1 WHERE EXISTS (SELECT 1 FROM ${link} WHERE file_id = ${like})`, copyId, copyId),
+  ];
+  return [
+    op('INSERT INTO mo_files (basename, size, mod_time, folder_id) SELECT basename, size, mod_time, folder_id FROM mo_file_copies WHERE id = ?', copyId),
+    op(`INSERT INTO mo_fingerprints (file_id, type, value) SELECT ${made}, type, value FROM mo_fingerprints WHERE file_id = ${like}`, copyId, copyId),
+    op(`INSERT INTO mo_image_files (file_id, width, height, format) SELECT ${made}, width, height, format FROM mo_image_files WHERE file_id = ${like}`, copyId, copyId),
+    op(`INSERT INTO mo_video_files (file_id, duration, width, height, codec, bit_rate, frame_rate) SELECT ${made}, duration, width, height, codec, bit_rate, frame_rate FROM mo_video_files WHERE file_id = ${like}`, copyId, copyId),
+    ...item('mo_photos', 'mo_photos_files', 'photo_id', 'taken_at'),
+    ...item('mo_videos', 'mo_videos_files', 'video_id', 'duration'),
+    op('DELETE FROM mo_file_copies WHERE id = ?', copyId),
+  ];
+}
+
 /** A file size for a person: 2.4 MB, 812 KB. */
 export function moSizeText(bytes) {
   const n = Number(bytes) || 0;
@@ -95,31 +162,44 @@ export function moSizeText(bytes) {
 // ── Queries ──
 
 const DUP_MD5 = `SELECT value FROM mo_fingerprints WHERE type = 'md5' GROUP BY value HAVING COUNT(DISTINCT file_id) > 1`;
+/** The library's files with the same bytes as another, in the library or passed over by the scan. */
+const DUP_FILES = `SELECT file_id FROM mo_fingerprints WHERE type = 'md5' AND value IN (${DUP_MD5}) UNION SELECT c.file_id FROM mo_file_copies c JOIN mo_fingerprints p ON p.file_id = c.file_id AND p.type = 'md5' AND p.value = c.md5`;
+/** A copy counts while what it is a copy of is an item, not in Trash, that still has the same bytes. */
+const COPY_OF_ITEM = `(EXISTS (SELECT 1 FROM mo_photos_files l JOIN mo_photos x ON x.id = l.photo_id AND x.deleted_at IS NULL WHERE l.file_id = c.file_id)
+  OR EXISTS (SELECT 1 FROM mo_videos_files l JOIN mo_videos x ON x.id = l.video_id AND x.deleted_at IS NULL WHERE l.file_id = c.file_id))
+  AND EXISTS (SELECT 1 FROM mo_fingerprints p WHERE p.file_id = c.file_id AND p.type = 'md5' AND p.value = c.md5)`;
 const NOT_GIF = `LOWER(f.basename) NOT LIKE '%.gif'`;
 
-/** How many items (photos and videos, not in Trash) have a byte-identical copy: the sidebar row's count. */
+/** How many files (photos and videos, not in Trash) are byte for byte another one: the sidebar row's count. */
 export async function moDuplicateCount(db) {
-  const r = await db.get(`SELECT
-    (SELECT COUNT(DISTINCT pf.photo_id) FROM mo_photos_files pf JOIN mo_photos p ON p.id = pf.photo_id AND p.deleted_at IS NULL
-      JOIN mo_fingerprints fp ON fp.file_id = pf.file_id AND fp.type = 'md5' WHERE fp.value IN (${DUP_MD5}))
-  + (SELECT COUNT(DISTINCT vf.video_id) FROM mo_videos_files vf JOIN mo_videos v ON v.id = vf.video_id AND v.deleted_at IS NULL
-      JOIN mo_fingerprints fp ON fp.file_id = vf.file_id AND fp.type = 'md5' WHERE fp.value IN (${DUP_MD5})) AS n`);
+  const items = (table, link, col) => `(SELECT COUNT(DISTINCT l.${col}) FROM ${link} l JOIN ${table} x ON x.id = l.${col} AND x.deleted_at IS NULL WHERE l.file_id IN (${DUP_FILES}))`;
+  const r = await db.get(`SELECT ${items('mo_photos', 'mo_photos_files', 'photo_id')} + ${items('mo_videos', 'mo_videos_files', 'video_id')}
+    + (SELECT COUNT(*) FROM mo_file_copies c WHERE ${COPY_OF_ITEM}) AS n`);
   return (r && Number(r.n)) || 0;
 }
 
 async function exactGroups(db) {
-  const part = (type, table, link, col) => `SELECT fp.value AS hash, '${type}' AS type, x.id AS id, COALESCE(NULLIF(x.title, ''), f.basename) AS name, f.size AS size, fo.path AS folder
-      FROM mo_fingerprints fp JOIN mo_files f ON f.id = fp.file_id LEFT JOIN mo_folders fo ON fo.id = f.folder_id
-      JOIN ${link} l ON l.file_id = f.id JOIN ${table} x ON x.id = l.${col} AND x.deleted_at IS NULL
-     WHERE fp.type = 'md5' AND fp.value IN (${DUP_MD5})`;
+  const part = (type, table, link, col) => `SELECT (SELECT value FROM mo_fingerprints WHERE file_id = f.id AND type = 'md5' LIMIT 1) AS hash, '${type}' AS type, x.id AS id, x.rating AS rating,
+      f.id AS file_id, f.basename AS name, f.size AS size, fo.path AS folder
+      FROM mo_files f JOIN mo_folders fo ON fo.id = f.folder_id JOIN ${link} l ON l.file_id = f.id JOIN ${table} x ON x.id = l.${col} AND x.deleted_at IS NULL
+     WHERE f.id IN (${DUP_FILES})`;
   const rows = await db.all(`${part('photo', 'mo_photos', 'mo_photos_files', 'photo_id')} UNION ALL ${part('video', 'mo_videos', 'mo_videos_files', 'video_id')} ORDER BY id`);
-  return moGroupExact(rows);
+  const copies = await db.all(`SELECT c.md5 AS hash, 'copy' AS type, c.id AS id, c.file_id AS file_id,
+      c.basename AS name, c.size AS size, fo.path AS folder FROM mo_file_copies c JOIN mo_folders fo ON fo.id = c.folder_id WHERE ${COPY_OF_ITEM} ORDER BY c.id`);
+  // A copy deleted outside Atelier is no copy any more.
+  const there = await Promise.all(copies.map((c) => deps.exists(pathOf(c)).catch(() => true)));
+  const gone = copies.filter((_, i) => !there[i]);
+  if (gone.length) await deps.forget(gone);
+  return moGroupExact([...rows, ...copies.filter((_, i) => there[i])]);
 }
+
+/** The full path of a row with a folder and a name. */
+const pathOf = (r) => String(r.folder).replace(/[\\/]+$/, '') + (/\\/.test(r.folder) ? '\\' : deps.sep) + r.name;
 
 const PRIMARY_PHOTO = `FROM mo_photos p JOIN mo_photos_files pf ON pf.photo_id = p.id AND pf.is_primary = 1 JOIN mo_files f ON f.id = pf.file_id`;
 
 async function lookAlikeGroups(db) {
-  const rows = await db.all(`SELECT 'photo' AS type, p.id AS id, COALESCE(NULLIF(p.title, ''), f.basename) AS name, f.size AS size, fo.path AS folder, imf.phash AS phash,
+  const rows = await db.all(`SELECT 'photo' AS type, p.id AS id, p.rating AS rating, f.basename AS name, f.size AS size, fo.path AS folder, imf.width AS width, imf.height AS height, CAST(imf.phash AS TEXT) AS phash,
       (SELECT value FROM mo_fingerprints WHERE file_id = pf.file_id AND type = 'md5' LIMIT 1) AS md5
     ${PRIMARY_PHOTO} LEFT JOIN mo_folders fo ON fo.id = f.folder_id JOIN mo_image_files imf ON imf.file_id = pf.file_id
     WHERE p.deleted_at IS NULL AND imf.phash IS NOT NULL AND ${NOT_GIF} ORDER BY p.id`);
@@ -148,8 +228,7 @@ async function buildHashes() {
     notify('reload');
     for (const r of rows) {
       if (job.stop || !pages.size) break;
-      const sep = /\\/.test(r.folder) ? '\\' : deps.sep;
-      const hash = await deps.phash(String(r.folder).replace(/[\\/]+$/, '') + sep + r.basename).catch(() => null);
+      const hash = await deps.phash(pathOf({ folder: r.folder, name: r.basename })).catch(() => null);
       if (hash == null) job.failed.add(r.file_id);
       else {
         await deps.db.run('INSERT OR IGNORE INTO mo_image_files (file_id) VALUES (?)', [r.file_id]);
@@ -166,14 +245,83 @@ async function buildHashes() {
   }
 }
 
-/** The page's commands. d: { db, thumb(img, type, id), open(type, id), remove(keys, done), deleteToTrash(), hashReady(), phash(path), toSqlite, fromSqlite, sep } */
+// ── Keep ──
+
+const keyOf = (r) => `${r.type}:${r.id}`;
+const split = (key) => { const at = String(key).indexOf(':'); return { type: key.slice(0, at), id: Number(key.slice(at + 1)) }; };
+
+/**
+ * Asked of the disk at the moment of removing, since the library's word can be old: the file kept is there, nothing
+ * that goes is that same file under another path, and in Exact each has the very bytes of the one kept. Throws otherwise.
+ */
+async function makeSure(kept, going, exact) {
+  if (!kept || !(await deps.exists(kept))) throw new Error('the one to keep is not on disk now. Nothing was removed.');
+  const bytes = exact ? await deps.md5(kept) : null;
+  if (exact && !bytes) throw new Error('the one to keep could not be read. Nothing was removed.');
+  for (const p of going) {
+    if (!(await deps.exists(p))) continue;
+    if ((await deps.sameFile(kept, p)) !== false) throw new Error(`${p} is the file to keep, by another path. Nothing was removed.`);
+    if (exact && (await deps.md5(p)) !== bytes) throw new Error(`${p} is not the same any more. Nothing was removed.`);
+  }
+}
+
+let keeping = false; // with Trash nothing asks, so a second press could act on a page not drawn again yet
+
+/** Keep `key` of the group `keys`: the rest go as Delete does it, once what they carry is the kept one's. */
+async function keepOnly(key, keys) {
+  const { db } = deps;
+  const same = lastTab === 'exact';
+  const others = keys.filter((k) => k !== key).map(split);
+  const keep = split(key);
+  const items = others.filter((o) => o.type !== 'copy');
+  const ids = others.filter((o) => o.type === 'copy').map((o) => o.id);
+  const copy = keep.type === 'copy' ? await db.get('SELECT * FROM mo_file_copies WHERE id = ?', [keep.id]) : null;
+  if (keep.type === 'copy' && !copy) { keeping = false; notify('reload'); return; }
+  // Keeping a copy: the library's item takes its place on disk, and where the item lay is what goes.
+  let host = keep;
+  let file = null;
+  if (copy) {
+    file = await db.get('SELECT * FROM mo_files WHERE id = ?', [copy.file_id]);
+    host = await db.get(`SELECT 'photo' AS type, photo_id AS id FROM mo_photos_files WHERE file_id = ? UNION ALL SELECT 'video', video_id FROM mo_videos_files WHERE file_id = ?`, [copy.file_id, copy.file_id]);
+    if (!file || !host || !items.some((o) => keyOf(o) === keyOf(host))) { keeping = false; notify('reload'); return; }
+    ids.push(copy.id);
+  }
+  const gone = items.filter((o) => keyOf(o) !== keyOf(host));
+  const rows = ids.length ? await db.all(`SELECT c.*, c.basename AS name, fo.path AS folder FROM mo_file_copies c JOIN mo_folders fo ON fo.id = c.folder_id WHERE c.id IN (${ids.map(() => '?').join(',')})`, ids) : [];
+  const was = file && await db.get('SELECT path FROM mo_folders WHERE id = ?', [file.folder_id]);
+  const copies = rows.map((c) => ({ id: c.id, path: copy && c.id === copy.id ? pathOf({ folder: was.path, name: file.basename }) : pathOf(c) }));
+  const n = gone.length + copies.length;
+  const filesOf = async (o) => {
+    const [link, col] = o.type === 'video' ? ['mo_videos_files', 'video_id'] : ['mo_photos_files', 'photo_id'];
+    return (await db.all(`SELECT f.basename AS name, fo.path AS folder FROM ${link} l JOIN mo_files f ON f.id = l.file_id JOIN mo_folders fo ON fo.id = f.folder_id WHERE l.${col} = ? ORDER BY l.is_primary DESC`, [o.id])).map(pathOf);
+  };
+  const kept = copy ? pathOf(rows.find((c) => c.id === copy.id)) : (await filesOf(host))[0];
+  const going = [...(await Promise.all(gone.map(filesOf))).flat(), ...copies.map((c) => c.path)];
+  keeping = deps.deleteToTrash();
+  deps.remove(gone.map(keyOf), {
+    copies,
+    title: `Delete ${n} ${same ? (n === 1 ? 'copy' : 'copies') : n === 1 ? 'photo' : 'photos'}?`,
+    text: gone.length ? 'What they carry (tags, albums, favourite) goes to the one you keep. This cannot be undone.' : 'The files are erased from disk. This cannot be undone.',
+    onFail: () => notify('reload'),
+    before: async () => {
+      await makeSure(kept, going, same);
+      const ops = [...(copy ? moSwapOps(file, copy) : []), ...moMergeOps(host.type, host.id, gone.map((o) => o.id), same)];
+      if (ops.length) await db.transaction(ops);
+      if (copy) await deps.moved(host, file.basename, { basename: copy.basename, folder_id: copy.folder_id, from: file.folder_id });
+      await deps.merged(host);
+    },
+  }, () => { keeping = false; notify('reload'); });
+}
+
+/** The page's commands. d: { db, thumb(img, type, id), open(type, id), menu(event, row, reload), remove(keys, opts, done), moved(item, oldName, place), merged(item), exists(path), forget(copies), roots(), deleteToTrash(), hashReady(), phash(path), toSqlite, fromSqlite, sep } */
 export function moDuplicatesActivate(api, d) {
   deps = d;
   const acts = {
     open: (type, id) => d.open(type, id),
-    keep: (keep, others) => {
-      if (!Array.isArray(others) || !others.length) return;
-      d.remove(others.filter((k) => k !== keep), () => notify('reload'));
+    keep: (key, keys) => {
+      if (keeping || !Array.isArray(keys) || keys.length < 2) return;
+      keeping = true;
+      void keepOnly(key, keys).catch((err) => { keeping = false; api.window.showErrorMessage('Nothing was removed: ' + ((err && err.message) || err)); });
     },
     hash: () => void buildHashes(),
     stop: () => { if (job.running) { job.stop = true; job.stopped = true; } },
@@ -201,132 +349,154 @@ export function moRenderDuplicates(container, api) {
   let disposed = false;
   let seq = 0;
   let tab = lastTab;
+  let current = null; // the key of the one in use
   job.noTool = false; // ffmpeg may have been set up since
-  ui.createPageHeader(root, { title: 'Duplicates', subtitle: 'Copies of the same file, and photos that look alike.' });
-  const tabs = ui.createTabs(root, {
-    id: 'media-organizer.duplicates.tabs',
-    label: 'Kind of duplicate',
-    reorderable: false,
-    items: [
-      { id: 'exact', label: 'Exact', closable: false, tooltip: 'Files that are byte for byte the same' },
-      { id: 'lookalike', label: 'Look-alike', closable: false, tooltip: 'Photos whose pictures are nearly the same' },
-    ],
-    active: tab,
-    onSelect: (id) => { if (id !== tab) show(id); },
+  const header = ui.createPageHeader(root, { title: 'Duplicates' });
+  const actions = moEl('div', 'px-page-header__actions');
+  header.appendChild(actions);
+  const run = moEl('div', 'mo-dupf-run');
+  const far = moEl('span', null, { role: 'status', 'aria-live': 'polite' });
+  run.appendChild(far);
+  const stopBtn = ui.createButton(run, { id: 'media-organizer.duplicates.stop', label: 'Stop', size: 'sm', command: 'media-organizer.duplicates.stop', title: 'Stop reading; what is read so far is kept' });
+  const goBtn = ui.createButton(run, { id: 'media-organizer.duplicates.hash', label: 'Continue', size: 'sm', command: 'media-organizer.duplicates.hash', title: 'Read the rest of the photos to compare them' });
+  actions.appendChild(run);
+  ui.createSegmented(actions, {
+    id: 'media-organizer.duplicates.kind',
+    ariaLabel: 'Kind of duplicate',
+    items: [{ value: 'exact', label: 'Exact', title: 'Files that are byte for byte the same' }, { value: 'lookalike', label: 'Look-alike', title: 'Photos whose pictures are nearly the same' }],
+    value: tab,
+    onChange: (id) => { if (id === tab) return; tab = lastTab = id; if (id === 'lookalike') job.noTool = false; void load(); },
   });
-  tabs.element.classList.add('mo-dupf-tabs');
-  const panel = moEl('div', 'mo-dupf-panel', { role: 'tabpanel', tabindex: '-1' });
+  const panel = moEl('div', 'mo-dupf-panel', { tabindex: '-1' });
   root.appendChild(panel);
-  let progressText = null;
 
-  function show(id) {
-    tab = lastTab = id;
-    if (id === 'lookalike') job.noTool = false;
-    if (tabs.bar) tabs.bar.setActive(id);
-    void load();
+  /** How far the reading is, beside the switch; nothing when there is none. */
+  function syncRun(left = 0) {
+    const on = tab === 'lookalike' && job.running;
+    run.style.display = on || left ? '' : 'none';
+    stopBtn.style.display = on ? '' : 'none';
+    goBtn.style.display = !on && left ? '' : 'none';
+    const n = (v) => v.toLocaleString('en-US');
+    far.textContent = on ? (job.total ? `${n(job.done)} of ${n(job.total)}` : '') : left ? `${n(left)} not read` : '';
+    far.title = on ? 'Photos read, to compare them. Each is read once.' : '';
   }
-
-  function note(text) { panel.appendChild(moEl('p', 'mo-dupf-note', { textContent: text })); }
+  syncRun();
 
   async function load() {
     const mine = ++seq;
     panel.setAttribute('aria-label', tab === 'exact' ? 'Exact' : 'Look-alike');
-    progressText = null;
     try {
-      if (tab === 'lookalike') {
-        if (job.noTool) return paint(mine, () => ui.createEmptyState(panel, { icon: 'copy', headline: 'Look-alikes need ffmpeg', hint: 'Atelier reads each photo with ffmpeg to compare them, and could not find it. Set it up, then open this tab again.' }));
-        if (!job.running && !job.stopped && (await unhashed(deps.db)).length) void buildHashes(); // on demand: only what is not read yet
-        if (job.running) return paint(mine, () => progressRow());
-        const missing = await unhashed(deps.db);
-        const groups = await lookAlikeGroups(deps.db);
-        paint(mine, () => {
-          if (missing.length) {
-            const row = moEl('div', 'mo-dupf-progress');
-            row.appendChild(moEl('span', null, { textContent: `${missing.length} photo${missing.length === 1 ? ' is' : 's are'} not compared yet.` }));
-            ui.createButton(row, { id: 'media-organizer.duplicates.hash', label: 'Continue', icon: 'play', size: 'sm', command: 'media-organizer.duplicates.hash', title: 'Read the rest of the photos to compare them' });
-            panel.appendChild(row);
-          }
-          renderGroups(groups, 'lookalike');
-        });
-      } else {
+      const roots = await deps.roots();
+      if (tab === 'exact') {
         const groups = await exactGroups(deps.db);
-        paint(mine, () => renderGroups(groups, 'exact'));
+        paint(mine, 0, () => renderGroups(groups, roots));
+        return;
       }
+      if (job.noTool) { paint(mine, 0, () => ui.createEmptyState(panel, { icon: 'copy', headline: 'Look-alikes need ffmpeg' })); return; }
+      const left = (await unhashed(deps.db)).length;
+      if (left && !job.running && !job.stopped) void buildHashes(); // on demand: only what is not read yet
+      const groups = await lookAlikeGroups(deps.db); // what is read so far shows while the rest is read
+      paint(mine, left, () => renderGroups(groups, roots));
     } catch (err) {
-      paint(mine, () => note('Could not read the duplicates: ' + ((err && err.message) || err)));
+      paint(mine, 0, () => panel.appendChild(moEl('p', 'mo-dupf-empty', { textContent: 'Could not read the duplicates: ' + ((err && err.message) || err) })));
     }
   }
 
-  function paint(mine, draw) {
+  function paint(mine, left, draw) {
     if (mine !== seq || disposed) return;
-    const had = panel.contains(document.activeElement) && document.activeElement.getAttribute('data-px-id');
+    const had = panel.contains(document.activeElement);
+    const was = [...panel.querySelectorAll('.mo-dupf-group')].findIndex((g) => g.querySelector('.is-current')); // the group in use, for the one that takes its place
+    const at = root.scrollTop;
     panel.replaceChildren();
+    syncRun(left);
     draw();
-    if (had) { const el = panel.querySelector(`[data-px-id="${CSS.escape(had)}"]`); if (el) el.focus(); else panel.focus(); }
+    root.scrollTop = at;
+    const next = panel.querySelectorAll('.mo-dupf-group');
+    if (!panel.querySelector('.is-current') && was >= 0 && next.length) setCurrent(next[Math.min(was, next.length - 1)].querySelector('[data-key]').dataset.key);
+    if (had) (panel.querySelector('.is-current') || panel.querySelector('[data-key]') || panel).focus();
   }
 
-  function progressRow() {
-    const row = moEl('div', 'mo-dupf-progress');
-    progressText = moEl('span', null, { role: 'status', 'aria-live': 'polite' });
-    row.appendChild(progressText);
-    ui.createButton(row, { id: 'media-organizer.duplicates.stop', label: 'Stop', icon: 'circle-stop', size: 'sm', command: 'media-organizer.duplicates.stop', title: 'Stop reading; what is read so far is kept' });
-    panel.appendChild(row);
-    note('Each photo is read once to make a small fingerprint of its picture, kept for next time. GIFs and videos are not compared.');
-    setProgress();
+  const setCurrent = (key) => { current = key; for (const el of panel.querySelectorAll('[data-key]')) el.classList.toggle('is-current', el.dataset.key === key); };
+
+  /** One of a group: chosen by a press or the keys, opened by a double-click or Enter, its menu on a right-click. */
+  function member(className, it, keys, says, copies = []) {
+    const key = keyOf(it);
+    const el = moEl('div', className, { role: 'group', tabindex: '0', 'aria-label': [it.name, says].filter(Boolean).join(', '), title: pathOf(it) });
+    el.dataset.key = key;
+    if (key === current) el.classList.add('is-current');
+    moSurface(el, 'media-organizer.duplicates.item', it.name, key);
+    const open = it.type === 'copy' ? keys.map(split).find((k) => k.type !== 'copy') : it;
+    const show = () => { if (open) void api.commands.executeCommand('media-organizer.duplicates.open', open.type, open.id); };
+    el.addEventListener('pointerdown', () => setCurrent(key));
+    el.addEventListener('focusin', () => setCurrent(key));
+    el.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) show(); });
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      setCurrent(key);
+      const r = el.getBoundingClientRect();
+      // The photo's own file, with a copy of it here: the photo lives on in the copy, and only this file goes.
+      const heir = it.type !== 'copy' && copies.find((c) => c.file_id === it.file_id);
+      const removeOne = heir ? () => void api.commands.executeCommand('media-organizer.duplicates.keep', keyOf(heir), [keyOf(heir), key]) : undefined;
+      deps.menu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left + 8, y: r.top + 8 }, it, pathOf(it), () => notify('reload'), removeOne);
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.target !== el) return;
+      if (e.key === 'Enter') { e.preventDefault(); show(); return; }
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const all = [...panel.querySelectorAll('[data-key]')];
+      all[all.indexOf(el) + step]?.focus();
+    });
+    const toTrash = deps.deleteToTrash();
+    const keep = ui.createButton(null, {
+      id: 'media-organizer.duplicates.keep', label: toTrash ? 'Keep' : 'Keep\u2026', size: 'sm',
+      title: toTrash ? 'Keep this one and move the others to Trash' : 'Keep this one and delete the others',
+      command: 'media-organizer.duplicates.keep', args: [key, keys],
+    });
+    keep.setAttribute('aria-label', `Keep ${it.name}`);
+    return { el, keep };
   }
 
-  function setProgress() {
-    if (progressText) progressText.textContent = job.total ? `Reading photos to compare: ${job.done} of ${job.total}` : 'Getting ready to compare photos\u2026';
-  }
-
-  function renderGroups(groups, tab) {
-    const exact = tab === 'exact';
+  function renderGroups(groups, roots) {
     if (!groups.length) {
-      ui.createEmptyState(panel, exact
-        ? { icon: 'copy', headline: 'No exact copies', hint: 'No two files in the library are byte for byte the same.' }
-        : { icon: 'images', headline: 'No look-alikes', hint: 'No two photos in the library look nearly the same.' });
+      if (!(tab === 'lookalike' && job.running)) ui.createEmptyState(panel, tab === 'exact' ? { icon: 'copy', headline: 'No exact copies' } : { icon: 'images', headline: 'No look-alikes' });
       return;
     }
-    const items = groups.reduce((n, g) => n + g.length, 0);
-    note(exact
-      ? `${groups.length} group${groups.length === 1 ? '' : 's'} of copies, ${items} files. Keep one in each and remove the rest.`
-      : `${groups.length} group${groups.length === 1 ? '' : 's'} of look-alike photos, ${items} photos.`);
-    const toTrash = deps.deleteToTrash();
-    const list = moEl('div', 'mo-dupf-groups', { role: 'list', 'aria-label': exact ? 'Groups of copies' : 'Groups of look-alike photos' });
+    const list = moEl('div', 'mo-dupf-groups', { role: 'list' });
     for (const g of groups.slice(0, MAX_GROUPS)) {
-      const head = exact ? `${g.length} copies, ${moSizeText(g[0].size)} each` : `${g.length} look-alike photos`;
-      const card = moEl('section', 'mo-dupf-group', { role: 'listitem', 'aria-label': `${head}: ${g[0].name}` });
-      card.appendChild(moEl('div', 'mo-dupf-group-head', { textContent: head }));
-      const keys = g.map((it) => `${it.type}:${it.id}`);
-      for (const it of g) {
-        const key = `${it.type}:${it.id}`;
-        const row = moEl('div', 'mo-dupf-row');
-        const img = moEl('img', 'mo-dupf-thumb', { alt: '' });
-        deps.thumb(img, it.type, it.id);
-        const text = moEl('div', 'mo-dupf-text');
-        text.append(moEl('span', 'mo-dupf-name', { textContent: it.name }), moEl('span', 'mo-dupf-meta', { textContent: `${moSizeText(it.size)} · ${it.folder || 'No folder'}`, title: it.folder || '' }));
-        const actions = moEl('div', 'mo-dupf-actions');
-        const slug = `${it.type}-${it.id}`;
-        ui.createIconButton(actions, { id: `media-organizer.duplicates.open.${slug}`, icon: 'external-link', title: `Open ${it.name}`, size: 'sm', command: 'media-organizer.duplicates.open', args: [it.type, it.id] });
-        ui.createButton(actions, {
-          id: `media-organizer.duplicates.keep.${slug}`,
-          label: toTrash ? 'Keep Only This' : 'Keep Only This…',
-          icon: 'check',
-          size: 'sm',
-          title: toTrash ? `Keep ${it.name} and move the others in this group to Trash` : `Keep ${it.name} and delete the others in this group (asks first)`,
-          command: 'media-organizer.duplicates.keep',
-          args: [key, keys],
+      const keys = g.map(keyOf);
+      const group = moEl('section', `mo-dupf-group mo-dupf-group--${tab}`, { role: 'listitem', 'aria-label': `${g.length} ${tab === 'exact' ? 'copies' : 'look-alikes'}` });
+      if (tab === 'exact') {
+        const item = g.find((it) => it.type !== 'copy') || g[0];
+        const img = moEl('img', 'mo-dupf-pic', { alt: '', title: moSizeText(g[0].size) });
+        deps.thumb(img, item.type, item.id);
+        const rows = moEl('div', 'mo-dupf-rows');
+        for (const it of g) {
+          const place = moPlaceText(it.folder, roots);
+          const { el, keep } = member('mo-dupf-row', it, keys, place, g.filter((x) => x.type === 'copy'));
+          el.append(moEl('span', 'mo-dupf-name', { textContent: it.name }), moEl('span', 'mo-dupf-place', { textContent: place }), keep);
+          rows.appendChild(el);
+        }
+        group.append(img, rows);
+      } else {
+        const lines = moFactsThatDiffer(g.map((it) => [it.width && it.height ? `${it.width} \u00d7 ${it.height}` : '', moSizeText(it.size), moPlaceText(it.folder, roots)]));
+        g.forEach((it, i) => {
+          const { el, keep } = member('mo-dupf-tile', it, keys, lines[i]);
+          const img = moEl('img', null, { alt: '' });
+          deps.thumb(img, it.type, it.id);
+          const cap = moEl('div', 'mo-dupf-cap');
+          cap.append(moEl('span', null, { textContent: lines[i] || it.name }), keep);
+          el.append(img, cap);
+          group.appendChild(el);
         });
-        row.append(img, text, actions);
-        card.appendChild(row);
       }
-      list.appendChild(card);
+      list.appendChild(group);
     }
     panel.appendChild(list);
-    if (groups.length > MAX_GROUPS) note(`Showing the first ${MAX_GROUPS} of ${groups.length} groups. Keep one in some of them and the rest show here.`);
   }
 
-  const page = { reload: () => void load(), progress: () => setProgress() };
+  const page = { reload: () => void load(), progress: () => syncRun() };
   pages.add(page);
   void load();
   return {
@@ -334,7 +504,6 @@ export function moRenderDuplicates(container, api) {
       disposed = true;
       pages.delete(page);
       if (!pages.size) job.stop = true;
-      tabs.dispose();
       container.replaceChildren();
     },
   };

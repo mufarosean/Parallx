@@ -64,7 +64,7 @@ import { moDeclare, moEl, moList, moSlug, moSurface, moTree, setSceneUi } from '
 import { moClipLookCube, moClipLookList, moClipLookView, moIsClipLook } from './clip-looks.js'; import { moRenderTagReview, moTagReviewActivate } from './tag-review.js'; import { mapBounded, qMarks, sqlChunks } from './batches.js'; import { readTagRequest } from './tag-tool.js';
 import { moBoxKeys, moReorderKeys, moSliderKeys, moViewKeys } from './keys.js';
 import { carryItems } from './drag-items.js';
-import { moEditGenerate, moEditGenerateActivate } from './edit-generate.js'; import { MO_PLACES_ID, MO_PLACE_TYPE, moOpenInstance, moOpenItem, moOpenPlace, moPlaceName, moPlaceOfInstance, moPlacesActivate, moRowOfPlace } from './atelier-places.js'; import { moGenerateActivate } from './generate-engine.js'; import { moEnhanceVideoActivate, moEnhanceVideoFromLibrary, moEnhanceVideoSweep } from './enhance-video.js'; import { MO_CSS_MORE } from './styles.js'; import { MO_ENGINE_BLUR_FS, MO_ENGINE_COPY_VS, MO_ENGINE_FS, MO_ENGINE_MASSES_FS, MO_PLAN_VS } from './engine-shaders.js'; import { MO_COMMON_PAINTS, moHexRgb, moOklab, moPalette } from './colour.js'; import { moCopyTags, moPasteTags, moTagClip } from './tag-clipboard.js'; import { moFindFolderAlbum, moMergeDuplicateFolderAlbums } from './folder-albums.js'; import { moPlansListActivate, moRenderPlansList } from './plans-list.js'; import { moColourHost, moColourPlanOpened } from './colour-study-host.js'; import { moPlanColours, moPlanColoursActivate, moPlanStages } from './plan-colours.js'; import { moBoardActivate, moRenderBoard } from './board.js'; import { moBoardContext, moBoardMenuItems } from './board-data.js'; import { moCoverSource } from './cover-source.js'; import { moEnhanceActivate, moEnhanceCard, moEnhanceReady, moEnhanceRun, moEnhanceRunMany, moEnhanceStop } from './enhance-engine.js'; import { moUpscaleBatch } from './upscale-batch.js'; import { moPlanVariations, moPlanVariationsActivate } from './plan-variations.js'; import { moPlanMassesPixels, moPlanStudy, moPlanStudyActivate } from './plan-study.js'; import { moPlanShell, moPlanShellActivate } from './plan-shell.js'; import { moPlanCompose, moPlanComposeActivate } from './plan-compose.js'; import { moPlanPhoto, moPlanPhotoActivate } from './plan-photo.js'; import { moDeepCrop, moDeepFromPpm, moDeepWithBoxes, moPpm16Begin, moPpm16Put } from './raw-deep.js'; import { moEditMasks, moEditMasksActivate, moMaskEnsure, moMaskImageLoader, moMaskImagesReady, moMaskOnImages, moMaskPasses, moMasksNormalize } from './edit-masks.js'; import { moPngField } from './edit-select.js'; import { moPlanIsolate, moPlanIsolateActivate, moPlanIsolateNormalize } from './plan-isolate.js'; import { moFolderMenu, moIsExcluded, moLoadExcluded, moPathWithin, moUnexclude } from './folder-rows.js'; import { moArrangeMenu, moItemKind, moKindsOf } from './item-menu.js'; import { moDuplicateCount, moDuplicatesActivate, moOpenDuplicates, moRenderDuplicates } from './duplicates.js';
+import { moEditGenerate, moEditGenerateActivate } from './edit-generate.js'; import { MO_PLACES_ID, MO_PLACE_TYPE, moOpenInstance, moOpenItem, moOpenPlace, moPlaceName, moPlaceOfInstance, moPlacesActivate, moRowOfPlace } from './atelier-places.js'; import { moGenerateActivate } from './generate-engine.js'; import { moEnhanceVideoActivate, moEnhanceVideoFromLibrary, moEnhanceVideoSweep } from './enhance-video.js'; import { MO_CSS_MORE } from './styles.js'; import { MO_ENGINE_BLUR_FS, MO_ENGINE_COPY_VS, MO_ENGINE_FS, MO_ENGINE_MASSES_FS, MO_PLAN_VS } from './engine-shaders.js'; import { MO_COMMON_PAINTS, moHexRgb, moOklab, moPalette } from './colour.js'; import { moCopyTags, moPasteTags, moTagClip } from './tag-clipboard.js'; import { moFindFolderAlbum, moMergeDuplicateFolderAlbums } from './folder-albums.js'; import { moPlansListActivate, moRenderPlansList } from './plans-list.js'; import { moColourHost, moColourPlanOpened } from './colour-study-host.js'; import { moPlanColours, moPlanColoursActivate, moPlanStages } from './plan-colours.js'; import { moBoardActivate, moRenderBoard } from './board.js'; import { moBoardContext, moBoardMenuItems } from './board-data.js'; import { moCoverSource } from './cover-source.js'; import { moEnhanceActivate, moEnhanceCard, moEnhanceReady, moEnhanceRun, moEnhanceRunMany, moEnhanceStop } from './enhance-engine.js'; import { moUpscaleBatch } from './upscale-batch.js'; import { moPlanVariations, moPlanVariationsActivate } from './plan-variations.js'; import { moPlanMassesPixels, moPlanStudy, moPlanStudyActivate } from './plan-study.js'; import { moPlanShell, moPlanShellActivate } from './plan-shell.js'; import { moPlanCompose, moPlanComposeActivate } from './plan-compose.js'; import { moPlanPhoto, moPlanPhotoActivate } from './plan-photo.js'; import { moDeepCrop, moDeepFromPpm, moDeepWithBoxes, moPpm16Begin, moPpm16Put } from './raw-deep.js'; import { moEditMasks, moEditMasksActivate, moMaskEnsure, moMaskImageLoader, moMaskImagesReady, moMaskOnImages, moMaskPasses, moMasksNormalize } from './edit-masks.js'; import { moPngField } from './edit-select.js'; import { moPlanIsolate, moPlanIsolateActivate, moPlanIsolateNormalize } from './plan-isolate.js'; import { moFolderMenu, moIsExcluded, moLoadExcluded, moPathWithin, moUnexclude } from './folder-rows.js'; import { moArrangeMenu, moItemKind, moKindsOf } from './item-menu.js'; import { moDuplicateCount, moDuplicatesActivate, moOpenDuplicates, moRenderDuplicates, moTrashCopyOps } from './duplicates.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: DATABASE WRAPPER
@@ -2748,6 +2748,21 @@ async function processFile(entry) {
   try { return await turn; } finally { if (_moFileTurns.get(key) === turn) _moFileTurns.delete(key); }
 }
 
+/** Whether two paths lead to one file on disk. Null when either cannot be asked. */
+async function moSameFile(a, b) {
+  if (_normErasePath(a) === _normErasePath(b)) return true;
+  const [x, y] = await Promise.all([a, b].map((p) => window.parallxElectron.fs.stat(p).catch(() => null)));
+  return x && y && x.fileId && y.fileId ? x.fileId === y.fileId : null;
+}
+/** Of the files with one fingerprint, one whose item is in the library, before one in Trash. */
+async function moLiveMatch(matches) {
+  for (const m of matches.length > 1 ? matches : []) {
+    if (await db.get(`SELECT 1 AS n FROM mo_photos_files l JOIN mo_photos x ON x.id = l.photo_id AND x.deleted_at IS NULL WHERE l.file_id = ?
+      UNION ALL SELECT 1 FROM mo_videos_files l JOIN mo_videos x ON x.id = l.video_id AND x.deleted_at IS NULL WHERE l.file_id = ?`, [m.fileId, m.fileId])) return m;
+  }
+  return matches[0];
+}
+
 async function processFileNow(entry) {
   // 0. Files mid-secure-erase are off limits. the erase's overwrite passes bump
   // mtime, so scans would otherwise re-hash multi-GB garbage bytes (and fight
@@ -2840,6 +2855,16 @@ async function processFileNow(entry) {
     return { action: 'updated', fileId: existing.id };
   }
 
+  // 1b. A copy the last scan found, unchanged, of a file still there: nothing to read again
+  const copy = await db.get(`SELECT c.id AS id, c.file_id AS file_id, c.size AS size, c.mod_time AS mod_time, f.basename AS basename, fo.path AS folder,
+      EXISTS (SELECT 1 FROM mo_fingerprints p WHERE p.file_id = c.file_id AND p.type = 'md5' AND p.value = c.md5) AS same
+    FROM mo_file_copies c JOIN mo_files f ON f.id = c.file_id JOIN mo_folders fo ON fo.id = f.folder_id WHERE c.folder_id = ? AND c.basename = ?`, [entry.folderId, entry.name]);
+  if (copy) {
+    if (copy.same && Number(copy.size) === Number(entry.size) && moSameModTime(copy.mod_time, entry.mtime)
+      && await window.parallxElectron.fs.exists(copy.folder + (_isWindows ? '\\' : '/') + copy.basename)) return { action: 'duplicate', fileId: copy.file_id };
+    await db.run('DELETE FROM mo_file_copies WHERE id = ?', [copy.id]);
+  }
+
   // 2. New file — compute fingerprints first for dedup/rename check
   const fps = (entry.fps && entry.fps.length) ? entry.fps : await fingerprintFile(entry.path, entry.fileType);
 
@@ -2858,7 +2883,7 @@ async function processFileNow(entry) {
   for (const fp of fps) {
     const matches = await FingerprintQueries.findByValue(fp.type, fp.value);
     if (matches.length > 0) {
-      const match = matches[0];
+      const match = await moLiveMatch(matches);
       const matchedFile = await FileQueries.findById(match.fileId);
       if (!matchedFile) continue; // Orphan fingerprint — skip
       const matchedFolder = await db.get('SELECT path FROM mo_folders WHERE id = ?', [matchedFile.folderId]);
@@ -2879,7 +2904,18 @@ async function processFileNow(entry) {
         if (videoLink) await db.run('UPDATE mo_videos SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [videoLink.video_id]);
         return { action: 'renamed', fileId: matchedFile.id };
       }
-      // Original still exists — treat as duplicate
+      // The same file by another way (its name in other capitals, a folder in two spellings, a junction): not a second one
+      if (await moSameFile(originalPath, entry.path)) return { action: 'skipped', fileId: match.fileId };
+      const md5 = (fps.find((x) => x.type === 'md5') || {}).value;
+      const theirs = (await FingerprintQueries.findByFile(match.fileId)).find((x) => x.type === 'md5');
+      // A video's quick hash reads its size and its two ends: alike there and not in the middle is another video
+      if (md5 && theirs && theirs.value !== md5) continue;
+      // Original still exists — treat as duplicate. Not an item of its own; Duplicates lists where it lies.
+      if (md5 && theirs) {
+        await db.run(`INSERT INTO mo_file_copies (file_id, folder_id, basename, size, mod_time, md5) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(folder_id, basename) DO UPDATE SET file_id = excluded.file_id, size = excluded.size, mod_time = excluded.mod_time, md5 = excluded.md5`,
+        [match.fileId, entry.folderId, entry.name, entry.size, entry.mtime, md5]);
+      }
       return { action: 'duplicate', fileId: match.fileId };
     }
   }
@@ -3243,11 +3279,13 @@ async function processIncrementalDeleteBatch(filePaths) {
   }
   if (byDir.size === 0) return none;
 
+  let copies = 0; // files that were copies and no items: only Duplicates listed them
   const fileEntries = []; // { id, checksum }
   for (const [dirPath, names] of byDir) {
     const folder = await FolderQueries.findByPath(dirPath);
     if (!folder) continue;
     for (const chunk of sqlChunks(names)) {
+      copies += Number((await db.run(`DELETE FROM mo_file_copies WHERE folder_id = ? AND basename IN (${qMarks(chunk)})`, [folder.id, ...chunk]))?.changes) || 0;
       const rows = await db.all(
         `SELECT f.id AS id,
                 (SELECT value FROM mo_fingerprints WHERE file_id = f.id AND type = 'md5' LIMIT 1) AS checksum
@@ -3258,14 +3296,14 @@ async function processIncrementalDeleteBatch(filePaths) {
       for (const r of rows) fileEntries.push({ id: r.id, checksum: r.checksum || null });
     }
   }
-  if (fileEntries.length === 0) return none;
+  if (fileEntries.length === 0) return { ...none, copies };
 
   const res = await _purgeFileRowsSetBased(fileEntries);
   await _refreshFtsForIds(res.purgedPhotoIds, res.purgedVideoIds);
   if (_api) await _sweepOrphanThumbs(_api, fileEntries.map((e) => e.checksum));
   for (const id of res.purgedPhotoIds) _moResolvedThumbs.delete(`photo:${id}`);
   for (const id of res.purgedVideoIds) _moResolvedThumbs.delete(`video:${id}`);
-  return { files: fileEntries.length, purgedPhotoIds: res.purgedPhotoIds, purgedVideoIds: res.purgedVideoIds };
+  return { files: fileEntries.length, copies, purgedPhotoIds: res.purgedPhotoIds, purgedVideoIds: res.purgedVideoIds };
 }
 
 // ── Batched watcher event processor ──
@@ -3466,7 +3504,7 @@ async function drainWatcherQueue() {
     if (deletes.length > 0) {
       try {
         const result = await processIncrementalDeleteBatch(deletes.map((e) => e.path));
-        deleted = result.files;
+        deleted = result.files + (result.copies || 0);
       } catch (err) {
         console.warn('[MediaOrganizer] Watcher: error processing delete batch:', err);
         errors++;
@@ -3499,6 +3537,7 @@ async function drainWatcherQueue() {
         if (result) {
           if (result.action === 'created') { created++; _notifySidebarRefresh(); refreshGrid(); }
           else if (result.action === 'updated') { updated++; refreshGrid(); }
+          else if (result.action === 'duplicate') { _notifySidebarRefresh(); refreshGrid(); }
           // A file moved or renamed on disk keeps its library item; the views showed its old place until something else refreshed them.
           else if (result.action === 'renamed') { updated++; _notifySidebarRefresh(); refreshGrid(); }
           if (result.action === 'created' || result.action === 'renamed' || result.action === 'duplicate' || held) {
@@ -12900,7 +12939,7 @@ function renderGridBrowser(container, api, input) {
   // F7: Lightbox (context menu "View Full Size")
   function handleCardViewFullSize(item) {
     const idx = state.items.indexOf(item);
-    openLightbox(state.items, idx >= 0 ? idx : 0, resolveItemFilePath);
+    openLightbox(state.items, idx >= 0 ? idx : 0, moItemFile);
   }
 
   // Initialize grid
@@ -13747,7 +13786,7 @@ function renderGridBrowser(container, api, input) {
       e.preventDefault();
       const item = state.items[state.focusedIndex];
       if (item) {
-        resolveItemFilePath(item).then(fp => {
+        moItemFile(item).then(fp => {
           if (fp && window.parallxElectron?.shell?.showItemInFolder) {
             window.parallxElectron.shell.showItemInFolder(fp);
           }
@@ -13809,42 +13848,7 @@ function renderGridBrowser(container, api, input) {
   });
   // Focus root on initial load, unless the keys are already on the page (its title, after a move to this place)
   requestAnimationFrame(() => { if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }); });
-  async function resolveItemFilePath(item) {
-    try {
-      const type = item.type;
-      const primary = type === 'photo'
-        ? await db.get(`SELECT f.basename, fo.path AS folder_path FROM mo_photos_files pf JOIN mo_files f ON f.id = pf.file_id JOIN mo_folders fo ON fo.id = f.folder_id WHERE pf.photo_id = ? AND pf.is_primary = 1`, [item.id])
-        : await db.get(`SELECT f.basename, fo.path AS folder_path FROM mo_videos_files vf JOIN mo_files f ON f.id = vf.file_id JOIN mo_folders fo ON fo.id = f.folder_id WHERE vf.video_id = ? AND vf.is_primary = 1`, [item.id]);
-      if (primary) {
-        const sep = primary.folder_path.includes('\\') ? '\\' : '/';
-        return primary.folder_path.replace(/[\\/]+$/, '') + sep + primary.basename;
-      }
-    } catch { /* ignore */ }
-    return null;
-  }
 
-  // Attach a media item to the chat input as a file attachment: the same
-  // command and payload as Add To Chat everywhere else.
-  async function attachItemToChat(item) {
-    const type = item && item.type;
-    if (type !== 'photo' && type !== 'video') return false;
-    const Q = type === 'photo' ? PhotoQueries : VideoQueries;
-    try {
-      const files = await Q.loadFiles(item.id);
-      const primary = (files || []).find(f => f.isPrimary) || (files || [])[0] || null;
-      if (!primary) return false;
-      const fullPath = await moResolveFilePath(primary);
-      if (!fullPath) return false;
-      // Top-level { name, fullPath } is the shape the command reads (the
-      // explorer and flashcards send the same). The earlier nested
-      // { file: {...} } payload attached nothing.
-      await api.commands.executeCommand('chat.addFileAttachment', { name: primary.basename, fullPath });
-      return true;
-    } catch (err) {
-      console.warn('[mo] attachItemToChat failed', err);
-      return false;
-    }
-  }
 
   // Select every photo visually similar to `item` (across the whole library,
   // not just this page) so the cluster can be tagged / rated / deleted in one
@@ -13919,67 +13923,21 @@ function renderGridBrowser(container, api, input) {
       } });
       return out;
     }
-    // One item or the selection: what applies to its kinds (photo, GIF, video), in the order every media menu shares (item-menu.js).
     const keys = isMulti ? [...state.selectedIds] : [`${item.type}:${item.id}`];
-    const picked = isMulti ? moItemsFromKeys(keys).map((k) => state.items.find((x) => x.type === k.type && x.id === k.id) || k) : [item];
-    const n = keys.length;
-    const photoIds = picked.filter((it) => moItemKind(it) === 'photo').map((it) => it.id);
-    const videos = picked.filter((it) => it.type === 'video');
-    const keyState = isMulti ? state : { selectedIds: new Set(keys) };
-    const refresh = () => { if (selectionBar) selectionBar.update(); loadPage(); };
-    const entries = [
-      !isMulti && { group: 'open', label: 'View Full Size', handler: () => handleCardViewFullSize(item) },
-      !isMulti && { group: 'open', label: 'Edit Details', handler: () => handleCardOpen(item) },
-      !isMulti && { group: 'edit', kinds: ['photo'], label: 'Edit Image', handler: () => void moOpenImageEditor(api, item.id) },
-      _moEditClipboard && { group: 'edit', kinds: ['photo'], label: 'Paste Edit', handler: () => void moEditPasteTo(api, photoIds) },
-      !isMulti && _artToolsEnabled && { group: 'edit', kinds: ['photo'], label: 'Plan Painting', handler: () => void moPlanCreate(_api, item.id) }, !isMulti && _artToolsEnabled && { group: 'edit', kinds: ['photo'], label: 'Open in Colour Study', handler: () => void _api.commands.executeCommand('media-organizer.colour.fromPhoto', item.id) },
-      // Upscale (Section 38B): still photos only.
-      { group: 'edit', kinds: ['photo'], label: 'Upscale…', handler: () => void moUpscaleItems(picked.filter((it) => moItemKind(it) === 'photo'), api, () => loadPage()) },
-      !isMulti && { group: 'edit', kinds: ['video', 'gif'], label: item.type === 'video' ? 'Enhance Video…' : 'Enhance GIF…', handler: () => void moEnhanceMotion(api, item, () => loadPage()) },
-      photoIds.length > 1 && { group: 'edit', kinds: ['photo'], label: 'Remove Marks From Selected', handler: () => void moBulkFromSelection(api, photoIds) },
-      { group: 'edit', kinds: ['gif'], label: isMulti ? 'Optimize GIFs…' : 'Optimize GIF…', handler: async () => {
-        const gifs = [];
-        for (const it of picked) { const fp = it.type === 'photo' ? await resolveItemFilePath(it) : null; if (fp && /\.gif$/i.test(fp)) gifs.push({ path: fp, item: it }); }
-        if (gifs.length === 0) { api.window.showInformationMessage('No .gif files in selection.'); return; }
-        showOptimizeGifDialog(gifs, api, refresh);
-      } },
-      { group: 'edit', kinds: ['video'], label: isMulti ? `Add ${videos.length} Video${videos.length === 1 ? '' : 's'} to Clip Project` : 'Add to Clip Project', submenu: moClipProjectMenu(api, async () => {
-        const out = [];
-        for (const it of videos) { const fp = await resolveItemFilePath(it); if (fp) out.push(fp); }
-        return out;
-      }) },
-      !isMulti && { group: 'organise', kinds: ['photo'], label: 'Select Similar Photos', handler: () => selectSimilarPhotos(item) },
-      !isMulti && { group: 'organise', label: 'Copy Tags', icon: 'copy', key: 'Ctrl+Shift+C', handler: () => void moTagsCommand(api, 'copy', keys) },
-      moTagClip() && { group: 'organise', label: isMulti ? `Paste Tags On ${n} Items` : 'Paste Tags', icon: 'clipboard-paste', key: 'Ctrl+Shift+V', handler: () => void moTagsCommand(api, 'paste', keys) },
-      // No grid refresh after tagging: the dialog dispatches mo:tags-bulk-changed.
-      { group: 'organise', label: 'Tag…', handler: () => showBulkTagDialog(keyState, api, () => { if (isMulti && selectionBar) selectionBar.update(); }) },
-      { group: 'organise', label: picked.every((it) => moIsFavorite(it)) ? 'Remove From Favorites' : 'Add to Favorites', icon: 'star', key: 'F', handler: () => void toggleFavoriteTargets(isMulti ? undefined : keys) },
-      { group: 'organise', label: 'Color Label', submenu: [['Clear', null], ['Red', 'red'], ['Yellow', 'yellow'], ['Green', 'green'], ['Blue', 'blue'], ['Purple', 'purple']].map(([text, color]) => ({ label: text, handler: () => colorLabelItemsByKey(color) })) },
-      { group: 'organise', label: 'Add to Album…', handler: () => showAddToAlbumDialog(keyState, api, refresh) },
-      { group: 'ai', kinds: ['photo'], label: 'Tag With AI', handler: () => void moTagWithAIFromUI(picked, api) },
-      { group: 'ai', kinds: ['photo'], label: 'Retag With AI', handler: () => void moTagWithAIFromUI(picked, api, 'retag') },
-      isMulti && { group: 'send', label: 'Compare', disabled: n < 2 || n > 4, title: n < 2 || n > 4 ? 'Select 2 to 4 items to compare' : 'Compare the selected items side by side', handler: () => { if (selectionBar) selectionBar.compare(); } },
-      isMulti && { group: 'send', label: 'Export…', handler: () => void exportSelectedItems(state, api) },
-      { group: 'send', rare: true, label: 'Add to Chat', handler: async () => {
-        // Capped at 20, so a right-click on "select all" cannot flood the chat composer.
-        const MAX = 20;
-        const its = isMulti ? state.items.filter((it) => state.selectedIds.has(`${it.type}:${it.id}`)) : [item];
-        let ok = 0;
-        for (const it of its.slice(0, MAX)) { if (await attachItemToChat(it)) ok++; } // in order, as the composer lists them
-        if (!isMulti && !ok) { api.window.showInformationMessage('Could not attach this item to chat (no primary file).'); return; }
-        if (api.statusBar) api.statusBar.setMessage(isMulti ? `Attached ${ok} to chat${its.length > MAX ? ` (${its.length - MAX} skipped, cap is ${MAX})` : ''}` : 'Attached to chat', 2500);
-      } },
-      !isMulti && { group: 'file', label: 'Show in Folder', handler: async () => {
-        const fp = await resolveItemFilePath(item);
-        if (fp && window.parallxElectron?.shell?.showItemInFolder) window.parallxElectron.shell.showItemInFolder(fp);
-      } },
-      !isMulti && { group: 'file', rare: true, label: 'Copy File Path', handler: async () => {
-        const fp = await resolveItemFilePath(item);
-        if (fp) { try { await navigator.clipboard.writeText(fp); } catch { /* no clipboard */ } }
-      } },
-      { group: 'delete', label: moDeleteLabel(), danger: true, handler: () => showBulkDeleteDialog(keyState, api, refresh) },
-    ];
-    return moArrangeMenu(entries, moKindsOf(picked));
+    return moItemMenu(api, {
+      item, isMulti, keys,
+      picked: isMulti ? moItemsFromKeys(keys).map((k) => state.items.find((x) => x.type === k.type && x.id === k.id) || k) : [item],
+      keyState: isMulti ? state : { selectedIds: new Set(keys) },
+      refresh: () => { if (selectionBar) selectionBar.update(); loadPage(); },
+      reload: () => loadPage(),
+      tagged: () => { if (isMulti && selectionBar) selectionBar.update(); },
+      view: () => handleCardViewFullSize(item),
+      details: () => handleCardOpen(item),
+      similar: () => selectSimilarPhotos(item),
+      favorite: () => void toggleFavoriteTargets(isMulti ? undefined : keys),
+      colour: colorLabelItemsByKey,
+      compare: () => { if (selectionBar) selectionBar.compare(); },
+    });
   }
 
   gridArea.addEventListener('contextmenu', (e) => {
@@ -15551,7 +15509,7 @@ async function moFindSimilarPhotos(photoId, limit = MO_SIMILAR_LIMIT) {
   let hashedCount = 0;
   if (seed != null) {
     const rows = await db.all(`
-      SELECT p.id AS id, imf.phash AS phash
+      SELECT p.id AS id, CAST(imf.phash AS TEXT) AS phash
         FROM mo_photos p
         JOIN mo_photos_files pf ON pf.photo_id = p.id AND pf.is_primary = 1
         JOIN mo_image_files imf ON imf.file_id = pf.file_id
@@ -17867,18 +17825,29 @@ function showAddToAlbumDialog(state, api, onComplete) {
 
 // Bulk delete confirmation dialog
 function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
+  // opts.copies: files that are no items (mo_file_copies rows, { id, path }) to go with them. opts.before: what to do once
+  // it is said to go ahead, before anything goes. opts.title, opts.text: the question, where the usual one is not true.
+  const copies = opts.copies || [];
+  const before = opts.before || (async () => {});
   // Delete set to Trash: move them there at once; Restore brings them back.
   if (moDeleteToTrash() && !opts.permanent) {
     const items = moItemsFromKeys(state.selectedIds);
-    void moMoveToTrash(api, items).then((n) => {
+    // A copy goes there as an item of its own, so Restore brings it back like any other.
+    void before().then(async () => {
+      for (const c of copies) await db.transaction(moTrashCopyOps(c.id));
+      return copies.length + await moMoveToTrash(api, items);
+    }).then((n) => {
+      if (copies.length && !items.length) { _notifySidebarRefresh(); document.dispatchEvent(new CustomEvent('mo:refresh-grid')); }
       state.selectedIds.clear();
       state.selecting = false;
       api.window.showInformationMessage(`Moved ${n} item${n === 1 ? '' : 's'} to Trash. Restore brings them back; after ${MO_TRASH_DAYS} days they are deleted.`);
       onComplete();
-    }).catch((err) => api.window.showErrorMessage('Could not move to Trash: ' + (err && err.message || err)));
+    }).catch((err) => { api.window.showErrorMessage('Could not move to Trash: ' + (err && err.message || err)); if (opts.before) onComplete(); });
     return;
   }
   const overlay = moEl('div', 'mo-bulk-dialog-overlay');
+  const back = document.activeElement; // the keys go back where they were
+  const close = () => { overlay.remove(); if (back && back.isConnected) back.focus(); };
   const dialog = moEl('div', 'mo-bulk-dialog');
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
@@ -17886,9 +17855,9 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
   overlay.appendChild(dialog);
 
   const count = state.selectedIds.size;
-  dialog.appendChild(moEl('h3', null, { textContent: `Delete ${count} item${count !== 1 ? 's' : ''}?` }));
+  dialog.appendChild(moEl('h3', null, { textContent: opts.title || `Delete ${count} item${count !== 1 ? 's' : ''}?` }));
   dialog.appendChild(moEl('p', 'mo-bulk-dialog-warn', {
-    textContent: 'This permanently removes the selected items and all of their metadata (tags, favorites, custom fields, album links).',
+    textContent: opts.text || 'This permanently removes the selected items and all of their metadata (tags, favorites, custom fields, album links).',
   }));
 
   // Permanent + irreversible — also delete the source files from disk by
@@ -17899,11 +17868,11 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
   fileCheckbox.checked = true;
   optsRow.appendChild(fileCheckbox);
   optsRow.appendChild(moEl('span', null, { textContent: ' Also erase the source files from disk (not moved to the Recycle Bin)' }));
-  dialog.appendChild(optsRow);
+  if (count) dialog.appendChild(optsRow); // copies are only files: there is nothing else to remove
 
   const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
   const cancelBtn = moEl('button', null, { sceneId: 'media-organizer.bulkDelete.cancel', textContent: 'Cancel' });
-  cancelBtn.addEventListener('click', () => overlay.remove());
+  cancelBtn.addEventListener('click', () => close());
   const confirmBtn = moEl('button', 'mo-sel-delete primary', { sceneId: 'media-organizer.bulkDelete.confirm', textContent: 'Delete' });
   confirmBtn.addEventListener('click', async () => {
     confirmBtn.disabled = true;
@@ -17926,7 +17895,8 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
         confirmBtn.textContent = 'Delete';
         return;
       }
-      const result = await moPurgeMedia(api, items, { deleteFiles: !!fileCheckbox.checked });
+      await before();
+      const result = await moPurgeMedia(api, items, { deleteFiles: !!fileCheckbox.checked, copies });
       state.selectedIds.clear();
       state.selecting = false;
       // Erasing: result.purged is 0 (DB cleanup is deferred until disk
@@ -17934,7 +17904,7 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
       // _scheduleEraseCommit already showed its own info toast — don't
       // double up; just close the dialog and refresh.
       if (result.filesErased > 0 || result.filesFailed > 0) {
-        overlay.remove();
+        close();
         onComplete();
         return;
       }
@@ -17943,20 +17913,21 @@ function showBulkDeleteDialog(state, api, onComplete, opts = {}) {
         fileMsg = result.filesGone ? `, ${result.filesGone} file${result.filesGone === 1 ? '' : 's'} already gone` : '';
       }
       api.window.showInformationMessage(`${result.purged} item${result.purged === 1 ? '' : 's'} deleted${fileMsg}.`);
-      overlay.remove();
+      close();
       onComplete();
     } catch (err) {
       confirmBtn.disabled = false;
       cancelBtn.disabled = false;
       confirmBtn.textContent = 'Delete';
       api.window.showErrorMessage('Delete failed: ' + err.message);
+      if (opts.onFail) opts.onFail();
     }
   });
   footer.append(cancelBtn, confirmBtn);
   dialog.appendChild(footer);
 
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
-  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') overlay.remove(); });
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   document.body.appendChild(overlay);
   overlay.setAttribute('tabindex', '-1');
   overlay.focus();
@@ -27602,6 +27573,7 @@ async function moComputePHash(filePath) {
   if (MO_COPY_RE.test(filePath)) { const copy = await moHeicDisplayCopy(filePath); if (!copy) return null; filePath = copy; }
   const tmpDir = await getThumbDir();
   if (!tmpDir) return null;
+  await window.parallxElectron.fs.mkdir(tmpDir); // a library of small pictures has made no thumbnails, so no folder for them
   const sep = _isWindows ? '\\' : '/';
   const tmp = tmpDir + sep + '.phash_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.gray';
   const ff = shellInvoke(_toolPaths.ffmpeg);
@@ -27616,17 +27588,11 @@ async function moComputePHash(filePath) {
   try {
     const r = await window.parallxElectron.terminal.exec(cmd, { timeout: 30000 });
     if (r.exitCode !== 0) return null;
-    const fr = await window.parallxElectron.fs.readFile(tmp);
+    // As latin1, one character a byte: read as text (utf-8) every pixel over 127 came back as the same three bytes.
+    const fr = await window.parallxElectron.fs.readFile(tmp, 'latin1');
     if (fr.error) return null;
-    // readFile returns base64 by default — decode
-    let bytes;
-    if (fr.encoding === 'base64' || !fr.encoding) {
-      const bin = atob(fr.content);
-      bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    } else {
-      bytes = new TextEncoder().encode(fr.content);
-    }
+    const raw = fr.encoding === 'base64' ? atob(fr.content) : fr.content;
+    const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
     if (bytes.length < 72) return null; // 9×8 = 72 bytes
     let hash = 0n;
     let bit = 0;
@@ -27647,12 +27613,11 @@ async function moComputePHash(filePath) {
   }
 }
 
-// SQLite stores INTEGER as signed 64-bit. Convert BigInt ↔ signed.
+// SQLite stores INTEGER as signed 64-bit; a JavaScript number holds 53 of them.
+// So a hash goes in as digits (the column makes them an integer, exactly) and
+// is read with CAST(phash AS TEXT).
 function moBigIntToSqlite(b) {
-  // Wrap to signed 64-bit
-  const SIGN = 1n << 63n;
-  if (b & SIGN) return Number(b - (1n << 64n));
-  return Number(b);
+  return String(BigInt.asIntN(64, b));
 }
 function moSqliteToBigInt(n) {
   let b = BigInt(n);
@@ -27722,7 +27687,7 @@ const MO_PHASH_SIMILAR_THRESHOLD = 10;
 // unreadable file / not an image).
 async function moGetOrComputePhotoPhash(photoId) {
   const row = await db.get(`
-    SELECT pf.file_id AS file_id, imf.phash AS phash, fo.path AS folder_path, f.basename AS basename
+    SELECT pf.file_id AS file_id, CAST(imf.phash AS TEXT) AS phash, fo.path AS folder_path, f.basename AS basename
       FROM mo_photos_files pf
       JOIN mo_files f ON f.id = pf.file_id
       JOIN mo_folders fo ON fo.id = f.folder_id
@@ -27748,7 +27713,7 @@ async function moComputeSimilarPhotoIds(photoId, threshold) {
   const seed = await moGetOrComputePhotoPhash(photoId);
   if (seed == null) return null;
   const rows = await db.all(`
-    SELECT p.id AS photo_id, imf.phash AS phash
+    SELECT p.id AS photo_id, CAST(imf.phash AS TEXT) AS phash
       FROM mo_photos p
       JOIN mo_photos_files pf ON pf.photo_id = p.id AND pf.is_primary = 1
       JOIN mo_image_files imf ON imf.file_id = pf.file_id
@@ -27761,7 +27726,152 @@ async function moComputeSimilarPhotoIds(photoId, threshold) {
   return ids;
 }
 
-// ── Duplicate Finder: duplicates.js (one page, Exact and Look-alike tabs) ──
+/** The path of an item's file, or null. */
+async function moItemFile(item) {
+  try {
+    const type = item.type;
+    const primary = type === 'photo'
+      ? await db.get(`SELECT f.basename, fo.path AS folder_path FROM mo_photos_files pf JOIN mo_files f ON f.id = pf.file_id JOIN mo_folders fo ON fo.id = f.folder_id WHERE pf.photo_id = ? AND pf.is_primary = 1`, [item.id])
+      : await db.get(`SELECT f.basename, fo.path AS folder_path FROM mo_videos_files vf JOIN mo_files f ON f.id = vf.file_id JOIN mo_folders fo ON fo.id = f.folder_id WHERE vf.video_id = ? AND vf.is_primary = 1`, [item.id]);
+    if (primary) {
+      const sep = primary.folder_path.includes('\\') ? '\\' : '/';
+      return primary.folder_path.replace(/[\\/]+$/, '') + sep + primary.basename;
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+/** Attach a media item to the chat input as a file: the same command and payload as Add to Chat everywhere else. */
+async function moAttachToChat(api, item) {
+  const type = item && item.type;
+  if (type !== 'photo' && type !== 'video') return false;
+  const Q = type === 'photo' ? PhotoQueries : VideoQueries;
+  try {
+    const files = await Q.loadFiles(item.id);
+    const primary = (files || []).find(f => f.isPrimary) || (files || [])[0] || null;
+    if (!primary) return false;
+    const fullPath = await moResolveFilePath(primary);
+    if (!fullPath) return false;
+    // Top-level { name, fullPath } is the shape the command reads (the
+    // explorer and flashcards send the same). The earlier nested
+    // { file: {...} } payload attached nothing.
+    await api.commands.executeCommand('chat.addFileAttachment', { name: primary.basename, fullPath });
+    return true;
+  } catch (err) {
+    console.warn('[mo] add to chat failed', err);
+    return false;
+  }
+}
+
+/**
+ * The library's right-click menu for one item or a selection; Duplicates shows the same one.
+ * o: { item, isMulti, keys, picked, keyState, refresh, reload, tagged, view, details, favorite }, and similar, colour
+ * and compare where the view has them; remove, where Delete is the view's own.
+ */
+function moItemMenu(api, o) {
+  const { item, isMulti, keys, picked, keyState, refresh } = o;
+  // One item or the selection: what applies to its kinds (photo, GIF, video), in the order every media menu shares (item-menu.js).
+  const n = keys.length;
+  const photoIds = picked.filter((it) => moItemKind(it) === 'photo').map((it) => it.id);
+  const videos = picked.filter((it) => it.type === 'video');
+  const entries = [
+    !isMulti && { group: 'open', label: 'View Full Size', handler: () => o.view() },
+    !isMulti && { group: 'open', label: 'Edit Details', handler: () => o.details() },
+    !isMulti && { group: 'edit', kinds: ['photo'], label: 'Edit Image', handler: () => void moOpenImageEditor(api, item.id) },
+    _moEditClipboard && { group: 'edit', kinds: ['photo'], label: 'Paste Edit', handler: () => void moEditPasteTo(api, photoIds) },
+    !isMulti && _artToolsEnabled && { group: 'edit', kinds: ['photo'], label: 'Plan Painting', handler: () => void moPlanCreate(_api, item.id) }, !isMulti && _artToolsEnabled && { group: 'edit', kinds: ['photo'], label: 'Open in Colour Study', handler: () => void _api.commands.executeCommand('media-organizer.colour.fromPhoto', item.id) },
+    // Upscale (Section 38B): still photos only.
+    { group: 'edit', kinds: ['photo'], label: 'Upscale…', handler: () => void moUpscaleItems(picked.filter((it) => moItemKind(it) === 'photo'), api, () => o.reload()) },
+    !isMulti && { group: 'edit', kinds: ['video', 'gif'], label: item.type === 'video' ? 'Enhance Video…' : 'Enhance GIF…', handler: () => void moEnhanceMotion(api, item, () => o.reload()) },
+    photoIds.length > 1 && { group: 'edit', kinds: ['photo'], label: 'Remove Marks From Selected', handler: () => void moBulkFromSelection(api, photoIds) },
+    { group: 'edit', kinds: ['gif'], label: isMulti ? 'Optimize GIFs…' : 'Optimize GIF…', handler: async () => {
+      const gifs = [];
+      for (const it of picked) { const fp = it.type === 'photo' ? await moItemFile(it) : null; if (fp && /\.gif$/i.test(fp)) gifs.push({ path: fp, item: it }); }
+      if (gifs.length === 0) { api.window.showInformationMessage('No .gif files in selection.'); return; }
+      showOptimizeGifDialog(gifs, api, refresh);
+    } },
+    { group: 'edit', kinds: ['video'], label: isMulti ? `Add ${videos.length} Video${videos.length === 1 ? '' : 's'} to Clip Project` : 'Add to Clip Project', submenu: moClipProjectMenu(api, async () => {
+      const out = [];
+      for (const it of videos) { const fp = await moItemFile(it); if (fp) out.push(fp); }
+      return out;
+    }) },
+    !isMulti && o.similar && { group: 'organise', kinds: ['photo'], label: 'Select Similar Photos', handler: o.similar },
+    !isMulti && { group: 'organise', label: 'Copy Tags', icon: 'copy', key: 'Ctrl+Shift+C', handler: () => void moTagsCommand(api, 'copy', keys) },
+    moTagClip() && { group: 'organise', label: isMulti ? `Paste Tags On ${n} Items` : 'Paste Tags', icon: 'clipboard-paste', key: 'Ctrl+Shift+V', handler: () => void moTagsCommand(api, 'paste', keys) },
+    // No grid refresh after tagging: the dialog dispatches mo:tags-bulk-changed.
+    { group: 'organise', label: 'Tag…', handler: () => showBulkTagDialog(keyState, api, o.tagged) },
+    { group: 'organise', label: picked.every((it) => moIsFavorite(it)) ? 'Remove From Favorites' : 'Add to Favorites', icon: 'star', key: 'F', handler: o.favorite },
+    o.colour && { group: 'organise', label: 'Color Label', submenu: [['Clear', null], ['Red', 'red'], ['Yellow', 'yellow'], ['Green', 'green'], ['Blue', 'blue'], ['Purple', 'purple']].map(([text, color]) => ({ label: text, handler: () => o.colour(color) })) },
+    { group: 'organise', label: 'Add to Album…', handler: () => showAddToAlbumDialog(keyState, api, refresh) },
+    { group: 'ai', kinds: ['photo'], label: 'Tag With AI', handler: () => void moTagWithAIFromUI(picked, api) },
+    { group: 'ai', kinds: ['photo'], label: 'Retag With AI', handler: () => void moTagWithAIFromUI(picked, api, 'retag') },
+    isMulti && { group: 'send', label: 'Compare', disabled: n < 2 || n > 4, title: n < 2 || n > 4 ? 'Select 2 to 4 items to compare' : 'Compare the selected items side by side', handler: o.compare },
+    isMulti && { group: 'send', label: 'Export…', handler: () => void exportSelectedItems(keyState, api) },
+    { group: 'send', rare: true, label: 'Add to Chat', handler: async () => {
+      // Capped at 20, so a right-click on "select all" cannot flood the chat composer.
+      const MAX = 20;
+      const its = picked;
+      let ok = 0;
+      for (const it of its.slice(0, MAX)) { if (await moAttachToChat(api, it)) ok++; } // in order, as the composer lists them
+      if (!isMulti && !ok) { api.window.showInformationMessage('Could not attach this item to chat (no primary file).'); return; }
+      if (api.statusBar) api.statusBar.setMessage(isMulti ? `Attached ${ok} to chat${its.length > MAX ? ` (${its.length - MAX} skipped, cap is ${MAX})` : ''}` : 'Attached to chat', 2500);
+    } },
+    !isMulti && { group: 'file', label: 'Show in Folder', handler: async () => {
+      const fp = await moItemFile(item);
+      if (fp && window.parallxElectron?.shell?.showItemInFolder) window.parallxElectron.shell.showItemInFolder(fp);
+    } },
+    !isMulti && { group: 'file', rare: true, label: 'Copy File Path', handler: async () => {
+      const fp = await moItemFile(item);
+      if (fp) { try { await navigator.clipboard.writeText(fp); } catch { /* no clipboard */ } }
+    } },
+    { group: 'delete', label: moDeleteLabel(), danger: true, handler: o.remove || (() => showBulkDeleteDialog(keyState, api, refresh)) },
+  ];
+  return moArrangeMenu(entries, moKindsOf(picked));
+}
+
+// ── Duplicate Finder: duplicates.js (one page, Exact and Look-alike) ──
+
+/** What the Duplicate Finder needs of the library to remove what is not kept, and to show an item's menu. */
+function moDuplicatesDeps(api) {
+  return {
+    remove: (keys, opts, done) => showBulkDeleteDialog({ selectedIds: new Set(keys) }, api, done, opts),
+    exists: (p) => window.parallxElectron.fs.exists(p),
+    sameFile: moSameFile,
+    md5: (p) => computeMD5(p),
+    forget: moForgetCopies,
+    roots: async () => (await db.all('SELECT path FROM mo_scan_roots')).map((r) => r.path),
+    // The item's file is another one now, with the same bytes: its name where the title was the old one, its folder's album, no remembered path.
+    moved: async (it, oldName, place) => {
+      await db.run(`UPDATE ${it.type === 'video' ? 'mo_videos' : 'mo_photos'} SET title = ? WHERE id = ? AND title = ?`, [place.basename, it.id, oldName]);
+      const [link, col] = it.type === 'video' ? ['mo_albums_videos', 'video_id'] : ['mo_albums_photos', 'photo_id'];
+      await db.run(`DELETE FROM ${link} WHERE ${col} = ? AND album_id IN (SELECT id FROM mo_albums WHERE folder_id = ?)`, [it.id, place.from]);
+      await associateWithFolderAlbum(place.folder_id, it.type, it.id);
+      _moResolvedThumbs.delete(`${it.type}:${it.id}`);
+    },
+    merged: async (it) => { await _refreshFtsForIds(it.type === 'photo' ? [it.id] : [], it.type === 'video' ? [it.id] : []); _notifySidebarRefresh(); },
+    // removeOne: what Delete does with one of an Exact group whose photo has a copy left to live in (undefined: the library's own Delete).
+    menu: (at, row, filePath, reload, removeOne) => {
+      if (row.type === 'copy') { // only a file: where it is, and to delete it
+        showContextMenu(at.x, at.y, [
+          { label: 'Show in Folder', handler: () => window.parallxElectron.shell?.showItemInFolder?.(filePath) },
+          { label: 'Copy File Path', handler: () => { navigator.clipboard.writeText(filePath).catch(() => {}); } },
+          { separator: true },
+          { label: moDeleteLabel(), danger: true, handler: () => showBulkDeleteDialog({ selectedIds: new Set() }, api, reload, { copies: [{ id: row.id, path: filePath }], title: 'Delete 1 copy?', text: 'The file is erased from disk. This cannot be undone.' }) },
+        ]);
+        return;
+      }
+      const item = { type: row.type, id: row.id, title: row.name, rating: row.rating, isGif: /\.gif$/i.test(row.name) };
+      const keys = [`${item.type}:${item.id}`];
+      showContextMenu(at.x, at.y, moItemMenu(api, {
+        item, isMulti: false, keys, picked: [item], keyState: { selectedIds: new Set(keys) }, refresh: reload, reload, tagged: () => {},
+        view: () => openLightbox([item], 0, moItemFile),
+        details: () => void moOpenItem(api, item.type, item.id, 'duplicates'),
+        favorite: () => void moSetFavorite(keys, !moIsFavorite(item)).then(reload),
+        remove: removeOne,
+      }));
+    },
+  };
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 41: TRASH
@@ -28278,7 +28388,7 @@ async function _idsFullyBacked(joinTable, entityCol, candidateIds, goneFileIds) 
 // path can call it after disk has caught up, and the synchronous (recycle
 // bin) path can call it immediately after the unlinks land.
 async function _commitMediaPurge(api, photoIds, videoIds, fileRows) {
-  const candidateFileIds = [...new Set(fileRows.map((fr) => fr.fileId))];
+  const candidateFileIds = [...new Set(fileRows.map((fr) => fr.fileId))].filter((id) => id != null); // a copy has none
 
   // 2 + 3. Hard-delete the domain rows, then any candidate file row nothing
   // references anymore — ONE transaction. The domain deletes cascade the
@@ -28336,8 +28446,13 @@ async function _idsWithFiles(kind, fileIds) {
   return ids;
 }
 
+/** Copies that are gone leave the list. */
+async function moForgetCopies(copies) {
+  for (const chunk of sqlChunks(copies.map((c) => c.id))) await db.run(`DELETE FROM mo_file_copies WHERE id IN (${qMarks(chunk)})`, chunk);
+}
 async function moPurgeMedia(api, items, opts = {}) {
-  if (!items || items.length === 0) return { purged: 0, filesFailed: 0, filesErased: 0, filesGone: 0 };
+  const copies = opts.copies || []; // files that are copies and no items: { id, path } of mo_file_copies
+  if ((!items || items.length === 0) && !copies.length) return { purged: 0, filesFailed: 0, filesErased: 0, filesGone: 0 };
   const deleteFiles = opts.deleteFiles !== false;
   const sep = _isWindows ? '\\' : '/';
 
@@ -28378,6 +28493,8 @@ async function moPurgeMedia(api, items, opts = {}) {
     }
   }
 
+  if (deleteFiles) for (const c of copies) fileRows.push({ fileId: null, sourcePath: c.path, checksum: null });
+
   // Build unique source-path list once; we need it for both flows below.
   const seen = new Set();
   const uniquePaths = [];
@@ -28407,8 +28524,9 @@ async function moPurgeMedia(api, items, opts = {}) {
       videoIds = videoIds.filter((id) => !keepVideos.has(id));
       fileRows = fileRows.filter((fr) => !refused.has(fr.sourcePath));
       api.window.showErrorMessage(`${filesFailed} file(s) could not be erased. Their items stay in your library.`);
-      if (!photoIds.length && !videoIds.length) return { purged: 0, filesFailed, filesErased: 0, filesGone };
+      if (!photoIds.length && !videoIds.length && !r.queued) return { purged: 0, filesFailed, filesErased: 0, filesGone };
     }
+    await moForgetCopies(copies.filter((c) => !r.failed.includes(c.path)));
     if (r.queued) {
       // The items leave every view now: a delete that leaves the photo on
       // screen reads as a delete that did not happen.
@@ -37390,7 +37508,7 @@ export async function activate(api, context) {
     api.commands.registerCommand('media-organizer.buildPHashes', () => moRunPHashIndexer(api))
   );
   _commandDisposables.push(
-    api.commands.registerCommand('media-organizer.findDuplicates', () => moOpenDuplicates(api)), ...moDuplicatesActivate(api, { db, sep: _isWindows ? '\\' : '/', thumb: (img, type, id) => void resolveThumbnail(type, id, api).then((r) => { const p = r && (r.path || r.sourcePath); if (p) setThumbImgSrc(img, p, {}); }).catch(() => {}), open: (type, id) => moOpenItem(api, type, id, 'duplicates'), remove: (keys, done) => showBulkDeleteDialog({ selectedIds: new Set(keys) }, api, done), deleteToTrash: moDeleteToTrash, hashReady: async () => { await detectAllTools(); return !!_toolPaths.ffmpeg; }, phash: moComputePHash, toSqlite: moBigIntToSqlite, fromSqlite: moSqliteToBigInt })
+    api.commands.registerCommand('media-organizer.findDuplicates', () => moOpenDuplicates(api)), ...moDuplicatesActivate(api, { ...moDuplicatesDeps(api), db, sep: _isWindows ? '\\' : '/', thumb: (img, type, id) => void resolveThumbnail(type, id, api).then((r) => { const p = r && (r.path || r.sourcePath); if (p) setThumbImgSrc(img, p, {}); }).catch(() => {}), open: (type, id) => moOpenItem(api, type, id, 'duplicates'), deleteToTrash: moDeleteToTrash, hashReady: async () => { await detectAllTools(); return !!_toolPaths.ffmpeg; }, phash: moComputePHash, toSqlite: moBigIntToSqlite, fromSqlite: moSqliteToBigInt })
   );
   _commandDisposables.push(
     api.commands.registerCommand('media-organizer.saveSmartAlbum', async () => {

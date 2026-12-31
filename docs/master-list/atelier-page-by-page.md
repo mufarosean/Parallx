@@ -114,7 +114,27 @@ Mock-up: https://claude.ai/artifact/NkH8WysJpEPrMLq9PmxWLv
 - Not drawn, and left as they were but for their sentences: a GIF's frames, the
   queue with clips in it, a clip project's list.
 
-## Duplicates (drawn 2026-12-31, "Draw Duplicates"; his word owed)
+## Duplicates (built 2026-12-31: "Draw Duplicates", "Build with Tags Moved")
+
+- **Keep** hands on what the removed ones carry before they go: tags, albums (not a
+  folder's own), favourite, and a colour label or notes where the kept one has none;
+  painting plans and practice of the removed photo follow it too.
+- **Exact finds every copy.** The scan writes down the copies it used to pass over
+  (`mo_file_copies`, migration 033); the library still shows the picture once. Keeping
+  a copy moves the library's photo to that file. An unchanged copy is not read again.
+- **Look-alike groups the right photos.** The fingerprint's pixels were read as text, so
+  every bright one was the same, and the number was rounded. Each photo is read once
+  more, the first time Look-alike opens. The same fingerprint serves Select Similar
+  Photos and the similar photos beside a photo. It also failed in a library with no
+  thumbnail folder.
+- **Checks:** `tests/probes/atelier-duplicates-probe.mjs` (new, on files the app scans),
+  `moDuplicates.test.ts` (ten added).
+- **Before anything goes, the disk is asked:** the file kept is there, no other is that
+  same file by another path, and in Exact each has its very bytes. One removed to Trash
+  comes back with Restore, a copy too.
+- Not added: marking a group as not duplicates. He was asked and has not said.
+
+The drawing:
 
 Mock-up: https://claude.ai/artifact/TM4aRcd5e2Ph1iiPk34479
 
@@ -132,12 +152,6 @@ Mock-up: https://claude.ai/artifact/TM4aRcd5e2Ph1iiPk34479
   (`DuplicateAsset.svelte`, `duplicates-utility.md`): large photos side by side, the
   photo itself is what is picked, only facts that differ. Apple's, Google's and
   digiKam's help could not be opened from here.
-- **Found, to mend with the build:** the scan skips a file that is an exact copy of
-  one it has (`processFile`, "treat as duplicate"), so copies hardly ever reach
-  Exact; it would have to remember them. Look-alike put a lion with two pagodas.
-- **His to say:** whether the kept photo takes the tags, albums and favourite of the
-  removed ones (today they are lost; Immich moves them), and whether a group can be
-  marked as not the same, so it does not come back.
 
 ## Buttons that say a phrase (his rule, 2026-12-31)
 

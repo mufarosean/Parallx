@@ -1611,8 +1611,12 @@ ipcMain.handle('fs:stat', async (_event, filePath) => {
       isReadonly = true;
     }
 
+    // Which file on disk this is, whatever path led to it: two spellings, a junction and a hard link have one.
+    const own = await fs.stat(filePath, { bigint: true });
+
     return {
       type,
+      fileId: `${own.dev}:${own.ino}`,
       size: stat.size,
       mtime: stat.mtimeMs,
       ctime: stat.ctimeMs, birthtime: stat.birthtimeMs, // birthtime: when it was created (added)
