@@ -47,12 +47,6 @@ function stCalBreakWords(b) {
   return `From ${(b && b.calendar) || 'your calendar'}`;
 }
 
-/** After a day's break name: ", from Kestrel Leave" when the break on `date` is the calendar's, else ''. */
-function stCalBreakOnWords(plan, date) {
-  const b = stDayBreakOn(plan && plan.breaks, date);
-  return b && b.source === 'calendar' ? `, from ${b.calendar || 'your calendar'}` : '';
-}
-
 /**
  * The entries Study puts in the calendar: one a study day of `plans` (a day
  * of a plan, not off, with tasks), keyed by its date, all day, titled

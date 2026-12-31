@@ -36,16 +36,16 @@ describe('dates and days in words', () => {
   });
 });
 
-describe('the exam line', () => {
-  it('says the date, the week, the phase, the days to go and the hours this week', () => {
-    expect(T.stHomeExamLine(plan(), '2027-01-07', { planned: 13, done: 0.5 })).toEqual({
-      date: '1 February 2027', week: { n: 1, of: 5 }, phase: 'Reading', daysToGo: 25, done: '0.5', planned: '13', before: false, over: false,
-    });
+describe('the line under the subject', () => {
+  it('says the days to go, the week and the phase; Plan only the days to go', () => {
+    expect(T.stHomeHeadLine(plan(), '2027-01-07')).toBe('25 days to go · Week 1 of 5 · Reading');
+    expect(T.stHomeHeadLine(plan(), '2027-01-07', true)).toBe('25 days to go');
+    expect(T.stHomeHeadLine(plan(), '2027-01-31', true)).toBe('1 day to go');
   });
 
   it('knows a plan that has not started and one whose exam has come', () => {
-    expect(T.stHomeExamLine(plan(), '2027-01-02', null)).toMatchObject({ before: true, over: false, done: '0', planned: '0', phase: '' });
-    expect(T.stHomeExamLine(plan(), '2027-02-01', null)).toMatchObject({ before: false, over: true, daysToGo: 0 });
+    expect(T.stHomeHeadLine(plan(), '2027-01-02')).toBe('30 days to go · Starts on 6 January');
+    expect(T.stHomeHeadLine(plan(), '2027-02-01')).toBe('The exam day has come');
   });
 });
 
@@ -115,9 +115,11 @@ describe('so far', () => {
     const rows = T.stHomeSoFar({ papers: 5, papersDone: 1, hours: 75, hoursDone: 0.5, tasks: 20, tasksDone: 2 }, [{ name: 'Problems', good: 14, tried: 22 }, { name: 'Cards', good: 0, tried: 0 }]);
     expect(rows).toEqual([
       { label: 'Papers', figure: '1 of 5', part: 0.2 },
-      { label: 'Hours', figure: '0.5 of 75', part: 0.5 / 75 },
+      { label: 'Hours', figure: '0.5 of 75 h', part: 0.5 / 75 },
       { label: 'Problems right', figure: '14 of 22', part: 14 / 22 },
     ]);
+    // The hours of this week, when the plan has them.
+    expect(T.stHomeSoFar({ papers: 5, papersDone: 1, hours: 75, hoursDone: 0.5 }, [], { done: 0.33, planned: 18 }).map((x: any) => [x.label, x.figure])).toEqual([['Papers', '1 of 5'], ['Hours', '0.5 of 75 h'], ['Hours This Week', '0.3 of 18 h']]);
     expect(T.stHomeSoFar(null)).toEqual([]);
   });
 });

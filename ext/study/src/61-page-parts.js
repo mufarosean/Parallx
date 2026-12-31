@@ -75,39 +75,20 @@ function stViewNav(host, p, view, planId, subjectId = 0) {
 }
 
 /**
- * The one header of Home and Plan, drawn again in `head`: the subject, the
- * plan and its exam, the week of how many and its phase, the days to go,
- * the hours done this week of planned, and the views. `o`: { view, plan,
- * subject, hoursWeek, today, secondary, more, title }; with no plan, only the
- * views under `title` (Study's name when none is given).
+ * The one header of Home, Plan and Papers, drawn again in `head`: the
+ * subject with the views and ⋯ on its line, and one quiet line under it
+ * (stHomeHeadLine). `o`: { view, plan, subject, today, more, title }; with
+ * no plan, only the views under `title` (Study's name when none is given).
  */
 function stStudyHead(head, p, o) {
   stHeadRedraw(head, () => {
-    // The title block holds the title and the line under it, never cut; the figures, the views and the actions (Replan…, ⋯)
-    // are one group beside it that goes under it as a whole in a narrow pane.
-    const header = (opts) => {
-      const h = p.ui.createPageHeader(head, { ...opts, front: true });
-      const side = p.block(head, 'st-home__side');
-      return { side, actions: h.querySelector('.px-page-header__actions') };
-    };
-    if (!o.plan) {
-      const { side, actions } = header({ title: o.title || 'Study', more: o.more || [] });
-      stViewNav(side, p, o.view, 0, o.subject ? o.subject.id : 0);
-      if (actions) side.appendChild(actions);
-      return;
-    }
-    const line = stHomeExamLine(o.plan, o.today, o.hoursWeek);
-    const { side, actions } = header({ title: o.subject.name, subtitle: `Exam on ${line.date}`, secondary: o.secondary || [], more: o.more || [] });
-    const stats = p.block(side, 'st-home__stats');
-    const stat = (figure, label) => { const s = p.block(stats, 'st-home__stat'); p.block(s, 'st-home__statn', { text: figure }); p.block(s, 'st-home__statw', { text: label }); };
-    if (line.over) stat('Exam day', 'has come');
-    else {
-      if (line.before) stat(`${line.week.of} ${line.week.of === 1 ? 'week' : 'weeks'}`, `from ${stHomeDate(o.plan.start)}`);
-      else stat(`Week ${line.week.n} of ${line.week.of}`, line.phase || 'no phase');
-      stat(String(line.daysToGo), line.daysToGo === 1 ? 'day to go' : 'days to go');
-    }
-    stat(stHomeWeekHours(o.hoursWeek), 'this week');
-    stViewNav(side, p, o.view, o.plan.id, o.subject ? o.subject.id : 0);
+    const h = p.ui.createPageHeader(head, {
+      title: o.plan ? o.subject.name : o.title || 'Study', front: true, more: o.more || [],
+      ...(o.plan ? { subtitle: stHomeHeadLine(o.plan, o.today, o.view === 'plan') } : {}),
+    });
+    const side = p.block(head, 'st-home__side');
+    stViewNav(side, p, o.view, o.plan ? o.plan.id : 0, o.subject ? o.subject.id : 0);
+    const actions = h.querySelector('.px-page-header__actions');
     if (actions) side.appendChild(actions);
   });
 }

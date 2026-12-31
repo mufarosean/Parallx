@@ -1377,10 +1377,11 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   '0.2': 'ground: the plan as New Plan wrote it: today is a study day whose Tasks are one reading of Mack (1994), and tomorrow holds Tasks',
   A1: 'the Study icon of the activity bar pressed: Home is in front, in a tab, with today\'s task on it',
   A2: 'the app Home\'s Study card still leads to Study\'s Home with today\'s task (kept: the old Home had it)',
-  B1: 'the exam line names the exam (the subject) as a heading and says the exam date in words',
+  // The header drawn again 2026-12-31 ("TYhis looks busy"): the title, one quiet line under it; the exam's date is on Plan's last week.
+  B1: 'the header names the exam (the subject) as a heading, with one line under it: the days to go, the week and the phase; no date',
   B2: 'the exam line says "Week N of M" (N the plan\'s week from its start, M its weeks to the exam) and today\'s phase',
   B3: 'the exam line says the days to go ("25 days to go")',
-  B4: 'the exam line says the hours this week, "0 of Y h … this week", Y the week\'s planned hours',
+  B4: 'So Far says the hours this week, "0 of Y h", Y the week\'s planned hours',
   C1: 'a line of the weeks to the exam: something named for the weeks, a part for each week (or saying N of M), and only today\'s phase named on Home (in the exam line)',
   C2: 'the week is a strip of seven days, Monday to Sunday, each a control named with its weekday and date; today\'s is marked; a study day says its hours, a day without hours that it is off; today and tomorrow name their paper',
   D1: 'today\'s paper is named as a heading (Mack (1994)) and has the doors Guide, Source, Notes and Problems',
@@ -1470,8 +1471,9 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   await check(c, 'B1', async () => {
     const t = await homeText(S); const heads = await hm(S, 'headings');
     const named = heads.some((h) => fold(h).includes(fold(SUBJECT)) || fold(h) === fold('Exam 7'));
+    const line = /\b\d+ days? to go · Week \d+ of \d+ · \S/.exec(t);
     const dated = dateWordsRe(exam).exec(t);
-    return [named && !!dated, { headings: heads.slice(0, 8), examDate: exam, said: dated ? dated[0] : 'not in words on Home' }];
+    return [named && !!line && !dated, { headings: heads.slice(0, 8), line: line ? line[0] : 'none', date: dated ? dated[0] : 'none' }];
   });
   await check(c, 'B2', async () => {
     const t = await homeText(S);

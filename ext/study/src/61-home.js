@@ -373,7 +373,7 @@ async function renderHome(host, route, ctx) {
       { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
       ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'calendar', onSelect: () => { wantPlan = o.id; shown = today; keys.clear(); rows.reset(); schedule(); } })),
     ];
-    stStudyHead(head, p, { view: 'home', plan: data.plan, subject: data.subject, hoursWeek: data.hoursWeek, today, more });
+    stStudyHead(head, p, { view: 'home', plan: data.plan, subject: data.subject, today, more });
   };
 
   const drawWeeks = (w) => {
@@ -443,7 +443,7 @@ async function renderHome(host, route, ctx) {
     if (!week.some((d) => d.date === shown)) shown = today;
     const tasks = data.tasksByDate.get(shown) || [];
     const eff = stDayEffective(plan, shown);
-    part('head', [data.subject.name, plan.name, plan.exam, plan.start, today, data.hoursWeek, data.others.map((o) => [o.id, o.name])], drawHead);
+    part('head', [data.subject.name, plan.name, plan.exam, plan.start, plan.phases, today, data.others.map((o) => [o.id, o.name])], drawHead);
     const w = stHomeWeeks(plan, today);
     part('weeks', w, () => drawWeeks(w));
     const days = stHomeStrip(plan, today, data.tasksByDate, paperName);
@@ -462,7 +462,7 @@ async function renderHome(host, route, ctx) {
     const noneWords = stHomeNoneWords(eff, tasks, plan);
     part('none', noneWords, () => { none.textContent = noneWords; none.hidden = !noneWords; });
     carryHost.hidden = !isToday || !data.carried.length;
-    const far = stHomeSoFar(data.soFar, stHomeTools(data.papers));
+    const far = stHomeSoFar(data.soFar, stHomeTools(data.papers), data.hoursWeek);
     part('sofar', far, () => drawSoFar(far));
   };
 

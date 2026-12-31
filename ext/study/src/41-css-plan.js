@@ -20,18 +20,12 @@ const ST_CSS_PLAN = `
   .st-views__item:focus-visible { outline: var(--px-focus-width) solid CanvasText; outline-offset: calc(-1 * var(--px-focus-width)); }
 }
 
-/* ── His own: a task he placed, said in words and by the pin, not by colour alone. ── */
-
-/* ── Plan: its settings, its phases named once over their weeks, a week's papers. ── */
-.st-plan__phases { display: grid; gap: var(--px-space-4); }
-.st-plan__phase { display: grid; gap: var(--px-space-1); min-width: 0; }
-.st-plan__phaseh { font-weight: 600; }
-.st-plan__weekpapers { flex: 1; min-width: 0; color: var(--px-text-muted); overflow-wrap: anywhere; }
-.st-plan__weekpapers:empty { visibility: hidden; }
+/* ── Plan's settings. ── */
 .st-plan__setrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-3); }
 .st-plan__spare { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-3); font-size: var(--px-text-sm); color: var(--px-text-secondary); }
 
 /* ── New Plan's form and Add Break's preview (the kit's dialog, wide): dates side by side, time off as ranges, the papers in their order. ── */
+.st-ask__hours { padding: var(--px-space-1); } /* room for the ring of the focus: the dialog's body cuts what leaves it */
 .st-ask__form { display: grid; gap: var(--px-space-3); }
 .st-ask__dates { display: flex; flex-wrap: wrap; gap: var(--px-space-3); }
 .st-ask__dates > .st-ask__field { flex: 1 1 14rem; min-width: 0; }

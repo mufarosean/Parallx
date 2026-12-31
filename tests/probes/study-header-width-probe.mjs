@@ -42,8 +42,8 @@ function measure() {
   const tr = title.getBoundingClientRect();
   const r4 = (r) => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
   // The parts a person reads or presses: the title, the line under it, each control, each figure.
-  const parts = [title, head.querySelector('.px-page-header__subtitle'), ...zone.querySelectorAll('button, [role="button"], [role="tab"], a[href], .st-home__stat')]
-    .filter(shown).filter((e, i, all) => !all.some((o, j) => j !== i && o !== e && o.contains(e) && o.matches('.st-home__stat')));
+  const parts = [title, head.querySelector('.px-page-header__subtitle'), ...zone.querySelectorAll('button, [role="button"], [role="tab"], a[href]')]
+    .filter(shown);
   const named = (e) => (e.getAttribute('aria-label') || e.textContent || e.className).trim().replace(/\s+/g, ' ').slice(0, 40);
   const overlaps = [];
   for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {

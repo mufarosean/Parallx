@@ -3502,12 +3502,16 @@ Looked at in the real app, sample exam. The same fact shown two or three times, 
   - Found by the real-app run: a task that goes from one list to the other is in both for a moment, and its buttons had the same id in both, so its new row stopped halfway. Each list has ids of its own.
   - One test changed with the drawing: it said the hours of the week are "whole hours and minutes, never a fraction"; Home says tenths ("3.8 of 18 h"). Told to him 31 December; his to turn back.
   - Checked, hidden: Home 50 checks, Plan 49, Papers 52, starting a session 38, doors 28, XP, the keys and touch of the rows, the keyboard audit (all 0).
-- **Plan**, drawn 31 December ("Draw Study Plan"), his word owed: https://claude.ai/artifact/LTWR6tWrjYVkgszSwsxYfe
+- **Plan**, drawn 31 December ("Draw Study Plan") and built the same day with the header below ("Build Plan & header"): https://claude.ai/artifact/LTWR6tWrjYVkgszSwsxYfe
   - A week is one row: its dates, the phases in it, its hours. Phase headings go; they hid any phase that starts and ends inside a week (Problems, Coverage quizzes, Practice exams in the sample).
   - Gone: "h to spare" and "over" (of the plan and of each week), a week's list of papers (its days name them), the two Replan… buttons, "The whole plan", an empty "Time off", the words beside the day.
   - In the plan's menu: Replan…, Add Break…, Plan Settings…, New Plan…. In the day's menu (a right-click on a day too): Change Hours…, Choose Paper…, Day Off.
   - A break is a row at its dates, with its own menu. Undo of a replan is a notice, and Undo Last Replan in the plan's menu while there is one to undo.
   - **The header of Home, Plan and Papers**, drawn again the same day (his words, of the old one: "TYhis looks busy, and aligndment is not clean either"): the title with the switch and ⋯ on its line, and one quiet line under it. Home: "25 days to go · Week 1 of 5 · Read the guides". Plan: "25 days to go", its rows say the rest. The exam's date is on Plan's last week; the hours of the week are a row of So Far on Home and in the week's row on Plan.
   - It rests on his rules and on Home as he approved it; no other product was read for it.
+  - The hours to spare are still said where he asks for them: in Plan Settings…, in New Plan's preview, and by the chat. New Plan's preview lists its weeks as Plan does now, so a week over its hours is no longer named there, only the whole plan.
+  - A right-click on a day opens its menu without changing the day shown. A day off from the calendar has Move Its Tasks… in its menu and no Remove (it is removed in the calendar).
+  - Checked, hidden: Plan 86 checks, Home 50, Papers 52, the calendar as time off 37, starting a session 38, the plan from the chat, quizzes in a plan, the header at several widths, keys and touch, the keyboard audit on Plan (all 0). The chat run found its New Plan tool still reading the old list of weeks; fixed, with a unit test.
+  - Dropped with the words beside the day: "Hours set by you", "put there by you". The strip still marks a day he set.
 - **Papers**, not drawn: the header's figures again, the state said twice, the row of attach and tie buttons (to a right-click), Attached (it repeats the doors; the recipe becomes one), the page count (to an Edit form).
 - Left alone: a question, the Study bar, the form that starts a session. The results page was not seen: `study-app-probe` stops at a photograph before it (page.screenshot, 30 s), alone too, in the cloud container; the cause is not found.

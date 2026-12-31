@@ -35,7 +35,7 @@ async function stPapersSubjectNow(subjects, today) {
 
 /**
  * Everything Papers draws, read now: { state: 'noSubject' } or { state:
- * 'papers', subject, others, plan, papers, tasks, files, hoursWeek }.
+ * 'papers', subject, others, plan, papers, tasks, files }.
  */
 async function stPapersLoad(subjectId, today) {
   await stTiesLoad();
@@ -51,7 +51,6 @@ async function stPapersLoad(subjectId, today) {
     papers: await stRecPapers(s.id),
     tasks: plan ? await stRecTasksBetween(plan.id) : [],
     files: await stRecFilesOfSubject(s.id),
-    hoursWeek: plan ? await stRecHoursThisWeek(plan.id, today) : 0,
   };
 }
 
@@ -727,8 +726,8 @@ async function renderPapers(host, route, ctx) {
       { label: 'New Subject…', icon: 'plus', onSelect: () => run('study.newSubject') },
       ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'files', onSelect: () => run('study.openPapers', { subjectId: o.id }) })),
     ];
-    part('head', [data.subject.name, data.plan ? [data.plan.id, data.plan.name, data.plan.exam, data.plan.start] : null, today, data.hoursWeek, data.others.map((o) => [o.id, o.name])],
-      () => stStudyHead(head, p, { view: 'papers', plan: data.plan, subject: data.subject, hoursWeek: data.hoursWeek, today, title: data.subject.name, more }));
+    part('head', [data.subject.name, data.plan ? [data.plan.id, data.plan.name, data.plan.exam, data.plan.start, data.plan.phases] : null, today, data.others.map((o) => [o.id, o.name])],
+      () => stStudyHead(head, p, { view: 'papers', plan: data.plan, subject: data.subject, today, title: data.subject.name, more }));
     const listKey = [today, data.subject.id, live().map((x) => [x.id, x.name, x.section, stPaperLine(stPaperStanding(x.id, data.tasks), stPaperNext(x.id, data.tasks, today), today)])];
     part('list', listKey, drawList);
     markOpen();
