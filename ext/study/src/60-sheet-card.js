@@ -366,13 +366,14 @@ function stSheetCard(host, { q, session, item, exam = false, over = false, alone
     note.setAttribute('aria-expanded', 'false');
     note.classList.toggle('st-mark--on', !!sheet.note);
     drawNote(note);
-    const items = [
+    const items = () => [
+      ...((mounted && mounted.actions ? mounted.actions() : []).map((a) => ({ label: a.label, icon: a.icon, onSelect: () => a.run() }))),
       ...(exam ? [] : [{ label: 'Ask in Chat', icon: 'messages-square', onSelect: () => void card.ask() }]),
       ...(onHide ? [{ label: 'Hide Problem…', icon: 'thumbs-down', onSelect: onHide }] : []),
     ];
-    if (items.length) {
+    {
       const more = ui.createIconButton(acts, { id: 'study.problem.more', icon: 'ellipsis', title: 'More Actions', size: 'sm', command: 'study.problemActions', args: [session.id] });
-      card.menu = () => { const r = more.getBoundingClientRect(); ui.showContextMenu({ x: r.left, y: r.bottom }, items); };
+      card.menu = () => { const r = more.getBoundingClientRect(); ui.showContextMenu({ x: r.left, y: r.bottom }, items()); };
       more.setAttribute('aria-haspopup', 'menu');
     }
   }

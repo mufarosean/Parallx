@@ -3594,3 +3594,4 @@ Looked at in the real app, sample exam. The same fact shown two or three times, 
 - *Kept before closing:* what is typed on a problem's sheet is saved as he pauses and when the app closes.
 - *Only his computer can show:* his own workbooks, notes and record; his model reading a syllabus, marking answers and writing problems.
 - *Cost:* the session stands at 17 M new input tokens, 3.1 M written; the suite ran more than once because the piece was folded in five parts.
+- *The removed checks, gone through again* (31 December). Two guarded something that should still be: Dark Sheet had been lost from a problem's More Actions (back, as an action the sheet tool offers its owner, `api.sheets`), and the exam's function list on a problem had no check (it held). Both are checked in `study-quiz-probe` now.

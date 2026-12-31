@@ -2419,6 +2419,8 @@ export namespace sheets {
     load(workbook: string): Promise<void>;
     /** Show or hide the worked solution; what the person wrote stays either way. */
     showSolution(shown: boolean): Promise<void>;
+    /** What the tool that shows sheets offers for this one now (its look), for a menu of yours; none when it has nothing. */
+    actions?(): readonly { readonly label: string; readonly icon: string; run(): void }[];
   }
   /** One sheet of a workbook file, with what the file says about it. */
   export interface SheetOfFile {

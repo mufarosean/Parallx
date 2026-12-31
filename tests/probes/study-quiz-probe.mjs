@@ -87,6 +87,11 @@ try {
   await b.shot('01-problem');
   check('A3 the solution is hidden until asked for', (await evaluate(() => document.querySelector('.st-root [data-px-id="study.problem.solution"]')?.getAttribute('aria-pressed'))) === 'false');
   check('A4 Next waits for a rating', (await at(id('study.session.next')))?.off === true);
+  // The exam's function list holds on a problem: a function it does not have answers #NAME?, one it has computes (from Worksheets' own probe, whose practice problems are here now).
+  await typeInSheet('=NUMBERVALUE("12")'); await b.wait(500);
+  const functions = await cells();
+  await typeInSheet('=SUM(1,2)'); await b.wait(500);
+  check('A4a on a problem the exam\'s list of functions is applied, and SUM computes', /"v":"#NAME\?"/.test(functions) && /"v":3[,}]/.test(await cells()), functions.slice(0, 300));
   await typeInSheet('41k');
   check('A5 what he types is in the sheet, and k did not skip the problem', /41k/.test(await cells()) && (await title()) === 'Reserve of one year', (await cells()).slice(0, 200));
   await press(id('study.problem.solution'), 900);
@@ -94,6 +99,11 @@ try {
   await press(id('study.problem.solution'), 600);
   await b.wait(500);
   check('A7 his work is kept as he goes', /41k/.test(row('SELECT work FROM st_sheet_work WHERE question_id = ?', ids.a)?.work || ''));
+  // Dark Sheet in the problem's More Actions turns the sheet and nothing round it.
+  const look = () => evaluate(() => { const n = [...document.querySelectorAll('.st-problem__sheet .ws-pane__sheet')].filter((x) => x.getClientRects().length).pop(); const bars = [...document.querySelectorAll('.st-sess-tb, .st-problem__head')].filter((x) => x.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return [e.className, r.x, r.y, r.width, r.height, c.color, c.backgroundColor].join(); }).join('|'); return { dark: !!n.querySelector('.univer-dark') || n.classList.contains('univer-dark') || !!n.closest('.univer-dark'), bars }; });
+  const flip = async (label) => { await press(id('study.problem.more'), 500); const p = await evaluate((l) => { const n = [...document.querySelectorAll('[role="menuitem"]')].filter((x) => x.getClientRects().length && x.innerText.trim() === l).pop(); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, label); if (!p) { await b.page.keyboard.press('Escape'); return false; } await b.page.mouse.click(p.x, p.y); await b.wait(900); return true; };
+  const before = await look(); const went = await flip('Dark Sheet'); const dark = await look(); const back = await flip('Light Sheet'); const after = await look();
+  check('A7a Dark Sheet in More Actions turns the sheet dark and Light Sheet back, the bars round it unchanged', went && back && !before.dark && dark.dark && !after.dark && dark.bars === before.bars && after.bars === before.bars, { went, back, before, dark, after });
   await press('.st-problem__rate [data-value="medium"]', 900);
   check('A8 rated Medium: answered', row('SELECT status, chosen FROM st_session_items WHERE session_id = ? AND question_id = ?', one, ids.a)?.chosen === 'medium');
   await press(id('study.session.next'), 1200);

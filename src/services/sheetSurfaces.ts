@@ -43,6 +43,9 @@ export interface ISheetMountOptions {
   onGone?(workbook: string): void;
 }
 
+/** Something the tool that shows sheets can do to the one on screen, for its owner's menu. */
+export interface ISheetAction { readonly label: string; readonly icon: string; run(): void }
+
 /** One sheet on screen. */
 export interface IMountedSheet extends IDisposable {
   /** Resolves once the sheet has painted. */
@@ -54,6 +57,8 @@ export interface IMountedSheet extends IDisposable {
   load(workbook: string): Promise<void>;
   /** Show or hide the worked solution; what the person wrote stays either way. */
   showSolution(shown: boolean): Promise<void>;
+  /** What the tool offers for this sheet now (its look), asked for as a menu opens; none when it has nothing. */
+  actions?(): readonly ISheetAction[];
 }
 
 /** One sheet of a workbook file, with what the file says about it. */
@@ -151,6 +156,7 @@ export async function mountSheet(container: HTMLElement, options: ISheetMountOpt
     read: () => (over ? '' : sheet.read()),
     load: async (workbook) => { if (!over) await sheet.load(workbook); },
     showSolution: async (shown) => { if (!over) await sheet.showSolution(shown); },
+    actions: () => (over ? [] : sheet.actions?.() ?? []),
     dispose: end,
   };
 }

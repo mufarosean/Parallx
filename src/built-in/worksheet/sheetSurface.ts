@@ -12,6 +12,7 @@ import { practiceWaits } from './panes/sheetFilePane.js';
 import { firstSheet, pristineOf, solutionColumns, withSolution } from './sheetSolution.js';
 import { readSheetsOfFile } from './workbookFile.js';
 import { appIsDark, appearanceListeners, decimalsListeners, getDisplayDecimals, getSheetAppearance, loadUniverModule, parseWorkbook, resolveSheetDark, state, type SheetAppearance } from './state.js';
+import { flipSheetTheme } from './widgets.js';
 import { createBlock } from '../../ui/kit.js';
 
 /** A mounted sheet, with the engine under it once it is up, for Worksheets' own panes. */
@@ -114,6 +115,8 @@ export function mountSheet(container: HTMLElement, options: ISheetMountOptions):
       const inPlace = place.solutionRow < 0 && runs.length > 0 && runs.every((r) => h.setColumnsHidden(r.start, r.last - r.start + 1, !show));
       if (!inPlace) await draw(JSON.stringify(live));
     },
+    // The look of the sheet alone, dark or light; the same choice every sheet follows.
+    actions: () => { const dark = resolveSheetDark(); return [{ label: dark ? 'Light Sheet' : 'Dark Sheet', icon: dark ? 'sun' : 'moon', run: () => void flipSheetTheme() }]; },
     dispose: () => {
       if (disposed) return;
       kept = read();
