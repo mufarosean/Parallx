@@ -63,11 +63,13 @@ async function renderQuizResults(host, session, ctx) {
   if (points && points.marked) stBlock(left, 'div', 'st-res__under', `${points.got} of ${points.of} points`);
   const acts = stBlock(top, 'div', 'st-res__acts');
   const missed = items.filter((i) => i.status === 'wrong').map((i) => i.questionId);
+  const next = await stTaskAfter(session);
+  if (ctx.disposed()) return;
   // Of the questions answered in words: a card is made from an answer, and a problem has a sheet.
-  await stSendMissedButton(acts, session, items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet'), { marking: pending.length > 0, disposed: ctx.disposed });
-  _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: 'primary', disabled: !missed.length,
-    title: missed.length ? `A new quiz of the ${missed.length} you missed.` : 'Nothing missed.',
-    command: 'study.quizMissed', args: [session.id] });
+  const spoken = items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet');
+  if (pending.length || spoken.some((i) => i.status === 'wrong')) await stSendMissedButton(acts, session, spoken, { marking: pending.length > 0, disposed: ctx.disposed });
+  if (missed.length) _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: next ? 'secondary' : 'primary', title: `A new quiz of the ${missed.length} you missed.`, command: 'study.quizMissed', args: [session.id] });
+  if (next) _api.ui.createButton(acts, { id: 'study.results.next', label: next.task ? 'Next Task' : 'Home', icon: next.task ? 'play' : 'house', kind: 'primary', title: next.task ? next.task.title : 'The day\'s tasks are done.', command: next.task ? 'study.home.start' : 'study.openHome', args: [next.planId] });
 
   const list = stBlock(res, 'ul', 'st-quizrows');
   items.forEach((item, i) => {

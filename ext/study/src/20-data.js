@@ -167,7 +167,7 @@ function stRowToSession(row) {
     finishedAt: row.finished_at || 0,
     position: row.position || 0,
     refreshes: row.refreshes || 0,
-    seconds: row.seconds || 0,
+    seconds: row.seconds || 0, workKey: row.work_key || '',
   };
 }
 

@@ -72,6 +72,8 @@ function stBankPick(rows, { count = 0, order = 'mixed', seed = '', held = new Se
   const n = count > 0 ? Math.min(Math.floor(count), list.length) : list.length;
   const later = (r) => (held.has(r.id) ? 1 : 0);
   if (order === 'listed') return list.slice(0, n).map((r) => r.id);
+  // The next ones he has not tried, in the order they stand; then the longest ago.
+  if (order === 'next') { const rank = (r) => (r.state === 'rest' ? 0 : 1); return list.map((r, i) => ({ r, i })).sort((a, b) => later(a.r) - later(b.r) || rank(a.r) - rank(b.r) || (rank(a.r) ? a.r.at - b.r.at : 0) || a.i - b.i).slice(0, n).map((x) => x.r.id); }
   if (order === 'weak') {
     const rank = { poor: 0, middling: 1, rest: 2, good: 3 };
     return list.sort((a, b) => later(a) - later(b) || rank[a.state] - rank[b.state] || a.at - b.at || a.id - b.id).slice(0, n).map((r) => r.id);

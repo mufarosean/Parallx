@@ -295,8 +295,8 @@ function stTaskQuizOf(task, { rows = [], phase = null, held = new Set(), now = 0
   const of = (f) => stBankFilter(rows, { ...f, ...(Number(task.paperId) ? { paperId: Number(task.paperId) } : {}), ...(task.tag ? { tag: task.tag } : {}) }, now);
   const n = Math.max(0, Math.floor(Number(task.count) || 0));
   switch (task.kind) {
-    case 'questions': return { ids: pick(of({ kind: 'question' }), n || 10) };
-    case 'problems': return { ids: pick(of({ kind: 'problem' }), n || (Number(task.to) >= Number(task.from) && Number(task.from) ? task.to - task.from + 1 : 0)) };
+    case 'questions': return { ids: pick(of({ kind: 'question' }), n || 10, task.paperId ? 'next' : 'mixed') };
+    case 'problems': return { ids: pick(of({ kind: 'problem' }), n || (Number(task.to) >= Number(task.from) && Number(task.from) ? task.to - task.from + 1 : 0), task.paperId ? 'next' : 'mixed') };
     case 'mixed': {
       // "4 problems and 6 questions": so many of each, dealt together.
       if (!Number(task.from) && !Number(task.to)) return { ids: pick(of({ kind: 'problem' }), n) };

@@ -71,6 +71,7 @@ describe('the bank', () => {
     expect(a).not.toContain(7);
     expect(T.stBankPick(rows, { count: 1, order: 'weak' })).toEqual([7]);
     expect(T.stBankPick(rows, { count: 2, order: 'listed' })).toEqual([1, 2]);
+    expect(T.stBankPick([row(1, { state: 'good', at: 9 }), row(2, { state: 'good', at: 3 }), row(3), row(4)], { count: 3, order: 'next' })).toEqual([3, 4, 2]);
     expect(T.stBankPick(rows, { count: 7, held: new Set([5]) }).at(-1)).toBe(5);
   });
 });

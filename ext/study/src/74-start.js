@@ -348,7 +348,8 @@ function registerStart(context, token = stActivation()) {
     ['study.start.pause', () => stBarPause(true)],
     ['study.start.resume', () => stBarPause(false)],
     ['study.start.stop', async () => !!(await stBarEnd('stop'))],
-    ['study.start.done', async () => !!(await stBarEnd('done'))],
+    // Done brings him back to the day's list, where the next task is.
+    ['study.start.done', async () => { const planId = _stBar ? _stBar.task.planId : 0; const done = !!(await stBarEnd('done')); if (done) await stOpenHome(planId); return done; }],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
   // Study off: the session goes with it.
   stOwn(context, token, { dispose: () => stBarReset() });

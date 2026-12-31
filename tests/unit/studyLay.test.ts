@@ -221,5 +221,13 @@ describe('a campaign on the record', () => {
     expect(await X.stTaskQuizDone({ key: `task:${t.id}`, seconds: 25 * 60 + 10 })).toBe(true);
     expect(h.one('SELECT minutes_done, done_at > 0 AS done FROM st_tasks WHERE id = ?', t.id)).toEqual({ minutes_done: 25, done: 1 });
     expect(await X.stTaskQuizDone({ key: `task:${t.id}`, seconds: 60 })).toBe(false);
+    // Ended with nothing answered, it ticks nothing, and Start begins it again.
+    const u = await X.stRecTask(h.one("SELECT id FROM st_tasks WHERE plan_id = ? AND kind = 'problems' AND done_at = 0 ORDER BY date LIMIT 1", id).id);
+    await X.stTaskQuizOpen(u, p);
+    const first = await X.stQuizOfKey(`task:${u.id}`);
+    h.sql.exec(`UPDATE st_sessions SET finished_at = 1 WHERE id = ${first.id}`);
+    expect(await X.stTaskQuizDone({ key: `task:${u.id}`, seconds: 5, items: 0 })).toBe(false);
+    await X.stTaskQuizOpen(u, p);
+    expect((await X.stQuizOfKey(`task:${u.id}`)).id).not.toBe(first.id);
   });
 });

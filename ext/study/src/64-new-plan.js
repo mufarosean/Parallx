@@ -106,7 +106,8 @@ async function stCmdNewPlan(arg, more) {
 
 /** The dialog's own buttons besides Create: a range of time off added or taken away, a paper's place in the order. */
 function stNewPlanAskDo(what, more) {
-  const ask = _stNewPlanAsk;
+  // New Subject's form has the same rows of time off.
+  const ask = _stNewPlanAsk || _stSetup;
   if (!ask) return false;
   if (what === 'addOff') { stNewPlanOffRow(ask, { start: '', end: '' }, true); ask.update(); return true; }
   if (what === 'offRemove') {

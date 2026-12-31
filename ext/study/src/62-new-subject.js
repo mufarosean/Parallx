@@ -124,6 +124,7 @@ function stRefocusSubjectOpener() {
 /** New Subject…: the form (62-setup.js); 'confirm' is its own Create. Given what it would ask ({ name, folder, questions }: the chat, a script), the subject is made without it. */
 async function stCmdNewSubject(arg) {
   if (arg === 'confirm') return stSetupCreate();
+  if (arg === 'addOff') { if (_stSetup) stNewPlanOffRow(_stSetup, { start: '', end: '' }, true); return !!_stSetup; }
   if (!arg || typeof arg !== 'object' || arg.ask) return stSetupAsk(arg && typeof arg === 'object' ? arg : {});
   return stCreateSubjectRecord({ name: arg.name, folder: arg.folder, questionsDb: arg.questions || '', mapping: arg.mapping || null });
 }

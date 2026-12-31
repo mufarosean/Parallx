@@ -12,7 +12,10 @@ const stTaskKey = (taskId) => `task:${Number(taskId) || 0}`;
 /** Open a task's quiz, made now when it has none. Resolves false when nothing in the bank matches it. */
 async function stTaskQuizOpen(task, plan) {
   const key = stTaskKey(task.id);
-  if (await stQuizOfKey(key)) { await stStartQuiz({ key }); return true; }
+  const was = await stQuizOfKey(key);
+  // Finished, and the task not ticked (he ended it with nothing answered, or took the tick back): it is begun again.
+  if (was && was.finishedAt && !stDayTaskDone(task)) await db.run("UPDATE st_sessions SET work_key = '' WHERE id = ?", [was.id]);
+  else if (was) { await stStartQuiz({ key }); return true; }
   const [rows, held] = await Promise.all([stBankRows(plan.subjectId), stHeldByQuizzes()]);
   const phase = task.phaseId ? plan.phases.find((p) => p.id === task.phaseId) || null : null;
   const q = stTaskQuizOf(task, { rows, phase, held, now: stNow() });
@@ -31,9 +34,18 @@ function stTaskQuizHas(task, rows, plan) {
 async function stTaskQuizDone(e) {
   const m = /^task:(\d+)$/.exec(String((e && e.key) || ''));
   const task = m ? await stRecTask(Number(m[1])) : null;
-  if (!task || stDayTaskDone(task)) return false;
+  if (!task || stDayTaskDone(task) || e.items === 0) return false;
   await stRecTaskTick(task.id, { minutes: Math.max(1, Math.round((Number(e.seconds) || 0) / 60)) });
   return true;
+}
+
+/** After a task's quiz: { planId, task (the next one of today not ticked, null when the day is done) }; null for a quiz of no task. */
+async function stTaskAfter(session) {
+  const m = /^task:(\d+)$/.exec(String(stProp(session, 'workKey', '') || ''));
+  const task = m ? await stRecTask(Number(m[1])) : null;
+  if (!task) return null;
+  const next = stHomeRows((await stRecTasks(task.planId, stPlanToday())).filter((t) => t.id !== task.id)).find((r) => !r.done);
+  return { planId: task.planId, task: next ? next.task : null };
 }
 
 function registerTaskQuizzes(context) {

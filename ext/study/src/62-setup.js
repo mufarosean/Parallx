@@ -200,7 +200,7 @@ function stPlanFields(ask, form, block, row, had) {
     ask.fields[key] = ui.createDateField(dates, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => { ask.why.textContent = ''; } });
     ask.inputs[key] = ask.fields[key].element;
   }
-  ask.addOff = ui.createButton(dates, { id: 'study.newPlan.addOff', label: 'Time Off', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A first and a last day with no study.', onClick: () => stNewPlanOffRow(ask, { start: '', end: '' }, true) });
+  ask.addOff = ui.createButton(dates, { id: 'study.newPlan.addOff', label: 'Time Off', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A first and a last day with no study.', command: 'study.newSubject', args: ['addOff'] });
   ask.offList = block(form, 'st-ask__offs st-setup__offs');
   ask.offNone = block(form, 'st-ask__none'); ask.offNone.hidden = true;
   const hours = block(row('Hours'), 'st-setup__days', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });

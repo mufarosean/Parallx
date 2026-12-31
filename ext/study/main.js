@@ -4978,6 +4978,8 @@ function stBankPick(rows, { count = 0, order = 'mixed', seed = '', held = new Se
   const n = count > 0 ? Math.min(Math.floor(count), list.length) : list.length;
   const later = (r) => (held.has(r.id) ? 1 : 0);
   if (order === 'listed') return list.slice(0, n).map((r) => r.id);
+  // The next ones he has not tried, in the order they stand; then the longest ago.
+  if (order === 'next') { const rank = (r) => (r.state === 'rest' ? 0 : 1); return list.map((r, i) => ({ r, i })).sort((a, b) => later(a.r) - later(b.r) || rank(a.r) - rank(b.r) || (rank(a.r) ? a.r.at - b.r.at : 0) || a.i - b.i).slice(0, n).map((x) => x.r.id); }
   if (order === 'weak') {
     const rank = { poor: 0, middling: 1, rest: 2, good: 3 };
     return list.sort((a, b) => later(a) - later(b) || rank[a.state] - rank[b.state] || a.at - b.at || a.id - b.id).slice(0, n).map((r) => r.id);
@@ -6702,8 +6704,8 @@ function stTaskQuizOf(task, { rows = [], phase = null, held = new Set(), now = 0
   const of = (f) => stBankFilter(rows, { ...f, ...(Number(task.paperId) ? { paperId: Number(task.paperId) } : {}), ...(task.tag ? { tag: task.tag } : {}) }, now);
   const n = Math.max(0, Math.floor(Number(task.count) || 0));
   switch (task.kind) {
-    case 'questions': return { ids: pick(of({ kind: 'question' }), n || 10) };
-    case 'problems': return { ids: pick(of({ kind: 'problem' }), n || (Number(task.to) >= Number(task.from) && Number(task.from) ? task.to - task.from + 1 : 0)) };
+    case 'questions': return { ids: pick(of({ kind: 'question' }), n || 10, task.paperId ? 'next' : 'mixed') };
+    case 'problems': return { ids: pick(of({ kind: 'problem' }), n || (Number(task.to) >= Number(task.from) && Number(task.from) ? task.to - task.from + 1 : 0), task.paperId ? 'next' : 'mixed') };
     case 'mixed': {
       // "4 problems and 6 questions": so many of each, dealt together.
       if (!Number(task.from) && !Number(task.to)) return { ids: pick(of({ kind: 'problem' }), n) };
@@ -6996,7 +6998,7 @@ function stRowToSession(row) {
     finishedAt: row.finished_at || 0,
     position: row.position || 0,
     refreshes: row.refreshes || 0,
-    seconds: row.seconds || 0,
+    seconds: row.seconds || 0, workKey: row.work_key || '',
   };
 }
 
@@ -21253,7 +21255,10 @@ const stTaskKey = (taskId) => `task:${Number(taskId) || 0}`;
 /** Open a task's quiz, made now when it has none. Resolves false when nothing in the bank matches it. */
 async function stTaskQuizOpen(task, plan) {
   const key = stTaskKey(task.id);
-  if (await stQuizOfKey(key)) { await stStartQuiz({ key }); return true; }
+  const was = await stQuizOfKey(key);
+  // Finished, and the task not ticked (he ended it with nothing answered, or took the tick back): it is begun again.
+  if (was && was.finishedAt && !stDayTaskDone(task)) await db.run("UPDATE st_sessions SET work_key = '' WHERE id = ?", [was.id]);
+  else if (was) { await stStartQuiz({ key }); return true; }
   const [rows, held] = await Promise.all([stBankRows(plan.subjectId), stHeldByQuizzes()]);
   const phase = task.phaseId ? plan.phases.find((p) => p.id === task.phaseId) || null : null;
   const q = stTaskQuizOf(task, { rows, phase, held, now: stNow() });
@@ -21272,9 +21277,18 @@ function stTaskQuizHas(task, rows, plan) {
 async function stTaskQuizDone(e) {
   const m = /^task:(\d+)$/.exec(String((e && e.key) || ''));
   const task = m ? await stRecTask(Number(m[1])) : null;
-  if (!task || stDayTaskDone(task)) return false;
+  if (!task || stDayTaskDone(task) || e.items === 0) return false;
   await stRecTaskTick(task.id, { minutes: Math.max(1, Math.round((Number(e.seconds) || 0) / 60)) });
   return true;
+}
+
+/** After a task's quiz: { planId, task (the next one of today not ticked, null when the day is done) }; null for a quiz of no task. */
+async function stTaskAfter(session) {
+  const m = /^task:(\d+)$/.exec(String(stProp(session, 'workKey', '') || ''));
+  const task = m ? await stRecTask(Number(m[1])) : null;
+  if (!task) return null;
+  const next = stHomeRows((await stRecTasks(task.planId, stPlanToday())).filter((t) => t.id !== task.id)).find((r) => !r.done);
+  return { planId: task.planId, task: next ? next.task : null };
 }
 
 function registerTaskQuizzes(context) {
@@ -21872,6 +21886,7 @@ function stRefocusSubjectOpener() {
 /** New Subject…: the form (62-setup.js); 'confirm' is its own Create. Given what it would ask ({ name, folder, questions }: the chat, a script), the subject is made without it. */
 async function stCmdNewSubject(arg) {
   if (arg === 'confirm') return stSetupCreate();
+  if (arg === 'addOff') { if (_stSetup) stNewPlanOffRow(_stSetup, { start: '', end: '' }, true); return !!_stSetup; }
   if (!arg || typeof arg !== 'object' || arg.ask) return stSetupAsk(arg && typeof arg === 'object' ? arg : {});
   return stCreateSubjectRecord({ name: arg.name, folder: arg.folder, questionsDb: arg.questions || '', mapping: arg.mapping || null });
 }
@@ -22801,7 +22816,7 @@ function stPlanFields(ask, form, block, row, had) {
     ask.fields[key] = ui.createDateField(dates, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => { ask.why.textContent = ''; } });
     ask.inputs[key] = ask.fields[key].element;
   }
-  ask.addOff = ui.createButton(dates, { id: 'study.newPlan.addOff', label: 'Time Off', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A first and a last day with no study.', onClick: () => stNewPlanOffRow(ask, { start: '', end: '' }, true) });
+  ask.addOff = ui.createButton(dates, { id: 'study.newPlan.addOff', label: 'Time Off', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A first and a last day with no study.', command: 'study.newSubject', args: ['addOff'] });
   ask.offList = block(form, 'st-ask__offs st-setup__offs');
   ask.offNone = block(form, 'st-ask__none'); ask.offNone.hidden = true;
   const hours = block(row('Hours'), 'st-setup__days', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
@@ -23497,7 +23512,8 @@ async function stCmdNewPlan(arg, more) {
 
 /** The dialog's own buttons besides Create: a range of time off added or taken away, a paper's place in the order. */
 function stNewPlanAskDo(what, more) {
-  const ask = _stNewPlanAsk;
+  // New Subject's form has the same rows of time off.
+  const ask = _stNewPlanAsk || _stSetup;
   if (!ask) return false;
   if (what === 'addOff') { stNewPlanOffRow(ask, { start: '', end: '' }, true); ask.update(); return true; }
   if (what === 'offRemove') {
@@ -25357,11 +25373,13 @@ async function renderQuizResults(host, session, ctx) {
   if (points && points.marked) stBlock(left, 'div', 'st-res__under', `${points.got} of ${points.of} points`);
   const acts = stBlock(top, 'div', 'st-res__acts');
   const missed = items.filter((i) => i.status === 'wrong').map((i) => i.questionId);
+  const next = await stTaskAfter(session);
+  if (ctx.disposed()) return;
   // Of the questions answered in words: a card is made from an answer, and a problem has a sheet.
-  await stSendMissedButton(acts, session, items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet'), { marking: pending.length > 0, disposed: ctx.disposed });
-  _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: 'primary', disabled: !missed.length,
-    title: missed.length ? `A new quiz of the ${missed.length} you missed.` : 'Nothing missed.',
-    command: 'study.quizMissed', args: [session.id] });
+  const spoken = items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet');
+  if (pending.length || spoken.some((i) => i.status === 'wrong')) await stSendMissedButton(acts, session, spoken, { marking: pending.length > 0, disposed: ctx.disposed });
+  if (missed.length) _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: next ? 'secondary' : 'primary', title: `A new quiz of the ${missed.length} you missed.`, command: 'study.quizMissed', args: [session.id] });
+  if (next) _api.ui.createButton(acts, { id: 'study.results.next', label: next.task ? 'Next Task' : 'Home', icon: next.task ? 'play' : 'house', kind: 'primary', title: next.task ? next.task.title : 'The day\'s tasks are done.', command: next.task ? 'study.home.start' : 'study.openHome', args: [next.planId] });
 
   const list = stBlock(res, 'ul', 'st-quizrows');
   items.forEach((item, i) => {
@@ -28037,7 +28055,8 @@ function registerStart(context, token = stActivation()) {
     ['study.start.pause', () => stBarPause(true)],
     ['study.start.resume', () => stBarPause(false)],
     ['study.start.stop', async () => !!(await stBarEnd('stop'))],
-    ['study.start.done', async () => !!(await stBarEnd('done'))],
+    // Done brings him back to the day's list, where the next task is.
+    ['study.start.done', async () => { const planId = _stBar ? _stBar.task.planId : 0; const done = !!(await stBarEnd('done')); if (done) await stOpenHome(planId); return done; }],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
   // Study off: the session goes with it.
   stOwn(context, token, { dispose: () => stBarReset() });
