@@ -49,6 +49,9 @@ What follows from it:
 - A habit may open one thing: a page, a database, a web address. For a
   database, today's entry is opened, or added from the weekday's template
   first. Journal ticks itself once something is written.
+- The weekday covers are his own images, sent 2026-12-31 ("my minimal days of
+  the week images"): black spaced capitals on white, 1920 x 1080, kept in
+  `docs/mockups/habits/days/`. The seven journal templates use them.
 - No ticking from Flashcards, Worksheets or Study. No pictures to uncover.
 - Three looks drawn, live: 1A Sunrise (Claude's pick; rings, and a sky that
   brightens with each habit), 1B the wall (a color a habit, six months of

@@ -70,7 +70,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .tray button{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:24px;background:#0003}.tray .on{background:#0007}.tray .d{background:#fff;color:var(--k)}
 /* the journal page and the cash dialog */
 .page{position:absolute;inset:0;z-index:20;background:#1d222b;overflow:auto;animation:in .35s}@keyframes in{from{transform:translateY(40px);opacity:0}}
-.page .art{width:100%;height:230px;display:block}
+.page .art{width:100%;height:230px;display:block;object-fit:cover}
 .page .in{max-width:640px;margin:auto;padding:22px 24px 30px;display:grid;gap:14px}
 .page h3{margin:0;font-size:30px;line-height:1.1}
 .page .crumb{display:flex;gap:6px;align-items:center;min-height:44px;color:#b4b8c0;font-size:15px;width:fit-content}
@@ -80,7 +80,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .ask>div{background:#222834;border-radius:16px;padding:26px;display:grid;gap:16px;width:min(380px,100%);color:#ebe9e2}.ask strong{font-size:23px;line-height:1.2}.ask p{color:#b4b8c0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two button{height:46px;border-radius:10px;font-weight:700;background:#2e3542}.two .y{background:#ffd56b;color:#14171f}
 .week{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px}
-.week svg{width:100%;height:auto;border-radius:10px;display:block}
+.week img{width:100%;height:auto;border-radius:10px;display:block}
 .need{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:24px;gap:10px}
 @media(max-width:700px){.app{grid-template-columns:1fr;height:690px}.nav{display:none}.stage{padding:20px 16px}.ring{width:96px;height:96px;font-size:38px}.rb{font-size:14px;text-align:center}.money{font-size:36px}.cards{gap:9px}.card{padding:10px}.ct{gap:7px;font-size:14px}.sq{width:44px;height:44px}.dots{height:62px;gap:2px}.tray{gap:6px}.tray button{width:46px;height:46px}.what{font-size:32px}.page .art{height:150px}}
 @media(prefers-reduced-motion:reduce){.app *{animation:none!important;transition:none!important}}
@@ -103,7 +103,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 <div class="app" data-look="solo"></div></section>
 
 <section><h2>The Journal habit</h2>
-<p>A habit can open something. Journal opens your Daily Journals database: if today has no entry, it adds one from that weekday's template, cover image and all. If there is one, it opens that. You would use your own images; these are stand-ins.</p>
+<p>A habit can open something. Journal opens your Daily Journals database: if today has no entry, it adds one from that weekday's template, cover image and all. If there is one, it opens that. These are your images.</p>
 <div class="week" id="week"></div>
 <p>The same setting takes any page, database or web address, so a new link is a choice you make when adding a habit. Flashcards and Study are not connected.</p></section>
 
@@ -112,7 +112,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 
 <section class="need"><h2>What I need from you</h2>
 <p><b>1A, 1B or 1C.</b> If none of them makes you want to press it, say so, and tell me an app or a game that does.</p>
-<p>Drawn after looking at the App Store screenshots of <a href="https://apps.apple.com/us/app/streaks/id963034692">Streaks</a> (1A's rings), <a href="https://apps.apple.com/us/app/id6443918070">HabitKit</a> (1B) and <a href="https://apps.apple.com/us/app/id1593891243">Not Boring Habits</a> (1C). The sunrise is my own idea. The habits, history and amounts are samples.</p></section>
+<p>The day covers are yours. Drawn after looking at the App Store screenshots of <a href="https://apps.apple.com/us/app/streaks/id963034692">Streaks</a> (1A's rings), <a href="https://apps.apple.com/us/app/id6443918070">HabitKit</a> (1B) and <a href="https://apps.apple.com/us/app/id1593891243">Not Boring Habits</a> (1C). The sunrise is my own idea. The habits, history and amounts are samples.</p></section>
 </main>
 <script>
 {
@@ -126,8 +126,7 @@ H.forEach(h=>h.past=Array.from({length:178},()=>rnd()<h.r));
 const DEEP=['#c2410c','#6d3fe0','#d42f3a','#0b7d4e','#c42b7d','#1767c4'];
 const usd=x=>'$'+(x/100).toFixed(2);
 const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-const ART=[['#27406f','#f0a35c','M0 78 40 52l34 20 40-34 46 36 40-18v40H0z'],['#b8452f','#f7c873','M0 84q50-40 100-6t100-14v44H0z'],['#1f5f5b','#d9ecc8','M0 70 24 40l20 30 22-38 26 44 24-30 26 30 26-40 32 40v30H0z'],['#4a2c6b','#ff9b71','M0 74h36l10-18h34l12 18h30l14-26h30l12 26h22v34H0z'],['#0f6c9c','#ffe39a','M0 80q25-14 50 0t50 0 50 0 50 0v28H0z'],['#c3376b','#ffd0b5','M0 86q30-46 64-10 34-52 74 0 30-30 62 4v24H0z'],['#33691e','#fff1a8','M0 90q60-50 120-14t80-20v48H0z']];
-const art=d=>{const[a,b,p]=ART[d];return`<svg class="art" viewBox="0 0 200 104" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${DAYS[d]}"><rect width="200" height="104" fill="${a}"/><circle cx="152" cy="40" r="24" fill="${b}"/><path d="${p}" fill="#0006"/><text x="100" y="62" text-anchor="middle" font-family="Newsreader,Georgia,serif" font-size="34" fill="#fff">${DAYS[d]}</text></svg>`};
+const art=d=>`<img class="art" src="days/${DAYS[d].toLowerCase()}.png" width="1920" height="1080" alt="${DAYS[d]}">`;
 document.getElementById('week').innerHTML=DAYS.map((_,d)=>art(d)).join('');
 
 document.querySelectorAll('.app').forEach(app=>{
