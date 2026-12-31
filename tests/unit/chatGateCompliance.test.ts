@@ -145,6 +145,7 @@ const FOLDER_RULES: Record<string, string[]> = {
   // ── providers/ — LLM providers ──────────────────────────────────────────
   'providers/ollamaProvider.ts': ['providers/'],  // ollamaContextFit: the size that fits, from Ollama's numbers
   'providers/ollamaContextFit.ts': [],
+  'providers/ollamaContextSizes.ts': [],
   'providers/anthropicProvider.ts': [],
   'providers/openaiCompatibleProvider.ts': [],
   'providers/openaiCompatibleRegistration.ts': ['providers/'],  // settings + live registration
@@ -160,6 +161,7 @@ const FOLDER_RULES: Record<string, string[]> = {
   'utilities/chatGroundedResponseHelpers.ts': ['utilities/'],
   'utilities/chatMentionResolver.ts': [],
   'utilities/chatContextDefault.ts': [],
+  'utilities/graphicsCard.ts': [],
   'utilities/chatParticipantInterpretation.ts': ['utilities/'],
   'utilities/chatParticipantRuntimeTrace.ts': [],
   'utilities/chatPermissionMode.ts':         [],  // the permission mode: the skills' gate and the per-workspace preference

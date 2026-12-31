@@ -456,6 +456,7 @@ function setupRuntimeBridge(ipcMain, opts) {
 
   const specOf = (raw) => checkSpec(raw, opts.appRoot);
 
+  ipcMain.handle('runtimes:cards', () => nvidiaCards(run));
   ipcMain.handle('runtimes:check', async (_e, raw) => { const c = specOf(raw); return c.error ? { ok: false, error: c.error } : check(c.spec); });
   ipcMain.handle('runtimes:status', async (_e, raw, withSize) => { const c = specOf(raw); return c.error ? { error: c.error } : status(c.spec, withSize === true); });
   ipcMain.handle('runtimes:install', async (_e, raw) => { const c = specOf(raw); return c.error ? { ok: false, error: c.error } : install(c.spec); });

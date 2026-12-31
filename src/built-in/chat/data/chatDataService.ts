@@ -2066,10 +2066,9 @@ export class ChatDataService {
 
   async getContextLength(): Promise<number> {
     const modelId = this._d.languageModelsService.getActiveModel();
-    if (modelId && this._d.ollamaProvider) {
-      return this._d.ollamaProvider.getModelContextLength(modelId);
-    }
-    return 0;
+    // The size the model runs at, never the length it could have (the meter said 256K over a model given 64K).
+    if (modelId && this.getModelContextLength() === 0) await this._d.ollamaProvider?.getModelContextLength(modelId);
+    return this.getModelContextLength();
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

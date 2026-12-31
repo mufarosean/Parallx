@@ -166,6 +166,8 @@ export async function runOpenclawTurn(
       planText: currentContext.getPlanText?.(),
       mindText: currentContext.getMindText?.(),
       sinceLastTurnText: currentContext.sinceLastTurnText,
+      memoryNote: currentContext.memoryNote,
+      sentHeads: currentContext.sentHeads,
     });
 
     // 1b. Auto-compact when assembled context is near capacity (>80% of budget)

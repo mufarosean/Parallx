@@ -16,7 +16,11 @@
 import type { IChatMessage } from '../services/chatTypes.js';
 import { cutNote } from '../services/cutMark.js';
 import type { IDefaultParticipantServices } from './openclawTypes.js';
-import { computeElasticBudget, estimateTokens, estimateMessagesTokens, estimateMessageTokens } from './openclawTokenBudget.js';
+import { computeElasticBudget, estimateTokens, estimateMessagesTokens } from './openclawTokenBudget.js';
+import { dropOrphanedToolHead, trimHistoryToBudget } from './openclawHistoryTrim.js';
+import { forgetSent, newSections, type SentHeads } from './openclawSentPrompt.js';
+
+export { dropOrphanedToolHead };
 
 
 // ---------------------------------------------------------------------------
@@ -92,6 +96,10 @@ export interface IOpenclawAssembleParams {
    * is TOLD what changed; it pulls the content itself if it matters.
    */
   readonly sinceLastTurnText?: string;
+  /** What changed in the memory index since the system prompt was fixed (holdMemoryIndex). */
+  readonly memoryNote?: string;
+  /** Earlier messages as they were sent (openclawSentPrompt.ts); absent, the history goes as saved. */
+  readonly sentHeads?: SentHeads;
 }
 
 /**
@@ -106,6 +114,9 @@ export interface IOpenclawAssembleResult {
   readonly systemPromptAddition?: string;
   readonly ragSources: readonly { uri: string; label: string; index: number }[];
   readonly retrievedContextText: string;
+  /** This message's own standing context, the last of `messages`; absent when there is none. */
+  readonly contextMessage?: IChatMessage;
+  readonly contextSections?: readonly string[];
   readonly memoryChars?: { readonly continuity: number; readonly recalled: number }; // memory that rode in (the context meter)
 }
 export interface IOpenclawCompactParams {
@@ -204,6 +215,9 @@ export type IOpenclawContextEngineServices = Pick<
 // Implementation
 // ---------------------------------------------------------------------------
 
+/** Past this share of the window, earlier messages go without their material (the turn runner compacts at 0.8). */
+const SENT_CROWDS_AT = 0.7;
+
 /**
  * Context engine implementation for Parallx.
  *
@@ -261,6 +275,7 @@ export class OpenclawContextEngine implements IOpenclawContextEngine {
     // the cached summary for the prefix it covers; the fingerprint guards
     // against replay/regenerate splices rewriting the covered past.
     let compactionApplied = usedMidTurnState;
+    let foldedNow = usedMidTurnState;
     if (!usedMidTurnState && this.services.readCompactionCache) {
       const cache = this.services.readCompactionCache(params.sessionId);
       if (cache
@@ -308,6 +323,7 @@ export class OpenclawContextEngine implements IOpenclawContextEngine {
       try {
         const compactResult = await this.compact({ sessionId: params.sessionId, tokenBudget: params.tokenBudget });
         if (compactResult.compacted) {
+          foldedNow = true;
           effectiveHistory = [...this._lastHistory];
           const summaryMsg = effectiveHistory[0];
           if (!usedMidTurnState
@@ -339,7 +355,6 @@ export class OpenclawContextEngine implements IOpenclawContextEngine {
         // still guarantees the assembled context fits.
       }
     }
-    const messages: IChatMessage[] = [];
     let ragSources: { uri: string; label: string; index: number }[] = [];
     let systemPromptAddition: string | undefined;
     let retrievedContextText = '';
@@ -402,6 +417,8 @@ export class OpenclawContextEngine implements IOpenclawContextEngine {
       );
     }
 
+    if (params.memoryNote) contextSections.push(`## Memory Changes\n${params.memoryNote}`);
+
     // ── Since last turn — push state, not content (HARNESS.md §3.5) ──
     // Small by construction (journal-rendered, ≤12 lines, assistant's own
     // actions excluded), so not budget-competed. Frontier pattern: the
@@ -462,36 +479,46 @@ export class OpenclawContextEngine implements IOpenclawContextEngine {
     // for cloud models, re-billing the whole history). Late placement keeps
     // the prefix stable AND puts retrieved content closest to the question.
     // `retrieval.standingContextLate = false` restores the old order.
-    const contextMsg: IChatMessage | undefined = contextSections.length > 0
-      ? {
-        role: 'user' as const,
-        // §3.2 — the citation rule rides only when there is something to cite.
-        content: 'The following is standing context for this conversation (your plan, retrieved workspace content, recalled memories). Use it to inform your responses.'
-          + (retrievedContextText
-            ? ' When you state a fact drawn from Retrieved Context, name its source ([n] label); each chunk carries a relevance score — treat low-relevance chunks as leads to verify with a read or search, never as answers.'
-            : '')
-          + `\n\n${contextSections.join('\n\n---\n\n')}`,
-      }
-      : undefined;
-
     const late = this.services.getStandingContextLate?.() !== false;
-    if (contextMsg && !late) {
-      messages.push(contextMsg);
-    }
-
-    // ── History: trim conversation history to fit budget ──
     const historyMessages = trimHistoryToBudget(effectiveHistory, budget.history);
-    messages.push(...historyMessages);
+    const compose = (sent: SentHeads | undefined): { messages: IChatMessage[]; contextMessage?: IChatMessage; sections: readonly string[] } => {
+      const kept = sent ? historyMessages.flatMap((m) => { const head = sent.get(m); return head ? [head] : []; }) : [];
+      const sections = kept.length > 0 ? newSections(contextSections, kept) : contextSections;
+      const contextMessage: IChatMessage | undefined = sections.length > 0
+        ? {
+          role: 'user' as const,
+          // §3.2 — the citation rule rides only when there is something to cite.
+          content: 'The following is standing context for this conversation (your plan, retrieved workspace content, recalled memories). Use it to inform your responses.'
+            + (kept.length > 0 ? ' Earlier messages carry blocks like this one: the newest of each section is the current one, and [n] labels mean the sources of the newest Retrieved Context.' : '')
+            + (retrievedContextText
+              ? ' When you state a fact drawn from Retrieved Context, name its source ([n] label); each chunk carries a relevance score — treat low-relevance chunks as leads to verify with a read or search, never as answers.'
+              : '')
+            + `\n\n${sections.join('\n\n---\n\n')}`,
+        }
+        : undefined;
+      const history = sent ? historyMessages.flatMap((m) => sent.get(m)?.messages ?? [m]) : historyMessages;
+      const context = contextMessage ? [contextMessage] : [];
+      return { messages: late ? [...history, ...context] : [...context, ...history], contextMessage, sections };
+    };
 
-    if (contextMsg && late) {
-      messages.push(contextMsg);
+    // Earlier messages go as they were sent, so the engine reuses what it has
+    // read. Not after a compaction (it is all read again, and room is the
+    // point), nor when that would crowd the window.
+    const reuse = late && !foldedNow && params.sentHeads?.size ? params.sentHeads : undefined;
+    let built = compose(reuse);
+    if (foldedNow || (reuse && estimateMessagesTokens(built.messages) > params.tokenBudget * SENT_CROWDS_AT)) {
+      forgetSent(params.sessionId);
+      if (reuse) built = compose(undefined);
     }
+    const { messages, contextMessage, sections: sentSections } = built;
 
     const estimatedTokens = estimateMessagesTokens(messages) +
       (systemPromptAddition ? estimateTokens(systemPromptAddition) : 0);
 
     return {
       messages,
+      contextMessage,
+      contextSections: sentSections,
       estimatedTokens,
       systemPromptAddition: systemPromptAddition || undefined,
       ragSources,
@@ -944,65 +971,6 @@ export function serializeHistoryTranscript(history: readonly IChatMessage[]): st
       return line;
     })
     .join('\n\n');
-}
-
-/**
- * HARNESS.md §1 — history now carries the tool exchange record, so every cut
- * point must respect round boundaries: a `role: 'tool'` message whose
- * assistant tool-call message was cut is an orphan. The Anthropic seam would
- * fabricate a `tool_use_id` for it that references nothing (a 400), and other
- * providers would show the model a result with no visible cause. Drop the
- * orphaned head instead.
- */
-export function dropOrphanedToolHead(messages: readonly IChatMessage[]): IChatMessage[] {
-  let start = 0;
-  while (start < messages.length && messages[start].role === 'tool') {
-    start++;
-  }
-  return start === 0 ? [...messages] : messages.slice(start);
-}
-
-/** Fit the history to a token budget: the most recent messages are kept, the oldest go first. */
-function trimHistoryToBudget(
-  history: readonly IChatMessage[],
-  budgetTokens: number,
-): IChatMessage[] {
-  if (history.length === 0) {
-    return [];
-  }
-
-  // Build from the end (most recent first), stop when budget exceeded
-  const result: IChatMessage[] = [];
-  let usedTokens = 0;
-
-  for (let i = history.length - 1; i >= 0; i--) {
-    const msg = history[i];
-    const msgTokens = estimateMessageTokens(msg);
-    if (usedTokens + msgTokens > budgetTokens) {
-      break;
-    }
-    result.unshift(msg);
-    usedTokens += msgTokens;
-  }
-
-  if (result.length === 0 && budgetTokens > 0) {
-    // The newest message alone outgrew the lane. Returning nothing here
-    // erased the whole conversation from the model's view, a fresh
-    // [Context summary] included, with no warning to anyone. Keep the
-    // newest non-tool message cut to fit rather than nothing at all.
-    for (let i = history.length - 1; i >= 0; i--) {
-      const msg = history[i];
-      if (msg.role === 'tool') continue;
-      const keepChars = Math.max(200, Math.floor(budgetTokens * CHARS_PER_TOKEN * 0.9));
-      const { toolCalls: _dropped, ...rest } = msg;
-      const content = msg.content.length > keepChars
-        ? `${msg.content.slice(0, keepChars)}\n${cutNote('truncated to fit the context budget')}`
-        : msg.content;
-      return [{ ...rest, content }];
-    }
-  }
-
-  return dropOrphanedToolHead(result);
 }
 
 // ─── Retention helpers ────────────────────────────────────────────────────────

@@ -17,6 +17,7 @@ import { Disposable, toDisposable } from '../../../platform/lifecycle.js';
 import { Emitter } from '../../../platform/events.js';
 import type { Event } from '../../../platform/events.js';
 import { watchContextFit } from './ollamaContextFit.js';
+import { AUTO_MAX_CONTEXT, OllamaContextSizes } from './ollamaContextSizes.js';
 import type {
   ILanguageModelProvider,
   ILanguageModelInfo,
@@ -236,36 +237,17 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
   /**
    * User-configured context length override. When > 0, this value is sent
    * as num_ctx to Ollama and used for token bar display. When 0, a request
-   * that names no size reuses the last size named (_lastNumCtx).
+   * that names no size runs at its model's default (contextSizes).
    */
   private _contextLengthOverride = 0;
 
-  /**
-   * The last context size (8K and up) a request named, per model; a request
-   * naming none reuses its model's, so Ollama does not reload it at its own
-   * default. One global value let a 2K marking call shrink the next sizeless
-   * call to any model, which Ollama then truncated from the top unseen.
-   */
-  private readonly _lastNumCtx = new Map<string, number>();
   /** The weights on disk per model (/api/tags), for the context fit. */
   private readonly _weightBytes = new Map<string, number>();
-  /** The context size known to fit on the card per model, from a measured load (ollamaContextFit.ts). */
-  private readonly _contextFits = new Map<string, number>();
-  private readonly _onDidLearnContextFit = this._register(new Emitter<{ readonly modelId: string; readonly numCtx: number }>());
-  /** A model's fitting context was measured; the chat keeps it across restarts. */
-  readonly onDidLearnContextFit: Event<{ readonly modelId: string; readonly numCtx: number }> = this._onDidLearnContextFit.event;
+  /** What a model runs at when nobody picked a size (ollamaContextSizes.ts). */
+  readonly contextSizes = this._register(new OllamaContextSizes());
   /** How often a load the app sized is looked at, and for how long. */
   static FIT_POLL_MS = 2_000;
   static FIT_WATCH_MS = 120_000;
-
-  /** Fits learned earlier (the chat's global state), fed back at launch. */
-  setKnownContextFits(fits: Readonly<Record<string, number>>): void {
-    for (const [modelId, numCtx] of Object.entries(fits)) if (modelId && numCtx > 0) this._contextFits.set(modelId, Math.floor(numCtx));
-  }
-  /** The size last named for each model in earlier sessions: what Auto runs that model at. */
-  setLastNamedSizes(sizes: Readonly<Record<string, number>>): void {
-    for (const [modelId, numCtx] of Object.entries(sizes)) if (modelId && numCtx >= 8_192 && !this._lastNumCtx.has(modelId)) this._lastNumCtx.set(modelId, Math.floor(numCtx));
-  }
 
   /** Models that returned 400 for think:true — skip on subsequent calls. */
   private _noThinkModels = new Set<string>();
@@ -311,7 +293,7 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
     const loaded = this._loadedModels[0];
     if (!loaded) { return 0; }
     const cached = this._contextLengthCache.get(loaded);
-    if (cached !== undefined) { return Math.min(cached, OllamaProvider.AUTO_MAX_CONTEXT); }
+    if (cached !== undefined) { return Math.min(cached, AUTO_MAX_CONTEXT); }
     // Fire-and-forget background fetch
     this.getModelInfo(loaded).then((info) => {
       this._contextLengthCache.set(loaded, info.contextLength);
@@ -328,17 +310,17 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
   getCachedContextLength(modelId: string): number {
     if (this._contextLengthOverride > 0) { return this._contextLengthOverride; }
     if (!modelId) { return 0; }
-    // No pick: the loaded size, so Auto never reloads the model at its full length (minutes, and past the card, for a large one).
-    const live = this.loadedContextLength(modelId); if (live > 0) { return live; }
-    const fit = this._contextFits.get(modelId); if (fit) { return fit; } // measured on this card
-    const cached = this._contextLengthCache.get(modelId);
-    if (cached !== undefined) { return Math.min(cached, OllamaProvider.AUTO_MAX_CONTEXT); }
+    const size = this.defaultContextLength(modelId);
+    if (size > 0) { return size; }
     // Fire-and-forget background fetch
     this.getModelInfo(modelId).then((info) => {
       this._contextLengthCache.set(modelId, info.contextLength);
     }).catch(() => { /* best effort */ });
     return 0;
   }
+
+  /** The size a model runs at with none picked; 0 when nothing is known of it yet. */
+  defaultContextLength(modelId: string): number { return this.contextSizes.sizeFor(modelId, this.loadedContextLength(modelId), this._contextLengthCache.get(modelId)); }
 
   /** The context size a model is loaded at (Ollama's /api/ps), or 0. */
   loadedContextLength(modelId: string): number { return this._placements.find((p) => p.modelId === modelId)?.contextLength ?? 0; }
@@ -438,6 +420,8 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
       response.parameters,
     );
 
+    if (contextLength > 0) this._contextLengthCache.set(modelId, contextLength);
+
     // Determine capabilities
     const capabilities: ModelCapability[] = ['completion'];
     if (response.capabilities?.includes('tools')) {
@@ -474,10 +458,10 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
       parameterSize: response.details.parameter_size,
       quantization: response.details.quantization_level,
       contextLength,
+      defaultContext: this.contextSizes.sizeFor(modelId, this.loadedContextLength(modelId), contextLength) || undefined,
       capabilities,
     };
   }
-
 
   async *sendChatRequest(
     modelId: string,
@@ -510,16 +494,12 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
       : this._contextLengthOverride > 0 ? this._contextLengthOverride : 0;
     if (named > 0) {
       ollamaOptions['num_ctx'] = named;
-      if (named >= 8_192) this._lastNumCtx.set(modelId, named);
+      this.contextSizes.noteNamed(modelId, named);
       this._onDidSendChatRequest.fire({ modelId, numCtx: named });
     } else {
-      // No size from the caller: the size the model is loaded at, else the
-      // size measured to fit on this card, else the last size a request
-      // named, else the model's own length capped (the first attempt, which
-      // is measured). Never nothing: with nothing, Ollama uses its own
-      // default, the model's full length on a machine set so.
-      const live = this.loadedContextLength(modelId), fit = this._contextFits.get(modelId) ?? 0, last = this._lastNumCtx.get(modelId) ?? 0, known = this._contextLengthCache.get(modelId) ?? 0;
-      ollamaOptions['num_ctx'] = live > 0 ? live : fit > 0 ? fit : last > 0 ? last : Math.min(known > 0 ? known : OllamaProvider.AUTO_MAX_CONTEXT, OllamaProvider.AUTO_MAX_CONTEXT);
+      // No size from the caller: the one the model is running at, else its default. Never nothing: with
+      // nothing, Ollama uses its own, the model's full length on a machine set so.
+      ollamaOptions['num_ctx'] = this.contextSizes.sizeForUnnamed(modelId, this.loadedContextLength(modelId), this._contextLengthCache.get(modelId));
     }
     if (options) {
       // Negative temperature means "no opinion": omit the key so Ollama falls back to
@@ -556,10 +536,10 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
     // load that spills off the card is sent again, once, at the size that fits.
     const chosenByApp = !(options?.numCtx && options.numCtx > 0) && !(this._contextLengthOverride > 0);
     const size = Number(ollamaOptions['num_ctx']) || 0;
-    const watch = chosenByApp && size > 0 && !this._contextFits.has(modelId)
+    const watch = chosenByApp && size > 0 && !this.contextSizes.hasFit(modelId)
       ? watchContextFit({ modelId, contextLength: size, weightBytes: this._weightBytes.get(modelId), pollMs: OllamaProvider.FIT_POLL_MS, maxMs: OllamaProvider.FIT_WATCH_MS,
         ps: () => this._fetchJson<OllamaPsResponse>(`${this._baseUrl}/api/ps`, { method: 'GET' }, METADATA_TIMEOUT_MS),
-        onFit: (fit) => { this._contextFits.set(modelId, fit); this._onDidLearnContextFit.fire({ modelId, numCtx: fit }); } })
+        onFit: (fit) => this.contextSizes.noteWatched(modelId, size, fit) })
       : undefined;
     try {
       for await (const chunk of this._streamOnce(modelId, body, signal, thinkTag, watch?.signal)) { watch?.stop(); yield chunk; }
@@ -568,7 +548,7 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
     } finally { watch?.stop(); }
     if (watch && watch.refit > 0 && !signal?.aborted) {
       body['options'] = { ...ollamaOptions, num_ctx: watch.refit };
-      this._lastNumCtx.set(modelId, watch.refit);
+      this.contextSizes.noteNamed(modelId, watch.refit);
       this._onDidSendChatRequest.fire({ modelId, numCtx: watch.refit });
       yield* this._streamOnce(modelId, body, signal, thinkTag);
     }
@@ -811,18 +791,6 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
 
   /** Maximum context length Parallx will request (matches Ollama desktop max). */
   private static readonly MAX_CONTEXT_LENGTH = 262144; // 256K
-  /**
-   * The first attempt for a model the app has never run: Auto with nothing
-   * loaded, no size measured and none ever named for it. A model's own
-   * length is what it can address, not what runs: a 31B model at 131072 on
-   * a 32 GB card is reported by Ollama as sitting on the card and generates
-   * at 4 tokens a second, the driver having spilled it unseen; at 65536 the
-   * same model runs at 50. After the first run, Auto is the size the user
-   * last named for the model, kept across restarts; a size the user names
-   * is never capped.
-   */
-  static readonly AUTO_MAX_CONTEXT = 65536;
-
   private _extractContextLength(
     modelInfo: Record<string, unknown>,
     parameters?: string,
@@ -949,6 +917,7 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
         this._placementKey = key;
         this._placements = placements;
         this._onDidChangePlacement.fire();
+        for (const p of placements) void this.contextSizes.noteLoad(p);
       }
       const changed =
         newLoaded.length !== this._loadedModels.length ||

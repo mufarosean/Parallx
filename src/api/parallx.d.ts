@@ -2969,6 +2969,8 @@ export interface LanguageModelInfo {
   readonly parameterSize: string;
   readonly quantization: string;
   readonly contextLength: number;
+  /** The context size the model runs at when no size is named: use it for an "Auto", so two tools never make the model load again at another size. Absent for a model that needs none. */
+  readonly defaultContext?: number;
   readonly capabilities: readonly ('completion' | 'tools' | 'thinking' | 'vision')[];
 }
 

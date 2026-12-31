@@ -358,7 +358,7 @@ describe('OllamaProvider', () => {
       try {
         await p.listModels();
         const learned: number[] = [];
-        p.onDidLearnContextFit(({ numCtx }) => learned.push(numCtx));
+        p.contextSizes.onDidLearnFit(({ numCtx }) => learned.push(numCtx));
         const sent: number[] = [];
         p.onDidSendChatRequest(({ numCtx }) => sent.push(numCtx));
         let text = '';

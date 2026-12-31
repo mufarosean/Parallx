@@ -9,6 +9,7 @@ import type {
   IChatFollowup,
   IChatRequestOptions,
 } from '../../services/chatTypes.js';
+import { holdMemoryIndex, sentHeads } from '../openclawSentPrompt.js';
 import { isEphemeralSessionId } from '../../services/chatSessionPersistence.js';
 import { SPOKEN_RULE } from '../../services/spokenTurn.js';
 import { ChatMode, ChatContentPartKind, isChatFileAttachment, isChatCanvasBlockAttachment } from '../../services/chatTypes.js';
@@ -622,9 +623,17 @@ async function buildOpenclawTurnContext(
   // Bootstrap files (AGENTS.md, SOUL.md, TOOLS.md, etc.)
   const bootstrapEntries = await loadOpenclawBootstrapEntries(services.readFileRelative);
   const { debug: bootstrapDebugReport } = buildOpenclawBootstrapContext(bootstrapEntries);
-  const bootstrapFiles: IBootstrapFile[] = bootstrapEntries
+  const bootstrapNow: IBootstrapFile[] = bootstrapEntries
     .filter(e => !e.missing && e.content)
     .map(e => ({ name: e.name, content: e.content! }));
+
+  // Flatten history pairs into IChatMessage[] — the shared flattener
+  // preserves the tool exchange record (docs/HARNESS.md §1). On a local model
+  // the earlier messages go as they were sent, so it need not read them again.
+  const history = flattenPairsToMessages(context.history);
+  const reuses = services.isActiveModelLocal?.() === true && !isEphemeralSessionId(context.sessionId) && services.getStandingContextLate?.() !== false;
+  const sent = reuses ? sentHeads(context.sessionId, history, context.history.map((p) => p.request.requestId), budget.total) : undefined;
+  const { files: bootstrapFiles, note: memoryNote } = sent ? holdMemoryIndex(context.sessionId, bootstrapNow, sent.size > 0) : { files: bootstrapNow, note: undefined };
 
   // Workspace digest
   const workspaceDigest = (await services.getWorkspaceDigest?.()) ?? '';
@@ -689,10 +698,6 @@ async function buildOpenclawTurnContext(
       : resolvedAgentConfig?.tools,
   });
 
-  // Flatten history pairs into IChatMessage[] — the shared flattener
-  // preserves the tool exchange record (docs/HARNESS.md §1).
-  const history = flattenPairsToMessages(context.history);
-
   // No automatic fallback to other installed models: retrying at the same
   // size on whatever else is installed (embedding models included) loaded a
   // second model on a full card and evicted the main one. A model that
@@ -729,6 +734,8 @@ async function buildOpenclawTurnContext(
         ? services.renderActivitySince?.(sinceMs)
         : undefined;
     })(),
+    sentHeads: sent,
+    memoryNote,
     linkContracts: services.getLinkContractDescriptors?.(),
     // D2: `/think` turns reasoning off for the session; unset keeps it on.
     think: request.spoken !== 'quick' && !(services.getSessionFlag?.(REASONING_OFF_SESSION_FLAG) ?? false),

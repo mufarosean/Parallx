@@ -14,6 +14,7 @@
  */
 
 import { PlanCheckIn, type IPlanCheckInPlan } from './openclawPlanCheckIn.js';
+import { activeRules, recordSent, type SentHeads } from './openclawSentPrompt.js';
 import type {
   IChatMessage,
   IChatParticipantRequest,
@@ -100,6 +101,10 @@ export interface IOpenclawTurnContext {
    *  (assistant's own actions excluded). A snapshot: "since last turn" is
    *  fixed at turn start. */
   readonly sinceLastTurnText?: string;
+
+  /** Earlier messages as they were sent, and what changed in the memory index since. Set when the chat's prompt is reused between messages (openclawSentPrompt.ts). */
+  readonly sentHeads?: SentHeads;
+  readonly memoryNote?: string;
 
   // Model parameters from config
   /** Whether the model reasons before it answers (Ollama `think`, Claude
@@ -293,7 +298,7 @@ export async function executeOpenclawAttempt(
   // now (docs/SELF_DESCRIBING_UI_DESIGN.md step 8). Empty outside a window.
   const sceneLine = formatSceneLine(scene.describe());
   // The rules for the files in play ride here too: they change with the open file, and in the system prompt every switch re-read the whole chat.
-  let userContent = `${context.promptOverlay ? `## Active Rules\n${context.promptOverlay}\n\n` : ''}${formatTurnClock(context.runtimeInfo.timeZone)}${sceneLine ? `\n${sceneLine}` : ''}\n${request.text}`;
+  let userContent = `${activeRules(context.promptOverlay, context.sentHeads)}${formatTurnClock(context.runtimeInfo.timeZone)}${sceneLine ? `\n${sceneLine}` : ''}\n${request.text}`;
   if (context.mentionContextBlocks?.length) {
     const contextSection = context.mentionContextBlocks.join('\n\n---\n\n');
     console.log(`[OpenClaw:Attempt] Prepending ${context.mentionContextBlocks.length} mention/attachment context block(s) to user message, total chars: ${contextSection.length}`);
@@ -302,9 +307,11 @@ export async function executeOpenclawAttempt(
 
   const baseMessages: IChatMessage[] = [
     { role: 'system', content: effectiveSystemPrompt },
-    ...assembled.messages,
+    // Pictures of earlier messages stay with them, but not for a model that cannot see.
+    ...(context.supportsVision === false ? assembled.messages.map(({ images: _unseen, ...m }) => m) : assembled.messages),
     { role: 'user', content: progress.withLedger(userContent), images: request.attachments?.filter(a => a.kind === 'image') },
   ];
+  if (context.sentHeads) recordSent(context.sessionId, request.requestId, { messages: [...(assembled.contextMessage ? [assembled.contextMessage] : []), baseMessages[baseMessages.length - 1]], sections: assembled.contextSections ?? [], rules: !!context.promptOverlay });
 
   // 5. Execute model turn with tool loop
   //    Upstream: wrapOllamaCompatNumCtx wraps stream to inject num_ctx
@@ -630,6 +637,7 @@ export async function executeOpenclawAttempt(
           planText: context.getPlanText?.(),
           mindText: context.getMindText?.(),
           sinceLastTurnText: context.sinceLastTurnText,
+          memoryNote: context.memoryNote,
         });
         // Rebuild messages: system prompt stays, use re-assembled history,
         // keep recent tool exchange, add user message (with context prepended)

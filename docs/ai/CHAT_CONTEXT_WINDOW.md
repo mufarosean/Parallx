@@ -14,37 +14,32 @@ The `Ctx` dropdown under the chat input sets a chat's context size.
   See `ChatWidget` in `src/built-in/chat/widgets/chatWidget.ts`: the picker's
   `onPick`, and `setSession`, which pushes the chat's own value (or 0) each
   time a chat is shown.
-- With no pick and no workspace default, the size is the one the model is
-  already loaded at (Ollama's `/api/ps`), so Auto never makes Ollama load the
-  model again at its full length; while nothing is loaded, the size last
-  named for the model, else its own length capped at 65536
-  (`OllamaProvider.AUTO_MAX_CONTEXT`; Creations caps its own Auto the same). A 256K model's context cache at its full length
-  runs past a 32 GB card into system memory, and a turn then takes minutes:
-  seen 2026-11-02, when a warm-up remembered at 262144 reloaded Qwen3.8 at
-  every launch and the broker ran every 128K thread at it. A size the user
-  names (the chat's Ctx, a thread's Context, a workspace default) is kept as
-  is, above the cap too. The Ollama provider loads nothing at launch; the
-  embedding service warms its own model when indexing starts
-  (`ensureModel`). The launch warm-up of the chat model (2026-09-11
-  to 2026-11-02) loaded the model the chat last ran with, and the user's first
-  request, for another model at another size, waited behind that load for
-  minutes or until it timed out.
-- **A size the app chose is measured** (`ollamaContextFit.ts`). While such a
-  request runs, the provider reads `/api/ps`: a model loaded at that size
-  with less on the card than it takes has spilled into system memory. From
-  Ollama's own numbers (the load's size, what sat on the card, the weights
-  from `/api/tags`) it works out the largest context that fits, aborts the
-  attempt, sends it again once at that size, and keeps the fit per model in
-  the chat's global state (`chat.contextFits`) for every later Auto. A load
-  that sits on the card is kept as fitting at its size. A size the user
-  names is never measured or changed. The order for a sizeless request:
-  the loaded size, the measured fit, the last size named for the model (kept
-  across restarts, `chat.lastSizes`: what the user runs that model at), and
-  for a model never run, its length capped at 65536. That bound is from
-  this machine: a 31B model at 131072 is reported by Ollama as on the card
-  and generates at 4 tokens a second, the driver having spilled it unseen,
-  which no number from Ollama shows; at 65536 it runs at 50. The ps-based
-  fit catches a spill Ollama reports, not that one.
+- **With no pick and no workspace default ("Default")**, one function answers:
+  `OllamaContextSizes.sizeFor` (`src/built-in/chat/providers/ollamaContextSizes.ts`).
+  The request, the turn's token budget, the meter and a Creations thread on
+  Auto (`lm.getModelInfo().defaultContext`) all read it, so what the meter
+  says is what the model was given. In order:
+  1. the size the model is loaded at (another would make Ollama load it again);
+  2. the largest size known to fit on this card;
+  3. its own length capped at 65536.
+
+  A size once picked is not a default: it may have been a small one for a
+  quick task. A background call that names no size also falls back to the
+  size last named, so it does not make the model load again.
+- **"Known to fit" is learned from real loads, never guessed.** When the app
+  sees a model loaded above 64K and wholly on the card, it reads the card
+  (`runtimes:cards`); with at least 768 MiB still free, that size becomes the
+  model's default and is kept (`chat.contextFits`). His own picks teach it.
+  The card is read because Ollama can call a load "on the card" after Windows
+  has moved it off: a 31B model at 131072 was reported so and wrote 4 tokens
+  a second. A default later seen spilling goes back to 64K. Nothing is loaded
+  or reloaded for this: a new default is used at the next load.
+- **A first load that spills is corrected** (`ollamaContextFit.ts`): the size
+  that fits is worked out from Ollama's numbers and the request sent again
+  once at that size. A size the user names is never changed.
+- Measured on his card, 2026-12-31: Qwen4 at 262144 sits wholly on the card
+  with 1.3 GB free, and read its first prompt at 903 tokens a second (826 to
+  842 at 65536).
 - A call that names no size runs at the engine's loaded size (the engine
   broker's loaded shape, `docs/AGENT_RUNTIME_DESIGN.md` §3); a call that
   names one keeps it and becomes the loaded shape. A request never leaves
@@ -110,6 +105,30 @@ The percentage under the chat input (`src/built-in/chat/widgets/chatTokenStatusB
   `src/openclaw/openclawTokenBudget.ts`). Compaction never rewrites the chat's
   visible history, so estimating all of it overstated the size. That is what
   showed 100% after a compaction, and again after a restart.
+
+## Reading a chat once (2026-12-31)
+
+A local engine reuses what it has read only while the new prompt starts like
+the last one, and models such as Qwen3.8 can resume only at the end of an
+earlier prompt. Parallx used to rebuild the history from the saved words, so
+the clock, the screen line, the attached files and the standing context of
+the last message vanished from it, and the whole chat was read again: 19
+times for Qwen3.8 between 26 and 31 December, about 18 seconds each.
+
+Now, on a local model, each message stays in the prompt as it was sent
+(`src/openclaw/openclawSentPrompt.ts`):
+
+- standing context sections that have not changed are not sent again; a plan
+  that ended, or rules that applied to one message, are said to be over;
+- the memory index keeps the text the chat began with, and what changed since
+  is sent as a note;
+- this material may take 20% of the window. Past that the oldest goes, down
+  to half: one full read, then none for a while. A summary drops all of it.
+
+A full read still happens after the model was unloaded, after a summary, when
+a tool is loaded into the chat (the tool list comes first in the prompt), and
+at midnight (the date). Cloud models and background runs are as before.
+`tests/probes/chat-context-reuse-probe.mjs` holds both this and the size.
 
 ## Open issues
 

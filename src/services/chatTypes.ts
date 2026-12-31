@@ -45,8 +45,8 @@ export interface ILanguageModelInfo {
   readonly parameterSize: string;
   /** Quantization level (e.g. 'Q4_K_M', 'Q4_0'). */
   readonly quantization: string;
-  /** Context window length in tokens. */
-  readonly contextLength: number;
+  /** Context window length in tokens, and the size it runs at when nobody picks one (Ollama). */
+  readonly contextLength: number; readonly defaultContext?: number;
   /** Capabilities this model supports. */
   readonly capabilities: readonly ModelCapability[];
 }
@@ -1298,7 +1298,7 @@ export interface ILanguageModelsService extends IDisposable {
   /** The broker every model call goes through (priorities, chat lease). */
   getEngineBroker?(): import('./modelEngineBroker.js').IModelEngineBroker;
   /** The engine (provider id) a model runs on, if known. */
-  getEngineForModel?(modelId: string): string | undefined;
+  getEngineForModel?(modelId: string): string | undefined; isModelLocal?(modelId: string): boolean;
   /** Who answers "which model is this run pinned to" (a session id → model). */
   setRunModelResolver?(fn: ((runId: string) => string | undefined) | undefined): void;
 }

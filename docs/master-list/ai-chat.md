@@ -84,3 +84,25 @@ it (answered there: not necessary; others do).
   better. A stand-in answers the embedding calls in the cloud, so only
   that the search runs was seen. His verdict on his machine decides
   whether it stays on.
+
+**Default's real size, and a chat read once (2026-12-31).** His question:
+"how well we use the GPU and computer with parallx"; his go, the same day:
+"I am aligned with your fixes."
+
+- *Size.* The chat said 256K on Default while the model was given 64K. Now
+  what is shown is what is sent, and Default becomes the largest size that
+  has really fitted on his card, his own picks included. A Creations thread
+  on Auto uses the same size, so the two do not make the model load twice.
+- *Reading.* On a local model the whole chat was read again at most
+  messages. Each prompt now starts with the last one word for word. Found on
+  2026-09-11, paused on his word then, and never put on this list: that is
+  why it waited until now.
+- `docs/ai/CHAT_CONTEXT_WINDOW.md` has how both work and when a full read
+  still happens.
+- Checked: `chat-context-reuse-probe`, 12 checks in the real app, hidden,
+  with a stand-in for Ollama. Not proved there: the seconds saved on his
+  card. Ollama's log says it (`restored context checkpoint` in place of
+  `forcing full prompt re-processing`) once he has chatted on the new build.
+- Agreed with these, not built: Generate keeps its model loaded for a few
+  minutes between edits and leaves when chat needs the card; reading
+  documents is measured on the card before anything is decided.

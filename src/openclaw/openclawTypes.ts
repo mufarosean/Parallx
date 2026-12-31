@@ -273,6 +273,8 @@ export interface IDefaultParticipantServices {
    * `retrieval.standingContextLate` in AI settings.
    */
   getStandingContextLate?(): boolean;
+  /** Whether the active model runs on this machine: only then is a chat's prompt kept word for word between messages (openclawSentPrompt.ts). */
+  isActiveModelLocal?(): boolean;
   /**
    * HARNESS.md §3.5 — one-line-per-event narrative of workspace activity
    * since the given timestamp, EXCLUDING the assistant's own actions (the

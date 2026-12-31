@@ -541,6 +541,11 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
     return this._modelToProvider.get(modelId);
   }
 
+  /** Whether the model runs on this machine. */
+  isModelLocal(modelId: string): boolean {
+    return this._providers.get(this._modelToProvider.get(modelId) ?? '')?.local === true;
+  }
+
   /** Route a provider call made outside this service (a pane holding the provider). */
   sendViaBroker(
     provider: ILanguageModelProvider,

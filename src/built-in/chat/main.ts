@@ -22,6 +22,7 @@ import type { IDisposable } from '../../platform/lifecycle.js';
 import type { Event } from '../../platform/events.js';
 import type { LinksApi } from '../../links/linksApi.js';
 import { OllamaProvider } from './providers/ollamaProvider.js';
+import { readGraphicsCard } from './utilities/graphicsCard.js';
 import { AnthropicProvider, getAnthropicBridge } from './providers/anthropicProvider.js'; import { wireOpenAICompatibleProvider } from './providers/openaiCompatibleRegistration.js';
 import { createChatView } from './widgets/chatView.js';
 import type { ChatWidget } from './widgets/chatWidget.js';
@@ -42,6 +43,7 @@ import { createOpenclawCommandRegistry } from '../../openclaw/openclawDefaultRun
 import { registerBuiltInTools } from './tools/builtInTools.js';
 import { createPlanUpdateTool, formatSessionPlan } from './tools/planTools.js';
 import { clearResourceRegistry } from '../../services/toolResourceRegistry.js';
+import { forgetSent } from '../../openclaw/openclawSentPrompt.js';
 import { registerAnswerFormContributions, type AnswerFormApi } from './rendering/answerFormBlocks.js';
 import {
   ILanguageModelsService,
@@ -710,8 +712,9 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   }));
   // Per model, kept across restarts (this machine's card does not change):
   // the size last named for it, which is what Auto runs it at, and the size
-  // measured to fit on the card when a load the app sized spilled.
+  // known to fit on the card (ollamaContextSizes.ts).
   {
+    _ollamaProvider.contextSizes.setCardReader(readGraphicsCard);
     const SIZES_KEY = 'chat.lastSizes';
     const FITS_KEY = 'chat.contextFits';
     const remember = (key: string, modelId: string, numCtx: number): void => {
@@ -719,10 +722,10 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       if (all[modelId] === numCtx) return;
       void context.globalState.update(key, { ...all, [modelId]: numCtx }).catch(() => { /* kept next time */ });
     };
-    _ollamaProvider.setLastNamedSizes(context.globalState.get<Record<string, number>>(SIZES_KEY) ?? {});
-    _ollamaProvider.setKnownContextFits(context.globalState.get<Record<string, number>>(FITS_KEY) ?? {});
+    _ollamaProvider.contextSizes.restoreNamed(context.globalState.get<Record<string, number>>(SIZES_KEY) ?? {});
+    _ollamaProvider.contextSizes.restoreFits(context.globalState.get<Record<string, number>>(FITS_KEY) ?? {});
     context.subscriptions.push(_ollamaProvider.onDidSendChatRequest(({ modelId, numCtx }) => { if (numCtx >= 8_192) remember(SIZES_KEY, modelId, numCtx); }));
-    context.subscriptions.push(_ollamaProvider.onDidLearnContextFit(({ modelId, numCtx }) => remember(FITS_KEY, modelId, numCtx)));
+    context.subscriptions.push(_ollamaProvider.contextSizes.onDidLearnFit(({ modelId, numCtx }) => remember(FITS_KEY, modelId, numCtx)));
   }
 
   // Apply user-configured context length override (0 = let Ollama decide)
@@ -1097,7 +1100,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   context.subscriptions.push(chatService.onDidDeleteSession((sid) => {
     _compactionCache.delete(sid);
     // M85 Slice C — drop the session's read-before-edit registry with it.
-    clearResourceRegistry(sid);
+    clearResourceRegistry(sid); forgetSent(sid);
   }));
 
   const openclawDefaultParticipantServices = buildOpenclawDefaultParticipantServices({
@@ -1139,6 +1142,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     getPreferencesForPrompt: (memoryService || workspaceMemoryService) ? () => dataService.getPreferencesForPrompt() : undefined,
     // HARNESS.md §3.4 — standing-context position (retrieval.standingContextLate).
     getStandingContextLate: () => unifiedConfigService?.getEffectiveConfig().retrieval.standingContextLate ?? true,
+    isActiveModelLocal: () => languageModelsService.isModelLocal?.(languageModelsService.getActiveModel() ?? '') ?? false,
     // HARNESS.md §3.5 — workspace activity since the session's last turn,
     // excluding the assistant's own actions (the transcript carries those).
     renderActivitySince: _activityJournal

@@ -95,7 +95,7 @@ async function shot(app, name) {
 const onScreen = (page) => page.evaluate(() => ({
   sent: [...document.querySelectorAll('.parallx-chat-message--user')].map((m) => { const t = m.querySelector('.parallx-chat-message-time'); return { text: (m.querySelector('.parallx-chat-message-body')?.textContent ?? '').trim().slice(0, 40), time: t?.textContent ?? '', full: t?.getAttribute('title') ?? '' }; }),
   answers: [...document.querySelectorAll('.parallx-chat-message--assistant')].map((m) => {
-    const b = m.querySelector('button.parallx-chat-meta');
+    const b = m.querySelector('button.parallx-chat-meta--speed');
     const d = b ? document.getElementById(b.getAttribute('aria-controls')) : null;
     return {
       line: b?.textContent ?? '', spoken: b?.getAttribute('aria-label') ?? '', expanded: b?.getAttribute('aria-expanded') ?? '', inActions: !!b?.closest('.parallx-chat-message-actions'),

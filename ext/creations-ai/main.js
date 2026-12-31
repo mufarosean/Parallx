@@ -58,14 +58,15 @@ const CTX_WINDOW_PRESETS = [
  * the model's own context length. 8192 only when Ollama could not report
  * the model's length.
  */
-// Auto (no override, no default) is the model's length capped at the size a
+// Auto is the size the app runs the model at (defaultContext), so a thread and
+// the chat never load it twice; without that, its length capped at the size a
 // 30B model runs at on a 32 GB card: at its full length, or at 131072, the
 // context cache spills into system memory and a turn takes minutes. A size
 // the user names (the thread's Context, the Default context window) is
 // kept as is.
 const AUTO_MAX_CONTEXT = 65536;
-function resolveContextWindow({ override, settingsDefault, modelLength } = {}) {
-  for (const [v, cap] of [[override, 0], [settingsDefault, 0], [modelLength, AUTO_MAX_CONTEXT]]) {
+function resolveContextWindow({ override, settingsDefault, runsAt, modelLength } = {}) {
+  for (const [v, cap] of [[override, 0], [settingsDefault, 0], [runsAt, 0], [modelLength, AUTO_MAX_CONTEXT]]) {
     const n = Number(v);
     if (Number.isFinite(n) && n > 0) return cap > 0 ? Math.min(Math.floor(n), cap) : Math.floor(n);
   }
@@ -5029,7 +5030,7 @@ function renderChatEditor(container, parallx, input) {
     const rawId = selectedModelId || thread?.modelId || null;
     const modelId = (rawId && models.some(m => m.id === rawId)) ? rawId : models[0]?.id;
     const settingsDefault = Number(currentSettings?.defaultContextWindow) || 0;
-    const auto = resolveContextWindow({ settingsDefault, modelLength: settingsDefault > 0 ? 0 : await modelContextLength(modelId) });
+    const auto = resolveContextWindow({ settingsDefault, ...(settingsDefault > 0 ? {} : await modelSizes(modelId)) });
     const value = ctxSelect.value;
     ctxSelect.setItems(CTX_WINDOW_PRESETS.map((p) => ({ value: String(p.value), label: p.value === 0 ? `Auto (${ctxSizeLabel(auto)})` : p.label })));
     ctxSelect.value = value;
@@ -5381,16 +5382,15 @@ function renderChatEditor(container, parallx, input) {
   let currentSettings = null;
   // The window the last prompt was budgeted to (sent as num_ctx with it).
   let lastContextWindow = 0;
-  const modelLengthCache = new Map();
 
-  /** The model's own context length from Ollama (0 when unknown), cached per model. */
-  async function modelContextLength(modelId) {
-    if (!modelId) return 0;
-    if (modelLengthCache.has(modelId)) return modelLengthCache.get(modelId);
-    let n = 0;
-    try { n = Number((await parallx.lm?.getModelInfo?.(modelId))?.contextLength) || 0; } catch { n = 0; }
-    if (n > 0) modelLengthCache.set(modelId, n);
-    return n;
+  /** The size the app runs the model at when none is picked, and the model's own length. Asked each time: the first changes as the app learns what fits the card. No answer: the last one. */
+  const lastSizes = new Map();
+  async function modelSizes(modelId) {
+    try {
+      const info = modelId ? await parallx.lm?.getModelInfo?.(modelId) : null;
+      if (info?.contextLength > 0) lastSizes.set(modelId, { runsAt: Number(info.defaultContext) || 0, modelLength: Number(info.contextLength) });
+    } catch { /* Ollama is busy */ }
+    return lastSizes.get(modelId) ?? {};
   }
 
   async function chatContextWindow(modelId) {
@@ -5399,7 +5399,7 @@ function renderChatEditor(container, parallx, input) {
     return resolveContextWindow({
       override,
       settingsDefault,
-      modelLength: override > 0 || settingsDefault > 0 ? 0 : await modelContextLength(modelId),
+      ...(override > 0 || settingsDefault > 0 ? {} : await modelSizes(modelId)),
     });
   }
   let lastAssembledContext = null;
