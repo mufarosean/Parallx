@@ -52,6 +52,8 @@
         "aiInvocable": true, "aiDescription": "Open the Budget plan view." },
       { "id": "budget.addHolding",      "title": "Add Asset or Debt…",       "category": "Budget" },
       { "id": "budget.addGoal",         "title": "Add Goal…",                "category": "Budget" },
+      { "id": "budget.addRule",         "title": "Add Rule…",                "category": "Budget" },
+      { "id": "budget.searchRules",     "title": "Search Merchants and Rules", "category": "Budget" },
       { "id": "budget.addSubscription", "title": "Add Subscription…",       "category": "Budget" },
       { "id": "budget.openSubscriptions", "title": "Open Subscriptions",       "category": "Budget",
         "aiInvocable": true, "aiDescription": "Open Budget's Subscriptions: what charges a steady price on a steady schedule, with monthly and yearly totals." },

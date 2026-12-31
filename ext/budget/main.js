@@ -23,7 +23,7 @@ import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
 import { readPlanProgress } from './overview-data.js'; import { drawOverview } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderReview, registerReviewCommands } from './review-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
-import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js'; import { openSubscriptionForm } from './subscriptions-form.js'; import { renderWorth, openWorthForm } from './worth-view.js';
+import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js'; import { openSubscriptionForm } from './subscriptions-form.js'; import { renderWorth, openWorthForm } from './worth-view.js'; import { renderRules, openRuleForm, registerRuleCommands } from './rules-view.js';
 import { rebuildBankLedger, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, txViewFor, txParamsOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
@@ -281,16 +281,6 @@ function serialRefresh(fn) {
   };
 }
 
-// A save button's handler that ignores clicks while a save is in flight, so
-// a double click inserts one row, not two.
-function onceAtATime(fn) {
-  let busy = false;
-  return async (...args) => {
-    if (busy) return;
-    busy = true;
-    try { await fn(...args); } finally { busy = false; }
-  };
-}
 
 // Ledger changed outside a sync (a review verdict, an edit): views refresh.
 const _ledgerListeners = new Set();
@@ -448,7 +438,6 @@ function injectStyles() {
 .budget-ov-bad { color: var(--px-danger); }
 .budget-ov-left { display: flex; align-items: baseline; gap: var(--px-space-2); flex-wrap: wrap; }
 .budget-ov-big { font-size: var(--px-text-xl); font-weight: 600; }
-.budget-ov-note { font-size: var(--px-text-sm); color: var(--px-text-secondary); }
 .budget-ov-head { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-2); }
 .budget-ov-bar { height: 6px; border-radius: var(--px-radius-full); background: var(--px-divider); overflow: hidden; }
 .budget-ov-failed { display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-3); font-size: var(--px-text-sm); }
@@ -503,6 +492,10 @@ function injectStyles() {
 .budget-sub-row { grid-template-columns: 84px minmax(0, 1fr) 190px 120px; }
 .budget-worth-row { grid-template-columns: minmax(0, 1fr) 190px 120px 140px; }
 .budget-worth-hidden { grid-template-columns: minmax(0, 1fr) 190px; }
+.budget-rule-row { grid-template-columns: minmax(0, 1fr) 190px 120px; }
+.budget-rule-past { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-3); }
+.budget-rule-past[hidden] { display: none; }
+.budget-input[aria-invalid="true"] { border-color: var(--px-danger); }
 .budget-goal-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px 190px; }
 .budget-goal-row .budget-ov-bar { display: block; }
 .budget-goal-row.px-sort-headings > :nth-child(2) { grid-column: 3; }
@@ -518,32 +511,6 @@ function injectStyles() {
 .budget-ov-cat-amt .budget-ov-faint { font-size: inherit; }
 .budget-ov-grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ═══ Merchants and Rules ═══ */
-.budget-ru { display: flex; flex-direction: column; gap: var(--px-space-4); }
-.budget-ru-help { margin: 0; max-width: 720px; }
-.budget-ru-form { gap: var(--px-space-3); }
-.budget-ru-field { display: grid; grid-template-columns: 140px auto minmax(0, 1fr); align-items: center; gap: var(--px-space-2); }
-.budget-ru-field > :last-child:nth-child(2) { grid-column: 2 / -1; }
-.budget-ru-input { height: 28px; font-size: var(--px-text-sm); min-width: 0; }
-.budget-ru-cat { max-width: 280px; }
-.budget-ru-dry { display: flex; flex-direction: column; gap: 2px; padding: var(--px-space-3); border-radius: var(--px-radius-md); background: var(--px-surface-hover); font-size: var(--px-text-sm); }
-.budget-ru-change { display: grid; grid-template-columns: minmax(0, 1fr) auto 32px; gap: var(--px-space-3); align-items: center; }
-.budget-ru-change > :last-child { text-align: right; }
-.budget-ru-acts { display: flex; justify-content: flex-end; gap: var(--px-space-2); }
-.budget-ru-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--px-space-1); }
-.budget-ru-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 170px 70px 100px 110px; align-items: center; gap: var(--px-space-3);
-  min-height: 40px; padding: 0 var(--px-space-3); border-top: 1px solid var(--px-divider);
-}
-.budget-ru-row.is-off { opacity: 0.6; }
-.budget-ru-cols { min-height: 28px; border-top: 0; font-size: var(--px-text-sm); font-weight: 600; color: var(--px-text-secondary); }
-.budget-ru-who { display: flex; flex-direction: column; min-width: 0; }
-.budget-ru-more { display: flex; justify-content: flex-end; }
-@container (max-width: 700px) {
-  .budget-ru-row { grid-template-columns: minmax(0, 1fr) 120px 90px; }
-  .budget-ru-row > :nth-child(3), .budget-ru-row > :nth-child(4) { display: none; }
-  .budget-ru-field { grid-template-columns: minmax(0, 1fr); }
-  .budget-ru-field > :last-child:nth-child(2) { grid-column: auto; }
-}
 
 /* ═══ Plan › Budgets ═══ */
 .budget-pl { display: flex; flex-direction: column; gap: var(--px-space-4); }
@@ -629,9 +596,6 @@ function injectStyles() {
 }
 .budget-how-text { display: flex; flex-direction: column; min-width: 0; font-size: var(--px-text-sm); }
 /* ═══ Review ═══ */
-.budget-rv-check { display: inline-flex; align-items: center; gap: var(--px-space-2); cursor: pointer; }
-.budget-rv-check input { accent-color: var(--px-accent); margin: 0; }
-.budget-rv-check[hidden] { display: none; }
 .budget-editor-blurb {
   margin: 0;
   font-size: var(--px-text-base, 13px);
@@ -2365,306 +2329,15 @@ function ruleDryRun(probe, rows, categoryId, others = []) {
   return { matched, changing, keptManual, shadowed, ids, changes: [...groups.values()].sort((a, b) => b.n - a.n) };
 }
 
-const RULE_MATCH_LABELS = { contains: 'contains', exact: 'is exactly', regex: 'matches pattern' };
 
-function ruleMadeBy(r) {
-  if (!r.auto_created) return 'You';
-  return Number(r.priority) === 50 ? 'Learned' : 'Automatic';
-}
-
-// Merchants and Rules: every rule, and every merchant still left to the AI.
-// A rule decides the category before the AI is asked.
+// Merchants and Rules (./rules-view.js).
 function renderRulesSection(body, api) {
-  const root = document.createElement('div');
-  root.className = 'budget-ru';
-  body.appendChild(root);
-
-  setPageActions({ primary: { id: 'budget.newRule', label: 'New Rule', icon: 'plus', onClick: () => showEditor(null) } });
-  const help = document.createElement('p');
-  help.className = 'budget-ov-note budget-ru-help';
-  help.textContent = 'A rule decides the category before the AI is asked. Merchants without a rule are left to the AI; three matching AI answers make a learned rule, as long as none disagree.';
-  root.appendChild(help);
-
-  const editorWrap = document.createElement('div');
-  root.appendChild(editorWrap);
-  const rulesWrap = document.createElement('div');
-  root.appendChild(rulesWrap);
-  const aiWrap = document.createElement('div');
-  root.appendChild(aiWrap);
-
-  let alive = true;
-  let categories = [];
-  let activeRules = [];
-  // The active rules a rule competes with, leaving out the one being edited.
-  const othersFor = (rule) => activeRules.filter(x => !rule || x.id !== rule.id);
-  const catName = (id) => categories.find(c => c.id === id)?.name || 'No category';
-
-  async function pastPurchases() {
-    return db.all(`SELECT merchant, category_id, categorization_source FROM transactions
-                    WHERE status='confirmed' AND tx_type='purchase' AND merchant IS NOT NULL`).catch(() => []);
-  }
-
-  // The rule form, with the dry run that says what saving would change.
-  function showEditor(rule, preset) {
-    editorWrap.replaceChildren();
-    const card = document.createElement('div');
-    card.className = 'budget-ov-card budget-ru-form';
-    const title = document.createElement('div');
-    title.className = 'budget-pl-title';
-    title.textContent = rule ? 'Edit Rule' : 'New Rule';
-    card.appendChild(title);
-
-    let matchType = rule ? rule.match_type : (preset?.matchType || 'contains');
-    const rowA = document.createElement('div');
-    rowA.className = 'budget-ru-field';
-    const la = document.createElement('span'); la.className = 'budget-ov-label'; la.textContent = 'When the merchant';
-    const seg = document.createElement('div');
-    api.ui.createSegmented(seg, {
-      id: 'budget.ruleEditor.match', ariaLabel: 'How the merchant is matched',
-      items: [{ value: 'contains', label: 'Contains' }, { value: 'exact', label: 'Is Exactly' }, { value: 'regex', label: 'Matches Pattern' }],
-      value: matchType,
-      onChange: (v) => { matchType = v; schedule(); },
-    });
-    const patternInp = document.createElement('input');
-    patternInp.className = 'budget-input budget-ru-input';
-    patternInp.setAttribute('aria-label', 'Merchant text'); api.ui.declareControl(patternInp, { id: 'budget.ruleEditor.pattern', label: 'Merchant text', kind: 'input', state: () => ({ kind: 'value', value: patternInp.value }) });
-    patternInp.placeholder = 'e.g. BLUE BOTTLE';
-    patternInp.value = rule ? rule.pattern : (preset?.pattern || '');
-    rowA.append(la, seg, patternInp);
-    card.appendChild(rowA);
-
-    const rowB = document.createElement('div');
-    rowB.className = 'budget-ru-field';
-    const lb = document.createElement('span'); lb.className = 'budget-ov-label'; lb.textContent = 'File it under';
-    const catSel = makeDropdown(categoryOptions(categories, 'Choose a category…'),
-      rule ? (rule.category_id || '') : (preset?.categoryId || ''), () => schedule(), { ariaLabel: 'Category', className: 'budget-ru-cat', id: 'budget.ruleEditor.category' });
-    rowB.append(lb, catSel);
-    card.appendChild(rowB);
-
-    const dry = document.createElement('div');
-    dry.className = 'budget-ru-dry';
-    card.appendChild(dry);
-
-    const pastLabel = document.createElement('label');
-    pastLabel.className = 'budget-rv-check';
-    const pastBox = document.createElement('input');
-    pastBox.type = 'checkbox';
-    const pastText = document.createElement('span');
-    pastText.textContent = 'Also change the past ones';
-    pastLabel.append(pastBox, pastText); api.ui.declareControl(pastBox, { id: 'budget.ruleEditor.past', label: pastText.textContent, kind: 'toggle', state: () => ({ kind: 'pressed', value: pastBox.checked }) });
-    card.appendChild(pastLabel);
-
-    let lastDry = null;
-    let timer = null;
-    function schedule() { clearTimeout(timer); timer = setTimeout(() => void runDry(), 200); }
-    async function runDry() {
-      const pattern = patternInp.value.trim();
-      const categoryId = catSel.value || null;
-      dry.replaceChildren();
-      const head = document.createElement('div'); head.className = 'budget-ov-label'; head.textContent = 'Before you save';
-      dry.appendChild(head);
-      const line = document.createElement('div');
-      dry.appendChild(line);
-      if (!pattern) { line.className = 'budget-ov-faint'; line.textContent = 'Type the merchant text to see what it would match.'; lastDry = null; pastLabel.hidden = true; return; }
-      if (matchType === 'regex') { try { new RegExp(pattern, 'i'); } catch { line.className = 'budget-ov-bad'; line.textContent = 'That pattern is not valid.'; lastDry = null; pastLabel.hidden = true; return; } }
-      const result = ruleDryRun({ pattern, match_type: matchType }, await pastPurchases(), categoryId, othersFor(rule));
-      if (!alive) return;
-      lastDry = result;
-      line.className = '';
-      line.textContent = result.matched === 0
-        ? 'It matches nothing in the ledger yet. It will apply to new imports.'
-        : !categoryId ? `It matches ${result.matched} past purchase${result.matched === 1 ? '' : 's'}. Choose a category to see what would change.`
-        : `It matches ${result.matched} past purchase${result.matched === 1 ? '' : 's'}; ${result.changing} would change category.`
-          + (result.keptManual ? ` ${result.keptManual} you set by hand stay as they are.` : '')
-          + (result.shadowed ? ` ${result.shadowed} go to another rule first and stay with it.` : '');
-      for (const c of categoryId ? result.changes.slice(0, 6) : []) {
-        const row = document.createElement('div');
-        row.className = 'budget-ru-change';
-        const m = document.createElement('span'); m.className = 'budget-ov-grow'; m.textContent = c.merchant;
-        const t = document.createElement('span'); t.className = 'budget-ov-muted'; t.textContent = `${catName(c.fromId)} → ${catName(categoryId)}`;
-        const n = document.createElement('span'); n.className = 'budget-num budget-ov-faint'; n.textContent = String(c.n);
-        row.append(m, t, n);
-        dry.appendChild(row);
-      }
-      if (categoryId && result.changes.length > 6) {
-        const more = document.createElement('div'); more.className = 'budget-ov-faint';
-        more.textContent = `And ${result.changes.length - 6} more merchants.`;
-        dry.appendChild(more);
-      }
-      pastLabel.hidden = !(categoryId && result.changing > 0);
-      pastText.textContent = `Also change the past ${result.changing === 1 ? 'one' : result.changing}`;
-    }
-    patternInp.addEventListener('input', schedule);
-
-    const acts = document.createElement('div');
-    acts.className = 'budget-ru-acts';
-    api.ui.createButton(acts, { id: 'budget.ruleEditor.cancel', label: 'Cancel', onClick: () => editorWrap.replaceChildren() });
-    api.ui.createButton(acts, { id: 'budget.ruleEditor.save', label: 'Save Rule', kind: 'primary', onClick: onceAtATime(() => save()) });
-    card.appendChild(acts);
-    editorWrap.appendChild(card);
-    void runDry();
-    patternInp.focus();
-
-    async function save() {
-      const pattern = patternInp.value.trim();
-      const categoryId = catSel.value || null;
-      if (!pattern || !categoryId) { await api.window?.showWarningMessage?.('A rule needs the merchant text and a category.'); return; }
-      if (matchType === 'regex') { try { new RegExp(pattern, 'i'); } catch { await api.window?.showWarningMessage?.('That pattern is not valid.'); return; } }
-      const now = new Date().toISOString();
-      let id = rule ? rule.id : crypto.randomUUID();
-      try {
-        if (rule) {
-          // Saving a learned rule makes it yours: it no longer gives way.
-          await db.run(`UPDATE categorization_rules SET pattern=?, match_type=?, category_id=?, priority=100, auto_created=0, updated_at=? WHERE id=?`,
-            [pattern, matchType, categoryId, now, rule.id]);
-        } else {
-          await db.run(`INSERT INTO categorization_rules (id, pattern, match_type, category_id, priority, auto_created, active, created_at, updated_at)
-                        VALUES (?,?,?,?,100,0,1,?,?)`, [id, pattern, matchType, categoryId, now, now]);
-        }
-        let changed = 0;
-        if (!pastLabel.hidden && pastBox.checked) {
-          const rows = await db.all(`SELECT id, merchant, category_id, categorization_source FROM transactions
-                                      WHERE status='confirmed' AND tx_type='purchase' AND merchant IS NOT NULL`);
-          const { ids } = ruleDryRun({ pattern, match_type: matchType }, rows, categoryId, othersFor(rule));
-          for (let i = 0; i < ids.length; i += 500) {
-            const chunk = ids.slice(i, i + 500);
-            await db.run(`UPDATE transactions SET category_id=?, categorization_source='rule', matched_rule_id=?, updated_at=? WHERE id IN (${chunk.map(() => '?').join(',')})`,
-              [categoryId, id, now, ...chunk]);
-            changed += chunk.length;
-          }
-        }
-        editorWrap.replaceChildren();
-        notifyLedgerChanged();
-        if (changed) await api.window?.showInformationMessage?.(`Rule saved. ${changed} past purchase${changed === 1 ? '' : 's'} moved to ${catName(categoryId)}.`);
-      } catch (e) {
-        await api.window?.showErrorMessage?.('Could not save the rule: ' + (e instanceof Error ? e.message : String(e)));
-      }
-    }
-  }
-
-  function head(host, title, hint) {
-    const h = document.createElement('div');
-    h.className = 'budget-ru-head';
-    const t = document.createElement('div'); t.className = 'budget-pl-title'; t.textContent = title;
-    h.appendChild(t);
-    if (hint) { const s = document.createElement('div'); s.className = 'budget-ov-faint'; s.textContent = hint; h.appendChild(s); }
-    host.appendChild(h);
-  }
-
-  function cols(host, labels) {
-    const r = document.createElement('div');
-    r.className = 'budget-ru-row budget-ru-cols';
-    for (const l of labels) { const s = document.createElement('span'); s.textContent = l; r.appendChild(s); }
-    host.appendChild(r);
-  }
-
-  async function refresh() {
-    if (!alive) return;
-    categories = await db.all('SELECT id, name, color, kind FROM categories WHERE archived=0 ORDER BY kind, sort_order, name').catch(() => []);
-    const rules = await db.all(`
-      SELECT r.*, c.name AS category_name, c.color AS category_color,
-             (SELECT COUNT(*) FROM transactions t WHERE t.matched_rule_id = r.id) AS matches
-        FROM categorization_rules r LEFT JOIN categories c ON c.id = r.category_id
-       ORDER BY r.active DESC, r.auto_created ASC, r.priority DESC, r.pattern COLLATE NOCASE`).catch(() => []);
-    activeRules = rules.filter(r => r.active);
-    const aiRows = await db.all(`
-      SELECT t.merchant, t.category_id, COUNT(*) AS n
-        FROM transactions t
-       WHERE t.status='confirmed' AND t.tx_type='purchase' AND t.categorization_source='ai' AND t.merchant IS NOT NULL
-       GROUP BY LOWER(t.merchant), t.category_id`).catch(() => []);
-    if (!alive) return;
-
-    rulesWrap.replaceChildren();
-    head(rulesWrap, 'Rules', rules.length ? '' : 'None yet. Make one here, or let Review and repeated AI answers teach them.');
-    if (rules.length) {
-      cols(rulesWrap, ['Merchant', 'Category', 'Used', 'Made by', '']);
-      for (const r of rules) {
-        const row = document.createElement('div');
-        row.className = 'budget-ru-row' + (r.active ? '' : ' is-off'); api.ui.createSurface(row, { id: 'budget.rule', owner: 'budget', label: r.pattern, instance: String(r.id) });
-        const who = document.createElement('span');
-        who.className = 'budget-ru-who';
-        const p = document.createElement('span'); p.className = 'budget-ov-grow'; p.textContent = r.pattern;
-        const m = document.createElement('span'); m.className = 'budget-ov-faint';
-        m.textContent = `${RULE_MATCH_LABELS[r.match_type] || r.match_type}${r.active ? '' : ' · turned off'}`;
-        who.append(p, m);
-        const cat = document.createElement('span');
-        cat.className = 'budget-tx-cat';
-        const dot = document.createElement('span'); dot.className = 'budget-dot'; dot.style.background = r.category_color || 'var(--px-text-faint)';
-        const cn = document.createElement('span'); cn.className = 'budget-ov-grow'; cn.textContent = r.category_name || 'Category deleted';
-        cat.append(dot, cn);
-        const used = document.createElement('span');
-        used.className = 'budget-num budget-ov-muted';
-        used.textContent = String(Number(r.matches) || 0);
-        used.title = `${Number(r.matches) || 0} transactions carry this rule; it fired ${Number(r.hits) || 0} times during syncs`;
-        const by = document.createElement('span'); by.className = 'budget-ov-muted'; by.textContent = ruleMadeBy(r);
-        const more = document.createElement('span');
-        more.className = 'budget-ru-more';
-        const btn = api.ui.createIconButton(more, { id: 'budget.rule.more', icon: 'ellipsis', title: 'Rule Actions' });
-        btn.addEventListener('click', () => api.ui.showContextMenu(btn, [
-          { label: 'Edit', onSelect: () => showEditor(r) },
-          { label: r.active ? 'Turn Off' : 'Turn On', onSelect: async () => {
-            await db.run('UPDATE categorization_rules SET active=?, updated_at=? WHERE id=?', [r.active ? 0 : 1, new Date().toISOString(), r.id]);
-            notifyLedgerChanged();
-          } },
-          { separator: true },
-          { label: 'Delete…', danger: true, onSelect: async () => {
-            const ok = await api.window.showConfirmModal({
-              message: `Delete the rule “${r.pattern}”?`,
-              detail: 'Past transactions keep their category. New imports go back to the AI.',
-              confirmLabel: 'Delete Rule', danger: true,
-            });
-            if (!ok) return;
-            await db.run('DELETE FROM categorization_rules WHERE id=?', [r.id]);
-            notifyLedgerChanged();
-          } },
-        ]));
-        row.append(who, cat, used, by, more);
-        rulesWrap.appendChild(row);
-      }
-    }
-
-    // Merchants still left to the AI: no active rule matches them.
-    const active = rules.filter(r => r.active);
-    const byMerchant = new Map();
-    for (const x of aiRows) {
-      if (reviewRuleFor(active, x.merchant)) continue;
-      const key = String(x.merchant).toLowerCase();
-      const g = byMerchant.get(key) || { merchant: x.merchant, n: 0, cats: new Map() };
-      g.n += Number(x.n) || 0;
-      g.cats.set(x.category_id, (g.cats.get(x.category_id) || 0) + (Number(x.n) || 0));
-      byMerchant.set(key, g);
-    }
-    const left = [...byMerchant.values()].sort((a, b) => b.n - a.n);
-    aiWrap.replaceChildren();
-    head(aiWrap, 'Left to the AI', left.length ? 'Each import asks the AI again. A rule makes it certain and free.' : 'Every merchant the AI has sorted is covered by a rule.');
-    if (left.length) {
-      cols(aiWrap, ['Merchant', 'The AI said', 'Times', '', '']);
-      for (const g of left.slice(0, 60)) {
-        const [topCat] = [...g.cats.entries()].sort((a, b) => b[1] - a[1])[0];
-        const row = document.createElement('div');
-        row.className = 'budget-ru-row';
-        const who = document.createElement('span'); who.className = 'budget-ru-who';
-        const p = document.createElement('span'); p.className = 'budget-ov-grow'; p.textContent = g.merchant;
-        who.appendChild(p);
-        if (g.cats.size > 1) { const m = document.createElement('span'); m.className = 'budget-ov-faint'; m.textContent = `${g.cats.size} different categories`; who.appendChild(m); }
-        const cat = document.createElement('span'); cat.className = 'budget-ov-muted budget-ov-grow'; cat.textContent = catName(topCat);
-        const n = document.createElement('span'); n.className = 'budget-num budget-ov-muted'; n.textContent = String(g.n);
-        const blank = document.createElement('span');
-        const act = document.createElement('span');
-        act.className = 'budget-ru-more';
-        linkButton(act, 'Make a Rule', () => showEditor(null, { pattern: g.merchant, matchType: 'exact', categoryId: topCat }));
-        row.append(who, cat, n, blank, act);
-        aiWrap.appendChild(row);
-      }
-    }
-  }
-
-  refresh = serialRefresh(refresh);
-  void refresh();
-  const offLedger = onLedgerChanged(() => void refresh());
-  const offSync = onSyncEvent((e) => { if (e.kind === 'complete') void refresh(); });
-  return () => { alive = false; offLedger(); offSync(); };
+  return renderRules(body, api, {
+    db, setActions: setPageActions, matches: ruleMatchesMerchant, form: (rule) => ruleForm(api, rule), openTransactions: (f) => void openBudgetSection(api, 'transactions', null, txParamsOf(f)),
+    changed: notifyLedgerChanged, onChange: onLedgerChanged, serial: serialRefresh,
+  });
 }
+function ruleForm(api, rule) { return openRuleForm(api, { db, dropdown: makeDropdown, dryRun: ruleDryRun, changed: notifyLedgerChanged }, rule); }
 
 // ─── Section: Reconcile ────────────────────────────────────────────────────
 
@@ -4728,7 +4401,7 @@ export async function activate(api, context) {
   }
 
   _disposables.push(...registerTransactionCommands(api, () => openBudgetSection(api, 'transactions')));
-  _disposables.push(...registerReviewCommands(api), api.commands.registerCommand('budget.addHolding', () => worthForm(api, { add: 'hand' })), api.commands.registerCommand('budget.addGoal', () => worthForm(api, { add: 'goal' })));
+  _disposables.push(...registerReviewCommands(api), ...registerRuleCommands(api, { open: () => openBudgetSection(api, 'rules'), form: (rule) => ruleForm(api, rule) }), api.commands.registerCommand('budget.addHolding', () => worthForm(api, { add: 'hand' })), api.commands.registerCommand('budget.addGoal', () => worthForm(api, { add: 'goal' })));
   _disposables.push(...registerSubscriptionCommands(api, { db, changed: notifyLedgerChanged, form: () => subscriptionForm(api) }));
   // Budget's own settings live in the app's Settings.
   _disposables.push(api.commands.registerCommand('budget.openSettings', () => api.commands.executeCommand('settings.open', 'schema:Budget')));

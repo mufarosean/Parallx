@@ -13,10 +13,10 @@ import { sortRows } from './plan-view.js';
  *   key (row), menu (row) => [{ label, run, leaves }],   `leaves`: the row goes
  *   total (rows) => cells, or none }].
  * `value` (row, column id) is what a column sorts by. `onSwitch` (list value).
- * Returns { show (data by list value), fail (text), list () }.
+ * Returns { show (data by list value, words for an empty list), fail (text) }.
  */
 export function menuTables(root, api, { id, label, lists, value, onSwitch }) {
-  let now = lists[0], data = {}, keysAt = null;
+  let now = lists[0], data = {}, none, keysAt = null;
   const sorts = Object.fromEntries(lists.map((l) => [l.value, l.sort]));
   root.classList.add('budget-mt');
   api.ui.createSegmented(root, { id: `${id}.view`, ariaLabel: label, items: lists.map(({ value: v, label: l }) => ({ value: v, label: l })), value: now.value, onChange: (v) => { now = lists.find((l) => l.value === v); onSwitch?.(v); paint(); } });
@@ -28,7 +28,7 @@ export function menuTables(root, api, { id, label, lists, value, onSwitch }) {
     const held = focus?.getAttribute('data-px-id'), at = focus ? [...was.children].findIndex((li) => li.contains(focus)) : keysAt;
     keysAt = null;
     const items = data[now.value] || [];
-    if (!items.length) { say(now.empty); if (at != null) root.querySelector('.ui-segmented-control [aria-checked="true"]')?.focus(); return; }
+    if (!items.length) { say(none ?? now.empty); if (at != null) root.querySelector('.ui-segmented-control [aria-checked="true"]')?.focus(); return; }
     table.replaceChildren();
     const className = `budget-pl-row budget-mt-row ${now.className || ''}`.trim();
     const heads = api.ui.createSortHeadings(table, { id: `${id}.sort`, className, columns: now.columns, value: sorts[now.value], onChange: (to) => { sorts[now.value] = to; rows(); } });
@@ -67,5 +67,5 @@ export function menuTables(root, api, { id, label, lists, value, onSwitch }) {
     li.addEventListener('contextmenu', (e) => { e.preventDefault(); open(e.button === 2 ? { x: e.clientX, y: e.clientY } : who); });
   }
 
-  return { show: (d) => { data = d; paint(); }, fail: say, list: () => now.value };
+  return { show: (d, words) => { data = d; none = words; paint(); }, fail: say };
 }

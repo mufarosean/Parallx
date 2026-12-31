@@ -234,7 +234,7 @@ Mock-up: https://claude.ai/artifact/WxbXREF4m8GKYf2k5qURFa
 - Notes written before stay in the ledger; the forms do not show or change them.
 - Checked: `budgetWorth.test`, `budget-worth-probe` (23 checks, real app), the account-kind, Subscriptions, Overview and getting-around probes, the keyboard audit. `budgetGoalNeed.test` went with the estimate it tested.
 
-## Merchants and Rules (asked 2026-12-31: "Draw Merchants & Rules"; drawn the same day, his word owed)
+## Merchants and Rules (asked 2026-12-31: "Draw Merchants & Rules"; drawn the same day)
 
 Mock-up: https://claude.ai/artifact/Q9wSvj2VKxhj6gjxA5s9RG
 
@@ -242,4 +242,11 @@ Mock-up: https://claude.ai/artifact/Q9wSvj2VKxhj6gjxA5s9RG
 - Right-click a rule: See Transactions, Edit…, Turn Off (Turn On under Off), Delete, with Undo. A merchant with no rule: See Transactions, Make a Rule… (the form, filled in).
 - The form is the same drawer as the others: Merchant, Match (Contains, Exactly, Pattern), Category, and "Change 6 past purchases too", off until he turns it on and shown only when there are some.
 - Gone: the paragraph at the top, the hints under the headings, "is exactly" under a name, Used and Times, the list of what would change before saving, the question before a delete (Undo instead).
-- Owed: whether a long list wants a search, as Transactions has.
+
+### Merchants and Rules, built (his word "Build with search", 2026-12-31)
+
+- `rules-view.js`. The search is Transactions' own, moved to `header-search.js` for both; it looks at merchants and categories, in the list shown. `drawer.js` has `openForm`, which the subscription, account, asset, goal and rule forms use.
+- Undo of a delete puts the rule back whole, with the purchases it had sorted.
+- A rule made or edited here is his ("You") and goes before a learned one, as before. A category he set by hand on a purchase is never changed by a rule.
+- See Transactions is not offered on a Pattern rule: its text is not words to look for.
+- Checked: `budgetRulesView.test`, `budget-rules-probe` (23 checks, real app), the Subscriptions, Net Worth, places and getting-around probes, the keyboard audit.

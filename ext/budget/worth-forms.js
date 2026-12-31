@@ -2,7 +2,7 @@
 // something owned or owed that is added by hand, and a goal. Notes written
 // before these forms were made short stay saved.
 
-import { openDrawer } from './drawer.js';
+import { openForm } from './drawer.js';
 
 export const ACCOUNT_KINDS = [{ id: 'checking', label: 'Checking' }, { id: 'savings', label: 'Savings' }, { id: 'credit_card', label: 'Credit Card' }, { id: 'other', label: 'Other' }];
 /** What can be added by hand: what is owned, then what is owed. */
@@ -15,31 +15,13 @@ const dollars = (cents) => (Math.abs(cents) / 100).toFixed(2);
 const centsIn = (input) => Math.round(parseFloat(input.value) * 100);
 const MONEY = { type: 'number', step: '0.01', min: '0', placeholder: '0.00' };
 
-/** Opens a form whose `save` returns the field that is missing something, or saves and returns null. */
-function form(api, deps, { id, title, add }, build) {
-  const drawer = openDrawer(api, { id, title });
-  const save = build(drawer);
-  let saving = false;
-  drawer.answers(add ? title : 'Save', add ? 'plus' : 'check', async () => {
-    if (saving) return; // a double click saves once
-    saving = true;
-    try {
-      const missing = await save(new Date().toISOString());
-      if (missing) { missing.setAttribute('aria-invalid', 'true'); missing.focus(); return; }
-      drawer.close();
-      deps.changed();
-    } catch (e) { void api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-    finally { saving = false; }
-  });
-}
-
 /**
  * `deps`: { db, dropdown (options, value) => element with `value`, today () =>
  * ISO date, changed (), accountName (kind, last four), isDefaultName (name,
  * last four) }. A name that only says the kind follows it when the kind changes.
  */
 export function openAccountForm(api, deps, row) {
-  form(api, deps, { id: 'budget.accountEditor', title: 'Edit Account' }, (drawer) => {
+  openForm(api, deps, { id: 'budget.accountEditor', title: 'Edit Account' }, (drawer) => {
     const name = drawer.input('Name', { type: 'text', value: row.name });
     const kind = drawer.field('Kind', deps.dropdown(options(ACCOUNT_KINDS), row.kindId));
     name.focus();
@@ -55,7 +37,7 @@ export function openAccountForm(api, deps, row) {
 }
 
 export function openHoldingForm(api, deps, row = null) {
-  form(api, deps, { id: 'budget.holdingEditor', title: row ? 'Edit Asset or Debt' : 'Add Asset or Debt', add: !row }, (drawer) => {
+  openForm(api, deps, { id: 'budget.holdingEditor', title: row ? 'Edit Asset or Debt' : 'Add Asset or Debt', add: !row }, (drawer) => {
     const name = drawer.input('Name', { type: 'text', value: row?.name ?? '' });
     const line = drawer.row();
     const kind = drawer.field('Kind', deps.dropdown(options(HOLDING_KINDS), row?.kindId ?? 'cash'), line);
@@ -75,7 +57,7 @@ export function openHoldingForm(api, deps, row = null) {
 }
 
 export function openGoalForm(api, deps, row = null) {
-  form(api, deps, { id: 'budget.goalEditor', title: row ? 'Edit Goal' : 'Add Goal', add: !row }, (drawer) => {
+  openForm(api, deps, { id: 'budget.goalEditor', title: row ? 'Edit Goal' : 'Add Goal', add: !row }, (drawer) => {
     const name = drawer.input('Name', { type: 'text', value: row?.name ?? '' });
     const line = drawer.row();
     const saved = drawer.input('Saved so far', { ...MONEY, value: row ? dollars(row.saved) : '' }, line);

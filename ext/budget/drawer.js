@@ -76,7 +76,7 @@ export function openDrawer(api, { id, title }) {
   const form = make(drawer, 'div', 'budget-drawer-body');
   const field = (label, control, host = form) => { host.appendChild(drawerField(api, id, label, control)); return control; };
   return {
-    close, field,
+    close, field, form,
     row: () => make(form, 'div', 'budget-field-row'),
     input(label, attrs, host) {
       const input = document.createElement('input');
@@ -91,4 +91,27 @@ export function openDrawer(api, { id, title }) {
       form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } });
     },
   };
+}
+
+/**
+ * A drawer that is a form: `build` (drawer) fills it and returns `save` (now,
+ * an ISO time) => the control that is missing something, or null once saved.
+ * `deps.changed` runs after a save.
+ */
+export function openForm(api, deps, { id, title, add }, build) {
+  const drawer = openDrawer(api, { id, title });
+  const save = build(drawer);
+  drawer.form.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
+  let saving = false;
+  drawer.answers(add ? title : 'Save', add ? 'plus' : 'check', async () => {
+    if (saving) return; // a double click saves once
+    saving = true;
+    try {
+      const missing = await save(new Date().toISOString());
+      if (missing) { missing.setAttribute('aria-invalid', 'true'); missing.focus(); return; }
+      drawer.close();
+      deps.changed();
+    } catch (e) { void api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
+    finally { saving = false; }
+  });
 }

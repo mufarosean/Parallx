@@ -75,6 +75,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `browser.zoomReset` | Reset Zoom | browser | Browser |  |  |
 | `budget.addGoal` | Add Goal… | budget | Budget |  |  |
 | `budget.addHolding` | Add Asset or Debt… | budget | Budget |  |  |
+| `budget.addRule` | Add Rule… | budget | Budget |  |  |
 | `budget.addSubscription` | Add Subscription… | budget | Budget |  |  |
 | `budget.addTransaction` | Add Transaction… | budget | Budget |  |  |
 | `budget.exportCsv` | Export Transactions to CSV | budget | Budget |  |  |
@@ -96,6 +97,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `budget.openTransactions` | Open Transactions | budget | Budget |  |  |
 | `budget.reprocessHistory` | Reprocess History… | budget | Budget |  |  |
 | `budget.rereadBankEmails` | Reread Bank Emails… | budget | Budget |  |  |
+| `budget.searchRules` | Search Merchants and Rules | budget | Budget |  |  |
 | `budget.searchTransactions` | Search Transactions | budget | Budget |  |  |
 | `budget.sync` | Sync Now | budget | Budget |  |  |
 | `canvas.deletePage` | Canvas: Delete Page | canvas |  |  |  |

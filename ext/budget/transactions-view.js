@@ -3,6 +3,7 @@
 // more. A filter a link brought (a category, a day) shows beside the month
 // until it is let go.
 
+import { headerSearch } from './header-search.js';
 import { TX_VIEWS, TX_SORTS, txViewFor, txParamsOf, txFilterOf, txSortOf } from './places.js';
 
 const MOST = 500;
@@ -58,35 +59,13 @@ export function renderTransactions(body, api, deps) {
     { id: 'budget.addTransaction', label: 'Add Transaction…', icon: 'plus', command: 'budget.addTransaction' },
   ] });
   const tool = (id) => header?.querySelector(`[data-px-id="${id}"]`);
-  let field = null;
-  function openSearch(focus) {
-    const button = tool('budget.tx.search');
-    if (!button || field) return;
-    const slot = api.ui.createBlock(null, 'span', { className: 'budget-tx-search' });
-    button.before(slot);
-    button.hidden = true;
-    field = api.ui.createInput(slot, { id: 'budget.tx.searchField', label: 'Search merchants', placeholder: 'Search Merchants', value: search });
-    const input = slot.querySelector('input');
-    input.addEventListener('input', () => {
-      search = input.value;
+  const find = headerSearch(api, { button: () => tool('budget.tx.search'), id: 'budget.tx.searchField', label: 'Search merchants', placeholder: 'Search Merchants',
+    onType: (text) => {
+      search = text;
       clearTimeout(searchTimer); searchTimer = setTimeout(() => void refresh(), 150);
       clearTimeout(addressTimer); addressTimer = setTimeout(() => { searchShown = search; report({ q: search.trim() || undefined }); }, 700);
-    });
-    const close = (keys) => {
-      if (!field) return;
-      field.dispose(); field = null; slot.remove(); button.hidden = false;
-      if (keys) button.focus();
-    };
-    input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      clearTimeout(searchTimer); clearTimeout(addressTimer);
-      search = ''; searchShown = '';
-      close(true); void refresh();
-    });
-    input.addEventListener('blur', () => { if (!input.value.trim()) close(false); });
-    if (focus) input.focus();
-  }
+    },
+    onClear: () => { clearTimeout(searchTimer); clearTimeout(addressTimer); search = ''; searchShown = ''; void refresh(); } });
   function openFilter() {
     const items = () => [
       ...TX_VIEWS.map((v) => ({ label: v.id === 'all' ? 'All Types' : v.label, checked: view === v.id, keepOpen: true, onSelect: () => { view = v.id; typeOnly = null; aiTyped = false; again(); } })),
@@ -209,13 +188,13 @@ export function renderTransactions(body, api, deps) {
     cell(`budget-num budget-tx-amt is-${a.tone}`, a.text);
   }
 
-  if (search) openSearch(false);
+  if (search) find.open(search, false);
   drawMonth();
   void refresh();
   const off = deps.onChange(() => void refresh());
-  const page = { holds: (el) => !!el && (root.contains(el) || !!header?.contains(el)), search: () => (field ? root.ownerDocument.querySelector('.budget-tx-search input')?.focus() : openSearch(true)), filter: openFilter, add: () => void deps.openEditor({ onSaved: refresh }) };
+  const page = { holds: (el) => !!el && (root.contains(el) || !!header?.contains(el)), search: () => { if (!find.focus()) find.open(search); }, filter: openFilter, add: () => void deps.openEditor({ onSaved: refresh }) };
   _pages.push(page);
-  return () => { alive = false; _pages.splice(_pages.indexOf(page), 1); clearTimeout(searchTimer); clearTimeout(addressTimer); field?.dispose(); off(); };
+  return () => { alive = false; _pages.splice(_pages.indexOf(page), 1); clearTimeout(searchTimer); clearTimeout(addressTimer); find.dispose(); off(); };
 }
 
 // The Transactions pages open now, the last one drawn last: a command acts on the one with the keys, else on that one.

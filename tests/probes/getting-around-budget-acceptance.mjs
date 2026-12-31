@@ -552,7 +552,7 @@ try {
   const worthActions = await actionsOf('Net Worth and Goals'); await showGoals();
   const ha = { worth: worthActions, goals: (await read()).headerActions, tx: await actionsOf('Transactions'), rules: await actionsOf('Merchants and Rules') };
   const mm = await moreMenu();
-  check('W5 the pages keep their header actions: Transactions\' "Add Transaction…", Net Worth and Goals\' "Add Asset or Debt…" and "Add Goal…", Merchants and Rules\' "New Rule", and ⋯ More Actions', ha.tx.includes('Add Transaction…') && ha.worth.includes('Add Asset or Debt…') && ha.goals.includes('Add Goal…') && ha.rules.includes('New Rule') && ['tx', 'worth', 'rules'].every((k) => ha[k].includes('More Actions')), ha, { guard: true });
+  check('W5 the pages keep their header actions: Transactions\' "Add Transaction…", Net Worth and Goals\' "Add Asset or Debt…" and "Add Goal…", Merchants and Rules\' "Add Rule…", and ⋯ More Actions', ha.tx.includes('Add Transaction…') && ha.worth.includes('Add Asset or Debt…') && ha.goals.includes('Add Goal…') && ha.rules.includes('Add Rule…') && ['tx', 'worth', 'rules'].every((k) => ha[k].includes('More Actions')), ha, { guard: true });
   check('W6 the ⋯ menu holds Sync Now, Sync Log, Import / Export, Reprocess History…, Budget Settings', mm.opened && ['Sync Now', 'Sync Log', 'Import / Export', 'Reprocess History…', 'Budget Settings'].every((x) => mm.items.includes(x)), mm, { guard: true });
   // By Enter: the keys land on the title.
   const byEnter = [];
