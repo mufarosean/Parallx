@@ -80,8 +80,13 @@ export async function stubNativeDialogs(app) {
 }
 
 export async function openScreen(page, first, args, { seedScreens, stuckDialogs = [] }) {
+  const open = () => page.evaluate(() => { const l = [...document.querySelectorAll('[aria-modal="true"]')].filter((e) => e.getClientRects().length && !e.classList.contains('parallx-notification')); const seen = l.length > 0 && l.at(-1).dataset.auditSeen === '1'; for (const e of l) e.dataset.auditSeen = '1'; return { any: l.length > 0, seen }; });
+  await open();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  // Escape on a page can itself ask something (End this quiz?): such a dialog, new since the presses, has had no Escape of its own yet.
+  const now = await open();
+  if (now.any && !now.seen) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
   const stuck = await page.evaluate(() => {
     const dialog = [...document.querySelectorAll('[aria-modal="true"]')].filter((e) => e.getClientRects().length && !e.classList.contains('parallx-notification')).pop();
     if (!dialog) return null;
