@@ -1,14 +1,13 @@
 // page.js — the Habits page: the balance, the period and the switch above,
-// and one of four views below. Day: a ring a habit. Week: a
+// and one of four views below. Day: a tile a habit. Week: a
 // square a day. Month: the colors done each day. Year: a wall a habit.
 //
-// The Day view is changed in place, so its rings glide; the other
+// The Day view is changed in place, so a tile's color floods it; the other
 // views are drawn again. The keys stay on the control they were on.
 
-import { VIEWS, dayOf, doneInWeek, hasLater, isDay, isoOf, longDay, monthSpan, moveBy, partsOf, periodName, say, weekDays, weekOf, worth, yearSpan } from './model.js';
+import { VIEWS, dayOf, hasLater, isDay, isoOf, longDay, monthSpan, moveBy, partsOf, periodName, say, weekDays, weekOf, worth, yearSpan } from './model.js';
 import { burst, colorOf, flyTo, icon, nameButton, paint, tickButton, withMenu } from './parts.js';
 
-const RADIUS = 47.5, ROUND = 2 * Math.PI * RADIUS;
 let count = 0;
 /** The pages on screen by number: the header's buttons run `habits.page` with theirs. */
 export const pages = new Map();
@@ -45,7 +44,7 @@ export function createPage(api, container, host, deps) {
 
   // ── The views ────────────────────────────────────────────────────────────
 
-  /** A habit's tick for a day. The Day view's rings stay while the day moves and the habit is edited, so both are read when pressed. */
+  /** A habit's tick for a day. The Day view's tiles stay while the day moves and the habit is edited, so both are read when pressed. */
   function tick(parent, { id: habitId, ...habit }, className, id, dayNow, label) {
     const now = () => store.habits.find((h) => h.id === habitId);
     const btn = paint(tickButton(api, parent, { id, label, className, on: habit.days.has(dayNow()), onPress: () => void press(now(), dayNow(), btn) }), habit);
@@ -58,25 +57,23 @@ export function createPage(api, container, host, deps) {
 
   const draws = {
     day() {
-      const n = store.habits.length, across = n < 4 ? n : n < 7 ? 3 : n < 9 ? 4 : 5;
-      const rings = make(body, 'div', 'hb-rings');
-      rings.style.setProperty('--hb-across', across);
-      rings.style.setProperty('--hb-ring', `clamp(76px, min(${66 / across}cqw, ${44 / Math.ceil(n / across)}cqh), 152px)`);
+      const n = store.habits.length, across = n < 4 ? n : n === 4 ? 2 : n < 10 ? 3 : 4;
+      const grid = make(body, 'div', 'hb-tiles');
+      grid.style.setProperty('--hb-across', across);
+      grid.style.setProperty('--hb-down', Math.ceil(n / across));
       for (const habit of store.habits) {
-        const btn = tick(rings, habit, 'hb-ring-button', `habits.ring.${habit.id}`, at, habit.name);
-        const ring = make(btn, 'span', 'hb-ring');
-        icon(api, ring, habit.icon, 48);
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('class', 'hb-arc'); svg.setAttribute('aria-hidden', 'true');
-        for (let k = 0; k < 2; k++) {
-          const c = document.createElementNS(svg.namespaceURI, 'circle');
-          for (const [a, v] of [['cx', 50], ['cy', 50], ['r', RADIUS]]) c.setAttribute(a, v);
-          if (k) c.setAttribute('stroke-dasharray', ROUND);
-          svg.appendChild(c);
-        }
-        ring.appendChild(svg);
-        make(btn, 'span', 'hb-ring-name', habit.name);
+        const btn = tick(grid, habit, 'hb-tile', `habits.tile.${habit.id}`, at, habit.name);
         btn.dataset.habit = habit.id;
+        // The color floods from where it is pressed; from the middle by a key.
+        btn.addEventListener('pointerdown', (e) => { const r = btn.getBoundingClientRect(); btn.style.setProperty('--hb-x', `${e.clientX - r.x}px`); btn.style.setProperty('--hb-y', `${e.clientY - r.y}px`); });
+        btn.addEventListener('keydown', () => { btn.style.removeProperty('--hb-x'); btn.style.removeProperty('--hb-y'); });
+        const top = make(btn, 'span', 'hb-tile-top');
+        icon(api, top, habit.icon, 38);
+        make(top, 'span', 'hb-tile-xp', `+${habit.xp} XP`);
+        const foot = make(btn, 'span', 'hb-tile-foot');
+        make(foot, 'span', 'hb-tile-name', habit.name);
+        const week = make(foot, 'span', 'hb-tile-week');
+        for (let k = 0; k < 7; k++) make(week, 'span');
       }
     },
     week() {
@@ -122,7 +119,7 @@ export function createPage(api, container, host, deps) {
     },
   };
 
-  /** Words and marks that change without a drawing: the balance, the period, and the Day view's rings. */
+  /** Words and marks that change without a drawing: the balance, the period, and the Day view's tiles. */
   function sync() {
     const { rate, start } = settings(), n = at(), later = hasLater(view, n, today(), start);
     money.textContent = worth(store.balance, rate);
@@ -132,16 +129,17 @@ export function createPage(api, container, host, deps) {
     next.disabled = !later; now.disabled = !later;
     views.value = view;
     if (view !== 'day' || !store.habits.length) return;
-    for (const btn of body.querySelectorAll('.hb-ring-button')) {
+    const days = weekDays(n, start);
+    for (const btn of body.querySelectorAll('.hb-tile')) {
       const habit = store.habits.find((h) => h.id === Number(btn.dataset.habit));
       btn.setAttribute('aria-pressed', String(habit.days.has(n)));
-      btn.querySelector('.hb-arc circle + circle').style.strokeDashoffset = ROUND * (1 - Math.min(1, doneInWeek(habit, n, start) / habit.perWeek));
+      btn.querySelectorAll('.hb-tile-week > span').forEach((bar, k) => { bar.className = `${habit.days.has(days[k]) ? 'is-done' : ''}${days[k] === n ? ' is-shown' : ''}`.trim(); });
     }
   }
 
   function draw() {
     if (!store.ready) return;
-    const shape = JSON.stringify([view, store.habits.map((h) => [h.id, h.name, h.icon, h.color])]);
+    const shape = JSON.stringify([view, store.habits.map((h) => [h.id, h.name, h.icon, h.color, h.xp])]);
     if (view === 'day' && built === shape) return sync();
     const held = container.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : null, sameView = built.startsWith(`["${view}"`), scroll = sameView && body ? body.scrollTop : 0;
     built = shape;
@@ -158,7 +156,7 @@ export function createPage(api, container, host, deps) {
 
   function moved() { host.replace(location()); draw(); }
 
-  /** A press on a ring or a square. */
+  /** A press on a tile or a square. */
   async function press(habit, n, btn) {
     const id = btn.getAttribute('data-px-id');
     try {
@@ -174,10 +172,10 @@ export function createPage(api, container, host, deps) {
   function cheer(id, habit, bonus) {
     const btn = page.querySelector(`[data-px-id="${CSS.escape(id)}"]`);
     if (!btn) return;
-    const mark = btn.querySelector('.hb-ring') ?? btn, color = `rgb(${colorOf(habit)})`;
-    burst(api, page, mark, color, bonus > 0 ? 90 : 16);
-    flyTo(api, page, mark, money, `+${habit.xp} XP`);
-    if (bonus > 0) flyTo(api, page, mark, money, `Full day +${bonus} XP`, 600);
+    const color = `rgb(${colorOf(habit)})`;
+    burst(api, page, btn, color, bonus > 0 ? 90 : 16);
+    flyTo(api, page, btn, money, `+${habit.xp} XP`);
+    if (bonus > 0) flyTo(api, page, btn, money, `Full day +${bonus} XP`, 600);
     btn.classList.remove('is-done-now'); void btn.offsetWidth; btn.classList.add('is-done-now');
   }
 
@@ -200,7 +198,7 @@ export function createPage(api, container, host, deps) {
     if (!waiting) return;
     const { habit, n, bonus } = waiting;
     waiting = null;
-    cheer(view === 'day' && n === at() ? `habits.ring.${habit.id}` : `habits.square.${habit.id}.${isoOf(n)}`, habit, bonus);
+    cheer(view === 'day' && n === at() ? `habits.tile.${habit.id}` : `habits.square.${habit.id}.${isoOf(n)}`, habit, bonus);
   };
   const heard = [[container, 'pointerenter', back], [container, 'focusin', back], [container, 'pointermove', turn], [window, 'focus', turn]];
   for (const [on, type, run] of heard) on.addEventListener(type, run);

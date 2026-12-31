@@ -15,23 +15,26 @@ const CSS = `
 .hb-when { font-size: var(--px-text-lg); font-weight: 600; min-width: 15rem; text-align: center; outline-offset: 4px; }
 .hb-body { position: relative; z-index: 1; overflow: auto; padding: var(--px-space-5) var(--px-space-6) var(--px-space-6); }
 
-.hb-rings { min-height: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-content: space-evenly; row-gap: var(--px-space-3); }
-.hb-ring-button { width: calc(100% / var(--hb-across)); display: grid; justify-items: center; align-content: start; gap: var(--px-space-2); font-size: var(--px-text-md); font-weight: 600; text-align: center; border-radius: var(--px-radius-lg); }
-.hb-ring-button:hover { background: none; }
-.hb-ring-name { overflow-wrap: anywhere; }
-.hb-ring { position: relative; width: var(--hb-ring); height: var(--hb-ring); border-radius: 50%; display: grid; place-items: center; background: var(--px-bg-elevated); transition: transform var(--px-dur-base) var(--px-ease-spring), background var(--px-dur-slow), color var(--px-dur-slow); }
-.hb-ring-button:hover .hb-ring { transform: scale(1.05); }
-.hb-ring-button:active .hb-ring { transform: scale(.92); }
-.hb-ring-button[aria-pressed="true"] .hb-ring { color: var(--px-habits-ink); }
-.hb-ring::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; background: rgb(var(--hb-c)); transform: scale(0); transition: transform var(--px-dur-slow) var(--px-ease-spring); }
-.hb-ring-button[aria-pressed="true"] .hb-ring::before { transform: none; }
-.hb-ring .hb-icon { position: relative; }
-.hb-ring-button.is-done-now .hb-ring { animation: hb-pop .5s; }
-@keyframes hb-pop { 30% { transform: scale(1.2); } 60% { transform: scale(.95); } }
-.hb-ring .hb-icon svg { width: calc(var(--hb-ring) * .4); height: calc(var(--hb-ring) * .4); }
-.hb-arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 5; stroke-linecap: round; }
-.hb-arc circle { stroke: var(--px-border-strong); }
-.hb-arc circle + circle { stroke: rgb(var(--hb-c)); transition: stroke-dashoffset .7s; }
+.hb-tiles { display: grid; gap: var(--px-space-3); grid-template-columns: repeat(var(--hb-across), minmax(0, 1fr)); max-width: calc(var(--hb-across) * 440px); grid-auto-rows: clamp(132px, calc((100cqh - 150px) / var(--hb-down) - var(--px-space-3)), 280px); }
+.hb-tile { position: relative; overflow: hidden; display: grid; align-content: space-between; padding: var(--px-space-5); border-radius: 18px; background: var(--px-bg-elevated); border: 1px solid var(--px-border); transition: transform var(--px-dur-fast), color var(--px-dur-slow), border-color var(--px-dur-slow); }
+.hb-tile:hover { background: var(--px-bg-elevated); border-color: var(--px-border-strong); }
+.hb-tile:active { transform: scale(.97); }
+.hb-tile:focus-visible { outline-offset: 2px; }
+.hb-tile::before { content: ""; position: absolute; left: var(--hb-x, 50%); top: var(--hb-y, 50%); width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: rgb(var(--hb-c)); transform: scale(0); transition: transform .55s cubic-bezier(.3, .8, .3, 1); }
+.hb-tile[aria-pressed="true"] { color: var(--px-habits-ink); border-color: rgb(var(--hb-c)); }
+.hb-tile[aria-pressed="true"]::before { transform: scale(130); }
+.hb-tile > span { position: relative; }
+.hb-tile-top { display: flex; justify-content: space-between; align-items: start; }
+.hb-tile-xp { font-size: var(--px-text-base); font-weight: 600; color: var(--px-text-secondary); }
+.hb-tile[aria-pressed="true"] .hb-tile-xp { color: inherit; }
+.hb-tile-name { display: block; margin-bottom: var(--px-space-3); font-size: var(--px-text-xl); font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+.hb-tile-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.hb-tile-week span { height: 8px; border-radius: 9px; background: var(--px-surface-active); }
+.hb-tile-week .is-done { background: rgb(var(--hb-c)); }
+.hb-tile-week .is-shown { outline: 1.5px solid var(--px-text-muted); outline-offset: 1.5px; }
+.hb-tile[aria-pressed="true"] .hb-tile-week span { background: color-mix(in srgb, var(--px-habits-ink) 16%, transparent); }
+.hb-tile[aria-pressed="true"] .hb-tile-week .is-done { background: var(--px-habits-ink); }
+.hb-tile[aria-pressed="true"] .hb-tile-week .is-shown { outline-color: var(--px-habits-ink); }
 
 .hb-icon { display: inline-grid; place-items: center; flex: none; }
 .hb-icon svg { display: block; }
@@ -97,7 +100,10 @@ const CSS = `
   .hb-row > .ui-segmented-control { width: 100%; }
   .hb-bar .ui-segmented-control__segment { flex: 1; padding: 0; }
   .hb-row-when > .hb-space { display: none; }
-  .hb-ring-button { font-size: var(--px-text-sm); }
+  .hb-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 160px; gap: var(--px-space-2); }
+  .hb-tile { padding: var(--px-space-3); }
+  .hb-tile-name { font-size: var(--px-text-md); }
+  .hb-tile-week { gap: 3px; }
   .hb-week { grid-template-columns: 74px repeat(7, minmax(0, 1fr)); gap: 3px; }
   .hb-week .hb-name { display: grid; gap: 0; font-size: var(--px-text-xs); }
   .hb-month { gap: 3px; }
