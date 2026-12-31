@@ -85,15 +85,15 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
       <h1>Parallx work board</h1>
       <p class="note">Branch <span style="font-family:var(--mono)">dev</span>. Claude updates this page after every step, and reads your picks and your order from it.</p>
     </div>
-    <p class="stamp">Updated 31 Dec 2026: a chat is read once, and Default says its real size</p>
+    <p class="stamp">Updated 31 Dec 2026: Study is the whole study tool, ready for Monday</p>
   </header>
 
   <div class="strip" aria-label="Tokens this session">
-    <div><span class="meta">Session so far</span><b>1,464 replies</b><span class="meta">from the model</span></div>
-    <div><span class="meta">New input</span><b>8.83 M</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Written</span><b>1.81 M</b><span class="meta">tokens</span></div>
-    <div><span class="meta">Re-read from cache</span><b>768 M</b><span class="meta">tokens, billed at a fraction</span></div>
-    <div><span class="meta">Leaks found</span><b>22</b><span class="meta">most are commands of Claude’s that printed more than 8,000 characters</span></div>
+    <div><span class="meta">Session so far</span><b>2,300 replies</b><span class="meta">from the model</span></div>
+    <div><span class="meta">New input</span><b>17.1 M</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Written</span><b>3.08 M</b><span class="meta">tokens</span></div>
+    <div><span class="meta">Re-read from cache</span><b>1,190 M</b><span class="meta">tokens, billed at a fraction</span></div>
+    <div><span class="meta">Leaks found</span><b>37</b><span class="meta">most are commands of Claude’s that printed more than 8,000 characters</span></div>
   </div>
 
   <div class="board">
@@ -108,8 +108,8 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
         <p class="note">Your word, 31 Dec: "I am aligned with your fixes." Done: the chat's size on Default is the size the model really gets, up to the largest that has fitted on your card; and a local model no longer reads the whole chat again at most messages. Parked on your word: keeping Generate loaded between edits, and timing document reading on the card.</p>
       </div>
       <div class="now-card" style="margin-bottom:12px">
-        <div class="row"><h3>Study, page by page</h3><span class="chip now">done: Home, Plan, Papers</span></div>
-        <p class="note">Your word, 31 Dec. Home says each fact once: today's paper, today's tasks, and what was not finished on the days before. Moving a task offers Undo. Plan is its weeks as plain rows and the day with its tasks; the rest is in menus. Papers is a line a paper, and the open paper with its buttons. All three share one quieter header.</p>
+        <div class="row"><h3>Study is the whole study tool</h3><span class="chip now">built, yours to try</span></div>
+        <p class="note">Your word, 31 Dec: "build it". New Subject reads your folder and lays the plan to the exam. Problems open on their sheet inside Study; Questions is where quizzes are built; campaigns are on the plan; Progress holds results and XP. Worksheets is a spreadsheet and nothing else. Simulated from setup to exam day, with missed days, a trip and a new exam date; every find is fixed.</p>
       </div>
       <div class="now-card" style="margin-bottom:12px">
         <div class="row"><h3>Habits</h3><span class="chip now">built, yours to try</span></div>
@@ -249,7 +249,6 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
 </main>
 <script>
 const QUEUE = [
-  { id: 'study-whole', t: 'Study is the whole study tool; Worksheets is a spreadsheet', time: 'by Monday 4 January', note: 'Problems, quizzes, campaigns, dashboard and XP move into Study, with your record. Then full simulated runs, and every find fixed.' },
   { id: 'canvas-claim', t: 'Canvas 7C: check a claim against your readings', time: '1 h to test, 2 to 3 h to build', note: 'The test needs your computer and your model. Built only if it reads well enough.' },
 ];
 const DECISIONS = [

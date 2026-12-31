@@ -552,15 +552,14 @@ try {
     await shot('side-by-side');
     console.log(`       panes on screen: ${JSON.stringify(seen)}; groups' active tabs: ${JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.ui-tab--active .ui-tab-label')].map((e) => e.textContent.trim())))}`);
     const live = seen.filter((p) => p.host && p.alive && p.canvas); const waits = seen.filter((p) => !p.host);
-    check('of two sheet files shown side by side, one is a live sheet and the other waits, saying so', seen.length === 2 && live.length === 1 && waits.length === 1 && /Another sheet is being worked on/.test(waits[0].words), seen);
+    check('of two sheet files shown side by side, one is a live sheet and the other waits, saying so, with a button', seen.length === 2 && live.length === 1 && waits.length === 1 && /Another sheet is being worked on/.test(waits[0].words) && !!waits[0].button, seen);
     const firstLiveX = live[0]?.x;
     await typeIntoLive('typed first');
     await wait(2500);
-    // The side in use is the live one (27 December): a click in the waiting side is all it takes.
-    if (waits[0]) { await page.mouse.click(waits[0].x + waits[0].w / 2, 480); await wait(5000); }
+    if (waits[0]?.button) { await page.mouse.click(waits[0].button.x, waits[0].button.y); await wait(5000); }
     const swapped = await panes();
     const live2 = swapped.filter((p) => p.host && p.alive && p.canvas);
-    check('a click in the waiting side swaps them: the other pane is now the live one and the first waits', swapped.length === 2 && live2.length === 1 && live2[0].x !== firstLiveX && swapped.some((p) => !p.host && /Another sheet is being worked on/.test(p.words)), swapped);
+    check('Work on This Sheet swaps them: the other pane is now the live one and the first waits', swapped.length === 2 && live2.length === 1 && live2[0].x !== firstLiveX && swapped.some((p) => !p.host && /Another sheet is being worked on/.test(p.words)), swapped);
     await typeIntoLive('typed second');
     await wait(3000);
     const l = await fileText(left); const r = await fileText(right);

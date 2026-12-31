@@ -93,7 +93,7 @@ const fileKey = (filePath: string): string => filePath.replace(/\\/g, '/').toLow
 /** The sheet file pane that is live, when one is: it can be asked to give way. */
 let liveFilePane: { readonly key: string; giveWay(): Promise<void> } | null = null;
 /** The panes that are waiting, by the id their notice's button carries. */
-const waitingPanes = new Map<string, { readonly token: symbol; retry(): void }>();
+const waitingPanes = new Map<string, { readonly token: symbol; retry(): void; readonly liveNow: () => void }>();
 /** The waiting pane that asked to come forward: it is the one that mounts when the engine is free. */
 let comesForward: symbol | null = null;
 let paneSeq = 0;
@@ -461,11 +461,12 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
       action,
     });
     readyResolve();
-    waitingPanes.set(paneId, { token: me, retry: () => { void open(); } });
+    // A sheet that becomes the live one after this notice was made can be asked to give way: the notice gets its button then.
+    waitingPanes.set(paneId, { token: me, retry: () => { void open(); }, liveNow: () => { if (!action && !host && !disposed) wait(mod); } });
     engineWatch?.dispose();
     engineWatch = mod.liveEngines.onChange(() => {
       if (host || disposed) return;
-      if (mod.liveEngines.count === 0) void open(); else if (!action && liveFilePane) wait(mod); // the sheet waited for is up: it can be asked to give way
+      if (mod.liveEngines.count === 0) void open(); else if (!action && liveFilePane) wait(mod);
     });
   }
 
@@ -521,6 +522,7 @@ export function createSheetFilePane(container: HTMLElement, filePath: string) {
       liveSheets.push({ host, filePath });
       noteLiveSheets();
       liveFilePane = self;
+      for (const waiter of [...waitingPanes.values()]) if (waiter.token !== me) waiter.liveNow();
       // A practice sheet opening beside this one makes a second engine: this one gives way.
       engineWatch = mod.liveEngines.onChange(() => { if (mod.liveEngines.count > 1 && host === mounted) void self.giveWay(); });
       stopUnloadFlush = onUnload(flushNow);
