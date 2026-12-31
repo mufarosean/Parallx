@@ -14,6 +14,8 @@
 //    hours to find nothing. A picture of a page is read when it is asked for
 //    (opened, quoted, handed to the chat).
 
+import type { IDatabaseService } from './serviceTypes.js';
+
 /** What the index remembers about one source (vectorStoreService's IndexingMeta, the part used here). */
 export interface IIndexedSourceInfo {
   readonly sourceType: string;
@@ -38,6 +40,15 @@ export function sourcesToRereadWithReader(sources: readonly IIndexedSourceInfo[]
     if (s.sourceType === 'file_chunk' && s.extractionPipeline === 'legacy' && (!s.extractionFallback || triedBefore(s))) out.add(s.sourceId);
   }
   return out;
+}
+
+/** A document read again that gave the same text: note when and by which reader, so it is not tried on every pass. */
+export async function markReadAgain(db: Pick<IDatabaseService, 'run'>, sourceId: string, pipeline: string, fallback: boolean): Promise<void> {
+  await db.run(
+    `UPDATE indexing_metadata SET indexed_at = datetime('now'), extraction_pipeline = ?, extraction_fallback = ?
+     WHERE source_type = 'file_chunk' AND source_id = ?`,
+    [pipeline, fallback ? 1 : 0, sourceId],
+  );
 }
 
 const PICTURE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.tif', '.webp', '.heic', '.heif', '.avif']);

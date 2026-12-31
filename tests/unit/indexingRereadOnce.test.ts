@@ -14,13 +14,13 @@ it('a reread that finds the same text is written down as tried', async () => {
     getContentHash: vi.fn(async (type: string, id: string) => (type === '_system' ? system[id] ?? null : hash || null)),
     getIndexedAtMap: vi.fn(async (type: string) => (type === 'file_chunk' && hash ? new Map([['a.pdf', Date.now()]]) : new Map())),
     getIndexedSources: vi.fn(async () => (hash ? [row] : [])),
-    markReadAgain: vi.fn(async (_id: string, _p: string, _f: boolean) => { row.indexedAt = '2026-12-31 13:00:00'; }),
     getStats: vi.fn().mockResolvedValue({ totalChunks: 0, totalSources: 0, bySourceType: {}, sourceCountByType: {} }),
   };
+  const run = vi.fn(async (_sql: string, _params: unknown[]) => { row.indexedAt = '2026-12-31 13:00:00'; });
   const extractDocument = vi.fn(async () => ({ markdown: 'the basic text', pipeline: 'legacy' }));
   const pass = async () => {
     const p = new IndexingPipelineService(
-      { get: vi.fn().mockResolvedValue(null), all: vi.fn().mockResolvedValue([]), run: vi.fn(), isOpen: true } as never,
+      { get: vi.fn().mockResolvedValue(null), all: vi.fn().mockResolvedValue([]), run, isOpen: true } as never,
       { readdir: vi.fn(async () => [{ name: 'a.pdf', uri: URI.file('/workspace/a.pdf'), type: FileType.File, size: 9, mtime: 5 }]), onDidFileChange: vi.fn().mockReturnValue({ dispose: vi.fn() }), readDocumentText: vi.fn() } as never,
       { ensureModel: vi.fn().mockResolvedValue(undefined), embedDocumentBatch: vi.fn(async (t: string[]) => t.map(() => [0.1])) } as never,
       { chunkPage: vi.fn().mockResolvedValue([]), chunkFile: vi.fn(async (path: string, text: string) => [{ sourceType: 'file_chunk', sourceId: path, chunkIndex: 0, text, contextPrefix: '', contentHash: 'h' }]) } as never,
@@ -35,7 +35,7 @@ it('a reread that finds the same text is written down as tried', async () => {
   await pass(); // first indexed
   expect([hash !== '', extractDocument.mock.calls.length]).toEqual([true, 1]);
   await pass(); // tried again with the updated reader
-  expect(store.markReadAgain.mock.calls).toEqual([['a.pdf', 'legacy', true]]);
+  expect(run.mock.calls.map((c) => c[1])).toEqual([['legacy', 1, 'a.pdf']]);
   await pass(); // and left alone
   expect(extractDocument.mock.calls.length).toBe(2);
 });

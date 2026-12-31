@@ -617,10 +617,6 @@ export class VectorStoreService extends Disposable implements IVectorStoreServic
     return row?.content_hash ?? null;
   }
 
-  async markReadAgain(sourceId: string, pipeline: string, fallback: boolean): Promise<void> {
-    await this._db.runTransaction([{ type: 'run', sql: "UPDATE indexing_metadata SET indexed_at = datetime('now'), extraction_pipeline = ?, extraction_fallback = ? WHERE source_type = 'file_chunk' AND source_id = ?", params: [pipeline, fallback ? 1 : 0, sourceId] }]);
-  }
-
   /**
    * Bulk-fetch indexed_at timestamps for all sources of a given type.
    * Returns a Map of source_id → epoch ms. Used by the indexing pipeline

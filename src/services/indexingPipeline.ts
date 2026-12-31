@@ -40,7 +40,7 @@ import type { Chunk } from './chunkingService.js';
 import type { EmbeddedChunk } from './vectorStoreService.js';
 import { hashText } from './chunkingService.js'; import { refreshPageIndexOnce } from './pageIndexRefresh.js';
 import { DocumentClassifier, type ClassificationResult } from './documentClassifier.js';
-import { isReadOnRequestOnly, sourcesToRereadWithReader } from './readerPolicy.js';
+import { isReadOnRequestOnly, sourcesToRereadWithReader, markReadAgain } from './readerPolicy.js';
 import type { SourceIndexMetadata } from './vectorStoreService.js';
 import { renderTranscriptForIndexing } from './transcriptFormat.js';
 import { EmbeddingWorkerClient } from './embeddingWorker.js';
@@ -1092,10 +1092,7 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
     // Check content hash — keyed by workspace-relative path
     const contentHash = await hashText(content);
     const storedHash = await this._vectorStore.getContentHash('file_chunk', relPath);
-    if (storedHash === contentHash) {
-      if (isRichDoc) { await this._vectorStore.markReadAgain(relPath, pipelineUsed, didFallback); } // tried: not again on every pass
-      return false;
-    }
+    if (storedHash === contentHash) { if (isRichDoc) await markReadAgain(this._db, relPath, pipelineUsed, didFallback); return false; }
 
     // Detect language from extension (unless already set by Docling pipeline)
     if (!language) {
