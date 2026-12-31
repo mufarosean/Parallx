@@ -17,7 +17,7 @@
 // stRecPlan gives it. A task is a row of st_tasks as stRecTasks gives it.
 
 /** The kinds a task can be. */
-const ST_TASK_KINDS = ['read', 'notes', 'problems', 'mixed', 'hard', 'new', 'starred', 'due', 'cards', 'quiz', 'exam', 'other'];
+const ST_TASK_KINDS = ['read', 'notes', 'questions', 'problems', 'mixed', 'hard', 'new', 'starred', 'due', 'cards', 'quiz', 'exam', 'campaign', 'other'];
 
 /** The Monday of a date's week (weeks run Monday to Sunday). */
 const stDayMonday = (iso) => stPlanAddDays(iso, -stPlanWeekdayIndex(iso));

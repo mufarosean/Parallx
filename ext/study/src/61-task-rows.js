@@ -297,19 +297,20 @@ function stTaskRows(ctx, o) {
     const titleInput = title.element.querySelector('input');
     const eff = stDayEffective(st.plan, st.shown);
     const paper = ui.createDropdown(box, { id: 'study.home.add.paper', ariaLabel: 'Paper', selected: String(stHomePaperOfDay(eff, st.tasks) || 0), items: [{ value: '0', label: 'No paper' }, ...st.papers.filter((p) => !p.removed).map((p) => ({ value: String(p.id), label: p.name }))] });
-    const kind = ui.createDropdown(box, { id: 'study.home.add.kind', ariaLabel: 'Kind of task', selected: 'other', items: ST_TASK_KINDS.map((k) => ({ value: k, label: ST_HOME_KIND_WORDS[k] || k })) });
-    // Problems a tool chooses: how many, and a tag they carry.
+    const kind = ui.createDropdown(box, { id: 'study.home.add.kind', ariaLabel: 'Kind of task', selected: 'other', items: ST_TASK_KINDS.filter((k) => k !== 'campaign' && k !== 'quiz').map((k) => ({ value: k, label: ST_HOME_KIND_WORDS[k] || k })) });
+    // Questions and problems: how many, and a tag they carry.
     const picks = block(box, 'st-home__formpick');
-    const count = ui.createNumberField(picks, { id: 'study.home.add.count', label: 'How many', min: 0, max: 500, step: 1, unit: 'problems', onSubmit: () => void commit() });
+    const count = ui.createNumberField(picks, { id: 'study.home.add.count', label: 'How many', min: 0, max: 500, step: 1, onSubmit: () => void commit() });
     const tag = ui.createInput(picks, { id: 'study.home.add.tag', label: 'Tag', placeholder: 'Any tag' });
     const minutes = ui.createNumberField(box, { id: 'study.home.add.minutes', label: 'Minutes', min: 0, max: 1440, step: 5, unit: 'min', onSubmit: () => void commit() });
     const repeat = ui.createDropdown(box, { id: 'study.home.add.repeat', ariaLabel: 'Repeat', selected: '', items: stRepeatChoices(st.plan, st.shown) });
     const onKind = () => {
-      const pick = stIsPick(kind.value);
-      picks.hidden = !pick;
-      titleInput.placeholder = pick ? stPickWords(kind.value) : 'What to do';
+      picks.hidden = !stIsCounted(kind.value);
+      const id = Number(paper.value) || 0;
+      titleInput.placeholder = stTaskAutoTitle(kind.value, { paper: (st.papers.find((x) => x.id === id) || {}).name || '' }) || 'What to do';
     };
     kind.onDidChange(onKind);
+    paper.onDidChange(onKind);
     onKind();
     const acts = block(box, 'st-home__formacts px-btn-row');
     ui.createButton(acts, { id: 'study.home.add.commit', label: 'Add', icon: 'check', size: 'sm', title: 'Add the task.', command: 'study.home.addTask', args: ['commit', key] });

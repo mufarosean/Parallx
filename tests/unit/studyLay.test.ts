@@ -1,0 +1,223 @@
+// studyLay.test.ts — a new plan's work laid on its days, campaigns, and the quiz a task is
+import { describe, expect, it } from 'vitest';
+import { studyHarness } from './fixtures/studyDoor';
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const { S } = studyHarness(['__testables']);
+const T: Any = S.__testables;
+
+const week = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 4, Sun: 3 };
+const plan = (more: Any = {}) => ({ start: '2027-01-04', exam: '2027-04-27', studyDays: week, breaks: [], days: new Map(), phases: [], ...more });
+const units = [
+  { id: 1, name: 'Mack (1994)', pages: 117, questions: 31, problems: 52, hard: 0, cards: 40 },
+  { id: 2, name: 'Venter (1998)', pages: 60, questions: 28, problems: 44, hard: 0, cards: 0 },
+  { id: 3, name: 'Clark (2003)', pages: 90, questions: 64, problems: 78, hard: 0, cards: 45 },
+];
+const material = { units, loose: 6, exams: ['Practice Exam 1', 'Practice Exam 2'] };
+const laid = (p = plan(), m: Any = material) => { const phases = T.stLayPhases(p, T.stLayCounts(m)); return { phases, ...T.stLayTasks(p, phases, m) }; };
+const sum = (list: Any[], f: (t: Any) => number) => list.reduce((a, t) => a + f(t), 0);
+
+describe('a new plan', () => {
+  it('opens with learning the papers, then everything mixed, coverage quizzes and the practice exams, with no gap', () => {
+    const { phases } = laid();
+    expect(phases.map((p: Any) => p.name)).toEqual(['Learn the papers', 'Everything, mixed', 'Coverage quizzes', 'Practice exams']);
+    expect(phases[0].start).toBe('2027-01-04');
+    expect(phases.at(-1).end).toBe('2027-04-26');
+    for (let i = 1; i < phases.length; i++) expect(new Date(phases[i].start).getTime() - new Date(phases[i - 1].end).getTime()).toBe(86400000);
+  });
+
+  it('puts a paper\'s reading, questions, problems and cards on the paper\'s own days, all of each, mostly reading first', () => {
+    const { tasks } = laid();
+    const learn = tasks.filter((t: Any) => t.phase === 0);
+    for (const u of units) {
+      const mine = learn.filter((t: Any) => t.paperId === u.id);
+      expect(sum(mine.filter((t: Any) => t.kind === 'read'), (t) => t.to - t.from + 1)).toBe(u.pages);
+      expect(sum(mine.filter((t: Any) => t.kind === 'questions'), (t) => t.count)).toBe(u.questions);
+      expect(sum(mine.filter((t: Any) => t.kind === 'problems'), (t) => t.count)).toBe(u.problems);
+      expect(mine.filter((t: Any) => t.kind === 'cards').length).toBe(u.cards ? 1 : 0);
+    }
+    // No paper's work falls among another's, and the first day of a paper has more pages than its last.
+    const order = learn.map((t: Any) => t.paperId);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const mack = learn.filter((t: Any) => t.paperId === 1 && t.kind === 'read');
+    const pages = (t: Any) => t.to - t.from + 1;
+    expect(pages(mack[0])).toBeGreaterThan(pages(mack.at(-1)));
+    expect(learn[0].title).toMatch(/^Read Mack \(1994\), pages 1 to \d+$/);
+  });
+
+  it('keeps every day inside its hours, a practice exam apart, and lays none on a day off', () => {
+    const { tasks, need } = laid();
+    const byDay = new Map<string, number>();
+    for (const t of tasks) if (t.kind !== 'exam') byDay.set(t.date, (byDay.get(t.date) || 0) + t.minutes);
+    for (const [d, m] of byDay) { const wd = new Date(`${d}T12:00:00Z`).getUTCDay(); expect(wd, d).not.toBe(5); expect(m, d).toBeLessThanOrEqual((wd === 6 ? 4 : wd === 0 ? 3 : 2) * 60 + 10); }
+    expect(need).toBeGreaterThan(0);
+    // An exam wants a whole sitting: it is on a long day.
+    for (const e of tasks.filter((t: Any) => t.kind === 'exam')) expect([0, 6]).toContain(new Date(`${e.date}T12:00:00Z`).getUTCDay());
+  });
+
+  it('goes through every problem and question again, mixed, those of no paper too', () => {
+    const { tasks } = laid();
+    const mixed = tasks.filter((t: Any) => t.kind === 'mixed');
+    // Whole times through, as many as the hours allow.
+    const times = sum(mixed, (t) => t.from) / (52 + 44 + 78 + 6);
+    expect([1, 2, 3]).toContain(times);
+    expect(sum(mixed, (t) => t.to)).toBe(times * (31 + 28 + 64));
+  });
+
+  it('sits one practice exam a week in the last weeks, not on the last two days, with the hard ones and what is due again between and no study day empty', () => {
+    const { phases, tasks } = laid(plan(), { ...material, exams: ['A', 'B', 'C'] });
+    const at = phases.length - 1;
+    expect(phases[at]).toMatchObject({ work: 'Practice Exams', start: '2027-04-06', end: '2027-04-26' });
+    const exams = tasks.filter((t: Any) => t.kind === 'exam');
+    expect(exams.map((t: Any) => t.date)).toEqual(['2027-04-10', '2027-04-17', '2027-04-24']);
+    const days = new Set(tasks.filter((t: Any) => t.phase === at).map((t: Any) => t.date));
+    expect(days.size).toBe(18);
+    expect(sum(tasks.filter((t: Any) => t.kind === 'hard'), (t) => t.count)).toBe(45);
+  });
+
+  it('with more hours than work, goes through everything again instead of stretching the reading', () => {
+    const small = { units: [{ id: 1, name: 'Mack', pages: 40, questions: 20, problems: 20, hard: 0, cards: 0 }], exams: [] };
+    const { phases, tasks } = laid(plan(), small);
+    const mixed = tasks.filter((t: Any) => t.kind === 'mixed');
+    expect(sum(mixed, (t) => t.from) % 20).toBe(0);
+    expect(sum(mixed, (t) => t.from)).toBeGreaterThan(20 * 5);
+    expect(phases[0].end < '2027-01-24').toBe(true);
+  });
+
+  it('learns papers with nothing counted yet, has no series of quizzes for a handful of problems, and is one phase with nothing at all', () => {
+    const bare = laid(plan(), { units: [{ id: 1, name: 'A', pages: 0, questions: 0, problems: 0 }, { id: 2, name: 'B', pages: 0, questions: 0, problems: 5 }], exams: [] });
+    expect(bare.phases.map((p: Any) => p.work)).toEqual(['Learn', 'Mixed', 'Hard Ones']);
+    expect(bare.tasks.some((t: Any) => t.title === 'Read A')).toBe(true);
+    expect(laid(plan(), { units: [], exams: [] }).phases.map((p: Any) => p.name)).toEqual(['Study']);
+  });
+
+  it('with fewer days than papers, lets papers share a day and leaves none out', () => {
+    const { tasks } = laid(plan({ exam: '2027-01-06' }));
+    expect(new Set(tasks.filter((t: Any) => t.kind === 'read').map((t: Any) => t.paperId)).size).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('a campaign', () => {
+  const phase = { name: 'Cookbook Campaign', start: '2027-02-15', end: '2027-03-28', pick: { kind: 'problem', from: '', paperId: 0 }, perDay: 9 };
+  it('is so many a study day until all of it has been gone through, and says so', () => {
+    const tasks = T.stLayCampaign(plan(), phase, 312);
+    expect(tasks.length).toBe(35);
+    expect(sum(tasks, (t) => t.count)).toBe(312);
+    expect(tasks.at(-1).title).toBe('6 problems, Cookbook Campaign');
+    expect(T.stCampaignCover(plan(), phase, 312)).toBe('All 312 problems, over 36 study days');
+    expect(T.stCampaignCover(plan(), { ...phase, perDay: 5 }, 312)).toBe('180 of 312 problems, over 36 study days');
+    expect(T.stCampaignPerDay(plan(), phase, 312)).toBe(9);
+  });
+  it('of what is due or hard goes on to its last day, whatever is there now', () => {
+    expect(T.stLayCampaign(plan(), { ...phase, pick: { kind: '', from: 'result:due', paperId: 0 } }, 3).length).toBe(36);
+  });
+  it('a phase it leaves nothing on its days gives them up, cut in two when they lie inside it', () => {
+    const phases = [{ id: 1, name: 'Learn the papers', work: 'Learn', start: '2027-01-04', end: '2027-02-20' }, { id: 2, name: 'Everything, mixed', work: 'Mixed', start: '2027-02-21', end: '2027-04-10' }, { id: 3, name: 'Practice exams', work: 'Practice Exams', start: '2027-04-11', end: '2027-04-26' }];
+    const r = T.stCampaignCuts(phases, { start: '2027-03-01', end: '2027-03-14' }, new Set([2]));
+    expect(r.names).toEqual(['Everything, mixed']);
+    expect(r.cuts).toEqual([{ id: 2, start: '2027-02-21', end: '2027-02-28' }, { id: 2, split: { start: '2027-03-15', end: '2027-04-10' } }]);
+    expect(T.stCampaignCuts(phases, { start: '2027-02-01', end: '2027-04-26' }, new Set([2])).cuts).toEqual([{ id: 2, gone: true }]);
+  });
+});
+
+describe('the quiz a task is', () => {
+  const row = (id: number, more: Any = {}) => ({ id, title: `Q${id}`, kind: 'problem', paperId: 1, state: 'rest', at: 0, started: false, starred: false, tags: [], source: 'rf', exam: '', recipe: '', ...more });
+  const rows = [1, 2, 3, 4].map((i) => row(i)).concat([row(5, { kind: 'question' }), row(6, { kind: 'question', paperId: 2 }), row(7, { state: 'poor', at: 1, paperId: 2 }), row(8, { exam: 'Practice Exam 1', title: 'Q2' }), row(9, { exam: 'Practice Exam 1', title: 'Q1' })]);
+  const quiz = (t: Any, phase: Any = null) => T.stTaskQuizOf({ id: 1, planId: 1, paperId: 0, count: 0, from: 0, to: 0, ...t }, { rows, phase, now: 1e12 });
+  it('is of its kind and paper, as many as it says', () => {
+    expect(quiz({ kind: 'questions', paperId: 1, count: 4 }).ids).toEqual([5]);
+    expect(quiz({ kind: 'problems', paperId: 1, count: 2 }).ids).toHaveLength(2);
+    // An older plan's "problems 2 to 4".
+    expect(quiz({ kind: 'problems', paperId: 1, from: 2, to: 4 }).ids).toHaveLength(3);
+    const mixed = quiz({ kind: 'mixed', from: 3, to: 2, count: 5 }).ids;
+    expect(mixed.filter((i: number) => i >= 5 && i <= 6)).toHaveLength(2);
+    expect(mixed).toHaveLength(5);
+    expect(quiz({ kind: 'hard', count: 1 }).ids).toEqual([7]);
+  });
+  it('a practice exam is whole, in its order, under exam conditions with its clock', () => {
+    expect(quiz({ kind: 'exam', title: 'Practice exam: Practice Exam 1', minutesPlanned: 240 })).toEqual({ ids: [9, 8], exam: true, minutes: 240 });
+  });
+  it('a series deals every problem once', () => {
+    const all = [1, 2, 3].flatMap((k) => quiz({ kind: 'quiz', from: k, to: 3 }).ids).sort((a: number, b: number) => a - b);
+    expect(all).toEqual([1, 2, 3, 4, 7]);
+  });
+  it('a campaign draws from its own choice', () => {
+    expect(quiz({ kind: 'campaign', count: 3 }, { pick: { kind: 'question', from: '', paperId: 0 } }).ids.sort()).toEqual([5, 6]);
+    expect(quiz({ kind: 'campaign', count: 3 }, { pick: { kind: '', from: 'result:poor', paperId: 0 } }).ids).toEqual([7]);
+  });
+});
+
+describe('a campaign on the record', () => {
+  async function world() {
+    const h = studyHarness(['__testables']);
+    const X: Any = h.S.__testables;
+    X.__setApi({ ...h.api, editors: { openEditor: async () => undefined, openEditors: [] } });
+    h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (5, 'Exam 7', 'provider', 1); INSERT INTO st_subjects (id, name, bank_id, created_at) VALUES (1, 'Exam 7', 5, 1); INSERT INTO st_papers (id, subject_id, name, guide_pages, created_at) VALUES (1, 1, 'Mack', 40, 1)");
+    await X.stAddProblems(Array.from({ length: 40 }, (_, i) => ({ title: `P${i}`, workbook: '{}', paperId: 1, source: 'rf' })));
+    const id = await X.stNewPlanMake({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-03-01', studyDays: week, timeOff: [] });
+    return { h, X, id };
+  }
+  const draft = { name: 'Cookbook Campaign', start: '2027-02-01', end: '2027-02-14', pick: { kind: 'problem', from: '', paperId: 0 }, perDay: 4 };
+  const open = (h: Any, id: number) => h.all('SELECT * FROM st_tasks WHERE plan_id = ? ORDER BY id', id);
+
+  it('is added, its days laid, and Undo puts everything back as it was', async () => {
+    const { h, X, id } = await world();
+    const before = { tasks: open(h, id), phases: h.all('SELECT * FROM st_plan_phases ORDER BY id') };
+    const r = await X.stRecCampaignSave(id, draft, '2027-01-04');
+    expect(r.tasks).toBe(10);
+    const mine = h.all("SELECT * FROM st_tasks WHERE kind = 'campaign' ORDER BY date");
+    expect(mine.reduce((a: number, t: Any) => a + t.target_count, 0)).toBe(40);
+    expect(mine.every((t: Any) => t.phase_id === r.id && t.pinned === 1)).toBe(true);
+    // Each day is inside its hours: the mixed practice keeps what the campaign leaves.
+    for (const day of h.all("SELECT date, SUM(minutes_planned) AS m, SUM(kind = 'mixed') AS mixed FROM st_tasks WHERE date BETWEEN '2027-02-01' AND '2027-02-14' GROUP BY date")) {
+      const wd = new Date(`${day.date}T12:00:00Z`).getUTCDay();
+      expect(day.m, day.date).toBeLessThanOrEqual((wd === 6 ? 4 : wd === 0 ? 3 : 2) * 60 + 5);
+      if (wd === 6) expect(day.mixed).toBe(1);
+    }
+    // Every task is in the phase whose dates it is on.
+    expect(h.all('SELECT t.id FROM st_tasks t JOIN st_plan_phases p ON p.id = t.phase_id WHERE t.date NOT BETWEEN p.start_date AND p.end_date')).toEqual([]);
+    await r.undo();
+    expect({ tasks: open(h, id), phases: h.all('SELECT * FROM st_plan_phases ORDER BY id') }).toEqual(before);
+  });
+
+  it('changed, its open days are laid anew and what he ticked stays; renamed and removed, its tasks follow', async () => {
+    const { h, X, id } = await world();
+    const r = await X.stRecCampaignSave(id, draft, '2027-01-04');
+    const first = h.one("SELECT id FROM st_tasks WHERE kind = 'campaign' ORDER BY date LIMIT 1").id;
+    h.sql.exec(`UPDATE st_tasks SET done_at = 1, done_on = '2027-02-01' WHERE id = ${first}`);
+    const again = await X.stRecCampaignSave(id, { ...draft, id: r.id, perDay: 8 }, '2027-02-02');
+    expect(again.id).toBe(r.id);
+    const mine = h.all("SELECT * FROM st_tasks WHERE kind = 'campaign' ORDER BY date");
+    expect(mine[0].id).toBe(first);
+    expect(mine[1].target_count).toBe(8);
+    expect(mine[1].date).toBe('2027-02-02');
+    await X.stRecPhaseRename(r.id, 'Workbook');
+    expect(h.one("SELECT title FROM st_tasks WHERE kind = 'campaign' AND done_at = 0 LIMIT 1").title).toBe('8 problems, Workbook');
+    const gone = await X.stRecPhaseRemove(r.id);
+    expect(h.all("SELECT id FROM st_tasks WHERE kind = 'campaign'").map((t: Any) => t.id)).toEqual([first]);
+    await gone.undo();
+    expect(h.all("SELECT id FROM st_tasks WHERE kind = 'campaign'").length).toBe(mine.length);
+  });
+
+  it('refuses dates outside the plan, in words, and changes nothing', async () => {
+    const { h, X, id } = await world();
+    const n = open(h, id).length;
+    expect((await X.stRecCampaignSave(id, { ...draft, end: '2027-03-01' }, '2027-01-04')).problem.field).toBe('end');
+    expect((await X.stRecCampaignSave(id, { ...draft, name: ' ' }, '2027-01-04')).problem.field).toBe('name');
+    expect(open(h, id).length).toBe(n);
+  });
+
+  it('a task\'s quiz is made once, opened again, and ticks its task with its minutes when it is finished', async () => {
+    const { h, X, id } = await world();
+    const t = await X.stRecTask(h.one("SELECT id FROM st_tasks WHERE plan_id = ? AND kind = 'problems' ORDER BY date LIMIT 1", id).id);
+    const p = await X.stRecPlan(id);
+    expect(await X.stTaskQuizOpen(t, p)).toBe(true);
+    const s = await X.stQuizOfKey(`task:${t.id}`);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_session_items WHERE session_id = ?', s.id).n).toBe(t.count);
+    await X.stTaskQuizOpen(t, p);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_sessions').n).toBe(1);
+    expect(await X.stTaskQuizDone({ key: `task:${t.id}`, seconds: 25 * 60 + 10 })).toBe(true);
+    expect(h.one('SELECT minutes_done, done_at > 0 AS done FROM st_tasks WHERE id = ?', t.id)).toEqual({ minutes_done: 25, done: 1 });
+    expect(await X.stTaskQuizDone({ key: `task:${t.id}`, seconds: 60 })).toBe(false);
+  });
+});

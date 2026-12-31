@@ -173,7 +173,7 @@ describe('Plan', () => {
     expect(button(host, 'Add Task')).not.toBeNull();
     pageMore(host)!.click();
     await waitFor(() => menuItems().length, 'the menu');
-    expect(menuItems().map(text)).toEqual(['Replan…', 'Add Break…', 'Plan Settings…', 'New Plan…']);
+    expect(menuItems().map(text)).toEqual(['Replan…', 'Add Campaign…', 'Add Break…', 'Plan Settings…', 'New Plan…']);
   });
 
   it('shows one day at a time under its week: today to begin with, another when it is pressed, in a region named for it', async () => {
@@ -454,9 +454,8 @@ describe('New Plan…', () => {
     expect(s.writes.slice(writes)).toEqual([]);
     // Its phases run one after another from the start to the day before the exam.
     const phases = s.all('SELECT name, start_date, end_date FROM st_plan_phases WHERE plan_id = ? ORDER BY ord', made.id);
-    expect(phases.map((p) => p.name)).toEqual(['Read the guides', 'Notes']);
+    expect(phases.map((p) => p.name)).toEqual(['Learn the papers']);
     expect([phases[0].start_date, phases[phases.length - 1].end_date]).toEqual([TODAY, '2027-02-14']);
-    expect(phases[1].start_date > phases[0].end_date).toBe(true);
     // The first paper's guide is read once, in order; every task is Study's, on a day with hours.
     const reads = s.all("SELECT date, target_from, target_to FROM st_tasks WHERE plan_id = ? AND kind = 'read' AND paper_id = 7 ORDER BY date, ord", made.id);
     let next = 1;
@@ -559,7 +558,7 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
       const nav = host.querySelector<HTMLElement>('[role="navigation"][aria-label="Study views"]')!;
       expect(nav).not.toBeNull();
       const views = Array.from(nav.querySelectorAll<HTMLElement>('button'));
-      expect(views.map(text)).toEqual(['Home', 'Plan', 'Papers']);
+      expect(views.map(text)).toEqual(['Home', 'Plan', 'Papers', 'Questions', 'Progress']);
       expect(views.filter((b) => b.getAttribute('aria-current') === 'page').map(text)).toEqual([current]);
       // The same header: the subject, one line under it; the views and the actions (⋯) one group beside it, none of them inside the title block.
       const titleBlock = host.querySelector<HTMLElement>('.px-page-header')!;
@@ -574,7 +573,10 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
       expect(document.activeElement).toBe(views[1]);
       views[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
       expect(document.activeElement).toBe(views[2]);
-      views[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      // From the last, round to the first.
+      const lastView = views[views.length - 1];
+      lastView.focus();
+      lastView.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
       expect(document.activeElement).toBe(views[0]);
     }
     // Home's way to Plan has an id of its own.

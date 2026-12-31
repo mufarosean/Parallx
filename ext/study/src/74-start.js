@@ -150,6 +150,8 @@ async function stBarSession(taskId, token = stActivation()) {
   // One session at a time: the one running stops where it is.
   await stBarEnd('stop');
   const plan = await stRecPlan(task.planId);
+  // A quiz keeps its own time and ticks its task by itself: no bar over it.
+  if (stIsQuizTask(task.kind) && plan && (await stTaskQuizOpen(task, plan))) return true;
   const file = await stBarFileOf(task, plan);
   const front = stBarEditors().find((e) => e && e.isActive);
   const opened = await stHomeOpenTaskNow(task).catch(() => false);

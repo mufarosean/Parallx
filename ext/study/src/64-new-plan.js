@@ -7,9 +7,9 @@
 // has on each day of the week, his time off as ranges, and the order he
 // takes the papers in. Under the form, the plan as it would be made: its
 // weeks under their phases as Plan lists them, its spare hours, and the
-// kinds of work a short plan has no days for. Study does the rest from what the subject holds: its phases (the
-// guides read, then noted, the problems, then mixed, then the hard ones, the
-// practice exams; 13-replan-model.js), one after another from the start to
+// kinds of work a short plan has no days for. Study does the rest from what the subject holds: its phases (the papers
+// learned, then everything mixed, the hard ones, coverage quizzes, the
+// practice exams; 19-lay-model.js), one after another from the start to
 // the day before the exam, and the tasks of each laid on the days that have
 // hours. The plan, its phases and its tasks are written to the record
 // together (stRecPlanCreate); no canvas page or database is made. Then Plan
@@ -22,48 +22,35 @@ let _stNewPlanAsk = null;
 const stNewPlanAskClose = () => { const ask = _stNewPlanAsk; _stNewPlanAsk = null; if (ask) ask.dialog.close(); };
 
 /**
- * What a subject holds to plan, from the record and the tools that are on: {
- * units: [{ id, name, pages, problems, hard }] (its papers in their order: a
+ * What a subject holds to plan, from the record: { units: [{ id, name,
+ * pages, questions, problems, hard, cards }] (its papers in their order: a
  * guide's pages as the paper has them, else as its guide file says, else
- * counted from the PDF; the problems a tool holds for the paper and the ones
- * rated poor), exams: [the practice exams' names, from its files, else from the tools], quizzes: the series of
- * quizzes a tool that is on holds ({ of, items }; 15 of unknown size when it
- * has made none yet), null when no tool holds quizzes }.
+ * counted from the PDF; its questions and problems from the bank; its cards
+ * from the tool that holds them), loose (problems of no paper), exams (the
+ * practice exams' names: the bank's, else its files') }.
  */
 async function stNewPlanMaterial(subjectId) {
   const papers = await stRecPapers(subjectId);
   const files = await stRecFilesOfSubject(subjectId);
+  const rows = await stBankRows(subjectId);
   await stTiesLoad();
   stProgressWant();
-  const providers = [..._stProgressProviders.values()];
-  const poor = ST_PROGRESS_STATES.indexOf('poor');
+  const cards = [..._stProgressProviders.values()].filter(({ provider }) => stProgressHolds(provider, 'cards'));
   const units = [];
   for (const p of papers) {
     const guide = (files.get(p.id) || []).find((f) => f.kind === 'guide' && f.path) || null;
     let pages = Math.floor(p.guidePages) || (guide ? Math.floor(guide.pages) : 0) || 0;
     if (!pages && guide) pages = await stGuidePagesOf(stSubjectFolderPath(guide.path)).catch(() => 0);
-    const mine = [{ id: p.id, subjectId: p.subjectId, name: p.name, also: p.alsoCalled }];
-    let problems = 0; let hard = 0;
-    for (const h of stWorkHolders('problems', mine, providers)) {
-      const entry = providers.find((x) => x.provider === h.provider);
-      for (const g of stPaperGroups(p, (entry && entry.groups) || [], h.id)) { const c = stProgressCountsOf(g); problems += c.reduce((a, n) => a + n, 0); hard += c[poor] || 0; }
-    }
-    units.push({ id: p.id, name: p.name, pages, problems, hard });
+    const mine = rows.filter((r) => r.paperId === p.id && !r.exam);
+    const n = (f) => mine.filter(f).length;
+    units.push({
+      id: p.id, name: p.name, pages, questions: n((r) => r.kind === 'question'), problems: n((r) => r.kind === 'problem'), hard: n((r) => r.kind === 'problem' && r.state === 'poor'),
+      cards: cards.reduce((a, { provider, groups }) => a + stPaperGroups(p, groups || [], provider.id).reduce((b, g) => b + stProgressCountsOf(g).reduce((x, y) => x + y, 0), 0), 0),
+    });
   }
-  const exams = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
-  // With no exam among its files, the ones a tool holds beside this subject's own problems. (Never both: one exam under two names would be sat twice.)
-  if (!exams.length) for (const e of providers) if (stToolIsOfSubject(e, stLiveUnits(papers))) exams.push(...(e.exams || []));
-  return { units, exams, quizzes: await stQuizSeries() };
-}
-
-/** The series of quizzes a tool that is on holds: { of, items }, 15 of unknown size when it has made none; null when no tool holds quizzes. */
-async function stQuizSeries() {
-  const provider = stProgressListed().find((p) => stProgressHolds(p, 'quiz'));
-  if (!provider) return null;
-  let made = null;
-  try { made = typeof provider.series === 'function' ? await provider.series() : null; } catch { made = null; }
-  const of = Math.floor(Number(made && made.of) || 0);
-  return of > 0 ? { of, items: Math.max(0, Math.floor(Number(made.items) || 0)) } : { of: ST_PLAN_QUIZZES, items: 0 };
+  const banked = [...new Set(rows.map((r) => r.exam).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const filed = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
+  return { units, loose: rows.filter((r) => r.kind === 'problem' && !r.paperId && !r.exam).length, exams: banked.length ? banked : filed };
 }
 
 /**
@@ -292,16 +279,18 @@ async function stNewPlanAsk(subject, filled = null) {
 function stNewPlanPreview(form, material, today = stPlanToday()) {
   const ordered = stNewPlanOrdered(material, form.paperOrder);
   const plan = { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), breaks: stNewPlanTimeOff(form.timeOff), days: new Map() };
-  const counts = stNewPlanCounts(ordered);
-  const phases = stNewPlanPhases(plan, counts);
-  const tasks = stNewPlanTasks(plan, phases, ordered);
+  const counts = stLayCounts(ordered);
+  const phases = stLayPhases(plan, counts);
+  const { tasks, need } = stLayTasks(plan, phases, ordered);
   const named = { ...plan, phases: phases.map((p, i) => ({ ...p, id: i + 1 })) };
   const laid = tasks.map((t, i) => ({ id: i + 1, date: t.date, ord: t.ord, paperId: t.paperId, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }));
   const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
   const dropped = stNewPlanDropped(counts, phases);
   const hours = stHoursFigure((Number(spare.hours) || 0) * 60);
+  // What the work takes by itself, against the hours there are: a day's tasks are fitted to its hours, so the plan itself never says it.
+  const over = need - (Number(spare.hours) || 0) * 60;
   const by = stSpareMinutes(spare);
-  const spareWords = stPlanOver(spare) ? `The work is ${stHoursFigure(-by)} more than the plan's ${hours}.`
+  const spareWords = over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
     : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
   return { plan: named, phases, tasks, weeks: stPlanWeeks(named, laid, today), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
 }

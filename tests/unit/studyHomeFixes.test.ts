@@ -13,6 +13,7 @@ const NAMES = ['__testables'];
 function record() {
   const h = studyHarness(NAMES);
   const T = h.S.__testables;
+  h.api.editors = { openEditor: async () => undefined, openEditors: [] };
   h.sql.prepare("INSERT INTO st_subjects (id, name, created_at) VALUES (1, 'Exam 7', 1)").run();
   h.sql.prepare("INSERT INTO st_plans (id, subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, imported_at) VALUES (1, 1, 'Spring', 1, '2027-01-04', '2027-02-01', 12, ?, 1)").run(JSON.stringify({ Mon: 3, Tue: 3, Wed: 3, Thu: 3 }));
   return { ...h, T };
@@ -95,42 +96,41 @@ describe('the tool a task\'s work opens in', () => {
     expect(calls).toEqual([]);
   });
 
-  it('Start is there only when a tool holds work of the task\'s kind for its paper', () => {
+  it('Start is there only when the bank, or the tool that holds the cards, has work of the task\'s kind for its paper', () => {
     const { T } = record();
     const { list } = tools();
-    const can = (task: any, providers = list) => T.stHomeCanOpen(task, T.stHomeHas(data, task, providers));
+    const row = (id: number, paperId: number, more: any = {}) => ({ id, title: `Q${id}`, kind: 'problem', paperId, state: 'rest', at: 0, started: false, starred: false, tags: [], source: 'rf', exam: '', ...more });
+    const day = { ...data, plan: { phases: [] }, bank: [row(1, 7), row(2, 7), row(3, 8, { kind: 'question' }), row(4, 0, { exam: 'Practice Exam 1' })] };
+    const can = (task: any, providers = list) => T.stHomeCanOpen(task, T.stHomeHas(day, task, providers));
     expect(can({ kind: 'problems', paperId: 7, title: 'Problems' })).toBe(true);
     expect(can({ kind: 'cards', paperId: 7, title: 'Cards' })).toBe(true);
-    // Venter has no problems (a group of none) and no cards; Clark is in no tool.
+    // Venter has a question and no problems, and no cards; Clark has nothing.
     expect(can({ kind: 'problems', paperId: 8, title: 'Problems' })).toBe(false);
+    expect(can({ kind: 'questions', paperId: 8, title: 'Questions' })).toBe(true);
     expect(can({ kind: 'cards', paperId: 8, title: 'Cards' })).toBe(false);
-    expect(can({ kind: 'problems', paperId: 9, title: 'Problems' })).toBe(false);
-    // A paper named only in the task's words is found by them.
-    expect(can({ kind: 'problems', paperId: 0, title: 'Mack, problems 1 to 3' })).toBe(true);
-    // Mixed and hard problems are of every paper of the subject; a quiz is the tool's own series.
+    expect(can({ kind: 'questions', paperId: 9, title: 'Questions' })).toBe(false);
+    // Mixed problems are of every paper of the subject; so is a quiz of a series; an exam is the one of its name.
     expect(can({ kind: 'mixed', paperId: 0, title: 'Mixed problems' })).toBe(true);
-    expect(can({ kind: 'quiz', paperId: 0, title: 'Quiz 2 of 5' })).toBe(true);
-    // With only the cards tool on, problems and quizzes have nowhere to open.
-    const onlyCards = list.filter((x) => x.provider.id === 'b.cards');
-    expect(can({ kind: 'problems', paperId: 7, title: 'Problems' }, onlyCards)).toBe(false);
-    expect(can({ kind: 'quiz', paperId: 0, title: 'Quiz 2 of 5' }, onlyCards)).toBe(false);
+    expect(can({ kind: 'quiz', paperId: 0, title: 'Coverage quiz 1 of 2', from: 1, to: 2 })).toBe(true);
+    expect(can({ kind: 'exam', paperId: 0, title: 'Practice exam: Practice Exam 1' })).toBe(true);
+    // No tool is asked for problems: Study holds them itself.
+    expect(can({ kind: 'problems', paperId: 7, title: 'Problems' }, [])).toBe(true);
     expect(can({ kind: 'cards', paperId: 7, title: 'Cards' }, [])).toBe(false);
   });
 
-  it('a task opened from Home follows its kind', async () => {
-    const { T, sql } = record();
+  it('a task opened from Home follows its kind: cards in their tool, problems as a quiz of Study\'s own', async () => {
+    const { T, sql, one } = record();
     const { calls, list } = tools();
     sql.prepare("INSERT INTO st_papers (id, subject_id, name, ord, created_at) VALUES (7, 1, 'Mack', 1, 1)").run();
+    await T.stAddProblems([{ title: 'Reserve', workbook: '{}', paperId: 7, source: 'rf' }]);
     for (const x of list) T._stProgressProviders.set(x.provider.id, x);
     try {
       const cardsTask = await T.stRecTaskAdd(1, '2027-01-05', { title: 'Cards on Mack', kind: 'cards', paperId: 7 });
       expect(await T.stHomeOpenTaskNow(cardsTask)).toBe(true);
       const hard = await T.stRecTaskAdd(1, '2027-01-05', { title: 'Hard problems', kind: 'hard' });
       expect(await T.stHomeOpenTaskNow(hard)).toBe(true);
-      expect(calls).toEqual([
-        ['cards.open', ['mack'], 'rest'],
-        ['problems.openWork', { what: 'problems', groups: ['mack'], title: 'Hard problems', state: 'poor', key: `study:task:${hard.id}` }],
-      ]);
+      expect(calls).toEqual([['cards.open', ['mack'], 'rest']]);
+      expect(one('SELECT name, work_key FROM st_sessions')).toEqual({ name: 'Hard problems', work_key: `task:${hard.id}` });
     } finally { T._stProgressProviders.clear(); }
   });
 });

@@ -11,6 +11,7 @@ function record() {
   h.sql.prepare("INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (1, 'Problems', 'Problems', '2027-01-04', '2027-01-13', 0, 1)").run();
   h.sql.prepare("INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date) VALUES (1, 'Away', '2027-01-19', '2027-01-20')").run();
   const undo: { run: null | (() => Promise<void>) } = { run: null };
+  h.api.editors = { openEditor: async () => undefined, openEditors: [] };
   h.api.ui = { showUndoToast: (o: any) => { undo.run = o.undo; } };
   return { ...h, T, undo };
 }
@@ -74,43 +75,36 @@ describe('a task on each study day', () => {
 });
 
 describe('starting one', () => {
-  it('asks the tool for its pick on every paper, or on the task\'s own, under a key and a name of its day', async () => {
-    const { T, sql } = record();
-    const calls: any[] = [];
-    const group = (g: string) => ({ group: g, label: g, total: 3, good: 0, middling: 0, poor: 0 });
-    const provider = { id: 'a.problems', workKinds: ['problems', 'exam'], openWork: async (w: any) => { calls.push(w); return true; } };
+  it('is a quiz of what the task names, from Study\'s own bank: never tried, starred with a tag, a practice exam whole; an exam it does not hold opens nothing', async () => {
+    const { T, sql, all } = record();
     for (const [id, n] of [[7, 'Mack'], [8, 'Clark']] as const) sql.prepare('INSERT INTO st_papers (id, subject_id, name, ord, created_at) VALUES (?, 1, ?, ?, 1)').run(id, n, id);
-    T._stProgressProviders.set('a.problems', { provider, groups: [group('Mack'), group('Clark')], exams: ['Practice Exam 1'] });
-    try {
-      const all = await T.stRecTaskAdd(1, '2027-01-05', T.stHomeDraftTask({ kind: 'new', count: 6 }));
-      const one = await T.stRecTaskAdd(1, '2027-01-05', T.stHomeDraftTask({ kind: 'starred', paperId: 8, paperName: 'Clark', tag: 'final' }));
-      const exam = await T.stRecTaskAdd(1, '2027-01-06', { title: 'Practice exam: Practice Exam 1', kind: 'exam', minutes: 240 });
-      const gone = await T.stRecTaskAdd(1, '2027-01-06', { title: 'Practice exam: Practice Exam 9', kind: 'exam', minutes: 240 });
-      for (const t of [all, one, exam]) expect(await T.stHomeOpenTaskNow(t)).toBe(true);
-      expect(await T.stHomeOpenTaskNow(gone)).toBe(false);
-      expect(calls).toEqual([
-        { what: 'problems', groups: ['Mack', 'Clark'], key: `study:task:${all.id}`, title: '6 new problems, 5 January', count: 6, pick: 'new' },
-        { what: 'problems', groups: ['Clark'], key: `study:task:${one.id}`, title: 'Every starred problem tagged final, Clark, 5 January', pick: 'starred', tag: 'final' },
-        { what: 'exam', title: 'Practice Exam 1', minutes: 240, key: `study:task:${exam.id}` },
-      ]);
-    } finally { T._stProgressProviders.clear(); }
+    await T.stAddProblems([{ title: 'A', workbook: '{}', paperId: 7, source: 'rf' }, { title: 'B', workbook: '{}', paperId: 8, source: 'rf', tags: ['final'] }, { title: 'C', workbook: '{}', paperId: 8, source: 'rf', tags: ['final'] },
+      { title: 'Q2', workbook: '{}', source: 'exam', group: 'pe1', groupLabel: 'Practice Exam 1' }, { title: 'Q1', workbook: '{}', source: 'exam', group: 'pe1', groupLabel: 'Practice Exam 1' }]);
+    const idOf = (t: string) => (sql.prepare('SELECT id FROM st_questions WHERE stem = ?').get(t) as any).id;
+    await T.stSaveSheetWork(idOf('A'), { work: '{}', worked: true, rating: 'easy' });
+    await T.stSetMarked(idOf('B'), true);
+    const held = (task: any) => all('SELECT q.stem FROM st_session_items i JOIN st_questions q ON q.id = i.question_id JOIN st_sessions s ON s.id = i.session_id WHERE s.work_key = ? ORDER BY i.ord', `task:${task.id}`).map((r: any) => r.stem);
+    const fresh = await T.stRecTaskAdd(1, '2027-01-05', T.stHomeDraftTask({ kind: 'new', count: 6 }));
+    const starred = await T.stRecTaskAdd(1, '2027-01-05', T.stHomeDraftTask({ kind: 'starred', paperId: 8, paperName: 'Clark', tag: 'final' }));
+    const exam = await T.stRecTaskAdd(1, '2027-01-06', { title: 'Practice exam: Practice Exam 1', kind: 'exam', minutes: 240 });
+    const gone = await T.stRecTaskAdd(1, '2027-01-06', { title: 'Practice exam: Practice Exam 9', kind: 'exam', minutes: 240 });
+    for (const t of [fresh, starred, exam]) expect(await T.stHomeOpenTaskNow(t), t.title).toBe(true);
+    expect(await T.stHomeOpenTaskNow(gone)).toBe(false);
+    expect(held(fresh).sort()).toEqual(['B', 'C']);
+    expect(held(starred)).toEqual(['B']);
+    expect(held(exam)).toEqual(['Q1', 'Q2']);
+    expect(all("SELECT mode, minutes_limit FROM st_sessions WHERE work_key = ?", `task:${exam.id}`)).toEqual([{ mode: 'test', minutes_limit: 240 }]);
   });
 
-  it('never takes a tool\'s practice exam for another subject\'s, in Start or in New Plan', async () => {
+  it('a new plan sits the practice exams the bank holds; with none there, those among the subject\'s files; never another subject\'s', async () => {
     const { T, sql } = record();
-    const provider = { id: 'a.problems', workKinds: ['problems', 'exam'], openWork: async () => true };
-    const entry = { provider, groups: [{ group: 'Mack', label: 'Mack', total: 3, good: 0, middling: 0, poor: 0 }], exams: ['Practice Exam 1'] };
     sql.prepare("INSERT INTO st_subjects (id, name, created_at) VALUES (2, 'Pottery', 1)").run();
     sql.prepare("INSERT INTO st_papers (id, subject_id, name, ord, created_at) VALUES (7, 1, 'Mack', 1, 1), (9, 2, 'Chapter 1', 1, 1)").run();
-    T._stProgressProviders.set('a.problems', entry);
-    try {
-      expect(T.stExamHolder('Practice Exam 1', [{ id: 7, subjectId: 1, name: 'Mack' }], [entry])).toBe(entry);
-      expect(T.stExamHolder('Practice Exam 1', [{ id: 9, subjectId: 2, name: 'Chapter 1' }], [entry])).toBeNull();
-      expect((await T.stNewPlanMaterial(1)).exams).toEqual(['Practice Exam 1']);
-      expect((await T.stNewPlanMaterial(2)).exams).toEqual([]);
-      sql.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, label, ord) VALUES (1, 0, 'exam', 'Exams/RF Exam 1.pdf', 'RF Exam 1', 1)").run();
-      expect((await T.stNewPlanMaterial(1)).exams).toEqual(['RF Exam 1']);
-    } finally { T._stProgressProviders.clear(); }
+    sql.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, label, ord) VALUES (1, 0, 'exam', 'Exams/RF Exam 1.pdf', 'RF Exam 1', 1)").run();
+    expect((await T.stNewPlanMaterial(1)).exams).toEqual(['RF Exam 1']);
+    await T.stAddProblems([{ title: 'Q1', workbook: '{}', paperId: 7, source: 'exam', group: 'pe1', groupLabel: 'Practice Exam 1' }]);
+    expect((await T.stNewPlanMaterial(1)).exams).toEqual(['Practice Exam 1']);
+    expect((await T.stNewPlanMaterial(2)).exams).toEqual([]);
   });
 
   it('a repeat it does not know is this day only', async () => {

@@ -21,13 +21,14 @@ function stOpenHome(planId) {
   return stOpenPane({ view: 'home', ...(Number(planId) ? { planId: Number(planId) } : {}) });
 }
 
-/** What a tool reports of the subject's papers, for "So Far": [{ name, good, tried }]. */
-function stHomeTools(papers) {
+/** What the bank and the tools hold of the subject's papers, for "So Far": [{ name, good, tried }]. */
+function stHomeTools(papers, bank) {
   const units = (papers || []).filter((p) => !p.removed).map((p) => ({ name: p.name, also: p.alsoCalled }));
-  return [..._stProgressProviders.values()].map(({ provider, groups }) => {
+  const ofBank = ['problem', 'question'].map((kind) => { const c = stBankCounts((bank || []).filter((r) => r.kind === kind)).all; return { name: kind === 'problem' ? 'Problems' : 'Questions', good: c[0], tried: c[0] + c[1] + c[2] }; });
+  return [...ofBank, ...stProgressOthers().map(({ provider, groups }) => {
     const c = stProgressMatch(units, groups || []).matched.flat().reduce((a, g) => stProgressAdd(a, stProgressCountsOf(g)), stProgressZero());
     return { name: String(provider.displayName || provider.id), good: c[0], tried: c[0] + c[1] + c[2] };
-  });
+  })];
 }
 
 /**
@@ -61,6 +62,7 @@ async function stHomeLoad(today, wantPlanId = 0) {
     state: 'plan', plan, subject, papers, subjects,
     others: current.filter((p) => p.id !== plan.id),
     files: await stRecFilesOfSubject(plan.subjectId),
+    bank: await stBankRows(plan.subjectId),
     tasksByDate,
     carried: await stRecCarried(plan.id, today),
     hoursWeek: await stRecHoursThisWeek(plan.id, today),
@@ -74,8 +76,9 @@ function stHomeCanOpen(task, has) {
   switch (task && task.kind) {
     case 'read': return !!has.guide;
     case 'notes': return !!has.notes;
-    case 'problems': case 'cards': case 'mixed': case 'hard': case 'new': case 'starred': case 'due': case 'quiz': return !!has.tool;
-    case 'exam': return !!has.exam;
+    case 'cards': return !!has.tool;
+    case 'exam': return !!has.quiz || !!has.exam;
+    case 'questions': case 'problems': case 'mixed': case 'hard': case 'new': case 'starred': case 'due': case 'quiz': case 'campaign': return !!has.quiz;
     default: return false;
   }
 }
@@ -97,15 +100,6 @@ function stExamNameOf(task) {
 /** Papers as the tools' groups are matched, the removed ones left out. */
 const stLiveUnits = (papers) => (papers || []).filter((p) => !p.removed).map((p) => ({ id: p.id, subjectId: p.subjectId, name: p.name, also: p.alsoCalled }));
 
-/** Does a tool ([{ provider, groups }]'s entry) hold problems for these papers: so its practice exams are this subject's too, not another's. */
-const stToolIsOfSubject = (entry, units) => stWorkHolders('problems', units, [entry]).length > 0;
-
-/** The tool that holds a practice exam of this name for the subject of these papers, or null. */
-function stExamHolder(name, papers, providers = [..._stProgressProviders.values()]) {
-  const units = stLiveUnits(papers);
-  return providers.find((e) => (e.exams || []).some((x) => stSubjectSameName(x, name)) && stToolIsOfSubject(e, units)) || null;
-}
-
 /** What stHomeCanOpen asks of a task, from the day's data: `tool` only when a tool holds work of the task's kind for its paper and can open it. */
 function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
   const paper = data.papers.find((p) => p.id === Number(task.paperId)) || null;
@@ -113,9 +107,10 @@ function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
   const what = ST_WORK_OF_KIND[task.kind] || '';
   return {
     guide: files.some((f) => f.kind === 'guide' && f.path),
+    quiz: stTaskQuizHas(task, data.bank, data.plan),
     notes: !!(paper && paper.notesPageId) || files.some((f) => f.kind === 'notes' && f.pageId),
     tool: !!what && what !== 'exam' && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
-    exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path) || (task.kind === 'exam' && !!stExamHolder(stExamNameOf(task), data.papers, providers)),
+    exam: (data.files.get(0) || []).some((f) => f.kind === 'exam' && f.path),
   };
 }
 
@@ -128,8 +123,8 @@ async function stHomeOpenTaskNow(task) {
   const named = stTodayTarget(task.title);
   let paper = task.paperId ? await stRecPaper(task.paperId) : null;
   if (!paper && named && named.unit) paper = await stRecPaperByName(plan.subjectId, named.unit);
-  // The task's own name for its work: a tool that keeps what it opened for it opens the same again.
-  const key = `study:task:${task.id}`;
+  // A task that is a quiz: in Study, or (a practice exam not in the bank) its file.
+  if (stIsQuizTask(task.kind) && ((await stTaskQuizOpen(paper && !task.paperId && (task.kind === 'problems' || task.kind === 'questions') ? { ...task, paperId: paper.id } : task, plan)) || task.kind !== 'exam')) return !!(await stQuizOfKey(stTaskKey(task.id)));
   switch (task.kind) {
     case 'read': {
       if (!paper) return false;
@@ -138,20 +133,11 @@ async function stHomeOpenTaskNow(task) {
     }
     case 'notes': return paper ? stPaperOpen(paper.id, 'notes') : false;
     case 'exam': {
-      // A tool that holds the exam opens it as a sitting with the task's minutes on its clock; else the exam's file.
       const want = stExamNameOf(task);
-      const holder = stExamHolder(want, await stRecPapers(plan.subjectId));
-      if (holder && (await holder.provider.openWork({ what: 'exam', title: want, minutes: task.minutesPlanned, key }).catch(() => false)) === true) return true;
       const exams = (await stRecPaperFiles(plan.subjectId, 0)).filter((f) => f.kind === 'exam' && f.path);
       return stPaperOpenFile(exams.find((f) => stSubjectSameName(stUnitStem(f.label), want)) || (exams.length === 1 ? exams[0] : null));
     }
-    case 'quiz': return stWorkOpen('quiz', [], { index: task.from, of: task.to, title: task.title });
-    case 'problems': case 'cards': case 'mixed': case 'hard': case 'new': case 'starred': case 'due': {
-      // The problems a tool chooses are a quiz a day of one name: the day tells them apart.
-      const pick = stIsPick(task.kind) ? { pick: task.kind, title: `${task.title}, ${stHomeDate(task.date)}`, ...(task.tag ? { tag: task.tag } : {}) } : {};
-      const range = { key, title: task.title, ...(task.from ? { from: task.from, to: task.to || task.from } : {}), ...(task.count ? { count: task.count } : {}), ...(task.kind === 'hard' ? { state: 'poor' } : {}), ...pick };
-      return stWorkOpen(ST_WORK_OF_KIND[task.kind], stHomeUnitsOf(task, await stRecPapers(plan.subjectId, { removed: true })), range);
-    }
+    case 'cards': return stWorkOpen('cards', stHomeUnitsOf(task, await stRecPapers(plan.subjectId, { removed: true })), { key: `study:${stTaskKey(task.id)}`, title: task.title, ...(task.count ? { count: task.count } : {}) });
     default: return false;
   }
 }
@@ -462,7 +448,7 @@ async function renderHome(host, route, ctx) {
     const noneWords = stHomeNoneWords(eff, tasks, plan);
     part('none', noneWords, () => { none.textContent = noneWords; none.hidden = !noneWords; });
     carryHost.hidden = !isToday || !data.carried.length;
-    const far = stHomeSoFar(data.soFar, stHomeTools(data.papers), data.hoursWeek);
+    const far = stHomeSoFar(data.soFar, stHomeTools(data.papers, data.bank), data.hoursWeek);
     part('sofar', far, () => drawSoFar(far));
   };
 

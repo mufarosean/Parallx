@@ -56,7 +56,7 @@ const stPaperGroupKeys = (paper, groups, providerId) => [...new Set(stPaperGroup
  * `providers` the tools' reports ([{ id, name, canOpen, groups }]). Only a
  * door with something behind it is in the list.
  */
-function stPaperDoors(paper, files, providers = [], all = false) {
+function stPaperDoors(paper, files, providers = [], all = false, bank = []) {
   if (!paper) return [];
   const out = [];
   const list = files || [];
@@ -80,6 +80,7 @@ function stPaperDoors(paper, files, providers = [], all = false) {
       out.push({ door: 'item', ref: it.key, label, icon: it.kind === 'guide' ? 'book-open' : it.kind === 'notes' ? 'pencil' : 'file-text', figure: '', figureLabel: '', hint: `Open ${stUnitStem(it.label)}.`, item: it.key });
     }
   }
+  out.push(...stPaperBankDoors(paper, bank));
   for (const p of providers || []) {
     if (!p || !p.canOpen) continue;
     const mine = stPaperGroups(paper, p.groups, p.id);
@@ -99,9 +100,12 @@ function stPaperDoors(paper, files, providers = [], all = false) {
   return out;
 }
 
+/** The tools that hold work Study does not hold itself: problems, quizzes and exams are its own. */
+const stProgressOthers = () => [..._stProgressProviders.values()].filter(({ provider }) => !(Array.isArray(provider.workKinds) && provider.workKinds.some((k) => k === 'problems' || k === 'quiz' || k === 'exam')));
+
 /** The tools' reports as stPaperDoors takes them: each with its name, its groups and whether it can open its work. */
 function stPaperProviders() {
-  return [..._stProgressProviders.values()].map(({ provider, groups }) => ({
+  return stProgressOthers().map(({ provider, groups }) => ({
     id: provider.id, name: String(provider.displayName || provider.id),
     canOpen: typeof provider.openWork === 'function' || typeof provider.open === 'function',
     groups: groups || [],
@@ -120,7 +124,7 @@ function stPaperAsk(fn, keys, fallback, atMost = 3000) {
 
 /** The tools' reports for one paper: stPaperProviders with each tool's own figure and saved things for the paper's groups. */
 async function stPaperProvidersFor(paper) {
-  const entries = [..._stProgressProviders.values()];
+  const entries = stProgressOthers();
   return Promise.all(stPaperProviders().map(async (p, i) => {
     const { provider } = entries[i];
     const keys = stPaperGroupKeys(paper, p.groups, p.id);
@@ -139,7 +143,7 @@ async function stPaperCardData(paperId, all = false) {
   if (!paper) return null;
   await stTiesLoad();
   const files = await stRecPaperFiles(paper.subjectId, paper.id);
-  return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper), all) };
+  return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper), all, await stBankRows(paper.subjectId)) };
 }
 
 /** Open a file of a paper, at a page when one is given. */
@@ -264,6 +268,7 @@ async function stPaperOpen(paperId, door, ref = '', page = 0) {
     await _api.commands.executeCommand('canvas.openPage', pageId);
     return true;
   }
+  if (door === 'question' || door === 'problem') { await stOpenPane({ view: 'questions', subjectId: paper.subjectId, paper: String(paper.id), kind: door }); return true; }
   if (door === 'item') return stPapersOpenItem(paper.id, ref);
   if (door === 'tool') return stPaperOpenTool(paper, ref);
   if (door === 'saved') return stPaperOpenSaved(paper, ref, page);

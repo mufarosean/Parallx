@@ -248,7 +248,7 @@ async function stRecPlan(planId) {
     id: r.id, subjectId: r.subject_id, name: r.name, start: r.start_date || '', exam: r.exam_date || '', hoursWeek: stRecNum(r.hours_week),
     studyDays: stParseJson(r.study_days_json, {}) || {}, paperOrder: stParseJson(r.paper_order_json, []) || [], timeoffSource: r.timeoff_source || '',
     importedAt: stRecNum(r.imported_at), createdAt: stRecNum(r.created_at),
-    phases: phases.map((p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord) })),
+    phases: phases.map((p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord), pick: p.pick_json ? stParseJson(p.pick_json, null) : null, perDay: stRecNum(p.per_day) })),
     // His breaks, then the all-day events of the calendar he chose, as last read (71-calendar.js): never written to the record.
     breaks: [...breaks.map((b) => ({ id: b.id, name: b.name || '', start: b.start_date, end: b.end_date, source: b.source || 'user', sourceRef: b.source_ref || '' })),
       ...stCalBreaksOf(r.timeoff_source || '', r.start_date || '', r.exam_date || '')],
@@ -430,7 +430,7 @@ async function stRecSubjectOfPlan(planId) {
 }
 
 /** What a task's work is called in the work log. */
-const ST_REC_KIND_WORDS = { read: 'Reading', notes: 'Notes', problems: 'Problems', mixed: 'Problems', hard: 'Problems', new: 'Problems', starred: 'Problems', due: 'Problems', cards: 'Cards', exam: 'Practice Exam', quiz: 'Quiz', other: 'Tasks' };
+const ST_REC_KIND_WORDS = { read: 'Reading', notes: 'Notes', questions: 'Questions', campaign: 'Problems', problems: 'Problems', mixed: 'Problems', hard: 'Problems', new: 'Problems', starred: 'Problems', due: 'Problems', cards: 'Cards', exam: 'Practice Exam', quiz: 'Quiz', other: 'Tasks' };
 
 /**
  * A ticked task's row in the work log, made to say what the task says now:

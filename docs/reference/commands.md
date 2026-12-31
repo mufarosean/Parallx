@@ -399,10 +399,12 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.papers.openFile` | Open a File of the Whole Exam | study | Study |  |  |
 | `study.plan.addBreak` | Add Break… | study | Study |  |  |
 | `study.plan.breakMenu` | Show a Break's Actions | study | Study |  |  |
+| `study.plan.campaign` | Add Campaign… | study | Study |  |  |
 | `study.plan.change` | Change a Setting of the Plan… | study | Study |  |  |
 | `study.plan.changeHours` | Change the Hours of a Day… | study | Study |  |  |
 | `study.plan.dayMenu` | Show the Actions of a Day of the Plan | study | Study |  |  |
 | `study.plan.moveBreakTasks` | Move the Tasks of Days Off… | study | Study |  |  |
+| `study.plan.phase` | Show a Phase's Actions | study | Study |  |  |
 | `study.plan.pinPaper` | Put a Paper on a Day… | study | Study |  |  |
 | `study.plan.removeBreak` | Remove a Break from the Plan | study | Study |  |  |
 | `study.plan.replan` | Replan… | study | Study |  |  |

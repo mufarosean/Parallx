@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 // @ts-expect-error — JS module with no types
 import { __testables } from '../../ext/study/main.js';
 
-const { stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stWeekLine, stWeekLineWords, stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks, stNewPlanWeek, stNewPlanProblem, stNewPlanCounts, stNewPlanPhases, stNewPlanTasks, stDayEffective } = __testables;
+const { stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stWeekLine, stWeekLineWords, stReplanMovable, stReplan, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks, stNewPlanWeek, stNewPlanProblem, stDayEffective } = __testables;
 
 // Monday 2027-01-04 to the exam on Monday 2027-02-01. Two hours Monday to Friday, three on Saturday.
 const plan = (more: Record<string, unknown> = {}) => ({
@@ -167,66 +167,6 @@ describe('New Plan', () => {
     expect(stNewPlanProblem({ ...good, name: ' ' }).field).toBe('name');
     expect(stNewPlanProblem({ ...good, studyDays: { Mon: 0, Tue: '' } }).field).toBe('week');
     expect(stNewPlanWeek({ Mon: '2', Tue: 1.5, Wed: 0, Thu: -1, Fri: 'x', Sat: 30 })).toEqual({ Mon: 2, Tue: 1.5, Sat: 24 });
-  });
-
-  it('counts what the subject holds', () => {
-    expect(stNewPlanCounts({ units: [{ pages: 30, problems: 8, hard: 1 }, { pages: 7.9, problems: 0 }], exams: ['Fall 2019'] })).toEqual({ pages: 37, problems: 8, hard: 2, exams: 1 });
-    expect(stNewPlanCounts()).toEqual({ pages: 0, problems: 0, hard: 0, exams: 0 });
-  });
-
-  it('gives the kinds of work the subject holds a run of days each, in order, with no day between two phases', () => {
-    const phases = stNewPlanPhases(plan(), { pages: 100, problems: 20, hard: 5, exams: 2 });
-    expect(phases.map((p: any) => p.work)).toEqual(['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Practice Exams']);
-    expect(phases[0].start).toBe('2027-01-04');
-    expect(phases[phases.length - 1].end).toBe('2027-01-31');
-    for (let i = 1; i < phases.length; i++) expect(phases[i].start > phases[i - 1].end).toBe(true);
-    for (const p of phases) expect(p.start <= p.end).toBe(true);
-    // More to do, more days: reading 100 pages at 6 minutes outlasts 5 hard problems at 15.
-    const len = (p: any) => (new Date(p.end).getTime() - new Date(p.start).getTime());
-    expect(len(phases[0])).toBeGreaterThan(len(phases[4]));
-    expect(stNewPlanPhases(plan(), { pages: 0, problems: 0, hard: 0, exams: 0 })).toEqual([{ name: 'Study', work: '', items: 0, start: '2027-01-04', end: '2027-01-31' }]);
-    expect(stNewPlanPhases(plan({ studyDays: {} }), { pages: 10 })).toEqual([]);
-  });
-
-  it('gives a series of quizzes a tool holds its own phase, second to last, one quiz to a day', () => {
-    const units = [{ id: 11, name: 'Mack (1994)', pages: 30, problems: 12, hard: 2 }];
-    // No tool holds quizzes: nothing of them in the counts or the plan.
-    expect(stNewPlanCounts({ units, exams: ['Fall 2019'], quizzes: null }).quizzes).toBeUndefined();
-    // Quizzes are made of problems: a subject with none gets no quizzes.
-    expect(stNewPlanCounts({ units: [{ pages: 10 }], exams: [], quizzes: { of: 15, items: 0 } }).quizzes).toBeUndefined();
-    const counts = stNewPlanCounts({ units, exams: ['Fall 2019'], quizzes: { of: 4, items: 6 } });
-    expect(counts.quizzes).toBe(4);
-    const p = plan();
-    const phases = stNewPlanPhases(p, counts);
-    expect(phases.map((x: any) => x.work)).toEqual(['Read', 'Notes', 'Problems', 'Mixed', 'Hard Ones', 'Quizzes', 'Practice Exams']);
-    expect(phases[5]).toMatchObject({ name: 'Coverage quizzes', items: 4 });
-    const tasks = stNewPlanTasks(p, phases, { units, exams: ['Fall 2019'] });
-    const quizzes = tasks.filter((t: any) => t.kind === 'quiz');
-    expect(quizzes.map((t: any) => t.title)).toEqual(['Coverage quiz 1 of 4', 'Coverage quiz 2 of 4', 'Coverage quiz 3 of 4', 'Coverage quiz 4 of 4']);
-    expect(quizzes.every((t: any) => t.phase === 5 && t.date >= phases[5].start && t.date <= phases[5].end)).toBe(true);
-    // A bigger quiz is given more of the plan: six problems at ten minutes against sixty.
-    const len = (x: any) => new Date(x.end).getTime() - new Date(x.start).getTime();
-    const big = stNewPlanPhases(p, stNewPlanCounts({ units, exams: ['Fall 2019'], quizzes: { of: 4, items: 30 } }));
-    expect(len(big[5])).toBeGreaterThan(len(phases[5]));
-  });
-
-  it('lays each paper\'s pages on the days with hours once, in order, and shares a day\'s hours among its tasks', () => {
-    const p = plan({ exam: '2027-01-18' });
-    const units = [{ id: 11, name: 'Mack (1994)', pages: 30 }, { id: 12, name: 'Venter (1998)', pages: 7 }];
-    const phases = stNewPlanPhases(p, stNewPlanCounts({ units, exams: [] }));
-    const tasks = stNewPlanTasks(p, phases, { units, exams: [] });
-    const reads = tasks.filter((t: any) => t.kind === 'read' && t.paperId === 11);
-    let next = 1;
-    for (const t of reads) { expect(t.from).toBe(next); expect(t.to >= t.from).toBe(true); next = t.to + 1; }
-    expect(next).toBe(31);
-    for (const t of tasks) expect(stDayEffective(p, t.date).hours).toBeGreaterThan(0);
-    // No Sunday (no hours), and each day's tasks come to the day's hours.
-    const by = new Map<string, number>();
-    for (const t of tasks) by.set(t.date, (by.get(t.date) || 0) + t.minutes);
-    for (const [date, m] of by) expect(Math.abs(m - stDayEffective(p, date).hours * 60)).toBeLessThanOrEqual(tasks.filter((t: any) => t.date === date).length);
-    expect(tasks.filter((t: any) => t.kind === 'notes').length).toBeGreaterThan(0);
-    expect(tasks.map((t: any) => t.phase).every((i: number) => i >= 0 && i < phases.length)).toBe(true);
-    expect(tasks[0]).toMatchObject({ date: '2027-01-04', ord: 1, kind: 'read', paperId: 11, from: 1 });
   });
 });
 

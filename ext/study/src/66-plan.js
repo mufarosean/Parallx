@@ -80,6 +80,7 @@ async function stPlanLoad(today, wantPlanId = 0) {
     state: 'plan', plan, subject, tasks, tasksByDate,
     papers: await stRecPapers(plan.subjectId, { removed: true }),
     files: await stRecFilesOfSubject(plan.subjectId),
+    bank: await stBankRows(plan.subjectId),
     undo: await stRecUndoOf(plan.id),
     others: plans.filter((p) => p.id !== plan.id && p.exam >= today),
   };
@@ -124,8 +125,9 @@ function stPlanWeekRows(host, p, weeks, o = {}) {
 /** A week's row, in words: its dates, its phases and its hours. */
 function stPlanWeekFill(s, w) {
   s.dates.textContent = stPlanWeekDates(w);
-  s.phases.textContent = w.phases.join(' · ');
   s.figure.textContent = w.figure;
+  if (!s.phaseNames) { s.phases.textContent = w.phases.join(' · '); return; }
+  s.phaseNames(s.phases, w);
 }
 
 /** The whole plan's spare hours in words, from today to the exam. */
@@ -235,6 +237,7 @@ async function renderPlan(host, route, ctx) {
       more: [
         { label: 'Replan…', icon: 'refresh-cw', tooltip: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', onSelect: () => run('study.plan.replan', about) },
         ...(data.undo ? [{ label: /^Replan/.test(data.undo.label) ? 'Undo Last Replan' : 'Undo Last Move of Tasks', icon: 'undo-2', tooltip: `${data.undo.label} moved ${data.undo.tasks} ${data.undo.tasks === 1 ? 'task' : 'tasks'}.`, onSelect: () => run('study.plan.undo', about) }] : []),
+        { label: 'Add Campaign…', icon: 'flag', onSelect: () => run('study.plan.campaign', { ...about, date: shown }) },
         { label: 'Add Break…', icon: 'calendar-off', onSelect: () => run('study.plan.addBreak', { ...about, date: shown }) },
         { label: 'Plan Settings…', icon: 'settings', onSelect: () => run('study.plan.settings', about) },
         { separator: true },
@@ -276,6 +279,19 @@ async function renderPlan(host, route, ctx) {
     if (held) { const b = weeksHost.querySelector(`[data-px-id="${held}"]`) || (secs.get(weekOf(today)) || secs.values().next().value).name; b.focus({ preventScroll: true }); }
   };
 
+  /** A week's phases, each by its name: a press opens its menu (a campaign changed, a phase renamed or removed). */
+  const drawPhases = (hostEl, w) => {
+    const held = hostEl.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
+    hostEl.replaceChildren();
+    for (const ph of w.phaseList || []) {
+      if (!ph.id) { block(hostEl, 'st-plan__phaseword', { tag: 'span', text: ph.name }); continue; }
+      const b = ui.createButton(hostEl, { id: `study.plan.phase.${ph.id}.${w.n}`, label: ph.name, kind: 'ghost', size: 'sm', title: `More Actions: ${ph.name}`, command: 'study.plan.phase', args: [ph.id] });
+      b.classList.add('st-plan__phase');
+      b.setAttribute('aria-haspopup', 'menu');
+      if (held && held === b.getAttribute('data-px-id')) b.focus();
+    }
+  };
+
   const buildWeeks = (weeks) => {
     disposeStrips();
     breakRows.clear();
@@ -289,6 +305,7 @@ async function renderPlan(host, route, ctx) {
     });
     for (const [n, s] of secs) {
       s.body = block(s.section, 'st-plan__weekbody', { attrs: { id: `st-plan-week-${rows.key}-${n}` } });
+      s.phaseNames = drawPhases;
       s.stripHost = block(s.body, 'st-plan__strip');
       s.strip = null;
     }

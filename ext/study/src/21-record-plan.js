@@ -13,7 +13,7 @@
  * tasks laid on its days. `plan` is { subjectId, name, start, exam,
  * studyDays, paperOrder, breaks ([{ name, start, end }]: his time off) },
  * `phases` [{ name, work, items, start, end }] in order, `tasks` what
- * stNewPlanTasks gives. No canvas page or database is made. The tasks are
+ * stLayTasks gives. No canvas page or database is made. The tasks are
  * Study's (not pinned), so Replan may move them. The plan and all of it are
  * written together; returns the plan's id.
  */

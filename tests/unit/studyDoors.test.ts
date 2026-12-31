@@ -221,7 +221,7 @@ describe('Start on a day\'s tasks', () => {
     expect(rows.map((r: any) => S.stHomeStartKind(r, false))).toEqual(['', '', '']);
   });
 
-  it('comes on a task that is not the next one when its tool reports in, without the view being made again', () => {
+  it('comes on a task that is not the next one once the bank has its problems, without the view being made again', () => {
     const h = studyHarness(NAMES);
     const mk = (parent: any, tag: string, o: any = {}) => { const e = document.createElement(tag); if (o.className) e.className = o.className; if (o.text != null) e.textContent = o.text; for (const [k, v] of Object.entries(o.attrs || {})) e.setAttribute(k, String(v)); if (parent) parent.appendChild(e); return e; };
     h.api.ui = {
@@ -240,7 +240,7 @@ describe('Start on a day\'s tasks', () => {
       { id: 2, title: 'Problems on Mack', kind: 'problems', ord: 2, date: '2026-12-07', minutesPlanned: 30, done: false },
     ];
     const rows = h.S.stTaskRows({ add() {}, disposed: () => false }, { pane: card, card, list, formHost, drops: card,
-      state: () => ({ plan: {}, papers: [], today: '2026-12-07', shown: '2026-12-07', tasks, has: () => ({ guide: true, notes: false, tool: toolOn, exam: false }) }),
+      state: () => ({ plan: {}, papers: [], today: '2026-12-07', shown: '2026-12-07', tasks, has: () => ({ guide: true, notes: false, tool: false, quiz: toolOn, exam: false }) }),
       say() {}, redraw() {}, later() {} });
     const starts = () => [...list.querySelectorAll('button')].filter((b) => b.textContent === 'Start').length;
     rows.draw();

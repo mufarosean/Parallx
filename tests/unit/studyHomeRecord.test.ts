@@ -126,7 +126,11 @@ describe('so far', () => {
 
 describe('Add Task\'s form', () => {
   it('is a task once it has a title; a kind not known is other, minutes that are none are none', () => {
-    expect(T.stHomeDraftTask({ title: '  Zebra   drill ', kind: 'problems', paperId: '7', minutes: 25 })).toEqual({ title: 'Zebra drill', kind: 'problems', paperId: 7, minutes: 25 });
+    expect(T.stHomeDraftTask({ title: '  Zebra   drill ', kind: 'problems', paperId: '7', minutes: 25 })).toEqual({ title: 'Zebra drill', kind: 'problems', paperId: 7, minutes: 25, count: 0, tag: '' });
+    // A kind that says what it is needs no title, nor minutes.
+    expect(T.stHomeDraftTask({ kind: 'problems', paperId: 7, paperName: 'Mack', count: 4 })).toEqual({ title: '4 problems on Mack', kind: 'problems', paperId: 7, minutes: 60, count: 4, tag: '' });
+    expect(T.stHomeDraftTask({ kind: 'read', paperId: 7, paperName: 'Mack' })).toMatchObject({ title: 'Read Mack', minutes: 60 });
+    expect(T.stHomeDraftTask({ kind: 'read' })).toBeNull();
     expect(T.stHomeDraftTask({ title: 'A', kind: 'dance', paperId: '', minutes: null })).toEqual({ title: 'A', kind: 'other', paperId: 0, minutes: 0 });
     expect(T.stHomeDraftTask({ title: '   ' })).toBeNull();
     expect(T.stHomeDraftTask(null)).toBeNull();
@@ -135,12 +139,13 @@ describe('Add Task\'s form', () => {
 
 describe('what a task can open', () => {
   it('follows its kind and what its paper and the tools have', () => {
-    const has = { guide: true, notes: false, tool: true, exam: false };
+    const has = { guide: true, notes: false, tool: true, quiz: true, exam: false };
     expect(T.stHomeCanOpen({ kind: 'read' }, has)).toBe(true);
     expect(T.stHomeCanOpen({ kind: 'notes' }, has)).toBe(false);
     expect(T.stHomeCanOpen({ kind: 'mixed' }, has)).toBe(true);
-    expect(T.stHomeCanOpen({ kind: 'problems' }, { ...has, tool: false })).toBe(false);
-    expect(T.stHomeCanOpen({ kind: 'exam' }, has)).toBe(false);
+    expect(T.stHomeCanOpen({ kind: 'problems' }, { ...has, quiz: false })).toBe(false);
+    expect(T.stHomeCanOpen({ kind: 'cards' }, { ...has, tool: false })).toBe(false);
+    expect(T.stHomeCanOpen({ kind: 'exam' }, { ...has, quiz: false })).toBe(false);
     expect(T.stHomeCanOpen({ kind: 'other' }, has)).toBe(false);
   });
 });

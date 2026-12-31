@@ -41,6 +41,31 @@ function stPickOfWords(words) {
 /** The minutes such a task takes to begin with, by its count; 0 with no count: nothing is guessed. */
 const stPickMinutes = (kind, count) => (ST_PICKS[kind] ? ST_PICKS[kind].minutes * Math.max(0, Math.floor(Number(count) || 0)) : 0);
 
+/** Tasks that say how many of what, and so name themselves: the three above and the plan's own kinds. */
+const ST_COUNTED = {
+  questions: { many: 'questions', one: 'question', all: 'Questions', minutes: 3 },
+  problems: { many: 'problems', one: 'problem', all: 'Problems', minutes: 15 },
+  mixed: { many: 'mixed problems', one: 'mixed problem', all: 'Mixed problems', minutes: 10 },
+  hard: { many: 'hard problems', one: 'hard problem', all: 'Hard problems', minutes: 15 },
+  ...ST_PICKS,
+};
+const stIsCounted = (kind) => Object.prototype.hasOwnProperty.call(ST_COUNTED, String(kind));
+
+/** What a task he gives no title is called, from its kind, count, tag and paper; '' when only he can say. */
+function stTaskAutoTitle(kind, { count = 0, paper = '', tag = '' } = {}) {
+  const p = ST_COUNTED[kind];
+  if (stIsPick(kind)) return stPickWords(kind, { count, paper, tag });
+  if (p) { const n = Math.max(0, Math.floor(Number(count) || 0)); return `${n ? `${n} ${n === 1 ? p.one : p.many}` : p.all}${tag ? ` tagged ${tag}` : ''}${paper ? ` on ${paper}` : ''}`; }
+  if (!paper) return '';
+  return kind === 'read' ? `Read ${paper}` : kind === 'notes' ? `Notes on ${paper}` : kind === 'cards' ? `Cards on ${paper}` : '';
+}
+
+/** The minutes a task takes to begin with, by its kind and count; a counted one with no count is ten of them. */
+function stTaskAutoMinutes(kind, count) {
+  if (stIsCounted(kind)) return ST_COUNTED[kind].minutes * (Math.max(0, Math.floor(Number(count) || 0)) || 10);
+  return { read: 60, notes: 30, cards: 15 }[kind] || 0;
+}
+
 /** How far a task can repeat: a week, its phase, to the exam. */
 const ST_REPEATS = ['week', 'phase', 'exam'];
 

@@ -168,13 +168,14 @@ describe('New Plan', () => {
 
   it('says which kinds of work a short plan gives no days', () => {
     const short = plan({ exam: '2027-01-07' });
-    const counts = { pages: 100, problems: 20, hard: 5, exams: 2 };
-    const phases = T.stNewPlanPhases(short, counts);
+    const counts = { pages: 100, questions: 10, problems: 20, hard: 5, exams: 2, bare: 0 };
+    const phases = T.stLayPhases(short, counts);
     const dropped = T.stNewPlanDropped(counts, phases);
     expect(dropped.length).toBeGreaterThan(0);
-    expect(phases.length + dropped.length).toBe(6);
+    // Learning, everything mixed, the practice exams: the hard ones are on the days between those.
+    expect(phases.length + dropped.length).toBe(3);
     expect(T.stNewPlanDroppedWords(['Every problem, mixed', 'Practice exams'])).toBe('The plan is too short for all the work: Every problem, mixed and Practice exams get no days. Give it more days, or more hours on the days it has.');
-    expect(T.stNewPlanDropped(counts, T.stNewPlanPhases(plan(), counts))).toEqual([]);
+    expect(T.stNewPlanDropped(counts, T.stLayPhases(plan(), counts))).toEqual([]);
     expect(T.stNewPlanDroppedWords([])).toBe('');
   });
 });

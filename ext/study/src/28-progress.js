@@ -49,8 +49,7 @@ function stProgressRead(id, token) {
       // The sets counted together are counted again with the groups, so a bar never shows new groups beside old sums.
       const keys = [...entry.counted.keys()].filter((key) => key.split('\u0000').every((k) => groups.some((g) => g.group === k)));
       const counted = new Map(await Promise.all(keys.map(async (key) => [key, await stProgressAskCount(entry.provider, key)])));
-      const exams = await stProgressExamsOf(entry.provider);
-      if (current()) { entry.groups = groups; entry.exams = exams; entry.counted = counted; bus.emit('progress'); }
+      if (current()) { entry.groups = groups; entry.counted = counted; bus.emit('progress'); }
     })
     .catch((err) => {
       if (!current()) return;
@@ -162,12 +161,6 @@ function stProgressReady(atMost = 5000, token = stActivation()) {
 function stProgressListed() {
   const registry = _stProgressRegistry;
   try { return registry && typeof registry.list === 'function' ? (registry.list() || []).filter((p) => p && typeof p === 'object') : []; } catch { return []; }
-}
-
-/** The names of the practice exams a tool holds, as it says them; none when it holds none or cannot say. */
-async function stProgressExamsOf(provider) {
-  if (!stProgressHolds(provider, 'exam') || typeof provider.exams !== 'function') return [];
-  try { return ((await provider.exams()) || []).map((x) => String(x || '').trim()).filter(Boolean); } catch { return []; }
 }
 
 /** A provider says it holds this kind of planned work ('problems', 'cards', 'quiz', 'exam'). */

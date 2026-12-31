@@ -96,9 +96,10 @@ function stPlanWeeks(plan, tasks, today) {
     const past = w.sunday < today;
     const now = !past && today >= w.monday;
     const exam = plan.exam >= w.monday && plan.exam <= w.sunday;
+    const list = [...(plan.phases || []).filter((x) => x.name && x.start <= w.sunday && x.end >= w.monday).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).map((x) => ({ id: Number(x.id) || 0, name: x.name })), ...(exam ? [{ id: 0, name: `Exam on ${stHomeDate(plan.exam)}` }] : [])];
     return {
       n: w.n, monday: w.monday, sunday: w.sunday,
-      phases: [...(plan.phases || []).filter((x) => x.name && x.start <= w.sunday && x.end >= w.monday).map((x) => x.name), ...(exam ? [`Exam on ${stHomeDate(plan.exam)}`] : [])],
+      phases: list.map((x) => x.name), phaseList: list,
       hours: stPlanRound(hours), done,
       figure: exam && !hours ? '' : past || now ? stHomeWeekHours({ done, planned: hours }) : stHomeHours(hours),
       now, past,
@@ -469,7 +470,9 @@ function stNewPlanProblem(form) {
 function stNewPlanDropped(counts, phases) {
   const have = new Set((phases || []).map((p) => p.work));
   if ((phases || []).length === 1 && !phases[0].work) return [];
-  return ST_NEW_PLAN_WORKS.filter((p) => ((counts || {})[p.of] || 0) > 0 && !have.has(p.work)).map((p) => p.name);
+  // The hard ones are on the days between the practice exams.
+  if (have.has('Practice Exams')) have.add('Hard Ones');
+  return ST_LAY_WORKS.filter((p) => p.need(counts || {}) > 0 && !have.has(p.work)).map((p) => p.name);
 }
 
 /** The kinds of work a short plan gives no days, in words ('' when none). */
@@ -478,39 +481,6 @@ function stNewPlanDroppedWords(names) {
   if (!n) return '';
   const list = n === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[n - 1]}`;
   return `The plan is too short for all the work: ${list} ${n === 1 ? 'gets' : 'get'} no days. Give it more days, or more hours on the days it has.`;
-}
-
-/**
- * What each kind of work is called as a phase and the minutes an item of it
- * takes to begin with: the guides' pages read, then noted; the problems
- * worked, then all of them again mixed, then the hard ones; the quizzes of a
- * series a tool holds (a quiz of known size takes its problems' minutes);
- * the practice exams, one sitting each.
- */
-const ST_NEW_PLAN_WORKS = [
-  { work: 'Read', name: 'Read the guides', of: 'pages', minutes: 6 },
-  { work: 'Notes', name: 'Notes', of: 'pages', minutes: 8 },
-  { work: 'Problems', name: 'Problems', of: 'problems', minutes: 15 },
-  { work: 'Mixed', name: 'Every problem, mixed', of: 'problems', minutes: 10 },
-  { work: 'Hard Ones', name: 'The hard ones', of: 'hard', minutes: 15 },
-  { work: 'Quizzes', name: 'Coverage quizzes', of: 'quizzes', minutes: 60 },
-  { work: 'Practice Exams', name: 'Practice exams', of: 'exams', minutes: 240 },
-];
-/** The minutes a problem in a quiz takes to begin with (as one worked again, mixed). */
-const ST_NEW_PLAN_QUIZ_ITEM_MIN = 10;
-
-/**
- * What a subject holds to plan: { pages, problems, hard, exams } from its
- * papers ([{ pages, problems, hard }]) and practice exams ([names]); and,
- * when a tool holds a series of quizzes ({ of, items }) and there are
- * problems to make them of, { quizzes (how many), quizItems (in each) }.
- */
-function stNewPlanCounts({ units = [], exams = [], quizzes = null } = {}) {
-  const sum = (k) => units.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
-  const problems = sum('problems');
-  // The hard ones are those he rates hard; before he has rated, a quarter of the problems stands for them.
-  const n = quizzes && problems ? Math.max(0, Math.floor(Number(quizzes.of) || 0)) : 0;
-  return { pages: sum('pages'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length, ...(n ? { quizzes: n, quizItems: Math.max(0, Math.floor(Number(quizzes.items) || 0)) } : {}) };
 }
 
 /** The days of a plan that have hours, in order: [{ date, hours }]. */
@@ -545,58 +515,5 @@ function stPlanRunsByShare(days, needs) {
     out.push({ from: at, to: end });
     at = end + 1;
   });
-  return out;
-}
-
-/**
- * The phases a new plan starts with: [{ name, work, items, start, end }], the
- * kinds of work the subject holds in their order, one after another, each
- * given a run of study days whose hours are in proportion to what it needs
- * (a day at least while there are days). The first begins on the plan's
- * start, each ends the day before the next begins and the last the day
- * before the exam, so no day is between two phases. With nothing to count,
- * one phase "Study" for the whole plan. Empty when the plan has no day with
- * hours.
- */
-function stNewPlanPhases(plan, counts) {
-  const days = stNewPlanStudyDays(plan);
-  if (!days.length) return [];
-  const last = stPlanAddDays(plan.exam, -1);
-  const want = ST_NEW_PLAN_WORKS.filter((p) => ((counts || {})[p.of] || 0) > 0).map((p) => ({ name: p.name, work: p.work, items: counts[p.of], minutes: p.of === 'quizzes' && counts.quizItems ? counts.quizItems * ST_NEW_PLAN_QUIZ_ITEM_MIN : p.minutes }));
-  if (!want.length) return [{ name: 'Study', work: '', items: 0, start: plan.start, end: last }];
-  const runs = stPlanRunsByShare(days, want.map((p) => (p.items * p.minutes) / 60)).map((r, i) => ({ name: want[i].name, work: want[i].work, items: want[i].items, first: days[r.from].date }));
-  return runs.map((r, i) => ({ name: r.name, work: r.work, items: r.items, start: i === 0 ? plan.start : r.first, end: i === runs.length - 1 ? last : stPlanAddDays(runs[i + 1].first, -1) }));
-}
-
-/**
- * The tasks a new plan lays on its days: [{ date, ord, kind, title, paperId,
- * from, to, count, minutes, phase (the index of its phase in `phases`) }], by
- * day and order. The work of each phase is cut over its days with hours by
- * 17-placing-model.js (a paper's pages in ranges, each day a share by its
- * hours); a day's hours are shared among its tasks by their size. `units`
- * are the papers in the plan's order ([{ id, name, pages, problems, hard }]),
- * `exams` the practice exams' names.
- */
-function stNewPlanTasks(plan, phases, { units = [], exams = [] } = {}) {
-  const list = phases || [];
-  const days = [];
-  for (let d = plan.start; d < plan.exam; d = stPlanAddDays(d, 1)) {
-    const at = list.findIndex((p) => p.start <= d && d <= p.end);
-    days.push({ date: d, type: 'Study', planned: stDayEffective(plan, d).hours, phase: at < 0 ? '' : `#${at}`, kept: false, frozen: false });
-  }
-  // The phases go by their place, not their name: two of one name stay two.
-  const rules = { phases: list.map((p, i) => ({ kind: 'Study', work: p.work, name: `#${i}`, start: p.start, end: p.end, items: p.items })) };
-  const lines = stPlanTaskLists(rules, days, { units, exams });
-  const paperOf = (name) => { const u = name ? units.find((x) => x.name === name) : null; return u ? Number(u.id) || 0 : 0; };
-  const out = [];
-  for (const day of days) {
-    const words = lines.get(day.date) || [];
-    if (!words.length) continue;
-    const minutes = stTodayMinutes(words, day.planned);
-    words.forEach((w, i) => {
-      const t = stDayTaskFromWords(w);
-      out.push({ date: day.date, ord: i + 1, kind: t.kind, title: t.title, paperId: paperOf(t.paper), from: t.from, to: t.to, count: t.count, minutes: minutes[i] || 0, phase: Number(day.phase.slice(1)) || 0 });
-    });
-  }
   return out;
 }
